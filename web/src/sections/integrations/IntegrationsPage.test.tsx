@@ -97,6 +97,7 @@ const NOTION_ENTRY: CatalogIntegrationView = {
   key: "notion",
   name: "Notion",
   description: "Pages and databases",
+  category: "productivity",
   needs_oauth_client: false,
   onyx_client_available: false,
   redirect_uri: "https://onyx.example.com/oauth/callback",
@@ -105,6 +106,7 @@ const NOTION_ENTRY: CatalogIntegrationView = {
   setup_steps: [],
   enable_command: null,
   can_set_up: true,
+  can_set_up_personally: true,
   products: [
     {
       key: "notion",
@@ -125,7 +127,7 @@ const AIRTABLE = {
   plugins: [{ id: "p1", name: "airtable-sync" }],
 };
 
-test("one table lists the integrations and the catalog entries that can be set up, with Needs setup alone", async () => {
+test("one table lists the integrations and the catalog entries that the organization has not set up, with Needs setup alone", async () => {
   mockList({
     "/api/admin/integrations": [
       { ...linear, catalog_key: "linear" },
@@ -149,14 +151,17 @@ test("one table lists the integrations and the catalog entries that can be set u
   const table = await screen.findByRole("table", { name: copy.title });
   expect(screen.getAllByRole("table")).toHaveLength(1);
   expect(within(table).queryByText("Jira")).not.toBeInTheDocument();
-  // Two integrations from one catalog entry, and the entry, which stays.
+  // Two shared integrations from one catalog entry, and no Needs setup row
+  // for that entry.
   expect(
     within(table).getByRole("row", { name: "Open Linear Support" })
   ).toBeInTheDocument();
   expect(
     within(table).getAllByRole("row", { name: "Open Linear" })
-  ).toHaveLength(2);
-  expect(within(table).getByText("Issues and projects")).toBeInTheDocument();
+  ).toHaveLength(1);
+  expect(
+    within(table).queryByText("Issues and projects")
+  ).not.toBeInTheDocument();
 
   const notion = within(
     within(table).getByRole("row", { name: "Open Notion" })
@@ -246,7 +251,7 @@ test("a scoped manager sets up a catalog entry with no access for everyone, and 
 
   await screen.findByRole("heading", { level: 1, name: "Set up Notion" });
   expect(
-    screen.queryByRole("combobox", { name: catalogCopy.access.title })
+    screen.queryByRole("button", { name: "Not available" })
   ).not.toBeInTheDocument();
   await setupUser().click(
     screen.getByRole("button", { name: new RegExp(`^${catalogCopy.submit}$`) })
@@ -285,7 +290,7 @@ test("the setup link opens the create form also when an integration from the ent
   );
   await waitFor(() =>
     expect(`${window.location.pathname}${window.location.search}`).toBe(
-      "/admin/integrations/9?tab=actions"
+      "/admin/integrations/9?tab=actions&test=1"
     )
   );
 });
@@ -302,6 +307,7 @@ test("a user who cannot set up a catalog entry reads why and gets no setup form"
   render(<IntegrationsPage />);
 
   expect(await screen.findByText(catalogCopy.cannotSetUp)).toBeVisible();
+  expect(screen.queryByText(/failed to load/)).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", {
       name: new RegExp(`^${catalogCopy.submit}$`),
@@ -320,7 +326,7 @@ test("a setup opens the new integration on the tab that it needs", async () => {
     "/api/integrations/catalog": [NOTION_ENTRY],
     "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
   });
-  render(<CatalogSetupPage catalogKey="notion" />);
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
   const submit = await screen.findByRole("button", {
     name: new RegExp(`^${catalogCopy.submit}$`),
   });
@@ -329,7 +335,7 @@ test("a setup opens the new integration on the tab that it needs", async () => {
 
   await waitFor(() =>
     expect(`${window.location.pathname}${window.location.search}`).toBe(
-      "/admin/integrations/9?tab=actions"
+      "/admin/integrations/9?tab=actions&test=1"
     )
   );
 });
@@ -344,7 +350,7 @@ test("a setup sends the name that the admin enters, and needs a name", async () 
     "/api/integrations/catalog": [NOTION_ENTRY],
     "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
   });
-  render(<CatalogSetupPage catalogKey="notion" />);
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
   const user = setupUser();
   const name = await screen.findByRole("textbox", {
     name: copy.add.name.title,
@@ -380,7 +386,7 @@ test("Enter in the name field sends the setup once, also when pressed again whil
     "/api/integrations/catalog": [NOTION_ENTRY],
     "POST /api/admin/integrations": () => new Promise<never>(() => {}),
   });
-  render(<CatalogSetupPage catalogKey="notion" />);
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
   const user = setupUser();
   const name = await screen.findByRole("textbox", {
     name: copy.add.name.title,
@@ -406,6 +412,7 @@ const GOOGLE_ENTRY: CatalogIntegrationView = {
   key: "google_workspace",
   name: "Google Workspace",
   description: "Gmail, Docs and more",
+  category: "productivity",
   needs_oauth_client: true,
   setup_steps: [{ text: "Create an OAuth client.", url: null }],
   products: [
@@ -448,18 +455,11 @@ test.each([
     level: 1,
     name: "Set up Google Workspace",
   });
-  // Advanced holds only the own OAuth app, so it shows only with Onyx's client.
-  expect(!!screen.queryByText(catalogCopy.advanced)).toBe(onyxClient);
-  if (onyxClient)
-    await setupUser().click(screen.getByText(catalogCopy.advanced));
   expect(!!screen.queryByText(catalogCopy.steps.title)).toBe(!onyxClient);
   expect(!!screen.queryByLabelText(catalogCopy.client.id)).toBe(!onyxClient);
   expect(!!screen.queryByText(catalogCopy.ownClient.title)).toBe(onyxClient);
-  for (const product of ["Gmail", "Docs"]) {
-    const checkbox = screen.getByRole("checkbox", { name: product });
-    expect(checkbox).toBeChecked();
-    expect(checkbox).toBeEnabled();
-  }
+  // The setup shows the app as one integration, with no product to pick.
+  expect(screen.queryByRole("checkbox", { name: "Gmail" })).toBeNull();
 });
 
 test.each([
@@ -473,9 +473,17 @@ test.each([
       "",
       "/admin/integrations/new?catalog=google_workspace"
     );
+    const [gmail, docs] = GOOGLE_ENTRY.products;
     const fetchMock = mockList({
       "/api/integrations/catalog": [
-        { ...GOOGLE_ENTRY, onyx_client_available: true },
+        {
+          ...GOOGLE_ENTRY,
+          onyx_client_available: true,
+          products: [
+            { ...gmail!, default_on: false },
+            { ...docs!, allowed: false, reason: "needs_own_client" },
+          ],
+        },
       ],
       "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
     });
@@ -487,7 +495,6 @@ test.each([
       name: "Set up Google Workspace",
     });
     if (ownApp) {
-      await user.click(screen.getByText(catalogCopy.advanced));
       await user.click(
         screen.getByRole("switch", { name: catalogCopy.ownClient.title })
       );
@@ -506,6 +513,13 @@ test.each([
         oauth_client: {
           provider_mode: providerMode,
           client_id: ownApp ? "own-id" : null,
+        },
+        // Each product that the client can serve is on.
+        config: {
+          products: [
+            { key: "gmail", enabled: true },
+            { key: "docs", enabled: ownApp },
+          ],
         },
       })
     );
@@ -583,7 +597,7 @@ test("on a phone the list shows only the name", async () => {
   }
 });
 
-test("an organization-wide action manager picks Off, Available or Required", async () => {
+test("an organization-wide action manager picks Not available, Available or Required", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   const fetchMock = mockList({
     "PUT /api/admin/integrations/1/availability": makeDetail(),
@@ -595,7 +609,7 @@ test("an organization-wide action manager picks Off, Available or Required", asy
   expect(
     screen.getAllByRole("option").map((option) => option.textContent)
   ).toEqual([
-    `Off${copy.access.off}`,
+    `Not available${copy.access.off}`,
     `Available${copy.access.available}`,
     `Required${copy.access.required}`,
   ]);
@@ -612,7 +626,7 @@ test("an organization-wide action manager picks Off, Available or Required", asy
   );
 });
 
-test("an integration that is off shows Off and its access select saves only the access", async () => {
+test("an integration that is off shows Not available and its access select saves only the access", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   const fetchMock = mockList({
     "/api/admin/integrations": [{ ...linear, state: "off" }],
@@ -623,7 +637,7 @@ test("an integration that is off shows Off and its access select saves only the 
   const select = await screen.findByRole("button", {
     name: "Access of Linear",
   });
-  expect(select).toHaveTextContent("Off");
+  expect(select).toHaveTextContent("Not available");
 
   await user.click(select);
   await user.click(screen.getByRole("option", { name: /^Available/ }));
@@ -688,6 +702,9 @@ test("filters by kind and by search", async () => {
   expect(screen.queryByText("Reports API")).not.toBeInTheDocument();
 
   await user.click(filter);
+  await user.click(screen.getByRole("option", { name: copy.filters.onyx }));
+  expect(screen.queryByText("Linear")).not.toBeInTheDocument();
+  await user.click(filter);
   await user.click(screen.getByRole("option", { name: copy.filters.all }));
   await user.type(screen.getByRole("searchbox", { name: copy.search }), "week");
   expect(screen.getByText("Reports API")).toBeInTheDocument();
@@ -720,7 +737,14 @@ test("the Add menu has MCP server and Custom API", async () => {
   await user.click(screen.getByRole("button", { name: copy.add.label }));
   expect(
     (await screen.findAllByRole("menuitem")).map((item) => item.textContent)
-  ).toEqual([copy.add.menu.mcpServer, copy.add.menu.customApi]);
+  ).toEqual([
+    copy.add.menu.browse + copy.add.menu.browseDescription,
+    copy.add.menu.mcpServer + copy.add.modal.mcp_server.description,
+    copy.add.menu.customApi + copy.add.modal.api.description,
+  ]);
+  expect(
+    screen.getByRole("menuitem", { name: new RegExp(copy.add.menu.customApi) })
+  ).toHaveAttribute("href", "/admin/integrations/new?kind=api");
 });
 
 test("Needs setup opens the configuration of an integration that needs setup", async () => {
@@ -737,6 +761,34 @@ test("Needs setup opens the configuration of an integration that needs setup", a
       "/admin/integrations/2?tab=configuration"
     )
   );
+});
+
+test("a refused organization key reads Needs reconnect, not Needs setup", async () => {
+  mockList({
+    "/api/admin/integrations": [
+      {
+        ...reports,
+        message: "The service refused the sign-in. Connect it again.",
+        organization_status: {
+          state: "needs_reconnect",
+          reason: "The service refused the sign-in. Connect it again.",
+          uses_organization_connection: true,
+        },
+      },
+    ],
+  });
+  render(<IntegrationsPage />);
+
+  const row = within(
+    await screen.findByRole("row", { name: "Open Reports API" })
+  );
+  expect(
+    row.getByRole("button", { name: "Needs reconnect" })
+  ).toBeInTheDocument();
+  expect(
+    row.getByText("The service refused the key. Connect it again.")
+  ).toBeInTheDocument();
+  expect(row.queryByText("Needs setup")).not.toBeInTheDocument();
 });
 
 test("an integration that needs setup has only its state for a user who cannot manage it", async () => {
@@ -797,6 +849,24 @@ test("lists the servers that organization plugins need", async () => {
   expect(row.getByText("airtable-sync and 1 more")).toBeInTheDocument();
   expect(
     row.getByRole("button", { name: "More for airtable" })
+  ).toBeInTheDocument();
+});
+
+test("the Requested servers show while the catalog of an empty list still loads", async () => {
+  mockList({
+    "/api/admin/integrations": [],
+    "/api/admin/integrations/requested": [AIRTABLE],
+    "/api/integrations/catalog": () => new Promise(() => {}),
+  });
+  render(<IntegrationsPage />);
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+
+  await user.click(
+    await screen.findByRole("button", { name: `${copy.requested.title} (1)` })
+  );
+
+  expect(
+    await screen.findByRole("row", { name: "Set up airtable" })
   ).toBeInTheDocument();
 });
 
@@ -883,10 +953,9 @@ test("Select all and Delete removes every selected integration", async () => {
   render(<IntegrationsPage />);
 
   await screen.findByText("Linear");
-  const moreActions = screen.getByRole("button", {
-    name: messages.skills.bulk.moreActions,
-  });
-  expect(moreActions).toBeDisabled();
+  expect(
+    screen.queryByRole("button", { name: messages.skills.bulk.moreActions })
+  ).not.toBeInTheDocument();
 
   await user.click(screen.getAllByRole("checkbox")[0]!);
   expect(screen.getByText("2 selected")).toBeInTheDocument();
@@ -1039,7 +1108,46 @@ test("a failed catalog keeps the integrations and offers Retry", async () => {
   expect(screen.queryByText(catalogCopy.loadFailed)).not.toBeInTheDocument();
 });
 
-test("a search clears the selection", async () => {
+test("with no integrations, a failed catalog still shows its error and Retry", async () => {
+  mockList({
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": () =>
+      new Response(JSON.stringify({ detail: "boom" }), { status: 500 }),
+  });
+  render(<IntegrationsPage />);
+
+  expect(await screen.findByText(catalogCopy.loadFailed)).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: catalogCopy.retry })
+  ).toBeInTheDocument();
+});
+
+test("with no integrations, the empty state waits for the catalog", async () => {
+  let releaseCatalog: (value: unknown) => void = () => {};
+  mockList({
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": () =>
+      new Promise((resolve) => {
+        releaseCatalog = resolve;
+      }),
+  });
+  render(<IntegrationsPage />);
+
+  await waitFor(() =>
+    expect(
+      (global.fetch as jest.Mock).mock.calls.some(
+        ([input]) => String(input) === "/api/integrations/catalog"
+      )
+    ).toBe(true)
+  );
+  expect(screen.queryByText(copy.empty.title)).not.toBeInTheDocument();
+
+  releaseCatalog([NOTION_ENTRY]);
+  expect(await screen.findByText("Pages and databases")).toBeInTheDocument();
+  expect(screen.queryByText(copy.empty.title)).not.toBeInTheDocument();
+});
+
+test("a search or filter keeps only the selected rows that stay visible", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   mockList();
   render(<IntegrationsPage />);
@@ -1047,12 +1155,23 @@ test("a search clears the selection", async () => {
   await screen.findByText("Linear");
   await user.click(screen.getAllByRole("checkbox")[0]!);
   expect(screen.getByText("2 selected")).toBeInTheDocument();
-  await user.type(
-    screen.getByRole("searchbox", { name: copy.search }),
-    "Linear"
-  );
+  const search = screen.getByRole("searchbox", { name: copy.search });
+  await user.type(search, "Linear");
+  expect(screen.getByText("1 selected")).toBeInTheDocument();
+  // A row that was hidden does not come back selected.
+  await user.clear(search);
+  expect(screen.getByText("1 selected")).toBeInTheDocument();
+});
 
-  expect(screen.queryByText(/selected$/)).not.toBeInTheDocument();
+test("with no integrations, the empty state replaces the table and offers Add", async () => {
+  mockList({ "/api/admin/integrations": [] });
+  render(<IntegrationsPage />);
+
+  expect(await screen.findByText(copy.empty.title)).toBeInTheDocument();
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("link", { name: copy.add.menu.browse })
+  ).toHaveAttribute("href", "/admin/integrations/new?browse=1");
 });
 
 // ── Playground caps ──────────────────────────────────────────────────────────
@@ -1141,4 +1260,47 @@ test("off the playground, neither caps nor a notice", async () => {
       String(input).includes("playground-caps")
     )
   ).toBe(false);
+});
+
+test("Browse apps lists the catalog by category and search, and Set up opens an app", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  window.history.replaceState(null, "", "/admin/integrations/new?browse=1");
+  mockList({
+    "/api/admin/integrations": [{ ...linear, catalog_key: "notion" }],
+    "/api/integrations/catalog": [
+      NOTION_ENTRY,
+      { ...NOTION_ENTRY, key: "gh", name: "GitHub", category: "development" },
+    ],
+  });
+  render(<IntegrationsPage />);
+
+  expect(await screen.findByText("GitHub")).toBeInTheDocument();
+  expect(await screen.findByText(copy.catalog.added)).toBeInTheDocument();
+  const productivity = screen.getByRole("button", { name: "Productivity" });
+  await user.click(productivity);
+  expect(productivity).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByText("GitHub")).not.toBeInTheDocument();
+  // Set up is a link, so it can open in a new tab.
+  const setUp = screen.getByRole("link", { name: "Set up Notion" });
+  expect(setUp).toHaveAttribute(
+    "href",
+    expect.stringContaining("catalog=notion")
+  );
+  await user.click(setUp);
+  await waitFor(() => expect(window.location.search).toBe("?catalog=notion"));
+});
+
+test("a private integration from a catalog entry keeps the entry's Needs setup row", async () => {
+  mockList({
+    "/api/admin/integrations": [
+      { ...linear, name: "Notion", catalog_key: "notion", state: "off" },
+    ],
+    "/api/integrations/catalog": [NOTION_ENTRY],
+  });
+  render(<IntegrationsPage />);
+
+  const table = await screen.findByRole("table", { name: copy.title });
+  const rows = within(table).getAllByRole("row", { name: "Open Notion" });
+  expect(rows).toHaveLength(2);
+  expect(within(table).getByText("Pages and databases")).toBeInTheDocument();
 });

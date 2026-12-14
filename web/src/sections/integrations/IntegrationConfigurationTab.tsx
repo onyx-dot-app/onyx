@@ -3,25 +3,19 @@
 import { useState } from "react";
 import isEqual from "lodash/isEqual";
 import { useTranslations } from "next-intl";
+import { Button, Card, InputSwitch, InputTypeIn, Text } from "@opal/components";
 import {
-  Button,
-  Card,
-  InputCheckbox,
-  InputSwitch,
-  InputTypeIn,
-  MessageCard,
-  Text,
-} from "@opal/components";
-import {
+  ConfirmationModalLayout,
   Content,
   InputHorizontal,
   InputVertical,
   Section,
   toast,
 } from "@opal/layouts";
+import { SvgAlertTriangle, SvgXCircle } from "@opal/icons";
 import { useSWRConfig } from "swr";
 import { connectWithOAuth } from "@/lib/integrations/connect";
-import { isSilentOAuthOutcome } from "@/lib/oauth/launch";
+import { oauthFailureMessage } from "@/lib/oauth/launch";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
   deleteOrganizationConnection,
@@ -29,7 +23,11 @@ import {
   startOrganizationOAuth,
   updateIntegration,
 } from "@/lib/integrations/svc";
-import { FetchError } from "@/lib/fetcher";
+import {
+  FetchError,
+  fetchErrorDetail,
+  isCredentialRefusal,
+} from "@/lib/fetcher";
 import type {
   AdminIntegrationDetail,
   IntegrationAuthMethod,
@@ -46,9 +44,7 @@ import {
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import { integrationDetailHref } from "@/lib/integrations/utils";
-import IntegrationSignInFields, {
-  SignInModeField,
-} from "@/sections/integrations/IntegrationSignInFields";
+import IntegrationSignInCard from "@/sections/integrations/IntegrationSignInFields";
 import CatalogClientFields, {
   ownClientRequired,
   productAllowed,
@@ -69,21 +65,29 @@ import {
   signInErrors,
   signInPayload,
   type SignInDraft,
+  type SignInPayload,
 } from "@/sections/integrations/signIn";
 
 interface IntegrationConfigurationTabProps {
   integration: AdminIntegrationDetail;
+  /** The card of the organization account, which a Test toast opens. */
+  organizationCardRef?: React.Ref<HTMLDivElement>;
+  /** The user's own private integration in Customize, through the member
+   * routes: only its name, connection and the user's own sign-in. */
+  own?: boolean;
 }
 
 export default function IntegrationConfigurationTab({
   integration,
+  organizationCardRef,
+  own = false,
 }: IntegrationConfigurationTabProps) {
   const t = useTranslations("admin.integrations.detail.configuration");
-  const productsCopy = useTranslations("admin.integrations.catalog.products");
+  const signInCopy = useTranslations("admin.integrations.signIn");
   const stateCopy = useIntegrationStateCopy();
   const { mutate } = useSWRConfig();
   const refresh = useRefreshIntegration(integration.id);
-  const readOnly = !integration.can_manage;
+  const readOnly = !own && !integration.can_manage;
   const [name, setName] = useState(integration.name);
   const [signIn, setSignIn] = useState<SignInDraft>(() =>
     signInDraftFromDetail(integration)
@@ -93,8 +97,6 @@ export default function IntegrationConfigurationTab({
       ? integration.config.server_url
       : ""
   );
-  // The products of a catalog integration that the admin turned on or off.
-  const [products, setProducts] = useState<Record<string, boolean>>({});
   const savedRest =
     integration.config.shape === "openapi"
       ? restDraftFrom(integration.config)
@@ -110,7 +112,12 @@ export default function IntegrationConfigurationTab({
   );
   const [fields, setFields] = useState<Record<string, string>>({});
   const [showErrors, setShowErrors] = useState(false);
+  const [keyRefused, setKeyRefused] = useState(false);
   const [busy, setBusy] = useState(false);
+  // A step that cuts off users waits in a dialog until the admin confirms.
+  const [confirming, setConfirming] = useState<
+    "disconnect" | "signIn" | "connection" | null
+  >(null);
   // A schema import or introspection in flight; Save waits for it.
   const [loadingSchema, setLoadingSchema] = useState(false);
   // A refused or failed import; Save would keep the old spec, so it waits.
@@ -137,6 +144,9 @@ export default function IntegrationConfigurationTab({
   // the organization's own.
   const ownClient =
     (!!entry && ownClientRequired(entry)) || signIn.providerMode !== "onyx";
+  const savedOwnClient =
+    (!!entry && ownClientRequired(entry)) ||
+    signInDraftFromDetail(integration).providerMode !== "onyx";
   // The saved products tell what the saved client serves; the catalog tells
   // what the default client serves.
   const allowed = (product: CatalogProductView) =>
@@ -145,8 +155,9 @@ export default function IntegrationConfigurationTab({
         product,
       ownClient
     );
-  const productOn = (product: CatalogProductView) =>
-    (products[product.key] ?? product.enabled) && allowed(product);
+  // The UI shows an app as one integration: each product that the client can
+  // serve is on. A save also turns on one that an older setup left off.
+  const productOn = allowed;
   const missingClientId =
     catalogSignIn &&
     !!entry?.needs_oauth_client &&
@@ -166,7 +177,76 @@ export default function IntegrationConfigurationTab({
       ? { ...signIn, providerMode: "discovery" }
       : signIn;
   const signInChanged = !isEqual(signInPayload(signInToSave), savedSignIn);
+  // A new client secret alone keeps the users' connections.
+  const withoutSecret = (payload: SignInPayload) =>
+    payload.oauth_client
+      ? {
+          ...payload,
+          oauth_client: { ...payload.oauth_client, client_secret: null },
+        }
+      : payload;
+  const signInReconnects = !isEqual(
+    withoutSecret(signInPayload(signInToSave)),
+    withoutSecret(savedSignIn)
+  );
+  // A new key remounts the sign-in card, so its send-as choice follows a
+  // draft that replaces the old one.
+  const [signInKey, setSignInKey] = useState(0);
+  function replaceSignIn(next: SignInDraft) {
+    setSignIn(next);
+    setSignInKey((key) => key + 1);
+  }
+  // A sign-in that another admin saved replaces a draft with no change.
+  const [lastSavedSignIn, setLastSavedSignIn] = useState(savedSignIn);
+  if (!isEqual(savedSignIn, lastSavedSignIn)) {
+    setLastSavedSignIn(savedSignIn);
+    if (isEqual(signInPayload(signIn), lastSavedSignIn))
+      replaceSignIn(signInDraftFromDetail(integration));
+  }
+  // A connection that another card or admin saved replaces each draft with
+  // no change.
+  const savedConnection = {
+    serverUrl:
+      integration.config.shape === "mcp_server"
+        ? integration.config.server_url
+        : "",
+    rest: savedRest,
+    graphql: integration.config.shape === "graphql" ? integration.config : null,
+  };
+  const [lastSavedConnection, setLastSavedConnection] =
+    useState(savedConnection);
+  if (!isEqual(savedConnection, lastSavedConnection)) {
+    setLastSavedConnection(savedConnection);
+    if (serverUrl === lastSavedConnection.serverUrl)
+      setServerUrl(savedConnection.serverUrl);
+    if (isEqual(rest, lastSavedConnection.rest)) setRest(savedConnection.rest);
+    if (isEqual(graphql, lastSavedConnection.graphql))
+      setGraphql(savedConnection.graphql);
+  }
+  // An organization value is for the server and sign-in that it was entered
+  // for; it must not go to another one.
+  const destination = [
+    savedConnection.serverUrl,
+    savedRest.baseUrl,
+    savedConnection.graphql?.endpoint_url ?? "",
+    integration.auth_mode,
+    integration.auth_method,
+  ];
+  const [lastDestination, setLastDestination] = useState(destination);
+  if (!isEqual(destination, lastDestination)) {
+    setLastDestination(destination);
+    setFields({});
+    setKeyRefused(false);
+  }
+  const savedAlwaysAllow = integration.users_can_save_always_allow;
+  const [lastSavedAlwaysAllow, setLastSavedAlwaysAllow] =
+    useState(savedAlwaysAllow);
+  if (savedAlwaysAllow !== lastSavedAlwaysAllow) {
+    setLastSavedAlwaysAllow(savedAlwaysAllow);
+    if (alwaysAllow === lastSavedAlwaysAllow) setAlwaysAllow(savedAlwaysAllow);
+  }
 
+  /** The config of the Connection card. */
   function nextConfig(): IntegrationConfig | null | undefined {
     const config = integration.config;
     if (config.shape === "mcp_server" && catalogKey !== null) {
@@ -182,7 +262,7 @@ export default function IntegrationConfigurationTab({
         transport: config.transport,
         products: changed.map((product) => ({
           key: product.key,
-          enabled: !product.enabled,
+          enabled: productOn(product),
         })),
       };
     }
@@ -219,48 +299,125 @@ export default function IntegrationConfigurationTab({
   const nameChanged = name.trim() !== integration.name;
   const dirty =
     nameChanged ||
-    nextConfig() !== undefined ||
+    // Products that an older setup left off do not block leaving the page.
+    (catalogKey === null
+      ? nextConfig() !== undefined
+      : ownClient !== savedOwnClient) ||
     signInChanged ||
-    alwaysAllow !== integration.users_can_save_always_allow;
+    (!own && alwaysAllow !== integration.users_can_save_always_allow);
   const unsavedChanges = useUnsavedChangesGuard({ isDirty: dirty });
 
-  async function save() {
-    const config = nextConfig();
+  /** The server sets each connection to Needs reconnect when the address
+   * that the credentials go to changes: the URL of a custom MCP server, the
+   * base URL of a REST API or the GraphQL endpoint. */
+  function destinationChanged(config: IntegrationConfig): boolean {
+    const saved = integration.config;
+    if (config.shape === "mcp_server")
+      return (
+        saved.shape === "mcp_server" &&
+        config.server_url !== undefined &&
+        config.server_url !== saved.server_url
+      );
+    if (config.shape === "graphql")
+      return (
+        saved.shape === "graphql" && config.endpoint_url !== saved.endpoint_url
+      );
+    return saved.shape === "openapi" && config.base_url !== saved.base_url;
+  }
+
+  /** Each card saves only its own part. A catalog app has no Connection
+   * card: its client decides which products are on, so a sign-in save sends
+   * the products too. */
+  async function save(
+    part: "name" | "connection" | "signIn",
+    confirmed = false
+  ) {
+    const config =
+      part === "connection" || (part === "signIn" && catalogKey !== null)
+        ? nextConfig()
+        : undefined;
+    const signInPart = part === "signIn";
     if (
-      !name.trim() ||
+      (part === "name" && !name.trim()) ||
       config === null ||
-      missingClientId ||
-      (signInChanged && signInErrors(signInToSave).length > 0)
+      (signInPart && missingClientId) ||
+      (signInPart && signInChanged && signInErrors(signInToSave).length > 0)
     ) {
       setShowErrors(true);
       return;
     }
+    if (signInPart && signInReconnects && usersReconnect && !confirmed) {
+      setConfirming("signIn");
+      return;
+    }
+    if (
+      part === "connection" &&
+      config &&
+      destinationChanged(config) &&
+      connectionsReconnect !== null &&
+      !confirmed
+    ) {
+      setConfirming("connection");
+      return;
+    }
+    setConfirming(null);
     setBusy(true);
     setLineErrors([]);
     try {
-      const update: IntegrationUpdate = {
-        users_can_save_always_allow: alwaysAllow,
-      };
+      const update: IntegrationUpdate = {};
       // The sign-in fields replace the stored ones, so send them only on a
       // change.
-      if (signInChanged) Object.assign(update, signInPayload(signInToSave));
+      if (part === "signIn" && !own)
+        update.users_can_save_always_allow = alwaysAllow;
+      if (signInPart && signInChanged)
+        Object.assign(update, signInPayload(signInToSave));
       if (config) update.config = config;
-      if (nameChanged) update.name = name.trim();
-      const saved = await updateIntegration(integration.id, update);
-      setName(saved.name);
-      setSignIn(signInDraftFromDetail(saved));
-      if (saved.config.shape === "openapi")
-        setRest(restDraftFrom(saved.config));
-      if (saved.config.shape === "graphql") setGraphql(saved.config);
-      setProducts({});
-      toast.success(t("saved"));
+      if (part === "name") update.name = name.trim();
+      if (Object.keys(update).length === 0) return setBusy(false);
+      const saved = await updateIntegration(integration.id, update, own);
+      // Only the saved card takes the saved values; the drafts of the other
+      // cards stay.
+      if (part === "name") setName(saved.name);
+      if (part === "connection") {
+        if (saved.config.shape === "openapi")
+          setRest(restDraftFrom(saved.config));
+        if (saved.config.shape === "graphql") setGraphql(saved.config);
+        if (saved.config.shape === "mcp_server")
+          setServerUrl(saved.config.server_url);
+      }
+      if (signInPart) {
+        replaceSignIn(signInDraftFromDetail(saved));
+        // An unsaved organization value stays while its field stays.
+        const kept = new Set(saved.credential_fields.map((field) => field.key));
+        setFields((previous) =>
+          Object.fromEntries(
+            Object.entries(previous).filter(([key]) => kept.has(key))
+          )
+        );
+      }
+      // A new personal sign-in starts with no key or account, so the user
+      // learns why the integration is not connected now.
+      const method = saved.auth_method;
+      toast.success(
+        own &&
+          signInPart &&
+          signInChanged &&
+          saved.auth_mode === "individual" &&
+          (method === "api_key" || method === "oauth2")
+          ? t("signIn.ownSavedConnect", { method })
+          : t("saved", { part: part === "name" ? "name" : "other" })
+      );
       if (config)
-        await mutate(SWR_KEYS.adminIntegrationActions(integration.id));
+        await mutate(
+          own
+            ? SWR_KEYS.integrationActionPolicies(integration.id)
+            : SWR_KEYS.adminIntegrationActions(integration.id)
+        );
       await refresh();
     } catch (error) {
       if (error instanceof FetchError)
         setLineErrors(error.info?.line_errors ?? []);
-      toast.error(error instanceof Error ? error.message : t("saveFailed"));
+      toast.error(fetchErrorDetail(error) ?? t("saveFailed"));
     } finally {
       setBusy(false);
     }
@@ -268,15 +425,17 @@ export default function IntegrationConfigurationTab({
 
   async function connectWithFields() {
     setBusy(true);
+    setKeyRefused(false);
     try {
       await saveOrganizationConnection(integration.id, fields);
       setFields({});
       toast.success(t("organization.connected"));
       await refresh();
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : t("organization.failed")
-      );
+      // A refused key shows under the key field, where the admin fixes it.
+      if (isCredentialRefusal(error) && integration.auth_method === "api_key")
+        setKeyRefused(true);
+      else toast.error(fetchErrorDetail(error) ?? t("organization.failed"));
     } finally {
       setBusy(false);
     }
@@ -294,35 +453,68 @@ export default function IntegrationConfigurationTab({
         await refresh();
       })
       .catch((error: unknown) => {
-        if (!isSilentOAuthOutcome(error)) toast.error(t("organization.failed"));
+        const message = oauthFailureMessage(error, t("organization.failed"));
+        if (message) toast.error(message);
       })
       .finally(() => setBusy(false));
   }
 
   async function disconnect() {
+    setConfirming(null);
     setBusy(true);
     try {
       await deleteOrganizationConnection(integration.id);
       toast.success(t("organization.disconnected"));
       await refresh();
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : t("organization.failed")
-      );
+      toast.error(fetchErrorDetail(error) ?? t("organization.failed"));
     } finally {
       setBusy(false);
     }
   }
 
   const organizationState = integration.organization_status?.state;
+  const reconnect = organizationState === "needs_reconnect";
   // The users of a Required integration call with the organization account,
   // so the server keeps it connected.
   const required =
     integration.state === "required" ||
     integration.group_settings.some((setting) => setting.state === "required");
+  // The organization connection is set up only in the Admin panel.
   const shared =
-    integration.auth_mode === "shared" && integration.auth_method !== null;
+    !own &&
+    integration.auth_mode === "shared" &&
+    integration.auth_method !== null;
+  // A sign-in change of a saved individual sign-in makes each user connect
+  // again. On the user's own integration, it disconnects the user.
+  const usersReconnect =
+    integration.auth_mode === "individual" &&
+    (integration.auth_method === "oauth2" ||
+      integration.auth_method === "api_key");
+  // Who must connect again after a new address: each user of an own
+  // sign-in, or the admin for a working organization account. A client
+  // credentials sign-in gets a new token by itself.
+  const connectionsReconnect = usersReconnect
+    ? "users"
+    : shared &&
+        (integration.auth_method === "oauth2" ||
+          integration.auth_method === "api_key") &&
+        organizationState === "connected"
+      ? "organization"
+      : null;
   const disabled = busy || readOnly;
+
+  const saveButton = (part: Parameters<typeof save>[0], blocked = false) => (
+    <Section flexDirection="row" justifyContent="end" height="auto">
+      <Button
+        disabled={disabled || blocked}
+        aria-label={t("saveLabel", { card: part })}
+        onClick={() => void save(part)}
+      >
+        {busy ? t("saving") : t("save")}
+      </Button>
+    </Section>
+  );
 
   return (
     <Section gap={4} alignItems="stretch" height="auto">
@@ -332,222 +524,182 @@ export default function IntegrationConfigurationTab({
         </Text>
       )}
       <Card padding={4}>
-        <IntegrationNameField
-          value={name}
-          onChange={setName}
+        <Section gap={4} alignItems="stretch" height="auto">
+          <IntegrationNameField
+            value={name}
+            onChange={setName}
+            showErrors={showErrors}
+            disabled={disabled}
+          />
+          {saveButton("name", !nameChanged)}
+        </Section>
+      </Card>
+      {catalogKey === null && (
+        <Card padding={4}>
+          <Section gap={4} alignItems="stretch" height="auto">
+            <Content font="main-ui-action" title={t("connection.title")} />
+            {integration.config.shape === "mcp_server" ? (
+              <InputVertical
+                title={t("connection.serverUrl")}
+                error={
+                  showErrors && !normalizedUrl(serverUrl)
+                    ? t("connection.serverUrlError")
+                    : undefined
+                }
+              >
+                <InputTypeIn
+                  aria-label={t("connection.serverUrl")}
+                  value={serverUrl}
+                  variant={disabled ? "disabled" : "primary"}
+                  onChange={(event) => setServerUrl(event.target.value)}
+                />
+              </InputVertical>
+            ) : graphql ? (
+              <GraphQLFields
+                draft={graphql}
+                onChange={setGraphql}
+                showErrors={showErrors}
+                disabled={disabled || loadingSchema}
+                onLoadingChange={setLoadingSchema}
+                importError={importError}
+                onImportErrorChange={setImportError}
+              />
+            ) : (
+              <RestEndpointFields
+                draft={rest}
+                onChange={(next) => {
+                  setRest(next);
+                  setLineErrors([]);
+                }}
+                lineErrors={lineErrors}
+                showErrors={showErrors}
+                endpointsRequired={endpointsRequired}
+                disabled={disabled || loadingSchema}
+                onImportingChange={setLoadingSchema}
+                importError={importError}
+                onImportErrorChange={setImportError}
+              />
+            )}
+            {saveButton("connection", loadingSchema || importError !== null)}
+          </Section>
+        </Card>
+      )}
+      {/* The user's own catalog app signs in with Connect; its client is
+          the organization's. */}
+      {!(own && catalogSignIn) && (
+        <IntegrationSignInCard
+          key={signInKey}
+          personal={own}
+          saved
+          draft={signIn}
+          onChange={setSignIn}
+          methods={methods}
+          shape={integration.shape}
           showErrors={showErrors}
           disabled={disabled}
-        />
-      </Card>
-      <Card padding={4}>
-        <Section gap={4} alignItems="stretch" height="auto">
-          <Content
-            font="main-ui-action"
-            title={
-              catalogKey !== null
-                ? productsCopy("title")
-                : t("connection.title")
-            }
-            description={
-              catalogKey !== null ? productsCopy("description") : undefined
-            }
-          />
-          {integration.config.shape === "mcp_server" && catalogKey !== null ? (
+          requiresSignIn={catalogSignIn}
+          oauthClient={
+            !catalogSignIn ? undefined : entry?.needs_oauth_client ? (
+              <CatalogClientFields
+                entry={entry}
+                ownClient={ownClient}
+                onOwnClientChange={(checked) =>
+                  setSignIn({
+                    ...signIn,
+                    providerMode: checked ? "discovery" : "onyx",
+                    clientId: checked
+                      ? (integration.oauth_client?.client_id ?? "")
+                      : "",
+                    clientSecret: "",
+                  })
+                }
+                values={{
+                  client_id: signIn.clientId,
+                  client_secret: signIn.clientSecret,
+                }}
+                onChange={(values) =>
+                  setSignIn({
+                    ...signIn,
+                    clientId: values.client_id ?? "",
+                    clientSecret: values.client_secret ?? "",
+                  })
+                }
+                disabled={disabled}
+                missingClientId={showErrors && missingClientId}
+                hasClientSecret={signIn.hasClientSecret}
+              />
+            ) : null
+          }
+          footer={
             <>
-              {integration.config.products.map((product) => (
-                <InputHorizontal
-                  key={product.key}
-                  withLabel
-                  center
-                  title={product.name}
-                  description={
-                    stateCopy.productReason(
-                      !allowed(product)
-                        ? "needs_own_client"
-                        : product.reason === "needs_own_client"
-                          ? null
-                          : (product.reason ?? null)
-                    ) ?? undefined
-                  }
-                  disabled={disabled || !allowed(product)}
-                >
-                  <InputCheckbox
-                    aria-label={product.name}
-                    checked={productOn(product)}
-                    onCheckedChange={(checked) =>
-                      setProducts((current) => ({
-                        ...current,
-                        [product.key]: checked,
-                      }))
-                    }
-                  />
-                </InputHorizontal>
-              ))}
-              {showErrors && nextConfig() === null && (
+              {catalogKey !== null && showErrors && nextConfig() === null && (
                 <Text as="p" font="secondary-body" color="status-error-05">
-                  {productsCopy("required")}
+                  {stateCopy.productReason("needs_own_client") ?? ""}
                 </Text>
               )}
+              {integration.auth_mode !== "none" && (
+                <Text as="p" font="secondary-body" color="text-03">
+                  {signIn.authMethod === "client_credentials"
+                    ? t("signIn.clientCredentialsDescription")
+                    : own
+                      ? t("signIn.ownDescription")
+                      : t("signIn.description")}
+                </Text>
+              )}
+              {!own && (
+                <InputHorizontal
+                  withLabel
+                  title={t("alwaysAllow.title")}
+                  description={t("alwaysAllow.description")}
+                  disabled={disabled}
+                >
+                  <InputSwitch
+                    aria-label={t("alwaysAllow.title")}
+                    checked={alwaysAllow}
+                    disabled={disabled}
+                    onCheckedChange={setAlwaysAllow}
+                  />
+                </InputHorizontal>
+              )}
+              {saveButton("signIn")}
             </>
-          ) : integration.config.shape === "mcp_server" ? (
-            <InputVertical
-              title={t("connection.serverUrl")}
-              error={
-                showErrors && !normalizedUrl(serverUrl)
-                  ? t("connection.serverUrlError")
-                  : undefined
-              }
-            >
-              <InputTypeIn
-                aria-label={t("connection.serverUrl")}
-                value={serverUrl}
-                variant={disabled ? "disabled" : "primary"}
-                onChange={(event) => setServerUrl(event.target.value)}
-              />
-            </InputVertical>
-          ) : graphql ? (
-            <GraphQLFields
-              draft={graphql}
-              onChange={setGraphql}
-              showErrors={showErrors}
-              disabled={disabled || loadingSchema}
-              onLoadingChange={setLoadingSchema}
-              importError={importError}
-              onImportErrorChange={setImportError}
-            />
-          ) : (
-            <RestEndpointFields
-              draft={rest}
-              onChange={(next) => {
-                setRest(next);
-                setLineErrors([]);
-              }}
-              lineErrors={lineErrors}
-              showErrors={showErrors}
-              endpointsRequired={endpointsRequired}
-              disabled={disabled || loadingSchema}
-              onImportingChange={setLoadingSchema}
-              importError={importError}
-              onImportErrorChange={setImportError}
-            />
-          )}
-        </Section>
-      </Card>
-      <Card padding={4}>
-        <Section gap={4} alignItems="stretch" height="auto">
-          <Content
-            font="main-ui-action"
-            title={t("signIn.title")}
-            description={
-              integration.auth_mode === "none"
-                ? undefined
-                : signIn.authMethod === "client_credentials"
-                  ? t("signIn.clientCredentialsDescription")
-                  : t("signIn.description")
-            }
-          />
-          {catalogSignIn ? (
-            <SignInModeField
-              draft={signIn}
-              onChange={setSignIn}
-              methods={methods}
-              shape={integration.shape}
-              showErrors={showErrors}
-              disabled={disabled}
-              requiresSignIn
-            />
-          ) : (
-            <IntegrationSignInFields
-              draft={signIn}
-              onChange={setSignIn}
-              methods={methods}
-              shape={integration.shape}
-              showErrors={showErrors}
-              disabled={disabled}
-            />
-          )}
-          {catalogSignIn && entry && (
-            <CatalogClientFields
-              entry={entry}
-              ownClient={ownClient}
-              onOwnClientChange={(checked) =>
-                setSignIn({
-                  ...signIn,
-                  providerMode: checked ? "discovery" : "onyx",
-                  clientId: checked
-                    ? (integration.oauth_client?.client_id ?? "")
-                    : "",
-                  clientSecret: "",
-                })
-              }
-              values={{
-                client_id: signIn.clientId,
-                client_secret: signIn.clientSecret,
-              }}
-              onChange={(values) =>
-                setSignIn({
-                  ...signIn,
-                  clientId: values.client_id ?? "",
-                  clientSecret: values.client_secret ?? "",
-                })
-              }
-              disabled={disabled}
-              missingClientId={showErrors && missingClientId}
-              hasClientSecret={signIn.hasClientSecret}
-            />
-          )}
-          <InputHorizontal
-            withLabel
-            title={t("alwaysAllow.title")}
-            description={t("alwaysAllow.description")}
-            disabled={disabled}
-          >
-            <InputSwitch
-              aria-label={t("alwaysAllow.title")}
-              checked={alwaysAllow}
-              disabled={disabled}
-              onCheckedChange={setAlwaysAllow}
-            />
-          </InputHorizontal>
-          <Section flexDirection="row" justifyContent="end" height="auto">
-            <Button
-              disabled={disabled || loadingSchema || importError !== null}
-              onClick={() => void save()}
-            >
-              {busy ? t("saving") : t("save")}
-            </Button>
-          </Section>
-        </Section>
-      </Card>
+          }
+        />
+      )}
       {shared && (
-        <Card padding={4}>
+        <Card
+          ref={organizationCardRef}
+          tabIndex={-1}
+          aria-label={t("organization.title")}
+          padding={4}
+        >
           <Section gap={4} alignItems="stretch" height="auto">
             <Content
               font="main-ui-action"
               title={t("organization.title")}
               description={t("organization.description")}
             />
-            {integration.organization_status?.reason && (
-              <MessageCard
-                variant="warning"
-                title={integration.organization_status.reason}
-              />
-            )}
             <Section gap={0.25} alignItems="start" height="auto">
               <Text
                 as="p"
                 font="secondary-body"
-                color={stateCopy.memberColor(
-                  organizationState === "connected"
-                    ? "connected"
-                    : "not_connected"
-                )}
+                color={
+                  reconnect
+                    ? "status-warning-05"
+                    : stateCopy.memberColor(
+                        organizationState === "connected"
+                          ? "connected"
+                          : "not_connected"
+                      )
+                }
               >
-                {stateCopy.memberLabel(
-                  organizationState === "connected"
-                    ? "connected"
-                    : "not_connected"
-                )}
+                {reconnect
+                  ? stateCopy.adminLabel("needs_reconnect")
+                  : stateCopy.memberLabel(
+                      organizationState === "connected"
+                        ? "connected"
+                        : "not_connected"
+                    )}
               </Text>
               {stateCopy.adminReason(integration) && (
                 <Text as="p" font="secondary-body" color="text-03">
@@ -560,8 +712,17 @@ export default function IntegrationConfigurationTab({
                 <CredentialFieldInputs
                   fields={integration.credential_fields}
                   values={fields}
-                  onChange={setFields}
+                  onChange={(values) => {
+                    setFields(values);
+                    setKeyRefused(false);
+                  }}
                   disabled={disabled}
+                  error={(field) =>
+                    keyRefused &&
+                    field.key === integration.credential_fields[0]?.key
+                      ? signInCopy("keyRefused")
+                      : undefined
+                  }
                 />
               )}
             <Section
@@ -581,8 +742,7 @@ export default function IntegrationConfigurationTab({
                 >
                   {t("organization.newToken")}
                 </Button>
-              ) : organizationState !== "connected" &&
-                organizationState !== "needs_reconnect" ? null : required ? (
+              ) : organizationState !== "connected" ? null : required ? (
                 <Text as="p" font="secondary-body" color="text-03">
                   {t("organization.requiredNoDisconnect")}
                 </Text>
@@ -590,7 +750,7 @@ export default function IntegrationConfigurationTab({
                 <Button
                   prominence="secondary"
                   disabled={disabled}
-                  onClick={() => void disconnect()}
+                  onClick={() => setConfirming("disconnect")}
                 >
                   {t("organization.disconnect")}
                 </Button>
@@ -598,7 +758,9 @@ export default function IntegrationConfigurationTab({
               {organizationState !== "connected" &&
                 (integration.auth_method === "oauth2" ? (
                   <Button disabled={disabled} onClick={connectOrganization}>
-                    {t("organization.connect")}
+                    {reconnect
+                      ? t("organization.reconnect")
+                      : t("organization.connect")}
                   </Button>
                 ) : integration.auth_method === "api_key" ? (
                   <Button
@@ -610,12 +772,75 @@ export default function IntegrationConfigurationTab({
                     }
                     onClick={() => void connectWithFields()}
                   >
-                    {t("organization.connect")}
+                    {reconnect
+                      ? t("organization.reconnect")
+                      : t("organization.connect")}
                   </Button>
                 ) : null)}
             </Section>
           </Section>
         </Card>
+      )}
+      {confirming === "disconnect" && (
+        <ConfirmationModalLayout
+          icon={SvgXCircle}
+          color="error"
+          title={t("organization.confirmDisconnect.title")}
+          onClose={busy ? undefined : () => setConfirming(null)}
+          submit={
+            <Button
+              variant="danger"
+              disabled={busy}
+              onClick={() => void disconnect()}
+            >
+              {t("organization.disconnect")}
+            </Button>
+          }
+        >
+          {t("organization.confirmDisconnect.description", {
+            name: integration.name,
+          })}
+        </ConfirmationModalLayout>
+      )}
+      {confirming === "signIn" && (
+        <ConfirmationModalLayout
+          icon={SvgAlertTriangle}
+          color="warning"
+          title={t("signIn.confirm.title")}
+          onClose={busy ? undefined : () => setConfirming(null)}
+          submit={
+            <Button disabled={busy} onClick={() => void save("signIn", true)}>
+              {t("signIn.confirm.submit")}
+            </Button>
+          }
+        >
+          {!own
+            ? t("signIn.confirm.description", { name: integration.name })
+            : signInToSave.authMode === "none"
+              ? t("signIn.confirm.ownNoSignIn", { name: integration.name })
+              : t("signIn.confirm.ownDescription", { name: integration.name })}
+        </ConfirmationModalLayout>
+      )}
+      {confirming === "connection" && (
+        <ConfirmationModalLayout
+          icon={SvgAlertTriangle}
+          color="warning"
+          title={t("connection.confirm.title")}
+          onClose={busy ? undefined : () => setConfirming(null)}
+          submit={
+            <Button
+              disabled={busy}
+              onClick={() => void save("connection", true)}
+            >
+              {t("connection.confirm.submit")}
+            </Button>
+          }
+        >
+          {t("connection.confirm.description", {
+            name: integration.name,
+            who: connectionsReconnect ?? "users",
+          })}
+        </ConfirmationModalLayout>
       )}
       <UnsavedChangesModal
         open={unsavedChanges.confirmationOpen}

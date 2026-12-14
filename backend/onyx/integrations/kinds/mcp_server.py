@@ -22,7 +22,10 @@ from onyx.integrations.call_credentials import (
     mcp_oauth_server,
     resolve_call_credentials,
 )
-from onyx.integrations.connection_models import ConnectionSecret
+from onyx.integrations.connection_models import (
+    ConnectionSecret,
+    credential_refused_detail,
+)
 from onyx.integrations.connections import (
     ConnectionProblem,
     MissingHeaderValueError,
@@ -157,6 +160,7 @@ def prepare_mcp_actions_fetch(
     )
     integration_id = integration.id
     name = integration.name
+    auth_method = integration.auth_method
 
     def load(endpoint: McpEndpoint) -> MCPToolListing | Exception:
         try:
@@ -244,7 +248,7 @@ def prepare_mcp_actions_fetch(
             ) or has_auth_rejection_response(error):
                 raise OnyxError(
                     OnyxErrorCode.CREDENTIAL_INVALID,
-                    f"{name} refused the credential. Reconnect it and try again.",
+                    credential_refused_detail(name, auth_method),
                 ) from error
             raise error
         # The listing stays fresh only as long as every server says.

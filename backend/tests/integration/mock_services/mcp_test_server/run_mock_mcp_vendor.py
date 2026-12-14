@@ -69,6 +69,7 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Annotated, Any
+from urllib.parse import urlencode
 
 import uvicorn
 from fastapi import FastAPI, Form, Request
@@ -527,11 +528,23 @@ def _add_oauth_routes(app: FastAPI, vendor: MockVendor) -> None:
             vendor.redirect_uris and redirect_uri not in vendor.redirect_uris
         ):
             return _oauth_error("invalid_request")
+        # RFC 6749 4.1.2.1: with a valid redirect URI, the error goes back to
+        # the client on the redirect.
+        separator = "&" if "?" in redirect_uri else "?"
+        state = {"state": params["state"]} if "state" in params else {}
         if params.get("response_type") != "code":
-            return _oauth_error("unsupported_response_type")
+            return RedirectResponse(
+                f"{redirect_uri}{separator}"
+                + urlencode({"error": "unsupported_response_type", **state}),
+                status_code=302,
+            )
         scopes = params.get("scope", "").split()
         if not scopes or not set(scopes) <= set(vendor.all_scopes()):
-            return _oauth_error("invalid_scope")
+            return RedirectResponse(
+                f"{redirect_uri}{separator}"
+                + urlencode({"error": "invalid_scope", **state}),
+                status_code=302,
+            )
         code = secrets.token_urlsafe(24)
         vendor.codes[code] = _Grant(
             client_id=vendor.client_id,
@@ -540,7 +553,6 @@ def _add_oauth_routes(app: FastAPI, vendor: MockVendor) -> None:
             code_challenge=params.get("code_challenge", ""),
             offline=params.get("access_type") == "offline",
         )
-        separator = "&" if "?" in redirect_uri else "?"
         location = f"{redirect_uri}{separator}code={code}"
         if "state" in params:
             location += f"&state={params['state']}"

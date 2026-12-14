@@ -44,6 +44,7 @@ export function makeMemberIntegration(
     catalog_key: null,
     products: [],
     created_by_you: false,
+    private_to_you: false,
     used_by_plugins: [],
     ...overrides,
   };
@@ -65,6 +66,7 @@ export function makeMemberAction(
     always_asks: false,
     argument_names: [],
     mcp_server_id: null,
+    can_test: false,
     user_policy: null,
     ...overrides,
   };

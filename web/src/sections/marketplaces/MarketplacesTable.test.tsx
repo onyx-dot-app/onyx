@@ -17,6 +17,13 @@ import {
 } from "@/sections/marketplaces/__fixtures__/marketplace";
 
 let mockIsMobile = false;
+let mockCanCreate = true;
+jest.mock("@/lib/permissions/hooks", () => ({
+  usePermissionAuthority: () => ({
+    isGlobalHolder: mockCanCreate,
+    isScopedManager: false,
+  }),
+}));
 jest.mock("@/hooks/useScreenSize", () => ({
   __esModule: true,
   default: () => ({ isMobile: mockIsMobile }),
@@ -31,6 +38,7 @@ function user() {
 afterEach(() => {
   jest.restoreAllMocks();
   mockIsMobile = false;
+  mockCanCreate = true;
 });
 
 function Table() {
@@ -132,6 +140,33 @@ test("a failed sync shows its reason and offers Sync now", async () => {
       )
     ).toBe(true)
   );
+});
+
+test("without create:plugins a failed sync offers no Sync now", async () => {
+  mockCanCreate = false;
+  mockFetch({
+    "/api/marketplaces": {
+      marketplaces: [summaryFixture({ last_error: "Gone." })],
+    },
+  });
+  render(<Table />);
+  const actor = user();
+
+  expect(
+    await screen.findByText("The last sync of acme/plugins (personal) failed")
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Sync now" })
+  ).not.toBeInTheDocument();
+  await actor.click(
+    screen.getByRole("button", { name: "Actions for acme/plugins (personal)" })
+  );
+  expect(
+    await screen.findByRole("menuitem", { name: /Replace login/ })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("menuitem", { name: /Sync now/ })
+  ).not.toBeInTheDocument();
 });
 
 test("a running sync disables Sync now", async () => {

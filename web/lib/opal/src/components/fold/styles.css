@@ -5,6 +5,10 @@
    scrollIntoView cannot scroll the content while the height animates. */
 .opal-fold-inner {
   overflow: clip;
+  /* A clip does not reset a flex or grid item's automatic minimum size as a
+     scroll container does, so wide content would widen the fold past its
+     parent. */
+  min-width: 0;
 }
 
 /* A block formatting context, so a child's margin stays inside the content:

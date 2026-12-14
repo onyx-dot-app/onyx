@@ -59,7 +59,9 @@ export function AdminNameCell({
       <div className="shrink-0">
         <Icon size={20} />
       </div>
-      <div className="min-w-0 flex-1">
+      {/* No width of its own: a long description cannot widen the table, so
+          the one-line clamp cuts it and the row's "…" stays on screen. */}
+      <div className="w-0 min-w-0 flex-1">
         <Content
           title={title}
           description={description}
