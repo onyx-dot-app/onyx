@@ -319,7 +319,7 @@ def test_callback_with_a_wrong_or_missing_issuer_is_rejected_before_the_exchange
 
 
 @pytest.mark.parametrize("callback_iss", ["correct", "other"])
-def test_provider_error_text_is_shown_only_after_the_issuer_check(
+def test_provider_error_is_mapped_only_after_the_issuer_check(
     db_session: Session,
     make_test_user: MakeTestUser,
     auth_server: FakeAuthorizationServer,
@@ -335,8 +335,10 @@ def test_provider_error_text_is_shown_only_after_the_issuer_check(
         _callback(user, db_session, {**params, "error_description": "Provider\ntext"})
 
     if callback_iss == "correct":
-        # One line, because the text also goes to the log.
-        assert error.value.detail == "Provider text"
+        # The provider's own text goes only to the log.
+        assert error.value.detail == (
+            f"{integration.name} did not give Onyx access. Try again."
+        )
         assert error.value.extra == {"oauth_error": "access_denied"}
     else:
         assert "Provider" not in error.value.detail

@@ -81,6 +81,7 @@ export function makeAction(
     always_asks: false,
     argument_names: [],
     mcp_server_id: 1,
+    can_test: false,
     ...overrides,
   };
 }

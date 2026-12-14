@@ -28,13 +28,22 @@ from onyx.server.features.mcp.models import (
     MCPOAuthDiscoveryResponse,
     OAuthServerMetadata,
 )
-from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
+from onyx.server.features.mcp.ssrf import ResponseBudget, mcp_ssrf_httpx_client_factory
 from onyx.utils.logger import setup_logger
 from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 
 AUTHORIZATION_CHECK_TIMEOUT_SECONDS = 5.0
+# A member can start discovery for any URL, so a server must not make Onyx
+# read an unbounded body into memory.
+_MAX_DISCOVERY_BYTES = 5 * 1024 * 1024
+
+
+def _discovery_client() -> httpx2.AsyncClient:
+    return ResponseBudget(_MAX_DISCOVERY_BYTES).attach(
+        mcp_ssrf_httpx_client_factory(timeout=httpx2.Timeout(5))
+    )
 
 
 async def discover_oauth_capabilities(
@@ -63,7 +72,7 @@ async def _discover_server_scopes(server_url: str) -> list[str]:
     try:
         async with (
             asyncio.timeout(15),
-            mcp_ssrf_httpx_client_factory(timeout=httpx2.Timeout(5)) as client,
+            _discovery_client() as client,
         ):
             metadata = await _discover_metadata(client, server_url, None)
     except (httpx2.HTTPError, TimeoutError, ValueError, SSRFException):
@@ -161,7 +170,7 @@ async def _discover_metadata(
 async def _discover_oauth_capabilities(
     server_url: str, challenge_url: str | None
 ) -> MCPOAuthDiscoveryResponse:
-    async with mcp_ssrf_httpx_client_factory(timeout=httpx2.Timeout(5)) as client:
+    async with _discovery_client() as client:
         found = await _discover_metadata(client, server_url, challenge_url)
     metadata = found.authorization_server
     if metadata is None:

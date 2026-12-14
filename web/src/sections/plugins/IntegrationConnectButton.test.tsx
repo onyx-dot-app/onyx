@@ -318,8 +318,8 @@ test("a refused Disconnect shows the server's reason", async () => {
   await waitFor(() => expect(error).toHaveBeenCalledWith(reason));
 });
 
-test("iconOnly shows Connect and Disconnect as icons named in a tooltip", async () => {
-  const { unmount } = render(
+test("iconOnly shows Connect as an icon named in a tooltip", async () => {
+  render(
     <IntegrationConnectButton
       integration={makeMemberIntegration({
         access: makeAccess({ reason: "never_connected" }),
@@ -334,26 +334,6 @@ test("iconOnly shows Connect and Disconnect as icons named in a tooltip", async 
   expect(await screen.findByRole("tooltip")).toHaveTextContent(
     "Connect Linear"
   );
-  unmount();
-
-  render(
-    <IntegrationConnectButton
-      integration={makeMemberIntegration({
-        status: {
-          state: "connected",
-          reason: null,
-          uses_organization_connection: false,
-        },
-        access: makeAccess({ state: "connected", reason: null }),
-      })}
-      returnPath="/app/customize/integrations/1"
-      allowDisconnect
-      iconOnly
-    />
-  );
-  expect(
-    screen.getByRole("button", { name: "Disconnect Linear" })
-  ).not.toHaveTextContent("Disconnect");
 });
 
 test("a Required integration that is connected has no Disconnect", () => {

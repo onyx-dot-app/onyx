@@ -12,8 +12,10 @@ from fastapi import Request
 from onyx.auth.permissions import (
     ALL_PERMISSIONS,
     CE_UNGATED_PERMISSIONS,
+    DEFAULT_GROUP_TOGGLEABLE_PERMISSIONS,
     IMPLIED_PERMISSIONS,
     NON_TOGGLEABLE_PERMISSIONS,
+    PERMISSION_REGISTRY,
     get_effective_permissions,
     has_explicit_permission,
     has_global_permission,
@@ -24,6 +26,7 @@ from onyx.auth.permissions import (
 from onyx.auth.users import get_anonymous_user
 from onyx.db.enums import Permission, PermissionAuthority
 from onyx.db.permissions import parse_permission_values
+from onyx.db.plugin import assert_can_create_plugins
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.variable_functionality import global_version
@@ -280,6 +283,17 @@ class TestCEUngatedPermissions:
     def test_ce_ungated_set_contains_add_agents(self) -> None:
         assert Permission.ADD_AGENTS in CE_UNGATED_PERMISSIONS
 
+    def test_create_tokens_ce_ungated_implied_and_toggleable(self) -> None:
+        user = MagicMock()
+        user.effective_permissions = ["basic"]
+        tokens = {Permission.CREATE_INTEGRATIONS, Permission.CREATE_PLUGINS}
+        assert tokens <= get_effective_permissions(user)
+        assert tokens <= DEFAULT_GROUP_TOGGLEABLE_PERMISSIONS
+        assert tokens <= {p for e in PERMISSION_REGISTRY for p in e.permissions}
+        assert {p.value for p in tokens} <= resolve_effective_permissions(
+            {Permission.MANAGE_ACTIONS.value, Permission.MANAGE_PLUGINS.value}
+        )
+
 
 class TestRequirePermission:
     def setup_method(self) -> None:
@@ -356,6 +370,25 @@ class TestRequirePermission:
         with pytest.raises(OnyxError) as exc_info:
             await dep(request=_request([Permission.READ_SEARCH]), user=user)
         assert exc_info.value.error_code == OnyxErrorCode.INSUFFICIENT_PERMISSIONS
+
+    @pytest.mark.asyncio
+    async def test_pat_scope_caps_plugin_creation_past_the_route(self) -> None:
+        """Plugin creation checks create:plugins below the route gate, so the
+        token cap must reach it there too."""
+        user = MagicMock()
+        user.effective_permissions = ["basic", "create:plugins"]
+        user.is_group_manager = False
+
+        dep = require_permission(Permission.READ_SEARCH)
+        await dep(request=_request([Permission.READ_SEARCH]), user=user)
+        with pytest.raises(OnyxError, match="permission to add plugins"):
+            assert_can_create_plugins(user)
+
+        scopes = [Permission.READ_SEARCH, Permission.CREATE_PLUGINS]
+        await dep(request=_request(scopes), user=user)
+        assert_can_create_plugins(user)
+        await dep(request=_request(None), user=user)
+        assert_can_create_plugins(user)
 
     @pytest.mark.asyncio
     async def test_pat_scope_caps_admin(self) -> None:

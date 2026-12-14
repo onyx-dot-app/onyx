@@ -56,16 +56,17 @@ class ConnectedMCPServer(BaseModel):
         return model_tool_name(NO_AUTH_SERVER_NAME, tool_name)
 
 
-@pytest.fixture(scope="session")
-def mcp_no_auth_server() -> Generator[None, None, None]:
-    """Run the no-auth mock MCP server for the session's tests."""
-    if not NO_AUTH_MCP_SERVER_SCRIPT.exists():
+def serve_mock_mcp_server(
+    script: Path, port: int, *args: str
+) -> Generator[None, None, None]:
+    """Run a mock MCP server script on `port` until the generator closes."""
+    if not script.exists():
         raise FileNotFoundError(
-            f"Expected MCP server script at {NO_AUTH_MCP_SERVER_SCRIPT}, but it was not found"
+            f"Expected MCP server script at {script}, but it was not found"
         )
     process = subprocess.Popen(
-        [sys.executable, str(NO_AUTH_MCP_SERVER_SCRIPT), str(NO_AUTH_MCP_SERVER_PORT)],
-        cwd=NO_AUTH_MCP_SERVER_SCRIPT.parent,
+        [sys.executable, str(script), *args, str(port)],
+        cwd=script.parent,
     )
     try:
         deadline = time.monotonic() + 10
@@ -76,10 +77,7 @@ def mcp_no_auth_server() -> Generator[None, None, None]:
                 )
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
                 sock.settimeout(0.5)
-                if (
-                    sock.connect_ex((NO_AUTH_MCP_SERVER_HOST, NO_AUTH_MCP_SERVER_PORT))
-                    == 0
-                ):
+                if sock.connect_ex((NO_AUTH_MCP_SERVER_HOST, port)) == 0:
                     break
             if time.monotonic() > deadline:
                 raise TimeoutError(
@@ -93,6 +91,12 @@ def mcp_no_auth_server() -> Generator[None, None, None]:
             process.wait(timeout=5)
         except subprocess.TimeoutExpired:
             process.kill()
+
+
+@pytest.fixture(scope="session")
+def mcp_no_auth_server() -> Generator[None, None, None]:
+    """Run the no-auth mock MCP server for the session's tests."""
+    yield from serve_mock_mcp_server(NO_AUTH_MCP_SERVER_SCRIPT, NO_AUTH_MCP_SERVER_PORT)
 
 
 @pytest.fixture

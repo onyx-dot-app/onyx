@@ -41,10 +41,12 @@ export async function connectWithOAuth(
   /** Called after the sign-in started, just before the page leaves.
    * Returns false to stay on the page, for example when it could not keep
    * its state for the return. */
-  beforeRedirect?: () => boolean | void
+  beforeRedirect?: () => boolean | void,
+  /** A blank tab that the click opened before an await. */
+  popup?: Window | null
 ): Promise<"connected" | "redirected"> {
   try {
-    await launchOAuth(() => start(returnPath));
+    await launchOAuth(() => start(returnPath), { popup });
     return "connected";
   } catch (error) {
     if (
