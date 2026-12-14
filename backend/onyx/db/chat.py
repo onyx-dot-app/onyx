@@ -2605,6 +2605,9 @@ def create_new_chat_message(
     commit: bool = True,
     reserved_message_id: int | None = None,
     reasoning_tokens: str | None = None,
+    # False for a queued message that becomes its turn's message: its
+    # submission already moved the chat, and a later chat must stay newer.
+    update_recency: bool = True,
 ) -> ChatMessage:
     if reserved_message_id is not None:
         existing_message = db_session.query(ChatMessage).get(reserved_message_id)
@@ -2643,7 +2646,7 @@ def create_new_chat_message(
     parent_message.latest_child_message_id = new_chat_message.id
     # A user's message is the chat's activity: the sidebar orders chats by it
     # (`time_updated`). Other writes to the chat, such as a rename, leave it.
-    if message_type == MessageType.USER:
+    if message_type == MessageType.USER and update_recency:
         update_chat_session_updated_at_timestamp(chat_session_id, db_session)
     if commit:
         db_session.commit()
