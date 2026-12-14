@@ -350,6 +350,7 @@ function SharedChatTitle({ chatSession }: SharedChatTitleProps) {
         // 0.5rem more than the crumbs' own gap: it is a note, not a crumb
         <div className="shrink-0 ps-2 max-md:hidden">
           <Text
+            as="p"
             font="secondary-body"
             color="text-03"
             wordWrap="whitespace-nowrap"
