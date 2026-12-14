@@ -171,7 +171,9 @@ export default function ToolConnectCard({
         subtitle={t(
           target.needs_admin ? "card.adminDescription" : "card.description"
         )}
-        body={
+        body={null}
+        // In the footer, so that a failure shows on a folded card too.
+        footerSummary={
           failure && (
             <Text
               as="p"

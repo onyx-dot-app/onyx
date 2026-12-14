@@ -146,6 +146,9 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
   const descriptionId = useId();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A failed submit and a turned page open a folded card: its error and
+  // its new page show only in the details.
+  const [open, setOpen] = useState(true);
 
   const choiceOf = (item: ToolQuestion) => choices.get(item.id) ?? NO_CHOICE;
   const setChoice = (item: ToolQuestion, choice: Choice) =>
@@ -173,6 +176,7 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
     } catch (cause) {
       console.error("Failed to submit answers:", cause);
       setError(fetchErrorDetail(cause) ?? t("submitError"));
+      setOpen(true);
     } finally {
       setSubmitting(false);
     }
@@ -191,6 +195,7 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
 
   function turnTo(next: number) {
     pageTurned.current = true;
+    setOpen(true);
     setPage(next);
   }
 
@@ -211,6 +216,8 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
         title={item?.question ?? ""}
         titleMaxLines={null}
         announcement={item?.question ?? ""}
+        open={open}
+        onOpenChange={setOpen}
         headerAside={
           total > 1 && (
             <Text
