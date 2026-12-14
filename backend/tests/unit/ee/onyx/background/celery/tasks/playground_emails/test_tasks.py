@@ -108,6 +108,8 @@ class TestPlaygroundSendDueEmail:
     period, and most runs stop early."""
 
     TRIAL_START = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    TRIAL_END = TRIAL_START + timedelta(days=14)
+    DELETE_AT = TRIAL_END + timedelta(days=7)
 
     @pytest.fixture
     def creator(self) -> MagicMock:
@@ -118,7 +120,13 @@ class TestPlaygroundSendDueEmail:
         return person
 
     @pytest.fixture
-    def run(self, monkeypatch: pytest.MonkeyPatch, creator: MagicMock) -> MagicMock:
+    def fields(self) -> MagicMock:
+        return MagicMock(return_value=FIELDS)
+
+    @pytest.fixture
+    def run(
+        self, monkeypatch: pytest.MonkeyPatch, creator: MagicMock, fields: MagicMock
+    ) -> MagicMock:
         """Wires the job to fakes; returns the engine run."""
         run = MagicMock(return_value=None)
 
@@ -140,27 +148,27 @@ class TestPlaygroundSendDueEmail:
             "cached_tenant_usage_limit_state",
             lambda _tenant_id: TenantUsageLimitState(
                 trial_start=self.TRIAL_START,
-                trial_end=self.TRIAL_START + timedelta(days=14),
+                trial_end=self.TRIAL_END,
+                delete_at=self.DELETE_AT,
             ),
         )
         monkeypatch.setattr(tasks, "get_session_with_current_tenant", session)
         monkeypatch.setattr(tasks, "fetch_user_by_id", lambda *_: creator)
-        monkeypatch.setattr(tasks, "trial_email_fields", lambda _creator: FIELDS)
+        monkeypatch.setattr(tasks, "trial_email_fields", fields)
         monkeypatch.setattr(tasks, "run_lifecycle_emails", run)
         return run
 
     def test_runs_the_engine_for_the_creator_over_the_trial(
-        self, run: MagicMock, creator: MagicMock
+        self, run: MagicMock, creator: MagicMock, fields: MagicMock
     ) -> None:
         playground_send_due_email(tenant_id="tenant")
 
-        _db, person, emails, period, _now, fields = run.call_args.args
+        _db, person, emails, period, _now, values = run.call_args.args
         assert person is creator
         assert emails is tasks.TRIAL_EMAILS
-        assert period == Period(
-            start=self.TRIAL_START, end=self.TRIAL_START + timedelta(days=14)
-        )
-        assert fields is FIELDS
+        assert period == Period(start=self.TRIAL_START, end=self.TRIAL_END)
+        assert values is FIELDS
+        fields.assert_called_once_with(creator, self.TRIAL_END, self.DELETE_AT)
 
     @pytest.mark.parametrize(
         "change",

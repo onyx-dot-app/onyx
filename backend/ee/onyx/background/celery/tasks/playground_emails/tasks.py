@@ -92,7 +92,7 @@ def playground_send_due_email(*, tenant_id: str) -> None:
                 TRIAL_EMAILS,
                 period,
                 now,
-                trial_email_fields(creator),
+                trial_email_fields(creator, period.end, trial.delete_at),
             )
         except Exception:
             task_logger.exception("Playground trial email failed: tenant=%s", tenant_id)
