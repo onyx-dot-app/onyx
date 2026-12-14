@@ -2696,3 +2696,41 @@ test("Sources is the last item of an answer's footer, after the time", async () 
     screen.getByTestId("AgentMessage/toolbar")
   );
 });
+
+test.each([
+  { versions: [NEW_ANSWER_NODE_ID], switcher: false },
+  { versions: [OLD_ANSWER_NODE_ID, NEW_ANSWER_NODE_ID], switcher: true },
+])(
+  "a response stopped before any text shows the version switch = $switcher, and no content actions",
+  async ({ versions, switcher }) => {
+    seedSessionAwaitingAnswer();
+    render(
+      <AgentMessage
+        rawPackets={[
+          {
+            placement,
+            obj: {
+              type: PacketType.STOP,
+              stop_reason: StopReason.USER_CANCELLED,
+            },
+          },
+        ]}
+        chatState={chatState}
+        nodeId={NEW_ANSWER_NODE_ID}
+        llmManager={null}
+        timeSent="2026-01-01T12:00:00Z"
+        otherMessagesCanSwitchTo={versions}
+        onMessageSelection={() => {}}
+        alwaysShowFooter
+        disableTTS
+      />
+    );
+    await screen.findByTestId("message-time");
+    expect(screen.queryByTestId("MessageSwitcher/container") !== null).toBe(
+      switcher
+    );
+    expect(
+      screen.queryByTestId("AgentMessage/copy-button")
+    ).not.toBeInTheDocument();
+  }
+);
