@@ -158,14 +158,13 @@ If your Slack instance is an [Enterprise Grid](https://slack.com/help/articles/3
     Under **Settings**, open **Install App** and click **Install to organization**, followed by your org name.
     Do not click **Install to**, followed by a workspace name. Slack refuses that install for an org-ready app.
     Approve the request as an Org Admin. On the approval page,
-    **Add to specific workspaces now** can deploy the bot to up to 5 workspaces. If you skip it,
-    the bot is in no workspace.
+    use **Add to specific workspaces now** to deploy the bot to up to 5 workspaces.
   </Step>
   <Step title="Deploy the bot to each workspace you want indexed">
-    Slack does not auto-deploy org-approved apps to every workspace. To add more workspaces,
-    open the Grid org admin panel (`https://<your-org>.enterprise.slack.com/admin`) → **Apps** → **Onyx Connector**,
+    Onyx indexes only the workspaces that the bot is deployed to. The bot must be in at least one workspace.
+    Slack does not deploy an org-approved app to every workspace. To add workspaces after the install, or more than 5,
+    open the Grid org admin panel (`https://<your-org>.enterprise.slack.com/admin`) → **Apps** → **OnyxConnector**,
     and select the workspaces the bot should be deployed to.
-    Without this step Onyx only sees the workspace the app was developed in.
   </Step>
   <Step title="Copy the org-level bot token">
     Back on the app's **Install App** page, copy the **Bot User OAuth Token**.
@@ -244,6 +243,11 @@ How Onyx adds the bot:
   Slack shows the channel members that the bot was added.
 - If someone removes the bot from a private channel, Onyx adds it again in the next index attempt.
   To stop indexing a channel, add it to **Channels to Exclude**.
+- The first index attempt reads each private channel from **Index Documents After**, or from its first message.
+  A later attempt reads only the time since the previous attempt. If Onyx adds the bot to a channel later,
+  it does not read that channel's older messages.
+  This happens when you switch an existing connector to **Bot and Org Admin Tokens**, or when an earlier add failed.
+  To read the older messages, run **Manage Index** → **Full Re-index**.
 - If Slack refuses to add the bot to a channel, Onyx skips that channel and indexes the other channels.
 - If Slack rejects the Org Admin token, Onyx stops adding the bot. It still indexes the channels that the bot is in.
   Slack rejects the token, for example, when the admin is deactivated.
@@ -270,7 +274,9 @@ This table applies when **Document Access** is set to **Sync with Slack**.
   </Accordion>
 
   <Accordion title="Onyx only indexes channels from one workspace">
-    Slack only reports the workspaces the bot has been added to. Open the Grid org admin panel → **Apps** → **Onyx Connector** and add it to every workspace you want indexed, then start a new index attempt from the connector page.
+    Slack only reports the workspaces the bot has been added to.
+    Open the Grid org admin panel → **Apps** → **OnyxConnector** and add it to every workspace you want indexed,
+    then start a new index attempt from the connector page.
   </Accordion>
 
   <Accordion title="Onyx does not add the bot to private channels">
