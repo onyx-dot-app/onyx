@@ -22,6 +22,10 @@ export type CatalogFilter = "discover" | "mine";
  * one- or two-column grid ends on a full row. */
 export const SECTION_PREVIEW = 8;
 
+/** The cards a page of a catalog shows once Show all, a search or Created by
+ * you opens the whole list. Even, as the cards are two to a row. */
+export const CATALOG_PAGE_SIZE = 12;
+
 /** Where a card sits on Discover: a category, or a marketplace that the
  * organization added, which gets a section of its own. */
 export type SectionKey =

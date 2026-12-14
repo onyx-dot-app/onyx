@@ -74,6 +74,7 @@ import CustomizePanel, {
   type DetailTab,
 } from "@/sections/customize/CustomizePanel";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
+import PagedList from "@/sections/customize/PagedList";
 
 interface PluginTabProps {
   entry: MemberPluginEntry;
@@ -180,19 +181,25 @@ function SkillsTab({ pluginId, plugin, onOpenSkill }: SkillsTabProps) {
         });
   }
   return (
-    <Section gap={0.25} alignItems="stretch" height="auto">
-      {plugin.skills.map((skill) => (
-        <LineItemButton
-          key={skill.path}
-          icon={skillIcon({ id: skill.path, ...skill })}
-          title={skill.name}
-          titleMaxLines={1}
-          description={summary(skill)}
-          descriptionMaxLines={3}
-          aria-label={t("readAriaLabel", { name: skill.name })}
-          onClick={() => onOpenSkill(skill)}
-        />
-      ))}
+    <Section gap={2} alignItems="stretch" height="auto">
+      <PagedList items={plugin.skills}>
+        {(shown) => (
+          <Section gap={0.25} alignItems="stretch" height="auto">
+            {shown.map((skill) => (
+              <LineItemButton
+                key={skill.path}
+                icon={skillIcon({ id: skill.path, ...skill })}
+                title={skill.name}
+                titleMaxLines={1}
+                description={summary(skill)}
+                descriptionMaxLines={3}
+                aria-label={t("readAriaLabel", { name: skill.name })}
+                onClick={() => onOpenSkill(skill)}
+              />
+            ))}
+          </Section>
+        )}
+      </PagedList>
     </Section>
   );
 }

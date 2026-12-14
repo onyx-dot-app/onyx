@@ -43,6 +43,7 @@ import {
   firstLines,
   MAX_SHOWN_LINES,
 } from "@/sections/customize/SkillFileView";
+import { LIST_PAGE_SIZE } from "@/sections/customize/PagedList";
 
 type ReviewDecision = "approve" | "deny";
 
@@ -229,7 +230,7 @@ export default function SkillReviewRequests({
                   items={requests}
                   columns={columns}
                   getRowId={(row) => row.version_id}
-                  pageSize={false}
+                  pageSize={LIST_PAGE_SIZE}
                   size={2.25}
                 />
               </Section>

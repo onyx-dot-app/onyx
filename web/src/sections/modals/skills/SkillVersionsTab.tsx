@@ -16,6 +16,7 @@ import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { CustomSkill, SkillVersion } from "@/lib/skills/types";
 import useSkillVersionActions from "@/sections/skills/useSkillVersionActions";
+import { LIST_PAGE_SIZE } from "@/sections/customize/PagedList";
 
 interface SkillVersionsTabProps {
   skill: CustomSkill;
@@ -128,7 +129,7 @@ export default function SkillVersionsTab({
         items={versions}
         columns={columns}
         getRowId={(version) => version.id}
-        pageSize={false}
+        pageSize={LIST_PAGE_SIZE}
       />
     </Section>
   );

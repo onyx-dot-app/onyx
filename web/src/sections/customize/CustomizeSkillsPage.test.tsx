@@ -231,6 +231,22 @@ test("a section shows 8 cards; Show all opens the rest in place and says so, and
   );
 });
 
+test("a section that Show all opened shows its cards 12 to a page", async () => {
+  const { rerender } = open(sharedSkills(15));
+  const cards = () =>
+    within(
+      screen.getByRole("region", { name: sections.organization })
+    ).getAllByRole("link", { name: /^shared-/ });
+  await screen.findByRole("region", { name: sections.organization });
+
+  await user().click(screen.getByRole("button", { name: "Show all (15)" }));
+  rerender(<CustomizeSkillsPage />);
+  expect(cards()).toHaveLength(12);
+
+  await user().click(screen.getByRole("button", { name: "Next page" }));
+  expect(cards()).toHaveLength(3);
+});
+
 test("From your plugins lists an installed plugin's skills by plugin, and a card opens under Plugins", async () => {
   open([
     shared("kit", "review-kit", {

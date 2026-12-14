@@ -21,6 +21,7 @@ import {
   integrationLogo,
   serverBrandLogo,
 } from "@/sections/integrations/integrationLogo";
+import { LIST_PAGE_SIZE } from "@/sections/customize/PagedList";
 
 interface Row {
   need: PluginNeedView;
@@ -206,7 +207,7 @@ export default function PluginNeedList({
     <Table
       label={t("label")}
       appearance="list"
-      pageSize={false}
+      pageSize={LIST_PAGE_SIZE}
       items={rows}
       columns={columns}
       getRowId={(row) => needKey(row.need)}

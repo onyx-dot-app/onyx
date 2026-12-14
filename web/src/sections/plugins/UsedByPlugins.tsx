@@ -7,6 +7,7 @@ import { useNavigation } from "@opal/navigation";
 import { pluginHref, type CustomizePanel } from "@/lib/customize/paths";
 import useUserSkills from "@/hooks/useUserSkills";
 import { PanelSection } from "@/sections/customize/CustomizePanel";
+import PagedList from "@/sections/customize/PagedList";
 import { skillIcon } from "@/sections/customize/skillIcon";
 
 interface UsedByPluginsProps {
@@ -28,19 +29,25 @@ export default function UsedByPlugins({
   return (
     <PanelSection title={t("title", { count: plugins.length })}>
       <Card padding={1} rounding={4} border="solid" color="background-tint-01">
-        <Section gap={0} alignItems="stretch" height="auto">
-          {plugins.map((plugin) => (
-            <LineItemButton
-              key={plugin.id}
-              icon={skillIcon(plugin)}
-              title={plugin.name}
-              titleMaxLines={1}
-              aria-label={t("open", { name: plugin.name })}
-              onClick={() =>
-                navigation.go(pluginHref(plugin.id, undefined, panel))
-              }
-            />
-          ))}
+        <Section gap={1} alignItems="stretch" height="auto">
+          <PagedList items={plugins}>
+            {(shown) => (
+              <Section gap={0} alignItems="stretch" height="auto">
+                {shown.map((plugin) => (
+                  <LineItemButton
+                    key={plugin.id}
+                    icon={skillIcon(plugin)}
+                    title={plugin.name}
+                    titleMaxLines={1}
+                    aria-label={t("open", { name: plugin.name })}
+                    onClick={() =>
+                      navigation.go(pluginHref(plugin.id, undefined, panel))
+                    }
+                  />
+                ))}
+              </Section>
+            )}
+          </PagedList>
         </Section>
       </Card>
     </PanelSection>

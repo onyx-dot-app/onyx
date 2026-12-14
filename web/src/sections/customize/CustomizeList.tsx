@@ -41,6 +41,7 @@ import {
 } from "@/sections/customize/useListCrumb";
 import { usePanel } from "@/lib/customize/hooks";
 import {
+  CATALOG_PAGE_SIZE,
   SECTION_PREVIEW,
   isInstalled,
   type CatalogFilter,
@@ -50,6 +51,7 @@ import {
 import type { IconFunctionComponent, RichNodes, RichStr } from "@opal/types";
 import CustomizeLayout from "@/sections/customize/CustomizeLayout";
 import MoreMenu from "@/sections/customize/MoreMenu";
+import PagedList from "@/sections/customize/PagedList";
 
 /** The search of a tab's list, kept in `?q=` so a link opens it and the
  * list crumb returns to it. It also records the list's query for the crumb
@@ -439,9 +441,13 @@ function CatalogSectionBlock({
           </Button>
         )}
       </Section>
-      <CatalogCards
-        items={capped ? section.items.slice(0, SECTION_PREVIEW) : section.items}
-      />
+      {capped ? (
+        <CatalogCards items={section.items.slice(0, SECTION_PREVIEW)} />
+      ) : (
+        <PagedList items={section.items} pageSize={CATALOG_PAGE_SIZE}>
+          {(shown) => <CatalogCards items={shown} />}
+        </PagedList>
+      )}
       {count > SECTION_PREVIEW && !full && (
         <Button
           prominence="secondary"
@@ -629,7 +635,9 @@ export function CustomizeCatalog({
           </Text>
         )
       ) : filter === "mine" ? (
-        <CatalogCards items={shown[0]?.items ?? []} />
+        <PagedList items={shown[0]?.items ?? []} pageSize={CATALOG_PAGE_SIZE}>
+          {(cards) => <CatalogCards items={cards} />}
+        </PagedList>
       ) : (
         // A filter link drops `?expanded=`, so Show all starts closed.
         shown.map((section) => (

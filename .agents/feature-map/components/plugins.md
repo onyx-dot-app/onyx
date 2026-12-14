@@ -219,7 +219,11 @@ Group or user restriction needs EE.
   for the Organization library and what others shared with the user, then
   one section per company marketplace by name, From your plugins, From Onyx),
   each with its first 8 cards and an in-place Show all (`?expanded=`, the
-  opened section ids); the search is `?q=` (`sections/customize/CustomizeList.tsx:useCatalogQuery`).
+  opened section ids) that pages the cards 12 at a time, as a search and
+  Created by you do (`lib/customize/catalog.ts:CATALOG_PAGE_SIZE`). Every
+  other list of plugins, skills, versions, hooks or needs shows ten to a
+  page: tables through `pageSize`, card and line lists through
+  `sections/customize/PagedList.tsx`; the search is `?q=` (`sections/customize/CustomizeList.tsx:useCatalogQuery`).
   The list keeps its query in
   `sections/customize/useListCrumb.ts:customizeListQueries`, so a subpage's list crumb
   (`sections/customize/useListCrumb.ts`) returns to the list as the user left

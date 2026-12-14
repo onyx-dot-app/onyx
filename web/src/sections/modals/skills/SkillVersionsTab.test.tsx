@@ -92,6 +92,28 @@ describe("SkillVersionsTab", () => {
     Object.values(mockToast).forEach((fn) => fn.mockReset());
   });
 
+  it("shows more than ten versions ten to a page", async () => {
+    const user = setupUser();
+    const many = Array.from({ length: 12 }, (_, index) =>
+      version({
+        id: `version-${12 - index}`,
+        version_number: 12 - index,
+        is_current: index === 0,
+      })
+    );
+    mockFetch.mockImplementation(async () => many);
+    renderTab();
+
+    expect(await screen.findByText("v12")).toBeVisible();
+    expect(screen.getByText("v3")).toBeVisible();
+    expect(screen.queryByText("v2")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByText("v2")).toBeVisible();
+    expect(screen.getByText("v1")).toBeVisible();
+    expect(screen.queryByText("v12")).not.toBeInTheDocument();
+  });
+
   it("lists versions with their author and offers Restore for every older version", async () => {
     renderTab();
 
