@@ -158,6 +158,8 @@ function ChatTitle({ sessionId, title }: ChatTitleProps) {
                 height="fit"
                 grow={last ? 1 : 0}
                 width={last ? undefined : "auto"}
+                // A long name truncates when the row is too narrow.
+                shrink
               >
                 {crumb.link ? (
                   <NavLink
