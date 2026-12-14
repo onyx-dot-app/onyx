@@ -1080,12 +1080,13 @@ def _write_oauth_client(
         scopes=oauth_client.scopes,
         additional_params=oauth_client.additional_params,
         pkce=oauth_client.pkce,
-        # Only a client that an admin enters takes the setting: Onyx's own
-        # client and a registered client authenticate as their source says.
+        # Only a manual client that an admin enters takes the setting: Onyx's
+        # own client and a discovery client authenticate as their source says.
         token_endpoint_auth_method=(
-            None
-            if onyx or not oauth_client.client_id
-            else oauth_client.token_endpoint_auth_method
+            oauth_client.token_endpoint_auth_method
+            if oauth_client.provider_mode is IntegrationOAuthProviderMode.MANUAL
+            and oauth_client.client_id
+            else None
         ),
         # Onyx's own client comes from the deployment at each use.
         client_id=None if onyx else oauth_client.client_id or None,

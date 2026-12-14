@@ -194,8 +194,14 @@ def test_entered_client_id_without_registration(
         ),
         (IntegrationOAuthProviderMode.ONYX, None, None),
         (IntegrationOAuthProviderMode.DISCOVERY, None, None),
+        (IntegrationOAuthProviderMode.DISCOVERY, "own-client", None),
     ],
-    ids=["entered_client", "onyx_client", "registered_client"],
+    ids=[
+        "entered_client",
+        "onyx_client",
+        "registered_client",
+        "discovery_with_client_id",
+    ],
 )
 def test_only_an_entered_client_stores_the_client_authentication(
     db_session: Session,

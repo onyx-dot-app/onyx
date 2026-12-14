@@ -6826,11 +6826,6 @@ class IntegrationOAuthClient(Base):
             "provider_mode IN ('manual', 'discovery', 'onyx')",
             name="ck_integration_oauth_client_provider_mode",
         ),
-        CheckConstraint(
-            "token_endpoint_auth_method IN "
-            "('client_secret_basic', 'client_secret_post')",
-            name="ck_integration_oauth_client_token_endpoint_auth_method",
-        ),
     )
 
 

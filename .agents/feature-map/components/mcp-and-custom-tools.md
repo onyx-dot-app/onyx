@@ -320,7 +320,8 @@ names a `token_endpoint_auth_method` uses it. An admin-entered client uses the
 The select shows for manual OAuth clients and client credentials. Catalog
 clients (Onyx's own client in `ONYX` mode, and a catalog integration's own
 client in `DISCOVERY` mode) use Automatic, and `integrations/service.py:_write_oauth_client`
-stores NULL for Onyx's own and registered clients.
+stores the setting only for a `MANUAL` client with a client ID, and NULL for
+every other client.
 `oauth/protocol.py:authenticate_token_request` owns the rule and the encoding
 for a client whose registration names no method: the setting, else HTTP Basic
 when the server metadata lists `client_secret_basic` and not
