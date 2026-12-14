@@ -1,7 +1,10 @@
 "use client";
 
 import type { CredentialRef } from "@/lib/credentials/types";
-import { CHECKS_CARD_ID } from "@/lib/connectors/checks/constants";
+import {
+  CHECKS_CARD_ID,
+  CHECKS_PROMPT_ID,
+} from "@/lib/connectors/checks/constants";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TextColor, TextFont } from "@onyx-ai/shared/contracts";
 import {
@@ -781,7 +784,12 @@ export default function CredentialChecksCard({
   }
   if (checks.status === "notStarted") {
     return (
-      <Card border="solid" rounding={4} padding={4}>
+      <Card
+        border="solid"
+        rounding={4}
+        padding={4}
+        data-testid={CHECKS_PROMPT_ID}
+      >
         <ContentAction
           font="main-content-emphasis"
           title={promptT("title")}

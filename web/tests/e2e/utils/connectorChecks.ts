@@ -6,6 +6,7 @@ import type {
   DraftCheckRunSnapshot,
   DraftCheckState,
 } from "@/lib/connectors/checks/types";
+import { CHECKS_PROMPT_ID } from "@/lib/connectors/checks/constants";
 
 const RUN_ID = "e2e-check-run";
 // The draft a real run would save a typed account as. Nothing stores it.
@@ -114,7 +115,9 @@ export async function mockPassingConnectorChecks(
 
 /** The Start Checks button of the checks prompt. */
 export function startChecksButton(page: Page) {
-  return page.getByRole("button", { name: "Start Checks", exact: true });
+  return page
+    .getByTestId(CHECKS_PROMPT_ID)
+    .getByRole("button", { name: "Start Checks", exact: true });
 }
 
 /**

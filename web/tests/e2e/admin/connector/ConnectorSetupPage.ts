@@ -37,6 +37,8 @@ export class ConnectorSetupPage {
   readonly groupAccessPrompt: Locator;
   /** Starts the connector checks, which the configuration waits for. */
   readonly startChecksButton: Locator;
+  /** The header's Start Checks button, in place of Create while the checks hold it back. */
+  readonly headerStartChecksButton: Locator;
   /** The results card of the connector checks. */
   readonly checksCard: Locator;
   /** The advisory Create opens when a non-required check failed. */
@@ -60,6 +62,10 @@ export class ConnectorSetupPage {
       "Add groups to restrict access to this connector"
     );
     this.startChecksButton = startChecksButton(page);
+    // The page header comes before the prompt card in the page.
+    this.headerStartChecksButton = page
+      .getByRole("button", { name: "Start Checks", exact: true })
+      .first();
     this.checksCard = page.getByTestId(CHECKS_CARD_ID);
     this.failedChecksAdvisory = page.getByRole("dialog", {
       name: "Some content won't be indexed.",
