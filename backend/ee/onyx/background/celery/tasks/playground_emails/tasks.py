@@ -17,7 +17,9 @@ _LOCK_TIMEOUT_S = 30 * 60
 _LOCK_MARGIN_S = 5 * 60
 
 
-@shared_task(name=OnyxCeleryTask.PLAYGROUND_TELL_REFUSED_SIGNUPS, ignore_result=True)
+@shared_task(
+    name=OnyxCeleryTask.CLOUD_PLAYGROUND_TELL_REFUSED_SIGNUPS, ignore_result=True
+)
 def tell_refused_signups_task() -> None:
     """Emails the people the daily cap refused that workspaces are available.
     The pool task sends it after a refill; one run at a time."""

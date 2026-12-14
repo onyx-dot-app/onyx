@@ -259,3 +259,17 @@ class TestTellRefusedSignups:
 
         assert attempts == ["broken@acme.com", "fine@acme.com"]
         assert _refused(cache, 2) == {b"broken@acme.com"}
+
+    def test_addresses_waiting_to_be_retried_do_not_use_up_the_run(
+        self, cache: FakeCache, sent: list[str], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(signups, "_MAX_EMAILS_PER_RUN", 2)
+        for n in range(3):
+            waiting = f"waiting{n}@acme.com"
+            _refuse_on(cache, 2, waiting)
+            cache.set(signups._retry_after_key(waiting.encode()), "1", ex=3600)
+        _refuse_on(cache, 1, "fine@acme.com")
+
+        assert self._tell() == ToldSignups(sent=1)
+
+        assert sent == ["fine@acme.com"]

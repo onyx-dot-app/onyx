@@ -152,7 +152,7 @@ and logo from `load_email_branding`. A sign-up that builds its tenant sends
 `ee/onyx/server/playground_emails/signups.py:note_refused_signup`: the address
 goes into the day's refused set and gets one "we got your request" email a day.
 After a pool run that leaves tenants, the pool task sends
-`PLAYGROUND_TELL_REFUSED_SIGNUPS` to the light worker
+`CLOUD_PLAYGROUND_TELL_REFUSED_SIGNUPS` to the light worker
 (`ee/onyx/background/celery/tasks/playground_emails/tasks.py`), which emails the
 addresses refused on the two days before today that workspaces are available,
 while today has room, up to 200 a run, and removes each address it told. An

@@ -218,7 +218,9 @@ _TASKS = "ee.onyx.background.celery.tasks.tenant_provisioning.tasks"
 @pytest.fixture()
 def send_task(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     mock = MagicMock()
-    monkeypatch.setattr(check_available_tenants.app, "send_task", mock)
+    # The app of the task behind ``_check_available_tenants``; the task proxy
+    # resolves the current app, which another test may have changed.
+    monkeypatch.setattr(_check_available_tenants.__self__.app, "send_task", mock)
     return mock
 
 
@@ -269,7 +271,7 @@ class TestRefusedSignupEmails:
 
         send_task.assert_called_once()
         assert send_task.call_args.args == (
-            OnyxCeleryTask.PLAYGROUND_TELL_REFUSED_SIGNUPS,
+            OnyxCeleryTask.CLOUD_PLAYGROUND_TELL_REFUSED_SIGNUPS,
         )
         assert send_task.call_args.kwargs["queue"] == OnyxCeleryQueues.PLAYGROUND_EMAILS
         assert send_task.call_args.kwargs["expires"] > 0

@@ -137,7 +137,7 @@ def check_available_tenants(self: Task) -> None:
     # this worker or the next refill.
     if pool_has_tenants and PLAYGROUND_EMAILS_ON:
         self.app.send_task(
-            OnyxCeleryTask.PLAYGROUND_TELL_REFUSED_SIGNUPS,
+            OnyxCeleryTask.CLOUD_PLAYGROUND_TELL_REFUSED_SIGNUPS,
             queue=OnyxCeleryQueues.PLAYGROUND_EMAILS,
             priority=OnyxCeleryPriority.LOW,
             expires=_TELL_REFUSED_SIGNUPS_EXPIRES_S,

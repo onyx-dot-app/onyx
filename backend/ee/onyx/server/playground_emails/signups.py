@@ -25,6 +25,9 @@ logger = setup_logger()
 _DAYS_TO_TELL = (2, 1)
 _KEY_TTL_SECONDS = (max(_DAYS_TO_TELL) + 1) * 24 * 60 * 60
 _MAX_EMAILS_PER_RUN = 200
+# Members read from each day's set, so a run gets past the addresses that wait
+# to be retried.
+_MAX_ADDRESSES_READ = 5 * _MAX_EMAILS_PER_RUN
 # A mail server that keeps failing stops the run; the addresses stay.
 _MAX_FAILURES_IN_A_ROW = 3
 # A failed address waits this long before it is tried again.
@@ -70,14 +73,16 @@ def _retry_after_key(member: bytes) -> str:
     return f"playground_signups_open_retry_after:{member.decode()}"
 
 
-def _refused_addresses(cache: CacheBackend, keys: list[str]) -> Iterator[bytes]:
-    """Each refused address once, from the oldest day first."""
+def _addresses_to_tell(cache: CacheBackend, keys: list[str]) -> Iterator[bytes]:
+    """Each refused address once, from the oldest day first, except those that
+    wait to be retried."""
     seen: set[bytes] = set()
     for key in keys:
-        for member in cache.set_members(key, limit=_MAX_EMAILS_PER_RUN):
-            if member not in seen:
-                seen.add(member)
-                yield member
+        for member in cache.set_members(key, limit=_MAX_ADDRESSES_READ):
+            if member in seen or cache.exists(_retry_after_key(member)):
+                continue
+            seen.add(member)
+            yield member
 
 
 def _forget(cache: CacheBackend, keys: list[str], member: bytes) -> None:
@@ -103,9 +108,7 @@ def tell_refused_signups(deadline: float) -> ToldSignups:
     ]
     told = ToldSignups()
     failures_in_a_row = 0
-    for member in islice(_refused_addresses(cache, keys), _MAX_EMAILS_PER_RUN):
-        if cache.exists(_retry_after_key(member)):
-            continue
+    for member in islice(_addresses_to_tell(cache, keys), _MAX_EMAILS_PER_RUN):
         if (
             monotonic() > deadline
             or failures_in_a_row >= _MAX_FAILURES_IN_A_ROW

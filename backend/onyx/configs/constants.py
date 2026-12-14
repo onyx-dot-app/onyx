@@ -847,6 +847,9 @@ class OnyxCeleryTask:
     CLOUD_MONITOR_CELERY_PIDBOX = (
         f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_monitor_celery_pidbox"
     )
+    CLOUD_PLAYGROUND_TELL_REFUSED_SIGNUPS = (
+        f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_playground_tell_refused_signups"
+    )
 
     CHECK_FOR_CONNECTOR_DELETION = "check_for_connector_deletion_task"
     CHECK_FOR_VESPA_SYNC_TASK = "check_for_vespa_sync_task"
@@ -876,9 +879,6 @@ class OnyxCeleryTask:
     # Playground suggested questions
     GENERATE_SUGGESTED_QUESTIONS_POOL = "generate_suggested_questions_pool"
     GENERATE_SUGGESTED_QUESTIONS_FOR_USER = "generate_suggested_questions_for_user"
-
-    # Playground emails
-    PLAYGROUND_TELL_REFUSED_SIGNUPS = "playground_tell_refused_signups"
 
     # Published file indexing
     CHECK_FOR_CHAT_ARTIFACT_INDEXING = "check_for_chat_artifact_indexing"
