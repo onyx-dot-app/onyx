@@ -1,8 +1,10 @@
 import asyncio
+import base64
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
+from urllib.parse import parse_qs
 
 import httpx
 import pytest
@@ -558,6 +560,7 @@ def test_reverse_order_completions_restore_their_own_registration(
             cast(MCPServer, _server()),
             _client_information("second-registration"),
             "second-code",
+            admin_entered_client=False,
         )
     )
     asyncio.run(
@@ -566,6 +569,7 @@ def test_reverse_order_completions_restore_their_own_registration(
             cast(MCPServer, _server()),
             _client_information("first-registration"),
             "first-code",
+            admin_entered_client=False,
         )
     )
 
@@ -641,3 +645,72 @@ def test_unreachable_authorization_endpoint_still_redirects(
         "https://accounts.example.com/consent"
     )
     attempt_store.store.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("admin_entered_client", "auth_methods_supported", "expects_basic"),
+    [
+        (True, ["client_secret_basic"], True),
+        (True, ["client_secret_post"], False),
+        (True, ["client_secret_basic", "client_secret_post"], False),
+        (True, None, False),
+        (False, ["client_secret_basic"], False),
+    ],
+)
+def test_code_exchange_uses_basic_only_for_entered_client_the_server_requires(
+    monkeypatch: pytest.MonkeyPatch,
+    admin_entered_client: bool,
+    auth_methods_supported: list[str] | None,
+    expects_basic: bool,
+) -> None:
+    flow = _flow("exchange-state", client_id="c id")
+    assert flow.oauth_metadata is not None
+    flow.oauth_metadata.token_endpoint_auth_methods_supported = auth_methods_supported
+    server = _server()
+    server.oauth_cimd_enabled = False
+    token_requests: list[httpx.Request] = []
+
+    def handle_token_request(request: httpx.Request) -> httpx.Response:
+        token_requests.append(request)
+        return httpx.Response(
+            200,
+            json={"access_token": "access", "token_type": "Bearer"},
+            request=request,
+        )
+
+    monkeypatch.setattr(
+        oauth,
+        "mcp_ssrf_httpx_client_factory",
+        lambda **_kwargs: httpx.AsyncClient(
+            transport=httpx.MockTransport(handle_token_request)
+        ),
+    )
+    persist_result = AsyncMock()
+    monkeypatch.setattr(
+        oauth.OnyxTokenStorage, "set_authorization_result", persist_result
+    )
+
+    asyncio.run(
+        oauth.complete_mcp_oauth_authorization(
+            flow,
+            cast(MCPServer, server),
+            _client_information("c id"),
+            "authorization-code",
+            admin_entered_client=admin_entered_client,
+        )
+    )
+
+    [token_request] = token_requests
+    body = parse_qs(token_request.content.decode())
+    if expects_basic:
+        expected_credentials = base64.b64encode(b"c%20id:c%20id-secret").decode()
+        assert token_request.headers["Authorization"] == (
+            f"Basic {expected_credentials}"
+        )
+        assert "client_secret" not in body
+    else:
+        assert "Authorization" not in token_request.headers
+        assert body["client_secret"] == ["c id-secret"]
+    persisted_call = persist_result.await_args
+    assert persisted_call is not None
+    assert persisted_call.args[1] == _client_information("c id")
