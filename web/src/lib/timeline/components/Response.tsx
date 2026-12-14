@@ -298,8 +298,24 @@ export function Response({
     <ResponseCursorScope working={working}>
       <Section alignItems="stretch" gap={2} height="auto" data-testid={testId}>
         {items.map((item, index) => {
-          if (item.kind === "run" || item.kind === "question") {
+          if (item.kind === "run") {
             return <React.Fragment key={item.key}>{item.node}</React.Fragment>;
+          }
+          if (item.kind === "question") {
+            // A follow-up is a message of its own: 4rem from the reply's
+            // items around it (3.5rem plus the column's 0.5rem gap), as
+            // messages sit apart. It has no toolbar band of its own.
+            return (
+              <div
+                key={item.key}
+                className={cn(
+                  index > 0 && "mt-14",
+                  index < items.length - 1 && "mb-14"
+                )}
+              >
+                {item.node}
+              </div>
+            );
           }
           const appear =
             item.appear ??

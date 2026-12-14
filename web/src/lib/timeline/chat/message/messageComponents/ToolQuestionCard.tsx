@@ -161,7 +161,15 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
   const pageTurned = useRef(false);
   const hintId = useId();
   const descriptionId = useId();
-  const [submitting, setSubmitting] = useState(false);
+  // In the store, not the card: the dock swaps the card out and back, and a
+  // send that is still running must keep Submit off.
+  const submitting = useToolRequestUi((state) =>
+    state.submittingQuestions.has(request.question_request_id)
+  );
+  const setSubmitting = (value: boolean) =>
+    useToolRequestUi
+      .getState()
+      .setQuestionSubmitting(request.question_request_id, value);
   const [error, setError] = useState<string | null>(null);
   // A failed submit and a turned page open a folded card: its error and
   // its new page show only in the details.

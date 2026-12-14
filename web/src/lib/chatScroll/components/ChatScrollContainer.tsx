@@ -608,6 +608,8 @@ const ChatScrollContainer = React.memo(
     const releaseFollowing = useCallback(() => {
       cancelGlide();
       pendingRevealRef.current = null;
+      // A reveal that eases now must not restore following after this.
+      revealEasingRef.current = null;
       modeRef.current = "reading";
     }, [cancelGlide]);
 
