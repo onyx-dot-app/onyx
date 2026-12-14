@@ -1,6 +1,6 @@
 import asyncio
 from types import SimpleNamespace
-from typing import cast
+from typing import Literal, cast
 from unittest.mock import AsyncMock, MagicMock
 from urllib.parse import urlencode
 from uuid import uuid4
@@ -155,13 +155,24 @@ def _install_callback_dependencies(
     return user, db_session, user_config, hot_reload
 
 
+@pytest.mark.parametrize("setup_mode", ["own_client", "automatic"])
 def test_auto_discovery_callback_dispatches_claimed_flow(
     monkeypatch: pytest.MonkeyPatch,
+    setup_mode: Literal["own_client", "automatic"],
 ) -> None:
     server = _server()
     flow = _flow(server)
     user, db_session, _, hot_reload = _install_callback_dependencies(
         monkeypatch, server, flow
+    )
+    monkeypatch.setattr(
+        api,
+        "extract_connection_data",
+        lambda *_args, **_kwargs: MCPConnectionData(
+            headers={},
+            oauth_setup_mode=setup_mode,
+            client_info=_client_information().model_dump(mode="json"),
+        ),
     )
     complete_flow = AsyncMock()
     monkeypatch.setattr(api, "complete_mcp_oauth_authorization", complete_flow)
@@ -178,6 +189,7 @@ def test_auto_discovery_callback_dispatches_claimed_flow(
         server,
         _client_information(),
         "authorization-code",
+        admin_entered_client=setup_mode == "own_client",
     )
     db_session.commit.assert_called_once()
     hot_reload.assert_called_once_with({user.id}, db_session)
@@ -278,6 +290,7 @@ def test_callback_allows_server_manager_without_server_access(
         server,
         _client_information(),
         "authorization-code",
+        admin_entered_client=True,
     )
 
 
