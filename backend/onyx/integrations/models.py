@@ -7,6 +7,7 @@ from pydantic import (
     AfterValidator,
     BaseModel,
     ConfigDict,
+    WithJsonSchema,
     field_validator,
     model_validator,
 )
@@ -209,8 +210,22 @@ def _saved_policy(policy: EffectivePolicy) -> EffectivePolicy:
     return policy
 
 
-# A policy that an admin or a user saves: Allow, Ask or Blocked.
-SavedPolicy = Annotated[EffectivePolicy, AfterValidator(_saved_policy)]
+# A policy that an admin or a user saves: Allow, Ask or Blocked. Its schema
+# lists only those, so the API's clients never offer Auto.
+SavedPolicy = Annotated[
+    EffectivePolicy,
+    AfterValidator(_saved_policy),
+    WithJsonSchema(
+        {
+            "type": "string",
+            "enum": [
+                EffectivePolicy.ALLOW.value,
+                EffectivePolicy.ASK.value,
+                EffectivePolicy.BLOCKED.value,
+            ],
+        }
+    ),
+]
 
 
 class ApprovalMode(str, Enum):
