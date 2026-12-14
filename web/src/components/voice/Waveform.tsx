@@ -166,8 +166,8 @@ function Waveform({
               <div
                 key={bar.id}
                 className={cn(
-                  "w-[3px] rounded-full",
-                  isMuted ? "bg-text-03" : "bg-theme-blue-05",
+                  // Blue also while muted; muted, the bars lie flat.
+                  "w-[3px] rounded-full bg-theme-blue-05",
                   !isMuted && "animate-waveform"
                 )}
                 style={{
