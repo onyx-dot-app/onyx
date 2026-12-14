@@ -74,6 +74,12 @@ function status(processing: boolean): ChatSessionStatus {
 
 const copy = messages.common.approvalCard;
 
+/** The card's live region. The header's running loader is also a status, but
+ *  it has the name "Loading". */
+function announcement(): HTMLElement {
+  return screen.getByRole("status", { name: "" });
+}
+
 /** The status that this client recorded for the request after a decision. */
 function expectLocalStatus(status: LocalApprovalDecision) {
   expect(useToolRequestUi.getState().localStatuses.get("approval-1")).toBe(
@@ -158,7 +164,7 @@ describe("Pending request", () => {
   it("names the tool and shows the arguments", async () => {
     render(<Harness />);
 
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(announcement()).toHaveTextContent(
       "Approval requested: Create issue"
     );
     expect(screen.getByText("Onyx wants to run Create issue")).toBeVisible();
@@ -546,7 +552,7 @@ describe("A command's app request", () => {
     const fetchMock = respond(200, decided("APPROVED", "COMMAND_GRANT"));
     render(<ToolApprovalCard request={commandRequest} />);
 
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(announcement()).toHaveTextContent(
       "Approval requested: Create issue in GitHub"
     );
     await openCard();
@@ -579,7 +585,7 @@ describe("A command's app request", () => {
     expect(
       screen.getByText(/^Approve by \d{1,2}:\d{2}\s?[AP]M$/)
     ).toBeVisible();
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(announcement()).toHaveTextContent(
       /^Approval requested: Create issue in GitHub\. Approve by \d{1,2}:\d{2}\s?[AP]M$/
     );
   });
@@ -662,7 +668,7 @@ describe("A scheduled task's creation request", () => {
   it("shows the headline and the schedule at all times", () => {
     renderTask();
 
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(announcement()).toHaveTextContent(
       "Approval requested: Create automation"
     );
     expect(screen.getByText("Every 2 hours · America/New_York")).toBeVisible();
@@ -868,7 +874,7 @@ describe("A scheduled task's creation request", () => {
     const fetchMock = respond(200, decided("APPROVED"));
     renderTask(resumeTask, "automations_update");
 
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(announcement()).toHaveTextContent(
       "Approval requested: Resume automation"
     );
     // A paused task is named before its schedule.
@@ -931,7 +937,7 @@ describe("A scheduled task's creation request", () => {
   ])("shows the generic payload for %s", async (_case, args, toolName) => {
     renderTask(args, toolName);
 
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(announcement()).toHaveTextContent(
       "Approval requested: Create automation: Escalations digest"
     );
     await openCard();
