@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Card, Collapsible, InputCheckbox } from "@opal/components";
-import { CardGrid, Content, InputHorizontal } from "@opal/layouts";
+import { CardGrid, Content, InputHorizontal, Section } from "@opal/layouts";
 import type { CatalogIntegrationView } from "@/lib/integrations/types";
 import { productAllowed } from "@/sections/integrations/CatalogClientFields";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
@@ -38,6 +38,8 @@ interface CatalogProductPickerProps {
    * other products need. */
   own: boolean;
   disabled: boolean;
+  /** Under the fold, always shown, such as a Save button. */
+  footer?: ReactNode;
 }
 
 /** The apps of a catalog entry to add, folded under their count. A product
@@ -49,6 +51,7 @@ export default function CatalogProductPicker({
   onSelectedChange,
   own,
   disabled,
+  footer,
 }: CatalogProductPickerProps) {
   const t = useTranslations("admin.integrations.catalog.products");
   const stateCopy = useIntegrationStateCopy();
@@ -60,48 +63,51 @@ export default function CatalogProductPicker({
 
   return (
     <Card padding={4}>
-      <Collapsible.Root open={open} onOpenChange={setOpen}>
-        <Collapsible.Header
-          name={t("title")}
-          foldLabel={t("summary", { count: chosen.size })}
-        >
-          <Content
-            font="main-ui-action"
-            title={t("title")}
-            description={t("description")}
-          />
-        </Collapsible.Header>
-        <Collapsible.Content paddingTop={4}>
-          <CardGrid>
-            {entry.products.map((product) => {
-              const allowed = productAllowed(product, ownClient);
-              return (
-                <InputHorizontal
-                  key={product.key}
-                  withLabel
-                  center
-                  icon={catalogProductLogo(entry, product)}
-                  title={product.name}
-                  description={allowed ? undefined : unavailable}
-                  disabled={!allowed}
-                >
-                  <InputCheckbox
-                    aria-label={product.name}
-                    checked={chosen.has(product.key)}
-                    disabled={disabled}
-                    onCheckedChange={(checked) => {
-                      const next = new Set(selected);
-                      if (checked) next.add(product.key);
-                      else next.delete(product.key);
-                      onSelectedChange(next);
-                    }}
-                  />
-                </InputHorizontal>
-              );
-            })}
-          </CardGrid>
-        </Collapsible.Content>
-      </Collapsible.Root>
+      <Section gap={4} alignItems="stretch" height="auto">
+        <Collapsible.Root open={open} onOpenChange={setOpen}>
+          <Collapsible.Header
+            name={t("title")}
+            foldLabel={t("summary", { count: chosen.size })}
+          >
+            <Content
+              font="main-ui-action"
+              title={t("title")}
+              description={t("description")}
+            />
+          </Collapsible.Header>
+          <Collapsible.Content paddingTop={4}>
+            <CardGrid>
+              {entry.products.map((product) => {
+                const allowed = productAllowed(product, ownClient);
+                return (
+                  <InputHorizontal
+                    key={product.key}
+                    withLabel
+                    center
+                    icon={catalogProductLogo(entry, product)}
+                    title={product.name}
+                    description={allowed ? undefined : unavailable}
+                    disabled={!allowed}
+                  >
+                    <InputCheckbox
+                      aria-label={product.name}
+                      checked={chosen.has(product.key)}
+                      disabled={disabled}
+                      onCheckedChange={(checked) => {
+                        const next = new Set(selected);
+                        if (checked) next.add(product.key);
+                        else next.delete(product.key);
+                        onSelectedChange(next);
+                      }}
+                    />
+                  </InputHorizontal>
+                );
+              })}
+            </CardGrid>
+          </Collapsible.Content>
+        </Collapsible.Root>
+        {footer}
+      </Section>
     </Card>
   );
 }

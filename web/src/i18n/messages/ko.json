@@ -10270,7 +10270,7 @@
             },
             "reconnect": "다시 연결"
           },
-          "saveLabel": "{card, select, name {이름 저장} connection {연결 저장} signIn {로그인 저장} other {저장}}"
+          "saveLabel": "{card, select, name {이름 저장} connection {연결 저장} signIn {로그인 저장} apps {앱 저장} other {저장}}"
         },
         "actions": {
           "loadFailed": "액션을 불러올 수 없습니다.",

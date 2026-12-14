@@ -104,7 +104,7 @@ function CatalogSetupRefused({ entry, own }: CatalogSetupFormProps) {
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   // A manager sets the entry up for the organization in the Admin panel.
-  const inAdmin = own && entry.can_set_up;
+  const inAdmin = own && canSetUpCatalogEntry(entry, "admin");
   const reason = inAdmin
     ? t("refused.inAdmin", { name: entry.name })
     : own && ownClientRequired(entry)

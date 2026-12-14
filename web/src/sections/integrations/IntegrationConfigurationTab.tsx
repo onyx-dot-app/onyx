@@ -50,6 +50,7 @@ import CatalogClientFields, {
   productAllowed,
 } from "@/sections/integrations/CatalogClientFields";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import CatalogProductPicker from "@/sections/integrations/CatalogProductPicker";
 import CredentialFieldInputs from "@/sections/integrations/CredentialFieldInputs";
 import IntegrationNameField from "@/sections/integrations/IntegrationNameField";
 import GraphQLFields from "@/sections/integrations/GraphQLFields";
@@ -84,6 +85,7 @@ export default function IntegrationConfigurationTab({
 }: IntegrationConfigurationTabProps) {
   const t = useTranslations("admin.integrations.detail.configuration");
   const signInCopy = useTranslations("admin.integrations.signIn");
+  const productsCopy = useTranslations("admin.integrations.catalog.products");
   const stateCopy = useIntegrationStateCopy();
   const { mutate } = useSWRConfig();
   const refresh = useRefreshIntegration(integration.id);
@@ -155,11 +157,30 @@ export default function IntegrationConfigurationTab({
         product,
       ownClient
     );
-  // A product stays as the admin chose at setup while the client can serve
-  // it. A product that was off because the saved client could not serve it
-  // comes on with a client that can.
+  // The Apps card starts from the saved products: each one that is on, and
+  // each one that the saved client cannot serve, so it comes on with a
+  // client that can.
+  const savedSelection = new Set(
+    (integration.config.shape === "mcp_server"
+      ? integration.config.products
+      : []
+    )
+      .filter((product) => product.enabled || !product.allowed)
+      .map((product) => product.key)
+  );
+  const [selectedProducts, setSelectedProducts] =
+    useState<ReadonlySet<string>>(savedSelection);
+  const [lastSavedSelection, setLastSavedSelection] = useState(savedSelection);
+  if (!isEqual(savedSelection, lastSavedSelection)) {
+    setLastSavedSelection(savedSelection);
+    if (isEqual(selectedProducts, lastSavedSelection))
+      setSelectedProducts(savedSelection);
+  }
+  const selectionChanged = !isEqual(selectedProducts, savedSelection);
   const productOn = (product: CatalogProductView) =>
-    allowed(product) && (product.enabled || !product.allowed);
+    selectedProducts.has(product.key) && allowed(product);
+  const productPicker =
+    catalogKey !== null && !!entry && entry.products.length > 1;
   const missingClientId =
     catalogSignIn &&
     !!entry?.needs_oauth_client &&
@@ -301,10 +322,9 @@ export default function IntegrationConfigurationTab({
   const nameChanged = name.trim() !== integration.name;
   const dirty =
     nameChanged ||
-    // Products that an older setup left off do not block leaving the page.
     (catalogKey === null
       ? nextConfig() !== undefined
-      : ownClient !== savedOwnClient) ||
+      : ownClient !== savedOwnClient || selectionChanged) ||
     signInChanged ||
     (!own && alwaysAllow !== integration.users_can_save_always_allow);
   const unsavedChanges = useUnsavedChangesGuard({ isDirty: dirty });
@@ -327,15 +347,17 @@ export default function IntegrationConfigurationTab({
     return saved.shape === "openapi" && config.base_url !== saved.base_url;
   }
 
-  /** Each card saves only its own part. A catalog app has no Connection
-   * card: its client decides which products are on, so a sign-in save sends
-   * the products too. */
+  /** Each card saves only its own part. A catalog app has the Apps card in
+   * place of the Connection card. Its client decides which products can be
+   * on, so a sign-in save sends the products too. */
   async function save(
-    part: "name" | "connection" | "signIn",
+    part: "name" | "connection" | "apps" | "signIn",
     confirmed = false
   ) {
     const config =
-      part === "connection" || (part === "signIn" && catalogKey !== null)
+      part === "connection" ||
+      part === "apps" ||
+      (part === "signIn" && catalogKey !== null)
         ? nextConfig()
         : undefined;
     const signInPart = part === "signIn";
@@ -518,6 +540,17 @@ export default function IntegrationConfigurationTab({
     </Section>
   );
 
+  // No product would stay on: none is selected, or the client serves none.
+  const productsError = catalogKey !== null &&
+    showErrors &&
+    nextConfig() === null && (
+      <Text as="p" font="secondary-body" color="status-error-05">
+        {entry?.products.some((product) => productAllowed(product, ownClient))
+          ? productsCopy("required")
+          : (stateCopy.productReason("needs_own_client") ?? "")}
+      </Text>
+    );
+
   return (
     <Section gap={4} alignItems="stretch" height="auto">
       {readOnly && (
@@ -536,6 +569,22 @@ export default function IntegrationConfigurationTab({
           {saveButton("name", !nameChanged)}
         </Section>
       </Card>
+      {productPicker && (
+        <CatalogProductPicker
+          entry={entry}
+          ownClient={ownClient}
+          selected={selectedProducts}
+          onSelectedChange={setSelectedProducts}
+          own={own}
+          disabled={disabled}
+          footer={
+            <>
+              {productsError}
+              {saveButton("apps", !selectionChanged)}
+            </>
+          }
+        />
+      )}
       {catalogKey === null && (
         <Card padding={4}>
           <Section gap={4} alignItems="stretch" height="auto">
@@ -634,11 +683,7 @@ export default function IntegrationConfigurationTab({
           }
           footer={
             <>
-              {catalogKey !== null && showErrors && nextConfig() === null && (
-                <Text as="p" font="secondary-body" color="status-error-05">
-                  {stateCopy.productReason("needs_own_client") ?? ""}
-                </Text>
-              )}
+              {!productPicker && productsError}
               {integration.auth_mode !== "none" && (
                 <Text as="p" font="secondary-body" color="text-03">
                   {signIn.authMethod === "client_credentials"

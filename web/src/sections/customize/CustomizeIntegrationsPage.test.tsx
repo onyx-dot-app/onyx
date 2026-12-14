@@ -404,8 +404,18 @@ test("Browse the directory in Customize lists only the apps that the user can se
         catalog_key: "notion",
         created_by_you: true,
       }),
+      // Someone else added this one, so its entry has no Added badge.
+      makeMemberIntegration({
+        id: 9,
+        name: "Team Linear",
+        catalog_key: "linear",
+      }),
     ],
-    "/api/integrations/catalog": [NOTION_ENTRY, SALESFORCE_ENTRY],
+    "/api/integrations/catalog": [
+      NOTION_ENTRY,
+      SALESFORCE_ENTRY,
+      { ...NOTION_ENTRY, key: "linear", name: "Linear" },
+    ],
   });
   render(<CustomizeIntegrationsPage />);
 
@@ -415,7 +425,10 @@ test("Browse the directory in Customize lists only the apps that the user can se
     "/app/customize/integrations/new?catalog=notion"
   );
   expect(
-    screen.getByText(messages.admin.integrations.catalog.added)
+    screen.getAllByText(messages.admin.integrations.catalog.added)
+  ).toHaveLength(1);
+  expect(
+    screen.getByRole("link", { name: "Set up Linear" })
   ).toBeInTheDocument();
   expect(screen.queryByText("Salesforce")).not.toBeInTheDocument();
   expect(

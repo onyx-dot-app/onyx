@@ -20,7 +20,11 @@ test("renders the bar slots above the rows and reports each typed search", async
       getRowId={(row) => row.id}
       search={{ value: "", onChange, placeholder: "Search rows" }}
       summary={<span>2 selected</span>}
-      filters={<button type="button">Filter</button>}
+      filters={[
+        <button key="filter" type="button">
+          Filter
+        </button>,
+      ]}
       actions={<button type="button">Act</button>}
     />
   );
@@ -35,9 +39,11 @@ test("renders the bar slots above the rows and reports each typed search", async
   expect(onChange).toHaveBeenLastCalledWith("b");
 });
 
-/** The row of the bar: the parent of the search field's box. */
-function barOf(search: HTMLElement): HTMLElement {
-  const bar = search.closest('[style*="flex-basis: 18rem"]')?.parentElement;
+/** The row of the bar: the nearest element that holds both the search field
+ * and a filter. */
+function barOf(search: HTMLElement, filter: HTMLElement): HTMLElement {
+  let bar = search.parentElement;
+  while (bar && !bar.contains(filter)) bar = bar.parentElement;
   if (!bar) throw new Error("No bar");
   return bar;
 }
@@ -64,7 +70,7 @@ test("the search starts the bar, then the filters in one row, then the summary a
   );
 
   const search = screen.getByRole("searchbox", { name: "Search rows" });
-  const bar = barOf(search);
+  const bar = barOf(search, screen.getByRole("button", { name: "Source" }));
   const [first, source, group, end] = Array.from(bar.children);
   expect(first).toContainElement(search);
   // Each filter has its own box, side by side in the bar's row.
@@ -72,7 +78,7 @@ test("the search starts the bar, then the filters in one row, then the summary a
     [source, "Source"],
     [group, "Group"],
   ] as const) {
-    expect(box).toHaveStyle({ width: "12rem" });
+    expect(box).toHaveStyle({ flexBasis: "12rem" });
     expect(box).toContainElement(screen.getByRole("button", { name }));
   }
   expect(end).toContainElement(screen.getByText("2 selected"));
@@ -87,13 +93,20 @@ test("selecting rows does not move the search or the filters", () => {
       columns={COLUMNS}
       getRowId={(row) => row.id}
       search={{ value: "", onChange: jest.fn(), placeholder: "Search rows" }}
-      filters={<button type="button">Filter</button>}
+      filters={[
+        <button key="filter" type="button">
+          Filter
+        </button>,
+      ]}
       summary={summary && <span>2 selected</span>}
       actions={summary && <button type="button">Act</button>}
     />
   );
   const { rerender } = render(bar(false));
-  const row = barOf(screen.getByRole("searchbox", { name: "Search rows" }));
+  const row = barOf(
+    screen.getByRole("searchbox", { name: "Search rows" }),
+    screen.getByRole("button", { name: "Filter" })
+  );
   const before = Array.from(row.children);
   const end = before[2];
   expect(before).toHaveLength(3);

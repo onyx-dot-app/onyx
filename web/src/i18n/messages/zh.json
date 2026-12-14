@@ -10270,7 +10270,7 @@
             },
             "reconnect": "重新连接"
           },
-          "saveLabel": "{card, select, name {保存名称} connection {保存连接} signIn {保存登录方式} other {保存}}"
+          "saveLabel": "{card, select, name {保存名称} connection {保存连接} signIn {保存登录方式} apps {保存应用} other {保存}}"
         },
         "actions": {
           "loadFailed": "无法加载操作。",

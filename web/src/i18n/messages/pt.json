@@ -10270,7 +10270,7 @@
             },
             "reconnect": "Reconectar"
           },
-          "saveLabel": "{card, select, name {Salvar o nome} connection {Salvar a conexão} signIn {Salvar o login} other {Salvar}}"
+          "saveLabel": "{card, select, name {Salvar o nome} connection {Salvar a conexão} signIn {Salvar o login} apps {Salvar os apps} other {Salvar}}"
         },
         "actions": {
           "loadFailed": "Não foi possível carregar as ações.",
@@ -10414,7 +10414,7 @@
           "description": "Selecione os apps a adicionar.",
           "summary": "{count, plural, one {# app} other {# apps}}",
           "required": "Selecione pelo menos um app.",
-          "needsAdminClient": "Precisa de um app OAuth que um administrador registra."
+          "needsAdminClient": "Precisa de um app OAuth que um administrador registre."
         }
       }
     },

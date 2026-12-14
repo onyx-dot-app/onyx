@@ -115,11 +115,13 @@ Group or user restriction needs EE.
   (`productAllowed`) is unavailable, with the reason. The form sends each
   selected product that the client can serve on and the others off, so the
   server creates no row for them (`sections/integrations/CatalogProductPicker.tsx:chosenProducts`).
-  A Configuration save keeps that choice
-  (`sections/integrations/IntegrationConfigurationTab.tsx:productOn`): a product stays as saved while
-  the client can serve it, and a product that was off only because the saved
-  client could not serve it (`allowed` false in the view) comes on with a
-  client that can. The page shows the numbered vendor console steps with
+  The Configuration tab (admin and Customize) shows the same Apps card, with
+  its own Save (`save("apps")`), seeded from the saved products: each one that
+  is on, and each one that the saved client cannot serve (`allowed` false in
+  the view), so it comes on with a client that can
+  (`sections/integrations/IntegrationConfigurationTab.tsx:productOn`). A sign-in
+  save sends the products too; with no selected product that the client
+  serves, the card asks for one and nothing is sent. The page shows the numbered vendor console steps with
   links, and the redirect URI and the enable command with copy buttons; the
   client ID and secret when the entry needs a client and Onyx has none; on cloud,
   "Use your own OAuth app" in the sign-in card

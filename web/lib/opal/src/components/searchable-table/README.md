@@ -3,11 +3,10 @@
 **Import:** `import { SearchableTable } from "@opal/components";`
 
 A [`Table`](../table/README.md) with its own header bar, set off by a divider.
-The bar starts with a quiet search field. The filters follow it in the same
-row, each in its own box. The summary, such as the count of the selected rows,
-and the actions take the free space at the end of the bar. So the search field
-and the filters do not move when the summary or the actions show. On a narrow
-bar, the filters and the end wrap below the search field.
+The bar is a [`Toolbar`](../../layouts/toolbar/README.md): a quiet search field,
+the filters in the same row, and the summary, such as the count of the selected
+rows, with the actions at the end. The search field and the filters do not move
+when the summary or the actions show.
 
 The table does not filter `items` by the search itself. Filter `items` in the
 caller, or pass `query` to filter the data columns.
@@ -20,7 +19,7 @@ All [`Table`](../table/README.md) props, and:
 | --------- | ----------------------- | ------- | ------------------------------------------------------------------------------- |
 | `search`  | `SearchableTableSearch` | —       | `value`, `onChange`, `placeholder` (also the label), optional `ref`, `readOnly` |
 | `summary` | `ReactNode`             | —       | At the end of the bar, before the actions, such as "3 selected"                 |
-| `filters` | `ReactNode`             | —       | After the search field, each in its own 12rem box. Pass several as an array     |
+| `filters` | `ReactNode[]`           | —       | After the search field, each in its own 12rem box                               |
 | `actions` | `ReactNode`             | —       | At the end of the bar, after the summary                                        |
 
 ## Usage

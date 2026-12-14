@@ -10270,7 +10270,7 @@
             },
             "reconnect": "Reconnect"
           },
-          "saveLabel": "{card, select, name {Save the name} connection {Save the connection} signIn {Save the sign-in} other {Save}}"
+          "saveLabel": "{card, select, name {Save the name} connection {Save the connection} signIn {Save the sign-in} apps {Save the apps} other {Save}}"
         },
         "actions": {
           "loadFailed": "Could not load the actions.",

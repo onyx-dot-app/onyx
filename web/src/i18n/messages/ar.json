@@ -10270,7 +10270,7 @@
             },
             "reconnect": "إعادة الاتصال"
           },
-          "saveLabel": "{card, select, name {حفظ الاسم} connection {حفظ الاتصال} signIn {حفظ تسجيل الدخول} other {حفظ}}"
+          "saveLabel": "{card, select, name {حفظ الاسم} connection {حفظ الاتصال} signIn {حفظ تسجيل الدخول} apps {حفظ التطبيقات} other {حفظ}}"
         },
         "actions": {
           "loadFailed": "تعذّر تحميل الإجراءات.",

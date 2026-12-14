@@ -5,10 +5,7 @@ import { useTranslations } from "next-intl";
 import { Button, InputTypeIn, SelectButton } from "@opal/components";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { Section } from "@opal/layouts";
-import {
-  setUpCatalogEntryHref,
-  type CustomizePanel as Panel,
-} from "@/lib/customize/paths";
+import { setUpCatalogEntryHref } from "@/lib/customize/paths";
 import {
   useAdminIntegrations,
   useIntegrationCatalog,
@@ -30,7 +27,7 @@ import { catalogLogo } from "@/sections/integrations/integrationLogo";
 interface CatalogBrowsePageProps {
   /** Admin lists the apps to set up for the organization; Customize lists
    * the apps that the user can set up as their own. */
-  from: Panel;
+  from: "admin" | "customize";
 }
 
 /** The apps of the Onyx catalog that the user can set up from the panel,
