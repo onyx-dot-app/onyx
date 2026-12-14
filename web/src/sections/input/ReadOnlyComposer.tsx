@@ -4,8 +4,8 @@ import { useMemo, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import type { MinimalAgent } from "@/lib/agents/types";
 import {
-  getValidLlmDescriptorForProviders,
   useLlmManager,
+  type LlmDescriptor,
   type LlmManager,
 } from "@/lib/hooks";
 import { useToolConfiguration } from "@/lib/tools/hooks";
@@ -26,6 +26,31 @@ const READ_ONLY_QUEUE: ChatSessionQueue = {
 };
 
 function ignore() {}
+
+/**
+ * The chat's model among the viewer's, by its name or, as an answer saves it,
+ * its label. Null for a model the viewer does not have: a looser match would
+ * give the first model of the list.
+ */
+function chatModel(
+  providers: LlmManager["llmProviders"],
+  modelName: string | null
+): LlmDescriptor | null {
+  if (modelName === null) return null;
+  for (const provider of providers ?? []) {
+    const model = provider.model_configurations.find(
+      (candidate) =>
+        candidate.name === modelName || candidate.display_name === modelName
+    );
+    if (model)
+      return {
+        name: provider.name ?? provider.provider,
+        provider: provider.provider,
+        modelName: model.name,
+      };
+  }
+  return null;
+}
 
 export interface ReadOnlyComposerProps {
   agent: MinimalAgent;
@@ -52,11 +77,8 @@ export default function ReadOnlyComposer({
   const agentLlmManager = useLlmManager(undefined, agent);
   const toolConfiguration = useToolConfiguration(agent.id);
   const llmManager = useMemo((): LlmManager => {
-    const chatLlm = getValidLlmDescriptorForProviders(
-      modelName,
-      agentLlmManager.llmProviders
-    );
-    return chatLlm.modelName
+    const chatLlm = chatModel(agentLlmManager.llmProviders, modelName);
+    return chatLlm
       ? { ...agentLlmManager, currentLlm: chatLlm }
       : agentLlmManager;
   }, [agentLlmManager, modelName]);

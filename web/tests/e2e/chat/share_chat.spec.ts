@@ -115,7 +115,9 @@ test.describe("Share Chat Session Modal", () => {
     await share.expectToast(
       "Chat shared. Select the link and copy it manually."
     );
-    await expect(share.link).toHaveValue(/\/app\/shared\//, { timeout: 5000 });
+    await expect(share.link).toHaveValue(/\/app\?sharedChatId=/, {
+      timeout: 5000,
+    });
 
     await expect(share.submit).toHaveText("Copy Link");
     await expect(share.dialog).toHaveAccessibleName(/^Chat shared/);

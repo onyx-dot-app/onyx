@@ -472,8 +472,9 @@ export interface AppChromeProps {
 
 const CHAT_PATH = "/app";
 
+/** An empty `sharedChatId` names no chat, as /app's page reads it. */
 function namesSharedChat(query: string): boolean {
-  return new URLSearchParams(query).has(SEARCH_PARAM_NAMES.SHARED_CHAT_ID);
+  return !!new URLSearchParams(query).get(SEARCH_PARAM_NAMES.SHARED_CHAT_ID);
 }
 
 /**
@@ -501,7 +502,7 @@ function KeptAppPage() {
   // The first mount waits for Next's URL: the page reads its chat from it.
   const rendered =
     usePathname() === CHAT_PATH &&
-    !searchParams.has(SEARCH_PARAM_NAMES.SHARED_CHAT_ID);
+    !searchParams.get(SEARCH_PARAM_NAMES.SHARED_CHAT_ID);
   const [visited, setVisited] = useState(rendered);
   if (rendered && !visited) setVisited(true);
   if (!visited) return null;
