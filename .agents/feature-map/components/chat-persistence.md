@@ -13,7 +13,10 @@
 
 ## User experience
 
-- **A user** sees the chats they own in the sidebar, newest update first.
+- **A user** sees the chats they own in the sidebar, by last activity: a new
+  user message, sent or queued, moves a chat up (`ChatSession.time_updated`,
+  set by `update_chat_session_updated_at_timestamp`); a rename or a new title
+  does not. The sidebar refetches when the server saves the message.
   Incognito sessions, `onyxbot_flow` sessions, and sessions that hold only
   the root row five minutes after creation do not appear
   (`db/chat.py:get_chat_sessions_by_user`). Opening a chat replays it as it

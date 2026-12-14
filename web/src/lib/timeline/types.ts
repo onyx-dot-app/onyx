@@ -1,4 +1,20 @@
+import type { ApprovalState } from "@/lib/chat/toolApprovals";
 /** Where an entry is in its life. "waiting": the entry waits for the user. */
+/**
+ * A short status on a step's row: text, or the state of the step's approval
+ * request, which `ApprovalStatus` draws.
+ */
+export type StepNote =
+  | string
+  | {
+      kind: "approval";
+      /** The step's approval requests; the dock can show any of them. */
+      requestIds: readonly string[];
+      state: ApprovalState;
+      /** The chat's owner decides, not this viewer. */
+      owner: boolean;
+    };
+
 export type TimelineEntryStatus =
   | "streaming"
   | "waiting"

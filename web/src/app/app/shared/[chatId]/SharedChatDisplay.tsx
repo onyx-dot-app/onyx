@@ -6,7 +6,7 @@ import { BackendChatSession, type Message } from "@/app/app/types";
 import { processRawChatHistory } from "@/app/app/services/lib";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
 import HumanMessage from "@/lib/timeline/chat/message/HumanMessage";
-import { ErrorBanner } from "@/lib/timeline/chat/message/Resubmit";
+import { ErrorBanner } from "@/lib/timeline/chat/message/ErrorBanner";
 import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
 import MultiModelResponseView from "@/lib/timeline/chat/message/MultiModelResponseView";
 import { getMultiModelResponses } from "@/lib/timeline/chat/message/multiModel";
@@ -373,7 +373,7 @@ export default function SharedChatDisplay({
                         key={turn.first.nodeId}
                         justifyContent="start"
                         height="auto"
-                        gap={3}
+                        gap={8}
                       >
                         {turn.rows.map((message, offset) =>
                           renderMessage(

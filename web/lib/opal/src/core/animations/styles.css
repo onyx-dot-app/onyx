@@ -163,6 +163,39 @@
   border-radius: 0.25rem;
 }
 
+/* A group reveals only its own items. An item inside a nested group that is
+   not hovered, focused or forced stays hidden while an outer group is: a
+   message's toolbar shows on hover, and a code block's copy button inside it
+   waits for the code block. */
+@media (hover: hover) {
+  [data-hover-group]:hover
+    [data-hover-group]:not(:hover):not([data-interaction="hover"]):not(
+      :has(:focus-visible)
+    )
+    .hoverable-item[data-hoverable-variant="appear-on-hover"]:not(
+      [data-hoverable-local]
+    ),
+  [data-hover-group]:has(:focus-visible)
+    [data-hover-group]:not(:hover):not([data-interaction="hover"]):not(
+      :has(:focus-visible)
+    )
+    .hoverable-item[data-hoverable-variant="appear-on-hover"]:not(
+      [data-hoverable-local]
+    ) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+/* An item whose control has an open menu stays shown, though the pointer
+   moves into the menu, outside the group. */
+.hoverable-item[data-hoverable-variant="appear-on-hover"]:has(
+  [aria-expanded="true"]
+) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .hoverable-item[data-hoverable-revealed] {
   opacity: 1 !important;
   pointer-events: auto !important;

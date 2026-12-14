@@ -38,6 +38,8 @@ export interface MessageToolbarProps {
 
   getCopyContent: () => { text: string; html: string };
   getSpokenText: () => string;
+  /** Show only the switch between versions: the answer has no content. */
+  navigationOnly?: boolean;
 
   currentFeedback?: FeedbackType | null;
 
@@ -61,6 +63,7 @@ export default function MessageToolbar({
   onMessageSelection,
   getCopyContent,
   getSpokenText,
+  navigationOnly = false,
   currentFeedback,
   onRegenerate,
   parentMessage,
@@ -180,75 +183,84 @@ export default function MessageToolbar({
             </div>
           )}
 
-          <CopyButton
-            getCopyContent={getCopyContent}
-            size="sm"
-            data-testid="AgentMessage/copy-button"
-          />
-          {!incognitoEnabled && (
+          {!navigationOnly && (
             <>
-              <SelectButton
-                icon={SvgThumbsUp}
-                aria-label={t("toolbar.likeButton.tooltip")}
-                aria-pressed={currentFeedback === "like"}
-                onClick={() => handleFeedbackClick("like")}
-                variant="select-light"
-                state={isFeedbackTransient("like") ? "selected" : "empty"}
-                tooltip={
-                  currentFeedback === "like"
-                    ? t("toolbar.likeButton.removeTooltip")
-                    : t("toolbar.likeButton.tooltip")
-                }
+              <CopyButton
+                getCopyContent={getCopyContent}
                 size="sm"
-                data-testid="AgentMessage/like-button"
+                data-testid="AgentMessage/copy-button"
               />
-              <SelectButton
-                icon={SvgThumbsDown}
-                aria-label={t("toolbar.dislikeButton.tooltip")}
-                aria-pressed={currentFeedback === "dislike"}
-                onClick={() => handleFeedbackClick("dislike")}
-                variant="select-light"
-                state={isFeedbackTransient("dislike") ? "selected" : "empty"}
-                tooltip={
-                  currentFeedback === "dislike"
-                    ? t("toolbar.dislikeButton.removeTooltip")
-                    : t("toolbar.dislikeButton.tooltip")
-                }
-                size="sm"
-                data-testid="AgentMessage/dislike-button"
-              />
+              {!incognitoEnabled && (
+                <>
+                  <SelectButton
+                    icon={SvgThumbsUp}
+                    aria-label={t("toolbar.likeButton.tooltip")}
+                    aria-pressed={currentFeedback === "like"}
+                    onClick={() => handleFeedbackClick("like")}
+                    variant="select-light"
+                    state={isFeedbackTransient("like") ? "selected" : "empty"}
+                    tooltip={
+                      currentFeedback === "like"
+                        ? t("toolbar.likeButton.removeTooltip")
+                        : t("toolbar.likeButton.tooltip")
+                    }
+                    size="sm"
+                    data-testid="AgentMessage/like-button"
+                  />
+                  <SelectButton
+                    icon={SvgThumbsDown}
+                    aria-label={t("toolbar.dislikeButton.tooltip")}
+                    aria-pressed={currentFeedback === "dislike"}
+                    onClick={() => handleFeedbackClick("dislike")}
+                    variant="select-light"
+                    state={
+                      isFeedbackTransient("dislike") ? "selected" : "empty"
+                    }
+                    tooltip={
+                      currentFeedback === "dislike"
+                        ? t("toolbar.dislikeButton.removeTooltip")
+                        : t("toolbar.dislikeButton.tooltip")
+                    }
+                    size="sm"
+                    data-testid="AgentMessage/dislike-button"
+                  />
+                </>
+              )}
+              {ttsEnabled && <TTSButton getText={getSpokenText} />}
+
+              {/* A read-only model label where regenerate is unavailable. */}
+              {readOnlyModelName && (
+                <SelectButton
+                  chevron
+                  disabled
+                  size="sm"
+                  labelFont="main-ui-body"
+                  icon={getModelIcon(
+                    currentModelProvider ?? "",
+                    readOnlyModelName
+                  )}
+                >
+                  {readOnlyModelName}
+                </SelectButton>
+              )}
+
+              {onRegenerate &&
+                messageId !== undefined &&
+                parentMessage &&
+                !isFollowUp &&
+                llmManager && (
+                  <Button
+                    prominence="tertiary"
+                    icon={SvgRefreshCw}
+                    size="sm"
+                    tooltip={t("toolbar.regenerateButton.tooltip")}
+                    aria-label={t("toolbar.regenerateButton.tooltip")}
+                    onClick={() => onRegenerate({ messageId, parentMessage })()}
+                    data-testid="AgentMessage/regenerate"
+                  />
+                )}
             </>
           )}
-          {ttsEnabled && <TTSButton getText={getSpokenText} />}
-
-          {/* A read-only model label where regenerate is unavailable. */}
-          {readOnlyModelName && (
-            <SelectButton
-              chevron
-              disabled
-              size="sm"
-              labelFont="main-ui-body"
-              icon={getModelIcon(currentModelProvider ?? "", readOnlyModelName)}
-            >
-              {readOnlyModelName}
-            </SelectButton>
-          )}
-
-          {onRegenerate &&
-            messageId !== undefined &&
-            parentMessage &&
-            !isFollowUp &&
-            llmManager && (
-              <Button
-                prominence="tertiary"
-                icon={SvgRefreshCw}
-                size="sm"
-                tooltip={t("toolbar.regenerateButton.tooltip")}
-                aria-label={t("toolbar.regenerateButton.tooltip")}
-                onClick={() => onRegenerate({ messageId, parentMessage })()}
-                data-testid="AgentMessage/regenerate"
-              />
-            )}
         </Section>
       </TooltipGroup>
     </>

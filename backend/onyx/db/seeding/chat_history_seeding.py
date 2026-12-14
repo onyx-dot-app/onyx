@@ -48,9 +48,6 @@ def seed_chat_history(
             row.time_created = datetime.now(tz=timezone.utc) - timedelta(
                 days=random.randint(0, days)
             )
-            row.time_updated = row.time_created + timedelta(
-                minutes=random.randint(0, 10)
-            )
 
             root_message = get_or_create_root_message(row.id, db_session)
 
@@ -85,6 +82,11 @@ def seed_chat_history(
                     else MessageType.USER
                 )
                 parent_message = chat_message
+
+            # Set after the messages: each user message moves it to now.
+            row.time_updated = row.time_created + timedelta(
+                minutes=random.randint(0, 10)
+            )
 
         db_session.commit()
 

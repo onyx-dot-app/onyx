@@ -554,6 +554,7 @@ def prepare_chat_turn(
                         else MessageType.USER,
                         db_session=db_session,
                         commit=False,
+                        update_recency=False,
                     )
                 )
                 # The model name is known after selection.

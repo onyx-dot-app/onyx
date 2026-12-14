@@ -299,8 +299,13 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
    configuration.** A checkpoint holds data only. It does not serialize clients,
    callbacks or other resources, so the new owner rebuilds them, possibly in
    another process or after a deploy. A saved call runs only when the agent
-   still has its tool with the same `parameters` schema
-   (`backend/onyx/agents/runtime.py:_execute_tools`); an approved call whose
+   still has its tool with the same `parameters` schema and the same
+   binding (`backend/onyx/agents/runtime.py:_execute_tools`). A binding
+   (`agents/tools.py:AgentTool.binding`, such as
+   `integration_action:<id>`) names what the tool runs beyond its name; the
+   run saves the binding of each declared tool in `RunProgress.tool_bindings`,
+   so a name that a later turn gives another action does not run that
+   action. An approved call whose
    tool is gone or changed gets `agents/tool_execution.py:UNAVAILABLE_CALL_MESSAGE`,
    and later steps use the current tools. Descriptions, other tools, their
    order and phases can differ. Saved execution permissions are separate from

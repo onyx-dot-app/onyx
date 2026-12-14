@@ -31,12 +31,20 @@ from onyx.agents.tools import (
     ToolOutcome,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import IntegrationActionPolicyValue, QuestionOutcome
-from onyx.db.integration import get_mcp_server_for_integration
+from onyx.db.enums import (
+    IntegrationActionPolicyValue,
+    IntegrationActionSource,
+    QuestionOutcome,
+)
+from onyx.db.integration import (
+    list_mcp_servers,
+    replace_integration_actions__no_commit,
+)
 from onyx.db.models import QuestionRequest
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.call_credentials import CallCredentials
+from onyx.integrations.models import IntegrationActionSpec
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import (
@@ -74,7 +82,10 @@ from tests.external_dependency_unit.chat.test_chat_tool_approvals import (
     owned_runs,
 )
 from tests.external_dependency_unit.chat.test_run_store import chat_agent
-from tests.external_dependency_unit.integration_helpers import set_policy
+from tests.external_dependency_unit.integration_helpers import (
+    set_policy,
+    stored_action_id,
+)
 from tests.external_dependency_unit.mcp_test_servers import ConfirmServer
 from tests.unit.onyx.agents.fakes import FakeModelClient
 from tests.unit.onyx.tools.code_mode.fakes import until
@@ -91,16 +102,39 @@ def _tool(chat: ApprovalChat, confirm_server: ConfirmServer) -> MCPTool:
     """The confirming tool of the chat's stored server, which now has the
     test server's URL."""
     with get_session_with_current_tenant() as session:
-        server = get_mcp_server_for_integration(chat.integration_id, session)
-        assert server is not None
+        [server] = list_mcp_servers(chat.integration_id, session)
         server.server_url = confirm_server.url
+        server_id = server.id
+        replace_integration_actions__no_commit(
+            chat.integration_id,
+            [IntegrationActionSource.MCP],
+            [
+                IntegrationActionSpec(
+                    key="send_message",
+                    source=IntegrationActionSource.MCP,
+                    display_name="Send message",
+                    description=None,
+                    read_only=False,
+                    default_policy=IntegrationActionPolicyValue.ASK,
+                    mcp_server_id=server_id,
+                )
+            ],
+            session,
+            authoritative=False,
+        )
         session.commit()
+        action_id = stored_action_id(
+            session, chat.integration_id, "send_message", mcp_server_id=server_id
+        )
     return MCPTool(
         integration_id=chat.integration_id,
         integration_name="confirmer",
         namespace_description=None,
+        server_name="confirmer",
         server_url=confirm_server.url,
+        mcp_server_id=server_id,
         transport=None,
+        action_id=action_id,
         tool_name="send_message",
         tool_description="",
         tool_definition={
@@ -678,7 +712,7 @@ def test_an_action_blocked_while_its_form_waits_does_not_run_with_the_answer(
             set_policy(
                 session,
                 chat.integration_id,
-                tool.integration_action.action,
+                tool.integration_action.key,
                 IntegrationActionPolicyValue.BLOCKED,
             )
 

@@ -87,7 +87,7 @@ COMPONENT_MAP = [
         [
             "plugins",
             "mcp-and-custom-tools",
-            "craft-external-apps",
+            "sandbox-egress-proxy",
             "craft-scheduled-tasks",
         ],
     ),
@@ -122,7 +122,7 @@ COMPONENT_MAP = [
             "mcp-and-custom-tools",
             "chat-frontend",
             "craft-scheduled-tasks",
-            "craft-external-apps",
+            "sandbox-egress-proxy",
             "skills",
         ],
     ),
@@ -181,7 +181,7 @@ COMPONENT_MAP = [
         "security/architecture/data_flows",
         [
             "craft-sandboxes",
-            "craft-external-apps",
+            "sandbox-egress-proxy",
             "auth-and-identity",
             "observability",
         ],

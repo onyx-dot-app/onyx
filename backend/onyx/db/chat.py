@@ -2463,6 +2463,27 @@ def _raise_tool_options_too_large() -> NoReturn:
     )
 
 
+def check_tool_options_size(tool_options: ToolOptions) -> None:
+    """Refuse tool options with a list or a JSON form over the limits."""
+    filters = tool_options.internal_search_filters
+    item_lists = [
+        tool_options.allowed,
+        *(
+            items
+            for entry in tool_options.allowed or []
+            if isinstance(entry, IntegrationEntry)
+            for items in (entry.action_ids, entry.actions)
+        ),
+        filters.source_type if filters else None,
+        filters.document_set if filters else None,
+        filters.tags if filters else None,
+    ]
+    if any(len(items) > MAX_TOOL_OPTIONS_ITEMS for items in item_lists if items):
+        _raise_tool_options_too_large()
+    if len(tool_options.model_dump_json().encode()) > MAX_TOOL_OPTIONS_BYTES:
+        _raise_tool_options_too_large()
+
+
 def get_saved_tool_options(
     db_session: Session, chat_session_id: UUID
 ) -> ToolOptions | None:
@@ -2493,20 +2514,8 @@ def set_chat_session_tool_options__no_commit(
         chat_session.incognito_record_mode
     ):
         return None
+    check_tool_options_size(tool_options)
     filters = tool_options.internal_search_filters
-    item_lists = [
-        tool_options.allowed,
-        *(
-            entry.actions
-            for entry in tool_options.allowed or []
-            if isinstance(entry, IntegrationEntry)
-        ),
-        filters.source_type if filters else None,
-        filters.document_set if filters else None,
-        filters.tags if filters else None,
-    ]
-    if any(len(items) > MAX_TOOL_OPTIONS_ITEMS for items in item_lists if items):
-        _raise_tool_options_too_large()
     require_document_set_access(
         db_session, filters.document_set if filters else None, user
     )
@@ -2596,6 +2605,9 @@ def create_new_chat_message(
     commit: bool = True,
     reserved_message_id: int | None = None,
     reasoning_tokens: str | None = None,
+    # False for a queued message that becomes its turn's message: its
+    # submission already moved the chat, and a later chat must stay newer.
+    update_recency: bool = True,
 ) -> ChatMessage:
     if reserved_message_id is not None:
         existing_message = db_session.query(ChatMessage).get(reserved_message_id)
@@ -2632,6 +2644,10 @@ def create_new_chat_message(
     db_session.flush()
 
     parent_message.latest_child_message_id = new_chat_message.id
+    # A user's message is the chat's activity: the sidebar orders chats by it
+    # (`time_updated`). Other writes to the chat, such as a rename, leave it.
+    if message_type == MessageType.USER and update_recency:
+        update_chat_session_updated_at_timestamp(chat_session_id, db_session)
     if commit:
         db_session.commit()
 
@@ -2946,8 +2962,9 @@ def update_chat_session_updated_at_timestamp(
     chat_session_id: UUID, db_session: Session
 ) -> None:
     """
-    Explicitly update the timestamp on a chat session without modifying other fields.
-    This is useful when adding messages to a chat session to reflect recent activity.
+    Set a chat session's `time_updated` to now: its last activity, by which the
+    sidebar orders chats. A new user message, sent or queued, calls it; nothing
+    else moves it.
     """
 
     # Direct SQL update to avoid loading the entire object if it's not already loaded

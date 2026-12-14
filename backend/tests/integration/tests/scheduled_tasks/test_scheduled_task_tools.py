@@ -20,7 +20,6 @@ from tenacity import Retrying, retry_if_result, stop_before_delay, wait_fixed
 from onyx.agents.models import MessageDelivery
 from onyx.agents.tools import ToolInvocation
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import PluginInstallationPolicy
 from onyx.db.models import ApprovalRequest, ScheduledTask
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
@@ -62,6 +61,7 @@ from tests.external_dependency_unit.integration_helpers import (
 )
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
+from tests.integration.common_utils.integration_rows import action_ids
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.mock_llm import MockLLMScript
 from tests.integration.common_utils.test_models import DATestLLMProvider, DATestUser
@@ -1358,7 +1358,11 @@ def test_a_resume_after_an_integration_change_keeps_the_task_paused(
                 "integrations": [
                     {
                         "integration_id": task_integration,
-                        "action_settings": {"actions": {"send_report": "allow"}},
+                        "action_settings": {
+                            "actions": {
+                                action_ids(task_integration)["send_report"]: "allow"
+                            }
+                        },
                     }
                 ]
             },
@@ -1412,8 +1416,8 @@ def test_a_create_gets_only_the_integrations_of_its_card(
             give_access(
                 db_session,
                 [later],
-                published=True,
-                installation_policy=PluginInstallationPolicy.DEFAULT,
+                for_everyone=True,
+                turned_on_for=[UUID(admin_user.id)],
             )
             later_id = later.id
         try:
@@ -1472,7 +1476,9 @@ def test_a_save_with_the_same_integrations_keeps_the_resume_card(
         "integrations": [
             {
                 "integration_id": task_integration,
-                "action_settings": {"actions": {"send_report": "allow"}},
+                "action_settings": {
+                    "actions": {action_ids(task_integration)["send_report"]: "allow"}
+                },
             }
         ]
     }

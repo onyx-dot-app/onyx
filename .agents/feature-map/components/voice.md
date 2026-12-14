@@ -192,6 +192,14 @@ and refuses an API base or custom config. Zoom Decisions is a separate
     (`azure-speech-stt`, `elevenlabs-tts`, `whisper`, ...) to the ids in
     `llm/model_catalog.py:VOICE_MODEL_CATALOG`. A new model name must match
     the client's `get_available_*_models`.
+12. `waveform-tap-needs-running-context` **The live read-aloud waveform taps
+    audio only while its context runs.** An `<audio>` element routed through
+    an `AudioContext` plays only while that context runs, and a browser starts
+    one only after a click or a key press. `web/src/lib/voice/levelMeter.ts:meterAudio`
+    therefore taps an element only when the shared context already runs
+    (started by `primeLevelMeter` on the first click or key); an untapped
+    element plays as before and the waveform animates instead. Tapping
+    without that check can make read-aloud silent.
 
 ---
 

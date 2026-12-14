@@ -20,15 +20,13 @@ from sqlalchemy.orm import Session
 from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
-    ExternalAppType,
     IntegrationAuthMethod,
     IntegrationAuthMode,
     IntegrationOAuthProviderMode,
     Permission,
 )
 from onyx.db.integration import (
-    get_external_app_for_integration,
-    get_mcp_server_for_integration,
+    list_mcp_servers,
 )
 from onyx.db.integration_connection import get_connection, get_oauth_client
 from onyx.db.models import Integration, User, UserIntegrationPreference
@@ -38,7 +36,6 @@ from onyx.integrations.connection_models import (
     read_connection_secret,
     read_oauth_client,
 )
-from onyx.integrations.connections import preset_host_values
 from onyx.integrations.oauth import (
     complete_integration_oauth,
     start_integration_oauth,
@@ -55,6 +52,7 @@ from onyx.server.features.mcp.oauth import OAuthAuthorizationRequired
 from onyx.server.features.mcp.oauth_flow import OAuthAuthorizationRedirect
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
+    give_access,
     make_app_integration,
     make_mcp_integration,
 )
@@ -90,8 +88,7 @@ def manual_token_post() -> Generator[MagicMock, None, None]:
             }
         )
     )
-    # Manual clients post through an SSRF-guarded session; presets use
-    # requests.post.
+    # Manual clients post through an SSRF-guarded session.
     with (
         patch.object(requests, "post", post),
         patch.object(requests.Session, "post", post),
@@ -133,6 +130,7 @@ def test_individual_manual_sign_in_stores_user_connection(
     manual_token_post: MagicMock,
 ) -> None:
     integration = _manual(db_session, IntegrationAuthMode.INDIVIDUAL)
+    give_access(db_session, [integration])
     user = make_test_user("oauth_individual")
 
     url = start_integration_oauth(integration, user, db_session, "/plugins")
@@ -215,31 +213,14 @@ def _change_client_id(integration_id: int) -> None:
         other_session.commit()
 
 
-@pytest.mark.parametrize("preset", [False, True], ids=["manual", "preset"])
 def test_settings_change_during_the_token_exchange_is_refused(
-    db_session: Session,
-    make_test_user: MakeTestUser,
-    preset: bool,
+    db_session: Session, make_test_user: MakeTestUser
 ) -> None:
-    integration = (
-        make_app_integration(
-            db_session,
-            auth_mode=IntegrationAuthMode.INDIVIDUAL,
-            auth_method=IntegrationAuthMethod.OAUTH2,
-            app_type=ExternalAppType.LINEAR,
-            oauth_client=new_oauth_client(
-                IntegrationOAuthProviderMode.PRESET,
-                client_id="linear-client",
-                client_secret="linear-secret",
-            ),
-        )[0]
-        if preset
-        else _manual(db_session, IntegrationAuthMode.INDIVIDUAL)
-    )
+    integration = _manual(db_session, IntegrationAuthMode.INDIVIDUAL)
     user = make_test_user("oauth_changed_during_exchange")
     state = _query(start_integration_oauth(integration, user, db_session))["state"]
 
-    def post(*_: object, **__: object) -> MagicMock:
+    def post(*_: object, **__: object) -> requests.Response:
         _change_client_id(integration.id)
         return token_response({"access_token": "old-grant", "token_type": "Bearer"})
 
@@ -256,69 +237,22 @@ def test_settings_change_during_the_token_exchange_is_refused(
     assert get_connection(db_session, integration.id, user.id) is None
 
 
-def test_preset_sign_in_uses_provider(
+def test_a_sign_in_that_cannot_turn_the_integration_on_saves_no_connection(
     db_session: Session,
     make_test_user: MakeTestUser,
+    manual_token_post: MagicMock,  # noqa: ARG001
 ) -> None:
-    integration, _ = make_app_integration(
-        db_session,
-        auth_mode=IntegrationAuthMode.INDIVIDUAL,
-        auth_method=IntegrationAuthMethod.OAUTH2,
-        app_type=ExternalAppType.LINEAR,
-        oauth_client=new_oauth_client(
-            IntegrationOAuthProviderMode.PRESET,
-            client_id="linear-client",
-            client_secret="linear-secret",
-        ),
-    )
-    user = make_test_user("oauth_preset")
+    """The on choice and the connection commit together: a user with no
+    access gets neither."""
+    integration = _manual(db_session, IntegrationAuthMode.INDIVIDUAL)
+    user = make_test_user("oauth_no_access")
     url = start_integration_oauth(integration, user, db_session)
-    query = _query(url)
-    assert urlparse(url).netloc == "linear.app"
-    assert query["redirect_uri"] == f"{WEB_DOMAIN}/craft/v1/apps/oauth/callback"
 
-    post = MagicMock(
-        return_value=token_response(
-            {"access_token": "linear-token", "token_type": "Bearer"}
-        )
-    )
-    with patch.object(requests, "post", post):
-        complete_integration_oauth("code", query["state"], user, db_session)
-    assert post.call_args.kwargs["data"]["client_secret"] == "linear-secret"
-    connection = get_connection(db_session, integration.id, user.id)
-    assert connection is not None
-    assert read_connection_secret(connection).access_token == "linear-token"
-    assert _saved_choice(db_session, integration, user) is True
+    with pytest.raises(OnyxError):
+        complete_integration_oauth("the-code", _query(url)["state"], user, db_session)
+    db_session.rollback()
 
-
-def test_preset_host_values_come_from_the_oauth_client(
-    db_session: Session,
-) -> None:
-    preset, _ = make_app_integration(
-        db_session,
-        auth_mode=IntegrationAuthMode.INDIVIDUAL,
-        auth_method=IntegrationAuthMethod.OAUTH2,
-        app_type=ExternalAppType.ZENDESK,
-        oauth_client=new_oauth_client(
-            IntegrationOAuthProviderMode.PRESET,
-            client_id="zd-client",
-            client_secret="zd-secret",
-        ),
-    )
-    manual = _manual(db_session, IntegrationAuthMode.INDIVIDUAL)
-    for integration, params in ((preset, {"subdomain": "acme"}), (manual, {"a": "b"})):
-        oauth_client = get_oauth_client(db_session, integration.id)
-        assert oauth_client is not None
-        oauth_client.additional_params = params
-        app = get_external_app_for_integration(integration.id, db_session)
-        assert app is not None
-        app.organization_credentials = {  # ty: ignore[invalid-assignment]
-            "subdomain": "stale"
-        }
-    db_session.commit()
-
-    assert preset_host_values(preset, db_session) == {"subdomain": "acme"}
-    assert preset_host_values(manual, db_session) == {}
+    assert get_connection(db_session, integration.id, user.id) is None
 
 
 def test_mcp_known_provider_sign_in_uses_sdk_exchange(
@@ -330,9 +264,12 @@ def test_mcp_known_provider_sign_in_uses_sdk_exchange(
         auth_mode=IntegrationAuthMode.INDIVIDUAL,
         auth_method=IntegrationAuthMethod.OAUTH2,
         oauth_client=new_oauth_client(
-            IntegrationOAuthProviderMode.MANUAL, client_id="mcp-client"
+            IntegrationOAuthProviderMode.MANUAL,
+            client_id="mcp-client",
+            scopes=["read", "write"],
         ),
     )
+    give_access(db_session, [integration])
     user = make_test_user("oauth_mcp")
     seen: list[httpx2.Request] = []
 
@@ -358,6 +295,7 @@ def test_mcp_known_provider_sign_in_uses_sdk_exchange(
     query = _query(url)
     assert query["resource"] == "https://mcp.example.test/mcp"
     assert query["client_id"] == "mcp-client"
+    assert query["scope"] == "read write"
 
     with patch(
         "onyx.server.features.mcp.oauth.mcp_ssrf_httpx_client_factory",
@@ -378,6 +316,52 @@ def test_mcp_known_provider_sign_in_uses_sdk_exchange(
         "mcp-access",
         "mcp-refresh",
     )
+    # The token response gives no scope, so the requested scopes were granted.
+    assert connection.granted_scopes == ["read", "write"]
+
+
+def test_an_mcp_sign_in_of_a_user_with_no_access_saves_no_token(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+) -> None:
+    integration, _ = make_mcp_integration(
+        db_session,
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.OAUTH2,
+        oauth_client=new_oauth_client(
+            IntegrationOAuthProviderMode.MANUAL,
+            client_id="mcp-client",
+            scopes=["read", "write"],
+        ),
+    )
+    user = make_test_user("oauth_mcp_no_access")
+    exchanged: list[httpx2.Request] = []
+
+    def token_handler(request: httpx2.Request) -> httpx2.Response:
+        exchanged.append(request)
+        return httpx2.Response(
+            200,
+            content=json.dumps({"access_token": "mcp-access", "token_type": "Bearer"}),
+            headers={"content-type": "application/json"},
+        )
+
+    def client_factory(**kwargs: Any) -> httpx2.AsyncClient:  # noqa: ARG001
+        return httpx2.AsyncClient(transport=httpx2.MockTransport(token_handler))
+
+    url = start_integration_oauth(integration, user, db_session)
+    with (
+        patch(
+            "onyx.server.features.mcp.oauth.mcp_ssrf_httpx_client_factory",
+            client_factory,
+        ),
+        pytest.raises(OnyxError),
+    ):
+        complete_integration_oauth("mcp-code", _query(url)["state"], user, db_session)
+    db_session.rollback()
+
+    assert exchanged
+    assert get_connection(db_session, integration.id, user.id) is None
+    assert _saved_choice(db_session, integration, user) is None
 
 
 def test_mcp_server_change_during_the_token_exchange_is_refused(
@@ -396,7 +380,7 @@ def test_mcp_server_change_during_the_token_exchange_is_refused(
 
     def token_handler(_: httpx2.Request) -> httpx2.Response:
         with get_session_with_current_tenant() as other_session:
-            server = get_mcp_server_for_integration(integration.id, other_session)
+            server = list_mcp_servers(integration.id, other_session)[0]
             assert server is not None
             server.server_url = "https://other.example.test/mcp"
             other_session.commit()
@@ -436,6 +420,7 @@ def test_first_mcp_discovery_sign_in_registers_a_client_and_completes(
         auth_method=IntegrationAuthMethod.OAUTH2,
         oauth_client=new_oauth_client(IntegrationOAuthProviderMode.DISCOVERY),
     )
+    give_access(db_session, [integration])
     user = make_test_user("oauth_mcp_discovery")
 
     async def discover_and_register(
@@ -520,7 +505,7 @@ def test_mcp_registration_after_a_settings_change_is_rejected(
         oauth_provider: OAuthClientProvider, **_: Any
     ) -> OAuthAuthorizationRedirect:
         with get_session_with_current_tenant() as other_session:
-            server = get_mcp_server_for_integration(integration.id, other_session)
+            server = list_mcp_servers(integration.id, other_session)[0]
             assert server is not None
             server.server_url = "https://other.example.test/mcp"
             other_session.commit()

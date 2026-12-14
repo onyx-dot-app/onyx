@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@tests/e2e/fixtures/base";
 import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import {
+  MCP_CONFIRM_SERVER_NAME,
   startMcpConfirmServer,
   type McpServerProcess,
 } from "@tests/e2e/utils/mcpServer";
@@ -10,7 +11,10 @@ import {
   mockLlmNonce,
   mockLlmToolCallReply,
 } from "@tests/e2e/utils/mockLlm";
-import { qualifiedMcpToolName } from "@tests/e2e/mcp/mcpToolInvocation";
+import {
+  mcpToolAction,
+  qualifiedMcpToolName,
+} from "@tests/e2e/mcp/mcpToolInvocation";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { ToolQuestionCard } from "@tests/e2e/pages/ToolQuestionCard";
 
@@ -48,7 +52,6 @@ test.describe("MCP server forms in chat @code-mode", () => {
     });
     const adminClient = new OnyxApiClient(adminContext.request);
     const created = await adminClient.createIntegration({
-      for_organization: true,
       name: integrationName,
       description: "An MCP server that confirms with a form (e2e)",
       auth_mode: "none",
@@ -63,14 +66,14 @@ test.describe("MCP server forms in chat @code-mode", () => {
       },
     });
     integrationId = created.id;
-    await adminClient.refreshIntegrationActions(integrationId);
+    const { actions } =
+      await adminClient.refreshIntegrationActions(integrationId);
     // The server confirms, so the action runs without Onyx's approval card.
     await adminClient.setIntegrationActionPolicies(integrationId, {
-      [TOOL_NAME]: "allow",
+      [mcpToolAction(actions, TOOL_NAME).id]: "allow",
     });
     qualifiedToolName = qualifiedMcpToolName(
-      integrationId,
-      integrationName,
+      MCP_CONFIRM_SERVER_NAME,
       TOOL_NAME
     );
     agentName = `PW Form Agent ${Date.now()}`;

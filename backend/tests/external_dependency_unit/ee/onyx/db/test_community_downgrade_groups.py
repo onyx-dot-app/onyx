@@ -37,7 +37,6 @@ from onyx.db.models import (
     LLMProvider__UserGroup,
     Marketplace,
     MCPServer,
-    MCPServer__UserGroup,
     PermissionGrant,
     Persona,
     Persona__UserFile,
@@ -351,39 +350,40 @@ def test_group_shared_skill_is_published_with_a_free_name_on_a_clash(
         db_session.rollback()
 
 
-def _group_shared_integration(
+def _group_integration(
     db_session: Session, group: UserGroup, owner: User | None
 ) -> Integration:
-    """A private MCP integration that is shared with the group."""
-    server = MCPServer(
-        owner=owner.email if owner is not None else "gone@example.com",
-        name=f"downgrade-{uuid4().hex[:8]}",
-        server_url="https://example.com/mcp",
-        is_public=False,
-    )
-    db_session.add(server)
-    db_session.flush()
+    """An MCP integration that is Off and Available to the group."""
     integration = Integration(
         kind=IntegrationKind.MCP,
         name="downgrade-mcp",
         auth_mode=IntegrationAuthMode.NONE,
-        mcp_server_id=server.id,
         owner_user_id=owner.id if owner is not None else None,
     )
     db_session.add(integration)
     db_session.flush()
     db_session.add(
+        MCPServer(
+            integration_id=integration.id,
+            owner=owner.email if owner is not None else "gone@example.com",
+            name=f"downgrade-{uuid4().hex[:8]}",
+            server_url="https://example.com/mcp",
+            is_public=False,
+        )
+    )
+    db_session.flush()
+    db_session.add(
         Integration__UserGroup(
             integration_id=integration.id,
             user_group_id=group.id,
-            permission=SkillSharePermission.VIEWER,
+            installation_policy=PluginInstallationPolicy.AVAILABLE,
         )
     )
     db_session.flush()
     return integration
 
 
-def _user_shares(db_session: Session, integration: Integration) -> set[UUID]:
+def _user_grants(db_session: Session, integration: Integration) -> set[UUID]:
     return set(
         db_session.scalars(
             select(Integration__User.user_id).where(
@@ -399,17 +399,17 @@ def _user_shares(db_session: Session, integration: Integration) -> set[UUID]:
     "company",
     [PluginInstallationPolicy.NOT_AVAILABLE, PluginInstallationPolicy.AVAILABLE],
 )
-def test_group_shared_integration_gives_its_members_a_share(
+def test_a_group_integration_gives_its_members_a_grant(
     db_session: Session, has_owner: bool, company: PluginInstallationPolicy
 ) -> None:
     """The members of a removed group keep the integration through a user
-    share. The company setting does not change, so an integration that an
+    grant. The company setting does not change, so an integration that an
     admin closed stays closed and none opens to the organization."""
     try:
         owner = _make_user(db_session, in_basic=True)
         member = _make_user(db_session, in_basic=True)
         group = _make_group(db_session, [member])
-        integration = _group_shared_integration(
+        integration = _group_integration(
             db_session, group, owner if has_owner else None
         )
         integration.installation_policy = company
@@ -419,29 +419,21 @@ def test_group_shared_integration_gives_its_members_a_share(
 
         db_session.refresh(integration)
         assert integration.installation_policy == company
-        assert _user_shares(db_session, integration) == {member.id}
+        assert _user_grants(db_session, integration) == {member.id}
     finally:
         db_session.rollback()
 
 
 @pytest.mark.usefixtures("tenant_context")
-def test_a_group_setting_gives_its_members_a_share(db_session: Session) -> None:
-    """A group row with no share but an Available setting gave its members
-    access, so they keep it. A Not available setting gives none."""
+def test_a_not_available_group_setting_gives_no_grant(db_session: Session) -> None:
+    """An Available group setting gave its members access, so they keep it. A
+    Not available setting gives none."""
     try:
         member = _make_user(db_session, in_basic=True)
         open_group = _make_group(db_session, [member])
         closed_member = _make_user(db_session, in_basic=True)
         closed_group = _make_group(db_session, [closed_member])
-        integration = _group_shared_integration(db_session, open_group, None)
-        db_session.query(Integration__UserGroup).filter_by(
-            integration_id=integration.id
-        ).update(
-            {
-                "permission": None,
-                "installation_policy": PluginInstallationPolicy.AVAILABLE,
-            }
-        )
+        integration = _group_integration(db_session, open_group, None)
         db_session.add(
             Integration__UserGroup(
                 integration_id=integration.id,
@@ -453,7 +445,7 @@ def test_a_group_setting_gives_its_members_a_share(db_session: Session) -> None:
 
         remove_custom_user_groups__no_commit(db_session)
 
-        assert _user_shares(db_session, integration) == {member.id}
+        assert _user_grants(db_session, integration) == {member.id}
     finally:
         db_session.rollback()
 
@@ -518,7 +510,7 @@ def test_downgrade_publishes_from_plugin_group_grants_only(
 
 
 @pytest.mark.usefixtures("tenant_context")
-def test_group_shared_providers_servers_and_skills_become_public(
+def test_group_shared_providers_and_skills_become_public(
     db_session: Session,
 ) -> None:
     try:
@@ -530,26 +522,14 @@ def test_group_shared_providers_servers_and_skills_become_public(
             )
             for _ in range(2)
         ]
-        servers = [
-            MCPServer(
-                owner=owner.email,
-                name=f"downgrade-{uuid4().hex[:8]}",
-                server_url="https://example.com/mcp",
-                is_public=False,
-            )
-            for _ in range(2)
-        ]
         skills = [_make_skill(db_session, owner) for _ in range(2)]
-        db_session.add_all([*providers, *servers])
+        db_session.add_all(providers)
         db_session.flush()
         # The first of each pair is shared with the group. The second is not.
         db_session.add_all(
             [
                 LLMProvider__UserGroup(
                     llm_provider_id=providers[0].id, user_group_id=group.id
-                ),
-                MCPServer__UserGroup(
-                    mcp_server_id=servers[0].id, user_group_id=group.id
                 ),
             ]
         )
@@ -558,13 +538,11 @@ def test_group_shared_providers_servers_and_skills_become_public(
 
         remove_custom_user_groups__no_commit(db_session)
 
-        for row in (*providers, *servers, *skills):
+        for row in (*providers, *skills):
             db_session.refresh(row)
         assert providers[0].is_public
-        assert servers[0].is_public
         assert skills[0].marketplace_id == ORGANIZATION_LIBRARY_ID
         assert not providers[1].is_public
-        assert not servers[1].is_public
         assert skills[1].marketplace_id != ORGANIZATION_LIBRARY_ID
     finally:
         db_session.rollback()

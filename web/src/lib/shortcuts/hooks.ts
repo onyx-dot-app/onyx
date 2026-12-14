@@ -8,6 +8,8 @@ import {
 import { useUser } from "@/providers/UserProvider";
 import useChatSessions from "@/hooks/useChatSessions";
 import { useAppPosition } from "@/lib/navigation/hooks";
+import { useShownChats } from "@/lib/sidebar/chatDrag";
+import { DRAG_TYPES } from "@/lib/sidebar/constants";
 import {
   adjacentChatId,
   markRecentChatShortcutTarget,
@@ -47,10 +49,13 @@ export function useResetNewSession(): (mode?: AppMode) => void {
 export function useChatShortcutActions(): ChatShortcutActions {
   const appPosition = useAppPosition();
   const { chatSessions } = useChatSessions();
+  // The chats in the order Recents shows them, also while a drag or a move
+  // changes that order, so a shortcut opens the chat its label is on.
+  const shownChats = useShownChats(DRAG_TYPES.RECENTS, chatSessions);
   const resetNewSession = useResetNewSession();
 
   return useMemo(() => {
-    const chatIds = chatSessions.map((session) => session.id);
+    const chatIds = shownChats.map((session) => session.id);
     function openChat(chatId: string | null | undefined) {
       if (!chatId || chatId === appPosition.chat()) return;
       markRecentChatShortcutTarget(chatId);
@@ -67,5 +72,5 @@ export function useChatShortcutActions(): ChatShortcutActions {
       nextChat: () => openChat(adjacentChatId(chatIds, appPosition.chat(), 1)),
       jumpToChat: (index) => openChat(chatIds[index]),
     };
-  }, [appPosition, chatSessions, resetNewSession]);
+  }, [appPosition, shownChats, resetNewSession]);
 }

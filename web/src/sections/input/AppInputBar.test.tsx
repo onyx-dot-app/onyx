@@ -76,7 +76,11 @@ const storedMcpTool = memberTool({
 jest.mock("@/lib/hooks", () => ({
   useLlmManager: () => ({ isLoadingProviders: true }),
 }));
-let mockUser: { id: string; preferences: object } | null = null;
+let mockUser: {
+  id: string;
+  preferences: object;
+  is_anonymous_user?: boolean;
+} | null = null;
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
     user: mockUser,
@@ -192,7 +196,7 @@ jest.mock("@/lib/tools/components", () => ({
     onPickIntegration: (integration: MemberIntegration) => void;
   }) => {
     mockOnPickIntegration = onPickIntegration;
-    return null;
+    return <span data-testid="tools-popover" />;
   },
 }));
 
@@ -641,6 +645,62 @@ describe("edit a sent message in the composer", () => {
     act(() => useChatSessionStore.getState().setCurrentSession(null));
   });
 
+  describe("while Up recalls a sent message", () => {
+    function startRecall() {
+      const sent: Message = {
+        nodeId: 5,
+        messageId: 5,
+        type: "user",
+        message: "recalled question",
+        files: [],
+        toolCall: null,
+        packets: [],
+        parentNodeId: null,
+        childrenNodeIds: [],
+        latestChildNodeId: null,
+      };
+      const store = useChatSessionStore.getState();
+      store.createSession("recall-session", {
+        messageTree: new Map([[5, sent]]),
+      });
+      store.setCurrentSession("recall-session");
+      return startEdit([]);
+    }
+    afterEach(() =>
+      act(() => useChatSessionStore.getState().setCurrentSession(null))
+    );
+
+    test("a paste makes the recalled text the draft", async () => {
+      const { inputBarRef } = startRecall();
+      const user = setupUser();
+      await user.type(screen.getByRole("textbox"), "my draft");
+      act(() => inputBarRef.current?.recall("previous"));
+      expect(screen.getByRole("textbox")).toHaveTextContent(
+        "recalled question"
+      );
+
+      await user.paste(" and more");
+      act(() => inputBarRef.current?.recall("next"));
+
+      const textbox = screen.getByRole("textbox");
+      expect(textbox).toHaveTextContent("and more");
+      expect(textbox).toHaveTextContent("recalled question");
+    });
+
+    test("an edit sets the draft aside, not the recalled text", async () => {
+      const { inputBarRef } = startRecall();
+      const user = setupUser();
+      await user.type(screen.getByRole("textbox"), "my draft");
+      act(() => inputBarRef.current?.recall("previous"));
+
+      act(() => inputBarRef.current?.editMessage(edit));
+      expect(screen.getByRole("textbox")).toHaveTextContent("sent question");
+      await user.keyboard("{Escape}");
+
+      expect(screen.getByRole("textbox")).toHaveTextContent("my draft");
+    });
+  });
+
   test("a reload keeps an edit of a message older than the loaded page", () => {
     const newer: Message = {
       nodeId: 30,
@@ -754,7 +814,11 @@ describe("edit a sent message in the composer", () => {
         makeMemberIntegration({
           id: 11,
           name: "Weather",
-          status: { state: "connected", reason: null },
+          status: {
+            state: "connected",
+            reason: null,
+            uses_organization_connection: false,
+          },
         })
       )
     );
@@ -1187,7 +1251,11 @@ describe("`/` skill mentions", () => {
         makeMemberIntegration({
           id: 7,
           name: "Google Calendar",
-          status: { state: "connected", reason: null },
+          status: {
+            state: "connected",
+            reason: null,
+            uses_organization_connection: false,
+          },
         }),
       ],
       leave: "none",
@@ -1678,7 +1746,11 @@ describe("`/` skill mentions", () => {
       makeMemberIntegration({
         id: 7,
         name: "Google Calendar",
-        status: { state: "connected", reason: null },
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
       }),
       makeMemberIntegration({ id: 8, name: "Calendly" }),
     ];
@@ -1716,7 +1788,11 @@ describe("`/` skill mentions", () => {
     const calendar = makeMemberIntegration({
       id: 7,
       name: "Google Calendar",
-      status: { state: "connected", reason: null },
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
     });
     const onSubmit = jest.fn();
     render(<Composer onSubmit={onSubmit} />);
@@ -1752,7 +1828,11 @@ describe("`/` skill mentions", () => {
       makeMemberIntegration({
         id,
         name: `App ${id}`,
-        status: { state: "connected", reason: null },
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
       });
     const mentionTiles = () =>
       screen.getByRole("textbox").querySelectorAll("[data-mention-type]");
@@ -2033,3 +2113,19 @@ describe("the playground's read-only week", () => {
     );
   });
 });
+
+test.each([
+  [false, true],
+  [true, false],
+])(
+  "Manage Actions shows only for a signed-in user (anonymous %s)",
+  (anonymous, shown) => {
+    mockUser = {
+      id: "test-user",
+      preferences: {},
+      is_anonymous_user: anonymous,
+    };
+    render(<Composer />);
+    expect(screen.queryByTestId("tools-popover") !== null).toBe(shown);
+  }
+);

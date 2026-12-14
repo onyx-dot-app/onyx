@@ -608,8 +608,12 @@ test("only the latest answer shows its actions without hover", async () => {
         .getByText(text)
         .closest<HTMLElement>('[data-testid="onyx-ai-message"]')!
     ).getByTestId("AgentMessage/toolbar");
-  expect(toolbarOf("Earlier answer").closest(".opacity-0")).not.toBeNull();
-  expect(toolbarOf("Latest answer").closest(".opacity-0")).toBeNull();
+  expect(
+    toolbarOf("Earlier answer").closest("[data-hoverable-revealed]")
+  ).toBeNull();
+  expect(
+    toolbarOf("Latest answer").closest("[data-hoverable-revealed]")
+  ).not.toBeNull();
 });
 
 test.each([
@@ -681,7 +685,7 @@ test.each([
           .getByText(text)
           .closest<HTMLElement>('[data-testid="onyx-ai-message"]')!
       ).getByTestId("message-time");
-      expect(time.closest(".opacity-0") === null).toBe(shown);
+      expect(time.closest("[data-hoverable-revealed]") !== null).toBe(shown);
     }
   }
 );

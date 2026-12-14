@@ -18,11 +18,8 @@ import { Section } from "@opal/layouts";
 import { useOverflow } from "@opal/hooks";
 import MessageNavigation from "./MessageNavigation";
 import FileDisplay from "./FileDisplay";
-import MessageTime from "@/lib/timeline/chat/message/MessageTime";
-import {
-  MESSAGE_ACTION_SIZING,
-  MESSAGE_FOOTER_REVEAL,
-} from "@/lib/chat/layout";
+import { Hoverable } from "@opal/core";
+import MessageFooter from "@/lib/timeline/chat/message/MessageFooter";
 import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
 import { userMessageParts } from "@/lib/chat/userMessageParts";
 import type { ComposedMention, MessageEdit, Mention } from "@/lib/chat/types";
@@ -113,57 +110,52 @@ export function HumanMessageBubble({
   return (
     <div
       data-testid="human-message-bubble"
-      className="min-w-0 max-w-[min(84%,37.5rem)]"
+      className="min-w-0 max-w-[min(84%,37.5rem)] break-anywhere rounded-16 bg-background-tint-02 px-4 py-2.5"
+      onCopy={(e) => {
+        const selection = window.getSelection();
+        if (selection) {
+          e.preventDefault();
+          const raw = selectedTileText(e.currentTarget) ?? selection.toString();
+          const text = parts.some((part) => part.kind === "code")
+            ? raw
+            : raw.replace(/\n{2,}/g, "\n").trim();
+          e.clipboardData.setData("text/plain", text);
+        }
+      }}
     >
       <div
-        className="min-w-0 break-anywhere rounded-16 bg-background-tint-02 px-4 py-2.5"
-        onCopy={(e) => {
-          const selection = window.getSelection();
-          if (selection) {
-            e.preventDefault();
-            const raw =
-              selectedTileText(e.currentTarget) ?? selection.toString();
-            const text = parts.some((part) => part.kind === "code")
-              ? raw
-              : raw.replace(/\n{2,}/g, "\n").trim();
-            e.clipboardData.setData("text/plain", text);
-          }
-        }}
-      >
-        <div
-          ref={setTextElement}
-          data-chat-find-fold={clipped && !expanded ? "closed" : undefined}
-          className={cn(
-            !expanded && "max-h-72 overflow-hidden",
-            clipped &&
-              "[mask-image:linear-gradient(to_bottom,black_70%,transparent)]"
-          )}
-        >
-          <Section
-            alignItems="stretch"
-            justifyContent="start"
-            height="fit"
-            gap={2}
-            className="min-w-0"
-            data-chat-find-text={findKey}
-          >
-            {body}
-          </Section>
-        </div>
-        {(clipped || expanded) && (
-          <Button
-            prominence="tertiary"
-            size="sm"
-            rightIcon={expanded ? SvgChevronUp : SvgChevronDown}
-            aria-expanded={expanded}
-            onClick={() => setExpanded((value) => !value)}
-          >
-            {expanded
-              ? t("foldButton.collapseLabel")
-              : t("foldButton.expandLabel")}
-          </Button>
+        ref={setTextElement}
+        data-chat-find-fold={clipped && !expanded ? "closed" : undefined}
+        className={cn(
+          !expanded && "max-h-72 overflow-hidden",
+          clipped &&
+            "[mask-image:linear-gradient(to_bottom,black_70%,transparent)]"
         )}
+      >
+        <Section
+          alignItems="stretch"
+          justifyContent="start"
+          height="fit"
+          gap={2}
+          className="min-w-0"
+          data-chat-find-text={findKey}
+        >
+          {body}
+        </Section>
       </div>
+      {(clipped || expanded) && (
+        <Button
+          prominence="tertiary"
+          size="sm"
+          rightIcon={expanded ? SvgChevronUp : SvgChevronDown}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded
+            ? t("foldButton.collapseLabel")
+            : t("foldButton.expandLabel")}
+        </Button>
+      )}
     </div>
   );
 }
@@ -213,79 +205,73 @@ const HumanMessage = React.memo(function HumanMessage({
   };
 
   return (
-    <Section
-      id="onyx-human-message"
-      justifyContent="end"
-      alignItems="stretch"
-      height="fit"
-      gap={0}
-      className="group/message relative"
-    >
-      <MessageNavigation speaker="user" actionsId={actionsId} />
-      <FileDisplay
-        files={files || []}
-        setPresentingDocument={setPresentingDocument}
-      />
-      <Section flexDirection="row" justifyContent="end" height="fit" gap={0}>
+    <Hoverable.Root group="message">
+      <Section
+        id="onyx-human-message"
+        justifyContent="start"
+        alignItems="end"
+        height="fit"
+        gap={0}
+        className="relative"
+      >
+        <MessageNavigation speaker="user" actionsId={actionsId} />
+        <FileDisplay
+          files={files || []}
+          setPresentingDocument={setPresentingDocument}
+        />
         <HumanMessageBubble
           content={content}
           mentions={mentions}
           findKey={chatFindTextKey("user", nodeId)}
         />
-      </Section>
-      <Section
-        flexDirection="row"
-        justifyContent="end"
-        alignItems="center"
-        height="fit"
-        gap={0.5}
-        padding={[1, 0, 0, 0]}
-        id={actionsId}
-        className={cn(MESSAGE_FOOTER_REVEAL, MESSAGE_ACTION_SIZING)}
-      >
-        {siblingIndex >= 0 &&
-          onMessageSelection &&
-          otherMessagesCanSwitchTo &&
-          otherMessagesCanSwitchTo.length > 1 && (
-            <MessageSwitcher
-              disableForStreaming={disableSwitchingForStreaming}
-              currentPage={siblingIndex + 1}
-              totalPages={otherMessagesCanSwitchTo.length}
-              handlePrevious={() => selectSibling(siblingIndex - 1)}
-              handleNext={() => selectSibling(siblingIndex + 1)}
-            />
-          )}
-        <CopyButton
-          getCopyText={() => content}
-          prominence="tertiary"
-          size="sm"
-          data-testid="HumanMessage/copy-button"
-        />
-        {onEdit && messageId != null && (
-          <Button
-            icon={SvgEdit}
+        <MessageFooter
+          align="end"
+          timeSent={timeSent}
+          id={actionsId}
+          // The bubble's fill makes the space under it look smaller than under
+          // a reply's bare text, so this band moves down 0.25rem. A translate
+          // leaves the layout, so messages stay 4rem apart.
+          className="translate-y-1"
+        >
+          {siblingIndex >= 0 &&
+            onMessageSelection &&
+            otherMessagesCanSwitchTo &&
+            otherMessagesCanSwitchTo.length > 1 && (
+              <MessageSwitcher
+                disableForStreaming={disableSwitchingForStreaming}
+                currentPage={siblingIndex + 1}
+                totalPages={otherMessagesCanSwitchTo.length}
+                handlePrevious={() => selectSibling(siblingIndex - 1)}
+                handleNext={() => selectSibling(siblingIndex + 1)}
+              />
+            )}
+          <CopyButton
+            getCopyText={() => content}
             prominence="tertiary"
             size="sm"
-            aria-label={t("humanMessage.editButton.tooltip")}
-            tooltip={t("humanMessage.editButton.tooltip")}
-            onClick={() =>
-              onEdit({
-                messageId,
-                message: content,
-                mentions: mentions ?? [],
-                files: files ?? [],
-              })
-            }
-            data-testid="HumanMessage/edit-button"
+            data-testid="HumanMessage/copy-button"
           />
-        )}
-        {timeSent && (
-          <div className="px-1">
-            <MessageTime timeSent={timeSent} size="xs" />
-          </div>
-        )}
+          {onEdit && messageId != null && (
+            <Button
+              icon={SvgEdit}
+              prominence="tertiary"
+              size="sm"
+              aria-label={t("humanMessage.editButton.tooltip")}
+              tooltip={t("humanMessage.editButton.tooltip")}
+              onClick={() =>
+                onEdit({
+                  messageId,
+                  message: content,
+                  mentions: mentions ?? [],
+                  files: files ?? [],
+                })
+              }
+              data-testid="HumanMessage/edit-button"
+            />
+          )}
+        </MessageFooter>
       </Section>
-    </Section>
+    </Hoverable.Root>
   );
 });
 

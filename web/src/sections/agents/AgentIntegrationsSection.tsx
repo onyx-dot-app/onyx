@@ -14,20 +14,14 @@ import { SvgArrowUpRight, SvgTrash } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import type { LinkValue } from "@/lib/integrations/types";
 import {
-  canSetAuto,
   effectiveSetting,
   lockReason,
-  ownSetting,
   type AgentIntegrationDraft,
 } from "@/lib/agents/integrations";
-import type { PersonaSharingStatus } from "@/lib/agents/types";
-import {
-  useAgentIntegrationCatalog,
-  useMemberIntegrations,
-} from "@/lib/integrations/hooks";
+import { useAgentIntegrationCatalog } from "@/lib/integrations/hooks";
 import type {
   AgentCatalogIntegration,
-  IntegrationAction,
+  IntegrationActionView,
 } from "@/lib/integrations/types";
 import { integrationDetailHref } from "@/lib/integrations/utils";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -42,7 +36,6 @@ interface SettingSelectProps {
   label: string;
   value: SettingChoice;
   offerAllow: boolean;
-  offerAuto: boolean;
   /** Whether "Use the agent default" is a choice: true for an action. */
   offerAgentDefault: boolean;
   onChange: (value: SettingChoice) => void;
@@ -52,7 +45,6 @@ function SettingSelect({
   label,
   value,
   offerAllow,
-  offerAuto,
   offerAgentDefault,
   onChange,
 }: SettingSelectProps) {
@@ -67,11 +59,7 @@ function SettingSelect({
       .filter(
         (option) =>
           value === option.value ||
-          (option.value === "allow"
-            ? offerAllow
-            : option.value === "auto"
-              ? offerAuto
-              : true)
+          (option.value === "allow" ? offerAllow : true)
       )
       .map((option) => ({ value: option.value, title: option.label })),
   ];
@@ -102,7 +90,7 @@ function askHintKey(
 
 interface ActionRowProps {
   integration: AgentCatalogIntegration;
-  action: IntegrationAction;
+  action: IntegrationActionView;
   draft: AgentIntegrationDraft;
   canManageIntegrations: boolean;
   onChange: (value: SettingChoice) => void;
@@ -119,7 +107,7 @@ function ActionRow({
   const navigation = useNavigation();
   const lock = lockReason(integration, action);
   const effective = effectiveSetting(integration, action, draft);
-  const value: SettingChoice = ownSetting(draft, action.key) ?? AGENT_DEFAULT;
+  const value: SettingChoice = draft.actions[action.id] ?? AGENT_DEFAULT;
 
   return (
     <Section gap={0.5} alignItems="stretch" height="auto">
@@ -134,7 +122,6 @@ function ActionRow({
             label={t("actionSetting.label", { action: action.display_name })}
             value={value}
             offerAllow={lock === null}
-            offerAuto={canSetAuto(integration, action)}
             offerAgentDefault
             onChange={onChange}
           />
@@ -188,8 +175,6 @@ function ActionRow({
 interface IntegrationCardProps {
   draft: AgentIntegrationDraft;
   integration: AgentCatalogIntegration | undefined;
-  /** Some people who can use the agent cannot use the integration. */
-  sharedWider: boolean;
   canManageIntegrations: boolean;
   onChange: (draft: AgentIntegrationDraft) => void;
   onRemove: () => void;
@@ -198,19 +183,21 @@ interface IntegrationCardProps {
 function IntegrationCard({
   draft,
   integration,
-  sharedWider,
   canManageIntegrations,
   onChange,
   onRemove,
 }: IntegrationCardProps) {
   const t = useTranslations("agents.editor.integrations");
   const name = draft.integration_name;
+  // An unavailable action is hidden; its setting stays in the draft.
+  const actions =
+    integration?.actions.filter((action) => action.available) ?? [];
 
-  function setAction(key: string, value: SettingChoice) {
-    const { [key]: _removed, ...rest } = draft.actions;
+  function setAction(id: number, value: SettingChoice) {
+    const { [id]: _removed, ...rest } = draft.actions;
     onChange({
       ...draft,
-      actions: value === AGENT_DEFAULT ? rest : { ...rest, [key]: value },
+      actions: value === AGENT_DEFAULT ? rest : { ...rest, [id]: value },
     });
   }
 
@@ -232,12 +219,6 @@ function IntegrationCard({
             />
           }
         />
-        {sharedWider && (
-          <MessageCard
-            variant="warning"
-            title={t("sharedWider", { integration: name })}
-          />
-        )}
         {!integration ? (
           <Text font="secondary-body" color="text-03">
             {t("notVisible")}
@@ -256,8 +237,6 @@ function IntegrationCard({
                     label={t("defaultSetting.label", { integration: name })}
                     value={draft.default}
                     offerAllow={integration.users_can_save_always_allow}
-                    // Under a lock, Auto only tightens Allow actions.
-                    offerAuto
                     offerAgentDefault={false}
                     onChange={(value) => {
                       if (value !== AGENT_DEFAULT)
@@ -272,19 +251,19 @@ function IntegrationCard({
                 </Text>
               )}
             </Section>
-            {integration.actions.length === 0 ? (
+            {actions.length === 0 ? (
               <Text font="secondary-body" color="text-03">
                 {t("noActions")}
               </Text>
             ) : (
-              integration.actions.map((action) => (
+              actions.map((action) => (
                 <ActionRow
-                  key={action.key}
+                  key={action.id}
                   integration={integration}
                   action={action}
                   draft={draft}
                   canManageIntegrations={canManageIntegrations}
-                  onChange={(value) => setAction(action.key, value)}
+                  onChange={(value) => setAction(action.id, value)}
                 />
               ))
             )}
@@ -298,19 +277,15 @@ function IntegrationCard({
 interface AgentIntegrationsSectionProps {
   value: AgentIntegrationDraft[];
   onChange: (value: AgentIntegrationDraft[]) => void;
-  /** Who can use the agent. A link gives no access to the integration. */
-  sharingStatus: PersonaSharingStatus;
 }
 
 /** The integrations of an agent, each with a setting for each action. */
 export default function AgentIntegrationsSection({
   value,
   onChange,
-  sharingStatus,
 }: AgentIntegrationsSectionProps) {
   const t = useTranslations("agents.editor.integrations");
   const { data, error, isLoading, mutate } = useAgentIntegrationCatalog();
-  const members = useMemberIntegrations();
   const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
     Permission.MANAGE_ACTIONS
   );
@@ -332,14 +307,6 @@ export default function AgentIntegrationsSection({
         argument_overrides: [],
       },
     ]);
-  }
-
-  // An agent gives no access: a person the agent is shared with uses the
-  // integration only with access of their own.
-  function sharedWider(integrationId: number): boolean {
-    if (sharingStatus === "PRIVATE" || members.data === undefined) return false;
-    const member = members.data.find((entry) => entry.id === integrationId);
-    return !member?.access.shared_with_everyone;
   }
 
   function replace(index: number, draft: AgentIntegrationDraft) {
@@ -394,7 +361,6 @@ export default function AgentIntegrationsSection({
             integration={catalog.find(
               (entry) => entry.id === draft.integration_id
             )}
-            sharedWider={sharedWider(draft.integration_id)}
             canManageIntegrations={canManageIntegrations}
             onChange={(next) => replace(index, next)}
             onRemove={() =>

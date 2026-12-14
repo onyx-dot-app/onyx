@@ -7,6 +7,7 @@ from contextlib import ExitStack
 from uuid import uuid4
 
 from onyx.configs.constants import DocumentSource
+from onyx.integrations.models import ActionSettings
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.override_models import LLMOverride
 from onyx.server.query_and_chat.streaming_models import StreamingType
@@ -193,7 +194,6 @@ def test_a_claude_model_runs_programs_with_execute_code_and_poll(
     with ExitStack() as cleanup:
         integration_id = IntegrationManager.create(
             {
-                "for_organization": True,
                 "name": f"ping-{nonce}",
                 "description": "Ping a service",
                 "auth_mode": "none",
@@ -216,7 +216,7 @@ def test_a_claude_model_runs_programs_with_execute_code_and_poll(
         def _delete_persona() -> None:
             assert PersonaManager.delete(persona, user_performing_action=admin_user)
 
-        link_persona(persona.id, integration_id, {})
+        link_persona(persona.id, integration_id, ActionSettings())
         mock_llm.conversation(
             nonce,
             Reply(

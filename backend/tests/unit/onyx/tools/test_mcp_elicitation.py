@@ -94,7 +94,7 @@ def _form(
     return SavedElicitation(
         server_name="Google Workspace · Gmail",
         integration_id=1,
-        tool_key="send_message",
+        integration_action_id=11,
         message=message,
         request_key="approval",
         request_state=request_state,
@@ -306,10 +306,19 @@ def _saved(
     )
 
 
+@pytest.fixture(autouse=True)
+def _server_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.mcp_server_problem",
+        lambda *_args: None,
+    )
+
+
 def _gmail_tool(
     chat_session_id: UUID | None = None,
     *,
     integration_id: int = 1,
+    action_id: int = 11,
     tool_name: str = "send_message",
     server_url: str = "https://gmailmcp.googleapis.com/mcp/v1",
 ) -> MCPTool:
@@ -317,8 +326,11 @@ def _gmail_tool(
         integration_id=integration_id,
         integration_name="Google Workspace",
         namespace_description=None,
+        server_name="Gmail",
         server_url=server_url,
+        mcp_server_id=integration_id,
         transport=None,
+        action_id=action_id,
         tool_name=tool_name,
         tool_description="",
         tool_definition={"type": "object"},
@@ -812,19 +824,21 @@ def test_an_answer_goes_back_only_with_the_arguments_that_the_server_got(
 
 
 @pytest.mark.parametrize(
-    ("integration_id", "tool_name"),
-    [(2, "send_message"), (1, "send_draft")],
-    ids=["other integration", "other tool"],
+    ("integration_id", "action_id", "tool_name"),
+    [(2, 11, "send_message"), (1, 12, "send_draft"), (1, 12, "send_message")],
+    ids=["other integration", "other tool", "same name, other action"],
 )
 def test_a_form_answer_continues_only_the_tool_that_asked(
-    servers: _Servers, integration_id: int, tool_name: str
+    servers: _Servers, integration_id: int, action_id: int, tool_name: str
 ) -> None:
     """While a form waits, another MCP tool can take the call's name, with
-    the same arguments and schema. The answer then reaches no server, and the
-    call gets the result of a tool that is no longer available."""
+    the same arguments and schema, also a tool of the same name that is now
+    another action. The answer then reaches no server, and the call gets the
+    result of a tool that is no longer available."""
     asked = _gmail_tool(server_url="https://a.example.com/mcp")
     now_named = _gmail_tool(
         integration_id=integration_id,
+        action_id=action_id,
         tool_name=tool_name,
         server_url="https://b.example.com/mcp",
     )
@@ -985,3 +999,60 @@ def test_an_integer_answer_is_checked_as_written(text: str, value: int | None) -
         assert elicitation_content(form, [_answer("count", value=text)]) == {
             "count": value
         }
+
+
+@pytest.mark.parametrize("changed", [True, False], ids=["changed", "same"])
+def test_an_answer_goes_back_only_with_the_file_content_that_the_server_got(
+    servers: _Servers, monkeypatch: pytest.MonkeyPatch, changed: bool
+) -> None:
+    """A file argument is read again when the form's answer resumes the call;
+    a file that changed while the form waited does not go with the answer."""
+    files = {"out/report.pdf": b"first"}
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.read_file_reference",
+        lambda reference, _max_bytes, **_kwargs: files[reference],
+    )
+    tool = MCPTool(
+        integration_id=1,
+        integration_name="Google Workspace",
+        namespace_description=None,
+        server_name="Gmail",
+        server_url="https://gmailmcp.googleapis.com/mcp/v1",
+        mcp_server_id=1,
+        transport=None,
+        action_id=11,
+        tool_name="send_message",
+        tool_description="",
+        tool_definition={
+            "type": "object",
+            "properties": {"attachment": {"type": "string", "format": "byte"}},
+        },
+        acting_user_id=None,
+        credentials=CallCredentials(
+            integration_id=1,
+            auth_method=None,
+            connection_id=None,
+            connection_user_id=None,
+            headers={},
+        ),
+        chat_session_id=uuid4(),
+    )
+    invocation = ToolInvocation(
+        call_id="call",
+        arguments={"attachment": "out/report.pdf"},
+        cancellation=CancellationSignal(),
+        update=lambda _: None,
+    )
+    saved = _asked_form(tool, invocation)
+    if changed:
+        files["out/report.pdf"] = b"second"
+
+    result = _resume(tool, invocation, saved)
+
+    if changed:
+        assert isinstance(result, ToolResult) and result.is_error
+        assert "changed" in result.text and "did not run" in result.text
+        assert len(servers.calls) == 1
+    else:
+        assert len(servers.calls) == 2
+        assert servers.calls[1][1] == servers.calls[0][1]
