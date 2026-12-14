@@ -25,19 +25,28 @@ import type {
   IntegrationActionsResponse,
   IntegrationActionsUpdate,
   EffectivePolicy,
+  PolicyValue,
 } from "@/lib/integrations/types";
+import { savedPolicy } from "@/lib/integrations/utils";
 
 interface Draft {
-  defaultPolicy: EffectivePolicy | null;
+  defaultPolicy: PolicyValue | null;
   /** By action id. */
-  actions: Record<number, EffectivePolicy | null>;
+  actions: Record<number, PolicyValue | null>;
+}
+
+function savedOrNull(value: EffectivePolicy | null): PolicyValue | null {
+  return value === null ? null : savedPolicy(value);
 }
 
 function savedDraft(data: IntegrationActionsResponse): Draft {
   return {
-    defaultPolicy: data.default_policy,
+    defaultPolicy: savedOrNull(data.default_policy),
     actions: Object.fromEntries(
-      data.actions.map((action) => [action.id, action.admin_policy])
+      data.actions.map((action) => [
+        action.id,
+        savedOrNull(action.admin_policy),
+      ])
     ),
   };
 }
