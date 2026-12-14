@@ -5,8 +5,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
@@ -447,7 +449,7 @@ func (r *askRun) answerApproval(req models.ToolApprovalRequestEvent) {
 			fmt.Fprintln(ios.ErrOut)
 		}
 		fmt.Fprintf(ios.ErrOut, "Approval requested: %s\n", title)
-		if agent := approval.AgentRequest(req); agent != "" {
+		if agent := approval.AgentRequest(req.AgentName, "to run "+title); agent != "" {
 			fmt.Fprintf(ios.ErrOut, "  %s\n", agent)
 		}
 		for _, arg := range approval.Arguments(req.Arguments) {
@@ -471,7 +473,7 @@ func (r *askRun) answerApproval(req models.ToolApprovalRequestEvent) {
 		wait := r.waitForLines(r.prompt, req.ApprovalID)
 		defer wait.stop()
 		line, ok := wait.readLine(promptText)
-		for ok && strings.EqualFold(line, "d") {
+		for ok && strings.EqualFold(strings.TrimSpace(line), "d") {
 			fmt.Fprintf(ios.ErrOut, "All arguments of %s:\n", title)
 			for _, arg := range approval.AllArguments(req.Arguments) {
 				fmt.Fprintf(ios.ErrOut, "  %s\n", arg)
@@ -481,7 +483,7 @@ func (r *askRun) answerApproval(req models.ToolApprovalRequestEvent) {
 		if !ok {
 			return
 		}
-		switch strings.ToLower(line) {
+		switch strings.ToLower(strings.TrimSpace(line)) {
 		case "y", "yes":
 			decision = models.ApproveOnce
 		case "a":
@@ -527,7 +529,13 @@ func (r *askRun) answerQuestions(req models.ToolQuestionRequestEvent) {
 	if !r.json && r.isTTY {
 		fmt.Fprintln(ios.ErrOut)
 	}
-	answers := question.Unanswered(req)
+	form := req.Elicitation != nil
+	if agent := approval.AgentRequest(req.AgentName, "your answer"); !r.json && agent != "" {
+		fmt.Fprintln(ios.ErrOut, agent)
+	}
+	if !r.json && form {
+		fmt.Fprintf(ios.ErrOut, "%s\n  %s\n", question.Asker(req), sanitize.Line(req.Elicitation.Message))
+	}
 	var wait *lineWait
 	if r.questionPrompt != nil {
 		if r.ended[id] {
@@ -536,23 +544,100 @@ func (r *askRun) answerQuestions(req models.ToolQuestionRequestEvent) {
 		wait = r.waitForLines(r.questionPrompt, id)
 		defer wait.stop()
 	}
-	for i, q := range req.Questions {
-		if !r.json {
-			fmt.Fprintf(ios.ErrOut, "Question: %s\n  %s\n", sanitize.Line(q.Header), sanitize.Line(q.Question))
-			for n, option := range q.Options {
-				fmt.Fprintf(ios.ErrOut, "  %d. %s\n", n+1, question.Option(option))
+	// A value that the server refuses asks the form again, with the reason.
+	var result models.QuestionAnswersResult
+	var err error
+	for {
+		answers := question.Unanswered(req)
+		declined := false
+		for i, q := range req.Questions {
+			if !r.json {
+				switch {
+				case !form:
+					fmt.Fprintf(ios.ErrOut, "Question: %s\n  %s\n", sanitize.Line(q.Header), sanitize.Line(q.Question))
+				case q.Description != nil:
+					fmt.Fprintf(ios.ErrOut, "Question: %s\n  %s\n", sanitize.Line(q.Question), sanitize.Line(*q.Description))
+				default:
+					fmt.Fprintf(ios.ErrOut, "Question: %s\n", sanitize.Line(q.Question))
+				}
+				for n, option := range q.Options {
+					fmt.Fprintf(ios.ErrOut, "  %d. %s\n", n+1, question.Option(q, option))
+				}
+			}
+			if wait == nil {
+				continue
+			}
+			choose := "choose an option"
+			if q.MultiSelect {
+				choose = "choose one or more options, such as 1,3"
+			}
+			// A required form field with no default takes no empty answer.
+			empty := ""
+			switch {
+			case len(q.Defaults) > 0 && form && q.Optional:
+				empty = " / [Enter] keep " + question.Kept(q) + " / [" + question.Skip + "] leave it empty"
+			case len(q.Defaults) > 0:
+				empty = " / [Enter] keep " + question.Kept(q)
+			case !form:
+				empty = " / [Enter] no answer"
+			case q.Optional:
+				empty = " / [Enter] leave it empty"
+			}
+			prompt := fmt.Sprintf("[1-%d] %s / type your own answer%s: ", len(q.Options), choose, empty)
+			switch {
+			case form && q.Input != nil:
+				prompt = "type " + question.Expected(*q.Input) + empty + ": "
+			case form:
+				prompt = fmt.Sprintf("[1-%d] %s%s: ", len(q.Options), choose, empty)
+			}
+			for !declined {
+				line, ok := wait.readLine(prompt)
+				if !ok {
+					return
+				}
+				// Input that ended declines a form, as an approval prompt
+				// rejects.
+				if form && wait.eof {
+					declined = true
+					break
+				}
+				answers[i] = question.Parse(q, line, form)
+				if !form || q.Optional || answers[i].Value != "" || len(answers[i].OptionLabels) > 0 {
+					break
+				}
+				// A separate prompt, so that no value of the field declines.
+				line, ok = wait.readLine("  This field needs a value. [Enter] answer it / [d] decline the form: ")
+				if !ok {
+					return
+				}
+				declined = wait.eof || strings.EqualFold(strings.TrimSpace(line), "d")
+			}
+			if declined {
+				break
 			}
 		}
-		if wait == nil {
-			continue
+		// A form that no one answers here, or that the user declined, is
+		// declined: the server takes no note in place of its values. The user
+		// declines at a prompt of its own, so no value of a field declines.
+		reply := models.QuestionAnswers{Answers: answers}
+		declined = declined || (form && wait == nil)
+		if form && wait != nil && !declined {
+			line, ok := wait.readLine("[Enter] send the form / [d] decline: ")
+			if !ok {
+				return
+			}
+			declined = wait.eof || strings.EqualFold(strings.TrimSpace(line), "d")
 		}
-		line, ok := wait.readLine(fmt.Sprintf("[1-%d] choose an option / type your own answer / [Enter] no answer: ", len(q.Options)))
-		if !ok {
-			return
+		if declined {
+			reply = models.QuestionAnswers{Decline: true}
 		}
-		answers[i] = question.Parse(q, line)
+		result, err = r.client.AnswerQuestions(r.ctx, id, reply)
+		var apiErr *api.OnyxAPIError
+		if !form || declined || !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusBadRequest || r.ctx.Err() != nil {
+			break
+		}
+		fmt.Fprintf(ios.ErrOut, "The form does not accept these answers: %s\nAnswer the form again.\n", sanitize.Line(apiErr.Detail))
 	}
-	result, err := r.client.AnswerQuestions(r.ctx, id, models.QuestionAnswers{Answers: answers})
 	switch {
 	case r.ctx.Err() != nil:
 	case err == nil:
@@ -591,6 +676,8 @@ type lineWait struct {
 	resolved <-chan models.StreamEvent
 	ctx      context.Context
 	stop     context.CancelFunc
+	// eof: the input ended before the last line that readLine returned.
+	eof bool
 }
 
 func (r *askRun) waitForLines(prompt *terminalPrompt, id string) *lineWait {
@@ -642,6 +729,7 @@ func (w *lineWait) readLine(promptText string) (string, bool) {
 				fmt.Fprint(r.ios.ErrOut, promptText)
 				continue
 			}
+			w.eof = line.eof
 			return line.text, true
 		}
 	}
@@ -820,6 +908,8 @@ func savedResponseEvents(detail *models.ChatSessionDetailResponse, responseID in
 type promptLine struct {
 	requestID string
 	text      string
+	// eof: the input ended before the line.
+	eof bool
 }
 
 // terminalPrompt reads the answers to approval and question prompts. One reader serves
@@ -850,9 +940,9 @@ func newTerminalPrompt(ctx context.Context, reader *bufio.Reader, terminal *os.F
 			if terminal != nil {
 				iostreams.DiscardPendingInput(terminal)
 			}
-			line, _ := reader.ReadString('\n')
+			line, err := reader.ReadString('\n')
 			select {
-			case p.lines <- promptLine{requestID, strings.TrimSpace(line)}:
+			case p.lines <- promptLine{requestID, strings.TrimRight(line, "\r\n"), err != nil && line == ""}:
 			case <-ctx.Done():
 				return
 			}

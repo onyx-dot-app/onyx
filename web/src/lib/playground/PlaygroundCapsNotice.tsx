@@ -1,9 +1,11 @@
 import { MessageCard } from "@opal/components";
 import { markdown } from "@opal/utils";
 import { useTranslations } from "next-intl";
-import { CONTACT_SALES_URL } from "@/lib/constants";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { capReached, type PlaygroundCaps } from "@/lib/playground/caps";
+import { useSalesHandoff } from "@/lib/playground-sales/hooks";
+import { salesHandoffParts } from "@/lib/playground-sales/utils";
+import SalesActionButton from "@/sections/playground-sales/SalesActionButton";
 
 export interface PlaygroundCapsNoticeProps {
   caps: PlaygroundCaps;
@@ -16,14 +18,15 @@ export interface PlaygroundCapsNoticeProps {
 }
 
 /** The playground's data caps, with what is used, on the admin pages where an
- * admin adds things. Renders nothing off the playground, where `caps` is
- * empty. */
+ * admin adds things, and the way to sales. Renders nothing off the
+ * playground, where `caps` is empty. */
 export default function PlaygroundCapsNotice({
   caps,
   kind = "connectors",
   source,
 }: PlaygroundCapsNoticeProps) {
   const t = useTranslations("common.playground.caps");
+  const handoff = useSalesHandoff("caps-notice");
   const connectors = kind === "connectors" ? caps.connectors : null;
   const integrations =
     kind === "integrations"
@@ -36,11 +39,7 @@ export default function PlaygroundCapsNotice({
     capReached(connectors) || integrations.some(({ cap }) => capReached(cap));
   const lines: string[] = [];
   if (connectors) {
-    const args = {
-      used: connectors.used,
-      limit: connectors.limit,
-      salesUrl: CONTACT_SALES_URL,
-    };
+    const args = { used: connectors.used, limit: connectors.limit };
     lines.push(reached ? t("connectorsReached", args) : t("connectors", args));
   }
   if (
@@ -61,17 +60,16 @@ export default function PlaygroundCapsNotice({
     cap ? [t(line, { used: cap.used, limit: cap.limit })] : []
   );
   if (integrationLines.length > 0) {
-    lines.push(
-      ...integrationLines,
-      t("integrationsFooter", { salesUrl: CONTACT_SALES_URL })
-    );
+    lines.push(...integrationLines, t("integrationsFooter"));
   }
   if (lines.length === 0) return null;
+  const { text, action } = salesHandoffParts(lines.join("\n\n"), handoff);
   return (
     <MessageCard
       variant={reached ? "warning" : "info"}
       title={t("title")}
-      description={markdown(lines.join("\n\n"))}
+      description={markdown(text)}
+      rightChildren={action && <SalesActionButton action={action} size="sm" />}
     />
   );
 }

@@ -1096,6 +1096,57 @@ def test_handoff_resumes_when_other_tool_configuration_changes(change: str) -> N
         assert resumed.wait_for_idle(3)
 
 
+@pytest.mark.parametrize("rebound", [False, True])
+def test_a_restored_call_runs_only_on_a_tool_with_its_saved_binding(
+    rebound: bool,
+) -> None:
+    """A later turn can give the name of a saved call to another action, with
+    the same parameters. The saved call runs only on the tool that runs the
+    action it was made for."""
+    effects: list[str] = []
+
+    def make_agent(state: AgentState, binding: str) -> Agent:
+        def execute(_invocation: ToolInvocation) -> ToolResult:
+            effects.append(binding)
+            return ToolResult(content="sent")
+
+        return Agent(
+            _model([ToolCall(id="effect", name="effect", arguments={})]),
+            generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+            agent_id="agent",
+            state=state,
+            tools=[
+                AgentTool(
+                    definition=ToolDefinition(
+                        name="effect",
+                        description="",
+                        parameters={"type": "object", "properties": {}},
+                    ),
+                    execute=execute,
+                    binding=binding,
+                )
+            ],
+            feature=RunHooks(before_tool_call=_gate),
+        )
+
+    run = make_agent(AgentState(), "integration_action:1").start(max_steps=2)
+    assert run.wait_until_settled(10).status == RunStatus.SUSPENDED
+    assert run.wait_for_idle(10)
+    checkpoint = ExecutionCheckpoint.model_validate(
+        run.handoff().model_dump(mode="json")
+    )
+    binding = "integration_action:2" if rebound else "integration_action:1"
+    resumed = make_agent(checkpoint.agent_state, binding).resume(
+        checkpoint.run_state, answers=[_approve()]
+    )
+    try:
+        assert resumed.result(10).output.text == "done"
+        assert effects == ([] if rebound else ["integration_action:1"])
+    finally:
+        resumed.cancel()
+        assert resumed.wait_for_idle(10)
+
+
 def test_resume_at_the_extra_step_does_not_take_another() -> None:
     entered = threading.Event()
     release = threading.Event()

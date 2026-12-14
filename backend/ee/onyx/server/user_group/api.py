@@ -50,6 +50,7 @@ from onyx.auth.permission_projection import user_group_permissions
 from onyx.auth.permissions import (
     NON_TOGGLEABLE_PERMISSIONS,
     PERMISSION_REGISTRY,
+    RESOURCE_GRANTING_PERMISSIONS,
     PermissionRegistryEntry,
     get_effective_permissions,
     has_global_permission,
@@ -216,6 +217,14 @@ def list_minimal_user_groups(
     """``manageable_for``: only the groups whose shares the user can change
     with that permission. A scoped manager gets the groups they manage, and a
     user without the permission gets none."""
+    if (
+        manageable_for is not None
+        and manageable_for not in RESOURCE_GRANTING_PERMISSIONS
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "manageable_for must be a permission that gives resources.",
+        )
     if manageable_for is not None and not (
         Permission.FULL_ADMIN_PANEL_ACCESS in get_effective_permissions(user)
         or has_global_permission(user, manageable_for)
@@ -236,7 +245,7 @@ def list_minimal_user_groups(
     # group, so it picks from every group.
     if Permission.FULL_ADMIN_PANEL_ACCESS in get_effective_permissions(user) or any(
         has_global_permission(user, permission)
-        for permission in (Permission.MANAGE_PLUGINS, Permission.MANAGE_ACTIONS)
+        for permission in RESOURCE_GRANTING_PERMISSIONS
     ):
         user_groups = fetch_user_groups(
             db_session,

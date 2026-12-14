@@ -10,19 +10,14 @@ import {
   Modal,
   type TagItem,
 } from "@opal/components";
-import {
-  SvgAlertTriangle,
-  SvgArrowUpRight,
-  SvgCheckCircle,
-  SvgUsers,
-} from "@opal/icons";
+import { SvgAlertTriangle, SvgCheckCircle, SvgUsers } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import type { ContentColor } from "@opal/layouts/content/components";
 import { Content, toast } from "@opal/layouts";
 import { mutate } from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { CONTACT_SALES_URL } from "@/lib/constants";
-import { FetchError, fetchErrorDetail } from "@/lib/fetcher";
+import { fetchErrorDetail } from "@/lib/fetcher";
+import { usePlaygroundRefusalToast } from "@/lib/playground-sales/hooks";
 import { inviteUsers } from "./svc";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -32,17 +27,6 @@ const SEPARATOR_REGEX = /[\s,]+/;
 
 /** The field in the mock is three tag rows tall. */
 const EMAIL_FIELD_ROWS = 3;
-
-/** A playground team refusal: an address off the team's domain, or the
- * team's cap on people. Its toast offers to talk to sales. */
-function isPlaygroundTeamRefusal(error: unknown): boolean {
-  if (!(error instanceof FetchError)) return false;
-  return (
-    error.info?.error_code === "PLAYGROUND_RESTRICTED" ||
-    (error.info?.error_code === "RATE_LIMITED" &&
-      error.info?.limit_type === "users")
-  );
-}
 
 function isValidEmail(value: string): boolean {
   return EMAIL_REGEX.test(value);
@@ -117,6 +101,7 @@ export default function InviteUsersModal({
   onOpenChange,
 }: InviteUsersModalProps) {
   const t = useTranslations("admin.users");
+  const showRefusal = usePlaygroundRefusalToast();
   const [tags, setTags] = useState<TagItem[]>([]);
   const [inputValue, setInputValue] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -214,21 +199,16 @@ export default function InviteUsersModal({
       );
       handleClose();
     } catch (err) {
-      const message =
-        fetchErrorDetail(err) ??
-        (err instanceof Error
-          ? err.message
-          : t("inviteModal.toasts.inviteFailed"));
-      toast.error(message, {
-        action: isPlaygroundTeamRefusal(err)
-          ? {
-              icon: SvgArrowUpRight,
-              label: t("inviteModal.toasts.talkToSales"),
-              onClick: () =>
-                window.open(CONTACT_SALES_URL, "_blank", "noopener,noreferrer"),
-            }
-          : undefined,
-      });
+      // A playground team refusal gets the way to sales; anything else shows
+      // its own message.
+      if (!showRefusal(err)) {
+        toast.error(
+          fetchErrorDetail(err) ??
+            (err instanceof Error
+              ? err.message
+              : t("inviteModal.toasts.inviteFailed"))
+        );
+      }
     } finally {
       setIsSubmitting(false);
     }

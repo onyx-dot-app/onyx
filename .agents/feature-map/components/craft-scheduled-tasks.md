@@ -141,7 +141,7 @@ Neighbours:
 - [[mcp-and-custom-tools]]: durable approvals, which park and resume a run.
 - [[chat-persistence]]: `ChatMessage.response_status`, the run's source of
   truth.
-- [[craft-external-apps]]: the policy function that task settings feed.
+- [[sandbox-egress-proxy]]: the policy function that task settings feed.
 - [[background-jobs]]: the shared Beat and queue machinery.
 
 ---
@@ -232,8 +232,14 @@ catalog integration, and
 normal chat).
 
 **Integrations.** Task create and patch accept
-`integrations: [{integration_id, action_settings}]`, checked and stored by
-`integrations/craft.py:replace_task_integrations__no_commit`. In the chat of
+`integrations: [{integration_id, action_settings}]`, with the same
+`action_settings` shape as an agent link (actions and argument overrides by
+action id), checked and stored by
+`integrations/craft.py:replace_task_integrations__no_commit` as the link's
+`default_policy` and `scheduled_task__integration_action` rows
+(`db/integration_policy.py:replace_task_integration_links__no_commit` refuses
+an id that is not an action of its integration). A run's chat reads them
+through `db/integration_policy.py:list_chat_task_link_settings`. In the chat of
 a run, `integrations/policy.py:chat_integrations` gives the chat the task's
 integrations with the task's settings, also those the owner turned off, and
 also after the run ends, so a VM command that outlives the run never gains
@@ -241,8 +247,7 @@ the agent's integrations. Tool construction, the approval check and the
 sandbox proxy all read it. The
 catalog (`list_task_integration_views`) lists what chat can run
 (`integrations/craft.py:_has_chat_tools`): MCP, OpenAPI and GraphQL
-integrations and built-in apps, not URL-pattern apps, which have no chat
-tools. It leaves out an integration whose connection state for the user is
+integrations. It leaves out an integration whose connection state for the user is
 not `connected`, unless the task already links it, so a new task, from the
 editor or from an agent tool, never gets an integration that it cannot call.
 `integrations/craft.py:task_integration_problems` gives, for each task, the
@@ -401,7 +406,7 @@ desktop launcher's Ask send none (UTC).
 
 - [[core-chat-loop]]: `run_chat_turn`.
 - [[mcp-and-custom-tools]]: durable approvals and `stop_response`.
-- [[craft-external-apps]]: policy precedence.
+- [[sandbox-egress-proxy]]: policy precedence.
 - [[background-jobs]]: Beat entries, queues and the worker set.
 - [[notifications]]: `SCHEDULED_TASK_FAILED`, `SCHEDULED_TASK_AWAITING_APPROVAL`.
 - [[multi-tenancy]]: per-tenant Beat fan-out and the `tenant_id` kwarg.

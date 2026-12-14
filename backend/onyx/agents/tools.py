@@ -45,6 +45,19 @@ class InputMode(str, Enum):
     RESULT = "result"
 
 
+class InputKind(str, Enum):
+    """What answers a `RESULT` request and what the answer does."""
+
+    # The answer's result is the call's result: a question of the model.
+    QUESTION = "question"
+    # A question whose answer changes the run's tools, such as a sign-in; only
+    # a resume applies it.
+    CONNECT = "connect"
+    # A form that a call opened while it ran (`InputRequests.ask`); the
+    # answer continues the call with its tool's `resume_with_input`.
+    FORM = "form"
+
+
 class InputDecision(str, Enum):
     APPROVE = "approve"
     DENY = "deny"
@@ -73,6 +86,7 @@ class PendingToolInput(BaseModel):
     # of its tool's `prepare_arguments`, so an approved call runs with them
     # as they are. The runtime sets it.
     arguments_prepared: bool = False
+    input_kind: InputKind = InputKind.QUESTION
 
 
 class HumanToolAnswer(BaseModel):
@@ -246,6 +260,30 @@ class NestedCallGate(Protocol):
         ...
 
 
+class InputRequests(Protocol):
+    """Opens the requests that a call makes while it runs, such as an MCP
+    server's form, through the run's `ToolApprovals`. A request is open at
+    once; the call returns it in a `NestedInputWait`, and the answer
+    continues the call with its tool's `resume_with_input`."""
+
+    def ask(
+        self,
+        request: BaseModel,
+        *,
+        nested_call: ToolCall | None = None,
+        arguments_prepared: bool = False,
+    ) -> NestedInputRequest | ToolResult:
+        """The open request, or the result of a call that cannot wait.
+        `nested_call` is the call that asks when a tool made it for the
+        model, such as a program's call."""
+        ...
+
+    def withdraw(self, request: NestedInputRequest) -> None:
+        """End an open request whose call stopped waiting without an
+        answer."""
+        ...
+
+
 class ToolInvocation:
     """Tool inputs and runtime services.
 
@@ -269,6 +307,7 @@ class ToolInvocation:
         run_work: "ExecutionWork | None" = None,
         arguments_prepared: bool = False,
         in_program: bool = False,
+        input_requests: InputRequests | None = None,
     ) -> None:
         self.call_id = call_id
         self.call_index = call_index
@@ -295,6 +334,9 @@ class ToolInvocation:
         # Decides the calls that the tool makes for the model, such as a
         # program's tool calls; None when no hook or approval decides calls.
         self.nested_calls = nested_calls
+        # Opens the requests that the call makes while it runs; None outside a
+        # run's tool batch.
+        self.input_requests = input_requests
         # The run's work, which work that outlives this call joins; see
         # "Suspend and accept input" in agents/README.md for how it holds the run.
         self.run_work = run_work
@@ -357,9 +399,16 @@ class AgentTool:
             dict[str, JsonValue] | ToolResult,
         ]
         | None = None,
+        binding: str | None = None,
     ) -> None:
         self.definition = definition
         self.execute = execute
+        # The identity of what the tool runs that outlives the turn, such as
+        # `integration_action:<id>`; None for a tool that its name names. A
+        # restored step runs a saved call only on a tool with the same
+        # binding, so a name that a later turn gives another action does not
+        # run that action.
+        self.binding = binding
         # Gives the arguments that a call runs with for the model's
         # arguments, or the result that replaces the call. The run calls it
         # before the before_tool_call hook and the user's approval, which
@@ -401,6 +450,7 @@ class AgentTool:
             display_name=self.display_name,
             approval_required=self.approval_required,
             prepare_arguments=self.prepare_arguments,
+            binding=self.binding,
         )
 
     @property

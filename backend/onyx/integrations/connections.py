@@ -1,12 +1,11 @@
 import re
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
 import httpx
 import httpx2
-import requests
 from pydantic import JsonValue, ValidationError
 from sqlalchemy.orm import Session
 
@@ -29,11 +28,10 @@ from onyx.db.enums import (
 )
 from onyx.db.integration import (
     get_api_app_for_integration,
-    get_external_app_for_integration,
-    get_mcp_server_for_integration,
+    list_mcp_servers,
+    list_mcp_servers_by_integration,
     lock_integration__no_commit,
 )
-from onyx.db.integration_access import keep_on_after_sign_in__no_commit
 from onyx.db.integration_connection import (
     get_connection_by_id,
     get_connection_with_organization,
@@ -56,13 +54,8 @@ from onyx.db.models import (
 from onyx.db.users import fetch_user_by_id, reload_oauth_account
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.providers.base import (
-    OAuthExternalAppProvider,
-    TokenRefreshTerminalError,
-    TokenRefreshTransientError,
-)
-from onyx.external_apps.providers.registry import get_provider_for_app
 from onyx.integrations.connection_models import (
+    ONYX_LOGIN_UNAVAILABLE_REASON,
     SIGN_IN_EXPIRED_REASON,
     SIGN_IN_SETTINGS_CHANGED_REASON,
     ConnectionProblem,
@@ -74,15 +67,19 @@ from onyx.integrations.connection_models import (
     ResolvedConnection,
     SignInSettings,
     connection_refresh_lock_name,
-    connection_secret_fingerprint,
     expiry_from_expires_in,
     legacy_organization_defaults,
     merge_legacy_defaults,
-    preset_credentials_to_secret,
     read_connection,
     read_oauth_client,
     secret_fingerprint,
 )
+from onyx.integrations.integration_catalog import (
+    catalog_entry_of,
+    load_mcp_server_config,
+    uses_onyx_client,
+)
+from onyx.integrations.models import CatalogIntegration, McpServerConfig
 from onyx.oauth.authorization_attempt import canonical_json_fingerprint
 from onyx.server.features.integrations.models import CredentialField
 from onyx.server.features.mcp.models import (
@@ -97,6 +94,7 @@ from onyx.server.features.mcp.oauth import (
     oauth_token_from_response,
     oauth_token_from_secret,
 )
+from onyx.server.features.mcp.oauth_discovery import discover_servers_scopes
 from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
 from onyx.server.security.models import outbound_ssrf_params
 from onyx.server.security.store import get_security_settings
@@ -276,10 +274,10 @@ def _with_legacy_defaults(
     user_row: IntegrationConnection | None,
 ) -> ResolvedConnection | ConnectionProblem:
     """Add what an old organization row gave every user: the template of
-    an MCP admin config, or the field values of a custom app. As the old
-    code did, a custom app user with no row calls with the organization
-    values when they fill the template, and an MCP server with no sign-in
-    needs the values a user saved for its template."""
+    an MCP admin config, or the field values of a custom app. A custom app
+    user with no row calls with the organization values when they fill the
+    template, and an MCP server with no sign-in needs the values a user
+    saved for its template."""
     if (
         isinstance(resolved, ConnectionProblem)
         and resolved.code is not ConnectionState.NOT_CONNECTED
@@ -317,7 +315,7 @@ def _with_legacy_defaults(
                 integration_id=integration.id,
                 connection_id=organization.id,
                 secret=defaults,
-                secret_fingerprint=connection_secret_fingerprint(organization),
+                secret_fingerprint=secret_fingerprint(organization_record.secret),
             )
         return resolved
     secret = resolved.secret
@@ -485,8 +483,7 @@ def _resolve_onyx_login(
     account = _live_login_account(user)
     if account is None:
         return ConnectionProblem(
-            code=ConnectionState.NOT_CONNECTED,
-            reason=f"Sign in to Onyx with single sign-on to use {integration.name}.",
+            code=ConnectionState.NOT_CONNECTED, reason=ONYX_LOGIN_UNAVAILABLE_REASON
         )
     current: OAuthAccount | None
     if refresh:
@@ -497,8 +494,7 @@ def _resolve_onyx_login(
         current = account
     if current is None:
         return ConnectionProblem(
-            code=ConnectionState.NEEDS_RECONNECT,
-            reason=f"Sign in to Onyx again to use {integration.name}.",
+            code=ConnectionState.NEEDS_RECONNECT, reason=ONYX_LOGIN_UNAVAILABLE_REASON
         )
     return ResolvedConnection(
         integration_id=integration.id,
@@ -727,8 +723,6 @@ def _request_refreshed_grant(
         return _refresh_with_mcp_sdk(
             integration, connection, record, oauth_client, db_session
         )
-    if oauth_client.provider_mode is IntegrationOAuthProviderMode.PRESET:
-        return _refresh_with_preset(integration, secret, oauth_client, db_session)
     return _refresh_with_token_url(secret, oauth_client)
 
 
@@ -1020,13 +1014,51 @@ def _connect_client_credentials_under_lock(
     return None
 
 
+def onyx_client_entry_of(
+    config: McpServerConfig, oauth_client: IntegrationOAuthClient
+) -> CatalogIntegration | None:
+    """The catalog entry of an MCP integration whose admin picked Onyx's own
+    client, else None."""
+    entry = catalog_entry_of(endpoint.url for endpoint in config.endpoints)
+    return entry if uses_onyx_client(entry, oauth_client.provider_mode) else None
+
+
+def mcp_sign_in_scopes(
+    server_urls: Sequence[str], onyx_entry: CatalogIntegration | None
+) -> list[str]:
+    """The scopes that a discovery sign-in of an MCP integration asks for:
+    the scopes that each server that is on asks for. With Onyx's own client
+    (``onyx_entry``), only the ones that it is approved for. Calls each
+    server, so the caller holds no database transaction."""
+    scopes = run_async_sync_no_cancel(discover_servers_scopes(server_urls))
+    if onyx_entry is None:
+        return scopes
+    return [scope for scope in scopes if scope in (onyx_entry.onyx_client_scopes or ())]
+
+
 def sign_in_host(integration: Integration, db_session: Session) -> str | None:
-    """Where the credentials go: the MCP server URL, or the OpenAPI server
-    URL, the GraphQL endpoint URL, the app URL patterns and the preset host
-    values."""
+    """Where the credentials go: the catalog entry, or the URLs of the MCP
+    servers, on or off, or the OpenAPI server URL or the GraphQL endpoint URL.
+    A server that an admin turns on or off keeps the host, so turning a
+    server off keeps the connections."""
     if integration.kind is IntegrationKind.MCP:
-        mcp_server = get_mcp_server_for_integration(integration.id, db_session)
-        return mcp_server.server_url if mcp_server is not None else None
+        urls = sorted(
+            server.server_url for server in list_mcp_servers(integration.id, db_session)
+        )
+        entry = catalog_entry_of(urls)
+        if entry is not None:
+            # A token of a catalog integration depends on its authorization
+            # server and client, not on which products are on, so a product
+            # change keeps the connections.
+            return canonical_json_fingerprint(
+                {
+                    "catalog_key": entry.key,
+                    "authorization_server": entry.authorization_server,
+                }
+            )
+        if len(urls) <= 1:
+            return urls[0] if urls else None
+        return canonical_json_fingerprint({"mcp_server_urls": urls})
     destinations: dict[str, JsonValue] = {}
     api_app = get_api_app_for_integration(integration.id, db_session)
     if api_app is not None and api_app.openapi_document is not None:
@@ -1038,89 +1070,7 @@ def sign_in_host(integration: Integration, db_session: Session) -> str | None:
             destinations["openapi_url"] = None
     elif api_app is not None and api_app.api_type is ApiAppType.GRAPHQL:
         destinations["graphql_url"] = api_app.base_url
-    app = get_external_app_for_integration(integration.id, db_session)
-    if app is not None:
-        destinations["upstream_url_patterns"] = sorted(app.upstream_url_patterns)
-    host_values = preset_host_values(integration, db_session)
-    if host_values:
-        destinations["host_values"] = host_values
     return canonical_json_fingerprint(destinations) if destinations else None
-
-
-def preset_organization_values(
-    integration_id: int, db_session: Session
-) -> dict[str, str]:
-    """The organization settings of a preset that are not secret: the host
-    values and the client id."""
-    oauth_client = get_oauth_client(db_session, integration_id)
-    if oauth_client is None:
-        return {}
-    credentials = read_oauth_client(oauth_client)
-    values = dict(credentials.host_values)
-    if credentials.client_id:
-        values["client_id"] = credentials.client_id
-    return values
-
-
-def preset_host_values(integration: Integration, db_session: Session) -> dict[str, str]:
-    """The account settings a preset needs to build its endpoints, such as
-    the Zendesk subdomain. They are host settings of the kind, not secrets."""
-    oauth_client = get_oauth_client(db_session, integration.id)
-    if oauth_client is None:
-        return {}
-    return read_oauth_client(oauth_client).host_values
-
-
-def preset_provider_for(
-    integration: Integration, db_session: Session
-) -> OAuthExternalAppProvider | None:
-    app = get_external_app_for_integration(integration.id, db_session)
-    if app is None:
-        return None
-    provider = get_provider_for_app(app)
-    return provider if isinstance(provider, OAuthExternalAppProvider) else None
-
-
-def _refresh_with_preset(
-    integration: Integration,
-    secret: ConnectionSecret,
-    oauth_client: IntegrationOAuthClient,
-    db_session: Session,
-) -> RefreshedGrant:
-    provider = preset_provider_for(integration, db_session)
-    client_id, client_secret = _client_credentials(oauth_client)
-    if provider is None or not client_id or not client_secret:
-        raise _RefreshTemporaryError("the preset has no provider or client")
-    try:
-        token_url = provider.resolve_oauth_flow(
-            preset_host_values(integration, db_session)
-        ).token_url
-    except OnyxError as error:
-        raise _RefreshTemporaryError("the preset token URL is unknown") from error
-    stored: dict[str, Any] = {
-        **secret.fields,
-        "access_token": secret.access_token,
-        "refresh_token": secret.refresh_token,
-        "token_type": secret.token_type,
-    }
-    try:
-        refreshed = provider.refresh_credentials(
-            stored, client_id, client_secret, token_url=token_url
-        )
-    except TokenRefreshTransientError as error:
-        raise _RefreshTemporaryError(str(error)) from error
-    except TokenRefreshTerminalError as error:
-        raise _RefreshPermanentError(
-            f"The service refused to renew the sign-in ({error}). Reconnect."
-        ) from error
-    except requests.RequestException as error:
-        raise _RefreshTemporaryError(str(error)) from error
-    refreshed_secret, _ = preset_credentials_to_secret(refreshed)
-    if not refreshed_secret.access_token:
-        raise _RefreshTemporaryError("the preset refresh gave no access token")
-    return RefreshedGrant(
-        secret=refreshed_secret, expires_in=_expires_in(refreshed.get("expires_in"))
-    )
 
 
 def _refresh_with_mcp_sdk(
@@ -1130,14 +1080,14 @@ def _refresh_with_mcp_sdk(
     oauth_client: IntegrationOAuthClient,
     db_session: Session,
 ) -> RefreshedGrant:
-    mcp_server = get_mcp_server_for_integration(integration.id, db_session)
-    if mcp_server is None:
+    endpoint = load_mcp_server_config(integration, db_session).sign_in_endpoint
+    if endpoint is None:
         raise _RefreshTemporaryError("the integration has no MCP server")
     storage = IntegrationTokenStorage(
         integration.id, connection.user_id, cimd_enabled=oauth_client.cimd_enabled
     )
     provider = make_integration_oauth_provider(
-        integration_mcp_server_connection(mcp_server, integration, oauth_client),
+        integration_mcp_server_connection(endpoint, integration, oauth_client),
         storage,
     )
     try:
@@ -1158,9 +1108,36 @@ _OAUTH_CLIENT_METHODS = frozenset(
 )
 
 
+def mcp_catalog_entries(
+    integration_ids: Collection[int], db_session: Session
+) -> dict[int, CatalogIntegration | None]:
+    """The catalog entry of each MCP integration, from its server URLs, in
+    one query."""
+    servers = list_mcp_servers_by_integration(integration_ids, db_session)
+    return {
+        integration_id: catalog_entry_of(
+            server.server_url for server in servers.get(integration_id, [])
+        )
+        for integration_id in integration_ids
+    }
+
+
+def integration_catalog_entry(
+    integration: Integration, db_session: Session
+) -> CatalogIntegration | None:
+    """The catalog entry of an integration, from the URLs of its MCP
+    servers (``mcp_catalog_entries`` for many)."""
+    if integration.kind is not IntegrationKind.MCP:
+        return None
+    return mcp_catalog_entries([integration.id], db_session)[integration.id]
+
+
 def oauth_client_configured(
-    integration: Integration, oauth_client: IntegrationOAuthClient | None
+    integration: Integration,
+    oauth_client: IntegrationOAuthClient | None,
+    entry: CatalogIntegration | None,
 ) -> bool:
+    """``entry``: the catalog entry of the integration (``mcp_catalog_entries``)."""
     if integration.auth_method not in _OAUTH_CLIENT_METHODS:
         return True
     if oauth_client is None:
@@ -1168,9 +1145,15 @@ def oauth_client_configured(
     if integration.auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS:
         client_id, client_secret = _client_credentials(oauth_client)
         return bool(oauth_client.token_url and client_id and client_secret)
-    if oauth_client.provider_mode is IntegrationOAuthProviderMode.DISCOVERY:
-        return True
     client_id, _ = _client_credentials(oauth_client)
+    if oauth_client.provider_mode is IntegrationOAuthProviderMode.ONYX:
+        return uses_onyx_client(entry, oauth_client.provider_mode)
+    if oauth_client.provider_mode is IntegrationOAuthProviderMode.DISCOVERY:
+        # A catalog integration with no automatic registration needs a
+        # client of its own.
+        return not (
+            entry is not None and entry.needs_oauth_client and client_id is None
+        )
     return client_id is not None
 
 
@@ -1214,6 +1197,14 @@ def integration_statuses(
             if integration.auth_method in _OAUTH_CLIENT_METHODS
         ],
     )
+    entries = mcp_catalog_entries(
+        [
+            integration_id
+            for integration_id, oauth_client in oauth_clients.items()
+            if oauth_client.provider_mode.discovers
+        ],
+        db_session,
+    )
     signed_in_user = _signed_in(user)
     connections = list_connections(
         db_session,
@@ -1227,7 +1218,11 @@ def integration_statuses(
     statuses: dict[int, IntegrationStatus] = {}
     for integration in integrations:
         if integration.auth_mode is not IntegrationAuthMode.NONE and (
-            not oauth_client_configured(integration, oauth_clients.get(integration.id))
+            not oauth_client_configured(
+                integration,
+                oauth_clients.get(integration.id),
+                entries.get(integration.id),
+            )
         ):
             statuses[integration.id] = IntegrationStatus(
                 state=ConnectionState.NOT_SET_UP,
@@ -1391,8 +1386,6 @@ def connect_with_fields__no_commit(
         expires_at=None,
         granted_scopes=None,
     )
-    if user is not None:
-        keep_on_after_sign_in__no_commit(user.id, integration.id, db_session)
 
 
 def sign_in_settings_for(

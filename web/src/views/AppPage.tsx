@@ -134,6 +134,7 @@ import {
   typeToFocusHandlers,
   type TypeToFocusHandlers,
 } from "@/lib/chat/typeToFocus";
+import { usePlaygroundReadOnly } from "@/lib/playground-trial/hooks";
 
 interface FadeProps {
   show: boolean;
@@ -205,6 +206,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     isLoading: isLoadingChatSessions,
   } = useChatSessions();
   const { vectorDbEnabled, disable_default_assistant } = useSettings();
+  const playgroundReadOnly = usePlaygroundReadOnly();
 
   const {
     currentMessageFiles,
@@ -869,7 +871,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     (activeAgent?.starter_messages?.length ?? 0) > 0;
   // The input bar's disabled rule; suggestion clicks send like it, so they
   // share it.
-  const composerDisabled = noProvider || onboardingLocksInput;
+  const composerDisabled =
+    noProvider || onboardingLocksInput || playgroundReadOnly;
   const hasSuggestedQuestions =
     activeAgent?.id === DEFAULT_AGENT_ID &&
     (suggestions?.questions.length ?? 0) > 0;

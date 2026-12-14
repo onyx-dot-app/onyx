@@ -25,6 +25,21 @@ export class ToolQuestionCard {
     this.transcript = page.getByTestId("chat-scroll-container");
   }
 
+  /** The waiting card of an MCP server's form, which names the server and
+   * shows the form's message. */
+  async expectForm(serverName: string, message: string): Promise<void> {
+    await expect(
+      this.card.getByText(`${serverName} asks for your input`, { exact: true })
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(
+      this.card.getByTestId("tool-question-form-message")
+    ).toContainText(message);
+  }
+
+  async decline(): Promise<void> {
+    await this.card.getByRole("button", { name: "Decline" }).click();
+  }
+
   /** The dock asks the question, and the question's step waits for the
    * answer. The transcript shows no card. */
   async expectPending(question: string): Promise<void> {

@@ -75,6 +75,8 @@ interface SectionProps extends WithoutStyles<
   basis?: number;
   /** Minimum height, in rem. */
   minHeight?: number;
+  /** Minimum width, in rem. */
+  minWidth?: number;
 
   ref?: React.Ref<HTMLDivElement>;
 }
@@ -94,6 +96,7 @@ function Section({
   shrink = true,
   basis,
   minHeight,
+  minWidth,
   ref,
   ...rest
 }: SectionProps) {
@@ -130,6 +133,7 @@ function Section({
         ...(grow !== undefined && { flexGrow: grow }),
         ...(basis !== undefined && { flexBasis: `${basis}rem` }),
         ...(minHeight !== undefined && { minHeight: `${minHeight}rem` }),
+        ...(minWidth !== undefined && { minWidth: `${minWidth}rem` }),
       }}
       {...rest}
     />
