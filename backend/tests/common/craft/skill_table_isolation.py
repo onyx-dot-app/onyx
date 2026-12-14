@@ -1,4 +1,4 @@
-"""Skill, plugin and external-app table snapshot helpers for Craft tests."""
+"""Skill, plugin and gated-app table snapshot helpers for Craft tests."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, class_mapper
 
 from onyx.db.models import (
-    ExternalApp,
     GatedApp,
     Marketplace,
     Plugin,
@@ -19,7 +18,6 @@ from onyx.db.models import (
 # order; delete in reverse so FK constraints stay satisfied.
 _SKILL_ISOLATION_MODELS: tuple[type[Any], ...] = (
     Skill,
-    ExternalApp,
     GatedApp,
     Marketplace,
     Plugin,

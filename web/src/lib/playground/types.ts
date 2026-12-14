@@ -12,6 +12,7 @@ export enum PlaygroundRestrictedFeature {
   HOOKS = "hooks",
   LOG_EXPORT = "log_export",
   STANDARD_ANSWERS = "standard_answers",
+  SPENDING_LIMITS = "spending_limits",
   ANONYMOUS_ACCESS = "anonymous_access",
   LLM_GATEWAY = "llm_gateway",
   SERVICE_ACCOUNT_KEYS = "service_account_keys",
@@ -28,6 +29,8 @@ export enum PlaygroundRestrictionReason {
   ENTERPRISE = "enterprise",
   /** Simply switched off on the trial. */
   SWITCHED_OFF = "switched_off",
+  /** Onyx sets the playground's limits; budgets are the workspace's own. */
+  OWN_BUDGETS = "own_budgets",
 }
 
 /**
@@ -49,6 +52,8 @@ export const PLAYGROUND_FEATURE_REASON: Record<
     PlaygroundRestrictionReason.ENTERPRISE,
   [PlaygroundRestrictedFeature.STANDARD_ANSWERS]:
     PlaygroundRestrictionReason.ENTERPRISE,
+  [PlaygroundRestrictedFeature.SPENDING_LIMITS]:
+    PlaygroundRestrictionReason.OWN_BUDGETS,
   [PlaygroundRestrictedFeature.ANONYMOUS_ACCESS]:
     PlaygroundRestrictionReason.SWITCHED_OFF,
   [PlaygroundRestrictedFeature.LLM_GATEWAY]:

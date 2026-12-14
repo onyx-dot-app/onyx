@@ -146,7 +146,7 @@ def push_usage_limit_overrides(
     push_request: UsageLimitOverridesPushRequest,
     _: None = Depends(control_plane_dep),
 ) -> UsageLimitOverridesPushResponse:
-    """Store a playground tenant's trial start and overrides, for example after
+    """Store a playground tenant's trial dates and overrides, for example after
     sales raise a limit, so the change applies at once. Each override replaces
     the plan's amount. It is not added to it."""
     if not IS_PLAYGROUND:
@@ -154,8 +154,8 @@ def push_usage_limit_overrides(
             updated=False,
             error="Usage limit overrides are only used on the playground",
         )
-    state = TenantUsageLimitState(
-        trial_start=push_request.trial_start, limits=push_request.limits
+    state = TenantUsageLimitState.model_validate(
+        push_request.model_dump(exclude={"tenant_id"})
     )
     if store_tenant_usage_limit_state(push_request.tenant_id, state):
         return UsageLimitOverridesPushResponse(updated=True, error=None)

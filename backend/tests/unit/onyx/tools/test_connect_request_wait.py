@@ -10,6 +10,7 @@ import pytest
 
 from onyx.agents.events import InputEndedEvent, InputRequiredEvent
 from onyx.agents.tools import (
+    InputKind,
     InputMode,
     PendingToolInput,
     ToolInvocation,
@@ -50,7 +51,6 @@ from onyx.tools.tool_implementations.question.models import (
     ToolQuestionAnswer,
     ToolQuestionOption,
 )
-from onyx.tools.tool_name import can_ask_to_connect
 
 FAILURE = ToolResult(content="Not connected", is_error=True)
 QUESTION = ToolQuestion(
@@ -69,7 +69,16 @@ REQUEST = PendingToolInput(
     mode=InputMode.RESULT,
     display_name="GitHub",
     display_arguments={"questions": [QUESTION.model_dump(mode="json")]},
+    input_kind=InputKind.CONNECT,
 )
+
+
+@pytest.fixture(autouse=True)
+def _server_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.mcp_server_problem",
+        lambda *_args: None,
+    )
 
 
 def _asks(asked: list[tuple[str, int, str, bool]]) -> ToolContext:
@@ -268,7 +277,7 @@ def test_the_models_own_questions_are_not_a_connect_request() -> None:
 
 
 def test_a_waiting_call_shows_its_connect_card_and_how_it_ended() -> None:
-    call = ToolCall(id="call", name="app__9__connect", arguments={})
+    call = ToolCall(id="call", name="mcp__App9__connect", arguments={})
     renderer = ToolRenderer(call, Placement(turn_index=0))
     saved = _saved(CONNECTED_LABEL)
     [asked] = renderer.consume(
@@ -321,11 +330,14 @@ MCP_MODULE = "onyx.tools.tool_implementations.mcp.mcp_tool"
 
 def _mcp_tool(own_sign_in: bool) -> MCPTool:
     return MCPTool(
+        mcp_server_id=3,
         integration_id=9,
         integration_name="GitHub",
         namespace_description=None,
+        server_name="GitHub",
         server_url="https://mcp.example/mcp",
         transport=None,
+        action_id=1,
         tool_name="get_me",
         tool_description="Get the user",
         tool_definition={},
@@ -402,22 +414,6 @@ def test_an_mcp_call_after_a_wait_reads_the_new_sign_in() -> None:
 
 
 @pytest.mark.parametrize(
-    "name, can_ask",
-    [
-        ("mcp__9__GitHub__get_me", True),
-        ("app__9__connect", True),
-        ("app__9__github_user_read", False),
-        ("custom__4__list_reports", False),
-        ("search", False),
-    ],
-)
-def test_only_an_mcp_tool_or_a_connect_tool_can_ask_to_connect(
-    name: str, can_ask: bool
-) -> None:
-    assert can_ask_to_connect(name) is can_ask
-
-
-@pytest.mark.parametrize(
     "code, waits",
     [
         (ConnectionState.NEEDS_RECONNECT, True),
@@ -441,8 +437,10 @@ def test_an_mcp_call_does_not_wait_for_a_sign_in_that_an_admin_must_set_up(
 def test_a_live_run_does_not_take_the_answer_of_a_connect_request() -> None:
     """Its answer waits for the run to park, so the resume builds the tools."""
     assert _is_connect_request(REQUEST)
-    question = REQUEST.model_copy(update={"display_arguments": None})
+    question = REQUEST.model_copy(update={"input_kind": InputKind.QUESTION})
     assert not _is_connect_request(question)
+    form = REQUEST.model_copy(update={"input_kind": InputKind.FORM})
+    assert not _is_connect_request(form)
     approval = REQUEST.model_copy(update={"approval": True})
     assert not _is_connect_request(approval)
 

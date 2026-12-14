@@ -216,6 +216,24 @@ describe("useToolConfiguration: a chat that does not exist yet", () => {
     }
   );
 
+  test.each([
+    [
+      { type: "action", integration_id: 11, action_id: 5 },
+      { type: "action", integration_id: 11, action_id: 5 },
+    ],
+    [{ type: "action", integration_id: 11, action: "create_issue" }, null],
+  ])(
+    "a stored preferred action is kept only with its id (%j)",
+    (stored, read) => {
+      sessionStorage.setItem(
+        "onyx:tools:new:7",
+        JSON.stringify({ tools: {}, preferredAction: stored })
+      );
+      const { result } = renderHook(() => useToolConfiguration(7));
+      expect(result.current.preferredAction).toEqual(read);
+    }
+  );
+
   test("a hand-off to a new chat carries the filters and is read once", () => {
     const { result, unmount } = renderHook(() => useToolConfiguration(7));
     act(() => {
@@ -629,11 +647,7 @@ test("a tool change keeps a saved preferred tool that the composer cannot offer"
 
 test("a saved preferred action stays through a tool switch and a tool pin releases it", async () => {
   mockIntegrationIds = [11, 12];
-  const action = {
-    type: "action",
-    integration_id: 11,
-    action: "create_issue",
-  } as const;
+  const action = { type: "action", integration_id: 11, action_id: 5 } as const;
   const saved: ChatToolOptions = {
     allowed: null,
     preferred: action,
@@ -660,11 +674,7 @@ test("a saved preferred action stays through a tool switch and a tool pin releas
 
 test("a integration that is no longer on the agent is off, so its saved action is not sent", () => {
   mockIntegrationIds = [12];
-  const action = {
-    type: "action",
-    integration_id: 11,
-    action: "create_issue",
-  } as const;
+  const action = { type: "action", integration_id: 11, action_id: 5 } as const;
   openSavedChats({
     abc: {
       allowed: null,
@@ -993,7 +1003,7 @@ describe("useToolConfiguration: integrations of the agent", () => {
       allowed: [
         { type: "capability", tool_id: 1 },
         { type: "capability", tool_id: 2 },
-        { type: "integration", integration_id: 11, actions: ["listOrders"] },
+        { type: "integration", integration_id: 11, action_ids: [31] },
         { type: "integration", integration_id: 12 },
       ],
       preferred: null,
@@ -1009,7 +1019,7 @@ describe("useToolConfiguration: integrations of the agent", () => {
     const [, init] = patchesOf(fetchSpy)[0]!;
     expect(JSON.parse(String(init.body)).allowed).toEqual([
       { type: "capability", tool_id: 1 },
-      { type: "integration", integration_id: 11, actions: ["listOrders"] },
+      { type: "integration", integration_id: 11, action_ids: [31] },
       { type: "integration", integration_id: 12 },
     ]);
   });

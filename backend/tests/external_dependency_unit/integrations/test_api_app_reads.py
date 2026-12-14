@@ -10,12 +10,16 @@ import yaml
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import IntegrationAuthMode, PluginInstallationPolicy
+from onyx.db.enums import IntegrationAuthMode
 from onyx.db.integration import list_integration_actions
 from onyx.db.models import ApiApp, Integration, Tool, User
 from onyx.integrations.chat_tools import build_integration_chat_tools
 from onyx.integrations.kinds.api import sync_integration_actions__no_commit
-from onyx.integrations.models import ActionSettings, ApprovalMode
+from onyx.integrations.models import (
+    OTHER_REQUEST_ACTION_KEY,
+    ActionSettings,
+    ApprovalMode,
+)
 from onyx.sandbox_proxy.usable_integrations import load_match_targets
 from onyx.server.features.integrations import admin_api
 from onyx.server.features.integrations.models import (
@@ -76,9 +80,7 @@ def test_readers_use_the_api_app_document(
             .where(ApiApp.id == integration.api_app_id)
             .values(openapi_document=yaml.safe_dump(API_APP_SPEC))
         )
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration])
     db_session.commit()
 
     config = admin_api.get_integration_admin(detail.id, admin, db_session).config
@@ -89,7 +91,7 @@ def test_readers_use_the_api_app_document(
     db_session.commit()
     assert [
         action.key for action in list_integration_actions(detail.id, db_session)
-    ] == ["list_from_api_app"]
+    ] == ["list_from_api_app", OTHER_REQUEST_ACTION_KEY]
 
     tools = build_integration_chat_tools(
         db_session,
@@ -107,7 +109,7 @@ def test_readers_use_the_api_app_document(
     assert len(tools) == 1
     assert isinstance(tools[0], RestTool)
     assert tools[0].integration_action is not None
-    assert tools[0].integration_action.action == "list_from_api_app"
+    assert tools[0].integration_action.key == "list_from_api_app"
     assert tools[0]._base_url == "https://api-app.example.com/v1"
 
     (target,) = load_match_targets(db_session, detail.id)

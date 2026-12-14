@@ -138,11 +138,14 @@ func (r *customToolResource) Schema(_ context.Context, _ resource.SchemaRequest,
 				Optional: true,
 				Computed: true,
 				Default:  booldefault.StaticBool(true),
-				MarkdownDescription: "Whether the action is available in default Chat (without a custom agent). " +
-					"Defaults to true. Custom agents keep their own tool settings. This does not disable " +
-					"the action globally. Changing this setting requires a workspace admin. `false` needs " +
-					"Onyx v5.0 or later. Before v5.0, Onyx has no default Chat selection, so Terraform " +
-					"reads `true` for an action that is turned on.",
+				MarkdownDescription: "How the action reaches default Chat (without a custom agent). " +
+					"Defaults to true. `true` makes the action Required in default Chat: each member " +
+					"has it and cannot turn it off. `false` makes it Available: each member can turn it " +
+					"on. Custom agents keep their own tool settings. This does not disable the action " +
+					"globally. For precise access (off, available or required, by group or user), use " +
+					"the `availability` attribute of `onyx_integration`. Changing this setting requires " +
+					"a workspace admin. `false` needs Onyx v5.0 or later. Before v5.0, Onyx has no " +
+					"default Chat selection, so Terraform reads `true` for an action that is turned on.",
 			},
 			"display_name": schema.StringAttribute{
 				Computed:            true,

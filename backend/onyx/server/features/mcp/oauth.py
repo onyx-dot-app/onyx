@@ -6,7 +6,7 @@ credentials of an `integration_connection` row.
 """
 
 import json
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Sequence
 from datetime import datetime, timezone
 from typing import Any, TypedDict
 from urllib.parse import parse_qs, parse_qsl, urlencode, urljoin, urlparse
@@ -34,6 +34,7 @@ from onyx.db.enums import (
     IntegrationOAuthProviderMode,
     MCPOAuthProviderMode,
 )
+from onyx.db.integration import list_mcp_servers
 from onyx.db.integration_connection import (
     get_connection,
     get_oauth_client,
@@ -63,8 +64,15 @@ from onyx.integrations.connection_models import (
     read_connection_secret,
     read_oauth_client,
 )
+from onyx.integrations.integration_catalog import (
+    catalog_entry_of,
+    onyx_client,
+    onyx_client_serves,
+)
+from onyx.integrations.models import McpEndpoint
 from onyx.oauth.authorization_attempt import generate_authorization_state
 from onyx.oauth.protocol import ensure_offline_access_auth_params
+from onyx.server.features.mcp.client import is_insufficient_scope_response
 from onyx.server.features.mcp.client_metadata import (
     is_mcp_oauth_cimd_client_id,
     mcp_oauth_redirect_uri,
@@ -104,8 +112,6 @@ _REFRESH_LOCK_LEASE_S = 60.0
 # skew between us and the provider, avoiding edge-of-expiry 401s.
 TOKEN_EXPIRY_BUFFER_SECONDS = 30.0
 
-
-REQUESTED_SCOPE: str | None = None
 
 OAUTH_HTTP_TIMEOUT_SECONDS = 30.0
 
@@ -159,6 +165,16 @@ class MCPReauthenticationRequired(OAuthFlowError):
     def __init__(self) -> None:
         super().__init__("Please reconnect to the server through Onyx.")
         self.rejected_token_fingerprint: str | None = None
+
+
+class MCPInsufficientScope(MCPReauthenticationRequired):
+    """The server refused the token for a missing scope (RFC 6750 403
+    ``insufficient_scope``)."""
+
+    def __init__(self, *, token_fingerprint: str | None) -> None:
+        super().__init__()
+        # The access token that lacked the scope.
+        self.token_fingerprint = token_fingerprint
 
 
 def _refresh_log_context(
@@ -348,6 +364,8 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
         refresh_log_context: MCPRefreshLogContext,
         authorization_request_handler: AuthorizationRequestHandler | None = None,
         authorization_state_factory: Callable[[], str] = generate_authorization_state,
+        requested_scopes: Sequence[str] = (),
+        allowed_scopes: Collection[str] | None = None,
     ) -> None:
         super().__init__(
             server_url=server_url,
@@ -357,6 +375,10 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
             callback_handler=None,
             client_metadata_url=client_metadata_url,
         )
+        # A browser sign-in asks for these scopes too, next to the ones that
+        # the SDK selects from the server, and only for the allowed ones.
+        self.requested_scopes = requested_scopes
+        self.allowed_scopes = allowed_scopes
         self.refresh_log_context = refresh_log_context
         self.authorization_request_handler = authorization_request_handler
         self.authorization_state_factory = authorization_state_factory
@@ -420,6 +442,12 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
                 response = yield pending
                 if pending is request and response.status_code == 401:
                     rejected_token_fingerprint = self._sent_token_fingerprint(request)
+                if pending is request and is_insufficient_scope_response(response):
+                    # Only the user can grant the scope, so the call stops
+                    # here instead of the SDK's step-up flow.
+                    raise MCPInsufficientScope(
+                        token_fingerprint=self._sent_token_fingerprint(request)
+                    )
                 try:
                     pending = await sdk_flow.asend(response)
                 except StopAsyncIteration:
@@ -489,6 +517,17 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
         }
         if self.context.should_include_resource_param(self.context.protocol_version):
             authorization_params["resource"] = self.context.get_resource_url()
+        scopes = [
+            scope
+            for scope in dict.fromkeys(
+                [
+                    *(self.context.client_metadata.scope or "").split(),
+                    *self.requested_scopes,
+                ]
+            )
+            if self.allowed_scopes is None or scope in self.allowed_scopes
+        ]
+        self.context.client_metadata.scope = " ".join(scopes) or None
         if self.context.client_metadata.scope:
             authorization_params["scope"] = self.context.client_metadata.scope
 
@@ -577,6 +616,11 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
                 OnyxErrorCode.BAD_GATEWAY,
                 "MCP OAuth token endpoint returned an invalid token response.",
             ) from None
+        if tokens.scope is None:
+            # RFC 6749 5.1: a response with no scope grants the requested one.
+            tokens = tokens.model_copy(
+                update={"scope": self.context.client_metadata.scope}
+            )
         self.context.current_tokens = tokens
         self.context.update_token_expiry(tokens)
         storage = self.context.storage
@@ -713,14 +757,16 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
         return True
 
 
-def mcp_oauth_client_metadata(server_name: str) -> OAuthClientMetadata:
+def mcp_oauth_client_metadata(
+    server_name: str, scopes: Collection[str]
+) -> OAuthClientMetadata:
     """What Onyx registers with an MCP server's authorization server."""
     return OAuthClientMetadata(
         client_name=f"Onyx - {server_name}",
         redirect_uris=[AnyUrl(mcp_oauth_redirect_uri())],
         grant_types=["authorization_code", "refresh_token"],
         response_types=["code"],
-        scope=REQUESTED_SCOPE,  # TODO(evan): do we need to pass this in? maybe make configurable
+        scope=" ".join(scopes) or None,
         token_endpoint_auth_method="none",
         # Onyx is a web app with an https callback. The SDK default, native,
         # makes OIDC servers that check native redirects refuse the callback.
@@ -729,12 +775,14 @@ def mcp_oauth_client_metadata(server_name: str) -> OAuthClientMetadata:
 
 
 def make_oauth_provider_with_storage(
-    mcp_server: MCPServer | MCPServerConnection,
+    mcp_server: MCPServerConnection,
     storage: TokenStorage,
     *,
     connection_config_id: int | None = None,
     authorization_request_handler: AuthorizationRequestHandler | None = None,
     authorization_state_factory: Callable[[], str] = generate_authorization_state,
+    requested_scopes: Sequence[str] = (),
+    allowed_scopes: Collection[str] | None = None,
 ) -> OnyxOAuthClientProvider:
     """Build the shared provider for persisted or pending connections."""
     client_metadata_url = (
@@ -746,11 +794,15 @@ def make_oauth_provider_with_storage(
     provider = OnyxOAuthClientProvider(
         refresh_log_context=_refresh_log_context(mcp_server, connection_config_id),
         server_url=mcp_server.server_url,
-        client_metadata=mcp_oauth_client_metadata(mcp_server.name),
+        client_metadata=mcp_oauth_client_metadata(
+            mcp_server.name, mcp_server.oauth_scopes
+        ),
         storage=storage,
         client_metadata_url=client_metadata_url,
         authorization_request_handler=authorization_request_handler,
         authorization_state_factory=authorization_state_factory,
+        requested_scopes=requested_scopes,
+        allowed_scopes=allowed_scopes,
     )
 
     known_metadata = _known_provider_oauth_metadata(mcp_server)
@@ -802,9 +854,9 @@ class IntegrationTokenStorage(TokenStorage):
         cimd_enabled: bool = True,
         expected_client_information_fingerprint: str | None = None,
         check_settings_unchanged: Callable[[Session], None] | None = None,
-        before_authorization_saved: Callable[[Session], None] | None = None,
         check_destination: Callable[[Session], None] | None = None,
         replace_client_on_issuer_change: bool = False,
+        after_authorization: Callable[[Session], None] | None = None,
     ) -> None:
         self.integration_id = integration_id
         self.user_id = user_id
@@ -814,9 +866,6 @@ class IntegrationTokenStorage(TokenStorage):
             expected_client_information_fingerprint
         )
         self.check_settings_unchanged = check_settings_unchanged
-        # Runs in the transaction that saves the grant of a sign-in. A token
-        # refresh does not run it.
-        self.before_authorization_saved = before_authorization_saved
         # Runs after each stored-token read and raises when the token is not
         # for the endpoint of the call.
         self.check_destination = check_destination
@@ -829,6 +878,9 @@ class IntegrationTokenStorage(TokenStorage):
         # another flow before set_client_info writes.
         self._client_loaded = False
         self._loaded_client: OAuthClientInformationFull | None = None
+        # Runs in the transaction that saves a new grant, so the work that
+        # goes with the sign-in commits with it, or not at all.
+        self.after_authorization = after_authorization
         self.refresh_attempt_id: str | None = None
         self._oauth_context: OAuthContext | None = None
 
@@ -840,10 +892,30 @@ class IntegrationTokenStorage(TokenStorage):
         self._oauth_context = context
 
     def _credentials(self, db_session: Session) -> OAuthClientCredentials:
+        """The stored client, or Onyx's own client where the admin picked it
+        (the onyx provider mode). Onyx's client comes from the deployment at
+        each use, and goes only to the servers of its catalog entry, also when
+        a server changed since its last check."""
         oauth_client = get_oauth_client(db_session, self.integration_id)
         if oauth_client is None:
             return OAuthClientCredentials()
-        return read_oauth_client(oauth_client)
+        credentials = read_oauth_client(oauth_client)
+        if oauth_client.provider_mode is not IntegrationOAuthProviderMode.ONYX:
+            return credentials
+        servers = list_mcp_servers(self.integration_id, db_session)
+        entry = catalog_entry_of(server.server_url for server in servers)
+        onyx = onyx_client(entry) if entry is not None else None
+        if (
+            entry is None
+            or onyx is None
+            or not onyx_client_serves(
+                entry, [server.server_url for server in servers if server.enabled]
+            )
+        ):
+            return credentials
+        return credentials.model_copy(
+            update={"client_id": onyx[0], "client_secret": onyx[1]}
+        )
 
     async def get_tokens(self) -> OAuthToken | None:
         with get_session_with_current_tenant() as db_session:
@@ -911,8 +983,9 @@ class IntegrationTokenStorage(TokenStorage):
                     "MCP OAuth client registration changed while authorization "
                     "was pending.",
                 )
-            if self.before_authorization_saved is not None:
-                self.before_authorization_saved(db_session)
+            if self.after_authorization is not None:
+                self.after_authorization(db_session)
+            # Commits the work of after_authorization with the grant.
             self._write_tokens(db_session, tokens, keep_refresh=False)
 
     async def _persist_tokens(
@@ -1034,9 +1107,7 @@ class IntegrationTokenStorage(TokenStorage):
         oauth_client = get_oauth_client(db_session, self.integration_id)
         if oauth_client is None:
             return None
-        return self._client_information_of(
-            oauth_client, read_oauth_client(oauth_client)
-        )
+        return self._client_information_of(oauth_client, self._credentials(db_session))
 
     def _client_information_of(
         self, oauth_client: IntegrationOAuthClient, credentials: OAuthClientCredentials
@@ -1045,7 +1116,7 @@ class IntegrationTokenStorage(TokenStorage):
         if (
             client_info is None
             or client_info.issuer is not None
-            or oauth_client.provider_mode is not IntegrationOAuthProviderMode.DISCOVERY
+            or not oauth_client.provider_mode.discovers
             or is_mcp_oauth_cimd_client_id(client_info.client_id)
         ):
             return client_info
@@ -1079,7 +1150,6 @@ class IntegrationTokenStorage(TokenStorage):
             redirect_uris=[AnyUrl(mcp_oauth_redirect_uri())],
             grant_types=["authorization_code", "refresh_token"],
             response_types=["code"],
-            scope=REQUESTED_SCOPE,
             token_endpoint_auth_method=(
                 "client_secret_post" if client_secret else "none"
             ),
@@ -1090,7 +1160,7 @@ class IntegrationTokenStorage(TokenStorage):
             oauth_client = get_oauth_client(db_session, self.integration_id)
             if oauth_client is None:
                 return None
-            credentials = read_oauth_client(oauth_client)
+            credentials = self._credentials(db_session)
             self.entered_client_loaded = _is_entered_client(credentials)
             client_info = self._client_information_of(oauth_client, credentials)
             self._client_loaded = True
@@ -1112,7 +1182,9 @@ class IntegrationTokenStorage(TokenStorage):
                 raise OnyxError(
                     OnyxErrorCode.NOT_FOUND, "The integration has no OAuth client."
                 )
-            credentials = read_oauth_client(oauth_client)
+            # Onyx's own client counts as entered: a registration never
+            # replaces it, and it is never stored.
+            credentials = self._credentials(db_session)
             registration = dict(credentials.registration)
             existing = self._client_information_of(oauth_client, credentials)
             if self._client_loaded and existing != self._loaded_client:
@@ -1175,25 +1247,26 @@ def _stored_metadata_issuer(credentials: OAuthClientCredentials) -> str | None:
 
 
 def integration_mcp_server_connection(
-    mcp_server: MCPServer,
+    endpoint: McpEndpoint,
     integration: Integration,
     oauth_client: IntegrationOAuthClient,
 ) -> MCPServerConnection:
     """The server settings for the SDK, with the sign-in settings read from
     the integration tables."""
     return MCPServerConnection(
-        id=mcp_server.id,
+        id=endpoint.mcp_server_id,
         name=integration.name,
-        server_url=mcp_server.server_url,
-        transport=mcp_server.transport,
+        server_url=endpoint.url,
+        transport=endpoint.transport,
         oauth_provider_mode=(
             MCPOAuthProviderMode.AUTO_DISCOVERY
-            if oauth_client.provider_mode is IntegrationOAuthProviderMode.DISCOVERY
+            if oauth_client.provider_mode.discovers
             else MCPOAuthProviderMode.KNOWN_PROVIDER
         ),
         oauth_cimd_enabled=oauth_client.cimd_enabled,
         oauth_authorization_endpoint=oauth_client.authorization_url,
         oauth_token_endpoint=oauth_client.token_url,
+        oauth_scopes=oauth_client.scopes or [],
     )
 
 
@@ -1202,11 +1275,15 @@ def make_integration_oauth_provider(
     storage: IntegrationTokenStorage,
     *,
     authorization_request_handler: AuthorizationRequestHandler | None = None,
+    requested_scopes: Sequence[str] = (),
+    allowed_scopes: Collection[str] | None = None,
 ) -> OnyxOAuthClientProvider:
     provider = make_oauth_provider_with_storage(
         server,
         storage,
         authorization_request_handler=authorization_request_handler,
+        requested_scopes=requested_scopes,
+        allowed_scopes=allowed_scopes,
     )
     storage.bind_oauth_context(provider.context)
     return provider

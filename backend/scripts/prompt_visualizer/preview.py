@@ -387,8 +387,10 @@ def sample_tools(
         tools.append(
             RestTool(
                 integration_id=43,
+                integration_name="Release desk",
                 headers={},
                 approval=None,
+                action_id=1,
                 action_key="get_change",
                 credentials=CallCredentials(
                     integration_id=43,

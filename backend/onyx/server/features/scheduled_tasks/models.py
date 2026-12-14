@@ -2,13 +2,18 @@ from enum import Enum
 
 from pydantic import BaseModel
 
-from onyx.db.enums import ExternalAppType, IntegrationKind
+from onyx.db.enums import IntegrationKind
 from onyx.integrations.connection_models import IntegrationStatus
 from onyx.integrations.models import ActionSettings, EffectivePolicy
 
 
 class TaskActionView(BaseModel):
+    id: int
+    # The action's name; a label, not an identity.
     key: str
+    # False: no listing has confirmed the action lately; a run does not
+    # offer it, and the task keeps its setting.
+    available: bool
     display_name: str
     description: str | None
     # None: the integration does not say.
@@ -22,7 +27,9 @@ class TaskIntegrationView(BaseModel):
     id: int
     name: str
     kind: IntegrationKind
-    app_type: ExternalAppType | None
+    # Always null. Released mobile builds refuse a view without the key
+    # (TECH-DEBT.md#app-type-null-in-task-views).
+    app_type: None = None
     status: IntegrationStatus
     actions: list[TaskActionView]
     enabled: bool

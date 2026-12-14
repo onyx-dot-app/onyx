@@ -22,7 +22,6 @@ def test_eval_tool_options_keep_each_integration_the_user_turned_on() -> None:
             user_id=user_id,
             integration_id=integration_id,
             installation_policy=PluginInstallationPolicy.AVAILABLE,
-            is_owner=False,
             for_everyone=True,
             choice=turned_on,
             turned_on=turned_on,
