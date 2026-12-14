@@ -1097,6 +1097,11 @@ const AppInputBar = React.memo(function AppInputBar({
     return currentMessageFiles.length > 1;
   }, [currentMessageFiles]);
 
+  const showHistoryHints =
+    !editing &&
+    !(queuedMessages.length > 0 && !message) &&
+    (composerHistory.hasPrevious || composerHistory.hasNext);
+
   const chatControls = (
     <div
       {...(isSearchMode ? { inert: true } : {})}
@@ -1287,29 +1292,35 @@ const AppInputBar = React.memo(function AppInputBar({
       )}
 
       <div className="flex flex-row items-center gap-1">
-        {/* Up and Down recall sent questions, also while the user types. Not
-            while a sent question is edited, nor when an empty input's Up goes
-            to the queued messages. */}
-        {!editing &&
-          !(queuedMessages.length > 0 && !message) &&
-          (composerHistory.hasPrevious || composerHistory.hasNext) && (
-            <div className="pe-2">
-              <KeyHints
-                hints={[
-                  {
-                    glyph: "↑",
-                    label: t("appInputBar.historyHint.previous.label"),
-                    disabled: !composerHistory.hasPrevious,
-                  },
-                  {
-                    glyph: "↓",
-                    label: t("appInputBar.historyHint.next.label"),
-                    disabled: !composerHistory.hasNext,
-                  },
-                ]}
-              />
-            </div>
-          )}
+        {/* Escape stops a running response: its hint shows only while it
+            can. Up and Down recall sent questions, also while the user
+            types. Not while a sent question is edited, nor when an empty
+            input's Up goes to the queued messages. */}
+        {(canStopGeneration || showHistoryHints) && (
+          <div className="pe-2">
+            <KeyHints
+              hints={[
+                ...(canStopGeneration
+                  ? [{ glyph: "Esc", label: t("appInputBar.stopHint.label") }]
+                  : []),
+                ...(showHistoryHints
+                  ? [
+                      {
+                        glyph: "↑",
+                        label: t("appInputBar.historyHint.previous.label"),
+                        disabled: !composerHistory.hasPrevious,
+                      },
+                      {
+                        glyph: "↓",
+                        label: t("appInputBar.historyHint.next.label"),
+                        disabled: !composerHistory.hasNext,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </div>
+        )}
         {/* No gap: the approvals menu sits against the voice button. */}
         <div className="flex flex-row items-center">
           {activeAgent && !controlsLoading && (

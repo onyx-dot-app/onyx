@@ -11923,6 +11923,9 @@
         "noModels": {
           "askAdminTooltip": "Der Chat ist noch nicht bereit. Bitte deinen Admin, ein KI-Modell zu verbinden, dann kann es losgehen."
         },
+        "stopHint": {
+          "label": "Stopp"
+        },
         "historyHint": {
           "previous": {
             "label": "Vorherige"

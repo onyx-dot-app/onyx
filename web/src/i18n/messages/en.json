@@ -11923,6 +11923,9 @@
         "noModels": {
           "askAdminTooltip": "Chat isn't ready yet. Ask your admin to connect an AI model, and you're good to go."
         },
+        "stopHint": {
+          "label": "Stop"
+        },
         "historyHint": {
           "previous": {
             "label": "Previous"

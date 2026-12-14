@@ -11923,6 +11923,9 @@
         "noModels": {
           "askAdminTooltip": "Le chat n'est pas encore prêt. Demandez à votre administrateur de connecter un modèle d'IA, et vous pourrez commencer."
         },
+        "stopHint": {
+          "label": "Arrêter"
+        },
         "historyHint": {
           "previous": {
             "label": "Précédent"

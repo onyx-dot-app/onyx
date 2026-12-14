@@ -11923,6 +11923,9 @@
         "noModels": {
           "askAdminTooltip": "O chat ainda não está pronto. Peça ao seu administrador para conectar um modelo de IA e você poderá começar."
         },
+        "stopHint": {
+          "label": "Parar"
+        },
         "historyHint": {
           "previous": {
             "label": "Anterior"

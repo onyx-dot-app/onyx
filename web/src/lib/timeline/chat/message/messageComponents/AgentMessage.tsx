@@ -627,6 +627,12 @@ const AgentMessage = React.memo(function AgentMessage({
       )
     );
 
+  // A response stopped before anything showed has nothing to copy, rate or
+  // read aloud: its toolbar shows only the time.
+  const stoppedEmpty =
+    stopReason === StopReason.USER_CANCELLED &&
+    sections.every((section) => section.displayGroups.length === 0);
+
   // The toolbar band, right under the answer's items.
   const footer = isComplete && (!hideFooter || timeSent) && (
     <MessageFooter
@@ -635,7 +641,8 @@ const AgentMessage = React.memo(function AgentMessage({
       timeSent={timeSent}
       alwaysShow={alwaysShowFooter}
       trailing={
-        !hideFooter && (
+        !hideFooter &&
+        !stoppedEmpty && (
           <SourcesButton
             nodeId={nodeId}
             citations={citations}
@@ -644,7 +651,7 @@ const AgentMessage = React.memo(function AgentMessage({
         )
       }
     >
-      {hasActions && (
+      {hasActions && !stoppedEmpty && (
         <MessageToolbar
           nodeId={nodeId}
           messageId={messageId}
