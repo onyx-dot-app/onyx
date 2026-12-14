@@ -232,3 +232,56 @@ def test_extract_urls_from_sitemap_mock_without_string_url() -> None:
         urls = extract_urls_from_sitemap("https://example.com/sitemap_index.xml")
 
     assert urls == ["https://example.com/docs/intro"]
+
+
+def test_extract_urls_from_sitemap_index_expands_shallow_revisit() -> None:
+    root_xml = """<?xml version="1.0" encoding="UTF-8"?>
+    <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <sitemap><loc>https://example.com/a.xml</loc></sitemap>
+      <sitemap><loc>https://example.com/c.xml</loc></sitemap>
+    </sitemapindex>"""
+    a_xml = """<?xml version="1.0" encoding="UTF-8"?>
+    <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <sitemap><loc>https://example.com/b.xml</loc></sitemap>
+    </sitemapindex>"""
+    b_xml = """<?xml version="1.0" encoding="UTF-8"?>
+    <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <sitemap><loc>https://example.com/c.xml</loc></sitemap>
+    </sitemapindex>"""
+    c_xml = """<?xml version="1.0" encoding="UTF-8"?>
+    <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <sitemap><loc>https://example.com/leaf.xml</loc></sitemap>
+    </sitemapindex>"""
+    leaf_xml = """<?xml version="1.0" encoding="UTF-8"?>
+    <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <url><loc>https://example.com/final-page</loc></url>
+    </urlset>"""
+
+    responses = {
+        "https://example.com/root.xml": root_xml,
+        "https://example.com/a.xml": a_xml,
+        "https://example.com/b.xml": b_xml,
+        "https://example.com/c.xml": c_xml,
+        "https://example.com/leaf.xml": leaf_xml,
+    }
+    fetch_counts: dict[str, int] = {}
+
+    def mock_ssrf_safe_get(url: str, **_kwargs: object) -> requests.Response:
+        fetch_counts[url] = fetch_counts.get(url, 0) + 1
+        if url in responses:
+            return _mock_response(responses[url])
+        return _mock_response("", status_code=404)
+
+    with (
+        patch.object(web_connector, "protected_url_check"),
+        patch("onyx.utils.sitemap.ssrf_safe_get", side_effect=mock_ssrf_safe_get),
+        patch(
+            "onyx.connectors.web.connector.ssrf_safe_get",
+            side_effect=mock_ssrf_safe_get,
+        ),
+    ):
+        urls = extract_urls_from_sitemap("https://example.com/root.xml")
+
+    assert urls == ["https://example.com/final-page"]
+    assert fetch_counts["https://example.com/c.xml"] == 1
+    assert fetch_counts["https://example.com/leaf.xml"] == 1

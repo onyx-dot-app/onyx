@@ -39,7 +39,7 @@ You need:
 
     - **recursive**: start at the base URL and follow every in-scope link. Use this for a whole site or section.
     - **single**: index the base URL only, and follow nothing.
-    - **sitemap**: read a `sitemap.xml` and index every URL listed in it. If the address you give is not a sitemap, Onyx looks for one on that site. When a sitemap is a sitemap index, Onyx follows child sitemaps up to 3 levels deep and 50 files total.
+    - **sitemap**: read a `sitemap.xml` and index every URL listed in it. If the address you give is not a sitemap, Onyx looks for one on that site. When a sitemap is a sitemap index, Onyx follows child sitemaps up to 3 levels deep and 50 files total. Pages in child sitemaps skipped due to either limit are not indexed.
 
     <img
       className="rounded-image"
