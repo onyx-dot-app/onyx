@@ -12040,14 +12040,6 @@
           "label": "今すぐ送信"
         }
       },
-      "sharedAppInputBar": {
-        "input": {
-          "placeholder": "{appName} がお手伝いできることはありますか"
-        },
-        "startSessionButton": {
-          "label": "新しいセッションを開始"
-        }
-      },
       "pendingMessages": {
         "submitFailed": "メッセージを送信できませんでした。",
         "withdrawFailed": "保留中のメッセージを削除できませんでした。",
@@ -13662,11 +13654,22 @@
         "owner": {
           "text": "{name} による"
         },
+        "shared": {
+          "label": "共有"
+        },
         "sharedOn": {
           "text": "{date} に共有"
         },
         "untitledChat": {
           "title": "新しいチャット"
+        }
+      },
+      "inputBar": {
+        "readOnly": {
+          "text": "共有チャットは閲覧専用です。"
+        },
+        "startSessionButton": {
+          "label": "新しいセッションを開始"
         }
       },
       "newChatButton": {

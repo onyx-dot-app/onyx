@@ -12040,14 +12040,6 @@
           "label": "Envoyer maintenant"
         }
       },
-      "sharedAppInputBar": {
-        "input": {
-          "placeholder": "Comment {appName} peut-il vous aider aujourd'hui ?"
-        },
-        "startSessionButton": {
-          "label": "Démarrer une nouvelle session"
-        }
-      },
       "pendingMessages": {
         "submitFailed": "Impossible d’envoyer le message.",
         "withdrawFailed": "Impossible de retirer le message en attente.",
@@ -13662,11 +13654,22 @@
         "owner": {
           "text": "par {name}"
         },
+        "shared": {
+          "label": "Partagé"
+        },
         "sharedOn": {
           "text": "Partagée le {date}"
         },
         "untitledChat": {
           "title": "Nouvelle discussion"
+        }
+      },
+      "inputBar": {
+        "readOnly": {
+          "text": "Les chats partagés sont en lecture seule."
+        },
+        "startSessionButton": {
+          "label": "Démarrer une nouvelle session"
         }
       },
       "newChatButton": {

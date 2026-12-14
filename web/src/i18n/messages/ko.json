@@ -12040,14 +12040,6 @@
           "label": "지금 전송"
         }
       },
-      "sharedAppInputBar": {
-        "input": {
-          "placeholder": "오늘 {appName}가 무엇을 도와드릴까요"
-        },
-        "startSessionButton": {
-          "label": "새 세션 시작"
-        }
-      },
       "pendingMessages": {
         "submitFailed": "메시지를 전송하지 못했습니다.",
         "withdrawFailed": "대기 중인 메시지를 삭제하지 못했습니다.",
@@ -13662,11 +13654,22 @@
         "owner": {
           "text": "{name} 작성"
         },
+        "shared": {
+          "label": "공유됨"
+        },
         "sharedOn": {
           "text": "{date}에 공유됨"
         },
         "untitledChat": {
           "title": "새 채팅"
+        }
+      },
+      "inputBar": {
+        "readOnly": {
+          "text": "공유된 채팅은 읽기 전용입니다."
+        },
+        "startSessionButton": {
+          "label": "새 세션 시작"
         }
       },
       "newChatButton": {

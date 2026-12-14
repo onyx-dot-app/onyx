@@ -12040,14 +12040,6 @@
           "label": "إرسال الآن"
         }
       },
-      "sharedAppInputBar": {
-        "input": {
-          "placeholder": "كيف يمكن لـ {appName} مساعدتك اليوم"
-        },
-        "startSessionButton": {
-          "label": "بدء جلسة جديدة"
-        }
-      },
       "pendingMessages": {
         "submitFailed": "تعذر إرسال الرسالة.",
         "withdrawFailed": "تعذر إزالة الرسالة المعلقة.",
@@ -13662,11 +13654,22 @@
         "owner": {
           "text": "بواسطة {name}"
         },
+        "shared": {
+          "label": "مشتركة"
+        },
         "sharedOn": {
           "text": "تمت المشاركة في {date}"
         },
         "untitledChat": {
           "title": "محادثة جديدة"
+        }
+      },
+      "inputBar": {
+        "readOnly": {
+          "text": "المحادثات المشتركة للقراءة فقط."
+        },
+        "startSessionButton": {
+          "label": "بدء جلسة جديدة"
         }
       },
       "newChatButton": {

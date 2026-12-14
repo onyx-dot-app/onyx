@@ -1,14 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import {
-  Fragment,
-  useCallback,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import AppPage from "@/views/AppPage";
 import {
   RootLayout,
@@ -57,8 +50,6 @@ import {
 import { useActiveProject } from "@/lib/projects/hooks";
 import {
   KeptPage,
-  type LinkProps,
-  NavLink,
   PendingRoute,
   useNavigation,
   usePathname,
@@ -78,19 +69,11 @@ import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { PANEL_TOGGLE_ROOM } from "@/lib/outputPanel/layout";
 import PlaygroundReadOnlyRegion from "@/sections/playground-trial/PlaygroundReadOnlyRegion";
 import ReadOnlyExplainer from "@/sections/playground-trial/ReadOnlyExplainer";
+import TitleCrumbs, { type TitleCrumb } from "@/layouts/chromes/TitleCrumbs";
 
 interface ChatTitleProps {
   sessionId: string;
   title: string;
-}
-
-interface TitleCrumb {
-  key: string;
-  label: string;
-  /** Where the crumb leads; the last crumb, the page itself, has none. */
-  link?: Pick<LinkProps, "href"> & Partial<Pick<LinkProps, "onClick">>;
-  /** Cut with a tooltip when the row is short; else kept whole. */
-  truncate: boolean;
 }
 
 /**
@@ -129,64 +112,15 @@ function ChatTitle({ sessionId, title }: ChatTitleProps) {
       : []),
   ];
 
-  return (
-    <Section flexDirection="row" justifyContent="start" gap={0.5} height="fit">
-      {crumbs.map((crumb, index) => {
-        const last = index === crumbs.length - 1;
-        const text = (
-          <Text
-            as="p"
-            font="main-ui-action"
-            color={last ? "text-04" : "text-03"}
-            {...(crumb.truncate
-              ? { maxLines: 1, overflowTooltip: true }
-              : { wordWrap: "whitespace-nowrap" })}
-          >
-            {crumb.label}
-          </Text>
-        );
-        return (
-          <Fragment key={crumb.key}>
-            {index > 0 && (
-              <Text font="main-ui-action" color="text-03">
-                /
-              </Text>
-            )}
-            {crumb.truncate ? (
-              <Section
-                alignItems="stretch"
-                height="fit"
-                grow={last ? 1 : 0}
-                width={last ? undefined : "auto"}
-                // A long name truncates when the row is too narrow.
-                shrink
-              >
-                {crumb.link ? (
-                  <NavLink
-                    {...crumb.link}
-                    shallow={crumb.key === "chat"}
-                    prefetch={false}
-                    className="min-w-0 hover:underline"
-                  >
-                    {text}
-                  </NavLink>
-                ) : (
-                  text
-                )}
-              </Section>
-            ) : (
-              <Section width="fit" height="fit">
-                {text}
-              </Section>
-            )}
-          </Fragment>
-        );
-      })}
-    </Section>
-  );
+  return <TitleCrumbs crumbs={crumbs} />;
 }
 
-function Header() {
+interface HeaderProps {
+  /** Receives the title's place, which a shared chat fills. */
+  titleSlotRef: (element: HTMLElement | null) => void;
+}
+
+function Header({ titleSlotRef }: HeaderProps) {
   const t = useTranslations("chat.appChrome");
   const appPosition = useAppPosition();
   const businessTier = useTierAtLeast(Tier.BUSINESS);
@@ -289,195 +223,196 @@ function Header() {
         appPosition.isAgent() ||
         appPosition.isProject() ||
         isMobile ||
-        hasHeaderEnd) &&
-        !appPosition.isSharedChat() && (
-          <RootLayout.Header>
-            <div
-              className="w-full h-full flex flex-row flex-wrap justify-center items-start p-2 sm:px-4"
-              style={
-                appPosition.isChat()
-                  ? { paddingInlineEnd: `max(1rem, ${PANEL_TOGGLE_ROOM})` }
-                  : undefined
-              }
-            >
-              <div className="flex-1 min-w-0 self-stretch flex flex-row items-center gap-2">
-                {isMobile && (
-                  <Button
-                    prominence="internal"
-                    icon={SvgSidebar}
-                    aria-label={t("openSidebar.ariaLabel")}
-                    onClick={() => setFolded(false)}
-                  />
+        appPosition.isSharedChat() ||
+        hasHeaderEnd) && (
+        <RootLayout.Header>
+          <div
+            className="w-full h-full flex flex-row flex-wrap justify-center items-start p-2 sm:px-4"
+            style={
+              appPosition.isChattable()
+                ? { paddingInlineEnd: `max(1rem, ${PANEL_TOGGLE_ROOM})` }
+                : undefined
+            }
+          >
+            <div className="flex-1 min-w-0 self-stretch flex flex-row items-center gap-2">
+              {isMobile && (
+                <Button
+                  prominence="internal"
+                  icon={SvgSidebar}
+                  aria-label={t("openSidebar.ariaLabel")}
+                  onClick={() => setFolded(false)}
+                />
+              )}
+              {incognitoEnabled &&
+                (appPosition.isChat() || appPosition.isNewSession()) && (
+                  <SelectButton
+                    chevron
+                    disabled
+                    icon={SvgEyeOff}
+                    aria-label={t("incognitoPill.ariaLabel")}
+                    data-testid="incognito-chat-pill"
+                  >
+                    {t("incognitoPill.label")}
+                  </SelectButton>
                 )}
-                {incognitoEnabled &&
-                  (appPosition.isChat() || appPosition.isNewSession()) && (
-                    <SelectButton
-                      chevron
-                      disabled
+              {businessTier &&
+                isSearchModeAvailable &&
+                !incognitoEnabled &&
+                appPosition.isNewSession() &&
+                state.phase === "idle" && (
+                  <Dropdown
+                    open={modePopoverOpen}
+                    onOpenChange={setModePopoverOpen}
+                  >
+                    <Dropdown.Trigger asChild>
+                      <SelectButton
+                        chevron
+                        aria-label={t("modeButton.ariaLabel")}
+                        icon={
+                          effectiveMode === "search"
+                            ? SvgSearchMenu
+                            : SvgBubbleText
+                        }
+                        interaction={modePopoverOpen ? "hover" : "rest"}
+                      >
+                        {effectiveMode === "search"
+                          ? t("mode.search.label")
+                          : t("mode.chat.label")}
+                      </SelectButton>
+                    </Dropdown.Trigger>
+                    <Dropdown.Data
+                      label={t("modeButton.ariaLabel")}
+                      value={effectiveMode}
+                      onSelect={(option) =>
+                        setAppMode(
+                          option.value === "search" ? "search" : "chat"
+                        )
+                      }
+                      items={[
+                        {
+                          kind: "option",
+                          value: "search",
+                          icon: SvgSearchMenu,
+                          title: t("mode.search.label"),
+                          description: t("mode.search.description"),
+                        },
+                        {
+                          kind: "option",
+                          value: "chat",
+                          icon: SvgBubbleText,
+                          title: t("mode.chat.label"),
+                          description: t("mode.chat.description"),
+                        },
+                      ]}
+                    />
+                  </Dropdown>
+                )}
+              {appPosition.isChat() &&
+                currentChatSession?.id === appPosition.chat() &&
+                currentChatSession.name && (
+                  <div className="min-w-0 px-2">
+                    <ChatTitle
+                      sessionId={currentChatSession.id}
+                      title={currentChatSession.name}
+                    />
+                  </div>
+                )}
+              {appPosition.isSharedChat() && (
+                <div ref={titleSlotRef} className="flex-1 min-w-0 px-2" />
+              )}
+            </div>
+
+            {showHeaderContent && (
+              <div className="flex flex-col items-center overflow-hidden order-last basis-full py-2 sm:py-0 sm:order-0 sm:basis-auto sm:flex-1">
+                <span className="text-center w-full">
+                  <Text color="text-03">{customHeaderContent}</Text>
+                </span>
+              </div>
+            )}
+
+            {/* Without center content, the left side takes the free room */}
+            <div
+              className={cn(
+                "flex justify-end items-center",
+                showHeaderContent ? "flex-1" : "shrink-0"
+              )}
+            >
+              {hasHeaderEnd && (
+                <FrostedDiv className="flex shrink flex-row items-center">
+                  <ChromeHeaderEnd />
+                </FrostedDiv>
+              )}
+              {(showIncognitoStart ||
+                (incognitoEnabled &&
+                  (appPosition.isChat() || appPosition.isNewSession()))) && (
+                <FrostedDiv className="flex shrink flex-row items-center">
+                  {showIncognitoStart && (
+                    <Button
                       icon={SvgEyeOff}
-                      aria-label={t("incognitoPill.ariaLabel")}
-                      data-testid="incognito-chat-pill"
-                    >
-                      {t("incognitoPill.label")}
-                    </SelectButton>
+                      prominence="tertiary"
+                      onClick={toggleIncognito}
+                      aria-label={t("incognitoStart.ariaLabel")}
+                      tooltip={t("incognitoStart.tooltip")}
+                    />
                   )}
-                {businessTier &&
-                  isSearchModeAvailable &&
-                  !incognitoEnabled &&
-                  appPosition.isNewSession() &&
-                  state.phase === "idle" && (
-                    <Dropdown
-                      open={modePopoverOpen}
-                      onOpenChange={setModePopoverOpen}
-                    >
+                  {incognitoEnabled && (
+                    <Button
+                      icon={SvgX}
+                      prominence="tertiary"
+                      onClick={() => void handleExitIncognito()}
+                      aria-label={t("incognitoExit.ariaLabel")}
+                      tooltip={t("incognitoExit.tooltip")}
+                    />
+                  )}
+                </FrostedDiv>
+              )}
+              {appPosition.isChat() &&
+                currentChatSession &&
+                currentChatSession.id === appPosition.chat() &&
+                !incognitoEnabled && (
+                  <FrostedDiv className="flex shrink flex-row items-center">
+                    <Dropdown width={60} align="end">
                       <Dropdown.Trigger asChild>
-                        <SelectButton
-                          chevron
-                          aria-label={t("modeButton.ariaLabel")}
-                          icon={
-                            effectiveMode === "search"
-                              ? SvgSearchMenu
-                              : SvgBubbleText
-                          }
-                          interaction={modePopoverOpen ? "hover" : "rest"}
-                        >
-                          {effectiveMode === "search"
-                            ? t("mode.search.label")
-                            : t("mode.chat.label")}
-                        </SelectButton>
+                        <Button
+                          icon={SvgShare}
+                          prominence="tertiary"
+                          interaction={shareModal.isOpen ? "hover" : undefined}
+                          aria-label={t("shareMenu.label")}
+                          tooltip={t("shareMenu.label")}
+                          data-testid="share-chat-button"
+                        />
                       </Dropdown.Trigger>
                       <Dropdown.Data
-                        label={t("modeButton.ariaLabel")}
-                        value={effectiveMode}
-                        onSelect={(option) =>
-                          setAppMode(
-                            option.value === "search" ? "search" : "chat"
-                          )
-                        }
+                        label={t("shareMenu.label")}
                         items={[
                           {
-                            kind: "option",
-                            value: "search",
-                            icon: SvgSearchMenu,
-                            title: t("mode.search.label"),
-                            description: t("mode.search.description"),
+                            kind: "action",
+                            id: "share",
+                            icon: SvgShare,
+                            title: t("share.label"),
+                            onSelect: () => shareModal.toggle(true),
                           },
-                          {
-                            kind: "option",
-                            value: "chat",
-                            icon: SvgBubbleText,
-                            title: t("mode.chat.label"),
-                            description: t("mode.chat.description"),
-                          },
+                          ...exportItems,
                         ]}
                       />
                     </Dropdown>
-                  )}
-                {appPosition.isChat() &&
-                  currentChatSession?.id === appPosition.chat() &&
-                  currentChatSession.name && (
-                    <div className="min-w-0 px-2">
-                      <ChatTitle
-                        sessionId={currentChatSession.id}
-                        title={currentChatSession.name}
-                      />
-                    </div>
-                  )}
-              </div>
-
-              {showHeaderContent && (
-                <div className="flex flex-col items-center overflow-hidden order-last basis-full py-2 sm:py-0 sm:order-0 sm:basis-auto sm:flex-1">
-                  <span className="text-center w-full">
-                    <Text color="text-03">{customHeaderContent}</Text>
-                  </span>
-                </div>
-              )}
-
-              {/* Without center content, the left side takes the free room */}
-              <div
-                className={cn(
-                  "flex justify-end items-center",
-                  showHeaderContent ? "flex-1" : "shrink-0"
-                )}
-              >
-                {hasHeaderEnd && (
-                  <FrostedDiv className="flex shrink flex-row items-center">
-                    <ChromeHeaderEnd />
                   </FrostedDiv>
                 )}
-                {(showIncognitoStart ||
-                  (incognitoEnabled &&
-                    (appPosition.isChat() || appPosition.isNewSession()))) && (
+              {appPosition.isChat() &&
+                storeSessionId !== null &&
+                storeSessionId === appPosition.chat() &&
+                !incognitoEnabled && (
                   <FrostedDiv className="flex shrink flex-row items-center">
-                    {showIncognitoStart && (
-                      <Button
-                        icon={SvgEyeOff}
-                        prominence="tertiary"
-                        onClick={toggleIncognito}
-                        aria-label={t("incognitoStart.ariaLabel")}
-                        tooltip={t("incognitoStart.tooltip")}
-                      />
-                    )}
-                    {incognitoEnabled && (
-                      <Button
-                        icon={SvgX}
-                        prominence="tertiary"
-                        onClick={() => void handleExitIncognito()}
-                        aria-label={t("incognitoExit.ariaLabel")}
-                        tooltip={t("incognitoExit.tooltip")}
-                      />
-                    )}
+                    <ChatActivity
+                      key={storeSessionId}
+                      sessionId={storeSessionId}
+                    />
                   </FrostedDiv>
                 )}
-                {appPosition.isChat() &&
-                  currentChatSession &&
-                  currentChatSession.id === appPosition.chat() &&
-                  !incognitoEnabled && (
-                    <FrostedDiv className="flex shrink flex-row items-center">
-                      <Dropdown width={60} align="end">
-                        <Dropdown.Trigger asChild>
-                          <Button
-                            icon={SvgShare}
-                            prominence="tertiary"
-                            interaction={
-                              shareModal.isOpen ? "hover" : undefined
-                            }
-                            aria-label={t("shareMenu.label")}
-                            tooltip={t("shareMenu.label")}
-                            data-testid="share-chat-button"
-                          />
-                        </Dropdown.Trigger>
-                        <Dropdown.Data
-                          label={t("shareMenu.label")}
-                          items={[
-                            {
-                              kind: "action",
-                              id: "share",
-                              icon: SvgShare,
-                              title: t("share.label"),
-                              onSelect: () => shareModal.toggle(true),
-                            },
-                            ...exportItems,
-                          ]}
-                        />
-                      </Dropdown>
-                    </FrostedDiv>
-                  )}
-                {appPosition.isChat() &&
-                  storeSessionId !== null &&
-                  storeSessionId === appPosition.chat() &&
-                  !incognitoEnabled && (
-                    <FrostedDiv className="flex shrink flex-row items-center">
-                      <ChatActivity
-                        key={storeSessionId}
-                        sessionId={storeSessionId}
-                      />
-                    </FrostedDiv>
-                  )}
-              </div>
             </div>
-          </RootLayout.Header>
-        )}
+          </div>
+        </RootLayout.Header>
+      )}
     </>
   );
 }
@@ -572,14 +507,18 @@ export default function AppChrome({ children }: AppChromeProps) {
     null
   );
   const [activitySlot, setActivitySlot] = useState<HTMLElement | null>(null);
+  const [headerTitleSlot, setHeaderTitleSlot] = useState<HTMLElement | null>(
+    null
+  );
   const workspaceElements = useMemo(
     () => ({
       workspace: workspaceRef,
       page: pageRef,
       panelToggleSlot,
       activitySlot,
+      headerTitleSlot,
     }),
-    [panelToggleSlot, activitySlot]
+    [panelToggleSlot, activitySlot, headerTitleSlot]
   );
 
   const appPosition = useAppPosition();
@@ -707,7 +646,7 @@ export default function AppChrome({ children }: AppChromeProps) {
                 </>
               )}
 
-              <Header />
+              <Header titleSlotRef={setHeaderTitleSlot} />
               <RootLayout.MainContent>
                 <KeptAppPage />
                 <RoutedPages>
