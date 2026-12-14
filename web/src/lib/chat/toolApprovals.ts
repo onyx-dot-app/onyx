@@ -237,7 +237,12 @@ export function toolRequestState(
  * A command's app request only answers that request: the command runs on.
  */
 export type StepRequestState =
-  | { kind: "approval"; requestId: string; state: ApprovalState }
+  | {
+      kind: "approval";
+      /** Every waiting approval request of the step, or the one decided. */
+      requestIds: readonly string[];
+      state: ApprovalState;
+    }
   | { kind: "waiting"; awaits: "answer" }
   | { kind: "notRun"; reason: NotRunReason }
   | null;
@@ -260,13 +265,30 @@ export function stepRequestState(
   for (const entry of entries) {
     if (entry.agentName !== null) continue;
     const state = states.get(entry.id);
-    if (state?.kind === "waiting")
-      return entry.kind === "approval"
-        ? { kind: "approval", requestId: entry.id, state: "waiting" }
-        : { kind: "waiting", awaits: "answer" };
+    if (state?.kind === "waiting") {
+      if (entry.kind !== "approval")
+        return { kind: "waiting", awaits: "answer" };
+      // The dock can show any of the step's waiting requests.
+      const requestIds = entries
+        .filter(
+          (other) =>
+            other.kind === "approval" &&
+            other.agentName === null &&
+            states.get(other.id)?.kind === "waiting"
+        )
+        .map((other) => other.id);
+      return { kind: "approval", requestIds, state: "waiting" };
+    }
     if (entry.kind !== "approval") continue;
+    // Only a command's app request has a deadline. Its decision only answers
+    // that request: the command runs on.
+    if (entry.request.expires_at != null) continue;
     if (state?.kind === "ended" && state.notRun === "rejected") {
-      decided = { kind: "approval", requestId: entry.id, state: "rejected" };
+      decided = {
+        kind: "approval",
+        requestIds: [entry.id],
+        state: "rejected",
+      };
       continue;
     }
     // A decision this client made counts as approved until its resolution
@@ -276,12 +298,14 @@ export function stepRequestState(
       state?.kind === "decided" ||
       (entry.outcome !== null && APPROVED_OUTCOMES.has(entry.outcome))
     ) {
-      decided = { kind: "approval", requestId: entry.id, state: "approved" };
+      decided = {
+        kind: "approval",
+        requestIds: [entry.id],
+        state: "approved",
+      };
       continue;
     }
-    // Only a command's app request has a deadline.
-    const commandRequest = entry.request.expires_at != null;
-    if (state?.kind === "ended" && state.notRun !== null && !commandRequest)
+    if (state?.kind === "ended" && state.notRun !== null)
       notRun ??= state.notRun;
   }
   if (notRun !== null) return { kind: "notRun", reason: notRun };
@@ -369,6 +393,26 @@ export function decidedStatus(
   return response.decision === "REJECTED" ? "rejected" : "approved";
 }
 
+/** A question card's unsent answers: each question's chosen options and
+ *  note, by question ID, and the page on screen. */
+export interface ToolQuestionDraft {
+  choices: ReadonlyMap<
+    string,
+    { optionLabels: readonly string[]; note: string }
+  >;
+  page: number;
+}
+
+function withoutKeys<V>(
+  map: ReadonlyMap<string, V>,
+  keys: readonly string[]
+): ReadonlyMap<string, V> | null {
+  if (!keys.some((key) => map.has(key))) return null;
+  const next = new Map(map);
+  for (const key of keys) next.delete(key);
+  return next;
+}
+
 // A nudge whose card is not on screen is dropped instead of firing later.
 const NUDGE_TTL_MS = 2000;
 let lastNudgeSeq = 0;
@@ -396,6 +440,13 @@ interface ToolRequestUiState {
    *  in focus. */
   shownRequestId: string | null;
   setShownRequestId: (requestId: string | null) => void;
+  /** Question cards' unsent answers, by question request ID, so a card that
+   *  the dock swaps out keeps them when it comes back. */
+  questionDrafts: ReadonlyMap<string, ToolQuestionDraft>;
+  saveQuestionDraft: (
+    questionRequestId: string,
+    draft: ToolQuestionDraft
+  ) => void;
 }
 
 export const useToolRequestUi = create<ToolRequestUiState>()((set, get) => ({
@@ -404,6 +455,14 @@ export const useToolRequestUi = create<ToolRequestUiState>()((set, get) => ({
   nudge: null,
   shownRequestId: null,
   setShownRequestId: (requestId) => set({ shownRequestId: requestId }),
+  questionDrafts: new Map(),
+  saveQuestionDraft: (questionRequestId, draft) =>
+    set((state) => ({
+      questionDrafts: new Map(state.questionDrafts).set(
+        questionRequestId,
+        draft
+      ),
+    })),
   recordStatus: (approvalId, status) =>
     set((state) => ({
       localStatuses: new Map(state.localStatuses).set(approvalId, status),
@@ -411,20 +470,19 @@ export const useToolRequestUi = create<ToolRequestUiState>()((set, get) => ({
   recordAnswer: (questionRequestId, status) =>
     set((state) => ({
       localAnswers: new Map(state.localAnswers).set(questionRequestId, status),
+      questionDrafts:
+        withoutKeys(state.questionDrafts, [questionRequestId]) ??
+        state.questionDrafts,
     })),
   forgetStatuses: (requestIds) =>
     set((state) => {
       const update: Partial<ToolRequestUiState> = {};
-      if (requestIds.some((id) => state.localStatuses.has(id))) {
-        const localStatuses = new Map(state.localStatuses);
-        for (const id of requestIds) localStatuses.delete(id);
-        update.localStatuses = localStatuses;
-      }
-      if (requestIds.some((id) => state.localAnswers.has(id))) {
-        const localAnswers = new Map(state.localAnswers);
-        for (const id of requestIds) localAnswers.delete(id);
-        update.localAnswers = localAnswers;
-      }
+      const localStatuses = withoutKeys(state.localStatuses, requestIds);
+      if (localStatuses) update.localStatuses = localStatuses;
+      const localAnswers = withoutKeys(state.localAnswers, requestIds);
+      if (localAnswers) update.localAnswers = localAnswers;
+      const questionDrafts = withoutKeys(state.questionDrafts, requestIds);
+      if (questionDrafts) update.questionDrafts = questionDrafts;
       return update;
     }),
   nudgeRequest: (requestId) => {
