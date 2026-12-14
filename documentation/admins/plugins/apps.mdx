@@ -20,6 +20,7 @@ Admins set up apps in **Admin Panel → Integrations**. Users connect their acco
 | **Slack** | Slack | A Slack app |
 | **Linear** | Linear | Nothing. The sign-in registers Onyx with Linear. A workspace admin or owner may need to approve Onyx. |
 | **Notion** | Notion | Nothing. The sign-in registers Onyx with Notion. A workspace owner may need to approve Onyx. |
+| **CalculatorLib** | CalculatorLib | Nothing. The sign-in registers Onyx with CalculatorLib. |
 
 To connect an application that is not in the catalog, add its MCP server (see [MCP](/admins/plugins/mcp)), or add its REST or GraphQL API as a custom API (see [OpenAPI](/admins/plugins/openapi)).
 
@@ -56,7 +57,7 @@ To connect an application that is not in the catalog, add its MCP server (see [M
     https://<your-onyx-domain>/mcp/oauth/callback
     ```
 
-    Onyx builds the URI from `WEB_DOMAIN`. The scheme, host, and path must match exactly. Then enter the **Client ID** and the **Client Secret** of the OAuth app. Linear and Notion need no OAuth app. Their **Before Users Connect** section lists the approval that a workspace can require. Notion uses the same redirect URI for its approval. For Google Workspace, the step that adds the scopes shows the **Scopes Onyx Will Request** for the selected apps. Onyx does not ask for a user's access token. Each user signs in later.
+    Onyx builds the URI from `WEB_DOMAIN`. The scheme, host, and path must match exactly. Then enter the **Client ID** and the **Client Secret** of the OAuth app. Linear, Notion, and CalculatorLib need no OAuth app. The **Before Users Connect** section of Linear and Notion lists the approval that a workspace can require. Notion uses the same redirect URI for its approval. For Google Workspace, the step that adds the scopes shows the **Scopes Onyx Will Request** for the selected apps. Onyx does not ask for a user's access token. Each user signs in later.
   </Step>
   <Step title="Set the access">
     Enter a **Name** for the integration. The default is the name of the app. Give each setup of an app a different name, so that users can tell the setups apart. Under **Access**, select **Available** or **Not available**. **Available** lets each member connect the app. **Not available** gives the app only to you. To make the app **Required**, change its access after the setup. Only a user with the organization-wide **Manage Actions** permission sees **Access**. See [Access](/admins/plugins/overview#access).
@@ -198,6 +199,7 @@ On Onyx Cloud, admins set up each app in **Admin Panel → Integrations**, as on
 | **GitHub** | GitHub | The OAuth app of Onyx |
 | **Linear** | Linear | The sign-in registers Onyx with Linear |
 | **Notion** | Notion | The sign-in registers Onyx with Notion |
+| **CalculatorLib** | CalculatorLib | The sign-in registers Onyx with CalculatorLib |
 
 Gmail and Drive need the Google OAuth client of your organization. They show **Needs your own OAuth app.** To use them, go to the sign-in of the setup page of Google Workspace, turn on **Use Your Own OAuth App**, and do the [Google Workspace steps](#vendor-console-steps).
 

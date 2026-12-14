@@ -142,6 +142,21 @@
       ]
     },
     {
+      "key": "calculatorlib",
+      "name": "CalculatorLib",
+      "description": "Calculators, unit conversion, exchange rates and step-by-step math.",
+      "vendor": "calculatorlib",
+      "category": "productivity",
+      "needs_oauth_client": false,
+      "products": [
+        {
+          "key": "calculatorlib",
+          "name": "CalculatorLib",
+          "url": "https://calculatorlib.com/mcp"
+        }
+      ]
+    },
+    {
       "key": "github",
       "name": "GitHub",
       "description": "Repositories, issues, pull requests and code search.",
@@ -315,21 +330,6 @@
           "key": "slack",
           "name": "Slack",
           "url": "https://mcp.slack.com/mcp"
-        }
-      ]
-    },
-    {
-      "key": "calculatorlib",
-      "name": "CalculatorLib",
-      "description": "Calculators, unit conversion, exchange rates and step-by-step math.",
-      "vendor": "calculatorlib",
-      "category": "productivity",
-      "needs_oauth_client": false,
-      "products": [
-        {
-          "key": "calculatorlib",
-          "name": "CalculatorLib",
-          "url": "https://calculatorlib.com/mcp"
         }
       ]
     }
