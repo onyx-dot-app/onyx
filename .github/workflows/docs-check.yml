@@ -61,3 +61,12 @@ jobs:
       - name: Broken links
         working-directory: ./documentation
         run: mint broken-links
+      - name: Combine two copies as versions
+        run: |
+          mkdir -p "$RUNNER_TEMP/versions"
+          cp -R documentation "$RUNNER_TEMP/versions/v99.1"
+          cp -R documentation "$RUNNER_TEMP/versions/v99.0"
+          python3 documentation/scripts/combine_versions.py "$RUNNER_TEMP/versions" "$RUNNER_TEMP/site"
+      - name: Validate the versioned site
+        working-directory: ${{ runner.temp }}/site
+        run: mint validate && mint broken-links

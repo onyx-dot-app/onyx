@@ -1,8 +1,10 @@
 name: Docs Publish
 
 # Publishes documentation/ to docs.onyx.app. Mintlify deploys the docs/live branch, and only
-# this workflow moves it: to the latest stable release tag, plus the generated logos and
-# openapi.json. deployment.yml calls it when a tag is the latest stable release.
+# this workflow moves it. The site has one version per minor release since v5.0, built from
+# that minor's newest stable tag with its own generated logos and openapi.json. The latest
+# stable release sits at the site root; older minors sit under vX.Y/ and show in the version
+# picker. deployment.yml calls this workflow when a tag is the latest stable release.
 on:
   workflow_call:
     inputs:
@@ -14,8 +16,8 @@ on:
     inputs:
       docs-from-release-branch:
         description: >-
-          Docs hotfix: take documentation/ from the release/vX.Y branch of the latest stable
-          tag instead of from the tag itself. Code and openapi.json still come from the tag.
+          Docs hotfix: take each version's documentation/ from its release/vX.Y branch instead
+          of from its tag. Code and openapi.json still come from the tags.
         type: boolean
         default: false
 
@@ -27,57 +29,67 @@ permissions:
   contents: read
 
 jobs:
-  publish:
+  versions:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    environment: release
+    timeout-minutes: 5
+    outputs:
+      latest: ${{ steps.resolve.outputs.latest }}
+      matrix: ${{ steps.resolve.outputs.matrix }}
     steps:
-      - name: Mint GitHub App installation token
-        id: app-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
-        with:
-          client-id: ${{ vars.DOCS_PUBLISH_APP_ID }}
-          private-key: ${{ secrets.DOCS_PUBLISH_APP_PRIVATE_KEY }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: write
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
 
-      - name: Resolve what to publish
-        id: target
+      - name: Resolve the versions to publish
+        id: resolve
         env:
           INPUT_TAG: ${{ inputs.tag }}
           FROM_BRANCH: ${{ inputs.docs-from-release-branch }}
         run: |
-          latest="$(git tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)"
-          tag="${INPUT_TAG:-$latest}"
-          if [ "$tag" != "$latest" ]; then
-            echo "::error::$tag is not the latest stable tag ($latest)"
+          stable="$(git tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V)"
+          latest="$(tail -n 1 <<<"$stable")"
+          if [ -n "$INPUT_TAG" ] && [ "$INPUT_TAG" != "$latest" ]; then
+            echo "::error::$INPUT_TAG is not the latest stable tag ($latest)"
             exit 1
           fi
-          docs_ref="$tag"
-          if [ "$FROM_BRANCH" = "true" ]; then
-            minor="${tag%.*}"
-            docs_ref="origin/release/${minor}"
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "docs-ref=$docs_ref" >> "$GITHUB_OUTPUT"
-          echo "Publishing $tag with documentation/ from $docs_ref"
+          # The newest tag of each minor since v5.0, the first release with docs in this repo.
+          matrix="$(awk -F. '{print $1"."$2" "$0}' <<<"$stable" \
+            | awk '{tag[$1]=$2} END {for (m in tag) print m, tag[m]}' \
+            | sort -V \
+            | awk '{split(substr($1, 2), v, "."); if (v[1] >= 5) print}' \
+            | jq -Rnc --arg from_branch "$FROM_BRANCH" '[inputs | split(" ") | {
+                version: .[0],
+                tag: .[1],
+                "docs-ref": (if $from_branch == "true" then "origin/release/\(.[0])" else .[1] end)
+              }]')"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          jq -r '.[] | "\(.version): \(.tag), documentation/ from \(.["docs-ref"])"' <<<"$matrix"
 
-      - name: Check out the tag and its docs
+  build:
+    needs: versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: true
+      matrix:
+        include: ${{ fromJSON(needs.versions.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          ref: ${{ matrix.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Take documentation/ from the release branch
+        if: matrix.docs-ref != matrix.tag
         env:
-          TAG: ${{ steps.target.outputs.tag }}
-          DOCS_REF: ${{ steps.target.outputs.docs-ref }}
+          DOCS_REF: ${{ matrix.docs-ref }}
         run: |
-          git checkout --detach "$TAG"
-          if [ "$DOCS_REF" != "$TAG" ]; then
-            git rm -rq --ignore-unmatch documentation
-            git checkout "$DOCS_REF" -- documentation
-          fi
+          git rm -rq --ignore-unmatch documentation
+          git checkout "$DOCS_REF" -- documentation
           test -f documentation/docs.json
 
       - name: Setup Python and Install Dependencies
@@ -96,10 +108,52 @@ jobs:
       - name: Generate logos, icons and openapi.json
         run: documentation/scripts/generate.sh
 
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # ratchet:actions/upload-artifact@v4
+        with:
+          name: docs-${{ matrix.version }}
+          path: documentation/
+          include-hidden-files: true
+          retention-days: 1
+
+  publish:
+    needs: [versions, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    steps:
+      - name: Mint GitHub App installation token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        with:
+          client-id: ${{ vars.DOCS_PUBLISH_APP_ID }}
+          private-key: ${{ secrets.DOCS_PUBLISH_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # ratchet:actions/download-artifact@v4
+        with:
+          pattern: docs-v*
+          path: ${{ runner.temp }}/versions
+
+      - name: Combine the versions
+        env:
+          VERSIONS: ${{ runner.temp }}/versions
+        run: |
+          for dir in "$VERSIONS"/docs-v*; do
+            mv "$dir" "$VERSIONS/${dir##*/docs-}"
+          done
+          python3 documentation/scripts/combine_versions.py "$VERSIONS" "$RUNNER_TEMP/site"
+          rm -rf documentation
+          mv "$RUNNER_TEMP/site" documentation
+
       - name: Push docs/live
         env:
-          TAG: ${{ steps.target.outputs.tag }}
-          DOCS_REF: ${{ steps.target.outputs.docs-ref }}
+          TAG: ${{ needs.versions.outputs.latest }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPO: ${{ github.repository }}
         run: |
@@ -114,9 +168,13 @@ jobs:
           if git rev-parse -q --verify origin/docs/live >/dev/null; then
             parent=(-p origin/docs/live)
           fi
+          shopt -s nullglob
+          older=(documentation/v*.*/)
+          older=("${older[@]#documentation/}")
+          versions="${older[*]%/}"
           commit="$(git -c user.name="onyx-docs-publish[bot]" \
             -c user.email="onyx-docs-publish[bot]@users.noreply.github.com" \
-            commit-tree "$tree" "${parent[@]}" -m "docs: publish $TAG (documentation/ from $DOCS_REF)")"
+            commit-tree "$tree" "${parent[@]}" -m "docs: publish $TAG at the root, with older versions: ${versions:-none}")"
           gh auth setup-git
           git push "https://github.com/${REPO}.git" "$commit:refs/heads/docs/live"
 
