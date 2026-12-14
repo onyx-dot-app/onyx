@@ -57,16 +57,23 @@ export function draftFromLink(
  * before tool argument overrides has no `argument_overrides`. A draft saved
  * when settings named actions by key has keys that the server refuses, so
  * those settings go. */
+/** A value from a draft saved before Auto stopped being a saved policy:
+ *  Auto reads as Ask, as the migration that removed it does. */
+function withoutAuto(value: LinkValue | "auto"): LinkValue {
+  return value === "auto" ? "ask" : value;
+}
+
 export function restoreIntegrationDrafts(
   drafts: (Omit<AgentIntegrationDraft, "argument_overrides"> &
     Partial<Pick<AgentIntegrationDraft, "argument_overrides">>)[]
 ): AgentIntegrationDraft[] {
   return drafts.map((draft) => ({
     ...draft,
+    default: withoutAuto(draft.default),
     actions: Object.fromEntries(
-      Object.entries(draft.actions).filter(([id]) =>
-        Number.isInteger(Number(id))
-      )
+      Object.entries(draft.actions)
+        .filter(([id]) => Number.isInteger(Number(id)))
+        .map(([id, value]) => [id, withoutAuto(value)])
     ),
     argument_overrides: (draft.argument_overrides ?? []).filter(
       (row) => typeof row.action === "number"
