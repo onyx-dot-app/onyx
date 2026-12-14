@@ -50,6 +50,12 @@ export function groupChatTurns(messages: readonly Message[]): ChatTurn[] {
 export const MESSAGE_FOOTER_REVEAL =
   "opacity-0 transition-opacity delay-300 duration-200 ease-out group-hover/message:opacity-100 group-hover/message:delay-100 group-hover/message:duration-150 [[class~='group/message']:has(:focus-visible)_&]:opacity-100 [[class~='group/message']:has(:focus-visible)_&]:delay-0 has-[[aria-expanded=true]]:opacity-100 no-hover:opacity-100";
 
-/** Both message rows use a 22px control and a 14px glyph between Opal's xs and sm presets. */
+/** Messages sit 4rem apart, within a turn and between turns: each message's
+ * toolbar band (2rem, `MESSAGE_ACTION_SIZING`) plus the 2rem gap after it. A
+ * message without a toolbar keeps an empty band of the same height. */
+export const MESSAGE_TOOLBAR_SLOT = "h-8 shrink-0";
+
+/** Both message toolbars: a 2rem band (`MESSAGE_TOOLBAR_SLOT`) of 22px
+ * controls with a 14px glyph, between Opal's xs and sm presets. */
 export const MESSAGE_ACTION_SIZING =
-  "chat-message-actions [&_button]:h-[1.375rem] [&_button]:min-w-[1.375rem] [&_button_svg]:max-h-3.5 [&_button_svg]:max-w-3.5";
+  "chat-message-actions h-8 shrink-0 [&_button]:h-[1.375rem] [&_button]:min-w-[1.375rem] [&_button_svg]:max-h-3.5 [&_button_svg]:max-w-3.5";

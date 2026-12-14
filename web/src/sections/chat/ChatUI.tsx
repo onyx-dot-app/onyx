@@ -263,7 +263,7 @@ const ChatUI = React.memo(function ChatUI({
         <WindowedRow
           id={messageReactComponentKey}
           key={messageReactComponentKey}
-          className="flex flex-col gap-3 w-full"
+          className="flex flex-col gap-8 w-full"
           pinned={pinned}
           initiallyMounted={initiallyMounted}
           heightCache={rowHeightCache}
@@ -314,11 +314,13 @@ const ChatUI = React.memo(function ChatUI({
     } else if (message.type === "agent_results") {
       // The follow-up continues the turn, as T3 Code shows it: the hidden
       // question takes no room, but keeps its row for the scroll anchor.
+      // `-mb-8` takes back the turn's gap after this empty row, so the
+      // follow-up sits one gap below the answer, not two.
       return (
         <WindowedRow
           id={messageReactComponentKey}
           key={messageReactComponentKey}
-          className={cn("w-full self-center", msgWidth)}
+          className={cn("w-full self-center -mb-8", msgWidth)}
           pinned={pinned}
           initiallyMounted={initiallyMounted}
           heightCache={rowHeightCache}
@@ -347,11 +349,7 @@ const ChatUI = React.memo(function ChatUI({
         <WindowedRow
           id={messageReactComponentKey}
           key={messageReactComponentKey}
-          className={cn(
-            "w-full self-center",
-            previousMessage && "mt-3",
-            msgWidth
-          )}
+          className={cn("w-full self-center", msgWidth)}
           pinned={pinned}
           initiallyMounted={initiallyMounted}
           heightCache={rowHeightCache}
@@ -414,15 +412,7 @@ const ChatUI = React.memo(function ChatUI({
   // Inside a turn the banner sets its own space below the reply; with no
   // messages it renders outside any turn.
   const errorBanner = errorContent && (
-    <div
-      className={cn(
-        "p-4 w-full self-center",
-        messages.length > 0 && "mt-3",
-        msgWidth
-      )}
-    >
-      {errorContent}
-    </div>
+    <div className={cn("p-4 w-full self-center", msgWidth)}>{errorContent}</div>
   );
 
   // Each turn (a user message and its replies) is one group, so a row never
@@ -458,7 +448,7 @@ const ChatUI = React.memo(function ChatUI({
               data-chat-turn
               justifyContent="start"
               height="fit"
-              gap={0}
+              gap={8}
               className={cn(
                 latest &&
                   "min-h-[calc(100cqh-3rem-var(--app-composer-height,0px))]"

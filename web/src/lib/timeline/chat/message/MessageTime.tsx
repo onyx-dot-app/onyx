@@ -7,11 +7,9 @@ import { Text } from "@opal/components";
 
 interface MessageTimeProps {
   timeSent: string;
-  /** Matches the row it sits in. `sm` uses the larger body font. */
-  size: "xs" | "sm";
 }
 
-export default function MessageTime({ timeSent, size }: MessageTimeProps) {
+export default function MessageTime({ timeSent }: MessageTimeProps) {
   const t = useTranslations("chat.messages.messageTime");
   const format = useFormatter();
   const date = new Date(timeSent);
@@ -27,7 +25,7 @@ export default function MessageTime({ timeSent, size }: MessageTimeProps) {
   return (
     <Text
       as="p"
-      font={size === "sm" ? "main-ui-body" : "secondary-body"}
+      font="main-ui-body"
       color="text-03"
       wordWrap="whitespace-nowrap"
       tooltip={format.dateTime(date, { dateStyle: "full", timeStyle: "short" })}
