@@ -355,3 +355,33 @@ test("a contained step toggled during a fitting reveal keeps the view from follo
   await grow(48);
   expect(container.scrollTop).toBe(600);
 });
+
+test("two fitting reveals in quick succession keep the view following", async () => {
+  const { container, flushEase, settleInput, grow } = renderChat({
+    children: (
+      <>
+        <OpenableRow />
+        <OpenableRow />
+      </>
+    ),
+  });
+  jest
+    .spyOn(window, "matchMedia")
+    .mockReturnValue({ matches: false } as MediaQueryList);
+  jest
+    .spyOn(container, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 0, 500, 400));
+  for (const row of screen.getAllByTestId("openable-row")) {
+    jest
+      .spyOn(row, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 100, 500, 100));
+  }
+  const [first, second] = screen.getAllByRole("button", { name: "Open" });
+  fireEvent.click(first!);
+  act(() => jest.advanceTimersByTime(1));
+  fireEvent.click(second!);
+  flushEase();
+  settleInput();
+  await grow(48);
+  expect(container.scrollTop).toBe(648);
+});
