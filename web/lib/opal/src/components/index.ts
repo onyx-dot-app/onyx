@@ -181,6 +181,12 @@ export {
   type FoldProps,
 } from "@opal/components/fold/components";
 
+/* CometEdge */
+export {
+  CometEdge,
+  type CometEdgeProps,
+} from "@opal/components/comet-edge/components";
+
 /* Presence */
 export {
   Presence,
