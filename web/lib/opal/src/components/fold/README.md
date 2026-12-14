@@ -50,7 +50,9 @@ its item as fits. A fold elsewhere only opens and closes.
   - closing (the unpin): it scrolls to where the area ends up once the body is
     gone, instead of the browser pulling the scroll back at the fold's fastest
     point.
-    A scroll by the user against the motion stops it.
+    A scroll by the user against the motion stops it. One fold at a time
+    scrolls the area: a fold that starts to scroll it stops the last one's
+    scroll, but not its height.
 - The content is clipped, not scrolled, so focus or `scrollIntoView` inside
   an opening fold does not move the content.
 - Closed, the fold takes no space. In a flex parent with a `gap`, put the
