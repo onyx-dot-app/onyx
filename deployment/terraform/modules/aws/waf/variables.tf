@@ -21,6 +21,12 @@ variable "common_rule_set_count_rules" {
   default     = []
 }
 
+variable "query_string_size_exempt_paths" {
+  type        = list(string)
+  description = "URI paths, matched exactly, that skip the 2 KB query string limit of AWSManagedRulesCommonRuleSet (SizeRestrictions_QUERYSTRING). All other paths keep the limit. Example: an OAuth callback whose provider returns a long scope list."
+  default     = []
+}
+
 variable "rate_limit_requests_per_5_minutes" {
   type        = number
   description = "Rate limit for requests per 5 minutes per IP address"
