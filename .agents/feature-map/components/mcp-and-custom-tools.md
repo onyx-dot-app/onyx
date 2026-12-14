@@ -874,7 +874,8 @@ because it is the user's only way to make an agent's Allow ask again.
   member's key, the organization key, and the add of a catalog app
   or of a member's own integration, which gets no connection test after Add.
   The OAuth callback always lists the tools with the new sign-in
-  (`backend/onyx/integrations/oauth.py:_check_mcp_sign_in`). When every
+  (`backend/onyx/integrations/oauth.py:_check_mcp_sign_in`) and does not
+  renew that token on a 401. When every
   server refuses it (`server/features/mcp/client.py:is_server_refusal`: a 4xx
   other than 408, 409, 425 and 429, or a JSON-RPC error of the server other
   than an internal or server error, -32603 and -32000 to -32099), the

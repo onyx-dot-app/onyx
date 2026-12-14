@@ -551,7 +551,8 @@ def _check_mcp_sign_in(
     the actions of a server that has none. When every server refuses the
     sign-in, the connection is deleted and the sign-in fails with the
     server's reason. A server that does not answer, fails with a 5xx or
-    limits requests keeps the sign-in."""
+    limits requests keeps the sign-in. The token is seconds old, so the
+    listing does not renew a token that a server refuses."""
     connection = get_connection(db_session, integration.id, owner_id)
     checked = (
         secret_fingerprint(read_connection_secret(connection))
@@ -559,7 +560,9 @@ def _check_mcp_sign_in(
         else None
     )
     try:
-        fetch_and_save_unloaded_mcp_actions(integration, user, db_session)
+        fetch_and_save_unloaded_mcp_actions(
+            integration, user, db_session, renew_token=False
+        )
     except OnyxError as error:
         db_session.rollback()
         if not (

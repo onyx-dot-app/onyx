@@ -108,6 +108,7 @@ def fetch_mcp_actions(
     db_session: Session,
     *,
     reject_credentials: bool = True,
+    renew_token: bool = True,
 ) -> McpServerActions:
     """Ask each MCP server of the integration that is on for its tools, in
     parallel, with the credential of ``acting_user``: the organization
@@ -117,9 +118,15 @@ def fetch_mcp_actions(
     that fails is left out of the result and does not stop the others. Raises
     a 400 when every server fails for its credential. Without
     ``reject_credentials``, a refusal does not mark the credential rejected:
-    the listing lacks the headers that a chat request can add."""
+    the listing lacks the headers that a chat request can add. Without
+    ``renew_token``, a server that refuses the OAuth access token refuses
+    the listing: the token is not renewed and sent again."""
     return prepare_mcp_actions_fetch(
-        integration, acting_user, db_session, reject_credentials=reject_credentials
+        integration,
+        acting_user,
+        db_session,
+        reject_credentials=reject_credentials,
+        renew_token=renew_token,
     )()
 
 
@@ -129,6 +136,7 @@ def prepare_mcp_actions_fetch(
     db_session: Session,
     *,
     reject_credentials: bool = True,
+    renew_token: bool = True,
 ) -> Callable[[], McpServerActions]:
     """``fetch_mcp_actions`` in two steps: this call reads the database, and
     the call that it returns asks the servers and does not use
@@ -145,9 +153,11 @@ def prepare_mcp_actions_fetch(
             f"Connect {integration.name} first to load its actions.",
         )
     credentials = None if isinstance(resolved, ConnectionProblem) else resolved
+    # Without the OAuth provider, the listing sends the access token in the
+    # headers, as for SSE, and nothing renews it.
     oauth_server = (
         mcp_oauth_server(integration, credentials, config, db_session)
-        if credentials is not None
+        if credentials is not None and renew_token
         else None
     )
     headers = (

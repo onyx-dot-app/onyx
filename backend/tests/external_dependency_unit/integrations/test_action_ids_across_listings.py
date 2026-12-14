@@ -94,7 +94,7 @@ def _listing(*keys: str) -> Callable[..., McpServerActions]:
     """A server whose listing gives the tools ``keys``."""
 
     def fetch(
-        integration: Integration, _user: object, db_session: Session
+        integration: Integration, _user: object, db_session: Session, **_: object
     ) -> McpServerActions:
         (server,) = list_mcp_servers(integration.id, db_session)
         return McpServerActions(
