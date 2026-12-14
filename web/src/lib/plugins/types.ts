@@ -1,3 +1,5 @@
+import type { PluginNeedView } from "@onyx-ai/shared/api";
+
 export type PluginUnusedPart =
   | "commands"
   | "agents"
@@ -26,27 +28,6 @@ export interface PluginManifest {
   unused_parts: PluginUnusedPart[];
 }
 
-export type PluginNeedState =
-  | "on"
-  | "turn_on"
-  | "sign_in"
-  | "no_access"
-  | "not_added"
-  | "not_supported";
-
-export type PluginNeedUrlProblem = "variable" | "credential" | "invalid";
-
-export interface PluginNeed {
-  kind: "mcp";
-  name: string;
-  url: string | null;
-  transport: string | null;
-  url_problem: PluginNeedUrlProblem | null;
-  supported: boolean;
-  state: PluginNeedState;
-  integration_id: number | null;
-}
-
 export interface PluginSkillSummary {
   path: string;
   name: string;
@@ -72,7 +53,7 @@ export interface PluginHook {
 export interface PluginDetail {
   manifest: PluginManifest | null;
   skills: PluginSkillSummary[];
-  needs: PluginNeed[];
+  needs: PluginNeedView[];
   hooks: PluginHook[];
 }
 
@@ -94,7 +75,7 @@ export type PluginUploadTarget =
 export interface PluginUploadPreview {
   manifest: PluginManifest;
   skills: PluginUploadSkill[];
-  needs: PluginNeed[];
+  needs: PluginNeedView[];
   hooks: PluginHook[];
   warnings: string[];
   target: PluginUploadTarget;

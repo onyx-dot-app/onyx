@@ -40,7 +40,7 @@ import { useInputDisabled } from "@opal/components/inputs/disabled";
 function MultiSelectField(props: MultiSelectFieldProps) {
   const autoId = useId();
   const fieldId = `multi-select-${autoId}`;
-  const disabled = useInputDisabled(props.disabled);
+  const disabled = useInputDisabled(props.disabled, props.readingAid);
   return (
     // Tab walks the rows from either trigger: the field keeps focus.
     <Dropdown id={fieldId} disabled={disabled} tabKey="walk">
@@ -213,6 +213,8 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
 
   return (
     <TagField
+      // The field has applied the read-only region; `disabled` decides.
+      readingAid
       tags={showTags ? iconTags : []}
       onRemoveTag={onRemoveTag}
       readOnly={!typeIn}

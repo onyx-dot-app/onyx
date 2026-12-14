@@ -13,10 +13,9 @@ from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import ApiAppType, IntegrationKind
 from onyx.db.integration import (
     list_api_apps,
-    list_external_apps,
     list_mcp_server_urls,
 )
-from onyx.db.models import ApiApp, ExternalApp
+from onyx.db.models import ApiApp
 from onyx.integrations.craft import load_usable_integration_ids
 from onyx.integrations.models import UsableIntegrationIds
 from onyx.sandbox_proxy.resolvers.mcp_matching import (
@@ -99,10 +98,6 @@ def load_match_targets(
         target = api_app_match_target(integration_id, api_app)
         if target is not None:
             targets.append(target)
-    targets.extend(
-        app_match_target(integration_id, app)
-        for integration_id, app in list_external_apps(db_session, only_integration_id)
-    )
     return tuple(targets)
 
 
@@ -130,19 +125,6 @@ def api_app_match_target(
         return openapi_match_target(integration_id, app.openapi_document)
     target = mcp_match_target(integration_id, app.base_url, IntegrationKind.API)
     return target.model_copy(update={"graphql": True}) if target else None
-
-
-def app_match_target(integration_id: int, app: ExternalApp) -> IntegrationMatchTarget:
-    try:
-        regexes = tuple(app.upstream_url_regexes)
-    except ValueError as e:
-        return _broken_api_target(integration_id, str(e))
-    return IntegrationMatchTarget(
-        integration_id=integration_id,
-        kind=IntegrationKind.API,
-        app_type=app.app_type,
-        url_regexes=regexes,
-    )
 
 
 def openapi_match_target(

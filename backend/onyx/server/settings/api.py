@@ -35,6 +35,11 @@ from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.microvm.configs import HARNESS_SANDBOX_ENABLED
 from onyx.oauth_provider.config import OAUTH_PROVIDER_SETTINGS
 from onyx.server.features.notifications.models import NotificationResponse
+from onyx.server.features.playground_trial.trial_settings import (
+    SALES_CAL_LINK,
+    SALES_EMAIL_ENABLED,
+    trial_dates,
+)
 from onyx.server.manage.llm.provider_cache import invalidate_provider_listing_cache
 from onyx.server.playground import (
     PLAYGROUND_RESTRICTED_MESSAGE,
@@ -213,6 +218,7 @@ def fetch_settings(
     """Settings and notifications are stuffed into this single endpoint to reduce number of
     Postgres calls"""
     general_settings = load_settings()
+    playground_dates = trial_dates()
     settings_notifications = get_settings_notifications(user, db_session)
 
     try:
@@ -254,6 +260,10 @@ def fetch_settings(
         hooks_enabled=not MULTI_TENANT,
         is_playground=IS_PLAYGROUND,
         playground_restrictions=playground_restrictions(),
+        playground_trial_end=playground_dates.end,
+        playground_delete_at=playground_dates.delete_at,
+        playground_sales_cal_link=SALES_CAL_LINK,
+        playground_sales_email_enabled=SALES_EMAIL_ENABLED,
         version=onyx_version,
         commit=build_info.commit,
         commit_date=build_info.commit_date,

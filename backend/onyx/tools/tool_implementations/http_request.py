@@ -10,6 +10,7 @@ import requests
 import urllib3
 from pydantic import BaseModel, ConfigDict, JsonValue
 
+from onyx.db.enums import IntegrationKind
 from onyx.integrations.call_credentials import (
     credentials_near_expiry,
     mark_credential_rejected,
@@ -120,14 +121,16 @@ def failed_tool_result(
     status_code: int | None = None,
     is_unreachable: bool = False,
     is_auth_error: bool = False,
+    integration_kind: IntegrationKind | None = None,
 ) -> ToolResult:
-    """The error result of an API integration tool call."""
+    """The error result of an integration tool call."""
     return ToolResult(
         content=message,
         is_error=True,
         details=CustomToolCallSummary(
             tool_name=tool_name,
             integration_id=integration_id,
+            integration_kind=integration_kind,
             response_type="text",
             tool_result=None,
             error=CustomToolErrorInfo(

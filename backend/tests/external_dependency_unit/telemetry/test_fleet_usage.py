@@ -34,6 +34,7 @@ _TABLES: tuple[str, ...] = (
     "chat_message",
     "user_file",
     "llm_provider",
+    "integration",
     "mcp_server",
     "tool",
     "document_set",
@@ -115,8 +116,10 @@ VALUES
   ('{uuid.uuid4()}', '{_U2}', 'f3', 'PRIVATE.pdf', 'pdf', 'FAILED', now() - interval '10 days');
 INSERT INTO llm_provider (name, provider)
 VALUES ('PRIVATE a', 'openai'), ('PRIVATE b', 'openai'), ('PRIVATE gateway', 'PRIVATE-gw');
-INSERT INTO mcp_server (owner, name, server_url)
-VALUES ('PRIVATE', 'PRIVATE mcp', 'https://PRIVATE.example.com');
+INSERT INTO integration (kind, name, installation_policy, auth_mode)
+VALUES ('mcp', 'PRIVATE mcp', 'AVAILABLE', 'none');
+INSERT INTO mcp_server (owner, name, server_url, integration_id)
+SELECT 'PRIVATE', 'PRIVATE mcp', 'https://PRIVATE.example.com', id FROM integration;
 INSERT INTO tool (name, enabled, openapi_schema)
 VALUES ('PRIVATE action', true, '{{}}'), ('PRIVATE builtin', true, NULL);
 INSERT INTO document_set (name, is_up_to_date, is_public) VALUES ('PRIVATE set', true, true);

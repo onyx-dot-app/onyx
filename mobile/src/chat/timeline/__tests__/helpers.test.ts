@@ -85,7 +85,7 @@ describe("toolDisplay", () => {
       getToolName([
         makePlacedPacket({
           type: "custom_tool_start",
-          tool_name: "mcp__3__my__srv__create_issue",
+          tool_name: "mcp__my__srv__create_issue",
           display_name: "create_issue",
         }),
       ]),

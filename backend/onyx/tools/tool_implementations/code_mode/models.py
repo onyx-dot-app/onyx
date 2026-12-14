@@ -82,6 +82,9 @@ class CodeModeCall(BaseModel):
     tool_name: str
     # Tool row of the called tool; the UI uses it to reconnect custom and MCP tools.
     tool_id: int | None = None
+    # The integration action of the called tool. A parked call resumes only
+    # on a tool of the same action.
+    integration_action_id: int | None = None
     # The called tool's display name. Calls saved without one show `tool_name`.
     display_name: str | None = None
     # Name of the Python function the program called; differs when the tool name is not
@@ -92,6 +95,10 @@ class CodeModeCall(BaseModel):
     # call asked for approval. Replay places the request's packets on the call
     # by it.
     approval_id: str | None = None
+    # The IDs of the call's question requests (`question_request.id`), such
+    # as the forms of its MCP server, which replay places on the call the same
+    # way.
+    question_request_ids: list[str] = Field(default_factory=list)
     # Saved calls keep a bounded copy of the text; the program received all of it.
     content: str = ""
     state: CodeModeCallState

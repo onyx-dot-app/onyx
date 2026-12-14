@@ -71,7 +71,9 @@ def test_a_chat_without_an_owner_reads_the_senders_presets(
         ]
 
     monkeypatch.setattr(argument_headers, "active_plugin_hooks", presets)
-    monkeypatch.setattr(argument_headers, "list_chat_task_links", lambda *_args: None)
+    monkeypatch.setattr(
+        argument_headers, "list_chat_task_link_settings", lambda *_args: None
+    )
     values = turn_argument_headers__no_commit(
         MagicMock(),
         ChatSession(id=uuid4(), user_id=None, persona_id=None),
