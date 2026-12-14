@@ -120,6 +120,7 @@ _NEXT_NODE_REASONS: frozenset[HostAgentErrorReason] = frozenset(
 )
 # Attempts per placement call: the first, and one after an unusable VM.
 _MAX_ATTEMPTS = 2
+_KEY_CLAIM_TRIES = 8
 
 
 class _Unusable(Exception):
@@ -672,18 +673,22 @@ def _key_for_attempt(
 ) -> tuple[SecretStr, bytes]:
     """The attempt's stored key, or a new one, stored under this placement's
     reservation owner before Create sends it. Returns the stored value."""
-    claimed = claim_sandbox_daemon_key(
-        tenant_cache,
-        request.sandbox_id,
-        attempt=request.attempt,
-        owner=reservation.current.owner,
-        new_key=new_sandboxd_key(),
-    )
-    if claimed is None:
-        raise SandboxProvisionContentionError(
-            f"Sandbox {request.sandbox_id} daemon key changed during placement"
+    for _ in range(_KEY_CLAIM_TRIES):
+        claimed = claim_sandbox_daemon_key(
+            tenant_cache,
+            request.sandbox_id,
+            attempt=request.attempt,
+            owner=reservation.current.owner,
+            new_key=new_sandboxd_key(),
         )
-    return claimed
+        if claimed is not None:
+            return claimed
+        found = get_sandbox_reservation(tenant_cache, request.sandbox_id)
+        if found is None or found[1] != reservation.raw:
+            break
+    raise SandboxProvisionContentionError(
+        f"Sandbox {request.sandbox_id} daemon key changed during placement"
+    )
 
 
 def _release_refused(

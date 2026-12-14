@@ -194,7 +194,7 @@ def test_saved_child_tool_calls_keep_their_tool_id_and_display_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     cache = MagicMock(spec=CacheBackend)
-    name = "mcp__3__my__srv__create_issue"
+    name = "mcp__my__srv__create_issue"
     tool = MagicMock(spec=Tool, id=7, approval=None)
     tool.name = name
     store = ChatRunStore(

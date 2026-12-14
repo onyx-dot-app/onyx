@@ -37,9 +37,13 @@ import {
   connectTarget,
   readToolQuestions,
   saysConnected,
+  type ToolQuestionEntry,
 } from "@/lib/chat/toolQuestions";
+import {
+  QuestionRecordLines,
+  useQuestionRecord,
+} from "@/lib/timeline/chat/renderers/question/QuestionRecord";
 import { useToolIntegration } from "@/lib/integrations/hooks";
-import { integrationLogo, isMcpToolName } from "@/lib/integrations/registry";
 
 function constructCustomToolState(
   packets: CustomToolPacket[],
@@ -69,7 +73,7 @@ function constructCustomToolState(
   const error = latestDelta?.error || null;
   const toolId = toolStart?.tool_id ?? latestDelta?.tool_id ?? null;
   const integrationId = latestDelta?.integration_id ?? null;
-  const qualifiedName = toolStart?.tool_name ?? latestDelta?.tool_name;
+  const fromMcp = latestDelta?.integration_kind === "mcp";
 
   let connectName: string | null = null;
   let connectNeedsAdmin = false;
@@ -93,7 +97,7 @@ function constructCustomToolState(
     toolName,
     toolId,
     integrationId,
-    qualifiedName,
+    fromMcp,
     connectName,
     connectNeedsAdmin,
     connected,
@@ -234,6 +238,27 @@ function ToolFileActions({ file, size }: ToolFileActionsProps) {
   );
 }
 
+/** One form of the call and how it ended. A call can ask again after an
+ * answer, so each form has its own outcome. */
+function FormRecord({ entry }: { entry: ToolQuestionEntry }) {
+  const t = useTranslations("chat.messages");
+  const entries = useMemo(() => [entry], [entry]);
+  const record = useQuestionRecord(entries);
+  return (
+    <>
+      <CodePanel.Header
+        title={
+          record.doneStatus ??
+          t("toolQuestion.step.name", { count: record.lines.length })
+        }
+      />
+      <CodePanel.Content>
+        <QuestionRecordLines lines={record.lines} />
+      </CodePanel.Content>
+    </>
+  );
+}
+
 /** One line that names the media blocks the backend did not save. */
 function OmittedMedia({ notes }: { notes: string[] }) {
   const t = useTranslations("chat.messages");
@@ -294,11 +319,21 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
 }) => {
   const t = useTranslations("chat.messages");
   const tApproval = useTranslations("common.approvalCard");
+  // The forms of an MCP server: every question request that is not a connect
+  // request.
+  const formEntries = useMemo(
+    () =>
+      readToolQuestions(packets).entries.filter(
+        (entry) => connectTarget(entry.request) === null
+      ),
+    [packets]
+  );
+  const hasForm = formEntries.length > 0;
   const {
     toolName,
     toolId,
     integrationId,
-    qualifiedName,
+    fromMcp,
     connectName,
     connectNeedsAdmin,
     connected,
@@ -312,7 +347,8 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     isComplete,
   } = constructCustomToolState(packets, t("customTool.fallbackName.label"));
   const toolFailed = responseType === CUSTOM_TOOL_ERROR_RESPONSE_TYPE;
-  const fromMcp = qualifiedName !== undefined && isMcpToolName(qualifiedName);
+  // An MCP tool's payload wraps its output; another tool's payload is the
+  // output itself.
   const data = useMemo(
     () => (fromMcp ? toolOutput(rawData, toolFailed) : rawData),
     [rawData, toolFailed, fromMcp]
@@ -329,11 +365,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     }
   }, [isComplete, onComplete]);
 
-  // A call of an integration shows the integration's logo. A custom
-  // integration has none, so it keeps the tool icon.
   const { integration } = useToolIntegration(toolId, integrationId);
-  const logo = integration && integrationLogo(integration.preset_id);
-  const icon = logo ?? STEP_ICONS.tool;
 
   // The title names the tool and its integration. A tool with no known
   // integration shows its name as a code span. Tools and integrations choose
@@ -460,7 +492,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
       // One panel: the request, then the response (waiting, files, JSON,
       // text or the tool's error), each under its own title row. Nothing to
       // open until the request or a response arrives.
-      showArgs || error || hasFiles || hasOmitted || showData ? (
+      showArgs || hasForm || error || hasFiles || hasOmitted || showData ? (
         <CodePanel>
           {showArgs && (
             <>
@@ -477,6 +509,9 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
               )}
             </>
           )}
+          {formEntries.map((entry) => (
+            <FormRecord key={entry.request.question_request_id} entry={entry} />
+          ))}
           {showResponse && (
             <>
               <CodePanel.Header
@@ -521,6 +556,8 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
       ) : null,
     [
       showArgs,
+      hasForm,
+      formEntries,
       argFields,
       dataFields,
       showData,
@@ -547,7 +584,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   if (connectStatus !== null) {
     return children([
       {
-        icon,
+        icon: STEP_ICONS.tool,
         status: connectStatus.waiting,
         doneStatus: connectStatus.ended,
         supportsCollapsible: false,
@@ -560,7 +597,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   if (error && (error.status_code === null || error.is_auth_error)) {
     return children([
       {
-        icon,
+        icon: STEP_ICONS.tool,
         status,
         doneStatus,
         supportsCollapsible: false,
@@ -573,7 +610,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   if (renderType === RenderType.FULL) {
     return children([
       {
-        icon,
+        icon: STEP_ICONS.tool,
         status,
         doneStatus,
         supportsCollapsible: true,
@@ -584,7 +621,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
 
   return children([
     {
-      icon,
+      icon: STEP_ICONS.tool,
       status,
       doneStatus,
       supportsCollapsible: true,
