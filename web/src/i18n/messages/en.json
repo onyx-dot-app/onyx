@@ -179,13 +179,16 @@
     },
     "policyToggle": {
       "always": {
-        "label": "Allow"
+        "label": "Allow",
+        "description": "Allow: Onyx runs the action without asking you."
       },
       "ask": {
-        "label": "Ask"
+        "label": "Ask",
+        "description": "Ask: Onyx asks you before each call."
       },
       "deny": {
-        "label": "Blocked"
+        "label": "Blocked",
+        "description": "Blocked: Onyx never runs the action."
       }
     },
     "switchList": {
@@ -9988,11 +9991,13 @@
     },
     "integrations": {
       "title": "Integrations",
-      "description": "Set up MCP servers and apps.",
+      "description": "Connect MCP servers and APIs so that chat and agents can use their actions.",
       "search": "Search integrations",
       "open": "Open {name}",
       "loadFailed": "Could not load the integrations.",
       "add": {
+        "personal": "{share, select, yes {Only you can use it. You can share it later.} other {Only you can use it.}}",
+        "personalDescription": "{flow, select, mcp_server {Connect a remote MCP server by its URL.} other {Connect a REST or GraphQL API. Onyx finds the endpoints from the URL or a spec.}} {share, select, yes {Only you can use it. You can share it later.} other {Only you can use it.}}",
         "label": "Add",
         "created": "Added {name}.",
         "createFailed": "Could not add the integration.",
@@ -10014,9 +10019,11 @@
           "probe": {
             "public": "Found {count, plural, one {# tool} other {# tools}}. The server needs no sign-in.",
             "oauth": "The server uses OAuth sign-in.",
+            "oauthNoAnswer": "The server uses OAuth sign-in, but its sign-in server does not answer. Enter the client details, or try again later.",
             "authUnknown": "The server needs sign-in. Add an API key header or OAuth.",
             "unreachable": "Onyx cannot reach this server. Check the URL.",
-            "forbidden": "Only an admin can check this server before it is added. You can still add it."
+            "forbidden": "Only an admin can check this server before it is added. You can still add it.",
+            "forbiddenCannotAdd": "Only an admin can check this server. You cannot add integrations. Ask your admin."
           },
           "transport": {
             "title": "Transport",
@@ -10042,7 +10049,9 @@
           "baseUrl": {
             "title": "Base URL",
             "placeholder": "https://api.example.com",
-            "required": "Add a base URL."
+            "required": "Add a base URL.",
+            "guessed": "Onyx guessed this URL. Check it.",
+            "variable": "Replace {variable} with a real value."
           },
           "endpoints": {
             "title": "Endpoints",
@@ -10050,6 +10059,7 @@
             "placeholder": "GET /tickets?status&limit List tickets",
             "required": "Add at least one endpoint.",
             "lineError": "Line {line} ({text}): {message}",
+            "selectRequired": "Select at least one endpoint.",
             "methodLabel": "Method",
             "pathLabel": "Path",
             "nameLabel": "Action Name",
@@ -10074,7 +10084,10 @@
             "title": "Schema",
             "description": "Paste the schema in GraphQL SDL, upload a .graphql file, or load it from the endpoint. Each query and mutation becomes an action.",
             "upload": "Upload a .graphql file",
-            "required": "Add a schema."
+            "required": "Add a schema.",
+            "needsKey": "Onyx needs a key to read the schema. Upload the schema, or add one key now to read it.",
+            "needsSharedKey": "Onyx needs a key to read the schema. Upload the schema, or choose “{option}” to read it.",
+            "needsOwnKey": "Onyx needs a key to read the schema. Upload the schema, or add your API key to read it."
           },
           "introspect": {
             "submit": "Load from Endpoint",
@@ -10084,7 +10097,9 @@
         },
         "menu": {
           "mcpServer": "MCP server",
-          "customApi": "Custom API"
+          "customApi": "Custom API",
+          "browse": "Browse apps",
+          "browseDescription": "Set up an app that Onyx knows, such as GitHub or Slack."
         },
         "modal": {
           "mcp_server": {
@@ -10118,30 +10133,41 @@
         },
         "detected": {
           "openapi": "REST API, {count, plural, one {# endpoint} other {# endpoints}}",
-          "openapiSkipped": "REST API, {count, plural, one {# endpoint} other {# endpoints}}. {skipped} skipped.",
           "skippedTitle": "Skipped endpoints",
           "rest": "REST API with no spec. Add the endpoints below.",
-          "restUnreachable": "Onyx cannot reach the URL: {detail} You can still add it as a REST API with no spec. Add the endpoints below.",
+          "restUnreachable": "Onyx cannot reach this URL. Add the endpoints below.",
+            "restBlocked": "{detail} Add the endpoints below.",
           "restTooLarge": "Onyx cannot check the URL for a spec: {detail} You can still add it as a REST API with no spec, or upload a smaller spec file. Add the endpoints below.",
-          "graphql": "GraphQL API, {queries, plural, one {# query} other {# queries}} and {mutations, plural, one {# mutation} other {# mutations}}"
+          "notFound": "Onyx found no API at this URL. Check it.",
+          "addByHand": "Add the endpoints by hand",
+          "unreachable": "Onyx cannot reach this URL. Check it.",
+          "restNotFound": "Onyx found no API spec at this URL. Add the endpoints below.",
+          "tryAgain": "Try again",
+          "graphql": "GraphQL API, {queries, plural, one {# query} other {# queries}} and {mutations, plural, one {# mutation} other {# mutations}}",
+          "graphqlNeedsKey": "This looks like a GraphQL API that needs a key. Add the key, or upload the schema.",
+          "skipped": "{count} skipped"
         },
         "continue": "Continue",
-        "back": "Back",
         "detecting": "Checking the URL…",
-        "advanced": "Advanced",
+        "locked": "Enter the URL and select Continue first.",
+        "advanced": "More Options",
         "useExisting": {
           "title": "You already have {name}",
           "description": "Use it for this server instead of adding a new integration.",
           "action": "Use {name}",
           "done": "Plugins now use {name} for this server.",
           "failed": "Could not link {name}."
-        }
+        },
+        "foundTitle": "What Onyx Found",
+        "useCatalogTitle": "{name} is in Browse apps",
+        "useCatalogDescription": "Set it up from its app page. That page shows the vendor steps, the redirect URI and the right sign-in."
       },
       "filters": {
         "mcp": "MCP servers",
         "api": "Apps",
         "label": "Filter by type",
-        "all": "All types"
+        "all": "All types",
+        "onyx": "Onyx-provided"
       },
       "columns": {
         "name": "Name",
@@ -10160,20 +10186,8 @@
       },
       "signInSummary": "{mode, select, none {No sign-in} shared {{method, select, oauth2 {Organization account (OAuth)} api_key {Organization API key} onyx_login {Onyx login} managed {Managed by Onyx} other {Organization account}}} individual {{method, select, oauth2 {Each user (OAuth)} api_key {Each user (API key)} onyx_login {Onyx login} managed {Managed by Onyx} other {Each user}}} other {Unknown}}",
       "signIn": {
-        "mode": {
-          "title": "Sign-in Mode",
-          "description": "Choose who signs in to the service.",
-          "none": "No sign-in",
-          "shared": "One account for the organization",
-          "individual": "Each user signs in"
-        },
         "method": {
-          "title": "Sign-in Method",
-          "oauth2": "OAuth",
-          "apiKey": "API key",
-          "onyxLogin": "Onyx login",
-          "managed": "Managed by Onyx",
-          "clientCredentials": "Client credentials (machine to machine)"
+          "title": "Sign-in Method"
         },
         "header": {
           "name": {
@@ -10195,12 +10209,15 @@
           "providerMode": {
             "title": "OAuth Client",
             "manual": "Enter the client details",
-            "discovery": "Register a client automatically"
+            "discovery": "Register a client automatically",
+            "unsupported": "The sign-in server does not let Onyx register a client. Enter the client details.",
+            "noAnswer": "The sign-in server does not answer, so Onyx cannot register a client. Enter the client details."
           },
           "authorizationUrl": "Authorization URL",
           "tokenUrl": "Token URL",
           "urlPlaceholder": "https://",
           "urlError": "Enter a valid URL.",
+          "httpsError": "Use an https URL.",
           "clientId": "Client ID",
           "clientIdPlaceholder": "Add the client ID",
           "clientIdError": "Add a client ID.",
@@ -10216,7 +10233,20 @@
         },
         "clientCredentials": {
           "description": "Onyx gets its own access token from the token URL with the client ID and secret, and renews it before it expires. No one signs in."
-        }
+        },
+        "sendAsTitle": "Send As",
+        "sendAsOption": "{as, select, bearer {Authorization: Bearer} plain {Authorization (no prefix)} header {Custom header} other {Custom header template}}",
+        "keyTitle": "API Key",
+        "keyRequired": "Add the key.",
+        "optionTitle": "{option, select, none {No sign-in} api_shared {API key, one key for everyone} api_individual {API key, each user adds their own key} oauth_individual {OAuth, each user signs in} oauth_shared {OAuth, one account for the organization} machine {OAuth, machine to machine} onyx_login {Onyx login} other {}}",
+        "optionDescription": "{option, select, none {Onyx calls the service with no credential.} api_shared {You paste one key now. Everyone uses it.} api_individual {Each user enters a key when they connect.} oauth_individual {Each user connects their own account.} oauth_shared {You sign in once. Everyone uses that account.} machine {Onyx gets its own token with a client ID and secret.} onyx_login {Onyx sends each user's Onyx login.} other {}}",
+        "detected": "Detected",
+        "keyRefused": "The service refused this key. Check it and try again.",
+        "personalOptionTitle": "{option, select, none {No sign-in} api_individual {Your API key} oauth_individual {Sign in with OAuth} other {}}",
+        "personalOptionDescription": "{option, select, none {Onyx calls the service with no credential.} api_individual {You paste your own key now. Onyx uses it only for you.} oauth_individual {You sign in with your own account after you add it.} other {}}",
+        "personalSavedOptionDescription": "{option, select, none {Onyx calls the service with no credential.} api_individual {Save, then connect with your key.} oauth_individual {Save, then sign in with your account.} other {}}",
+        "personalKeyTitle": "API Key",
+        "advanced": "Advanced"
       },
       "detail": {
         "title": "Integration",
@@ -10231,7 +10261,6 @@
           "readOnly": "You can see this integration. You cannot change it.",
           "signIn": "Sign-in",
           "createdBy": "Added by",
-          "needsSetup": "Needs setup",
           "delete": {
             "label": "Delete",
             "confirmTitle": "Delete {name}?",
@@ -10256,12 +10285,25 @@
           "connection": {
             "title": "Connection",
             "serverUrl": "Server URL",
-            "serverUrlError": "Enter a valid server URL."
+            "serverUrlError": "Enter a valid server URL.",
+            "confirm": {
+              "title": "Change the address?",
+              "description": "{who, select, organization {You must connect the organization account of {name} again.} other {Each user must connect {name} again before they can use it.}}",
+              "submit": "Change address"
+            }
           },
           "signIn": {
-            "title": "Sign-in",
             "description": "If you change the sign-in method, the client, the URLs or the scopes, each user must connect again.",
-            "clientCredentialsDescription": "When you save a change to the sign-in settings, Onyx gets a new token. Users do not need to connect."
+            "clientCredentialsDescription": "When you save a change to the sign-in settings, Onyx gets a new token. Users do not need to connect.",
+            "ownDescription": "If you change the sign-in method, the client, the URLs or the scopes, you must connect again.",
+            "ownSavedConnect": "{method, select, api_key {Saved. Connect with your key now.} other {Saved. Sign in with your account now.}}",
+            "confirm": {
+              "title": "Change the sign-in?",
+              "description": "Each user must connect {name} again before they can use it.",
+              "submit": "Change sign-in",
+              "ownDescription": "Onyx disconnects your {name} account. Connect again after you save.",
+              "ownNoSignIn": "Onyx deletes your saved key or sign-in. It then calls {name} with no sign-in."
+            }
           },
           "alwaysAllow": {
             "title": "Users Can Save Always Allow",
@@ -10269,7 +10311,7 @@
           },
           "save": "Save",
           "saving": "Saving…",
-          "saved": "Saved the configuration.",
+          "saved": "{part, select, name {Saved the name.} other {Saved the configuration.}}",
           "saveFailed": "Could not save the configuration.",
           "organization": {
             "title": "Organization Connection",
@@ -10280,8 +10322,14 @@
             "disconnected": "Disconnected the organization account.",
             "failed": "Could not change the organization connection.",
             "newToken": "Get new token",
-            "requiredNoDisconnect": "You cannot disconnect the organization account of a Required integration. Change its access first."
-          }
+            "requiredNoDisconnect": "You cannot disconnect the organization account of a Required integration. Change its access first.",
+            "confirmDisconnect": {
+              "title": "Disconnect the organization account?",
+              "description": "Every member loses access to {name} until you connect the account again."
+            },
+            "reconnect": "Reconnect"
+          },
+          "saveLabel": "{card, select, name {Save the name} connection {Save the connection} signIn {Save the sign-in} other {Save}}"
         },
         "actions": {
           "loadFailed": "Could not load the actions.",
@@ -10312,10 +10360,21 @@
             "title": "Connect the server first",
             "description": "Onyx loads the actions of an MCP server after the server is connected.",
             "open": "Open Configuration",
-            "individualDescription": "Each user signs in to this server. Connect your own account on the integration page, then click Refresh.",
-            "openIntegration": "Open Integration"
+            "individualTitle": "Connect your account to see its actions."
           }
-        }
+        },
+        "testActionPassed": "The test call passed.",
+        "testResult": "{outcome, select, passed {Connected. {count, plural, one {# action} other {# actions}} ready.} failed {{status, select, none {The test call failed.} other {The test call failed with HTTP {status}.}}} not_connected {Connect your account to test this integration.} other {Onyx found no action to test. Onyx can test only read-only actions that need no input.}}",
+        "testRun": "Test",
+        "myAccount": {
+          "connect": "Connect my account",
+          "disconnect": "Disconnect my account"
+        },
+        "testRefused": "{method, select, api_key {{name} refused the key. Connect it again.} other {{name} refused the sign-in. Connect it again.}}",
+        "testForbidden": "{method, select, api_key {{name} refused this request. The key may not have permission for it.} other {{name} refused this request. The sign-in may not have permission for it.}}",
+        "testOrganizationFirst": "Connect the organization account first.",
+        "testRunLabel": "Test the connection of {name}",
+        "testActionLabel": "Test {action}"
       },
       "groupAccess": {
         "saved": "Group settings of {name} saved.",
@@ -10347,22 +10406,26 @@
         "select": "Access of {name}",
         "saved": "Saved the access of {name}.",
         "saveFailed": "Could not save the access.",
-        "off": "Members cannot connect it. Only the groups and users that it is given to use it.",
+        "off": "Members cannot connect it, unless a group setting or a user grant gives them access.",
         "available": "Members can connect it.",
         "required": "Each member must connect it before they can use chat.",
         "needsSetup": "You can give more access after the setup is done.",
-        "inherit": "Same as everyone",
-        "inheritDescription": "The group gets the access for everyone.",
-        "everyone": "Everyone",
+        "inherit": "Same as organization",
+        "inheritDescription": "The group uses the organization setting.",
+        "everyone": "Organization",
         "users": {
           "title": "Users",
-          "description": "These users can connect the integration, whatever the access for everyone.",
+          "description": "These users can connect it, whatever the organization setting.",
           "empty": "No users.",
           "remove": "Remove {name}",
           "add": "Add users"
         },
         "save": "Save",
-        "saving": "Saving..."
+        "saving": "Saving...",
+        "audience": {
+          "off": "Only you can connect it. You can give access to groups and users later.",
+          "available": "Every member can connect it."
+        }
       },
       "catalog": {
         "setUp": "Set up",
@@ -10372,11 +10435,8 @@
         "retry": "Retry",
         "notFound": "The Onyx catalog has no such entry.",
         "cannotSetUp": "You cannot set up integrations from the Onyx catalog.",
-        "products": {
-          "title": "Products",
-          "description": "Chat can use the tools of each product that you turn on.",
-          "required": "Turn on at least one product."
-        },
+        "askAdmin": "{name} needs an OAuth app that an admin registers. Ask an admin to set it up.",
+        "ownSignIn": "Onyx opens {name} in a new tab. You sign in with your own {name} account and approve access.",
         "steps": {
           "title": "Create the OAuth App",
           "description": "Do these steps in the vendor's console, then enter the client.",
@@ -10391,25 +10451,28 @@
           "secret": "Client Secret",
           "required": "Enter the client ID."
         },
-        "access": {
-          "title": "Access",
-          "description": "Who in the organization can connect this integration."
-        },
-        "advanced": "Advanced",
         "ownClient": {
           "title": "Use Your Own OAuth App",
           "description": "Sign in with an OAuth app of your organization. Products that need more access then become available."
         },
-        "cancel": "Cancel",
         "submit": "Set up",
         "submitting": "Setting up...",
         "created": "{name} is set up.",
-        "createFailed": "Could not set up {name}."
+        "createFailed": "Could not set up {name}.",
+        "category": "{category, select, all {All} productivity {Productivity} development {Development} communication {Communication} sales {Sales} other {Other}}",
+        "added": "Added",
+        "refused": {
+          "title": "{name} needs an admin",
+          "inAdminTitle": "Set up {name} in the Admin panel",
+          "inAdmin": "You can set up {name} for the organization in the Admin panel. Then connect it here.",
+          "back": "Back",
+          "openAdmin": "Open Admin Panel"
+        }
       }
     },
     "plugins": {
       "title": "Plugins",
-      "description": "Upload Claude Code and Codex plugins, and sync marketplaces from GitHub. A plugin is a set of skills, and it lists the integrations that those skills need."
+      "description": "Upload plugins, or sync them from GitHub marketplaces. A plugin adds skills, and it can need integrations."
     },
     "serviceStatus": {
       "page": {
@@ -16673,7 +16736,8 @@
         "refreshFailed": "{name} was updated, but the skill list could not be refreshed.",
         "listRefreshFailed": "The skill list could not be refreshed. Reload the page to see the change.",
         "pluginInstalled": "Installed the {name} plugin"
-      }
+      },
+      "description": "Create and upload skills that teach the assistant a task, and choose who can use them."
     },
     "sections": {
       "bundlePicker": {
@@ -16726,7 +16790,6 @@
       "private": "{count, plural, one {Only you can access this skill.} other {Only you can access these skills.}}"
     },
     "bulk": {
-      "adminDescription": "Manage skills and access across your organization.",
       "selected": "{count, plural, one {# selected} other {# selected}}",
       "share": "Share",
       "delete": "Uninstall",
@@ -16950,7 +17013,7 @@
       },
       "credentials": {
         "title": "Connect {name}",
-        "description": "Enter your credentials. Only you use them.",
+        "description": "{fields, select, api_key {Enter your API key. Only you use it.} other {Enter your credentials. Only you use them.}}",
         "required": "Add this value.",
         "failed": "Could not save your credentials. Try again.",
         "submit": {
@@ -17324,17 +17387,22 @@
         "label": "Shared account",
         "tooltip": "It uses a shared account, so it can do what that account can do"
       },
-      "individual": {
-        "label": "Your own account",
-        "tooltip": "Each member signs in with their own account, so it can do only what that member can do"
+      "none": "No sign-in needed",
+      "yourKey": {
+        "label": "Your key",
+        "tooltip": "Onyx calls the service with your own key, so it can do only what your key can do"
       },
-      "none": "No sign-in needed"
+      "yourAccount": {
+        "label": "Your account",
+        "tooltip": "Onyx calls the service with your own account, so it can do only what you can do"
+      }
     },
     "state": {
       "member": "{state, select, not_available {Not available} not_connected {Not connected} connected {Connected} other {Unknown}}",
-      "admin": "{state, select, needs_setup {Needs setup} off {Off} available {Available} required {Required} other {Unknown}}",
+      "admin": "{state, select, needs_setup {Needs setup} needs_reconnect {Needs reconnect} off {Not available} available {Available} required {Required} other {Unknown}}",
       "memberReason": "{reason, select, not_set_up {Ask your admin to set this up.} no_access {Ask your admin for access.} organization_not_connected {Ask your admin to fix this.} sign_in_expired {Your sign-in expired.} sign_in_revoked {Your sign-in was revoked.} sign_in_settings_changed {The sign-in settings changed.} needs_more_access {Connect again to give more access.} onyx_login_unavailable {This integration uses your single sign-on. Sign out of Onyx and sign in again with SSO to use it.} not_supported {Onyx cannot use this server.} product_off {A product that this plugin uses is off.} other {}}",
-      "adminReason": "{reason, select, not_set_up {Finish the setup.} missing_client {Add the OAuth client ID and secret.} missing_header_template {Add the header template.} organization_not_connected {Connect the organization account.} needs_own_client {Needs your own OAuth app.} tools_not_loaded {Tools load after the first sign-in.} other {}}"
+      "adminReason": "{reason, select, not_set_up {Finish the setup.} missing_client {Add the OAuth client ID and secret.} missing_header_template {Add the header template.} organization_not_connected {Connect the organization account.} needs_own_client {Needs your own OAuth app.} tools_not_loaded {Tools load after the first sign-in.} other {}}",
+      "reconnectReason": "{method, select, api_key {The service refused the key. Connect it again.} other {The service refused the sign-in. Connect it again.}}"
     }
   },
   "customize": {
@@ -17386,6 +17454,7 @@
     "integrations": {
       "title": "Integrations",
       "loadFailed": "Could not load your integrations.",
+      "cannotAdd": "You cannot add integrations. Ask your admin.",
       "empty": {
         "title": "No integrations yet",
         "description": "Ask your admin to add an integration.",
@@ -17496,8 +17565,7 @@
       "overview": {
         "type": "Type",
         "signIn": "Sign-in",
-        "url": "Server URL",
-        "products": "Products"
+        "url": "Server URL"
       },
       "usedBy": {
         "title": "Used by {count, plural, one {# plugin} other {# plugins}}",
@@ -17505,8 +17573,11 @@
       },
       "tabs": {
         "overview": "Overview",
-        "actions": "Actions"
-      }
+        "actions": "Actions",
+        "configuration": "Configuration"
+      },
+      "configurationLoadFailed": "Could not load the configuration.",
+      "lockedNote": "{reason, select, permission {You cannot add integrations now, so only an admin can change this integration.} manager {This integration is given to other users. Change it in the Admin panel.} other {An admin shared this integration, so only an admin can change it.}}"
     },
     "pluginPage": {
       "tabs": {

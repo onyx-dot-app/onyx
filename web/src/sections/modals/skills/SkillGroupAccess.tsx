@@ -34,6 +34,10 @@ interface SkillGroupAccessProps {
   /** The choices of a group, with the "no own setting" choice first. A
    * skill uses its install setting choices. */
   options?: SelectOption[];
+  /** Mark a group row that has no share "Group setting only". An
+   * integration has no shares, so the mark tells nothing there.
+   * @default true */
+  markSettingOnly?: boolean;
 }
 
 /** Claude's "Group access": one row for each group and its setting. A group
@@ -48,6 +52,7 @@ export default function SkillGroupAccess({
   onAdd,
   onRemove,
   options: givenOptions,
+  markSettingOnly = true,
 }: SkillGroupAccessProps) {
   const t = useTranslations("skills.modals.share.groupAccess");
   const skillOptions = usePolicyOptions({
@@ -102,7 +107,11 @@ export default function SkillGroupAccess({
                 key={row.group_id}
                 name={row.group_name}
                 description={
-                  row.permission === null ? t("settingOnly") : t("shared")
+                  row.permission !== null
+                    ? t("shared")
+                    : markSettingOnly
+                      ? t("settingOnly")
+                      : undefined
                 }
                 value={row.choice}
                 options={row.permission === null ? options : sharedOptions}

@@ -7769,7 +7769,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/mcp/probe": {
+    "/mcp/probe": {
         parameters: {
             query?: never;
             header?: never;
@@ -7778,8 +7778,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Stream Admin Mcp Probe */
-        post: operations["stream_admin_mcp_probe"];
+        /** Stream Mcp Setup Probe */
+        post: operations["stream_mcp_setup_probe"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7868,6 +7868,40 @@ export interface paths {
         patch: operations["update_mcp_server_alias"];
         trace?: never;
     };
+    "/integrations/openapi": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Openapi Spec */
+        post: operations["import_openapi_spec_integrations_openapi_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/graphql": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Introspect Graphql */
+        post: operations["introspect_graphql_integrations_graphql_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/integrations": {
         parameters: {
             query?: never;
@@ -7878,11 +7912,52 @@ export interface paths {
         /** List Integrations For Member */
         get: operations["list_integrations_for_member"];
         put?: never;
+        /** Create Own Integration */
+        post: operations["create_own_integration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/{integration_id}/configuration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Own Integration Configuration
+         * @description The settings of the caller's own private integration, for its
+         *     Configuration tab in Customize.
+         */
+        get: operations["get_own_integration_configuration"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/integrations/{integration_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Integration For Member */
+        get: operations["get_integration_for_member"];
+        put?: never;
+        post?: never;
+        /** Delete Own Integration */
+        delete: operations["delete_own_integration"];
+        options?: never;
+        head?: never;
+        /** Update Own Integration */
+        patch: operations["update_own_integration"];
         trace?: never;
     };
     "/integrations/catalog": {
@@ -7895,7 +7970,9 @@ export interface paths {
         /**
          * List Catalog For Member
          * @description The entries of the Onyx integration catalog. An action manager sets
-         *     up an entry through POST /admin/integrations, as many times as needed.
+         *     up an entry for the organization through POST /admin/integrations. A
+         *     user who creates integrations, a manager too, sets one up as their own
+         *     private integration through POST /integrations.
          */
         get: operations["list_catalog_for_member"];
         put?: never;
@@ -7935,23 +8012,6 @@ export interface paths {
          * @description The integrations that a chat of the agent uses for the user.
          */
         get: operations["get_agent_integration_ids"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/integrations/{integration_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Integration For Member */
-        get: operations["get_integration_for_member"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8046,7 +8106,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Import Openapi Spec */
-        post: operations["import_openapi_spec"];
+        post: operations["import_openapi_spec_admin_integrations_openapi_import_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8063,7 +8123,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Introspect Graphql */
-        post: operations["introspect_graphql"];
+        post: operations["introspect_graphql_admin_integrations_graphql_introspect_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8154,6 +8214,23 @@ export interface paths {
         post?: never;
         /** Unlink Integration Server Url */
         delete: operations["unlink_integration_server_url"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/integrations/{integration_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Integration Connection */
+        post: operations["test_integration_connection"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -14145,12 +14222,16 @@ export interface components {
             name: string;
             /** Description */
             description: string;
+            /** Category */
+            category: string;
             /** Needs Oauth Client */
             needs_oauth_client: boolean;
             /** Onyx Client Available */
             onyx_client_available: boolean;
             /** Can Set Up */
             can_set_up: boolean;
+            /** Can Set Up Personally */
+            can_set_up_personally: boolean;
             /** Redirect Uri */
             redirect_uri: string;
             /** Console Url */
@@ -15265,6 +15346,23 @@ export interface components {
          * @enum {string}
          */
         ConnectionState: "connected" | "not_connected" | "needs_reconnect" | "not_set_up";
+        /** ConnectionTestResult */
+        ConnectionTestResult: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "passed" | "failed" | "not_connected" | "no_safe_call";
+            /** Status Code */
+            status_code?: number | null;
+            /** Detail */
+            detail?: string | null;
+            /**
+             * Action Count
+             * @default 0
+             */
+            action_count: number;
+        };
         /** ConnectorCredentialPairDescriptor */
         ConnectorCredentialPairDescriptor: {
             /** Id */
@@ -16281,6 +16379,27 @@ export interface components {
             status: components["schemas"]["TaskStatus"];
             /** Started At */
             started_at?: string | null;
+        };
+        /** DetectedSignIn */
+        DetectedSignIn: {
+            /**
+             * Auth Method
+             * @enum {string}
+             */
+            auth_method: "api_key" | "oauth2";
+            /** Header Template */
+            header_template?: {
+                [key: string]: string;
+            } | null;
+            /** Authorization Url */
+            authorization_url?: string | null;
+            /** Token Url */
+            token_url?: string | null;
+            /**
+             * Scopes
+             * @default []
+             */
+            scopes: string[];
         };
         /** DisableKGConfigRequest */
         DisableKGConfigRequest: Record<string, never>;
@@ -17764,6 +17883,14 @@ export interface components {
         GraphQLIntrospectRequest: {
             /** Endpoint Url */
             endpoint_url: string;
+            /** Header Template */
+            header_template?: {
+                [key: string]: string;
+            } | null;
+            /** Fields */
+            fields?: {
+                [key: string]: string;
+            };
         };
         /** GroupManagedCCPairsUpdateRequest */
         GroupManagedCCPairsUpdateRequest: {
@@ -18644,6 +18771,11 @@ export interface components {
             argument_names: string[];
             /** Mcp Server Id */
             mcp_server_id?: number | null;
+            /**
+             * Can Test
+             * @default false
+             */
+            can_test: boolean;
         };
         /** IntegrationActionsResponse */
         IntegrationActionsResponse: {
@@ -18724,6 +18856,14 @@ export interface components {
             oauth_client?: components["schemas"]["OAuthClientInput"] | null;
             /** Config */
             config: components["schemas"]["McpServerConfigInput"] | components["schemas"]["OpenApiConfigInput"] | components["schemas"]["GraphQLConfigInput"];
+            /** Organization Fields */
+            organization_fields?: {
+                [key: string]: string;
+            } | null;
+            /** User Fields */
+            user_fields?: {
+                [key: string]: string;
+            } | null;
         };
         /** IntegrationEnableRequest */
         IntegrationEnableRequest: {
@@ -20063,6 +20203,11 @@ export interface components {
             argument_names: string[];
             /** Mcp Server Id */
             mcp_server_id?: number | null;
+            /**
+             * Can Test
+             * @default false
+             */
+            can_test: boolean;
             user_policy: components["schemas"]["EffectivePolicy"] | null;
         };
         /** MemberIntegration */
@@ -20101,6 +20246,11 @@ export interface components {
              * @default false
              */
             created_by_you: boolean;
+            /**
+             * Private To You
+             * @default false
+             */
+            private_to_you: boolean;
             /**
              * Used By Plugins
              * @default []
@@ -20143,6 +20293,11 @@ export interface components {
              * @default false
              */
             created_by_you: boolean;
+            /**
+             * Private To You
+             * @default false
+             */
+            private_to_you: boolean;
             /**
              * Used By Plugins
              * @default []
@@ -20963,6 +21118,8 @@ export interface components {
             base_url?: string | null;
             /** Endpoints */
             endpoints?: string[] | null;
+            /** Operations */
+            operations?: string[] | null;
         };
         /** OpenApiConfigView */
         OpenApiConfigView: {
@@ -20982,6 +21139,18 @@ export interface components {
              * @default []
              */
             skipped: string[];
+            /** Spec Url */
+            spec_url?: string | null;
+            /**
+             * Operation Keys
+             * @default []
+             */
+            operation_keys: string[];
+            /** Title */
+            title?: string | null;
+            /** Description */
+            description?: string | null;
+            detected_sign_in?: components["schemas"]["DetectedSignIn"] | null;
         };
         /**
          * OpenApiEndpointsRequest
@@ -21312,7 +21481,7 @@ export interface components {
          *     Tokens.
          * @enum {string}
          */
-        Permission: "basic" | "read:connectors" | "read:document_sets" | "read:agents" | "read:users" | "read:user_groups" | "read:search" | "read:chat" | "write:chat" | "read:admin" | "generate:image" | "use:llm_gateway" | "add:agents" | "manage:agents" | "manage:document_sets" | "manage:connectors" | "manage:llms" | "read:agent_analytics" | "manage:actions" | "manage:plugins" | "read:query_history" | "manage:user_groups" | "create:user_api_keys" | "manage:service_account_api_keys" | "manage:bots" | "read:mcp_chat_files" | "craft_sandbox" | "admin";
+        Permission: "basic" | "read:connectors" | "read:document_sets" | "read:agents" | "read:users" | "read:user_groups" | "read:search" | "read:chat" | "write:chat" | "read:admin" | "generate:image" | "use:llm_gateway" | "add:agents" | "manage:agents" | "manage:document_sets" | "manage:connectors" | "manage:llms" | "read:agent_analytics" | "manage:actions" | "create:integrations" | "manage:plugins" | "create:plugins" | "read:query_history" | "manage:user_groups" | "create:user_api_keys" | "manage:service_account_api_keys" | "manage:bots" | "read:mcp_chat_files" | "craft_sandbox" | "admin";
         /**
          * PermissionRegistryEntry
          * @description A UI-facing permission row served by GET /admin/permissions/registry.
@@ -28103,6 +28272,7 @@ export type ConfigurationSchemaResponse = components['schemas']['ConfigurationSc
 export type ConnectTarget = components['schemas']['ConnectTarget'];
 export type ConnectionFieldsRequest = components['schemas']['ConnectionFieldsRequest'];
 export type ConnectionState = components['schemas']['ConnectionState'];
+export type ConnectionTestResult = components['schemas']['ConnectionTestResult'];
 export type ConnectorCredentialPairDescriptor = components['schemas']['ConnectorCredentialPairDescriptor'];
 export type ConnectorCredentialPairIdentifier = components['schemas']['ConnectorCredentialPairIdentifier'];
 export type ConnectorCredentialPairMetadata = components['schemas']['ConnectorCredentialPairMetadata'];
@@ -28176,6 +28346,7 @@ export type DefaultModel = components['schemas']['DefaultModel'];
 export type DefaultModelChanges = components['schemas']['DefaultModelChanges'];
 export type DefaultModelRequest = components['schemas']['DefaultModelRequest'];
 export type DeletionAttemptSnapshot = components['schemas']['DeletionAttemptSnapshot'];
+export type DetectedSignIn = components['schemas']['DetectedSignIn'];
 export type DisableKgConfigRequest = components['schemas']['DisableKGConfigRequest'];
 export type DiscordBotConfigCreateRequest = components['schemas']['DiscordBotConfigCreateRequest'];
 export type DiscordBotConfigResponse = components['schemas']['DiscordBotConfigResponse'];
@@ -44362,7 +44533,7 @@ export interface operations {
             };
         };
     };
-    stream_admin_mcp_probe: {
+    stream_mcp_setup_probe: {
         parameters: {
             query?: {
                 tenant_id?: string | null;
@@ -44570,6 +44741,76 @@ export interface operations {
             };
         };
     };
+    import_openapi_spec_integrations_openapi_post: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenApiEndpointsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenApiConfigView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    introspect_graphql_integrations_graphql_post: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphQLIntrospectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphQLConfigInput"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_integrations_for_member: {
         parameters: {
             query?: {
@@ -44588,6 +44829,175 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemberIntegration"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_own_integration: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntegrationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminIntegrationDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_own_integration_configuration: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path: {
+                integration_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminIntegrationDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_integration_for_member: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path: {
+                integration_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberIntegrationDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_own_integration: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path: {
+                integration_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_own_integration: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path: {
+                integration_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntegrationUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminIntegrationDetail"];
                 };
             };
             /** @description Validation Error */
@@ -44683,39 +45093,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": number[];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_integration_for_member: {
-        parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
-            header?: never;
-            path: {
-                integration_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemberIntegrationDetail"];
                 };
             };
             /** @description Validation Error */
@@ -44933,7 +45310,7 @@ export interface operations {
             };
         };
     };
-    import_openapi_spec: {
+    import_openapi_spec_admin_integrations_openapi_import_post: {
         parameters: {
             query?: {
                 tenant_id?: string | null;
@@ -44968,7 +45345,7 @@ export interface operations {
             };
         };
     };
-    introspect_graphql: {
+    introspect_graphql_admin_integrations_graphql_introspect_post: {
         parameters: {
             query?: {
                 tenant_id?: string | null;
@@ -45302,6 +45679,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_integration_connection: {
+        parameters: {
+            query?: {
+                action_id?: number | null;
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path: {
+                integration_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionTestResult"];
                 };
             };
             /** @description Validation Error */
