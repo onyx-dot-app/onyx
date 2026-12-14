@@ -218,8 +218,6 @@ export const SWR_KEYS = {
   reindexProgress: "/api/search-settings/reindex-progress",
   vectorQuantizationSupport: "/api/search-settings/vector-quantization-support",
   reindexErrors: "/api/search-settings/reindex-errors",
-  ccPairIdsBackfillProgress:
-    "/api/search-settings/cc-pair-ids-backfill-progress",
   embeddingProviders: "/api/admin/embedding/embedding-provider",
 
   chatSessions: "/api/chat/get-user-chat-sessions",

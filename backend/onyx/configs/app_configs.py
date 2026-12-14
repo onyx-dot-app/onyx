@@ -2040,14 +2040,6 @@ ENABLE_TENANT_WORK_GATING = (
     os.environ.get("ENABLE_TENANT_WORK_GATING", "").lower() == "true"
 )
 
-# Master switch for query-time cc-pair access filtering. Controls the `enabled`
-# axis only: True puts the filter in shadow mode (search keeps the old ACL
-# filter and logs where the cc-pair filter disagrees). The `enforce` axis is
-# cache-only (Redis, or the Postgres cache) with a hard-coded default of False.
-ENABLE_CC_PAIR_ACCESS_FILTER = (
-    os.environ.get("ENABLE_CC_PAIR_ACCESS_FILTER", "").lower() == "true"
-)
-
 # Turns on behavior that needs the connector checks UI (today: the first index
 # attempt waits for required capability checks). Enable together with
 # NEXT_PUBLIC_CONNECTOR_CHECKS_CARD_ENABLED.
