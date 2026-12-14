@@ -86,6 +86,10 @@ interface CometEdgeProps {
  */
 function CometEdge({ active = true, children }: CometEdgeProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // The head's distance along the border. It moves by the distance travelled
+  // each frame, so a change of size (a card that opens) does not move it. It
+  // outlives the effect, so the comet fades out where it stopped.
+  const headRef = useRef(0);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -94,10 +98,6 @@ function CometEdge({ active = true, children }: CometEdgeProps) {
     if (!canvas || !host || !context) return;
 
     let box: Box = { width: 0, height: 0, radius: 0 };
-    // The head's distance along the border. It moves by the distance
-    // travelled each frame, so a change of size (a card that opens) does not
-    // move it.
-    let head = 0;
     let lastTime: number | null = null;
     const resize = () => {
       const ratio = window.devicePixelRatio || 1;
@@ -132,9 +132,9 @@ function CometEdge({ active = true, children }: CometEdgeProps) {
       context.lineWidth = 1;
       // Square ends, so the 1px steps meet without overlapping.
       context.lineCap = "butt";
-      let [x, y] = pointAt(box, head);
+      let [x, y] = pointAt(box, headRef.current);
       for (let behind = STEP_PX; behind <= trail; behind += STEP_PX) {
-        const [nx, ny] = pointAt(box, head - behind);
+        const [nx, ny] = pointAt(box, headRef.current - behind);
         // Brightest at the head, fading to nothing at the trail's end.
         context.globalAlpha = (1 - behind / trail) ** 2;
         context.beginPath();
@@ -155,23 +155,50 @@ function CometEdge({ active = true, children }: CometEdgeProps) {
     });
     observer.observe(host);
 
-    if (!active) return () => observer.disconnect();
-    if (prefersReducedMotion()) {
+    // The canvas fades out when inactive, so it keeps the current frame.
+    if (!active) {
       draw();
       return () => observer.disconnect();
     }
-    let frame = requestAnimationFrame(function tick(time) {
+
+    let frame: number | null = null;
+    const tick = (time: number) => {
       const length = perimeter(box);
       if (lastTime !== null && length > 0) {
         const travelled = ((time - lastTime) / 1000 / LAP_SECONDS) * length;
-        head = (head + travelled) % length;
+        headRef.current = (headRef.current + travelled) % length;
       }
       lastTime = time;
       draw();
       frame = requestAnimationFrame(tick);
+    };
+    // Reduced motion stops the comet on a still frame. The preference can
+    // change while the comet shows.
+    const update = () => {
+      if (!prefersReducedMotion()) {
+        if (frame === null) frame = requestAnimationFrame(tick);
+        return;
+      }
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = null;
+      lastTime = null;
+      draw();
+    };
+    update();
+    const motionQuery =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
+    motionQuery?.addEventListener("change", update);
+    const motionObserver = new MutationObserver(update);
+    motionObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-motion"],
     });
     return () => {
-      cancelAnimationFrame(frame);
+      if (frame !== null) cancelAnimationFrame(frame);
+      motionQuery?.removeEventListener("change", update);
+      motionObserver.disconnect();
       observer.disconnect();
     };
   }, [active]);
