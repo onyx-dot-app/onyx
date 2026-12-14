@@ -215,10 +215,11 @@ export interface CatalogCard {
   description?: string | RichNodes;
   /** A muted line under the name: the plugin of a plugin's skill. */
   note?: string;
-  /** A short status after the name, such as "Partly supported". */
-  badge?: string;
-  /** The item's page, or the admin page of an integration that waits for
-   * setup: the name links to it, and a click anywhere on the card opens
+  /** A short status after the name: a gray tag such as "Partly supported",
+   * or a coloured badge such as a green "Connected". */
+  badge?: string | BadgeProps;
+  /** The item's page, the setup page of a catalog entry, or the admin page
+   * of an integration that waits for setup: the name links to it, and a click anywhere on the card opens
    * it. An app that the user has not added has no page. */
   href?:
     | `/app/customize/${CustomizeTab}/${string}`
@@ -302,7 +303,11 @@ function CatalogItem({
                   {title}
                 </Text>
               )}
-              {badge && <Tag title={badge} />}
+              {typeof badge === "string" ? (
+                <Tag title={badge} />
+              ) : (
+                badge && <Badge {...badge} />
+              )}
             </Section>
             {note && (
               <Text as="p" font="secondary-body" color="text-03" maxLines={1}>
@@ -346,7 +351,7 @@ interface CatalogCardsProps {
   items: readonly CatalogCard[];
 }
 
-function CatalogCards({ items }: CatalogCardsProps) {
+export function CatalogCards({ items }: CatalogCardsProps) {
   return (
     <CardGrid columns="one-to-two" gap={3} equalRows>
       {items.map((item) => (
@@ -465,8 +470,8 @@ interface CustomizeCatalogProps {
   onQueryChange: (query: string) => void;
   /** Every section with items, in `groupBySection` order, after the search. */
   sections: CatalogSectionData[];
-  /** The user can create items on this tab, so the "Created by you" filter
-   * shows. */
+  /** The user can create items on this tab. The "Created by you" filter
+   * shows for them, and for a user who already has items of their own. */
   canCreate: boolean;
   /** The tab has no items at all, whatever the search. */
   empty: boolean;
@@ -506,7 +511,11 @@ export function CustomizeCatalog({
   const searchParams = useSearchParams();
   const chosen: CatalogFilter =
     searchParams.get("filter") === "mine" ? "mine" : "discover";
-  const filter = canCreate ? chosen : "discover";
+  const searching = query.trim() !== "";
+  const mine = sections.find((section) => section.id === "mine");
+  // A user who lost the create permission keeps the items they created.
+  const filters = canCreate || mine !== undefined || chosen === "mine";
+  const filter = filters ? chosen : "discover";
   // The sections that Show all opened (`?expanded=`), with the filter in the
   // URL, so a subpage's list crumb returns to the list as the user left it.
   const expanded = new Set(
@@ -526,8 +535,6 @@ export function CustomizeCatalog({
       { replace: true, scroll: false, shallow: true }
     );
   }
-  const searching = query.trim() !== "";
-  const mine = sections.find((section) => section.id === "mine");
   // The filters are exclusive: the user's own items are only under Created
   // by you. Without the filter row, Discover holds everything.
   const shown =
@@ -535,7 +542,7 @@ export function CustomizeCatalog({
       ? mine
         ? [mine]
         : []
-      : canCreate
+      : filters
         ? sections.filter((section) => section.id !== "mine")
         : sections;
   return (
@@ -547,7 +554,7 @@ export function CustomizeCatalog({
       loading={loading}
       error={error}
       headerChildren={
-        canCreate && (
+        filters && (
           <Section
             flexDirection="row"
             justifyContent="start"

@@ -112,6 +112,8 @@ class IntegrationActionView(BaseModel):
     argument_names: list[str] = []
     # The MCP server of an MCP tool; None for another action.
     mcp_server_id: int | None = None
+    # A safe call that an admin can run as a test of the sign-in.
+    can_test: bool = False
 
 
 class MemberAction(IntegrationActionView):
@@ -150,6 +152,9 @@ class MemberIntegration(BaseModel):
     products: list[MemberProductView] = []
     # The user added this integration.
     created_by_you: bool = False
+    # The user changes it on the member routes: the user added it, it is Off
+    # and given to nobody else, and the user has create:integrations.
+    private_to_you: bool = False
     # The names of the user's installed plugins that need this integration.
     # Only the member list and page fill it (plugin_needs.with_plugin_users).
     used_by_plugins: list[str] = []
@@ -267,6 +272,8 @@ class OpenApiConfigInput(BaseModel):
     openapi_document: str | None = None
     base_url: str | None = None
     endpoints: list[str] | None = None
+    # "METHOD /path" of each operation to keep; None keeps each one.
+    operations: list[str] | None = None
 
     @model_validator(mode="after")
     def _document_or_lines(self) -> "OpenApiConfigInput":
@@ -278,6 +285,14 @@ class OpenApiConfigInput(BaseModel):
         return self
 
 
+class DetectedSignIn(BaseModel):
+    auth_method: Literal["api_key", "oauth2"]
+    header_template: dict[str, str] | None = None
+    authorization_url: str | None = None
+    token_url: str | None = None
+    scopes: list[str] = []
+
+
 class OpenApiConfigView(BaseModel):
     shape: Literal[IntegrationShape.OPENAPI] = IntegrationShape.OPENAPI
     openapi_document: str
@@ -286,6 +301,14 @@ class OpenApiConfigView(BaseModel):
     # On import, one "METHOD /path: reason" line for each operation that was
     # dropped because no tool can call it.
     skipped: list[str] = []
+    # Set on import only. spec_url is where Onyx found the spec. title is
+    # the spec's ``info.title``, which names the new integration.
+    spec_url: str | None = None
+    # "METHOD /path" of each endpoint line, in the same order.
+    operation_keys: list[str] = []
+    title: str | None = None
+    description: str | None = None
+    detected_sign_in: DetectedSignIn | None = None
 
 
 class OpenApiEndpointsRequest(BaseModel):
@@ -309,6 +332,10 @@ class GraphQLConfigInput(BaseModel):
 
 class GraphQLIntrospectRequest(BaseModel):
     endpoint_url: str
+    # The sign-in of an endpoint that refuses introspection with none: the
+    # header template and the values of its placeholders.
+    header_template: dict[str, str] | None = None
+    fields: dict[str, str] = Field(default_factory=dict)
 
 
 IntegrationConfigInput = Annotated[
@@ -439,14 +466,17 @@ class CatalogIntegrationView(BaseModel):
     key: str
     name: str
     description: str
+    category: str
     # The admin creates an OAuth client in the vendor's console and enters
     # its ID and secret (``oauth_client`` with provider_mode "discovery").
     # Otherwise the sign-in registers a client by itself.
     needs_oauth_client: bool
     # Onyx's own client can sign in, so the admin can leave the client out.
     onyx_client_available: bool
-    # The caller can add integrations, so it can set up the entry.
+    # The caller can set up the entry for the organization or as their own.
     can_set_up: bool
+    # The caller can set up the entry as their own, through POST /integrations.
+    can_set_up_personally: bool
     # The redirect URI to register with the vendor's OAuth client.
     redirect_uri: str
     console_url: str | None
@@ -468,6 +498,11 @@ class IntegrationCreate(BaseModel):
     header_template: HeaderTemplate | None = None
     oauth_client: OAuthClientInput | None = None
     config: IntegrationConfigInput
+    # The shared credential, saved with the integration in one request.
+    organization_fields: dict[str, str] | None = None
+    # The creator's own credential, saved as the creator's connection in the
+    # same request, so a personal integration needs no second Connect.
+    user_fields: dict[str, str] | None = None
 
 
 class IntegrationUpdate(BaseModel):
@@ -482,6 +517,15 @@ class IntegrationUpdate(BaseModel):
     users_can_save_always_allow: bool | None = None
     oauth_client: OAuthClientInput | None = None
     config: IntegrationConfigInput | None = None
+
+
+class ConnectionTestResult(BaseModel):
+    # Onyx made no call when the caller has no sign-in or no safe action.
+    outcome: Literal["passed", "failed", "not_connected", "no_safe_call"]
+    status_code: int | None = None
+    # The start of the answer, or the reason, when the test did not pass.
+    detail: str | None = None
+    action_count: int = 0
 
 
 class IntegrationActionsResponse(BaseModel):

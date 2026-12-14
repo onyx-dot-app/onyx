@@ -14,6 +14,7 @@ import type {
 import { stricterPolicy } from "@/lib/integrations/utils";
 import PolicyToggle from "@/sections/actions/PolicyToggle";
 import { PanelSection } from "@/sections/customize/CustomizePanel";
+import { fetchErrorDetail } from "@/lib/fetcher";
 
 function currentPolicy(action: MemberAction): EffectivePolicy {
   return action.user_policy ?? action.effective_admin_policy;
@@ -84,9 +85,7 @@ export default function AlwaysAllowList({
       // The rollback drops the earlier saves still waiting for a reply, so
       // reload what the server saved.
       void mutate();
-      toast.error(
-        saveError instanceof Error ? saveError.message : t("saveFailed")
-      );
+      toast.error(fetchErrorDetail(saveError) ?? t("saveFailed"));
     }
   }
 
