@@ -165,14 +165,17 @@ function useStepListScroll(
   useEffect(() => cancelPending, [cancelPending]);
 
   // A card that mounts with an open step (a handover) shows the latest one
-  // one time, when its list first mounts.
+  // one time, when its list first mounts. As with a step that the user
+  // opens, the list then stops following its end, so the step stays in view
+  // also when it already fits.
   const pendingInitialIdRef = useRef(initialOpenId);
   useEffect(() => {
     const id = pendingInitialIdRef.current;
     if (!list || id === undefined) return;
     pendingInitialIdRef.current = undefined;
     const row = findRunStepRow(list, id);
-    if (!row || !scrollToFit(list, row)) return;
+    if (!row) return;
+    scrollToFit(list, row);
     atEndRef.current = false;
     lastTopRef.current = list.scrollTop;
   }, [list]);
