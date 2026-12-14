@@ -10,3 +10,6 @@ export const CHECKS_CARD_ID = "connector-checks-card";
 
 /** The Start Checks prompt's test id. */
 export const CHECKS_PROMPT_ID = "connector-checks-prompt";
+
+/** The page header's Start Checks button's test id. */
+export const CHECKS_HEADER_START_ID = "connector-checks-header-start";

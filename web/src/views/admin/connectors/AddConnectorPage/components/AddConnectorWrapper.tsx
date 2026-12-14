@@ -133,6 +133,7 @@ import {
   useConnectorChecks,
   useResetConnectorChecks,
 } from "@/lib/connectors/checks/hooks";
+import { CHECKS_HEADER_START_ID } from "@/lib/connectors/checks/constants";
 import type {
   ConnectorEditPlanResponse,
   ConnectorEditProposal,
@@ -921,6 +922,7 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
                       startChecksNext ? (
                         <Button
                           key="startChecks"
+                          data-testid={CHECKS_HEADER_START_ID}
                           icon={SvgPlay}
                           disabled={busy}
                           onClick={() => {
