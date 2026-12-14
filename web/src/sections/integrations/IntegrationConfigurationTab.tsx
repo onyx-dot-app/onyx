@@ -205,17 +205,22 @@ export default function IntegrationConfigurationTab({
       ? { ...signIn, providerMode: "discovery" }
       : signIn;
   const signInChanged = !isEqual(signInPayload(signInToSave), savedSignIn);
-  // A new client secret alone keeps the users' connections.
-  const withoutSecret = (payload: SignInPayload) =>
+  // A new client secret or client authentication alone keeps the users'
+  // connections: the server compares neither (sign_in_settings_for).
+  const reconnectSettings = (payload: SignInPayload) =>
     payload.oauth_client
       ? {
           ...payload,
-          oauth_client: { ...payload.oauth_client, client_secret: null },
+          oauth_client: {
+            ...payload.oauth_client,
+            client_secret: null,
+            token_endpoint_auth_method: null,
+          },
         }
       : payload;
   const signInReconnects = !isEqual(
-    withoutSecret(signInPayload(signInToSave)),
-    withoutSecret(savedSignIn)
+    reconnectSettings(signInPayload(signInToSave)),
+    reconnectSettings(savedSignIn)
   );
   // A new key remounts the sign-in card, so its send-as choice follows a
   // draft that replaces the old one.

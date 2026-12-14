@@ -2623,7 +2623,7 @@ test("keeps the other headers and the OAuth options in a sign-in change", async 
   );
 });
 
-test("a change from HTTP Basic to Request body sends the request body", async () => {
+test("a change from HTTP Basic to Request body saves with no reconnect warning", async () => {
   const fetchMock = mockFetch({
     [URL_DETAIL]: makeDetail({
       oauth_client: {
@@ -2649,12 +2649,14 @@ test("a change from HTTP Basic to Request body sends the request body", async ()
     })
   );
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
-  await confirmSignInChange(u);
   await waitFor(() =>
     expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toMatchObject({
       oauth_client: { token_endpoint_auth_method: "client_secret_post" },
     })
   );
+  expect(
+    screen.queryByText(detailCopy.configuration.signIn.confirm.title)
+  ).not.toBeInTheDocument();
 });
 
 test("keeps every saved header when the API key header changes", async () => {
