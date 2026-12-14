@@ -317,6 +317,8 @@ class CitationMode(str, Enum):
 
 class PresentationMode(str, Enum):
     ANSWER = "answer"
+    # The step's text shows as thinking: a research step, or the root's
+    # narration while its agents work (ChatMessageMetadata.narrates).
     RESEARCH = "research"
     PLAN = "plan"
     REPORT = "report"
@@ -736,6 +738,10 @@ class ChatMessageMetadata(BaseModel):
     documents: list[SearchDoc] = Field(default_factory=list)
     include_citations: bool = True
     elapsed_seconds: float = 0
+    # The root wrote the step while agents that the user's latest message
+    # started still worked. The message's answer comes after their results,
+    # so the step's text narrates progress and shows as thinking.
+    narrates: bool = False
 
 
 class ReceivedAgentInputs(BaseModel):

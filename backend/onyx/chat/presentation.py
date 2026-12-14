@@ -250,6 +250,8 @@ def message_presentation(metadata: BaseModel | None) -> MessageRendering:
         return metadata.model_copy(deep=True)
     presentation = MessageRendering()
     if isinstance(metadata, ChatMessageMetadata):
+        if metadata.narrates:
+            presentation.mode = PresentationMode.RESEARCH
         presentation.citation_mode = (
             CitationMode.HYPERLINK
             if metadata.include_citations

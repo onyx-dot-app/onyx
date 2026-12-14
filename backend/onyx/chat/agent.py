@@ -240,6 +240,10 @@ class ChatFeature(AgentFeature):
             tools = [tool for tool in tools if definition.offers(_names(tool.name))]
         self.shows_command_approvals = shows_command_approvals
         self.timezone = timezone
+        # Whether agents that the user's latest message started still work;
+        # the root's steps narrate while they do. The run that adopts a root
+        # sets it; None: the agent never narrates.
+        self.turn_agents_working: Callable[[], bool] | None = None
         tool_family = llm.config.tool_family
         agent_shape = AGENT_SHAPES[tool_family]
         # The fixed system block for the agent's role: a subagent, or a root
@@ -743,6 +747,8 @@ class ChatFeature(AgentFeature):
                 ),
                 include_citations=self.include_citations,
                 elapsed_seconds=time.monotonic() - self.started,
+                narrates=self.turn_agents_working is not None
+                and self.turn_agents_working(),
             ),
             assemble_messages=partial(
                 prepare_prompt,

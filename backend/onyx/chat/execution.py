@@ -756,6 +756,7 @@ class ChatTurnExecution:
                 }
                 persistence.initial_citations = dict(feature.initial_citations)
                 self._timezone = feature.timezone
+                feature.turn_agents_working = partial(_turn_agents_working, coordinator)
 
             new_root = (
                 create_chat_agent(
@@ -1106,6 +1107,18 @@ def bind_run_store(
     for info in store.list_agents():
         view.register(info)
     return store, view
+
+
+def _turn_agents_working(coordinator: AgentCoordinator) -> bool:
+    """Whether agents that the user's latest message started still work, so
+    that the message's answer waits for their results."""
+    return any(
+        agent.parent_id is not None
+        and agent.current_turn
+        and agent.status is not None
+        and not agent.status.is_terminal
+        for agent in coordinator.discover_agents()
+    )
 
 
 def host_agent_work(

@@ -82,6 +82,7 @@ from onyx.server.query_and_chat.streaming_models import (
     CustomToolStart,
     OverallStop,
     Packet,
+    ReasoningDelta,
 )
 from onyx.tools.interface import Tool
 from onyx.tools.models import CapabilityEntry, ToolContext
@@ -1567,3 +1568,35 @@ def test_resumed_run_adds_only_new_documents_after_whole_list_steps() -> None:
     assert projection.answer == (
         "See [[2]](https://example.com/b) and [[3]](https://example.com/c)."
     )
+
+
+@pytest.mark.parametrize("agents_working", [True, False])
+def test_root_narrates_while_its_turn_agents_work(agents_working: bool) -> None:
+    """While agents that the user's latest message started still work, the
+    root's text narrates: it shows as thinking and is no answer, live and in
+    replay. The message's answer comes after the agents' results."""
+    runs: list[Run] = []
+    output: queue.Queue[Packet] = queue.Queue()
+    text = "Two research agents are still running."
+    agent, feature = chat_agent(ScriptedLLM([Delta(content=text)]), [EchoTool()])
+    feature.turn_agents_working = lambda: agents_working
+    run_agent(
+        agent,
+        runs=runs,
+        messages=[UserMessage(content="Research this")],
+        max_steps=2,
+        listener=ResponsePresenter(
+            Emitter(model_idx=0, publish=output.put_nowait)
+        ).consume,
+    )
+    snapshot = runs[-1].snapshot()
+    assert snapshot is not None
+    projection = project_response(snapshot, tool_ids={})
+    assert projection.response is not None
+    assert projection.answer == ("" if agents_working else text)
+    live = [output.get_nowait() for _ in range(output.qsize())]
+    replayed = replay_response(projection.response, {}, projection.presentation, {})
+    for packets in (live, replayed):
+        kinds = {type(packet.obj) for packet in packets}
+        assert (ReasoningDelta in kinds) is agents_working
+        assert (AgentResponseStart in kinds) is not agents_working
