@@ -397,9 +397,10 @@ test("a group added under Access is Available, so Save works at once", async () 
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", `${URL_DETAIL}/availability`)).toEqual(
       {
-        state: "off",
+        state: null,
         group_settings: [{ group_id: 3, state: "available" }],
-        user_ids: null,
+        added_user_ids: [],
+        removed_user_ids: [],
       }
     )
   );
