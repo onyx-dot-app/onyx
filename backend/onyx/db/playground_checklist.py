@@ -19,6 +19,7 @@ from onyx.db.models import (
     SearchDoc,
 )
 from onyx.db.users import get_total_filtered_users_count
+from onyx.tools.tool_implementations.web_search.models import WEB_SEARCH_PREFIX
 
 
 def _exists(db_session: Session, *conditions: ColumnElement[bool]) -> bool:
@@ -56,6 +57,8 @@ def has_cited_own_document(db_session: Session, user_id: UUID) -> bool:
         ChatMessage__SearchDoc.chat_message_id == ChatMessage.id,
         ChatMessage__SearchDoc.search_doc_id == SearchDoc.id,
         SearchDoc.is_internet.is_not(True),
+        # A page opened from the web by its URL is not marked as internet.
+        SearchDoc.document_id.not_like(f"{WEB_SEARCH_PREFIX}%"),
         # The citations map each citation number to a document id. A message
         # with none stores JSON null, where the path finds nothing.
         func.jsonb_path_exists(

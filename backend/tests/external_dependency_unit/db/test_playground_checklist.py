@@ -52,6 +52,7 @@ from onyx.db.playground_checklist import (
     has_scheduled_task,
 )
 from onyx.db.scheduled_task import create_scheduled_task, soft_delete_scheduled_task
+from onyx.tools.tool_implementations.web_search.models import WEB_SEARCH_PREFIX
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.db.agent_sharing_helpers import (
     create_test_persona,
@@ -85,11 +86,17 @@ def _cite(
     chat: ChatSession,
     *,
     from_the_web: bool = False,
+    opened_from_the_web: bool = False,
     cited: bool = True,
 ) -> None:
-    """An answer in ``chat`` that cites one document, or none."""
+    """An answer in ``chat`` that cites one document, or none. A page opened
+    from the web by its URL is not marked as internet."""
     document = SearchDoc(
-        document_id=f"doc-{uuid4().hex}",
+        document_id=(
+            f"{WEB_SEARCH_PREFIX}https://example.com/{uuid4().hex}"
+            if opened_from_the_web
+            else f"doc-{uuid4().hex}"
+        ),
         chunk_ind=0,
         semantic_id="Handbook",
         link=None,
@@ -293,6 +300,7 @@ def test_web_citations_uncited_answers_bots_and_other_people_do_not_count(
     someone_else = make_test_user("checklist_cited_other")
 
     _cite(db_session, _chat(db_session, user), from_the_web=True)
+    _cite(db_session, _chat(db_session, user), opened_from_the_web=True)
     _cite(db_session, _chat(db_session, user), cited=False)
     _cite(db_session, _chat(db_session, user, bot=True))
     _cite(db_session, _chat(db_session, someone_else))
