@@ -16883,7 +16883,7 @@
       }
     },
     "adminTable": {
-      "label": "Benutzerdefinierte Skills",
+      "label": "Skills",
       "columns": {
         "name": "Name",
         "source": "Quelle",
@@ -16899,6 +16899,7 @@
       "delete": "Löschen",
       "select": "{name} auswählen",
       "selectReason": {
+        "builtIn": "Onyx stellt dies bereit, daher können Sie es nicht ändern.",
         "pluginSkill": "Teil des Plugins {plugin}. Wählen Sie das Plugin auf der Seite „Plugins“ aus.",
         "noEditAccess": "{kind, select, plugin {Sie können nur Plugins ändern, die Ihnen gehören oder die Sie bearbeiten dürfen.} other {Sie können nur Skills ändern, die Ihnen gehören oder die Sie bearbeiten dürfen.}}"
       },
@@ -17591,10 +17592,15 @@
       "marketplaceHint": "Marktplatz"
     },
     "adminSource": {
-      "all": "Alle Quellen",
+      "all": "Alle Marktplätze",
       "library": "Organisationsbibliothek",
-      "upload": "Uploads von Benutzern",
-      "label": "Nach Quelle filtern"
+      "upload": "Von Mitgliedern erstellt",
+      "label": "Nach Marktplatz filtern",
+      "organizationAll": "Alle",
+      "builtin": "Onyx-Bibliothek",
+      "libraryDescription": "Skills und Plugins, die für die Organisation veröffentlicht wurden.",
+      "uploadDescription": "Private Skills und Plugins, die Mitglieder erstellt oder hochgeladen haben.",
+      "builtinDescription": "Skills und Plugins, die Onyx bereitstellt."
     },
     "builtinNames": {
       "pptx": "Präsentationen"

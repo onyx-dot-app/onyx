@@ -16883,7 +16883,7 @@
       }
     },
     "adminTable": {
-      "label": "自定义技能",
+      "label": "技能",
       "columns": {
         "name": "名称",
         "source": "来源",
@@ -16899,6 +16899,7 @@
       "delete": "删除",
       "select": "选择 {name}",
       "selectReason": {
+        "builtIn": "此项由 Onyx 提供，因此无法更改。",
         "pluginSkill": "属于 {plugin} 插件。请在“插件”页面选择该插件。",
         "noEditAccess": "{kind, select, plugin {你只能更改你拥有或可编辑的插件。} other {你只能更改你拥有或可编辑的技能。}}"
       },
@@ -17591,10 +17592,15 @@
       "marketplaceHint": "市场"
     },
     "adminSource": {
-      "all": "所有来源",
+      "all": "所有市场",
       "library": "组织库",
-      "upload": "用户上传",
-      "label": "按来源筛选"
+      "upload": "成员创建",
+      "label": "按市场筛选",
+      "organizationAll": "全部",
+      "builtin": "Onyx 库",
+      "libraryDescription": "已发布到组织的技能和插件。",
+      "uploadDescription": "成员创建或上传的私有技能和插件。",
+      "builtinDescription": "Onyx 提供的技能和插件。"
     },
     "builtinNames": {
       "pptx": "演示文稿"

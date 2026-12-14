@@ -19911,7 +19911,7 @@ export interface components {
          * @description Where a plugin comes from. A marketplace grants no access.
          * @enum {string}
          */
-        MarketplaceKind: "user_uploads" | "organization_library" | "github";
+        MarketplaceKind: "user_uploads" | "organization_library" | "github" | "onyx";
         /** MarketplaceList */
         MarketplaceList: {
             /** Marketplaces */

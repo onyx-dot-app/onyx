@@ -16883,7 +16883,7 @@
       }
     },
     "adminTable": {
-      "label": "カスタムスキル",
+      "label": "スキル",
       "columns": {
         "name": "名前",
         "source": "ソース",
@@ -16899,6 +16899,7 @@
       "delete": "削除",
       "select": "{name} を選択",
       "selectReason": {
+        "builtIn": "Onyx が提供しているため、変更できません。",
         "pluginSkill": "{plugin} プラグインの一部です。プラグインページでプラグインを選択してください。",
         "noEditAccess": "{kind, select, plugin {変更できるのは、自分が所有しているか編集できるプラグインだけです。} other {変更できるのは、自分が所有しているか編集できるスキルだけです。}}"
       },
@@ -17591,10 +17592,15 @@
       "marketplaceHint": "マーケットプレイス"
     },
     "adminSource": {
-      "all": "すべての提供元",
+      "all": "すべてのマーケットプレイス",
       "library": "組織ライブラリ",
-      "upload": "ユーザーのアップロード",
-      "label": "提供元で絞り込む"
+      "upload": "メンバーが作成",
+      "label": "マーケットプレイスで絞り込む",
+      "organizationAll": "すべて",
+      "builtin": "Onyx ライブラリ",
+      "libraryDescription": "組織に公開されたスキルとプラグイン。",
+      "uploadDescription": "メンバーが作成またはアップロードした非公開のスキルとプラグイン。",
+      "builtinDescription": "Onyx が提供するスキルとプラグイン。"
     },
     "builtinNames": {
       "pptx": "プレゼンテーション"

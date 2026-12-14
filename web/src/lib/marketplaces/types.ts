@@ -128,10 +128,12 @@ export interface MarketplaceList {
   marketplaces: MarketplaceSummary[];
 }
 
+/** `onyx` is the marketplace of the built-ins, which Onyx ships. */
 export type MarketplaceKind =
   | "user_uploads"
   | "organization_library"
-  | "github";
+  | "github"
+  | "onyx";
 
 export interface SkillMarketplace {
   id: string;
