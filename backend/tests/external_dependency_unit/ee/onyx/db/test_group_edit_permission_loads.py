@@ -18,7 +18,7 @@ from onyx.db.models import User, User__UserGroup, UserGroup
 from onyx.server.manage.users import list_all_users_basic_info
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
 from tests.external_dependency_unit.permission_grants import (
-    users_loaded_with_permissions,
+    permission_queries,
 )
 
 _MEMBERS = 12
@@ -75,51 +75,51 @@ def crowd(
 def test_adding_a_user_loads_no_member_permissions(
     db_session: Session, crowd: _Crowd
 ) -> None:
-    with users_loaded_with_permissions() as loaded:
+    with permission_queries() as queries:
         add_users_to_user_group(
             db_session, crowd.admin, crowd.group_id, [crowd.outsider_id]
         )
-    assert loaded == []
+    assert queries == []
 
 
 def test_updating_a_group_loads_no_member_permissions(
     db_session: Session, crowd: _Crowd
 ) -> None:
-    with users_loaded_with_permissions() as loaded:
+    with permission_queries() as queries:
         update_user_group(
             db_session,
             crowd.admin,
             crowd.group_id,
             UserGroupUpdate(user_ids=[*crowd.member_ids, crowd.outsider_id]),
         )
-    assert loaded == []
+    assert queries == []
 
 
 def test_setting_a_manager_loads_no_member_permissions(
     db_session: Session, crowd: _Crowd
 ) -> None:
-    with users_loaded_with_permissions() as loaded:
+    with permission_queries() as queries:
         set_group_manager(
             crowd.group_id,
             SetGroupManagerRequest(user_id=crowd.member_ids[0], is_manager=True),
             crowd.admin,
             db_session,
         )
-    assert loaded == []
+    assert queries == []
 
 
 def test_deleting_a_group_loads_no_member_permissions(
     db_session: Session, crowd: _Crowd
 ) -> None:
-    with users_loaded_with_permissions() as loaded:
+    with permission_queries() as queries:
         delete_user_group(crowd.group_id, crowd.admin, db_session)
-    assert loaded == []
+    assert queries == []
 
 
 def test_the_user_directory_loads_no_permissions(
     db_session: Session, crowd: _Crowd
 ) -> None:
-    with users_loaded_with_permissions() as loaded:
+    with permission_queries() as queries:
         listed = list_all_users_basic_info(
             SimpleNamespace(state=SimpleNamespace()),  # ty: ignore[invalid-argument-type]
             False,
@@ -128,4 +128,4 @@ def test_the_user_directory_loads_no_permissions(
             None,
         )
     assert {snapshot.id for snapshot in listed} >= set(crowd.member_ids)
-    assert loaded == []
+    assert queries == []

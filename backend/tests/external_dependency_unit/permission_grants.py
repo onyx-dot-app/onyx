@@ -1,8 +1,9 @@
 from collections.abc import Generator
 from contextlib import contextmanager
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from sqlalchemy import delete, event, select, update
+from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import GrantSource, Permission
@@ -55,28 +56,37 @@ def manage_default_groups(db_session: Session, user: User) -> None:
     db_session.refresh(user, ["effective_permissions", "is_group_manager"])
 
 
+# The aliases of the two permission subqueries on User (onyx/db/models.py).
+_PERMISSION_SUBQUERY_ALIASES = ("permission_source_grant", "manager_membership")
+
+
 @contextmanager
-def users_loaded_with_permissions() -> Generator[list[UUID], None, None]:
-    """Collect the id of every User row that loads its permissions inside the
-    block, by any query or lazy relationship load.
+def permission_queries() -> Generator[list[str], None, None]:
+    """Collect every SQL statement inside the block that computes a user's
+    permissions or manager flag: a User row load, a lazy relationship load, or a
+    later read of a deferred value.
 
     Each User row load computes the permissions with two subqueries, and the
     `user-load-permissions` lint sees only direct selects. A path that loads
     many users (a group edit, a listing, an export) asserts with this helper
-    that it loads permissions only for the users it checks, for example only the
-    acting user. Such a path selects the columns it needs or passes
-    `SKIP_USER_PERMISSIONS`."""
-    loaded: list[UUID] = []
+    that it computes no permissions beyond the users it checks. Such a path
+    selects the columns it needs or passes `SKIP_USER_PERMISSIONS`."""
+    statements: list[str] = []
 
-    def record(user: User, _context: object) -> None:
-        if "effective_permissions" in user.__dict__:
-            loaded.append(user.id)
+    def record(
+        _conn: Connection,
+        _cursor: object,
+        statement: str,
+        *_args: object,
+    ) -> None:
+        if any(alias in statement for alias in _PERMISSION_SUBQUERY_ALIASES):
+            statements.append(statement)
 
-    event.listen(User, "load", record)
+    event.listen(Engine, "before_cursor_execute", record)
     try:
-        yield loaded
+        yield statements
     finally:
-        event.remove(User, "load", record)
+        event.remove(Engine, "before_cursor_execute", record)
 
 
 def delete_grant_group(db_session: Session, group_id: int) -> None:
