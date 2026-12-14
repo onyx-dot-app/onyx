@@ -78,7 +78,7 @@ export class ToolApprovalCard {
   /** The steps of `count` calls in the transcript wait for approval. */
   async expectWaitingSteps(count: number): Promise<void> {
     await expect(
-      this.transcript.getByText("Waiting for your approval", { exact: true })
+      this.transcript.getByText("Waiting for your approval...", { exact: true })
     ).toHaveCount(count, { timeout: 30_000 });
   }
 
@@ -134,7 +134,7 @@ export class ToolApprovalCard {
    *  the agent's request. */
   async expectNoStepWaits(): Promise<void> {
     await expect(
-      this.transcript.getByText("Waiting for your approval", { exact: true })
+      this.transcript.getByText("Waiting for your approval...", { exact: true })
     ).toHaveCount(0);
   }
 
@@ -143,7 +143,7 @@ export class ToolApprovalCard {
   async expectApproved(timeout = 30_000): Promise<void> {
     await expect(this.dock).toHaveCount(0, { timeout });
     await expect(
-      this.transcript.getByText("Waiting for your approval", { exact: true })
+      this.transcript.getByText("Waiting for your approval...", { exact: true })
     ).toHaveCount(0);
     await expect(this.transcript.getByText(/^Not run: /)).toHaveCount(0);
     await expect(this.transcript.getByTestId("tool-approval-card")).toHaveCount(
