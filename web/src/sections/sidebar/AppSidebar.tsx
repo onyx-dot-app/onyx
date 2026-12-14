@@ -247,11 +247,13 @@ export default function AppSidebar() {
   const { refreshCurrentProjectDetails, currentProjectId } =
     useProjectsContext();
 
-  const [pendingMoveChatSession, setPendingMoveChatSession] =
-    useState<ChatSession | null>(null);
-  const [pendingMoveProjectId, setPendingMoveProjectId] = useState<
-    number | null
-  >(null);
+  // A dropped custom-agent chat that waits for the user to confirm its move.
+  const [pendingDrop, setPendingDrop] = useState<{
+    chat: ChatSession;
+    from: string;
+    to: string;
+    targetProjectId: number;
+  } | null>(null);
   const moveCustomAgentModal = useCreateModal();
 
   const sensors = useSensors(
@@ -329,8 +331,7 @@ export default function AppSidebar() {
       }
 
       if (shouldShowMoveModal(chat)) {
-        setPendingMoveChatSession(chat);
-        setPendingMoveProjectId(targetProjectId);
+        setPendingDrop({ chat, from, to, targetProjectId });
         moveCustomAgentModal.toggle(true);
         return;
       }
@@ -393,8 +394,7 @@ export default function AppSidebar() {
           <MoveCustomAgentChatModal
             onCancel={() => {
               moveCustomAgentModal.toggle(false);
-              setPendingMoveChatSession(null);
-              setPendingMoveProjectId(null);
+              setPendingDrop(null);
             }}
             onConfirm={async (doNotShowAgain: boolean) => {
               if (doNotShowAgain && typeof window !== "undefined") {
@@ -403,15 +403,15 @@ export default function AppSidebar() {
                   "true"
                 );
               }
-              const chat = pendingMoveChatSession;
-              const target = pendingMoveProjectId;
+              const drop = pendingDrop;
               moveCustomAgentModal.toggle(false);
-              setPendingMoveChatSession(null);
-              setPendingMoveProjectId(null);
-              if (chat && target != null) {
+              setPendingDrop(null);
+              if (drop) {
+                const moveId = startMove(drop.chat, drop.from, drop.to);
                 try {
-                  await performChatMove(target, chat);
+                  await performChatMove(drop.targetProjectId, drop.chat);
                 } catch (error) {
+                  endMove(moveId);
                   showErrorNotification(moveChatErrorMessage);
                 }
               }

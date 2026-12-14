@@ -44,6 +44,11 @@ export interface Toast extends ToastOptions {
   /** True when the caller gave no `duration`, so the toast follows the default. */
   defaultDuration: boolean;
   createdAt: number;
+  /**
+   * Changes each time the toast is fired, and only then: a preference update
+   * keeps it. A staggered close uses it to skip a toast fired meanwhile.
+   */
+  generation: number;
   /** True while the exit animation plays. */
   leaving?: boolean;
   /**
@@ -90,6 +95,7 @@ const running = new Map<
 >();
 
 let nextId = 0;
+let nextGeneration = 0;
 // For toasts fired without a duration. See `toast.setPersistentByDefault`.
 let defaultDuration = DEFAULT_DURATION;
 
@@ -159,6 +165,7 @@ function addToast(options: ToastOptions): string {
     // A toast that never times out must be closable.
     dismissible: duration === Infinity || (options.dismissible ?? true),
     createdAt: Date.now(),
+    generation: ++nextGeneration,
   };
 
   const method = TOAST_CONSOLE_METHOD[level];
@@ -232,13 +239,13 @@ function markLeaving(id: string): void {
  * exit (`closeToast`). A toast fired meanwhile stays.
  */
 function closeAll(): void {
-  // Newest first: the stack shows the newest toast at the top. Toasts are
-  // replaced, never changed, so a toast fired with the same id meanwhile is
-  // a different entry and stays.
+  // Newest first: the stack shows the newest toast at the top. A toast fired
+  // with the same id meanwhile has a new generation and stays.
   const entries = [...toasts].reverse();
   entries.forEach((entry, index) => {
     const close = () => {
-      if (toasts.find((t) => t.id === entry.id) !== entry) return;
+      const current = toasts.find((t) => t.id === entry.id);
+      if (current?.generation !== entry.generation) return;
       closeToast(entry.id);
     };
     if (index === 0) close();

@@ -216,7 +216,14 @@ const ChatScrollContainer = React.memo(
     // The reveal that is easing a row into view: its own scroll steps are
     // layout, not the user's, also right after the click that opened the
     // row. A newer reveal or the user's scroll input takes it away.
-    const revealEasingRef = useRef<object | null>(null);
+    const revealEasingRef = useRef<{
+      reveal: {
+        restoreFollowing: boolean;
+        inputRevision: number;
+        container: Element;
+      };
+      moved: boolean;
+    } | null>(null);
     const pointerHeldRef = useRef(false);
     // A catch-up deferred until the user's scroll input settles.
     const settleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -503,13 +510,18 @@ const ChatScrollContainer = React.memo(
         return;
       }
       const previous = pendingRevealRef.current;
+      // A reveal that eases without a move yet also passes on its restore.
+      const easing = revealEasingRef.current;
       const inputRevision = scrollInputRevisionRef.current;
+      const inherits = (other: typeof previous) =>
+        other?.container === container &&
+        other.inputRevision === inputRevision &&
+        other.restoreFollowing;
       const reveal = {
         restoreFollowing:
           modeRef.current === "following" ||
-          (previous?.container === container &&
-            previous.inputRevision === inputRevision &&
-            previous.restoreFollowing),
+          inherits(previous) ||
+          (!!easing && !easing.moved && inherits(easing.reveal)),
         inputRevision,
         container,
       };
@@ -520,8 +532,7 @@ const ChatScrollContainer = React.memo(
       // the view move together. Scroll input, another reveal, a change of
       // mode or a closed row stops it.
       let frame: number | null = null;
-      const token = {};
-      let moved = false;
+      const token = { reveal, moved: false };
       const owned = () => revealEasingRef.current === token;
       const restore = () => {
         if (reveal.restoreFollowing) modeRef.current = "following";
@@ -537,7 +548,7 @@ const ChatScrollContainer = React.memo(
             frame = null;
             if (owned()) {
               revealEasingRef.current = null;
-              if (!moved && stillOurs()) restore();
+              if (!token.moved && stillOurs()) restore();
             }
           }
           return;
@@ -596,11 +607,11 @@ const ChatScrollContainer = React.memo(
               delta,
               Math.max(1, delta * REVEAL_EASE_SHARE)
             );
-            moved = true;
+            token.moved = true;
           } else if (elapsed > FOLD_OPEN_MS || elapsed >= REVEAL_EASE_MAX_MS) {
             stop();
             // A row that fits needed no move: the view follows again.
-            if (!moved) restoreIfFits(hiddenBelow);
+            if (!token.moved) restoreIfFits(hiddenBelow);
             return;
           }
           frame = requestAnimationFrame(ease);
