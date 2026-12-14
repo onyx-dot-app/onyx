@@ -218,7 +218,8 @@ test("an SVG tile draws its image and a CSV tile shows its rows", async () => {
     )
   );
   const sales = screen.getByRole("button", { name: "Open sales.csv" });
-  await waitFor(() => expect(sales).toHaveTextContent("North,Ana"));
+  await waitFor(() => expect(sales).toHaveTextContent("NorthAna"));
+  expect(within(sales).getByText("owner")).toBeInTheDocument();
 
   // A drawing the browser cannot render falls back to the file's icon
   const drawing = logo.querySelector("img");

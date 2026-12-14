@@ -6,6 +6,7 @@ import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
 
 const ARTIFACT_ID = "5b1d2c3e-0000-4000-8000-000000000000";
 const LINK = `/app/artifacts/${ARTIFACT_ID}/v1`;
+const LIBRARY_PAGE = `/app?libraryFile=${ARTIFACT_ID}&libraryVersion=1`;
 
 const mockGo = jest.fn();
 const mockNavigation = { go: mockGo };
@@ -58,18 +59,27 @@ describe("ArtifactLinkPage", () => {
     return render(<ArtifactLinkPage artifactId={ARTIFACT_ID} version={1} />);
   }
 
-  test("the owner goes to the owning chat with the version", async () => {
+  test("the owner goes to the file's Library page with the version", async () => {
     renderPage();
     await act(async () => respond(FILE));
     expect(mockGo).toHaveBeenCalledTimes(1);
-    expect(mockGo.mock.calls[0]?.[0]).toContain("chat-1");
+    expect(mockGo.mock.calls[0]?.[0]).toBe(LIBRARY_PAGE);
+  });
+
+  test("a reader of the chat goes to its shared view", async () => {
+    renderPage();
+    await act(async () =>
+      respond({ ...FILE, access: "chat_reader", chat_id: "chat-1" })
+    );
+    expect(mockGo).toHaveBeenCalledTimes(1);
+    expect(mockGo.mock.calls[0]?.[0]).toContain("/app/shared/chat-1");
   });
 
   test("a cached response of an earlier visit waits for the fresh one", async () => {
     const cache = new Map([
       [
         SWR_KEYS.chatArtifact(ARTIFACT_ID, 1),
-        { data: { ...FILE, chat_id: "old" } },
+        { data: { ...FILE, access: "chat_reader", chat_id: "old" } },
       ],
     ]);
     render(
@@ -83,7 +93,7 @@ describe("ArtifactLinkPage", () => {
     await waitFor(() => expect(global.fetch).toHaveBeenCalled());
     await act(async () => respond(FILE));
     expect(mockGo).toHaveBeenCalledTimes(1);
-    expect(mockGo.mock.calls[0]?.[0]).toContain("chat-1");
+    expect(mockGo.mock.calls[0]?.[0]).toBe(LIBRARY_PAGE);
   });
 
   test("a response after the user left the link sends the user nowhere", async () => {

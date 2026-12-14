@@ -155,11 +155,14 @@ from onyx.db.question_request import (
     get_question_requests,
     resolve_question_requests__no_commit,
 )
+from onyx.db.scheduled_task import get_run_of_chat_session
 from onyx.db.skill import list_chat_skills
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.staging import delete_files_best_effort
 from onyx.integrations.access import mentionable_integrations
 from onyx.integrations.models import ApprovalMode
+from onyx.integrations.policy import always_asks
+from onyx.library.linked_files import mentionable_library_files
 from onyx.llm.cancellation import CancelReason
 from onyx.llm.models import Message, ToolCall, ToolResult, UserMessage
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
@@ -799,6 +802,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     mentionable_integrations(
                         self._user, self._persona_id, picks, session
                     ),
+                    mentionable_library_files(self._user.id, picks, session),
                     self._user.id,
                     session,
                     with_sandbox=self._sandbox_tools,
@@ -1708,6 +1712,16 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             return None
         if details.builtin_action is not None:
             scope = scope.model_copy(update={"builtin_action": details.builtin_action})
+        if scope.builtin_action is not None and always_asks(None, scope.builtin_action):
+            # A scheduled run's chat parks until its owner answers, which an
+            # action that always asks does not wait for.
+            if self._approval_mode is not ApprovalMode.INTERACTIVE:
+                return cannot_ask_result(call.name)
+            with get_session_with_tenant(tenant_id=self.tenant_id) as session:
+                if get_run_of_chat_session(
+                    session, self.chat_session_id, self._user.id
+                ):
+                    return cannot_ask_result(call.name)
         arguments = tool_arguments_for_display(call)
         if scope.auto:
             auto_call = AutoApprovalCall(

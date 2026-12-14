@@ -111,6 +111,10 @@ interface ChatSessionData {
 interface ChatSessionStore {
   currentSessionId: string | null;
   sessions: Map<string, ChatSessionData>;
+  // The right panel of a new chat, before its first message makes the chat:
+  // a Library file opens here. The chat that the first message makes takes
+  // it.
+  draftRightPanel: ChatRightPanelState;
 
   setCurrentSession: (sessionId: string | null) => void;
   suppressRunMarkers: (sessionId?: string) => void;
@@ -168,6 +172,7 @@ interface ChatSessionStore {
   ) => void;
   /** Applies a right panel transition to the open chat. */
   updateCurrentRightPanel: (action: ChatRightPanelAction) => void;
+  setDraftRightPanel: (panel: ChatRightPanelState) => void;
   updateHasSentLocalUserMessage: (
     sessionId: string,
     hasSentLocalUserMessage: boolean
@@ -289,6 +294,7 @@ const MAX_CACHED_SESSIONS = 10;
 export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
   currentSessionId: null,
   sessions: new Map<string, ChatSessionData>(),
+  draftRightPanel: INITIAL_RIGHT_PANEL,
 
   setCurrentSession: (sessionId: string | null) => {
     set((state) => {
@@ -344,6 +350,10 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
 
       return { sessions: newSessions };
     });
+  },
+
+  setDraftRightPanel: (panel: ChatRightPanelState) => {
+    set({ draftRightPanel: panel });
   },
 
   applyLoadedSession: (
@@ -514,9 +524,14 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
   },
 
   updateCurrentRightPanel: (action: ChatRightPanelAction) => {
-    const { currentSessionId, sessions } = get();
-    const session = currentSessionId ? sessions.get(currentSessionId) : null;
-    if (!currentSessionId || !session) return;
+    const { currentSessionId, sessions, draftRightPanel } = get();
+    if (!currentSessionId) {
+      const panel = rightPanelReducer(draftRightPanel, action);
+      if (panel !== draftRightPanel) set({ draftRightPanel: panel });
+      return;
+    }
+    const session = sessions.get(currentSessionId);
+    if (!session) return;
     const rightPanel = rightPanelReducer(session.rightPanel, action);
     if (rightPanel === session.rightPanel) return;
     get().updateSessionData(currentSessionId, { rightPanel });
@@ -854,23 +869,24 @@ export const useIsFetchingChatMessages = () =>
     return currentSession?.isFetchingChatMessages ?? false;
   });
 
+/** The open chat's right panel, or a new chat's draft panel. */
+function currentRightPanel(state: ChatSessionStore): ChatRightPanelState {
+  if (state.currentSessionId === null) return state.draftRightPanel;
+  return (
+    state.sessions.get(state.currentSessionId)?.rightPanel ??
+    INITIAL_RIGHT_PANEL
+  );
+}
+
 /** The open chat's right panel (lib/chat/rightPanel.ts). */
 export const useCurrentRightPanelState = () =>
-  useChatSessionStore((state) => {
-    const { currentSessionId, sessions } = state;
-    const currentSession = currentSessionId
-      ? sessions.get(currentSessionId)
-      : null;
-    return currentSession?.rightPanel ?? INITIAL_RIGHT_PANEL;
-  });
+  useChatSessionStore(currentRightPanel);
 
 /** The open chat's Sources search and filters, and nothing else of its panel. */
 export const useCurrentSourcesFilters = () =>
   useChatSessionStore(
     useShallow((state) => {
-      const panel =
-        state.sessions.get(state.currentSessionId ?? "")?.rightPanel ??
-        INITIAL_RIGHT_PANEL;
+      const panel = currentRightPanel(state);
       return {
         search: panel.sourcesSearch,
         connectors: panel.sourcesConnectors,
@@ -891,25 +907,21 @@ export const useSourcesShown = () =>
 
 /** Whether the open chat's right panel is open, on any tab. */
 export const useRightPanelShown = () =>
-  useChatSessionStore((state) => {
-    const { currentSessionId, sessions } = state;
-    const currentSession = currentSessionId
-      ? sessions.get(currentSessionId)
-      : null;
-    return (
-      (currentSession?.rightPanel ?? INITIAL_RIGHT_PANEL).mode !== "closed"
-    );
-  });
+  useChatSessionStore((state) => currentRightPanel(state).mode !== "closed");
 
 /** Closes the open chat's right panel, or opens it on Files. */
 export function toggleRightPanelInChat(): void {
   const store = useChatSessionStore.getState();
   const { currentSessionId, sessions } = store;
-  const session =
-    currentSessionId !== null ? sessions.get(currentSessionId) : undefined;
-  if (!session) return;
+  // A new chat has a panel only once a Library file opens in it
+  if (
+    currentSessionId === null
+      ? store.draftRightPanel.tabs.length === 0
+      : !sessions.has(currentSessionId)
+  )
+    return;
   store.updateCurrentRightPanel(
-    session.rightPanel.mode !== "closed"
+    currentRightPanel(store).mode !== "closed"
       ? { type: "closePanel" }
       : { type: "showFiles" }
   );

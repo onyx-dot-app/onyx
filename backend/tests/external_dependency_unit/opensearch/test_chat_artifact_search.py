@@ -19,7 +19,7 @@ from onyx.context.search.pipeline import search_pipeline
 from onyx.db.api_key import remove_all_api_keys__no_commit
 from onyx.db.chat import save_chat_artifact
 from onyx.db.engine.async_sql_engine import get_async_session_context_manager
-from onyx.db.enums import ChatArtifactIndexStatus
+from onyx.db.enums import ChatArtifactIndexStatus, LibraryItemKind
 from onyx.db.models import ApiKey, ChatArtifact, ChatSession, User
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.users import delete_user_from_db, finish_user_delete
@@ -28,11 +28,23 @@ from onyx.document_index.factory import (
     get_default_document_index,
 )
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
+from onyx.library.models import (
+    ArtifactAtPath,
+)
+from onyx.server.features.library import api as library_api
+from onyx.server.features.library.api import (
+    delete_library_items,
+    update_library_file,
+)
+from onyx.server.features.library.models import (
+    LibraryItemReference,
+    LibraryItemsRequest,
+    UpdateLibraryFileRequest,
+)
 from onyx.server.query_and_chat.chat_backend import (
     delete_all_chat_sessions,
     delete_chat_session_by_id,
 )
-from onyx.tools.tool_implementations.sandbox.models import ArtifactAtPath
 from onyx.tools.tool_implementations.search import search_tool
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
@@ -68,11 +80,15 @@ def _publish_and_index(db_session: Session, user: User, word: str) -> UUID:
     )
     if published.artifact_id is None:
         raise RuntimeError("save_chat_artifact always sets the artifact")
+    _index_now(published.artifact_id)
+    return published.artifact_id
+
+
+def _index_now(artifact_id: UUID) -> None:
     process_single_chat_artifact.run(
-        artifact_id=str(published.artifact_id),  # ty: ignore[invalid-argument-type]
+        artifact_id=str(artifact_id),  # ty: ignore[invalid-argument-type]
         tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,  # ty: ignore[invalid-argument-type]
     )
-    return published.artifact_id
 
 
 def _found(
@@ -156,9 +172,10 @@ def test_internal_search_is_available_with_only_published_files(
     "delete",
     ["soft chat delete", "hard chat delete", "delete of all chats"],
 )
-def test_a_deleted_chat_takes_its_files_out_of_search(
+def test_a_deleted_chat_keeps_its_files_in_search(
     db_session: Session, make_test_user: MakeTestUser, delete: str
 ) -> None:
+    """Library files outlive their chats, so their documents stay."""
     owner = make_test_user("artifact_search_delete")
     word = f"wombat{uuid4().hex[:8]}"
     artifact_id = _publish_and_index(db_session, owner, word)
@@ -176,13 +193,58 @@ def test_a_deleted_chat_takes_its_files_out_of_search(
                 user=owner,
             )
 
-        assert not _found(db_session, owner, word, document_id)
+        assert _found(db_session, owner, word, document_id)
         db_session.expire_all()
-        artifact = db_session.get(ChatArtifact, artifact_id)
-        # A soft delete keeps the row, outside the indexing beat's reads.
-        assert (artifact is None) == (delete == "hard chat delete")
-        if artifact is not None:
-            assert artifact.index_status == ChatArtifactIndexStatus.REMOVED
+        artifact = db_session.get_one(ChatArtifact, artifact_id)
+        assert artifact.index_status == ChatArtifactIndexStatus.INDEXED
+    finally:
+        delete_chat_artifacts_from_index([artifact_id])
+
+
+def test_searchable_off_and_a_delete_take_a_file_out_of_search(
+    db_session: Session, make_test_user: MakeTestUser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The test indexes the file itself, not a running worker.
+    sent: list[UUID] = []
+    monkeypatch.setattr(
+        library_api,
+        "send_chat_artifact_index_tasks",
+        lambda artifact_ids: sent.extend(artifact_ids),
+    )
+    owner = make_test_user("artifact_search_delete")
+    word = f"quokka{uuid4().hex[:8]}"
+    artifact_id = _publish_and_index(db_session, owner, word)
+    document_id = str(artifact_id)
+
+    def searchable(value: bool) -> None:
+        update_library_file(
+            artifact_id,
+            UpdateLibraryFileRequest(searchable=value),
+            user=owner,
+            db_session=db_session,
+        )
+
+    try:
+        assert _found(db_session, owner, word, document_id)
+        searchable(False)
+        assert not _found(db_session, owner, word, document_id)
+
+        searchable(True)
+        assert sent == [artifact_id]
+        db_session.expire_all()
+        assert db_session.get_one(ChatArtifact, artifact_id).index_status == (
+            ChatArtifactIndexStatus.PENDING
+        )
+        _index_now(artifact_id)
+        assert _found(db_session, owner, word, document_id)
+
+        delete_library_items(
+            LibraryItemsRequest(
+                items=[LibraryItemReference(kind=LibraryItemKind.FILE, id=artifact_id)]
+            ),
+            user=owner,
+        )
+        assert not _found(db_session, owner, word, document_id)
     finally:
         delete_chat_artifacts_from_index([artifact_id])
 

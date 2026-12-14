@@ -5,7 +5,12 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 
-export type RailWindow = "chat" | "agents" | "scheduled" | "customize";
+export type RailWindow =
+  | "chat"
+  | "agents"
+  | "library"
+  | "scheduled"
+  | "customize";
 
 export class AppShellPage {
   readonly page: Page;
@@ -55,9 +60,7 @@ export class AppShellPage {
    * next click sees the rail of that window. */
   async clickRailTab(window: RailWindow | "admin"): Promise<void> {
     await this.railTab(window).click();
-    await expect(
-      this.railTab(window).locator('[aria-current="true"]')
-    ).toBeVisible();
+    await this.expectRailTabCurrent(window);
   }
 
   /** Clicks the logo in the sidebar header. It goes to the shown window's
@@ -67,6 +70,13 @@ export class AppShellPage {
       .locator(".opal-sidebar-header")
       .getByRole("link", { name, exact: true })
       .click();
+  }
+
+  /** Waits until the window's rail tab is the current one. */
+  async expectRailTabCurrent(window: RailWindow | "admin"): Promise<void> {
+    await expect(
+      this.railTab(window).locator('[aria-current="true"]')
+    ).toBeVisible();
   }
 
   async hoverRailTab(window: RailWindow): Promise<void> {
@@ -108,6 +118,11 @@ export class AppShellPage {
         )
       )
       .toMatch(pattern);
+  }
+
+  /** A link in the sidebar beside the rail, by its exact name. */
+  sidebarLink(name: string): Locator {
+    return this.sidebarColumn.getByRole("link", { name, exact: true });
   }
 
   async expectRailTabVisible(window: RailWindow): Promise<void> {

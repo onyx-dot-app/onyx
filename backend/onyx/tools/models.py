@@ -22,9 +22,11 @@ from onyx.integrations.models import (
     ActionSettings,
     ApprovalMode,
 )
+from onyx.library.models import (
+    PublishedFile,
+)
 from onyx.tools.constants import FILE_READER_MAX_CHARS
 from onyx.tools.tool_implementations.sandbox.models import (
-    PublishedFile,
     SearchFileOffer,
     SpilledOutput,
 )

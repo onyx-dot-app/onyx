@@ -1,0 +1,13 @@
+import { notFound } from "@opal/navigation";
+import { isLibraryFileView } from "@/lib/library/utils";
+import LibraryPage from "@/views/LibraryPage/page";
+
+interface PageProps {
+  params: Promise<{ view: string }>;
+}
+
+export default async function Page({ params }: PageProps) {
+  const { view } = await params;
+  if (!isLibraryFileView(view)) notFound();
+  return <LibraryPage view={view} />;
+}

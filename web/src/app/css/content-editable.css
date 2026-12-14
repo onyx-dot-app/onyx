@@ -68,3 +68,58 @@
   background: var(--background-neutral-02);
   color: var(--text-05);
 }
+
+/* A file mention's pill ripples once when it lands, like the `@` menu's
+   press that picked it */
+.rich-input-tile[data-mention-type="file"] {
+  position: relative;
+}
+
+.rich-input-tile[data-mention-type="file"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: file-mention-ripple 0.7s cubic-bezier(0, 0, 0.2, 1) forwards;
+}
+
+@keyframes file-mention-ripple {
+  from {
+    box-shadow: 0 0 0 0 var(--action-selection-02);
+  }
+  to {
+    box-shadow: 0 0 0 0.5rem transparent;
+  }
+}
+
+/* The `@` menu's press: a circle that grows from the pointer and fades */
+.entry-picker-ripple {
+  position: absolute;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: -0.25rem 0 0 -0.25rem;
+  border-radius: 9999px;
+  background: var(--action-selection-02);
+  pointer-events: none;
+  animation: entry-picker-ripple 0.45s cubic-bezier(0, 0, 0.2, 1) forwards;
+}
+
+@keyframes entry-picker-ripple {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(60);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rich-input-tile[data-mention-type="file"]::after,
+  .entry-picker-ripple {
+    animation: none;
+    visibility: hidden;
+  }
+}

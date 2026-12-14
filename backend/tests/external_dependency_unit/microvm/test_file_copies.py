@@ -10,7 +10,7 @@ import threading
 import time
 from collections.abc import Buffer, Callable, Generator
 from copy import copy
-from typing import IO, Protocol
+from typing import IO, Any, Protocol
 from uuid import UUID, uuid4
 
 import grpc
@@ -21,12 +21,22 @@ from sqlalchemy.orm import Session
 from onyx.agents.tools import ToolInvocation
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
-from onyx.configs.constants import FileOrigin
+from onyx.chat.mention_models import RecordedFileMention
+from onyx.configs.constants import DEFAULT_PERSONA_ID, FileOrigin
+from onyx.db.chat import create_chat_session, save_chat_artifact
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.enums import LibraryItemKind
+from onyx.db.library import (
+    LibraryItemRef,
+    delete_owned_library_items,
+    get_library_checkouts,
+)
 from onyx.db.models import FileRecord, User
 from onyx.file_store.file_store import (
     FILE_SIZE_MISSING_SENTINEL,
     get_default_file_store,
 )
+from onyx.library.models import ArtifactAtPath
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
@@ -46,7 +56,7 @@ from onyx.server.features.sandbox.harness_base import (
     SandboxPathError,
     SessionFiles,
 )
-from onyx.server.features.sandbox.models import HarnessSandboxRef
+from onyx.server.features.sandbox.models import HarnessSandboxRef, session_workspace
 from onyx.server.settings.models import Settings
 from onyx.tools.models import ToolContext
 from onyx.tools.tool_implementations.sandbox import file_copies
@@ -86,6 +96,7 @@ class NewTurn(Protocol):
         chat_files: list[VmChatFile] | None = None,
         chat: UUID | None = None,
         user_id: UUID | None = None,
+        linked: list[RecordedFileMention] | None = None,
     ) -> tuple[SandboxTurn, HarnessSandboxRef]: ...
 
 
@@ -144,14 +155,16 @@ def new_turn(
         chat_files: list[VmChatFile] | None = None,
         chat: UUID | None = None,
         user_id: UUID | None = None,
+        linked: list[RecordedFileMention] | None = None,
     ) -> tuple[SandboxTurn, HarnessSandboxRef]:
         turn = SandboxTurn(
             tenant_id=TENANT_ID,
             user_id=user_id or user.id,
             chat_session_id=chat or chat_session_id,
             vm_chat_files=chat_files or [],
-            copy_vm_chat_files=chat_files is not None,
+            copy_vm_chat_files=chat_files is not None or linked is not None,
             shell=SHELL_SHAPES[ToolFamily.OPENAI],
+            linked_files=linked or [],
         )
         refs.append(turn.start_call())
         return turn, refs[-1]
@@ -258,12 +271,8 @@ class _Wrapped(SessionFiles):
     def __init__(self, files: SessionFiles) -> None:
         self.files = files
 
-    def write(
-        self, path: str, data: IO[bytes], *, timeout_seconds: float, overwrite: bool
-    ) -> None:
-        self.files.write(
-            path, data, timeout_seconds=timeout_seconds, overwrite=overwrite
-        )
+    def write(self, path: str, data: IO[bytes], **kwargs: Any) -> None:
+        self.files.write(path, data, **kwargs)
 
     def delete(self, path: str) -> bool:
         return self.files.delete(path)
@@ -761,19 +770,14 @@ class _DyingFiles(_Wrapped):
         super().__init__(files)
         self._pod = pod
 
-    def write(
-        self, path: str, data: IO[bytes], *, timeout_seconds: float, overwrite: bool
-    ) -> None:
+    def write(self, path: str, data: IO[bytes], **kwargs: Any) -> None:
         if self._pod.broke.is_set():
             raise HarnessSandboxError("the pod is gone")
         size = data.seek(0, os.SEEK_END)
         data.seek(0)
         try:
             self.files.write(
-                path,
-                io.BufferedReader(_BreaksAtHalf(data, size)),
-                timeout_seconds=timeout_seconds,
-                overwrite=overwrite,
+                path, io.BufferedReader(_BreaksAtHalf(data, size)), **kwargs
             )
         except Exception:
             self._pod.broke.set()
@@ -1898,3 +1902,113 @@ def test_pod_shutdown_stops_the_copies(
     # A copy after shutdown starts nothing.
     new_turn([_file(b, "attachments/late.txt")], uuid4())
     assert idle()
+
+
+def _save(chat: UUID, name: str, data: bytes) -> UUID:
+    saved = save_chat_artifact(
+        data,
+        name=name,
+        mime_type="text/markdown",
+        title=None,
+        thumbnail=None,
+        preview_pdf=None,
+        target=ArtifactAtPath(
+            chat_session_id=chat, path=f"{session_workspace(chat)}/{name}"
+        ),
+    )
+    assert saved.artifact_id is not None
+    return saved.artifact_id
+
+
+def _checkouts(chat: UUID) -> list[tuple[str, UUID, int]]:
+    with get_session_with_current_tenant() as db_session:
+        checkouts = get_library_checkouts(db_session, chat)
+        return [
+            (c.vm_path.rsplit("/")[-1], c.file_id, c.base_version) for c in checkouts
+        ]
+
+
+def test_linked_files_are_kept_at_their_newest_version_unless_changed(
+    new_turn: NewTurn,
+    node: RunningFakeAgent,
+    sandbox: FirecrackerHarnessSandbox,
+    user: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A file linked mid-turn, here before the first listing ends, is kept at
+    its newest version with a checkout, unless its copy changed (also during
+    the replace) or another file is at its path."""
+    with get_session_with_current_tenant() as db_session:
+        source, chat = (
+            create_chat_session(
+                db_session, "", user.id, persona_id=DEFAULT_PERSONA_ID
+            ).id
+            for _ in range(2)
+        )
+    plan = _save(source, "plan.md", b"v1\n")
+    listing, release = threading.Event(), threading.Event()
+
+    class _HeldListing(_Wrapped):
+        def list_files(self, directory: str, **kwargs: Any) -> FileListing:
+            listing.set()
+            release.wait()
+            return super().list_files(directory, **kwargs)
+
+    _wrap(monkeypatch, sandbox, _HeldListing)
+    turn, ref = new_turn(chat=chat, linked=[])
+    _wait_until(listing.is_set)
+    linked = [RecordedFileMention(library_file_id=plan, name="plan.md")]
+    turn.link(linked)
+    release.set()
+    key = _key(ref, "plan.md")
+    _wait_for_status(turn, "Done since last status: plan.md.")
+    assert node.agent.files[key] == b"v1\n"
+    assert _checkouts(chat) == [("plan.md", plan, 1)]
+
+    _save(source, "plan.md", b"v2\n")
+    turn.link(linked)
+    _wait_until(lambda: node.agent.files.get(key) == b"v2\n")
+    _wait_until(lambda: _checkouts(chat) == [("plan.md", plan, 2)])
+
+    _save(source, "plan.md", b"v3\n")
+    gate = threading.Event()
+    node.agent.write_gates["plan.md"] = gate
+    turn.link(linked)
+    _wait_until(lambda: "plan.md" in node.agent.write_waiting)
+    node.agent.files[key] = b"my edit\n"
+    gate.set()
+    _wait_for_status(
+        turn,
+        "Not copied: plan.md (you changed your copy of v2; "
+        "publishing it merges v3 in).",
+    )
+    assert _checkouts(chat) == [("plan.md", plan, 2)]
+
+    delete_owned_library_items(
+        user.id, [LibraryItemRef(kind=LibraryItemKind.FILE, id=plan)]
+    )
+    sandbox.write_file(ref, "taken.md", b"mine\n")
+    node.agent.write_gates["appears.md"] = gate = threading.Event()
+    turn.link(
+        linked
+        + [
+            RecordedFileMention(
+                library_file_id=_save(source, name, b"theirs\n"), name=name
+            )
+            for name in ("taken.md", "appears.md")
+        ]
+    )
+    _wait_until(lambda: "appears.md" in node.agent.write_waiting)
+    node.agent.files[_key(ref, "appears.md")] = b"mine\n"
+    gate.set()
+    _wait_for_status(
+        turn,
+        "Not copied: plan.md (no longer in your Library); "
+        "taken.md (another file is at the path); "
+        "appears.md (another file is at the path).",
+    )
+    assert [
+        node.agent.files[_key(ref, path)]
+        for path in ("plan.md", "taken.md", "appears.md")
+    ] == [b"my edit\n", b"mine\n", b"mine\n"]
+    assert _checkouts(chat) == []

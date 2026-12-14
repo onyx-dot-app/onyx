@@ -85,6 +85,7 @@ import {
 import { packetRecipient } from "@/lib/chat/packetReads";
 import { isBrowserOpenStart } from "@/lib/chat/browser/stream";
 import { Packet, MessageStart } from "@/app/app/services/streamingModels";
+import { INITIAL_RIGHT_PANEL } from "@/lib/chat/rightPanel";
 import { SelectedModel } from "@/sections/model-selector/MultiModelSelector";
 import {
   flushToolOptions,
@@ -253,9 +254,20 @@ export default function useChatController({
   ) => {
     const existingSession = sessions.get(newSessionId);
     if (!existingSession) {
+      // The new chat keeps the panel that its draft showed, such as a
+      // Library file that the user asks about
+      const store = useChatSessionStore.getState();
+      const draft =
+        select && store.currentSessionId === null
+          ? store.draftRightPanel
+          : INITIAL_RIGHT_PANEL;
+      if (draft !== INITIAL_RIGHT_PANEL)
+        store.setDraftRightPanel(INITIAL_RIGHT_PANEL);
       // Pinned here so vote suppression holds even before any backend
       // session fetch stores the flag.
-      createSession(newSessionId, { incognito });
+      if (draft.tabs.length > 0)
+        createSession(newSessionId, { incognito, rightPanel: draft });
+      else createSession(newSessionId, { incognito });
     }
 
     if (select) setCurrentSession(newSessionId);

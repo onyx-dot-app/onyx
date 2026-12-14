@@ -16,13 +16,13 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
-from onyx.db.chat import delete_chat_artifact_files
 from onyx.db.connector import create_initial_default_connector
 from onyx.db.connector_credential_pair import associate_default_cc_pair
 from onyx.db.credentials import create_initial_public_credential
 from onyx.db.engine.async_sql_engine import abandon_async_engines
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
 from onyx.db.enums import AccountType, ModelRole, UserFileStatus
+from onyx.db.library import purge_user_library__no_commit
 from onyx.db.llm import (
     fetch_existing_llm_provider,
     fetch_role_model,
@@ -31,8 +31,6 @@ from onyx.db.llm import (
     upsert_llm_provider,
 )
 from onyx.db.models import (
-    ChatArtifact,
-    ChatArtifactVersion,
     ChatSession,
     Integration,
     MCPServer,
@@ -60,6 +58,7 @@ from onyx.db.usage import (
 from onyx.db.users import assign_user_to_default_groups__no_commit
 from onyx.document_index.opensearch import pre_swap_warmup
 from onyx.file_store.file_store import get_default_file_store
+from onyx.file_store.staging import delete_files_best_effort
 from onyx.llm.constants import LlmProviderNames
 from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
 from onyx.server.manage.llm.models import (
@@ -359,15 +358,13 @@ def delete_test_users_and_owned_rows(
 ) -> None:
     """Delete test-owned chat resources and their non-cascading links."""
     db_session.rollback()
-    # Published files, thumbnails and previews are file records, which a
-    # chat's delete leaves; a user without any never reaches the file store.
-    artifact_files = db_session.scalars(
-        select(ChatArtifactVersion.file_id)
-        .join(ChatArtifact, ChatArtifact.id == ChatArtifactVersion.artifact_id)
-        .where(ChatArtifact.user_id.in_(user_ids))
-    ).all()
-    if artifact_files:
-        delete_chat_artifact_files(artifact_files)
+    # The users' Library drives: rows here, stored files after the commit.
+    stored_file_ids: list[str] = []
+    for user_id in user_ids:
+        _, user_stored_file_ids = purge_user_library__no_commit(db_session, user_id)
+        stored_file_ids += user_stored_file_ids
+    db_session.commit()
+    delete_files_best_effort(stored_file_ids, "test user cleanup")
     persona_ids = select(Persona.id).where(Persona.user_id.in_(user_ids))
     persona_id_list = list(db_session.scalars(persona_ids))
     db_session.execute(delete(ChatSession).where(ChatSession.user_id.in_(user_ids)))

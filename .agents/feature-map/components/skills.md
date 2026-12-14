@@ -567,9 +567,11 @@ catalog keeps each name that still fits, in order, and ends with a line that
 counts the omitted skills; if not even that line fits, there is no catalog. `tools/tool_implementations/skills/skill_tools.py:skills_catalog_message`
 is the one builder of the catalog message. A pick is structured input,
 as in Codex's mentions: a mention (`chat/mention_models.py`) is a
-discriminated union on `type` with two kinds: a skill (`SkillMention`,
-`{type: "skill", name}`) and an integration of the agent
-(`IntegrationMention`, `{type: "integration", integration_id}`). The request
+discriminated union on `type` with three kinds: a skill (`SkillMention`,
+`{type: "skill", name}`), an integration of the agent
+(`IntegrationMention`, `{type: "integration", integration_id}`) and a Library
+file picked with `@` (`FileMention`, `{type: "file", library_file_id}`; see
+library.md). The request
 rejects a kind it does not know. The client sends the
 mentions in `SendMessageRequest.mentions`, or in
 `PendingChatMessageRequest.mentions`, which `ChatInput.mentions` keeps for
@@ -642,8 +644,10 @@ the chips of a sent question place each recorded mention on the first
 (`lib/chat/mentions.ts:placeMentions`). Older drafts, plain text or mentions
 without an index, restore by that rule too. Placement also takes `@name`,
 because messages sent before the `/` trigger hold their mentions that way;
-the composer writes only `/name`. A mention is identified by
-`lib/chat/mentions.ts:mentionKey`: a skill by name, an integration by id; an
+the composer writes `/name` for a skill or integration and `@name` for a file
+(`mentionTrigger`). A mention is identified by
+`lib/chat/mentions.ts:mentionKey`: a skill by name, an integration or a file
+by id; an
 integration's `/name` is its display name and can hold spaces. The `/` menu
 (`lib/skills/picker.ts:PickerSections`) lists the skills, then the agent's
 connected integrations (`useAgentChatIntegrations`), each matched by a word

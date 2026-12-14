@@ -29,11 +29,7 @@ import {
   setRichTileText,
   type RichTileText,
 } from "@/lib/richInputTile";
-import {
-  MENTION_TRIGGER,
-  mentionKey,
-  placeMentions,
-} from "@/lib/chat/mentions";
+import { mentionTrigger, mentionKey, placeMentions } from "@/lib/chat/mentions";
 import type { ComposedMention, Mention, PlacedMention } from "@/lib/chat/types";
 
 type PasteTileData = { text: string; tile: HTMLElement };
@@ -198,6 +194,21 @@ export function useContentEditable({
     wrapper.style.height = `${clamped}px`;
   }, [wrapperRef, minHeight, maxHeight]);
 
+  // Text set while the input had no width, such as a draft under a panel
+  // that covers the page, wraps again once the input has its width
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      resize();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [resize]);
+
   const setMentions = useCallback((next: PlacedMention[]) => {
     setMentionsState((current) =>
       current.length === next.length &&
@@ -215,11 +226,11 @@ export function useContentEditable({
 
   const createMentionTile = useCallback(
     (mention: Mention): HTMLSpanElement => {
-      // The message keeps the `/`; the tile shows the bare name, as its icon
-      // already marks it as a mention.
+      // The message keeps the `/` or `@`; the tile shows the bare name, as
+      // its icon already marks it as a mention.
       return createRichInputTileNode({
         type: MENTION_TILE_TYPE,
-        text: `${MENTION_TRIGGER}${mention.name}`,
+        text: `${mentionTrigger(mention)}${mention.name}`,
         preview: mention.name,
         meta: "",
         mention,
@@ -476,15 +487,16 @@ export function useContentEditable({
 
       el.textContent = "";
       let textStart = 0;
-      // A tile writes `/name`, also over the `@name` of an old message.
+      // A skill or integration tile writes `/name`, also over the `@name`
+      // of an old message; a file tile writes `@name`.
       let message = "";
       const placed = placeMentions(text, picked);
       for (const mention of placed) {
         const before = text.slice(textStart, mention.index);
         el.append(before, createMentionTile(mention));
-        message += `${before}${MENTION_TRIGGER}${mention.name}`;
-        textStart =
-          mention.index + MENTION_TRIGGER.length + mention.name.length;
+        const trigger = mentionTrigger(mention);
+        message += `${before}${trigger}${mention.name}`;
+        textStart = mention.index + trigger.length + mention.name.length;
       }
       el.append(text.slice(textStart));
       el.normalize();

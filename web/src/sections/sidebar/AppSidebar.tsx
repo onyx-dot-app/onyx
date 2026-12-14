@@ -84,6 +84,7 @@ import { formatHotkey } from "@/lib/shortcuts/utils";
 import { useSidebarWindow, useWindowHomes } from "@/lib/sidebar/hooks";
 import AppRail from "@/sections/sidebar/AppRail";
 import AgentsSidebarContent from "@/sections/sidebar/AgentsSidebarContent";
+import LibrarySidebarContent from "@/sections/library/LibrarySidebarContent";
 import CustomizeSidebarContent from "@/sections/customize/CustomizeSidebarContent";
 import SettingsSidebarContent from "@/sections/settings/SettingsSidebarContent";
 import ReadOnlyCard from "@/sections/playground-trial/ReadOnlyCard";
@@ -361,9 +362,13 @@ export default function AppSidebar() {
   const activeWindow = useSidebarWindow();
   const [peekWindow, setPeekWindow] = useState<string | null>(null);
   const shownWindow = peekWindow ?? activeWindow;
-  const chatShown = !["agents", "scheduled", "customize", "settings"].includes(
-    shownWindow
-  );
+  const chatShown = ![
+    "agents",
+    "library",
+    "scheduled",
+    "customize",
+    "settings",
+  ].includes(shownWindow);
   const activeSidebarTab = useAppPosition();
   const createProjectModal = useCreateModal();
 
@@ -428,6 +433,11 @@ export default function AppSidebar() {
             <>
               <BrandedSidebarHeader railWindow="agents" />
               <AgentsSidebarContent sensors={sensors} />
+            </>
+          ) : shownWindow === "library" ? (
+            <>
+              <BrandedSidebarHeader railWindow="library" />
+              <LibrarySidebarContent />
             </>
           ) : shownWindow === "scheduled" ? (
             <>

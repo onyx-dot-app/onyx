@@ -6,6 +6,7 @@ import { Button, SelectCard, Text } from "@opal/components";
 import type { RichStr } from "@opal/types";
 import { Hoverable } from "@opal/core";
 import { Section } from "@opal/layouts";
+import { cn } from "@opal/utils";
 import { SvgDownloadCloud } from "@opal/icons";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
 
@@ -14,11 +15,14 @@ export function OutputImageThumbnail({
   src,
   fallback,
   lazy = false,
+  fit = "contain",
 }: {
   src: string;
   fallback: ReactNode;
   // Loads the image only near the viewport
   lazy?: boolean;
+  // "page": a document's first page, which fills the tile's width from its top
+  fit?: "contain" | "page";
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   if (failedSrc === src) return fallback;
@@ -28,7 +32,10 @@ export function OutputImageThumbnail({
       alt=""
       loading={lazy ? "lazy" : undefined}
       onError={() => setFailedSrc(src)}
-      className="h-full w-full object-contain"
+      className={cn(
+        "h-full w-full",
+        fit === "page" ? "object-cover object-top" : "object-contain"
+      )}
     />
   );
 }

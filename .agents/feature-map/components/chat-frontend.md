@@ -374,8 +374,13 @@
 - **The model publishes files from its sandbox.** While a turn runs, its
   reply shows no file cards; the right panel and its toggle update live. When
   the turn ends (stopped and failed turns too), each file that the turn
-  published shows as a download card after the answer, with its title (else
-  its file name), type and size. A reply shows at most five
+  published shows as a card after the answer, with its title (else its file
+  name), "Created" for v1 or "Edited" for a later version, and its Library
+  kind (`libraryFileKind`); a stored first-page thumbnail, or the image
+  itself, fills its tile. A reply that saved one artifact more than one time
+  shows one card, at the last version (`lastVersions`). Only a save that
+  wrote a version reaches the card: `publish_result` leaves `Unchanged`
+  results out of `PublishedFiles`. A reply shows at most five
   cards of the chat's own files, then a "View all N files" button that opens
   the panel's Files list; a file of another chat, which that list leaves out,
   always shows as a card (`belongsToChat`, the chat ID from
@@ -871,7 +876,10 @@ object is missing. So a live publish on a message that a reload's page
 leaves out does not come back after a delete. Without a list, the packets give all the
 files. A version that the chat added to another chat's artifact (its
 `chat_id` is that chat) stays out, as the list leaves it out; its reply
-card shows it.
+card shows it. An open tab still follows it: a tab finds its newest version
+among the list and every version that the chat's replies hold
+(`chatFileVersions`), so a Library file opened with Edit in chat shows the
+version that the chat saves.
 A shared chat has no live publishes, so its load's list alone gives its
 files, until the panel's reload adds a newer page's list. A file tab (in `ChatRightPanelState.tabs`, keyed by
 `rightPanelFileTab`, the artifact) keeps the file that it opened with and
@@ -1407,11 +1415,11 @@ specific routes under `web/src/app/api/` take precedence over this one.
 
 **The rail and the sidebar.** The app shell is a thin rail of windows and a
 sidebar beside it. `web/src/sections/sidebar/AppRail.tsx:AppRail` is the rail:
-the fold control, then Chats, Agents, Scheduled and Customize, then the admin gear (admins only) and the account menu. On the playground, the workspace creator's getting-started card sits in the Chats panel's footer (`web/src/sections/playground-onboarding/GettingStartedFooter.tsx`), and a progress ring above the admin gear stands in for it wherever the card is out of view (`web/src/sections/playground-onboarding/GettingStartedRailTab.tsx`; [[multi-tenancy]]). `lib/sidebar/utils.ts:sidebarWindow`
+the fold control, then Chats, Agents, Library, Scheduled and Customize, then the admin gear (admins only) and the account menu. On the playground, the workspace creator's getting-started card sits in the Chats panel's footer (`web/src/sections/playground-onboarding/GettingStartedFooter.tsx`), and a progress ring above the admin gear stands in for it wherever the card is out of view (`web/src/sections/playground-onboarding/GettingStartedRailTab.tsx`; [[multi-tenancy]]). `lib/sidebar/utils.ts:sidebarWindow`
 maps the path to a window, and the sidebar shows that window's content:
 Chat (`/app`, `/nrf`), Agents (`/app/agents/**`, and an agent's welcome screen `/app?agentId=…` before
 its first message, via `useSidebarWindow`; pinned agents; a catalog row opens
-that screen, its menu the details), Automations (`/app/automations/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
+that screen, its menu the details), Library (`/app/library/**`; the folder tree and the views, `LibrarySidebarContent`), Automations (`/app/automations/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
 Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebar`). `AppSidebar` and `AdminSidebar` both pass
 `AppRail` as the `rail` of `SidebarLayouts.Root`, so the rail is the same on app
 and admin pages. Open, the rail's top corner is the close button, and the
@@ -1435,6 +1443,38 @@ a chat once its load and its run lookup end, and skips incognito and shared chat
 successful `lib/users/svc.ts:logout` forgets every place. The macOS app's injected `desktop/src-tauri/src/desktop_chrome.js` targets the single-column
 sidebar, so `web/src/app/css/desktop-titlebar.css` restores the railed layout
 and a traffic-light row wherever its style tag is present; the row scales by `--onyx-desktop-zoom`, which only newer builds of the script set. On a phone both open as one overlay.
+
+**The Library.** `/app/library` (`web/src/views/LibraryPage/page.tsx`) shows
+My Library's folders and files as cards, and "Make something new"
+tiles that open a new chat with a starter prompt in the input, not sent. The
+card preview is `sections/file-preview/FileThumbnail.tsx:FileThumbnail`, which
+the chat's Files list uses too. A file with no image, drawn page or text tile
+shows a placeholder page: its type's icon and extension on its type family's
+theme colour (`PlaceholderPage`, keyed by `lib/library/utils.ts:libraryFileKind`
+as the card's kind label is; doc, sheet and slides reuse the starter tiles'
+colours). The page header holds the Search, Sort, Upload and New folder
+buttons, and the search field below the title (`views/LibraryPage/page.tsx`). Edit in chat puts the file in the composer as an `@` mention
+(`LibraryFileActions`, `AppInputBarHandle.replaceMessage`); the composer's `@`
+menu offers Library files (`lib/chat/mentions.ts:FILE_MENTION_TRIGGER`). A file opens as Claude opens an artifact: in
+a new chat's right panel, at full size (`/app?libraryFile=<id>[&libraryVersion=<n>]`,
+`lib/library/utils.ts:libraryFileHref`). Before its first message a new chat keeps a draft panel in the
+session store (`draftRightPanel`), which
+`sections/library/LibraryFileInChat.tsx:useLibraryFileDraft` fills, and the
+chat that the first message makes takes it
+(`web/src/hooks/useChatController.ts:updateStatesWithNewSessionId`). The draft's URL
+bar has `LibraryFileActions`: Edit in chat ("Edit with" and the workspace
+logo, `web/src/lib/app/components/Logo.tsx:Logo`) links to the user's newest chat with the file
+(`latest_chat_id`, `backend/onyx/db/library.py:latest_library_file_chat`: a chat that attached it or
+wrote a version). Without one, it puts the panel beside the chat (or
+closes it on a narrow screen) and starts a prompt with the file's
+`library_file_id` in the composer. Once the panel is not full size, the
+rail shows Chats, not Library (`web/src/lib/sidebar/hooks.ts:useSidebarWindow`); its menu has Details, Version history
+(`sections/library/LibraryFileInChat.tsx`), Rename, Move and Delete (a confirm
+dialog, then `POST /api/library/delete`). The data
+comes from the `/api/library` routes through `web/src/lib/library/hooks.ts`,
+typed with the generated `@onyx-ai/shared/api` types. `ArtifactLinkPage` sends the owner of
+an `/app/artifacts/<id>` link to the file, and a file tab in a chat's right
+panel links there too.
 
 Each section (agents, projects, recents) shows Opal's `SidebarLoader` until its
 own data loads, so a fast section does not wait for a slow one;
@@ -1559,8 +1599,9 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     `endIncognitoSession`; closing the tab sends a `sendBeacon` on `pagehide`.
     When both fail, the server sweep cleans up ([[chat-persistence]]).
 11. `chat-url-drops-ids` **`app/app/services/lib.tsx:buildChatUrl` drops
-    `PARAMS_TO_SKIP`.** Chat, agent and project ids are never carried over
-    from the old URL. `views/AppPage.tsx:AppPage` removes
+    `PARAMS_TO_SKIP`.** Chat, agent and project ids, and the Library file of a
+    new chat (`libraryFile`, `libraryVersion`), are never carried over from the
+    old URL. `views/AppPage.tsx:AppPage` removes
     `projectId` when `agentId` is also present, because an agent pick replaces
     project context.
 12. `dev-api-proxy-only` **The `/api` route handler serves development only.**

@@ -10077,7 +10077,7 @@
           "skippedTitle": "Skipped endpoints",
           "rest": "REST API with no spec. Add the endpoints below.",
           "restUnreachable": "Onyx cannot reach this URL. Add the endpoints below.",
-            "restBlocked": "{detail} Add the endpoints below.",
+          "restBlocked": "{detail} Add the endpoints below.",
           "restTooLarge": "Onyx cannot check the URL for a spec: {detail} You can still add it as a REST API with no spec, or upload a smaller spec file. Add the endpoints below.",
           "notFound": "Onyx found no API at this URL. Check it.",
           "addByHand": "Add the endpoints by hand",
@@ -11973,6 +11973,9 @@
         "integrationsGroup": {
           "label": "Integrations"
         },
+        "filesGroup": {
+          "label": "Files"
+        },
         "manageSkills": {
           "label": "Manage skills"
         }
@@ -13697,7 +13700,9 @@
       "card": {
         "preview": {
           "ariaLabel": "Preview {name}"
-        }
+        },
+        "created": "Created",
+        "edited": "Edited"
       },
       "panel": {
         "preview": {
@@ -13752,6 +13757,9 @@
       },
       "browserTab": {
         "label": "Browser"
+      },
+      "openInLibrary": {
+        "label": "Open in Library"
       }
     },
     "export": {
@@ -16166,6 +16174,9 @@
       },
       "scheduled": {
         "label": "Automations"
+      },
+      "library": {
+        "label": "Library"
       }
     },
     "appSidebar": {
@@ -17972,5 +17983,176 @@
     },
     "adminBlocked": "{count, plural, one {# action is blocked by your admin.} other {# actions are blocked by your admin.}}",
     "taskPolicyCountsOffInChats": "{allow} allow · {ask} ask · {blocked} blocked · off in your chats"
+  },
+  "library": {
+    "page": {
+      "title": "Library"
+    },
+    "toolbar": {
+      "search": {
+        "label": "Search",
+        "placeholder": "Search files by name"
+      },
+      "sort": {
+        "label": "Sort",
+        "recent": "Recent",
+        "name": "Name"
+      },
+      "new": {
+        "folder": "New folder"
+      },
+      "upload": "Upload files"
+    },
+    "starters": {
+      "title": "Make something new",
+      "doc": {
+        "label": "Doc",
+        "prompt": "Write a document about "
+      },
+      "slides": {
+        "label": "Slides",
+        "prompt": "Make a slide deck about "
+      },
+      "sheet": {
+        "label": "Sheet",
+        "prompt": "Build a spreadsheet that "
+      },
+      "inFolder": "Save the file in my Library folder “{name}” (folder_id: {id}). {prompt}",
+      "upload": {
+        "label": "Upload"
+      }
+    },
+    "empty": {
+      "title": "Files Onyx makes in your chats appear here",
+      "description": "Start with one of the tiles below, or ask for a file in any chat."
+    },
+    "folderEmpty": {
+      "title": "This folder is empty",
+      "description": "Move files here, or make a new one."
+    },
+    "search": {
+      "noResults": "No files match “{query}”"
+    },
+    "sections": {
+      "folders": "Folders",
+      "files": "Files"
+    },
+    "breadcrumb": {
+      "root": "My Library",
+      "label": "Folder path"
+    },
+    "card": {
+      "meta": "{kind} · {time}",
+      "justNow": "just now",
+      "open": "Open {name}",
+      "menu": "More actions"
+    },
+    "kinds": {
+      "doc": "Doc",
+      "slides": "Slides",
+      "sheet": "Sheet",
+      "pdf": "PDF",
+      "image": "Image",
+      "code": "Code",
+      "file": "File",
+      "folder": "Folder"
+    },
+    "actions": {
+      "open": "Open",
+      "rename": "Rename",
+      "move": "Move",
+      "download": "Download",
+      "delete": "Delete"
+    },
+    "toasts": {
+      "renamed": "Renamed to “{name}”",
+      "moved": "Moved “{name}” to “{folder}”",
+      "deleted": "Deleted “{name}”",
+      "folderCreated": "Created the folder “{name}”",
+      "searchable": "{on, select, true {Chats can find “{name}”} other {Chats cannot find “{name}”}}",
+      "error": "That did not work. {detail}"
+    },
+    "modals": {
+      "cancel": "Cancel",
+      "name": {
+        "label": "Name"
+      },
+      "rename": {
+        "title": "Rename",
+        "submit": "Rename"
+      },
+      "newFolder": {
+        "title": "New folder",
+        "placeholder": "Untitled folder",
+        "submit": "Create"
+      },
+      "move": {
+        "title": "Move “{name}”",
+        "description": "Open a folder, then move the item into it.",
+        "submit": "Move here",
+        "empty": "No folders in here",
+        "openFolder": "Open {name}"
+      },
+      "delete": {
+        "title": "Delete “{name}”?",
+        "file": "This file and all its versions will be deleted. You cannot undo this.",
+        "folder": "This folder and everything in it will be deleted. You cannot undo this.",
+        "submit": "Delete"
+      }
+    },
+    "file": {
+      "editWith": "Edit with",
+      "editInChat": "Edit in chat",
+      "details": {
+        "location": "Location",
+        "modified": "Modified",
+        "created": "Created",
+        "size": "Size",
+        "origin": "Source",
+        "unknownChat": "A deleted chat",
+        "searchable": "Searchable",
+        "searchableDescription": "Chats and search can find this file.",
+        "openChat": "Open the chat",
+        "uploaded": "Uploaded by you",
+        "title": "Details"
+      },
+      "versions": {
+        "number": "v{number}",
+        "latest": "Latest",
+        "viewing": "Viewing",
+        "open": "Open v{number}",
+        "restore": "Restore v{number}",
+        "compare": "Compare v{number} with the latest",
+        "compareTitle": "v{from} → v{to}",
+        "compareUnavailable": "Compare shows changes in text files only.",
+        "compareFailed": "The versions did not load.",
+        "restored": "Restored v{number} as the newest version",
+        "backToLatest": "View latest",
+        "noChanges": "No changes. These versions have the same text.",
+        "title": "Version history"
+      },
+      "unavailable": "This file is not available."
+    },
+    "errors": {
+      "load": "Your library did not load"
+    },
+    "loadMore": "Load more",
+    "upload": {
+      "progress": "{count, plural, one {Uploading # file…} other {Uploading # files…}}",
+      "done": "{count, plural, one {Uploaded # file} other {Uploaded # files}}",
+      "failed": "{name} did not upload. {detail}",
+      "drop": "Drop files to upload them here"
+    },
+    "views": {
+      "title": "Views",
+      "recent": "Recent",
+      "chats": "From chats",
+      "uploads": "Uploads",
+      "docs": "Documents",
+      "sheets": "Sheets",
+      "slides": "Slides",
+      "images": "Images",
+      "empty": "No files here yet."
+    }
   }
 }

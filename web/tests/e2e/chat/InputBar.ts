@@ -74,6 +74,13 @@ export class InputBar {
     await this.textbox.fill(text);
   }
 
+  /** The tile of a Library file mentioned with `@`. */
+  fileMention(name: string): Locator {
+    return this.textbox
+      .locator('[data-mention-type="file"]')
+      .filter({ hasText: name });
+  }
+
   async typeText(text: string): Promise<void> {
     await this.textbox.focus();
     await this.page.keyboard.type(text);

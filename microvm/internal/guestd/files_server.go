@@ -34,6 +34,8 @@ func fileError(err error) error {
 		return apiError(pb.ErrorReason_FILE_NOT_FOUND, "%v", err)
 	case errors.Is(err, files.ErrExists):
 		return apiError(pb.ErrorReason_FILE_EXISTS, "%v", err)
+	case errors.Is(err, files.ErrChanged):
+		return apiError(pb.ErrorReason_FILE_CHANGED, "%v", err)
 	case errors.Is(err, files.ErrLimit):
 		return apiError(pb.ErrorReason_LIMIT_EXCEEDED, "%v", err)
 	case errors.Is(err, files.ErrArchive):
@@ -129,7 +131,7 @@ func (s *Server) WriteFile(stream pb.Sandboxd_WriteFileServer) error {
 	}}
 	info, sum, err := s.files.Write(stream.Context(), h.GetSessionId(), files.WriteSpec{
 		Path: h.GetPath(), Size: h.GetSize(), SHA256: h.GetSha256(), Mode: h.GetMode(),
-		Overwrite: h.GetOverwrite(), MakeParents: h.GetMakeParents(),
+		Overwrite: h.GetOverwrite(), MakeParents: h.GetMakeParents(), ReplaceSHA256: h.GetReplaceSha256(),
 	}, data)
 	if err != nil {
 		return fileError(err)

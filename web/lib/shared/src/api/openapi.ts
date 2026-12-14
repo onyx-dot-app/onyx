@@ -408,12 +408,13 @@ export interface paths {
         };
         /**
          * Get Chat Artifact
-         * @description A published file's version, by default its newest, and how the user
-         *     may open it: the owner of its chat, a reader of that chat (a public
-         *     share), or, for an explicit version, anyone who can download that
-         *     version (`user_can_access_chat_file`), such as a reader of another chat
-         *     that added it. 404 otherwise, and for a deleted chat; the web opens an
-         *     artifact link with it.
+         * @description A Library file's version, by default its newest, and how the user may
+         *     open it: the file's owner gets any version; a reader of
+         *     the chat that made it (a public share) gets, by default, the newest
+         *     version that chat wrote; anyone who can read the chat that wrote an
+         *     explicit version gets that version (`file_only` when that chat is
+         *     another one), all by `can_read_version`. 404 otherwise; the web opens
+         *     an artifact link with it.
          */
         get: operations["get_chat_artifact"];
         put?: never;
@@ -4028,6 +4029,168 @@ export interface paths {
         get: operations["get_project_total_token_count"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/root": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Library Root Folder */
+        get: operations["get_library_root_folder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/folders/{folder_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Library Folder
+         * @description One page of the folder's child folders, then its files, newest
+         *     change first (`recent`) or by name. The cursor is `[phase, key, id]`:
+         *     the folders after the position, and when they run out, the files from
+         *     the start.
+         */
+        get: operations["get_library_folder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Library Folder */
+        patch: operations["update_library_folder"];
+        trace?: never;
+    };
+    "/library/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Recent Library Files
+         * @description The files of the whole drive whose name holds `q`, made by a chat or
+         *     uploaded (`source`), of a type (`category`) and written by the chat
+         *     `chat_id` when given, newest change first (`recent`) or by name, a page
+         *     at a time.
+         */
+        get: operations["get_recent_library_files"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Library File */
+        get: operations["get_library_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Library File */
+        patch: operations["update_library_file"];
+        trace?: never;
+    };
+    "/library/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Library Folder */
+        post: operations["create_library_folder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Library File
+         * @description Upload a file into `folder_id`, by default My Library, as a new file.
+         *     A name that the folder has already gets a free one ("name (2)").
+         */
+        post: operations["upload_library_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/files/{file_id}/versions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Library File Version
+         * @description Copy an older version as the file's newest version. With
+         *     `expected_version`, a newer version saved meanwhile makes this a 409.
+         */
+        post: operations["restore_library_file_version"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete Library Items
+         * @description Delete files and folders for good, with every file below a folder and
+         *     every version and stored file.
+         */
+        post: operations["delete_library_items"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12363,7 +12526,7 @@ export interface components {
             /** Content */
             content: string;
             /** Mentions */
-            mentions?: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"])[];
+            mentions?: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"] | components["schemas"]["RecordedFileMention"])[];
         };
         /**
          * AccessType
@@ -13408,6 +13571,13 @@ export interface components {
             /** Files */
             files: string[];
         };
+        /** Body_upload_library_file_library_files_post */
+        Body_upload_library_file_library_files_post: {
+            /** File */
+            file: string;
+            /** Folder Id */
+            folder_id?: string | null;
+        };
         /** Body_upload_license_license_upload_post */
         Body_upload_license_license_upload_post: {
             /** License File */
@@ -14286,8 +14456,9 @@ export interface components {
         ChatApprovalMode: "default" | "auto";
         /**
          * ChatArtifactFile
-         * @description A version of a published file, with the chat that owns it and how
-         *     the user may open it (GET /chat/artifacts/{artifact_id}).
+         * @description A version of a Library file, with the chat that made the file (None
+         *     once that chat is deleted) and how the user may open it
+         *     (GET /chat/artifacts/{artifact_id}).
          */
         ChatArtifactFile: {
             /** File Id */
@@ -14296,11 +14467,8 @@ export interface components {
             artifact_id?: string | null;
             /** Version */
             version?: number | null;
-            /**
-             * Chat Id
-             * Format: uuid
-             */
-            chat_id: string;
+            /** Chat Id */
+            chat_id: string | null;
             /** Name */
             name: string;
             /** Title */
@@ -14461,7 +14629,7 @@ export interface components {
             /** Files */
             files: components["schemas"]["FileDescriptor"][];
             /** Mentions */
-            mentions: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"])[];
+            mentions: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"] | components["schemas"]["RecordedFileMention"])[];
             /** Error */
             error?: string | null;
             error_info?: components["schemas"]["StreamingError"] | null;
@@ -15685,6 +15853,13 @@ export interface components {
              * @default false
              */
             incognito: boolean;
+        };
+        /** CreateLibraryFolderRequest */
+        CreateLibraryFolderRequest: {
+            /** Parent Id */
+            parent_id?: string | null;
+            /** Name */
+            name: string;
         };
         /**
          * CreateSubscriptionSessionRequest
@@ -17462,6 +17637,27 @@ export interface components {
             user_file_id?: string | null;
             /** Tool Output */
             tool_output?: boolean;
+        };
+        /**
+         * FileMention
+         * @description A Library file the user picked for a message with `@`, by its id.
+         *     `name` is the `@name` text of the message, kept so that a queued message
+         *     shows its tile again; acceptance records the file's own name. Other extra
+         *     fields are ignored, so a resend can pass back a recorded mention.
+         */
+        FileMention: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "file";
+            /**
+             * Library File Id
+             * Format: uuid
+             */
+            library_file_id: string;
+            /** Name */
+            name?: string | null;
         };
         /** FileReaderResult */
         FileReaderResult: {
@@ -19343,6 +19539,172 @@ export interface components {
         /** LanguageRequest */
         LanguageRequest: {
             language: components["schemas"]["SupportedLanguage"] | null;
+        };
+        /** LibraryBreadcrumbItem */
+        LibraryBreadcrumbItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** LibraryFileDetail */
+        LibraryFileDetail: {
+            file: components["schemas"]["LibraryFileSnapshot"];
+            /** Breadcrumb */
+            breadcrumb: components["schemas"]["LibraryBreadcrumbItem"][];
+            /** Versions */
+            versions: components["schemas"]["LibraryFileVersionSnapshot"][];
+            /** Latest Chat Id */
+            latest_chat_id: string | null;
+        };
+        /** LibraryFilePage */
+        LibraryFilePage: {
+            /** Items */
+            items: components["schemas"]["LibraryFileSnapshot"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** LibraryFileSnapshot */
+        LibraryFileSnapshot: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Mime Type */
+            mime_type: string | null;
+            /** Size */
+            size: number | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+            /** File Id */
+            file_id: string;
+            /** Thumbnail File Id */
+            thumbnail_file_id: string | null;
+            /** Chat Id */
+            chat_id: string | null;
+            /** Uploaded */
+            uploaded: boolean;
+            /** Searchable */
+            searchable: boolean;
+        };
+        /**
+         * LibraryFileSource
+         * @description Where a Library file came from: an agent's publish, or its owner's
+         *     upload.
+         * @enum {string}
+         */
+        LibraryFileSource: "CHAT" | "UPLOAD";
+        /** LibraryFileVersionSnapshot */
+        LibraryFileVersionSnapshot: {
+            /** Version */
+            version: number;
+            /** File Id */
+            file_id: string;
+            /** Title */
+            title: string | null;
+            /** Version Reason */
+            version_reason: string | null;
+            /** Mime Type */
+            mime_type: string | null;
+            /** Size */
+            size: number | null;
+            /** Thumbnail File Id */
+            thumbnail_file_id: string | null;
+            /** Chat Id */
+            chat_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * LibraryFolderContents
+         * @description One page of a folder: its child folders first, then its files, each
+         *     in the page's sort.
+         */
+        LibraryFolderContents: {
+            folder: components["schemas"]["LibraryFolderSnapshot"];
+            /** Breadcrumb */
+            breadcrumb: components["schemas"]["LibraryBreadcrumbItem"][];
+            /** Folders */
+            folders: components["schemas"]["LibraryFolderSnapshot"][];
+            /** Files */
+            files: components["schemas"]["LibraryFileSnapshot"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** LibraryFolderSnapshot */
+        LibraryFolderSnapshot: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Searchable */
+            searchable: boolean;
+            /** Is Root */
+            is_root: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * LibraryItemKind
+         * @description A Library item: a file (ChatArtifact) or a folder (LibraryFolder).
+         * @enum {string}
+         */
+        LibraryItemKind: "file" | "folder";
+        /** LibraryItemReference */
+        LibraryItemReference: {
+            kind: components["schemas"]["LibraryItemKind"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /** LibraryItemsRequest */
+        LibraryItemsRequest: {
+            /** Items */
+            items: components["schemas"]["LibraryItemReference"][];
+        };
+        /** LibraryOkResponse */
+        LibraryOkResponse: Record<string, never>;
+        /** LibraryRootResponse */
+        LibraryRootResponse: {
+            folder: components["schemas"]["LibraryFolderSnapshot"];
+            /** Folder Count */
+            folder_count: number;
+            /** File Count */
+            file_count: number;
         };
         /** LicenseFetchResponse */
         LicenseFetchResponse: {
@@ -21345,7 +21707,7 @@ export interface components {
             deep_research: boolean;
             llm_override?: components["schemas"]["LLMOverride"] | null;
             /** Mentions */
-            mentions: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
+            mentions: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"] | components["schemas"]["FileMention"])[];
         };
         /** PendingChatMessageRequest */
         PendingChatMessageRequest: {
@@ -21370,7 +21732,7 @@ export interface components {
              * Mentions
              * @description What the user tagged in this message with `/`. A `skill` mention names a chat skill; its SKILL.md, as it is when the message is accepted, goes to the model after the message, both when a turn starts with it and when a running response accepts a send. Skills the user cannot use are ignored.
              */
-            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
+            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"] | components["schemas"]["FileMention"])[];
         };
         /**
          * PendingCheck
@@ -22476,6 +22838,27 @@ export interface components {
          */
         ReconciliationOption: "prune" | "full_reindex" | "both" | "nothing";
         /**
+         * RecordedFileMention
+         * @description A Library file the user picked for a message, with its name when the
+         *     message was accepted. The chat stays linked to the file: each turn that
+         *     uses the sandbox copies its newest version into the working directory
+         *     (sandbox/file_copies.py:TurnFileCopies). Clients see this record.
+         */
+        RecordedFileMention: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "file";
+            /**
+             * Library File Id
+             * Format: uuid
+             */
+            library_file_id: string;
+            /** Name */
+            name: string;
+        };
+        /**
          * RecordedIntegrationMention
          * @description An integration the user picked for a message, with its name and kind
          *     when the message was accepted. Clients see this record.
@@ -22724,6 +23107,11 @@ export interface components {
             previous_response_id?: string | null;
         } & {
             [key: string]: unknown;
+        };
+        /** RestoreLibraryVersionRequest */
+        RestoreLibraryVersionRequest: {
+            /** Expected Version */
+            expected_version?: number | null;
         };
         /** RunConnectorRequest */
         RunConnectorRequest: {
@@ -24059,7 +24447,7 @@ export interface components {
              * Mentions
              * @description What the user tagged in this message with `/`. A `skill` mention names a chat skill; its SKILL.md, as it is when the question is accepted, goes to the model after the question in this turn and later ones. Skills the user cannot use are ignored, and the message text never tags anything.
              */
-            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
+            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"] | components["schemas"]["FileMention"])[];
             /**
              * Deep Research
              * @default false
@@ -26464,6 +26852,24 @@ export interface components {
             /** Removed Document Set Ids */
             removed_document_set_ids: number[];
         };
+        /** UpdateLibraryFileRequest */
+        UpdateLibraryFileRequest: {
+            /** Name */
+            name?: string | null;
+            /** Folder Id */
+            folder_id?: string | null;
+            /** Searchable */
+            searchable?: boolean | null;
+        };
+        /** UpdateLibraryFolderRequest */
+        UpdateLibraryFolderRequest: {
+            /** Name */
+            name?: string | null;
+            /** Parent Id */
+            parent_id?: string | null;
+            /** Searchable */
+            searchable?: boolean | null;
+        };
         /** UpdateProjectRequest */
         UpdateProjectRequest: {
             /** Name */
@@ -26863,7 +27269,7 @@ export interface components {
             /** Message */
             message: string;
             /** Mentions */
-            mentions: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"])[];
+            mentions: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"] | components["schemas"]["RecordedFileMention"])[];
         };
         /**
          * UserOAuthStatus
@@ -27250,6 +27656,11 @@ export interface components {
              * @default false
              */
             chrome_browser_available: boolean;
+            /**
+             * Chat Sandbox Available
+             * @default false
+             */
+            chat_sandbox_available: boolean;
             /**
              * Hooks Enabled
              * @default false
@@ -28064,6 +28475,7 @@ export type BodyUploadChatBrowserFilesChatSessionsChatSessionIdBrowserUploadPost
 export type BodyUploadCurrentUserSkillFilesPluginsPluginIdFilesPost = components['schemas']['Body_upload_current_user_skill_files_plugins__plugin_id__files_post'];
 export type BodyUploadFileAdminPersonaUploadImagePost = components['schemas']['Body_upload_file_admin_persona_upload_image_post'];
 export type BodyUploadFilesApiManageAdminConnectorFileUploadPost = components['schemas']['Body_upload_files_api_manage_admin_connector_file_upload_post'];
+export type BodyUploadLibraryFileLibraryFilesPost = components['schemas']['Body_upload_library_file_library_files_post'];
 export type BodyUploadLicenseLicenseUploadPost = components['schemas']['Body_upload_license_license_upload_post'];
 export type BodyUploadUserFilesUserProjectsFileUploadPost = components['schemas']['Body_upload_user_files_user_projects_file_upload_post'];
 export type BodyUploadUserProfileImageUserProfileImagePost = components['schemas']['Body_upload_user_profile_image_user_profile_image_post'];
@@ -28222,6 +28634,7 @@ export type CostOverrideCreateRequest = components['schemas']['CostOverrideCreat
 export type CostOverrideUpdateRequest = components['schemas']['CostOverrideUpdateRequest'];
 export type CountFinding = components['schemas']['CountFinding'];
 export type CreateChatSessionId = components['schemas']['CreateChatSessionID'];
+export type CreateLibraryFolderRequest = components['schemas']['CreateLibraryFolderRequest'];
 export type CreateSubscriptionSessionRequest = components['schemas']['CreateSubscriptionSessionRequest'];
 export type CreateTokenRequest = components['schemas']['CreateTokenRequest'];
 export type CreatedTokenResponse = components['schemas']['CreatedTokenResponse'];
@@ -28351,6 +28764,7 @@ export type FederatedConnectorUpdateRequest = components['schemas']['FederatedCo
 export type FieldClass = components['schemas']['FieldClass'];
 export type FileChange = components['schemas']['FileChange'];
 export type FileDescriptor = components['schemas']['FileDescriptor'];
+export type FileMention = components['schemas']['FileMention'];
 export type FileReaderResult = components['schemas']['FileReaderResult'];
 export type FileReaderStart = components['schemas']['FileReaderStart'];
 export type FileToolProgress = components['schemas']['FileToolProgress'];
@@ -28490,6 +28904,19 @@ export type LlmProviderView = components['schemas']['LLMProviderView'];
 export type LmStudioFinalModelResponse = components['schemas']['LMStudioFinalModelResponse'];
 export type LmStudioModelsRequest = components['schemas']['LMStudioModelsRequest'];
 export type LanguageRequest = components['schemas']['LanguageRequest'];
+export type LibraryBreadcrumbItem = components['schemas']['LibraryBreadcrumbItem'];
+export type LibraryFileDetail = components['schemas']['LibraryFileDetail'];
+export type LibraryFilePage = components['schemas']['LibraryFilePage'];
+export type LibraryFileSnapshot = components['schemas']['LibraryFileSnapshot'];
+export type LibraryFileSource = components['schemas']['LibraryFileSource'];
+export type LibraryFileVersionSnapshot = components['schemas']['LibraryFileVersionSnapshot'];
+export type LibraryFolderContents = components['schemas']['LibraryFolderContents'];
+export type LibraryFolderSnapshot = components['schemas']['LibraryFolderSnapshot'];
+export type LibraryItemKind = components['schemas']['LibraryItemKind'];
+export type LibraryItemReference = components['schemas']['LibraryItemReference'];
+export type LibraryItemsRequest = components['schemas']['LibraryItemsRequest'];
+export type LibraryOkResponse = components['schemas']['LibraryOkResponse'];
+export type LibraryRootResponse = components['schemas']['LibraryRootResponse'];
 export type LicenseFetchResponse = components['schemas']['LicenseFetchResponse'];
 export type LicensePayload = components['schemas']['LicensePayload'];
 export type LicenseResponse = components['schemas']['LicenseResponse'];
@@ -28711,6 +29138,7 @@ export type ReasoningEffortDefaultRequest = components['schemas']['ReasoningEffo
 export type ReasoningStart = components['schemas']['ReasoningStart'];
 export type ReconciliationChoice = components['schemas']['ReconciliationChoice'];
 export type ReconciliationOption = components['schemas']['ReconciliationOption'];
+export type RecordedFileMention = components['schemas']['RecordedFileMention'];
 export type RecordedIntegrationMention = components['schemas']['RecordedIntegrationMention'];
 export type RecordedSkillMention = components['schemas']['RecordedSkillMention'];
 export type ReferenceImagePayload = components['schemas']['ReferenceImagePayload'];
@@ -28730,6 +29158,7 @@ export type ResetUsageRequest = components['schemas']['ResetUsageRequest'];
 export type ResetUsageResponse = components['schemas']['ResetUsageResponse'];
 export type ResponseFont = components['schemas']['ResponseFont'];
 export type ResponsesRequest = components['schemas']['ResponsesRequest'];
+export type RestoreLibraryVersionRequest = components['schemas']['RestoreLibraryVersionRequest'];
 export type RunConnectorRequest = components['schemas']['RunConnectorRequest'];
 export type RunListResponse = components['schemas']['RunListResponse'];
 export type RunNowResponse = components['schemas']['RunNowResponse'];
@@ -28972,6 +29401,8 @@ export type UpdateChatSessionTemperatureRequest = components['schemas']['UpdateC
 export type UpdateChatSessionThreadRequest = components['schemas']['UpdateChatSessionThreadRequest'];
 export type UpdateGroupAgentsRequest = components['schemas']['UpdateGroupAgentsRequest'];
 export type UpdateGroupDocumentSetsRequest = components['schemas']['UpdateGroupDocumentSetsRequest'];
+export type UpdateLibraryFileRequest = components['schemas']['UpdateLibraryFileRequest'];
+export type UpdateLibraryFolderRequest = components['schemas']['UpdateLibraryFolderRequest'];
 export type UpdateProjectRequest = components['schemas']['UpdateProjectRequest'];
 export type UpsertProjectInstructionsRequest = components['schemas']['UpsertProjectInstructionsRequest'];
 export type UsageExportRecord = components['schemas']['UsageExportRecord'];
@@ -36606,6 +37037,361 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TokenCountResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_library_root_folder: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryRootResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_library_folder: {
+        parameters: {
+            query?: {
+                sort?: "recent" | "name";
+                cursor?: string | null;
+                limit?: number;
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path: {
+                folder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFolderContents"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_library_folder: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path: {
+                folder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLibraryFolderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFolderSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_recent_library_files: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                sort?: "recent" | "name";
+                cursor?: string | null;
+                limit?: number;
+                source?: components["schemas"]["LibraryFileSource"] | null;
+                category?: ("image" | "sheet" | "slides" | "report" | "other") | null;
+                chat_id?: string | null;
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFilePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_library_file: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFileDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_library_file: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLibraryFileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFileSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_library_folder: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLibraryFolderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFolderSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_library_file: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_library_file_library_files_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFileSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_library_file_version: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path: {
+                file_id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RestoreLibraryVersionRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFileDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_library_items: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryItemsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryOkResponse"];
                 };
             };
             /** @description Validation Error */

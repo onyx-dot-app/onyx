@@ -29,6 +29,7 @@ import { useUser } from "@/providers/UserProvider";
 import { getFirstPermittedAdminRoute } from "@/lib/permissions/utils";
 import { CUSTOMIZE_PATH } from "@/lib/customize/paths";
 import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
+import { LIBRARY_PATH } from "@/lib/library/utils";
 import { appPositionOf, useAppPosition } from "@/lib/navigation/hooks";
 import { useResetNewSession } from "@/lib/shortcuts/hooks";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
@@ -41,7 +42,10 @@ import {
   subscribeWindowPlaces,
 } from "@/lib/sidebar/windowPlaces";
 import { useScheduledRunOfChat } from "@/lib/scheduledTasks/hooks";
-import { ONE_SHOT_SEARCH_PARAMS } from "@/app/app/services/searchParams";
+import {
+  ONE_SHOT_SEARCH_PARAMS,
+  SEARCH_PARAM_NAMES,
+} from "@/app/app/services/searchParams";
 
 /**
  * The rail window shown now. An agent's welcome screen (`/app?agentId=…`,
@@ -55,15 +59,42 @@ export function useSidebarWindow(): SidebarWindow {
   // The run that a chat belongs to is data, known for the rendered chat.
   const renderedPathname = usePathname();
   const runTaskId = useScheduledRunTaskId();
+  const libraryFileId = useUrl(libraryFileOfUrl);
+  // Edit in chat brings the chat beside the file, so the user is in Chats
+  const chatBesideFile = useChatSessionStore(
+    ({ draftRightPanel: { mode, tabs } }) =>
+      mode !== "full" &&
+      tabs.some(
+        (tab) =>
+          typeof tab === "object" &&
+          "file" in tab &&
+          !!libraryFileId &&
+          tab.file.artifact_id === libraryFileId
+      )
+  );
   if (urlWindow === "chat" && renderedPathname === "/app" && runTaskId) {
     return "scheduled";
   }
+  if (urlWindow === "library" && chatBesideFile) return "chat";
   return urlWindow;
+}
+
+function libraryFileOfUrl(url: string): string {
+  const query = new URLSearchParams(url.split("?")[1]);
+  return query.get(SEARCH_PARAM_NAMES.LIBRARY_FILE) ?? "";
 }
 
 function windowOfUrl(url: string): SidebarWindow {
   const [pathname = "", query = ""] = url.split("?");
-  const position = appPositionOf(pathname, new URLSearchParams(query));
+  const searchParams = new URLSearchParams(query);
+  // A Library file opens in a new chat, which stays under the Library
+  if (
+    pathname === "/app" &&
+    searchParams.get(SEARCH_PARAM_NAMES.LIBRARY_FILE)
+  ) {
+    return "library";
+  }
+  const position = appPositionOf(pathname, searchParams);
   if (pathname === "/app" && position.location === "agent") return "agents";
   if (
     pathname === "/app" &&
@@ -109,6 +140,7 @@ export function useWindowHomes(): Record<SidebarWindow, LinkProps> {
   return {
     chat: newSessionLink(),
     agents: page("/app/agents"),
+    library: page(LIBRARY_PATH),
     scheduled: page(SCHEDULED_TASKS_PATH),
     customize: page(CUSTOMIZE_PATH),
     settings: page("/app/settings"),

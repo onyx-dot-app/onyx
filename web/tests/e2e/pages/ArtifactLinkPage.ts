@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * The page of an artifact link, `/app/artifacts/<artifact_id>[/v<N>]`, opened
- * outside a chat. It goes to the owning chat or its shared view, or shows the
+ * outside a chat. It goes to the file's Library page or the chat's shared view, or shows the
  * file alone.
  */
 export class ArtifactLinkPage {

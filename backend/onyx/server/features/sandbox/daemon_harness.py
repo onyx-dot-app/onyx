@@ -1561,6 +1561,7 @@ def _write(
     timeout_seconds: float | None,
     *,
     overwrite: bool,
+    replace_sha256: str | None = None,
 ) -> None:
     """The write of write_file and SessionFiles.write."""
     if not target:
@@ -1571,6 +1572,7 @@ def _write(
         data=data,
         mode=mode,
         overwrite=overwrite,
+        replace_sha256=replace_sha256,
         timeout_seconds=timeout_seconds,
     )
 
@@ -1668,7 +1670,13 @@ class _SessionFiles(SessionFiles):
         self._mark = f"copy:{uuid4().hex}"
 
     def write(
-        self, path: str, data: IO[bytes], *, timeout_seconds: float, overwrite: bool
+        self,
+        path: str,
+        data: IO[bytes],
+        *,
+        timeout_seconds: float,
+        overwrite: bool,
+        replace_sha256: str | None = None,
     ) -> None:
         session_id = self._ref.session_id
         _write(
@@ -1679,6 +1687,7 @@ class _SessionFiles(SessionFiles):
             0o644,
             timeout_seconds,
             overwrite=overwrite,
+            replace_sha256=replace_sha256,
         )
         if is_purged(self._cache, self._ref.sandbox_id, session_id):
             # The purge marks the session before it deletes the directory, so

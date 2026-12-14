@@ -1,10 +1,11 @@
-"""What a user tags in a chat message with `/`.
+"""What a user tags in a chat message with `/` or `@`.
 
 The request names what the user picked; the accepted message records each pick
 at the version the user ran, and keeps the `<skill>` message it gave the model
 apart from the record. Each kind is one member of the union on `type`: a
-skill, or an integration, whose `<integration>` message is built from its
-record each time history loads.
+skill, an integration, whose `<integration>` message is built from its
+record each time history loads, or a Library file (`@`), whose
+`<library_file>` message is built the same way.
 
 These models are used by requests, chat logic and DB columns, so they live in
 a separate file to avoid circular imports.
@@ -72,6 +73,32 @@ class RecordedIntegrationMention(BaseModel):
     server_names: list[str] = []
 
 
+class FileMention(BaseModel):
+    """A Library file the user picked for a message with `@`, by its id.
+    `name` is the `@name` text of the message, kept so that a queued message
+    shows its tile again; acceptance records the file's own name. Other extra
+    fields are ignored, so a resend can pass back a recorded mention."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["file"] = "file"
+    library_file_id: UUID
+    name: str | None = None
+
+
+class RecordedFileMention(BaseModel):
+    """A Library file the user picked for a message, with its name when the
+    message was accepted. The chat stays linked to the file: each turn that
+    uses the sandbox copies its newest version into the working directory
+    (sandbox/file_copies.py:TurnFileCopies). Clients see this record."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["file"] = "file"
+    library_file_id: UUID
+    name: str
+
+
 class PickedSkillMessage(BaseModel):
     """The `<skill>` message that a pick of a skill gave the model: the
     SKILL.md at the skill's version and path, cut to the prompt limit. A
@@ -86,10 +113,13 @@ class PickedSkillMessage(BaseModel):
     token_count: int
 
 
-Mention = Annotated[SkillMention | IntegrationMention, Field(discriminator="type")]
+Mention = Annotated[
+    SkillMention | IntegrationMention | FileMention, Field(discriminator="type")
+]
 Mentions = Annotated[list[Mention], Field(max_length=MAX_MENTIONS_PER_MESSAGE)]
 RecordedMention = Annotated[
-    RecordedSkillMention | RecordedIntegrationMention, Field(discriminator="type")
+    RecordedSkillMention | RecordedIntegrationMention | RecordedFileMention,
+    Field(discriminator="type"),
 ]
 
 

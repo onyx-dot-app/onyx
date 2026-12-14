@@ -657,10 +657,11 @@ ChatArtifactAccess = Literal["owner", "chat_reader", "file_only"]
 
 
 class ChatArtifactFile(PublishedFileView):
-    """A version of a published file, with the chat that owns it and how
-    the user may open it (GET /chat/artifacts/{artifact_id})."""
+    """A version of a Library file, with the chat that made the file (None
+    once that chat is deleted) and how the user may open it
+    (GET /chat/artifacts/{artifact_id})."""
 
-    chat_id: UUID
+    chat_id: UUID | None
     access: ChatArtifactAccess
 
 

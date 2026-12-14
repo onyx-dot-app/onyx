@@ -123,6 +123,7 @@ export { default as SvgKeyboard } from "@opal/icons/keyboard";
 export { default as SvgKeystroke } from "@opal/icons/keystroke";
 export { default as SvgLightbulbSimple } from "@opal/icons/lightbulb-simple";
 export { default as SvgLineChartUp } from "@opal/icons/line-chart-up";
+export { default as SvgLibrary } from "@opal/icons/library";
 export { default as SvgLink } from "@opal/icons/link";
 export { default as SvgLinkedDots } from "@opal/icons/linked-dots";
 export { default as SvgListTree } from "@opal/icons/list-tree";

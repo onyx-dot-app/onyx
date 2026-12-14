@@ -10077,7 +10077,7 @@
           "skippedTitle": "已跳过的端点",
           "rest": "没有规范的 REST API。请在下方添加端点。",
           "restUnreachable": "Onyx 无法访问此 URL。请在下方添加端点。",
-            "restBlocked": "{detail} 请在下方添加端点。",
+          "restBlocked": "{detail} 请在下方添加端点。",
           "restTooLarge": "Onyx 无法检查该 URL 是否有规范：{detail} 你仍然可以将其添加为没有规范的 REST API，或上传更小的规范文件。请在下方添加端点。",
           "notFound": "Onyx 在此 URL 未找到 API。请检查。",
           "addByHand": "手动添加端点",
@@ -11973,6 +11973,9 @@
         "integrationsGroup": {
           "label": "集成"
         },
+        "filesGroup": {
+          "label": "文件"
+        },
         "manageSkills": {
           "label": "管理技能"
         }
@@ -13697,7 +13700,9 @@
       "card": {
         "preview": {
           "ariaLabel": "预览 {name}"
-        }
+        },
+        "created": "已创建",
+        "edited": "已编辑"
       },
       "panel": {
         "preview": {
@@ -13752,6 +13757,9 @@
       },
       "browserTab": {
         "label": "浏览器"
+      },
+      "openInLibrary": {
+        "label": "在资料库中打开"
       }
     },
     "export": {
@@ -16166,6 +16174,9 @@
       },
       "scheduled": {
         "label": "自动化"
+      },
+      "library": {
+        "label": "资料库"
       }
     },
     "appSidebar": {
@@ -17972,5 +17983,176 @@
     },
     "adminBlocked": "{count, plural, other {# 个操作已被管理员阻止。}}",
     "taskPolicyCountsOffInChats": "允许 {allow} ·询问 {ask} · 已阻止 {blocked} · 在您的聊天中已关闭"
+  },
+  "library": {
+    "page": {
+      "title": "资料库"
+    },
+    "toolbar": {
+      "search": {
+        "label": "搜索",
+        "placeholder": "按名称搜索文件"
+      },
+      "sort": {
+        "label": "排序",
+        "recent": "最近",
+        "name": "名称"
+      },
+      "new": {
+        "folder": "新建文件夹"
+      },
+      "upload": "上传文件"
+    },
+    "starters": {
+      "title": "新建内容",
+      "doc": {
+        "label": "文档",
+        "prompt": "请写一篇关于以下主题的文档："
+      },
+      "slides": {
+        "label": "幻灯片",
+        "prompt": "请做一份关于以下主题的演示文稿："
+      },
+      "sheet": {
+        "label": "表格",
+        "prompt": "请做一个电子表格，用于："
+      },
+      "inFolder": "请把文件保存到我的资料库文件夹“{name}”(folder_id: {id})。{prompt}",
+      "upload": {
+        "label": "上传"
+      }
+    },
+    "empty": {
+      "title": "Onyx 在对话中生成的文件会显示在这里",
+      "description": "从下方的卡片开始，或在任意对话中请求一个文件。"
+    },
+    "folderEmpty": {
+      "title": "此文件夹为空",
+      "description": "把文件移到这里，或新建一个。"
+    },
+    "search": {
+      "noResults": "没有与“{query}”匹配的文件"
+    },
+    "sections": {
+      "folders": "文件夹",
+      "files": "文件"
+    },
+    "breadcrumb": {
+      "root": "我的资料库",
+      "label": "文件夹路径"
+    },
+    "card": {
+      "meta": "{kind} · {time}",
+      "justNow": "刚刚",
+      "open": "打开 {name}",
+      "menu": "更多操作"
+    },
+    "kinds": {
+      "doc": "文档",
+      "slides": "幻灯片",
+      "sheet": "表格",
+      "pdf": "PDF",
+      "image": "图片",
+      "code": "代码",
+      "file": "文件",
+      "folder": "文件夹"
+    },
+    "actions": {
+      "open": "打开",
+      "rename": "重命名",
+      "move": "移动",
+      "download": "下载",
+      "delete": "删除"
+    },
+    "toasts": {
+      "renamed": "已重命名为“{name}”",
+      "moved": "已将“{name}”移到“{folder}”",
+      "deleted": "已删除“{name}”",
+      "folderCreated": "已创建文件夹“{name}”",
+      "searchable": "{on, select, true {对话可以找到“{name}”} other {对话无法找到“{name}”}}",
+      "error": "操作失败。{detail}"
+    },
+    "modals": {
+      "cancel": "取消",
+      "name": {
+        "label": "名称"
+      },
+      "rename": {
+        "title": "重命名",
+        "submit": "重命名"
+      },
+      "newFolder": {
+        "title": "新建文件夹",
+        "placeholder": "未命名文件夹",
+        "submit": "创建"
+      },
+      "move": {
+        "title": "移动“{name}”",
+        "description": "打开一个文件夹，然后把项目移进去。",
+        "submit": "移到这里",
+        "empty": "这里没有文件夹",
+        "openFolder": "打开 {name}"
+      },
+      "delete": {
+        "title": "删除“{name}”？",
+        "file": "此文件及其所有版本将被删除。此操作无法撤销。",
+        "folder": "此文件夹及其中的所有内容将被删除。此操作无法撤销。",
+        "submit": "删除"
+      }
+    },
+    "file": {
+      "editWith": "编辑",
+      "editInChat": "在聊天中编辑",
+      "details": {
+        "location": "位置",
+        "modified": "修改时间",
+        "created": "创建时间",
+        "size": "大小",
+        "origin": "来源",
+        "unknownChat": "已删除的对话",
+        "searchable": "可搜索",
+        "searchableDescription": "对话和搜索可以找到此文件。",
+        "openChat": "打开对话",
+        "uploaded": "由你上传",
+        "title": "详细信息"
+      },
+      "versions": {
+        "number": "v{number}",
+        "latest": "最新",
+        "viewing": "正在查看",
+        "open": "打开 v{number}",
+        "restore": "恢复 v{number}",
+        "compare": "将 v{number} 与最新版本比较",
+        "compareTitle": "v{from} → v{to}",
+        "compareUnavailable": "比较仅显示文本文件的变更。",
+        "compareFailed": "版本未能加载。",
+        "restored": "已将 v{number} 恢复为最新版本",
+        "backToLatest": "查看最新",
+        "noChanges": "没有更改。这些版本的文本相同。",
+        "title": "版本历史"
+      },
+      "unavailable": "此文件不可用。"
+    },
+    "errors": {
+      "load": "资料库未能加载"
+    },
+    "loadMore": "加载更多",
+    "upload": {
+      "progress": "{count, plural, other {正在上传 # 个文件…}}",
+      "done": "{count, plural, other {已上传 # 个文件}}",
+      "failed": "{name} 未能上传。{detail}",
+      "drop": "将文件拖放到此处上传"
+    },
+    "views": {
+      "title": "视图",
+      "recent": "最近",
+      "chats": "来自聊天",
+      "uploads": "上传",
+      "docs": "文档",
+      "sheets": "表格",
+      "slides": "幻灯片",
+      "images": "图片",
+      "empty": "这里还没有文件。"
+    }
   }
 }

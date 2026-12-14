@@ -76,8 +76,13 @@ from onyx.db.enums import (
     ApprovalDecision,
     ChatSessionSharedStatus,
     IncognitoRecordMode,
+    LibraryItemKind,
     SandboxStatus,
     UserFileStatus,
+)
+from onyx.db.library import (
+    LibraryItemRef,
+    delete_owned_library_items,
 )
 from onyx.db.models import (
     ApprovalRequest,
@@ -115,6 +120,7 @@ from onyx.indexing.chat_artifact_index import (
     delete_chat_artifacts_from_index,
 )
 from onyx.integrations.models import ApprovalMode
+from onyx.library.models import PublishedFile
 from onyx.llm.cancellation import (
     AgentCancelled,
     CancellationSignal,
@@ -162,6 +168,7 @@ from onyx.server.features.sandbox.harness_base import (
     RENDER_PREVIEW_ROOT,
     TOOL_RESULTS_ROOT,
     ExecSessionNotFoundError,
+    HarnessSandboxError,
 )
 from onyx.server.features.sandbox.models import (
     CHAT_SKILLS_PATH,
@@ -235,7 +242,6 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ApplyPatchFileChange,
     ApplyPatchResult,
     ArtifactPublished,
-    PublishedFile,
     PublishedFiles,
     PublishFileArgument,
     SandboxExecResult,
@@ -2312,10 +2318,9 @@ def test_a_bulk_delete_keeps_a_chat_created_while_it_runs(
     monkeypatch.setattr(
         db_chat, "delete_messages_and_files_from_chat_session", delete_and_create
     )
-    assert delete_all_chat_sessions_for_user(user, db_session, hard_delete=True) == (
-        [first],
-        [],
-    )
+    assert delete_all_chat_sessions_for_user(user, db_session, hard_delete=True) == [
+        first
+    ]
     db_session.expire_all()
     assert db_session.get(ChatSession, first) is None
     assert db_session.get(ChatSession, created[0]) is not None
@@ -2347,6 +2352,11 @@ def _remaining_file_ids(db_session: Session, file_ids: list[str]) -> list[str]:
     )
 
 
+def _purge(user: User, artifact_id: UUID) -> list[UUID]:
+    items = [LibraryItemRef(kind=LibraryItemKind.FILE, id=artifact_id)]
+    return delete_owned_library_items(user.id, items).failed_ids
+
+
 def _answer_file_ids(db_session: Session, chat_session_id: UUID) -> list[str]:
     db_session.expire_all()
     [answer] = db_session.scalars(
@@ -2359,7 +2369,7 @@ def _answer_file_ids(db_session: Session, chat_session_id: UUID) -> list[str]:
 
 
 @pytest.mark.usefixtures("node", "initialize_file_store")
-def test_published_files_stream_replay_belong_to_the_message_and_go_with_the_chat(
+def test_published_files_stream_replay_belong_to_the_message_and_outlive_the_chat(
     db_session: Session,
     sandbox: FirecrackerHarnessSandbox,
     node: RunningFakeAgent,
@@ -2381,6 +2391,14 @@ def test_published_files_stream_replay_belong_to_the_message_and_go_with_the_cha
                 },
             ),
             tool_step(
+                ApplyPatchTool.NAME,
+                "edit",
+                {
+                    "input": "*** Begin Patch\n*** Update File: out/report.csv\n"
+                    "@@\n a,b\n-1,2\n+9,9\n*** End Patch\n"
+                },
+            ),
+            tool_step(
                 LibraryCreateLibraryFileTool.NAME,
                 "again",
                 {"file": report, "title": "Report"},
@@ -2390,7 +2408,11 @@ def test_published_files_stream_replay_belong_to_the_message_and_go_with_the_cha
     )
     parts = chat.send(llm)
 
-    live = _sandbox_packets(parts)
+    def publish_packets(parts: Sequence[object]) -> list[packets.PacketObj]:
+        kinds = packets.PublishFilesStart | packets.PublishFilesEnd
+        return [obj for obj in _sandbox_packets(parts) if isinstance(obj, kinds)]
+
+    live = publish_packets(parts)
     ends = [obj for obj in live if isinstance(obj, packets.PublishFilesEnd)]
     published = [file for end in ends for file in end.files]
     assert [
@@ -2413,15 +2435,13 @@ def test_published_files_stream_replay_belong_to_the_message_and_go_with_the_cha
             description="The report and its chart.",
         ),
         ends[0],
-        packets.SectionEnd(),
         packets.PublishFilesStart(
             files=[PublishFileArgument(path=report, title="Report")]
         ),
         ends[1],
-        packets.SectionEnd(),
     ]
     [replayed] = chat.replayed(db_session)
-    assert _sandbox_packets(replayed) == live
+    assert publish_packets(replayed) == live
     assert [
         (file.file_id, file.version_number, file.path, file.url)
         for file in ArtifactPublished.model_validate_json(
@@ -2440,7 +2460,7 @@ def test_published_files_stream_replay_belong_to_the_message_and_go_with_the_cha
 
     store = get_default_file_store()
     for file, data in zip(
-        published, [b"a,b\n1,2\n", b"<svg/>", b"a,b\n1,2\n"], strict=True
+        published, [b"a,b\n1,2\n", b"<svg/>", b"a,b\n9,9\n"], strict=True
     ):
         record = store.read_file_record(file.file_id)
         assert record.file_origin == FileOrigin.CHAT_ARTIFACT
@@ -2475,7 +2495,8 @@ def test_published_files_stream_replay_belong_to_the_message_and_go_with_the_cha
     ]
 
     delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
-    assert _remaining_file_ids(db_session, [file.file_id for file in published]) == []
+    file_ids = [file.file_id for file in published]
+    assert set(_remaining_file_ids(db_session, file_ids)) == set(file_ids)
 
 
 @pytest.mark.usefixtures("node", "initialize_file_store")
@@ -2543,7 +2564,7 @@ def _thumbnail_ids(db_session: Session, name: str) -> list[str]:
 
 
 @pytest.mark.usefixtures("initialize_file_store")
-def test_a_published_document_gets_a_thumbnail_with_the_chat_access_and_delete(
+def test_a_published_document_gets_a_thumbnail_with_the_chat_access(
     db_session: Session,
     user: User,
     sandbox: FirecrackerHarnessSandbox,
@@ -2680,7 +2701,8 @@ def test_a_published_document_gets_a_thumbnail_with_the_chat_access_and_delete(
     assert user_can_access_chat_file(thumbnail_ids[0], other, db_session)
 
     delete_chat_session_by_id(chat_session.id, hard_delete=True, user=user)
-    assert _remaining_file_ids(db_session, [*thumbnail_ids, *preview_ids]) == []
+    kept = [*thumbnail_ids, *preview_ids]
+    assert set(_remaining_file_ids(db_session, kept)) == set(kept)
 
 
 @pytest.mark.usefixtures("node", "initialize_file_store")
@@ -2710,47 +2732,14 @@ def test_a_deck_whose_pdf_is_too_large_publishes_with_its_thumbnail(
 
 
 @pytest.mark.usefixtures("node", "initialize_file_store")
-def test_a_chat_delete_deletes_the_thumbnail_of_a_file_that_its_message_lists(
-    db_session: Session, sandbox: FirecrackerHarnessSandbox, chat: SandboxChat
-) -> None:
-    """The delete of a file that the saved message lists also removes its
-    version, which links the thumbnail; the thumbnail goes all the same."""
-    sandbox.write_file(chat.ref(db_session), "report.pdf", b"%PDF-1.7 report")
-    chat.send(
-        ChatLLM(
-            [
-                tool_step(
-                    LibraryCreateLibraryFileTool.NAME,
-                    "publish",
-                    {"file": "report.pdf"},
-                ),
-                Delta(content="Done."),
-            ]
-        )
-    )
-    [version] = db_session.scalars(
-        select(ChatArtifactVersion)
-        .join(ChatArtifact, ChatArtifact.id == ChatArtifactVersion.artifact_id)
-        .where(ChatArtifact.chat_session_id == chat.chat_session_id)
-    )
-    assert version.thumbnail_file_id is not None
-    assert _answer_file_ids(db_session, chat.chat_session_id) == [version.file_id]
-    file_ids = [version.file_id, version.thumbnail_file_id]
-
-    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
-
-    assert _remaining_file_ids(db_session, file_ids) == []
-
-
-@pytest.mark.usefixtures("node", "initialize_file_store")
-def test_a_failed_thumbnail_delete_keeps_the_file_for_the_next_chat_delete(
+def test_a_failed_thumbnail_delete_keeps_the_file_for_the_next_purge(
     monkeypatch: pytest.MonkeyPatch,
     db_session: Session,
     sandbox: FirecrackerHarnessSandbox,
     chat: SandboxChat,
 ) -> None:
     """A thumbnail goes before its file, so a failed thumbnail delete keeps
-    the file and its version's link, and the next hard delete removes both."""
+    the file and its version's link, and the next delete removes both."""
     sandbox.write_file(chat.ref(db_session), "report.pdf", b"%PDF-1.7 report")
     chat.send(
         ChatLLM(
@@ -2781,13 +2770,7 @@ def test_a_failed_thumbnail_delete_keeps_the_file_for_the_next_chat_delete(
         delete_file(self, file_id, *args, **kwargs)
 
     monkeypatch.setattr(store_type, "delete_file", failing_delete)
-    with pytest.raises(RuntimeError, match="the file store is down"):
-        delete_chat_session_by_id(
-            chat.chat_session_id,
-            hard_delete=True,
-            user=chat.user,
-        )
-    db_session.rollback()
+    assert _purge(chat.user, version.artifact_id) == [version.artifact_id]
 
     assert sorted(_remaining_file_ids(db_session, [file_id, thumbnail_id])) == sorted(
         [file_id, thumbnail_id]
@@ -2802,7 +2785,7 @@ def test_a_failed_thumbnail_delete_keeps_the_file_for_the_next_chat_delete(
     )
 
     store_down[0] = False
-    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
+    assert _purge(chat.user, version.artifact_id) == []
     assert _remaining_file_ids(db_session, [file_id, thumbnail_id]) == []
 
 
@@ -2816,7 +2799,7 @@ def test_a_failed_publish_keeps_a_file_whose_thumbnail_delete_fails(
 ) -> None:
     """The clean-up of a failed publish deletes a thumbnail before its file.
     When the thumbnail delete fails, the file, its version and its artifact
-    stay, and the hard chat delete removes them."""
+    stay, and a delete removes them."""
     chat_session = create_chat_session(
         db_session, "published", user.id, persona_id=DEFAULT_PERSONA_ID
     )
@@ -2833,8 +2816,19 @@ def test_a_failed_publish_keeps_a_file_whose_thumbnail_delete_fails(
         delete_file(self, file_id, *args, **kwargs)
 
     monkeypatch.setattr(store_type, "delete_file", failing_delete)
+    sandbox.write_file(tools.ref, "second.md", b"second")
+    real_save = artifact_operations.save_chat_artifact
 
-    result, _ = _run(tools.create_file, {"files": [first, "missing.md"]})
+    def save_fails_on_the_second(content: bytes, **kwargs: Any) -> PublishedFile:
+        if kwargs["name"] == "second.md":
+            raise RuntimeError("the database is gone")
+        return real_save(content, **kwargs)
+
+    monkeypatch.setattr(
+        artifact_operations, "save_chat_artifact", save_fails_on_the_second
+    )
+
+    result, _ = _run(tools.create_file, {"files": [first, "second.md"]})
 
     assert result.is_error
     [thumbnail_id] = _thumbnail_ids(db_session, first)
@@ -2849,8 +2843,9 @@ def test_a_failed_publish_keeps_a_file_whose_thumbnail_delete_fails(
     )
 
     store_down[0] = False
-    delete_chat_session_by_id(chat_session.id, hard_delete=True, user=user)
-    assert _remaining_file_ids(db_session, [version.file_id, thumbnail_id]) == []
+    file_id = version.file_id
+    assert _purge(user, version.artifact_id) == []
+    assert _remaining_file_ids(db_session, [file_id, thumbnail_id]) == []
 
 
 @pytest.mark.usefixtures("node", "initialize_file_store")
@@ -2922,12 +2917,13 @@ def test_a_publish_that_fails_on_one_file_publishes_none(
 
     assert result.is_error
     assert result.text.endswith(error)
-    # The file that the call copied first is deleted again, with its
-    # thumbnail, its preview and its artifact.
+    # Every file is read before any render or save.
     assert _published_records(db_session, tools.ref.session_id) == []
-    assert any(
-        execution.argv[0] == "soffice" and execution.argv[-1].endswith(f"/{first}")
-        for execution in node.agent.executions[str(tools.ref.sandbox_id)].values()
+    assert not any(
+        execution.argv[0] == "soffice"
+        for execution in node.agent.executions.get(
+            str(tools.ref.sandbox_id), {}
+        ).values()
     )
     assert _thumbnail_ids(db_session, first) == []
     assert _preview_ids(db_session, first) == []
@@ -2996,14 +2992,13 @@ def test_a_failed_publish_takes_an_artifact_indexed_meanwhile_out_of_the_index(
 ) -> None:
     """The indexing beat indexes the call's first file before its second
     file fails; the call's clean-up deletes that artifact's document."""
-    monkeypatch.setattr(artifact_operations, "PUBLISH_FILES_MAX_BYTES", 16)
     tools = make_tools(
         create_chat_session(
             db_session, "unpublished", user.id, persona_id=DEFAULT_PERSONA_ID
         ).id
     )
     sandbox.write_file(tools.ref, "a.md", b"Pelicans")
-    sandbox.write_file(tools.ref, "big.bin", b"x" * 17)
+    sandbox.write_file(tools.ref, "b.md", b"Herons")
     indexed_ids: list[UUID] = []
     save = artifact_operations.save_chat_artifact
     document_index = build_opensearch_document_index(
@@ -3015,6 +3010,8 @@ def test_a_failed_publish_takes_an_artifact_indexed_meanwhile_out_of_the_index(
         return bool(document_index.get_documents_with_any_chunk([str(indexed_ids[0])]))
 
     def save_then_index(*args: Any, **kwargs: Any) -> PublishedFile:
+        if kwargs["name"] == "b.md":
+            raise HarnessSandboxError("b.md failed")
         published = save(*args, **kwargs)
         if published.artifact_id is None:
             raise RuntimeError("save_chat_artifact always sets the artifact")
@@ -3029,10 +3026,10 @@ def test_a_failed_publish_takes_an_artifact_indexed_meanwhile_out_of_the_index(
 
     monkeypatch.setattr(artifact_operations, "save_chat_artifact", save_then_index)
     try:
-        result, _ = _run(tools.create_file, {"files": ["a.md", "big.bin"]})
+        result, _ = _run(tools.create_file, {"files": ["a.md", "b.md"]})
 
         assert result.is_error
-        assert result.text.endswith("'big.bin' is larger than the limit of 16 bytes")
+        assert result.text.endswith("b.md failed")
         assert len(indexed_ids) == 1
         assert not indexed()
     finally:
@@ -3148,7 +3145,7 @@ def test_a_program_publishes_files_that_belong_to_the_message(
     )
     chat.send(llm, code_mode=True)
 
-    assert "{'files': [{'library_file_id': " in last_tool_text(llm, "code")
+    assert "{'files': [{'status': 'saved'" in last_tool_text(llm, "code")
     [cell] = saved_cells(db_session, chat.chat_session_id)
     [call] = cell.calls
     assert isinstance(call.details, PublishedFiles)
@@ -3347,7 +3344,7 @@ def test_a_stop_during_the_last_copy_publishes_nothing(
 
 @pytest.mark.usefixtures("node", "initialize_file_store")
 @pytest.mark.parametrize("resume", [True, False])
-def test_a_parked_response_lists_its_published_file_once_and_a_chat_delete_deletes_it(
+def test_a_parked_response_lists_its_published_file_once(
     monkeypatch: pytest.MonkeyPatch,
     db_session: Session,
     sandbox: FirecrackerHarnessSandbox,
@@ -3388,14 +3385,7 @@ def test_a_parked_response_lists_its_published_file_once_and_a_chat_delete_delet
         for record in _published_records(db_session, chat.chat_session_id)
     ]
     if not resume:
-        # No save lists the file: the chat delete finds it by its row.
         assert _answer_file_ids(db_session, chat.chat_session_id) == []
-        delete_chat_session_by_id(
-            chat.chat_session_id,
-            hard_delete=True,
-            user=chat.user,
-        )
-        assert _remaining_file_ids(db_session, [file_id]) == []
         return
 
     with get_session_with_current_tenant() as session:
@@ -3415,8 +3405,6 @@ def test_a_parked_response_lists_its_published_file_once_and_a_chat_delete_delet
     _wait_until(completed)
     assert chat_turn_work.wait_idle(timeout=30)
     assert _answer_file_ids(db_session, chat.chat_session_id) == [file_id]
-    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
-    assert _remaining_file_ids(db_session, [file_id]) == []
 
 
 @pytest.mark.usefixtures("node", "initialize_file_store")

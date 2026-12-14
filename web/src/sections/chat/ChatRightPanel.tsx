@@ -14,6 +14,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
+import { useShallow } from "zustand/react/shallow";
 import { Button } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
 import {
@@ -30,7 +31,8 @@ import {
   useCurrentChatState,
   useCurrentRightPanelState,
 } from "@/app/app/stores/useChatSessionStore";
-import { publishedFilesOf, usePublishedFiles } from "@/lib/chat/hooks";
+import { publishedFileVersionsOf, usePublishedFiles } from "@/lib/chat/hooks";
+import type { ComposedMessage } from "@/lib/chat/types";
 import { reloadChatPublishedFiles } from "@/lib/chat/pagedSession";
 import {
   artifactKey,
@@ -73,6 +75,12 @@ import {
   useOutputPanelWorkspace,
 } from "@/sections/output-panel/PanelResize";
 import { PanelUrlBar } from "@/sections/output-panel/PanelUrlBar";
+import { libraryFileHref } from "@/lib/library/utils";
+import {
+  LibraryFileActions,
+  useLibraryDraftFiles,
+} from "@/sections/library/LibraryFileInChat";
+import { useNavigation } from "@opal/navigation";
 import { ChatSidePanel } from "@/sections/chat/ChatSidePanel";
 import {
   PublishedFilePreview,
@@ -92,6 +100,8 @@ interface ChatRightPanelProps {
   dispatch: (action: ChatRightPanelAction) => void;
   // The newest version of each artifact, newest artifact first
   files: PublishedFile[];
+  // Where a file tab finds its file's newest version; by default `files`
+  versions?: PublishedFile[];
   // False while the chat loads, before `files` holds its files
   filesLoaded?: boolean;
   // The Sources tab's content; `hasSources` says whether it has any
@@ -110,6 +120,10 @@ interface ChatRightPanelProps {
   turnPending?: boolean;
   // The user message of the latest turn
   lastUserNodeId?: number | null;
+  // A file tab links to the file's Library page: the user owns the chat
+  libraryLinks?: boolean;
+  // A new chat's Library file: puts it in the composer as an `@` mention
+  onEditInChat?: (composed: ComposedMessage) => void;
 }
 
 /**
@@ -131,6 +145,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   state,
   dispatch,
   files,
+  versions = files,
   filesLoaded = true,
   sources,
   hasSources,
@@ -140,8 +155,11 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   turnCount = 0,
   turnPending = false,
   lastUserNodeId = null,
+  libraryLinks = false,
+  onEditInChat,
 }: ChatRightPanelProps) {
   const t = useTranslations("chat.rightPanel");
+  const navigation = useNavigation();
   // The file and document tabs, in strip order: each tab's strip item and the
   // chat file that its preview loads. A file tab shows its artifact's newest
   // version, or when pinned the version it opened with, under the name that
@@ -151,7 +169,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
       state.tabs.flatMap((tab) => {
         if (typeof tab === "string" || isDocumentTab(tab)) return [];
         const { file, pinned } = tab;
-        const newest = newestVersion(file, files);
+        const newest = newestVersion(file, versions);
         const version = pinned ? file : newest;
         const name =
           files.find((listed) => artifactKey(listed) === artifactKey(file))
@@ -224,11 +242,22 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                       ...values,
                       isolate: (chunks) => chunks,
                     }),
+                    // A long name truncates, never the version text: the
+                    // text runs are flex items that keep their width
                     content: richNodes(
-                      t.rich("fileTab.olderVersion", {
-                        ...values,
-                        isolate: (chunks) => <bdi>{chunks}</bdi>,
-                      })
+                      <Section
+                        flexDirection="row"
+                        justifyContent="start"
+                        gap={0}
+                        className="whitespace-pre"
+                      >
+                        {t.rich("fileTab.olderVersion", {
+                          ...values,
+                          isolate: (chunks) => (
+                            <bdi className="min-w-0 truncate">{chunks}</bdi>
+                          ),
+                        })}
+                      </Section>
                     ),
                   }),
             },
@@ -239,7 +268,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
         ];
       }
     );
-  }, [state.tabs, files, t]);
+  }, [state.tabs, files, versions, t]);
   const contentById = new Map(contentTabs.map((tab) => [tab.id, tab]));
 
   const showFilesList = useCallback(
@@ -505,7 +534,11 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     if (!browser.selectTab(tabId)) dispatch({ type: "showTab", tabId });
   };
   const closeTab = (tabId: string) => {
-    if (!browser.closeTab(tabId)) dispatch({ type: "closeTab", tabId });
+    if (browser.closeTab(tabId)) return;
+    // A new chat's Library file stays, so the toggle can show it again
+    if (sessionId === null && state.tabs.length === 1)
+      dispatch({ type: "closePanel" });
+    else dispatch({ type: "closeTab", tabId });
   };
 
   // A tile shows the newest version, so its tab follows the newest
@@ -549,7 +582,8 @@ export const ChatRightPanel = memo(function ChatRightPanel({
       page.style.removeProperty(PANEL_TOGGLE_RESERVE_VAR);
     };
   }, [open, workspace.page]);
-  const toggle = sessionId !== null && (
+  // A new chat has a panel once a Library file opens in it
+  const toggle = (sessionId !== null || state.tabs.length > 0) && (
     // On the chat header's button line: 8px from the top, as its padding
     // (a flex box, so no line box shifts it), 12px from the end
     <Section width="fit" height="auto" className="absolute end-3 top-2 z-30">
@@ -644,44 +678,49 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                   if (!over) return;
                   dispatch({ type: "reorderTab", tabId, overTabId: over.id });
                 }}
-                menuItems={[
-                  {
-                    kind: "action",
-                    id: RIGHT_PANEL_FILES_TAB,
-                    title: t("filesTab.label"),
-                    icon: SvgFiles,
-                    onSelect: showFilesList,
-                  },
-                  ...(browserAvailable && !chromeShared && sessionId !== null
-                    ? [
+                // A new chat has no other tabs to open
+                menuItems={
+                  sessionId === null
+                    ? undefined
+                    : [
                         {
-                          kind: "action" as const,
-                          id: RIGHT_PANEL_BROWSER_TAB,
-                          title: t("browserTab.label"),
-                          icon: SvgGlobe,
-                          onSelect: () => {
-                            insideChangeRef.current = true;
-                            browser.openPage();
-                          },
+                          kind: "action",
+                          id: RIGHT_PANEL_FILES_TAB,
+                          title: t("filesTab.label"),
+                          icon: SvgFiles,
+                          onSelect: showFilesList,
                         },
+                        ...(browserAvailable && !chromeShared
+                          ? [
+                              {
+                                kind: "action" as const,
+                                id: RIGHT_PANEL_BROWSER_TAB,
+                                title: t("browserTab.label"),
+                                icon: SvgGlobe,
+                                onSelect: () => {
+                                  insideChangeRef.current = true;
+                                  browser.openPage();
+                                },
+                              },
+                            ]
+                          : []),
+                        ...(hasSources
+                          ? [
+                              {
+                                kind: "action" as const,
+                                id: RIGHT_PANEL_SOURCES_TAB,
+                                title: t("sourcesTab.label"),
+                                icon: SvgSearchMenu,
+                                onSelect: () =>
+                                  dispatch({
+                                    type: "showTab",
+                                    tabId: RIGHT_PANEL_SOURCES_TAB,
+                                  }),
+                              },
+                            ]
+                          : []),
                       ]
-                    : []),
-                  ...(hasSources
-                    ? [
-                        {
-                          kind: "action" as const,
-                          id: RIGHT_PANEL_SOURCES_TAB,
-                          title: t("sourcesTab.label"),
-                          icon: SvgSearchMenu,
-                          onSelect: () =>
-                            dispatch({
-                              type: "showTab",
-                              tabId: RIGHT_PANEL_SOURCES_TAB,
-                            }),
-                        },
-                      ]
-                    : []),
-                ]}
+                }
               />
             }
             toolbar={
@@ -713,7 +752,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                   }
                   placeholder={t("filesTab.search.placeholder")}
                   refresh={
-                    shownContent && !shownFile
+                    sessionId === null || (shownContent && !shownFile)
                       ? undefined
                       : {
                           label: t("reloadButton.label"),
@@ -724,6 +763,39 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                   }
                 >
                   {shownContent && <div ref={setActionsSlot} />}
+                  {sessionId === null && shownFile?.artifact_id && (
+                    <LibraryFileActions
+                      fileId={shownFile.artifact_id}
+                      version={shownPinned ? shownFile.version : null}
+                      onEditInChat={(composed) => {
+                        // The chat comes beside the file, or in its place
+                        // where both do not fit
+                        dispatch(
+                          layout.narrow
+                            ? { type: "closePanel" }
+                            : { type: "setMode", mode: "medium" }
+                        );
+                        onEditInChat?.(composed);
+                      }}
+                    />
+                  )}
+                  {libraryLinks &&
+                    sessionId !== null &&
+                    shownFile?.artifact_id && (
+                      <Button
+                        size="sm"
+                        prominence="tertiary"
+                        icon={SvgFiles}
+                        aria-label={t("openInLibrary.label")}
+                        tooltip={t("openInLibrary.label")}
+                        {...navigation.linkTo(
+                          libraryFileHref(
+                            shownFile.artifact_id,
+                            shownPinned ? shownFile.version : null
+                          )
+                        )}
+                      />
+                    )}
                 </PanelUrlBar>
               )
             }
@@ -860,6 +932,7 @@ interface CurrentChatRightPanelProps {
   open: boolean;
   sources: ReactNode;
   hasSources: boolean;
+  onEditInChat?: (composed: ComposedMessage) => void;
 }
 
 /**
@@ -872,7 +945,13 @@ export function CurrentChatRightPanel(props: CurrentChatRightPanelProps) {
   const sessionId = useChatSessionStore((store) => store.currentSessionId);
   const state = useCurrentRightPanelState();
   const dispatch = useChatSessionStore.getState().updateCurrentRightPanel;
-  const files = usePublishedFiles("current");
+  const chatFiles = usePublishedFiles("current");
+  const chatVersions = useChatSessionStore(
+    useShallow((store) =>
+      publishedFileVersionsOf(store.sessions.get(store.currentSessionId ?? ""))
+    )
+  );
+  const draftFiles = useLibraryDraftFiles(sessionId);
   const filesLoaded = useChatSessionStore(
     (store) =>
       store.sessions.get(store.currentSessionId ?? "")?.incognito !== undefined
@@ -910,7 +989,8 @@ export function CurrentChatRightPanel(props: CurrentChatRightPanelProps) {
       sessionId={sessionId}
       state={state}
       dispatch={dispatch}
-      files={files}
+      files={draftFiles ?? chatFiles}
+      versions={draftFiles ?? chatVersions}
       filesLoaded={filesLoaded}
       reloadFiles={reloadFiles}
       browserAvailable={browserAvailable}
@@ -918,6 +998,7 @@ export function CurrentChatRightPanel(props: CurrentChatRightPanelProps) {
       turnCount={turnCount}
       turnPending={chatState === "loading"}
       lastUserNodeId={lastUserNodeId}
+      libraryLinks={!incognitoEnabled}
     />
   );
 }
@@ -931,7 +1012,7 @@ export function openPublishedFileInChat(
   store.updateCurrentRightPanel(
     openCardFileAction(
       file,
-      publishedFilesOf(store.sessions.get(store.currentSessionId ?? "")),
+      publishedFileVersionsOf(store.sessions.get(store.currentSessionId ?? "")),
       pinVersion
     )
   );

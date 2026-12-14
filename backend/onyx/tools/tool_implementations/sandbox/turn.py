@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from uuid import UUID
 
 from onyx.cache.factory import get_cache_backend
+from onyx.chat.mention_models import RecordedFileMention
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.sandbox import get_or_create_sandbox
 from onyx.server.features.sandbox.file_copy_state import (
@@ -45,8 +46,10 @@ class SandboxTurn:
     the root can be mid-call when they release; a background subagent that
     outlives the root leaves its renewed mark to expire.
 
-    `vm_chat_files` are the chat's files in the VM. In a turn that copies
-    them (`copy_vm_chat_files`), the first call starts `file_copies`, their
+    `vm_chat_files` are the chat's files in the VM, and `linked_files` the
+    Library files that it links; `link` adds the files that a message sent
+    into the running response links. In a turn that copies them
+    (`copy_vm_chat_files`), the first call starts `file_copies`, their
     background copy; the root chat agent adds its status line to sandbox and
     code mode results (`chat/agent.py`). `search_files` copies the files of
     the turn's search results, and `tool_files` the files that the turn's
@@ -65,6 +68,7 @@ class SandboxTurn:
         copy_vm_chat_files: bool,
         shell: ShellShape,
         takes_copy_generation: bool = True,
+        linked_files: Sequence[RecordedFileMention] = (),
     ) -> None:
         """Without `takes_copy_generation`, the turn only declares its tools,
         as a rebuilt request does: it takes no copy generation, so it copies
@@ -73,6 +77,7 @@ class SandboxTurn:
         self._user_id = user_id
         self._chat_session_id = chat_session_id
         self.vm_chat_files = vm_chat_files
+        self._linked_files = list(linked_files)
         self._copy_vm_chat_files = copy_vm_chat_files
         self.shell = shell
         self._lock = threading.Lock()
@@ -155,12 +160,21 @@ class SandboxTurn:
         if first and self._copy_vm_chat_files:
             try:
                 target = self.copy_target()
-                self.file_copies = TurnFileCopies(
+                with self._lock:
+                    linked = list(self._linked_files)
+                copies = TurnFileCopies(
                     target.ref,
                     target.sandbox,
                     self.vm_chat_files,
                     generation=target.generation,
+                    user_id=self._user_id,
+                    linked_files=linked,
                 )
+                with self._lock:
+                    self.file_copies = copies
+                    since = self._linked_files[len(linked) :]
+                if since:
+                    copies.offer_linked(since)
             except Exception:
                 logger.exception(
                     "sandbox_file_copies_start_failed sandbox=%s session=%s",
@@ -171,6 +185,17 @@ class SandboxTurn:
 
     def read_vm_file(self, path: str, max_bytes: int) -> bytes:
         return self.sandbox.read_file(self.start_call(), path, max_bytes=max_bytes)
+
+    def link(self, files: Sequence[RecordedFileMention]) -> None:
+        """Link more Library files to the turn: the copy that runs takes
+        them now, and one that has not started takes them with the rest."""
+        if not files or not self._copy_vm_chat_files:
+            return
+        with self._lock:
+            self._linked_files.extend(files)
+            copies = self.file_copies
+        if copies is not None:
+            copies.offer_linked(files)
 
     def end(self) -> None:
         """End the turn if a call started one. Never raises."""

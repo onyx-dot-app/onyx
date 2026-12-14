@@ -77,6 +77,9 @@ const (
 	// BrowserStart: Chrome did not start, or its DevTools endpoint did not
 	// answer in time. The message has the end of Chrome's stderr.
 	ErrorReason_BROWSER_START_FAILED ErrorReason = 21
+	// WriteFile with replace_sha256: the file at the path is not the one
+	// that the hash names.
+	ErrorReason_FILE_CHANGED ErrorReason = 22
 )
 
 // Enum value maps for ErrorReason.
@@ -104,6 +107,7 @@ var (
 		19: "ARCHIVE_INVALID",
 		20: "EXECUTION_CAP_REACHED",
 		21: "BROWSER_START_FAILED",
+		22: "FILE_CHANGED",
 	}
 	ErrorReason_value = map[string]int32{
 		"ERROR_REASON_UNSPECIFIED": 0,
@@ -128,6 +132,7 @@ var (
 		"ARCHIVE_INVALID":          19,
 		"EXECUTION_CAP_REACHED":    20,
 		"BROWSER_START_FAILED":     21,
+		"FILE_CHANGED":             22,
 	}
 )
 
@@ -2539,7 +2544,11 @@ type WriteFileHeader struct {
 	// FILE_EXISTS.
 	Overwrite bool `protobuf:"varint,6,opt,name=overwrite,proto3" json:"overwrite,omitempty"`
 	// Create missing parent directories (mode 0755).
-	MakeParents   bool `protobuf:"varint,7,opt,name=make_parents,json=makeParents,proto3" json:"make_parents,omitempty"`
+	MakeParents bool `protobuf:"varint,7,opt,name=make_parents,json=makeParents,proto3" json:"make_parents,omitempty"`
+	// Optional hex SHA-256, with overwrite: replace the file at the path only
+	// when its bytes have this hash, checked just before the rename. A missing
+	// file, another type or another hash fails with FILE_CHANGED.
+	ReplaceSha256 string `protobuf:"bytes,8,opt,name=replace_sha256,json=replaceSha256,proto3" json:"replace_sha256,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2621,6 +2630,13 @@ func (x *WriteFileHeader) GetMakeParents() bool {
 		return x.MakeParents
 	}
 	return false
+}
+
+func (x *WriteFileHeader) GetReplaceSha256() string {
+	if x != nil {
+		return x.ReplaceSha256
+	}
+	return ""
 }
 
 type WriteFileRequest struct {
@@ -5207,7 +5223,7 @@ const file_sandboxd_v1_sandboxd_proto_rawDesc = "" +
 	"\x10ReadFileResponse\x121\n" +
 	"\x04info\x18\x01 \x01(\v2\x1b.craft.sandboxd.v1.FileInfoH\x00R\x04info\x12\x14\n" +
 	"\x04data\x18\x02 \x01(\fH\x00R\x04dataB\x06\n" +
-	"\x04part\"\xc5\x01\n" +
+	"\x04part\"\xec\x01\n" +
 	"\x0fWriteFileHeader\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
@@ -5216,7 +5232,8 @@ const file_sandboxd_v1_sandboxd_proto_rawDesc = "" +
 	"\x06sha256\x18\x04 \x01(\tR\x06sha256\x12\x12\n" +
 	"\x04mode\x18\x05 \x01(\rR\x04mode\x12\x1c\n" +
 	"\toverwrite\x18\x06 \x01(\bR\toverwrite\x12!\n" +
-	"\fmake_parents\x18\a \x01(\bR\vmakeParents\"n\n" +
+	"\fmake_parents\x18\a \x01(\bR\vmakeParents\x12%\n" +
+	"\x0ereplace_sha256\x18\b \x01(\tR\rreplaceSha256\"n\n" +
 	"\x10WriteFileRequest\x12<\n" +
 	"\x06header\x18\x01 \x01(\v2\".craft.sandboxd.v1.WriteFileHeaderH\x00R\x06header\x12\x14\n" +
 	"\x04data\x18\x02 \x01(\fH\x00R\x04dataB\x06\n" +
@@ -5391,7 +5408,7 @@ const file_sandboxd_v1_sandboxd_proto_rawDesc = "" +
 	"\bprevious\x18\x03 \x01(\x0e2\x1e.craft.sandboxd.v1.ManagedSlotR\bprevious\x12&\n" +
 	"\x0fprevious_in_use\x18\x04 \x01(\bR\rpreviousInUse\x12\x17\n" +
 	"\await_ms\x18\x05 \x01(\x04R\x06waitMs\x12\x14\n" +
-	"\x05mount\x18\x06 \x01(\tR\x05mount*\xee\x03\n" +
+	"\x05mount\x18\x06 \x01(\tR\x05mount*\x80\x04\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10INVALID_ARGUMENT\x10\x01\x12\x13\n" +
@@ -5415,7 +5432,8 @@ const file_sandboxd_v1_sandboxd_proto_rawDesc = "" +
 	"\x0eLIMIT_EXCEEDED\x10\x12\x12\x13\n" +
 	"\x0fARCHIVE_INVALID\x10\x13\x12\x19\n" +
 	"\x15EXECUTION_CAP_REACHED\x10\x14\x12\x18\n" +
-	"\x14BROWSER_START_FAILED\x10\x15*E\n" +
+	"\x14BROWSER_START_FAILED\x10\x15\x12\x10\n" +
+	"\fFILE_CHANGED\x10\x16*E\n" +
 	"\fOutputStream\x12\x1d\n" +
 	"\x19OUTPUT_STREAM_UNSPECIFIED\x10\x00\x12\n" +
 	"\n" +

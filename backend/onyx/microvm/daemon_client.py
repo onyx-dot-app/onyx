@@ -111,6 +111,7 @@ class SandboxDaemonErrorReason(str, Enum):
     ARCHIVE_INVALID = "ARCHIVE_INVALID"
     EXECUTION_CAP_REACHED = "EXECUTION_CAP_REACHED"
     BROWSER_START_FAILED = "BROWSER_START_FAILED"
+    FILE_CHANGED = "FILE_CHANGED"
 
 
 # The daemon will not accept this VM's key: nothing can use the VM.
@@ -664,14 +665,17 @@ class SandboxDaemonClient:
         mode: int = 0,
         overwrite: bool = True,
         make_parents: bool = True,
+        replace_sha256: str | None = None,
         timeout_seconds: float | None = None,
     ) -> WrittenFile:
         """Atomic write: the daemon renames the file into place only when all
         bytes arrived. `data` is bytes, a seekable binary file that is
         streamed whole, from its start, in chunks, so it is never whole in
         memory, or the file's bytes in parts, sent without joining them.
-        Without overwrite, FILE_EXISTS raises. `timeout_seconds` replaces the
-        transfer timeout."""
+        Without overwrite, FILE_EXISTS raises. With `replace_sha256`, the
+        overwrite happens only when the file at the path has that hex SHA-256;
+        otherwise FILE_CHANGED raises. `timeout_seconds` replaces the transfer
+        timeout."""
         size, chunks = _write_content(data)
         header = sandboxd_pb2.WriteFileHeader(
             session_id=session_id,
@@ -680,6 +684,7 @@ class SandboxDaemonClient:
             mode=mode,
             overwrite=overwrite,
             make_parents=make_parents,
+            replace_sha256=replace_sha256 or "",
         )
 
         def requests() -> Iterator[sandboxd_pb2.WriteFileRequest]:

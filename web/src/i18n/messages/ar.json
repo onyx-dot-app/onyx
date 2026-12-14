@@ -10077,7 +10077,7 @@
           "skippedTitle": "نقاط النهاية التي تم تخطيها",
           "rest": "واجهة REST بدون مواصفة. أضف نقاط النهاية أدناه.",
           "restUnreachable": "لا يستطيع Onyx الوصول إلى عنوان URL هذا. أضف نقاط النهاية أدناه.",
-            "restBlocked": "{detail} أضف نقاط النهاية أدناه.",
+          "restBlocked": "{detail} أضف نقاط النهاية أدناه.",
           "restTooLarge": "لا يمكن لـ Onyx التحقق من وجود مواصفة في عنوان URL: {detail} لا يزال بإمكانك إضافته كواجهة REST بدون مواصفة، أو رفع ملف مواصفة أصغر. أضف نقاط النهاية أدناه.",
           "notFound": "لم يجد Onyx أي واجهة API على هذا العنوان. تحقّق منه.",
           "addByHand": "أضف نقاط النهاية يدويًا",
@@ -11973,6 +11973,9 @@
         "integrationsGroup": {
           "label": "التكاملات"
         },
+        "filesGroup": {
+          "label": "الملفات"
+        },
         "manageSkills": {
           "label": "إدارة المهارات"
         }
@@ -13697,7 +13700,9 @@
       "card": {
         "preview": {
           "ariaLabel": "معاينة {name}"
-        }
+        },
+        "created": "تم الإنشاء",
+        "edited": "تم التعديل"
       },
       "panel": {
         "preview": {
@@ -13752,6 +13757,9 @@
       },
       "browserTab": {
         "label": "المتصفح"
+      },
+      "openInLibrary": {
+        "label": "فتح في المكتبة"
       }
     },
     "export": {
@@ -16166,6 +16174,9 @@
       },
       "scheduled": {
         "label": "عمليات الأتمتة"
+      },
+      "library": {
+        "label": "المكتبة"
       }
     },
     "appSidebar": {
@@ -17972,5 +17983,176 @@
     },
     "adminBlocked": "{count, plural, one {حظر المسؤول إجراءً واحدًا.} other {حظر المسؤول # من الإجراءات.}}",
     "taskPolicyCountsOffInChats": "{allow} سماح · {ask} سؤال · {blocked} محظور · متوقف في محادثاتك"
+  },
+  "library": {
+    "page": {
+      "title": "المكتبة"
+    },
+    "toolbar": {
+      "search": {
+        "label": "بحث",
+        "placeholder": "ابحث عن الملفات بالاسم"
+      },
+      "sort": {
+        "label": "ترتيب",
+        "recent": "الأحدث",
+        "name": "الاسم"
+      },
+      "new": {
+        "folder": "مجلد جديد"
+      },
+      "upload": "رفع ملفات"
+    },
+    "starters": {
+      "title": "أنشئ شيئًا جديدًا",
+      "doc": {
+        "label": "مستند",
+        "prompt": "اكتب مستندًا عن "
+      },
+      "slides": {
+        "label": "شرائح",
+        "prompt": "أنشئ عرضًا تقديميًا عن "
+      },
+      "sheet": {
+        "label": "جدول",
+        "prompt": "أنشئ جدول بيانات "
+      },
+      "inFolder": "احفظ الملف في مجلد مكتبتي ”{name}“ (folder_id: {id}). {prompt}",
+      "upload": {
+        "label": "رفع"
+      }
+    },
+    "empty": {
+      "title": "تظهر هنا الملفات التي ينشئها Onyx في محادثاتك",
+      "description": "ابدأ بإحدى البطاقات أدناه، أو اطلب ملفًا في أي محادثة."
+    },
+    "folderEmpty": {
+      "title": "هذا المجلد فارغ",
+      "description": "انقل الملفات إلى هنا، أو أنشئ ملفًا جديدًا."
+    },
+    "search": {
+      "noResults": "لا توجد ملفات تطابق ”{query}“"
+    },
+    "sections": {
+      "folders": "المجلدات",
+      "files": "الملفات"
+    },
+    "breadcrumb": {
+      "root": "مكتبتي",
+      "label": "مسار المجلد"
+    },
+    "card": {
+      "meta": "{kind} · {time}",
+      "justNow": "الآن",
+      "open": "فتح {name}",
+      "menu": "مزيد من الإجراءات"
+    },
+    "kinds": {
+      "doc": "مستند",
+      "slides": "شرائح",
+      "sheet": "جدول",
+      "pdf": "PDF",
+      "image": "صورة",
+      "code": "رمز برمجي",
+      "file": "ملف",
+      "folder": "مجلد"
+    },
+    "actions": {
+      "open": "فتح",
+      "rename": "إعادة التسمية",
+      "move": "نقل",
+      "download": "تنزيل",
+      "delete": "حذف"
+    },
+    "toasts": {
+      "renamed": "تمت إعادة التسمية إلى ”{name}“",
+      "moved": "تم نقل ”{name}“ إلى ”{folder}“",
+      "deleted": "تم حذف ”{name}“",
+      "folderCreated": "تم إنشاء المجلد ”{name}“",
+      "searchable": "{on, select, true {يمكن للمحادثات العثور على ”{name}“} other {لا يمكن للمحادثات العثور على ”{name}“}}",
+      "error": "لم ينجح ذلك. {detail}"
+    },
+    "modals": {
+      "cancel": "إلغاء",
+      "name": {
+        "label": "الاسم"
+      },
+      "rename": {
+        "title": "إعادة التسمية",
+        "submit": "إعادة التسمية"
+      },
+      "newFolder": {
+        "title": "مجلد جديد",
+        "placeholder": "مجلد بلا عنوان",
+        "submit": "إنشاء"
+      },
+      "move": {
+        "title": "نقل ”{name}“",
+        "description": "افتح مجلدًا، ثم انقل العنصر إليه.",
+        "submit": "النقل إلى هنا",
+        "empty": "لا توجد مجلدات هنا",
+        "openFolder": "فتح {name}"
+      },
+      "delete": {
+        "title": "حذف ”{name}“؟",
+        "file": "سيتم حذف هذا الملف وكل إصداراته. لا يمكن التراجع عن ذلك.",
+        "folder": "سيتم حذف هذا المجلد وكل ما فيه. لا يمكن التراجع عن ذلك.",
+        "submit": "حذف"
+      }
+    },
+    "file": {
+      "editWith": "تعديل باستخدام",
+      "editInChat": "تعديل في المحادثة",
+      "details": {
+        "location": "الموقع",
+        "modified": "آخر تعديل",
+        "created": "تاريخ الإنشاء",
+        "size": "الحجم",
+        "origin": "المصدر",
+        "unknownChat": "محادثة محذوفة",
+        "searchable": "قابل للبحث",
+        "searchableDescription": "يمكن للمحادثات والبحث العثور على هذا الملف.",
+        "openChat": "فتح المحادثة",
+        "uploaded": "رفعته أنت",
+        "title": "التفاصيل"
+      },
+      "versions": {
+        "number": "v{number}",
+        "latest": "الأحدث",
+        "viewing": "قيد العرض",
+        "open": "فتح v{number}",
+        "restore": "استعادة v{number}",
+        "compare": "مقارنة v{number} بالأحدث",
+        "compareTitle": "v{from} → v{to}",
+        "compareUnavailable": "تعرض المقارنة التغييرات في الملفات النصية فقط.",
+        "compareFailed": "لم يتم تحميل الإصدارات.",
+        "restored": "تمت استعادة v{number} كأحدث إصدار",
+        "backToLatest": "عرض الأحدث",
+        "noChanges": "لا توجد تغييرات. هذان الإصداران لهما النص نفسه.",
+        "title": "سجل الإصدارات"
+      },
+      "unavailable": "هذا الملف غير متاح."
+    },
+    "errors": {
+      "load": "لم يتم تحميل مكتبتك"
+    },
+    "loadMore": "تحميل المزيد",
+    "upload": {
+      "progress": "{count, plural, zero {جارٍ رفع # ملف…} one {جارٍ رفع ملف واحد…} two {جارٍ رفع ملفين…} few {جارٍ رفع # ملفات…} many {جارٍ رفع # ملفًا…} other {جارٍ رفع # ملف…}}",
+      "done": "{count, plural, zero {تم رفع # ملف} one {تم رفع ملف واحد} two {تم رفع ملفين} few {تم رفع # ملفات} many {تم رفع # ملفًا} other {تم رفع # ملف}}",
+      "failed": "لم يُرفع {name}. {detail}",
+      "drop": "أفلت الملفات هنا لرفعها"
+    },
+    "views": {
+      "title": "طرق العرض",
+      "recent": "الأحدث",
+      "chats": "من المحادثات",
+      "uploads": "التحميلات",
+      "docs": "المستندات",
+      "sheets": "الجداول",
+      "slides": "الشرائح",
+      "images": "الصور",
+      "empty": "لا توجد ملفات هنا بعد."
+    }
   }
 }

@@ -9,7 +9,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 from itertools import count, product
 from unittest.mock import MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import func, select, update
@@ -22,16 +22,25 @@ from onyx.db.chat import (
     get_user_artifact_search_candidates,
     get_user_published_file,
     get_user_published_files,
-    rename_chat_artifact,
     save_chat_artifact,
 )
-from onyx.db.enums import ChatSessionSharedStatus
+from onyx.db.enums import ChatSessionSharedStatus, LibraryItemKind
+from onyx.db.library import (
+    LibraryItemRef,
+    collect_library_delete_targets__no_commit,
+    create_library_folder__no_commit,
+    delete_library_targets,
+    delete_owned_library_items,
+    library_root_id,
+    rename_library_file__no_commit,
+)
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
     ChatMessage,
     ChatSession,
     FileRecord,
+    LibraryFolder,
     User,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -41,7 +50,20 @@ from onyx.file_store.file_store import (
     get_default_file_store,
 )
 from onyx.file_store.utils import save_chat_output_file
+from onyx.library.commit import Saved
+from onyx.library.models import (
+    ArtifactAtPath,
+    ArtifactById,
+    ArtifactVersionConflict,
+    PublishedFile,
+    Refused,
+)
 from onyx.llm.cancellation import CancellationSignal
+from onyx.server.features.library.api import delete_library_items
+from onyx.server.features.library.models import (
+    LibraryItemReference,
+    LibraryItemsRequest,
+)
 from onyx.server.features.sandbox.harness_base import chat_file_name
 from onyx.server.features.sandbox.models import (
     HarnessSandboxRef,
@@ -57,17 +79,13 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ARTIFACTS_CHAT_TITLE_MAX_CHARS,
     ARTIFACTS_NAME_MAX_CHARS,
     ARTIFACTS_PATH_MAX_CHARS,
-    ArtifactAtPath,
-    ArtifactById,
     ArtifactCursor,
     ArtifactSort,
-    ArtifactVersionConflict,
     FileUri,
     LibraryListFilters,
     LibraryReplaceLibraryFileArguments,
     ListedArtifact,
     ManageLibraryArguments,
-    PublishedFile,
     SortOrder,
     UpdateOperation,
     artifact_url,
@@ -213,6 +231,8 @@ def test_the_list_has_the_newest_available_version_of_each_artifact_newest_first
             chat_title="First chat",
             path="out/report.csv",
             url=artifact_url(report_artifact.id, 2),
+            folder_id=library_root_id(owner.id),
+            folder_path="My Library",
         ),
         ListedArtifact(
             library_file_id=notes_artifact.id,
@@ -229,6 +249,8 @@ def test_the_list_has_the_newest_available_version_of_each_artifact_newest_first
             chat_title="Second chat",
             path="/tmp/onyx/notes.md",
             url=artifact_url(notes_artifact.id, 1),
+            folder_id=library_root_id(owner.id),
+            folder_path="My Library",
         ),
     ]
     assert entries[0].modified_at > entries[1].modified_at
@@ -453,7 +475,7 @@ def test_the_filters_keep_files_by_time_extension_and_category(
     assert found({"category": "image", "modified_before": "2026-11-19"}) == set()
 
 
-def test_only_the_users_own_root_chats_that_are_not_deleted_are_listed(
+def test_the_list_holds_the_users_own_library_files_only(
     db_session: Session, owner: User, other: User
 ) -> None:
     own = _chat(db_session, owner, "Mine")
@@ -477,7 +499,13 @@ def test_only_the_users_own_root_chats_that_are_not_deleted_are_listed(
     in_private = _publish(db_session, private_of_other, "/w/private.txt")
     in_child = _publish(db_session, child, "/w/child.txt")
 
-    assert _ids(_list(db_session, owner)[0]) == [mine.file_id]
+    # The user's drive holds the files of every chat of theirs, also of a
+    # deleted chat and of a subagent run.
+    assert set(_ids(_list(db_session, owner)[0])) == {
+        mine.file_id,
+        in_deleted.file_id,
+        in_child.file_id,
+    }
     assert _ids(_list(db_session, owner, chat=own)[0]) == [mine.file_id]
     for chat_id in (
         deleted.id,
@@ -500,10 +528,12 @@ def test_only_the_users_own_root_chats_that_are_not_deleted_are_listed(
             is None
         )
 
-    assert (
-        get_user_published_file(db_session, owner.id, file_id=mine.file_id) is not None
-    )
-    for file in (in_deleted, in_public, in_private, in_child):
+    for file in (mine, in_deleted, in_child):
+        assert (
+            get_user_published_file(db_session, owner.id, file_id=file.file_id)
+            is not None
+        )
+    for file in (in_public, in_private):
         assert (
             get_user_published_file(db_session, owner.id, file_id=file.file_id) is None
         )
@@ -580,10 +610,13 @@ def test_the_copy_lookup_by_artifact_takes_its_newest_available_version(
         get_user_published_file(db_session, owner.id, artifact_id=theirs.artifact_id)
         is None
     )
+    # A deleted chat keeps its files in the Library; a deleted file is gone.
     db_session.execute(
         update(ChatSession).where(ChatSession.id == chat.id).values(deleted=True)
     )
     db_session.commit()
+    assert newest() == first.file_id
+    _delete_file(owner, first.artifact_id)
     assert newest() is None
 
 
@@ -703,8 +736,8 @@ def test_the_artifact_route_says_how_each_user_may_open_a_version(
     assert older is not None and older.file_id == first.file_id
     assert opened(owner, 3) is None
 
-    # A chat of another user that holds the first version, as a replace from
-    # it would: its owner may open that version alone, by its number.
+    # A message of another user's chat that lists the first version gives
+    # that user nothing: only the chat that wrote a version opens it.
     holder = _chat(db_session, other, "Theirs")
     root = get_or_create_root_message(holder.id, db_session)
     db_session.add(
@@ -719,10 +752,8 @@ def test_the_artifact_route_says_how_each_user_may_open_a_version(
     )
     db_session.commit()
     assert opened(other) is None
+    assert opened(other, 1) is None
     assert opened(other, 2) is None
-    only_file = opened(other, 1)
-    assert only_file is not None
-    assert (only_file.file_id, only_file.access) == (first.file_id, "file_only")
 
     db_session.execute(
         update(ChatSession)
@@ -733,6 +764,8 @@ def test_the_artifact_route_says_how_each_user_may_open_a_version(
     shared = opened(other)
     assert shared is not None
     assert (shared.file_id, shared.access) == (second.file_id, "chat_reader")
+    by_number = opened(other, 1)
+    assert by_number is not None and by_number.access == "chat_reader"
     # A version whose object is gone gives way to the version before it.
     db_session.execute(
         update(FileRecord)
@@ -744,11 +777,14 @@ def test_the_artifact_route_says_how_each_user_may_open_a_version(
     assert fallback is not None and fallback.file_id == first.file_id
     assert opened(owner, 2) is None
 
+    # A deleted chat's file stays its owner's; the chat's readers lose it.
     db_session.execute(
         update(ChatSession).where(ChatSession.id == chat.id).values(deleted=True)
     )
     db_session.commit()
-    assert opened(owner) is None
+    kept = opened(owner)
+    assert kept is not None and kept.access == "owner"
+    assert opened(other) is None
     assert opened(other, 1) is None
 
 
@@ -778,6 +814,7 @@ def test_concurrent_replaces_take_turns_and_a_stale_one_keeps_nothing(
                     thumbnail=None,
                     preview_pdf=None,
                     target=ArtifactById(artifact_id=artifact_id),
+                    writer_user_id=owner.id,
                     expected_version=expected,
                 )
                 outcomes.append(saved.version or 0)
@@ -836,6 +873,7 @@ def test_the_expected_version_is_the_newest_available_one(
             thumbnail=None,
             preview_pdf=None,
             target=ArtifactById(artifact_id=artifact_id),
+            writer_user_id=owner.id,
             expected_version=expected,
         )
 
@@ -848,9 +886,9 @@ def test_the_expected_version_is_the_newest_available_one(
 def test_a_replace_without_a_title_keeps_a_title_published_during_it(
     db_session: Session, owner: User
 ) -> None:
-    """A replace with no title takes the newest version's title when it
-    saves, so a new title that another chat publishes while the replace
-    reads its file stays. The version names the artifact's chat, not the
+    """A forced replace with no title takes the newest version's title when
+    it saves, so a new title that another chat publishes while the replace
+    reads its file stays. The card names the artifact's chat, not the
     replacing one."""
     owning_chat = _chat(db_session, owner)
     first = _publish(db_session, owning_chat, "/w/a.md", "Old")
@@ -866,6 +904,7 @@ def test_a_replace_without_a_title_keeps_a_title_published_during_it(
             thumbnail=None,
             preview_pdf=None,
             target=ArtifactById(artifact_id=artifact_id),
+            writer_user_id=owner.id,
         )
         return b"replaced"
 
@@ -878,11 +917,15 @@ def test_a_replace_without_a_title_keeps_a_title_published_during_it(
     )
     turn.sandbox.read_file.side_effect = read_during_a_retitle
 
-    replaced = replace_file(
+    [outcome] = replace_file(
         turn,
         CancellationSignal(),
-        LibraryReplaceLibraryFileArguments(library_file_id=artifact_id, file="a.md"),
+        LibraryReplaceLibraryFileArguments(
+            library_file_id=artifact_id, file="a.md", force=True
+        ),
     )
+    assert isinstance(outcome.result, Saved)
+    replaced = outcome.result.file
 
     assert (replaced.version, replaced.title, replaced.chat_id) == (
         3,
@@ -899,24 +942,25 @@ def test_a_replace_without_a_title_keeps_a_title_published_during_it(
     )
 
 
-def test_a_replace_into_a_chat_deleted_during_it_writes_no_version(
+def _delete_file(owner: User, artifact_id: UUID | None) -> None:
+    if artifact_id is None:
+        raise RuntimeError("Bug: no artifact")
+    items = [LibraryItemRef(kind=LibraryItemKind.FILE, id=artifact_id)]
+    assert delete_owned_library_items(owner.id, items).failed_ids == []
+
+
+def test_a_replace_of_a_file_deleted_during_it_writes_no_version(
     db_session: Session, owner: User
 ) -> None:
-    """The artifact's chat is checked under the row lock: a chat deleted
-    while the replace reads its file gets the not-found error and no
-    version."""
+    """A file deleted while the replace reads its content gets the
+    per-file deleted result and no version."""
     owning_chat = _chat(db_session, owner)
     first = _publish(db_session, owning_chat, "/w/a.md")
     artifact_id = first.artifact_id
     assert artifact_id is not None
 
     def read_during_a_delete(*_args: object, **_kwargs: object) -> bytes:
-        db_session.execute(
-            update(ChatSession)
-            .where(ChatSession.id == owning_chat.id)
-            .values(deleted=True)
-        )
-        db_session.commit()
+        _delete_file(owner, artifact_id)
         return b"replaced"
 
     turn = MagicMock(spec=SandboxTurn)
@@ -928,28 +972,31 @@ def test_a_replace_into_a_chat_deleted_during_it_writes_no_version(
     )
     turn.sandbox.read_file.side_effect = read_during_a_delete
 
-    with pytest.raises(ToolCallException, match="No published file"):
-        replace_file(
-            turn,
-            CancellationSignal(),
-            LibraryReplaceLibraryFileArguments(
-                library_file_id=artifact_id, file="a.md"
-            ),
-        )
+    [outcome] = replace_file(
+        turn,
+        CancellationSignal(),
+        LibraryReplaceLibraryFileArguments(
+            library_file_id=artifact_id, file="a.md", force=True
+        ),
+    )
+    assert outcome.result == Refused(kind="deleted", file_id=artifact_id)
 
-    assert db_session.scalars(
-        select(ChatArtifactVersion.version).where(
-            ChatArtifactVersion.artifact_id == artifact_id
-        )
-    ).all() == [1]
+    assert (
+        db_session.scalars(
+            select(ChatArtifactVersion.version).where(
+                ChatArtifactVersion.artifact_id == artifact_id
+            )
+        ).all()
+        == []
+    )
 
 
-def test_an_update_keeps_a_title_published_after_its_lookup(
+def test_an_update_after_a_newer_version_than_its_lookup_writes_nothing(
     db_session: Session, owner: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """An update takes the newest version's title when it saves, so a new
-    title that another chat publishes after the update looked the file up
-    stays."""
+    """An update compares and swaps on the newest version that its lookup
+    read: a version that another chat publishes after the lookup fails the
+    update, which writes nothing."""
     first = _publish(db_session, _chat(db_session, owner), "/w/a.md", "Old")
     source = _publish(db_session, _chat(db_session, owner), "/w/b.md", "Source")
     artifact_id = first.artifact_id
@@ -965,34 +1012,35 @@ def test_an_update_keeps_a_title_published_after_its_lookup(
             thumbnail=None,
             preview_pdf=None,
             target=ArtifactById(artifact_id=artifact_id),
+            writer_user_id=owner.id,
         )
         check(artifact, file)
 
     monkeypatch.setattr(artifact_operations, "check_same_type", check_after_a_retitle)
-    [result] = artifact_operations.manage(
-        owner.id,
-        CancellationSignal(),
-        ManageLibraryArguments(
-            operations=[
-                UpdateOperation(
-                    operation="update",
-                    library_file_id=artifact_id,
-                    file_uri=FileUri(file_id=source.file_id),
-                )
-            ]
-        ),
-        conflict_message=str,
-    ).results
+    with pytest.raises(ToolCallException, match="now v2"):
+        artifact_operations.manage(
+            owner.id,
+            CancellationSignal(),
+            ManageLibraryArguments(
+                operations=[
+                    UpdateOperation(
+                        operation="update",
+                        library_file_id=artifact_id,
+                        file_uri=FileUri(file_id=source.file_id),
+                    )
+                ]
+            ),
+            conflict_message=lambda error: f"now v{error.current_version}",
+        )
 
-    assert (result.ok, result.version_number) == (True, 3)
-    assert (
-        db_session.scalar(
-            select(ChatArtifactVersion.title).where(
-                ChatArtifactVersion.file_id == result.file_id
+    db_session.expire_all()
+    assert sorted(
+        db_session.scalars(
+            select(ChatArtifactVersion.version).where(
+                ChatArtifactVersion.artifact_id == artifact_id
             )
         )
-        == "New"
-    )
+    ) == [1, 2]
 
 
 def test_a_rename_clears_a_title_that_repeated_the_old_name(
@@ -1003,7 +1051,9 @@ def test_a_rename_clears_a_title_that_repeated_the_old_name(
     second = _publish(db_session, chat, "/w/report.md", "Q3 summary")
     assert first.artifact_id is not None
 
-    rename_chat_artifact(db_session, first.artifact_id, "summary.md")
+    rename_library_file__no_commit(
+        db_session, owner.id, first.artifact_id, "summary.md"
+    )
     db_session.commit()
 
     titles = {
@@ -1017,7 +1067,7 @@ def test_a_rename_clears_a_title_that_repeated_the_old_name(
     assert titles == {first.file_id: None, second.file_id: "Q3 summary"}
 
 
-def test_the_owner_of_a_deleted_chat_cannot_read_it_or_its_files(
+def test_the_owner_of_a_deleted_chat_keeps_its_files(
     db_session: Session, owner: User
 ) -> None:
     chat = _chat(db_session, owner)
@@ -1028,9 +1078,8 @@ def test_the_owner_of_a_deleted_chat_cannot_read_it_or_its_files(
     db_session.commit()
 
     assert not user_can_read_chat_session(db_session, chat.id, owner.id)
-    with pytest.raises(OnyxError) as error:
-        chat_backend._readable_chat_file_record(file.file_id, owner, db_session)
-    assert error.value.error_code is OnyxErrorCode.NOT_FOUND
+    record = chat_backend._readable_chat_file_record(file.file_id, owner, db_session)
+    assert record.file_id == file.file_id
 
 
 def test_a_readable_file_whose_record_is_gone_is_not_found(
@@ -1040,3 +1089,102 @@ def test_a_readable_file_whose_record_is_gone_is_not_found(
     with pytest.raises(OnyxError) as error:
         chat_backend._readable_chat_file_record(str(uuid4()), owner, db_session)
     assert error.value.error_code is OnyxErrorCode.NOT_FOUND
+
+
+def _save(
+    chat: ChatSession, path: str, content: bytes, folder_id: UUID | None = None
+) -> PublishedFile:
+    return save_chat_artifact(
+        content,
+        name=path.rsplit("/", 1)[-1],
+        mime_type="text/plain",
+        target=ArtifactAtPath(chat_session_id=chat.id, path=path),
+        title=None,
+        thumbnail=None,
+        preview_pdf=None,
+        folder_id=folder_id,
+    )
+
+
+def _stored(db_session: Session, files: list[PublishedFile]) -> list[str]:
+    db_session.expire_all()
+    return list(
+        db_session.scalars(
+            select(FileRecord.file_id).where(
+                FileRecord.file_id.in_([file.file_id for file in files])
+            )
+        )
+    )
+
+
+def test_a_folder_delete_also_deletes_a_file_published_into_it_after_the_collection(
+    db_session: Session, owner: User
+) -> None:
+    """A publish into the folder between the collection and the folder step
+    is deleted with the folder; the folder does not stay behind."""
+    folder_id = create_library_folder__no_commit(
+        db_session, owner.id, None, "Doomed"
+    ).id
+    db_session.commit()
+    inner_id = create_library_folder__no_commit(
+        db_session, owner.id, folder_id, "In"
+    ).id
+    db_session.commit()
+    chat = _chat(db_session, owner)
+    first = _save(chat, "/w/first.md", b"first", folder_id)
+    targets = collect_library_delete_targets__no_commit(
+        db_session,
+        owner.id,
+        [LibraryItemRef(kind=LibraryItemKind.FOLDER, id=folder_id)],
+    )
+    db_session.commit()
+    late = _save(chat, "/w/late.md", b"late", inner_id)
+
+    result = delete_library_targets(targets)
+
+    assert result.failed_ids == []
+    assert set(result.deleted_ids) == {first.artifact_id, late.artifact_id}
+    db_session.expire_all()
+    assert db_session.get(LibraryFolder, folder_id) is None
+    assert db_session.get(LibraryFolder, inner_id) is None
+    assert db_session.get(ChatArtifact, late.artifact_id) is None
+    assert _stored(db_session, [first, late]) == []
+
+
+def test_a_delete_whose_stored_file_fails_keeps_the_file_for_a_retry(
+    db_session: Session, owner: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The second version's stored file fails to delete: the delete says to
+    delete again, the file stays listed, and the retry deletes it all."""
+    chat = _chat(db_session, owner)
+    first = _save(chat, "/w/report.md", b"v1")
+    second = _save(chat, "/w/report.md", b"v2")
+    assert second.artifact_id == first.artifact_id
+    artifact_id = first.artifact_id
+    assert artifact_id is not None
+    store_type = type(get_default_file_store())
+    delete_file = store_type.delete_file
+    store_down = [True]
+
+    def failing_delete(self: object, file_id: str, *args: object, **kwargs: object):
+        if store_down[0] and file_id == second.file_id:
+            raise RuntimeError("the file store is down")
+        return delete_file(self, file_id, *args, **kwargs)  # ty: ignore[invalid-argument-type]
+
+    monkeypatch.setattr(store_type, "delete_file", failing_delete)
+    request = LibraryItemsRequest(
+        items=[LibraryItemReference(kind=LibraryItemKind.FILE, id=artifact_id)]
+    )
+    with pytest.raises(OnyxError) as refused:
+        delete_library_items(request, user=owner)
+    assert refused.value.error_code == OnyxErrorCode.SERVICE_UNAVAILABLE
+    assert "Delete them again" in refused.value.detail
+    db_session.expire_all()
+    assert get_user_published_file(db_session, owner.id, artifact_id=artifact_id)
+    assert _stored(db_session, [second]) == [second.file_id]
+
+    store_down[0] = False
+    delete_library_items(request, user=owner)
+    db_session.expire_all()
+    assert db_session.get(ChatArtifact, artifact_id) is None
+    assert _stored(db_session, [first, second]) == []

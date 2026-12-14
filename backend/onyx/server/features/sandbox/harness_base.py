@@ -317,13 +317,21 @@ class SessionFiles(abc.ABC):
 
     @abc.abstractmethod
     def write(
-        self, path: str, data: IO[bytes], *, timeout_seconds: float, overwrite: bool
+        self,
+        path: str,
+        data: IO[bytes],
+        *,
+        timeout_seconds: float,
+        overwrite: bool,
+        replace_sha256: str | None = None,
     ) -> None:
         """write_file, mode 0644, on this instance. A write makes a missing
         session directory; a write that finds the session purged deletes
         that directory again and raises HarnessSandboxError. Without
         `overwrite`, a file at the path raises SandboxDaemonError
-        FILE_EXISTS and stays."""
+        FILE_EXISTS and stays. With `replace_sha256`, a file at the path
+        that does not have that hash raises SandboxDaemonError FILE_CHANGED
+        and stays."""
 
     @abc.abstractmethod
     def delete(self, path: str) -> bool:

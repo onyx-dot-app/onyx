@@ -17,10 +17,19 @@ export interface IntegrationMention {
   name: string;
 }
 
-/** What the user tagged in a message with `/`. Mirrors `Mention` in
+/** A Library file the user picked with `@`. The server reads only
+ * `library_file_id`; `name` is the `@name` text in the message. The chat
+ * stays linked to the file, and its sandbox gets the newest version. */
+export interface FileMention {
+  type: "file";
+  library_file_id: string;
+  name: string;
+}
+
+/** What the user tagged in a message with `/` or `@`. Mirrors `Mention` in
  * `backend/onyx/chat/mention_models.py`: each kind is one member of the union
  * on `type`. */
-export type Mention = SkillMention | IntegrationMention;
+export type Mention = SkillMention | IntegrationMention | FileMention;
 
 /** The most distinct mentions one message can send. Mirrors
  * `MAX_MENTIONS_PER_MESSAGE` in `backend/onyx/chat/mention_models.py`. */
@@ -42,9 +51,15 @@ export interface RecordedIntegrationMention extends IntegrationMention {
   server_names: string[];
 }
 
+/** A picked Library file with its name when its question was accepted. */
+export type RecordedFileMention = FileMention;
+
 /** A mention as its question's turn resolved it. Mirrors `RecordedMention`
  * in `backend/onyx/chat/mention_models.py`. */
-export type RecordedMention = RecordedSkillMention | RecordedIntegrationMention;
+export type RecordedMention =
+  | RecordedSkillMention
+  | RecordedIntegrationMention
+  | RecordedFileMention;
 
 /** A mention as a question holds it: one per picked tile, with `index`, where
  * its `/name` starts in the message. A mention known only from the server,
@@ -56,8 +71,8 @@ export type ComposedMention = Mention & { index?: number };
 export type PlacedMention = Mention & { index: number };
 
 /** A question as the user wrote it: its text and what the user tagged in it.
- * Mentions come only from the `/` menu; the text holds an `/name` for each,
- * and plain `/name` text mentions nothing. */
+ * Mentions come only from the `/` and `@` menus; the text holds a `/name` or
+ * `@name` for each, and plain text mentions nothing. */
 export interface ComposedMessage {
   message: string;
   mentions: ComposedMention[];

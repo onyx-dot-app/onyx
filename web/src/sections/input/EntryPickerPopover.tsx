@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -18,7 +19,9 @@ import {
   type PickerSections,
 } from "@/lib/skills/picker";
 import { integrationLogo } from "@/sections/integrations/integrationLogo";
-import { SvgSettings } from "@opal/icons";
+import { useLibraryCardMeta } from "@/sections/library/LibraryCards";
+import { libraryFileKind } from "@/lib/library/utils";
+import { SvgFileText, SvgSettings } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 
 interface EntryPickerPopoverProps {
@@ -53,6 +56,7 @@ function EntryPickerPopover({
   onManageSkills,
 }: EntryPickerPopoverProps) {
   const t = useTranslations("chat.input");
+  const fileMeta = useLibraryCardMeta();
   const [selectedIndex, setSelectedIndex] = useState(0);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
@@ -190,9 +194,11 @@ function EntryPickerPopover({
             onSelect,
             onHover: setSelectedIndex,
             trigger,
+            fileMeta,
             groupLabels: {
               skills: t("entryPickerPopover.skillsGroup.label"),
               integrations: t("entryPickerPopover.integrationsGroup.label"),
+              files: t("entryPickerPopover.filesGroup.label"),
             },
           })}
         </Popover.Menu>
@@ -208,8 +214,10 @@ interface BuildMenuChildrenArgs {
   onSelect: (entry: PickerEntry) => void;
   onHover: (idx: number) => void;
   trigger: string;
+  /** "Doc · 3 hours ago", under a file's name. */
+  fileMeta: ReturnType<typeof useLibraryCardMeta>;
   /** Translated copy: this helper is not a component, so it cannot call `t`. */
-  groupLabels: { skills: string; integrations: string };
+  groupLabels: { skills: string; integrations: string; files: string };
 }
 
 function buildMenuChildren({
@@ -218,6 +226,7 @@ function buildMenuChildren({
   onSelect,
   onHover,
   trigger,
+  fileMeta,
   groupLabels,
 }: BuildMenuChildrenArgs): ReactNode[] {
   // Groups must stay in `flattenSections` order — keyboard nav indexes into that
@@ -229,6 +238,7 @@ function buildMenuChildren({
       label: groupLabels.integrations,
       entries: sections.integrations,
     },
+    { key: "files", label: groupLabels.files, entries: sections.files ?? [] },
   ];
 
   const children: ReactNode[] = [];
@@ -257,7 +267,7 @@ function buildMenuChildren({
             source={entry.source ?? null}
             testId={`skill-picker-row-${entry.name}`}
           />
-        ) : (
+        ) : entry.kind === "integration" ? (
           <EntryRow
             key={pickerEntryKey(entry)}
             {...rowProps}
@@ -265,6 +275,19 @@ function buildMenuChildren({
             title={`${trigger}${entry.integration.name}`}
             description={entry.integration.description}
             testId={`integration-picker-row-${entry.integration.id}`}
+          />
+        ) : (
+          <EntryRow
+            key={pickerEntryKey(entry)}
+            {...rowProps}
+            icon={SvgFileText}
+            title={entry.file.name}
+            description={fileMeta(
+              libraryFileKind(entry.file.name),
+              entry.file.updated_at
+            )}
+            testId={`file-picker-row-${entry.file.id}`}
+            ripple
           />
         )
       );
@@ -285,6 +308,10 @@ function SectionHeader({ label }: { label: string | RichStr }) {
   );
 }
 
+// Long enough to see the ripple start, short enough that the pick feels
+// immediate.
+const ENTRY_RIPPLE_PICK_MS = 160;
+
 interface EntryRowProps {
   title: string | RichStr;
   description: string | RichStr | null;
@@ -292,6 +319,9 @@ interface EntryRowProps {
   icon?: IconFunctionComponent;
   /** A skill's source display name, shown at the row's end. */
   source?: string | RichStr | null;
+  /** A press ripples out from the pointer before the pick, as ChatGPT's
+   * `@` menu does. */
+  ripple?: boolean;
   testId: string;
   selected: boolean;
   onHover: () => void;
@@ -304,14 +334,44 @@ function EntryRow({
   description,
   icon,
   source,
+  ripple,
   testId,
   selected,
   onHover,
   onPick,
   rowIndex,
 }: EntryRowProps) {
+  // Where the press landed, in the row; a new key restarts the animation.
+  const [press, setPress] = useState<{
+    x: number;
+    y: number;
+    key: number;
+  } | null>(null);
+  const pick = (event: MouseEvent<HTMLElement>) => {
+    event.preventDefault();
+    if (!ripple) {
+      onPick();
+      return;
+    }
+    const row = event.currentTarget.getBoundingClientRect();
+    setPress({
+      x: event.clientX - row.left,
+      y: event.clientY - row.top,
+      key: Date.now(),
+    });
+    // The ripple shows before the menu closes
+    window.setTimeout(onPick, ENTRY_RIPPLE_PICK_MS);
+  };
   return (
-    <div className="cursor-pointer">
+    <div className="relative cursor-pointer overflow-hidden rounded-08">
+      {press && (
+        <span
+          key={press.key}
+          aria-hidden
+          className="entry-picker-ripple"
+          style={{ left: press.x, top: press.y }}
+        />
+      )}
       <LineItemButton
         font="main-ui-action"
         presentational
@@ -323,10 +383,7 @@ function EntryRow({
         description={description ?? undefined}
         descriptionMaxLines={1}
         onMouseEnter={onHover}
-        onMouseDown={(e) => {
-          e.preventDefault();
-          onPick();
-        }}
+        onMouseDown={pick}
         rightChildren={
           source ? (
             <Text

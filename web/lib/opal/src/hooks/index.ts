@@ -53,6 +53,11 @@ export {
   type UseImageDropzoneOptions,
   type UseImageDropzoneReturn,
 } from "@opal/hooks/useImageDropzone";
+export {
+  useFileDropzone,
+  type UseFileDropzoneOptions,
+  type UseFileDropzoneReturn,
+} from "@opal/hooks/useFileDropzone";
 export { default as usePresence } from "@opal/hooks/usePresence";
 export { default as usePublishedHeight } from "@opal/hooks/usePublishedHeight";
 export { default as useWindowFileDrag } from "@opal/hooks/useWindowFileDrag";

@@ -7,6 +7,7 @@ import { isPlainClick, type LinkProps } from "@opal/navigation";
 import {
   SvgClock,
   SvgBubbleText,
+  SvgLibrary,
   SvgOnyxOctagon,
   SvgSettings,
   SvgSliders,
@@ -23,6 +24,7 @@ import {
 } from "@/lib/sidebar/hooks";
 import { useUser } from "@/providers/UserProvider";
 import GettingStartedRailTab from "@/sections/playground-onboarding/GettingStartedRailTab";
+import { useSettings } from "@/lib/settings/hooks";
 
 const RAIL_LOGO_SIZE_PX = 28;
 
@@ -40,7 +42,7 @@ function ScheduledUnseenIcon(props: IconProps) {
   );
 }
 
-/** The app's window rail: Chats, Agents, Scheduled and Customize, then
+/** The app's window rail: Chats, Agents, Library, Scheduled and Customize, then
  * admin and account. */
 export default function AppRail() {
   const t = useTranslations("sidebar");
@@ -48,6 +50,7 @@ export default function AppRail() {
   const { hasAdminAccess, user } = useUser();
   // Customize holds the user's own settings; an anonymous user has none.
   const anonymous = !!user?.is_anonymous_user;
+  const libraryAvailable = useSettings().chat_sandbox_available ?? false;
   const railLink = useRailLink();
   useRecordWindowPlace();
   const unviewedTaskCount = useUnviewedChatScheduledTaskCount();
@@ -111,6 +114,20 @@ export default function AppRail() {
           {t("appRail.agents.label")}
         </SidebarTab>
       </SidebarLayouts.RailPeek>
+      {libraryAvailable && (
+        <SidebarLayouts.RailPeek
+          peekKey="library"
+          data-testid="AppRail/library"
+        >
+          <SidebarTab
+            icon={SvgLibrary}
+            {...tab("library")}
+            selected={activeWindow === "library"}
+          >
+            {t("appRail.library.label")}
+          </SidebarTab>
+        </SidebarLayouts.RailPeek>
+      )}
       <SidebarLayouts.RailPeek
         peekKey="scheduled"
         data-testid="AppRail/scheduled"

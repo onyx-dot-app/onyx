@@ -8,7 +8,9 @@ from pydantic import JsonValue
 
 from onyx.agents.tools import ToolInvocation
 from onyx.chat.mention_models import (
+    FileMention,
     IntegrationMention,
+    RecordedFileMention,
     RecordedIntegrationMention,
     RecordedSkillMention,
     SkillMention,
@@ -246,6 +248,7 @@ def test_picked_skills_are_recorded_with_their_skill_messages_from_one_read() ->
             ],
             [triage, report, unreadable],
             {},
+            {},
             uuid4(),
             Mock(),
             with_sandbox=False,
@@ -317,6 +320,7 @@ def test_two_picks_from_one_plugin_version_give_two_skill_messages() -> None:
             [[SkillMention(name="kit:review"), SkillMention(name="kit:lint")]],
             [review, lint],
             {},
+            {},
             uuid4(),
             Mock(),
             with_sandbox=False,
@@ -343,7 +347,7 @@ def test_two_picks_from_one_plugin_version_give_two_skill_messages() -> None:
     ]
 
 
-def test_integration_picks_keep_their_order_and_name_their_tools() -> None:
+def test_integration_and_file_picks_keep_their_order_and_name_their_tools() -> None:
     version_id = uuid4()
     review = ChatSkill(
         name="review",
@@ -360,6 +364,8 @@ def test_integration_picks_keep_their_order_and_name_their_tools() -> None:
     stripe = RecordedIntegrationMention(
         integration_id=8, name="Stripe", kind=IntegrationKind.API
     )
+    plan_id, unreadable_id = uuid4(), uuid4()
+    plan = RecordedFileMention(library_file_id=plan_id, name="plan.md")
     tokenizer = Mock()
     tokenizer.encode.side_effect = list
     with (
@@ -378,10 +384,15 @@ def test_integration_picks_keep_their_order_and_name_their_tools() -> None:
                     IntegrationMention(integration_id=8),
                     # The same integration with a name: still one pick.
                     IntegrationMention(integration_id=7, name="GitHub"),
+                    FileMention(library_file_id=plan_id, name="old name"),
+                    # A file the user cannot read is left out.
+                    FileMention(library_file_id=unreadable_id),
+                    FileMention(library_file_id=plan_id),
                 ]
             ],
             [review],
             {7: github, 8: stripe},
+            {plan_id: plan},
             uuid4(),
             Mock(),
             with_sandbox=False,
@@ -391,7 +402,9 @@ def test_integration_picks_keep_their_order_and_name_their_tools() -> None:
         "integration",
         "skill",
         "integration",
+        "file",
     ]
+    assert accepted.mentions[3] == plan
     assert accepted.mentions[0] == github
     assert accepted.mentions[2] == stripe
     history = mention_messages("chat:1", accepted.mentions, accepted.skill_messages)
@@ -399,6 +412,7 @@ def test_integration_picks_keep_their_order_and_name_their_tools() -> None:
         "chat:1:integration:7",
         f"chat:1:skill:{version_id}:",
         "chat:1:integration:8",
+        f"chat:1:file:{plan_id}",
     ]
     assert "<name>Google Workspace</name>" in history[0].text
     assert (
@@ -406,6 +420,8 @@ def test_integration_picks_keep_their_order_and_name_their_tools() -> None:
         "they are in the namespace `mcp__Google_Workspace`." in history[0].text
     )
     assert "Their names start with `mcp__Stripe__`.\n" in history[2].text
+    assert "<name>plan.md</name>" in history[3].text
+    assert "`plan.md` in your working directory" in history[3].text
 
 
 def test_send_request_accepts_a_recorded_mention_on_resend() -> None:

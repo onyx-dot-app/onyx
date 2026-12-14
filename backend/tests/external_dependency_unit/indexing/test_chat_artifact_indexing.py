@@ -34,18 +34,21 @@ from onyx.configs.constants import (
     OnyxCeleryTask,
 )
 from onyx.context.search.models import IndexFilters, InferenceChunk
-from onyx.db import chat as chat_db
+from onyx.db import library as library_db
 from onyx.db.chat import (
     delete_all_chat_sessions_for_user,
-    delete_chat_artifact,
-    delete_chat_artifact_files,
-    delete_chat_session,
-    delete_unpublished_chat_artifacts,
+    delete_created_chat_artifacts,
     flag_chat_artifacts_for_reindex__no_commit,
     save_chat_artifact,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import ChatArtifactIndexStatus
+from onyx.db.enums import ChatArtifactIndexStatus, LibraryItemKind
+from onyx.db.library import (
+    LibraryItemRef,
+    delete_chat_artifact,
+    delete_chat_artifact_files,
+    set_library_searchable__no_commit,
+)
 from onyx.db.models import ChatArtifact, ChatSession, FileRecord, User
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.users import reconcile_user_email__no_commit
@@ -62,13 +65,15 @@ from onyx.indexing.chat_artifact_index import (
     chat_artifact_queued_key,
     delete_chat_artifacts_from_index,
 )
+from onyx.library.models import (
+    ArtifactAtPath,
+    PublishedFile,
+)
 from onyx.llm.cancellation import CancellationSignal
 from onyx.tools.tool_implementations.sandbox import artifact_operations
 from onyx.tools.tool_implementations.sandbox.models import (
-    ArtifactAtPath,
     LibraryReplaceLibraryFileArguments,
     ManageLibraryArguments,
-    PublishedFile,
     artifact_url,
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
@@ -162,10 +167,16 @@ def _chunks(
     )
 
 
-def _delete_chat(db_session: Session, chat: ChatSession) -> None:
-    """Soft-delete the chat as the chat delete routes do; its artifacts have
-    no document yet."""
-    delete_chat_session(chat.user_id, chat.id, db_session, hard_delete=False)
+def _unsearchable(db_session: Session, owner: User, artifact_id: UUID) -> None:
+    """Turn Searchable off as the Library page does; the file has no
+    document yet."""
+    set_library_searchable__no_commit(
+        db_session,
+        owner.id,
+        LibraryItemRef(kind=LibraryItemKind.FILE, id=artifact_id),
+        False,
+    )
+    db_session.commit()
 
 
 def test_the_newest_version_replaces_the_older_one(
@@ -331,7 +342,7 @@ def test_each_pickup_counts_and_the_last_one_marks_the_artifact_failed(
     )
 
 
-def test_a_deleted_chat_removes_the_document_without_marking_it_indexed(
+def test_a_searchable_off_file_removes_the_document_without_marking_it_indexed(
     db_session: Session, owner: User, indexed_artifacts: list[UUID]
 ) -> None:
     chat = _chat(db_session, owner)
@@ -340,12 +351,11 @@ def test_a_deleted_chat_removes_the_document_without_marking_it_indexed(
     _index(artifact_id)
     assert _chunks(db_session, artifact_id)
 
-    # A publish that raced the chat's delete left the artifact PENDING.
-    chat.deleted = True
+    # A publish that raced Searchable off left the file PENDING.
     db_session.execute(
         update(ChatArtifact)
         .where(ChatArtifact.id == artifact_id)
-        .values(index_status=ChatArtifactIndexStatus.PENDING)
+        .values(searchable=False, index_status=ChatArtifactIndexStatus.PENDING)
     )
     db_session.commit()
     _index(artifact_id)
@@ -356,33 +366,26 @@ def test_a_deleted_chat_removes_the_document_without_marking_it_indexed(
     )
 
 
-def test_a_failed_bulk_delete_leaves_the_later_chats_artifacts_indexed(
-    monkeypatch: pytest.MonkeyPatch, db_session: Session, owner: User
+def test_a_chat_delete_keeps_its_files_and_their_documents(
+    db_session: Session, owner: User, indexed_artifacts: list[UUID]
 ) -> None:
-    """The second chat's cleanup fails after the first one committed; the
-    chat that the delete did not reach keeps its artifact searchable."""
-    artifact_by_chat = {
-        chat.id: _artifact_id(_publish(chat, b"Gulls\n"))
-        for chat in (_chat(db_session, owner) for _ in range(3))
-    }
-    cleaned: list[UUID] = []
-    real_cleanup = chat_db.delete_messages_and_files_from_chat_session
+    """Library files outlive their chats: a hard delete of every chat keeps
+    each file, its stored file and its search document."""
+    published = _publish(_chat(db_session, owner), b"Report on the gulls\n")
+    artifact_id = _artifact_id(published)
+    indexed_artifacts.append(artifact_id)
+    _index(artifact_id)
+    assert _chunks(db_session, artifact_id)
 
-    def cleanup(chat_session_id: UUID, session: Session) -> None:
-        cleaned.append(chat_session_id)
-        if len(cleaned) == 2:
-            raise RuntimeError("cleanup failed")
-        real_cleanup(chat_session_id, session)
+    delete_all_chat_sessions_for_user(owner, db_session, hard_delete=True)
 
-    monkeypatch.setattr(chat_db, "delete_messages_and_files_from_chat_session", cleanup)
-    with pytest.raises(RuntimeError, match="cleanup failed"):
-        delete_all_chat_sessions_for_user(owner, db_session, hard_delete=True)
-    db_session.rollback()
-
-    [unreached] = set(artifact_by_chat) - set(cleaned)
-    assert _artifact(db_session, artifact_by_chat[unreached]).index_status == (
-        ChatArtifactIndexStatus.PENDING
+    artifact = _artifact(db_session, artifact_id)
+    assert (artifact.chat_session_id, artifact.index_status) == (
+        None,
+        ChatArtifactIndexStatus.INDEXED,
     )
+    assert db_session.get(FileRecord, published.file_id) is not None
+    assert _chunks(db_session, artifact_id)
 
 
 def test_an_artifact_with_no_available_version_is_not_marked_indexed(
@@ -448,7 +451,7 @@ def test_a_publish_over_a_stopped_delete_removes_the_old_document(
     _index(artifact_id)
     assert _chunks(db_session, artifact_id)
 
-    real_delete_files = chat_db.delete_chat_artifact_files
+    real_delete_files = library_db.delete_chat_artifact_files
 
     def delete_then_stop(
         file_ids: Sequence[str],
@@ -456,7 +459,7 @@ def test_a_publish_over_a_stopped_delete_removes_the_old_document(
         real_delete_files(file_ids)
         raise RuntimeError("The pod stopped")
 
-    monkeypatch.setattr(chat_db, "delete_chat_artifact_files", delete_then_stop)
+    monkeypatch.setattr(library_db, "delete_chat_artifact_files", delete_then_stop)
     with pytest.raises(RuntimeError):
         delete_chat_artifact(artifact_id)
     monkeypatch.undo()
@@ -468,28 +471,22 @@ def test_a_publish_over_a_stopped_delete_removes_the_old_document(
     assert _chunks(db_session, artifact_id) == []
 
 
-def test_a_failed_publish_of_a_new_version_reindexes_the_older_one(
+def test_a_failed_publish_deletes_the_document_of_a_file_it_created(
     db_session: Session, owner: User, indexed_artifacts: list[UUID]
 ) -> None:
     chat = _chat(db_session, owner)
-    artifact_id = _artifact_id(_publish(chat, b"The heron count is final.\n"))
+    created = _publish(chat, b"The stork count is new.\n")
+    artifact_id = _artifact_id(created)
     indexed_artifacts.append(artifact_id)
+    # The beat indexes the call's new file before the call fails.
     _index(artifact_id)
-    # The beat indexes the call's new version before the call fails.
-    unpublished = _publish(chat, b"The stork count replaces it.\n")
-    _index(artifact_id)
-    assert "stork" in " ".join(c.content for c in _chunks(db_session, artifact_id))
+    assert _chunks(db_session, artifact_id)
 
-    assert delete_unpublished_chat_artifacts([unpublished]) == []
-    artifact = _artifact(db_session, artifact_id)
-    assert (artifact.index_status, artifact.index_attempts) == (
-        ChatArtifactIndexStatus.PENDING,
-        0,
-    )
-    _index(artifact_id)
+    deleted = delete_created_chat_artifacts([created])
+    delete_chat_artifacts_from_index(deleted)
 
-    content = " ".join(chunk.content for chunk in _chunks(db_session, artifact_id))
-    assert "heron" in content and "stork" not in content
+    assert deleted == [artifact_id]
+    assert _chunks(db_session, artifact_id) == []
 
 
 def test_the_beat_sends_each_pending_artifact_once(
@@ -499,9 +496,8 @@ def test_the_beat_sends_each_pending_artifact_once(
     pending = _artifact_id(_publish(chat, b"Pending\n", name="pending.md"))
     done = _artifact_id(_publish(chat, b"Done\n", name="done.md"))
     failed = _artifact_id(_publish(chat, b"Failed\n", name="failed.md"))
-    deleted_chat = _chat(db_session, owner)
-    in_deleted_chat = _artifact_id(_publish(deleted_chat, b"Gone\n"))
-    _delete_chat(db_session, deleted_chat)
+    hidden = _artifact_id(_publish(_chat(db_session, owner), b"Gone\n"))
+    _unsearchable(db_session, owner, hidden)
     for artifact_id, status in (
         (done, ChatArtifactIndexStatus.INDEXED),
         (failed, ChatArtifactIndexStatus.FAILED),
@@ -544,7 +540,7 @@ def test_the_beat_sends_each_pending_artifact_once(
         sent_ids = beat()
         assert str(pending) in sent_ids
         assert str(done) not in sent_ids and str(failed) not in sent_ids
-        assert str(in_deleted_chat) not in sent_ids
+        assert str(hidden) not in sent_ids
         [sent] = [
             call
             for call in app.send_task.mock_calls
@@ -601,13 +597,12 @@ def test_a_model_swap_makes_every_artifact_pending_again(
     db_session: Session, owner: User
 ) -> None:
     chat = _chat(db_session, owner)
-    deleted_chat = _chat(db_session, owner)
     artifact_ids = [
         _artifact_id(_publish(chat, b"x\n", name=name))
         for name in ("indexed.md", "failed.md")
     ]
-    in_deleted_chat = _artifact_id(_publish(deleted_chat, b"x\n"))
-    _delete_chat(db_session, deleted_chat)
+    hidden = _artifact_id(_publish(_chat(db_session, owner), b"x\n"))
+    _unsearchable(db_session, owner, hidden)
     for artifact_id, status in zip(
         artifact_ids,
         (ChatArtifactIndexStatus.INDEXED, ChatArtifactIndexStatus.FAILED),
@@ -630,7 +625,7 @@ def test_a_model_swap_makes_every_artifact_pending_again(
                 ChatArtifactIndexStatus.PENDING,
                 0,
             )
-        artifact = db_session.get_one(ChatArtifact, in_deleted_chat)
+        artifact = db_session.get_one(ChatArtifact, hidden)
         db_session.refresh(artifact)
         assert artifact.index_status == ChatArtifactIndexStatus.REMOVED
     finally:
@@ -642,9 +637,8 @@ def test_an_email_change_reindexes_the_owners_artifacts_with_the_new_email(
 ) -> None:
     artifact_id = _artifact_id(_publish(_chat(db_session, owner), b"Tern notes\n"))
     indexed_artifacts.append(artifact_id)
-    deleted_chat = _chat(db_session, owner)
-    in_deleted_chat = _artifact_id(_publish(deleted_chat, b"Gull notes\n"))
-    _delete_chat(db_session, deleted_chat)
+    hidden = _artifact_id(_publish(_chat(db_session, owner), b"Gull notes\n"))
+    _unsearchable(db_session, owner, hidden)
     _index(artifact_id)
     assert _artifact(db_session, artifact_id).index_status == (
         ChatArtifactIndexStatus.INDEXED
@@ -660,7 +654,7 @@ def test_an_email_change_reindexes_the_owners_artifacts_with_the_new_email(
         ChatArtifactIndexStatus.PENDING,
         0,
     )
-    assert _artifact(db_session, in_deleted_chat).index_status == (
+    assert _artifact(db_session, hidden).index_status == (
         ChatArtifactIndexStatus.REMOVED
     )
 
@@ -722,7 +716,7 @@ def test_a_changed_artifact_is_indexed_again(
                 turn,
                 CancellationSignal(),
                 LibraryReplaceLibraryFileArguments(
-                    library_file_id=artifact_id, file="egrets.md"
+                    library_file_id=artifact_id, file="egrets.md", force=True
                 ),
             )
         elif operation == "rename":

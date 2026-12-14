@@ -10,9 +10,11 @@ from sqlalchemy.orm import Session
 
 from onyx.chat.mention_models import (
     AcceptedPicks,
+    FileMention,
     IntegrationMention,
     Mention,
     PickedSkillMessage,
+    RecordedFileMention,
     RecordedIntegrationMention,
     RecordedMention,
     RecordedSkillMention,
@@ -168,6 +170,7 @@ def accept_picks(
     picks: Sequence[Sequence[Mention]],
     skills: Sequence[ChatSkill],
     integrations: Mapping[int, RecordedIntegrationMention],
+    files: Mapping[UUID, RecordedFileMention],
     user_id: UUID,
     db_session: Session,
     *,
@@ -181,7 +184,9 @@ def accept_picks(
     `<skill>` message it gives the model: the whole SKILL.md, cut to
     `MAX_SKILL_PROMPT_BYTES` with a note where the rest begins, and its token
     count. `integrations` holds the records of the agent's integrations that
-    the user can use; an integration pick is recorded as its record says. A
+    the user can use, and `files` those of the picked Library files that the
+    user can read; an integration or file pick is recorded as its record
+    says. A
     pick that the user cannot use, or a skill whose SKILL.md cannot be read,
     is left out, so the message does not apply it; a repeated pick counts
     once."""
@@ -201,19 +206,26 @@ def accept_picks(
     accepted: list[AcceptedPicks] = []
     for mentions in picks:
         message = AcceptedPicks()
-        seen: set[str | int] = set()
+        seen: set[str | int | UUID] = set()
         for mention in mentions:
-            # An integration is the same pick whatever name the client sent.
+            # An integration or a file is the same pick whatever name the
+            # client sent.
             key = (
                 mention.integration_id
                 if isinstance(mention, IntegrationMention)
+                else mention.library_file_id
+                if isinstance(mention, FileMention)
                 else mention.name
             )
             if key in seen:
                 continue
             seen.add(key)
-            if isinstance(mention, IntegrationMention):
-                record = integrations.get(mention.integration_id)
+            if isinstance(mention, IntegrationMention | FileMention):
+                record = (
+                    integrations.get(mention.integration_id)
+                    if isinstance(mention, IntegrationMention)
+                    else files.get(mention.library_file_id)
+                )
                 if record is not None:
                     message.mentions.append(record)
                 continue
@@ -258,15 +270,21 @@ def regenerated_research_pick(
     recorded picks. Empty when the request has none or the question has it."""
     if picks_deep_research(recorded):
         return []
-    return [
-        mention for mention in requested if mention.name == DEEP_RESEARCH_SKILL_NAME
-    ][:1]
+    picked: list[Mention] = [
+        mention
+        for mention in requested
+        if mention.type == "skill" and mention.name == DEEP_RESEARCH_SKILL_NAME
+    ]
+    return picked[:1]
 
 
 def picks_deep_research(
     mentions: Sequence[Mention] | Sequence[RecordedMention],
 ) -> bool:
-    return any(mention.name == DEEP_RESEARCH_SKILL_NAME for mention in mentions)
+    return any(
+        mention.type == "skill" and mention.name == DEEP_RESEARCH_SKILL_NAME
+        for mention in mentions
+    )
 
 
 def with_deep_research_pick(mentions: Sequence[Mention]) -> list[Mention]:

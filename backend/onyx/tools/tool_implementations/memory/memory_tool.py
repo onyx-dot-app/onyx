@@ -499,7 +499,7 @@ class MemoryTool(Tool):
             existing = get_memory_file(self._user_id, normalized, db_session)
         return _entry_lines(existing.memory_text if existing else None)
 
-    def _approved(self, args: MemoryRequest, call_id: str) -> bool:
+    def _approved(self, args: MemoryRequest, invocation: ToolInvocation) -> bool:
         """Whether the user approved this removal as it would now run. A
         removed line must still match its text, so it cannot touch others;
         a delete must find the entries the user approved deleting, so a fact
@@ -514,8 +514,9 @@ class MemoryTool(Tool):
             card = approved_card_in_chat(
                 db_session,
                 self._chat_session_id,
-                call_id,
+                invocation.call_id,
                 MEMORY_REMOVE_APPROVAL,
+                invocation.approval_id,
             )
         approved = card.get("remove") if isinstance(card, dict) else None
         return approved == self._entries_of(args.path)
@@ -561,7 +562,7 @@ class MemoryTool(Tool):
                 self._chat_session_id,
                 memory_seen.by_path,
                 can_read=context.inject_memories_in_prompt,
-                approved=self._approved(args, invocation.call_id),
+                approved=self._approved(args, invocation),
                 pending=memory_seen.pending,
             )
         except MemoryToolError as error:

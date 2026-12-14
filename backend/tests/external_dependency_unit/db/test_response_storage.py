@@ -162,6 +162,9 @@ from onyx.db.question_request import create_question_request__no_commit
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import ChatFileType, FileDescriptor
+from onyx.library.models import (
+    PublishedFile,
+)
 from onyx.llm.models import (
     AssistantMessage,
     GenerationOptions,
@@ -211,7 +214,9 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
 from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
-from onyx.tools.tool_implementations.sandbox.models import PublishedFile, PublishedFiles
+from onyx.tools.tool_implementations.sandbox.models import (
+    PublishedFiles,
+)
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     LibraryCreateLibraryFileTool,
 )

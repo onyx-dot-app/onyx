@@ -1,7 +1,8 @@
-"""Indexing published files (chat artifacts) for search, on the user file
-processing queue. A publish sends the task of each artifact it made PENDING
-(indexing/chat_artifact_index.py); the beat sends the rest: lost sends,
-retries, and every artifact after an embedding model swap."""
+"""Indexing Library files (chat artifacts) for search, on the user file
+processing queue, and the Library's periodic upkeep. A publish sends the
+task of each file it made PENDING (indexing/chat_artifact_index.py); the
+beat places the files that old code left unplaced, then sends the rest: lost
+sends, retries, and every file after an embedding model swap."""
 
 from uuid import UUID
 
@@ -26,6 +27,10 @@ from onyx.configs.constants import (
 from onyx.connectors.models import Document, TextSection
 from onyx.db.chat import fetch_pending_chat_artifact_ids, start_chat_artifact_indexing
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.library import (
+    adopt_unplaced_files,
+    delete_chat_artifact,
+)
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.factory import get_default_document_index
 from onyx.file_store.utils import get_or_extract_artifact_text
@@ -61,6 +66,7 @@ def check_for_chat_artifact_indexing(self: Task, *, tenant_id: str) -> None:
     if not lock.acquire(blocking=False):
         return
     try:
+        _adopt_unplaced_files()
         queue_length = celery_get_queue_length(
             OnyxCeleryQueues.USER_FILE_PROCESSING, celery_get_broker_client(self.app)
         )
@@ -90,6 +96,30 @@ def check_for_chat_artifact_indexing(self: Task, *, tenant_id: str) -> None:
     finally:
         if lock.owned():
             lock.release()
+
+
+def _adopt_unplaced_files() -> None:
+    """Place the files that old code left without a folder, and purge the
+    orphans that it left without a creator."""
+    with get_session_with_current_tenant() as db_session:
+        adopted = adopt_unplaced_files(db_session)
+    purged: list[UUID] = []
+    for orphan_id in adopted.orphan_ids:
+        try:
+            delete_chat_artifact(orphan_id)
+            purged.append(orphan_id)
+        except Exception:
+            task_logger.exception(
+                "adopt_unplaced_files - purge of %s failed", orphan_id
+            )
+    delete_chat_artifacts_from_index(adopted.deleted_ids + purged)
+    if adopted.placed or adopted.deleted_ids or purged:
+        task_logger.info(
+            "adopt_unplaced_files - placed %s, deleted %s, purged %s",
+            adopted.placed,
+            len(adopted.deleted_ids),
+            len(purged),
+        )
 
 
 @shared_task(  # ty: ignore[invalid-argument-type]

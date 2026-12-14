@@ -140,6 +140,7 @@ from onyx.hooks.points.query_processing import (
 )
 from onyx.integrations.access import mentionable_integrations
 from onyx.integrations.models import ApprovalMode
+from onyx.library.linked_files import linked_library_files, mentionable_library_files
 from onyx.llm.factory import (
     get_llm_for_persona,
     get_llm_token_counter,
@@ -903,6 +904,7 @@ def prepare_chat_turn(
                         [picked],
                         db_session,
                     ),
+                    mentionable_library_files(user.id, [picked], db_session),
                     user.id,
                     db_session,
                     with_sandbox=sandbox_tools,
@@ -1350,6 +1352,11 @@ def prepare_chat_turn(
             browser_target=browser_target,
             vm_chat_files=[] if placed_chat_files is None else placed_chat_files.files,
             copy_vm_chat_files=placed_chat_files is not None,
+            linked_files=linked_library_files(
+                message.mentions for message in chat_history
+            )
+            if sandbox_tools
+            else [],
             question_tool=question_tool,
             schedule_tools=schedule_tools,
             checkpoint=checkpoint,

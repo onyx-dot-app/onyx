@@ -25,8 +25,10 @@ from onyx.chat.citation_utils import (
     remap_received_citations,
 )
 from onyx.chat.errors import build_empty_llm_response_error
+from onyx.chat.mention_models import RecordedFileMention
 from onyx.chat.models import (
     ChatFeatureState,
+    ChatInputMetadata,
     ChatMessageMetadata,
     ChatTurnSetup,
     CitationMode,
@@ -667,6 +669,17 @@ class ChatFeature(AgentFeature):
                     self._update_tool_context([message])
             # Query expansion applies to the current turn only.
             self.has_called_search_tool = False
+        if self.sandbox_turn is not None:
+            # A message sent into the running response links its files now.
+            self.sandbox_turn.link(
+                [
+                    mention
+                    for message in state.received_inputs
+                    if isinstance(message.metadata, ChatInputMetadata)
+                    for mention in message.metadata.mentions
+                    if isinstance(mention, RecordedFileMention)
+                ]
+            )
         received = remap_received_citations(
             state.received_inputs, self.citation_processor.citation_to_doc
         )

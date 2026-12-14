@@ -84,6 +84,7 @@ import {
 } from "@/app/app/stores/useChatSessionStore";
 import {
   type ChatArtifactFile,
+  chatFileVersions,
   chatPublishedFiles,
   type LoadedPublishedFiles,
   parseArtifactLink,
@@ -1227,6 +1228,22 @@ export function publishedFilesOf(
   return files;
 }
 
+const fileVersionsByFiles = new WeakMap<PublishedFile[], PublishedFile[]>();
+
+/** A chat's `chatFileVersions`, built once per list of its files. */
+export function publishedFileVersionsOf(
+  source: PublishedFilesSource | undefined | null
+): PublishedFile[] {
+  const files = publishedFilesOf(source);
+  if (!source) return files;
+  let versions = fileVersionsByFiles.get(files);
+  if (!versions) {
+    versions = chatFileVersions(files, source.messageTree);
+    fileVersionsByFiles.set(files, versions);
+  }
+  return versions;
+}
+
 const NO_SUBAGENTS: ChatSubagent[] = [];
 
 /** The most agents the agents endpoint returns: the backend's
@@ -1336,7 +1353,7 @@ export function useOpenArtifactFromUrl(
     // file that is gone, which SWR keeps when its reload fails
     if (error) {
       toast.error(t("memoizedLink.artifactError.message"));
-    } else if (!file || file.chat_id !== loadedChatId) {
+    } else if (!file || !file.chat_id || file.chat_id !== loadedChatId) {
       return;
     } else {
       openFile(file, pinVersion);

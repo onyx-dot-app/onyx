@@ -74,11 +74,14 @@
   later calls of that tool in the chat session with no card. An action that
   always asks (`integrations/policy.py:always_asks`: an app's other-request
   action, and the built-in actions of
-  `integrations/models.py:ALWAYS_ASK_BUILTIN_ACTIONS`, a new scheduled task and
-  an agent's update that turns a paused task on)
+  `integrations/models.py:ALWAYS_ASK_BUILTIN_ACTIONS`, a new scheduled task,
+  an agent's update that turns a paused task on, and an agent's
+  permanent Library delete, `onyx:artifacts.delete`)
   has no Approve for this
   chat, no saved grant skips its card, and `decide_approval` saves such an
-  approval as a single one. Reject gives the
+  approval as a single one. A built-in one is refused, not asked, in a run
+  where nobody can answer now: a run that is not interactive, or the chat of
+  a scheduled run (`ChatRunStore.request_approval`). Reject gives the
   model a "did not run" result, and the call's step reads "Not run:
   rejected". The transcript keeps no record of the approval. Once no request of the response waits, the
   response continues in a new stream, on any server, and the answer continues.

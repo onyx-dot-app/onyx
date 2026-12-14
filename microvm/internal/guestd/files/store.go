@@ -32,6 +32,7 @@ var (
 	ErrInvalid  = errors.New("invalid argument")
 	ErrNotFound = errors.New("not found")
 	ErrExists   = errors.New("already exists")
+	ErrChanged  = errors.New("file changed")
 	ErrLimit    = errors.New("limit exceeded")
 	ErrArchive  = errors.New("invalid archive")
 )

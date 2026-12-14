@@ -145,15 +145,20 @@ def approved_card_in_chat(
     chat_session_id: UUID,
     tool_call_id: str,
     scope: ToolApprovalScope,
+    approval_id: str | None = None,
 ) -> JsonValue | None:
     """The card the user approved for a call in the chat; None when the call
-    has no approved request. A tool that does not know its response finds the
-    call by its ID, which the model makes unique."""
+    has no approved request. A program's call gives its request's ID
+    (`ToolInvocation.approval_id`), as the request belongs to the program's
+    call. Another tool that does not know its response finds the call by its
+    ID, which the model makes unique."""
     return db_session.scalar(
         select(ApprovalRequest.arguments)
         .where(
             ApprovalRequest.chat_session_id == chat_session_id,
-            ApprovalRequest.tool_call_id == tool_call_id,
+            ApprovalRequest.id == UUID(approval_id)
+            if approval_id is not None
+            else ApprovalRequest.tool_call_id == tool_call_id,
             _same_action(scope),
             ApprovalRequest.decision == ApprovalDecision.APPROVED,
         )

@@ -101,6 +101,7 @@ class ChatOutputFileOwner(NamedTuple):
     before the session stamp (`unstamped_image`), a published file without
     an artifact, or a stamp that is not a UUID."""
 
+    origin: FileOrigin
     chat_session_id: UUID | None
     unstamped_image: bool = False
 
@@ -140,7 +141,7 @@ def get_chat_output_file_owner(
         return None
     origin, metadata, artifact_session_id = row
     if origin in CHAT_ARTIFACT_FILE_ORIGINS:
-        return ChatOutputFileOwner(artifact_session_id)
+        return ChatOutputFileOwner(origin, artifact_session_id)
     stamp = (
         metadata.get(CHAT_SESSION_ID_FILE_METADATA_KEY)
         if isinstance(metadata, dict)
@@ -148,12 +149,12 @@ def get_chat_output_file_owner(
     )
     if stamp is None:
         return ChatOutputFileOwner(
-            None, unstamped_image=origin == FileOrigin.CHAT_IMAGE_GEN
+            origin, None, unstamped_image=origin == FileOrigin.CHAT_IMAGE_GEN
         )
     try:
-        return ChatOutputFileOwner(UUID(str(stamp)))
+        return ChatOutputFileOwner(origin, UUID(str(stamp)))
     except ValueError:
-        return ChatOutputFileOwner(None)
+        return ChatOutputFileOwner(origin, None)
 
 
 def is_chat_output_file_of_session(

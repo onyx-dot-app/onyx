@@ -407,10 +407,26 @@ class UserFileStatus(str, PyEnum):
     DELETING = "DELETING"
 
 
+class LibraryItemKind(str, PyEnum):
+    """A Library item: a file (ChatArtifact) or a folder (LibraryFolder)."""
+
+    FILE = "file"
+    FOLDER = "folder"
+
+
+class LibraryFileSource(str, PyEnum):
+    """Where a Library file came from: an agent's publish, or its owner's
+    upload."""
+
+    CHAT = "CHAT"
+    UPLOAD = "UPLOAD"
+
+
 class ChatArtifactIndexStatus(str, PyEnum):
     """Where a published file's newest version stands in the search index.
-    INDEXED means its document holds that version. REMOVED means its chat is
-    deleted and it has no document; nothing indexes it again."""
+    INDEXED means its document holds that version. REMOVED means it has no
+    document because it is not searchable; Searchable on makes it PENDING
+    again."""
 
     PENDING = "PENDING"
     INDEXED = "INDEXED"

@@ -124,7 +124,7 @@ GET /chat/get-chat-session/{id}
                                            their versions and file records: the
                                            latest version of each artifact
                                            (a LATERAL newest-version subquery,
-                                           db/chat.py:_newest_available_version,
+                                           db/library.py:newest_available_version,
                                            which library_list shares), by first
                                            publish (ChatArtifact.created_at,
                                            then ID), with its artifact_id and
@@ -438,36 +438,21 @@ Hard delete
 parameter, since its per-user image limit counts the images of the user's chats,
 see [[rate-and-usage-limits]]) runs
 `db/chat.py:delete_messages_and_files_from_chat_session` over the session and
-its child sessions: first the files, thumbnails and preview PDFs of the root
-session's `chat_artifact` versions, through `delete_chat_artifact_files` (this covers a
-response that ended without its save, such as an interrupted parked one),
-then message files (`save_chat_turn` also adds each
+its child sessions. The chat's published files are Library files and stay
+([[library]]): the foreign keys clear their chat and the chat of their
+versions. It deletes the message files (`save_chat_turn` also adds each
 publishing call's `PublishedFiles` to the response's `ChatMessage.files`
 in its one save), except a file that is still a `chat_artifact_version` file
-or thumbnail: this chat's versions are gone by then, so it belongs to another
-chat's artifact that a replace from this chat versioned, and that chat's
-delete deletes it (one query per message batch). Deleting the owning chat
-deletes such a version, and the other chat's card then gets not-found. Then
-the files that saved tool results list (`CustomToolCallSummary.files`, the
+or thumbnail, which belongs to a Library file (one query per message batch).
+Then the files that saved tool results list (`CustomToolCallSummary.files`, the
 media of an MCP result, also inside code mode cells,
 `_tool_result_file_ids`). The answer of their turn lists them too
 (`tool_output` descriptors); the Slack thread copy drops those, so no other
-chat lists them. Then
-the checkpoint blobs by file ID prefix under the root
-session ID, then messages (tool calls,
-response items and checkpoints cascade), then `SearchDoc` rows no message links
-to. `delete_chat_artifact_files` deletes each thumbnail and preview PDF before
-its file (a published file's delete cascades to its version, which links
-them). It deletes the file in the transaction that holds the version's row
-lock (`lock_chat_artifact_version_files`) and finds no link left, so a
-`link_chat_file_preview` that runs meanwhile waits and then links nothing.
-It keeps the file when one of those deletes fails, so the next hard
-delete retries them all. It raises after a failure, which stops the hard delete before
-the message files. The failed-publish clean-up
-(`delete_unpublished_chat_artifacts`) and the model's delete of one artifact
-(`delete_chat_artifact`, which holds the artifact's row lock throughout, so a
-publish during it waits and then makes a new artifact) use it too, and keep the
-artifact of a kept file. The EE task
+chat lists them. Then the checkpoint blobs by file ID prefix under the root
+session ID, then messages (tool calls, response items and checkpoints cascade),
+then `SearchDoc` rows no message links to. A soft delete and the retention task
+leave the published files and their search documents alone too.
+The EE task
 `ee/onyx/background/celery/tasks/ttl_management/tasks.py:perform_ttl_management_task`
 hard-deletes in batches the sessions whose last activity, child sessions
 included, is older than the window (`db/chat.py:get_chat_sessions_older_than`).

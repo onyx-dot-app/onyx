@@ -22,12 +22,14 @@ from onyx.configs.constants import (
 )
 from onyx.db.chat import (
     create_new_chat_message,
-    delete_chat_artifact_files,
-    delete_unpublished_chat_artifacts,
+    delete_created_chat_artifacts,
     get_or_create_root_message,
     save_chat_artifact,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.library import (
+    delete_chat_artifact_files,
+)
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
@@ -44,9 +46,12 @@ from onyx.file_store.file_store import (
     get_default_file_store,
 )
 from onyx.file_store.utils import save_chat_output_file
+from onyx.library.models import (
+    ArtifactAtPath,
+    PublishedFile,
+)
 from onyx.server.features.sandbox.models import session_workspace
 from onyx.server.query_and_chat import chat_backend
-from onyx.tools.tool_implementations.sandbox.models import ArtifactAtPath, PublishedFile
 from onyx.utils.threadpool_concurrency import (
     TimeoutThread,
     run_in_background,
@@ -297,7 +302,8 @@ def test_concurrent_publishes_of_one_path_number_their_versions_without_gaps(
     db_session: Session, owner: User
 ) -> None:
     """Publishes of one new path that all start at once number their versions
-    1 to N on one artifact: the artifact's row lock makes them take turns."""
+    1 to N on one artifact: the folder's and the artifact's row locks make
+    them take turns."""
     publish_count = 6
     chat = _new_chat(db_session, owner)
     publishes: list[TimeoutThread[PublishedFile]] = []
@@ -326,7 +332,8 @@ def test_concurrent_publishes_of_one_path_number_their_versions_without_gaps(
                     text(
                         "SELECT count(*) FROM pg_stat_activity "
                         "WHERE wait_event_type = 'Lock' "
-                        "AND query ILIKE '%chat_artifact%'"
+                        "AND (query ILIKE '%chat_artifact%' "
+                        "OR query ILIKE '%library_folder%')"
                     )
                 )
                 db_session.rollback()
@@ -349,27 +356,25 @@ def test_concurrent_publishes_of_one_path_number_their_versions_without_gaps(
 
 
 @pytest.mark.usefixtures("initialize_file_store")
-def test_a_failed_publish_leaves_no_empty_artifact(
+def test_a_failed_publish_deletes_only_the_files_it_created(
     db_session: Session, owner: User
 ) -> None:
-    """The clean-up of a failed publish deletes its files and the artifacts
-    that they leave without a version. An artifact with an earlier version
-    keeps it, so the next publish numbers on from that version."""
+    """The clean-up of a failed publish deletes each file that it created,
+    whole. It refuses a later version: versions stay, so their numbers are
+    never reused."""
     chat = _new_chat(db_session, owner)
-    kept = _publish(db_session, chat, "/w/kept.md")
-    failed = [
-        _publish(db_session, chat, "/w/kept.md"),
-        _publish(db_session, chat, "/w/new.md"),
-    ]
+    _publish(db_session, chat, "/w/kept.md")
+    second = _publish(db_session, chat, "/w/kept.md")
+    created = _publish(db_session, chat, "/w/new.md")
 
-    delete_unpublished_chat_artifacts(failed)
+    with pytest.raises(RuntimeError, match="did not create"):
+        delete_created_chat_artifacts([second])
+    assert delete_created_chat_artifacts([created]) == [created.artifact_id]
 
     db_session.expire_all()
     assert (
         db_session.scalars(
-            select(FileRecord.file_id).where(
-                FileRecord.file_id.in_([file.file_id for file in failed])
-            )
+            select(FileRecord.file_id).where(FileRecord.file_id == created.file_id)
         ).all()
         == []
     )
@@ -377,10 +382,10 @@ def test_a_failed_publish_leaves_no_empty_artifact(
         select(ChatArtifact.path).where(ChatArtifact.chat_session_id == chat.id)
     ).all() == ["/w/kept.md"]
     again = _publish(db_session, chat, "/w/kept.md")
-    assert (again.artifact_id, again.version) == (kept.artifact_id, 2)
+    assert (again.artifact_id, again.version) == (second.artifact_id, 3)
     new = _publish(db_session, chat, "/w/new.md")
     assert new.version == 1
-    assert new.artifact_id != failed[1].artifact_id
+    assert new.artifact_id != created.artifact_id
 
 
 def _failing_save(monkeypatch: pytest.MonkeyPatch, origin: FileOrigin) -> None:

@@ -13,6 +13,7 @@ from uuid import UUID
 
 from pydantic import (
     AfterValidator,
+    AliasChoices,
     AliasGenerator,
     BaseModel,
     ConfigDict,
@@ -26,6 +27,7 @@ from pydantic import (
 from pydantic.alias_generators import to_camel
 
 from onyx.configs.app_configs import WEB_DOMAIN
+from onyx.library.models import PublishedFile
 from onyx.prompts.browser_tools import (
     SCRIPT_DESCRIPTION_ARGUMENT,
     TAB_ARGUMENT,
@@ -250,6 +252,12 @@ class LibraryCreateLibraryFileArguments(BaseModel):
         default=None,
         description="One sentence about the files. Accepted, not shown.",
     )
+    folder_id: UUID | None = Field(
+        default=None,
+        description="A Library folder for the new files, from a create_folder "
+        "result or the user. Defaults to My Library. A file that already "
+        "exists stays where it is.",
+    )
 
     @model_validator(mode="after")
     def _one_source(self) -> "LibraryCreateLibraryFileArguments":
@@ -258,30 +266,6 @@ class LibraryCreateLibraryFileArguments(BaseModel):
         if self.title is not None and self.file is None:
             raise ValueError("title goes with file")
         return self
-
-
-class PublishedFile(BaseModel):
-    """A file that a publish (library_create_library_file, library_replace_library_file
-    or the artifact tool) copied from the VM to the file store."""
-
-    file_id: str
-    # The chat's artifact at this path and this file's version of it, from 1.
-    # Details saved without them have neither; such a file is an artifact of
-    # its own.
-    artifact_id: UUID | None = None
-    version: int | None = None
-    # The root chat that owns the artifact, which can be another chat than
-    # the one that published this version. Details saved without it have none.
-    chat_id: UUID | None = None
-    # The file name, which the download keeps.
-    name: str
-    title: str | None = None
-    path: str
-    size: int
-    mime_type: str
-    # A JPEG of the file's first page, for a PDF, PowerPoint or Word file
-    # that rendered; it downloads from /chat/file/{thumbnail_file_id}.
-    thumbnail_file_id: str | None = None
 
 
 def published_display_path(path: str) -> str:
@@ -315,6 +299,7 @@ class PublishedFiles(BaseModel):
 
 ARTIFACTS_LIST_MAX_LIMIT = 50
 ARTIFACTS_LIST_DEFAULT_LIMIT = 25
+ARTIFACTS_LIST_MAX_FOLDERS = 50
 # The longest library_search query, and the longest name, path and chat
 # title that a page keeps; a version's title is at most
 # PUBLISH_FILES_MAX_TITLE_CHARS. ARTIFACTS_PATH_MAX_CHARS also bounds each
@@ -355,7 +340,9 @@ ARTIFACT_TYPE_EXTENSIONS: dict[ArtifactType, frozenset[str]] = {
     ),
     "sheet": frozenset({"csv", "tsv", "xls", "xlsx", "xlsm", "xlsb", "ods"}),
     "slides": frozenset({"ppt", "pptx", "pptm", "odp", "key"}),
-    "report": frozenset({"pdf", "doc", "docx", "odt", "md", "html", "htm"}),
+    "report": frozenset(
+        {"pdf", "doc", "docx", "odt", "rtf", "md", "markdown", "txt", "html", "htm"}
+    ),
 }
 
 
@@ -485,6 +472,17 @@ class LibraryListArguments(BaseModel):
         default=None,
         description="List only the files of this chat (a chat_id of an entry).",
     )
+    folder_id: UUID | None = Field(
+        default=None,
+        description="List only the files directly in this Library folder, and "
+        "its child folders (a folder_id of an entry or of `folders`).",
+    )
+
+
+BASE_VERSION_DESCRIPTION = (
+    "The version your file is based on; newer versions merge in. Not needed "
+    "for a file you copied into the VM in this chat."
+)
 
 
 class LibraryReplaceLibraryFileArguments(BaseModel):
@@ -498,9 +496,7 @@ class LibraryReplaceLibraryFileArguments(BaseModel):
         "directory or absolute, with the library file's extension."
     )
     expected_current_version: int | None = Field(
-        default=None,
-        description="The version_number that you last read. The replace fails "
-        "when the library file has a newer one.",
+        default=None, description=BASE_VERSION_DESCRIPTION
     )
     title: str | None = Field(
         default=None,
@@ -508,50 +504,11 @@ class LibraryReplaceLibraryFileArguments(BaseModel):
         "current version's title.",
     )
     version_reason: str | None = Field(default=None, description=_VERSION_REASON)
-
-
-class ArtifactAtPath(BaseModel):
-    """The root chat's artifact of a VM path, which the first publish of the
-    path creates."""
-
-    model_config = ConfigDict(frozen=True)
-
-    chat_session_id: UUID
-    path: str
-
-
-class ArtifactById(BaseModel):
-    """An artifact that exists; its path stays."""
-
-    model_config = ConfigDict(frozen=True)
-
-    artifact_id: UUID
-
-
-ArtifactTarget = ArtifactAtPath | ArtifactById
-
-
-class KeptTitle(Enum):
-    """The title of a new version that keeps the artifact's: its newest
-    available version's when the save holds the artifact's row lock."""
-
-    NEWEST = "newest"
-
-
-class ArtifactVersionConflict(Exception):
-    """A new version named a current version that is no longer the
-    artifact's newest available one; nothing was saved."""
-
-    def __init__(self, current_version: int) -> None:
-        super().__init__(f"The artifact's current version is {current_version}")
-        self.current_version = current_version
-
-
-class ArtifactNotFound(Exception):
-    """The artifact is gone, or its chat is deleted; nothing was saved."""
-
-    def __init__(self, artifact_id: UUID) -> None:
-        super().__init__(f"No published file {artifact_id} in your chats")
+    force: bool = Field(
+        default=False,
+        description="Only when the user asks to discard other chats' changes: "
+        "save the file as it is, without a merge.",
+    )
 
 
 class _CursorBase(BaseModel):
@@ -601,27 +558,47 @@ class ListedArtifact(BaseModel):
     # The artifact's first publish and latest change (publish or rename).
     created_at: datetime
     modified_at: datetime
-    chat_id: UUID
+    # None for an upload, or after its chat's hard delete.
+    chat_id: UUID | None
     chat_title: str | None
     path: str
+    uploaded: Annotated[bool | None, OMITTED_WHEN_NONE] = None
     url: str
+    # None until the file is placed.
+    folder_id: Annotated[UUID | None, OMITTED_WHEN_NONE] = None
+    folder_path: Annotated[str | None, OMITTED_WHEN_NONE] = None
+
+
+def shown_path(path: str) -> str:
+    """`path`, or its last ARTIFACTS_PATH_MAX_CHARS when longer."""
+    if len(path) <= ARTIFACTS_PATH_MAX_CHARS:
+        return path
+    return "…" + path[-(ARTIFACTS_PATH_MAX_CHARS - 1) :]
 
 
 def shown_artifact(artifact: ListedArtifact) -> ListedArtifact:
     """`artifact` as a list page, read or find shows it: its name and chat
     title cut to ARTIFACTS_NAME_MAX_CHARS and ARTIFACTS_CHAT_TITLE_MAX_CHARS,
-    and a longer path to its last ARTIFACTS_PATH_MAX_CHARS."""
+    and a longer path or folder path to its last ARTIFACTS_PATH_MAX_CHARS."""
     return artifact.model_copy(
         update={
             "file_name": artifact.file_name[:ARTIFACTS_NAME_MAX_CHARS],
             "chat_title": None
             if artifact.chat_title is None
             else artifact.chat_title[:ARTIFACTS_CHAT_TITLE_MAX_CHARS],
-            "path": artifact.path
-            if len(artifact.path) <= ARTIFACTS_PATH_MAX_CHARS
-            else "…" + artifact.path[-(ARTIFACTS_PATH_MAX_CHARS - 1) :],
+            "path": shown_path(artifact.path),
+            "folder_path": None
+            if artifact.folder_path is None
+            else shown_path(artifact.folder_path),
         }
     )
+
+
+class ListedFolder(BaseModel):
+    folder_id: UUID
+    name: str
+    # Such as "My Library/Reports/Q3".
+    path: str
 
 
 class ArtifactList(BaseModel):
@@ -629,6 +606,10 @@ class ArtifactList(BaseModel):
 
     files: list[ListedArtifact]
     next_cursor: str | None
+    # On a first page: the listed folder and its child folders.
+    folder: Annotated[ListedFolder | None, OMITTED_WHEN_NONE] = None
+    folders: Annotated[list[ListedFolder] | None, OMITTED_WHEN_NONE] = None
+    more_folders: Annotated[bool | None, OMITTED_WHEN_NONE] = None
 
 
 ARTIFACTS_MATERIALIZE_MAX_ITEMS = 20
@@ -668,7 +649,8 @@ class ArtifactFileReference(BaseModel):
 
 def parse_file_reference(text: str) -> ArtifactFileReference:
     """The published file version that `text` names: the url of an artifact
-    or of one of its versions, or else a version's file ID."""
+    or of one of its versions, or else a version's file ID (or a Library
+    file id, which the lookup also accepts)."""
     try:
         artifact_id, version = parse_artifact_url(text)
     except ValueError:
@@ -763,10 +745,17 @@ class LibraryFileTarget(ArtifactFileReference):
     kind: Literal["file"] = "file"
 
 
+class LibraryFolderTarget(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["folder"]
+    folder_id: UUID
+
+
 # A delete removes every version, so a target that names a version names
 # the newest one.
 DELETE_OF_A_VERSION = (
-    "delete removes every version, so name the file by its newest version"
+    "delete deletes the file with every version, so name the file by its newest version"
 )
 
 
@@ -774,22 +763,27 @@ class DeleteOperation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     operation: Literal["delete"]
-    target: LibraryFileTarget
+    target: LibraryFileTarget | LibraryFolderTarget = Field(
+        description='A file, or `{"kind": "folder", "folder_id": ...}` to delete '
+        "a folder with everything in it."
+    )
 
 
 class RenameOperation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     operation: Literal["rename"]
-    target: LibraryFileTarget
+    target: LibraryFileTarget | LibraryFolderTarget = Field(
+        description='A file, or `{"kind": "folder", "folder_id": ...}`.'
+    )
     new_name: EchoedText = Field(
-        description="The new file name, not a path, with the current extension."
+        description="The new name, not a path; a file keeps its extension."
     )
 
 
 _EXPECTED_CURRENT_VERSION = (
-    "The version_number that you last read. The operation fails when the "
-    "artifact has a newer one."
+    "The newest version_number that you read. The operation fails when the "
+    "file has a newer one; by default, the newest version when it runs."
 )
 _NEW_FILE_NAME = (
     "Also renames the artifact: a file name, not a path, with the current "
@@ -837,8 +831,34 @@ class UpdateOperation(BaseModel):
     version_reason: str | None = Field(default=None, description=_VERSION_REASON)
 
 
+class CreateFolderOperation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    operation: Literal["create_folder"]
+    name: EchoedText = Field(description="The folder name.")
+    parent_folder_id: UUID | None = Field(
+        default=None, description="The parent folder. Defaults to My Library."
+    )
+
+
+class MoveOperation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    operation: Literal["move"]
+    target: LibraryFileTarget | LibraryFolderTarget = Field(
+        description='A file, or `{"kind": "folder", "folder_id": ...}` to move '
+        "a folder with everything in it."
+    )
+    folder_id: UUID = Field(description="The folder to move the item into.")
+
+
 ManageOperation = Annotated[
-    DeleteOperation | RenameOperation | RestoreVersionOperation | UpdateOperation,
+    DeleteOperation
+    | RenameOperation
+    | RestoreVersionOperation
+    | UpdateOperation
+    | CreateFolderOperation
+    | MoveOperation,
     Field(discriminator="operation"),
 ]
 
@@ -857,7 +877,9 @@ class ManageResult(BaseModel):
     """The outcome of one library_manage_library operation, in the operations'
     order: the artifact as the operation left it, or the error."""
 
-    operation: Literal["delete", "rename", "restore_version", "update"]
+    operation: Literal[
+        "delete", "rename", "restore_version", "update", "create_folder", "move"
+    ]
     ok: bool
     error: Annotated[str | None, OMITTED_WHEN_NONE] = None
     library_file_id: Annotated[UUID | None, OMITTED_WHEN_NONE] = None
@@ -866,8 +888,11 @@ class ManageResult(BaseModel):
     file_name: Annotated[str | None, OMITTED_WHEN_NONE] = None
     url: Annotated[str | None, OMITTED_WHEN_NONE] = None
     version_reason: Annotated[str | None, OMITTED_WHEN_NONE] = None
-    # A delete's: the versions that it deleted.
-    deleted_versions: Annotated[int | None, OMITTED_WHEN_NONE] = None
+    deleted: Annotated[bool | None, OMITTED_WHEN_NONE] = None
+    # A new folder, a move's destination, or a renamed or deleted folder.
+    folder_id: Annotated[UUID | None, OMITTED_WHEN_NONE] = None
+    folder_name: Annotated[str | None, OMITTED_WHEN_NONE] = None
+    moved_folder_id: Annotated[UUID | None, OMITTED_WHEN_NONE] = None
 
 
 class ManageResults(BaseModel):
@@ -1086,8 +1111,10 @@ class LibrarySearchQuery(BaseModel):
             strip_whitespace=True, min_length=1, max_length=ARTIFACTS_QUERY_MAX_CHARS
         ),
     ] = Field(
+        # Models often send `query` here; accepting it saves a failed call.
+        validation_alias=AliasChoices("q", "query"),
         description="What to find: words or a question about the content, or "
-        "words of the name or title."
+        "words of the name or title.",
     )
     search_title_only: bool = Field(
         default=False,
@@ -1189,16 +1216,24 @@ LibraryRequest = (
 )
 
 
-class PublishedArtifact(BaseModel):
-    """A file that a publish gave the user."""
+# What a publish did with one file (library/models.py: Saved ... Refused).
+PublishStatus = Literal["saved", "merged", "unchanged", "conflict", "stale", "deleted"]
 
-    library_file_id: UUID
-    file_id: str
-    version_number: int
+
+class PublishedArtifact(BaseModel):
+    """What a publish did with one file. `version_number` is the new
+    version, or the newest one when nothing was saved; a deleted file has
+    none."""
+
+    status: PublishStatus = "saved"
+    message: Annotated[str | None, OMITTED_WHEN_NONE] = None
+    library_file_id: Annotated[UUID | None, OMITTED_WHEN_NONE]
+    file_id: Annotated[str | None, OMITTED_WHEN_NONE]
+    version_number: Annotated[int | None, OMITTED_WHEN_NONE]
     file_name: str
     title: str | None
     path: str
-    url: str
+    url: Annotated[str | None, OMITTED_WHEN_NONE]
 
 
 class ArtifactPublished(BaseModel):

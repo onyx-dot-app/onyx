@@ -597,6 +597,8 @@ const PARAMS_TO_SKIP = [
   SEARCH_PARAM_NAMES.CHAT_ID,
   SEARCH_PARAM_NAMES.AGENT_ID,
   SEARCH_PARAM_NAMES.PROJECT_ID,
+  SEARCH_PARAM_NAMES.LIBRARY_FILE,
+  SEARCH_PARAM_NAMES.LIBRARY_VERSION,
   // do not persist project context in the URL after navigation
   "projectid",
 ];

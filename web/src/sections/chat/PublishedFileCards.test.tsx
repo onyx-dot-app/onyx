@@ -10,54 +10,88 @@ jest.mock("@/lib/chat/svc", () => ({
   fetchChatFile: jest.fn(),
 }));
 
-test("a card shows the title, type and size, and downloads the file", () => {
+const savedFile = (
+  fileId: string,
+  name: string,
+  version: number | null,
+  extra: { title?: string | null; artifactId?: string | null } = {}
+) => ({
+  file_id: fileId,
+  name,
+  title: extra.title ?? null,
+  path: `/home/onyx/${name}`,
+  display_path: name,
+  size: 2048,
+  mime_type: "text/csv",
+  artifact_id:
+    extra.artifactId === undefined ? `artifact-${name}` : extra.artifactId,
+  version,
+  thumbnail_file_id: null,
+  chat_id: null,
+});
+
+test("a card says the reply created the file, its kind, and downloads it", () => {
+  render(
+    <PublishedFileCards
+      files={[savedFile("file-1", "report.csv", 1, { title: "Q3 report" })]}
+    />
+  );
+
+  const card = screen.getByRole("button", { name: "Preview report.csv" });
+  expect(within(card).getByText("Q3 report")).toBeInTheDocument();
+  expect(within(card).getByText("Created · Sheet")).toBeInTheDocument();
+  // No size: the Files panel and the file's details show it
+  expect(card.textContent).not.toMatch(/KB|bytes/);
+
+  const download = screen.getByRole("link", { name: "Download" });
+  expect(download).toHaveAttribute("href", "/api/chat/file/file-1");
+  expect(download).toHaveAttribute("download", "report.csv");
+  expect(within(download).queryByRole("button")).toBeNull();
+});
+
+test("a file the reply saved twice shows one card, edited, at its last version", () => {
   render(
     <PublishedFileCards
       files={[
-        {
-          file_id: "file-1",
-          name: "report.csv",
-          title: "Q3 report",
-          path: "/home/onyx/report.csv",
-          display_path: "/home/onyx/report.csv",
-          size: 2048,
-          mime_type: "text/csv",
-          artifact_id: "artifact-report",
-          version: 1,
-          thumbnail_file_id: null,
-          chat_id: null,
-        },
-        {
-          file_id: "file-2",
-          name: "report.csv",
-          title: null,
-          path: "/home/onyx/report.csv",
-          display_path: "/home/onyx/report.csv",
-          size: 512,
-          mime_type: "text/csv",
-          artifact_id: "artifact-report",
-          version: 2,
-          thumbnail_file_id: null,
-          chat_id: null,
-        },
+        savedFile("file-2", "plan.md", 2),
+        savedFile("file-new", "notes.md", 1),
+        savedFile("file-3", "plan.md", 3),
       ]}
     />
   );
 
-  const cards = screen.getAllByRole("button", { name: "Preview report.csv" });
-  expect(cards).toHaveLength(2);
-  expect(within(cards[0]!).getByText("Q3 report")).toBeInTheDocument();
-  expect(within(cards[0]!).getByText(/^CSV · 2/)).toBeInTheDocument();
-  expect(within(cards[1]!).getByText("report.csv")).toBeInTheDocument();
-  expect(within(cards[1]!).getByText(/^CSV · 512/)).toBeInTheDocument();
+  const cards = screen.getAllByRole("button", { name: /^Preview / });
+  expect(cards.map((card) => card.getAttribute("aria-label"))).toEqual([
+    "Preview plan.md",
+    "Preview notes.md",
+  ]);
+  expect(within(cards[0]!).getByText("Edited · Doc")).toBeInTheDocument();
+  expect(within(cards[0]!).queryByText(/v3/)).toBeNull();
+  expect(within(cards[1]!).getByText("Created · Doc")).toBeInTheDocument();
+  expect(screen.getAllByRole("link", { name: "Download" })[0]).toHaveAttribute(
+    "href",
+    "/api/chat/file/file-3"
+  );
+});
 
-  const downloads = screen.getAllByRole("link", { name: "Download" });
-  expect(downloads[0]).toHaveAttribute("href", "/api/chat/file/file-1");
-  expect(downloads[0]).toHaveAttribute("download", "report.csv");
-  expect(downloads[1]).toHaveAttribute("href", "/api/chat/file/file-2");
-  for (const download of downloads) {
-    expect(within(download).queryByRole("button")).toBeNull();
-  }
+test("a card shows the first page drawn when the file was saved", () => {
+  render(
+    <PublishedFileCards
+      files={[
+        {
+          ...savedFile("file-deck", "deck.pptx", 1),
+          thumbnail_file_id: "thumb-deck",
+        },
+        savedFile("file-notes", "notes.md", 1),
+      ]}
+    />
+  );
+
+  expect(screen.getByRole("img", { name: "deck.pptx" })).toHaveAttribute(
+    "src",
+    "/api/chat/file/thumb-deck"
+  );
+  expect(screen.queryByRole("img", { name: "notes.md" })).toBeNull();
 });
 
 test("files that show one name also show their path in the chat's folder", () => {
@@ -96,11 +130,9 @@ test("files that show one name also show their path in the chat's folder", () =>
   const cards = screen.getAllByRole("button", { name: /^Preview / });
   ["drafts/summary.csv", "final/summary.csv", "/tmp/onyx/summary.csv"].forEach(
     (path, index) => {
-      // Under the title, before the type and size
+      // Under the title, before the kind
       const shownPath = within(cards[index]!).getByText(path);
-      expect(shownPath.parentElement?.textContent).toMatch(
-        new RegExp(`^${path} · CSV · 512`)
-      );
+      expect(shownPath.parentElement?.textContent).toBe(`${path} · Sheet`);
     }
   );
   const text = cards.map((card) => card.textContent);
@@ -109,7 +141,7 @@ test("files that show one name also show their path in the chat's folder", () =>
   expect(text[4]).not.toContain("other/");
 });
 
-test("a path or name that the model chose cannot reorder the type and size", () => {
+test("a path or name that the model chose cannot reorder the rest of the line", () => {
   // U+202E reverses the text after it, up to the end of its element
   const path = "drafts/\u202Eodaerp.csv";
   const file = {
@@ -133,13 +165,10 @@ test("a path or name that the model chose cannot reorder the type and size", () 
 
   const card = screen.getAllByRole("button", { name: /^Preview / })[0]!;
   expect(within(card).getByText("Report")).toBeInTheDocument();
-  // The path shows in its own direction, before the type and size, without
-  // controls
+  // The path shows in its own direction, before the kind, without controls
   const shownPath = within(card).getByText("drafts/odaerp.csv");
   expect(shownPath).toHaveAttribute("dir", "ltr");
-  expect(shownPath.parentElement?.textContent).toMatch(
-    /^drafts\/odaerp\.csv · VSC · 512/
-  );
+  expect(shownPath.parentElement?.textContent).toBe("drafts/odaerp.csv · File");
   expect(card.textContent).not.toMatch(/[\u202A-\u202E\u2066-\u2069]/);
 });
 
@@ -263,7 +292,7 @@ test("a card and its preview show the name without its bidi controls", async () 
     />
   );
 
-  expect(screen.getByText(/^GPJ · 512/)).toBeInTheDocument();
+  expect(screen.getByText("File")).toBeInTheDocument();
   await act(async () => {
     screen.getByRole("button", { name: "Preview photo.gpj" }).click();
   });

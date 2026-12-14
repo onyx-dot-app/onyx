@@ -32,6 +32,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.key_value_store.factory import get_kv_store
 from onyx.key_value_store.interface import KvKeyNotFoundError
+from onyx.microvm.availability import sandbox_tools_configured
 from onyx.microvm.configs import HARNESS_SANDBOX_ENABLED
 from onyx.oauth_provider.config import OAUTH_PROVIDER_SETTINGS
 from onyx.server.features.notifications.models import NotificationResponse
@@ -39,6 +40,10 @@ from onyx.server.features.playground_trial.trial_settings import (
     SALES_CAL_LINK,
     SALES_EMAIL_ENABLED,
     trial_dates,
+)
+from onyx.server.features.sandbox.tenant_mode import (
+    TenantSandboxMode,
+    tenant_sandbox_mode,
 )
 from onyx.server.manage.llm.provider_cache import invalidate_provider_listing_cache
 from onyx.server.playground import (
@@ -74,6 +79,7 @@ from onyx.utils.variable_functionality import (
     global_version,
 )
 from shared_configs.configs import IS_PLAYGROUND, MULTI_TENANT
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -257,6 +263,8 @@ def fetch_settings(
         and general_settings.chrome_browser_enabled
         and user is not None
         and not user.is_anonymous,
+        chat_sandbox_available=sandbox_tools_configured()
+        and tenant_sandbox_mode(get_current_tenant_id()) is not TenantSandboxMode.OFF,
         hooks_enabled=not MULTI_TENANT,
         is_playground=IS_PLAYGROUND,
         playground_restrictions=playground_restrictions(),

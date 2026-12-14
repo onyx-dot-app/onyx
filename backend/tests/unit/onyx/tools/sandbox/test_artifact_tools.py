@@ -247,6 +247,10 @@ def _run(
 
     monkeypatch.setattr(artifact_operations, "get_session_with_current_tenant", session)
     monkeypatch.setattr(artifact_operations, "get_user_published_files", published)
+    # No root yet: the page lists no folders.
+    monkeypatch.setattr(
+        artifact_operations, "get_library_folder_path", lambda *_args: None
+    )
     turn = _mock_turn(ToolFamily.OPENAI)
     outcome = LibraryListTool(turn).run(
         ToolInvocation(
@@ -455,6 +459,7 @@ def test_a_filter_time_outside_the_utc_range_names_its_field(
         ("talk.key", "slides"),
         ("report.pdf", "report"),
         ("notes.md", "report"),
+        ("notes.txt", "report"),
         ("page.html", "report"),
         ("data.json", "other"),
         ("Makefile", "other"),
@@ -564,7 +569,8 @@ _LONG_PATH = "a/" * ARTIFACTS_PATH_MAX_CHARS
         (
             {"file_path": "a.md", "out_dir": "x"},
             "Invalid tool arguments: Action publish does not take out_dir; it "
-            "takes description, file_path, file_paths, force, label, path, title, url",
+            "takes description, file_path, file_paths, folder_id, force, label, path, "
+            "title, url",
         ),
         (
             {
@@ -592,19 +598,11 @@ _LONG_PATH = "a/" * ARTIFACTS_PATH_MAX_CHARS
                 "action": "rename",
                 "url": "/app/artifacts/5b1f6e2a-7c3d-4e8f-9a0b-1c2d3e4f5a6b",
             },
-            "Invalid tool arguments: rename takes url and name",
+            "Invalid tool arguments: rename takes name",
         ),
         (
             {"action": "list", "url": "x"},
-            "Invalid tool arguments: Action list does not take url; it takes after, limit, query, scope, type",
-        ),
-        (
-            {
-                "file_path": "a.md",
-                "url": "/app/artifacts/5b1f6e2a-7c3d-4e8f-9a0b-1c2d3e4f5a6b",
-            },
-            "Invalid tool arguments: Pass the url from your last result, which names the version you "
-            "saw, or force:true",
+            "Invalid tool arguments: Action list does not take url; it takes after, folder_id, limit, query, scope, type",
         ),
         (
             {
@@ -614,12 +612,8 @@ _LONG_PATH = "a/" * ARTIFACTS_PATH_MAX_CHARS
             "Invalid tool arguments: title and url go with file_path",
         ),
         (
-            {"file_path": "a.md", "force": True},
-            "Invalid tool arguments: force and label go with url",
-        ),
-        (
             {"file_path": "a.md", "label": "why"},
-            "Invalid tool arguments: force and label go with url",
+            "Invalid tool arguments: label goes with url",
         ),
         ({}, "Invalid tool arguments: publish takes file_path or file_paths"),
         (
@@ -670,7 +664,10 @@ _LONG_PATH = "a/" * ARTIFACTS_PATH_MAX_CHARS
             {"action": "read", "url": "report.pdf", "out_dir": "x"},
             "Invalid tool arguments: 'report.pdf' is not an artifact url",
         ),
-        ({"action": "delete"}, "Invalid tool arguments: delete takes url"),
+        (
+            {"action": "delete"},
+            "Invalid tool arguments: delete takes exactly one of url or target_folder_id",
+        ),
         ({"action": "restore"}, "Invalid tool arguments: restore takes url"),
         ({"action": "open"}, None),
         ({"icon": "x"}, None),
@@ -1357,6 +1354,13 @@ _ARTIFACT = "5b1f6e2a-7c3d-4e8f-9a0b-1c2d3e4f5a6b"
             ManageLibraryArguments,
             {},
         ),
+        # A bare library_file_id from a list result names the file too.
+        (
+            {"file_path": "a.md", "url": _ARTIFACT},
+            LibraryReplaceLibraryFileArguments,
+            {"library_file_id": UUID(_ARTIFACT), "expected_current_version": None},
+        ),
+        ({"action": "read", "url": _ARTIFACT}, LibraryReadArguments, {}),
     ],
 )
 def test_each_artifact_action_runs_a_library_operation(
@@ -1417,3 +1421,30 @@ def test_the_approval_hook_asks_nothing_for_a_read_without_files() -> None:
     call refuses never fail it."""
     tool = ArtifactTool(_mock_turn(ToolFamily.CLAUDE))
     assert tool.approval_details({"action": "read", "paths": []}) is None
+
+
+def test_a_delete_card_names_an_upload_by_its_uploads_not_a_chat() -> None:
+    """An upload has no chat, so the card must not call it untitled."""
+    chat = _text_file("f", chat_title="Reports")
+    upload = chat.model_copy(
+        update={"chat_id": None, "chat_title": None, "uploaded": True}
+    )
+    orphan = chat.model_copy(update={"chat_id": None, "chat_title": None})
+    untitled = chat.model_copy(update={"chat_title": None})
+    assert [
+        artifact_operations._card_chat(file)
+        for file in (chat, upload, orphan, untitled)
+    ] == [
+        "chat “Reports”",
+        "your uploads",
+        "a deleted chat",
+        "an untitled chat",
+    ]
+
+
+def test_a_search_query_takes_query_for_q() -> None:
+    """Models often name a query's text `query`; the search runs it."""
+    arguments = LibrarySearchArguments.model_validate(
+        {"search_query": [{"query": "plan"}]}
+    )
+    assert arguments.search_query[0].q == "plan"

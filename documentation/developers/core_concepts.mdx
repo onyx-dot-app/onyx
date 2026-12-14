@@ -153,8 +153,11 @@ import AgentsPersonasAssistantsNote from '/snippets/agents-personas-assistants-n
     `path`, `display_path`, `size` and `mime_type`. Download it from `/chat/file/{file_id}`.
     `path` is absolute in the VM. Every publish of one `path` in a chat is a version of one artifact:
     it has the same `artifact_id` and the next `version`, from 1.
-    A replace adds a version to an artifact of any of the user's chats. `chat_id` is the chat that owns the artifact,
-    which can differ from the chat that sent the packet. It is null in results saved before the field existed.
+    A replace adds a version to an artifact of any of the user's chats,
+    and so does a publish of a Library file that the model copied into the VM.
+    `chat_id` is the chat that made the artifact, which can differ from the chat that sent the packet.
+    It is null in results saved before the field existed.
+    An artifact is a file in the user's [Library](/overview/core_features/library) and stays when its chat is deleted.
     A file published before chat artifacts existed has no artifact,
     so its message replays `artifact_id` and `version` as null. Treat each such file as an artifact of its own:
     the web app uses its `file_id` as its artifact's key. `display_path` is the path to show:

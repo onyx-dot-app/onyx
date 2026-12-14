@@ -174,6 +174,23 @@ export function chatPublishedFiles(
 }
 
 /**
+ * The chat's files and every version that its replies hold, also the
+ * versions that the chat added to other chats' files, which `files` leaves
+ * out: a file tab finds its file's newest version among them.
+ */
+export function chatFileVersions(
+  files: readonly PublishedFile[],
+  messageTree: MessageTreeState
+): PublishedFile[] {
+  return [
+    ...files,
+    ...[...messageTree.values()].flatMap((message) =>
+      readPublishedFiles(message.packets)
+    ),
+  ];
+}
+
+/**
  * A published file's shown name: its title, unless blank, else its name,
  * without bidi controls. Show it in an element with `dir="auto"`, unless it
  * is the only text of its flex item.
@@ -220,11 +237,18 @@ export function filesSharingALabel(
  */
 export type ChatArtifactAccess = "owner" | "chat_reader" | "file_only";
 
-/** A version of a published file, with the chat that owns it. */
-export interface ChatArtifactFile extends PublishedFile {
-  chat_id: string;
-  access: ChatArtifactAccess;
-}
+/**
+ * A version of a published file, with the chat that made the file: null
+ * once that chat is deleted. A chat reader reads that chat, so it exists.
+ */
+export type ChatArtifactFile = PublishedFile &
+  (
+    | { access: "chat_reader"; chat_id: string }
+    | {
+        access: Exclude<ChatArtifactAccess, "chat_reader">;
+        chat_id: string | null;
+      }
+  );
 
 /** An artifact link's artifact and version (null: the newest). */
 export interface ArtifactLink {

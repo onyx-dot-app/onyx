@@ -32,7 +32,6 @@ from onyx.db import users as users_db
 from onyx.db.chat import (
     append_copied_artifact_version,
     create_chat_session,
-    delete_chat_artifact_files,
     get_user_published_file,
     link_chat_file_preview,
     save_chat_artifact,
@@ -40,6 +39,9 @@ from onyx.db.chat import (
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ChatSessionSharedStatus, UserFileStatus
+from onyx.db.library import (
+    delete_chat_artifact_files,
+)
 from onyx.db.models import (
     ChatArtifactVersion,
     FileRecord,
@@ -59,6 +61,10 @@ from onyx.file_processing.file_types import (
 from onyx.file_store.constants import ARTIFACT_TEXT_FILE_PREFIX
 from onyx.file_store.file_store import FileStore, get_default_file_store
 from onyx.file_store.utils import save_chat_output_file
+from onyx.library.models import (
+    ArtifactAtPath,
+    KeptTitle,
+)
 from onyx.microvm.agent_client import HostAgentErrorReason
 from onyx.microvm.generated.sandboxd.v1 import sandboxd_pb2
 from onyx.server.features.sandbox import harness_factory
@@ -74,7 +80,6 @@ from onyx.server.query_and_chat.chat_backend import (
     fetch_chat_file,
     make_chat_file_preview,
 )
-from onyx.tools.tool_implementations.sandbox.models import ArtifactAtPath, KeptTitle
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.microvm.conftest import (
     TENANT_ID,
@@ -636,6 +641,7 @@ def test_a_copied_version_gets_its_own_pdf_which_outlives_the_source(
         title=KeptTitle.NEWEST,
         expected_version=None,
         version_reason="copy",
+        writer_user_id=user.id,
     )
 
     db_session.expire_all()

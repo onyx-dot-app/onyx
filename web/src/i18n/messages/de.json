@@ -10077,7 +10077,7 @@
           "skippedTitle": "Übersprungene Endpunkte",
           "rest": "REST-API ohne Spezifikation. Fügen Sie unten die Endpunkte hinzu.",
           "restUnreachable": "Onyx kann diese URL nicht erreichen. Fügen Sie unten die Endpunkte hinzu.",
-            "restBlocked": "{detail} Fügen Sie unten die Endpunkte hinzu.",
+          "restBlocked": "{detail} Fügen Sie unten die Endpunkte hinzu.",
           "restTooLarge": "Onyx kann die URL nicht auf eine Spezifikation prüfen: {detail} Sie können sie trotzdem als REST-API ohne Spezifikation hinzufügen oder eine kleinere Spezifikationsdatei hochladen. Fügen Sie unten die Endpunkte hinzu.",
           "notFound": "Onyx hat unter dieser URL keine API gefunden. Prüfen Sie sie.",
           "addByHand": "Endpunkte manuell hinzufügen",
@@ -11973,6 +11973,9 @@
         "integrationsGroup": {
           "label": "Integrationen"
         },
+        "filesGroup": {
+          "label": "Dateien"
+        },
         "manageSkills": {
           "label": "Skills verwalten"
         }
@@ -13697,7 +13700,9 @@
       "card": {
         "preview": {
           "ariaLabel": "Vorschau von {name}"
-        }
+        },
+        "created": "Erstellt",
+        "edited": "Bearbeitet"
       },
       "panel": {
         "preview": {
@@ -13752,6 +13757,9 @@
       },
       "browserTab": {
         "label": "Browser"
+      },
+      "openInLibrary": {
+        "label": "In der Bibliothek öffnen"
       }
     },
     "export": {
@@ -16166,6 +16174,9 @@
       },
       "scheduled": {
         "label": "Automatisierungen"
+      },
+      "library": {
+        "label": "Bibliothek"
       }
     },
     "appSidebar": {
@@ -17972,5 +17983,176 @@
     },
     "adminBlocked": "{count, plural, one {# Aktion ist von Ihrem Administrator blockiert.} other {# Aktionen sind von Ihrem Administrator blockiert.}}",
     "taskPolicyCountsOffInChats": "{allow} erlauben · {ask} fragen · {blocked} blockiert · in Ihren Chats aus"
+  },
+  "library": {
+    "page": {
+      "title": "Bibliothek"
+    },
+    "toolbar": {
+      "search": {
+        "label": "Suchen",
+        "placeholder": "Dateien nach Namen suchen"
+      },
+      "sort": {
+        "label": "Sortieren",
+        "recent": "Zuletzt",
+        "name": "Name"
+      },
+      "new": {
+        "folder": "Neuer Ordner"
+      },
+      "upload": "Dateien hochladen"
+    },
+    "starters": {
+      "title": "Etwas Neues erstellen",
+      "doc": {
+        "label": "Dokument",
+        "prompt": "Schreibe ein Dokument über "
+      },
+      "slides": {
+        "label": "Folien",
+        "prompt": "Erstelle eine Präsentation über "
+      },
+      "sheet": {
+        "label": "Tabelle",
+        "prompt": "Erstelle eine Tabelle, die "
+      },
+      "inFolder": "Speichere die Datei in meinem Bibliotheksordner „{name}“ (folder_id: {id}). {prompt}",
+      "upload": {
+        "label": "Hochladen"
+      }
+    },
+    "empty": {
+      "title": "Dateien, die Onyx in deinen Chats erstellt, erscheinen hier",
+      "description": "Beginne mit einer der Kacheln unten oder bitte in einem Chat um eine Datei."
+    },
+    "folderEmpty": {
+      "title": "Dieser Ordner ist leer",
+      "description": "Verschiebe Dateien hierher oder erstelle eine neue."
+    },
+    "search": {
+      "noResults": "Keine Dateien passen zu „{query}“"
+    },
+    "sections": {
+      "folders": "Ordner",
+      "files": "Dateien"
+    },
+    "breadcrumb": {
+      "root": "Meine Bibliothek",
+      "label": "Ordnerpfad"
+    },
+    "card": {
+      "meta": "{kind} · {time}",
+      "justNow": "gerade eben",
+      "open": "{name} öffnen",
+      "menu": "Weitere Aktionen"
+    },
+    "kinds": {
+      "doc": "Dokument",
+      "slides": "Folien",
+      "sheet": "Tabelle",
+      "pdf": "PDF",
+      "image": "Bild",
+      "code": "Code",
+      "file": "Datei",
+      "folder": "Ordner"
+    },
+    "actions": {
+      "open": "Öffnen",
+      "rename": "Umbenennen",
+      "move": "Verschieben",
+      "download": "Herunterladen",
+      "delete": "Löschen"
+    },
+    "toasts": {
+      "renamed": "Umbenannt in „{name}“",
+      "moved": "„{name}“ nach „{folder}“ verschoben",
+      "deleted": "„{name}“ gelöscht",
+      "folderCreated": "Ordner „{name}“ erstellt",
+      "searchable": "{on, select, true {Chats können „{name}“ finden} other {Chats können „{name}“ nicht finden}}",
+      "error": "Das hat nicht funktioniert. {detail}"
+    },
+    "modals": {
+      "cancel": "Abbrechen",
+      "name": {
+        "label": "Name"
+      },
+      "rename": {
+        "title": "Umbenennen",
+        "submit": "Umbenennen"
+      },
+      "newFolder": {
+        "title": "Neuer Ordner",
+        "placeholder": "Unbenannter Ordner",
+        "submit": "Erstellen"
+      },
+      "move": {
+        "title": "„{name}“ verschieben",
+        "description": "Öffne einen Ordner und verschiebe das Element hinein.",
+        "submit": "Hierher verschieben",
+        "empty": "Keine Ordner hier",
+        "openFolder": "{name} öffnen"
+      },
+      "delete": {
+        "title": "„{name}“ löschen?",
+        "file": "Diese Datei und alle ihre Versionen werden gelöscht. Das lässt sich nicht rückgängig machen.",
+        "folder": "Dieser Ordner und sein gesamter Inhalt werden gelöscht. Das lässt sich nicht rückgängig machen.",
+        "submit": "Löschen"
+      }
+    },
+    "file": {
+      "editWith": "Bearbeiten mit",
+      "editInChat": "Im Chat bearbeiten",
+      "details": {
+        "location": "Speicherort",
+        "modified": "Geändert",
+        "created": "Erstellt",
+        "size": "Größe",
+        "origin": "Quelle",
+        "unknownChat": "Ein gelöschter Chat",
+        "searchable": "Durchsuchbar",
+        "searchableDescription": "Chats und die Suche können diese Datei finden.",
+        "openChat": "Chat öffnen",
+        "uploaded": "Von Ihnen hochgeladen",
+        "title": "Details"
+      },
+      "versions": {
+        "number": "v{number}",
+        "latest": "Neueste",
+        "viewing": "Angezeigt",
+        "open": "v{number} öffnen",
+        "restore": "v{number} wiederherstellen",
+        "compare": "v{number} mit der neuesten vergleichen",
+        "compareTitle": "v{from} → v{to}",
+        "compareUnavailable": "Vergleichen zeigt nur Änderungen in Textdateien.",
+        "compareFailed": "Die Versionen wurden nicht geladen.",
+        "restored": "v{number} als neueste Version wiederhergestellt",
+        "backToLatest": "Neueste anzeigen",
+        "noChanges": "Keine Änderungen. Diese Versionen haben denselben Text.",
+        "title": "Versionsverlauf"
+      },
+      "unavailable": "Diese Datei ist nicht verfügbar."
+    },
+    "errors": {
+      "load": "Deine Bibliothek wurde nicht geladen"
+    },
+    "loadMore": "Mehr laden",
+    "upload": {
+      "progress": "{count, plural, one {# Datei wird hochgeladen…} other {# Dateien werden hochgeladen…}}",
+      "done": "{count, plural, one {# Datei hochgeladen} other {# Dateien hochgeladen}}",
+      "failed": "{name} wurde nicht hochgeladen. {detail}",
+      "drop": "Dateien hier ablegen, um sie hochzuladen"
+    },
+    "views": {
+      "title": "Ansichten",
+      "recent": "Zuletzt",
+      "chats": "Aus Chats",
+      "uploads": "Uploads",
+      "docs": "Dokumente",
+      "sheets": "Tabellen",
+      "slides": "Folien",
+      "images": "Bilder",
+      "empty": "Hier gibt es noch keine Dateien."
+    }
   }
 }
