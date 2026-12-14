@@ -95,6 +95,9 @@ export default function MessageToolbar({
   );
   const incognitoEnabled =
     (useIncognitoOptional()?.incognitoEnabled ?? false) || sessionIncognito;
+  // Without an LLM manager the viewer reads a chat that they do not own, such
+  // as a shared chat: only the owner rates its answers.
+  const showFeedback = !incognitoEnabled && llmManager !== null;
 
   const { ttsEnabled } = useVoiceStatus();
 
@@ -190,7 +193,7 @@ export default function MessageToolbar({
                 size="sm"
                 data-testid="AgentMessage/copy-button"
               />
-              {!incognitoEnabled && (
+              {showFeedback && (
                 <>
                   <SelectButton
                     icon={SvgThumbsUp}

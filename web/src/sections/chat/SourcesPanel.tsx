@@ -1,6 +1,13 @@
 "use client";
 
-import { memo, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  memo,
+  useContext,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   Button,
@@ -19,8 +26,16 @@ import {
   useCurrentMessageTree,
   useCurrentSourcesFilters,
   useSelectedNodeForDocDisplay,
+  useSourcesShown,
 } from "@/app/app/stores/useChatSessionStore";
 import type { MinimalOnyxDocument, OnyxDocument } from "@/lib/search/types";
+import type { Message } from "@/app/app/types";
+import {
+  RIGHT_PANEL_SOURCES_TAB,
+  showsSources,
+  type ChatRightPanelAction,
+  type ChatRightPanelState,
+} from "@/lib/chat/rightPanel";
 import type { RichStr } from "@opal/types";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { getSourceMetadata } from "@/lib/connectors/utils";
@@ -108,6 +123,75 @@ function SourcesSection({ title, children }: SourcesSectionProps) {
   );
 }
 
+/**
+ * The Sources of a chat that has no chat store entry, such as a shared chat:
+ * its messages, the answer whose sources show, and its own right panel.
+ * Without it, the Sources button and panel use the open chat in the store.
+ */
+export interface SourcesSelection {
+  tree: Map<number, Message> | null;
+  nodeId: number | null;
+  panel: ChatRightPanelState;
+  dispatch: (action: ChatRightPanelAction) => void;
+  selectNode: (nodeId: number) => void;
+}
+
+export const SourcesSelectionContext = createContext<SourcesSelection | null>(
+  null
+);
+
+/** The answer whose sources show, its chat's messages and the panel's
+ * filters, from the selection that the page provides or else the store. */
+function useSources() {
+  const selection = useContext(SourcesSelectionContext);
+  const storeNodeId = useSelectedNodeForDocDisplay();
+  const storeTree = useCurrentMessageTree();
+  const storeFilters = useCurrentSourcesFilters();
+  const storeShown = useSourcesShown();
+  if (!selection)
+    return {
+      nodeId: storeNodeId,
+      tree: storeTree,
+      filters: storeFilters,
+      shown: storeShown,
+      dispatch: useChatSessionStore.getState().updateCurrentRightPanel,
+      selectNode:
+        useChatSessionStore.getState().updateCurrentSelectedNodeForDocDisplay,
+    };
+  return {
+    nodeId: selection.nodeId,
+    tree: selection.tree ?? undefined,
+    filters: {
+      search: selection.panel.sourcesSearch,
+      connectors: selection.panel.sourcesConnectors,
+      updated: selection.panel.sourcesUpdated,
+    },
+    shown: showsSources(selection.panel),
+    dispatch: selection.dispatch,
+    selectNode: selection.selectNode,
+  };
+}
+
+/** The Sources button's state and actions for one answer. */
+export function useSourcesToggle(nodeId: number) {
+  const sources = useSources();
+  const shown = sources.nodeId === nodeId && sources.shown;
+  const { dispatch, selectNode } = sources;
+  return {
+    shown,
+    toggle: () => {
+      // Closing keeps the answer selected, so opening it again keeps its
+      // filters
+      if (shown) {
+        dispatch({ type: "hideSources" });
+      } else {
+        selectNode(nodeId);
+        dispatch({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
+      }
+    },
+  };
+}
+
 interface SourcesPanelProps {
   setPresentingDocument: (document: MinimalOnyxDocument) => void;
   id?: string;
@@ -127,8 +211,7 @@ export const SourcesPanel = memo(function SourcesPanel({
 }: SourcesPanelProps) {
   const t = useTranslations("chat.sourcesPanel");
   const locale = useLocale();
-  const nodeId = useSelectedNodeForDocDisplay();
-  const tree = useCurrentMessageTree();
+  const { nodeId, tree, filters, dispatch } = useSources();
   const answer = nodeId === null ? undefined : tree?.get(nodeId);
   const packetCount = answer?.packets.length;
 
@@ -149,8 +232,6 @@ export const SourcesPanel = memo(function SourcesPanel({
     // Packets stream into the same array, so their count marks a change
   }, [answer?.documents, answer?.packets, packetCount]);
 
-  const filters = useCurrentSourcesFilters();
-  const dispatch = useChatSessionStore.getState().updateCurrentRightPanel;
   const search = filters.search.trim().toLocaleLowerCase();
   const time = filters.updated;
   const [sourcesOpen, setSourcesOpen] = useState(false);

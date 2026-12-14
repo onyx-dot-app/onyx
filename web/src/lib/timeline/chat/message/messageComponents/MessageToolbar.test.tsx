@@ -142,9 +142,22 @@ test("the read-only model label is the toolbar's last control", () => {
   expect(toolbarButtons().at(-1)).toHaveTextContent("GPT-5");
 });
 
+test("a read-only toolbar offers no feedback", () => {
+  renderToolbar({ messageId: 2, currentModelName: "GPT-5" });
+
+  expect(
+    screen.queryByRole("button", { name: "Good Response" })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Bad Response" })
+  ).not.toBeInTheDocument();
+  expect(screen.getByTestId("AgentMessage/copy-button")).toBeInTheDocument();
+});
+
 test("feedback exposes the saved vote and the branch endpoints disable only the unavailable direction", () => {
   renderToolbar({
     currentFeedback: "like",
+    llmManager: createLlmManager(),
     includeMessageSwitcher: true,
     currentMessageInd: 0,
     otherMessagesCanSwitchTo: [2, 3],
