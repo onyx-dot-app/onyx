@@ -106,3 +106,28 @@ def test_a_queued_user_message_moves_recency(
     )
     db_session.commit()
     assert _time_updated(db_session, chat.id, user.id) > _OLD
+
+
+def test_a_consumed_queued_message_keeps_the_submission_recency(
+    db_session: Session, make_test_user: MakeTestUser
+) -> None:
+    user = make_test_user("chat_recency_consumed")
+    chat = create_chat_session(
+        db_session=db_session, description="First", user_id=user.id, persona_id=None
+    )
+    root = get_or_create_root_message(chat_session_id=chat.id, db_session=db_session)
+    db_session.execute(
+        update(ChatSession).where(ChatSession.id == chat.id).values(time_updated=_OLD)
+    )
+    db_session.commit()
+
+    create_new_chat_message(
+        chat_session_id=chat.id,
+        parent_message=root,
+        message="A queued message that starts its turn",
+        token_count=6,
+        message_type=MessageType.USER,
+        db_session=db_session,
+        update_recency=False,
+    )
+    assert _time_updated(db_session, chat.id, user.id) == _OLD
