@@ -271,16 +271,20 @@ describe("useToolConfiguration: a chat that does not exist yet", () => {
     expect(other.current.approvalMode).toBe("default");
   });
 
-  test("a hand-off survives the account loading, which brings its approval mode", () => {
-    localStorage.setItem("onyx:tools:new-chat-approval-mode:user", "auto");
+  test("a hand-off survives the account loading, and its approval mode wins", () => {
+    localStorage.setItem("onyx:tools:new-chat-approval-mode:user", "default");
     sessionStorage.setItem(
       "onyx:tools:new:7",
-      JSON.stringify({ tools: {}, filters: { selectedSources: ["notion"] } })
+      JSON.stringify({
+        tools: {},
+        filters: { selectedSources: ["notion"] },
+        approvalMode: "auto",
+      })
     );
     mockUser = null;
     const { result, rerender } = renderHook(() => useToolConfiguration(7));
     expect(result.current.filters.selectedSources).toEqual(["notion"]);
-    expect(result.current.approvalMode).toBe("default");
+    expect(result.current.approvalMode).toBe("auto");
 
     mockUser = SIGNED_IN;
     rerender();
