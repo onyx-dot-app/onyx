@@ -50,7 +50,9 @@ def _get_proxy_client() -> httpx.AsyncClient:
     if _ASYNC_PROXY_CLIENT is None:
         _ASYNC_PROXY_CLIENT = httpx.AsyncClient(
             timeout=30.0,
-            follow_redirects=True,
+            # Pass 3xx back to the browser; following them here would let a
+            # sandboxed app make the api-server fetch arbitrary URLs.
+            follow_redirects=False,
             limits=httpx.Limits(max_keepalive_connections=50, max_connections=200),
         )
     return _ASYNC_PROXY_CLIENT
