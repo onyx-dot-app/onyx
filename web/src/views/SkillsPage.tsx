@@ -20,6 +20,7 @@ import AdminSkillsTable, {
 import CustomizeLayout from "@/sections/customize/CustomizeLayout";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import CustomizeSkillPage from "@/sections/customize/CustomizeSkillPage";
+import { CustomizeEmpty } from "@/sections/customize/CustomizeList";
 import SkillCreatePages from "@/sections/customize/SkillCreatePages";
 import SkillReviewRequests from "@/sections/skills/SkillReviewRequests";
 import SkillLimitUsersBanner from "@/sections/skills/SkillLimitUsersBanner";
@@ -39,7 +40,6 @@ export default function AdminSkillsPage() {
   const openId = useParams<{ id?: string }>().id;
   const creating = usePathname().endsWith("/new");
   const t = useTranslations("skills");
-  const bulkCopy = useTranslations("skills.bulk");
   const { isGlobalHolder: canManageOrgSkills } = usePermissionAuthority(
     Permission.MANAGE_PLUGINS
   );
@@ -99,7 +99,7 @@ export default function AdminSkillsPage() {
       icon={ADMIN_ROUTES.SKILLS.icon}
       tab="skills"
       testId="SkillsPage/container"
-      description={bulkCopy("adminDescription")}
+      description={t("page.description")}
       controls={[
         <Dropdown key="primary">
           <Dropdown.Trigger asChild>
@@ -145,7 +145,22 @@ export default function AdminSkillsPage() {
         />
       )}
 
-      {!isLoading && !error && (
+      {!isLoading && !error && !hasAny && (
+        <CustomizeEmpty
+          illustration={SvgNoResult}
+          title={t("page.empty.noSkills.title")}
+          description={t("page.empty.noSkills.description")}
+          action={
+            <Button
+              icon={SvgEdit}
+              onClick={() => navigation.go(newSkillHref(undefined, "admin"))}
+            >
+              {t("page.createMenu.scratch.title")}
+            </Button>
+          }
+        />
+      )}
+      {!isLoading && !error && hasAny && (
         <Section height="auto" alignItems="stretch">
           <AdminSkillsTable
             skills={items}
@@ -175,17 +190,11 @@ export default function AdminSkillsPage() {
             emptyState={(filtered) => (
               <IllustrationContent
                 illustration={SvgNoResult}
-                title={
-                  hasAny
-                    ? t("page.empty.noMatches.title")
-                    : t("page.empty.noSkills.title")
-                }
+                title={t("page.empty.noMatches.title")}
                 description={
-                  !hasAny
-                    ? t("page.empty.noSkills.description")
-                    : filtered
-                      ? t("page.empty.noMatches.filterDescription")
-                      : t("page.empty.noMatches.description")
+                  filtered
+                    ? t("page.empty.noMatches.filterDescription")
+                    : t("page.empty.noMatches.description")
                 }
               />
             )}

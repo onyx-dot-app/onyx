@@ -10,6 +10,8 @@ import type {
   CatalogProductInput,
   CatalogProductView,
   CatalogSetupStep,
+  ConnectionTestResult,
+  DetectedSignIn,
   IntegrationAccessScope,
   IntegrationActionView,
   IntegrationAvailability,
@@ -55,6 +57,8 @@ export type {
   CatalogProductInput,
   CatalogProductView,
   CatalogSetupStep,
+  ConnectionTestResult,
+  DetectedSignIn,
   IntegrationAccess,
   IntegrationAccessScope,
   IntegrationAvailability,
@@ -111,6 +115,15 @@ export const INTEGRATION_STATE_REASONS = [
   "not_supported",
   "product_off",
 ] as const satisfies readonly IntegrationStateReason[];
+
+/** The groups of the catalog page, in order. */
+export const CATALOG_CATEGORIES = [
+  "productivity",
+  "development",
+  "communication",
+  "sales",
+] as const;
+export type CatalogCategory = (typeof CATALOG_CATEGORIES)[number];
 
 /** One integration in `GET /integrations/agent-catalog`. */
 export interface AgentCatalogIntegration {
