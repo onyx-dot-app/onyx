@@ -1007,6 +1007,7 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
       }
       wsRef.current = null;
       connectingWsRef.current = null;
+      releaseMeterRef.current();
       if (audioElementRef.current) {
         try {
           audioElementRef.current.pause();
