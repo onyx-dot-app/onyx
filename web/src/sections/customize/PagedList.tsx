@@ -2,14 +2,14 @@
 
 import { useState, type ReactNode } from "react";
 import { Pagination } from "@opal/components";
-
-/** The items that a list of plugins or skills shows on one page. */
-export const LIST_PAGE_SIZE = 10;
+import { LIST_PAGE_SIZE } from "@/lib/customize/catalog";
 
 interface PagedListProps<TItem> {
   items: readonly TItem[];
-  /** @default 10 */
+  /** @default LIST_PAGE_SIZE */
   pageSize?: number;
+  /** A new value goes back to the first page, as a new search does. */
+  resetKey?: string;
   /** Renders the items of the shown page. */
   children: (items: readonly TItem[]) => ReactNode;
 }
@@ -19,12 +19,14 @@ interface PagedListProps<TItem> {
 export default function PagedList<TItem>({
   items,
   pageSize = LIST_PAGE_SIZE,
+  resetKey,
   children,
 }: PagedListProps<TItem>) {
-  const [page, setPage] = useState(1);
+  const [shown, setShown] = useState({ page: 1, resetKey });
   const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
   // The list can shrink under the shown page, as a search narrows it.
-  const currentPage = Math.min(page, totalPages);
+  const currentPage =
+    shown.resetKey === resetKey ? Math.min(shown.page, totalPages) : 1;
   const start = (currentPage - 1) * pageSize;
   return (
     <>
@@ -37,7 +39,7 @@ export default function PagedList<TItem>({
           totalPages={totalPages}
           pageSize={pageSize}
           totalItems={items.length}
-          onChange={setPage}
+          onChange={(page) => setShown({ page, resetKey })}
         />
       )}
     </>

@@ -21,7 +21,7 @@ import {
   integrationLogo,
   serverBrandLogo,
 } from "@/sections/integrations/integrationLogo";
-import { LIST_PAGE_SIZE } from "@/sections/customize/PagedList";
+import { LIST_PAGE_SIZE } from "@/lib/customize/catalog";
 
 interface Row {
   need: PluginNeedView;

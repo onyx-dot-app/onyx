@@ -371,8 +371,10 @@ export interface CatalogSectionData extends CatalogSection<CatalogCard> {
 
 interface CatalogSectionBlockProps {
   section: CatalogSectionData;
-  /** Shows every card, as during a search. */
+  /** Shows the cards in pages with no Show all, as during a search. */
   full: boolean;
+  /** The search text. A new search starts at the first page. */
+  query: string;
   /** Show all opened the section. */
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
@@ -383,6 +385,7 @@ interface CatalogSectionBlockProps {
 function CatalogSectionBlock({
   section,
   full,
+  query,
   expanded,
   onExpandedChange,
 }: CatalogSectionBlockProps) {
@@ -444,7 +447,11 @@ function CatalogSectionBlock({
       {capped ? (
         <CatalogCards items={section.items.slice(0, SECTION_PREVIEW)} />
       ) : (
-        <PagedList items={section.items} pageSize={CATALOG_PAGE_SIZE}>
+        <PagedList
+          items={section.items}
+          pageSize={CATALOG_PAGE_SIZE}
+          resetKey={query}
+        >
           {(shown) => <CatalogCards items={shown} />}
         </PagedList>
       )}
@@ -523,7 +530,8 @@ export function CustomizeCatalog({
   const filters = canCreate || mine !== undefined || chosen === "mine";
   const filter = filters ? chosen : "discover";
   // The sections that Show all opened (`?expanded=`), with the filter in the
-  // URL, so a subpage's list crumb returns to the list as the user left it.
+  // URL, so a subpage's list crumb returns to the list with them, at its
+  // first page.
   const expanded = new Set(
     searchParams.get("expanded")?.split(",").filter(Boolean) ?? []
   );
@@ -635,7 +643,11 @@ export function CustomizeCatalog({
           </Text>
         )
       ) : filter === "mine" ? (
-        <PagedList items={shown[0]?.items ?? []} pageSize={CATALOG_PAGE_SIZE}>
+        <PagedList
+          items={shown[0]?.items ?? []}
+          pageSize={CATALOG_PAGE_SIZE}
+          resetKey={query}
+        >
           {(cards) => <CatalogCards items={cards} />}
         </PagedList>
       ) : (
@@ -645,6 +657,7 @@ export function CustomizeCatalog({
             key={section.id}
             section={section}
             full={searching}
+            query={query}
             expanded={expanded.has(section.id)}
             onExpandedChange={(open) => setExpanded(section.id, open)}
           />

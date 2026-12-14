@@ -43,7 +43,7 @@ import {
   firstLines,
   MAX_SHOWN_LINES,
 } from "@/sections/customize/SkillFileView";
-import { LIST_PAGE_SIZE } from "@/sections/customize/PagedList";
+import { LIST_PAGE_SIZE } from "@/lib/customize/catalog";
 
 type ReviewDecision = "approve" | "deny";
 

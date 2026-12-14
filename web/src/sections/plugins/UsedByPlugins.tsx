@@ -29,7 +29,7 @@ export default function UsedByPlugins({
   return (
     <PanelSection title={t("title", { count: plugins.length })}>
       <Card padding={1} rounding={4} border="solid" color="background-tint-01">
-        <Section gap={1} alignItems="stretch" height="auto">
+        <Section gap={2} alignItems="stretch" height="auto">
           <PagedList items={plugins}>
             {(shown) => (
               <Section gap={0} alignItems="stretch" height="auto">

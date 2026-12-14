@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Table, Text, type TableColumn } from "@opal/components";
 import { Section } from "@opal/layouts";
 import type { PluginHook } from "@/lib/plugins/types";
-import { LIST_PAGE_SIZE } from "@/sections/customize/PagedList";
+import { LIST_PAGE_SIZE } from "@/lib/customize/catalog";
 
 interface Row {
   id: string;

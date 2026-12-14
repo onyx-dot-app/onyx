@@ -5,9 +5,9 @@ function names(count: number): string[] {
   return Array.from({ length: count }, (_, index) => `plugin-${index + 1}`);
 }
 
-function List({ items }: { items: string[] }) {
+function List({ items, search }: { items: string[]; search?: string }) {
   return (
-    <PagedList items={items}>
+    <PagedList items={items} resetKey={search}>
       {(shown) => (
         <ul>
           {shown.map((name) => (
@@ -51,4 +51,15 @@ test("a list that shrinks under the shown page falls back to its last page", asy
   rerender(<List items={names(12)} />);
 
   expect(shownNames()).toEqual(["plugin-11", "plugin-12"]);
+});
+
+test("a new search goes back to the first page", async () => {
+  const user = setupUser();
+  const { rerender } = render(<List items={names(25)} search="kit" />);
+  await user.click(screen.getByRole("button", { name: "Next page" }));
+  expect(shownNames()).toEqual(names(25).slice(10, 20));
+
+  rerender(<List items={names(25)} search="kits" />);
+
+  expect(shownNames()).toEqual(names(10));
 });
