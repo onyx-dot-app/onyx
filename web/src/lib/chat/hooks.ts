@@ -52,6 +52,8 @@ import {
 } from "@/lib/fetcher";
 import {
   followChatStream,
+  followSharedChat,
+  prepareSavedChat,
   refreshChatSession,
 } from "@/lib/chat/settleChatSession";
 import {
@@ -115,6 +117,7 @@ import { SubagentPathContext } from "@/lib/chat/subagents";
 import { connectTarget } from "@/lib/chat/toolQuestions";
 import {
   APPROVAL_PENDING_ERROR_CODE,
+  type BackendChatSession,
   type BackendMessage,
   type ChatSession,
   type ChatStream,
@@ -1892,4 +1895,51 @@ export function useComposerHistory({
       else showNext(element);
     },
   };
+}
+
+interface SharedChatView {
+  source: BackendChatSession | null;
+  page: BackendChatSession | null;
+  liveTree: Map<number, Message> | null;
+}
+
+/**
+ * A shared chat's latest page and the message tree to show. While the
+ * owner's answer streams, the tree follows the live stream
+ * (`followSharedChat`); when it ends, the tree is the saved page's.
+ */
+export function useSharedChatSession(initial: BackendChatSession | null): {
+  page: BackendChatSession | null;
+  messageTree: Map<number, Message> | null;
+} {
+  const [view, setView] = useState<SharedChatView>({
+    source: initial,
+    page: initial,
+    liveTree: null,
+  });
+  const current: SharedChatView =
+    view.source === initial
+      ? view
+      : { source: initial, page: initial, liveTree: null };
+  useEffect(() => {
+    if (!initial?.is_processing) return;
+    const controller = new AbortController();
+    void followSharedChat(initial, controller.signal, (page, liveTree) =>
+      setView({ source: initial, page, liveTree })
+    );
+    return () => controller.abort();
+  }, [initial]);
+  const page = current.page;
+  // A running answer shows its stream, not its saved placeholder.
+  const savedTree = useMemo(
+    () =>
+      page &&
+      prepareSavedChat(
+        processRawChatHistory(page.messages, page.packets),
+        undefined,
+        page.current_stream
+      ).messageTree,
+    [page]
+  );
+  return { page, messageTree: current.liveTree ?? savedTree };
 }
