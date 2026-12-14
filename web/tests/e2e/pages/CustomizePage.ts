@@ -317,8 +317,8 @@ export class CustomizePage {
   }
 
   /** Adds a personal MCP server from the Add menu of the Integrations tab
-   * ("For me" only) and returns the new integration id. The page then shows
-   * the integration on its Overview tab. */
+   * ("For me" only) on the member route and returns the new integration id.
+   * The page then shows the integration on its Overview tab. */
   async addMcpServer(details: {
     name: string;
     url: string;
@@ -346,7 +346,7 @@ export class CustomizePage {
     ).toHaveCount(0);
     const response = this.page.waitForResponse(
       (candidate) =>
-        new URL(candidate.url()).pathname === "/api/admin/integrations" &&
+        new URL(candidate.url()).pathname === "/api/integrations" &&
         candidate.request().method() === "POST"
     );
     await form.getByRole("button", { name: "Add", exact: true }).click();
