@@ -20,9 +20,6 @@ from typing_extensions import override
 
 from onyx.configs.app_configs import INDEX_BATCH_SIZE
 from onyx.configs.constants import DocumentSource
-from onyx.connectors.cross_connector_utils.tabular_section_utils import (
-    is_tabular_file,
-)
 from onyx.connectors.exceptions import ConnectorValidationError
 from onyx.connectors.file.connector import _process_file
 from onyx.connectors.interfaces import (
@@ -42,6 +39,7 @@ from onyx.connectors.models import (
     HierarchyNode,
     SlimDocument,
 )
+from onyx.file_processing.extract_file_text import get_file_ext
 from onyx.file_processing.file_types import OnyxFileExtensions
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
@@ -482,16 +480,21 @@ class DirectoryConnector(
             )
 
         document = documents[0]
-        if is_tabular_file(file_name) and document.file_id == document_id:
+        if (
+            document.file_id == document_id
+            and get_file_ext(file_name) not in OnyxFileExtensions.IMAGE_EXTENSIONS
+        ):
             # `_process_file` stamps `Document.file_id` with its `file_id`
-            # argument for tabular files (the "stage these bytes" signal).
-            # Here that argument is the Directory document id, which is not
-            # a file-store record -- the raw original is only staged by
-            # docprocessing callbacks, so this stamp is a dangling pointer
-            # and a reindex would also overwrite any genuine staged-file
-            # reference with it. Clear exactly the document-id stamp; a
-            # reference that differs from the document id is a real staged
-            # file and must survive.
+            # argument for every file. Here that argument is the Directory
+            # document id, which is a real file-store record only for
+            # standalone images (`_process_file` saves those bytes under
+            # exactly that id via `store_image_and_create_section`). For
+            # every other type the raw original is only staged under its own
+            # id by docprocessing callbacks, so this stamp is a dangling
+            # pointer and a reindex would also overwrite any genuine
+            # staged-file reference with it. Clear exactly the document-id
+            # stamp; a reference that differs from the document id is a real
+            # staged file and must survive.
             document.file_id = None
         document.id = document_id
         document.source = DocumentSource.DIRECTORY
