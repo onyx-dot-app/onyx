@@ -176,7 +176,15 @@ export default function IntegrationConfigurationTab({
     if (isEqual(selectedProducts, lastSavedSelection))
       setSelectedProducts(savedSelection);
   }
-  const selectionChanged = !isEqual(selectedProducts, savedSelection);
+  // A product that the client cannot serve stays off, so only the others
+  // count as a change.
+  const selectionChanged = (
+    integration.config.shape === "mcp_server" ? integration.config.products : []
+  ).some(
+    (product) =>
+      allowed(product) &&
+      selectedProducts.has(product.key) !== savedSelection.has(product.key)
+  );
   const productOn = (product: CatalogProductView) =>
     selectedProducts.has(product.key) && allowed(product);
   const productPicker =
@@ -347,9 +355,9 @@ export default function IntegrationConfigurationTab({
     return saved.shape === "openapi" && config.base_url !== saved.base_url;
   }
 
-  /** Each card saves only its own part. A catalog app has the Apps card in
-   * place of the Connection card. Its client decides which products can be
-   * on, so a sign-in save sends the products too. */
+  /** Each card saves only its own part. A catalog app has no Connection
+   * card. Its client decides which products can be on, so a sign-in save
+   * sends the products too. */
   async function save(
     part: "name" | "connection" | "apps" | "signIn",
     confirmed = false
@@ -580,7 +588,10 @@ export default function IntegrationConfigurationTab({
           footer={
             <>
               {productsError}
-              {saveButton("apps", !selectionChanged)}
+              {saveButton(
+                "apps",
+                !selectionChanged || ownClient !== savedOwnClient
+              )}
             </>
           }
         />

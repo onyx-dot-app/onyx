@@ -236,20 +236,19 @@ test("the source and group filters sit side by side in their own boxes, after th
     }),
   ]);
 
+  const search = screen.getByRole("searchbox", { name: "Search skills" });
   const source = screen.getByRole("combobox", { name: "Filter by source" });
   const group = screen.getByRole("combobox", { name: "Filter by group" });
-  const boxOf = (filter: HTMLElement) =>
-    filter.closest<HTMLElement>('[style*="flex-basis: 12rem"]');
-  const sourceBox = boxOf(source);
-  const groupBox = boxOf(group);
-  // Each filter has its own box, and both boxes are in the bar's row.
-  expect(sourceBox).not.toBeNull();
-  expect(groupBox).not.toBeNull();
-  expect(sourceBox).not.toBe(groupBox);
-  expect(sourceBox?.parentElement).toBe(groupBox?.parentElement);
-  expect(sourceBox?.parentElement).toContainElement(
-    screen.getByRole("searchbox", { name: "Search skills" })
-  );
+  let bar = search.parentElement;
+  while (bar && !(bar.contains(source) && bar.contains(group)))
+    bar = bar.parentElement;
+  const boxes = Array.from(bar?.children ?? []);
+  const indexOf = (element: HTMLElement) =>
+    boxes.findIndex((box) => box.contains(element));
+  // The search, then each filter in its own box of the same row.
+  expect(indexOf(search)).toBe(0);
+  expect(indexOf(source)).toBe(1);
+  expect(indexOf(group)).toBe(2);
 });
 
 test("the source filter lists the library, the uploads, then each marketplace by its shown title", async () => {

@@ -161,8 +161,9 @@ Group or user restriction needs EE.
   Configuration (the name, in `sections/integrations/IntegrationNameField.tsx`,
   which the add form and the catalog setup page also use; an empty name blocks
   Save, and Save refreshes the admin and member integration lists; a catalog
-  integration has no Connection card, and a change of its client sends each
-  product on that the new client can serve, and the others off; sign-in settings (Scopes only
+  integration has no Connection card; one with more than one product has the
+  Apps card, and a change of its client sends each selected product that the
+  new client can serve on, and the others off; sign-in settings (Scopes only
   for manual OAuth and client credentials: a DISCOVERY sign-in asks for the
   scopes that the server publishes) and the organization connection (no Disconnect while the
   integration is Required for the company or a group: a line says to change
@@ -173,7 +174,7 @@ Group or user restriction needs EE.
   vendor steps and the client ID and secret of the setup page
   (`sections/integrations/CatalogClientFields.tsx`), behind "Use your own
   OAuth app" when Onyx has its own client; `productAllowed` in that module
-  decides which products are on on both pages, from the catalog
+  decides which selected products can be on on both pages, from the catalog
   product flag, so a switch back to Onyx's client turns off the products
   that it cannot use; a server that matches the catalog with another saved
   sign-in, such as a manual OAuth client, shows the regular sign-in fields) and Actions ("Default for new actions", then
@@ -182,7 +183,9 @@ Group or user restriction needs EE.
   action key). The tabs stay
   mounted, so a tab switch keeps a draft. The Configuration Save sends the
   name and the sign-in fields only when they changed, because the backend replaces each
-  one it gets.
+  one it gets; the Apps and sign-in saves send only the products that change.
+  The Apps Save waits while a client change is unsaved, so the sign-in save
+  sends the client and the products together.
 - **A full admin turns a plugin on for Default Chat.** Default Chat is the chat
   with no custom agent. The switch on the plugin and the tool list in Admin >
   Chat Preferences change the same selection, so a change in one shows in the

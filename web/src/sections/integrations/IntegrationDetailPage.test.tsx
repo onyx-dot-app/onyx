@@ -2956,6 +2956,40 @@ test("the Apps card turns on an app that the admin left off at setup", async () 
   });
 });
 
+test("the Apps Save waits for an unsaved client change, which the sign-in Save sends with the apps", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: googleDetail(null),
+    [`PATCH ${URL_DETAIL}`]: googleDetail("own-id"),
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": [GOOGLE_ENTRY_PRODUCTS],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+
+  await u.click(
+    await view.findByRole("switch", { name: copy.catalog.ownClient.title })
+  );
+  await u.type(view.getByLabelText(copy.catalog.client.id), "own-id");
+  await u.click(view.getByRole("button", { name: /2 apps/ }));
+  await u.click(view.getByRole("checkbox", { name: "Gmail" }));
+  expect(view.getByRole("button", { name: "Save the apps" })).toBeDisabled();
+
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
+  await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
+  expect(patchBodies(fetchMock)[0]).toMatchObject({
+    oauth_client: { provider_mode: "discovery", client_id: "own-id" },
+    config: {
+      products: [
+        { key: "gmail", enabled: false },
+        { key: "chat", enabled: true },
+      ],
+    },
+  });
+});
+
 test("a client that serves none of the selected apps asks for an app, and the Apps card offers the ones it serves", async () => {
   const detail = googleDetail("own-id");
   if (detail.config.shape !== "mcp_server")
