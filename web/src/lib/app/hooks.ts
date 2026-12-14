@@ -41,9 +41,13 @@ export function useAppDocumentTitle(): void {
  */
 export function useSharedChatDocumentTitle(label: string | null): void {
   const { appName } = useSettings();
+  // The page can stay mounted while another position shows and names the
+  // tab: on the way back the title is set again.
+  const shown = useAppPosition().isSharedChat();
   useLayoutEffect(() => {
+    if (!shown) return;
     document.title = label ? `${label} | ${appName}` : appName;
-  }, [label, appName]);
+  }, [label, appName, shown]);
 }
 
 export function useAdminDocumentTitle(): void {
