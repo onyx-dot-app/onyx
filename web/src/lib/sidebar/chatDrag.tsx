@@ -52,17 +52,31 @@ export function chatDragId(chatId: string): string {
   return `${DRAG_TYPES.CHAT}-${chatId}`;
 }
 
-/**
- * A chat being dragged, or dropped and waiting for the server's lists.
- * `to` is the list it shows in: the one under the pointer, or after a drop the
- * one it moves to; null keeps it in `from`.
- */
-export interface ChatDragState {
+/** The chat being dragged. `to` is the list under the pointer; null keeps
+ *  the chat in `from`. */
+export interface ChatDrag {
   chat: ChatSession;
   from: string;
   to: string | null;
-  dropped: boolean;
 }
+
+/** A dropped chat that shows in `to` until the server's lists show it there.
+ *  `id` identifies the move, so a late failure ends only its own move. */
+export interface ChatMove {
+  id: number;
+  chat: ChatSession;
+  from: string;
+  to: string;
+  until: number;
+}
+
+/** What the sidebar's lists show: the active drag and the pending moves. */
+export interface ChatDragState {
+  drag: ChatDrag | null;
+  moves: ChatMove[];
+}
+
+const NO_CHAT_DRAG: ChatDragState = { drag: null, moves: [] };
 
 /** The list a drag entry sits in: a sortable row's context, or the list a
  *  drop target is. */
@@ -72,6 +86,21 @@ function listOf(entry: Active | Over | null): string | null {
     return String(entry.data.current.sortable.containerId);
   }
   return String(entry.id);
+}
+
+/** A list's chats with `chat` shown only in the list `shownIn`. Returns the
+ *  same array when nothing changes. */
+function placeChat(
+  chats: ChatSession[],
+  listId: string,
+  chat: ChatSession,
+  shownIn: string
+): ChatSession[] {
+  const has = chats.some((other) => other.id === chat.id);
+  if (listId !== shownIn) {
+    return has ? chats.filter((other) => other.id !== chat.id) : chats;
+  }
+  return has ? chats : insertByRecency(chats, chat);
 }
 
 function insertByRecency(
@@ -85,13 +114,13 @@ function insertByRecency(
   return [...chats.slice(0, index), chat, ...chats.slice(index)];
 }
 
-const ChatDragContext = createContext<ChatDragState | null>(null);
+const ChatDragContext = createContext<ChatDragState>(NO_CHAT_DRAG);
 
 export function ChatDragProvider({
   value,
   children,
 }: {
-  value: ChatDragState | null;
+  value: ChatDragState;
   children: ReactNode;
 }) {
   return (
@@ -101,23 +130,46 @@ export function ChatDragProvider({
   );
 }
 
-/**
- * A list's chats as the drag shows them: the dragged chat leaves the list it
- * came from while it is over another, and joins the one it is over at its
- * place by recency. The lists order chats by recency, so that place is where
- * it lands; sortable opens the gap under the pointer meanwhile.
- */
-/** The chat drag the sidebar shows, or null. */
-export function useChatDragState(): ChatDragState | null {
+/** The chat drag and the pending moves the sidebar shows. */
+export function useChatDragState(): ChatDragState {
   return useContext(ChatDragContext);
+}
+
+/** Whether a dropped chat waits for the server to move it. Such a row cannot
+ *  be dragged: the server's lists do not have it where it shows. */
+export function useChatMovePending(chatId: string): boolean {
+  const { moves } = useContext(ChatDragContext);
+  return moves.some((move) => move.chat.id === chatId);
+}
+
+/**
+ * A list's chats as the drag and the pending moves show them: a moved chat
+ * shows in the list it moves to, and the dragged chat leaves the list it came
+ * from while it is over another, and joins the one it is over at its place by
+ * recency. The lists order chats by recency, so that place is where it lands;
+ * sortable opens the gap under the pointer meanwhile.
+ */
+export function useShownChats(
+  listId: string,
+  chats: ChatSession[]
+): ChatSession[] {
+  const { drag, moves } = useContext(ChatDragContext);
+  return useMemo(() => {
+    let shown = chats;
+    for (const move of moves) {
+      shown = placeChat(shown, listId, move.chat, move.to);
+    }
+    if (drag) shown = placeChat(shown, listId, drag.chat, drag.to ?? drag.from);
+    return shown;
+  }, [drag, moves, listId, chats]);
 }
 
 /** Whether the dragged chat is over this list, which then shows a fill. The
  *  same for every list, Recents and each project alike: the list the chat came
  *  from too. */
 export function useChatListHighlighted(listId: string): boolean {
-  const drag = useContext(ChatDragContext);
-  return drag !== null && !drag.dropped && drag.to === listId;
+  const { drag } = useContext(ChatDragContext);
+  return drag !== null && drag.to === listId;
 }
 
 /** How long a row takes to grow in when the dragged chat joins a list, or a
@@ -135,16 +187,8 @@ export function useChatList(
   listId: string,
   chats: ChatSession[]
 ): { chats: ChatSession[]; ids: string[]; leaving: LeavingChatSlot | null } {
-  const drag = useContext(ChatDragContext);
-  const shown = useMemo(() => {
-    if (!drag) return chats;
-    const shownIn = drag.to ?? drag.from;
-    const has = chats.some((chat) => chat.id === drag.chat.id);
-    if (listId !== shownIn) {
-      return has ? chats.filter((chat) => chat.id !== drag.chat.id) : chats;
-    }
-    return has ? chats : insertByRecency(chats, drag.chat);
-  }, [drag, listId, chats]);
+  const { drag } = useContext(ChatDragContext);
+  const shown = useShownChats(listId, chats);
   // The sortable ids, kept while the chats stay: `useSortable` compares them
   // by reference, and a new array turns every row's transition off, so the
   // rows would jump instead of sliding.
@@ -313,7 +357,9 @@ interface UseChatDragOptions {
 
 /** The sidebar's chat drag: its state for the lists, and the drag handlers. */
 export function useChatDrag({ recents, projects }: UseChatDragOptions) {
-  const [state, setState] = useState<ChatDragState | null>(null);
+  const [drag, setDrag] = useState<ChatDrag | null>(null);
+  const [moves, setMoves] = useState<ChatMove[]>([]);
+  const nextMoveId = useRef(0);
 
   const chatsOf = useCallback(
     (listId: string): ChatSession[] => {
@@ -332,54 +378,83 @@ export function useChatDrag({ recents, projects }: UseChatDragOptions) {
         (candidate) => chatDragId(candidate.id) === event.active.id
       );
       if (!chat) return;
-      setState({ chat, from, to: null, dropped: false });
+      setDrag({ chat, from, to: null });
     },
     [chatsOf]
   );
 
   const onDragOver = useCallback((event: DragOverEvent) => {
     const to = listOf(event.over);
-    setState((current) =>
-      current && !current.dropped && current.to !== to
-        ? { ...current, to }
-        : current
+    setDrag((current) =>
+      current && current.to !== to ? { ...current, to } : current
     );
   }, []);
 
-  /** The drop: the chat, where it came from and the list it was let go over. */
+  /** Ends the drag. Returns the chat, where it came from and the list it was
+   *  let go over. */
   const takeDrop = useCallback(
     (event: DragEndEvent) => {
-      if (!state || state.dropped) return null;
-      return { chat: state.chat, from: state.from, to: listOf(event.over) };
+      if (!drag) return null;
+      setDrag(null);
+      return { chat: drag.chat, from: drag.from, to: listOf(event.over) };
     },
-    [state]
+    [drag]
   );
 
-  /** Where a dropped chat shows until the server's lists catch up: the list
-   *  it moves to, or null to put it back where it was. */
-  const settle = useCallback((to: string | null) => {
-    setState((current) => {
-      if (!current) return null;
-      if (to === null || to === current.from) return null;
-      return { ...current, to, dropped: true };
-    });
+  /** Shows a dropped chat in the list it moves to until the server's lists
+   *  catch up. Returns the move's id for `endMove`. */
+  const startMove = useCallback(
+    (chat: ChatSession, from: string, to: string): number => {
+      const id = ++nextMoveId.current;
+      setMoves((current) => [
+        ...current.filter((move) => move.chat.id !== chat.id),
+        { id, chat, from, to, until: Date.now() + SETTLE_TTL_MS },
+      ]);
+      return id;
+    },
+    []
+  );
+
+  /** Puts a moved chat back where the server's lists have it. */
+  const endMove = useCallback((id: number) => {
+    setMoves((current) => current.filter((move) => move.id !== id));
   }, []);
 
-  const cancel = useCallback(() => setState(null), []);
+  const cancel = useCallback(() => setDrag(null), []);
 
   // A dropped chat shows in its new list until the server's lists show it
-  // there and not where it was, or until the wait runs out.
+  // there and not where it was, or until its wait runs out.
   useEffect(() => {
-    if (!state?.dropped || state.to === null) return;
-    const inTarget = chatsOf(state.to).some((c) => c.id === state.chat.id);
-    const inSource = chatsOf(state.from).some((c) => c.id === state.chat.id);
-    if (inTarget && !inSource) {
-      setState(null);
-      return;
-    }
-    const timer = setTimeout(() => setState(null), SETTLE_TTL_MS);
+    if (moves.length === 0) return;
+    const prune = (now: number) => {
+      const keep = (move: ChatMove) =>
+        move.until > now &&
+        !(
+          chatsOf(move.to).some((c) => c.id === move.chat.id) &&
+          !chatsOf(move.from).some((c) => c.id === move.chat.id)
+        );
+      setMoves((current) =>
+        current.every(keep) ? current : current.filter(keep)
+      );
+    };
+    prune(Date.now());
+    const next = Math.min(...moves.map((move) => move.until));
+    const timer = setTimeout(
+      () => prune(Math.max(next, Date.now())),
+      Math.max(0, next - Date.now())
+    );
     return () => clearTimeout(timer);
-  }, [state, chatsOf]);
+  }, [moves, chatsOf]);
 
-  return { state, onDragStart, onDragOver, takeDrop, settle, cancel };
+  const state = useMemo(() => ({ drag, moves }), [drag, moves]);
+
+  return {
+    state,
+    onDragStart,
+    onDragOver,
+    takeDrop,
+    startMove,
+    endMove,
+    cancel,
+  };
 }

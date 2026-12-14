@@ -289,11 +289,12 @@ export default function AppSidebar() {
   }
 
   const chatDrag = useChatDrag({ recents: chatSessions, projects });
-  const { takeDrop, settle } = chatDrag;
+  const { takeDrop, startMove, endMove } = chatDrag;
+  const activeDrag = chatDrag.state.drag;
   // The project of the list the dragged chat shows in, so its copy keeps that
   // list's indent.
-  const dragShownListId = chatDrag.state
-    ? (chatDrag.state.to ?? chatDrag.state.from)
+  const dragShownListId = activeDrag
+    ? (activeDrag.to ?? activeDrag.from)
     : null;
   const dragShownProject =
     dragShownListId === null
@@ -309,14 +310,11 @@ export default function AppSidebar() {
       const drop = takeDrop(event);
       if (!drop) return;
       const { chat, from, to } = drop;
-      if (to === null || to === from) {
-        settle(null);
-        return;
-      }
+      if (to === null || to === from) return;
 
       const targetProjectId = projectIdOfChatList(to);
       if (targetProjectId === null) {
-        settle(to);
+        const moveId = startMove(chat, from, to);
         try {
           await removeChatSessionFromProject(chat.id);
           const projectRefreshPromise = currentProjectId
@@ -324,31 +322,31 @@ export default function AppSidebar() {
             : refreshProjects();
           await Promise.all([refreshChatSessions(), projectRefreshPromise]);
         } catch (error) {
-          settle(null);
+          endMove(moveId);
           console.error("Failed to remove chat from project:", error);
         }
         return;
       }
 
       if (shouldShowMoveModal(chat)) {
-        settle(null);
         setPendingMoveChatSession(chat);
         setPendingMoveProjectId(targetProjectId);
         moveCustomAgentModal.toggle(true);
         return;
       }
 
-      settle(to);
+      const moveId = startMove(chat, from, to);
       try {
         await performChatMove(targetProjectId, chat);
       } catch (error) {
-        settle(null);
+        endMove(moveId);
         showErrorNotification(moveChatErrorMessage);
       }
     },
     [
       takeDrop,
-      settle,
+      startMove,
+      endMove,
       currentProjectId,
       refreshChatSessions,
       refreshCurrentProjectDetails,
@@ -380,114 +378,116 @@ export default function AppSidebar() {
   );
 
   return (
-    // One menu for every window, so a peek docking or a window switch keeps
-    // an open search; the Chat sidebar shows its trigger.
-    <ChatSearchCommandMenu>
-      <ChatShortcuts />
-      <createProjectModal.Provider>
-        <CreateProjectModal />
-      </createProjectModal.Provider>
+    // The chat shortcuts also read the drag state: they jump to the chats as
+    // Recents shows them.
+    <ChatDragProvider value={chatDrag.state}>
+      {/* One menu for every window, so a peek docking or a window switch keeps
+        an open search; the Chat sidebar shows its trigger. */}
+      <ChatSearchCommandMenu>
+        <ChatShortcuts />
+        <createProjectModal.Provider>
+          <CreateProjectModal />
+        </createProjectModal.Provider>
 
-      <moveCustomAgentModal.Provider>
-        <MoveCustomAgentChatModal
-          onCancel={() => {
-            moveCustomAgentModal.toggle(false);
-            setPendingMoveChatSession(null);
-            setPendingMoveProjectId(null);
-          }}
-          onConfirm={async (doNotShowAgain: boolean) => {
-            if (doNotShowAgain && typeof window !== "undefined") {
-              window.localStorage.setItem(
-                LOCAL_STORAGE_KEYS.HIDE_MOVE_CUSTOM_AGENT_MODAL,
-                "true"
-              );
-            }
-            const chat = pendingMoveChatSession;
-            const target = pendingMoveProjectId;
-            moveCustomAgentModal.toggle(false);
-            setPendingMoveChatSession(null);
-            setPendingMoveProjectId(null);
-            if (chat && target != null) {
-              try {
-                await performChatMove(target, chat);
-              } catch (error) {
-                showErrorNotification(moveChatErrorMessage);
+        <moveCustomAgentModal.Provider>
+          <MoveCustomAgentChatModal
+            onCancel={() => {
+              moveCustomAgentModal.toggle(false);
+              setPendingMoveChatSession(null);
+              setPendingMoveProjectId(null);
+            }}
+            onConfirm={async (doNotShowAgain: boolean) => {
+              if (doNotShowAgain && typeof window !== "undefined") {
+                window.localStorage.setItem(
+                  LOCAL_STORAGE_KEYS.HIDE_MOVE_CUSTOM_AGENT_MODAL,
+                  "true"
+                );
               }
-            }
-          }}
-        />
-      </moveCustomAgentModal.Provider>
+              const chat = pendingMoveChatSession;
+              const target = pendingMoveProjectId;
+              moveCustomAgentModal.toggle(false);
+              setPendingMoveChatSession(null);
+              setPendingMoveProjectId(null);
+              if (chat && target != null) {
+                try {
+                  await performChatMove(target, chat);
+                } catch (error) {
+                  showErrorNotification(moveChatErrorMessage);
+                }
+              }
+            }}
+          />
+        </moveCustomAgentModal.Provider>
 
-      <SidebarLayouts.Root
-        peek={peekWindow}
-        onPeekChange={setPeekWindow}
-        rail={<AppRail />}
-      >
-        {shownWindow === "agents" ? (
-          <>
-            <BrandedSidebarHeader railWindow="agents" />
-            <AgentsSidebarContent sensors={sensors} />
-          </>
-        ) : shownWindow === "scheduled" ? (
-          <>
-            <BrandedSidebarHeader railWindow="scheduled" />
-            <ScheduledTasksSidebarContent />
-          </>
-        ) : shownWindow === "customize" ? (
-          <>
-            <BrandedSidebarHeader railWindow="customize" />
-            <CustomizeSidebarContent />
-          </>
-        ) : shownWindow === "settings" ? (
-          <>
-            <BrandedSidebarHeader railWindow="settings" />
-            <SettingsSidebarContent />
-          </>
-        ) : null}
-        <KeptPage shown={chatShown}>
-          <BrandedSidebarHeader railWindow="chat">
-            <div data-testid="AppSidebar/new-session">
-              <SidebarTab
-                icon={SvgEditBig}
-                {...homes.chat}
-                selected={activeSidebarTab.isNewSession()}
-              >
-                {t("appSidebar.newSession.label")}
-              </SidebarTab>
-            </div>
-            <ChatSearchTrigger>
-              {(open, isOpen) => (
-                <SidebarTab
-                  icon={SvgSearchMenu}
-                  selected={isOpen}
-                  onClick={open}
-                >
-                  {t("appSidebar.searchChats.label")}
-                </SidebarTab>
-              )}
-            </ChatSearchTrigger>
-          </BrandedSidebarHeader>
-
-          <SidebarLayouts.Body scrollKey="app-sidebar">
+        <SidebarLayouts.Root
+          peek={peekWindow}
+          onPeekChange={setPeekWindow}
+          rail={<AppRail />}
+        >
+          {shownWindow === "agents" ? (
             <>
-              <DndContext
-                sensors={sensors}
-                collisionDetection={chatCollisionDetection}
-                // Rows grow and shrink as the dragged chat joins and leaves a
-                // list, so the drop targets are measured on every frame.
-                measuring={{
-                  droppable: { strategy: MeasuringStrategy.Always },
-                }}
-                modifiers={[
-                  restrictToFirstScrollableAncestor,
-                  restrictToVerticalAxis,
-                ]}
-                onDragStart={chatDrag.onDragStart}
-                onDragOver={chatDrag.onDragOver}
-                onDragEnd={handleChatDragEnd}
-                onDragCancel={chatDrag.cancel}
-              >
-                <ChatDragProvider value={chatDrag.state}>
+              <BrandedSidebarHeader railWindow="agents" />
+              <AgentsSidebarContent sensors={sensors} />
+            </>
+          ) : shownWindow === "scheduled" ? (
+            <>
+              <BrandedSidebarHeader railWindow="scheduled" />
+              <ScheduledTasksSidebarContent />
+            </>
+          ) : shownWindow === "customize" ? (
+            <>
+              <BrandedSidebarHeader railWindow="customize" />
+              <CustomizeSidebarContent />
+            </>
+          ) : shownWindow === "settings" ? (
+            <>
+              <BrandedSidebarHeader railWindow="settings" />
+              <SettingsSidebarContent />
+            </>
+          ) : null}
+          <KeptPage shown={chatShown}>
+            <BrandedSidebarHeader railWindow="chat">
+              <div data-testid="AppSidebar/new-session">
+                <SidebarTab
+                  icon={SvgEditBig}
+                  {...homes.chat}
+                  selected={activeSidebarTab.isNewSession()}
+                >
+                  {t("appSidebar.newSession.label")}
+                </SidebarTab>
+              </div>
+              <ChatSearchTrigger>
+                {(open, isOpen) => (
+                  <SidebarTab
+                    icon={SvgSearchMenu}
+                    selected={isOpen}
+                    onClick={open}
+                  >
+                    {t("appSidebar.searchChats.label")}
+                  </SidebarTab>
+                )}
+              </ChatSearchTrigger>
+            </BrandedSidebarHeader>
+
+            <SidebarLayouts.Body scrollKey="app-sidebar">
+              <>
+                <DndContext
+                  sensors={sensors}
+                  collisionDetection={chatCollisionDetection}
+                  // Rows grow and shrink as the dragged chat joins and leaves a
+                  // list, so the drop targets are measured on every frame.
+                  measuring={{
+                    droppable: { strategy: MeasuringStrategy.Always },
+                  }}
+                  modifiers={[
+                    restrictToFirstScrollableAncestor,
+                    restrictToVerticalAxis,
+                  ]}
+                  onDragStart={chatDrag.onDragStart}
+                  onDragOver={chatDrag.onDragOver}
+                  onDragEnd={handleChatDragEnd}
+                  onDragCancel={chatDrag.cancel}
+                >
                   <SidebarLayouts.Section
                     title={t("appSidebar.projects.title")}
                     action={{
@@ -518,34 +518,34 @@ export default function AppSidebar() {
                     isLoadingMore={isLoadingMore}
                     onLoadMore={loadMore}
                   />
-                </ChatDragProvider>
-                {/* The copy that follows the pointer; after a drop it glides
+                  {/* The copy that follows the pointer; after a drop it glides
                     to the chat's row. The floating shadow tells it apart from
                     a list whose drop highlight shares its fill. */}
-                {typeof document !== "undefined" &&
-                  createPortal(
-                    <DragOverlay className="rounded-08 shadow-box-01">
-                      {chatDrag.state ? (
-                        <ChatButton
-                          chatSession={chatDrag.state.chat}
-                          project={dragShownProject}
-                          dragPreview
-                        />
-                      ) : null}
-                    </DragOverlay>,
-                    document.body
-                  )}
-              </DndContext>
-            </>
-          </SidebarLayouts.Body>
-          <GettingStartedFooter />
-          {deletion && (
-            <SidebarLayouts.Footer>
-              <ReadOnlyCard />
-            </SidebarLayouts.Footer>
-          )}
-        </KeptPage>
-      </SidebarLayouts.Root>
-    </ChatSearchCommandMenu>
+                  {typeof document !== "undefined" &&
+                    createPortal(
+                      <DragOverlay className="rounded-08 shadow-box-01">
+                        {activeDrag ? (
+                          <ChatButton
+                            chatSession={activeDrag.chat}
+                            project={dragShownProject}
+                            dragPreview
+                          />
+                        ) : null}
+                      </DragOverlay>,
+                      document.body
+                    )}
+                </DndContext>
+              </>
+            </SidebarLayouts.Body>
+            <GettingStartedFooter />
+            {deletion && (
+              <SidebarLayouts.Footer>
+                <ReadOnlyCard />
+              </SidebarLayouts.Footer>
+            )}
+          </KeptPage>
+        </SidebarLayouts.Root>
+      </ChatSearchCommandMenu>
+    </ChatDragProvider>
   );
 }
