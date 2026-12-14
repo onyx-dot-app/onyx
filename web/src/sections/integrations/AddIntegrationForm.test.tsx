@@ -1976,6 +1976,23 @@ describe("Review screen", () => {
     expect(key()).toHaveValue("");
   });
 
+  test("a new URL check resets the Send As choice with the headers", async () => {
+    const { user } = await review("api", "https://pets.example.com/o.json");
+    await pickSharedKey(user);
+    const sendAs = () =>
+      screen.getByRole("combobox", { name: copy.signIn.sendAsTitle });
+    await user.click(sendAs());
+    await user.click(
+      await screen.findByRole("option", { name: "Authorization (no prefix)" })
+    );
+    expect(sendAs()).toHaveValue("Authorization (no prefix)");
+
+    await editUrl(user, add.api.url.title, "https://other.example.com/o.json");
+    await user.click(screen.getByRole("button", { name: add.continue }));
+    await pickSharedKey(user);
+    expect(sendAs()).toHaveValue("Authorization: Bearer");
+  });
+
   test("literal braces in a header are not a credential field", async () => {
     const { user } = await review("api", "https://pets.example.com/o.json");
     await pickSharedKey(user);

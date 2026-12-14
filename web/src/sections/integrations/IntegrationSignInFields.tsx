@@ -81,6 +81,16 @@ function sendAsOf({ headers: [only, ...rest] }: SignInDraft): SendAs {
   return !authorization && value === KEY ? "header" : "custom";
 }
 
+function sameHeaders(a: HeaderDraft[], b: HeaderDraft[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (header, index) =>
+        header.name === b[index]?.name && header.value === b[index]?.value
+    )
+  );
+}
+
 /** The credentials that the header template asks for, by placeholder. */
 export function keyFieldNames({ headers }: SignInDraft): string[] {
   return headerPlaceholders(headers.map((header) => header.value));
@@ -128,17 +138,29 @@ function useAllowedMethods(
 export default function IntegrationSignInCard(
   props: IntegrationSignInFieldsProps
 ) {
-  const { draft, onChange, disabled, showErrors, keyValues } = props;
+  const { draft, disabled, showErrors, keyValues } = props;
   const t = useTranslations("admin.integrations.signIn");
   const methods = useAllowedMethods(props.methods, draft.authMethod);
   // The choice that the user made stays while they type: a custom header
-  // named "Authorization..." is not the Authorization choice.
-  const [chosen, setChosen] = useState<SendAs | null>(null);
-  const sendAs = chosen ?? sendAsOf(draft);
+  // named "Authorization..." is not the Authorization choice. It holds the
+  // headers that the card last sent, so headers from outside the card, such
+  // as a new URL check, drop the choice.
+  const [chosen, setChosen] = useState<{
+    as: SendAs;
+    headers: HeaderDraft[];
+  } | null>(null);
+  const sendAs =
+    chosen && sameHeaders(chosen.headers, draft.headers)
+      ? chosen.as
+      : sendAsOf(draft);
   const selected = signInOptionOf(draft);
   const options = OPTIONS.filter(({ method }) =>
     method === null ? !props.requiresSignIn : methods.includes(method)
   );
+  function onChange(next: SignInDraft) {
+    setChosen((current) => current && { as: sendAs, headers: next.headers });
+    props.onChange(next);
+  }
   const update = (patch: Partial<SignInDraft>) =>
     onChange({ ...draft, ...patch });
 
@@ -154,8 +176,11 @@ export default function IntegrationSignInCard(
           )}
           onValueChange={(value) => {
             if (value !== "custom" && !isSimple(value)) return;
-            setChosen(value);
-            if (isSimple(value)) update({ headers: SEND_AS[value]("") });
+            const headers = isSimple(value)
+              ? SEND_AS[value]("")
+              : draft.headers;
+            setChosen({ as: value, headers });
+            if (isSimple(value)) props.onChange({ ...draft, headers });
           }}
         />
       </InputVertical>
@@ -220,7 +245,11 @@ export default function IntegrationSignInCard(
         {oauth && props.oauthClient !== undefined ? (
           props.oauthClient
         ) : (
-          <SignInMethodFields {...props} headerTemplate={sendAs === "custom"} />
+          <SignInMethodFields
+            {...props}
+            onChange={onChange}
+            headerTemplate={sendAs === "custom"}
+          />
         )}
       </Section>
     );
