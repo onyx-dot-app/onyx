@@ -7,7 +7,7 @@ description: "Set up the Slack Indexed connector"
 
 The Slack connector indexes messages and threads from the channels you select in a workspace. By default it indexes all public channels. The bot joins public channels on its own.
 
-To index a private channel, invite the Slack app to that channel. On a Slack Enterprise Grid org,
+To index a private channel, invite the Slack app to that channel. On a Slack Enterprise Grid org only,
 Onyx can add the bot to every private channel for you.
 See [Index every private channel (Grid)](#index-every-private-channel-grid).
 
@@ -186,6 +186,11 @@ By default, the bot reads a private channel only after someone invites it. On a 
 Onyx can use an Org Admin token to add the bot to private channels.
 Onyx then indexes the private channels of every workspace that the bot is deployed to. Nobody has to invite the bot.
 
+<Note>
+  This option is for Slack Enterprise Grid orgs only. It uses Slack's Admin API, which other Slack plans do not have.
+  On other plans, use **Bot Token** and invite the bot to each private channel that you want to index.
+</Note>
+
 <Warning>
   Onyx adds the bot to every private channel that **Channels** and **Channels to Exclude** allow.
   Set **Document Access** to **Sync with Slack**, so that only the members of a channel can search its messages.
@@ -244,8 +249,8 @@ How Onyx adds the bot:
 - If someone removes the bot from a private channel, Onyx adds it again in the next index attempt.
   To stop indexing a channel, add it to **Channels to Exclude**.
 - The first index attempt reads each private channel from **Index Documents After**, or from its first message.
-  A later attempt reads only the time since the previous attempt. If Onyx adds the bot to a channel later,
-  it does not read that channel's older messages.
+  A later attempt reads only the messages since the last successful attempt, with a 30-minute overlap.
+  If Onyx adds the bot to a channel later, it does not read that channel's older messages.
   This happens when you switch an existing connector to **Bot and Org Admin Tokens**, or when an earlier add failed.
   To read the older messages, run **Manage Index** → **Full Re-index**.
 - If Slack refuses to add the bot to a channel, Onyx skips that channel and indexes the other channels.
@@ -286,6 +291,7 @@ This table applies when **Document Access** is set to **Sync with Slack**.
     Then open the credential checks and find the row that fails:
 
     - **Sign in as Org Admin**: The user token must start with `xoxp-`, have both admin scopes, and come from an install on the whole org. The bot token and the user token must come from the same Grid org.
+    **Workspace is not on Enterprise Grid** means that the workspace cannot use this option. Use **Bot Token**.
     - **Search private channels**: The admin cannot manage private channels.
     Give the admin permission to manage public and private channels, or install the app as the Org Primary Owner.
   </Accordion>
