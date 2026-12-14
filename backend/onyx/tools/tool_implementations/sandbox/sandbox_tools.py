@@ -5,8 +5,7 @@ private sandbox (`server/features/sandbox/harness_base.py:HarnessSandbox`).
 They have no tool row: a chat turn builds them when it offers the sandbox
 (`chat/execution.py:construct_chat_tools`), and they share a `SandboxTurn`. The
 sandbox is the isolation, so calls need no approval; only a delete of a
-published file, and a Library write that others can read, ask
-(artifact_operations.library_approval_details).
+published file asks (ARTIFACTS_DELETE_APPROVAL).
 """
 
 import abc
@@ -23,7 +22,7 @@ from onyx.agents.tools import (
     ToolInvocation,
     ToolProgress,
 )
-from onyx.integrations.models import ARTIFACTS_DELETE_ACTION, LIBRARY_PUBLISH_ACTION
+from onyx.integrations.models import ARTIFACTS_DELETE_ACTION
 from onyx.library.models import (
     ArtifactVersionConflict,
 )
@@ -159,13 +158,10 @@ _CHANGES: dict[type[PatchHunk], Literal["add", "update", "delete"]] = {
     DeleteFile: "delete",
 }
 
-# The built-in actions whose calls wait for the user's approval: a delete of a
+# The built-in action whose calls wait for the user's approval: a delete of a
 # Library file or folder, by either artifact tool family, which asks every
-# time, and a publish (library_approval_details names each card's action). A
-# turn that runs without asking keeps them (chat/execution.py).
+# time. A turn that runs without asking keeps it (chat/execution.py).
 ARTIFACTS_DELETE_APPROVAL = ToolApprovalScope(builtin_action=ARTIFACTS_DELETE_ACTION)
-LIBRARY_PUBLISH_APPROVAL = ToolApprovalScope(builtin_action=LIBRARY_PUBLISH_ACTION)
-LIBRARY_APPROVALS = frozenset({ARTIFACTS_DELETE_APPROVAL, LIBRARY_PUBLISH_APPROVAL})
 
 _EXEC_RESULT = CodeModeResultSpec(
     kind=CodeModeResultKind.DETAILS, model=ExecCommandOutput
@@ -904,9 +900,7 @@ class _LibraryTool(SandboxTool):
             request = self.operation_request(arguments)
         except ToolCallException:
             return None
-        return artifact_operations.library_approval_details(
-            self._turn.user_id, self._turn.chat_session_id, request
-        )
+        return artifact_operations.delete_approval_details(self._turn.user_id, request)
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
         return artifact_operations.run_operation(
@@ -914,7 +908,6 @@ class _LibraryTool(SandboxTool):
             invocation.cancellation,
             self.operation_request(invocation.arguments),
             conflict_message=self.conflict_message,
-            invocation=invocation,
         )
 
 
@@ -967,7 +960,6 @@ class LibraryCreateLibraryFileTool(_LibraryTool, _FileTool):
     RESULT = ArtifactPublished
     display_name = "Publish Files"
     RUNS_AGAIN = False
-    approval = LIBRARY_PUBLISH_APPROVAL
 
 
 class LibraryReplaceLibraryFileTool(_LibraryTool, _FileTool):
@@ -984,7 +976,6 @@ class LibraryReplaceLibraryFileTool(_LibraryTool, _FileTool):
     RESULT = ArtifactPublished
     display_name = "Replace Published File"
     RUNS_AGAIN = False
-    approval = LIBRARY_PUBLISH_APPROVAL
 
 
 class LibraryManageLibraryTool(_LibraryTool, _FileTool):

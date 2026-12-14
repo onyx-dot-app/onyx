@@ -118,11 +118,7 @@ from onyx.db.enums import (
     IntegrationKind,
     IntegrationOAuthProviderMode,
     InterfaceFont,
-    LibraryAdminActionType,
-    LibraryAdminTargetKind,
     LibraryFileSource,
-    LibraryGrantPrincipal,
-    LibraryRole,
     LinkValue,
     LLMModelFlowType,
     LLMProviderPurpose,
@@ -5859,9 +5855,6 @@ class LibraryFolder(Base):
     searchable: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=true()
     )
-    quarantined_at: Mapped[datetime.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
     created_by_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("user.id", ondelete="SET NULL"), nullable=True
     )
@@ -5877,10 +5870,9 @@ class ChatArtifact(Base):
     """A Library file: a file that the model published from its sandbox
     (artifact_operations), across its versions (ChatArtifactVersion). It
     lives in a folder of its owner's My Library (folder_id, root_id) and
-    outlives the chat that made it (chat_session_id, the origin). A user with
-    a role on it opens it (db/library.py:has_library_role); a reader of a chat
-    opens the versions that chat wrote when the chat's owner owns the file
-    (db/library.py:can_read_version). A row that old code inserted has
+    outlives the chat that made it (chat_session_id, the origin). Its owner
+    opens it; a reader of a chat opens the versions that chat wrote when the
+    chat's owner owns the file (db/library.py:can_read_version). A row that old code inserted has
     no folder until the indexing beat places it
     (db/library.py:adopt_unplaced_files). Its newest available version is
     one search document, visible only to the drive owner; every path that
@@ -5909,11 +5901,6 @@ class ChatArtifact(Base):
         ),
         # Recent and drive lists.
         Index("ix_chat_artifact_root_id_updated_at", "root_id", desc("updated_at")),
-        Index(
-            "ix_chat_artifact_needs_acl_sync",
-            "id",
-            postgresql_where=text("needs_acl_sync"),
-        ),
         # The SET NULL on a user delete and the adopt beat.
         Index("ix_chat_artifact_user_id", "user_id"),
         # The artifacts that the indexing beat sends.
@@ -5954,12 +5941,6 @@ class ChatArtifact(Base):
     name: Mapped[str | None] = mapped_column(String, nullable=True)
     searchable: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=true()
-    )
-    quarantined_at: Mapped[datetime.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    needs_acl_sync: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, server_default=text("false")
     )
     source: Mapped[LibraryFileSource] = mapped_column(
         Enum(LibraryFileSource, native_enum=False, name="libraryfilesource"),
@@ -6068,100 +6049,6 @@ class ChatArtifactVersion(Base):
     content_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
-class LibraryGrant(Base):
-    """Access to a Library file or folder for a user, a group or the
-    organization. Empty until sharing ships. Code keeps the rules: exactly
-    one target, and principal columns that match principal_kind."""
-
-    __tablename__ = "library_grant"
-    __table_args__ = (
-        # One grant for each target and principal; also the upsert target.
-        Index(
-            "ix_library_grant_target_principal",
-            func.coalesce(text("file_id::text"), text("folder_id::text")),
-            "principal_kind",
-            func.coalesce(
-                text("user_id::text"), text("user_group_id::text"), text("''")
-            ),
-            unique=True,
-        ),
-        Index("ix_library_grant_user_id", "user_id"),
-        Index("ix_library_grant_user_group_id", "user_group_id"),
-        Index(
-            "ix_library_grant_folder_id",
-            "folder_id",
-            postgresql_where=text("folder_id IS NOT NULL"),
-        ),
-        Index(
-            "ix_library_grant_file_id",
-            "file_id",
-            postgresql_where=text("file_id IS NOT NULL"),
-        ),
-    )
-
-    id: Mapped[UUID] = mapped_column(
-        PGUUID(as_uuid=True), primary_key=True, default=uuid4
-    )
-    file_id: Mapped[UUID | None] = mapped_column(
-        PGUUID(as_uuid=True),
-        ForeignKey("chat_artifact.id", ondelete="CASCADE"),
-        nullable=True,
-    )
-    folder_id: Mapped[UUID | None] = mapped_column(
-        PGUUID(as_uuid=True),
-        ForeignKey("library_folder.id", ondelete="CASCADE"),
-        nullable=True,
-    )
-    principal_kind: Mapped[LibraryGrantPrincipal] = mapped_column(
-        Enum(LibraryGrantPrincipal, native_enum=False, length=5), nullable=False
-    )
-    user_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("user.id", ondelete="CASCADE"), nullable=True
-    )
-    user_group_id: Mapped[int | None] = mapped_column(
-        ForeignKey("user_group.id", ondelete="CASCADE"), nullable=True
-    )
-    role: Mapped[LibraryRole] = mapped_column(
-        Enum(LibraryRole, native_enum=False, length=4), nullable=False
-    )
-    created_by_user_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
-    )
-    created_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
-
-
-class LibraryView(Base):
-    """When a user last opened a Library file. Nothing writes it yet."""
-
-    __tablename__ = "library_view"
-    __table_args__ = (
-        Index(
-            "ix_library_view_user_id_last_opened_at",
-            "user_id",
-            desc("last_opened_at"),
-        ),
-        Index(
-            "ix_library_view_file_id_last_opened_at",
-            "file_id",
-            desc("last_opened_at"),
-        ),
-    )
-
-    user_id: Mapped[UUID] = mapped_column(
-        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
-    )
-    file_id: Mapped[UUID] = mapped_column(
-        PGUUID(as_uuid=True),
-        ForeignKey("chat_artifact.id", ondelete="CASCADE"),
-        primary_key=True,
-    )
-    last_opened_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
-
-
 class LibraryCheckout(Base):
     """A copy of a Library file in a chat's VM: the version it is based on,
     which the next publish from that path merges against."""
@@ -6183,37 +6070,6 @@ class LibraryCheckout(Base):
         nullable=False,
     )
     base_version: Mapped[int] = mapped_column(Integer, nullable=False)
-
-
-class LibraryAdminAction(Base):
-    """An admin action on Library content. Never purged, and without a
-    foreign key to its target, so the log outlives its targets. Empty until
-    admin controls ship."""
-
-    __tablename__ = "library_admin_action"
-    __table_args__ = (
-        Index("ix_library_admin_action_created_at", desc("created_at")),
-        Index("ix_library_admin_action_actor_user_id", "actor_user_id"),
-    )
-
-    id: Mapped[UUID] = mapped_column(
-        PGUUID(as_uuid=True), primary_key=True, default=uuid4
-    )
-    actor_user_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
-    )
-    action: Mapped[LibraryAdminActionType] = mapped_column(
-        Enum(LibraryAdminActionType, native_enum=False), nullable=False
-    )
-    target_kind: Mapped[LibraryAdminTargetKind] = mapped_column(
-        Enum(LibraryAdminTargetKind, native_enum=False), nullable=False
-    )
-    # A uuid or an int, as text.
-    target_id: Mapped[str | None] = mapped_column(Text, nullable=True)
-    details: Mapped[dict[str, Any] | None] = mapped_column(PGJSONB, nullable=True)
-    created_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
 
 
 class Skill(Base):

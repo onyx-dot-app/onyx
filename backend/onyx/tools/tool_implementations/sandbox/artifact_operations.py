@@ -23,12 +23,10 @@ from sqlalchemy import Row
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from onyx.agents.tools import ToolInvocation
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import ChunkIndexRequest, IndexFilters, InferenceChunk
 from onyx.context.search.retrieval.search_runner import search_chunks
-from onyx.db.approval_request import approved_card_in_chat
 from onyx.db.chat import (
     append_copied_artifact_version,
     delete_created_chat_artifacts,
@@ -42,25 +40,17 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import LibraryItemKind
 from onyx.db.library import (
     LIBRARY_ROOT_NAME,
-    ORG_PRINCIPAL,
-    LibraryForbidden,
     LibraryIndexChanges,
     LibraryItemRef,
-    LibraryItemRole,
     LibraryNotFound,
-    LibraryWidened,
     count_library_folder_files,
     create_library_folder__no_commit,
-    delete_library_checkout__no_commit,
     delete_owned_library_items,
     get_chat_file_at_path,
     get_library_checkouts,
     get_library_folder_name,
     get_library_folder_path,
     get_library_root,
-    has_library_role,
-    library_audience,
-    library_readers,
     library_root_id,
     list_library_folder_paths,
     move_library_file__no_commit,
@@ -68,13 +58,11 @@ from onyx.db.library import (
     newest_version_written_by_chat,
     rename_library_file__no_commit,
     rename_library_folder__no_commit,
-    require_library_file,
     require_library_folder,
     upsert_library_checkout,
     why_library_file_missed,
-    widened_access,
 )
-from onyx.db.models import ChatArtifact, LibraryCheckout, LibraryFolder
+from onyx.db.models import LibraryCheckout, LibraryFolder
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.utils import is_fk_violation
 from onyx.document_index.factory import get_default_document_index
@@ -89,7 +77,6 @@ from onyx.indexing.chat_artifact_index import (
     delete_chat_artifacts_from_index,
     send_chat_artifact_index_tasks,
 )
-from onyx.integrations.models import LIBRARY_PUBLISH_ACTION, LIBRARY_WIDEN_ACTION
 from onyx.library.commit import (
     commit_version,
     file_text,
@@ -132,8 +119,7 @@ from onyx.server.features.sandbox.models import (
     RenderSessionFile,
     session_workspace,
 )
-from onyx.server.settings.store import load_settings
-from onyx.tools.models import ToolApprovalDetails, ToolApprovalScope, ToolCallException
+from onyx.tools.models import ToolApprovalDetails, ToolCallException
 from onyx.tools.tool_implementations.sandbox import file_copies
 from onyx.tools.tool_implementations.sandbox.artifact_text import (
     artifact_lines,
@@ -246,10 +232,9 @@ def _published_file(
     db_session: Session,
     user_id: UUID,
     reference: ArtifactFileReference,
-    role: LibraryItemRole = LibraryItemRole.READ,
 ) -> ListedArtifact:
-    """The published file version that `reference` names, a file on which
-    the user has `role` (`get_user_published_file`); a file ID that no
+    """The published file version that `reference` names, of a file that
+    the user owns (`get_user_published_file`); a file ID that no
     version has can be a Library file id, for its newest version. A tool
     error when there is none; it names the artifact's newest version when
     only the version is missing."""
@@ -259,7 +244,6 @@ def _published_file(
         file_id=reference.file_id,
         artifact_id=reference.library_file_id,
         version=reference.version_number,
-        role=role,
     )
     if file is not None:
         return file
@@ -267,16 +251,14 @@ def _published_file(
         None if reference.file_id is None else parse_uuid(reference.file_id)
     )
     if library_file_id is not None:
-        file = get_user_published_file(
-            db_session, user_id, artifact_id=library_file_id, role=role
-        )
+        file = get_user_published_file(db_session, user_id, artifact_id=library_file_id)
         if file is not None:
             return file
     newest = (
         None
         if reference.version_number is None
         else get_user_published_file(
-            db_session, user_id, artifact_id=reference.library_file_id, role=role
+            db_session, user_id, artifact_id=reference.library_file_id
         )
     )
     if newest is not None:
@@ -297,16 +279,6 @@ def _deleted_file(
     tool error when the target's version_number names a version older than
     the newest: a delete removes every version."""
     file = _published_file(db_session, user_id, target)
-    if (
-        get_user_published_file(
-            db_session,
-            user_id,
-            artifact_id=file.library_file_id,
-            role=LibraryItemRole.OWNER,
-        )
-        is None
-    ):
-        raise tool_error(f"Only the owner can delete {file.file_name}.")
     if (
         target.version_number is not None
         and file.version_number != file.latest_version_number
@@ -391,9 +363,7 @@ def _resolve_submission(
     4). A tool error when an existing file has no base to merge against.
 
     A checkout or own-path file that the lookup misses is Refused when it
-    is gone or unreadable (an unreadable checkout row is deleted, so the
-    path publishes again as a new file), and a new file when it has no
-    versions.
+    is gone, and a new file when it has no versions.
 
     The checkout of the path wins. Else the chat's one checkout of the file
     and `expected_version` both name a base, and the lower one wins: an
@@ -422,13 +392,7 @@ def _resolve_submission(
         if missed == "versionless":
             return submission
         if missed is not None:
-            if missed == "forbidden" and at_path is not None:
-                delete_library_checkout__no_commit(
-                    db_session, chat_session_id, submission.path
-                )
-            return _Outcome(
-                submission=submission, result=Refused(kind=missed, file_id=target_id)
-            )
+            return _Outcome(submission=submission, result=Refused(file_id=target_id))
         target = _published_file(
             db_session, user_id, ArtifactFileReference(library_file_id=target_id)
         )
@@ -511,7 +475,6 @@ def publish(
     force: bool = False,
     version_reason: str | None = None,
     folder_id: UUID | None = None,
-    approved_readers: frozenset[str] = frozenset(),
 ) -> list[_Outcome]:
     """Copy files from the VM into the Library, each as a new file or the
     next version of an existing one (plans/library-build.md, "Agent write
@@ -519,16 +482,15 @@ def publish(
 
     1. Read each file and resolve its target: `artifact`, else the chat's
        checkout of the path, else the chat's own file at the path, else a
-       new file in My Library or `folder_id`; a new file whose folder adds
-       readers beyond `approved_readers` is refused. An existing target needs a
+       new file in My Library or `folder_id`. An existing target needs a
        base (`_resolve_submission`); else the call is refused. `force`
        saves without a base. A text that holds our labeled conflict markers
        is refused (`marked_regions`).
     2. Commit each file (`library/commit.py:commit_version`). A base that
        the path's checkout does not hold is recorded there first, so a
        copy whose publish stops later still merges from it. A conflict, a
-       stale file, a file that the user can no longer edit (forbidden) and
-       a file deleted during the call (deleted) do not stop the others.
+       stale file and a file or folder deleted during the call do not stop
+       the others.
     3. After the last Stop check, write merged or conflict text back into
        the VM copy, only while the copy still holds the bytes that the
        publish read, and move each checkout. A checkout moves to a merged
@@ -572,9 +534,7 @@ def publish(
                 )
             with get_session_with_current_tenant() as db_session:
                 if folder_id is not None:
-                    require_library_folder(
-                        db_session, turn.user_id, folder_id, LibraryItemRole.EDIT
-                    )
+                    require_library_folder(db_session, turn.user_id, folder_id)
                 checkouts = get_library_checkouts(db_session, chat_session_id)
                 resolved = [
                     _resolve_submission(
@@ -659,18 +619,10 @@ def publish(
                             folder_id=folder_id,
                             writer_user_id=turn.user_id,
                             content_sha256=submission.data_sha256,
-                            approved_readers=approved_readers,
                         )
-                    except (LibraryForbidden, LibraryNotFound, LibraryWidened) as error:
-                        # LibraryNotFound: the folder was deleted, or its
-                        # EDIT lost, after the check above.
-                        refused = Refused(
-                            kind="forbidden",
-                            file_id=error.file_id
-                            if isinstance(error, LibraryForbidden)
-                            else None,
-                            widened=isinstance(error, LibraryWidened),
-                        )
+                    except LibraryNotFound:
+                        # The folder was deleted after the check above.
+                        refused = Refused(file_id=None)
                         outcomes.append(_Outcome(submission=submission, result=refused))
                         continue
                     saved.append(file)
@@ -825,7 +777,7 @@ def _commit_submission(
     reason: str | None,
 ) -> Saved | Merged | Unchanged | Conflict | Stale | Refused:
     """Commit onto the existing target, first recording a base that the
-    path's checkout lacks. A file deleted or no longer editable is Refused."""
+    path's checkout lacks. A file deleted meanwhile is Refused."""
     rendered = submission.rendered
     try:
         if submission.base_version is not None and not submission.base_in_checkout:
@@ -848,16 +800,13 @@ def _commit_submission(
             thumbnail=None if rendered is None else rendered.first_page,
             preview_pdf=None if rendered is None else rendered.pdf,
         )
-    except (ArtifactNotFound, IntegrityError, LibraryForbidden) as error:
+    except (ArtifactNotFound, IntegrityError) as error:
         # The checkout's foreign key fails for a deleted file.
         if isinstance(error, IntegrityError) and not is_fk_violation(
             error, "library_checkout_file_id_fkey"
         ):
             raise
-        return Refused(
-            kind="forbidden" if isinstance(error, LibraryForbidden) else "deleted",
-            file_id=target.library_file_id,
-        )
+        return Refused(file_id=target.library_file_id)
 
 
 def _checkout_after(outcome: _Outcome) -> tuple[UUID, int] | None:
@@ -932,16 +881,10 @@ def outcome_message(outcome: _Outcome) -> str:
     submission = outcome.submission
     result = outcome.result
     path = submission.shown_path
-    if isinstance(result, Refused) and result.widened:
+    if isinstance(result, Refused) and result.file_id is None:
         return (
-            f"Not saved: the folder of {_refused_name(submission)} is visible "
-            "to people that the user did not approve. Publish again to ask the "
-            "user."
-        )
-    if isinstance(result, Refused) and result.kind == "forbidden":
-        return (
-            f"Not saved: you can no longer edit {_refused_name(submission)}. "
-            "Publish your copy under another name to save it as a new file."
+            f"Not saved: the folder of {_refused_name(submission)} was deleted. "
+            "Publish again to save your copy in My Library."
         )
     if isinstance(result, Refused):
         return (
@@ -1204,9 +1147,7 @@ def list_artifacts(user_id: UUID, arguments: LibraryListArguments) -> ArtifactLi
         with get_session_with_current_tenant() as db_session:
             if arguments.folder_id is not None:
                 try:
-                    require_library_folder(
-                        db_session, user_id, arguments.folder_id, LibraryItemRole.READ
-                    )
+                    require_library_folder(db_session, user_id, arguments.folder_id)
                 except LibraryNotFound:
                     raise tool_error(
                         f"No folder {arguments.folder_id} in your Library"
@@ -1725,193 +1666,15 @@ def delete_approval_details(
     )
 
 
-# The key of a widening card's payload that keeps the readers the user
-# approves adding, for the write's recheck. The card does not show keys that
-# start with "_".
-APPROVED_READERS_KEY = "_approved_readers"
-
-
-def _readable_file(
-    db_session: Session, user_id: UUID, file_id: UUID
-) -> ChatArtifact | None:
-    try:
-        return require_library_file(db_session, user_id, file_id, LibraryItemRole.READ)
-    except LibraryNotFound:
-        return None
-
-
 def _readable_folder(
     db_session: Session, user_id: UUID, folder_id: UUID | None
 ) -> LibraryFolder | None:
     if folder_id is None:
         return get_library_root(db_session, user_id)
     try:
-        return require_library_folder(
-            db_session, user_id, folder_id, LibraryItemRole.READ
-        )
+        return require_library_folder(db_session, user_id, folder_id)
     except LibraryNotFound:
         return None
-
-
-def _call_access(
-    db_session: Session, user_id: UUID, chat_session_id: UUID, request: LibraryRequest
-) -> tuple[list[JsonValue], set[str], list[JsonValue]]:
-    """What a call does to who can read Library items: a card line for each
-    write that adds readers, the readers that it adds, and the names of the
-    files that others can read that it writes a version of. A publish finds
-    each target as `_resolve_submission` does, without the VM; a path with
-    no file, or with a file without versions, gets a new file. Items that
-    the user cannot read add nothing: their write fails."""
-    widen: list[JsonValue] = []
-    readers: set[str] = set()
-    shared: list[JsonValue] = []
-
-    def version_of(file_id: UUID) -> None:
-        file = _readable_file(db_session, user_id, file_id)
-        if file is not None and library_readers(db_session, file) - {f"USER:{user_id}"}:
-            shared.append(file.name or str(file.id))
-
-    def move_into(
-        source: ChatArtifact | LibraryFolder | UUID,
-        folder: LibraryFolder | None,
-        line: str,
-    ) -> None:
-        if folder is None:
-            return
-        added = widened_access(db_session, source, folder)
-        if added:
-            widen.append(f"{line} {folder.name}")
-            readers.update(added)
-
-    if isinstance(request, LibraryReplaceLibraryFileArguments):
-        version_of(request.library_file_id)
-    elif isinstance(request, LibraryCreateLibraryFileArguments):
-        checkouts = get_library_checkouts(db_session, chat_session_id)
-        folder = _readable_folder(db_session, user_id, request.folder_id)
-        workspace = session_workspace(chat_session_id)
-        for given in (
-            [request.file] if request.file is not None else request.files or []
-        ):
-            path = posixpath.normpath(posixpath.join(workspace, given))
-            checkout = next((c for c in checkouts if c.vm_path == path), None)
-            target = (
-                checkout.file_id
-                if checkout is not None
-                else get_chat_file_at_path(db_session, chat_session_id, path)
-            )
-            if target is not None:
-                if get_user_published_file(db_session, user_id, artifact_id=target):
-                    version_of(target)
-                    continue
-                if why_library_file_missed(db_session, user_id, target) != (
-                    "versionless"
-                ):
-                    continue  # The publish refuses this file.
-            move_into(user_id, folder, f"Publish {posixpath.basename(path)} into")
-    elif isinstance(request, ManageLibraryArguments):
-        for operation in request.operations:
-            if isinstance(operation, RestoreVersionOperation | UpdateOperation):
-                version_of(operation.library_file_id)
-            if not isinstance(operation, MoveOperation):
-                continue
-            folder = _readable_folder(db_session, user_id, operation.folder_id)
-            target = operation.target
-            if isinstance(target, LibraryFolderTarget):
-                moved = _readable_folder(db_session, user_id, target.folder_id)
-                if moved is not None:
-                    move_into(moved, folder, f"Move the folder {moved.name} into")
-                continue
-            try:
-                listed = _published_file(db_session, user_id, target)
-            except ToolCallException:
-                continue
-            file = _readable_file(db_session, user_id, listed.library_file_id)
-            if file is not None:
-                move_into(file, folder, f"Move {file.name} into")
-    return widen, readers, shared
-
-
-def _audience_text(db_session: Session, user_id: UUID, readers: set[str]) -> str:
-    """ "Visible to 12 more people and Anyone at Acme": who the readers are,
-    without the acting user."""
-    people, empty_groups = library_audience(db_session, readers, user_id)
-    parts: list[str] = []
-    if people:
-        parts.append(f"{people} more {'person' if people == 1 else 'people'}")
-    if empty_groups:
-        parts.append(f"{empty_groups} {'group' if empty_groups == 1 else 'groups'}")
-    if ORG_PRINCIPAL in readers:
-        parts.append(f"Anyone at {load_settings().company_name or 'your organization'}")
-    if not parts:
-        return "Visible to more people"
-    if len(parts) == 1:
-        return f"Visible to {parts[0]}"
-    return f"Visible to {', '.join(parts[:-1])} and {parts[-1]}"
-
-
-def library_approval_details(
-    user_id: UUID, chat_session_id: UUID, request: LibraryRequest
-) -> ToolApprovalDetails | None:
-    """The approval card of a call that runs `request`, or None when it
-    needs none (plans/library-build.md, v3 decision 4). One card lists each
-    write of the call that asks and names the strictest action, so a chat
-    grant of a weaker action never covers a stricter write:
-    LIBRARY_WIDEN_ACTION when a move or a new file adds readers, else
-    LIBRARY_PUBLISH_ACTION when the call writes a version of a file that
-    others can read, else the delete's. A failed lookup gives only the
-    delete card; a write that adds readers then refuses under its lock."""
-    deletes = delete_approval_details(user_id, request)
-    try:
-        with get_session_with_current_tenant() as db_session:
-            widen, readers, shared = _call_access(
-                db_session, user_id, chat_session_id, request
-            )
-            audience = _audience_text(db_session, user_id, readers) if readers else ""
-    except Exception:
-        logger.exception("library_approval_lookup_failed")
-        return deletes
-    if not readers and not shared:
-        return deletes
-    titles: list[str] = []
-    payload: dict[str, JsonValue] = {}
-    if readers:
-        what = widen[0] if len(widen) == 1 else f"Share {len(widen)} items"
-        titles.append(f"{what}. {audience}.")
-        payload["Share"] = widen
-        payload["New readers"] = audience
-        payload[APPROVED_READERS_KEY] = sorted(readers)
-    if shared:
-        titles.append(
-            f"Save a new version of {shared[0]}. Others can read it."
-            if len(shared) == 1
-            else f"Save new versions of {len(shared)} files. Others can read them."
-        )
-        payload["Shared files"] = shared
-    if deletes is not None:
-        titles.append(deletes.display_name)
-        payload = {**(deletes.payload or {}), **payload}
-    return ToolApprovalDetails(
-        display_name=" ".join(titles),
-        payload=payload,
-        builtin_action=LIBRARY_WIDEN_ACTION if readers else LIBRARY_PUBLISH_ACTION,
-    )
-
-
-def _approved_readers(
-    chat_session_id: UUID, invocation: ToolInvocation
-) -> frozenset[str]:
-    """The readers that the user approved the call to add: its approved
-    widening card's, or none."""
-    with get_session_with_current_tenant() as db_session:
-        card = approved_card_in_chat(
-            db_session,
-            chat_session_id,
-            invocation.call_id,
-            ToolApprovalScope(builtin_action=LIBRARY_WIDEN_ACTION),
-            invocation.approval_id,
-        )
-    readers = card.get(APPROVED_READERS_KEY) if isinstance(card, dict) else None
-    return frozenset(map(str, readers)) if isinstance(readers, list) else frozenset()
 
 
 def manage(
@@ -1921,7 +1684,6 @@ def manage(
     *,
     conflict_message: Callable[[ArtifactVersionConflict], str],
     chat_session_id: UUID | None = None,
-    approved_readers: frozenset[str] = frozenset(),
 ) -> ManageResults:
     """Run the operations on the user's Library files in order, each in its
     own transaction, with one result for each; from the database and the
@@ -1944,8 +1706,7 @@ def manage(
       for an update the newest version's. The version records
       `chat_session_id` as its writer.
     - create_folder makes a folder, and move puts a file or a folder into a
-      folder. A move that adds readers beyond `approved_readers` (the
-      readers that the user approved adding) fails.
+      folder.
 
     After its commit, each operation sends the file's indexing task, or
     removes the deleted file from the search index."""
@@ -1959,7 +1720,6 @@ def manage(
                     operation,
                     conflict_message=conflict_message,
                     chat_session_id=chat_session_id,
-                    approved_readers=approved_readers,
                 )
         except ToolCallException as error:
             result = ManageResult(
@@ -1987,7 +1747,6 @@ def _manage_one(
     *,
     conflict_message: Callable[[ArtifactVersionConflict], str],
     chat_session_id: UUID | None,
-    approved_readers: frozenset[str],
 ) -> ManageResult:
     if isinstance(operation, CreateFolderOperation):
         with get_session_with_current_tenant() as db_session:
@@ -2010,7 +1769,6 @@ def _manage_one(
                 user_id,
                 operation.target.folder_id,
                 operation.folder_id,
-                approved_readers=approved_readers,
             )
             db_session.commit()
             folder_name = get_library_folder_name(db_session, operation.folder_id)
@@ -2029,7 +1787,6 @@ def _manage_one(
                 db_session,
                 user_id,
                 ArtifactFileReference(library_file_id=operation.library_file_id),
-                LibraryItemRole.EDIT,
             )
             source = _published_file(
                 db_session,
@@ -2087,7 +1844,7 @@ def _manage_one(
         file = (
             _deleted_file(db_session, user_id, target)
             if isinstance(operation, DeleteOperation)
-            else _published_file(db_session, user_id, target, LibraryItemRole.EDIT)
+            else _published_file(db_session, user_id, target)
         )
     if isinstance(operation, DeleteOperation):
         if delete_owned_library_items(
@@ -2114,7 +1871,6 @@ def _manage_one(
                 user_id,
                 file.library_file_id,
                 operation.folder_id,
-                approved_readers=approved_readers,
             )
             folder_name = get_library_folder_name(db_session, operation.folder_id)
         else:
@@ -2153,8 +1909,8 @@ def _manage_one(
 def _manage_folder(
     user_id: UUID, operation: DeleteOperation | RenameOperation, folder_id: UUID
 ) -> ManageResult:
-    """A rename (EDIT) or a delete (OWNER) of a folder, through the Library
-    page's functions, which refuse an unreachable folder and My Library."""
+    """A rename or a delete of a folder, through the Library page's
+    functions, which refuse an unreachable folder and My Library."""
     if isinstance(operation, RenameOperation):
         with get_session_with_current_tenant() as db_session:
             rename_library_folder__no_commit(
@@ -2170,10 +1926,6 @@ def _manage_folder(
     with get_session_with_current_tenant() as db_session:
         folder = _readable_folder(db_session, user_id, folder_id)
         name = None if folder is None else folder.name
-        if folder is not None and not has_library_role(
-            user_id, folder, LibraryItemRole.OWNER
-        ):
-            raise tool_error(f"Only the owner can delete {name}.")
     if delete_owned_library_items(
         user_id, [LibraryItemRef(kind=LibraryItemKind.FOLDER, id=folder_id)]
     ).failed_ids:
@@ -2714,11 +2466,8 @@ def run_operation(
     request: LibraryRequest,
     *,
     conflict_message: Callable[[ArtifactVersionConflict], str],
-    invocation: ToolInvocation,
 ) -> ToolResult:
-    """Run the operation that `request` asks for, as the call `invocation`. A
-    new file or a move may add only the readers that the user approved for
-    the call (`library_approval_details`). Every tool over the user's
+    """Run the operation that `request` asks for. Every tool over the user's
     published files runs it, so both tool families give the same results; a
     publish or a replace shows the publish card (PublishedFiles).
     `conflict_message` words a new version's version conflict for the calling
@@ -2732,7 +2481,6 @@ def run_operation(
                 if request.file is not None
                 else [PublishFileArgument(path=path) for path in request.files or []],
                 folder_id=request.folder_id,
-                approved_readers=_approved_readers(turn.chat_session_id, invocation),
             )
         )
     if isinstance(request, LibraryReplaceLibraryFileArguments):
@@ -2745,7 +2493,6 @@ def run_operation(
                 request,
                 conflict_message=conflict_message,
                 chat_session_id=turn.chat_session_id,
-                approved_readers=_approved_readers(turn.chat_session_id, invocation),
             ).model_dump_json()
         )
     if isinstance(request, LibraryListArguments):

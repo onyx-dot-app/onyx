@@ -74,15 +74,13 @@ from onyx.db.enums import (
 )
 from onyx.db.library import (
     INDEX_PENDING,
-    LibraryForbidden,
-    LibraryItemRole,
     LibraryNameTaken,
     artifact_category_clause,
     chat_version_readable,
     delete_chat_artifact,
     delete_versionless_artifacts,
-    file_has_library_role,
     file_is_searchable,
+    library_file_owned_by,
     library_folder_path,
     lock_folder_for_new_file,
     newest_available_version,
@@ -1118,26 +1116,6 @@ def get_chat_message_page_ids(
 _ARTIFACT_CHANGED_AT = func.greatest(ChatArtifact.updated_at, func.clock_timestamp())
 
 
-def _require_writer_can_edit(
-    db_session: Session,
-    artifact_id: UUID,
-    name: str,
-    writer_user_id: UUID | None,
-    writer_chat_session_id: UUID | None,
-) -> None:
-    acting_user_id = writer_user_id or db_session.scalar(
-        select(ChatSession.user_id).where(ChatSession.id == writer_chat_session_id)
-    )
-    if acting_user_id is None:
-        raise RuntimeError("Bug: a save without its acting user")
-    if not db_session.scalar(
-        select(file_has_library_role(acting_user_id, LibraryItemRole.EDIT)).where(
-            ChatArtifact.id == artifact_id
-        )
-    ):
-        raise LibraryForbidden(artifact_id, name)
-
-
 def save_chat_artifact(
     content: bytes,
     *,
@@ -1154,7 +1132,6 @@ def save_chat_artifact(
     writer_chat_session_id: UUID | None = None,
     writer_user_id: UUID | None = None,
     content_sha256: str | None = None,
-    approved_readers: frozenset[str] | None = None,
 ) -> PublishedFile:
     """Save a file that the model published as the next version of the
     Library file `target`: the root chat's file at a VM path, or an existing
@@ -1163,19 +1140,16 @@ def save_chat_artifact(
     a save by its ID adds versions to it as to any file.
 
     A new file at a path goes into its chat owner's My Library, or into
-    `folder_id` (a folder that the chat's owner can edit), under a free name
-    (db/library.py:lock_folder_for_new_file, which also checks
-    `approved_readers`); a row that old code left
+    their folder `folder_id`, under a free name
+    (db/library.py:lock_folder_for_new_file); a row that old code left
     unplaced at that path is placed the same way. With `expected_version`,
     the save raises ArtifactVersionConflict, and keeps nothing, unless that
     is the file's newest available version (`newest_available_version`) when
     the save holds the file's row lock; the new version is still the highest
     number plus one. A file that is gone raises ArtifactNotFound, and a
-    deleted or foreign `folder_id` raises a LibraryError. The acting user
-    needs EDIT on the file under its row lock, else the save raises
-    LibraryForbidden and keeps nothing. Only a new or
-    unplaced file takes the folder lock; a placed file at the path only
-    locks its row. A `rename` to a name that another file of its folder has
+    deleted or foreign `folder_id` raises LibraryNotFound. The caller checks
+    that the writer owns an existing file. Only a new or unplaced file takes
+    the folder lock; a placed file at the path only locks its row. A `rename` to a name that another file of its folder has
     raises LibraryNameTaken. KeptTitle.NEWEST takes the title of that newest
     available version.
 
@@ -1285,12 +1259,8 @@ def save_chat_artifact(
                 )
             # The folder lock comes before the file's row lock, as in every
             # Library change, and keeps the picked name free until the commit.
-            placement = lock_folder_for_new_file(
-                db_session,
-                owner_id,
-                folder_id,
-                name,
-                approved_readers=approved_readers,
+            folder, free_name = lock_folder_for_new_file(
+                db_session, owner_id, folder_id, name
             )
             # A row without a version is what a delete that stopped after its
             # files leaves (delete_chat_artifact). The publish takes a new
@@ -1306,9 +1276,9 @@ def save_chat_artifact(
                 chat_session_id=target.chat_session_id,
                 user_id=owner_id,
                 path=target.path,
-                folder_id=placement.folder_id,
-                root_id=placement.root_id,
-                name=placement.name,
+                folder_id=folder.id,
+                root_id=folder.root_id,
+                name=free_name,
             )
             unplaced = ChatArtifact.folder_id.is_(None)
             locked = db_session.execute(
@@ -1332,16 +1302,16 @@ def save_chat_artifact(
                 ).returning(*returned)
             ).one()
         elif isinstance(target, ArtifactUpload):
-            placement = lock_folder_for_new_file(
+            folder, free_name = lock_folder_for_new_file(
                 db_session, target.owner_id, folder_id, name
             )
             locked = db_session.execute(
                 postgresql.insert(ChatArtifact)
                 .values(
                     user_id=target.owner_id,
-                    folder_id=placement.folder_id,
-                    root_id=placement.root_id,
-                    name=placement.name,
+                    folder_id=folder.id,
+                    root_id=folder.root_id,
+                    name=free_name,
                     source=LibraryFileSource.UPLOAD,
                 )
                 .returning(*returned)
@@ -1378,15 +1348,6 @@ def save_chat_artifact(
                 raise ArtifactNotFound(target.artifact_id)
         if locked is None:
             raise RuntimeError("Bug: the save locked no file row")
-        _require_writer_can_edit(
-            db_session,
-            locked.id,
-            name,
-            target.owner_id
-            if writer_user_id is None and isinstance(target, ArtifactUpload)
-            else writer_user_id,
-            writer_chat_session_id,
-        )
         newest = newest_available_version()
         if expected_version is not None:
             current = db_session.scalar(
@@ -1797,7 +1758,7 @@ def _user_published_files(
     filters: LibraryListFilters,
     folder_id: UUID | None = None,
 ) -> tuple[Select, LateralFromClause] | None:
-    """The Library files that the user can read (`file_has_library_role`), only those made in
+    """The user's Library files (`library_file_owned_by`), only those made in
     `chat_session_id` when set (a listable chat, `_listable_chat`), only
     those directly in `folder_id` when set, that pass `filters`: one row for each artifact with its chat's title and its
     newest available version, the lateral `newest`, whose name (the
@@ -1832,7 +1793,7 @@ def _user_published_files(
         )
         .outerjoin(ChatSession, ChatSession.id == ChatArtifact.chat_session_id)
         .join(newest, true())
-        .where(file_has_library_role(user_id, LibraryItemRole.READ))
+        .where(library_file_owned_by(user_id))
     )
     if chat_session_id is not None:
         statement = statement.where(ChatArtifact.chat_session_id == chat_session_id)
@@ -2023,11 +1984,10 @@ def get_user_published_file(
     file_id: str | None = None,
     artifact_id: UUID | None = None,
     version: int | None = None,
-    role: LibraryItemRole = LibraryItemRole.READ,
 ) -> ListedArtifact | None:
     """The published file `file_id`, any version of its artifact, or else
     the artifact `artifact_id`'s `version`, by default its newest available
-    one, when the user has `role` on its file (`file_has_library_role`)
+    one, when the user owns its file (`library_file_owned_by`)
     and its object is not missing; else None. Any other file, such as a thumbnail or
     an upload, is None. Its name, path and chat title are not cut
     (shown_artifact cuts them for a result). It has
@@ -2062,7 +2022,7 @@ def get_user_published_file(
                 if artifact_id is None
                 else artifact_id
             ),
-            file_has_library_role(user_id, role),
+            library_file_owned_by(user_id),
         )
     ).one_or_none()
     if row is None:

@@ -132,7 +132,7 @@ from onyx.tools.tool_implementations.sandbox.browser_tools import (
 )
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
-    LIBRARY_APPROVALS,
+    ARTIFACTS_DELETE_APPROVAL,
     SANDBOX_TOOLS,
     LoadSkillTool,
 )
@@ -1296,11 +1296,11 @@ def construct_chat_tools(
             sandbox_tools += build_browser_tools(browser)
         # A turn that runs without asking (evals) gates no built-in action,
         # as integration policies allow its Ask actions. The Library tools
-        # keep their scopes: the run store runs their calls without asking,
-        # except a call that always asks, which it refuses.
+        # keep the delete's scope: it always asks, so the run store refuses
+        # it.
         if setup.approval_mode is ApprovalMode.RUN_WITHOUT_ASKING:
             for tool in sandbox_tools:
-                if tool.approval not in LIBRARY_APPROVALS:
+                if tool.approval != ARTIFACTS_DELETE_APPROVAL:
                     tool.approval = None
         tools += sandbox_tools
         if setup.has_chat_skills and turn is not None:

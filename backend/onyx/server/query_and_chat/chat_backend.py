@@ -176,15 +176,11 @@ from onyx.db.incognito import (
 )
 from onyx.db.integration_access import load_user_integration_states
 from onyx.db.integration_policy import list_chat_task_link_settings
-from onyx.db.library import (
-    LibraryItemRole,
-    can_read_version,
-    get_library_file,
-    get_library_version,
-    has_library_role,
-)
+from onyx.db.library import can_read_version, owns_library_item
 from onyx.db.models import (
     ApprovalRequest,
+    ChatArtifact,
+    ChatArtifactVersion,
     ChatMessage,
     ChatSessionSharedStatus,
     FileRecord,
@@ -1387,18 +1383,18 @@ def get_chat_artifact(
     db_session: Session = Depends(get_session),
 ) -> ChatArtifactFile:
     """A Library file's version, by default its newest, and how the user may
-    open it: a user with a role on the file gets any version; a reader of
+    open it: the file's owner gets any version; a reader of
     the chat that made it (a public share) gets, by default, the newest
     version that chat wrote; anyone who can read the chat that wrote an
     explicit version gets that version (`file_only` when that chat is
     another one), all by `can_read_version`. 404 otherwise; the web opens
     an artifact link with it."""
-    file = get_library_file(db_session, artifact_id)
+    file = db_session.get(ChatArtifact, artifact_id)
     if file is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
     access: ChatArtifactAccess
     found: tuple[PublishedFileView, UUID | None] | None = None
-    if has_library_role(user.id, file, LibraryItemRole.READ):
+    if owns_library_item(user.id, file):
         access = "owner"
         found = get_chat_artifact_file(db_session, artifact_id, version)
     else:
@@ -1417,7 +1413,7 @@ def get_chat_artifact(
         read_version = (
             None
             if found is None or found[0].version is None
-            else get_library_version(db_session, artifact_id, found[0].version)
+            else db_session.get(ChatArtifactVersion, (artifact_id, found[0].version))
         )
         if read_version is None or not can_read_version(
             db_session, user, file, read_version

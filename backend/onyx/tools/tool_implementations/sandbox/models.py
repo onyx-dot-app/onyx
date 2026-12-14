@@ -1239,17 +1239,15 @@ LibraryRequest = (
 # - unchanged: nothing to save.
 # - conflict: not saved; the file holds conflict markers.
 # - stale: not saved; a file that does not merge has a newer version.
-# - forbidden: not saved; the user can no longer edit the file or folder.
-# - deleted: not saved; the file was deleted during the publish.
-PublishStatus = Literal[
-    "saved", "merged", "unchanged", "conflict", "stale", "forbidden", "deleted"
-]
+# - deleted: not saved; the file, or a new file's folder, was deleted during
+#   the publish.
+PublishStatus = Literal["saved", "merged", "unchanged", "conflict", "stale", "deleted"]
 
 
 class PublishedArtifact(BaseModel):
     """What a publish did with one file. `version_number` is the new
-    version, or the newest one when nothing was saved. A forbidden or
-    deleted file has no version, file_id or url (nor library_file_id when
+    version, or the newest one when nothing was saved. A deleted file has no
+    version, file_id or url (nor library_file_id when
     it is a new file)."""
 
     status: PublishStatus = "saved"

@@ -16,16 +16,6 @@ interface ToolApprovalCardProps {
   model?: Pick<MultiModelResponse, "provider" | "modelName" | "displayName">;
 }
 
-/** The card's payload. A built-in action's card (no app) keeps data for
- * its write under keys that start with "_"; the card does not show them. An
- * app's arguments all show, so an app cannot hide one. */
-function shownPayload(request: ToolApprovalRequest) {
-  if (request.app_name) return request.arguments;
-  return Object.fromEntries(
-    Object.entries(request.arguments).filter(([key]) => !key.startsWith("_"))
-  );
-}
-
 /** A chat tool call's waiting approval request on the shared approval card. */
 function ToolApprovalCard({ request, model }: ToolApprovalCardProps) {
   const {
@@ -59,7 +49,7 @@ function ToolApprovalCard({ request, model }: ToolApprovalCardProps) {
         <ApprovalCard
           actions={[{ id: request.tool_name, name: request.display_name }]}
           appName={request.app_name ?? undefined}
-          body={<PayloadView payload={shownPayload(request)} />}
+          body={<PayloadView payload={request.arguments} />}
           subtitle={request.reason ?? undefined}
           requester={requester}
           expiresAt={request.expires_at}

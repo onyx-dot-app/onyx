@@ -1,5 +1,4 @@
-"""Request and response shapes of the /library routes. The frontend builds
-against these; plans/library-research/api-contract.md names them."""
+"""Request and response shapes of the /library routes."""
 
 from datetime import datetime
 from typing import Literal

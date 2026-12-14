@@ -18,19 +18,15 @@ touches the VM."""
 import hashlib
 import posixpath
 import re
-from collections.abc import Callable
 from io import BytesIO
 from typing import Final
 from uuid import UUID
-
-from pydantic import BaseModel
 
 from onyx.db.chat import save_chat_artifact
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.library import (
     LibraryError,
     LibraryVersionRef,
-    get_library_head,
     get_library_version_ref,
     library_version_writers,
     set_library_version_sha256,
@@ -73,70 +69,11 @@ _BOM: Final = "﻿"
 # when it has no NUL byte. A notebook (.ipynb) is JSON that does not merge
 # by lines, so it is not here.
 TEXT_EXTENSIONS: Final = frozenset(
-    {
-        "md",
-        "markdown",
-        "txt",
-        "text",
-        "csv",
-        "tsv",
-        "json",
-        "jsonl",
-        "yaml",
-        "yml",
-        "toml",
-        "ini",
-        "cfg",
-        "conf",
-        "env",
-        "properties",
-        "xml",
-        "html",
-        "htm",
-        "css",
-        "scss",
-        "svg",
-        "js",
-        "jsx",
-        "mjs",
-        "cjs",
-        "ts",
-        "tsx",
-        "vue",
-        "py",
-        "go",
-        "java",
-        "kt",
-        "kts",
-        "scala",
-        "rb",
-        "rs",
-        "swift",
-        "c",
-        "cc",
-        "cpp",
-        "h",
-        "hpp",
-        "cs",
-        "php",
-        "pl",
-        "lua",
-        "r",
-        "sql",
-        "sh",
-        "bash",
-        "zsh",
-        "rst",
-        "tex",
-        "log",
-        "mermaid",
-        "mmd",
-    }
+    """md markdown txt text csv tsv json jsonl yaml yml toml ini cfg conf env
+    properties xml html htm css scss svg js jsx mjs cjs ts tsx vue py go java kt
+    kts scala rb rs swift c cc cpp h hpp cs php pl lua r sql sh bash zsh rst tex
+    log mermaid mmd""".split()
 )
-
-
-def head_label(version: int) -> str:
-    return f"{HEAD_LABEL_PREFIX}{version}"
 
 
 class CommitBusy(LibraryError):
@@ -202,33 +139,25 @@ def version_sha(version: LibraryVersionRef) -> str:
     return digest
 
 
-class _Writers(BaseModel):
+def _writers(
+    file_id: UUID, after: int, upto: int, chat_session_id: UUID
+) -> tuple[list[str], bool]:
     """Who wrote a range of versions: the titles of the other chats, in
     version order without repeats, and whether the submitting chat wrote
     any of them."""
-
-    others: list[str]
-    this_chat: bool
-
-
-def _writers(file_id: UUID, after: int, upto: int, chat_session_id: UUID) -> _Writers:
     with get_session_with_current_tenant() as db_session:
         rows = library_version_writers(db_session, file_id, after, upto)
-    return _Writers(
-        others=list(
-            dict.fromkeys(
-                title
-                for _, writer, title in rows
-                if title is not None and writer != chat_session_id
-            )
-        ),
-        this_chat=any(writer == chat_session_id for _, writer, _ in rows),
+    others = dict.fromkeys(
+        title
+        for _, writer, title in rows
+        if title is not None and writer != chat_session_id
     )
+    return list(others), any(writer == chat_session_id for _, writer, _ in rows)
 
 
 def _head(file_id: UUID) -> LibraryVersionRef:
     with get_session_with_current_tenant() as db_session:
-        head = get_library_head(db_session, file_id)
+        head = get_library_version_ref(db_session, file_id)
     if head is None:
         raise ArtifactNotFound(file_id)
     return head
@@ -254,12 +183,10 @@ def commit_version(
     head that this reads. A file that does not merge and has a newer version
     is Stale.
 
-    Raises ArtifactNotFound for a file that is gone, LibraryForbidden
-    (db/chat.py:save_chat_artifact) for a file that `user_id` can no longer
-    edit when the save locks it, and CommitBusy when
-    other saves win the compare COMMIT_MAX_ATTEMPTS times. The version records `chat_session_id` and `user_id` as its
-    writer. The thumbnail and preview go with a version that is exactly
-    `yours`."""
+    Raises ArtifactNotFound for a file that is gone, and CommitBusy when
+    other saves win the compare COMMIT_MAX_ATTEMPTS times. The version
+    records `chat_session_id` and `user_id` as its writer. The thumbnail and
+    preview go with a version that is exactly `yours`."""
     head = _head(file_id)
     yours_sha = sha256(yours)
 
@@ -283,11 +210,10 @@ def commit_version(
             content_sha256=content_sha,
         )
 
-    if base_version is None:
-        return _overwrite(file_id, head, name, yours, yours_sha, save)
-
-    with get_session_with_current_tenant() as db_session:
-        base = get_library_version_ref(db_session, file_id, base_version)
+    base = head
+    if base_version is not None:
+        with get_session_with_current_tenant() as db_session:
+            base = get_library_version_ref(db_session, file_id, base_version)
     if base is None:
         raise LibraryError(
             f"{name} has no version {base_version}; its newest is v{head.version}. "
@@ -303,6 +229,9 @@ def commit_version(
     current, current_sha = yours, yours_sha
     merged_text: str | None = None
     for _ in range(COMMIT_MAX_ATTEMPTS):
+        if base_version is None:
+            # A deliberate overwrite: the copy is the next version of any head.
+            base = head
         head_sha = version_sha(head)
         if current_sha == head_sha:
             return Unchanged(
@@ -331,15 +260,15 @@ def commit_version(
                 merged_text,
             )
         if merged_text is None and yours_sha == version_sha(base):
-            head_writers = _writers(
+            others, by_this_chat = _writers(
                 file_id, head.version - 1, head.version, chat_session_id
             )
             return Unchanged(
                 head_version=head.version,
                 head_file_id=head.file_id,
                 based_on=base.version,
-                head_writer=next(iter(head_writers.others), None),
-                head_by_this_chat=head_writers.this_chat,
+                head_writer=next(iter(others), None),
+                head_by_this_chat=by_this_chat,
             )
 
         if merged_text is None and yours_text is None:
@@ -359,18 +288,18 @@ def commit_version(
             base_text,
             head_text,
             current_text,
-            head_label=head_label(head.version),
+            head_label=f"{HEAD_LABEL_PREFIX}{head.version}",
             yours_label=YOURS_LABEL,
         )
         if isinstance(merged, MergeConflict):
-            writers = _writers(
+            others, by_this_chat = _writers(
                 file_id, first_base.version, head.version, chat_session_id
             )
             return Conflict(
                 head_version=head.version,
                 head_file_id=head.file_id,
-                writers=writers.others,
-                by_this_chat=writers.this_chat,
+                writers=others,
+                by_this_chat=by_this_chat,
                 write_back=merged.text,
                 regions=merged.regions,
             )
@@ -404,27 +333,6 @@ def commit_version(
     raise CommitBusy(name)
 
 
-def _overwrite(
-    file_id: UUID,
-    head: LibraryVersionRef,
-    name: str,
-    yours: bytes,
-    yours_sha: str,
-    save: Callable[[bytes, str, int], PublishedFile],
-) -> Saved | Unchanged:
-    """`yours` as the next version of whichever head the save finds."""
-    if yours_sha == version_sha(head):
-        return Unchanged(
-            head_version=head.version, head_file_id=head.file_id, based_on=head.version
-        )
-    for _ in range(COMMIT_MAX_ATTEMPTS):
-        try:
-            return Saved(file=save(yours, yours_sha, head.version))
-        except ArtifactVersionConflict:
-            head = _head(file_id)
-    raise CommitBusy(name)
-
-
 def _merged(
     file_id: UUID,
     chat_session_id: UUID,
@@ -439,13 +347,15 @@ def _merged(
     if saved.version is None:
         raise RuntimeError("Bug: a saved version without its number")
     head_version = saved.version - 1
-    writers = _writers(file_id, first_base.version, head_version, chat_session_id)
+    others, by_this_chat = _writers(
+        file_id, first_base.version, head_version, chat_session_id
+    )
     return Merged(
         file=saved,
         base_version=first_base.version,
         merged_with=list(range(first_base.version + 1, head_version + 1)),
-        writers=writers.others,
-        by_this_chat=writers.this_chat,
+        writers=others,
+        by_this_chat=by_this_chat,
         write_back=merged_text,
         incoming_diff=unified_diff(
             first_base_text,

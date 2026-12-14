@@ -414,44 +414,9 @@ class LibraryItemKind(str, PyEnum):
     FOLDER = "folder"
 
 
-class LibraryGrantPrincipal(str, PyEnum):
-    """Who a Library grant (LibraryGrant) gives access to."""
-
-    USER = "USER"
-    GROUP = "GROUP"
-    ORG = "ORG"
-
-
-class LibraryRole(str, PyEnum):
-    """What a Library grant allows."""
-
-    READ = "READ"
-    EDIT = "EDIT"
-
-
-class LibraryAdminActionType(str, PyEnum):
-    """An admin action on Library content, logged in LibraryAdminAction."""
-
-    QUARANTINE = "QUARANTINE"
-    RELEASE = "RELEASE"
-    OPEN_AS_ADMIN = "OPEN_AS_ADMIN"
-    CHANGE_SETTINGS = "CHANGE_SETTINGS"
-
-
-class LibraryAdminTargetKind(str, PyEnum):
-    """The kind of item a LibraryAdminAction acts on."""
-
-    FILE = "FILE"
-    FOLDER = "FOLDER"
-    PROJECT = "PROJECT"
-    USER = "USER"
-    SETTINGS = "SETTINGS"
-
-
 class LibraryFileSource(str, PyEnum):
-    """Where a Library file came from. A CHAT file is one that an agent
-    published, and agents add its versions. An UPLOAD is a file that its
-    owner uploaded; nothing adds a version to it."""
+    """Where a Library file came from: an agent's publish, or its owner's
+    upload."""
 
     CHAT = "CHAT"
     UPLOAD = "UPLOAD"

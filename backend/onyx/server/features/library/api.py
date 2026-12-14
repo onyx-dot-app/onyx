@@ -1,14 +1,13 @@
 """The /library routes behind the Library page: the signed-in user's My
-Library. Each route needs a role on the item (db/library.py:has_library_role):
-an item without it, or one that does not exist, is the same 404."""
+Library. Another user's item is the same 404 as a missing one
+(db/library.py:owns_library_item)."""
 
 import base64
 import binascii
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
-from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
@@ -25,10 +24,8 @@ from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import LibraryFileSource, LibraryItemKind, Permission
 from onyx.db.library import (
     LibraryError,
-    LibraryForbidden,
     LibraryIndexChanges,
     LibraryItemRef,
-    LibraryItemRole,
     LibraryNameTaken,
     LibraryNotFound,
     LibraryPagePosition,
@@ -42,8 +39,7 @@ from onyx.db.library import (
     library_root_id,
     list_library_child_folders,
     list_library_file_versions,
-    list_library_folder_files,
-    list_recent_library_files,
+    list_library_files,
     move_library_file__no_commit,
     move_library_folder__no_commit,
     rename_library_file__no_commit,
@@ -52,7 +48,7 @@ from onyx.db.library import (
     require_library_folder,
     set_library_searchable__no_commit,
 )
-from onyx.db.models import ChatArtifact, LibraryFolder, User
+from onyx.db.models import LibraryFolder, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_processing.file_types import guess_mime_type
@@ -96,19 +92,13 @@ def _library_errors() -> Iterator[None]:
         yield
     except LibraryNotFound as error:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, str(error)) from error
-    except (ArtifactNotFound, LibraryForbidden) as error:
-        # The file was deleted, or its EDIT lost, while the request ran.
+    except ArtifactNotFound as error:
+        # The file was deleted while the request ran.
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found") from error
     except LibraryNameTaken as error:
         raise OnyxError(OnyxErrorCode.DUPLICATE_RESOURCE, str(error)) from error
     except LibraryError as error:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(error)) from error
-
-
-def _apply_index_changes(changes: LibraryIndexChanges) -> None:
-    """The search index work of a Library change, after its commit."""
-    delete_chat_artifacts_from_index(changes.remove_ids)
-    send_chat_artifact_index_tasks(changes.index_ids)
 
 
 def _folder_snapshot(folder: LibraryFolder) -> LibraryFolderSnapshot:
@@ -140,23 +130,37 @@ def _file_snapshot(row: Row) -> LibraryFileSnapshot:
     )
 
 
-def _breadcrumb(folders: list[LibraryFolder]) -> list[LibraryBreadcrumbItem]:
-    return [LibraryBreadcrumbItem(id=folder.id, name=folder.name) for folder in folders]
+def _file_snapshot_of(db_session: Session, file_id: UUID) -> LibraryFileSnapshot:
+    row = get_library_file_row(db_session, file_id)
+    if row is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
+    return _file_snapshot(row)
+
+
+def _breadcrumb(
+    db_session: Session, folder: LibraryFolder
+) -> list[LibraryBreadcrumbItem]:
+    return [
+        LibraryBreadcrumbItem(id=item.id, name=item.name)
+        for item in library_breadcrumb(db_session, folder)
+    ]
 
 
 def _file_detail(
-    db_session: Session, user_id: UUID, file: ChatArtifact
+    db_session: Session, user_id: UUID, file_id: UUID
 ) -> LibraryFileDetail:
-    row = get_library_file_row(db_session, file.id)
-    if row is None or file.folder_id is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
     with _library_errors():
-        folder = require_library_folder(
-            db_session, user_id, file.folder_id, LibraryItemRole.READ
-        )
+        file = require_library_file(db_session, user_id, file_id)
+    folder = (
+        None
+        if file.folder_id is None
+        else db_session.get(LibraryFolder, file.folder_id)
+    )
+    if folder is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
     return LibraryFileDetail(
-        file=_file_snapshot(row),
-        breadcrumb=_breadcrumb(library_breadcrumb(db_session, folder)),
+        file=_file_snapshot_of(db_session, file_id),
+        breadcrumb=_breadcrumb(db_session, folder),
         versions=[
             LibraryFileVersionSnapshot(
                 version=version.version,
@@ -169,14 +173,10 @@ def _file_detail(
                 chat_id=version.chat_session_id,
                 created_at=version.created_at,
             )
-            for version in list_library_file_versions(db_session, file.id)
+            for version in list_library_file_versions(db_session, file_id)
         ],
-        latest_chat_id=latest_library_file_chat(db_session, user_id, file.id),
+        latest_chat_id=latest_library_file_chat(db_session, user_id, file_id),
     )
-
-
-def _item_refs(request: LibraryItemsRequest) -> list[LibraryItemRef]:
-    return [LibraryItemRef(kind=item.kind, id=item.id) for item in request.items]
 
 
 @router.get("/root")
@@ -209,8 +209,19 @@ def _decode_cursor(cursor: str, size: int) -> list[str | None]:
     return parts
 
 
-def _sort_key_text(key: str | datetime) -> str:
-    return key.isoformat() if isinstance(key, datetime) else key
+def _cursor_after(row: Row | None, *prefix: str) -> str:
+    """The cursor that starts after `row` (the start when None)."""
+    if row is None:
+        return _encode_cursor([*prefix, None, None])
+    key = row.sort_key
+    item = row[0] if isinstance(row[0], LibraryFolder) else row
+    return _encode_cursor(
+        [
+            *prefix,
+            key.isoformat() if isinstance(key, datetime) else key,
+            str(item.id),
+        ]
+    )
 
 
 def _position(
@@ -226,62 +237,6 @@ def _position(
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Invalid cursor") from error
 
 
-_Phase = Literal["folders", "files"]
-_Lister = Callable[[LibraryPagePosition | None, int], list[Row]]
-
-
-def _folders_then_files(
-    cursor: str | None,
-    limit: int,
-    *,
-    by_name: bool,
-    list_folders: _Lister,
-    list_files: _Lister,
-) -> tuple[list[LibraryFolder], list[Row], str | None]:
-    """One page of folders, then files, from the cursor `[phase, key, id]`:
-    the folders after the position, and when they run out, the files from
-    the start. Returns the folders, the file rows and the next cursor."""
-    phase: _Phase = "folders"
-    after: LibraryPagePosition | None = None
-    if cursor is not None:
-        raw_phase, key, item_id = _decode_cursor(cursor, 3)
-        if raw_phase not in ("folders", "files"):
-            raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Invalid cursor")
-        phase = "files" if raw_phase == "files" else "folders"
-        after = _position(key, item_id, by_name)
-    folders: list[LibraryFolder] = []
-    if phase == "folders":
-        rows = list_folders(after, limit + 1)
-        folders = [row[0] for row in rows[:limit]]
-        if len(rows) > limit:
-            last = rows[limit - 1]
-            return (
-                folders,
-                [],
-                _encode_cursor(
-                    ["folders", _sort_key_text(last.sort_key), str(last[0].id)]
-                ),
-            )
-        after = None
-    room = limit - len(folders)
-    files = list_files(after, room + 1)
-    if len(files) <= room:
-        return folders, files, None
-    files = files[:room]
-    last_file = files[-1] if files else None
-    return (
-        folders,
-        files,
-        _encode_cursor(
-            [
-                "files",
-                None if last_file is None else _sort_key_text(last_file.sort_key),
-                None if last_file is None else str(last_file.id),
-            ]
-        ),
-    )
-
-
 @router.get("/folders/{folder_id}")
 def get_library_folder(
     folder_id: UUID,
@@ -292,27 +247,45 @@ def get_library_folder(
     db_session: Session = Depends(get_session),
 ) -> LibraryFolderContents:
     """One page of the folder's child folders, then its files, newest
-    change first (`recent`) or by name."""
+    change first (`recent`) or by name. The cursor is `[phase, key, id]`:
+    the folders after the position, and when they run out, the files from
+    the start."""
     with _library_errors():
-        folder = require_library_folder(
-            db_session, user.id, folder_id, LibraryItemRole.READ
-        )
+        folder = require_library_folder(db_session, user.id, folder_id)
     by_name = sort == "name"
-    folders, files, next_cursor = _folders_then_files(
-        cursor,
-        limit,
-        by_name=by_name,
-        list_folders=lambda after, most: list_library_child_folders(
-            db_session, folder.id, sort_by_name=by_name, after=after, limit=most
-        ),
-        list_files=lambda after, most: list_library_folder_files(
-            db_session, folder.id, sort_by_name=by_name, after=after, limit=most
-        ),
-    )
+    phase, after = "folders", None
+    if cursor is not None:
+        phase, key, item_id = _decode_cursor(cursor, 3)
+        if phase not in ("folders", "files"):
+            raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Invalid cursor")
+        after = _position(key, item_id, by_name)
+    folders: list[Row] = []
+    next_cursor: str | None = None
+    files: list[Row] = []
+    if phase == "folders":
+        folders = list_library_child_folders(
+            db_session, folder.id, sort_by_name=by_name, after=after, limit=limit + 1
+        )
+        after = None
+        if len(folders) > limit:
+            folders = folders[:limit]
+            next_cursor = _cursor_after(folders[-1], "folders")
+    if next_cursor is None:
+        room = limit - len(folders)
+        files = list_library_files(
+            db_session,
+            folder_id=folder.id,
+            sort_by_name=by_name,
+            after=after,
+            limit=room + 1,
+        )
+        if len(files) > room:
+            files = files[:room]
+            next_cursor = _cursor_after(files[-1] if files else None, "files")
     return LibraryFolderContents(
         folder=_folder_snapshot(folder),
-        breadcrumb=_breadcrumb(library_breadcrumb(db_session, folder)),
-        folders=[_folder_snapshot(child) for child in folders],
+        breadcrumb=_breadcrumb(db_session, folder),
+        folders=[_folder_snapshot(row[0]) for row in folders],
         files=[_file_snapshot(row) for row in files],
         next_cursor=next_cursor,
     )
@@ -339,9 +312,9 @@ def get_recent_library_files(
     if cursor is not None:
         key, item_id = _decode_cursor(cursor, 2)
         after = _position(key, item_id, by_name)
-    rows = list_recent_library_files(
+    rows = list_library_files(
         db_session,
-        library_root_id(user.id),
+        root_id=library_root_id(user.id),
         query=q.strip() if q else None,
         sort_by_name=by_name,
         after=after,
@@ -353,11 +326,7 @@ def get_recent_library_files(
     page = rows[:limit]
     return LibraryFilePage(
         items=[_file_snapshot(row) for row in page],
-        next_cursor=_encode_cursor(
-            [_sort_key_text(page[-1].sort_key), str(page[-1].id)]
-        )
-        if len(rows) > limit
-        else None,
+        next_cursor=_cursor_after(page[-1]) if len(rows) > limit else None,
     )
 
 
@@ -367,9 +336,7 @@ def get_library_file(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> LibraryFileDetail:
-    with _library_errors():
-        file = require_library_file(db_session, user.id, file_id, LibraryItemRole.READ)
-    return _file_detail(db_session, user.id, file)
+    return _file_detail(db_session, user.id, file_id)
 
 
 @router.post("/folders")
@@ -384,15 +351,6 @@ def create_library_folder(
         )
         db_session.commit()
     return _folder_snapshot(folder)
-
-
-def _upload_mime_type(name: str, sent: str | None) -> str:
-    """The type the browser sent, else the type of the name's extension. A
-    browser sends application/octet-stream for a type it does not know, such
-    as .md or .docx on some systems."""
-    if sent and sent != "application/octet-stream":
-        return sent
-    return guess_mime_type(name) or "application/octet-stream"
 
 
 @router.post("/files")
@@ -415,11 +373,16 @@ def upload_library_file(
             OnyxErrorCode.PAYLOAD_TOO_LARGE,
             f"{name} is larger than the {max_mb} MB limit",
         )
+    # A browser sends application/octet-stream for a type it does not know,
+    # such as .md or .docx on some systems.
+    mime_type = file.content_type
+    if not mime_type or mime_type == "application/octet-stream":
+        mime_type = guess_mime_type(name) or "application/octet-stream"
     with _library_errors():
         saved = save_chat_artifact(
             content,
             name=name,
-            mime_type=_upload_mime_type(name, file.content_type),
+            mime_type=mime_type,
             title=None,
             thumbnail=None,
             preview_pdf=None,
@@ -430,10 +393,13 @@ def upload_library_file(
     if saved.artifact_id is None:
         raise RuntimeError("Bug: an upload saved no file")
     send_chat_artifact_index_tasks([saved.artifact_id])
-    row = get_library_file_row(db_session, saved.artifact_id)
-    if row is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
-    return _file_snapshot(row)
+    return _file_snapshot_of(db_session, saved.artifact_id)
+
+
+def _apply_index_changes(changes: LibraryIndexChanges) -> None:
+    """The search index work of a Library change, after its commit."""
+    delete_chat_artifacts_from_index(changes.remove_ids)
+    send_chat_artifact_index_tasks(changes.index_ids)
 
 
 @router.patch("/folders/{folder_id}")
@@ -450,24 +416,22 @@ def update_library_folder(
                 db_session, user.id, folder_id, request.name
             )
         if request.parent_id is not None:
-            moved = move_library_folder__no_commit(
-                db_session, user.id, folder_id, request.parent_id
+            changes.add(
+                move_library_folder__no_commit(
+                    db_session, user.id, folder_id, request.parent_id
+                )
             )
-            changes.remove_ids += moved.remove_ids
-            changes.index_ids += moved.index_ids
         if request.searchable is not None:
-            toggled = set_library_searchable__no_commit(
-                db_session,
-                user.id,
-                LibraryItemRef(kind=LibraryItemKind.FOLDER, id=folder_id),
-                request.searchable,
+            changes.add(
+                set_library_searchable__no_commit(
+                    db_session,
+                    user.id,
+                    LibraryItemRef(kind=LibraryItemKind.FOLDER, id=folder_id),
+                    request.searchable,
+                )
             )
-            changes.remove_ids += toggled.remove_ids
-            changes.index_ids += toggled.index_ids
         db_session.commit()
-        folder = require_library_folder(
-            db_session, user.id, folder_id, LibraryItemRole.READ
-        )
+        folder = require_library_folder(db_session, user.id, folder_id)
     _apply_index_changes(changes)
     return _folder_snapshot(folder)
 
@@ -481,31 +445,28 @@ def update_library_file(
 ) -> LibraryFileSnapshot:
     changes = LibraryIndexChanges()
     with _library_errors():
-        require_library_file(db_session, user.id, file_id, LibraryItemRole.EDIT)
+        require_library_file(db_session, user.id, file_id)
         if request.name is not None:
             rename_library_file__no_commit(db_session, user.id, file_id, request.name)
             changes.index_ids.append(file_id)
         if request.folder_id is not None:
-            moved = move_library_file__no_commit(
-                db_session, user.id, file_id, request.folder_id
+            changes.add(
+                move_library_file__no_commit(
+                    db_session, user.id, file_id, request.folder_id
+                )
             )
-            changes.remove_ids += moved.remove_ids
-            changes.index_ids += moved.index_ids
         if request.searchable is not None:
-            toggled = set_library_searchable__no_commit(
-                db_session,
-                user.id,
-                LibraryItemRef(kind=LibraryItemKind.FILE, id=file_id),
-                request.searchable,
+            changes.add(
+                set_library_searchable__no_commit(
+                    db_session,
+                    user.id,
+                    LibraryItemRef(kind=LibraryItemKind.FILE, id=file_id),
+                    request.searchable,
+                )
             )
-            changes.remove_ids += toggled.remove_ids
-            changes.index_ids += toggled.index_ids
         db_session.commit()
     _apply_index_changes(changes)
-    row = get_library_file_row(db_session, file_id)
-    if row is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
-    return _file_snapshot(row)
+    return _file_snapshot_of(db_session, file_id)
 
 
 @router.post("/files/{file_id}/versions/{version}/restore")
@@ -519,19 +480,20 @@ def restore_library_file_version(
     """Copy an older version as the file's newest version. With
     `expected_version`, a newer version saved meanwhile makes this a 409."""
     with _library_errors():
-        file = require_library_file(db_session, user.id, file_id, LibraryItemRole.EDIT)
+        file = require_library_file(db_session, user.id, file_id)
     source = get_user_published_file(
         db_session, user.id, artifact_id=file_id, version=version
     )
     if source is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Version not found")
+    name = file.name or source.file_name
     db_session.commit()
     try:
         with _library_errors():
             append_copied_artifact_version(
                 source,
                 artifact_id=file_id,
-                name=file.name or source.file_name,
+                name=name,
                 rename=False,
                 title=source.title,
                 expected_version=None if request is None else request.expected_version,
@@ -545,9 +507,7 @@ def restore_library_file_version(
         ) from error
     send_chat_artifact_index_tasks([file_id])
     db_session.expire_all()
-    with _library_errors():
-        file = require_library_file(db_session, user.id, file_id, LibraryItemRole.READ)
-    return _file_detail(db_session, user.id, file)
+    return _file_detail(db_session, user.id, file_id)
 
 
 @router.post("/delete")
@@ -557,8 +517,9 @@ def delete_library_items(
 ) -> LibraryOkResponse:
     """Delete files and folders for good, with every file below a folder and
     every version and stored file."""
+    items = [LibraryItemRef(kind=item.kind, id=item.id) for item in request.items]
     with _library_errors():
-        result = delete_owned_library_items(user.id, _item_refs(request))
+        result = delete_owned_library_items(user.id, items)
     if result.failed_ids:
         raise OnyxError(
             OnyxErrorCode.SERVICE_UNAVAILABLE,
