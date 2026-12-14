@@ -1617,10 +1617,9 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     motion, the reveal measures the row one frame after the toggle, once the
     open state commits. A run card that mounts open with an open step (a
     handover, `startOpen`) scrolls its list one time to show the latest open
-    step. Inside an open run card, a step that opens
-    eases into view once, showing as much of it as fits (its top stays in
-    view); a step that closes is an accordion: its fold closes, the content
-    below follows, and nothing scrolls on its own;
+    step. Inside an open run card, its steps' folds sit
+    in a `Fold.ScrollArea`: an opening step scrolls the list in the same frame
+    as its JavaScript height animation, showing as much of it as fits;
     the chat reveals the card only when the card itself opens, and a step's
     toggle only stops a following view (`releaseFollowing`), so the card's
     new height does not snap it to the end
