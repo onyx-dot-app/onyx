@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Fragment,
   useCallback,
   useContext,
   useMemo,
@@ -11,21 +10,12 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { humanReadableFormat } from "@opal/time";
-import { BackendChatSession, type Message } from "@/app/app/types";
+import { BackendChatSession } from "@/app/app/types";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
-import HumanMessage from "@/lib/timeline/chat/message/HumanMessage";
-import { ErrorBanner } from "@/lib/timeline/chat/message/ErrorBanner";
-import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
-import MultiModelResponseView from "@/lib/timeline/chat/message/MultiModelResponseView";
-import { getMultiModelResponses } from "@/lib/timeline/chat/message/multiModel";
 import { useLanguageModels } from "@/lib/languageModels/hooks";
-import { buildModelProviderLookup } from "@/lib/languageModels/options";
 import { cn } from "@opal/utils";
-import {
-  CHAT_COLUMN_ROW,
-  CHAT_GUTTER,
-  groupChatTurns,
-} from "@/lib/chat/layout";
+import { CHAT_COLUMN_ROW, CHAT_GUTTER } from "@/lib/chat/layout";
+import ChatUI, { type ChatViewSource } from "@/sections/chat/ChatUI";
 import ChatHistoryLoader from "@/sections/chat/ChatHistoryLoader";
 import { IllustrationContent, RootLayout, Section } from "@opal/layouts";
 import SvgNotFound from "@opal/illustrations/not-found";
@@ -59,7 +49,7 @@ import {
   useSharedChatSession,
 } from "@/lib/chat/hooks";
 import { fetchSettledChatSession } from "@/lib/chat/sessionReadiness";
-import { ToolRequestDeciderContext } from "@/lib/chat/toolApprovals";
+import { SharedChatContext } from "@/lib/chat/sharedChat";
 import { ChatRightPanel } from "@/sections/chat/ChatRightPanel";
 import {
   INITIAL_RIGHT_PANEL,
@@ -164,18 +154,24 @@ export default function SharedChatDisplay({
   // The shared viewer is authenticated, so the user-facing provider list is
   // available for resolving each model's provider icon, same as the live view.
   const { llmProviders } = useLanguageModels();
-  const modelProviderLookup = useMemo(
-    () => buildModelProviderLookup(llmProviders),
-    [llmProviders]
+
+  // The list shows this tree, not the chat store's open chat.
+  const source = useMemo<ChatViewSource | null>(
+    () =>
+      sharedMessageTree
+        ? {
+            messages: getLatestMessageChain(sharedMessageTree),
+            messageTree: sharedMessageTree,
+            chatState: isStreaming ? "streaming" : "input",
+            error: null,
+            loadError: null,
+            hasOlderMessages: false,
+          }
+        : null,
+    [sharedMessageTree, isStreaming]
   );
 
-  const messages = useMemo(
-    () => (sharedMessageTree ? getLatestMessageChain(sharedMessageTree) : []),
-    [sharedMessageTree]
-  );
-  const turns = useMemo(() => groupChatTurns(messages), [messages]);
-
-  if (!chatSession || !chat) {
+  if (!chatSession || !chat || !source) {
     return (
       <Section gap={0}>
         <Section flexDirection="column" alignItems="center" gap={4}>
@@ -193,11 +189,6 @@ export default function SharedChatDisplay({
   }
 
   const { messageTree } = chat;
-  // The latest answer shows its actions without hover: the last row, or
-  // every response of a multi-model turn after the last question.
-  const latestUserIndex = messages.findLastIndex((m) => m.type === "user");
-
-  const firstMessage = messages[0];
   const filesPanel: PublishedFilesPanel = {
     chatId: sessionId,
     openFile,
@@ -205,7 +196,7 @@ export default function SharedChatDisplay({
       dispatchRightPanel({ type: "showTab", tabId: RIGHT_PANEL_FILES_TAB }),
   };
 
-  if (firstMessage === undefined) {
+  if (source.messages.length === 0) {
     return (
       <Section gap={0}>
         <Section flexDirection="column" alignItems="center" gap={4}>
@@ -222,113 +213,6 @@ export default function SharedChatDisplay({
     );
   }
 
-  // Only the owner decides the chat's requests, and not from here.
-  function renderMessage(
-    message: Message,
-    i: number,
-    multiModelResponses: ReturnType<typeof getMultiModelResponses>
-  ) {
-    if (message.type === "user") {
-      return (
-        <Fragment key={message.nodeId}>
-          <div className={CHAT_COLUMN_ROW}>
-            <HumanMessage
-              content={message.message}
-              files={message.files}
-              mentions={message.mentions}
-              setPresentingDocument={presentDocument}
-              timeSent={message.timeSent}
-              messageId={message.messageId}
-              nodeId={message.nodeId}
-            />
-          </div>
-          {multiModelResponses && (
-            <div className="w-full">
-              <MultiModelResponseView
-                responses={multiModelResponses}
-                chatState={{
-                  agent: persona,
-                  docs: [],
-                  citations: undefined,
-                  setPresentingDocument: presentDocument,
-                }}
-                llmManager={null}
-                parentMessage={message}
-                readOnly
-                alwaysShowFooter={i === latestUserIndex}
-              />
-            </div>
-          )}
-        </Fragment>
-      );
-    }
-
-    // The follow-up continues the turn, as T3 Code shows it
-    if (message.type === "agent_results") return null;
-
-    const previousMessage = i !== 0 ? messages[i - 1] : null;
-    if (previousMessage?.type === "user" && multiModelResponses) {
-      return null;
-    }
-
-    if (message.type === "assistant" || message.type === "error") {
-      return (
-        <div key={message.messageId} className={CHAT_COLUMN_ROW}>
-          {(message.type !== "error" || message.packets.length > 0) && (
-            <AgentMessage
-              rawPackets={message.packets}
-              packetCount={message.packetCount}
-              restoredPacketCount={message.restoredPacketCount}
-              chatState={{
-                agent: persona,
-                docs: message.documents,
-                citations: message.citations,
-                setPresentingDocument: presentDocument,
-                researchType: message.researchType,
-                // Shared payload carries the model as `modelDisplayName`,
-                // not `overridden_model`. Surface it in the read-only footer.
-                overriddenModel: message.modelDisplayName ?? undefined,
-                overriddenModelProvider: message.modelDisplayName
-                  ? modelProviderLookup.get(message.modelDisplayName)
-                  : undefined,
-              }}
-              nodeId={message.nodeId}
-              messageId={message.messageId}
-              llmManager={null}
-              otherMessagesCanSwitchTo={undefined}
-              onMessageSelection={undefined}
-              parentMessage={previousMessage}
-              processingDurationSeconds={message.processingDurationSeconds}
-              // A failed response's time sits in the error's toolbar, under
-              // the error.
-              timeSent={message.type === "error" ? undefined : message.timeSent}
-              hideFooter={
-                message.type === "error" ||
-                messages[i + 1]?.type === "agent_results"
-              }
-              followedByNotice={message.type === "error"}
-              alwaysShowFooter={i === messages.length - 1}
-              disableTTS={message.type === "error"}
-            />
-          )}
-          {message.type === "error" && (
-            <ErrorBanner
-              error={message.errorMessage ?? ""}
-              errorCode={message.errorCode ?? undefined}
-              isRetryable={message.isRetryable ?? true}
-              details={message.errorDetails ?? undefined}
-              stackTrace={message.stackTrace}
-              timeSent={message.timeSent}
-              alwaysShowFooter={i === messages.length - 1}
-            />
-          )}
-        </div>
-      );
-    }
-
-    return null;
-  }
-
   const sourcesSelection: SourcesSelection = {
     tree: messageTree,
     nodeId: sourcesNodeId,
@@ -340,7 +224,7 @@ export default function SharedChatDisplay({
     sourcesNodeId === null ? undefined : messageTree.get(sourcesNodeId);
 
   return (
-    <ToolRequestDeciderContext.Provider value={false}>
+    <SharedChatContext.Provider value={true}>
       <SourcesSelectionContext.Provider value={sourcesSelection}>
         <PublishedFilesPanelContext.Provider value={filesPanel}>
           {titleSlot &&
@@ -374,47 +258,20 @@ export default function SharedChatDisplay({
           >
             <ChatScrollContainer
               ref={scrollRef}
-              sessionId={chatSession.chat_session_id}
+              // The shared view keeps its place apart from the owner's view
+              // of the same chat.
+              sessionId={`shared:${chatSession.chat_session_id}`}
               autoScroll={user?.preferences?.auto_scroll !== false}
               isStreaming={isStreaming}
               onScrollButtonVisibilityChange={setShowScrollButton}
             >
               {isMounted ? (
-                <div className={cn("w-full", CHAT_GUTTER)}>
-                  <Section
-                    justifyContent="start"
-                    height="auto"
-                    gap={8}
-                    padding={[4, 0, 8, 0]}
-                  >
-                    {turns.map((turn) => {
-                      const multiModelResponses =
-                        turn.first.type === "user"
-                          ? getMultiModelResponses(
-                              turn.first,
-                              messageTree,
-                              modelProviderLookup
-                            )
-                          : null;
-                      return (
-                        <Section
-                          key={turn.first.nodeId}
-                          justifyContent="start"
-                          height="auto"
-                          gap={8}
-                        >
-                          {turn.rows.map((message, offset) =>
-                            renderMessage(
-                              message,
-                              turn.startIndex + offset,
-                              multiModelResponses
-                            )
-                          )}
-                        </Section>
-                      );
-                    })}
-                  </Section>
-                </div>
+                <ChatUI
+                  activeAgent={persona}
+                  source={source}
+                  llmProviders={llmProviders}
+                  setPresentingDocument={presentDocument}
+                />
               ) : (
                 <Section
                   justifyContent="start"
@@ -453,7 +310,7 @@ export default function SharedChatDisplay({
           </Section>
         </PublishedFilesPanelContext.Provider>
       </SourcesSelectionContext.Provider>
-    </ToolRequestDeciderContext.Provider>
+    </SharedChatContext.Provider>
   );
 }
 

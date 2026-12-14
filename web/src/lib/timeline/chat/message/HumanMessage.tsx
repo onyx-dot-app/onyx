@@ -22,6 +22,7 @@ import { Hoverable } from "@opal/core";
 import MessageFooter from "@/lib/timeline/chat/message/MessageFooter";
 import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
 import { userMessageParts } from "@/lib/chat/userMessageParts";
+import { useIsSharedChat } from "@/lib/chat/hooks";
 import type { ComposedMention, MessageEdit, Mention } from "@/lib/chat/types";
 import type { IconFunctionComponent } from "@opal/types";
 import { useTranslations } from "next-intl";
@@ -195,6 +196,8 @@ const HumanMessage = React.memo(function HumanMessage({
 }: HumanMessageProps) {
   const t = useTranslations("chat.messages");
   const actionsId = React.useId();
+  // Only the owner edits a question or switches its versions.
+  const shared = useIsSharedChat();
 
   const siblingIndex = otherMessagesCanSwitchTo?.indexOf(nodeId) ?? -1;
   const selectSibling = (index: number) => {
@@ -234,6 +237,7 @@ const HumanMessage = React.memo(function HumanMessage({
           className="translate-y-1"
         >
           {siblingIndex >= 0 &&
+            !shared &&
             onMessageSelection &&
             otherMessagesCanSwitchTo &&
             otherMessagesCanSwitchTo.length > 1 && (
@@ -251,7 +255,7 @@ const HumanMessage = React.memo(function HumanMessage({
             size="sm"
             data-testid="HumanMessage/copy-button"
           />
-          {onEdit && messageId != null && (
+          {onEdit && !shared && messageId != null && (
             <Button
               icon={SvgEdit}
               prominence="tertiary"

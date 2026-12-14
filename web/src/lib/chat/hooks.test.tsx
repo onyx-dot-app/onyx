@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { SharedChatContext } from "@/lib/chat/sharedChat";
 import { SWRConfig, useSWRConfig } from "swr";
 import { SUBMIT_MESSAGE_TYPES } from "@/lib/extension/constants";
 import {
@@ -23,10 +24,7 @@ import {
 import type { Message } from "@/app/app/types";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import {
-  ToolRequestDeciderContext,
-  useToolRequestUi,
-} from "@/lib/chat/toolApprovals";
+import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { endedRunStatus } from "@/lib/chat/runStatus";
 import { refreshChatSession } from "@/lib/chat/settleChatSession";
@@ -202,9 +200,9 @@ describe("useAwaitingUser", () => {
 describe("useAwaitingUser in a chat that the viewer only reads", () => {
   function readOnly({ children }: { children: React.ReactNode }) {
     return (
-      <ToolRequestDeciderContext.Provider value={false}>
+      <SharedChatContext.Provider value={true}>
         {children}
-      </ToolRequestDeciderContext.Provider>
+      </SharedChatContext.Provider>
     );
   }
 
