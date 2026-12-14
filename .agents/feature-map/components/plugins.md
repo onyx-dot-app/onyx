@@ -65,7 +65,7 @@ Group or user restriction needs EE.
   `sections/integrations/AddIntegrationForm.tsx:parseAddIntegrationStart`.
   `/admin/integrations/new?catalog=<key>`
   (`lib/customize/paths.ts:setUpCatalogEntryHref`) is the setup page of a
-  catalog entry (`sections/integrations/CatalogSetupPage.tsx`). The page
+  catalog entry (`sections/integrations/CatalogClientFields.tsx:productAllowed`). The page
   decides who an integration is for: Admin sets up for the organization;
   Customize (`/app/customize/integrations/new?catalog=<key>` and the Add
   form, `AddIntegrationForm` with `from="customize"`) always adds the user's
@@ -80,9 +80,10 @@ Group or user restriction needs EE.
   fields are under Advanced). An entry that the user cannot set up shows
   `CatalogSetupRefused`: the reason, Back, and Open Admin Panel for a manager.
   The personal setup page ("Connect <app>") has one sign-in card with the
-  logo ("Sign in with <app>"), the product checklist when there is more than
-  one product, and no name field, organization OAuth, client fields, access
-  select or More options. Its description reads "Only you can use it." and
+  logo ("Sign in with <app>"), and no product choice, name field,
+  organization OAuth, client fields, access select or More options. The
+  create turns on each product that the client allows
+  (`sections/integrations/CatalogClientFields.tsx:productAllowed`). Its description reads "Only you can use it." and
   adds "You can share it later." for an action manager, who shares it in
   Admin. Its button (`CatalogSetupForm.submit` with `own`) opens a
   blank tab in the click, creates the integration with the entry's name, then
