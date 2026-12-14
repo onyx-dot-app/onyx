@@ -837,6 +837,25 @@ def gemini_lowest_thinking_level_is_low(model_name: str) -> bool:
     return version is not None and version >= _GEMINI_FLASH_NO_MINIMAL_MIN_VERSION
 
 
+# OpenRouter lists reasoning as mandatory from GLM 5.3, with "low" as the lowest
+# effort, and rejects effort "none".
+_GLM_ALWAYS_REASONING_MIN_VERSION = (5, 3)
+
+_GLM_VERSION_PATTERN = re.compile(r"(?:^|[^a-z0-9])glm-(\d+)(?:[.-](\d{1,2})(?!\d))?")
+
+
+def parse_glm_version(model_name: str) -> tuple[int, int] | None:
+    match = _GLM_VERSION_PATTERN.search(model_name.lower())
+    if match is None:
+        return None
+    return (int(match.group(1)), int(match.group(2) or 0))
+
+
+def glm_lowest_reasoning_level_is_low(model_name: str) -> bool:
+    version = parse_glm_version(model_name)
+    return version is not None and version >= _GLM_ALWAYS_REASONING_MIN_VERSION
+
+
 def model_identity_names(
     model_name: str, deployment_name: str | None, base_model: str | None = None
 ) -> list[str]:
@@ -935,7 +954,9 @@ def supported_reasoning_efforts(
     # A model that always thinks honors no off on any route, gateway included,
     # so offering the level would promise a saving that never arrives.
     always_thinking = anthropic_identity_is_always_thinking(model_names) or any(
-        gemini_lowest_thinking_level_is_low(name) for name in model_names
+        gemini_lowest_thinking_level_is_low(name)
+        or glm_lowest_reasoning_level_is_low(name)
+        for name in model_names
     )
     efforts = [] if always_thinking else [ReasoningEffort.OFF]
     efforts += [ReasoningEffort.LOW, ReasoningEffort.MEDIUM, ReasoningEffort.HIGH]
