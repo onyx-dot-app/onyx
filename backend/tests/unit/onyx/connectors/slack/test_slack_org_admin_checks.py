@@ -202,6 +202,14 @@ class TestSearchPrivateChannels:
         with pytest.raises(InsufficientPermissionsError, match="Primary Owner"):
             _run(_LISTING_CHECK_ID, _context(gateway))
 
+    @pytest.mark.parametrize("error", ["not_an_admin", "user_must_be_admin"])
+    def test_a_token_user_who_is_not_an_admin_fails(self, error: str) -> None:
+        gateway = _org_gateway()
+        gateway.search_org_private_channels.side_effect = slack_error(error)
+
+        with pytest.raises(InsufficientPermissionsError, match="not an Org Admin"):
+            _run(_LISTING_CHECK_ID, _context(gateway))
+
     def test_a_missing_scope_fails(self) -> None:
         gateway = _org_gateway()
         gateway.search_org_private_channels.side_effect = slack_error(

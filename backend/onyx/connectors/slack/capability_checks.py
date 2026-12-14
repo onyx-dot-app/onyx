@@ -797,9 +797,9 @@ class _OrgPrivateChannelListingCheck(_SlackCheck):
             check_id=_ORG_PRIVATE_LISTING_CHECK_ID,
             display_name="Search private channels",
             remediation=(
-                "Ask the Org Primary Owner to let Org Admins manage private "
-                "channels, or install the app as the Primary Owner. Grant the "
-                "`admin.conversations:read` user scope."
+                "Give the Org Admin the Channel Management role with access to "
+                "public and private channels, or install the app as the Org "
+                "Primary Owner. Grant the `admin.conversations:read` user scope."
             ),
         )
 
@@ -840,15 +840,27 @@ class _OrgPrivateChannelListingCheck(_SlackCheck):
                 slack_client.search_org_private_channels(team_ids=team_ids, limit=1)
             )
         except SlackApiError as e:
+            if _error_slug(e) in ("not_an_admin", "user_must_be_admin"):
+                raise InsufficientPermissionsError(
+                    "The user of the Org Admin token is not an Org Admin or Owner "
+                    f"(`{_error_slug(e)}`).",
+                    summary="Token user is not an Org Admin",
+                    description=(
+                        "Only an Org Admin or Owner can search channels.\nInstall "
+                        "the app on the org as an Org Admin or Owner."
+                    ),
+                ) from (slack_api_error_detail(e) or e)
             if _error_slug(e) == "not_allowed":
                 raise InsufficientPermissionsError(
                     "The Org Admin cannot search private channels "
-                    "(`admin.conversations.search` returned `not_allowed`). By "
-                    "default, only the Primary Owner can manage private channels.",
+                    "(`admin.conversations.search` returned `not_allowed`). The "
+                    "admin needs the Channel Management role with access to "
+                    "private channels. By default, only the Org Primary Owner "
+                    "has it.",
                     summary="Admin cannot manage private channels",
                     description=(
                         "Only an admin who can manage private channels can find "
-                        "them.\nAsk the Primary Owner to let Org Admins manage "
+                        "them.\nGive the admin the Channel Management role for "
                         "private channels, or install the app as the Primary Owner."
                     ),
                 ) from (slack_api_error_detail(e) or e)

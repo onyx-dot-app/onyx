@@ -1011,6 +1011,7 @@ _ORG_ADMIN_TOKEN_ERRORS = frozenset(
         "missing_scope",
         "not_allowed",
         "not_allowed_token_type",
+        "not_an_admin",
         "user_must_be_admin",
         "feature_not_enabled",
     }
