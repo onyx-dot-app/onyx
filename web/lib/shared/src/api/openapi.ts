@@ -4423,45 +4423,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/search-settings/cc-pair-ids-backfill-progress": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Cc Pair Ids Backfill Status */
-        get: operations["get_cc_pair_ids_backfill_status"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/search-settings/cc-pair-access-mode": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Update Cc Pair Access Mode
-         * @description Sets the search access mode of a self-hosted deployment. ENFORCE takes
-         *     effect only once the cc_pair_ids backfill is complete, so it is refused
-         *     before then.
-         */
-        put: operations["update_cc_pair_access_mode"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/search-settings/reindex-errors": {
         parameters: {
             query?: never;
@@ -13535,15 +13496,6 @@ export interface components {
             /** Permissions */
             permissions: components["schemas"]["Permission"][];
         };
-        /**
-         * CCPairAccessMode
-         * @enum {string}
-         */
-        CCPairAccessMode: "off" | "shadow" | "enforce";
-        /** CCPairAccessModeUpdateRequest */
-        CCPairAccessModeUpdateRequest: {
-            mode: components["schemas"]["CCPairAccessMode"];
-        };
         /** CCPairChecksRun */
         CCPairChecksRun: {
             /** Resolved At */
@@ -13717,40 +13669,6 @@ export interface components {
             other_doc_count: number;
             /** Config Fields */
             config_fields: string[];
-        };
-        /**
-         * CCPairIdsBackfillStatus
-         * @description Progress of the backfill that sets cc_pair_ids on the chunks of the
-         *     current index, and the search access mode that the backfill gates.
-         *     Document counts are current counts, so they can move while the backfill
-         *     runs. They are None when the backfill has not started or is complete.
-         */
-        CCPairIdsBackfillStatus: {
-            /** Index Name */
-            index_name: string;
-            /** Started */
-            started: boolean;
-            /** Completed */
-            completed: boolean;
-            /** Total Cc Pairs */
-            total_cc_pairs: number | null;
-            /** Pending Cc Pairs */
-            pending_cc_pairs: number | null;
-            /** Total Documents */
-            total_documents: number | null;
-            /** Completed Documents */
-            completed_documents: number | null;
-            /** Remaining Documents */
-            remaining_documents: number | null;
-            /** Current Cc Pair Name */
-            current_cc_pair_name: string | null;
-            access_mode: components["schemas"]["CCPairAccessMode"];
-            /** Filter Enabled */
-            filter_enabled: boolean;
-            /** Enforce Requested */
-            enforce_requested: boolean;
-            /** Mode Editable */
-            mode_editable: boolean;
         };
         /** CCPairIndexRun */
         CCPairIndexRun: {
@@ -28151,8 +28069,6 @@ export type BrowserUploadResponse = components['schemas']['BrowserUploadResponse
 export type BudgetUnit = components['schemas']['BudgetUnit'];
 export type BulkInviteResponse = components['schemas']['BulkInviteResponse'];
 export type BulkSetPermissionsRequest = components['schemas']['BulkSetPermissionsRequest'];
-export type CcPairAccessMode = components['schemas']['CCPairAccessMode'];
-export type CcPairAccessModeUpdateRequest = components['schemas']['CCPairAccessModeUpdateRequest'];
 export type CcPairChecksRun = components['schemas']['CCPairChecksRun'];
 export type CcPairDataAccess = components['schemas']['CCPairDataAccess'];
 export type CcPairDataAccessUpdateRequest = components['schemas']['CCPairDataAccessUpdateRequest'];
@@ -28161,7 +28077,6 @@ export type CcPairDocumentTypeBreakdown = components['schemas']['CCPairDocumentT
 export type CcPairFullInfo = components['schemas']['CCPairFullInfo'];
 export type CcPairGroupSyncRun = components['schemas']['CCPairGroupSyncRun'];
 export type CcPairHierarchyBreakdown = components['schemas']['CCPairHierarchyBreakdown'];
-export type CcPairIdsBackfillStatus = components['schemas']['CCPairIdsBackfillStatus'];
 export type CcPairIndexRun = components['schemas']['CCPairIndexRun'];
 export type CcPairManageAccessEntry = components['schemas']['CCPairManageAccessEntry'];
 export type CcPairManageAccessRow = components['schemas']['CCPairManageAccessRow'];
@@ -37419,72 +37334,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReindexProgress"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_cc_pair_ids_backfill_status: {
-        parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CCPairIdsBackfillStatus"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_cc_pair_access_mode: {
-        parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CCPairAccessModeUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CCPairIdsBackfillStatus"];
                 };
             };
             /** @description Validation Error */
