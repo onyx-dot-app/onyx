@@ -1,15 +1,18 @@
 """Tabular `Document.file_id` regression tests for the Directory connector.
 
 `_process_file` stamps `Document.file_id` with its `file_id` argument for
-tabular files ("stage these bytes" signal). The Directory connector passes
-its document id there -- a `directory:<source>:<sha>` string that is not a
-file-store record. These tests pin the corrected contract:
+every file. The Directory connector passes its document id there -- a
+`directory:<source>:<sha>` string that is a real file-store record only for
+standalone images (`_process_file` saves those bytes under exactly that
+id). These tests pin the corrected contract:
 
 - a freshly indexed tabular file must not carry the document id as
   `Document.file_id`;
 - a genuine staged-file reference (any id other than the document id) must
   survive unchanged;
-- non-tabular files (PDF) keep `Document.file_id=None` -- no regression;
+- non-image files (PDF) keep `Document.file_id=None` -- no regression;
+- a standalone image keeps `Document.file_id == document_id` -- the record
+  is real;
 - `_process_file` must still be called with `file_id=document_id`, because
   the same argument defines the embedded-image name prefix
   (`<file_id>_embedded_<idx>`).
@@ -223,3 +226,42 @@ def test_process_file_still_receives_document_id(
     # The prefix contract: embedded images would be keyed
     # f"{seen['file_id']}_embedded_<idx>" -- defined, not None.
     assert seen["file_id"] is not None
+
+
+def test_image_file_id_is_real_record_and_survives(
+    source_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A standalone image is saved under the document id by `_process_file`
+    itself (`store_image_and_create_section` writes exactly that key), so
+    the stamp is a real file-store record and must survive the clear."""
+    import onyx.connectors.file.connector as file_connector
+    from onyx.connectors.models import ImageSection
+
+    recorded: dict[str, str] = {}
+
+    def fake_store_image_and_create_section(**kwargs: Any) -> tuple[Any, str | None]:
+        recorded["file_id"] = kwargs["file_id"]
+        return ImageSection(image_file_id=kwargs["file_id"]), kwargs["file_id"]
+
+    monkeypatch.setattr(
+        file_connector,
+        "store_image_and_create_section",
+        fake_store_image_and_create_section,
+    )
+
+    image = source_root / "logo.png"
+    image.write_bytes(b"\x89PNG\r\n\x1a\n-fake-bytes")
+
+    connector = _make_connector(source_root)
+    result = connector._process_path(
+        "logo.png", start=None, end=None, apply_time_window=False
+    )
+
+    assert isinstance(result, Document), f"expected Document, got {result!r}"
+    assert result.sections, "image must still index with sections"
+    assert recorded["file_id"] == result.id, (
+        "_process_file must save the image bytes under the document id"
+    )
+    assert result.file_id == result.id, (
+        "the image record under the document id is real; the stamp must survive"
+    )
