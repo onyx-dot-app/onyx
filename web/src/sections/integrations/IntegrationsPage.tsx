@@ -304,7 +304,7 @@ export default function IntegrationsPage() {
         </>
       }
       // The empty state waits for the catalog: an entry to set up is a row.
-      loading={isLoading || (!hasAny && catalog.isLoading)}
+      loading={isLoading || (!showRequested && !hasAny && catalog.isLoading)}
       error={error ? t("loadFailed") : false}
     >
       {canCreate && <PlaygroundCapsNotice caps={caps} kind="integrations" />}

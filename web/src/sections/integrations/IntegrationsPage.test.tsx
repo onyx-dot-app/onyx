@@ -815,6 +815,24 @@ test("lists the servers that organization plugins need", async () => {
   ).toBeInTheDocument();
 });
 
+test("the Requested servers show while the catalog of an empty list still loads", async () => {
+  mockList({
+    "/api/admin/integrations": [],
+    "/api/admin/integrations/requested": [AIRTABLE],
+    "/api/integrations/catalog": () => new Promise(() => {}),
+  });
+  render(<IntegrationsPage />);
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+
+  await user.click(
+    await screen.findByRole("button", { name: `${copy.requested.title} (1)` })
+  );
+
+  expect(
+    await screen.findByRole("row", { name: "Set up airtable" })
+  ).toBeInTheDocument();
+});
+
 test("a requested server opens the setup page of its catalog entry, or else the add form", async () => {
   mockList({
     "/api/admin/integrations/requested": [
