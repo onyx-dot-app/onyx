@@ -161,6 +161,21 @@ an email. Sends
 on a request never fail the request. `PLAYGROUND_EMAILS_ENABLED=false` stops
 every playground email. Email sends time out after 30 seconds.
 
+**Playground trial emails.** A per-tenant beat task on the light worker,
+`ee/onyx/background/celery/tasks/playground_emails/tasks.py:playground_send_due_email`,
+sends the workspace creator the trial email that is due now, from the
+`EmailSequence` `ee/onyx/server/playground_emails/trial_emails.py:TRIAL_EMAILS`. The trial from
+the control plane is the period. The generic engine
+(`onyx/server/features/lifecycle_emails/engine.py`) picks it: an email's type
+says how it is decided (`RangedEmail` by a day range in the period,
+`ConditionedEmail` by a condition on the database, `RangedConditionedEmail` by
+both), the first due email in the sequence's order wins, and a person gets at
+most one email a day across all sequences. The record of what each person was
+sent, with each sequence's next check, is in the workspace's key-value store
+(`onyx/server/features/lifecycle_emails/sent_record.py`), so most runs stop at
+one read. `LIFECYCLE_EMAIL_DAY_SECONDS` sets the length of a day, so a test of a
+shortened trial gets every email.
+
 **Sign-up codes.** When `CLOUD_SIGNUP_CODES` holds codes, a new tenant needs
 one. `ee/onyx/server/tenants/provisioning.py:check_cloud_signup_code` refuses
 with `CLOUD_SIGNUP_CODE_REQUIRED`, which has a page on `/auth/error`. It runs in

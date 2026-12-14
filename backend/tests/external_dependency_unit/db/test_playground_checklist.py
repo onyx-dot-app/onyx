@@ -41,11 +41,13 @@ from onyx.db.models import (
     Credential,
     FederatedConnector,
     ScheduledTaskRun,
+    SearchDoc,
     User,
 )
 from onyx.db.persona import has_custom_personas
 from onyx.db.playground_checklist import (
     has_asked_question,
+    has_cited_own_document,
     has_published_file,
     has_scheduled_task,
 )
@@ -76,6 +78,44 @@ def _send(db_session: Session, chat: ChatSession, message_type: MessageType) -> 
         message_type=message_type,
         db_session=db_session,
     )
+
+
+def _cite(
+    db_session: Session,
+    chat: ChatSession,
+    *,
+    from_the_web: bool = False,
+    cited: bool = True,
+) -> None:
+    """An answer in ``chat`` that cites one document, or none."""
+    document = SearchDoc(
+        document_id=f"doc-{uuid4().hex}",
+        chunk_ind=0,
+        semantic_id="Handbook",
+        link=None,
+        blurb="Leave policy",
+        boost=0,
+        source_type=DocumentSource.WEB if from_the_web else DocumentSource.FILE,
+        hidden=False,
+        doc_metadata={},
+        score=1.0,
+        match_highlights=[],
+        is_internet=from_the_web,
+    )
+    db_session.add(document)
+    db_session.flush()
+    root = get_or_create_root_message(chat.id, db_session)
+    answer = create_new_chat_message(
+        chat_session_id=chat.id,
+        parent_message=root,
+        message="Twenty days a year [1].",
+        token_count=5,
+        message_type=MessageType.ASSISTANT,
+        db_session=db_session,
+    )
+    answer.search_docs = [document]
+    answer.citations = {1: document.id} if cited else None
+    db_session.commit()
 
 
 def test_a_sent_question_ticks_until_its_chat_is_deleted(
@@ -230,3 +270,32 @@ def test_a_federated_source_ticks_the_source_step(db_session: Session) -> None:
     finally:
         db_session.delete(federated)
         db_session.commit()
+
+
+def test_an_answer_citing_a_workspace_document_counts_until_its_chat_is_deleted(
+    db_session: Session, make_test_user: MakeTestUser
+) -> None:
+    user = make_test_user("checklist_cited")
+    chat = _chat(db_session, user)
+    assert not has_cited_own_document(db_session, user.id)
+
+    _cite(db_session, chat)
+    assert has_cited_own_document(db_session, user.id)
+
+    delete_chat_session(user.id, chat.id, db_session, hard_delete=False)
+    assert not has_cited_own_document(db_session, user.id)
+
+
+def test_web_citations_uncited_answers_bots_and_other_people_do_not_count(
+    db_session: Session, make_test_user: MakeTestUser
+) -> None:
+    user = make_test_user("checklist_cited_not")
+    someone_else = make_test_user("checklist_cited_other")
+
+    _cite(db_session, _chat(db_session, user), from_the_web=True)
+    _cite(db_session, _chat(db_session, user), cited=False)
+    _cite(db_session, _chat(db_session, user, bot=True))
+    _cite(db_session, _chat(db_session, someone_else))
+
+    assert not has_cited_own_document(db_session, user.id)
+    assert has_cited_own_document(db_session, someone_else.id)
