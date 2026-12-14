@@ -2036,6 +2036,11 @@ TARGET_AVAILABLE_TENANTS = int(os.environ.get("TARGET_AVAILABLE_TENANTS", "5"))
 # positive value.
 PLAYGROUND_DAILY_SIGNUP_CAP = _int_env("PLAYGROUND_DAILY_SIGNUP_CAP", 0) or 0
 
+# Playground only: false stops every playground email.
+PLAYGROUND_EMAILS_ENABLED = (
+    os.environ.get("PLAYGROUND_EMAILS_ENABLED", "true").lower() == "true"
+)
+
 # Master switch for the tenant work-gating feature. Controls the `enabled`
 # axis only — flipping this True puts the feature in shadow mode (compute
 # the gate, log skip counts, but do not actually skip). The `enforce` axis

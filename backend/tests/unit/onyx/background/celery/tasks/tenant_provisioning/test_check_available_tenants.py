@@ -17,6 +17,7 @@ from ee.onyx.background.celery.tasks.tenant_provisioning.tasks import (
     _MAX_TENANTS_PER_RUN,
     check_available_tenants,
 )
+from onyx.configs.constants import OnyxCeleryQueues, OnyxCeleryTask
 
 # Access the underlying function directly, bypassing Celery's task wrapper
 # which injects `self` as the first argument when bind=True.
@@ -209,3 +210,80 @@ class TestCheckAvailableTenants:
         _check_available_tenants()
 
         assert mock_pre_provision.call_count == 1
+
+
+_TASKS = "ee.onyx.background.celery.tasks.tenant_provisioning.tasks"
+
+
+@pytest.fixture()
+def send_task(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    mock = MagicMock()
+    monkeypatch.setattr(check_available_tenants.app, "send_task", mock)
+    return mock
+
+
+@pytest.fixture()
+def playground_pool(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Playground emails on, and a pool that already has a tenant."""
+    monkeypatch.setattr(f"{_TASKS}.PLAYGROUND_EMAILS_ON", True)
+    monkeypatch.setattr(f"{_TASKS}.TARGET_AVAILABLE_TENANTS", 1)
+    _mock_available_count(monkeypatch, 1)
+
+
+@pytest.mark.usefixtures("_enable_multi_tenant", "mock_redis", "mock_pre_provision")
+class TestRefusedSignupEmails:
+    """After a run that leaves tenants in the pool, the playground's emails to
+    refused sign-ups go to the light worker."""
+
+    @pytest.mark.parametrize(
+        ("emails_on", "available", "target", "sends"),
+        [
+            (True, 3, 3, True),
+            (True, 0, 2, True),
+            (True, 0, 0, False),
+            (False, 3, 3, False),
+        ],
+    )
+    def test_sent_only_with_emails_on_and_tenants_in_the_pool(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        send_task: MagicMock,
+        emails_on: bool,
+        available: int,
+        target: int,
+        sends: bool,
+    ) -> None:
+        monkeypatch.setattr(f"{_TASKS}.PLAYGROUND_EMAILS_ON", emails_on)
+        monkeypatch.setattr(f"{_TASKS}.TARGET_AVAILABLE_TENANTS", target)
+        _mock_available_count(monkeypatch, available)
+
+        _check_available_tenants()
+
+        assert send_task.called is sends
+
+    @pytest.mark.usefixtures("playground_pool")
+    def test_goes_to_the_light_worker_with_an_expiry(
+        self, send_task: MagicMock
+    ) -> None:
+        _check_available_tenants()
+
+        send_task.assert_called_once()
+        assert send_task.call_args.args == (
+            OnyxCeleryTask.PLAYGROUND_TELL_REFUSED_SIGNUPS,
+        )
+        assert send_task.call_args.kwargs["queue"] == OnyxCeleryQueues.PLAYGROUND_EMAILS
+        assert send_task.call_args.kwargs["expires"] > 0
+
+    @pytest.mark.usefixtures("playground_pool")
+    def test_sent_after_the_pool_lock_is_released(
+        self, mock_redis: MagicMock, send_task: MagicMock
+    ) -> None:
+        order: list[str] = []
+        mock_redis.lock.return_value.release.side_effect = lambda: order.append(
+            "release"
+        )
+        send_task.side_effect = lambda *_, **__: order.append("send")
+
+        _check_available_tenants()
+
+        assert order == ["release", "send"]

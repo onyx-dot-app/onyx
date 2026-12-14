@@ -44,6 +44,9 @@ from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
 
+# A mail server that stops answering must not hold the caller forever.
+_EMAIL_SEND_TIMEOUT_SECONDS = 30
+
 HTML_EMAIL_TEMPLATE = """\
 <!DOCTYPE html>
 <html lang="en">
@@ -171,6 +174,11 @@ def _load_application_name() -> str:
         return ONYX_DEFAULT_APPLICATION_NAME
 
 
+def build_cta_button(text: str, link: str) -> str:
+    """A call-to-action button in the layout of ``HTML_EMAIL_TEMPLATE``."""
+    return f'<a class="cta-button" href="{link}">{text}</a>'
+
+
 def build_html_email(
     application_name: str | None,
     heading: str,
@@ -183,7 +191,7 @@ def build_html_email(
         community_link_fragment = f'<br>Have questions? Join our Discord community <a href="{ONYX_DISCORD_URL}">here</a>.'
 
     if cta_text and cta_link:
-        cta_block = f'<a class="cta-button" href="{cta_link}">{cta_text}</a>'
+        cta_block = build_cta_button(cta_text, cta_link)
     else:
         cta_block = ""
     return HTML_EMAIL_TEMPLATE.format(
@@ -302,6 +310,7 @@ def send_email_with_sendgrid(
     mail_json = mail.get()
 
     sg = sendgrid.SendGridAPIClient(api_key=SENDGRID_API_KEY)
+    sg.client.timeout = _EMAIL_SEND_TIMEOUT_SECONDS
     response = sg.client.mail.send.post(request_body=mail_json)  # can raise
     if response.status_code != 202:
         logger.warning("Unexpected status code %s", response.status_code)
@@ -350,7 +359,7 @@ def send_email_with_smtplib(
         html_part = MIMEText(html_body, "html")
         msg.attach(html_part)
 
-    with smtplib.SMTP(SMTP_SERVER, SMTP_PORT) as s:
+    with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=_EMAIL_SEND_TIMEOUT_SECONDS) as s:
         if SMTP_STARTTLS:
             s.starttls()
         if SMTP_USER and SMTP_PASS:
@@ -551,17 +560,22 @@ def build_magic_link_email(
     return text_content, html_content
 
 
+def load_email_branding() -> tuple[str, bytes]:
+    """The application name and logo for an email that may go to a person with
+    no workspace. On multi-tenant a signed-out request cannot read a workspace,
+    so the deployment's own name and logo apply."""
+    if MULTI_TENANT:
+        return (
+            ONYX_DEFAULT_APPLICATION_NAME,
+            OnyxRuntime.get_emailable_logo(workspace_branding=False).data,
+        )
+    return _load_application_name(), OnyxRuntime.get_emailable_logo().data
+
+
 def send_magic_link_email(
     user_email: str, link: str, mail_from: str = EMAIL_FROM
 ) -> None:
-    # On multi-tenant the person may have no workspace yet, and a signed-out
-    # request cannot read one. The deployment's own name and logo apply.
-    if MULTI_TENANT:
-        application_name = ONYX_DEFAULT_APPLICATION_NAME
-        onyx_file = OnyxRuntime.get_emailable_logo(workspace_branding=False)
-    else:
-        application_name = _load_application_name()
-        onyx_file = OnyxRuntime.get_emailable_logo()
+    application_name, logo = load_email_branding()
     minutes_valid = max(1, MAGIC_LINK_TTL_SECONDS // 60)
 
     text_content, html_content = build_magic_link_email(
@@ -573,7 +587,7 @@ def send_magic_link_email(
         html_content,
         text_content,
         mail_from,
-        inline_png=("logo.png", onyx_file.data),
+        inline_png=("logo.png", logo),
         # The link signs the recipient in. An archive copy would let anyone
         # who reads the archive do the same.
         archive=False,

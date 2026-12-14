@@ -136,11 +136,28 @@ the day's slots (`ee/onyx/server/tenants/signup_cap.py:playground_signup_slot`):
 an atomic increment of a per-UTC-day counter in the shared cache, taken before
 the pool step so a tenant still being built counts. Past
 `PLAYGROUND_DAILY_SIGNUP_CAP` the sign-up is refused with
-`PLAYGROUND_SIGNUP_FULL`. A sign-up that fails after taking a slot gives it
-back. The API server does not start on the playground without a positive cap
-(`onyx/main.py:validate_playground_settings`). A cache that does not answer lets
-the sign-up in. When the pool is empty the tenant is built inside the request,
-and the build is logged when it passes 120 s.
+`PLAYGROUND_SIGNUP_FULL`, after the slot's `on_refused` callback runs. A sign-up
+that fails after taking a slot gives it back. The API server does not start on
+the playground without a positive cap (`onyx/main.py:validate_playground_settings`).
+A cache that does not answer lets the sign-up in. When the pool is empty the
+tenant is built inside the request, and the build is logged when it passes 120 s.
+
+**Playground emails.** The texts are entries in
+`ee/onyx/server/playground_emails/catalog.py`, built from the generic lifecycle
+email module (`onyx/server/features/lifecycle_emails/`): an email is a subject,
+a heading and body blocks (paragraphs and buttons), and it renders itself to
+plain text and HTML in the layout of `onyx/auth/email_utils.py`, with the name
+and logo from `load_email_branding`. A sign-up that builds its tenant sends
+"your workspace is ready". A refused sign-up is noted by
+`ee/onyx/server/playground_emails/signups.py:note_refused_signup`: the address
+goes into the day's refused set and gets one "we got your request" email a day.
+After a pool run that leaves tenants, the pool task sends
+`PLAYGROUND_TELL_REFUSED_SIGNUPS` to the light worker
+(`ee/onyx/background/celery/tasks/playground_emails/tasks.py`), which emails the
+addresses refused on the two days before today that workspaces are available,
+while today has room, up to 200 a run, and removes each address it told. Sends
+on a request never fail the request. `PLAYGROUND_EMAILS_ENABLED=false` stops
+every playground email. Email sends time out after 30 seconds.
 
 **Sign-up codes.** When `CLOUD_SIGNUP_CODES` holds codes, a new tenant needs
 one. `ee/onyx/server/tenants/provisioning.py:check_cloud_signup_code` refuses

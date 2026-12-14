@@ -655,6 +655,10 @@ class OnyxCeleryQueues:
     # consumed by the light worker. Each run is one model call.
     MEMORY_DREAMING = "memory_dreaming"
 
+    # Playground emails, consumed by the light worker, so a slow mail server
+    # never holds the monitoring worker that refills the tenant pool.
+    PLAYGROUND_EMAILS = "playground_emails"
+
 
 class OnyxCeleryWorker(StrEnum):
     """A Celery worker, named after its onyx.background.celery.versioned_apps
@@ -690,6 +694,7 @@ CELERY_WORKER_QUEUES: dict[OnyxCeleryWorker, tuple[str, ...]] = {
         OnyxCeleryQueues.SUGGESTED_QUESTIONS,
         OnyxCeleryQueues.CHAT_COMPACTION,
         OnyxCeleryQueues.MEMORY_DREAMING,
+        OnyxCeleryQueues.PLAYGROUND_EMAILS,
     ),
     OnyxCeleryWorker.HEAVY: (
         OnyxCeleryQueues.CONNECTOR_PRUNING,
@@ -749,6 +754,7 @@ class OnyxRedisLocks:
     CHAT_TTL_CHAIN_ACTIVE = "da_lock:chat_ttl_chain_active"
     CHECK_AVAILABLE_TENANTS_LOCK = "da_lock:check_available_tenants"
     CLOUD_PRE_PROVISION_TENANT_LOCK = "da_lock:pre_provision_tenant"
+    PLAYGROUND_SIGNUPS_OPEN_EMAIL_LOCK = "da_lock:playground_signups_open_email"
 
     PRUNING_LOCK_PREFIX = "da_lock:pruning"
     ORPHAN_TAG_SWEEP_LOCK = "da_lock:orphan_tag_sweep"
@@ -870,6 +876,9 @@ class OnyxCeleryTask:
     # Playground suggested questions
     GENERATE_SUGGESTED_QUESTIONS_POOL = "generate_suggested_questions_pool"
     GENERATE_SUGGESTED_QUESTIONS_FOR_USER = "generate_suggested_questions_for_user"
+
+    # Playground emails
+    PLAYGROUND_TELL_REFUSED_SIGNUPS = "playground_tell_refused_signups"
 
     # Published file indexing
     CHECK_FOR_CHAT_ARTIFACT_INDEXING = "check_for_chat_artifact_indexing"

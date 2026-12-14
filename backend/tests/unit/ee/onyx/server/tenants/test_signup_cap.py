@@ -2,12 +2,14 @@
 sign-up past the cap is refused."""
 
 from datetime import datetime, timedelta, timezone
+from unittest.mock import AsyncMock
 
 import pytest
 
 from ee.onyx.server.tenants import signup_cap
 from ee.onyx.server.tenants.signup_cap import (
     PLAYGROUND_SIGNUP_FULL_CODE,
+    admitted_today,
     playground_signup_slot,
 )
 from onyx.error_handling.exceptions import OnyxError
@@ -17,7 +19,7 @@ CAP = 2
 
 
 def _day(days_back: int = 0) -> str:
-    return signup_cap._utc_day(datetime.now(timezone.utc) - timedelta(days=days_back))
+    return signup_cap.utc_day(datetime.now(timezone.utc) - timedelta(days=days_back))
 
 
 def _admitted(cache: FakeCache, days_back: int = 0) -> int:
@@ -59,6 +61,21 @@ class TestSignupSlot:
             assert refusal.value.detail == PLAYGROUND_SIGNUP_FULL_CODE
 
         assert _admitted(cache) == CAP
+
+    @pytest.mark.asyncio
+    async def test_a_refusal_calls_on_refused_once(self, cache: FakeCache) -> None:
+        on_refused = AsyncMock()
+        for _ in range(CAP):
+            async with playground_signup_slot(on_refused=on_refused):
+                pass
+        on_refused.assert_not_called()
+
+        with pytest.raises(OnyxError):
+            async with playground_signup_slot(on_refused=on_refused):
+                pass
+
+        on_refused.assert_awaited_once_with()
+        assert admitted_today(cache) == CAP
 
     @pytest.mark.asyncio
     async def test_a_failed_sign_up_gives_its_slot_back(self, cache: FakeCache) -> None:
