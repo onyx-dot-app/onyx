@@ -11,6 +11,7 @@ import { completeIntegrationOAuth } from "@/lib/integrations/svc";
 import { leaveOAuthCallback, reportOAuthCallback } from "@/lib/oauth/launch";
 import { withDesktopOAuthHandoff } from "@/sections/oauth/DesktopOAuthHandoff";
 import { customizeTabHref } from "@/lib/customize/paths";
+import { fetchErrorDetail } from "@/lib/fetcher";
 
 const FALLBACK_PATH = customizeTabHref("integrations");
 
@@ -64,8 +65,7 @@ function IntegrationOAuthCallbackContent() {
         leaveOAuthCallback(() => loadPage(redirectPath, { replace: true }));
       },
       (error: unknown) => {
-        const description =
-          error instanceof Error && error.message ? error.message : t("failed");
+        const description = fetchErrorDetail(error) ?? t("failed");
         if (
           reportOAuthCallback(attempt, false, undefined, {
             title: t("errorTitle"),

@@ -5,7 +5,11 @@ import React, { useContext } from "react";
 import { flushSync } from "react-dom";
 import type { ButtonType, IconFunctionComponent, RichStr } from "@opal/types";
 import type { Route } from "next";
-import { Interactive, type InteractiveStatefulVariant } from "@opal/core";
+import {
+  Interactive,
+  type InteractiveStatefulInteraction,
+  type InteractiveStatefulVariant,
+} from "@opal/core";
 import {
   SidebarLabelTooltipOffContext,
   useSidebarFolded,
@@ -46,6 +50,12 @@ interface SidebarTabProps {
 
   /** Shimmers a string label, for an item whose work is still in progress. */
   loading?: boolean;
+
+  /**
+   * Forces a visual state, e.g. `"hover"` while the tab's label is edited in
+   * place, so it keeps its hover look. @default "rest"
+   */
+  interaction?: InteractiveStatefulInteraction;
 
   onClick?: React.MouseEventHandler<HTMLElement>;
   href?: string;
@@ -141,6 +151,7 @@ function SidebarTab({
   nested,
   disabled,
   loading,
+  interaction,
 
   onClick,
   href,
@@ -256,6 +267,7 @@ function SidebarTab({
       <Interactive.Stateful
         variant={variant}
         state={selected ? "selected" : "empty"}
+        interaction={interaction}
         disabled={disabled}
         type="button"
         group="group/SidebarTab"

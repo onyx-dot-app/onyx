@@ -5,51 +5,54 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import IntegrationKind
-from onyx.db.integration import (
-    get_extra_server_urls,
-    list_mcp_servers_by_integration,
-    organization_integration_ids,
-)
+from onyx.auth.permissions import has_global_permission, has_permission
+from onyx.db.enums import Permission, PermissionAuthority
 from onyx.db.integration_access import (
     load_user_integration_states,
     set_integration_preferences__no_commit,
 )
 from onyx.db.models import User
 from onyx.db.plugin import get_versions_needs, list_organization_plugin_versions
+from onyx.db.plugin_access import load_user_plugin_states
 from onyx.integrations.connection_models import ConnectionState
+from onyx.integrations.integration_catalog import catalog_product_of, server_identity
 from onyx.integrations.models import (
+    IntegrationStateReason,
     NeedCounts,
     PluginNeedState,
     PluginNeedView,
     RequestedPlugin,
     RequestedServer,
 )
-from onyx.integrations.service import list_member_integrations
+from onyx.integrations.service import (
+    catalog_product_works_personally,
+    list_member_integrations,
+)
 from onyx.server.features.integrations.models import (
     MemberIntegration,
     MemberIntegrationState,
 )
-from onyx.skills.models import PluginNeed
-from onyx.utils.url import mcp_server_match_key, mcp_server_url_problem
+from onyx.skills.models import PluginNeed, ServerKey
+from onyx.utils.url import mcp_server_url_problem
 
 _STATE_RANK: dict[MemberIntegrationState, int] = {
-    MemberIntegrationState.ON: 0,
-    MemberIntegrationState.TURN_ON: 1,
-    MemberIntegrationState.SIGN_IN: 2,
-    MemberIntegrationState.NO_ACCESS: 3,
+    MemberIntegrationState.CONNECTED: 0,
+    MemberIntegrationState.NOT_CONNECTED: 1,
+    MemberIntegrationState.NOT_AVAILABLE: 2,
 }
 
 
 def _integrations_by_url(
-    integrations: Sequence[MemberIntegration],
+    integrations: Sequence[MemberIntegration], *, off_products: bool = False
 ) -> dict[str, list[MemberIntegration]]:
     by_url: dict[str, list[MemberIntegration]] = {}
     for integration in integrations:
-        urls = list(integration.extra_server_urls)
-        if integration.kind is IntegrationKind.MCP and integration.server_url:
-            urls.append(integration.server_url)
-        keys = {mcp_server_match_key(url) for url in urls}
+        urls = [
+            *integration.extra_server_urls,
+            *integration.mcp_servers.values(),
+            *(integration.off_server_urls if off_products else ()),
+        ]
+        keys = {server_identity(url) for url in urls}
         for key in keys:
             if key is not None:
                 by_url.setdefault(key, []).append(integration)
@@ -67,26 +70,55 @@ def _checked_need(need: PluginNeed) -> PluginNeed:
 def _url_matches(
     need: PluginNeed, by_url: dict[str, list[MemberIntegration]]
 ) -> list[MemberIntegration]:
-    key = mcp_server_match_key(need.url) if need.url is not None else None
+    key = server_identity(need.url) if need.url is not None else None
     return by_url.get(key, []) if key is not None else []
 
 
-def need_integration_ids(
-    needs: Iterable[PluginNeed], integrations: Sequence[MemberIntegration]
-) -> list[tuple[str, frozenset[int]]]:
-    """Each need's server name, with the integrations whose server it is:
-    none for an unsupported need. Unlike ``need_views``, every integration
-    that shares a need's URL matches, not only the one closest to usable."""
-    by_url = _integrations_by_url(integrations)
-    matches: list[tuple[str, frozenset[int]]] = []
+def _closest_to_usable(
+    candidates: Sequence[MemberIntegration],
+) -> MemberIntegration | None:
+    """Of the integrations that serve one URL: the one that is on, else the
+    one with a ready sign-in. On a tie, one that the user can see, then one
+    that the user manages."""
+    if not candidates:
+        return None
+    return min(
+        candidates,
+        key=lambda integration: (
+            _STATE_RANK[integration.access.state],
+            integration.status.state is not ConnectionState.CONNECTED,
+            not integration.listed,
+            not integration.access.can_manage,
+        ),
+    )
+
+
+def need_server_keys(
+    needs: Iterable[PluginNeed],
+    integrations: Sequence[MemberIntegration],
+    *,
+    off_products: bool = False,
+) -> list[tuple[str, frozenset[ServerKey]]]:
+    """Each need's server name, with the servers at its URL: none for an
+    unsupported need. A URL that an admin linked to an integration names each
+    server of it. Unlike ``need_views``, every integration that shares a
+    need's URL matches, not only the one closest to usable.
+    ``off_products``: a product that is off in an integration matches too.
+    Tools never match it, because an off product has no tools."""
+    by_url = _integrations_by_url(integrations, off_products=off_products)
+    matches: list[tuple[str, frozenset[ServerKey]]] = []
     for need in needs:
         need = _checked_need(need)
-        ids = (
-            frozenset(integration.id for integration in _url_matches(need, by_url))
-            if need.supported
-            else frozenset[int]()
-        )
-        matches.append((need.name, ids))
+        key = server_identity(need.url) if need.url is not None else None
+        keys: set[ServerKey] = set()
+        for integration in _url_matches(need, by_url) if need.supported else []:
+            servers = [
+                server_id
+                for server_id, url in integration.mcp_servers.items()
+                if server_identity(url) == key
+            ]
+            keys.update((integration.id, server_id) for server_id in servers or [None])
+        matches.append((need.name, frozenset(keys)))
     return matches
 
 
@@ -98,13 +130,7 @@ def need_views(
     views: list[PluginNeedView] = []
     for need in needs:
         need = _checked_need(need)
-        # Several integrations can share a server URL; the need uses the one
-        # that is closest to usable.
-        match = min(
-            _url_matches(need, by_url),
-            key=lambda integration: _STATE_RANK[integration.access.state],
-            default=None,
-        )
+        match = _closest_to_usable(_url_matches(need, by_url))
         if not need.supported:
             state = PluginNeedState.NOT_SUPPORTED
         elif match is None:
@@ -123,45 +149,143 @@ def need_views(
     return views
 
 
-def integrations_for_needs(user: User, db_session: Session) -> list[MemberIntegration]:
-    """The member integrations, with the server URL of each no-access MCP
-    integration for matching only. Never return these rows to the user."""
-    integrations = list_member_integrations(user, db_session)
-    servers = list_mcp_servers_by_integration(
-        [
-            integration.id
-            for integration in integrations
-            if integration.kind is IntegrationKind.MCP
-            and integration.server_url is None
-        ],
-        db_session,
-    )
-    # A no-access row carries no linked URLs either; load them to match.
-    linked = get_extra_server_urls(
-        [
-            integration.id
-            for integration in integrations
-            if integration.access.state is MemberIntegrationState.NO_ACCESS
-        ],
-        db_session,
-    )
-    return [
-        integration.model_copy(
-            update={
-                **(
-                    {"server_url": servers[integration.id].server_url}
-                    if integration.id in servers
-                    else {}
-                ),
-                **(
-                    {"extra_server_urls": linked[integration.id]}
-                    if integration.id in linked
-                    else {}
-                ),
-            }
-        )
+def member_need_views(
+    needs: Iterable[PluginNeed],
+    integrations: Sequence[MemberIntegration],
+    can_set_up: bool,
+    can_add_own: bool = False,
+) -> list[PluginNeedView]:
+    """The need views that a user sees, each with the user's member state and
+    its reason: one for each integration, which signs in once for all of its
+    servers, and one for each catalog entry that no integration serves yet.
+    When several integrations from one catalog entry serve a need, the need
+    joins the one closest to usable. The view takes the name of the
+    integration or the catalog entry. A need on a
+    product that is off in its integration joins that integration's view
+    with the reason product_off. An integration with the product on wins,
+    unless the user can use or see only an integration with the product
+    off. Other needs keep a view each, as Not
+    available. A need on an integration that the user cannot see
+    (``MemberIntegration.listed``) keeps the need's own name and no
+    integration ID: it is Not available (no_access). `can_set_up`: the user
+    can add integrations for the organization. `can_add_own`: the user can add
+    their own, so a catalog entry that works personally can be set up too."""
+    by_id = {integration.id: integration for integration in integrations}
+    off_keys = {
+        integration.id: {server_identity(url) for url in integration.off_server_urls}
         for integration in integrations
-    ]
+    }
+    groups: dict[tuple[str, int | str], int] = {}
+    views: list[PluginNeedView] = []
+    for view in need_views(needs, integrations):
+        server = server_identity(view.url) if view.url is not None else None
+        added = view.state is PluginNeedState.NOT_ADDED
+        on_match = (
+            by_id.get(view.integration_id) if view.integration_id is not None else None
+        )
+        off_match = (
+            _closest_to_usable(
+                [
+                    integration
+                    for integration in integrations
+                    if server in off_keys[integration.id]
+                ]
+            )
+            if server is not None
+            and view.state in (PluginNeedState.NOT_ADDED, PluginNeedState.NOT_AVAILABLE)
+            else None
+        )
+        # A product that is on wins over a product that is off, unless the
+        # user can use or see only the integration with the product off.
+        if (
+            on_match is not None
+            and off_match is not None
+            and (_STATE_RANK[on_match.access.state], not on_match.listed)
+            <= (_STATE_RANK[off_match.access.state], not off_match.listed)
+        ):
+            off_match = None
+        product_off = off_match is not None
+        match = (
+            catalog_product_of(view.url)
+            if added and not product_off and view.url is not None
+            else None
+        )
+        entry = match.entry if match is not None else None
+        # A product that needs an organization client keeps the entry admin-only.
+        personal = (
+            match is not None
+            and can_add_own
+            and catalog_product_works_personally(match.entry, match.product)
+        )
+        integration = off_match if off_match is not None else on_match
+        if integration is not None and not integration.listed:
+            views.append(
+                view.model_copy(
+                    update={
+                        "integration_id": None,
+                        "state": PluginNeedState.NOT_AVAILABLE,
+                        "reason": IntegrationStateReason.NO_ACCESS,
+                    }
+                )
+            )
+            continue
+        if integration is not None:
+            group: tuple[str, int | str] = ("integration", integration.id)
+            update = {
+                "name": integration.name,
+                "integration_id": integration.id,
+                "state": PluginNeedState(integration.access.state.value),
+                "reason": integration.access.reason,
+                "can_set_up": integration.access.can_manage,
+            }
+        elif entry is not None:
+            group = ("catalog", entry.key)
+            update = {
+                "name": entry.name,
+                "catalog_key": entry.key,
+                "state": PluginNeedState.NOT_AVAILABLE,
+                "reason": IntegrationStateReason.NOT_SET_UP,
+                "can_set_up": can_set_up or personal,
+            }
+        else:
+            views.append(
+                view.model_copy(
+                    update={
+                        "state": PluginNeedState.NOT_AVAILABLE,
+                        "reason": IntegrationStateReason.NOT_SUPPORTED
+                        if view.state is PluginNeedState.NOT_SUPPORTED
+                        else IntegrationStateReason.NOT_SET_UP,
+                        "can_set_up": can_set_up
+                        and view.state is PluginNeedState.NOT_ADDED,
+                    }
+                )
+            )
+            continue
+        if group in groups:
+            if entry is not None and not (can_set_up or personal):
+                index = groups[group]
+                views[index] = views[index].model_copy(update={"can_set_up": False})
+            if product_off:
+                index = groups[group]
+                views[index] = views[index].model_copy(
+                    update={"reason": IntegrationStateReason.PRODUCT_OFF}
+                )
+            continue
+        if product_off:
+            update["reason"] = IntegrationStateReason.PRODUCT_OFF
+        groups[group] = len(views)
+        views.append(view.model_copy(update=update))
+    return views
+
+
+def can_set_up_integrations(user: User) -> bool:
+    return (
+        has_permission(user, Permission.MANAGE_ACTIONS) is not PermissionAuthority.NONE
+    )
+
+
+def can_add_own_integrations(user: User) -> bool:
+    return has_global_permission(user, Permission.CREATE_INTEGRATIONS)
 
 
 def requested_servers(user: User, db_session: Session) -> list[RequestedServer]:
@@ -169,26 +293,26 @@ def requested_servers(user: User, db_session: Session) -> list[RequestedServer]:
     needs = get_versions_needs([plugin.version_id for plugin in plugins], db_session)
     if not needs:
         return []
-    # A request is met by an integration the organization offers, not by one
-    # that only the viewer (or its owner) can use.
-    offered = organization_integration_ids(db_session)
-    integrations = [
-        integration
-        for integration in integrations_for_needs(user, db_session)
-        if integration.id in offered
-    ]
+    # Any integration of the server meets a request, also one that is Off.
+    integrations = list_member_integrations(user, db_session, each_integration=True)
     servers: dict[str, RequestedServer] = {}
     for plugin in plugins:
         for view in need_views(needs.get(plugin.version_id, []), integrations):
             if view.state is not PluginNeedState.NOT_ADDED or view.url is None:
                 continue
-            key = mcp_server_match_key(view.url)
+            key = server_identity(view.url)
             if key is None:
                 continue
+            # A catalog entry is one request for all of its servers.
+            match = catalog_product_of(view.url)
             server = servers.setdefault(
-                key,
+                f"catalog:{match.entry.key}" if match is not None else key,
                 RequestedServer(
-                    name=view.name, url=view.url, transport=view.transport, plugins=[]
+                    name=match.entry.name if match is not None else view.name,
+                    url=view.url,
+                    transport=view.transport,
+                    catalog_key=match.entry.key if match is not None else None,
+                    plugins=[],
                 ),
             )
             if all(existing.id != plugin.plugin_id for existing in server.plugins):
@@ -200,10 +324,19 @@ def requested_servers(user: User, db_session: Session) -> list[RequestedServer]:
     )
 
 
+def _need_met(view: PluginNeedView) -> bool:
+    # A view of a connected integration holds the needs on its products that
+    # are off too: the plugin cannot use those.
+    return (
+        view.state is PluginNeedState.CONNECTED
+        and view.reason is not IntegrationStateReason.PRODUCT_OFF
+    )
+
+
 def need_counts(views: Sequence[PluginNeedView]) -> NeedCounts:
     supported = [view for view in views if view.supported]
     return NeedCounts(
-        available_count=sum(view.state is PluginNeedState.ON for view in supported),
+        available_count=sum(_need_met(view) for view in supported),
         needed_count=len(supported),
         integration_ids=sorted(
             {view.integration_id for view in views if view.integration_id is not None}
@@ -223,9 +356,14 @@ def needs_of_versions(
     }
     if not needs:
         return {}
-    integrations = integrations_for_needs(user, db_session)
+    integrations = list_member_integrations(user, db_session, each_integration=True)
     return {
-        version_id: need_views(version_needs, integrations)
+        version_id: member_need_views(
+            version_needs,
+            integrations,
+            can_set_up_integrations(user),
+            can_add_own_integrations(user),
+        )
         for version_id, version_needs in needs.items()
     }
 
@@ -235,7 +373,7 @@ def turn_on_needed_integrations__no_commit(
 ) -> bool:
     if not needs:
         return False
-    integrations = integrations_for_needs(user, db_session)
+    integrations = list_member_integrations(user, db_session, each_integration=True)
     connected = {
         integration.id
         for integration in integrations
@@ -244,7 +382,8 @@ def turn_on_needed_integrations__no_commit(
     to_turn_on = {
         view.integration_id
         for view in need_views(needs, integrations)
-        if view.state is PluginNeedState.TURN_ON and view.integration_id in connected
+        if view.state is PluginNeedState.NOT_CONNECTED
+        and view.integration_id in connected
     }
     # Access can change after the integrations load: skip the ones the user
     # lost, so that one change does not fail every enable of the request.
@@ -264,6 +403,37 @@ def unavailable_need_names(
             view.name
             for views in needs_of_versions(user, version_ids, db_session).values()
             for view in views
-            if view.state is not PluginNeedState.ON
+            if not _need_met(view)
         }
     )
+
+
+def with_plugin_users(
+    user: User, integrations: Sequence[MemberIntegration], db_session: Session
+) -> list[MemberIntegration]:
+    """The integrations, each with the names of the user's installed plugins
+    (turned on for the user, Required ones too) that need it. The user
+    disconnects such an integration only after uninstalling the plugins."""
+    plugins = [
+        state
+        for state in load_user_plugin_states([user.id], db_session)
+        if state.enabled
+    ]
+    needs = (
+        get_versions_needs({plugin.version_id for plugin in plugins}, db_session)
+        if plugins
+        else {}
+    )
+    users: dict[int, set[str]] = {}
+    for plugin in plugins:
+        for _server, keys in need_server_keys(
+            needs.get(plugin.version_id, []), integrations, off_products=True
+        ):
+            for integration_id, _server_id in keys:
+                users.setdefault(integration_id, set()).add(plugin.plugin_name)
+    return [
+        integration.model_copy(
+            update={"used_by_plugins": sorted(users.get(integration.id, set()))}
+        )
+        for integration in integrations
+    ]

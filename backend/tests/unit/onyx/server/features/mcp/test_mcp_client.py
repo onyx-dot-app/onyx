@@ -1,7 +1,7 @@
 import asyncio
 import json
 import threading
-from collections.abc import Callable, Coroutine
+from collections.abc import AsyncIterator, Callable, Coroutine
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -11,8 +11,11 @@ from mcp import ClientSession, MCPError
 from mcp.types import (
     REQUEST_TIMEOUT,
     CallToolRequest,
+    ElicitResult,
+    InputRequiredResult,
     TextContent,
 )
+from mcp.types.version import LATEST_MODERN_VERSION
 from pydantic import JsonValue
 
 from onyx.db.enums import MCPTransport
@@ -185,7 +188,7 @@ def test_call_tool_does_not_fetch_tools_list() -> None:
     request, result_type = session.send_request.await_args_list[0].args
     assert isinstance(request, CallToolRequest)
     assert request.params.name == "lookup"
-    assert result_type is client.MCPCallResult
+    assert result_type is client._CALL_RESULT
 
 
 def _mock_server_factory(
@@ -230,6 +233,53 @@ def test_http_auth_rejection_keeps_its_status(status: int) -> None:
     assert client.http_status(error.value) == status
     assert client.has_auth_rejection_response(error.value)
     assert client.has_unauthorized_response(error.value) is (status == 401)
+
+
+def test_discovery_stops_reading_a_huge_tool_list(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A member can add any server URL, so tool discovery must not read an
+    unbounded tool list into memory."""
+    sent = [0]
+    chunk = b" " * (1024 * 1024)
+
+    class HugeBody(httpx2.AsyncByteStream):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            for _ in range(48):
+                sent[0] += len(chunk)
+                yield chunk
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if request.method != "POST":
+            return httpx2.Response(405, request=request)
+        message = json.loads(request.content)
+        if "id" not in message:
+            return httpx2.Response(202, request=request)
+        if message["method"] == "tools/list":
+            return httpx2.Response(
+                200,
+                headers={"content-type": "application/json"},
+                stream=HugeBody(),
+                request=request,
+            )
+        reply: dict[str, object] = {"jsonrpc": "2.0", "id": message["id"]}
+        if message["method"] == "initialize":
+            reply["result"] = {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "Huge", "version": "1"},
+            }
+        else:
+            reply["error"] = {"code": -32601, "message": "Method not found"}
+        return httpx2.Response(200, json=reply, request=request)
+
+    monkeypatch.setattr(
+        client, "mcp_ssrf_httpx_client_factory", _mock_server_factory(answer)
+    )
+
+    with pytest.raises(client.MCPToolListIncomplete, match="larger than 16 MB"):
+        client.discover_mcp_tools("https://huge.example.com/mcp")
+    assert sent[0] <= client.MAX_TOOL_LIST_BYTES + len(chunk)
 
 
 def test_server_timeout_reads_as_timeout() -> None:
@@ -478,3 +528,96 @@ def test_an_auth_rejection_keeps_the_legacy_verdict(
 
     assert methods == ["initialize"]
     assert server_key in known_legacy_servers
+
+
+@pytest.mark.parametrize(
+    ("version", "declared"),
+    [(LATEST_MODERN_VERSION, {"elicitation": {"form": {}}}), ("2025-11-25", {})],
+    ids=["2026-07-28", "older"],
+)
+def test_form_elicitation_is_declared_on_2026_connections_only(
+    version: str, declared: dict[str, object]
+) -> None:
+    session = client._FormElicitationSession(MagicMock(), MagicMock())
+
+    capabilities = session._build_capabilities(version)
+
+    assert capabilities.model_dump(exclude_none=True) == declared
+
+
+def _modern_server(
+    methods: list[str], *, ttl_ms: int, cache_scope: str
+) -> Callable[[httpx2.Request], httpx2.Response]:
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if request.method != "POST":
+            return httpx2.Response(405, request=request)
+        message = json.loads(request.content)
+        methods.append(message["method"])
+        response = _discover_answer(message, request)
+        result = json.loads(response.content)
+        result["result"].update({"ttlMs": ttl_ms, "cacheScope": cache_scope})
+        return httpx2.Response(200, json=result, request=request)
+
+    return answer
+
+
+@pytest.mark.parametrize(
+    ("ttl_ms", "cache_scope", "probes"),
+    [(60_000, "public", 1), (0, "public", 2), (60_000, "private", 2)],
+    ids=["public answer", "no ttl", "private answer"],
+)
+def test_a_2026_server_is_probed_once_while_its_public_answer_lasts(
+    ttl_ms: int, cache_scope: str, probes: int
+) -> None:
+    methods: list[str] = []
+    answer = _modern_server(methods, ttl_ms=ttl_ms, cache_scope=cache_scope)
+
+    assert _connect(answer) == "2026-07-28"
+    assert _connect(answer) == "2026-07-28"
+
+    assert methods.count("server/discover") == probes
+
+
+def test_a_form_answer_reads_as_input_required() -> None:
+    form = client._CALL_RESULT.validate_python(
+        {
+            "resultType": "input_required",
+            "inputRequests": {
+                "confirm": {
+                    "method": "elicitation/create",
+                    "params": {
+                        "mode": "form",
+                        "message": "Send it?",
+                        "requestedSchema": {"type": "object", "properties": {}},
+                    },
+                }
+            },
+            "requestState": "sealed",
+        }
+    )
+    done = client._CALL_RESULT.validate_python(
+        {"content": [{"type": "text", "text": "Sent."}]}
+    )
+
+    assert isinstance(form, InputRequiredResult)
+    assert form.request_state == "sealed"
+    assert isinstance(done, client.MCPCallResult)
+
+
+def test_a_retry_sends_the_answer_and_the_request_state() -> None:
+    session = ClientSession(MagicMock(), MagicMock())
+    session.send_request = AsyncMock(return_value=client.MCPCallResult(content=[]))
+
+    asyncio.run(
+        client._call_mcp_tool(
+            "send_message",
+            {"to": "a"},
+            input_responses={"confirm": ElicitResult(action="decline")},
+            request_state="sealed",
+        )(session)
+    )
+
+    request = session.send_request.await_args_list[0].args[0]
+    wire = request.model_dump(by_alias=True, mode="json", exclude_none=True)
+    assert wire["params"]["requestState"] == "sealed"
+    assert wire["params"]["inputResponses"] == {"confirm": {"action": "decline"}}

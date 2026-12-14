@@ -26,6 +26,7 @@ import { useSettings } from "@/lib/settings/hooks";
 import Dropzone from "react-dropzone";
 import { useAppBackground } from "@/providers/AppBackgroundProvider";
 import ToolRequestsDock from "@/sections/chat/ToolRequestsDock";
+import ReadAloudCard from "@/sections/input/ReadAloudCard";
 import { buildModelProviderLookup } from "@/lib/languageModels/options";
 import AppInputBar, {
   type AppInputBarHandle,
@@ -134,6 +135,7 @@ import {
   typeToFocusHandlers,
   type TypeToFocusHandlers,
 } from "@/lib/chat/typeToFocus";
+import { usePlaygroundReadOnly } from "@/lib/playground-trial/hooks";
 
 interface FadeProps {
   show: boolean;
@@ -205,6 +207,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     isLoading: isLoadingChatSessions,
   } = useChatSessions();
   const { vectorDbEnabled, disable_default_assistant } = useSettings();
+  const playgroundReadOnly = usePlaygroundReadOnly();
 
   const {
     currentMessageFiles,
@@ -869,7 +872,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     (activeAgent?.starter_messages?.length ?? 0) > 0;
   // The input bar's disabled rule; suggestion clicks send like it, so they
   // share it.
-  const composerDisabled = noProvider || onboardingLocksInput;
+  const composerDisabled =
+    noProvider || onboardingLocksInput || playgroundReadOnly;
   const hasSuggestedQuestions =
     activeAgent?.id === DEFAULT_AGENT_ID &&
     (suggestions?.questions.length ?? 0) > 0;
@@ -1176,30 +1180,35 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     {appPosition.isChat() && !hasBackground && (
                       <div className="absolute bottom-full inset-x-0 h-6 bg-linear-to-t from-background to-transparent pointer-events-none" />
                     )}
-                    {appPosition.isChat() &&
-                      showScrollButton &&
-                      !shownSubagentId && (
-                        <div className="absolute -top-11 self-center">
-                          <Button
-                            icon={SvgChevronDown}
-                            onClick={handleScrollToBottom}
-                            aria-label={
-                              jumpToLatestReason
-                                ? undefined
-                                : t("scrollToBottomButton.label")
-                            }
-                            prominence="secondary"
-                            size="sm"
-                            rounding="full"
-                          >
-                            {jumpToLatestReason
-                              ? t(
-                                  `scrollToBottomButton.reason.${jumpToLatestReason}`
-                                )
-                              : undefined}
-                          </Button>
-                        </div>
-                      )}
+                    <div className="absolute -top-11 self-center">
+                      <Presence
+                        show={
+                          appPosition.isChat() &&
+                          showScrollButton &&
+                          !shownSubagentId
+                        }
+                        width="fit"
+                      >
+                        <Button
+                          icon={SvgChevronDown}
+                          onClick={handleScrollToBottom}
+                          aria-label={
+                            jumpToLatestReason
+                              ? undefined
+                              : t("scrollToBottomButton.label")
+                          }
+                          prominence="secondary"
+                          size="sm"
+                          rounding="full"
+                        >
+                          {jumpToLatestReason
+                            ? t(
+                                `scrollToBottomButton.reason.${jumpToLatestReason}`
+                              )
+                            : undefined}
+                        </Button>
+                      </Presence>
+                    </div>
 
                     {onboardingLaidOut && (
                       // The scroll container stays the column's flex child, so
@@ -1250,6 +1259,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                         />
                       ) : (
                         <>
+                          {appPosition.isChat() && <ReadAloudCard />}
                           {appPosition.isChat() && activeAgent && (
                             <div className="pb-1">
                               <MultiModelSelector

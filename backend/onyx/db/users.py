@@ -57,6 +57,7 @@ from onyx.db.sandbox import (
     get_sandbox_purge_targets,
     get_user_sandbox_blob_prefixes,
 )
+from onyx.db.scoped_permissions import managed_group_member_ids_subquery
 from onyx.db.utils import is_check_violation, is_fk_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -349,11 +350,15 @@ def get_all_users(
     include_external: bool = False,
     include_api_key_users: bool = True,
     with_permissions: bool = False,
+    grantable_by: User | None = None,
 ) -> Sequence[User]:
     """List all users. No pagination as of now, as the # of users
     is assumed to be relatively small (<< 1 million). ``with_permissions``
     loads each user's permissions with the row; without it, the rows skip them.
-    A caller that needs only emails uses ``get_all_user_emails``."""
+    A caller that needs only emails uses ``get_all_user_emails``.
+
+    ``grantable_by``: only that scoped manager and the members of the groups
+    it manages."""
     # Override the default joined-eager load of oauth_accounts: a selectin load
     # avoids multiplying user rows and fetching the (potentially large) OAuth
     # token columns, while still populating the collection so that
@@ -370,6 +375,15 @@ def get_all_users(
             email_filter_string, include_external, include_api_key_users
         )
     )
+    if grantable_by is not None:
+        stmt = stmt.where(
+            or_(
+                User.id == grantable_by.id,  # ty: ignore[invalid-argument-type]
+                User.id.in_(  # ty: ignore[unresolved-attribute]
+                    managed_group_member_ids_subquery(grantable_by)
+                ),
+            )
+        )
     return db_session.scalars(stmt).unique().all()
 
 
@@ -1174,10 +1188,9 @@ def batch_get_last_active(
     `User.updated_at` only moves when the user row itself is written — a profile or
     role change — so it is not a measure of activity.
 
-    `ChatSession.time_updated` alone is not either. It has `onupdate=func.now()`, so
-    it advances when the session row is written — creation, and auto-naming on the
-    first turn — but sending a follow-up message only inserts a `ChatMessage`.
-    (`update_chat_session_updated_at_timestamp` exists for this and has no callers.)
+    `ChatSession.time_updated` alone is not either. A new user message now sets it
+    (`update_chat_session_updated_at_timestamp`), but sessions from before that
+    change kept the time of their last row write, often creation or auto-naming.
     Measured against production, that left 65% of users with a stale value, the worst
     understated by 174 days.
 

@@ -1,7 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import AppPage from "@/views/AppPage";
 import {
   RootLayout,
@@ -47,8 +54,10 @@ import {
   getNewSessionNavigation,
   useAppPosition,
 } from "@/lib/navigation/hooks";
+import { useActiveProject } from "@/lib/projects/hooks";
 import {
   KeptPage,
+  type LinkProps,
   NavLink,
   PendingRoute,
   useNavigation,
@@ -57,70 +66,122 @@ import {
   useUrlPathname,
 } from "@opal/navigation";
 import { AppChromeLoader } from "@/layouts/chromes/AppChromeLoader";
+import { useRefreshPlaygroundTrial } from "@/lib/playground-trial/hooks";
+import ChromeHeaderEnd, {
+  useHasChromeHeaderEnd,
+} from "@/layouts/chromes/ChromeHeaderEnd";
 import { useQueryController } from "@/providers/QueryControllerProvider";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { PANEL_TOGGLE_ROOM } from "@/lib/outputPanel/layout";
+import PlaygroundReadOnlyRegion from "@/sections/playground-trial/PlaygroundReadOnlyRegion";
+import ReadOnlyExplainer from "@/sections/playground-trial/ReadOnlyExplainer";
 
 interface ChatTitleProps {
   sessionId: string;
   title: string;
 }
 
-/** The chat's title; with a subagent open, `chat / subagent`, as T3 Code. */
+interface TitleCrumb {
+  key: string;
+  label: string;
+  /** Where the crumb leads; the last crumb, the page itself, has none. */
+  link?: Pick<LinkProps, "href"> & Partial<Pick<LinkProps, "onClick">>;
+  /** Cut with a tooltip when the row is short; else kept whole. */
+  truncate: boolean;
+}
+
+/**
+ * The chat's title, after its project when it is in one, and before the open
+ * subagent: `project / chat / subagent`, as T3 Code. Each crumb but the last
+ * links to its page.
+ */
 function ChatTitle({ sessionId, title }: ChatTitleProps) {
+  const appPosition = useAppPosition();
+  const project = useActiveProject();
   const { shownId, hrefFor } = useSubagentNavigation();
   const { agents } = useChatSubagents(sessionId);
   const agent = shownId
     ? agents.find((candidate) => candidate.id === shownId)
     : undefined;
-  if (!agent)
-    return (
-      <Text
-        as="p"
-        font="main-ui-action"
-        color="text-04"
-        maxLines={1}
-        overflowTooltip
-      >
-        {title}
-      </Text>
-    );
+
+  const crumbs: TitleCrumb[] = [
+    ...(project
+      ? [
+          {
+            key: "project",
+            label: project.name,
+            link: appPosition.linkToProject(project.id),
+            truncate: true,
+          },
+        ]
+      : []),
+    {
+      key: "chat",
+      label: title,
+      link: agent ? { href: hrefFor(null) } : undefined,
+      truncate: true,
+    },
+    ...(agent
+      ? [{ key: "subagent", label: subagentName(agent.path), truncate: false }]
+      : []),
+  ];
+
   return (
     <Section flexDirection="row" justifyContent="start" gap={0.5} height="fit">
-      <Section alignItems="stretch" height="fit" grow={0}>
-        <NavLink
-          href={hrefFor(null)}
-          shallow
-          prefetch={false}
-          className="min-w-0 hover:underline"
-        >
+      {crumbs.map((crumb, index) => {
+        const last = index === crumbs.length - 1;
+        const text = (
           <Text
             as="p"
             font="main-ui-action"
-            color="text-03"
-            maxLines={1}
-            overflowTooltip
+            color={last ? "text-04" : "text-03"}
+            {...(crumb.truncate
+              ? { maxLines: 1, overflowTooltip: true }
+              : { wordWrap: "whitespace-nowrap" })}
           >
-            {title}
+            {crumb.label}
           </Text>
-        </NavLink>
-      </Section>
-      <Text font="main-ui-action" color="text-03">
-        /
-      </Text>
-      <Section width="fit" height="fit">
-        <Text
-          as="p"
-          font="main-ui-action"
-          color="text-04"
-          wordWrap="whitespace-nowrap"
-        >
-          {subagentName(agent.path)}
-        </Text>
-      </Section>
+        );
+        return (
+          <Fragment key={crumb.key}>
+            {index > 0 && (
+              <Text font="main-ui-action" color="text-03">
+                /
+              </Text>
+            )}
+            {crumb.truncate ? (
+              <Section
+                alignItems="stretch"
+                height="fit"
+                grow={last ? 1 : 0}
+                width={last ? undefined : "auto"}
+                // A long name truncates when the row is too narrow.
+                shrink
+              >
+                {crumb.link ? (
+                  <NavLink
+                    {...crumb.link}
+                    shallow={crumb.key === "chat"}
+                    prefetch={false}
+                    className="min-w-0 hover:underline"
+                  >
+                    {text}
+                  </NavLink>
+                ) : (
+                  text
+                )}
+              </Section>
+            ) : (
+              <Section width="fit" height="fit">
+                {text}
+              </Section>
+            )}
+          </Fragment>
+        );
+      })}
     </Section>
   );
 }
@@ -132,6 +193,8 @@ function Header() {
   const { state, setAppMode } = useQueryController();
   const isSearchModeAvailable = useIsSearchModeAvailable();
   const settings = useSettings();
+  useRefreshPlaygroundTrial();
+  const hasHeaderEnd = useHasChromeHeaderEnd();
   const { isMobile } = useScreenSize();
   const { setFolded } = useSidebarState();
   const storeSessionId = useChatSessionStore((state) => state.currentSessionId);
@@ -225,7 +288,8 @@ function Header() {
         appPosition.isNewSession() ||
         appPosition.isAgent() ||
         appPosition.isProject() ||
-        isMobile) &&
+        isMobile ||
+        hasHeaderEnd) &&
         !appPosition.isSharedChat() && (
           <RootLayout.Header>
             <div
@@ -336,6 +400,11 @@ function Header() {
                   showHeaderContent ? "flex-1" : "shrink-0"
                 )}
               >
+                {hasHeaderEnd && (
+                  <FrostedDiv className="flex shrink flex-row items-center">
+                    <ChromeHeaderEnd />
+                  </FrostedDiv>
+                )}
                 {(showIncognitoStart ||
                   (incognitoEnabled &&
                     (appPosition.isChat() || appPosition.isNewSession()))) && (
@@ -643,7 +712,13 @@ export default function AppChrome({ children }: AppChromeProps) {
                 <KeptAppPage />
                 <RoutedPages>
                   <PendingRoute base="/app" loader={<AppChromeLoader />}>
-                    {children}
+                    {/* Reading a chat is the point of the read-only week; the
+                        composer locks itself there. */}
+                    <PlaygroundReadOnlyRegion
+                      exempt={appPosition.isChatSurface()}
+                    >
+                      {children}
+                    </PlaygroundReadOnlyRegion>
                   </PendingRoute>
                 </RoutedPages>
               </RootLayout.MainContent>
@@ -653,6 +728,7 @@ export default function AppChrome({ children }: AppChromeProps) {
             {rightPanel}
           </AppWorkspaceElementsContext.Provider>
         </div>
+        <ReadOnlyExplainer />
       </RootLayout.App>
     </RootLayoutRightPanelSlotContext.Provider>
   );

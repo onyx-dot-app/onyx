@@ -23,7 +23,9 @@ type decidingClient struct {
 	// The decision the server saves; by default, the one sent.
 	result       *models.ApprovalDecisionResult
 	continuation *models.ChatStream
-	err          error
+	// The questions that the server answers; by default, the one sent.
+	answered []string
+	err      error
 }
 
 func (c *decidingClient) DecideApproval(_ context.Context, approvalID string, decision models.ApprovalDecision) (models.ApprovalDecisionResult, error) {
@@ -52,7 +54,7 @@ func streamingModel(client api.ClientAPI) (Model, chan models.StreamEvent) {
 func approvalRequest(id string) models.ToolApprovalRequestEvent {
 	return models.ToolApprovalRequestEvent{
 		ApprovalID:  id,
-		ToolName:    "mcp__3__linear__create_issue",
+		ToolName:    "mcp__linear__create_issue",
 		DisplayName: "Create issue",
 		Arguments:   map[string]any{"title": "Bug"},
 	}
@@ -489,7 +491,7 @@ func waitingSession(t *testing.T) *models.ChatSessionDetailResponse {
 		},
 		Packets: [][]json.RawMessage{{
 			packet(map[string]any{"type": "message_delta", "content": "Filing the ticket."}),
-			packet(map[string]any{"type": "tool_approval_request", "approval_id": "a1", "tool_name": "mcp__3__linear__create_issue", "display_name": "Create issue", "arguments": map[string]any{"title": "Bug"}}),
+			packet(map[string]any{"type": "tool_approval_request", "approval_id": "a1", "tool_name": "mcp__linear__create_issue", "display_name": "Create issue", "arguments": map[string]any{"title": "Bug"}}),
 			packet(map[string]any{"type": "stop", "stop_reason": "awaiting_user"}),
 		}},
 	}
@@ -602,7 +604,7 @@ func TestDecisionsFollowTheContinuationThatTheServerNames(t *testing.T) {
 	saved := waitingSession(t)
 	saved.Packets[0] = append(saved.Packets[0][:2],
 		savedPacket(t, map[string]any{"type": "tool_approval_resolved", "approval_id": "a1", "outcome": "approved"}),
-		savedPacket(t, map[string]any{"type": "tool_approval_request", "approval_id": "a2", "tool_name": "mcp__3__linear__create_issue", "display_name": "Create issue"}),
+		savedPacket(t, map[string]any{"type": "tool_approval_request", "approval_id": "a2", "tool_name": "mcp__linear__create_issue", "display_name": "Create issue"}),
 		savedPacket(t, map[string]any{"type": "stop", "stop_reason": "awaiting_user"}))
 	client.saved = saved
 	m, cmd := press(t, m, tea.KeyPressMsg{Code: 'y', Text: "y"})
@@ -1492,7 +1494,7 @@ func rootDecidedElsewhere(t *testing.T) *pollingClient {
 	decided := waitingSession(t)
 	decided.Packets[0] = append(decided.Packets[0][:2],
 		savedPacket(t, map[string]any{"type": "tool_approval_resolved", "approval_id": "a1", "outcome": "approved"}),
-		savedPacket(t, map[string]any{"type": "tool_approval_request", "approval_id": "a2", "tool_name": "mcp__3__linear__create_issue", "display_name": "Create issue"}),
+		savedPacket(t, map[string]any{"type": "tool_approval_request", "approval_id": "a2", "tool_name": "mcp__linear__create_issue", "display_name": "Create issue"}),
 		savedPacket(t, map[string]any{"type": "tool_approval_resolved", "approval_id": "a2", "outcome": "approved"}))
 	decided.ApprovalsVersion = "v2"
 	return &pollingClient{

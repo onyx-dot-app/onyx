@@ -1016,14 +1016,14 @@ class Run:
                     )
                 )
         approvals = self.approvals
-        if request.request.approval and approvals is not None:
+        if approvals is not None:
             try:
                 # The gate saves how the request ended; a gate that fails is
                 # logged, so the call still ends.
-                approvals.withdraw_approval(request_id)
+                approvals.withdraw_input(request.request)
             except Exception:
                 logger.exception(
-                    "Run %s could not withdraw approval request %s", self.id, request_id
+                    "Run %s could not withdraw input request %s", self.id, request_id
                 )
 
     def _input_waits(
@@ -2144,6 +2144,9 @@ def _advance_step(
             run.event_delivery.publish(ended)
         run._progress.options = execution_options
         run._progress.tools = list(definitions)
+        run._progress.tool_bindings = {
+            tool.name: tool.binding for tool in phase_tools if tool.binding is not None
+        }
         run._progress.allowed_tool_names = allowed
         run._progress.action = RunAction.TOOLS
         run._state.revision += 1
@@ -2373,12 +2376,14 @@ def _execute_tools(run: Run) -> bool:
         }:
             raise ValueError("Restored tool permissions exceed the saved declarations")
         # A restored step runs only the tools whose parameters its calls were
-        # made with; descriptions and other tools can differ.
+        # made with, and that run what the step's tool ran (the same binding);
+        # descriptions and other tools can differ.
         run._step_tools = [
             tool
             for declaration in progress.tools
             if (tool := available.get(declaration.name)) is not None
             and tool.definition.parameters == declaration.parameters
+            and tool.binding == progress.tool_bindings.get(declaration.name)
             and (allowed is None or tool.name in allowed)
         ]
     recorded = [
@@ -2491,6 +2496,7 @@ def _complete_step(run: Run) -> None:
             progress.pending_tool_calls = {}
             progress.options = None
             progress.tools = []
+            progress.tool_bindings = {}
             progress.allowed_tool_names = None
         run._state.revision += 1
 

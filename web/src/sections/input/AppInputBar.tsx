@@ -1,9 +1,8 @@
 "use client";
 
-import Keycap from "@/refresh-components/Keycap";
 import useBrowserInfo from "@/hooks/useBrowserInfo";
 
-import { useNavigation } from "@opal/navigation";
+import { useKeptPageShown, useNavigation } from "@opal/navigation";
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import React, {
@@ -79,6 +78,7 @@ import {
   isFilePending,
 } from "@/lib/projects/utils";
 import FilePickerPopover from "@/refresh-components/popovers/FilePickerPopover";
+import { useHeldValue } from "@opal/hooks";
 import ChatApprovalModeMenu from "@/sections/approvals/ChatApprovalModeMenu";
 import { ToolsPopover } from "@/lib/tools/components";
 import IntegrationConnectPrompt from "@/sections/plugins/IntegrationConnectPrompt";
@@ -93,7 +93,16 @@ import {
   SvgX,
   SvgRefreshCw,
 } from "@opal/icons";
-import { Button, SelectButton, Spacer, Text } from "@opal/components";
+import {
+  Button,
+  Keycap,
+  KeyHints,
+  MessageCard,
+  Presence,
+  SelectButton,
+  Spacer,
+  Text,
+} from "@opal/components";
 import { useQueryController } from "@/providers/QueryControllerProvider";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import MicrophoneButton from "@/sections/input/MicrophoneButton";
@@ -106,9 +115,17 @@ import {
   useCurrentMessageTree,
   useCurrentResponseStopped,
 } from "@/app/app/stores/useChatSessionStore";
-import { useAnswerWithMessage, useWaitingQuestionIds } from "@/lib/chat/hooks";
+import {
+  useAnswerWithMessage,
+  useComposerHistory,
+  useWaitingQuestionIds,
+} from "@/lib/chat/hooks";
+import { usePlaygroundReadOnly } from "@/lib/playground-trial/hooks";
+import { useSalesHandoff } from "@/lib/playground-sales/hooks";
+import { withSalesTail } from "@/lib/playground-sales/utils";
 import QueuedMessageBar from "@/sections/input/QueuedMessageBar";
 import { handleInputNavKeys } from "@/sections/input/inputBarKeys";
+import { shouldStopOnEscape } from "@/lib/chat/typeToFocus";
 import { customizeTabHref } from "@/lib/customize/paths";
 
 export interface AppInputBarHandle {
@@ -120,6 +137,9 @@ export interface AppInputBarHandle {
   paste: (data: DataTransfer) => void;
   /** Loads a sent question into the composer and sets the draft aside. */
   editMessage: (edit: MessageEdit) => void;
+  /** Up or Down pressed on the page: focuses the composer and recalls the
+   *  sent question before or after the one it shows. */
+  recall: (direction: "previous" | "next") => void;
 }
 
 /** What the composer sends. An edit names the sent question it replaces. */
@@ -234,11 +254,8 @@ const AppInputBar = React.memo(function AppInputBar({
   const t = useTranslations("chat.input");
   const { incognitoEnabled, incognitoSessionId } = useIncognito();
   const [isRecording, setIsRecording] = useState(false);
-  const [recordingCycleCount, setRecordingCycleCount] = useState(0);
-  const [isMuted, setIsMuted] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
   const stopRecordingRef = useRef<(() => Promise<string | null>) | null>(null);
-  const setMutedRef = useRef<((muted: boolean) => void) | null>(null);
   const currentSessionId = useChatSessionStore(
     (state) => state.currentSessionId
   );
@@ -254,6 +271,25 @@ const AppInputBar = React.memo(function AppInputBar({
   const tReadiness = useTranslations("chat.readiness");
   const tAdminModels = useTranslations("admin.languageModels");
   const queuedMessages = queue.messages;
+
+  // Escape stops the running response, as Stop does, unless something took
+  // the key first: an edit, the mention picker, a queue highlight or an open
+  // dialog or menu.
+  const stopOnEscape = useRef<() => void>(() => {});
+  stopOnEscape.current = () => {
+    stopTTS({ manual: true });
+    stopGenerating();
+  };
+  // A kept chat page stays mounted, hidden, while another page shows.
+  const pageShown = useKeptPageShown();
+  useEffect(() => {
+    if (!canStopGeneration || !pageShown) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (shouldStopOnEscape(event, inputRef.current)) stopOnEscape.current();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [canStopGeneration, pageShown]);
   // Typing during an edit's withdrawal would collide with the returned text.
   const [editWithdrawalSession, setEditWithdrawalSession] = useState<
     string | null
@@ -262,6 +298,10 @@ const AppInputBar = React.memo(function AppInputBar({
     editWithdrawalSession !== null &&
     editWithdrawalSession === currentSessionId;
   const [editing, setEditing] = useState<DraftEdit | null>(null);
+  // The queue's last error stays on its card through the card's exit.
+  const [shownQueueError, setShownQueueError] = useState(queue.error ?? "");
+  if (queue.error && queue.error !== shownQueueError)
+    setShownQueueError(queue.error);
   const editingRef = useRef(editing);
   useEffect(() => {
     editingRef.current = editing;
@@ -272,6 +312,12 @@ const AppInputBar = React.memo(function AppInputBar({
     ? "interrupt"
     : "send";
   const inputWrapperRef = useRef<HTMLDivElement>(null);
+  // Composer history is made below, from this hook's output.
+  const composerEditedRef = useRef<() => void>(() => {});
+  const handleContentChange = useCallback(
+    () => composerEditedRef.current(),
+    []
+  );
   const {
     ref: inputRef,
     message,
@@ -298,6 +344,7 @@ const AppInputBar = React.memo(function AppInputBar({
     initialContent: "",
     wrapperRef: inputWrapperRef,
     pasteTilesEnabled: user?.preferences?.paste_as_tile ?? true,
+    onContentChange: handleContentChange,
     disabled,
   });
 
@@ -407,12 +454,16 @@ const AppInputBar = React.memo(function AppInputBar({
   const isSearchMode = (isNewSession && appMode === "search") || isSearchActive;
   const combinedSettingsData = useSettings();
   // Without a model the composer is locked; its tooltip says who can fix it.
+  // In the playground's read-only week it is locked too, with that reason.
   const providerAuthority = usePermissionAuthority(Permission.MANAGE_LLMS);
   const noModels = !llmManager.isLoadingProviders && !llmManager.hasAnyProvider;
+  const readOnly = usePlaygroundReadOnly();
+  const readOnlyHandoff = useSalesHandoff("read-only");
   // Always given, so the lock's tooltip stays mounted and a change of
   // state never remounts the composer; it shows only without models.
-  const lockedTooltip =
-    providerAuthority.isGlobalHolder || providerAuthority.isScopedManager
+  const lockedTooltip = readOnly
+    ? withSalesTail(t("appInputBar.readOnly.tooltip"), readOnlyHandoff)
+    : providerAuthority.isGlobalHolder || providerAuthority.isScopedManager
       ? markdown(
           tAdminModels("sections.chat.empty", {
             url: ADMIN_ROUTES.AI_PROVIDERS.path,
@@ -420,8 +471,9 @@ const AppInputBar = React.memo(function AppInputBar({
         )
       : t("appInputBar.noModels.askAdminTooltip");
 
-  const activePlaceholder =
-    queuedMessages.length > 0 && !message
+  const activePlaceholder = readOnly
+    ? t("appInputBar.input.readOnlyPlaceholder")
+    : queuedMessages.length > 0 && !message
       ? t("appInputBar.input.queuedPlaceholder")
       : isRecording
         ? t("appInputBar.input.listeningPlaceholder")
@@ -567,33 +619,8 @@ const AppInputBar = React.memo(function AppInputBar({
     setCurrentMessageFiles,
   ]);
 
-  useEffect(() => {
-    if (
-      !chatDraftLoaded ||
-      !draftSeededRef.current ||
-      draftGeneration !== getChatDraftGeneration()
-    )
-      return;
-    if (skipNextDraftSaveRef.current) {
-      skipNextDraftSaveRef.current = false;
-      return;
-    }
-    saveChatDraft(toStoredChatDraft(composed, currentMessageFiles, editing));
-  }, [
-    composed,
-    currentMessageFiles,
-    chatDraftLoaded,
-    draftGeneration,
-    saveChatDraft,
-    editing,
-  ]);
-
   const handleRecordingChange = useCallback((nextIsRecording: boolean) => {
-    const wasRecording = isRecordingRef.current;
     isRecordingRef.current = nextIsRecording;
-    if (!wasRecording && nextIsRecording) {
-      setRecordingCycleCount((count) => count + 1);
-    }
     setIsRecording(nextIsRecording);
   }, []);
 
@@ -615,7 +642,7 @@ const AppInputBar = React.memo(function AppInputBar({
     setEditing({
       messageId,
       stash: editing?.stash ?? {
-        ...composedRef.current,
+        ...(composerHistory.heldDraft ?? composedRef.current),
         files: currentMessageFiles,
       },
     });
@@ -651,6 +678,52 @@ const AppInputBar = React.memo(function AppInputBar({
   // as shown.
   const messageTree = useCurrentMessageTree();
   const messageHistory = useCurrentMessageHistory();
+  // The chat's sent questions, oldest first, which Up and Down recall.
+  const sentQuestions = useMemo(
+    () =>
+      messageHistory
+        .filter((entry) => entry.type === "user")
+        .map((entry) => ({
+          nodeId: entry.nodeId,
+          message: entry.message,
+          mentions: entry.mentions ?? [],
+        })),
+    [messageHistory]
+  );
+  const composerHistory = useComposerHistory({
+    scope: editorScope,
+    history: sentQuestions,
+    composed,
+    setMessage,
+    inputRef,
+  });
+  useEffect(() => {
+    composerEditedRef.current = composerHistory.markEdited;
+  });
+  // A recalled message is not the draft: the draft stays what the user
+  // typed before the first Up.
+  const draftToSave = composerHistory.heldDraft ?? composed;
+
+  useEffect(() => {
+    if (
+      !chatDraftLoaded ||
+      !draftSeededRef.current ||
+      draftGeneration !== getChatDraftGeneration()
+    )
+      return;
+    if (skipNextDraftSaveRef.current) {
+      skipNextDraftSaveRef.current = false;
+      return;
+    }
+    saveChatDraft(toStoredChatDraft(draftToSave, currentMessageFiles, editing));
+  }, [
+    draftToSave,
+    currentMessageFiles,
+    chatDraftLoaded,
+    draftGeneration,
+    saveChatDraft,
+    editing,
+  ]);
   const editedMessageId = editing?.messageId;
   const editedMessageShown = useMemo(() => {
     if (editedMessageId === undefined || !messageTree) return true;
@@ -736,6 +809,12 @@ const AppInputBar = React.memo(function AppInputBar({
       setCursorToEnd();
       pasteClipboard(data);
     },
+    recall: (direction: "previous" | "next") => {
+      if (disabled || editing || mentionPicker.open) return;
+      inputRef.current?.focus();
+      setCursorToEnd();
+      composerHistory.recall(direction);
+    },
     editMessage: (edit: MessageEdit) => {
       if (disabled || chatState !== "input" || withdrawingForEdit) return;
       beginEdit(
@@ -745,11 +824,6 @@ const AppInputBar = React.memo(function AppInputBar({
       );
     },
   }));
-
-  const shouldShowRecordingWaveformBelow =
-    isRecording &&
-    !isVoicePlaybackActive &&
-    (isNewSession || recordingCycleCount === 1);
 
   // A new chat starts empty, unless a link fills it.
   const fromLink = initialContent !== null;
@@ -1040,6 +1114,16 @@ const AppInputBar = React.memo(function AppInputBar({
     return currentMessageFiles.length > 1;
   }, [currentMessageFiles]);
 
+  // An uncached chat has no history until its details load: the hints keep
+  // their last state through the gap, so a chat switch does not flash them.
+  const chatLoading = !toolConfiguration.optionsLoaded;
+  const hasPrevious = useHeldValue(composerHistory.hasPrevious, chatLoading);
+  const hasNext = useHeldValue(composerHistory.hasNext, chatLoading);
+  const showHistoryHints =
+    !editing &&
+    !(queuedMessages.length > 0 && !message) &&
+    (hasPrevious || hasNext);
+
   const chatControls = (
     <div
       {...(isSearchMode ? { inert: true } : {})}
@@ -1092,17 +1176,19 @@ const AppInputBar = React.memo(function AppInputBar({
             controlsLoading && "invisible"
           )}
         >
-          {activeAgent && (
-            // Keyed, so switching agents starts clean rather than carrying
-            // the previous agent's open panel and search term across.
-            <ToolsPopover
-              key={activeAgent.id}
-              agent={activeAgent}
-              toolConfiguration={toolConfiguration}
-              disabled={disabled}
-              onPickIntegration={appendIntegrationMention}
-            />
-          )}
+          {/* An anonymous user has no actions of their own to manage. */}
+          {activeAgent &&
+            !user?.is_anonymous_user && (
+              // Keyed, so switching agents starts clean rather than carrying
+              // the previous agent's open panel and search term across.
+              <ToolsPopover
+                key={activeAgent.id}
+                agent={activeAgent}
+                toolConfiguration={toolConfiguration}
+                disabled={disabled}
+                onPickIntegration={appendIntegrationMention}
+              />
+            )}
           {onToggleTabReading && (
             <SelectButton
               disabled={disabled}
@@ -1229,7 +1315,38 @@ const AppInputBar = React.memo(function AppInputBar({
         </Section>
       )}
 
-      <div className="flex flex-row items-center gap-1">
+      <div className="flex flex-row items-center gap-1 min-w-0">
+        {/* Escape stops a running response: its hint shows only while it
+            can. Up and Down recall sent questions, also while the user
+            types. Not while a sent question is edited, nor when an empty
+            input's Up goes to the queued messages. */}
+        {(canStopGeneration || showHistoryHints) && (
+          // The hints give way on a narrow composer: they clip, so the
+          // controls after them stay in view.
+          <div className="pe-2 min-w-0 shrink overflow-hidden">
+            <KeyHints
+              hints={[
+                ...(canStopGeneration
+                  ? [{ keys: ["Esc"], label: t("appInputBar.stopHint.label") }]
+                  : []),
+                ...(showHistoryHints
+                  ? [
+                      {
+                        keys: ["↑"],
+                        label: t("appInputBar.historyHint.previous.label"),
+                        disabled: !hasPrevious,
+                      },
+                      {
+                        keys: ["↓"],
+                        label: t("appInputBar.historyHint.next.label"),
+                        disabled: !hasNext,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </div>
+        )}
         {/* No gap: the approvals menu sits against the voice button. */}
         <div className="flex flex-row items-center">
           {activeAgent && !controlsLoading && (
@@ -1264,8 +1381,6 @@ const AppInputBar = React.memo(function AppInputBar({
                     mentions: placeMentions(text, composedRef.current.mentions),
                   })
                 }
-                onMuteChange={setIsMuted}
-                setMutedRef={setMutedRef}
                 onAudioLevel={setAudioLevel}
               />
             ) : (
@@ -1390,6 +1505,16 @@ const AppInputBar = React.memo(function AppInputBar({
 
   return (
     <>
+      {/* The microphone, under the model row and above the composer, at its
+          full width. Presence plays the entry and the exit. */}
+      <Presence
+        show={isRecording && !isTTSActuallySpeaking && !isVoicePlaybackActive}
+        grow
+      >
+        <div className="pb-1.5">
+          <Waveform variant="recording" isActive audioLevel={audioLevel} />
+        </div>
+      </Presence>
       <QueuedMessageBar
         messages={queuedMessages}
         highlightedId={queueNav.highlightedId}
@@ -1399,18 +1524,26 @@ const AppInputBar = React.memo(function AppInputBar({
         disabled={queue.busy || disabled}
         canEdit={!message.trim() && !editing}
       />
-      {editing && <EditMessageBanner onCancel={() => endEdit(editing.stash)} />}
-      {queue.error && (
-        <Section padding={1} width="full" height="fit">
-          <Text font="secondary-body" color="text-03">
-            {queue.error}
-          </Text>
-        </Section>
-      )}
+      <Presence show={editing !== null} grow>
+        <EditMessageBanner
+          onCancel={() => {
+            // The banner stays through its exit, after the edit has ended.
+            if (editing) endEdit(editing.stash);
+          }}
+        />
+      </Presence>
+      <Presence show={queue.error !== null} grow>
+        <MessageCard
+          variant="error"
+          outerPadding={1}
+          innerPadding={1}
+          title={shownQueueError}
+        />
+      </Presence>
       <Disabled
         disabled={disabled}
         tooltip={lockedTooltip}
-        tooltipHidden={!noModels}
+        tooltipHidden={!noModels && !readOnly}
         tooltipSide="top"
         tooltipAlign="follow"
       >
@@ -1433,32 +1566,6 @@ const AppInputBar = React.memo(function AppInputBar({
             // modes. See the corresponding note there for details.
           )}
         >
-          {/* Voice waveform overlay (positioned outside normal flow to avoid resizing input) */}
-          {isTTSActuallySpeaking ? (
-            <div className="absolute bottom-full mb-1 start-1 z-10">
-              <Waveform
-                variant="speaking"
-                isActive={isTTSActuallySpeaking}
-                isMuted={isTTSMuted}
-                onMuteToggle={toggleTTSMute}
-              />
-            </div>
-          ) : isRecording &&
-            !isVoicePlaybackActive &&
-            !shouldShowRecordingWaveformBelow ? (
-            <div className="absolute bottom-full mb-1 start-1 end-1 z-10">
-              <Waveform
-                variant="recording"
-                isActive={isRecording}
-                isMuted={isMuted}
-                audioLevel={audioLevel}
-                onMuteToggle={() => {
-                  setMutedRef.current?.(!isMuted);
-                }}
-              />
-            </div>
-          ) : null}
-
           <div
             ref={filesWrapperRef}
             {...(!showFiles ? { inert: true } : {})}
@@ -1486,7 +1593,7 @@ const AppInputBar = React.memo(function AppInputBar({
           <div className="flex flex-row items-center w-full">
             <div
               ref={inputWrapperRef}
-              className="px-3 py-2 flex-1 flex h-11 overflow-hidden"
+              className="px-3 pb-2 pt-3 flex-1 flex h-11 overflow-hidden"
             >
               <div
                 ref={inputRef}
@@ -1513,7 +1620,7 @@ const AppInputBar = React.memo(function AppInputBar({
                 onInput={handleContentEditableInput}
                 onCompositionStart={handleCompositionStart}
                 onCompositionEnd={handleCompositionEnd}
-                className="p-[2px] w-full h-full outline-hidden bg-transparent whitespace-pre-wrap wrap-break-word overflow-y-auto"
+                className="w-full h-full outline-hidden bg-transparent whitespace-pre-wrap wrap-break-word overflow-y-auto"
                 tabIndex={disabled ? -1 : 0}
                 style={{
                   scrollbarWidth: "thin",
@@ -1526,6 +1633,12 @@ const AppInputBar = React.memo(function AppInputBar({
                 data-empty={!message ? "" : undefined}
                 onKeyDown={(event) => {
                   if (handleInputNavKeys(event, queueNav, handleTileKeyDown))
+                    return;
+                  if (
+                    !mentionPicker.open &&
+                    !editing &&
+                    composerHistory.handleKeyDown(event)
+                  )
                     return;
 
                   if (
@@ -1598,20 +1711,6 @@ const AppInputBar = React.memo(function AppInputBar({
 
           {chatControls}
 
-          {/* First recording cycle waveform below input */}
-          {shouldShowRecordingWaveformBelow && (
-            <div className="absolute top-full mt-1 start-1 end-1 z-10">
-              <Waveform
-                variant="recording"
-                isActive={isRecording}
-                isMuted={isMuted}
-                audioLevel={audioLevel}
-                onMuteToggle={() => {
-                  setMutedRef.current?.(!isMuted);
-                }}
-              />
-            </div>
-          )}
           {tilePopover && (
             <PasteTilePopover
               text={tilePopover.text}

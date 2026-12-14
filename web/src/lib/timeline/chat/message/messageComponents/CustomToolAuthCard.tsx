@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import { locationKey } from "@/lib/routes";
-import { connectAction } from "@/lib/integrations/connect";
 import { useToolIntegration } from "@/lib/integrations/hooks";
+import { withChatAccess } from "@/lib/integrations/chat";
 import { integrationHref } from "@/lib/customize/paths";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { SvgArrowExchange } from "@opal/icons";
@@ -18,6 +18,9 @@ interface CustomToolAuthCardProps {
   toolId: number | null;
   /** The integration of an app tool, which has no tool ID. */
   integrationId: number | null;
+  /** The user connected the integration in place. The parent drops the card,
+   * so that no empty space stays in its place. */
+  onConnected: () => void;
 }
 
 /** A tool call that failed for the user's sign-in. The card names the call's
@@ -27,21 +30,22 @@ function CustomToolAuthCard({
   toolName,
   toolId,
   integrationId: appIntegrationId,
+  onConnected,
 }: CustomToolAuthCardProps) {
   const t = useTranslations("chat.messages");
   const navigation = useNavigation();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { mutate } = useSWRConfig();
-  const [connectedHere, setConnectedHere] = useState(false);
   useEffect(() => {
     void mutate(SWR_KEYS.integrations);
   }, [mutate]);
-  const { integrationId, integration } = useToolIntegration(
+  const { integrationId, integration: listed } = useToolIntegration(
     toolId,
     appIntegrationId
   );
-  if (integrationId === null || connectedHere) return null;
+  const integration = listed ? withChatAccess(listed) : null;
+  if (integrationId === null) return null;
   const name = integration?.name ?? toolName;
 
   return (
@@ -51,11 +55,11 @@ function CustomToolAuthCard({
       title={t("customToolAuth.card.title", { toolName: name })}
       description={t("customToolAuth.card.description", { toolName: name })}
       rightChildren={
-        integration && connectAction(integration) ? (
+        integration?.access.state === "not_connected" ? (
           <IntegrationConnectButton
             integration={integration}
             returnPath={locationKey(pathname, searchParams.toString())}
-            onConnected={() => setConnectedHere(true)}
+            onConnected={onConnected}
             // The look of the link to the page, which takes its place.
             size="lg"
             prominence="primary"

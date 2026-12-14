@@ -27,8 +27,8 @@ const alignClassMap: Record<AlignItems, string> = {
   stretch: "items-stretch",
 };
 const widthClassmap: Record<Exclude<Length, number>, string> = {
-  auto: "w-auto shrink-0",
-  fit: "w-fit shrink-0",
+  auto: "w-auto",
+  fit: "w-fit",
   full: "w-full",
 };
 const heightClassmap: Record<Exclude<Length, number>, string> = {
@@ -69,12 +69,15 @@ interface SectionProps extends WithoutStyles<
   /** As a flex child: the share of the free space it takes. Setting it, or
    * `basis`, lets the content shrink below its own width. */
   grow?: number;
-  /** As a flex child: `false` keeps it from shrinking. @default true */
+  /** As a flex child: `false` keeps it from shrinking. @default false for
+   * `width` `"auto"` and `"fit"`, else true */
   shrink?: boolean;
   /** As a flex child: its starting size along the parent's row or column, in rem. */
   basis?: number;
   /** Minimum height, in rem. */
   minHeight?: number;
+  /** Minimum width, in rem. */
+  minWidth?: number;
 
   ref?: React.Ref<HTMLDivElement>;
 }
@@ -91,9 +94,10 @@ function Section({
   wrap,
   wrapGap,
   grow,
-  shrink = true,
+  shrink,
   basis,
   minHeight,
+  minWidth,
   ref,
   ...rest
 }: SectionProps) {
@@ -112,7 +116,7 @@ function Section({
 
         wrap && "flex-wrap",
         (grow !== undefined || basis !== undefined) && "min-w-0",
-        !shrink && "shrink-0",
+        !(shrink ?? !(width === "auto" || width === "fit")) && "shrink-0",
         className
       )}
       style={{
@@ -130,6 +134,7 @@ function Section({
         ...(grow !== undefined && { flexGrow: grow }),
         ...(basis !== undefined && { flexBasis: `${basis}rem` }),
         ...(minHeight !== undefined && { minHeight: `${minHeight}rem` }),
+        ...(minWidth !== undefined && { minWidth: `${minWidth}rem` }),
       }}
       {...rest}
     />

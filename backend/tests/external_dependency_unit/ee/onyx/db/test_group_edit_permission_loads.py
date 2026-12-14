@@ -4,6 +4,7 @@ two subqueries, so a load of every member of a large group is slow."""
 
 from collections.abc import Generator
 from dataclasses import dataclass
+from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
@@ -119,6 +120,12 @@ def test_the_user_directory_loads_no_permissions(
     db_session: Session, crowd: _Crowd
 ) -> None:
     with users_loaded_with_permissions() as loaded:
-        listed = list_all_users_basic_info(False, crowd.admin, db_session)
+        listed = list_all_users_basic_info(
+            SimpleNamespace(state=SimpleNamespace()),  # ty: ignore[invalid-argument-type]
+            False,
+            crowd.admin,
+            db_session,
+            None,
+        )
     assert {snapshot.id for snapshot in listed} >= set(crowd.member_ids)
     assert loaded == []

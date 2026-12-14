@@ -149,7 +149,7 @@ export function readToolRequests(packets: Packet[]): ToolRequestEntry[] {
         kind: "question",
         id: entry.request.question_request_id,
         turnIndex: entry.turnIndex,
-        agentName: null,
+        agentName: entry.request.agent_name,
         request: entry.request,
         outcome: entry.resolution?.outcome ?? null,
       })
@@ -237,30 +237,79 @@ export function toolRequestState(
  * A command's app request only answers that request: the command runs on.
  */
 export type StepRequestState =
-  | { kind: "waiting"; awaits: "approval" | "answer" }
+  | {
+      kind: "approval";
+      /** Every waiting approval request of the step, or the one decided. */
+      requestIds: readonly string[];
+      state: ApprovalState;
+    }
+  | { kind: "waiting"; awaits: "answer" }
   | { kind: "notRun"; reason: NotRunReason }
   | null;
+
+/** Where the approval request of a step is: it waits, or the user approved
+ *  it (once, for the chat or for the command) or rejected it. */
+export type ApprovalState = "waiting" | "approved" | "rejected";
+
+const APPROVED_OUTCOMES: ReadonlySet<string> = new Set<
+  ToolApprovalResolved["outcome"]
+>(["approved", "approved_for_chat", "approved_for_command"]);
 
 export function stepRequestState(
   entries: readonly ToolRequestEntry[],
   states: ReadonlyMap<string, ToolRequestState>
 ): StepRequestState {
   let notRun: NotRunReason | null = null;
+  // The step's latest decided approval request, if none waits.
+  let decided: StepRequestState = null;
   for (const entry of entries) {
     if (entry.agentName !== null) continue;
     const state = states.get(entry.id);
-    if (state?.kind === "waiting")
-      return {
-        kind: "waiting",
-        awaits: entry.kind === "approval" ? "approval" : "answer",
+    if (state?.kind === "waiting") {
+      if (entry.kind !== "approval")
+        return { kind: "waiting", awaits: "answer" };
+      // The dock can show any of the step's waiting requests.
+      const requestIds = entries
+        .filter(
+          (other) =>
+            other.kind === "approval" &&
+            other.agentName === null &&
+            states.get(other.id)?.kind === "waiting"
+        )
+        .map((other) => other.id);
+      return { kind: "approval", requestIds, state: "waiting" };
+    }
+    if (entry.kind !== "approval") continue;
+    // Only a command's app request has a deadline. Its decision only answers
+    // that request: the command runs on.
+    if (entry.request.expires_at != null) continue;
+    if (state?.kind === "ended" && state.notRun === "rejected") {
+      decided = {
+        kind: "approval",
+        requestIds: [entry.id],
+        state: "rejected",
       };
-    // Only a command's app request has a deadline.
-    const commandRequest =
-      entry.kind === "approval" && entry.request.expires_at != null;
-    if (state?.kind === "ended" && state.notRun !== null && !commandRequest)
+      continue;
+    }
+    // A decision this client made counts as approved until its resolution
+    // says otherwise (a local rejection already ended the request), so the
+    // step's waiting status can leave without a gap.
+    if (
+      state?.kind === "decided" ||
+      (entry.outcome !== null && APPROVED_OUTCOMES.has(entry.outcome))
+    ) {
+      decided = {
+        kind: "approval",
+        requestIds: [entry.id],
+        state: "approved",
+      };
+      continue;
+    }
+    if (state?.kind === "ended" && state.notRun !== null)
       notRun ??= state.notRun;
   }
-  return notRun === null ? null : { kind: "notRun", reason: notRun };
+  if (notRun !== null) return { kind: "notRun", reason: notRun };
+  return decided;
 }
 
 /**
@@ -344,6 +393,26 @@ export function decidedStatus(
   return response.decision === "REJECTED" ? "rejected" : "approved";
 }
 
+/** A question card's unsent answers: each question's chosen options and
+ *  note, by question ID, and the page on screen. */
+export interface ToolQuestionDraft {
+  choices: ReadonlyMap<
+    string,
+    { optionLabels: readonly string[]; note: string }
+  >;
+  page: number;
+}
+
+function withoutKeys<V>(
+  map: ReadonlyMap<string, V>,
+  keys: readonly string[]
+): ReadonlyMap<string, V> | null {
+  if (!keys.some((key) => map.has(key))) return null;
+  const next = new Map(map);
+  for (const key of keys) next.delete(key);
+  return next;
+}
+
 // A nudge whose card is not on screen is dropped instead of firing later.
 const NUDGE_TTL_MS = 2000;
 let lastNudgeSeq = 0;
@@ -367,12 +436,68 @@ interface ToolRequestUiState {
   nudgeRequest: (requestId: string) => void;
   /** Called once the card handled the nudge, so a remount does not repeat it. */
   clearNudge: (seq: number) => void;
+  /** The request whose card the dock shows, so its step shows it is the one
+   *  in focus. */
+  shownRequestId: string | null;
+  setShownRequestId: (requestId: string | null) => void;
+  /** Question cards' unsent answers, by question request ID, so a card that
+   *  the dock swaps out keeps them when it comes back. */
+  questionDrafts: ReadonlyMap<string, ToolQuestionDraft>;
+  saveQuestionDraft: (
+    questionRequestId: string,
+    draft: ToolQuestionDraft
+  ) => void;
+  /** Question requests whose answers are being sent, so a card that the dock
+   *  swaps out and back cannot send them again before the first send ends. */
+  submittingQuestions: ReadonlySet<string>;
+  setQuestionSubmitting: (
+    questionRequestId: string,
+    submitting: boolean
+  ) => void;
+  /** The error of each question request's last failed send, so a card that
+   *  the dock swaps out and back still shows it. */
+  questionErrors: ReadonlyMap<string, string>;
+  setQuestionError: (questionRequestId: string, error: string | null) => void;
 }
 
 export const useToolRequestUi = create<ToolRequestUiState>()((set, get) => ({
   localStatuses: new Map(),
   localAnswers: new Map(),
   nudge: null,
+  shownRequestId: null,
+  setShownRequestId: (requestId) => set({ shownRequestId: requestId }),
+  questionDrafts: new Map(),
+  submittingQuestions: new Set(),
+  setQuestionSubmitting: (questionRequestId, submitting) =>
+    set((state) => {
+      const next = new Set(state.submittingQuestions);
+      if (submitting) next.add(questionRequestId);
+      else next.delete(questionRequestId);
+      return { submittingQuestions: next };
+    }),
+  questionErrors: new Map(),
+  setQuestionError: (questionRequestId, error) =>
+    set((state) => {
+      if (error !== null) {
+        return {
+          questionErrors: new Map(state.questionErrors).set(
+            questionRequestId,
+            error
+          ),
+        };
+      }
+      const questionErrors = withoutKeys(state.questionErrors, [
+        questionRequestId,
+      ]);
+      return questionErrors ? { questionErrors } : {};
+    }),
+  saveQuestionDraft: (questionRequestId, draft) =>
+    set((state) => ({
+      questionDrafts: new Map(state.questionDrafts).set(
+        questionRequestId,
+        draft
+      ),
+    })),
   recordStatus: (approvalId, status) =>
     set((state) => ({
       localStatuses: new Map(state.localStatuses).set(approvalId, status),
@@ -380,20 +505,24 @@ export const useToolRequestUi = create<ToolRequestUiState>()((set, get) => ({
   recordAnswer: (questionRequestId, status) =>
     set((state) => ({
       localAnswers: new Map(state.localAnswers).set(questionRequestId, status),
+      questionDrafts:
+        withoutKeys(state.questionDrafts, [questionRequestId]) ??
+        state.questionDrafts,
+      questionErrors:
+        withoutKeys(state.questionErrors, [questionRequestId]) ??
+        state.questionErrors,
     })),
   forgetStatuses: (requestIds) =>
     set((state) => {
       const update: Partial<ToolRequestUiState> = {};
-      if (requestIds.some((id) => state.localStatuses.has(id))) {
-        const localStatuses = new Map(state.localStatuses);
-        for (const id of requestIds) localStatuses.delete(id);
-        update.localStatuses = localStatuses;
-      }
-      if (requestIds.some((id) => state.localAnswers.has(id))) {
-        const localAnswers = new Map(state.localAnswers);
-        for (const id of requestIds) localAnswers.delete(id);
-        update.localAnswers = localAnswers;
-      }
+      const localStatuses = withoutKeys(state.localStatuses, requestIds);
+      if (localStatuses) update.localStatuses = localStatuses;
+      const localAnswers = withoutKeys(state.localAnswers, requestIds);
+      if (localAnswers) update.localAnswers = localAnswers;
+      const questionDrafts = withoutKeys(state.questionDrafts, requestIds);
+      if (questionDrafts) update.questionDrafts = questionDrafts;
+      const questionErrors = withoutKeys(state.questionErrors, requestIds);
+      if (questionErrors) update.questionErrors = questionErrors;
       return update;
     }),
   nudgeRequest: (requestId) => {

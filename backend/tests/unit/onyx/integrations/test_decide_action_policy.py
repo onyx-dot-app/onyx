@@ -1,6 +1,7 @@
 """The policy order of integration actions on loaded values: the admin value
 (action row, default row, action default, read only), the lock, the agent or
-task setting, the user's own setting, the chat grant and the approval mode."""
+task setting, the user's own setting, the chat grant, the approval mode and
+the Auto mode of the chat."""
 
 import pytest
 from pydantic import BaseModel, ConfigDict
@@ -11,25 +12,22 @@ from onyx.db.enums import (
     IntegrationKind,
 )
 from onyx.db.models import IntegrationAction
-from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.models import (
+    OTHER_REQUEST_ACTION_KEY,
     ActionSettings,
     ApprovalMode,
     EffectivePolicy,
     LinkValue,
     PolicyRows,
 )
-from onyx.integrations.policy import (
-    DEFAULT_ACTION_KEY,
-    decide_action_policy,
-    parse_action_settings,
-)
+from onyx.integrations.policy import decide_action_policy
 
 ALLOW = IntegrationActionPolicyValue.ALLOW
-AUTO = IntegrationActionPolicyValue.AUTO
 ASK = IntegrationActionPolicyValue.ASK
 BLOCKED = IntegrationActionPolicyValue.BLOCKED
 ACTION = "send"
+ACTION_ID = 7
+OTHER_REQUEST_ID = 8
 
 
 class Case(BaseModel):
@@ -46,6 +44,7 @@ class Case(BaseModel):
     user_default: IntegrationActionPolicyValue | None = None
     chat_grant: bool = False
     mode: ApprovalMode = ApprovalMode.INTERACTIVE
+    chat_auto: bool = False
     expected: EffectivePolicy
 
 
@@ -70,8 +69,6 @@ CASES: dict[str, Case] = {
         admin_default=BLOCKED, admin_action=ALLOW, expected=E_ALLOW
     ),
     "admin blocked": Case(admin_action=BLOCKED, expected=E_BLOCKED),
-    "admin auto": Case(admin_action=AUTO, expected=E_AUTO),
-    "auto action default": Case(action_default=AUTO, expected=E_AUTO),
     "link blocked over admin allow": Case(
         admin_action=ALLOW, link=LinkValue.BLOCKED, expected=E_BLOCKED
     ),
@@ -170,16 +167,44 @@ CASES: dict[str, Case] = {
     "run without asking keeps link blocked": Case(
         link=LinkValue.BLOCKED, mode=RUN, expected=E_BLOCKED
     ),
+    "chat auto turns ask into auto": Case(chat_auto=True, expected=E_AUTO),
+    "chat auto turns a user ask into auto": Case(
+        admin_action=ALLOW, user_action=ASK, chat_auto=True, expected=E_AUTO
+    ),
+    "chat auto turns a user ask into auto when locked": Case(
+        admin_action=ALLOW,
+        users_can_save=False,
+        user_action=ASK,
+        chat_auto=True,
+        expected=E_AUTO,
+    ),
+    "chat auto keeps a locked admin ask": Case(
+        users_can_save=False, chat_auto=True, expected=E_ASK
+    ),
+    "chat auto keeps a locked link ask": Case(
+        admin_action=ALLOW,
+        users_can_save=False,
+        link=LinkValue.ASK,
+        chat_auto=True,
+        expected=E_ASK,
+    ),
+    "chat auto keeps allow": Case(admin_action=ALLOW, chat_auto=True, expected=E_ALLOW),
+    "chat auto keeps blocked": Case(
+        admin_action=BLOCKED, chat_auto=True, expected=E_BLOCKED
+    ),
+    "chat auto keeps a chat grant": Case(
+        chat_grant=True, chat_auto=True, expected=E_ALLOW
+    ),
 }
 
 
 def _rows(
     action: IntegrationActionPolicyValue | None,
     default: IntegrationActionPolicyValue | None,
-) -> dict[str, IntegrationActionPolicyValue]:
+) -> dict[int | None, IntegrationActionPolicyValue]:
     return {
-        key: value
-        for key, value in ((ACTION, action), (DEFAULT_ACTION_KEY, default))
+        action_id: value
+        for action_id, value in ((ACTION_ID, action), (None, default))
         if value is not None
     }
 
@@ -188,6 +213,7 @@ def _rows(
 def test_each_step_of_the_policy_order(name: str) -> None:
     case = CASES[name]
     action = IntegrationAction(
+        id=ACTION_ID,
         key=ACTION,
         source=IntegrationActionSource.MCP,
         display_name=ACTION,
@@ -196,11 +222,10 @@ def test_each_step_of_the_policy_order(name: str) -> None:
     )
     link = ActionSettings(
         default=case.link_default,
-        actions={ACTION: case.link} if case.link is not None else {},
+        actions={ACTION_ID: case.link} if case.link is not None else {},
     )
 
     result = decide_action_policy(
-        ACTION,
         action,
         PolicyRows(
             admin=_rows(case.admin_action, case.admin_default),
@@ -211,6 +236,7 @@ def test_each_step_of_the_policy_order(name: str) -> None:
         link=link,
         granted=case.chat_grant,
         approval_mode=case.mode,
+        chat_auto=case.chat_auto,
     )
 
     assert result is case.expected
@@ -220,7 +246,6 @@ def _decide(
     action: IntegrationAction | None, link: ActionSettings | None
 ) -> EffectivePolicy:
     return decide_action_policy(
-        ACTION,
         action,
         PolicyRows(admin={}, user={}),
         kind=IntegrationKind.MCP,
@@ -239,16 +264,13 @@ def test_no_link_blocks() -> None:
     assert _decide(None, None) is E_BLOCKED
 
 
-def test_stored_settings_parse_and_a_bad_row_blocks() -> None:
-    assert parse_action_settings({}) == ActionSettings()
-    assert parse_action_settings(
-        {"default": "blocked", "actions": {"a": "inherit", "b": "allow"}}
-    ) == ActionSettings(
-        default=LinkValue.BLOCKED,
-        actions={"a": LinkValue.INHERIT, "b": LinkValue.ALLOW},
-    )
-    assert parse_action_settings({"default": "sometimes"}) == ActionSettings(
-        default=LinkValue.BLOCKED
+def _other_request() -> IntegrationAction:
+    return IntegrationAction(
+        id=OTHER_REQUEST_ID,
+        key=OTHER_REQUEST_ACTION_KEY,
+        source=IntegrationActionSource.EXTERNAL_APP,
+        display_name="Any other request",
+        default_policy=ASK,
     )
 
 
@@ -265,15 +287,14 @@ def test_an_action_that_always_asks_never_runs_with_no_question(
 ) -> None:
     """A link Allow, a saved Always allow and a chat grant do not apply."""
     result = decide_action_policy(
-        OTHER_REQUEST_ACTION_KEY,
-        None,
+        _other_request(),
         PolicyRows(
             admin={},
-            user={OTHER_REQUEST_ACTION_KEY: IntegrationActionPolicyValue.ALLOW},
+            user={OTHER_REQUEST_ID: IntegrationActionPolicyValue.ALLOW},
         ),
         kind=IntegrationKind.API,
         users_can_save_always_allow=True,
-        link=ActionSettings(actions={OTHER_REQUEST_ACTION_KEY: LinkValue.ALLOW}),
+        link=ActionSettings(actions={OTHER_REQUEST_ID: LinkValue.ALLOW}),
         granted=True,
         approval_mode=mode,
     )
@@ -282,10 +303,9 @@ def test_an_action_that_always_asks_never_runs_with_no_question(
 
 def test_an_action_that_always_asks_stays_blocked() -> None:
     result = decide_action_policy(
-        OTHER_REQUEST_ACTION_KEY,
-        None,
+        _other_request(),
         PolicyRows(
-            admin={OTHER_REQUEST_ACTION_KEY: IntegrationActionPolicyValue.BLOCKED},
+            admin={OTHER_REQUEST_ID: IntegrationActionPolicyValue.BLOCKED},
             user={},
         ),
         kind=IntegrationKind.API,
@@ -299,11 +319,10 @@ def test_an_action_that_always_asks_stays_blocked() -> None:
 
 def test_a_user_can_block_an_action_that_always_asks() -> None:
     result = decide_action_policy(
-        OTHER_REQUEST_ACTION_KEY,
-        None,
+        _other_request(),
         PolicyRows(
             admin={},
-            user={OTHER_REQUEST_ACTION_KEY: IntegrationActionPolicyValue.BLOCKED},
+            user={OTHER_REQUEST_ID: IntegrationActionPolicyValue.BLOCKED},
         ),
         kind=IntegrationKind.API,
         users_can_save_always_allow=True,
@@ -316,10 +335,9 @@ def test_a_user_can_block_an_action_that_always_asks() -> None:
 
 def test_an_mcp_tool_named_like_the_request_action_follows_its_policy() -> None:
     result = decide_action_policy(
-        OTHER_REQUEST_ACTION_KEY,
-        None,
+        _other_request(),
         PolicyRows(
-            admin={OTHER_REQUEST_ACTION_KEY: IntegrationActionPolicyValue.ALLOW},
+            admin={OTHER_REQUEST_ID: IntegrationActionPolicyValue.ALLOW},
             user={},
         ),
         kind=IntegrationKind.MCP,

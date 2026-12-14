@@ -69,9 +69,14 @@ import { paidTierGated } from "@/ce";
 import EESearchUI from "@/ee/sections/SearchUI";
 import useMultiModelChat from "@/hooks/useMultiModelChat";
 import MultiModelSelector from "@/sections/model-selector/MultiModelSelector";
+import ReadAloudCard from "@/sections/input/ReadAloudCard";
 import { useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
 import { resendFiles } from "@/lib/projects/utils";
+import {
+  usePlaygroundReadOnly,
+  useRefreshPlaygroundTrial,
+} from "@/lib/playground-trial/hooks";
 
 const SearchUI = paidTierGated(EESearchUI);
 
@@ -82,6 +87,10 @@ interface NRFPageProps {
 export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   const t = useTranslations("chat");
   const { appName, chrome_browser_available } = useSettings();
+  const playgroundReadOnly = usePlaygroundReadOnly();
+  // The NRF routes mount no chrome, so they refresh the trial themselves: an
+  // extension unlocks the composer without a reload.
+  useRefreshPlaygroundTrial();
   const { setUseOnyxAsNewTab } = useNRFPreferences();
 
   const searchParams = useSearchParams();
@@ -586,6 +595,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                       onEmptied={() => chatInputBarRef.current?.focus()}
                     />
                   )}
+                  {!isSearch && <ReadAloudCard />}
                   {hasMessages && activeAgent && (
                     <div className="pb-1">
                       <MultiModelSelector
@@ -614,8 +624,9 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                     activeAgent={activeAgent}
                     handleFileUpload={handleFileUpload}
                     disabled={
-                      !llmManager.isLoadingProviders &&
-                      !llmManager.hasAnyProvider
+                      (!llmManager.isLoadingProviders &&
+                        !llmManager.hasAnyProvider) ||
+                      playgroundReadOnly
                     }
                     {...(tabReading && {
                       tabReadingEnabled,

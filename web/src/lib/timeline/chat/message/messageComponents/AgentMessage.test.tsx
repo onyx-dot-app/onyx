@@ -43,7 +43,17 @@ jest.mock(
   "@/lib/timeline/chat/message/messageComponents/CustomToolAuthCard",
   () => ({
     __esModule: true,
-    default: ({ toolName }: { toolName: string }) => <p>Connect {toolName}</p>,
+    default: ({
+      toolName,
+      onConnected,
+    }: {
+      toolName: string;
+      onConnected: () => void;
+    }) => (
+      <button type="button" onClick={onConnected}>
+        Connect {toolName}
+      </button>
+    ),
   })
 );
 
@@ -618,9 +628,7 @@ test("a timed out answer explains its deadline without claiming the user stopped
       "The response stopped because it reached its time limit."
     )
   ).toBeInTheDocument();
-  expect(
-    screen.queryByText("User has stopped generation")
-  ).not.toBeInTheDocument();
+  expect(screen.queryByText("User stopped generation")).not.toBeInTheDocument();
 });
 
 test("code mode reads as the tool calls it makes", async () => {
@@ -848,7 +856,7 @@ test("a parked program's call waits on its step, and once decided leaves no reco
       placement: nested,
       obj: {
         type: PacketType.CUSTOM_TOOL_START,
-        tool_name: "mcp__3__github__create_issue",
+        tool_name: "mcp__github__create_issue",
         display_name: "Create issue",
       },
     },
@@ -858,7 +866,7 @@ test("a parked program's call waits on its step, and once decided leaves no reco
         type: PacketType.TOOL_APPROVAL_REQUEST,
         approval_id: "approval",
         tool_call_id: "program-call",
-        tool_name: "mcp__3__github__create_issue",
+        tool_name: "mcp__github__create_issue",
         display_name: "Create issue",
         arguments: { title: "Fix login" },
         agent_name: null,
@@ -872,14 +880,13 @@ test("a parked program's call waits on its step, and once decided leaves no reco
   const view = render(renderLive(packets));
   try {
     expect(
-      await screen.findByText("Waiting for your approval")
+      await screen.findByText("Waiting for your approval...")
     ).toBeInTheDocument();
     // The waiting step shows the call's name, with no verb.
     expect(screen.getByText(wholeText("Create issue"))).toBeInTheDocument();
     expect(view.container).not.toHaveTextContent(/Executing/);
-    expect(
-      screen.queryByText("Waiting for your approval...")
-    ).not.toBeInTheDocument();
+    // Only the step says that it waits.
+    expect(screen.getAllByText("Waiting for your approval...")).toHaveLength(1);
     expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
 
     // A decision this client made ends the wait before its packet arrives.
@@ -889,7 +896,7 @@ test("a parked program's call waits on its step, and once decided leaves no reco
       })
     );
     expect(
-      screen.queryByText("Waiting for your approval")
+      screen.queryByText("Waiting for your approval...")
     ).not.toBeInTheDocument();
 
     const resolved: Packet[] = [
@@ -912,7 +919,7 @@ test("a parked program's call waits on its step, and once decided leaves no reco
 });
 
 test.each([
-  ["waiting", null, "Waiting for your approval"],
+  ["waiting", null, "Waiting for your approval..."],
   ["rejected", "rejected", "Not run: rejected"],
 ] as const)(
   "a built-in tool's %s step shows the call's name from its request, not its running title",
@@ -985,7 +992,7 @@ test("a background agent's request leaves the step of the call that started it a
       placement: call,
       obj: {
         type: PacketType.CUSTOM_TOOL_START,
-        tool_name: "mcp__3__github__close_issue",
+        tool_name: "mcp__github__close_issue",
         display_name: "Close issue",
       },
     },
@@ -995,7 +1002,7 @@ test("a background agent's request leaves the step of the call that started it a
         type: PacketType.TOOL_APPROVAL_REQUEST,
         approval_id: "agent-approval",
         tool_call_id: "call",
-        tool_name: "mcp__3__github__create_issue",
+        tool_name: "mcp__github__create_issue",
         display_name: "Create issue",
         arguments: {},
         agent_name: "Researcher",
@@ -1037,7 +1044,7 @@ test.each([
           type: PacketType.TOOL_APPROVAL_REQUEST,
           approval_id: "approval",
           tool_call_id: "program:0",
-          tool_name: "custom__43__getAuthenticatedUser",
+          tool_name: "mcp__Api43__getAuthenticatedUser",
           display_name: "Get the authenticated GitHub user",
           arguments: {},
           agent_name: null,
@@ -1055,7 +1062,7 @@ test.each([
         placement: call,
         obj: {
           type: PacketType.CUSTOM_TOOL_START,
-          tool_name: "custom__43__getAuthenticatedUser",
+          tool_name: "mcp__Api43__getAuthenticatedUser",
           display_name: "Get the authenticated GitHub user",
         },
       },
@@ -1138,7 +1145,7 @@ test("a program call that a wait call reports keeps the approval from the progra
     placement: { ...at, sub_turn_index: 1 },
     obj: {
       type: PacketType.CUSTOM_TOOL_START,
-      tool_name: "mcp__3__github__close_issue",
+      tool_name: "mcp__github__close_issue",
       display_name: "Close issue",
     },
   });
@@ -1252,7 +1259,7 @@ function approvalPackets(
         type: PacketType.TOOL_APPROVAL_REQUEST,
         approval_id: approvalId,
         tool_call_id: approvalId,
-        tool_name: "mcp__3__github__close_issue",
+        tool_name: "mcp__github__close_issue",
         display_name: displayName,
         arguments: { issue: 12 },
         agent_name: null,
@@ -1284,7 +1291,7 @@ test("a decided approval leaves no record, and the steps keep their order", asyn
       placement: first,
       obj: {
         type: PacketType.CUSTOM_TOOL_START,
-        tool_name: "mcp__3__github__close_issue",
+        tool_name: "mcp__github__close_issue",
         display_name: "Close issue",
       },
     },
@@ -1318,7 +1325,7 @@ test("a decided approval leaves no record, and the steps keep their order", asyn
 
 const closeIssueStart: Packet["obj"] = {
   type: PacketType.CUSTOM_TOOL_START,
-  tool_name: "mcp__3__github__close_issue",
+  tool_name: "mcp__github__close_issue",
   display_name: "Close issue",
 };
 
@@ -1366,14 +1373,14 @@ test("a waiting call's step says so in place, and stays in place once approved",
   try {
     await openRun();
     expect(screen.getByText("public policy")).toBeVisible();
-    const note = screen.getAllByText("Waiting for your approval").at(-1)!;
+    const note = screen.getAllByText("Waiting for your approval...").at(-1)!;
     expect(follows(screen.getAllByText(/Close issue/)[0]!, note)).toBe(true);
     expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
 
     view.rerender(renderLive([...waiting, resolution!]));
     await waitFor(() =>
       expect(
-        screen.queryByText("Waiting for your approval")
+        screen.queryByText("Waiting for your approval...")
       ).not.toBeInTheDocument()
     );
     expect(screen.getByText("public policy")).toBeVisible();
@@ -1395,6 +1402,7 @@ test("a question waits on its step, then a typed answer shows as the user's mess
       placement: { turn_index: 0, tab_index: 0 },
       obj: {
         type: PacketType.TOOL_QUESTION_REQUEST,
+        agent_name: null,
         question_request_id: "question",
         tool_call_id: "call",
         questions: [
@@ -1502,7 +1510,7 @@ test("a pending connect request says it waits once, on its step", async () => {
       placement: { turn_index: 0, tab_index: 0 },
       obj: {
         type: PacketType.CUSTOM_TOOL_START,
-        tool_name: "app__9__post_message",
+        tool_name: "mcp__App9__post_message",
         display_name: "post_message",
       },
     },
@@ -1510,6 +1518,7 @@ test("a pending connect request says it waits once, on its step", async () => {
       placement: { turn_index: 0, tab_index: 0 },
       obj: {
         type: PacketType.TOOL_QUESTION_REQUEST,
+        agent_name: null,
         question_request_id: "connect",
         tool_call_id: "call",
         questions: [
@@ -1579,6 +1588,7 @@ test("the cursor waits under a question that the user answered on its card", asy
       placement: { turn_index: 1, tab_index: 0 },
       obj: {
         type: PacketType.TOOL_QUESTION_REQUEST,
+        agent_name: null,
         question_request_id: "question",
         tool_call_id: "call",
         questions: [
@@ -1634,6 +1644,7 @@ test("an answered question's step opens onto each question and its answer", asyn
       placement: at,
       obj: {
         type: PacketType.TOOL_QUESTION_REQUEST,
+        agent_name: null,
         question_request_id: "question",
         tool_call_id: "call",
         questions: [
@@ -1691,7 +1702,7 @@ test("the cursor waits under an approved call that ends the run", async () => {
       placement: call,
       obj: {
         type: PacketType.CUSTOM_TOOL_START,
-        tool_name: "mcp__3__github__close_issue",
+        tool_name: "mcp__github__close_issue",
         display_name: "Close issue",
       },
     },
@@ -2397,7 +2408,7 @@ test("an auth error after an accepted user message shows its card without an ans
       placement: { turn_index, tab_index: 0 },
       obj: {
         type: PacketType.CUSTOM_TOOL_START,
-        tool_name: "custom__7__get_user",
+        tool_name: "mcp__Api7__get_user",
         display_name: "Get user",
         tool_id: 7,
       },
@@ -2406,7 +2417,7 @@ test("an auth error after an accepted user message shows its card without an ans
       placement: { turn_index, tab_index: 0 },
       obj: {
         type: PacketType.CUSTOM_TOOL_DELTA,
-        tool_name: "custom__7__get_user",
+        tool_name: "mcp__Api7__get_user",
         tool_id: 7,
         response_type: "text",
         error: {
@@ -2455,6 +2466,63 @@ test("an auth error after an accepted user message shows its card without an ans
       bubble.compareDocumentPosition(cards[1]!) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a card connected in place goes away", async () => {
+  seedSessionAwaitingAnswer();
+  const packets: Packet[] = [
+    ...answerPackets.slice(0, 2),
+    {
+      placement: { turn_index: 1, tab_index: 0 },
+      obj: {
+        type: PacketType.CUSTOM_TOOL_START,
+        tool_name: "mcp__Api7__get_user",
+        display_name: "Get user",
+        tool_id: 7,
+      },
+    },
+    {
+      placement: { turn_index: 1, tab_index: 0 },
+      obj: {
+        type: PacketType.CUSTOM_TOOL_DELTA,
+        tool_name: "mcp__Api7__get_user",
+        tool_id: 7,
+        response_type: "text",
+        error: {
+          is_auth_error: true,
+          is_unreachable: false,
+          status_code: 401,
+          message: "unauthorized",
+        },
+      },
+    },
+    {
+      placement: { turn_index: 1, tab_index: 0 },
+      obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
+    },
+  ];
+  const user = setupUser();
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    await user.click(
+      await screen.findByRole("button", { name: "Connect Get user" })
+    );
+    expect(
+      screen.queryByRole("button", { name: "Connect Get user" })
+    ).not.toBeInTheDocument();
   } finally {
     view.unmount();
   }
@@ -2576,7 +2644,7 @@ test.each([
       />
     );
     const time = await screen.findByTestId("message-time");
-    expect(time.closest(".opacity-0") !== null).toBe(hidden);
+    expect(time.closest("[data-hoverable-revealed]") === null).toBe(hidden);
   }
 );
 
@@ -2628,3 +2696,41 @@ test("Sources is the last item of an answer's footer, after the time", async () 
     screen.getByTestId("AgentMessage/toolbar")
   );
 });
+
+test.each([
+  { versions: [NEW_ANSWER_NODE_ID], switcher: false },
+  { versions: [OLD_ANSWER_NODE_ID, NEW_ANSWER_NODE_ID], switcher: true },
+])(
+  "a response stopped before any text shows the version switch = $switcher, and no content actions",
+  async ({ versions, switcher }) => {
+    seedSessionAwaitingAnswer();
+    render(
+      <AgentMessage
+        rawPackets={[
+          {
+            placement,
+            obj: {
+              type: PacketType.STOP,
+              stop_reason: StopReason.USER_CANCELLED,
+            },
+          },
+        ]}
+        chatState={chatState}
+        nodeId={NEW_ANSWER_NODE_ID}
+        llmManager={null}
+        timeSent="2026-01-01T12:00:00Z"
+        otherMessagesCanSwitchTo={versions}
+        onMessageSelection={() => {}}
+        alwaysShowFooter
+        disableTTS
+      />
+    );
+    await screen.findByTestId("message-time");
+    expect(screen.queryByTestId("MessageSwitcher/container") !== null).toBe(
+      switcher
+    );
+    expect(
+      screen.queryByTestId("AgentMessage/copy-button")
+    ).not.toBeInTheDocument();
+  }
+);

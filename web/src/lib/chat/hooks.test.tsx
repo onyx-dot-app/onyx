@@ -7,6 +7,7 @@ import {
   StopReason,
 } from "@/app/app/services/streamingModels";
 import {
+  useAnswerWithMessage,
   useChatSessionQueue,
   useChatSessionStatus,
   useChatSubagents,
@@ -14,7 +15,10 @@ import {
   useOpenArtifactFromUrl,
   usePublishedFiles,
   useAwaitingUser,
+  useComposerHistory,
+  type ComposerHistoryEntry,
   useSendChatMessageFromURL,
+  useWaitingQuestionIds,
 } from "@/lib/chat/hooks";
 import type { Message } from "@/app/app/types";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
@@ -28,8 +32,14 @@ import { endedRunStatus } from "@/lib/chat/runStatus";
 import { refreshChatSession } from "@/lib/chat/settleChatSession";
 import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
+import { postQuestionAnswers } from "@/lib/chat/svc";
+import { FetchError } from "@/lib/fetcher";
 
 jest.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
+jest.mock("@/lib/chat/svc", () => ({
+  ...jest.requireActual("@/lib/chat/svc"),
+  postQuestionAnswers: jest.fn(),
+}));
 jest.mock("@/lib/chat/settleChatSession", () => ({
   ...jest.requireActual("@/lib/chat/settleChatSession"),
   refreshChatSession: jest.fn(async () => {}),
@@ -68,7 +78,7 @@ function request(
       type: PacketType.TOOL_APPROVAL_REQUEST,
       approval_id: approvalId,
       tool_call_id: `call-${approvalId}`,
-      tool_name: "mcp__3__github__create_issue",
+      tool_name: "mcp__github__create_issue",
       display_name: "Create issue",
       arguments: { title: "Bug" },
       agent_name: agentName,
@@ -87,11 +97,16 @@ function resolved(approvalId: string, turnIndex: number): Packet {
   };
 }
 
-function question(questionRequestId: string, turnIndex: number): Packet {
+function question(
+  questionRequestId: string,
+  turnIndex: number,
+  agentName: string | null = null
+): Packet {
   return {
     placement: { turn_index: turnIndex, tab_index: 0 },
     obj: {
       type: PacketType.TOOL_QUESTION_REQUEST,
+      agent_name: agentName,
       question_request_id: questionRequestId,
       tool_call_id: `call-${questionRequestId}`,
       questions: [
@@ -151,8 +166,11 @@ describe("useAwaitingUser", () => {
     expect(result.current).toBeNull();
   });
 
-  it("does not wait on a background agent's request", () => {
-    const packets = [request("agent", 1, "Researcher")];
+  it.each([
+    ["request", request("agent", 1, "Researcher")],
+    ["question", question("agent", 1, "Researcher")],
+  ])("does not wait on a background agent's %s", (_, packet) => {
+    const packets = [packet];
 
     const { result } = renderHook(() => useAwaitingUser(packets));
 
@@ -208,6 +226,67 @@ describe("useAwaitingUser in a chat that the viewer only reads", () => {
     });
 
     expect(result.current).toBe("ownerAnswer");
+  });
+});
+
+describe("useAnswerWithMessage", () => {
+  beforeEach(() => {
+    jest.mocked(postQuestionAnswers).mockReset();
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: "answer-session",
+    });
+  });
+
+  it("shows as answered only the questions that the server answered", async () => {
+    jest.mocked(postQuestionAnswers).mockResolvedValue({
+      question_request_id: "root",
+      answered_question_request_ids: ["root", "foreground"],
+      continuation: null,
+    });
+    const { result } = renderHook(() => useAnswerWithMessage());
+
+    await act(async () => {
+      expect(
+        await result.current(["root", "foreground", "background"], "Only Ana")
+      ).toBe(true);
+    });
+
+    expect(postQuestionAnswers).toHaveBeenCalledWith("root", {
+      message: "Only Ana",
+    });
+    expect(
+      Object.fromEntries(useToolRequestUi.getState().localAnswers)
+    ).toEqual({
+      root: { kind: "answered", answers: null, message: "Only Ana" },
+      foreground: { kind: "answered", answers: null, message: "Only Ana" },
+    });
+  });
+
+  it("closes only the question that the server refused", async () => {
+    jest
+      .mocked(postQuestionAnswers)
+      .mockRejectedValue(new FetchError("Conflict", 409, null));
+    const statusRead = jest
+      .spyOn(global, "fetch")
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ is_processing: false, current_stream: null })
+        )
+      );
+    const { result } = renderHook(() => useAnswerWithMessage());
+
+    await act(async () => {
+      expect(await result.current(["root", "background"], "Only Ana")).toBe(
+        false
+      );
+    });
+
+    expect(
+      Object.fromEntries(useToolRequestUi.getState().localAnswers)
+    ).toEqual({ root: { kind: "closed" } });
+    await waitFor(() => expect(statusRead).toHaveBeenCalled());
+    statusRead.mockRestore();
   });
 });
 
@@ -747,6 +826,12 @@ describe("useJumpToLatestReason", () => {
     expect(result.current).toBe("question");
   });
 
+  it("leaves a background agent's question out of typed input", () => {
+    setReply([question("agent", 1, "Researcher"), question("root", 2)]);
+    const { result } = renderHook(() => useWaitingQuestionIds());
+    expect(result.current).toEqual(["root"]);
+  });
+
   it("names a new answer once the run ends with output after the scroll", () => {
     const { result, rerender } = renderHook(
       ({ visible }) => useJumpToLatestReason(visible),
@@ -936,4 +1021,62 @@ describe("useOpenArtifactFromUrl", () => {
       expect(openFile).not.toHaveBeenCalled();
     }
   );
+});
+
+describe("useComposerHistory", () => {
+  const entry = (nodeId: number, message: string): ComposerHistoryEntry => ({
+    nodeId,
+    message,
+    mentions: [],
+  });
+  const draft = { message: "draft", mentions: [] };
+
+  function renderComposerHistory(history: ComposerHistoryEntry[]) {
+    const inputRef = { current: document.createElement("div") };
+    const setMessage = jest.fn();
+    const hook = renderHook(
+      ({ history }) =>
+        useComposerHistory({
+          scope: "chat",
+          history,
+          composed: draft,
+          setMessage,
+          inputRef,
+        }),
+      { initialProps: { history } }
+    );
+    return { ...hook, setMessage };
+  }
+
+  it("keeps the held draft when another version of the chat shows", () => {
+    const { result, rerender, setMessage } = renderComposerHistory([
+      entry(1, "first"),
+      entry(2, "second"),
+    ]);
+    act(() => result.current.recall("previous"));
+    expect(result.current.heldDraft).toEqual(draft);
+
+    rerender({ history: [entry(1, "first"), entry(3, "other version")] });
+    expect(result.current.heldDraft).toEqual(draft);
+
+    act(() => result.current.recall("next"));
+    expect(setMessage).toHaveBeenLastCalledWith("draft", []);
+    expect(result.current.heldDraft).toBeNull();
+  });
+
+  it("ends recall on a text change other than its own", () => {
+    const { result, setMessage } = renderComposerHistory([
+      entry(1, "first"),
+      entry(2, "second"),
+    ]);
+    // The composer reports each text change, also the ones that recall makes.
+    setMessage.mockImplementation(() => result.current.markEdited());
+    act(() => result.current.recall("previous"));
+    act(() => result.current.recall("previous"));
+    expect(setMessage).toHaveBeenLastCalledWith("first", []);
+    expect(result.current.heldDraft).toEqual(draft);
+
+    act(() => result.current.markEdited());
+    expect(result.current.heldDraft).toBeNull();
+  });
 });

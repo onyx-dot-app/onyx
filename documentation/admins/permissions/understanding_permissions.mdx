@@ -66,10 +66,15 @@ Custom groups let you grant specific permissions to the users in that group.
   Community Edition has the **Admin** and **Basic** groups only.
 </Info>
 
-The **Basic** group has two permissions you can change: **Create User Access Token** and **Create Agents**.
-**Create User Access Token** is on by default.
+The **Basic** group has four permissions you can change: **Create User Access Token**, **Create Agents**,
+**Create Integrations** and **Create Plugins and Skills**. **Create User Access Token** is on by default.
 Turn it off on the Basic group's page to stop users from creating personal access tokens.
 **Create Agents** is off by default. Turn it on to let every user create and edit their own agents.
+**Create Integrations** and **Create Plugins and Skills** are on by default, also in Community Edition.
+They let users add their own integrations (private until an admin shares them), plugins and skills.
+A user's own integration follows the **SSRF Protection** level in the security settings,
+so it cannot call a private network address unless that level allows it.
+It cannot use OAuth with one account for the organization, because only an admin can connect that account.
 
 <Warning>
   Because all access comes from groups, a user who belongs to **no group at all** has no permissions.
@@ -168,7 +173,7 @@ The following permissions can be assigned to custom groups:
 |---|---|
 | Manage LLMs | Add and update language model configurations. |
 | Manage Connectors & Document Sets | Add and update connectors and document sets across the workspace. |
-| Manage Actions | Add and update integrations (MCP servers and apps) on **Admin Panel → Integrations** across the workspace, set their install setting, and share or publish private integrations. |
+| Manage Actions | Add and update integrations (MCP servers and apps) on **Admin Panel → Integrations** across the workspace, and set who gets each integration (**Access**). |
 | Manage Groups | Add and update user groups across the workspace. |
 | Manage Service Accounts | Add and update service accounts and their API keys. |
 | Manage Slack/Discord Bots | Add and update Onyx integrations with Slack or Discord. |

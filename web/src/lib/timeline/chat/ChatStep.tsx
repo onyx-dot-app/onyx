@@ -11,6 +11,7 @@ import { TimelineRendererComponent } from "@/lib/timeline/chat/TimelineRendererC
 import type {
   TimelineEntryStatus,
   TimelineStepPosition,
+  StepNote,
 } from "@/lib/timeline/types";
 
 export interface ChatStepProps {
@@ -21,7 +22,7 @@ export interface ChatStepProps {
   stopPacketSeen: boolean;
   stopReason?: StopReason;
   /** A short status on the step's row, such as what it waits for. */
-  note?: string;
+  note?: StepNote;
   /** The step's title while it waits or stopped: the call's name as its
    *  request names it. */
   neutralTitle?: string;

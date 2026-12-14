@@ -38,6 +38,12 @@ import {
   type ComposedMessage,
   type PendingChatMessage,
 } from "@/lib/chat/types";
+import type { SalesHandoff } from "@/lib/playground-sales/types";
+import {
+  ASK_ADMIN_HANDOFF,
+  NO_HANDOFF,
+  panelHandoff,
+} from "@tests/setup/salesHandoffTestUtils";
 
 function memberTool(overrides: Partial<ToolSnapshot> = {}): ToolSnapshot {
   return {
@@ -70,7 +76,11 @@ const storedMcpTool = memberTool({
 jest.mock("@/lib/hooks", () => ({
   useLlmManager: () => ({ isLoadingProviders: true }),
 }));
-let mockUser: { id: string; preferences: object } | null = null;
+let mockUser: {
+  id: string;
+  preferences: object;
+  is_anonymous_user?: boolean;
+} | null = null;
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
     user: mockUser,
@@ -123,8 +133,13 @@ jest.mock("@/sections/input/MicrophoneButton", () => ({
     return null;
   },
 }));
+let mockSettings: Record<string, unknown> = { appName: "Onyx" };
 jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({ appName: "Onyx" }),
+  useSettings: () => mockSettings,
+}));
+let mockHandoff: SalesHandoff = NO_HANDOFF;
+jest.mock("@/lib/playground-sales/hooks", () => ({
+  useSalesHandoff: () => mockHandoff,
 }));
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -181,7 +196,7 @@ jest.mock("@/lib/tools/components", () => ({
     onPickIntegration: (integration: MemberIntegration) => void;
   }) => {
     mockOnPickIntegration = onPickIntegration;
-    return null;
+    return <span data-testid="tools-popover" />;
   },
 }));
 
@@ -267,6 +282,8 @@ beforeEach(() => {
   mockProjectsContext.currentMessageFiles = [];
   mockProjectsContext.setCurrentMessageFiles.mockClear();
   mockChatId = null;
+  mockSettings = { appName: "Onyx" };
+  mockHandoff = NO_HANDOFF;
 });
 
 test("a large paste becomes a tile when the preference is not set", async () => {
@@ -628,6 +645,62 @@ describe("edit a sent message in the composer", () => {
     act(() => useChatSessionStore.getState().setCurrentSession(null));
   });
 
+  describe("while Up recalls a sent message", () => {
+    function startRecall() {
+      const sent: Message = {
+        nodeId: 5,
+        messageId: 5,
+        type: "user",
+        message: "recalled question",
+        files: [],
+        toolCall: null,
+        packets: [],
+        parentNodeId: null,
+        childrenNodeIds: [],
+        latestChildNodeId: null,
+      };
+      const store = useChatSessionStore.getState();
+      store.createSession("recall-session", {
+        messageTree: new Map([[5, sent]]),
+      });
+      store.setCurrentSession("recall-session");
+      return startEdit([]);
+    }
+    afterEach(() =>
+      act(() => useChatSessionStore.getState().setCurrentSession(null))
+    );
+
+    test("a paste makes the recalled text the draft", async () => {
+      const { inputBarRef } = startRecall();
+      const user = setupUser();
+      await user.type(screen.getByRole("textbox"), "my draft");
+      act(() => inputBarRef.current?.recall("previous"));
+      expect(screen.getByRole("textbox")).toHaveTextContent(
+        "recalled question"
+      );
+
+      await user.paste(" and more");
+      act(() => inputBarRef.current?.recall("next"));
+
+      const textbox = screen.getByRole("textbox");
+      expect(textbox).toHaveTextContent("and more");
+      expect(textbox).toHaveTextContent("recalled question");
+    });
+
+    test("an edit sets the draft aside, not the recalled text", async () => {
+      const { inputBarRef } = startRecall();
+      const user = setupUser();
+      await user.type(screen.getByRole("textbox"), "my draft");
+      act(() => inputBarRef.current?.recall("previous"));
+
+      act(() => inputBarRef.current?.editMessage(edit));
+      expect(screen.getByRole("textbox")).toHaveTextContent("sent question");
+      await user.keyboard("{Escape}");
+
+      expect(screen.getByRole("textbox")).toHaveTextContent("my draft");
+    });
+  });
+
   test("a reload keeps an edit of a message older than the loaded page", () => {
     const newer: Message = {
       nodeId: 30,
@@ -741,7 +814,11 @@ describe("edit a sent message in the composer", () => {
         makeMemberIntegration({
           id: 11,
           name: "Weather",
-          status: { state: "connected", reason: null },
+          status: {
+            state: "connected",
+            reason: null,
+            uses_organization_connection: false,
+          },
         })
       )
     );
@@ -1174,7 +1251,11 @@ describe("`/` skill mentions", () => {
         makeMemberIntegration({
           id: 7,
           name: "Google Calendar",
-          status: { state: "connected", reason: null },
+          status: {
+            state: "connected",
+            reason: null,
+            uses_organization_connection: false,
+          },
         }),
       ],
       leave: "none",
@@ -1665,7 +1746,11 @@ describe("`/` skill mentions", () => {
       makeMemberIntegration({
         id: 7,
         name: "Google Calendar",
-        status: { state: "connected", reason: null },
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
       }),
       makeMemberIntegration({ id: 8, name: "Calendly" }),
     ];
@@ -1703,7 +1788,11 @@ describe("`/` skill mentions", () => {
     const calendar = makeMemberIntegration({
       id: 7,
       name: "Google Calendar",
-      status: { state: "connected", reason: null },
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
     });
     const onSubmit = jest.fn();
     render(<Composer onSubmit={onSubmit} />);
@@ -1739,7 +1828,11 @@ describe("`/` skill mentions", () => {
       makeMemberIntegration({
         id,
         name: `App ${id}`,
-        status: { state: "connected", reason: null },
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
       });
     const mentionTiles = () =>
       screen.getByRole("textbox").querySelectorAll("[data-mention-type]");
@@ -1986,3 +2079,53 @@ test("a locked composer takes no focus on mount or from the page", () => {
   act(() => inputBarRef.current?.focus());
   expect(screen.getByRole("textbox")).not.toHaveFocus();
 });
+
+describe("the playground's read-only week", () => {
+  beforeEach(() => {
+    mockSettings = {
+      appName: "Onyx",
+      is_playground: true,
+      application_status: "read_only",
+    };
+  });
+
+  test("an admin reads why the composer is locked and the way to sales", async () => {
+    mockHandoff = panelHandoff(jest.fn());
+    render(<Composer disabled />);
+
+    expect(screen.getByRole("textbox")).toHaveAttribute(
+      "data-placeholder",
+      "Read-only"
+    );
+    await setupUser().hover(screen.getByRole("textbox"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "The playground is read-only: its trial has ended. Talk to sales."
+    );
+  });
+
+  test("a member is sent to their admin", async () => {
+    mockHandoff = ASK_ADMIN_HANDOFF;
+    render(<Composer disabled />);
+
+    await setupUser().hover(screen.getByRole("textbox"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "The playground is read-only: its trial has ended. Contact your admin."
+    );
+  });
+});
+
+test.each([
+  [false, true],
+  [true, false],
+])(
+  "Manage Actions shows only for a signed-in user (anonymous %s)",
+  (anonymous, shown) => {
+    mockUser = {
+      id: "test-user",
+      preferences: {},
+      is_anonymous_user: anonymous,
+    };
+    render(<Composer />);
+    expect(screen.queryByTestId("tools-popover") !== null).toBe(shown);
+  }
+);

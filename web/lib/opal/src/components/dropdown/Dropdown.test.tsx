@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useLayoutEffect, useState } from "react";
 import { render, screen } from "@tests/setup/test-utils";
 import "@testing-library/jest-dom";
 import userEvent from "@testing-library/user-event";
@@ -418,6 +418,68 @@ describe("Dropdown triggers", () => {
 
     await user.click(right);
     expect(right).toHaveAttribute("aria-expanded", "true");
+  });
+});
+
+interface ReopenHarnessProps {
+  /** The selected rows in the first commit of each open. */
+  onOpenCommit: (selected: string[]) => void;
+}
+
+/** A picker that reads its rows in the commit that opens it. A parent's
+ * layout effect runs after the list's own, but before the re-render that the
+ * list's layout effect schedules. */
+function ReopenHarness({ onOpenCommit }: ReopenHarnessProps) {
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState("apple");
+  useLayoutEffect(() => {
+    if (!open) return;
+    onOpenCommit(
+      screen
+        .queryAllByRole("option")
+        .filter((option) => option.getAttribute("aria-selected") === "true")
+        .map((option) => option.textContent ?? "")
+    );
+  }, [open, onOpenCommit]);
+  return (
+    <Dropdown open={open} onOpenChange={setOpen}>
+      <Dropdown.Trigger asChild>
+        <button type="button" aria-label="Fruit">
+          Fruit
+        </button>
+      </Dropdown.Trigger>
+      <Dropdown.Data
+        items={[
+          { kind: "option", value: "apple", title: "Apple" },
+          { kind: "option", value: "pear", title: "Pear" },
+        ]}
+        label="Fruit"
+        value={picked}
+        onSelect={(option) => setPicked(option.value)}
+      />
+    </Dropdown>
+  );
+}
+
+describe("Dropdown reopen", () => {
+  test("the first render of a reopened list shows the new selection", async () => {
+    const user = setupUser();
+    const onOpenCommit = jest.fn();
+    render(<ReopenHarness onOpenCommit={onOpenCommit} />);
+    const trigger = screen.getByRole("button", { name: "Fruit" });
+
+    await user.click(trigger);
+    await user.click(screen.getByRole("option", { name: /Pear/ }));
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    onOpenCommit.mockClear();
+    await user.click(trigger);
+    // The snapshot kept for the close animation must not show on the next
+    // open: it holds the selection from before the pick.
+    expect(onOpenCommit).toHaveBeenCalledTimes(1);
+    expect(onOpenCommit).toHaveBeenCalledWith([
+      expect.stringContaining("Pear"),
+    ]);
   });
 });
 

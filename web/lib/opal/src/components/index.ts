@@ -179,7 +179,14 @@ export {
   Fold,
   FOLD_OPEN_MS,
   type FoldProps,
+  type FoldScrollAreaProps,
 } from "@opal/components/fold/components";
+
+/* CometEdge */
+export {
+  CometEdge,
+  type CometEdgeProps,
+} from "@opal/components/comet-edge/components";
 
 /* Presence */
 export {
@@ -211,6 +218,15 @@ export {
   LogLine,
   type LogLineProps,
 } from "@opal/components/lines/log-line/components";
+
+/* Keycap */
+export {
+  Keycap,
+  KeyHints,
+  type KeycapProps,
+  type KeyHint,
+  type KeyHintsProps,
+} from "@opal/components/keycap/components";
 
 /* Divider */
 export {

@@ -1,6 +1,12 @@
 "use client";
 
 import {
+  caretOnEdgeLine,
+  setCursorToEnd,
+  setCursorToStart,
+} from "@/lib/contentEditable";
+
+import {
   useKeptPageShown,
   useNavigation,
   useSearchParams,
@@ -17,10 +23,11 @@ import {
 import { getConfiguredSources } from "@/lib/connectors/utils";
 import type { OnSubmitProps } from "@/hooks/useChatController";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import {
-  PacketType,
-  type ToolQuestionAnswer,
-} from "@/app/app/services/streamingModels";
+import { PacketType } from "@/app/app/services/streamingModels";
+import type {
+  CurrentStreamInfo,
+  ToolQuestionAnswer,
+} from "@onyx-ai/shared/api";
 import { SUBMIT_MESSAGE_TYPES } from "@/lib/extension/constants";
 import { useAvailableSources } from "@/lib/connectors/hooks";
 import { useDocumentSets } from "@/lib/hooks/useDocumentSets";
@@ -122,7 +129,7 @@ import type { DropdownAction } from "@opal/components";
 import { SvgChevronLeft, SvgDownload, SvgFileText, SvgHash } from "@opal/icons";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { runStatus } from "@/lib/timeline/chat/transformers";
-import type { TimelineEntryStatus } from "@/lib/timeline/types";
+import type { StepNote, TimelineEntryStatus } from "@/lib/timeline/types";
 import type { IconFunctionComponent } from "@opal/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import {
@@ -226,7 +233,7 @@ export function useWaitingToolRequests(): WaitingToolRequest[] {
  *  call did not run, with the call's name as the request names it. */
 export interface StepPresentation {
   status: TimelineEntryStatus;
-  note?: string;
+  note?: StepNote;
   neutralTitle?: string;
 }
 
@@ -277,6 +284,20 @@ export function useStepPresentations<S extends { packets: Packet[] }>(
             note: tRequest(`notRun.${request.reason}`),
             neutralTitle,
           };
+        if (request.kind === "approval") {
+          const note: StepNote = {
+            kind: "approval",
+            requestIds: request.requestIds,
+            state: request.state,
+            owner: !viewerDecides,
+          };
+          if (request.state === "waiting")
+            return { step, status: "waiting", note, neutralTitle };
+          if (request.state === "rejected")
+            return { step, status: "stopped", note, neutralTitle };
+          // An approved call runs on: its step keeps its run status.
+          return { step, status, note };
+        }
         // A connect request's step already says that it waits for the user.
         const connects =
           viewerDecides &&
@@ -292,13 +313,7 @@ export function useStepPresentations<S extends { packets: Packet[] }>(
           note: connects
             ? undefined
             : tRequest(
-                request.awaits === "approval"
-                  ? viewerDecides
-                    ? "waitingForApproval"
-                    : "waitingForOwnerApproval"
-                  : viewerDecides
-                    ? "waitingForAnswer"
-                    : "waitingForOwnerAnswer"
+                viewerDecides ? "waitingForAnswer" : "waitingForOwnerAnswer"
               ),
           neutralTitle,
         };
@@ -335,10 +350,11 @@ export function useAwaitingUser(rawPackets: Packet[]): AwaitingUser | null {
       useToolRequestUi.getState().forgetStatuses(resolvedIds.split(" "));
   }, [resolvedIds]);
   const waits = stepRequestState(entries, states);
-  if (waits?.kind !== "waiting") return null;
-  if (waits.awaits === "approval")
+  if (waits?.kind === "approval" && waits.state === "waiting")
     return viewerDecides ? "approval" : "ownerApproval";
-  return viewerDecides ? "answer" : "ownerAnswer";
+  if (waits?.kind === "waiting")
+    return viewerDecides ? "answer" : "ownerAnswer";
+  return null;
 }
 
 /**
@@ -446,9 +462,19 @@ export function useFollowUserInput() {
   return useMemo(() => {
     const checkFailed = tReadiness("checkFailed");
     return {
-      continued: async (sessionId: string, continuation: ChatStream | null) => {
+      continued: async (
+        sessionId: string,
+        continuation: CurrentStreamInfo | null | undefined
+      ) => {
         if (continuation) {
-          followChatStream(sessionId, continuation, checkFailed);
+          followChatStream(
+            sessionId,
+            {
+              stream_id: continuation.stream_id,
+              response_ids: continuation.response_ids ?? [],
+            },
+            checkFailed
+          );
           return;
         }
         if (
@@ -514,23 +540,25 @@ export function useToolApprovalDecision(
  * that they continue. A request that no longer waits shows as closed. */
 export function useToolQuestionAnswers(
   questionRequestId: string
-): (answers: ToolQuestionAnswer[]) => Promise<void> {
+): (answers: ToolQuestionAnswer[] | "decline") => Promise<void> {
   const follow = useFollowUserInput();
   return useCallback(
-    async (answers: ToolQuestionAnswer[]) => {
+    async (answers: ToolQuestionAnswer[] | "decline") => {
       const { recordAnswer } = useToolRequestUi.getState();
       const sessionId = useChatSessionStore.getState().currentSessionId;
-      let continuation: ChatStream | null;
+      let continuation: CurrentStreamInfo | null | undefined;
       try {
-        const response = await postQuestionAnswers(questionRequestId, {
-          answers,
-        });
+        const response = await postQuestionAnswers(
+          questionRequestId,
+          answers === "decline" ? { decline: true } : { answers }
+        );
         continuation = response.continuation;
-        recordAnswer(questionRequestId, {
-          kind: "answered",
-          answers,
-          message: null,
-        });
+        recordAnswer(
+          questionRequestId,
+          answers === "decline"
+            ? { kind: "declined" }
+            : { kind: "answered", answers, message: null }
+        );
       } catch (cause) {
         if (!isClosedRequestError(cause)) throw cause;
         recordAnswer(questionRequestId, { kind: "closed" });
@@ -544,15 +572,18 @@ export function useToolQuestionAnswers(
 }
 
 /**
- * The questions on the selected branch that wait for the user's answer, by
- * request ID, oldest first. A typed message answers them all: it goes to the
- * first, and the server answers every question of its response that waits.
+ * The questions of the replies' own runs on the selected branch that wait for
+ * the user's answer, by request ID, oldest first. A typed message goes to the
+ * first; a background subagent's questions take answers only on their cards. The server's
+ * response names the questions that the message answered; the other
+ * questions still wait.
  * They wait also while a foreground part of their response still runs.
  */
 export function useWaitingQuestionIds(): string[] {
   const waiting = useWaitingToolRequests();
+  // A background subagent's questions take answers only on their cards.
   const ids = waiting
-    .filter((item) => item.kind === "question")
+    .filter((item) => item.kind === "question" && item.agentName === null)
     .map((item) => item.id)
     .join(" ");
   // A string key keeps the same list while the tree streams.
@@ -608,10 +639,11 @@ export function useJumpToLatestReason(
 }
 
 /**
- * Sends text that the user typed as the answer to the waiting questions,
- * and follows the response that it continues. The questions show as
- * answered until their resolution arrives. Resolves to false when the
- * server did not take the text, so the caller keeps it as a draft.
+ * Sends text that the user typed as the answer to the first waiting
+ * question, and follows the response that it continues. The questions that
+ * the server says the text answered show as answered until their resolution
+ * arrives. Resolves to false when the server did not take the text, so the
+ * caller keeps it as a draft.
  */
 export function useAnswerWithMessage(): (
   questionRequestIds: string[],
@@ -628,7 +660,7 @@ export function useAnswerWithMessage(): (
       const { recordAnswer } = useToolRequestUi.getState();
       try {
         const response = await postQuestionAnswers(first, { message });
-        for (const id of questionRequestIds)
+        for (const id of response.answered_question_request_ids)
           recordAnswer(id, { kind: "answered", answers: null, message });
         void follow.continued(sessionId, response.continuation);
         return true;
@@ -636,8 +668,7 @@ export function useAnswerWithMessage(): (
         if (isApprovalPendingError(cause)) {
           showPendingRequest("approval");
         } else if (isClosedRequestError(cause)) {
-          for (const id of questionRequestIds)
-            recordAnswer(id, { kind: "closed" });
+          recordAnswer(first, { kind: "closed" });
           void follow.refused(sessionId);
         } else {
           toast.error(fetchErrorDetail(cause) ?? t("submitError"));
@@ -712,8 +743,12 @@ export function useChatSessionStatus(
 /**
  * Server-owned pending messages and background activity of the current chat.
  * Mount once per chat surface; the composer only renders the result.
+ * `onMessageSaved` runs once the server saves a submitted message.
  */
-export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
+export function useChatSessionQueue(
+  enabled: boolean,
+  onMessageSaved?: () => void
+): ChatSessionQueue {
   const t = useTranslations("chat.input.pendingMessages");
   const tReadiness = useTranslations("chat.readiness");
   // Primitives only: the message tree changes on every streamed frame.
@@ -870,6 +905,7 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
               ...current,
               accepted,
             ]);
+            onMessageSaved?.();
             return true;
           } catch (failure) {
             if (isApprovalPendingError(failure)) showPendingRequest();
@@ -922,6 +958,7 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
     pendingKey,
     statusSessionId,
     mutate,
+    onMessageSaved,
     t,
     showPendingRequest,
   ]);
@@ -1695,5 +1732,164 @@ export function useSubagentTranscript(
     messages,
     loading: isLoading,
     failed: error !== undefined,
+  };
+}
+
+/** A sent user message that Up and Down recall. */
+export interface ComposerHistoryEntry extends ComposedMessage {
+  /** The message's node in the chat's tree. */
+  nodeId: number;
+}
+
+interface UseComposerHistoryOptions {
+  /** The composer's chat; another chat starts from its newest message. */
+  scope: string;
+  /** The chat's sent user messages, oldest first. */
+  history: readonly ComposerHistoryEntry[];
+  /** What the composer holds now. */
+  composed: ComposedMessage;
+  /** Replaces what the composer holds. */
+  setMessage: (text: string, mentions?: ComposedMessage["mentions"]) => void;
+  /** The composer's editable element. */
+  inputRef: React.RefObject<HTMLDivElement | null>;
+}
+
+/**
+ * Up and Down recall the chat's sent messages in the composer, as a shell
+ * recalls its history. Inside a message of several lines they move the caret
+ * as usual; on its first line Up copies the message before into the
+ * composer, and on its last line Down the message after. The first Up keeps
+ * what the user was typing, which the server has not seen, and Down past the
+ * newest message puts it back unchanged. An edit to a recalled message makes
+ * it the new draft: Up then recalls the newest message again, and Down
+ * returns to the edited text. A send starts over from the newest message.
+ */
+export function useComposerHistory({
+  scope,
+  history,
+  composed,
+  setMessage,
+  inputRef,
+}: UseComposerHistoryOptions) {
+  // The shown message's place in `history`; null while the draft shows.
+  const [index, setIndex] = useState<number | null>(null);
+  const [draft, setDraft] = useState<ComposedMessage | null>(null);
+  const newest = history.at(-1)?.nodeId ?? null;
+  const [seen, setSeen] = useState({
+    scope,
+    newest,
+    length: history.length,
+  });
+  if (seen.scope !== scope) {
+    setSeen({ scope, newest, length: history.length });
+    setIndex(null);
+    setDraft(null);
+  } else if (seen.newest !== newest) {
+    // A send clears the composer, which ends recall first. Another version
+    // of the chat keeps the recalled message on show, so Down still puts
+    // the held draft back.
+    setSeen({ scope, newest, length: history.length });
+    if (index !== null) {
+      if (history.length === 0) {
+        setIndex(null);
+        setDraft(null);
+      } else {
+        setIndex(Math.min(index, history.length - 1));
+      }
+    }
+  } else if (seen.length !== history.length) {
+    // Older messages loaded before the first: the shown message moves.
+    setSeen({ scope, newest, length: history.length });
+    if (index !== null) {
+      const moved = index + history.length - seen.length;
+      setIndex(moved >= 0 ? moved : null);
+      if (moved < 0) setDraft(null);
+    }
+  }
+  // Set while this hook replaces the composer's text, which is no edit.
+  const replacingRef = useRef(false);
+  function show(message: ComposedMessage) {
+    replacingRef.current = true;
+    try {
+      setMessage(message.message, message.mentions);
+    } finally {
+      replacingRef.current = false;
+    }
+  }
+
+  function showPrevious(element: HTMLElement): boolean {
+    const next = index === null ? history.length - 1 : index - 1;
+    if (next < 0) return false;
+    if (index === null) setDraft(composed);
+    const shown = history[next]!;
+    setIndex(next);
+    show(shown);
+    requestAnimationFrame(() => setCursorToEnd(element));
+    return true;
+  }
+
+  function showNext(element: HTMLElement): boolean {
+    if (index === null) return false;
+    const next = index + 1;
+    if (next >= history.length) {
+      const restored = draft ?? { message: "", mentions: [] };
+      setDraft(null);
+      setIndex(null);
+      show(restored);
+      requestAnimationFrame(() => setCursorToEnd(element));
+      return true;
+    }
+    const shown = history[next]!;
+    setIndex(next);
+    show(shown);
+    requestAnimationFrame(() => setCursorToStart(element));
+    return true;
+  }
+
+  return {
+    /** Whether Up has an older message to recall. */
+    hasPrevious: history.length > 0 && (index === null || index > 0),
+    /** Whether a recalled message shows, so Down goes on toward the draft. */
+    hasNext: index !== null,
+    /** What the user was typing before the first Up, while a recalled
+     *  message shows; null while the draft shows. */
+    heldDraft: index === null ? null : draft,
+    /** The composer's text changed other than by Up or Down: what it holds
+     *  is the draft now, and the next Up starts from the newest message
+     *  again. */
+    markEdited(): void {
+      if (replacingRef.current) return;
+      setIndex(null);
+      setDraft(null);
+    },
+    /** Handles Up or Down in the composer; returns whether it took the key. */
+    handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>): boolean {
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return false;
+      if (
+        event.shiftKey ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.nativeEvent.isComposing
+      ) {
+        return false;
+      }
+      const element = inputRef.current;
+      if (!element || history.length === 0) return false;
+      const edge = event.key === "ArrowUp" ? "top" : "bottom";
+      if (!caretOnEdgeLine(element, edge)) return false;
+      const moved =
+        event.key === "ArrowUp" ? showPrevious(element) : showNext(element);
+      if (moved) event.preventDefault();
+      return moved;
+    },
+    /** Up or Down pressed outside the composer: the composer has just taken
+     *  focus, so it steps through the history as if the caret were there. */
+    recall(direction: "previous" | "next"): void {
+      const element = inputRef.current;
+      if (!element || history.length === 0) return;
+      if (direction === "previous") showPrevious(element);
+      else showNext(element);
+    },
   };
 }
