@@ -1,5 +1,5 @@
 """A chat's `time_updated` is its last activity, by which the sidebar orders
-chats: a new user message moves it, and a rename does not."""
+chats: a new user message, sent or queued, moves it, and a rename does not."""
 
 from datetime import UTC, datetime
 from uuid import UUID
@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
+from onyx.agents.models import MessageDelivery, RunStatus
 from onyx.configs.constants import MessageType
 from onyx.db.chat import (
     create_chat_session,
@@ -15,6 +16,7 @@ from onyx.db.chat import (
     get_or_create_root_message,
     update_chat_session,
 )
+from onyx.db.chat_inputs import submit_human_message__no_commit
 from onyx.db.models import ChatSession
 from tests.external_dependency_unit.conftest import MakeTestUser
 
@@ -60,4 +62,47 @@ def test_rename_keeps_recency_and_a_user_message_moves_it(
         message_type=MessageType.USER,
         db_session=db_session,
     )
+    assert _time_updated(db_session, chat.id, user.id) > _OLD
+
+
+def test_a_queued_user_message_moves_recency(
+    db_session: Session, make_test_user: MakeTestUser
+) -> None:
+    user = make_test_user("chat_recency_queued")
+    chat = create_chat_session(
+        db_session=db_session, description="First", user_id=user.id, persona_id=None
+    )
+    root = get_or_create_root_message(chat_session_id=chat.id, db_session=db_session)
+    question = create_new_chat_message(
+        chat_session_id=chat.id,
+        parent_message=root,
+        message="A question",
+        token_count=2,
+        message_type=MessageType.USER,
+        db_session=db_session,
+    )
+    response = create_new_chat_message(
+        chat_session_id=chat.id,
+        parent_message=question,
+        message="",
+        token_count=0,
+        message_type=MessageType.ASSISTANT,
+        db_session=db_session,
+    )
+    response.response_status = RunStatus.RUNNING
+    db_session.execute(
+        update(ChatSession).where(ChatSession.id == chat.id).values(time_updated=_OLD)
+    )
+    db_session.commit()
+
+    submit_human_message__no_commit(
+        db_session,
+        chat.id,
+        message="A message while the run works",
+        delivery=MessageDelivery.QUEUE,
+        target_response_id=None,
+        turn_preparing=False,
+        mentions=[],
+    )
+    db_session.commit()
     assert _time_updated(db_session, chat.id, user.id) > _OLD
