@@ -116,9 +116,8 @@ Group or user restriction needs EE.
   selected product that the client can serve on and the others off, so the
   server creates no row for them (`sections/integrations/CatalogProductPicker.tsx:chosenProducts`).
   The Configuration tab (admin and Customize) shows the same Apps card, with
-  its own Save (`save("apps")`), seeded from the saved products: each one that
-  is on, and each one that the saved client cannot serve (`allowed` false in
-  the view), so it comes on with a client that can
+  its own Save (`save("apps")`), seeded from the saved products that are on; a
+  product that a new client can serve stays off until the admin selects it
   (`sections/integrations/IntegrationConfigurationTab.tsx:productOn`). A sign-in
   save sends the products too; with no selected product that the client
   serves, the card asks for one and nothing is sent. The page shows the numbered vendor console steps with

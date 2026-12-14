@@ -157,15 +157,12 @@ export default function IntegrationConfigurationTab({
         product,
       ownClient
     );
-  // The Apps card starts from the saved products: each one that is on, and
-  // each one that the saved client cannot serve, so it comes on with a
-  // client that can.
   const savedSelection = new Set(
     (integration.config.shape === "mcp_server"
       ? integration.config.products
       : []
     )
-      .filter((product) => product.enabled || !product.allowed)
+      .filter((product) => product.enabled)
       .map((product) => product.key)
   );
   const [selectedProducts, setSelectedProducts] =

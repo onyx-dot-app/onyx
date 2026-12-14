@@ -2756,13 +2756,35 @@ function googleDetail(clientId: string | null) {
   });
 }
 
+const GOOGLE_ENTRY_PRODUCTS: CatalogIntegrationView = {
+  ...GOOGLE_ENTRY,
+  products: [
+    {
+      key: "gmail",
+      name: "Gmail",
+      url: "https://gmailmcp.googleapis.com/mcp/v1",
+      default_on: true,
+      allowed: true,
+      reason: null,
+    },
+    {
+      key: "chat",
+      name: "Chat",
+      url: "https://chatmcp.googleapis.com/mcp/v1",
+      default_on: true,
+      allowed: false,
+      reason: "needs_own_client",
+    },
+  ],
+};
+
 test("a catalog integration on Onyx's own client switches to the organization's own client", async () => {
   const fetchMock = mockFetch({
     [URL_DETAIL]: googleDetail(null),
     [`PATCH ${URL_DETAIL}`]: googleDetail("own-id"),
     [URL_ACTIONS]: NO_ACTIONS,
     "/api/admin/integrations": [],
-    "/api/integrations/catalog": [GOOGLE_ENTRY],
+    "/api/integrations/catalog": [GOOGLE_ENTRY_PRODUCTS],
   });
   const u = user();
   open("configuration");
@@ -2774,8 +2796,6 @@ test("a catalog integration on Onyx's own client switches to the organization's 
   });
   expect(ownClient).not.toBeChecked();
   expect(view.queryByLabelText(catalogCopy.client.id)).not.toBeInTheDocument();
-  // The page shows the app as one integration, with no product to pick.
-  expect(view.queryByRole("checkbox", { name: "Chat" })).toBeNull();
   expect(
     view.queryByText(copy.signIn.oauth.providerMode.title)
   ).not.toBeInTheDocument();
@@ -2799,7 +2819,11 @@ test("a catalog integration on Onyx's own client switches to the organization's 
 
   await u.type(view.getByLabelText(catalogCopy.client.id), "own-id");
   await u.type(view.getByLabelText(catalogCopy.client.secret), "own-secret");
-  // The own client can serve each product, so each one turns on.
+  // The own client makes Chat available, and the admin selects it.
+  await u.click(view.getByRole("button", { name: /1 app/ }));
+  const chat = view.getByRole("checkbox", { name: "Chat" });
+  expect(chat).not.toBeChecked();
+  await u.click(chat);
   await u.click(save);
   await confirmSignInChange(u);
 
@@ -2906,27 +2930,28 @@ test("a catalog integration that goes back to Onyx's own client turns off the pr
   });
 });
 
-const GOOGLE_ENTRY_PRODUCTS: CatalogIntegrationView = {
-  ...GOOGLE_ENTRY,
-  products: [
-    {
-      key: "gmail",
-      name: "Gmail",
-      url: "https://gmailmcp.googleapis.com/mcp/v1",
-      default_on: true,
-      allowed: true,
-      reason: null,
-    },
-    {
-      key: "chat",
-      name: "Chat",
-      url: "https://chatmcp.googleapis.com/mcp/v1",
-      default_on: true,
-      allowed: false,
-      reason: "needs_own_client",
-    },
-  ],
-};
+test("an app that the admin left off stays off when the client becomes able to serve it", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: googleDetail(null),
+    [`PATCH ${URL_DETAIL}`]: googleDetail("own-id"),
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": [GOOGLE_ENTRY_PRODUCTS],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+
+  await u.click(
+    await view.findByRole("switch", { name: copy.catalog.ownClient.title })
+  );
+  await u.type(view.getByLabelText(copy.catalog.client.id), "own-id");
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
+
+  await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
+  expect(patchBodies(fetchMock)[0]).not.toHaveProperty("config");
+});
 
 test("the Apps card turns on an app that the admin left off at setup", async () => {
   const fetchMock = mockFetch({
@@ -2972,7 +2997,8 @@ test("the Apps Save waits for an unsaved client change, which the sign-in Save s
     await view.findByRole("switch", { name: copy.catalog.ownClient.title })
   );
   await u.type(view.getByLabelText(copy.catalog.client.id), "own-id");
-  await u.click(view.getByRole("button", { name: /2 apps/ }));
+  await u.click(view.getByRole("button", { name: /1 app/ }));
+  await u.click(view.getByRole("checkbox", { name: "Chat" }));
   await u.click(view.getByRole("checkbox", { name: "Gmail" }));
   expect(view.getByRole("button", { name: "Save the apps" })).toBeDisabled();
 
@@ -3202,28 +3228,34 @@ test("a manual OAuth client on a server that matches the catalog keeps the sign-
 });
 
 test("a client change keeps the saved transport of a catalog integration", async () => {
-  const detail = googleDetail(null);
+  const detail = googleDetail("own-id");
   if (detail.config.shape !== "mcp_server")
     throw new Error("not an MCP server");
   const sse = {
     ...detail,
-    config: { ...detail.config, transport: "SSE" as const },
+    config: {
+      ...detail.config,
+      transport: "SSE" as const,
+      products: detail.config.products.map((product) => ({
+        ...product,
+        enabled: true,
+      })),
+    },
   };
   const fetchMock = mockFetch({
     [URL_DETAIL]: sse,
     [`PATCH ${URL_DETAIL}`]: sse,
     [URL_ACTIONS]: NO_ACTIONS,
     "/api/admin/integrations": [],
-    "/api/integrations/catalog": [GOOGLE_ENTRY],
+    "/api/integrations/catalog": [GOOGLE_ENTRY_PRODUCTS],
   });
   const u = user();
   open("configuration");
   const view = await inPanel();
+  // Onyx's own client cannot serve Chat, so the save turns it off.
   await u.click(
     await view.findByRole("switch", { name: copy.catalog.ownClient.title })
   );
-  await u.type(view.getByLabelText(copy.catalog.client.id), "own-id");
-  await u.type(view.getByLabelText(copy.catalog.client.secret), "own-secret");
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
   await confirmSignInChange(u);
 
@@ -3233,7 +3265,7 @@ test("a client change keeps the saved transport of a catalog integration", async
       shape: "mcp_server",
       catalog_key: "google_workspace",
       transport: "SSE",
-      products: [{ key: "chat", enabled: true }],
+      products: [{ key: "chat", enabled: false }],
     },
   });
 });
