@@ -25,16 +25,15 @@ The connector is available in all editions.
 
 <Steps>
   <Step title="Create new Slack app">
-    You must be an admin of the Slack workspace to set up the connector. Sign in to [https://api.slack.com/apps](https://api.slack.com/apps). Click **Create New App** and select **From an app manifest**. Select the relevant workspace and click **Next**.
+    You must be an admin of the Slack workspace to set up the connector.
+    Sign in to [https://api.slack.com/apps](https://api.slack.com/apps). Click **Create New App**,
+    select **Paste a manifest**, and click **Continue**.
 
-    <img
-      className="rounded-image"
-      src="/assets/admins/connectors/slack/SlackApp.webp"
-      alt="Slack app creation flow with manifest option selected"
-    />
+    <img className="rounded-image" src="/assets/admins/connectors/slack/SlackApp.webp" alt="Slack Create new app dialog with the Paste a manifest option circled"/>
   </Step>
   <Step title="Configure app manifest">
-    Select the "YAML" tab, paste the following manifest into the text box, and click **Next**:
+    Select the **YAML** tab and paste the following manifest into the text box. Under **Workspace**,
+    select your workspace and click **Next**:
 
     ```text
     display_information:
@@ -119,7 +118,10 @@ If your Slack instance is an [Enterprise Grid](https://slack.com/help/articles/3
 
 <Steps>
   <Step title="Create a new Slack app">
-    On [https://api.slack.com/apps](https://api.slack.com/apps), click **Create New App** → **From an app manifest**. Select **any** workspace inside your Grid org as the development workspace (the manifest below promotes the app to org-level on install).
+    On [https://api.slack.com/apps](https://api.slack.com/apps), click **Create New App** → **Paste a manifest**.
+    Under **Workspace**,
+    select **any** workspace inside your Grid org as the development workspace (the manifest below promotes the app to
+    org-level on install).
   </Step>
   <Step title="Use the Grid manifest">
     Paste the following manifest. The two differences from the single-workspace manifest are `org_deploy_enabled:
@@ -153,13 +155,21 @@ If your Slack instance is an [Enterprise Grid](https://slack.com/help/articles/3
     ```
   </Step>
   <Step title="Install to the organization">
-    Open **OAuth & Permissions** and click **Install to Organization** (not "Install to Workspace"). Approve the request as an Org Admin. This is a single OAuth approval — it does **not** deploy the bot to any workspace yet.
+    Under **Settings**, open **Install App** and click **Install to organization**, followed by your org name.
+    Do not click **Install to**, followed by a workspace name. Slack refuses that install for an org-ready app.
+    Approve the request as an Org Admin. On the approval page,
+    **Add to specific workspaces now** can deploy the bot to up to 5 workspaces. If you skip it,
+    the bot is in no workspace.
   </Step>
   <Step title="Deploy the bot to each workspace you want indexed">
-    Slack does not auto-deploy org-approved apps to every workspace. Open the Grid org admin panel (`https://<your-org>.enterprise.slack.com/admin`) → **Apps** → **Onyx Connector**, and select the workspaces the bot should be deployed to. Without this step Onyx only sees the workspace the app was developed in.
+    Slack does not auto-deploy org-approved apps to every workspace. To add more workspaces,
+    open the Grid org admin panel (`https://<your-org>.enterprise.slack.com/admin`) → **Apps** → **Onyx Connector**,
+    and select the workspaces the bot should be deployed to.
+    Without this step Onyx only sees the workspace the app was developed in.
   </Step>
   <Step title="Copy the org-level bot token">
-    Back on the app's **OAuth & Permissions** page, copy the **Bot User OAuth Token**. The token starts with `xoxb-` just like a regular bot token but carries org-level permissions.
+    Back on the app's **Install App** page, copy the **Bot User OAuth Token**.
+    The token starts with `xoxb-` just like a regular bot token but carries org-level permissions.
   </Step>
 </Steps>
 
@@ -187,8 +197,10 @@ Onyx then indexes the private channels of every workspace that the bot is deploy
 <Steps>
   <Step title="Get permission to manage private channels">
     Onyx finds private channels with the account of the Org Admin who installs the app.
-    That admin needs the **Channel Management** role, with access to public and private channels. By default,
-    only the Org Primary Owner has this permission. The Primary Owner can give it to Org Owners and Org Admins.
+    That admin needs the **Manage private channels at the org level** and **Manage public channels at the org level**
+    permissions. By default, only the Org Primary Owner has them.
+    The Primary Owner can give them to Org Owners and Org Admins: in the org admin dashboard,
+    open **Roles & permissions** → **Account types** and edit each permission.
     See [Manage permissions for channel management tools](https://slack.com/help/articles/360052445454).
   </Step>
 
@@ -209,9 +221,10 @@ oauth_config:
   </Step>
 
   <Step title="Install to the organization again">
-    Sign in to Slack as the admin from the first step. On **OAuth & Permissions**,
-    click **Install to Organization** and approve the request.
+    Sign in to Slack as the admin from the first step. On **Install App**,
+    click **Reinstall to organization** (or **Install to organization** for a new app) and approve the request.
     Copy the **Bot User OAuth Token** and the **User OAuth Token**. The user token starts with `xoxp-`.
+    Both tokens show **Access Level: Org**.
   </Step>
 
   <Step title="Add the credential in Onyx">
@@ -268,8 +281,7 @@ This table applies when **Document Access** is set to **Sync with Slack**.
 
     - **Sign in as Org Admin**: The user token must start with `xoxp-`, have both admin scopes, and come from an install on the whole org. The bot token and the user token must come from the same Grid org.
     - **Search private channels**: The admin cannot manage private channels.
-    Give the admin the **Channel Management** role with access to private channels,
-    or install the app as the Org Primary Owner.
+    Give the admin permission to manage public and private channels, or install the app as the Org Primary Owner.
   </Accordion>
 
   <Accordion title="A user from another workspace can search a workspace's public-channel content">
