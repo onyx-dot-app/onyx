@@ -231,6 +231,8 @@ function renderSharedChat(chatSession: BackendChatSession) {
 const panelToggle = () => screen.getByRole("button", { name: "Toggle panel" });
 
 beforeAll(() => {
+  // The chat scroller scrolls its element, which jsdom does not implement
+  Element.prototype.scrollTo = jest.fn();
   Object.defineProperty(window.URL, "createObjectURL", {
     configurable: true,
     value: () => "blob:report",

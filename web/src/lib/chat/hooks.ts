@@ -1911,6 +1911,8 @@ interface SharedChatView {
 export function useSharedChatSession(initial: BackendChatSession | null): {
   page: BackendChatSession | null;
   messageTree: Map<number, Message> | null;
+  /** The owner's answer is running and the view follows it live. */
+  isStreaming: boolean;
 } {
   const [view, setView] = useState<SharedChatView>({
     source: initial,
@@ -1941,5 +1943,9 @@ export function useSharedChatSession(initial: BackendChatSession | null): {
       ).messageTree,
     [page]
   );
-  return { page, messageTree: current.liveTree ?? savedTree };
+  return {
+    page,
+    messageTree: current.liveTree ?? savedTree,
+    isStreaming: current.liveTree !== null,
+  };
 }
