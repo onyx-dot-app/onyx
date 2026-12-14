@@ -2,9 +2,10 @@
 org's private channels, and the private channels that the channel checks add
 to what the bot can index."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 from unittest.mock import MagicMock
+from urllib.error import URLError
 
 import pytest
 
@@ -50,6 +51,14 @@ _ORG_ADMIN_CREDENTIAL = {
 }
 
 _CHECKS_BY_ID = {check.check_id: check for check in build_slack_indexing_checks()}
+
+# A failed Org Admin search: a Slack API error, a connection that fails, and an
+# answer that does not come in time.
+_SEARCH_ERRORS = [
+    pytest.param(lambda: slack_error("ratelimited"), id="api_error"),
+    pytest.param(lambda: URLError("connection refused"), id="connection_error"),
+    pytest.param(lambda: TimeoutError("The read operation timed out"), id="timeout"),
+]
 
 
 def _admin_auth(
@@ -349,21 +358,24 @@ class TestChannelChecksWithOrgAdmin:
         assert [o.value for o in finding.options] == ["C1"]
 
     @staticmethod
-    def _search_fails_after_first_page(gateway: MagicMock) -> None:
+    def _search_fails_after_first_page(
+        gateway: MagicMock, error: Callable[[], Exception]
+    ) -> None:
         def pages(**kwargs: Any) -> Iterator[SlackOrgChannelsPage]:
             del kwargs
             yield SlackOrgChannelsPage(
                 conversations=[{"id": "G2", "name": "secret"}], next_cursor="next"
             )
-            raise slack_error("ratelimited")
+            raise error()
 
         gateway.search_org_private_channels.side_effect = pages
 
+    @pytest.mark.parametrize("error", _SEARCH_ERRORS)
     def test_a_search_error_keeps_the_selected_channels_found_before_it(
-        self,
+        self, error: Callable[[], Exception]
     ) -> None:
         gateway = self._gateway()
-        self._search_fails_after_first_page(gateway)
+        self._search_fails_after_first_page(gateway, error)
         context = _context(gateway, connector_specific_config={"channels": ["secret"]})
 
         output = _run("slack_configured_channels_visible", context)
@@ -371,9 +383,12 @@ class TestChannelChecksWithOrgAdmin:
         assert output is not None
         assert output.summary == "All 1 selected channel found"
 
-    def test_a_search_error_leaves_the_missing_channels_unverified(self) -> None:
+    @pytest.mark.parametrize("error", _SEARCH_ERRORS)
+    def test_a_search_error_leaves_the_missing_channels_unverified(
+        self, error: Callable[[], Exception]
+    ) -> None:
         gateway = self._gateway()
-        self._search_fails_after_first_page(gateway)
+        self._search_fails_after_first_page(gateway, error)
         context = _context(
             gateway, connector_specific_config={"channels": ["secret", "later"]}
         )
@@ -381,9 +396,23 @@ class TestChannelChecksWithOrgAdmin:
         with pytest.raises(InconclusiveValidationError, match="later"):
             _run("slack_configured_channels_visible", context)
 
-    def test_a_failed_search_keeps_the_public_channels(self) -> None:
+    @pytest.mark.parametrize("error", _SEARCH_ERRORS)
+    def test_a_failed_search_keeps_the_public_channels(
+        self, error: Callable[[], Exception]
+    ) -> None:
         gateway = self._gateway()
-        gateway.search_org_private_channels.side_effect = slack_error("not_allowed")
+        gateway.search_org_private_channels.side_effect = error()
+
+        output = _run("slack_readable_channel_listing", _context(gateway))
+
+        assert output is not None
+        (finding,) = output.findings
+        assert isinstance(finding, OptionsFinding)
+        assert [o.value for o in finding.options] == ["C1"]
+
+    def test_an_unreachable_admin_sign_in_keeps_the_public_channels(self) -> None:
+        gateway = self._gateway()
+        gateway.check_org_admin_auth.side_effect = URLError("connection refused")
 
         output = _run("slack_readable_channel_listing", _context(gateway))
 

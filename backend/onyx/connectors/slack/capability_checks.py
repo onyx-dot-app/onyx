@@ -308,7 +308,10 @@ _ORG_ADMIN_REJECTIONS: dict[str, Rejection] = {
 }
 
 
-def _error_slug(e: SlackApiError) -> str:
+def _error_slug(e: Exception) -> str:
+    """Slack's error code for an API error, or the class of a connection error."""
+    if not isinstance(e, SlackApiError):
+        return type(e).__name__
     return str(e.response.get("error", "")) if e.response is not None else ""
 
 
@@ -1486,7 +1489,7 @@ class _ConfiguredChannelsVisibleCheck(_SlackCheck):
                     visible_channels.update(
                         key for key in (channel.get("id"), channel.get("name")) if key
                     )
-            except SlackApiError as e:
+            except (SlackApiError, *SLACK_CONNECTION_ERRORS) as e:
                 search_failed = True
                 logger.warning(
                     "Org Admin channel search failed in the configured channels "
@@ -1572,7 +1575,7 @@ def _iter_org_private_channels(
                 channel={**channel, "name": channel.get("name") or channel["id"]},
                 workspace=_PRIVATE_CHANNEL_DETAIL,
             )
-    except SlackApiError as e:
+    except (SlackApiError, *SLACK_CONNECTION_ERRORS) as e:
         logger.warning(
             "Org Admin channel search failed in the channel listing: %s",
             _error_slug(e),

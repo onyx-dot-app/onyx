@@ -211,7 +211,11 @@ def test_a_channel_slack_refuses_is_skipped_and_the_crawl_goes_on() -> None:
 
 @pytest.mark.parametrize(
     "error",
-    [_slack_error("token_revoked"), URLError("Slack is unreachable")],
+    [
+        _slack_error("token_revoked"),
+        URLError("Slack is unreachable"),
+        TimeoutError("The read operation timed out"),
+    ],
 )
 def test_a_rejected_admin_token_stops_the_adds_for_the_attempt(
     error: Exception,
@@ -295,7 +299,11 @@ def test_without_a_listed_workspace_the_search_does_not_cover_the_whole_org() ->
 
 @pytest.mark.parametrize(
     "error",
-    [_slack_error("ratelimited"), URLError("Slack is unreachable")],
+    [
+        _slack_error("ratelimited"),
+        URLError("Slack is unreachable"),
+        TimeoutError("The read operation timed out"),
+    ],
 )
 def test_a_failed_search_keeps_the_channels_listed_before_the_error(
     error: Exception,
@@ -401,6 +409,9 @@ class TestWorkspaceMetadata:
 
     def test_unreachable_slack(self) -> None:
         assert self._resolve(URLError("Slack is unreachable")) is None
+
+    def test_slack_times_out(self) -> None:
+        assert self._resolve(TimeoutError("The read operation timed out")) is None
 
     def test_no_token(self) -> None:
         assert self._resolve(None) is None

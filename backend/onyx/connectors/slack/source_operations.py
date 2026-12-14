@@ -339,12 +339,15 @@ def make_delay_key(prefix: str) -> str:
     return f"{prefix}:delay"
 
 
-# Errors that mean a request did not reach Slack, or its answer was cut off. The
-# client raises them once its connection retries run out.
+# Errors that mean a request did not reach Slack, or its answer was cut off or
+# did not come in time. The client raises them once its connection retries run
+# out. A read timeout is a ``TimeoutError`` (``socket.timeout``), not a
+# ``ConnectionError``.
 SLACK_CONNECTION_ERRORS: tuple[type[Exception], ...] = (
     URLError,
     ConnectionError,
     IncompleteRead,
+    TimeoutError,
 )
 
 
