@@ -282,7 +282,11 @@ test.each([false, true])(
     flushEase();
     settleInput();
     if (scrollsFirst) expect(container.scrollTop).toBe(500);
-    else expect(container.scrollTop).toBeCloseTo(startTop + 60);
+    // The ease stops with up to 0.5px still hidden.
+    else
+      expect(
+        Math.abs(container.scrollTop - (startTop + 60))
+      ).toBeLessThanOrEqual(0.5);
   }
 );
 
