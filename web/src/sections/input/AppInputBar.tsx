@@ -1322,8 +1322,9 @@ const AppInputBar = React.memo(function AppInputBar({
             input's Up goes to the queued messages. */}
         {(canStopGeneration || showHistoryHints) && (
           // The hints give way on a narrow composer: they clip, so the
-          // controls after them stay in view.
-          <div className="pe-2 min-w-0 shrink overflow-hidden">
+          // controls after them stay in view. Only across: the keycaps'
+          // shadows reach below the row.
+          <div className="pe-2 min-w-0 shrink overflow-x-clip">
             <KeyHints
               hints={[
                 ...(canStopGeneration
