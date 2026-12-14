@@ -10268,7 +10268,12 @@
           "connection": {
             "title": "Connexion",
             "serverUrl": "URL du serveur",
-            "serverUrlError": "Saisissez une URL de serveur valide."
+            "serverUrlError": "Saisissez une URL de serveur valide.",
+            "confirm": {
+              "title": "Modifier l'adresse ?",
+              "description": "{who, select, organization {Vous devez connecter à nouveau le compte de l'organisation de {name}.} other {Chaque utilisateur doit connecter à nouveau {name} avant de pouvoir l'utiliser.}}",
+              "submit": "Modifier l'adresse"
+            }
           },
           "signIn": {
             "description": "Si vous modifiez la méthode de connexion, le client, les URL ou les portées, chaque utilisateur doit se reconnecter.",

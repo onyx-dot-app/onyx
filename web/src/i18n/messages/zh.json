@@ -10268,7 +10268,12 @@
           "connection": {
             "title": "连接",
             "serverUrl": "服务器 URL",
-            "serverUrlError": "请输入有效的服务器 URL。"
+            "serverUrlError": "请输入有效的服务器 URL。",
+            "confirm": {
+              "title": "更改地址?",
+              "description": "{who, select, organization {您必须重新连接 {name} 的组织帐户。} other {每个用户必须重新连接 {name} 才能使用它。}}",
+              "submit": "更改地址"
+            }
           },
           "signIn": {
             "description": "如果更改登录方式、客户端、URL 或权限范围，每个用户都必须重新连接。",

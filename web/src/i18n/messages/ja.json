@@ -10268,7 +10268,12 @@
           "connection": {
             "title": "接続",
             "serverUrl": "サーバー URL",
-            "serverUrlError": "有効なサーバー URL を入力してください。"
+            "serverUrlError": "有効なサーバー URL を入力してください。",
+            "confirm": {
+              "title": "アドレスを変更しますか?",
+              "description": "{who, select, organization {{name} の組織アカウントをもう一度接続する必要があります。} other {各ユーザーは {name} を使用する前にもう一度接続する必要があります。}}",
+              "submit": "アドレスを変更"
+            }
           },
           "signIn": {
             "description": "ログイン方法、クライアント、URL、スコープを変更すると、各ユーザーは再接続する必要があります。",

@@ -10268,7 +10268,12 @@
           "connection": {
             "title": "Connection",
             "serverUrl": "Server URL",
-            "serverUrlError": "Enter a valid server URL."
+            "serverUrlError": "Enter a valid server URL.",
+            "confirm": {
+              "title": "Change the address?",
+              "description": "{who, select, organization {You must connect the organization account of {name} again.} other {Each user must connect {name} again before they can use it.}}",
+              "submit": "Change address"
+            }
           },
           "signIn": {
             "description": "If you change the sign-in method, the client, the URLs or the scopes, each user must connect again.",

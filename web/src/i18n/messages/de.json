@@ -10268,7 +10268,12 @@
           "connection": {
             "title": "Verbindung",
             "serverUrl": "Server-URL",
-            "serverUrlError": "Geben Sie eine gültige Server-URL ein."
+            "serverUrlError": "Geben Sie eine gültige Server-URL ein.",
+            "confirm": {
+              "title": "Adresse ändern?",
+              "description": "{who, select, organization {Sie müssen das Organisationskonto von {name} erneut verbinden.} other {Jeder Benutzer muss {name} erneut verbinden, bevor er es verwenden kann.}}",
+              "submit": "Adresse ändern"
+            }
           },
           "signIn": {
             "description": "Wenn Sie die Anmeldemethode, den Client, die URLs oder die Scopes ändern, muss sich jeder Nutzer neu verbinden.",

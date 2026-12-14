@@ -10268,7 +10268,12 @@
           "connection": {
             "title": "Conexão",
             "serverUrl": "URL do servidor",
-            "serverUrlError": "Insira uma URL de servidor válida."
+            "serverUrlError": "Insira uma URL de servidor válida.",
+            "confirm": {
+              "title": "Alterar o endereço?",
+              "description": "{who, select, organization {Você precisa conectar novamente a conta da organização de {name}.} other {Cada usuário precisa conectar {name} novamente antes de usá-lo.}}",
+              "submit": "Alterar endereço"
+            }
           },
           "signIn": {
             "description": "Se você alterar o método de login, o cliente, as URLs ou os escopos, cada usuário precisará se conectar novamente.",

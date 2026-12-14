@@ -999,6 +999,47 @@ test("sends a changed server URL with the configuration", async () => {
   );
 });
 
+test("a new server URL asks first when each user must connect again", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: makeDetail({
+      auth_mode: "individual",
+      auth_method: "oauth2",
+    }),
+    [`PATCH ${URL_DETAIL}`]: makeDetail(),
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  const url = await view.findByRole("textbox", {
+    name: detailCopy.configuration.connection.serverUrl,
+  });
+  await u.clear(url);
+  await u.type(url, "https://mcp.linear.app/v2");
+  await u.click(view.getByRole("button", { name: "Save the connection" }));
+
+  expect(
+    await screen.findByText(detailCopy.configuration.connection.confirm.title)
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "Each user must connect Linear again before they can use it."
+    )
+  ).toBeInTheDocument();
+  expect(() => requestBody(fetchMock, "PATCH", URL_DETAIL)).toThrow();
+
+  await u.click(
+    screen.getByRole("button", {
+      name: detailCopy.configuration.connection.confirm.submit,
+    })
+  );
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toMatchObject({
+      config: { shape: "mcp_server", server_url: "https://mcp.linear.app/v2" },
+    })
+  );
+});
+
 test("sends an edited endpoint line, or a reimported spec", async () => {
   const REIMPORTED = '{"openapi": "3.0.0", "components": {}}';
   const fetchMock = mockFetch({

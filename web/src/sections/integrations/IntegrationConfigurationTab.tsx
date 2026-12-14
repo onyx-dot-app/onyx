@@ -111,9 +111,9 @@ export default function IntegrationConfigurationTab({
   const [keyRefused, setKeyRefused] = useState(false);
   const [busy, setBusy] = useState(false);
   // A step that cuts off users waits in a dialog until the admin confirms.
-  const [confirming, setConfirming] = useState<"disconnect" | "signIn" | null>(
-    null
-  );
+  const [confirming, setConfirming] = useState<
+    "disconnect" | "signIn" | "connection" | null
+  >(null);
   // A schema import or introspection in flight; Save waits for it.
   const [loadingSchema, setLoadingSchema] = useState(false);
   // A refused or failed import; Save would keep the old spec, so it waits.
@@ -303,6 +303,24 @@ export default function IntegrationConfigurationTab({
     alwaysAllow !== integration.users_can_save_always_allow;
   const unsavedChanges = useUnsavedChangesGuard({ isDirty: dirty });
 
+  /** The server sets each connection to Needs reconnect when the address
+   * that the credentials go to changes: the URL of a custom MCP server, the
+   * base URL of a REST API or the GraphQL endpoint. */
+  function destinationChanged(config: IntegrationConfig): boolean {
+    const saved = integration.config;
+    if (config.shape === "mcp_server")
+      return (
+        saved.shape === "mcp_server" &&
+        config.server_url !== undefined &&
+        config.server_url !== saved.server_url
+      );
+    if (config.shape === "graphql")
+      return (
+        saved.shape === "graphql" && config.endpoint_url !== saved.endpoint_url
+      );
+    return saved.shape === "openapi" && config.base_url !== saved.base_url;
+  }
+
   /** Each card saves only its own part. A catalog app has no Connection
    * card: its client decides which products are on, so a sign-in save sends
    * the products too. */
@@ -326,6 +344,16 @@ export default function IntegrationConfigurationTab({
     }
     if (signInPart && signInReconnects && usersReconnect && !confirmed) {
       setConfirming("signIn");
+      return;
+    }
+    if (
+      part === "connection" &&
+      config &&
+      destinationChanged(config) &&
+      connectionsReconnect !== null &&
+      !confirmed
+    ) {
+      setConfirming("connection");
       return;
     }
     setConfirming(null);
@@ -440,6 +468,17 @@ export default function IntegrationConfigurationTab({
     integration.auth_mode === "individual" &&
     (integration.auth_method === "oauth2" ||
       integration.auth_method === "api_key");
+  // Who must connect again after a new address: each user of an own
+  // sign-in, or the admin for a working organization account. A client
+  // credentials sign-in gets a new token by itself.
+  const connectionsReconnect = usersReconnect
+    ? "users"
+    : shared &&
+        (integration.auth_method === "oauth2" ||
+          integration.auth_method === "api_key") &&
+        organizationState === "connected"
+      ? "organization"
+      : null;
   const disabled = busy || readOnly;
 
   const saveButton = (part: Parameters<typeof save>[0], blocked = false) => (
@@ -743,6 +782,27 @@ export default function IntegrationConfigurationTab({
           }
         >
           {t("signIn.confirm.description", { name: integration.name })}
+        </ConfirmationModalLayout>
+      )}
+      {confirming === "connection" && (
+        <ConfirmationModalLayout
+          icon={SvgAlertTriangle}
+          color="warning"
+          title={t("connection.confirm.title")}
+          onClose={busy ? undefined : () => setConfirming(null)}
+          submit={
+            <Button
+              disabled={busy}
+              onClick={() => void save("connection", true)}
+            >
+              {t("connection.confirm.submit")}
+            </Button>
+          }
+        >
+          {t("connection.confirm.description", {
+            name: integration.name,
+            who: connectionsReconnect ?? "users",
+          })}
         </ConfirmationModalLayout>
       )}
       <UnsavedChangesModal

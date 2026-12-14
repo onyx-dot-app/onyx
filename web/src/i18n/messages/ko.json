@@ -10268,7 +10268,12 @@
           "connection": {
             "title": "연결",
             "serverUrl": "서버 URL",
-            "serverUrlError": "올바른 서버 URL을 입력하세요."
+            "serverUrlError": "올바른 서버 URL을 입력하세요.",
+            "confirm": {
+              "title": "주소를 변경하시겠습니까?",
+              "description": "{who, select, organization {{name}의 조직 계정을 다시 연결해야 합니다.} other {각 사용자는 {name}을(를) 사용하기 전에 다시 연결해야 합니다.}}",
+              "submit": "주소 변경"
+            }
           },
           "signIn": {
             "description": "로그인 방법, 클라이언트, URL 또는 범위를 변경하면 각 사용자가 다시 연결해야 합니다.",
