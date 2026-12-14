@@ -175,7 +175,7 @@ export function RunStep({
                   shimmers its title. */}
               {typeof note === "object" ? (
                 <ApprovalStatus
-                  requestId={note.requestId}
+                  requestIds={note.requestIds}
                   state={note.state}
                   owner={note.owner}
                 />

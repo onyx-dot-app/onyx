@@ -85,6 +85,14 @@ function renderChat({
 
   const flushFrames = () =>
     act(() => frames.splice(0).forEach((callback) => callback(0)));
+  /** Runs frames 16ms apart until none is left, as an ease needs. */
+  const flushEase = () => {
+    const startedAt = performance.now();
+    for (let step = 1; frames.length > 0 && step <= 500; step++) {
+      const now = startedAt + step * 16;
+      act(() => frames.splice(0).forEach((callback) => callback(now)));
+    }
+  };
   /** Content below grows: the observers react on the next frame. */
   const grow = async (by: number) => {
     await act(async () => {
@@ -115,6 +123,7 @@ function renderChat({
     ref,
     container,
     grow,
+    flushEase,
     userScroll,
     layoutMove,
     settleInput,
@@ -247,42 +256,44 @@ test("closing a step before its reveal keeps following the reply", async () => {
 test.each([false, true])(
   "reveals the fold unless the user scrolls first (%s)",
   (scrollsFirst) => {
-    const { container, userScroll, settleInput } = renderChat({
+    const { container, flushEase, userScroll, settleInput } = renderChat({
       children: <OpenableRow />,
     });
     jest
       .spyOn(window, "matchMedia")
       .mockReturnValue({ matches: false } as MediaQueryList);
-    container.scrollBy = jest.fn();
     jest
       .spyOn(container, "getBoundingClientRect")
       .mockReturnValue(new DOMRect(0, 0, 500, 400));
     const row = screen.getByTestId("openable-row");
+    // The row moves up as the view scrolls down; its bottom starts 60px
+    // below the viewport.
+    const startTop = container.scrollTop;
     jest
       .spyOn(row, "getBoundingClientRect")
-      .mockReturnValue(new DOMRect(0, 250, 500, 210));
+      .mockImplementation(
+        () => new DOMRect(0, 250 - (container.scrollTop - startTop), 500, 210)
+      );
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     if (scrollsFirst) {
       act(() => jest.advanceTimersByTime(1));
       userScroll(500);
     }
+    flushEase();
     settleInput();
-    if (scrollsFirst) expect(container.scrollBy).not.toHaveBeenCalled();
-    else
-      expect(container.scrollBy).toHaveBeenCalledWith(
-        expect.objectContaining({ top: 60 })
-      );
+    if (scrollsFirst) expect(container.scrollTop).toBe(500);
+    else expect(container.scrollTop).toBeCloseTo(startTop + 60);
   }
 );
 
 test("a step whose run card closed before its reveal does not scroll", () => {
-  const { container, settleInput } = renderChat({
+  const { container, flushEase, settleInput } = renderChat({
     children: <OpenableRow />,
   });
   jest
     .spyOn(window, "matchMedia")
     .mockReturnValue({ matches: false } as MediaQueryList);
-  container.scrollBy = jest.fn();
+  const startTop = container.scrollTop;
   jest
     .spyOn(container, "getBoundingClientRect")
     .mockReturnValue(new DOMRect(0, 0, 500, 400));
@@ -292,6 +303,7 @@ test("a step whose run card closed before its reveal does not scroll", () => {
     .mockReturnValue(new DOMRect(0, 250, 500, 210));
   fireEvent.click(screen.getByRole("button", { name: "Open" }));
   row.setAttribute("inert", "");
+  flushEase();
   settleInput();
-  expect(container.scrollBy).not.toHaveBeenCalled();
+  expect(container.scrollTop).toBe(startTop);
 });

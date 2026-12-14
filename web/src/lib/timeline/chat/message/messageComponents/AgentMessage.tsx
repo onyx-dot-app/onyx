@@ -252,6 +252,9 @@ const AgentMessage = React.memo(function AgentMessage({
     );
 
   const authErrors = useAuthErrors(rawPackets);
+  const [connectedAuthErrors, setConnectedAuthErrors] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
   const awaitingUser = useAwaitingUser(rawPackets);
   const questions = readToolQuestions(rawPackets).entries;
   const stepOpenState = useRunStepOpenState();
@@ -692,9 +695,13 @@ const AgentMessage = React.memo(function AgentMessage({
       >
         {/* One flat list for the whole turn: each section's follow-up
             question, then its text, run cards and cards. */}
-        <Section alignItems="stretch" gap={0} height="auto">
+        <Section
+          alignItems="stretch"
+          gap={0}
+          height="auto"
+          data-testid={isComplete ? "onyx-ai-message" : undefined}
+        >
           <Response
-            data-testid={isComplete ? "onyx-ai-message" : undefined}
             items={renderedSections.flatMap((entry, sectionIndex) => {
               const { section, segments: sectionSegments } = entry;
               const isLastSection = sectionIndex === sections.length - 1;
@@ -781,17 +788,33 @@ const AgentMessage = React.memo(function AgentMessage({
                             ),
                           };
                         case "extras":
-                          return section.authErrors.map((authError, i) => ({
-                            kind: "card",
-                            key: `auth-error-${i}`,
-                            node: (
-                              <CustomToolAuthCard
-                                toolName={authError.toolName}
-                                toolId={authError.toolId}
-                                integrationId={authError.integrationId}
-                              />
-                            ),
-                          }));
+                          return section.authErrors.flatMap(
+                            (authError, i): ResponseItem[] => {
+                              const key = `auth-error-${i}`;
+                              const connectedKey = `${sectionKey}:${key}`;
+                              if (connectedAuthErrors.has(connectedKey))
+                                return [];
+                              return [
+                                {
+                                  kind: "card",
+                                  key,
+                                  node: (
+                                    <CustomToolAuthCard
+                                      toolName={authError.toolName}
+                                      toolId={authError.toolId}
+                                      integrationId={authError.integrationId}
+                                      onConnected={() =>
+                                        setConnectedAuthErrors(
+                                          (prev) =>
+                                            new Set([...prev, connectedKey])
+                                        )
+                                      }
+                                    />
+                                  ),
+                                },
+                              ];
+                            }
+                          );
                         case "files":
                           return {
                             kind: "card",
@@ -918,7 +941,10 @@ const AgentMessage = React.memo(function AgentMessage({
               );
             })}
           />
-          {footer || <div aria-hidden className={MESSAGE_TOOLBAR_SLOT} />}
+          {footer ||
+            ((!hideFooter || timeSent) && (
+              <div aria-hidden className={MESSAGE_TOOLBAR_SLOT} />
+            ))}
         </Section>
       </ResponseCursorScope>
     </div>

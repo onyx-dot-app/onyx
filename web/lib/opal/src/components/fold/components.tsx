@@ -27,6 +27,35 @@ function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
 }
 
+/**
+ * Where a scroll area's scroll ends for an opening fold: the part of the
+ * item hidden below once the fold has grown by `growth`, never past the
+ * item's top.
+ */
+function openEndTop(
+  container: HTMLElement,
+  item: HTMLElement,
+  growth: number
+): number {
+  const itemBox = item.getBoundingClientRect();
+  const areaBox = container.getBoundingClientRect();
+  return (
+    container.scrollTop +
+    Math.max(
+      0,
+      Math.min(
+        itemBox.bottom + growth - areaBox.bottom,
+        itemBox.top - areaBox.top
+      )
+    )
+  );
+}
+
+/** Scrolls the area at once to `openEndTop` of a fold that is open. */
+function scrollToOpenEnd(container: HTMLElement, item: HTMLElement): void {
+  container.scrollTop = openEndTop(container, item, 0);
+}
+
 /** The scroll area that the folds inside `Fold.ScrollArea` live in. */
 const FoldScrollAreaContext = createContext<
   React.RefObject<HTMLElement | null> | undefined
@@ -144,8 +173,12 @@ function FoldRoot({
     // The resting styles; the animations play over them.
     box.style.height = open ? "" : "0px";
     content.style.opacity = open ? "" : "0";
+    const container = scrollContainerRef?.current ?? null;
+    const item = rootRef.current?.parentElement ?? null;
     if (prefersReducedMotion()) {
       if (!open) setClosing(false);
+      // The fold has its full height now: show its item at once.
+      else if (container && item) scrollToOpenEnd(container, item);
       return;
     }
     const to = open ? content.offsetHeight : 0;
@@ -181,21 +214,11 @@ function FoldRoot({
     // - closing (unpin): where the area ends up once the body is gone, the
     //   current scroll capped at the area's new maximum.
     // A scroll by the user against that direction stops it.
-    const container = scrollContainerRef?.current ?? null;
-    const item = rootRef.current?.parentElement ?? null;
     if (!container || !item) return;
     const startTop = container.scrollTop;
     let endTop = startTop;
     if (open) {
-      const itemBox = item.getBoundingClientRect();
-      const areaBox = container.getBoundingClientRect();
-      endTop += Math.max(
-        0,
-        Math.min(
-          itemBox.bottom + (to - from) - areaBox.bottom,
-          itemBox.top - areaBox.top
-        )
-      );
+      endTop = openEndTop(container, item, to - from);
     } else {
       const contentHeight = container.scrollHeight - from;
       const areaHeight = Math.min(container.clientHeight, contentHeight);
