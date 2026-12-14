@@ -1,20 +1,17 @@
-import { fetchErrorDetail, fetchErrorFrom } from "@/lib/fetcher";
+import { fetchErrorWithDetail } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type {
   AdminIntegrationDetail,
   GraphQLConfig,
-  InstallationPolicy,
   IntegrationActionsResponse,
   IntegrationActionsUpdate,
   IntegrationCreate,
-  IntegrationGroupSettingChange,
+  IntegrationAvailabilityUpdate,
   IntegrationOAuthCallbackResult,
   IntegrationStatus,
   IntegrationUpdate,
-  IntegrationSharesUpdate,
-  IntegrationSharesView,
   MemberActionPolicies,
-  PolicyValue,
+  EffectivePolicy,
   OpenApiConfigView,
   MemberIntegration,
 } from "@/lib/integrations/types";
@@ -25,10 +22,8 @@ type RequestBody =
   | IntegrationActionsUpdate
   | { fields: Record<string, string> }
   | { organization: boolean; return_path: string }
-  | { installation_policy: InstallationPolicy }
-  | { group_settings: IntegrationGroupSettingChange[] }
+  | IntegrationAvailabilityUpdate
   | { enabled: boolean }
-  | IntegrationSharesUpdate
   | IntegrationOAuthCallbackParams
   | { actions: Record<string, "allow" | null> }
   | { openapi_document: string }
@@ -48,9 +43,7 @@ async function request(
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
-    const error = await fetchErrorFrom(res, `Request failed (${res.status})`);
-    error.message = fetchErrorDetail(error) ?? error.message;
-    throw error;
+    throw await fetchErrorWithDetail(res, `Request failed (${res.status})`);
   }
   return res;
 }
@@ -151,29 +144,18 @@ async function startOAuth(
   return body.authorization_url;
 }
 
-/** Sets the company install setting of an integration. */
-export async function setIntegrationInstallationPolicy(
+/** Who gets an integration, in one write: the access for everyone
+ * (`off`, `available` or `required`), the groups to change and the users
+ * that get it. A group left out keeps its setting. */
+export async function setIntegrationAvailability(
   id: number,
-  installationPolicy: InstallationPolicy
-): Promise<void> {
-  await request(SWR_KEYS.adminIntegrationInstallationPolicy(id), "PUT", {
-    installation_policy: installationPolicy,
-  });
-}
-
-/** Set the install setting of some groups. A group left out keeps its
- * setting. */
-/** `installationPolicy`: a company setting to save in the same request, so
- * the server checks the two against the stored settings. */
-export async function setIntegrationGroupSettings(
-  id: number,
-  groupSettings: IntegrationGroupSettingChange[],
-  installationPolicy?: InstallationPolicy
+  body: IntegrationAvailabilityUpdate
 ): Promise<AdminIntegrationDetail> {
-  const res = await request(SWR_KEYS.adminIntegrationGroupSettings(id), "PUT", {
-    group_settings: groupSettings,
-    installation_policy: installationPolicy,
-  });
+  const res = await request(
+    SWR_KEYS.adminIntegrationAvailability(id),
+    "PUT",
+    body
+  );
   return res.json();
 }
 
@@ -205,9 +187,11 @@ export async function saveUserConnection(
   return res.json();
 }
 
+/** Disconnect: the server turns the integration off for the user and
+ * deletes the user's own connection. */
 export async function deleteUserConnection(
   id: number
-): Promise<IntegrationStatus> {
+): Promise<MemberIntegration> {
   const res = await request(
     `${SWR_KEYS.integrations}/${id}/connection`,
     "DELETE"
@@ -244,7 +228,7 @@ const policySaves = new Map<number, Promise<MemberActionPolicies | null>>();
  * choices in the order the user made them. */
 export function saveMemberActionPolicies(
   id: number,
-  actions: Record<string, PolicyValue | null>
+  actions: Record<number, EffectivePolicy | null>
 ): Promise<MemberActionPolicies> {
   const save = (policySaves.get(id) ?? Promise.resolve(null))
     .catch(() => null)
@@ -287,13 +271,5 @@ export async function unlinkIntegrationServerUrl(
     `${SWR_KEYS.adminIntegrationServerUrls(id)}?${new URLSearchParams({ url })}`,
     "DELETE"
   );
-  return res.json();
-}
-
-export async function updateIntegrationShares(
-  id: number,
-  body: IntegrationSharesUpdate
-): Promise<IntegrationSharesView> {
-  const res = await request(SWR_KEYS.integrationAccess(id), "PUT", body);
   return res.json();
 }

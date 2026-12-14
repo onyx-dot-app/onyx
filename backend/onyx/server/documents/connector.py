@@ -60,7 +60,11 @@ from onyx.connectors.event_inbox.source_registry import (
     webhook_callback_url,
 )
 from onyx.connectors.event_inbox.sources import load_event_sources
-from onyx.connectors.exceptions import ConnectorValidationError, ValidationError
+from onyx.connectors.exceptions import (
+    ConnectorValidationError,
+    PlaygroundLimitValidationError,
+    ValidationError,
+)
 from onyx.connectors.factory import (
     validate_ccpair_for_user,
     validate_connector_config,
@@ -212,7 +216,7 @@ from onyx.server.documents.models import (
     StoredFileSize,
 )
 from onyx.server.federated.models import FederatedConnectorStatus
-from onyx.server.models import StatusResponse
+from onyx.server.models import LimitPolicyName, StatusResponse
 from onyx.server.security.store import get_security_settings
 from onyx.server.usage_limits import (
     check_connector_cap,
@@ -484,6 +488,20 @@ def _upload_sizes(files: list[UploadFile], unzip: bool) -> list[StoredFileSize]:
     return sizes
 
 
+def _validation_failed(error: ValidationError) -> OnyxError:
+    """A creation refused by connector validation. A playground limit carries
+    the playground's policy."""
+    return OnyxError(
+        OnyxErrorCode.CONNECTOR_VALIDATION_FAILED,
+        "Connector validation error: " + str(error),
+        extra=(
+            {"policy": LimitPolicyName.PLAYGROUND.value}
+            if isinstance(error, PlaygroundLimitValidationError)
+            else None
+        ),
+    )
+
+
 def _refuse_files_over(sizes: list[StoredFileSize], max_bytes: int) -> None:
     for file in sizes:
         if file.size > max_bytes:
@@ -492,7 +510,8 @@ def _refuse_files_over(sizes: list[StoredFileSize], max_bytes: int) -> None:
                 f"This is a playground limit. {file.name} is "
                 f"{-(-file.size // _BYTES_PER_MB)} MB, and the playground takes "
                 f"files of up to {max_bytes // _BYTES_PER_MB} MB. Upload a "
-                "smaller file, or talk to sales to raise it.",
+                "smaller file.",
+                extra={"policy": LimitPolicyName.PLAYGROUND.value},
             )
 
 
@@ -1884,10 +1903,7 @@ def create_connector_with_mock_credential(
         # The base class: a transient source failure raises the unexpected
         # variant, and it must free the name the same way.
         _discard_unpaired_creation(db_session, connector_id, credential_id)
-        raise OnyxError(
-            OnyxErrorCode.CONNECTOR_VALIDATION_FAILED,
-            "Connector validation error: " + str(e),
-        )
+        raise _validation_failed(e)
     except ValueError as e:
         _discard_unpaired_creation(db_session, connector_id, credential_id)
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e))
@@ -1996,10 +2012,7 @@ def create_connector_with_credential(
         _discard_unpaired_creation(
             db_session, connector_id, None, promoted_draft_id=promoted_draft_id
         )
-        raise OnyxError(
-            OnyxErrorCode.CONNECTOR_VALIDATION_FAILED,
-            "Connector validation error: " + str(e),
-        )
+        raise _validation_failed(e)
     except ValueError as e:
         _discard_unpaired_creation(
             db_session, connector_id, None, promoted_draft_id=promoted_draft_id

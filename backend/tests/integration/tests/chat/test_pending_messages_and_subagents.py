@@ -11,6 +11,7 @@ import pytest
 from onyx.agents.models import MessageDelivery, RunStatus
 from onyx.chat.models import PendingChatMessage
 from onyx.configs.constants import MessageType
+from onyx.integrations.models import ActionSettings
 from onyx.llm.override_models import LLMOverride
 from onyx.server.query_and_chat.models import (
     ChatSessionCreationRequest,
@@ -21,7 +22,7 @@ from onyx.server.query_and_chat.models import (
 )
 from onyx.tools.constants import SEND_MESSAGE_TOOL_NAME, SPAWN_AGENT_TOOL_NAME
 from onyx.tools.models import ToolOptions
-from onyx.tools.tool_name import normalize_external_tool_name
+from onyx.tools.tool_name import model_tool_name
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.integration_rows import link_persona
@@ -571,7 +572,6 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
     enabled, blocked = "Queued with the tool", "Queued without the tool"
     created = IntegrationManager.create(
         {
-            "for_organization": True,
             "name": f"options-{nonce}",
             "description": "Ping a service",
             "auth_mode": "none",
@@ -603,9 +603,14 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
         admin_user,
     )
     integration_id = created.id
-    tool_name = normalize_external_tool_name(f"custom__{integration_id}__ping")
+    [ping_id] = [
+        action.id
+        for action in IntegrationManager.get_actions(integration_id, admin_user).actions
+        if action.key == "ping"
+    ]
+    tool_name = model_tool_name(f"options-{nonce}", "ping")
     persona = PersonaManager.create(tool_ids=[], user_performing_action=admin_user)
-    link_persona(persona.id, integration_id, {})
+    link_persona(persona.id, integration_id, ActionSettings())
     mock_llm.conversation(
         nonce,
         Reply(text="Answer without the tool."),
@@ -638,7 +643,7 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
                     {
                         "type": "integration",
                         "integration_id": integration_id,
-                        "actions": ["ping"],
+                        "action_ids": [ping_id],
                     }
                 ],
                 "Answer with the tool.",

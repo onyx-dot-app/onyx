@@ -18,7 +18,6 @@ test.describe("Required integration gate @exclusive", () => {
   let integrationId: number | null = null;
 
   const integration: IntegrationCreate = {
-    for_organization: true,
     name: integrationName,
     description: "Required integration gate e2e",
     auth_mode: "individual",
@@ -67,7 +66,7 @@ test.describe("Required integration gate @exclusive", () => {
     await withAdmin(browser, async (client) => {
       await client.registerUser(member.email, member.password);
       integrationId = (await client.createIntegration(integration)).id;
-      await client.setIntegrationInstallationPolicy(integrationId, "REQUIRED");
+      await client.setIntegrationAvailability(integrationId, "required");
     });
   });
 

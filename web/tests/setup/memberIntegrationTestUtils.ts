@@ -8,14 +8,14 @@ export function makeAccess(
   overrides: Partial<IntegrationAccess> = {}
 ): IntegrationAccess {
   return {
-    state: "sign_in",
+    state: "not_connected",
+    reason: "never_connected",
+    message: null,
+    required: false,
     installation_policy: "AVAILABLE",
     user_choice: true,
     user_enabled: true,
-    owner_email: null,
-    is_owner: false,
     can_manage: false,
-    shared_with_everyone: true,
     ...overrides,
   };
 }
@@ -29,18 +29,22 @@ export function makeMemberIntegration(
     shape: "mcp_server",
     name: "Linear",
     description: "Manage issues",
-    preset_id: null,
     auth_mode: "individual",
     auth_method: "oauth2",
     credential_fields: [],
-    status: { state: "not_connected", reason: null },
+    status: {
+      state: "not_connected",
+      reason: null,
+      uses_organization_connection: false,
+    },
     access: makeAccess(),
     users_can_save_always_allow: false,
     credential_values: {},
-    external_app_id: null,
-    service_urls: [],
-    mcp_server_id: 7,
     server_url: "https://mcp.linear.app/mcp",
+    catalog_key: null,
+    products: [],
+    created_by_you: false,
+    used_by_plugins: [],
     ...overrides,
   };
 }
@@ -49,7 +53,9 @@ export function makeMemberAction(
   overrides: Partial<MemberAction> = {}
 ): MemberAction {
   return {
+    id: 1,
     key: "create_issue",
+    available: true,
     display_name: "Create issue",
     description: "Make a new issue",
     read_only: false,
@@ -58,6 +64,7 @@ export function makeMemberAction(
     effective_admin_policy: "ask",
     always_asks: false,
     argument_names: [],
+    mcp_server_id: null,
     user_policy: null,
     ...overrides,
   };

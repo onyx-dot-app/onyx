@@ -35,7 +35,7 @@ from onyx.browser_extension.models import (
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend, CacheLock
 from onyx.db.engine.sql_engine import get_session_with_tenant
-from onyx.db.integration_policy import get_session_granted_actions
+from onyx.db.integration_policy import get_session_granted_builtin_actions
 from onyx.llm.cancellation import current_cancellation
 from onyx.tools.models import ToolApprovalDetails
 from onyx.tools.tool_implementations.sandbox.browser_tools import BrowserBackend
@@ -539,7 +539,7 @@ class ChromeBrowser(BrowserBackend):
         return ToolApprovalDetails(
             display_name=f"Use {urlsplit(origin).netloc} in your Chrome",
             payload={"site": origin},
-            action_id=f"{SITE_ACTION_PREFIX}{origin}",
+            builtin_action=f"{SITE_ACTION_PREFIX}{origin}",
         )
 
     def _asked_key(self, method: str, params: dict[str, JsonValue]) -> str:
@@ -669,7 +669,7 @@ class ChromeBrowser(BrowserBackend):
 def session_origins(tenant_id: str, chat_session_id: UUID) -> set[str]:
     """The sites that "Approve for this chat" allowed in the chat."""
     with get_session_with_tenant(tenant_id=tenant_id) as db_session:
-        actions = get_session_granted_actions(db_session, chat_session_id, None)
+        actions = get_session_granted_builtin_actions(db_session, chat_session_id)
     return {
         action.removeprefix(SITE_ACTION_PREFIX)
         for action in actions

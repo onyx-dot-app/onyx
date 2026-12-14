@@ -18,7 +18,6 @@ from onyx.db.skill import (
 )
 from onyx.skills.built_in import (
     BUILT_IN_SKILLS,
-    EXTERNAL_APP_SKILL_ID_TO_APP_TYPE,
     BuiltInSkillDefinition,
 )
 from tests.external_dependency_unit.craft.db_helpers import make_skill
@@ -62,12 +61,10 @@ def test_a_built_in_is_listed_fetched_and_run_with_no_row(
 def test_every_available_built_in_is_listed(
     db_session: Session, test_user: User
 ) -> None:
-    # An app built-in shows only to a user who has an integration of its app.
     available = {
         built_in_skill_id
         for built_in_skill_id, definition in BUILT_IN_SKILLS.items()
         if definition.is_available(db_session)
-        and built_in_skill_id not in EXTERNAL_APP_SKILL_ID_TO_APP_TYPE
     }
 
     assert available <= _listed(test_user, db_session)
