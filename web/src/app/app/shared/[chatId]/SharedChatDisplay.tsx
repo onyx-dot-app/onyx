@@ -373,7 +373,7 @@ export default function SharedChatDisplay({
                         key={turn.first.nodeId}
                         justifyContent="start"
                         height="auto"
-                        gap={3}
+                        gap={8}
                       >
                         {turn.rows.map((message, offset) =>
                           renderMessage(
