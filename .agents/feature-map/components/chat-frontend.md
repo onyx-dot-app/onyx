@@ -374,8 +374,13 @@
 - **The model publishes files from its sandbox.** While a turn runs, its
   reply shows no file cards; the right panel and its toggle update live. When
   the turn ends (stopped and failed turns too), each file that the turn
-  published shows as a download card after the answer, with its title (else
-  its file name), type and size. A reply shows at most five
+  published shows as a card after the answer, with its title (else its file
+  name), "Created" for v1 or "Edited" for a later version, and its Library
+  kind (`libraryFileKind`); a stored first-page thumbnail, or the image
+  itself, fills its tile. A reply that saved one artifact more than one time
+  shows one card, at the last version (`lastVersions`). Only a save that
+  wrote a version reaches the card: `publish_result` leaves `Unchanged`
+  results out of `PublishedFiles`. A reply shows at most five
   cards of the chat's own files, then a "View all N files" button that opens
   the panel's Files list; a file of another chat, which that list leaves out,
   always shows as a card (`belongsToChat`, the chat ID from

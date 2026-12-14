@@ -13759,7 +13759,9 @@
       "card": {
         "preview": {
           "ariaLabel": "{name} をプレビュー"
-        }
+        },
+        "created": "作成",
+        "edited": "編集"
       },
       "panel": {
         "preview": {

@@ -23,8 +23,8 @@ import { stripBidiControls } from "@onyx-ai/shared/utils";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import { buildImgUrl } from "@/app/app/components/files/images/utils";
 import { DownloadButton } from "@/sections/file-preview/DownloadButton";
-import { useFormatBytes } from "@/hooks/useFormatBytes";
 import { getFileIcon } from "@/lib/utils";
+import { libraryFileKind } from "@/lib/library/fileKind";
 
 export interface PublishedFilesPanel {
   chatId: string | null;
@@ -45,26 +45,44 @@ interface PublishedFileCardsProps {
   files: PublishedFile[];
 }
 
-// A name's extension as a type label, only when it is ASCII letters and
-// digits once bidi controls are stripped: the model chose the name, and other
-// characters could reorder the description's line
-function fileTypeLabel(fileName: string): string {
-  const name = stripBidiControls(fileName);
-  const dot = name.lastIndexOf(".");
-  const extension = dot > 0 ? name.slice(dot + 1) : "";
-  return /^[a-z0-9]+$/i.test(extension) ? extension.toUpperCase() : "";
+/**
+ * The files of one reply, one per artifact: a file that the reply saved more
+ * than one time shows its last version, at the place of its first.
+ */
+function lastVersions(files: PublishedFile[]): PublishedFile[] {
+  const last = new Map<string, PublishedFile>();
+  for (const file of files) last.set(file.artifact_id ?? file.file_id, file);
+  return [...last.values()];
+}
+
+/** The card's picture: an image file, or the first page drawn when a PDF,
+ * deck or Word file was saved. */
+function cardImage(file: PublishedFile): string | null {
+  if (file.thumbnail_file_id) return buildImgUrl(file.thumbnail_file_id);
+  return libraryFileKind(file.name) === "image"
+    ? buildImgUrl(file.file_id)
+    : null;
+}
+
+/** Whether the version made the file or edited it; null when unknown. */
+function savedAs(file: PublishedFile): "created" | "edited" | null {
+  if (file.version === null) return null;
+  return file.version > 1 ? "edited" : "created";
 }
 
 /**
- * A download card for each file the model published. A click opens the
- * file's preview: in the Files panel when the page has one, else in a modal.
+ * A card for each file that the reply saved. A click opens the file: in the
+ * Files panel when the page has one, else in a modal.
  * With the panel, the first five files of the panel's chat show as cards,
  * and a button shows the panel's Files list. Another chat's file always shows
  * as a card, as that list leaves it out.
  */
-export function PublishedFileCards({ files }: PublishedFileCardsProps) {
+export function PublishedFileCards({
+  files: savedFiles,
+}: PublishedFileCardsProps) {
   const t = useTranslations("chat.publishedFiles");
-  const formatBytes = useFormatBytes();
+  const tKinds = useTranslations("library.kinds");
+  const files = useMemo(() => lastVersions(savedFiles), [savedFiles]);
   const panel = useContext(PublishedFilesPanelContext);
   const previewModal = useCreateModal();
   const [previewing, setPreviewing] = useState<PublishedFile | null>(null);
@@ -102,39 +120,48 @@ export function PublishedFileCards({ files }: PublishedFileCardsProps) {
       </previewModal.Provider>
       {files
         .filter((file) => !listedOnly.has(file.file_id))
-        .map((file) => (
-          <div key={file.file_id} className="w-full max-w-md">
-            <Card padding={0} border="solid">
-              <AttachmentItemButton
-                icon={getFileIcon(file.name)}
-                title={publishedFileLabel(file)}
-                // The path tells cards of one shown name apart. Its code span
-                // is an LTR isolate, so it cannot reorder the type and size.
-                description={markdown(
-                  [
-                    sharingALabel.has(file.file_id)
-                      ? codeSpan(publishedFilePath(file))
-                      : "",
-                    fileTypeLabel(file.name),
-                    formatBytes(file.size),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")
-                )}
-                aria-label={t("card.preview.ariaLabel", {
-                  name: stripBidiControls(file.name),
-                })}
-                onClick={() => open(file)}
-                rightChildren={
-                  <DownloadButton
-                    fileUrl={buildImgUrl(file.file_id)}
-                    fileName={file.name}
-                  />
-                }
-              />
-            </Card>
-          </div>
-        ))}
+        .map((file) => {
+          const image = cardImage(file);
+          const action = savedAs(file);
+          return (
+            <div key={file.file_id} className="w-full max-w-md">
+              <Card padding={0} border="solid">
+                <AttachmentItemButton
+                  {...(image
+                    ? {
+                        imageSrc: image,
+                        imageAlt: stripBidiControls(file.name),
+                      }
+                    : { icon: getFileIcon(file.name) })}
+                  title={publishedFileLabel(file)}
+                  // The path tells cards of one shown name apart. Its code span
+                  // is an LTR isolate, so it cannot reorder the rest of the line.
+                  description={markdown(
+                    [
+                      sharingALabel.has(file.file_id)
+                        ? codeSpan(publishedFilePath(file))
+                        : "",
+                      action ? t(`card.${action}`) : "",
+                      tKinds(libraryFileKind(stripBidiControls(file.name))),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  )}
+                  aria-label={t("card.preview.ariaLabel", {
+                    name: stripBidiControls(file.name),
+                  })}
+                  onClick={() => open(file)}
+                  rightChildren={
+                    <DownloadButton
+                      fileUrl={buildImgUrl(file.file_id)}
+                      fileName={file.name}
+                    />
+                  }
+                />
+              </Card>
+            </div>
+          );
+        })}
       {panel && chatFiles.length > MAX_CARDS && (
         <Button
           prominence="tertiary"

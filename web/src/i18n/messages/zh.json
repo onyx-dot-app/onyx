@@ -13759,7 +13759,9 @@
       "card": {
         "preview": {
           "ariaLabel": "预览 {name}"
-        }
+        },
+        "created": "已创建",
+        "edited": "已编辑"
       },
       "panel": {
         "preview": {

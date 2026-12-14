@@ -13759,7 +13759,9 @@
       "card": {
         "preview": {
           "ariaLabel": "{name} 미리 보기"
-        }
+        },
+        "created": "생성됨",
+        "edited": "편집됨"
       },
       "panel": {
         "preview": {

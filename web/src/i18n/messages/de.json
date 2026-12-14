@@ -13759,7 +13759,9 @@
       "card": {
         "preview": {
           "ariaLabel": "Vorschau von {name}"
-        }
+        },
+        "created": "Erstellt",
+        "edited": "Bearbeitet"
       },
       "panel": {
         "preview": {

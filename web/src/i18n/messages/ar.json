@@ -13759,7 +13759,9 @@
       "card": {
         "preview": {
           "ariaLabel": "معاينة {name}"
-        }
+        },
+        "created": "تم الإنشاء",
+        "edited": "تم التعديل"
       },
       "panel": {
         "preview": {

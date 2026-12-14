@@ -183,6 +183,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ManageResult,
     ManageResults,
     MaterializedItems,
+    PublishedFiles,
     PublishFileArgument,
     RenameOperation,
     RestoreVersionOperation,
@@ -4813,13 +4814,17 @@ def test_a_copied_file_publishes_as_its_library_file_and_merges_newer_versions(
     publish_tool = LibraryCreateLibraryFileTool(turn)
     mine = _edited(_REPORT, 2, "mine")
     _put_vm_file(node, ref, "work/report.md", mine.encode())
-    [saved] = _published(_call(publish_tool, {"file": "work/report.md"}))
+    result = _call(publish_tool, {"file": "work/report.md"})
+    [saved] = _published(result)
     assert (saved["status"], saved["library_file_id"], saved["version_number"]) == (
         "saved",
         str(artifact_id),
         2,
     )
     assert saved["message"] == "Saved report.md v2."
+    # The reply's card shows the saved version
+    assert isinstance(result.details, PublishedFiles)
+    assert [file.version for file in result.details.files] == [2]
     assert _checkout(db_session, calling, "work/report.md") == (artifact_id, 2)
 
     theirs = _edited(mine, 9, "theirs")
@@ -4837,10 +4842,12 @@ def test_a_copied_file_publishes_as_its_library_file_and_merges_newer_versions(
     assert _vm_file(node, ref, "work/report.md") == expected.encode()
     assert _checkout(db_session, calling, "work/report.md") == (artifact_id, 4)
 
-    # The merged copy is the head: nothing to save.
-    [unchanged] = _published(_call(publish_tool, {"file": "work/report.md"}))
+    # The merged copy is the head: nothing to save, so the reply shows no card.
+    result = _call(publish_tool, {"file": "work/report.md"})
+    [unchanged] = _published(result)
     assert unchanged["status"] == "unchanged"
     assert unchanged["message"] == "No changes to save: your copy matches v4."
+    assert isinstance(result.details, PublishedFiles) and result.details.files == []
 
 
 @pytest.mark.usefixtures("node")
