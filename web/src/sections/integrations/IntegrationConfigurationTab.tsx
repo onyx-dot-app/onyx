@@ -407,6 +407,14 @@ export default function IntegrationConfigurationTab({
       // Only the saved card takes the saved values; the drafts of the other
       // cards stay.
       if (part === "name") setName(saved.name);
+      if (config && saved.config.shape === "mcp_server")
+        setSelectedProducts(
+          new Set(
+            saved.config.products
+              .filter((product) => product.enabled)
+              .map((product) => product.key)
+          )
+        );
       if (part === "connection") {
         if (saved.config.shape === "openapi")
           setRest(restDraftFrom(saved.config));

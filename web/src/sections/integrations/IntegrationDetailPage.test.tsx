@@ -2953,6 +2953,87 @@ test("an app that the admin left off stays off when the client becomes able to s
   expect(patchBodies(fetchMock)[0]).not.toHaveProperty("config");
 });
 
+test("a save takes the saved apps, so an app that it turned off stays off after another client change", async () => {
+  const product = (
+    key: string,
+    name: string,
+    enabled: boolean,
+    allowed: boolean
+  ) => ({
+    key,
+    name,
+    url: `https://${key}mcp.googleapis.com/mcp/v1`,
+    enabled,
+    mcp_server_id: enabled ? 1 : null,
+    allowed,
+    reason: allowed ? null : ("needs_own_client" as const),
+  });
+  const withProducts = (
+    detail: ReturnType<typeof googleDetail>,
+    products: ReturnType<typeof product>[]
+  ) =>
+    detail.config.shape === "mcp_server"
+      ? { ...detail, config: { ...detail.config, products } }
+      : detail;
+  const saved = withProducts(googleDetail(null), [
+    product("gmail", "Gmail", true, true),
+    product("docs", "Docs", false, true),
+    product("chat", "Chat", false, false),
+  ]);
+  let current = withProducts(googleDetail("own-id"), [
+    product("gmail", "Gmail", true, true),
+    product("docs", "Docs", true, true),
+    product("chat", "Chat", true, true),
+  ]);
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: () => current,
+    [`PATCH ${URL_DETAIL}`]: () => {
+      current = saved;
+      return saved;
+    },
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": [
+      {
+        ...GOOGLE_ENTRY_PRODUCTS,
+        products: [
+          ...GOOGLE_ENTRY_PRODUCTS.products,
+          {
+            key: "docs",
+            name: "Docs",
+            url: "https://docsmcp.googleapis.com/mcp/v1",
+            default_on: true,
+            allowed: true,
+            reason: null,
+          },
+        ],
+      },
+    ],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+
+  await u.click(await view.findByRole("button", { name: /3 apps/ }));
+  await u.click(view.getByRole("checkbox", { name: "Docs" }));
+  const ownClient = view.getByRole("switch", {
+    name: copy.catalog.ownClient.title,
+  });
+  await u.click(ownClient);
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
+  await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
+
+  // The saved sign-in replaces the card, so find its switch again.
+  const savedSwitch = () =>
+    view.getByRole("switch", { name: copy.catalog.ownClient.title });
+  await waitFor(() => expect(savedSwitch()).not.toBeChecked());
+  await u.click(savedSwitch());
+  expect(savedSwitch()).toBeChecked();
+  expect(await view.findByRole("checkbox", { name: "Chat" })).not.toBeChecked();
+  expect(view.getByRole("checkbox", { name: "Gmail" })).toBeChecked();
+});
+
 test("the Apps card turns on an app that the admin left off at setup", async () => {
   const fetchMock = mockFetch({
     [URL_DETAIL]: googleDetail("own-id"),
