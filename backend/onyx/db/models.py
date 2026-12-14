@@ -3922,7 +3922,11 @@ class ChatMessage(Base):
         Index("ix_chat_message_chat_session_id", "chat_session_id"),
     )
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    # Optional: the column stays SERIAL, so inserts keep the server default.
+    # reserve_stream_id takes IDs from this Sequence in the tenant schema.
+    id: Mapped[int] = mapped_column(
+        Sequence("chat_message_id_seq", optional=True), primary_key=True
+    )
 
     response_status: Mapped[RunStatus | None] = mapped_column(
         Enum(
