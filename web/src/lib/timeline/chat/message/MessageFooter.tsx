@@ -88,9 +88,13 @@ export default function MessageFooter({
         gap={2}
         id={id}
         data-testid={testId}
-        // Every toolbar but the user's punches in by 0.5rem.
-        padding={align === "start" ? [0, 0, 0, 2] : 0}
-        className={cn(MESSAGE_ACTION_SIZING, className)}
+        // Every toolbar but the user's punches in by 0.5rem, at the line's
+        // start in either direction: Section's padding is physical.
+        className={cn(
+          MESSAGE_ACTION_SIZING,
+          align === "start" && "ms-2",
+          className
+        )}
       >
         {children && (
           <Section

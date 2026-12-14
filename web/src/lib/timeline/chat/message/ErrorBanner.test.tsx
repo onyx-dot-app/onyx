@@ -26,6 +26,22 @@ describe("rate-limit error banner", () => {
     jest.useRealTimers();
   });
 
+  test("announces the failure, without the countdown", () => {
+    render(
+      <ErrorBanner
+        error="You've reached the usage budget for your account."
+        errorCode={RATE_LIMITED_ERROR_CODE}
+        details={{ reset_at: "2026-07-28T12:00:30Z" }}
+      />
+    );
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(
+      "You've reached the usage budget for your account."
+    );
+    expect(alert).not.toHaveTextContent(/Resets in/);
+  });
+
   test("updates when the reset time is reached", () => {
     render(
       <ErrorBanner

@@ -35,7 +35,8 @@
   Arrow keys in the empty input highlight a pending message, and Enter sends
   it now. Otherwise Up on the composer's first line and Down on its last recall
   the chat's sent messages (`lib/chat/hooks.ts:useComposerHistory`); Down past
-  the newest brings back the unsent draft. Up and Down on the page itself, with
+  the newest brings back the unsent draft, which stays the chat's saved draft
+  while a sent message shows. Another chat starts over. Up and Down on the page itself, with
   no control focused, focus the composer and recall too
   (`lib/chat/typeToFocus.ts`). Interrupting also stops speech playback. Queued text survives reload
   and browser closure. A send that arrives
@@ -588,15 +589,15 @@
   retry ([[rate-and-usage-limits]]).
 - **After a failed answer**, the next message continues the conversation
   after it. The model sees the question and the saved partial answer. While
-  the failed answer is the latest message, its banner offers **Regenerate**.
+  the failed answer is the latest message, its banner offers **Retry**.
   It sends a new copy of the question as a sibling branch, and the failed turn
   moves to the hidden branch. After a later message, the banner has no
-  **Regenerate**.
+  **Retry**.
 - **When the server rejects a send before it saves the question** (an HTTP
   error, a usage limit or a setup error, with no message IDs), nothing of the
   turn stays in the chat. The tree returns to its state before the send, the
   text goes back to the input bar, and the error shows below the chat with no
-  **Regenerate**. A rejected regeneration keeps the earlier answer. A network
+  **Retry**. A rejected regeneration keeps the earlier answer. A network
   failure without IDs can still have reached the server, so its turn stays in
   the tree. The next message follows the last saved message, so that turn
   becomes a hidden branch until saved history replaces it.
@@ -1665,7 +1666,9 @@ Opening or deleting the chat clears its record. Signing out clears all records.
 - **The model selector row separates ingress from egress.** What comes in
   from the agent sits above it, near the reply: the requests dock and
   read-aloud (`web/src/sections/input/ReadAloudCard.tsx`, rendered by
-  `web/src/views/AppPage.tsx`). What goes out sits below it, near the composer:
+  `web/src/views/AppPage.tsx` and the extension's `web/src/app/nrf/NRFPage.tsx`).
+  One read-aloud plays at a time: a message's read-aloud stops the one before
+  it (`VoiceModeProvider`'s `registerManualTTSStopHandler`). What goes out sits below it, near the composer:
   the microphone, the queued messages, the edit banner and the queue error
   (`web/src/sections/input/AppInputBar.tsx`). A new widget above the composer
   takes the side of its direction.

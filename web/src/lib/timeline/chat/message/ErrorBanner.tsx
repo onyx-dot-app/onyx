@@ -206,7 +206,7 @@ interface ErrorBannerProps {
  * A response that failed: an error card with a title for the error's code,
  * the server's message, and below it the model, the tool, a rate limit's
  * reset time and the stack trace, when known. A retryable error that can be
- * sent again offers Regenerate.
+ * sent again offers Retry.
  */
 export function ErrorBanner({
   error,
@@ -273,21 +273,27 @@ export function ErrorBanner({
   const copyText = [title, error, modelLine, toolLine, stackTrace]
     .filter(Boolean)
     .join("\n\n");
+  const description =
+    error || (rateLimited ? t("rateLimitBanner.defaultError.text") : "");
 
   return (
     <Hoverable.Root group="message">
       <div className="relative w-full">
         <div data-testid="chat-error-banner">
+          {/* Screen readers hear a new failure once: the card itself has no
+              role, and its details hold a countdown that ticks. */}
+          <div role="alert" className="sr-only">
+            <Text as="p">
+              {description ? `${title}. ${description}` : title}
+            </Text>
+          </div>
           <MessageCard
             variant="error"
             outerPadding={1}
             innerPadding={1}
             icon={getErrorIcon(errorCode)}
             title={title}
-            description={
-              error ||
-              (rateLimited ? t("rateLimitBanner.defaultError.text") : "")
-            }
+            description={description}
             bottomChildren={
               hasDetails ? (
                 <Section alignItems="stretch" gap={0.25} height="fit">
