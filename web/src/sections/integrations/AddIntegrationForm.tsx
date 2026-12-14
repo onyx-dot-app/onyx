@@ -1048,7 +1048,9 @@ export default function AddIntegrationForm({
                     // A paste skips the file size check.
                     const tooLarge = specTextTooLarge(text);
                     setSchemaTooLarge(tooLarge);
-                    if (tooLarge || !text.trim()) return;
+                    if (tooLarge) return;
+                    // A clear removes the schema, so Add does not send it.
+                    const schema = text.trim() ? text : "";
                     // A read that ends after a new check or a clear is
                     // for a detection that is gone.
                     setDetection((current) =>
@@ -1056,8 +1058,10 @@ export default function AddIntegrationForm({
                         ? {
                             ...graphqlResult({
                               ...found.config,
-                              graphql_schema: text,
+                              graphql_schema: schema,
                             }),
+                            needsKey: schema ? false : found.needsKey,
+                            apiError: schema ? null : found.apiError,
                             uploaded: true,
                           }
                         : current

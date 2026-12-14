@@ -2081,6 +2081,36 @@ type Ticket { id: ID! }`,
     expect(screen.getByText(add.graphql.schema.title)).toBeInTheDocument();
   });
 
+  test("a cleared GraphQL schema upload is not sent on Add", async () => {
+    const fetchMock = mockGraphqlError();
+    const { user } = open({ kind: "api" });
+    await fillConnect(
+      user,
+      "Tickets",
+      add.api.url.title,
+      "https://api.example.com/graphql"
+    );
+    await screen.findByText("The API answered with an error: Down.");
+    await user.upload(
+      document.querySelector<HTMLInputElement>('input[accept^=".graphql"]')!,
+      new File(["type Query { a: Int }"], "schema.graphql")
+    );
+    await screen.findByText("GraphQL API, 1 query and 0 mutations");
+
+    await user.click(screen.getByRole("button", { name: "Clear file" }));
+    await submit(user);
+
+    expect(
+      await screen.findByText(add.graphql.schema.required)
+    ).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(
+        ([input, init]) =>
+          String(input) === "/api/admin/integrations" && init?.method === "POST"
+      )
+    ).toBe(false);
+  });
+
   test("a pasted GraphQL schema over the size limit is not taken", async () => {
     mockGraphqlError();
     const { user } = open({ kind: "api" });
