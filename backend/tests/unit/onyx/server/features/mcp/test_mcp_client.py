@@ -755,3 +755,16 @@ def test_a_long_server_reason_is_cut() -> None:
     assert reason is not None
     assert len(reason) == client.MAX_SERVER_MESSAGE_CHARS
     assert reason.endswith("…")
+
+
+def test_a_deeply_nested_error_body_gives_no_reason() -> None:
+    request = httpx2.Request("POST", "https://mcp.example.com/mcp")
+    response = httpx2.Response(
+        400,
+        content=b"[" * 100_000 + b"]" * 100_000,
+        headers={"content-type": "application/json"},
+        request=request,
+    )
+    error = httpx2.HTTPStatusError("bad", request=request, response=response)
+
+    assert client.server_message(error) is None

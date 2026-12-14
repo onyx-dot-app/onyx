@@ -542,7 +542,8 @@ def _error_body_message(response: Response) -> str | None:
     ``message``."""
     try:
         body = response.json()
-    except (StreamError, ValueError):
+    # A deeply nested body exceeds the recursion limit of the JSON parser.
+    except (StreamError, ValueError, RecursionError):
         return None
     if not isinstance(body, dict):
         return None
