@@ -333,6 +333,8 @@ and optional geo blocking that you can attach to the load balancer fronting Onyx
 
 The web ACL blocks query strings over 2 KB on all paths except the MCP OAuth callback (`/mcp/oauth/callback`).
 Some OAuth providers, such as Google, send a long list of scopes to this callback.
+If `waf_common_rule_set_count_rules` includes `SizeRestrictions_QUERYSTRING`,
+the web ACL only counts long query strings, on all paths.
 
 <ParamField path="waf_allowed_ip_cidrs" type="list(string)" default="[]">
   Optional IP allowlist. Leave empty to allow all source IPs subject to the managed rule sets and rate limits.
