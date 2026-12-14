@@ -269,29 +269,34 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
               <SidebarTab
                 icon={FolderIcon}
                 selected={isOpenProject && (appPosition.isProject() || !open)}
+                interaction={isEditing ? "hover" : undefined}
                 onClick={isEditing ? undefined : noProp(handleTextClick)}
+                // While renaming, no menu (unless it is still closing): the
+                // title keeps its room on hover.
                 rightChildren={
-                  <>
-                    <div role="presentation" onClick={noProp()}>
-                      {(!isEditing || menuOpen) && (
-                        <Hoverable.Item group="ProjectFolderButton">
-                          <Dropdown.Trigger asChild>
-                            <Button
-                              icon={SvgMoreHorizontal}
-                              prominence="internal"
-                              size="sm"
-                              interaction={menuOpen ? "hover" : "rest"}
-                              aria-label={t("projects.folder.options.label")}
-                            />
-                          </Dropdown.Trigger>
-                        </Hoverable.Item>
-                      )}
-                    </div>
-                    <Dropdown.Data
-                      label={t("projects.folder.options.label")}
-                      items={menuItems}
-                    />
-                  </>
+                  isEditing && !menuOpen ? undefined : (
+                    <>
+                      <div role="presentation" onClick={noProp()}>
+                        {(!isEditing || menuOpen) && (
+                          <Hoverable.Item group="ProjectFolderButton">
+                            <Dropdown.Trigger asChild>
+                              <Button
+                                icon={SvgMoreHorizontal}
+                                prominence="internal"
+                                size="sm"
+                                interaction={menuOpen ? "hover" : "rest"}
+                                aria-label={t("projects.folder.options.label")}
+                              />
+                            </Dropdown.Trigger>
+                          </Hoverable.Item>
+                        )}
+                      </div>
+                      <Dropdown.Data
+                        label={t("projects.folder.options.label")}
+                        items={menuItems}
+                      />
+                    </>
+                  )
                 }
               >
                 {isEditing ? (
