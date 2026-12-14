@@ -13,6 +13,7 @@ import { useVoiceStatus } from "@/hooks/useVoiceStatus";
 import { INTERNAL_URL, IS_DEV } from "@/lib/constants";
 import { stripMarkdownForTTS as cleanTextForTTS } from "@/lib/voice/utils";
 import { fetchWebSocketToken } from "@/lib/websocketToken";
+import { meterAudio, primeLevelMeter } from "@/lib/voice/levelMeter";
 
 /** WebSocket path for TTS streaming (backend-direct, used in dev) */
 const TTS_WS_PATH = "/voice/synthesize/stream";
@@ -181,6 +182,13 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
   const mediaSourceRef = useRef<MediaSource | null>(null);
   const sourceBufferRef = useRef<SourceBuffer | null>(null);
   const audioElementRef = useRef<HTMLAudioElement | null>(null);
+  // Releases the live waveform's tap on the audio element.
+  const releaseMeterRef = useRef<() => void>(() => {});
+
+  // The live waveform's audio context starts on the first click or key.
+  useEffect(() => {
+    primeLevelMeter();
+  }, []);
   const audioUrlRef = useRef<string | null>(null);
   const pendingChunksRef = useRef<Uint8Array[]>([]);
   const isAppendingRef = useRef(false);
@@ -303,6 +311,8 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
       URL.revokeObjectURL(audioUrlRef.current);
       audioUrlRef.current = null;
     }
+    releaseMeterRef.current();
+    releaseMeterRef.current = () => {};
     if (audioElementRef.current) {
       audioElementRef.current.pause();
       audioElementRef.current.src = "";
@@ -326,6 +336,7 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
     audioElementRef.current = new Audio();
     audioUrlRef.current = URL.createObjectURL(mediaSourceRef.current);
     audioElementRef.current.src = audioUrlRef.current;
+    releaseMeterRef.current = meterAudio(audioElementRef.current);
 
     audioElementRef.current.onplay = () => {
       if (!isPlayingRef.current) {
@@ -602,6 +613,8 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
       audioUrlRef.current = null;
     }
 
+    releaseMeterRef.current();
+    releaseMeterRef.current = () => {};
     if (audioElementRef.current) {
       audioElementRef.current.pause();
       audioElementRef.current.src = "";

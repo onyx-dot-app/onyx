@@ -4,6 +4,7 @@ import { useEffect, useState, useMemo, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { cn } from "@opal/utils";
 import { formatElapsedTime } from "@/lib/dateUtils";
+import { readLevel } from "@/lib/voice/levelMeter";
 import { Button, Card, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import {
@@ -21,6 +22,8 @@ const MAX_BAR_HEIGHT = 16;
 // A speaking bar and its gap: 3px + 2px. The row holds as many as fit.
 const SPEAKING_BAR_PITCH = 5;
 const SPEAKING_BAR_GAP = 2;
+// A live speaking bar is never shorter than it is wide, so it stays a pill.
+const SPEAKING_MIN_BAR_HEIGHT = 3;
 
 interface WaveformProps {
   /** Visual style and behavior variant */
@@ -83,6 +86,52 @@ function Waveform({
       delay: i * 0.025,
     }));
   }, [speakingBarCount]);
+
+  // Live: the bars scroll the read-aloud audio's loudness, as the recording
+  // bars scroll the microphone's. Without a tap on the audio, they animate.
+  const speakingBarRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const speakingLevelsRef = useRef<number[]>([]);
+  const isMutedRef = useRef(isMuted);
+  useEffect(() => {
+    isMutedRef.current = isMuted;
+  }, [isMuted]);
+  const [isSpeakingLive, setIsSpeakingLive] = useState(false);
+  useEffect(() => {
+    if (!speaking || !isActive) return;
+    let frame = 0;
+    let lastPush = 0;
+    let live = false;
+    const tick = (timestamp: number) => {
+      frame = requestAnimationFrame(tick);
+      if (timestamp - lastPush < 50) return;
+      lastPush = timestamp;
+      const level = readLevel();
+      if ((level !== null) !== live) {
+        live = level !== null;
+        setIsSpeakingLive(live);
+      }
+      if (level === null) return;
+      const levels = speakingLevelsRef.current;
+      levels.push(isMutedRef.current ? 0 : level);
+      // Unmounted bars leave null slots behind; only mounted ones count.
+      const bars = speakingBarRefs.current.filter(
+        (bar): bar is HTMLDivElement => bar !== null
+      );
+      if (levels.length > bars.length)
+        levels.splice(0, levels.length - bars.length);
+      // The newest level is the last bar; older ones scroll left.
+      const offset = bars.length - levels.length;
+      bars.forEach((bar, index) => {
+        const value = levels[index - offset] ?? 0;
+        bar.style.height = `${
+          SPEAKING_MIN_BAR_HEIGHT +
+          value * (MAX_BAR_HEIGHT - SPEAKING_MIN_BAR_HEIGHT)
+        }px`;
+      });
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [speaking, isActive]);
 
   useEffect(() => {
     if (variant !== "recording") return;
@@ -162,20 +211,32 @@ function Waveform({
             ref={speakingRowRef}
             className="flex-1 min-w-0 flex items-center gap-[2px] h-4"
           >
-            {speakingBars.map((bar) => (
-              <div
-                key={bar.id}
-                className={cn(
-                  // Blue also while muted; muted, the bars lie flat.
-                  "w-[3px] rounded-full bg-theme-blue-05",
-                  !isMuted && "animate-waveform"
-                )}
-                style={{
-                  height: isMuted ? "2px" : `${bar.baseHeight}px`,
-                  animationDelay: isMuted ? undefined : `${bar.delay}s`,
-                }}
-              />
-            ))}
+            {speakingBars.map((bar, index) =>
+              isSpeakingLive ? (
+                <div
+                  key={bar.id}
+                  ref={(element) => {
+                    speakingBarRefs.current[index] = element;
+                  }}
+                  // The live loop sets the height.
+                  className="w-[3px] shrink-0 rounded-full bg-theme-blue-05 transition-[height] duration-75"
+                  style={{ height: `${SPEAKING_MIN_BAR_HEIGHT}px` }}
+                />
+              ) : (
+                <div
+                  key={bar.id}
+                  className={cn(
+                    // Blue also while muted; muted, the bars lie flat.
+                    "w-[3px] rounded-full bg-theme-blue-05",
+                    !isMuted && "animate-waveform"
+                  )}
+                  style={{
+                    height: isMuted ? "2px" : `${bar.baseHeight}px`,
+                    animationDelay: isMuted ? undefined : `${bar.delay}s`,
+                  }}
+                />
+              )
+            )}
           </div>
         ) : (
           <div className="flex-1 flex items-center justify-between h-4 overflow-hidden">
