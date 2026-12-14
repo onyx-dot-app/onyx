@@ -96,6 +96,13 @@ class TestNoteRefusedSignup:
 
 
 class TestTellRefusedSignups:
+    @pytest.fixture(autouse=True)
+    def members(self, monkeypatch: pytest.MonkeyPatch) -> set[str]:
+        """The addresses that have a workspace by now."""
+        have: set[str] = set()
+        monkeypatch.setattr(signups, "user_owns_a_tenant", have.__contains__)
+        return have
+
     @pytest.fixture
     def sent(self, monkeypatch: pytest.MonkeyPatch) -> list[str]:
         """The addresses told, in order."""
@@ -133,6 +140,18 @@ class TestTellRefusedSignups:
         assert _refused(cache, 2) == set()
         assert _refused(cache, 0) == {b"today@acme.com"}
         assert self._tell() == ToldSignups()
+
+    def test_an_address_with_a_workspace_by_now_is_forgotten_untold(
+        self, cache: FakeCache, sent: list[str], members: set[str]
+    ) -> None:
+        _refuse_on(cache, 1, "joined@acme.com")
+        _refuse_on(cache, 1, "waiting@acme.com")
+        members.add("joined@acme.com")
+
+        assert self._tell() == ToldSignups(sent=1)
+
+        assert sent == ["waiting@acme.com"]
+        assert _refused(cache, 1) == set()
 
     def test_tells_the_older_day_first(
         self, cache: FakeCache, sent: list[str], monkeypatch: pytest.MonkeyPatch

@@ -155,7 +155,9 @@ After a pool run that leaves tenants, the pool task sends
 `PLAYGROUND_TELL_REFUSED_SIGNUPS` to the light worker
 (`ee/onyx/background/celery/tasks/playground_emails/tasks.py`), which emails the
 addresses refused on the two days before today that workspaces are available,
-while today has room, up to 200 a run, and removes each address it told. Sends
+while today has room, up to 200 a run, and removes each address it told. An
+address that has a workspace by now (`user_owns_a_tenant`) is removed without
+an email. Sends
 on a request never fail the request. `PLAYGROUND_EMAILS_ENABLED=false` stops
 every playground email. Email sends time out after 30 seconds.
 

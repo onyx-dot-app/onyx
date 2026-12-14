@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from itertools import islice
 from time import monotonic
 
+from ee.onyx.db.user_tenant_mapping import user_owns_a_tenant
 from ee.onyx.server.playground_emails.catalog import SIGNUP_FULL, SIGNUPS_OPEN
 from ee.onyx.server.playground_emails.models import ToldSignups
 from ee.onyx.server.playground_emails.sending import PLAYGROUND_EMAILS_ON, send_quietly
@@ -79,9 +80,15 @@ def _refused_addresses(cache: CacheBackend, keys: list[str]) -> Iterator[bytes]:
                 yield member
 
 
+def _forget(cache: CacheBackend, keys: list[str], member: bytes) -> None:
+    for key in keys:
+        cache.set_remove(key, member)
+
+
 def tell_refused_signups(deadline: float) -> ToldSignups:
     """Emails the addresses refused on the days before today that workspaces
-    are available, and forgets each one it told.
+    are available, and forgets each one it told. An address that has a
+    workspace by now is forgotten without an email.
 
     Stops once the people told fill today's room, at ``deadline`` (a
     ``time.monotonic()`` value), or after a few failures in a row. A failed
@@ -105,6 +112,9 @@ def tell_refused_signups(deadline: float) -> ToldSignups:
             or told.sent >= PLAYGROUND_DAILY_SIGNUP_CAP - admitted_today(cache)
         ):
             break
+        if user_owns_a_tenant(member.decode()):
+            _forget(cache, keys, member)
+            continue
         try:
             send_lifecycle_email(member.decode(), SIGNUPS_OPEN)
         except Exception as e:
@@ -114,7 +124,6 @@ def tell_refused_signups(deadline: float) -> ToldSignups:
             cache.set(_retry_after_key(member), "1", ex=_RETRY_AFTER_S)
             continue
         failures_in_a_row = 0
-        for key in keys:
-            cache.set_remove(key, member)
+        _forget(cache, keys, member)
         told.sent += 1
     return told
