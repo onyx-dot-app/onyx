@@ -36,6 +36,13 @@ Some commands require external tools to be installed and configured:
   - Install from [aws.amazon.com/cli](https://aws.amazon.com/cli/)
   - Authenticate with `aws sso login` or `aws configure`
 
+- **bun** and the project venv - Required for `docs generate` and `docs check`
+  - Install the web dependencies with `cd web && bun install`
+  - Create the venv with `uv sync --frozen`
+
+- **Mintlify CLI** (`mint`) - Required for `docs check`
+  - Install with `npm install --global mint`
+
 ### Autocomplete
 
 `ods` provides autocomplete for `bash`, `fish`, `powershell` and `zsh` shells.
@@ -939,6 +946,33 @@ Generate OpenAPI schemas and client code.
 ```shell
 ods openapi all
 ```
+
+### `docs` - Build and Check the Documentation Site
+
+Build and check the Mintlify site in `documentation/`.
+
+```shell
+ods docs generate [--check]
+ods docs check
+ods docs connector-grid [--check]
+ods docs combine <versions_dir> <out_dir>
+```
+
+- `generate` builds the files that are not in git: the logo and icon
+  SVGs from `web/lib/opal`, and the public OpenAPI spec. Run it before
+  `mint dev`. With `--check`, it only checks the SVGs and fails when one is stale.
+- `check` runs the checks that CI runs: `generate`, then `mint validate` and
+  `mint broken-links`.
+- `connector-grid` writes `snippets/connector-grid.mdx` from the Supported
+  Connectors navigation in `docs.json`. With `--check`, it fails when the
+  snippet is stale.
+- `combine` puts the `documentation/` tree of each release into one site.
+  `<versions_dir>` has one folder for each release, named `vX.Y`. The newest
+  release goes at the site root. Each older release goes under its `vX.Y/`
+  folder and shows in the version picker. `<out_dir>` must not exist.
+
+Until an `onyx-devtools` release includes `docs`, run it from source at the
+repository root: `go -C tools/ods run . docs check`.
 
 ### `check-lazy-imports` - Verify Lazy Import Compliance
 
