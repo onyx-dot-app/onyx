@@ -1304,13 +1304,15 @@ const AppInputBar = React.memo(function AppInputBar({
         </Section>
       )}
 
-      <div className="flex flex-row items-center gap-1">
+      <div className="flex flex-row items-center gap-1 min-w-0">
         {/* Escape stops a running response: its hint shows only while it
             can. Up and Down recall sent questions, also while the user
             types. Not while a sent question is edited, nor when an empty
             input's Up goes to the queued messages. */}
         {(canStopGeneration || showHistoryHints) && (
-          <div className="pe-2">
+          // The hints give way on a narrow composer: they clip, so the
+          // controls after them stay in view.
+          <div className="pe-2 min-w-0 shrink overflow-hidden">
             <KeyHints
               hints={[
                 ...(canStopGeneration

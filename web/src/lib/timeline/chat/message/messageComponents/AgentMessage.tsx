@@ -632,9 +632,13 @@ const AgentMessage = React.memo(function AgentMessage({
 
   // A response stopped before anything showed has nothing to copy, rate or
   // read aloud: its toolbar shows only the time.
+  // Text between steps counts too: it renders like the answer.
   const stoppedEmpty =
     stopReason === StopReason.USER_CANCELLED &&
-    sections.every((section) => section.displayGroups.length === 0);
+    sections.every(
+      (section) =>
+        section.displayGroups.length === 0 && section.interimGroups.length === 0
+    );
 
   // The toolbar band, right under the answer's items.
   const footer = isComplete && (!hideFooter || timeSent) && (
@@ -687,7 +691,7 @@ const AgentMessage = React.memo(function AgentMessage({
       <div className="relative w-full" {...{ [GALLERY_ROOT_ATTR]: "" }}>
         <MessageNavigation
           speaker="assistant"
-          actionsId={hasActions ? actionsId : undefined}
+          actionsId={hasActions && !stoppedEmpty ? actionsId : undefined}
         />
         {/* One cursor for the whole turn, across its sections. It stays until
           the answer has finished. It hides while a step runs, whose own row
