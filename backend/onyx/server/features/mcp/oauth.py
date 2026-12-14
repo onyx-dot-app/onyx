@@ -9,6 +9,7 @@ Route orchestration lives in `oauth_flow.py`.
 import json
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable
+from dataclasses import dataclass, replace
 from typing import Any, TypedDict
 from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 from uuid import uuid4
@@ -284,6 +285,52 @@ def _known_provider_oauth_metadata(
     )
 
 
+@dataclass
+class OnyxOAuthContext(OAuthContext):
+    """SDK OAuth context that picks the token endpoint auth method of a
+    client an admin entered."""
+
+    admin_entered_client: bool = False
+
+    def prepare_token_auth(
+        self, data: dict[str, str], headers: dict[str, str] | None = None
+    ) -> tuple[dict[str, str], dict[str, str]]:
+        client_info = self.client_info
+        # Only a server registration stores client_secret_basic, so keep it
+        # for older registrations that read as entered clients.
+        if (
+            not self.admin_entered_client
+            or client_info is None
+            or not client_info.client_secret
+            or client_info.token_endpoint_auth_method == "client_secret_basic"
+        ):
+            return super().prepare_token_auth(data, headers)
+        # The server metadata is known only at the token request: discovery
+        # runs after the SDK loads the client. A server that lists both
+        # methods, or none, gets client_secret_post, the common default.
+        supported = (
+            self.oauth_metadata.token_endpoint_auth_methods_supported
+            if self.oauth_metadata is not None
+            else None
+        ) or []
+        method = (
+            "client_secret_basic"
+            if "client_secret_basic" in supported
+            and "client_secret_post" not in supported
+            else "client_secret_post"
+        )
+        return OAuthContext.prepare_token_auth(
+            replace(
+                self,
+                client_info=client_info.model_copy(
+                    update={"token_endpoint_auth_method": method}
+                ),
+            ),
+            data,
+            headers,
+        )
+
+
 class OnyxTokenStorage(TokenStorage):
     """
     store auth info in a particular user's connection config in postgres
@@ -314,9 +361,9 @@ class OnyxTokenStorage(TokenStorage):
         self.refresh_attempt_id: str | None = None
         # When bound, `get_tokens` hydrates its `token_expiry_time` from the
         # config read it already does — no separate query for the expiry.
-        self._oauth_context: OAuthContext | None = None
+        self._oauth_context: OnyxOAuthContext | None = None
 
-    def bind_oauth_context(self, context: OAuthContext) -> None:
+    def bind_oauth_context(self, context: OnyxOAuthContext) -> None:
         self._oauth_context = context
 
     def _ensure_connection_config(
@@ -554,21 +601,23 @@ class OnyxTokenStorage(TokenStorage):
 
     async def get_client_info(self) -> OAuthClientInformationFull | None:
         with get_session_with_current_tenant() as db_session:
-            config = self._ensure_connection_config(db_session)
-            client_info = self._stored_client_information(
-                extract_connection_data(config)
+            config_data = extract_connection_data(
+                self._ensure_connection_config(db_session)
             )
-            if client_info is not None:
-                return client_info
-            if self.shared_client_config_id:
+            client_info = self._stored_client_information(config_data)
+            if client_info is None and self.shared_client_config_id:
                 shared_config = get_connection_config_by_id(
                     self.shared_client_config_id, db_session
                 )
                 if shared_config:
-                    return self._stored_client_information(
-                        extract_connection_data(shared_config)
-                    )
-            return None
+                    config_data = extract_connection_data(shared_config)
+                    client_info = self._stored_client_information(config_data)
+        if self._oauth_context is not None:
+            self._oauth_context.admin_entered_client = (
+                client_info is not None
+                and mcp_oauth_setup_mode(config_data) == "own_client"
+            )
+        return client_info
 
     async def set_client_info(  # ty: ignore[invalid-method-override]
         self, info: OAuthClientInformationFull
@@ -712,6 +761,7 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
             callback_handler=None,
             client_metadata_url=client_metadata_url,
         )
+        self.context: OnyxOAuthContext = OnyxOAuthContext(**vars(self.context))
         self.refresh_log_context = refresh_log_context
         self.authorization_request_handler = authorization_request_handler
         self.authorization_state_factory = authorization_state_factory
@@ -1140,6 +1190,8 @@ async def complete_mcp_oauth_authorization(
     mcp_server: MCPServer,
     client_information: OAuthClientInformationFull,
     authorization_code: str,
+    *,
+    admin_entered_client: bool,
 ) -> None:
     """Restore one persisted attempt and complete it through the MCP SDK."""
     provider = make_oauth_provider(
@@ -1159,6 +1211,7 @@ async def complete_mcp_oauth_authorization(
     context.client_metadata.scope = flow.scope
     context.client_metadata.redirect_uris = [flow.redirect_uri]
     context.client_info = client_information
+    context.admin_entered_client = admin_entered_client
 
     await provider.complete_authorization_code_exchange(
         authorization_code,
