@@ -72,7 +72,12 @@ const tool: ToolSnapshot = {
 test("links the sign-in to the integration that the tool list gives", () => {
   mockTools.current = [tool];
   render(
-    <CustomToolAuthCard toolName="Example" toolId={1} integrationId={null} />,
+    <CustomToolAuthCard
+      toolName="Example"
+      toolId={1}
+      integrationId={null}
+      onConnected={() => {}}
+    />,
     loadedIntegrations
   );
   expect(screen.getByRole("link", { name: /connect/i })).toHaveAttribute(
@@ -84,7 +89,12 @@ test("links the sign-in to the integration that the tool list gives", () => {
 test("links the sign-in to the integration that an app tool names", () => {
   mockTools.current = [];
   render(
-    <CustomToolAuthCard toolName="GitHub" toolId={null} integrationId={9} />,
+    <CustomToolAuthCard
+      toolName="GitHub"
+      toolId={null}
+      integrationId={9}
+      onConnected={() => {}}
+    />,
     loadedIntegrations
   );
   expect(screen.getByRole("link", { name: /connect/i })).toHaveAttribute(
@@ -96,7 +106,12 @@ test("links the sign-in to the integration that an app tool names", () => {
 test("shows nothing for a tool with no integration", () => {
   mockTools.current = [{ ...tool, integration_id: null }];
   const { container } = render(
-    <CustomToolAuthCard toolName="Example" toolId={1} integrationId={null} />,
+    <CustomToolAuthCard
+      toolName="Example"
+      toolId={1}
+      integrationId={null}
+      onConnected={() => {}}
+    />,
     loadedIntegrations
   );
   expect(container).toBeEmptyDOMElement();
@@ -113,7 +128,12 @@ test("names the integration, not the tool, once the list loads", async () => {
         )
     );
   render(
-    <CustomToolAuthCard toolName="get_me" toolId={1} integrationId={null} />
+    <CustomToolAuthCard
+      toolName="get_me"
+      toolId={1}
+      integrationId={null}
+      onConnected={() => {}}
+    />
   );
   expect(await screen.findByText("GitHub not connected")).toBeInTheDocument();
   expect(screen.queryByText(/get_me/)).not.toBeInTheDocument();
@@ -127,8 +147,14 @@ test("connects in place a sign-in that the user can make", async () => {
     .spyOn(global, "fetch")
     .mockImplementation(async () => new Response(JSON.stringify([github])));
   const user = setupUser();
+  const onConnected = jest.fn();
   render(
-    <CustomToolAuthCard toolName="GitHub" toolId={null} integrationId={9} />
+    <CustomToolAuthCard
+      toolName="GitHub"
+      toolId={null}
+      integrationId={9}
+      onConnected={onConnected}
+    />
   );
   const connect = await screen.findByRole("button", {
     name: "Connect GitHub",
@@ -136,7 +162,7 @@ test("connects in place a sign-in that the user can make", async () => {
   expect(connect).toHaveAttribute("data-return-path", "/");
   expect(screen.queryByRole("link")).not.toBeInTheDocument();
   await user.click(connect);
-  expect(screen.queryByText("GitHub not connected")).not.toBeInTheDocument();
+  expect(onConnected).toHaveBeenCalledTimes(1);
   fetchMock.mockRestore();
 });
 
@@ -161,7 +187,12 @@ test("links to the page when the sign-in works, whatever the user's on/off choic
     .spyOn(global, "fetch")
     .mockImplementation(async () => new Response(JSON.stringify([github])));
   render(
-    <CustomToolAuthCard toolName="GitHub" toolId={null} integrationId={9} />
+    <CustomToolAuthCard
+      toolName="GitHub"
+      toolId={null}
+      integrationId={9}
+      onConnected={() => {}}
+    />
   );
   expect(await screen.findByRole("link", { name: /connect/i })).toHaveAttribute(
     "href",
@@ -186,7 +217,12 @@ test("links to the page for a sign-in that only an admin can fix", async () => {
     .spyOn(global, "fetch")
     .mockImplementation(async () => new Response(JSON.stringify([shared])));
   render(
-    <CustomToolAuthCard toolName="GitHub" toolId={null} integrationId={9} />
+    <CustomToolAuthCard
+      toolName="GitHub"
+      toolId={null}
+      integrationId={9}
+      onConnected={() => {}}
+    />
   );
   expect(await screen.findByText("GitHub not connected")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /connect/i })).toHaveAttribute(
@@ -211,7 +247,12 @@ test("Connect in place looks like the link to the page", async () => {
         async () => new Response(JSON.stringify([integration]))
       );
     const view = render(
-      <CustomToolAuthCard toolName="GitHub" toolId={null} integrationId={9} />
+      <CustomToolAuthCard
+        toolName="GitHub"
+        toolId={null}
+        integrationId={9}
+        onConnected={() => {}}
+      />
     );
     return () => {
       view.unmount();
@@ -270,7 +311,12 @@ test("an Onyx login without a working Onyx sign-in says to sign in with SSO, as 
       )
   );
   render(
-    <CustomToolAuthCard toolName="Wiki" toolId={null} integrationId={9} />
+    <CustomToolAuthCard
+      toolName="Wiki"
+      toolId={null}
+      integrationId={9}
+      onConnected={() => {}}
+    />
   );
 
   expect(
@@ -304,7 +350,12 @@ test("reads the integration statuses again", async () => {
   rerender(
     <>
       <Statuses />
-      <CustomToolAuthCard toolName="Example" toolId={1} integrationId={null} />
+      <CustomToolAuthCard
+        toolName="Example"
+        toolId={1}
+        integrationId={null}
+        onConnected={() => {}}
+      />
     </>
   );
   await waitFor(() => expect(reads()).toBe(2));

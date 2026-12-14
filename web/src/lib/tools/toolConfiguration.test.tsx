@@ -270,6 +270,34 @@ describe("useToolConfiguration: a chat that does not exist yet", () => {
     const { result: other } = renderHook(() => useToolConfiguration(7));
     expect(other.current.approvalMode).toBe("default");
   });
+
+  test("a hand-off survives the account loading, which brings its approval mode", () => {
+    localStorage.setItem("onyx:tools:new-chat-approval-mode:user", "auto");
+    sessionStorage.setItem(
+      "onyx:tools:new:7",
+      JSON.stringify({ tools: {}, filters: { selectedSources: ["notion"] } })
+    );
+    mockUser = null;
+    const { result, rerender } = renderHook(() => useToolConfiguration(7));
+    expect(result.current.filters.selectedSources).toEqual(["notion"]);
+    expect(result.current.approvalMode).toBe("default");
+
+    mockUser = SIGNED_IN;
+    rerender();
+    expect(result.current.filters.selectedSources).toEqual(["notion"]);
+    expect(result.current.approvalMode).toBe("auto");
+  });
+
+  test("a handed-off approval mode wins over the stored one", () => {
+    const { result, unmount } = renderHook(() => useToolConfiguration(7));
+    act(() => result.current.setApprovalMode("auto"));
+    act(() => result.current.handOffToNewChatWith(8));
+    unmount();
+    localStorage.removeItem("onyx:tools:new-chat-approval-mode:user");
+
+    const { result: handedOff } = renderHook(() => useToolConfiguration(8));
+    expect(handedOff.current.approvalMode).toBe("auto");
+  });
 });
 
 describe("useToolConfiguration: an existing chat", () => {

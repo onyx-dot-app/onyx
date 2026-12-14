@@ -6,3 +6,19 @@
 .opal-fold-inner {
   overflow: clip;
 }
+
+/* A block formatting context, so a child's margin stays inside the content:
+   the clip keeps it hidden in a closed fold, and the measured height counts
+   it. */
+.opal-fold-content {
+  display: flow-root;
+}
+
+/* Closed from the server render on: the inline styles come only from an
+   effect, after hydration. */
+.opal-fold[data-visible="false"] .opal-fold-inner {
+  height: 0;
+}
+.opal-fold[data-visible="false"] .opal-fold-content {
+  opacity: 0;
+}

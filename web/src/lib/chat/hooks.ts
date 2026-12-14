@@ -281,7 +281,7 @@ export function useStepPresentations<S extends { packets: Packet[] }>(
         if (request.kind === "approval") {
           const note: StepNote = {
             kind: "approval",
-            requestId: request.requestId,
+            requestIds: request.requestIds,
             state: request.state,
             owner: !viewerDecides,
           };
@@ -737,8 +737,12 @@ export function useChatSessionStatus(
 /**
  * Server-owned pending messages and background activity of the current chat.
  * Mount once per chat surface; the composer only renders the result.
+ * `onMessageSaved` runs once the server saves a submitted message.
  */
-export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
+export function useChatSessionQueue(
+  enabled: boolean,
+  onMessageSaved?: () => void
+): ChatSessionQueue {
   const t = useTranslations("chat.input.pendingMessages");
   const tReadiness = useTranslations("chat.readiness");
   // Primitives only: the message tree changes on every streamed frame.
@@ -895,6 +899,7 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
               ...current,
               accepted,
             ]);
+            onMessageSaved?.();
             return true;
           } catch (failure) {
             if (isApprovalPendingError(failure)) showPendingRequest();
@@ -947,6 +952,7 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
     pendingKey,
     statusSessionId,
     mutate,
+    onMessageSaved,
     t,
     showPendingRequest,
   ]);

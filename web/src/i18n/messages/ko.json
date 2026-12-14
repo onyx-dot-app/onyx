@@ -12952,7 +12952,7 @@
           }
         },
         "request": {
-          "waitingForApproval": "승인 대기 중...",
+          "waitingForApproval": "승인을 기다리는 중...",
           "waitingForAnswer": "답변을 기다리는 중",
           "waitingForOwnerApproval": "소유자의 승인을 기다리는 중",
           "waitingForOwnerAnswer": "소유자의 답변을 기다리는 중",

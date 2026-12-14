@@ -43,6 +43,7 @@ from onyx.db.chat import (
     response_invocation,
     root_response_id,
     session_ancestors,
+    update_chat_session_updated_at_timestamp,
 )
 from onyx.db.chat_checkpoint import (
     chat_has_checkpoint,
@@ -337,6 +338,7 @@ def submit_human_message__no_commit(
         argument_headers=argument_headers,
     )
     session.add(row)
+    update_chat_session_updated_at_timestamp(chat_session_id, session)
     session.flush()
     return _pending_human_message(row)
 

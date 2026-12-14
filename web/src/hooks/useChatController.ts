@@ -1212,6 +1212,11 @@ export default function useChatController({
             }
 
             if ((packet as MessageResponseIDInfo).user_message_id) {
+              // The server saved the follow-up, which moves its chat to the
+              // top of the sidebar. A new chat refreshes on navigation.
+              if (!isNewSession && newUserMessageId === null) {
+                void refreshChatSessions();
+              }
               newUserMessageId = (packet as MessageResponseIDInfo)
                 .user_message_id;
               // SAFETY: only ID info lines carry user_message_id.
