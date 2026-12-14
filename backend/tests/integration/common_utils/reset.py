@@ -560,8 +560,10 @@ def reset_all() -> None:
         reset_file_store()
         # Postgres has no cc-pairs now, so the beat task would find nothing to
         # backfill. Marking it complete here makes search enforce cc-pair
-        # access from the first test, not from the next beat run.
-        mark_cc_pair_ids_backfill_complete()
+        # access from the first test, not from the next beat run. Lite has no
+        # document index to backfill and no Redis for the backfill lock.
+        if not DISABLE_VECTOR_DB:
+            mark_cc_pair_ids_backfill_complete()
 
 
 def reset_all_multitenant() -> None:
