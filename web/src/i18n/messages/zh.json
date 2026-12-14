@@ -12972,7 +12972,7 @@
           }
         },
         "request": {
-          "waitingForApproval": "等待批准...",
+          "waitingForApproval": "等待你的批准...",
           "waitingForAnswer": "等待你的回答",
           "waitingForOwnerApproval": "等待所有者批准",
           "waitingForOwnerAnswer": "等待所有者回答",

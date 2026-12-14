@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
@@ -18,6 +18,9 @@ interface CustomToolAuthCardProps {
   toolId: number | null;
   /** The integration of an app tool, which has no tool ID. */
   integrationId: number | null;
+  /** The user connected the integration in place. The parent drops the card,
+   * so that no empty space stays in its place. */
+  onConnected: () => void;
 }
 
 /** A tool call that failed for the user's sign-in. The card names the call's
@@ -27,13 +30,13 @@ function CustomToolAuthCard({
   toolName,
   toolId,
   integrationId: appIntegrationId,
+  onConnected,
 }: CustomToolAuthCardProps) {
   const t = useTranslations("chat.messages");
   const navigation = useNavigation();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { mutate } = useSWRConfig();
-  const [connectedHere, setConnectedHere] = useState(false);
   useEffect(() => {
     void mutate(SWR_KEYS.integrations);
   }, [mutate]);
@@ -42,7 +45,7 @@ function CustomToolAuthCard({
     appIntegrationId
   );
   const integration = listed ? withChatAccess(listed) : null;
-  if (integrationId === null || connectedHere) return null;
+  if (integrationId === null) return null;
   const name = integration?.name ?? toolName;
 
   return (
@@ -56,7 +59,7 @@ function CustomToolAuthCard({
           <IntegrationConnectButton
             integration={integration}
             returnPath={locationKey(pathname, searchParams.toString())}
-            onConnected={() => setConnectedHere(true)}
+            onConnected={onConnected}
             // The look of the link to the page, which takes its place.
             size="lg"
             prominence="primary"

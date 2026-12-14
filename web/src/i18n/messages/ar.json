@@ -12972,7 +12972,7 @@
           }
         },
         "request": {
-          "waitingForApproval": "بانتظار الموافقة...",
+          "waitingForApproval": "بانتظار موافقتك...",
           "waitingForAnswer": "بانتظار إجابتك",
           "waitingForOwnerApproval": "بانتظار موافقة المالك",
           "waitingForOwnerAnswer": "بانتظار إجابة المالك",

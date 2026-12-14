@@ -232,13 +232,17 @@ function markLeaving(id: string): void {
  * exit (`closeToast`). A toast fired meanwhile stays.
  */
 function closeAll(): void {
-  const order = [
-    ...shownToasts(toasts),
-    ...toasts.filter((t) => !shownToasts(toasts).includes(t)),
-  ].map((t) => t.id);
-  order.forEach((id, index) => {
-    if (index === 0) closeToast(id);
-    else setTimeout(() => closeToast(id), index * CLOSE_ALL_STAGGER_MS);
+  // Newest first: the stack shows the newest toast at the top. Toasts are
+  // replaced, never changed, so a toast fired with the same id meanwhile is
+  // a different entry and stays.
+  const entries = [...toasts].reverse();
+  entries.forEach((entry, index) => {
+    const close = () => {
+      if (toasts.find((t) => t.id === entry.id) !== entry) return;
+      closeToast(entry.id);
+    };
+    if (index === 0) close();
+    else setTimeout(close, index * CLOSE_ALL_STAGGER_MS);
   });
 }
 

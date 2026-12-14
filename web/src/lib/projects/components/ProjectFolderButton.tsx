@@ -205,18 +205,22 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
   // peek), and folds again when the chat moves on. The chat's list comes from
   // the drag state: once the project opens, the pointer is over its chats,
   // which are drop targets of their own.
-  const chatDrag = useChatDragState();
-  const dragOverThis =
-    chatDrag !== null && !chatDrag.dropped && chatDrag.to === dropId;
+  const { drag, moves } = useChatDragState();
+  const dragOverThis = drag !== null && drag.to === dropId;
   const [peek, setPeek] = useState(false);
   useEffect(() => {
     if (!dragOverThis || open) return;
     const timer = setTimeout(() => setPeek(true), DRAG_HOVER_OPEN_MS);
     return () => clearTimeout(timer);
   }, [dragOverThis, open]);
-  if (chatDrag?.dropped && chatDrag.to === dropId && (!open || peek)) {
+  // Opened once per drop, so the user can fold the project while the move
+  // waits for the server.
+  const movedIn = moves.findLast((move) => move.to === dropId);
+  const [openedForMove, setOpenedForMove] = useState<number | null>(null);
+  if (movedIn && movedIn.id !== openedForMove) {
     // A chat moved in by a drop lands here, so the project stays open, also
     // when the drop came before the peek.
+    setOpenedForMove(movedIn.id);
     setOpen(true);
     setPeek(false);
   } else if (peek && !dragOverThis) {

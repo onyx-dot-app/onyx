@@ -213,9 +213,10 @@ const ChatScrollContainer = React.memo(
     // on the view (a scrollbar drag). Only read, never acted on directly.
     const userInputAtRef = useRef(-Infinity);
     const scrollInputRevisionRef = useRef(0);
-    // A reveal is easing a row into view: its own scroll steps are layout,
-    // not the user's, also right after the click that opened the row.
-    const revealEasingRef = useRef(false);
+    // The reveal that is easing a row into view: its own scroll steps are
+    // layout, not the user's, also right after the click that opened the
+    // row. A newer reveal or the user's scroll input takes it away.
+    const revealEasingRef = useRef<object | null>(null);
     const pointerHeldRef = useRef(false);
     // A catch-up deferred until the user's scroll input settles.
     const settleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -519,6 +520,9 @@ const ChatScrollContainer = React.memo(
       // the view move together. Scroll input, another reveal, a change of
       // mode or a closed row stops it.
       let frame: number | null = null;
+      const token = {};
+      let moved = false;
+      const owned = () => revealEasingRef.current === token;
       const restore = () => {
         if (reveal.restoreFollowing) modeRef.current = "following";
       };
@@ -531,7 +535,10 @@ const ChatScrollContainer = React.memo(
           if (cancelled) {
             cancelAnimationFrame(frame);
             frame = null;
-            revealEasingRef.current = false;
+            if (owned()) {
+              revealEasingRef.current = null;
+              if (!moved && stillOurs()) restore();
+            }
           }
           return;
         }
@@ -561,12 +568,13 @@ const ChatScrollContainer = React.memo(
         const start = performance.now();
         const stop = () => {
           frame = null;
-          revealEasingRef.current = false;
+          if (owned()) revealEasingRef.current = null;
         };
-        revealEasingRef.current = true;
+        revealEasingRef.current = token;
         const ease = (now: number) => {
           // A held pointer (dragging the scrollbar) is the user's: stop.
           if (
+            !owned() ||
             !stillOurs() ||
             pointerHeldRef.current ||
             !row.isConnected ||
@@ -584,8 +592,11 @@ const ChatScrollContainer = React.memo(
               delta,
               Math.max(1, delta * REVEAL_EASE_SHARE)
             );
+            moved = true;
           } else if (elapsed > FOLD_OPEN_MS || elapsed >= REVEAL_EASE_MAX_MS) {
             stop();
+            // A row that fits needed no move: the view follows again.
+            if (!moved) restore();
             return;
           }
           frame = requestAnimationFrame(ease);
@@ -694,9 +705,12 @@ const ChatScrollContainer = React.memo(
       const markInput = () => {
         userInputAtRef.current = performance.now();
       };
+      // Scroll input takes the view from a reveal's ease, so its scroll
+      // event sets the mode.
       const markScrollInput = () => {
         markInput();
         scrollInputRevisionRef.current++;
+        revealEasingRef.current = null;
       };
       const onKeyDown = (event: KeyboardEvent) => {
         // Keys typed into a field inside the view do not scroll it.

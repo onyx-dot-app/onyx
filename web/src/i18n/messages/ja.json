@@ -12972,7 +12972,7 @@
           }
         },
         "request": {
-          "waitingForApproval": "承認待ち...",
+          "waitingForApproval": "あなたの承認を待っています...",
           "waitingForAnswer": "あなたの回答を待っています",
           "waitingForOwnerApproval": "所有者の承認を待っています",
           "waitingForOwnerAnswer": "所有者の回答を待っています",

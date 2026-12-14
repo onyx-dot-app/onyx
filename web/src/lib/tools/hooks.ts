@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import useSWR from "swr";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import type {
@@ -328,14 +328,15 @@ function storage(): Storage | null {
   }
 }
 
-function readConfiguration(key: string): ChatConfiguration {
+/** The configuration stored for a key; null when there is none. */
+function readConfiguration(key: string): ChatConfiguration | null {
   const store = storage();
-  if (!store) return NEUTRAL;
+  if (!store) return null;
   try {
     const raw = store.getItem(key);
-    return raw === null ? NEUTRAL : parseConfiguration(raw);
+    return raw === null ? null : parseConfiguration(raw);
   } catch {
-    return NEUTRAL;
+    return null;
   }
 }
 
@@ -855,21 +856,31 @@ export function useToolConfiguration(
   // and this corrects it.
   // Storage is per account, and an anonymous user has no id.
   const storageUserId = user?.id ?? "anonymous";
+  // The key whose read found a handed-off configuration. Its approval mode
+  // then wins over the account's stored one.
+  const handedOffModeKey = useRef<string | null>(null);
   useEffect(() => {
     if (key !== null && isChatKey(key)) return;
     // Kept only until it is read: a chat that does not exist yet keeps
     // nothing, apart from its approval mode.
-    setEntry({
-      key,
-      configuration:
-        key === null
-          ? NEUTRAL
-          : {
-              ...readConfiguration(key),
-              approvalMode: readNewChatApprovalMode(storageUserId),
-            },
-    });
+    const handedOff = key === null ? null : readConfiguration(key);
+    handedOffModeKey.current = handedOff === null ? null : key;
+    setEntry({ key, configuration: handedOff ?? NEUTRAL });
     if (key !== null) clearConfiguration(key);
+  }, [key]);
+
+  // Apart from the read above: the user's id arrives after the first read,
+  // and a second read would find the handoff already cleared.
+  useEffect(() => {
+    if (key === null || isChatKey(key) || handedOffModeKey.current === key)
+      return;
+    const approvalMode = readNewChatApprovalMode(storageUserId);
+    setEntry((previous) =>
+      previous.key !== key ||
+      previous.configuration.approvalMode === approvalMode
+        ? previous
+        : { key, configuration: { ...previous.configuration, approvalMode } }
+    );
   }, [key, storageUserId]);
 
   useEffect(() => {

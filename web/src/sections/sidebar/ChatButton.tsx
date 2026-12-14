@@ -15,6 +15,7 @@ import {
   CHAT_SLOT_MS,
   chatDragId,
   remeasureDuring,
+  useChatMovePending,
   useRemeasureDropTargets,
 } from "@/lib/sidebar/chatDrag";
 import useChatSessions from "@/hooks/useChatSessions";
@@ -199,6 +200,7 @@ const ChatButton = memo(
     // over the list, the rows slide aside to open a gap under the pointer. The
     // row itself stays in its slot, hidden; the sidebar's drag overlay draws
     // the copy that follows the pointer.
+    const movePending = useChatMovePending(chatSession.id);
     const { listeners, setNodeRef, isDragging, transform, transition } =
       useSortable({
         id: registeredDragId,
@@ -207,7 +209,7 @@ const ChatButton = memo(
           chatSession,
           projectId: project?.id,
         },
-        disabled: !draggable || renaming,
+        disabled: !draggable || renaming || movePending,
       });
 
     // A row that mounts while dragged is the dragged chat joining this list:

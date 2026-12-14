@@ -1,4 +1,4 @@
-import { render, screen } from "@tests/setup/test-utils";
+import { render, screen, setupUser } from "@tests/setup/test-utils";
 import {
   type Packet,
   PacketType,
@@ -144,4 +144,19 @@ test("a background agent's waiting card names the agent, and its record does not
 
   renderRecord(request, resolved("declined"));
   expect(screen.queryByText("planner wants your answer")).toBeNull();
+});
+
+test("a waiting card that the dock swaps out keeps its unsent answers", async () => {
+  const user = setupUser();
+  const request: ToolQuestionRequest = {
+    ...form,
+    question_request_id: "form-draft",
+    questions: [form.questions[1]!],
+  };
+  const { unmount } = render(<ToolQuestionCard request={request} />);
+  await user.type(screen.getByRole("textbox"), "Later");
+  unmount();
+
+  render(<ToolQuestionCard request={request} />);
+  expect(screen.getByRole("textbox")).toHaveValue("Later");
 });

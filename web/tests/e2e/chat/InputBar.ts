@@ -27,6 +27,7 @@ export class InputBar {
   readonly container: Locator;
   readonly textbox: Locator;
   readonly sendButton: Locator;
+  readonly micButton: Locator;
   readonly processingFileChips: Locator;
   readonly queuedMessages: Locator;
   readonly pendingMessageHint: Locator;
@@ -46,6 +47,7 @@ export class InputBar {
     this.container = page.locator("#onyx-chat-input");
     this.textbox = page.locator("#onyx-chat-input-textbox");
     this.sendButton = page.locator("#onyx-chat-input-send-button");
+    this.micButton = page.getByLabel("Start Recording");
     this.processingFileChips = this.container.getByText("Processing...");
     this.queuedMessages = page.getByTestId("queued-message-bar");
     this.pendingMessageHint = this.container.getByTestId(

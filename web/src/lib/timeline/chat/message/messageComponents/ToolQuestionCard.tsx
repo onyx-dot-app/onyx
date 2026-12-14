@@ -16,6 +16,7 @@ import type {
 import type { ToolQuestionAnswer } from "@onyx-ai/shared/api";
 import { fetchErrorDetail } from "@/lib/fetcher";
 import { useNudgedCard, useToolQuestionAnswers } from "@/lib/chat/hooks";
+import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import { connectTarget, localDateTime } from "@/lib/chat/toolQuestions";
 import ToolConnectCard from "@/lib/timeline/chat/message/messageComponents/ToolConnectCard";
 import RequestCard from "@/sections/approvals/RequestCard";
@@ -133,12 +134,28 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
     onAnimationEnd,
   } = useNudgedCard(request.question_request_id);
   const sendAnswers = useToolQuestionAnswers(request.question_request_id);
+  // The answers the user left when the dock showed another request.
+  const [draft] = useState(() =>
+    useToolRequestUi.getState().questionDrafts.get(request.question_request_id)
+  );
   const [choices, setChoices] = useState<ReadonlyMap<string, Choice>>(
     () =>
+      draft?.choices ??
       new Map(request.questions.map((item) => [item.id, defaultChoice(item)]))
   );
   const form = request.elicitation ?? null;
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(draft?.page ?? 0);
+  // A card that the user only looks at saves no draft.
+  const mounting = useRef(true);
+  useEffect(() => {
+    if (mounting.current) {
+      mounting.current = false;
+      return;
+    }
+    useToolRequestUi
+      .getState()
+      .saveQuestionDraft(request.question_request_id, { choices, page });
+  }, [choices, page]);
   // Takes the focus after Back or Next, so screen readers read the new page.
   const pageRef = useRef<HTMLDivElement>(null);
   const pageTurned = useRef(false);

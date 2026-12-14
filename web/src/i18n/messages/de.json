@@ -12972,7 +12972,7 @@
           }
         },
         "request": {
-          "waitingForApproval": "Wartet auf Genehmigung...",
+          "waitingForApproval": "Wartet auf deine Genehmigung...",
           "waitingForAnswer": "Wartet auf deine Antwort",
           "waitingForOwnerApproval": "Wartet auf die Genehmigung des Eigentümers",
           "waitingForOwnerAnswer": "Wartet auf die Antwort des Eigentümers",
