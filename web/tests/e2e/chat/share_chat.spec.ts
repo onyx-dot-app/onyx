@@ -161,7 +161,5 @@ test.describe("Share Chat Session Modal", () => {
     });
 
     await expect(share.dialog).toBeHidden({ timeout: 5000 });
-
-    await share.expectToast("Chat is now private");
   });
 });

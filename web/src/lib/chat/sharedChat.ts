@@ -38,6 +38,8 @@ interface OpenedSharedChatsState {
   /** Lists a chat the viewer opened, or updates its row. It is read now. */
   remember: (chat: Omit<OpenedSharedChat, "unread" | "running">) => void;
   setUnread: (id: string, unread: boolean) => void;
+  /** Drops a chat that is no longer shared: its row goes. */
+  forget: (id: string) => void;
   /**
    * Takes a read of the chat's status. A chat that is not `open` (shown now)
    * becomes unread when it got a message or its answer ended since the last
@@ -95,6 +97,12 @@ export const useOpenedSharedChats = create<OpenedSharedChatsState>((set) => ({
         chats: state.chats.map((chat) => (chat.id === id ? next : chat)),
       };
     }),
+  forget: (id) =>
+    set((state) =>
+      state.chats.some((chat) => chat.id === id)
+        ? { chats: state.chats.filter((chat) => chat.id !== id) }
+        : state
+    ),
   setUnread: (id, unread) =>
     set((state) => ({
       chats: state.chats.map((chat) =>

@@ -150,7 +150,6 @@ export default function ShareChatSessionModal({
           setShareLink("");
           updateCurrentChatSessionSharedStatus(ChatSessionSharedStatus.Private);
           await refreshChatSessions();
-          toast.success(t("nowPrivateToast.message"));
           onClose();
         } else {
           toast.error(t("makePrivateErrorToast.message"));

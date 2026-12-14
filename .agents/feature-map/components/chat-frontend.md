@@ -596,7 +596,10 @@
   while the owner's answer runs, and a chat that is not open becomes unread
   when it gets a message or its answer ends (`observe` in
   `lib/chat/sharedChat.ts`). Opening the chat clears the mark. The rows are not
-  drop targets. The app chrome's header
+  drop targets. When the owner makes the chat private, the status read
+  answers `SESSION_NOT_FOUND`: the row goes and the open page reads again
+  and shows its not-found state. The shared read answers a private, deleted
+  or missing chat with the same 404, so a reader cannot tell which. The app chrome's header
   shows `Shared / {chat title}`, with the share date and owner at its end on a
   wide screen: the page portals `TitleCrumbs`
   (`layouts/chromes/TitleCrumbs.tsx`, also the chat title's renderer) into the
