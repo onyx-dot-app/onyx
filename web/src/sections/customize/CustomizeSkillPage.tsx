@@ -348,6 +348,7 @@ export default function CustomizeSkillPage({
                   instructions,
                   files,
                 })}
+                fileUrl={(path) => SWR_KEYS.userSkillFile(skillId, path)}
                 edit={
                   canEdit && detail.data
                     ? {

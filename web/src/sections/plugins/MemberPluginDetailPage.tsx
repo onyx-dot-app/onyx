@@ -51,7 +51,7 @@ import {
   usePluginDelete,
   usePluginEnablement,
 } from "@/lib/skills/hooks";
-import type { Skill } from "@/lib/skills/types";
+import type { Skill, SkillPreview } from "@/lib/skills/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
 import SkillVersionsTab from "@/sections/modals/skills/SkillVersionsTab";
@@ -244,10 +244,10 @@ function PluginSkillContents({
   changeNote,
 }: PluginSkillContentsProps) {
   const t = useTranslations("plugins.member.detail.skills");
-  const { data, error, isLoading } = useSWR<
-    { instructions_markdown: string },
-    Error
-  >(SWR_KEYS.pluginSkill(pluginId, skill.path), errorHandlingFetcher);
+  const { data, error, isLoading } = useSWR<SkillPreview, Error>(
+    SWR_KEYS.userSkillPreview(pluginId, skill.path),
+    errorHandlingFetcher
+  );
   if (isLoading) return <IconLoader />;
   if (error || !data)
     return <MessageCard variant="error" title={t("readFailed")} />;
@@ -261,7 +261,10 @@ function PluginSkillContents({
         description={skill.description}
         versionNumber={null}
         instructions={data.instructions_markdown}
-        files={null}
+        files={data.files}
+        fileUrl={(path) =>
+          SWR_KEYS.userSkillFile(pluginId, `${skill.path}/${path}`)
+        }
       />
     </Section>
   );

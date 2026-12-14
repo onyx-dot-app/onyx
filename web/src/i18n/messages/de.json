@@ -17499,7 +17499,6 @@
         "addFile": "Datei hinzufügen",
         "removeFile": "{name} entfernen",
         "editorLabel": "SKILL.md",
-        "noPreview": "Onyx zeigt nur den Text von SKILL.md. Diese Datei gehört zum Skill.",
         "addedFile": "„Version speichern“ fügt diese Datei dem Skill hinzu.",
         "notText": "Onyx zeigt nur Textdateien bis 1 MB. Diese Datei gehört zum Skill.",
         "fileLoadFailed": "Diese Datei konnte nicht geladen werden.",
