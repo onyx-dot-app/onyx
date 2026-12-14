@@ -1,4 +1,10 @@
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import {
+  act,
+  render,
+  screen,
+  setupUser,
+  waitFor,
+} from "@tests/setup/test-utils";
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import { SvgLink } from "@opal/icons";
 import AddIntegrationForm, {
@@ -112,12 +118,20 @@ async function fillConnect(
   urlLabel: string,
   url: string
 ): Promise<void> {
+  await connect(user, urlLabel, url);
+  await rename(user, name);
+}
+
+async function connect(
+  user: ReturnType<typeof setupUser>,
+  urlLabel: string,
+  url: string
+): Promise<void> {
   // Waits for the form, and pastes rather than types: each typed key
   // re-renders the form, which under CI load ran past Jest's 5 s limit.
   await user.click(await screen.findByRole("textbox", { name: urlLabel }));
   await user.paste(url);
   await user.click(screen.getByRole("button", { name: add.continue }));
-  await rename(user, name);
 }
 
 /** The name is in the second step, filled in from what Onyx found. A
@@ -1140,9 +1154,8 @@ describe("Custom API", () => {
     );
   });
 
-  test("a URL that Onyx cannot reach is a REST base URL with a warning", async () => {
-    const detail =
-      "The URL is blocked. An admin can allow it in SSRF Protection.";
+  test("a URL that Onyx cannot reach stays on the URL, with endpoints by hand second", async () => {
+    const detail = "Onyx could not connect to the spec URL.";
     const fetchMock = mockFetch({
       "POST /api/admin/integrations/openapi-import": () =>
         new Response(JSON.stringify({ error_code: "BAD_GATEWAY", detail }), {
@@ -1152,20 +1165,27 @@ describe("Custom API", () => {
       "/api/admin/integrations": [],
     });
     const { user } = open({ kind: "api" });
-    await fillConnect(
-      user,
-      "Billing",
-      add.api.url.title,
-      "https://billing.internal/"
-    );
+    await connect(user, add.api.url.title, "https://billing.internal/");
 
     expect(
-      await screen.findByText(
-        add.detected.restUnreachable.replace("{detail}", detail)
-      )
+      await screen.findByText(add.detected.unreachable)
     ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expectLocked(true);
+    expect(
+      screen.queryByRole("textbox", { name: "Path for endpoint 1" })
+    ).not.toBeInTheDocument();
 
+    await user.click(
+      screen.getByRole("button", { name: add.detected.addByHand })
+    );
+    expect(
+      await screen.findByText(add.detected.restUnreachable)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(detail, { exact: false })
+    ).not.toBeInTheDocument();
+    await rename(user, "Billing");
     await user.type(
       screen.getByRole("textbox", { name: "Path for endpoint 1" }),
       "/invoices"
@@ -1207,15 +1227,12 @@ describe("Custom API", () => {
       },
     });
     const { user } = open({ kind: "api" });
-    await fillConnect(
+    await connect(
       user,
-      "Billing",
       add.api.url.title,
       "https://billing.example.com/graphql"
     );
-    await screen.findByText(
-      add.detected.restUnreachable.replace("{detail}", detail)
-    );
+    await screen.findByText(add.detected.unreachable);
 
     reachable = true;
     await editUrl(
@@ -1227,9 +1244,10 @@ describe("Custom API", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     expect(
-      screen.queryByText(
-        add.detected.restUnreachable.replace("{detail}", detail)
-      )
+      screen.queryByText(add.detected.unreachable)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: add.detected.addByHand })
     ).not.toBeInTheDocument();
   });
 
@@ -1244,11 +1262,9 @@ describe("Custom API", () => {
       "/api/admin/integrations": [],
     });
     const { user } = open({ kind: "api" });
-    await fillConnect(
-      user,
-      "Billing",
-      add.api.url.title,
-      "https://billing.internal/"
+    await connect(user, add.api.url.title, "https://billing.internal/");
+    await user.click(
+      await screen.findByRole("button", { name: add.detected.addByHand })
     );
     await user.type(
       await screen.findByRole("textbox", { name: "Path for endpoint 1" }),
@@ -1267,6 +1283,9 @@ describe("Custom API", () => {
     await user.click(screen.getByRole("button", { name: add.continue }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await user.click(
+      await screen.findByRole("button", { name: add.detected.addByHand })
+    );
     expect(
       await screen.findByRole("textbox", { name: "Path for endpoint 1" })
     ).toHaveValue("/invoices");
@@ -1303,7 +1322,7 @@ describe("Custom API", () => {
     ).toBeInTheDocument();
   });
 
-  test("an endpoint that Onyx cannot introspect warns and is a REST base URL", async () => {
+  test("an endpoint whose introspection fails is a REST base URL with no warning", async () => {
     const detail = "The URL did not answer in time.";
     const fetchMock = mockFetch({
       "POST /api/admin/integrations/openapi-import": () => failure(400),
@@ -1320,12 +1339,134 @@ describe("Custom API", () => {
       "https://billing.example.com/graphql"
     );
 
-    expect(
-      await screen.findByText(
-        add.detected.restUnreachable.replace("{detail}", detail)
-      )
-    ).toBeInTheDocument();
+    // The spec GET reached the URL, so Onyx does not say it cannot reach it.
+    expect(await screen.findByText(add.detected.rest)).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  /** An import of a spec with more endpoints than the Add flow lists. */
+  function largeSpec(keys: string[], lines = keys.map((key) => `${key} Run`)) {
+    return {
+      shape: "openapi",
+      openapi_document: "{}",
+      base_url: "https://cloud.example.com/api",
+      endpoints: lines,
+      operation_keys: keys,
+      skipped: [],
+      title: "Onyx Cloud",
+    };
+  }
+
+  test("a spec prefills the name, sign-in and description, and a large one shows the picker", async () => {
+    // A path with a space shows that the key comes from Onyx, not the line.
+    const keys = Array.from({ length: 31 }, (_, i) =>
+      i % 2 ? `POST /items/${i}` : `GET /items/${i} all`
+    );
+    const lines = keys.map((key, i) =>
+      i % 2 ? `${key} Add` : `${key}?q Read`
+    );
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations/openapi-import": {
+        ...largeSpec(keys, lines),
+        description: "The Onyx API.",
+        detected_sign_in: {
+          auth_method: "api_key",
+          header_template: { "X-Key": "{api_key}" },
+          authorization_url: null,
+          token_url: null,
+          scopes: [],
+        },
+      },
+      "POST /api/admin/integrations": makeDetail({ id: 15 }),
+      "/api/admin/integrations": [],
+    });
+    const { user } = open({ kind: "api" });
+    await connect(user, add.api.url.title, "https://x.example.com");
+
+    expect(
+      await screen.findByRole("textbox", { name: add.name.title })
+    ).toHaveValue("Onyx Cloud");
+    const detected = screen.getByRole("radio", {
+      name: "API key, one key for everyone",
+    });
+    expect(detected).toHaveAttribute("aria-checked", "true");
+    expect(detected).toHaveTextContent(copy.signIn.detected);
+    expect(screen.getByText("16 items selected")).toBeInTheDocument();
+    // Each row shows the summary over the method and the path.
+    expect(screen.getByText("/items/1")).toBeInTheDocument();
+    expect(screen.getAllByText("POST").length).toBeGreaterThan(0);
+    // The checkbox shows the selection; the text keeps its own colour.
+    const selectedSummary = screen.getAllByText("all?q Read", {
+      selector: "p",
+    })[0]!;
+    expect(selectedSummary.closest("tr")).toHaveAttribute("data-selected");
+    expect(selectedSummary).toHaveClass("text-text-04");
+    await user.click(screen.getByLabelText(copy.signIn.keyTitle));
+    await user.paste("secret");
+    await submit(user);
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        name: "Onyx Cloud",
+        description: "The Onyx API.",
+        header_template: { "X-Key": "{api_key}" },
+        config: {
+          operations: keys.filter((key) => key.startsWith("GET ")),
+        },
+      })
+    );
+  });
+
+  test("a large spec with no endpoint selected asks for one on Add", async () => {
+    const keys = Array.from({ length: 31 }, (_, i) => `POST /items/${i}`);
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations/openapi-import": largeSpec(keys),
+      "POST /api/admin/integrations": makeDetail({ id: 16 }),
+      "/api/admin/integrations": [],
+    });
+    const { user } = open({ kind: "api" });
+    await connect(user, add.api.url.title, "https://x.example.com");
+    await submit(user);
+
+    expect(
+      await screen.findByText(add.rest.endpoints.selectRequired)
+    ).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(
+        ([input, init]) =>
+          String(input) === "/api/admin/integrations" && init?.method === "POST"
+      )
+    ).toBe(false);
+  });
+
+  test("the endpoints cannot change while Add is pending", async () => {
+    const keys = Array.from({ length: 31 }, (_, i) => `GET /items/${i}`);
+    let finish: (value: Response) => void = () => {};
+    mockFetch({
+      "POST /api/admin/integrations/openapi-import": largeSpec(keys),
+      "POST /api/admin/integrations": () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+      "/api/admin/integrations": [],
+    });
+    const { user } = open({ kind: "api" });
+    await connect(user, add.api.url.title, "https://x.example.com");
+    await submit(user);
+
+    expect(
+      await screen.findByRole("button", { name: add.adding })
+    ).toBeInTheDocument();
+    const row = screen.getAllByRole("checkbox", { name: "Select row" })[0]!;
+    expect(row).toHaveAttribute("aria-disabled", "true");
+    await user.click(row);
+    expect(row).toHaveAttribute("aria-checked", "true");
+
+    finish(new Response(null, { status: 500 }));
+    await waitFor(() => expect(row).not.toHaveAttribute("aria-disabled"));
+    await user.click(row);
+    expect(row).toHaveAttribute("aria-checked", "false");
   });
 
   test("a new URL checks again and starts the setup over", async () => {
@@ -1645,6 +1786,557 @@ type Ticket { id: ID! }`,
     ).toBeInTheDocument();
   });
 
+  test("a base URL that Onyx guessed is flagged until it is edited", async () => {
+    mockFetch({
+      "POST /api/admin/integrations/openapi-import": {
+        shape: "openapi",
+        openapi_document: "{}",
+        base_url: "",
+        endpoints: ["GET /pets List pets"],
+        skipped: [],
+        spec_url: "https://api.example.com/docs/openapi.json",
+      },
+    });
+    const { user } = open({ kind: "api" });
+    await fillConnect(
+      user,
+      "Pets",
+      add.api.url.title,
+      "https://api.example.com/docs/openapi.json"
+    );
+    const field = await screen.findByRole("textbox", {
+      name: add.rest.baseUrl.title,
+    });
+    expect(field).toHaveValue("https://api.example.com");
+    expect(screen.getByText(add.rest.baseUrl.guessed)).toBeInTheDocument();
+    await user.type(field, "/v1");
+    expect(
+      screen.queryByText(add.rest.baseUrl.guessed)
+    ).not.toBeInTheDocument();
+  });
+
+  test("a server variable left in the base URL asks for a real value", async () => {
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations/openapi-import": {
+        shape: "openapi",
+        openapi_document: "{}",
+        base_url: "http://127.0.0.1:{port}/var2",
+        endpoints: ["GET /pets List pets"],
+        skipped: [],
+      },
+    });
+    const { user } = open({ kind: "api" });
+    await fillConnect(
+      user,
+      "Pets",
+      add.api.url.title,
+      "https://api.example.com/openapi.json"
+    );
+    const hint = add.rest.baseUrl.variable.replace("{variable}", "{port}");
+    expect(await screen.findByText(hint)).toBeInTheDocument();
+    await submit(user);
+    expect(await screen.findByText(hint)).toBeInTheDocument();
+    expect(
+      screen.queryByText(add.rest.baseUrl.required)
+    ).not.toBeInTheDocument();
+    expect(() =>
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).toThrow();
+  });
+
+  test("a spec file URL over the size limit does not become the base URL", async () => {
+    mockFetch({
+      "POST /api/admin/integrations/openapi-import": () =>
+        new Response(
+          JSON.stringify({
+            error_code: "PAYLOAD_TOO_LARGE",
+            detail: "The spec is larger than 5 MB.",
+          }),
+          { status: 413 }
+        ),
+    });
+    const { user } = open({ kind: "api" });
+    await fillConnect(
+      user,
+      "Billing",
+      add.api.url.title,
+      "https://billing.example.com/huge/openapi.json"
+    );
+    expect(
+      await screen.findByRole("textbox", { name: add.rest.baseUrl.title })
+    ).toHaveValue("");
+  });
+
+  test("a URL that answers 404 asks to fix it, with endpoints by hand second", async () => {
+    mockFetch({
+      "POST /api/admin/integrations/openapi-import": () =>
+        new Response(
+          JSON.stringify({
+            error_code: "INVALID_INPUT",
+            detail: "The spec URL answered with HTTP 404.",
+            answer_status: 404,
+          }),
+          { status: 400 }
+        ),
+      "POST /api/admin/integrations/graphql-introspect": () => failure(400),
+    });
+    const { user } = open({ kind: "api" });
+    await connect(
+      user,
+      add.api.url.title,
+      "https://billing.example.com/nothing/here"
+    );
+
+    expect(await screen.findByText(add.detected.notFound)).toBeInTheDocument();
+    expect(screen.queryByText(add.detected.rest)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Path for endpoint 1" })
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: add.detected.addByHand })
+    );
+    expect(
+      await screen.findByRole("textbox", { name: "Path for endpoint 1" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: add.rest.baseUrl.title })
+    ).toHaveValue("https://billing.example.com");
+    expect(screen.getByText(add.detected.restNotFound)).toBeInTheDocument();
+  });
+
+  test("a URL that Onyx's network rules block keeps the reason after endpoints by hand", async () => {
+    const detail =
+      "Onyx cannot fetch the spec: Access to hostname 'billing.internal' is not allowed.";
+    mockFetch({
+      "POST /api/admin/integrations/openapi-import": () =>
+        new Response(
+          JSON.stringify({ error_code: "BAD_GATEWAY", detail, blocked: true }),
+          { status: 502 }
+        ),
+    });
+    const { user } = open({ kind: "api" });
+    await connect(user, add.api.url.title, "https://billing.internal/");
+    await user.click(
+      await screen.findByRole("button", { name: add.detected.addByHand })
+    );
+
+    expect(
+      await screen.findByText(
+        add.detected.restBlocked.replace("{detail}", detail)
+      )
+    ).toBeInTheDocument();
+  });
+
+  test("a GraphQL endpoint that answers an error is GraphQL, with Try again and the schema upload", async () => {
+    const endpoint = "https://api.example.com/err/graphql";
+    const detail =
+      "The API answered with an error: Ticket service unavailable.";
+    let answers = 0;
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations/openapi-import": () => failure(400),
+      "POST /api/admin/integrations/graphql-introspect": () =>
+        ++answers === 1
+          ? new Response(
+              JSON.stringify({
+                error_code: "INVALID_INPUT",
+                detail,
+                graphql_error: true,
+              }),
+              { status: 400 }
+            )
+          : {
+              shape: "graphql",
+              endpoint_url: endpoint,
+              graphql_schema: "type Query { tickets: Int }",
+            },
+    });
+    const { user } = open({ kind: "api" });
+    await connect(user, add.api.url.title, endpoint);
+
+    expect(await screen.findByText(detail)).toBeInTheDocument();
+    expect(screen.queryByText(add.detected.rest)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Path for endpoint 1" })
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(add.graphql.schema.title)).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: add.detected.tryAgain })
+    );
+    expect(
+      await screen.findByText("GraphQL API, 1 query and 0 mutations")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(detail)).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  /** Mocks a GraphQL endpoint whose first introspection answers an error
+   * and whose later ones answer `schema`. */
+  function mockGraphqlError(schema = "type Query { tickets: Int }") {
+    let answers = 0;
+    return mockFetch({
+      "POST /api/admin/integrations/openapi-import": () => failure(400),
+      "POST /api/admin/integrations/graphql-introspect": (
+        init?: RequestInit
+      ) =>
+        ++answers === 1
+          ? new Response(
+              JSON.stringify({
+                error_code: "INVALID_INPUT",
+                detail: "The API answered with an error: Down.",
+                graphql_error: true,
+              }),
+              { status: 400 }
+            )
+          : {
+              shape: "graphql",
+              endpoint_url: JSON.parse(String(init?.body)).endpoint_url,
+              graphql_schema: schema,
+            },
+      "POST /api/admin/integrations": makeDetail({ id: 16 }),
+      "/api/admin/integrations": [],
+    });
+  }
+
+  function introspections(fetchMock: jest.SpyInstance): unknown[] {
+    return fetchMock.mock.calls
+      .filter(
+        ([input]) =>
+          String(input) === "/api/admin/integrations/graphql-introspect"
+      )
+      .map(([, init]) => JSON.parse(String(init?.body)));
+  }
+
+  test("Try again checks the endpoint URL as the user edited it", async () => {
+    const fixed = "https://api.example.com/v2/graphql";
+    const fetchMock = mockGraphqlError();
+    const { user } = open({ kind: "api" });
+    await connect(user, add.api.url.title, "https://api.example.com/graphql");
+    await screen.findByText("The API answered with an error: Down.");
+    const endpoint = screen.getByRole("textbox", {
+      name: add.graphql.endpointUrl.title,
+    });
+    await user.clear(endpoint);
+    await user.type(endpoint, fixed);
+
+    await user.click(
+      screen.getByRole("button", { name: add.detected.tryAgain })
+    );
+
+    expect(
+      await screen.findByText("GraphQL API, 1 query and 0 mutations")
+    ).toBeInTheDocument();
+    expect(introspections(fetchMock).at(-1)).toEqual({ endpoint_url: fixed });
+    expect(
+      screen.getByRole("textbox", { name: add.graphql.endpointUrl.title })
+    ).toHaveValue(fixed);
+  });
+
+  test("a GraphQL error loads the schema with the shared key on Add", async () => {
+    const endpoint = "https://api.example.com/graphql";
+    const fetchMock = mockGraphqlError();
+    const { user } = open({ kind: "api" });
+    await fillConnect(user, "Tickets", add.api.url.title, endpoint);
+    await screen.findByText("The API answered with an error: Down.");
+    await user.click(
+      screen.getByRole("radio", { name: "API key, one key for everyone" })
+    );
+    await user.click(screen.getByLabelText(copy.signIn.keyTitle));
+    await user.paste("tk-1");
+    await submit(user);
+
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        config: {
+          shape: "graphql",
+          endpoint_url: endpoint,
+          graphql_schema: "type Query { tickets: Int }",
+        },
+      })
+    );
+    expect(introspections(fetchMock).at(-1)).toEqual({
+      endpoint_url: endpoint,
+      header_template: { Authorization: "Bearer {api_key}" },
+      fields: { api_key: "tk-1" },
+    });
+  });
+
+  test("an uploaded GraphQL schema keeps the upload to replace it", async () => {
+    mockGraphqlError();
+    const { user } = open({ kind: "api" });
+    await connect(user, add.api.url.title, "https://api.example.com/graphql");
+    await screen.findByText("The API answered with an error: Down.");
+
+    await user.upload(
+      document.querySelector<HTMLInputElement>('input[accept^=".graphql"]')!,
+      new File(["type Query { a: Int }"], "schema.graphql")
+    );
+
+    expect(
+      await screen.findByText("GraphQL API, 1 query and 0 mutations")
+    ).toBeInTheDocument();
+    expect(screen.getByText(add.graphql.schema.title)).toBeInTheDocument();
+  });
+
+  test("a cleared GraphQL schema upload is not sent on Add", async () => {
+    const fetchMock = mockGraphqlError();
+    const { user } = open({ kind: "api" });
+    await fillConnect(
+      user,
+      "Tickets",
+      add.api.url.title,
+      "https://api.example.com/graphql"
+    );
+    await screen.findByText("The API answered with an error: Down.");
+    await user.upload(
+      document.querySelector<HTMLInputElement>('input[accept^=".graphql"]')!,
+      new File(["type Query { a: Int }"], "schema.graphql")
+    );
+    await screen.findByText("GraphQL API, 1 query and 0 mutations");
+
+    await user.click(screen.getByRole("button", { name: "Clear file" }));
+    await submit(user);
+
+    expect(
+      await screen.findByText(add.graphql.schema.required)
+    ).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(
+        ([input, init]) =>
+          String(input) === "/api/admin/integrations" && init?.method === "POST"
+      )
+    ).toBe(false);
+  });
+
+  test("a cleared GraphQL schema upload with one key for everyone asks for a schema", async () => {
+    const fetchMock = mockGraphqlError();
+    const { user } = open({ kind: "api" });
+    await fillConnect(
+      user,
+      "Tickets",
+      add.api.url.title,
+      "https://api.example.com/graphql"
+    );
+    await screen.findByText("The API answered with an error: Down.");
+    await user.click(
+      screen.getByRole("radio", { name: "API key, one key for everyone" })
+    );
+    await user.click(screen.getByLabelText(copy.signIn.keyTitle));
+    await user.paste("tk-1");
+    await user.upload(
+      document.querySelector<HTMLInputElement>('input[accept^=".graphql"]')!,
+      new File(["type Query { a: Int }"], "schema.graphql")
+    );
+    await screen.findByText("GraphQL API, 1 query and 0 mutations");
+
+    await user.click(screen.getByRole("button", { name: "Clear file" }));
+    await submit(user);
+
+    expect(
+      await screen.findByText(add.graphql.schema.required)
+    ).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(
+        ([input, init]) =>
+          String(input) === "/api/admin/integrations" && init?.method === "POST"
+      )
+    ).toBe(false);
+  });
+
+  test("Add waits while a replacement GraphQL schema file is read", async () => {
+    mockGraphqlError();
+    const { user } = open({ kind: "api" });
+    await fillConnect(
+      user,
+      "Tickets",
+      add.api.url.title,
+      "https://api.example.com/graphql"
+    );
+    await screen.findByText("The API answered with an error: Down.");
+    const input = () =>
+      document.querySelector<HTMLInputElement>('input[accept^=".graphql"]')!;
+    await user.upload(
+      input(),
+      new File(["type Query { a: Int }"], "schema.graphql")
+    );
+    await screen.findByText("GraphQL API, 1 query and 0 mutations");
+    expect(screen.getByRole("button", { name: /^Add$/ })).toBeEnabled();
+
+    // The read of the next file does not end.
+    jest
+      .spyOn(FileReader.prototype, "readAsText")
+      .mockImplementation(() => undefined);
+    await user.upload(
+      input(),
+      new File(["type Query { b: Int }"], "other.graphql")
+    );
+
+    expect(screen.getByRole("button", { name: /^Add$/ })).toBeDisabled();
+  });
+
+  test("a pasted GraphQL schema over the size limit is not taken", async () => {
+    mockGraphqlError();
+    const { user } = open({ kind: "api" });
+    await connect(user, add.api.url.title, "https://api.example.com/graphql");
+    await screen.findByText("The API answered with an error: Down.");
+
+    act(() =>
+      screen.getByRole("button", { name: add.graphql.schema.upload }).focus()
+    );
+    await user.paste(`type Query { a: Int }${" ".repeat(6 * 1024 * 1024)}`);
+
+    expect(await screen.findByText(add.api.tooLarge)).toBeInTheDocument();
+    expect(
+      screen.getByText("The API answered with an error: Down.")
+    ).toBeInTheDocument();
+  });
+
+  test("a GraphQL API that needs a key says why Add needs a schema when each user adds a key", async () => {
+    mockFetch({
+      "POST /api/admin/integrations/openapi-import": () => failure(400),
+      "POST /api/admin/integrations/graphql-introspect": () =>
+        new Response(
+          JSON.stringify({
+            error_code: "INVALID_INPUT",
+            detail: add.detected.graphqlNeedsKey,
+            needs_key: true,
+          }),
+          { status: 400 }
+        ),
+    });
+    const { user } = open({ kind: "api" });
+    await fillConnect(
+      user,
+      "GitHub",
+      add.api.url.title,
+      "https://api.example.com/graphql"
+    );
+    await screen.findByText(add.detected.graphqlNeedsKey);
+    await user.click(
+      screen.getByRole("radio", {
+        name: "API key, each user adds their own key",
+      })
+    );
+    await submit(user);
+
+    // That option has no key field, so the copy names the one that has.
+    expect(
+      await screen.findByText(
+        add.graphql.schema.needsSharedKey.replace(
+          "{option}",
+          "API key, one key for everyone"
+        )
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(add.graphql.schema.required)
+    ).not.toBeInTheDocument();
+  });
+
+  test("a GraphQL API that needs a key loads its schema with the key on Add", async () => {
+    const endpoint = "https://api.example.com/graphql";
+    const schema = "type Query { viewer: String }";
+    let introspections = 0;
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations/openapi-import": () => failure(400),
+      "POST /api/admin/integrations/graphql-introspect": () =>
+        ++introspections === 1
+          ? new Response(
+              JSON.stringify({
+                error_code: "INVALID_INPUT",
+                detail: add.detected.graphqlNeedsKey,
+                needs_key: true,
+              }),
+              { status: 400 }
+            )
+          : {
+              shape: "graphql",
+              endpoint_url: endpoint,
+              graphql_schema: schema,
+            },
+      "POST /api/admin/integrations": makeDetail({ id: 16 }),
+      "/api/admin/integrations": [],
+    });
+    const { user } = open({ kind: "api" });
+    await fillConnect(user, "GitHub", add.api.url.title, endpoint);
+
+    expect(
+      await screen.findByText(add.detected.graphqlNeedsKey)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(add.detected.rest)).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText(copy.signIn.keyTitle));
+    await user.paste("ghp-1");
+    await submit(user);
+
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        config: {
+          shape: "graphql",
+          endpoint_url: endpoint,
+          graphql_schema: schema,
+        },
+        organization_fields: { api_key: "ghp-1" },
+      })
+    );
+    const withKey = fetchMock.mock.calls.filter(
+      ([input]) =>
+        String(input) === "/api/admin/integrations/graphql-introspect"
+    )[1];
+    expect(JSON.parse(String(withKey?.[1]?.body))).toEqual({
+      endpoint_url: endpoint,
+      header_template: { Authorization: "Bearer {api_key}" },
+      fields: { api_key: "ghp-1" },
+    });
+  });
+
+  test("a GraphQL API that refuses the key while Onyx loads its schema shows the error under the key field", async () => {
+    const refusal = "The endpoint refused the key. Check the key.";
+    let introspections = 0;
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations/openapi-import": () => failure(400),
+      "POST /api/admin/integrations/graphql-introspect": () =>
+        new Response(
+          JSON.stringify(
+            ++introspections === 1
+              ? {
+                  error_code: "INVALID_INPUT",
+                  detail: add.detected.graphqlNeedsKey,
+                  needs_key: true,
+                }
+              : { error_code: "CREDENTIAL_INVALID", detail: refusal }
+          ),
+          { status: 400 }
+        ),
+      "/api/admin/integrations": [],
+    });
+    const { user } = open({ kind: "api" });
+    await fillConnect(
+      user,
+      "GitHub",
+      add.api.url.title,
+      "https://api.example.com/graphql"
+    );
+    await screen.findByText(add.detected.graphqlNeedsKey);
+    await user.click(screen.getByLabelText(copy.signIn.keyTitle));
+    await user.paste("wrong");
+    await submit(user);
+
+    expect(await screen.findByText(copy.signIn.keyRefused)).toBeVisible();
+    // Not at the foot of the page, far from the key.
+    expect(screen.queryByText(refusal)).not.toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(
+        ([input, init]) =>
+          String(input) === "/api/admin/integrations" && init?.method === "POST"
+      )
+    ).toBe(false);
+  });
+
   test("asks for a URL or a spec", async () => {
     const fetchMock = mockFetch({});
     const { user } = open({ kind: "api" });
@@ -1736,10 +2428,10 @@ describe("Review screen", () => {
   const SPEC = {
     shape: "openapi",
     openapi_document: '{"info": {"title": "Pet Store"}}',
-    title: "Pet Store",
     base_url: "https://pets.example.com",
     endpoints: ["GET /pets List pets"],
     skipped: [],
+    title: "Pet Store",
   };
 
   async function review(kind: "mcp_server" | "api", url: string, spec = true) {

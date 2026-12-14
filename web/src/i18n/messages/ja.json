@@ -10050,7 +10050,9 @@
           "baseUrl": {
             "title": "ベース URL",
             "placeholder": "https://api.example.com",
-            "required": "ベース URL を追加してください。"
+            "required": "ベース URL を追加してください。",
+            "guessed": "Onyx がこの URL を推測しました。確認してください。",
+            "variable": "{variable} を実際の値に置き換えてください。"
           },
           "endpoints": {
             "title": "エンドポイント",
@@ -10058,6 +10060,7 @@
             "placeholder": "GET /tickets?status&limit チケットを一覧表示",
             "required": "エンドポイントを 1 つ以上追加してください。",
             "lineError": "{line} 行目 ({text}): {message}",
+            "selectRequired": "エンドポイントを 1 つ以上選択してください。",
             "methodLabel": "メソッド",
             "pathLabel": "パス",
             "nameLabel": "アクション名",
@@ -10082,7 +10085,9 @@
             "title": "スキーマ",
             "description": "GraphQL SDL のスキーマを貼り付けるか、.graphql ファイルをアップロードするか、エンドポイントから読み込みます。各クエリとミューテーションがアクションになります。",
             "upload": ".graphql ファイルをアップロード",
-            "required": "スキーマを追加してください。"
+            "required": "スキーマを追加してください。",
+            "needsKey": "スキーマを読み取るにはキーが必要です。スキーマをアップロードするか、読み取り用のキーを今すぐ 1 つ追加してください。",
+            "needsSharedKey": "スキーマを読み取るにはキーが必要です。スキーマをアップロードするか、「{option}」を選んで読み取ってください。"
           },
           "introspect": {
             "submit": "エンドポイントから読み込む",
@@ -10130,9 +10135,16 @@
           "openapi": "REST API、{count, plural, other {# 個のエンドポイント}}",
           "skippedTitle": "スキップしたエンドポイント",
           "rest": "仕様のない REST API です。下にエンドポイントを追加してください。",
-          "restUnreachable": "Onyx は URL に接続できません: {detail} 仕様のない REST API として追加することはできます。下にエンドポイントを追加してください。",
+          "restUnreachable": "Onyx はこの URL にアクセスできません。下にエンドポイントを追加してください。",
+            "restBlocked": "{detail} 下にエンドポイントを追加してください。",
           "restTooLarge": "Onyx は URL の仕様を確認できません: {detail} 仕様のない REST API として追加するか、より小さい仕様ファイルをアップロードしてください。下にエンドポイントを追加してください。",
+          "notFound": "この URL に API が見つかりませんでした。URL を確認してください。",
+          "addByHand": "エンドポイントを手動で追加",
+          "unreachable": "Onyx はこの URL にアクセスできません。URL を確認してください。",
+          "restNotFound": "この URL に API 仕様が見つかりませんでした。以下にエンドポイントを追加してください。",
+          "tryAgain": "再試行",
           "graphql": "GraphQL API、{queries, plural, other {# 個のクエリ}}と{mutations, plural, other {# 個のミューテーション}}",
+          "graphqlNeedsKey": "キーが必要な GraphQL API のようです。キーを追加するか、スキーマをアップロードしてください。",
           "skipped": "{count} 件スキップ"
         },
         "continue": "続行",
@@ -10343,7 +10355,7 @@
           }
         },
         "testActionPassed": "テスト呼び出しに成功しました。",
-        "testResult": "{outcome, select, passed {接続しました。{count, plural, other {# 件のアクション}}が使用できます。} failed {{status, select, none {テスト呼び出しに失敗しました。} other {テスト呼び出しは HTTP {status} で失敗しました。}}} not_connected {この連携をテストするには、アカウントを接続してください。} other {Onyx はテストできる安全な呼び出しを見つけられませんでした。}}",
+        "testResult": "{outcome, select, passed {接続しました。{count, plural, other {# 件のアクション}}が使用できます。} failed {{status, select, none {テスト呼び出しに失敗しました。} other {テスト呼び出しは HTTP {status} で失敗しました。}}} not_connected {この連携をテストするには、アカウントを接続してください。} other {Onyx はテストできるアクションを見つけられませんでした。Onyx がテストできるのは、入力が不要な読み取り専用アクションだけです。}}",
         "testRun": "テスト",
         "myAccount": {
           "connect": "自分のアカウントを接続",

@@ -10050,7 +10050,9 @@
           "baseUrl": {
             "title": "URL de Base",
             "placeholder": "https://api.example.com",
-            "required": "Ajoutez une URL de base."
+            "required": "Ajoutez une URL de base.",
+            "guessed": "Onyx a deviné cette URL. Vérifiez-la.",
+            "variable": "Remplacez {variable} par une valeur réelle."
           },
           "endpoints": {
             "title": "Endpoints",
@@ -10058,6 +10060,7 @@
             "placeholder": "GET /tickets?status&limit Lister les tickets",
             "required": "Ajoutez au moins un endpoint.",
             "lineError": "Ligne {line} ({text}) : {message}",
+            "selectRequired": "Sélectionnez au moins un endpoint.",
             "methodLabel": "Méthode",
             "pathLabel": "Chemin",
             "nameLabel": "Nom de l'action",
@@ -10082,7 +10085,9 @@
             "title": "Schéma",
             "description": "Collez le schéma en SDL GraphQL, importez un fichier .graphql ou chargez-le depuis le point de terminaison. Chaque query et mutation devient une action.",
             "upload": "Importer un fichier .graphql",
-            "required": "Ajoutez un schéma."
+            "required": "Ajoutez un schéma.",
+            "needsKey": "Onyx a besoin d'une clé pour lire le schéma. Importez le schéma, ou ajoutez maintenant une clé pour le lire.",
+            "needsSharedKey": "Onyx a besoin d'une clé pour lire le schéma. Importez le schéma, ou choisissez « {option} » pour le lire."
           },
           "introspect": {
             "submit": "Charger depuis le point de terminaison",
@@ -10130,9 +10135,16 @@
           "openapi": "API REST, {count, plural, one {# point de terminaison} other {# points de terminaison}}",
           "skippedTitle": "Points de terminaison ignorés",
           "rest": "API REST sans spécification. Ajoutez les points de terminaison ci-dessous.",
-          "restUnreachable": "Onyx ne peut pas joindre l’URL : {detail} Vous pouvez quand même l’ajouter comme API REST sans spécification. Ajoutez les points de terminaison ci-dessous.",
+          "restUnreachable": "Onyx ne peut pas joindre cette URL. Ajoutez les points de terminaison ci-dessous.",
+            "restBlocked": "{detail} Ajoutez les points de terminaison ci-dessous.",
           "restTooLarge": "Onyx ne peut pas vérifier si l’URL contient une spécification : {detail} Vous pouvez quand même l’ajouter comme API REST sans spécification, ou importer un fichier de spécification plus petit. Ajoutez les points de terminaison ci-dessous.",
+          "notFound": "Onyx n’a trouvé aucune API à cette URL. Vérifiez-la.",
+          "addByHand": "Ajouter les endpoints à la main",
+          "unreachable": "Onyx ne peut pas joindre cette URL. Vérifiez-la.",
+          "restNotFound": "Onyx n'a trouvé aucune spécification d'API à cette URL. Ajoutez les points de terminaison ci-dessous.",
+          "tryAgain": "Réessayer",
           "graphql": "API GraphQL, {queries, plural, one {# requête} other {# requêtes}} et {mutations, plural, one {# mutation} other {# mutations}}",
+          "graphqlNeedsKey": "Cela ressemble à une API GraphQL qui demande une clé. Ajoutez la clé ou importez le schéma.",
           "skipped": "{count} ignorés"
         },
         "continue": "Continuer",
@@ -10343,7 +10355,7 @@
           }
         },
         "testActionPassed": "L’appel de test a réussi.",
-        "testResult": "{outcome, select, passed {Connectée. {count, plural, one {# action prête} other {# actions prêtes}}.} failed {{status, select, none {L’appel de test a échoué.} other {L’appel de test a échoué avec HTTP {status}.}}} not_connected {Connectez votre compte pour tester cette intégration.} other {Onyx n’a trouvé aucun appel sûr à tester.}}",
+        "testResult": "{outcome, select, passed {Connectée. {count, plural, one {# action prête} other {# actions prêtes}}.} failed {{status, select, none {L’appel de test a échoué.} other {L’appel de test a échoué avec HTTP {status}.}}} not_connected {Connectez votre compte pour tester cette intégration.} other {Onyx n’a trouvé aucune action à tester. Onyx ne peut tester que les actions en lecture seule qui ne demandent aucune saisie.}}",
         "testRun": "Tester",
         "myAccount": {
           "connect": "Connecter mon compte",

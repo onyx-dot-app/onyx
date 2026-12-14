@@ -461,7 +461,7 @@ def _pinned_request(
         session.trust_env = trust_env
         if parsed.scheme == "https":
             session.mount("https://", _PinnedHostAdapter(hostname))
-        return session.request(
+        response = session.request(
             method,
             request_url,
             headers=request_headers,
@@ -469,6 +469,9 @@ def _pinned_request(
             allow_redirects=False,
             **kwargs,
         )
+    # The request went to the IP address; callers need the URL they asked for.
+    response.url = url
+    return response
 
 
 def _resolve_permissive_ip(

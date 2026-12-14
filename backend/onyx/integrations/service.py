@@ -5,7 +5,7 @@ import json
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 from uuid import uuid4
 
 import requests
@@ -107,6 +107,7 @@ from onyx.integrations.connection_models import (
     SIGN_IN_REJECTED_REASON,
     SIGN_IN_SETTINGS_CHANGED_REASON,
     ConnectionProblem,
+    ConnectionSecret,
     ConnectionState,
     SignInSettings,
     read_connection_secret,
@@ -166,8 +167,12 @@ from onyx.integrations.models import (
 from onyx.integrations.openapi_endpoints import (
     EndpointLinesError,
     apply_endpoint_lines,
+    detected_sign_in,
     drop_uncallable_operations,
     endpoint_lines,
+    keep_operations,
+    operation_keys,
+    spec_discovery_urls,
 )
 from onyx.integrations.policy import (
     STORED_TO_EFFECTIVE,
@@ -236,9 +241,14 @@ from onyx.tools.argument_overrides import (
     flatten_root_schema,
     top_level_argument_schemas,
 )
-from onyx.tools.tool_implementations.api_app.graphql_tool import introspection_to_sdl
+from onyx.tools.tool_implementations.api_app.graphql_tool import (
+    graphql_error_message,
+    introspection_to_sdl,
+    looks_like_graphql,
+)
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     check_nesting_depth,
+    openapi_server_url,
     openapi_to_url,
     parse_openapi_document,
     validate_openapi_schema,
@@ -275,6 +285,7 @@ _MCP_ACTIONS_REFRESH_KEY_PREFIX = "mcp_actions_refresh:"
 
 _MAX_SPEC_BYTES = 5 * 1024 * 1024
 _SPEC_FETCH_TIMEOUT_SECONDS = 15
+_NOT_GRAPHQL = "Could not load the schema. This URL is not a GraphQL endpoint."
 
 
 _TOKEN_METHODS = frozenset(
@@ -518,8 +529,15 @@ def _openapi_document(
                 base_url=(config.base_url or "").strip(),
                 lines=config.endpoints,
             )
-            if document != stored:
+            # The kept operations can make a document that is too large fit,
+            # so with operations only the final document is checked.
+            if document != stored and config.operations is None:
                 check_api_document_size(document, "spec")
+        if config.operations is not None:
+            document = keep_operations(
+                document, config.operations, max_bytes=_MAX_SPEC_BYTES
+            )
+            check_api_document_size(document, "spec")
         spec = parse_openapi_document(document)
     except EndpointLinesError as e:
         raise OnyxError(
@@ -543,7 +561,7 @@ def _openapi_view(document: str, spec: dict[str, Any]) -> OpenApiConfigView:
     )
 
 
-def _imported_view(document: str) -> OpenApiConfigView:
+def _imported_view(document: str, spec_url: str | None) -> OpenApiConfigView:
     """The view of a spec to import, without the operations that no tool can
     call. Runs the checks of create except the server URL ones: the client
     may still set the URL. A document that is not a spec at all is
@@ -568,8 +586,22 @@ def _imported_view(document: str) -> OpenApiConfigView:
     view = _openapi_view(document, spec)
     view.skipped = skipped
     info = spec.get("info")
-    title = info.get("title") if isinstance(info, dict) else None
+    info = info if isinstance(info, dict) else {}
+    title, text = info.get("title"), info.get("description")
     view.title = title.strip() or None if isinstance(title, str) else None
+    line = text.strip().split("\n")[0] if isinstance(text, str) else ""
+    plain = strip_markdown_for_tts(line)[:MAX_DESCRIPTION_FROM_INSTRUCTIONS_CHARS]
+    view.description = plain or None
+    view.operation_keys = operation_keys(spec)
+    # OpenAPI resolves a relative URL against the server URL as written (the
+    # view's base URL drops its trailing slash), which is "/" when there is
+    # none, and that against the spec URL. Of several servers none is the base.
+    try:
+        server = openapi_server_url(spec) if spec.get("servers") else "/"
+        server_url: str | None = urljoin(spec_url or "", server)
+    except ValueError:
+        server_url = None
+    view.detected_sign_in = detected_sign_in(spec, server_url)
     return view
 
 
@@ -580,10 +612,32 @@ def import_openapi_document(request: OpenApiEndpointsRequest) -> OpenApiConfigVi
     GraphQL endpoint that only takes POST."""
     if request.openapi_document is not None:
         check_api_document_size(request.openapi_document, "spec")
-        return _checked_import(_imported_view(request.openapi_document), fetched=False)
+        return _checked_import(
+            _imported_view(request.openapi_document, None), fetched=False
+        )
     if request.spec_url is None:
         raise RuntimeError("Bug: the model requires the spec text or a URL.")
     spec_url = request.spec_url.strip()
+    try:
+        return _import_spec_url(spec_url)
+    except OnyxError as not_a_spec:
+        if not_a_spec.error_code is not OnyxErrorCode.INVALID_INPUT:
+            raise
+        # The URL answered, so a guess that Onyx cannot fetch is no spec. A
+        # BAD_GATEWAY here would make the client skip the GraphQL check.
+        for candidate in spec_discovery_urls(spec_url):
+            try:
+                return _import_spec_url(candidate)
+            except OnyxError as e:
+                if e.error_code in (
+                    OnyxErrorCode.VALIDATION_ERROR,
+                    OnyxErrorCode.PAYLOAD_TOO_LARGE,
+                ):
+                    raise
+        raise not_a_spec
+
+
+def _import_spec_url(spec_url: str) -> OpenApiConfigView:
     policy = outbound_ssrf_params(get_security_settings().ssrf_protection_level)
     try:
         with ssrf_safe_get(
@@ -596,15 +650,20 @@ def import_openapi_document(request: OpenApiEndpointsRequest) -> OpenApiConfigVi
             stream=True,
         ) as response:
             if not 200 <= response.status_code < 300:
+                # The client tells a mistyped URL (404) from an API base URL
+                # that only has no spec.
                 raise OnyxError(
                     OnyxErrorCode.INVALID_INPUT,
                     f"The spec URL answered with HTTP {response.status_code}.",
+                    extra={"answer_status": response.status_code},
                 )
             body = read_bounded_body(
                 response,
                 max_bytes=_MAX_SPEC_BYTES,
                 deadline_seconds=_SPEC_FETCH_TIMEOUT_SECONDS,
             ).content
+            # After redirects; a relative server URL resolves against it.
+            found_at = response.url
     except BodyReadError as e:
         if e.failure is BodyReadFailure.TOO_LARGE:
             raise OnyxError(
@@ -617,6 +676,7 @@ def import_openapi_document(request: OpenApiEndpointsRequest) -> OpenApiConfigVi
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY,
             f"Onyx cannot fetch the spec: {e}{ssrf_error_hint(spec_url, e)}",
+            extra={"blocked": True},
         ) from e
     except (requests.RequestException, urllib3.exceptions.HTTPError) as e:
         # The URL and the error text can carry tokens of a signed spec URL.
@@ -628,9 +688,12 @@ def import_openapi_document(request: OpenApiEndpointsRequest) -> OpenApiConfigVi
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY, "Onyx could not connect to the spec URL."
         ) from e
-    return _checked_import(
-        _imported_view(body.decode("utf-8", errors="replace")), fetched=True
+    view = _checked_import(
+        _imported_view(body.decode("utf-8", errors="replace"), found_at),
+        fetched=True,
     )
+    view.spec_url = found_at
+    return view
 
 
 def _checked_import(view: OpenApiConfigView, *, fetched: bool) -> OpenApiConfigView:
@@ -667,14 +730,24 @@ def _graphql_endpoint_url(config: GraphQLConfigInput) -> str:
 def introspect_graphql_endpoint(
     request: GraphQLIntrospectRequest,
 ) -> GraphQLConfigInput:
-    """The schema of an endpoint that answers an introspection query with no
-    sign-in. An endpoint that Onyx cannot reach is ``BAD_GATEWAY``."""
+    """The schema of an endpoint that answers an introspection query, sent
+    with the headers of ``request.header_template`` filled from
+    ``request.fields``, or with no sign-in. An endpoint that Onyx cannot
+    reach is ``BAD_GATEWAY``. An endpoint that looks like GraphQL and refuses
+    the query with no sign-in is ``INVALID_INPUT`` with ``needs_key``. An
+    answer with a GraphQL ``errors`` list and no schema is ``INVALID_INPUT``
+    with ``graphql_error`` and the first message."""
     endpoint_url = request.endpoint_url.strip()
+    headers = (
+        render_headers(request.header_template, ConnectionSecret(fields=request.fields))
+        if request.header_template
+        else {}
+    )
     try:
         response = send_tool_request(
             "POST",
             endpoint_url,
-            headers={},
+            headers=headers,
             # An admin setup fetch: the admin SSRF level, as for the spec URL
             # import and MCP servers, not the chat tool policy.
             ssrf=outbound_ssrf_params(get_security_settings().ssrf_protection_level),
@@ -694,9 +767,8 @@ def introspect_graphql_endpoint(
             OnyxErrorCode.BAD_GATEWAY, f"Onyx could not reach the endpoint: {reason}"
         ) from e
     if not response.ok:
-        raise OnyxError(
-            OnyxErrorCode.BAD_GATEWAY,
-            f"The endpoint answered with HTTP {response.status_code}.",
+        raise _introspection_refused(
+            endpoint_url, response.status_code, response.body, signed_in=bool(headers)
         )
     if response.truncated:
         raise OnyxError(
@@ -704,10 +776,55 @@ def introspect_graphql_endpoint(
             "The schema is larger than 5 MB. Upload a smaller SDL file.",
         )
     try:
-        sdl = introspection_to_sdl(json.loads(response.body))
+        answer = json.loads(response.body)
     except ValueError as e:
-        raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, _NOT_GRAPHQL) from e
+    data = answer.get("data") if isinstance(answer, dict) else None
+    # A GraphQL server reports a failed query with a 2xx status and an
+    # `errors` list, also next to a `data` object with a null `__schema`, so
+    # the answer still marks the URL as GraphQL.
+    api_error = graphql_error_message(answer)
+    graphql_failure = (
+        OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"The API answered with an error: {api_error.rstrip('.')}.",
+            extra={"graphql_error": True},
+        )
+        if api_error is not None
+        else None
+    )
+    if not isinstance(data, dict):
+        raise graphql_failure or OnyxError(OnyxErrorCode.INVALID_INPUT, _NOT_GRAPHQL)
+    try:
+        sdl = introspection_to_sdl(answer)
+    except ValueError as e:
+        raise graphql_failure or OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
     return GraphQLConfigInput(endpoint_url=endpoint_url, graphql_schema=sdl)
+
+
+def _introspection_refused(
+    endpoint_url: str, status_code: int, body: bytes, *, signed_in: bool
+) -> OnyxError:
+    if status_code in (401, 403):
+        if signed_in:
+            return OnyxError(
+                OnyxErrorCode.CREDENTIAL_INVALID,
+                "The endpoint refused the key. Check the key.",
+            )
+        if looks_like_graphql(endpoint_url, body.decode("utf-8", errors="replace")):
+            return OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "This looks like a GraphQL API that needs a key. "
+                "Add the key, or upload the schema.",
+                extra={"needs_key": True},
+            )
+    if status_code >= 500:
+        return OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"Could not load the schema. The endpoint answered with HTTP "
+            f"{status_code}.",
+        )
+    return OnyxError(OnyxErrorCode.INVALID_INPUT, _NOT_GRAPHQL)
 
 
 _TOKEN_PLACEHOLDERS = frozenset({"access_token", "refresh_token", "token_type"})

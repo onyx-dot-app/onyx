@@ -387,14 +387,27 @@ sign-in. An `unreachable` probe stays on step 1 with the error under the URL.
 found OAuth metadata, and `mcpRegistrationUnavailable` turns off "Register a
 client automatically" when the probe shows no registration or no answer.
 Discovered http OAuth endpoints are not prefilled (`sections/integrations/signIn.ts:isHttpsUrl`; the
-server takes only https for a manual client). A custom API starts on No sign-in. A custom API URL or uploaded spec goes through
+server takes only https for a manual client). The sign-in of a custom API
+comes from what detection found: the scheme that an imported spec's `security`
+requirements ask for (top level, else the most common one of the operations; a
+`{}` requirement gives No sign-in; with no requirements, the first scheme that
+Onyx supports) (`integrations/openapi_endpoints.py:detected_sign_in`, read by
+`sections/integrations/signIn.ts:signInDraftFromDetected`) selects its
+sign-in, a GraphQL endpoint that refused introspection with `needs_key`
+starts at one API key for everyone, and else the API starts at No sign-in. A custom API URL or uploaded spec goes through
 `sections/integrations/detectApi.ts`: `POST /admin/integrations/openapi-import`,
 then `POST /admin/integrations/graphql-introspect`, else a REST base URL that
 takes endpoint lines (`EndpointLinesField`). Only a 400 answer means "not
 this kind": a non-2xx answer to the spec GET is a 400, so detection tries
-GraphQL next. A 502 (the URL is blocked, times out or fails to connect, or the
-GraphQL POST gives a non-2xx answer) stops detection and opens REST setup with
-a warning that holds the server's detail (`detected.restUnreachable`). A 413
+GraphQL next, after the import tries `SPEC_DISCOVERY_PATHS`. A 502 from the
+spec GET (blocked, timed out or no connection) stays on step 1 with
+`detected.unreachable`, as a 404 does with `detected.notFound`; **Add the
+endpoints by hand** (`byHand`) opens REST setup with a warning: a generic
+message for no answer (`detected.restUnreachable`), the server's detail only for
+a blocked request (`detected.restBlocked`), and `detected.restNotFound` after a
+404. An introspection 400 with `graphql_error` (a 2xx answer with a GraphQL
+`errors` list) is GraphQL with `apiError`: the message, **Try again** and the
+schema upload. A 413
 from the import of a URL (an answer over 5 MB, read before Onyx knows if it is
 a spec) also opens REST setup, with `detected.restTooLarge`. Any other failure
 (no permission, an Onyx error, a 413 for an uploaded file or a GraphQL

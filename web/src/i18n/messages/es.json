@@ -10050,7 +10050,9 @@
           "baseUrl": {
             "title": "URL Base",
             "placeholder": "https://api.example.com",
-            "required": "Añade una URL base."
+            "required": "Añade una URL base.",
+            "guessed": "Onyx dedujo esta URL. Revísala.",
+            "variable": "Reemplaza {variable} por un valor real."
           },
           "endpoints": {
             "title": "Endpoints",
@@ -10058,6 +10060,7 @@
             "placeholder": "GET /tickets?status&limit Listar tickets",
             "required": "Añade al menos un endpoint.",
             "lineError": "Línea {line} ({text}): {message}",
+            "selectRequired": "Selecciona al menos un endpoint.",
             "methodLabel": "Método",
             "pathLabel": "Ruta",
             "nameLabel": "Nombre de acción",
@@ -10082,7 +10085,9 @@
             "title": "Esquema",
             "description": "Pega el esquema en GraphQL SDL, sube un archivo .graphql o cárgalo desde el endpoint. Cada query y mutation se convierte en una acción.",
             "upload": "Subir un archivo .graphql",
-            "required": "Añade un esquema."
+            "required": "Añade un esquema.",
+            "needsKey": "Onyx necesita una clave para leer el esquema. Suba el esquema o añada ahora una clave para leerlo.",
+            "needsSharedKey": "Onyx necesita una clave para leer el esquema. Suba el esquema o elija «{option}» para leerlo."
           },
           "introspect": {
             "submit": "Cargar desde el endpoint",
@@ -10130,9 +10135,16 @@
           "openapi": "API REST, {count, plural, one {# endpoint} other {# endpoints}}",
           "skippedTitle": "Endpoints omitidos",
           "rest": "API REST sin especificación. Agrega los endpoints abajo.",
-          "restUnreachable": "Onyx no puede acceder a la URL: {detail} Aún puedes agregarla como una API REST sin especificación. Agrega los endpoints abajo.",
+          "restUnreachable": "Onyx no puede acceder a esta URL. Agrega los endpoints abajo.",
+            "restBlocked": "{detail} Agrega los endpoints abajo.",
           "restTooLarge": "Onyx no puede comprobar si la URL tiene una especificación: {detail} Aún puedes agregarla como una API REST sin especificación o subir un archivo de especificación más pequeño. Agrega los endpoints abajo.",
+          "notFound": "Onyx no encontró ninguna API en esta URL. Revísala.",
+          "addByHand": "Añadir los endpoints a mano",
+          "unreachable": "Onyx no puede acceder a esta URL. Compruébela.",
+          "restNotFound": "Onyx no encontró ninguna especificación de API en esta URL. Añada los endpoints a continuación.",
+          "tryAgain": "Intentar de nuevo",
           "graphql": "API GraphQL, {queries, plural, one {# consulta} other {# consultas}} y {mutations, plural, one {# mutación} other {# mutaciones}}",
+          "graphqlNeedsKey": "Parece una API GraphQL que necesita una clave. Añade la clave o sube el esquema.",
           "skipped": "{count} omitidos"
         },
         "continue": "Continuar",
@@ -10343,7 +10355,7 @@
           }
         },
         "testActionPassed": "La llamada de prueba se realizó correctamente.",
-        "testResult": "{outcome, select, passed {Conectada. {count, plural, one {# acción lista} other {# acciones listas}}.} failed {{status, select, none {La llamada de prueba falló.} other {La llamada de prueba falló con HTTP {status}.}}} not_connected {Conecta tu cuenta para probar esta integración.} other {Onyx no encontró una llamada segura para probar.}}",
+        "testResult": "{outcome, select, passed {Conectada. {count, plural, one {# acción lista} other {# acciones listas}}.} failed {{status, select, none {La llamada de prueba falló.} other {La llamada de prueba falló con HTTP {status}.}}} not_connected {Conecta tu cuenta para probar esta integración.} other {Onyx no encontró ninguna acción para probar. Onyx solo puede probar acciones de solo lectura que no necesitan datos de entrada.}}",
         "testRun": "Probar",
         "myAccount": {
           "connect": "Conectar mi cuenta",

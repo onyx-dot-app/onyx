@@ -268,6 +268,8 @@ class OpenApiConfigInput(BaseModel):
     openapi_document: str | None = None
     base_url: str | None = None
     endpoints: list[str] | None = None
+    # "METHOD /path" of each operation to keep; None keeps each one.
+    operations: list[str] | None = None
 
     @model_validator(mode="after")
     def _document_or_lines(self) -> "OpenApiConfigInput":
@@ -279,6 +281,14 @@ class OpenApiConfigInput(BaseModel):
         return self
 
 
+class DetectedSignIn(BaseModel):
+    auth_method: Literal["api_key", "oauth2"]
+    header_template: dict[str, str] | None = None
+    authorization_url: str | None = None
+    token_url: str | None = None
+    scopes: list[str] = []
+
+
 class OpenApiConfigView(BaseModel):
     shape: Literal[IntegrationShape.OPENAPI] = IntegrationShape.OPENAPI
     openapi_document: str
@@ -287,8 +297,14 @@ class OpenApiConfigView(BaseModel):
     # On import, one "METHOD /path: reason" line for each operation that was
     # dropped because no tool can call it.
     skipped: list[str] = []
-    # On import, the spec's ``info.title``, which names the new integration.
+    # Set on import only. spec_url is where Onyx found the spec. title is
+    # the spec's ``info.title``, which names the new integration.
+    spec_url: str | None = None
+    # "METHOD /path" of each endpoint line, in the same order.
+    operation_keys: list[str] = []
     title: str | None = None
+    description: str | None = None
+    detected_sign_in: DetectedSignIn | None = None
 
 
 class OpenApiEndpointsRequest(BaseModel):
@@ -312,6 +328,10 @@ class GraphQLConfigInput(BaseModel):
 
 class GraphQLIntrospectRequest(BaseModel):
     endpoint_url: str
+    # The sign-in of an endpoint that refuses introspection with none: the
+    # header template and the values of its placeholders.
+    header_template: dict[str, str] | None = None
+    fields: dict[str, str] = Field(default_factory=dict)
 
 
 IntegrationConfigInput = Annotated[

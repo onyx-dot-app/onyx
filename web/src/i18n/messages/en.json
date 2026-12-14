@@ -10050,7 +10050,9 @@
           "baseUrl": {
             "title": "Base URL",
             "placeholder": "https://api.example.com",
-            "required": "Add a base URL."
+            "required": "Add a base URL.",
+            "guessed": "Onyx guessed this URL. Check it.",
+            "variable": "Replace {variable} with a real value."
           },
           "endpoints": {
             "title": "Endpoints",
@@ -10058,6 +10060,7 @@
             "placeholder": "GET /tickets?status&limit List tickets",
             "required": "Add at least one endpoint.",
             "lineError": "Line {line} ({text}): {message}",
+            "selectRequired": "Select at least one endpoint.",
             "methodLabel": "Method",
             "pathLabel": "Path",
             "nameLabel": "Action Name",
@@ -10082,7 +10085,9 @@
             "title": "Schema",
             "description": "Paste the schema in GraphQL SDL, upload a .graphql file, or load it from the endpoint. Each query and mutation becomes an action.",
             "upload": "Upload a .graphql file",
-            "required": "Add a schema."
+            "required": "Add a schema.",
+            "needsKey": "Onyx needs a key to read the schema. Upload the schema, or add one key now to read it.",
+            "needsSharedKey": "Onyx needs a key to read the schema. Upload the schema, or choose “{option}” to read it."
           },
           "introspect": {
             "submit": "Load from Endpoint",
@@ -10130,9 +10135,16 @@
           "openapi": "REST API, {count, plural, one {# endpoint} other {# endpoints}}",
           "skippedTitle": "Skipped endpoints",
           "rest": "REST API with no spec. Add the endpoints below.",
-          "restUnreachable": "Onyx cannot reach the URL: {detail} You can still add it as a REST API with no spec. Add the endpoints below.",
+          "restUnreachable": "Onyx cannot reach this URL. Add the endpoints below.",
+            "restBlocked": "{detail} Add the endpoints below.",
           "restTooLarge": "Onyx cannot check the URL for a spec: {detail} You can still add it as a REST API with no spec, or upload a smaller spec file. Add the endpoints below.",
+          "notFound": "Onyx found no API at this URL. Check it.",
+          "addByHand": "Add the endpoints by hand",
+          "unreachable": "Onyx cannot reach this URL. Check it.",
+          "restNotFound": "Onyx found no API spec at this URL. Add the endpoints below.",
+          "tryAgain": "Try again",
           "graphql": "GraphQL API, {queries, plural, one {# query} other {# queries}} and {mutations, plural, one {# mutation} other {# mutations}}",
+          "graphqlNeedsKey": "This looks like a GraphQL API that needs a key. Add the key, or upload the schema.",
           "skipped": "{count} skipped"
         },
         "continue": "Continue",
@@ -10343,7 +10355,7 @@
           }
         },
         "testActionPassed": "The test call passed.",
-        "testResult": "{outcome, select, passed {Connected. {count, plural, one {# action} other {# actions}} ready.} failed {{status, select, none {The test call failed.} other {The test call failed with HTTP {status}.}}} not_connected {Connect your account to test this integration.} other {Onyx found no safe call to test.}}",
+        "testResult": "{outcome, select, passed {Connected. {count, plural, one {# action} other {# actions}} ready.} failed {{status, select, none {The test call failed.} other {The test call failed with HTTP {status}.}}} not_connected {Connect your account to test this integration.} other {Onyx found no action to test. Onyx can test only read-only actions that need no input.}}",
         "testRun": "Test",
         "myAccount": {
           "connect": "Connect my account",

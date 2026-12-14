@@ -10050,7 +10050,9 @@
           "baseUrl": {
             "title": "URL Base",
             "placeholder": "https://api.example.com",
-            "required": "Adicione uma URL base."
+            "required": "Adicione uma URL base.",
+            "guessed": "O Onyx deduziu esta URL. Verifique-a.",
+            "variable": "Substitua {variable} por um valor real."
           },
           "endpoints": {
             "title": "Endpoints",
@@ -10058,6 +10060,7 @@
             "placeholder": "GET /tickets?status&limit Listar tickets",
             "required": "Adicione pelo menos um endpoint.",
             "lineError": "Linha {line} ({text}): {message}",
+            "selectRequired": "Selecione pelo menos um endpoint.",
             "methodLabel": "Método",
             "pathLabel": "Caminho",
             "nameLabel": "Nome da ação",
@@ -10082,7 +10085,9 @@
             "title": "Esquema",
             "description": "Cole o esquema em GraphQL SDL, envie um arquivo .graphql ou carregue-o a partir do endpoint. Cada query e mutation vira uma ação.",
             "upload": "Enviar um arquivo .graphql",
-            "required": "Adicione um esquema."
+            "required": "Adicione um esquema.",
+            "needsKey": "O Onyx precisa de uma chave para ler o esquema. Envie o esquema ou adicione agora uma chave para lê-lo.",
+            "needsSharedKey": "O Onyx precisa de uma chave para ler o esquema. Envie o esquema ou escolha “{option}” para lê-lo."
           },
           "introspect": {
             "submit": "Carregar do endpoint",
@@ -10130,9 +10135,16 @@
           "openapi": "API REST, {count, plural, one {# endpoint} other {# endpoints}}",
           "skippedTitle": "Endpoints ignorados",
           "rest": "API REST sem especificação. Adicione os endpoints abaixo.",
-          "restUnreachable": "O Onyx não consegue acessar a URL: {detail} Você ainda pode adicioná-la como uma API REST sem especificação. Adicione os endpoints abaixo.",
+          "restUnreachable": "O Onyx não consegue acessar esta URL. Adicione os endpoints abaixo.",
+            "restBlocked": "{detail} Adicione os endpoints abaixo.",
           "restTooLarge": "O Onyx não consegue verificar se a URL tem uma especificação: {detail} Você ainda pode adicioná-la como uma API REST sem especificação ou enviar um arquivo de especificação menor. Adicione os endpoints abaixo.",
+          "notFound": "O Onyx não encontrou nenhuma API nesta URL. Verifique-a.",
+          "addByHand": "Adicionar os endpoints manualmente",
+          "unreachable": "O Onyx não consegue acessar esta URL. Verifique-a.",
+          "restNotFound": "O Onyx não encontrou nenhuma especificação de API nesta URL. Adicione os endpoints abaixo.",
+          "tryAgain": "Tentar novamente",
           "graphql": "API GraphQL, {queries, plural, one {# consulta} other {# consultas}} e {mutations, plural, one {# mutação} other {# mutações}}",
+          "graphqlNeedsKey": "Parece uma API GraphQL que precisa de uma chave. Adicione a chave ou envie o esquema.",
           "skipped": "{count} ignorados"
         },
         "continue": "Continuar",
@@ -10343,7 +10355,7 @@
           }
         },
         "testActionPassed": "A chamada de teste foi bem-sucedida.",
-        "testResult": "{outcome, select, passed {Conectada. {count, plural, one {# ação pronta} other {# ações prontas}}.} failed {{status, select, none {A chamada de teste falhou.} other {A chamada de teste falhou com HTTP {status}.}}} not_connected {Conecte sua conta para testar esta integração.} other {O Onyx não encontrou uma chamada segura para testar.}}",
+        "testResult": "{outcome, select, passed {Conectada. {count, plural, one {# ação pronta} other {# ações prontas}}.} failed {{status, select, none {A chamada de teste falhou.} other {A chamada de teste falhou com HTTP {status}.}}} not_connected {Conecte sua conta para testar esta integração.} other {O Onyx não encontrou nenhuma ação para testar. O Onyx só pode testar ações somente leitura que não precisam de entrada.}}",
         "testRun": "Testar",
         "myAccount": {
           "connect": "Conectar minha conta",

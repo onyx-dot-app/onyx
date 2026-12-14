@@ -2,6 +2,7 @@ import type {
   AdminIntegrationDetail,
   IntegrationAuthMethod,
   IntegrationAuthMode,
+  DetectedSignIn,
   IntegrationCreate,
   IntegrationShape,
   OAuthClientInput,
@@ -90,6 +91,22 @@ export const DEFAULT_SIGN_IN: SignInDraft = {
   pkce: null,
 };
 
+export function signInDraftFromDetected(s: DetectedSignIn): SignInDraft {
+  const headers = Object.entries(s.header_template ?? {});
+  return {
+    ...DEFAULT_SIGN_IN,
+    // A key is one for everyone; OAuth signs in each user.
+    authMode: s.auth_method === "api_key" ? "shared" : "individual",
+    authMethod: s.auth_method,
+    headers: headers.length
+      ? headers.map(([name, value]) => ({ name, value }))
+      : DEFAULT_SIGN_IN.headers,
+    authorizationUrl: httpsOrBlank(s.authorization_url),
+    tokenUrl: httpsOrBlank(s.token_url),
+    scopes: s.scopes.join(" "),
+  };
+}
+
 /** The placeholders of header values that a person fills, in order and
  * without `user_email`. `{{` and `}}` are literal braces, as the server
  * reads them. */
@@ -126,6 +143,12 @@ export function normalizedUrl(value: string): string | null {
  * enters. */
 export function isHttpsUrl(value: string): boolean {
   return normalizedUrl(value)?.startsWith("https:") ?? false;
+}
+
+/** The URL when it is https, else blank. The server rejects an http
+ * endpoint for a client that a person enters, so it is not filled in. */
+export function httpsOrBlank(value: string | null | undefined): string {
+  return value && isHttpsUrl(value) ? value : "";
 }
 
 export function signInErrors(draft: SignInDraft): SignInError[] {

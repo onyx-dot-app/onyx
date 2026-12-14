@@ -16318,6 +16318,27 @@ export interface components {
             /** Started At */
             started_at?: string | null;
         };
+        /** DetectedSignIn */
+        DetectedSignIn: {
+            /**
+             * Auth Method
+             * @enum {string}
+             */
+            auth_method: "api_key" | "oauth2";
+            /** Header Template */
+            header_template?: {
+                [key: string]: string;
+            } | null;
+            /** Authorization Url */
+            authorization_url?: string | null;
+            /** Token Url */
+            token_url?: string | null;
+            /**
+             * Scopes
+             * @default []
+             */
+            scopes: string[];
+        };
         /** DisableKGConfigRequest */
         DisableKGConfigRequest: Record<string, never>;
         /** DiscordBotConfigCreateRequest */
@@ -17800,6 +17821,14 @@ export interface components {
         GraphQLIntrospectRequest: {
             /** Endpoint Url */
             endpoint_url: string;
+            /** Header Template */
+            header_template?: {
+                [key: string]: string;
+            } | null;
+            /** Fields */
+            fields?: {
+                [key: string]: string;
+            };
         };
         /** GroupManagedCCPairsUpdateRequest */
         GroupManagedCCPairsUpdateRequest: {
@@ -21013,6 +21042,8 @@ export interface components {
             base_url?: string | null;
             /** Endpoints */
             endpoints?: string[] | null;
+            /** Operations */
+            operations?: string[] | null;
         };
         /** OpenApiConfigView */
         OpenApiConfigView: {
@@ -21032,8 +21063,18 @@ export interface components {
              * @default []
              */
             skipped: string[];
+            /** Spec Url */
+            spec_url?: string | null;
+            /**
+             * Operation Keys
+             * @default []
+             */
+            operation_keys: string[];
             /** Title */
             title?: string | null;
+            /** Description */
+            description?: string | null;
+            detected_sign_in?: components["schemas"]["DetectedSignIn"] | null;
         };
         /**
          * OpenApiEndpointsRequest
@@ -28229,6 +28270,7 @@ export type DefaultModel = components['schemas']['DefaultModel'];
 export type DefaultModelChanges = components['schemas']['DefaultModelChanges'];
 export type DefaultModelRequest = components['schemas']['DefaultModelRequest'];
 export type DeletionAttemptSnapshot = components['schemas']['DeletionAttemptSnapshot'];
+export type DetectedSignIn = components['schemas']['DetectedSignIn'];
 export type DisableKgConfigRequest = components['schemas']['DisableKGConfigRequest'];
 export type DiscordBotConfigCreateRequest = components['schemas']['DiscordBotConfigCreateRequest'];
 export type DiscordBotConfigResponse = components['schemas']['DiscordBotConfigResponse'];

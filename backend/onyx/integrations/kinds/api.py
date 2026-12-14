@@ -48,6 +48,7 @@ from onyx.tools.interface import Tool
 from onyx.tools.models import DynamicSchemaInfo
 from onyx.tools.tool_implementations.api_app.graphql_tool import (
     GraphQLTool,
+    graphql_action_description,
     graphql_action_parameters,
     graphql_root_fields,
     parse_graphql_schema,
@@ -108,7 +109,7 @@ def graphql_action_specs(sdl: str) -> list[IntegrationActionSpec]:
             key=key,
             source=IntegrationActionSource.GRAPHQL,
             display_name=key.split(".", 1)[1],
-            description=field.description,
+            description=graphql_action_description(key, field),
             read_only=key.startswith("query."),
             default_policy=(
                 IntegrationActionPolicyValue.ALLOW

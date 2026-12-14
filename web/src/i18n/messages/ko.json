@@ -10050,7 +10050,9 @@
           "baseUrl": {
             "title": "기본 URL",
             "placeholder": "https://api.example.com",
-            "required": "기본 URL을 추가하세요."
+            "required": "기본 URL을 추가하세요.",
+            "guessed": "Onyx가 이 URL을 추측했습니다. 확인하세요.",
+            "variable": "{variable}을(를) 실제 값으로 바꾸세요."
           },
           "endpoints": {
             "title": "엔드포인트",
@@ -10058,6 +10060,7 @@
             "placeholder": "GET /tickets?status&limit 티켓 목록",
             "required": "엔드포인트를 하나 이상 추가하세요.",
             "lineError": "{line}번째 줄 ({text}): {message}",
+            "selectRequired": "엔드포인트를 하나 이상 선택하세요.",
             "methodLabel": "메서드",
             "pathLabel": "경로",
             "nameLabel": "작업 이름",
@@ -10082,7 +10085,9 @@
             "title": "스키마",
             "description": "GraphQL SDL 스키마를 붙여넣거나, .graphql 파일을 업로드하거나, 엔드포인트에서 불러옵니다. 각 쿼리와 뮤테이션이 작업이 됩니다.",
             "upload": ".graphql 파일 업로드",
-            "required": "스키마를 추가하세요."
+            "required": "스키마를 추가하세요.",
+            "needsKey": "Onyx가 스키마를 읽으려면 키가 필요합니다. 스키마를 업로드하거나, 지금 키 하나를 추가해 스키마를 읽으세요.",
+            "needsSharedKey": "Onyx가 스키마를 읽으려면 키가 필요합니다. 스키마를 업로드하거나, “{option}”을(를) 선택해 스키마를 읽으세요."
           },
           "introspect": {
             "submit": "엔드포인트에서 불러오기",
@@ -10130,9 +10135,16 @@
           "openapi": "REST API, {count, plural, other {엔드포인트 #개}}",
           "skippedTitle": "건너뛴 엔드포인트",
           "rest": "사양이 없는 REST API입니다. 아래에 엔드포인트를 추가하세요.",
-          "restUnreachable": "Onyx가 URL에 연결할 수 없습니다: {detail} 사양이 없는 REST API로 추가할 수는 있습니다. 아래에 엔드포인트를 추가하세요.",
+          "restUnreachable": "Onyx가 이 URL에 연결할 수 없습니다. 아래에 엔드포인트를 추가하세요.",
+            "restBlocked": "{detail} 아래에 엔드포인트를 추가하세요.",
           "restTooLarge": "Onyx가 URL의 사양을 확인할 수 없습니다: {detail} 사양이 없는 REST API로 추가하거나 더 작은 사양 파일을 업로드할 수 있습니다. 아래에 엔드포인트를 추가하세요.",
+          "notFound": "Onyx가 이 URL에서 API를 찾지 못했습니다. URL을 확인하세요.",
+          "addByHand": "엔드포인트 직접 추가",
+          "unreachable": "Onyx가 이 URL에 연결할 수 없습니다. URL을 확인하세요.",
+          "restNotFound": "Onyx가 이 URL에서 API 사양을 찾지 못했습니다. 아래에 엔드포인트를 추가하세요.",
+          "tryAgain": "다시 시도",
           "graphql": "GraphQL API, {queries, plural, other {쿼리 #개}} 및 {mutations, plural, other {뮤테이션 #개}}",
+          "graphqlNeedsKey": "키가 필요한 GraphQL API로 보입니다. 키를 추가하거나 스키마를 업로드하세요.",
           "skipped": "{count}개 건너뜀"
         },
         "continue": "계속",
@@ -10343,7 +10355,7 @@
           }
         },
         "testActionPassed": "테스트 호출에 성공했습니다.",
-        "testResult": "{outcome, select, passed {연결되었습니다. {count, plural, other {작업 #개}}를 사용할 수 있습니다.} failed {{status, select, none {테스트 호출이 실패했습니다.} other {테스트 호출이 HTTP {status}(으)로 실패했습니다.}}} not_connected {이 통합을 테스트하려면 계정을 연결하세요.} other {Onyx가 테스트할 안전한 호출을 찾지 못했습니다.}}",
+        "testResult": "{outcome, select, passed {연결되었습니다. {count, plural, other {작업 #개}}를 사용할 수 있습니다.} failed {{status, select, none {테스트 호출이 실패했습니다.} other {테스트 호출이 HTTP {status}(으)로 실패했습니다.}}} not_connected {이 통합을 테스트하려면 계정을 연결하세요.} other {Onyx가 테스트할 작업을 찾지 못했습니다. Onyx는 입력이 필요 없는 읽기 전용 작업만 테스트할 수 있습니다.}}",
         "testRun": "테스트",
         "myAccount": {
           "connect": "내 계정 연결",

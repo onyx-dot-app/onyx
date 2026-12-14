@@ -10050,7 +10050,9 @@
           "baseUrl": {
             "title": "基础 URL",
             "placeholder": "https://api.example.com",
-            "required": "请添加基础 URL。"
+            "required": "请添加基础 URL。",
+            "guessed": "Onyx 推测了此 URL。请检查。",
+            "variable": "将 {variable} 替换为实际值。"
           },
           "endpoints": {
             "title": "端点",
@@ -10058,6 +10060,7 @@
             "placeholder": "GET /tickets?status&limit 列出工单",
             "required": "请至少添加一个端点。",
             "lineError": "第 {line} 行（{text}）：{message}",
+            "selectRequired": "请至少选择一个端点。",
             "methodLabel": "方法",
             "pathLabel": "路径",
             "nameLabel": "操作名称",
@@ -10082,7 +10085,9 @@
             "title": "架构",
             "description": "粘贴 GraphQL SDL 架构、上传 .graphql 文件，或从端点加载。每个查询和变更都会成为一个操作。",
             "upload": "上传 .graphql 文件",
-            "required": "请添加架构。"
+            "required": "请添加架构。",
+            "needsKey": "Onyx 需要密钥才能读取架构。请上传架构，或现在添加一个密钥来读取它。",
+            "needsSharedKey": "Onyx 需要密钥才能读取架构。请上传架构，或选择“{option}”来读取它。"
           },
           "introspect": {
             "submit": "从端点加载",
@@ -10130,9 +10135,16 @@
           "openapi": "REST API，{count, plural, other {# 个端点}}",
           "skippedTitle": "已跳过的端点",
           "rest": "没有规范的 REST API。请在下方添加端点。",
-          "restUnreachable": "Onyx 无法访问该 URL：{detail} 你仍然可以将其添加为没有规范的 REST API。请在下方添加端点。",
+          "restUnreachable": "Onyx 无法访问此 URL。请在下方添加端点。",
+            "restBlocked": "{detail} 请在下方添加端点。",
           "restTooLarge": "Onyx 无法检查该 URL 是否有规范：{detail} 你仍然可以将其添加为没有规范的 REST API，或上传更小的规范文件。请在下方添加端点。",
+          "notFound": "Onyx 在此 URL 未找到 API。请检查。",
+          "addByHand": "手动添加端点",
+          "unreachable": "Onyx 无法访问此 URL。请检查。",
+          "restNotFound": "Onyx 在此 URL 未找到 API 规范。请在下方添加端点。",
+          "tryAgain": "重试",
           "graphql": "GraphQL API，{queries, plural, other {# 个查询}}和{mutations, plural, other {# 个变更}}",
+          "graphqlNeedsKey": "这似乎是需要密钥的 GraphQL API。请添加密钥，或上传架构。",
           "skipped": "已跳过 {count} 个"
         },
         "continue": "继续",
@@ -10343,7 +10355,7 @@
           }
         },
         "testActionPassed": "测试调用成功。",
-        "testResult": "{outcome, select, passed {已连接。{count, plural, other {# 个操作}}已就绪。} failed {{status, select, none {测试调用失败。} other {测试调用失败，HTTP {status}。}}} not_connected {连接你的帐户以测试此集成。} other {Onyx 未找到可安全测试的调用。}}",
+        "testResult": "{outcome, select, passed {已连接。{count, plural, other {# 个操作}}已就绪。} failed {{status, select, none {测试调用失败。} other {测试调用失败，HTTP {status}。}}} not_connected {连接你的帐户以测试此集成。} other {Onyx 未找到可测试的操作。Onyx 只能测试无需输入的只读操作。}}",
         "testRun": "测试",
         "myAccount": {
           "connect": "连接我的账户",

@@ -61,14 +61,19 @@ export async function importOpenApiSpec(
   return res.json();
 }
 
-/** The schema of an endpoint that answers introspection with no sign-in. */
+/** The schema of an endpoint that answers introspection, sent with the
+ * header template filled from `signIn.fields`, or with no sign-in. */
 export async function introspectGraphQL(
-  endpointUrl: string
+  endpointUrl: string,
+  signIn?: {
+    header_template: Record<string, string>;
+    fields: Record<string, string>;
+  }
 ): Promise<GraphQLConfig> {
   const res = await request(
     `${SWR_KEYS.adminIntegrations}/graphql-introspect`,
     "POST",
-    { endpoint_url: endpointUrl }
+    { endpoint_url: endpointUrl, ...signIn }
   );
   return res.json();
 }

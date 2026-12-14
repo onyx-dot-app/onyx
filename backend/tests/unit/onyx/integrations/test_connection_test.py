@@ -1,3 +1,4 @@
+import json
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -11,6 +12,7 @@ from onyx.integrations import connection_test as ct
 from onyx.integrations import service
 from onyx.integrations.connection_models import ConnectionProblem, ConnectionState
 from onyx.integrations.models import (
+    OTHER_REQUEST_ACTION_KEY,
     IntegrationActionSpec,
     McpEndpoint,
     McpServerActions,
@@ -204,6 +206,105 @@ def test_an_action_id_that_is_not_a_safe_action_is_refused(
             MagicMock(),
         )
     handler.build_chat_tools.assert_not_called()
+
+
+def _patch_api_test(
+    monkeypatch: pytest.MonkeyPatch,
+    actions: list[IntegrationAction],
+    specs: list[IntegrationActionSpec],
+    tool: MagicMock | None = None,
+) -> MagicMock:
+    handler = MagicMock()
+    handler.discover_actions.return_value = specs
+    handler.build_chat_tools.return_value = [tool] if tool else []
+    for name, value in {
+        "resolve_call_credentials": lambda *_: 1,
+        "list_integration_actions": lambda *_: actions,
+        "get_kind_handler": lambda _: handler,
+        "ChatToolContext": MagicMock(),
+    }.items():
+        monkeypatch.setattr(ct, name, value)
+    monkeypatch.setattr(service, "ApiKindHandler", lambda: handler)
+    return handler
+
+
+@pytest.mark.parametrize(
+    ("read_only", "available", "path", "message"),
+    [
+        (True, True, "/pets/{id}", "Onyx can test only actions that need no input."),
+        (False, True, "/pets/{id}", "Onyx can test only read-only actions."),
+        (True, False, "/pets", "This action is not available now."),
+    ],
+)
+def test_an_action_that_cannot_be_tested_says_why(
+    monkeypatch: pytest.MonkeyPatch,
+    read_only: bool,
+    available: bool,
+    path: str,
+    message: str,
+) -> None:
+    action = IntegrationAction(
+        id=2, key="get", read_only=read_only, path_template=path, available=available
+    )
+    spec = IntegrationActionSpec.model_construct(
+        key="get", read_only=read_only, input_schema={}, path_template=path
+    )
+    _patch_api_test(monkeypatch, [action], [spec])
+
+    with pytest.raises(OnyxError) as error:
+        ct.run_connection_test__no_commit(
+            User(email="a@example.com"),
+            Integration(id=7, kind=IntegrationKind.API, name="Pets"),
+            2,
+            MagicMock(),
+        )
+    assert error.value.detail == message
+
+
+def test_a_graphql_error_shows_its_message_and_the_count_skips_other_requests(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A GraphQL server refuses a call with HTTP 200 and an ``errors`` list.
+    The test shows the first message, not the status and the raw answer. The
+    count is the one the add flow showed, without "Any other request"."""
+    actions = [
+        IntegrationAction(id=1, key="query.tickets", read_only=True, available=True),
+        IntegrationAction(
+            id=2, key=OTHER_REQUEST_ACTION_KEY, read_only=None, available=True
+        ),
+    ]
+    answer = {"errors": [{"message": "Cannot query\n field 'tickets'."}]}
+    tool = MagicMock()
+    tool.run.return_value = ToolResult(
+        content=json.dumps(answer),
+        is_error=True,
+        details=CustomToolCallSummary(
+            tool_name="t", response_type="json", tool_result=answer, status_code=200
+        ),
+    )
+    _patch_api_test(
+        monkeypatch,
+        actions,
+        [
+            IntegrationActionSpec.model_construct(
+                key="query.tickets", read_only=True, input_schema={}
+            )
+        ],
+        tool,
+    )
+
+    result = ct.run_connection_test__no_commit(
+        User(email="a@example.com"),
+        Integration(id=7, kind=IntegrationKind.API, name="Tickets"),
+        None,
+        MagicMock(),
+    )
+    assert result.model_dump() == {
+        "outcome": "failed",
+        "status_code": None,
+        "detail": "The API answered with an error: Cannot query field 'tickets'.",
+        "action_count": 1,
+    }
 
 
 def test_the_actions_view_offers_test_only_for_actions_the_test_calls(

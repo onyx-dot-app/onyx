@@ -759,8 +759,20 @@ because they are the user's only way to make an agent's Allow stricter again.
   with `api_app_id` and no `tool_id` as GRAPHQL. Its actions
   (`integrations/kinds/api.py:graphql_action_specs`, source `graphql`) are
   `query.<field>` (Allow) and `mutation.<field>` (Ask).
-  `POST /admin/integrations/graphql-introspect` sends an introspection query
-  with no credential through `send_tool_request` and returns the SDL.
+  `POST /admin/integrations/graphql-introspect`
+  (`integrations/service.py:introspect_graphql_endpoint`) sends an
+  introspection query through `send_tool_request` and returns the SDL. With
+  `header_template` and `fields` it signs the query with the headers filled
+  from the fields; else it sends no credential. A 401 or 403 to a signed
+  query is `CREDENTIAL_INVALID` ("The endpoint refused the key."). A 401 or
+  403 with no credential from an endpoint that looks like GraphQL is
+  `INVALID_INPUT` with `needs_key`, and the add form then starts at one API
+  key for everyone. Each other non-2xx answer is `INVALID_INPUT`; a 5xx names
+  the status. An unreachable endpoint is `BAD_GATEWAY`. A 2xx answer with no `data` object,
+  or with a `data` object that holds no schema, is `INVALID_INPUT`: with a
+  GraphQL `errors` list, "The API answered with an
+  error: <message>." and `graphql_error`; else "This URL is not a GraphQL
+  endpoint." An import also tries `SPEC_DISCOVERY_PATHS`.
   The creator is recorded as the owner. An organization-wide action manager
   sets the company setting (AVAILABLE when left out); a scoped manager's
   integration starts Off, given to the manager and on for it. A public MCP server (`auth_mode` none) is asked for its

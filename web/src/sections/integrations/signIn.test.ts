@@ -1,6 +1,7 @@
 import {
   DEFAULT_SIGN_IN,
   isHttpsUrl,
+  signInDraftFromDetected,
   signInErrors,
 } from "@/sections/integrations/signIn";
 
@@ -48,5 +49,18 @@ describe("signInErrors", () => {
         clientSecret: "secret",
       })
     ).toEqual(["tokenUrl"]);
+  });
+});
+
+describe("signInDraftFromDetected", () => {
+  test("fills only https OAuth endpoints from the spec", () => {
+    const draft = signInDraftFromDetected({
+      auth_method: "oauth2",
+      authorization_url: "http://auth.example.com/authorize",
+      token_url: "https://auth.example.com/token",
+      scopes: [],
+    });
+    expect(draft.authorizationUrl).toBe("");
+    expect(draft.tokenUrl).toBe("https://auth.example.com/token");
   });
 });
