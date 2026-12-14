@@ -11986,6 +11986,17 @@
         "noModels": {
           "askAdminTooltip": "الدردشة ليست جاهزة بعد. اطلب من المسؤول ربط نموذج ذكاء اصطناعي، وستكون جاهزًا للبدء."
         },
+        "stopHint": {
+          "label": "إيقاف"
+        },
+        "historyHint": {
+          "previous": {
+            "label": "السابق"
+          },
+          "next": {
+            "label": "التالي"
+          }
+        },
         "readOnly": {
           "tooltip": "الـ playground للقراءة فقط: انتهت فترته التجريبية."
         }
@@ -12070,7 +12081,7 @@
           "ariaLabel": "إزالة الرسالة من قائمة الانتظار: {message}"
         },
         "editHint": {
-          "label": "تعديل ·"
+          "label": "تعديل"
         },
         "removeHint": {
           "label": "إزالة"
@@ -12085,7 +12096,7 @@
           "ariaLabel": "إرسال الآن: {message}"
         },
         "sendHint": {
-          "label": "إرسال الآن ·"
+          "label": "إرسال الآن"
         }
       },
       "sharedAppInputBar": {
@@ -12139,7 +12150,7 @@
     "messages": {
       "agentMessage": {
         "stoppedGeneration": {
-          "text": "أوقف المستخدم التوليد"
+          "text": "أوقف المستخدم الإنشاء"
         },
         "timedOut": {
           "text": "توقف الرد لأنه بلغ الحد الزمني."
@@ -12293,6 +12304,18 @@
         },
         "validationError": {
           "title": "خطأ في التحقق"
+        },
+        "saveError": {
+          "title": "خطأ في الحفظ"
+        },
+        "streamInterrupted": {
+          "title": "انقطع البث"
+        },
+        "startupError": {
+          "title": "خطأ في البدء"
+        },
+        "agentError": {
+          "title": "خطأ في الوكيل"
         }
       },
       "navigation": {
@@ -12369,7 +12392,7 @@
         }
       },
       "messageTime": {
-        "yesterdayLabel": "أمس في {time}"
+        "label": "{time}، {date}"
       },
       "multiModelPanel": {
         "deselectButton": {
@@ -12419,10 +12442,7 @@
       },
       "resubmit": {
         "regenerateButton": {
-          "label": "إعادة التوليد"
-        },
-        "responseError": {
-          "text": "حدث خطأ في الإجابة."
+          "label": "إعادة المحاولة"
         }
       },
       "text": {

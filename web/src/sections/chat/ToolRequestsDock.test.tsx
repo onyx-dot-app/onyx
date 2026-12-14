@@ -282,7 +282,7 @@ test("a new request is announced politely", () => {
   expect(dock.querySelectorAll("[aria-live]")).toHaveLength(1);
 });
 
-test("after a decision the focus moves to the next approval card, or to the input", async () => {
+test("after a decision the focus moves to the next card's title, or to the input", async () => {
   const user = setupUser();
   const fetchSpy = jest
     .spyOn(global, "fetch")
@@ -302,9 +302,9 @@ test("after a decision the focus moves to the next approval card, or to the inpu
   );
   expect(shownTool()).toBe("first_tool");
   const focused = document.activeElement;
-  // An approval card marks no title, so the card takes the focus.
-  expect(focused).toHaveAttribute("data-dock-card");
-  expect(focused).toHaveTextContent("Onyx wants to run first_tool");
+  // The card's announcement is its title (`data-request-title`).
+  expect(focused).toHaveAttribute("data-request-title");
+  expect(focused).toHaveTextContent("first_tool");
   // Enter on the card decides nothing.
   await user.keyboard("{Enter}");
   expect(fetchSpy).not.toHaveBeenCalled();
@@ -366,7 +366,12 @@ test("shows a waiting question with its answers", () => {
   renderDock();
 
   expect(screen.getByTestId("tool-question-card")).toBeVisible();
-  expect(screen.getByText("Which files?")).toBeVisible();
+  // The card's screen-reader announcement repeats its title.
+  expect(
+    screen.getByText("Which files?", {
+      ignore: '[role="status"] *, script, style',
+    })
+  ).toBeVisible();
   expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
 });
 

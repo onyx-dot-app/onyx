@@ -1,6 +1,12 @@
 "use client";
 
 import {
+  caretOnEdgeLine,
+  setCursorToEnd,
+  setCursorToStart,
+} from "@/lib/contentEditable";
+
+import {
   useKeptPageShown,
   useNavigation,
   useSearchParams,
@@ -1726,5 +1732,164 @@ export function useSubagentTranscript(
     messages,
     loading: isLoading,
     failed: error !== undefined,
+  };
+}
+
+/** A sent user message that Up and Down recall. */
+export interface ComposerHistoryEntry extends ComposedMessage {
+  /** The message's node in the chat's tree. */
+  nodeId: number;
+}
+
+interface UseComposerHistoryOptions {
+  /** The composer's chat; another chat starts from its newest message. */
+  scope: string;
+  /** The chat's sent user messages, oldest first. */
+  history: readonly ComposerHistoryEntry[];
+  /** What the composer holds now. */
+  composed: ComposedMessage;
+  /** Replaces what the composer holds. */
+  setMessage: (text: string, mentions?: ComposedMessage["mentions"]) => void;
+  /** The composer's editable element. */
+  inputRef: React.RefObject<HTMLDivElement | null>;
+}
+
+/**
+ * Up and Down recall the chat's sent messages in the composer, as a shell
+ * recalls its history. Inside a message of several lines they move the caret
+ * as usual; on its first line Up copies the message before into the
+ * composer, and on its last line Down the message after. The first Up keeps
+ * what the user was typing, which the server has not seen, and Down past the
+ * newest message puts it back unchanged. An edit to a recalled message makes
+ * it the new draft: Up then recalls the newest message again, and Down
+ * returns to the edited text. A send starts over from the newest message.
+ */
+export function useComposerHistory({
+  scope,
+  history,
+  composed,
+  setMessage,
+  inputRef,
+}: UseComposerHistoryOptions) {
+  // The shown message's place in `history`; null while the draft shows.
+  const [index, setIndex] = useState<number | null>(null);
+  const [draft, setDraft] = useState<ComposedMessage | null>(null);
+  const newest = history.at(-1)?.nodeId ?? null;
+  const [seen, setSeen] = useState({
+    scope,
+    newest,
+    length: history.length,
+  });
+  if (seen.scope !== scope) {
+    setSeen({ scope, newest, length: history.length });
+    setIndex(null);
+    setDraft(null);
+  } else if (seen.newest !== newest) {
+    // A send clears the composer, which ends recall first. Another version
+    // of the chat keeps the recalled message on show, so Down still puts
+    // the held draft back.
+    setSeen({ scope, newest, length: history.length });
+    if (index !== null) {
+      if (history.length === 0) {
+        setIndex(null);
+        setDraft(null);
+      } else {
+        setIndex(Math.min(index, history.length - 1));
+      }
+    }
+  } else if (seen.length !== history.length) {
+    // Older messages loaded before the first: the shown message moves.
+    setSeen({ scope, newest, length: history.length });
+    if (index !== null) {
+      const moved = index + history.length - seen.length;
+      setIndex(moved >= 0 ? moved : null);
+      if (moved < 0) setDraft(null);
+    }
+  }
+  // Set while this hook replaces the composer's text, which is no edit.
+  const replacingRef = useRef(false);
+  function show(message: ComposedMessage) {
+    replacingRef.current = true;
+    try {
+      setMessage(message.message, message.mentions);
+    } finally {
+      replacingRef.current = false;
+    }
+  }
+
+  function showPrevious(element: HTMLElement): boolean {
+    const next = index === null ? history.length - 1 : index - 1;
+    if (next < 0) return false;
+    if (index === null) setDraft(composed);
+    const shown = history[next]!;
+    setIndex(next);
+    show(shown);
+    requestAnimationFrame(() => setCursorToEnd(element));
+    return true;
+  }
+
+  function showNext(element: HTMLElement): boolean {
+    if (index === null) return false;
+    const next = index + 1;
+    if (next >= history.length) {
+      const restored = draft ?? { message: "", mentions: [] };
+      setDraft(null);
+      setIndex(null);
+      show(restored);
+      requestAnimationFrame(() => setCursorToEnd(element));
+      return true;
+    }
+    const shown = history[next]!;
+    setIndex(next);
+    show(shown);
+    requestAnimationFrame(() => setCursorToStart(element));
+    return true;
+  }
+
+  return {
+    /** Whether Up has an older message to recall. */
+    hasPrevious: history.length > 0 && (index === null || index > 0),
+    /** Whether a recalled message shows, so Down goes on toward the draft. */
+    hasNext: index !== null,
+    /** What the user was typing before the first Up, while a recalled
+     *  message shows; null while the draft shows. */
+    heldDraft: index === null ? null : draft,
+    /** The composer's text changed other than by Up or Down: what it holds
+     *  is the draft now, and the next Up starts from the newest message
+     *  again. */
+    markEdited(): void {
+      if (replacingRef.current) return;
+      setIndex(null);
+      setDraft(null);
+    },
+    /** Handles Up or Down in the composer; returns whether it took the key. */
+    handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>): boolean {
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return false;
+      if (
+        event.shiftKey ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.nativeEvent.isComposing
+      ) {
+        return false;
+      }
+      const element = inputRef.current;
+      if (!element || history.length === 0) return false;
+      const edge = event.key === "ArrowUp" ? "top" : "bottom";
+      if (!caretOnEdgeLine(element, edge)) return false;
+      const moved =
+        event.key === "ArrowUp" ? showPrevious(element) : showNext(element);
+      if (moved) event.preventDefault();
+      return moved;
+    },
+    /** Up or Down pressed outside the composer: the composer has just taken
+     *  focus, so it steps through the history as if the caret were there. */
+    recall(direction: "previous" | "next"): void {
+      const element = inputRef.current;
+      if (!element || history.length === 0) return;
+      if (direction === "previous") showPrevious(element);
+      else showNext(element);
+    },
   };
 }

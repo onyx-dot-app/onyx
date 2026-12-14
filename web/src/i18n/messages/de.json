@@ -11986,6 +11986,17 @@
         "noModels": {
           "askAdminTooltip": "Der Chat ist noch nicht bereit. Bitte deinen Admin, ein KI-Modell zu verbinden, dann kann es losgehen."
         },
+        "stopHint": {
+          "label": "Stopp"
+        },
+        "historyHint": {
+          "previous": {
+            "label": "Vorherige"
+          },
+          "next": {
+            "label": "Nächste"
+          }
+        },
         "readOnly": {
           "tooltip": "Der Playground ist schreibgeschützt: Die Testphase ist beendet."
         }
@@ -12070,10 +12081,10 @@
           "ariaLabel": "Nachricht aus der Warteschlange entfernen: {message}"
         },
         "editHint": {
-          "label": "bearbeiten ·"
+          "label": "Bearbeiten"
         },
         "removeHint": {
-          "label": "entfernen"
+          "label": "Entfernen"
         },
         "editButton": {
           "tooltip": "Eingereihte Nachricht bearbeiten",
@@ -12085,7 +12096,7 @@
           "ariaLabel": "Jetzt senden: {message}"
         },
         "sendHint": {
-          "label": "jetzt senden ·"
+          "label": "Jetzt senden"
         }
       },
       "sharedAppInputBar": {
@@ -12139,7 +12150,7 @@
     "messages": {
       "agentMessage": {
         "stoppedGeneration": {
-          "text": "Der Benutzer hat die Generierung gestoppt"
+          "text": "Generierung vom Benutzer gestoppt"
         },
         "timedOut": {
           "text": "Die Antwort wurde gestoppt, weil sie ihr Zeitlimit erreicht hat."
@@ -12293,6 +12304,18 @@
         },
         "validationError": {
           "title": "Validierungsfehler"
+        },
+        "saveError": {
+          "title": "Speicherfehler"
+        },
+        "streamInterrupted": {
+          "title": "Stream unterbrochen"
+        },
+        "startupError": {
+          "title": "Startfehler"
+        },
+        "agentError": {
+          "title": "Agent-Fehler"
         }
       },
       "navigation": {
@@ -12369,7 +12392,7 @@
         }
       },
       "messageTime": {
-        "yesterdayLabel": "Gestern um {time}"
+        "label": "{time}, {date}"
       },
       "multiModelPanel": {
         "deselectButton": {
@@ -12419,10 +12442,7 @@
       },
       "resubmit": {
         "regenerateButton": {
-          "label": "Neu generieren"
-        },
-        "responseError": {
-          "text": "Bei der Antwort ist ein Fehler aufgetreten."
+          "label": "Erneut versuchen"
         }
       },
       "text": {

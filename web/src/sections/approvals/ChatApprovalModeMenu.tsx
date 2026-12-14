@@ -8,6 +8,7 @@ import type { IconFunctionComponent } from "@opal/types";
 import { useLanguageModels } from "@/lib/languageModels/hooks";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
 import type { ChatApprovalMode } from "@/lib/tools/types";
+import { useHeldValue } from "@opal/hooks";
 
 const MODE_ICONS = {
   auto: SvgSparkle,
@@ -33,7 +34,13 @@ export default function ChatApprovalModeMenu({
 }: ChatApprovalModeMenuProps) {
   const t = useTranslations("chat.input.approvalMode");
   const { defaultAutoApproval } = useLanguageModels();
-  const { approvalMode, setApprovalMode } = toolConfiguration;
+  const { setApprovalMode } = toolConfiguration;
+  // Until an uncached chat's options load, its mode reads as the default:
+  // keep the last mode through the gap so the button does not flash.
+  const approvalMode = useHeldValue(
+    toolConfiguration.approvalMode,
+    !toolConfiguration.optionsLoaded
+  );
   const [open, setOpen] = useState(false);
 
   if (!defaultAutoApproval) return null;

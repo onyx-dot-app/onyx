@@ -3,16 +3,10 @@
 // Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
 import { memo, useEffect, useId, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import {
-  Button,
-  InputTypeIn,
-  SelectCard,
-  Text,
-  CometEdge,
-} from "@opal/components";
+import { Button, InputTypeIn, SelectCard, Text } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
 import { cn } from "@opal/utils";
-import { SvgCheckSquare, SvgLoader, SvgSquare } from "@opal/icons";
+import { SvgCheckSquare, SvgSquare } from "@opal/icons";
 import MinimalMarkdown from "@/components/chat/MinimalMarkdown";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
 import type {
@@ -25,6 +19,7 @@ import { useNudgedCard, useToolQuestionAnswers } from "@/lib/chat/hooks";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import { connectTarget, localDateTime } from "@/lib/chat/toolQuestions";
 import ToolConnectCard from "@/lib/timeline/chat/message/messageComponents/ToolConnectCard";
+import RequestCard from "@/sections/approvals/RequestCard";
 
 interface ToolQuestionCardProps {
   request: ToolQuestionRequest;
@@ -127,7 +122,7 @@ function answerOf(question: ToolQuestion, choice: Choice): ToolQuestionAnswer {
  * above the questions. Its questions have no "Other" answer: a field
  * question takes typed text, a question that is not required can stay
  * empty, and Decline declines the form. Choosing the chosen option of a
- * single-select question that is not required again clears it.
+ * single-select question again clears it.
  */
 function ToolQuestionCard({ request }: ToolQuestionCardProps) {
   const t = useTranslations("chat.messages.toolQuestion");
@@ -182,6 +177,9 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
     useToolRequestUi
       .getState()
       .setQuestionError(request.question_request_id, value);
+  // A failed submit and a turned page open a folded card: its error and
+  // its new page show only in the details.
+  const [open, setOpen] = useState(true);
 
   const choiceOf = (item: ToolQuestion) => choices.get(item.id) ?? NO_CHOICE;
   const setChoice = (item: ToolQuestion, choice: Choice) =>
@@ -209,6 +207,7 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
     } catch (cause) {
       console.error("Failed to submit answers:", cause);
       setError(fetchErrorDetail(cause) ?? t("submitError"));
+      setOpen(true);
     } finally {
       setSubmitting(false);
     }
@@ -227,6 +226,7 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
 
   function turnTo(next: number) {
     pageTurned.current = true;
+    setOpen(true);
     setPage(next);
   }
 
@@ -243,246 +243,220 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
       className={cn(shaking && "motion-safe:animate-shake")}
       onAnimationEnd={onAnimationEnd}
     >
-      <CometEdge>
-        {/* The comet draws on this box, around the scrolling one. */}
-        <div className="rounded-08">
-          <div className="rounded-08 max-h-[45dvh] overflow-y-auto bg-background-neutral-00 p-4">
-            <Section gap={4} alignItems="stretch" height="auto">
-              {form && (
-                <Section gap={1} alignItems="stretch" height="auto">
-                  <Text as="p" font="secondary-body" color="text-03">
-                    {t("elicitation.header", {
-                      server: stripBidiControls(form.server_name),
-                    })}
-                  </Text>
-                  <div data-testid="tool-question-form-message">
-                    <MinimalMarkdown
-                      content={form.message}
-                      components={FORM_MESSAGE}
-                    />
-                  </div>
-                </Section>
-              )}
-              <Section
-                flexDirection="row"
-                justifyContent="between"
-                gap={4}
-                height="auto"
+      <RequestCard
+        title={item?.question ?? ""}
+        titleMaxLines={null}
+        announcement={item?.question ?? ""}
+        open={open}
+        onOpenChange={setOpen}
+        headerAside={
+          total > 1 && (
+            <Text
+              as="p"
+              font="secondary-body"
+              color="text-03"
+              wordWrap="whitespace-nowrap"
+              aria-live="polite"
+            >
+              {t("page.progress", { current: page + 1, total })}
+            </Text>
+          )
+        }
+        details={
+          <Section gap={2} alignItems="stretch" height="auto">
+            {form && (
+              <Section gap={1} alignItems="stretch" height="auto">
+                <Text as="p" font="secondary-body" color="text-03">
+                  {t("elicitation.header", {
+                    server: stripBidiControls(form.server_name),
+                  })}
+                </Text>
+                <div data-testid="tool-question-form-message">
+                  <MinimalMarkdown
+                    content={form.message}
+                    components={FORM_MESSAGE}
+                  />
+                </div>
+              </Section>
+            )}
+            {form && item?.description && (
+              <Text
+                as="p"
+                id={descriptionId}
+                font="secondary-body"
+                color="text-03"
+                wordWrap="wrap-anywhere"
               >
-                <Section
-                  flexDirection="row"
-                  justifyContent="start"
-                  gap={2}
-                  width="fit"
-                  height="auto"
-                >
-                  <SvgLoader className="size-4 shrink-0 stroke-status-info-05 motion-safe:animate-spin" />
-                  <div
-                    data-request-title=""
-                    tabIndex={-1}
-                    className="min-w-0 outline-none"
-                  >
+                {item.description}
+              </Text>
+            )}
+            {item && (
+              <div
+                ref={pageRef}
+                role="group"
+                // The header: the options group inside already has the
+                // question as its name.
+                aria-label={item.header}
+                tabIndex={-1}
+                className="outline-none"
+              >
+                <Section gap={2} alignItems="stretch" height="auto">
+                  {item.input ? (
+                    <InputTypeIn
+                      key={`${item.id}-input`}
+                      type={inputType(item)}
+                      variant={skippedTime ? "error" : "primary"}
+                      value={choice.note}
+                      aria-label={item.question}
+                      aria-describedby={
+                        form && item.description ? descriptionId : undefined
+                      }
+                      aria-required={!item.optional}
+                      aria-invalid={skippedTime}
+                      maxLength={item.input.max_length ?? undefined}
+                      min={item.input.minimum ?? undefined}
+                      max={item.input.maximum ?? undefined}
+                      onChange={(event) =>
+                        setChoice(item, {
+                          optionLabels: [],
+                          note: event.target.value,
+                        })
+                      }
+                    />
+                  ) : (
+                    <QuestionOptions
+                      key={item.id}
+                      question={item}
+                      selected={choice.optionLabels}
+                      onSelect={(optionLabel) =>
+                        setChoice(
+                          item,
+                          !item.multi_select
+                            ? {
+                                // A second click on the chosen option
+                                // clears it; a required question then
+                                // disables Submit again.
+                                optionLabels: choice.optionLabels.includes(
+                                  optionLabel
+                                )
+                                  ? []
+                                  : [optionLabel],
+                                note: "",
+                              }
+                            : {
+                                ...choice,
+                                optionLabels: choice.optionLabels.includes(
+                                  optionLabel
+                                )
+                                  ? choice.optionLabels.filter(
+                                      (label) => label !== optionLabel
+                                    )
+                                  : [...choice.optionLabels, optionLabel],
+                              }
+                        )
+                      }
+                    />
+                  )}
+                  {skippedTime && (
                     <Text
                       as="p"
-                      font="main-ui-action"
-                      color="text-05"
-                      wordWrap="wrap-anywhere"
+                      role="alert"
+                      font="secondary-body"
+                      color="status-error-05"
                     >
-                      {item?.question}
+                      {t("elicitation.skippedTime")}
                     </Text>
-                    {/* A form field shows its description only when it says
-                      more than its title. */}
-                    {form && item?.description && (
-                      <Text
-                        as="p"
-                        id={descriptionId}
-                        font="secondary-body"
-                        color="text-03"
-                        wordWrap="wrap-anywhere"
-                      >
-                        {item.description}
-                      </Text>
-                    )}
-                  </div>
+                  )}
+                  {!form && (
+                    <InputTypeIn
+                      key={`${item.id}-note`}
+                      value={choice.note}
+                      placeholder={t("other.placeholder")}
+                      aria-label={t("other.ariaLabel", {
+                        header: item.header,
+                      })}
+                      onChange={(event) =>
+                        setChoice(item, {
+                          optionLabels: item.multi_select
+                            ? choice.optionLabels
+                            : [],
+                          note: event.target.value,
+                        })
+                      }
+                    />
+                  )}
                 </Section>
-                {total > 1 && (
-                  <Text
-                    as="p"
-                    font="secondary-body"
-                    color="text-03"
-                    aria-live="polite"
-                  >
-                    {t("page.progress", { current: page + 1, total })}
-                  </Text>
-                )}
-              </Section>
-              {item && (
-                <div
-                  ref={pageRef}
-                  role="group"
-                  aria-label={item.header}
-                  tabIndex={-1}
-                  className="outline-none"
-                >
-                  <Section gap={3} alignItems="stretch" height="auto">
-                    {item.input ? (
-                      <InputTypeIn
-                        key={`${item.id}-input`}
-                        type={inputType(item)}
-                        variant={skippedTime ? "error" : "primary"}
-                        value={choice.note}
-                        aria-label={item.question}
-                        aria-describedby={
-                          form && item.description ? descriptionId : undefined
-                        }
-                        aria-required={!item.optional}
-                        aria-invalid={skippedTime}
-                        maxLength={item.input.max_length ?? undefined}
-                        min={item.input.minimum ?? undefined}
-                        max={item.input.maximum ?? undefined}
-                        onChange={(event) =>
-                          setChoice(item, {
-                            optionLabels: [],
-                            note: event.target.value,
-                          })
-                        }
-                      />
-                    ) : (
-                      <QuestionOptions
-                        key={item.id}
-                        question={item}
-                        selected={choice.optionLabels}
-                        onSelect={(optionLabel) =>
-                          setChoice(
-                            item,
-                            !item.multi_select
-                              ? {
-                                  optionLabels:
-                                    item.optional &&
-                                    choice.optionLabels.includes(optionLabel)
-                                      ? []
-                                      : [optionLabel],
-                                  note: "",
-                                }
-                              : {
-                                  ...choice,
-                                  optionLabels: choice.optionLabels.includes(
-                                    optionLabel
-                                  )
-                                    ? choice.optionLabels.filter(
-                                        (label) => label !== optionLabel
-                                      )
-                                    : [...choice.optionLabels, optionLabel],
-                                }
-                          )
-                        }
-                      />
-                    )}
-                    {skippedTime && (
-                      <Text
-                        as="p"
-                        role="alert"
-                        font="secondary-body"
-                        color="status-error-05"
-                      >
-                        {t("elicitation.skippedTime")}
-                      </Text>
-                    )}
-                    {!form && (
-                      <InputTypeIn
-                        key={`${item.id}-note`}
-                        value={choice.note}
-                        placeholder={t("other.placeholder")}
-                        aria-label={t("other.ariaLabel", {
-                          header: item.header,
-                        })}
-                        onChange={(event) =>
-                          setChoice(item, {
-                            optionLabels: item.multi_select
-                              ? choice.optionLabels
-                              : [],
-                            note: event.target.value,
-                          })
-                        }
-                      />
-                    )}
-                  </Section>
-                </div>
-              )}
-              {error && (
-                <Text
-                  as="p"
-                  role="alert"
-                  font="secondary-body"
-                  color="status-error-05"
-                >
-                  {error}
-                </Text>
-              )}
-              <Section
-                flexDirection="row"
-                justifyContent="between"
-                gap={4}
-                wrap
-                height="auto"
+              </div>
+            )}
+            {error && (
+              <Text
+                as="p"
+                role="alert"
+                font="secondary-body"
+                color="status-error-05"
               >
-                <Text id={hintId} font="secondary-body" color="text-03">
-                  {footerHint ?? ""}
-                </Text>
-                <Section
-                  flexDirection="row"
-                  justifyContent="end"
-                  gap={2}
-                  width="fit"
-                  height="auto"
+                {error}
+              </Text>
+            )}
+          </Section>
+        }
+        footer={
+          <>
+            <Text id={hintId} font="secondary-body" color="text-03">
+              {footerHint ?? ""}
+            </Text>
+            <Section
+              flexDirection="row"
+              justifyContent="end"
+              gap={2}
+              width="fit"
+              height="auto"
+            >
+              {form && (
+                <Button
+                  prominence="secondary"
+                  size="sm"
+                  disabled={submitting}
+                  onClick={() => void submit(true)}
                 >
-                  {form && (
-                    <Button
-                      prominence="secondary"
-                      size="sm"
-                      disabled={submitting}
-                      onClick={() => void submit(true)}
-                    >
-                      {t("elicitation.decline")}
-                    </Button>
-                  )}
-                  {total > 1 && (
-                    <Button
-                      prominence="secondary"
-                      size="sm"
-                      disabled={page === 0}
-                      onClick={() => turnTo(page - 1)}
-                    >
-                      {tCommon("backButton.label")}
-                    </Button>
-                  )}
-                  {isLastPage ? (
-                    <Button
-                      key="submit"
-                      prominence="primary"
-                      size="sm"
-                      disabled={!complete || submitting}
-                      aria-describedby={footerHint ? hintId : undefined}
-                      onClick={() => void submit()}
-                    >
-                      {t("submit")}
-                    </Button>
-                  ) : (
-                    <Button
-                      key="next"
-                      prominence="primary"
-                      size="sm"
-                      onClick={() => turnTo(page + 1)}
-                    >
-                      {t("page.next")}
-                    </Button>
-                  )}
-                </Section>
-              </Section>
+                  {t("elicitation.decline")}
+                </Button>
+              )}
+              {total > 1 && (
+                <Button
+                  prominence="secondary"
+                  size="sm"
+                  disabled={page === 0}
+                  onClick={() => turnTo(page - 1)}
+                >
+                  {tCommon("backButton.label")}
+                </Button>
+              )}
+              {isLastPage ? (
+                <Button
+                  key="submit"
+                  prominence="primary"
+                  size="sm"
+                  disabled={!complete || submitting}
+                  aria-describedby={footerHint ? hintId : undefined}
+                  onClick={() => void submit()}
+                >
+                  {t("submit")}
+                </Button>
+              ) : (
+                <Button
+                  key="next"
+                  prominence="primary"
+                  size="sm"
+                  onClick={() => turnTo(page + 1)}
+                >
+                  {t("page.next")}
+                </Button>
+              )}
             </Section>
-          </div>
-        </div>
-      </CometEdge>
+          </>
+        }
+      />
     </div>
   );
 }

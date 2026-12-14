@@ -33,7 +33,12 @@
   make them interrupt instead. Ctrl/Cmd+Enter always queues the next turn.
   Each pending message has Send now, which interrupts current work first.
   Arrow keys in the empty input highlight a pending message, and Enter sends
-  it now. Interrupting also stops speech playback. Queued text survives reload
+  it now. Otherwise Up on the composer's first line and Down on its last recall
+  the chat's sent messages (`lib/chat/hooks.ts:useComposerHistory`); Down past
+  the newest brings back the unsent draft, which stays the chat's saved draft
+  while a sent message shows. Another chat starts over. Up and Down on the page itself, with
+  no control focused, focus the composer and recall too
+  (`lib/chat/typeToFocus.ts`). Interrupting also stops speech playback. Queued text survives reload
   and browser closure. A send that arrives
   after the response ends becomes a queued turn. One pending request runs at a
   time; text sent meanwhile stays in the input. Editing withdraws the pending
@@ -123,8 +128,9 @@
   integrations and skills, which open popovers with the items, across from
   "Create" or "Resume" and "Reject"; a resume card also links to the task
   page. An empty list has no count, and a list that the server could not
-  read (`null`) shows a load error. The card does not fold and offers no approval for the chat. Any other request shows as the generic payload. Every request that waits
-  for the user, approval or question, shows in the requests dock above the
+  read (`null`) shows a load error. The card offers no approval for the chat. Any other request shows as the generic payload. Every request that waits
+  for the user, approval or question, shows in the requests dock, on one shell
+  (`sections/approvals/RequestCard.tsx`: a header that folds the details, open at first, and footer buttons), above the
   input bar and its model selector row (`sections/chat/ToolRequestsDock.tsx`,
   rendered by `views/AppPage.tsx`, also above `SubagentBar` in the subagent
   view, and by the extension page `app/nrf/NRFPage.tsx`): the requests of every reply of the chat, of their background
@@ -594,15 +600,15 @@
   retry ([[rate-and-usage-limits]]).
 - **After a failed answer**, the next message continues the conversation
   after it. The model sees the question and the saved partial answer. While
-  the failed answer is the latest message, its banner offers **Regenerate**.
+  the failed answer is the latest message, its banner offers **Retry**.
   It sends a new copy of the question as a sibling branch, and the failed turn
   moves to the hidden branch. After a later message, the banner has no
-  **Regenerate**.
+  **Retry**.
 - **When the server rejects a send before it saves the question** (an HTTP
   error, a usage limit or a setup error, with no message IDs), nothing of the
   turn stays in the chat. The tree returns to its state before the send, the
   text goes back to the input bar, and the error shows below the chat with no
-  **Regenerate**. A rejected regeneration keeps the earlier answer. A network
+  **Retry**. A rejected regeneration keeps the earlier answer. A network
   failure without IDs can still have reached the server, so its turn stays in
   the tree. The next message follows the last saved message, so that turn
   becomes a hidden branch until saved history replaces it.
@@ -719,7 +725,9 @@ document load of `/app` preloads the requests the chat waits for
 (`lib/chat/preload.ts`). A rule with `:has()` on a page container and `*` as
 its target, or Tailwind's `group-has-*`, makes each DOM or focus change compute
 the style of the whole page again; name the target (`data-activity-room`,
-`MESSAGE_FOOTER_REVEAL`). A send from a new session makes its chat current
+Opal `Hoverable`'s `.hoverable-item`). Every message's toolbar is a
+`MessageFooter` (`lib/timeline/chat/message/MessageFooter.tsx`), a
+`Hoverable.Item` of its message's `Hoverable.Root group="message"`. A send from a new session makes its chat current
 before the URL changes, so a switch to a new session in that gap writes no new
 URL; `openNewSession` and `linkToNewSession` clear the current chat for that
 case. `AppChrome`'s `PendingRoute` loader is
@@ -1672,6 +1680,15 @@ Opening or deleting the chat clears its record. Signing out clears all records.
 - **The page-level `Dropzone` sets `noClick` and `noPaste`.** The input bar
   handles click and paste uploads. Without `noPaste`, one paste attaches the
   file twice.
+- **The model selector row separates ingress from egress.** What comes in
+  from the agent sits above it, near the reply: the requests dock and
+  read-aloud (`web/src/sections/input/ReadAloudCard.tsx`, rendered by
+  `web/src/views/AppPage.tsx` and the extension's `web/src/app/nrf/NRFPage.tsx`).
+  One read-aloud plays at a time: a message's read-aloud stops the one before
+  it (`VoiceModeProvider`'s `registerManualTTSStopHandler`). What goes out sits below it, near the composer:
+  the microphone, the queued messages, the edit banner and the queue error
+  (`web/src/sections/input/AppInputBar.tsx`). A new widget above the composer
+  takes the side of its direction.
 
 ---
 

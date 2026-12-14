@@ -42,7 +42,13 @@ const CURSOR_GLIDE_MS = 250;
  * as they are.
  */
 export interface ResponseItem {
-  kind: "run" | "text" | "card" | "question";
+  /**
+   * A run or question card is a padded surface and sits at the response's
+   * edge. A notice, such as a stopped response's card, has its own border and
+   * padding, so it sits there too. Every other item punches in to line up
+   * with a run card's icon (`ResponseInset`).
+   */
+  kind: "run" | "text" | "card" | "question" | "notice";
   key: React.Key;
   node: React.ReactNode;
   /**
@@ -328,7 +334,11 @@ export function Response({
               )}
             >
               <Presence appear={appear} grow>
-                <ResponseInset>{item.node}</ResponseInset>
+                {item.kind === "notice" ? (
+                  item.node
+                ) : (
+                  <ResponseInset>{item.node}</ResponseInset>
+                )}
               </Presence>
             </div>
           );

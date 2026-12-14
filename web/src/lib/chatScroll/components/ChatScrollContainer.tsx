@@ -155,8 +155,12 @@ function footerHeight(contentWrapper: HTMLElement | null): number {
   return height;
 }
 
+/** The bottom fade ends at the composer's top, not the view's bottom: the
+ *  composer is laid over the view, and its model row has no fill, so content
+ *  that faded only behind the composer showed through that row. */
 function buildContentMask(): string {
-  return `linear-gradient(to bottom, transparent 0%, transparent 0rem, black ${TOP_FADE_HEIGHT}, black calc(100% - ${BOTTOM_FADE_HEIGHT}), transparent 100%)`;
+  const composerTop = "calc(100% - var(--app-composer-height, 0px))";
+  return `linear-gradient(to bottom, transparent 0%, transparent 0rem, black ${TOP_FADE_HEIGHT}, black calc(100% - var(--app-composer-height, 0px) - ${BOTTOM_FADE_HEIGHT}), transparent ${composerTop}, transparent 100%)`;
 }
 
 const ChatScrollContainer = React.memo(

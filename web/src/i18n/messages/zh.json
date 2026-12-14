@@ -11986,6 +11986,17 @@
         "noModels": {
           "askAdminTooltip": "聊天尚未就绪。请让管理员连接一个 AI 模型，然后即可开始使用。"
         },
+        "stopHint": {
+          "label": "停止"
+        },
+        "historyHint": {
+          "previous": {
+            "label": "上一条"
+          },
+          "next": {
+            "label": "下一条"
+          }
+        },
         "readOnly": {
           "tooltip": "playground 现为只读：试用已结束。"
         }
@@ -12070,7 +12081,7 @@
           "ariaLabel": "移除排队的消息：{message}"
         },
         "editHint": {
-          "label": "编辑 ·"
+          "label": "编辑"
         },
         "removeHint": {
           "label": "移除"
@@ -12085,7 +12096,7 @@
           "ariaLabel": "立即发送：{message}"
         },
         "sendHint": {
-          "label": "立即发送 ·"
+          "label": "立即发送"
         }
       },
       "sharedAppInputBar": {
@@ -12139,7 +12150,7 @@
     "messages": {
       "agentMessage": {
         "stoppedGeneration": {
-          "text": "用户已停止生成"
+          "text": "用户停止了生成"
         },
         "timedOut": {
           "text": "回复已达到时间限制，因此已停止。"
@@ -12293,6 +12304,18 @@
         },
         "validationError": {
           "title": "验证错误"
+        },
+        "saveError": {
+          "title": "保存错误"
+        },
+        "streamInterrupted": {
+          "title": "流已中断"
+        },
+        "startupError": {
+          "title": "启动错误"
+        },
+        "agentError": {
+          "title": "智能体错误"
         }
       },
       "navigation": {
@@ -12369,7 +12392,7 @@
         }
       },
       "messageTime": {
-        "yesterdayLabel": "昨天 {time}"
+        "label": "{time}，{date}"
       },
       "multiModelPanel": {
         "deselectButton": {
@@ -12419,10 +12442,7 @@
       },
       "resubmit": {
         "regenerateButton": {
-          "label": "重新生成"
-        },
-        "responseError": {
-          "text": "回复出现错误。"
+          "label": "重试"
         }
       },
       "text": {

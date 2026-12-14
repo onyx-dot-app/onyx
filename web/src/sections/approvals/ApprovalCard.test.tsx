@@ -48,10 +48,10 @@ function foldButton(name: string | RegExp = title): HTMLElement {
 }
 
 describe("pending", () => {
-  it("starts folded, with the title and the deadline in the header", () => {
+  it("starts open, with the title and the deadline in the header", () => {
     renderCard();
 
-    expect(foldButton()).toHaveAttribute("aria-expanded", "false");
+    expect(foldButton()).toHaveAttribute("aria-expanded", "true");
     const heading = screen.getByText(title);
     expect(heading).toBeVisible();
     // The deadline ends the header row, without seconds, before the fold
@@ -65,19 +65,14 @@ describe("pending", () => {
       time.compareDocumentPosition(foldButton()) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
-    // The header says what the request asks; the details wait for a click.
-    expect(screen.queryByText("Posts a message")).not.toBeInTheDocument();
-    expect(screen.queryByText("#general")).not.toBeInTheDocument();
+    expect(screen.getByText("#general")).toBeVisible();
     expect(
       screen.getByRole("button", { name: copy.approveOnce.ariaLabel })
     ).toBeVisible();
   });
 
-  it("opens to show the details between the header and the decisions", async () => {
-    const user = setupUser();
+  it("shows the details between the header and the decisions", () => {
     renderCard();
-
-    await user.click(foldButton());
 
     expect(foldButton()).toHaveAttribute("aria-expanded", "true");
     // A single action is named only in the header.
@@ -99,12 +94,8 @@ describe("pending", () => {
     ).toBeTruthy();
   });
 
-  it("shows the subtitle as the first line of the details", async () => {
-    const user = setupUser();
+  it("shows the subtitle as the first line of the details", () => {
     renderCard({ subtitle: "Confirm\u202E the channel." });
-    expect(screen.queryByText("Confirm the channel.")).not.toBeInTheDocument();
-
-    await user.click(foldButton());
 
     const subtitle = screen.getByText("Confirm the channel.");
     expect(subtitle).toBeVisible();
@@ -217,8 +208,7 @@ describe("pending", () => {
     );
   });
 
-  it("counts several actions and lists them in the details", async () => {
-    const user = setupUser();
+  it("counts several actions and lists them in the details", () => {
     renderCard({
       actions: [
         { id: "send", name: "Send message", description: "Posts a message" },
@@ -228,8 +218,6 @@ describe("pending", () => {
     expect(announcement()).toHaveTextContent(
       /^Approval requested: 2 actions in Slack\. Approve by/
     );
-
-    await user.click(foldButton("Onyx wants to run 2 actions in Slack"));
 
     expect(screen.getByText("Send message: Posts a message")).toBeVisible();
     expect(screen.getByText("Delete message")).toBeVisible();
@@ -253,8 +241,7 @@ describe("pending", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("wraps long action text and keeps the title on one line", async () => {
-    const user = setupUser();
+  it("wraps long action text and keeps the title on one line", () => {
     const description = `Calls ${"/very/long/path".repeat(20)}`;
     const { unmount } = renderCard({
       actions: [{ id: "send", name: "Send message", description }],
@@ -262,7 +249,6 @@ describe("pending", () => {
     // The title stays on one line, as a tool card's does; a cut one shows in
     // a tooltip.
     expect(screen.getByText(title)).toHaveClass("truncate");
-    await user.click(foldButton());
     expect(screen.getByText(description)).not.toHaveClass("truncate");
     unmount();
 
@@ -272,14 +258,12 @@ describe("pending", () => {
         { id: "delete", name: "Delete message" },
       ],
     });
-    await user.click(foldButton("Onyx wants to run 2 actions in Slack"));
     expect(screen.getByText(`Send message: ${description}`)).not.toHaveClass(
       "truncate"
     );
   });
 
-  it("shows the headline and payload without bidi controls", async () => {
-    const user = setupUser();
+  it("shows the headline and payload without bidi controls", () => {
     // U+202E reverses the text after it, so "fdp.sbeR" would read "Rebs.pdf"
     const { container } = renderCard({
       actions: [{ id: "delete", name: "Delete \u202Efdp.sbeR" }],
@@ -295,7 +279,6 @@ describe("pending", () => {
     });
 
     expect(screen.getByText("Onyx wants to run Delete fdp.sbeR")).toBeVisible();
-    await user.click(foldButton("Onyx wants to run Delete fdp\\.sbeR"));
     expect(screen.getByText("fdp.sbeR (1 version)")).toBeVisible();
     expect(container.textContent).not.toContain("\u202E");
   });
@@ -315,16 +298,17 @@ describe("pending", () => {
     }
   });
 
-  it("opens and folds the details but keeps the decisions", async () => {
+  it("folds and opens the details but keeps the decisions", async () => {
     const user = setupUser();
     renderCard();
 
     await user.click(foldButton());
-    expect(foldButton()).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("#general")).toBeVisible();
+    expect(foldButton()).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("#general")).not.toBeInTheDocument();
 
     await user.click(foldButton());
-    expect(foldButton()).toHaveAttribute("aria-expanded", "false");
+    expect(foldButton()).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("#general")).toBeVisible();
     expect(
       screen.getByRole("button", { name: copy.approveOnce.ariaLabel })
     ).toBeVisible();
@@ -334,6 +318,7 @@ describe("pending", () => {
     jest.spyOn(console, "error").mockImplementation(() => {});
     const user = setupUser();
     renderCard({ onDecide: () => Promise.reject(new Error("offline")) });
+    await user.click(foldButton());
     expect(foldButton()).toHaveAttribute("aria-expanded", "false");
 
     await user.click(
@@ -356,21 +341,18 @@ describe("pending", () => {
     );
   });
 
-  it("shows the details of a card that does not fold, with no fold button", () => {
+  it("folds every card, a short one too", () => {
     render(
       <ApprovalCard
         actions={[{ id: "send", name: "Send message" }]}
         subtitle="Confirm the channel."
-        collapsible={false}
         body={<PayloadView payload={{ channel: "#general" }} />}
         onDecide={async () => {}}
       />
     );
     expect(screen.getByText("Confirm the channel.")).toBeVisible();
     expect(screen.getByText("#general")).toBeVisible();
-    expect(
-      screen.queryByRole("button", { name: /^(Expand|Fold) / })
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Fold / })).toBeInTheDocument();
   });
 
   it("shows a request's own buttons and announcement in place of the decisions", () => {
@@ -379,7 +361,6 @@ describe("pending", () => {
         actions={[{ id: "1", name: "Slack" }]}
         title="Onyx wants to connect Slack"
         announcement="Onyx wants to connect Slack"
-        collapsible={false}
         body={null}
         decisions={<button type="button">Not now</button>}
       />
@@ -395,11 +376,11 @@ describe("pending", () => {
     render(
       <ApprovalCard
         actions={[{ id: "1", name: "Slack" }]}
-        collapsible={false}
         body={null}
         decisions={null}
       />
     );
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    // Only the header's fold button is left.
+    expect(screen.getByRole("button")).toHaveAccessibleName(/^Fold /);
   });
 });

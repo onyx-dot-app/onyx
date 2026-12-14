@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 
-import { Button, CometEdge, Line, Text, Tooltip } from "@opal/components";
+import { Button, Text, Tooltip } from "@opal/components";
+import RequestCard from "@/sections/approvals/RequestCard";
 import { Section } from "@opal/layouts";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
 import type { RichStr } from "@opal/types";
@@ -34,12 +35,6 @@ interface ApprovalCardContentProps {
   /** The first line of the details, e.g. why the request was made. A folded
    *  card hides it with the details. */
   subtitle?: string | RichStr;
-  /**
-   * Whether the header opens and closes the details. A card with a short body
-   * shows it at all times.
-   * @default true
-   */
-  collapsible?: boolean;
   /** A summary in the footer, above the decisions. */
   footerSummary?: React.ReactNode;
   /** Replaces "Approve once" for an action with its own verb. */
@@ -82,7 +77,6 @@ export default function ApprovalCard({
   title: rawTitle,
   announcement,
   approveLabel,
-  collapsible = true,
   footerSummary,
   expiresAt,
   sessionScope = "session",
@@ -92,9 +86,9 @@ export default function ApprovalCard({
 }: ApprovalCardProps) {
   const t = useTranslations("common.approvalCard");
   const format = useFormatter();
-  // A request arrives folded: its header says what it asks. A failed
-  // decision opens it, to show the error.
-  const [isOpen, setIsOpen] = useState(false);
+  // A request arrives open, as every request card does; a failed decision
+  // opens it again, to show the error.
+  const [isOpen, setIsOpen] = useState(true);
   const deadlineTime = expiresAt
     ? format.dateTime(new Date(expiresAt), {
         hour: "numeric",
@@ -227,121 +221,84 @@ export default function ApprovalCard({
   );
 
   return (
-    <div>
-      <div role="status" className="sr-only">
-        <Text as="p" font="main-ui-muted" color="text-04">
-          {deadlineTime
-            ? t("header.requiredBy", { headline, time: deadlineTime })
-            : required}
-        </Text>
-      </div>
-      <CometEdge>
-        {/* The comet draws on this box, around the scrolling one. */}
-        <div className="rounded-12 bg-background-neutral-00">
-          {/* A long request scrolls inside the card's edge. */}
-          <div className="max-h-[45dvh] overflow-y-auto rounded-12">
-            {/* The header and the details are a tool card's `Line`. */}
-            <Line
-              icon={STEP_ICONS.running}
-              title={title}
-              rightChildren={
-                deadline && (
-                  <div className="px-(--padding-text-4)">
-                    <Text
-                      as="p"
-                      font="secondary-body"
-                      color="text-03"
-                      wordWrap="whitespace-nowrap"
-                    >
-                      {deadline}
-                    </Text>
-                  </div>
-                )
-              }
-              filled={false}
-              onClick={
-                collapsible ? () => setIsOpen((open) => !open) : undefined
-              }
-              bodyInset="title"
-              expandable
-              expanded={collapsible ? isOpen : true}
-              expandedContent={details}
-            />
-            {/* The footer starts where the title's text does: the card's
-                padding and `Line`'s title inset, 2rem (the glyph's 2px
-                inset aside). */}
-            <Section
-              gap={1}
-              alignItems="stretch"
-              height="auto"
-              padding={[1, 2, 2, 8]}
-            >
-              {footerSummary}
+    <RequestCard
+      title={title}
+      announcement={
+        deadlineTime
+          ? t("header.requiredBy", { headline, time: deadlineTime })
+          : required
+      }
+      headerAside={
+        deadline && (
+          <Text
+            as="p"
+            font="secondary-body"
+            color="text-03"
+            wordWrap="whitespace-nowrap"
+          >
+            {deadline}
+          </Text>
+        )
+      }
+      open={isOpen}
+      onOpenChange={setIsOpen}
+      details={details}
+      footerSummary={footerSummary}
+      footer={
+        <>
+          {onDecide ? (
+            <>
+              <Button
+                variant="danger"
+                prominence="secondary"
+                size="sm"
+                disabled={submitting}
+                onClick={() => void decide("reject")}
+                aria-label={t("reject.ariaLabel")}
+              >
+                {t("reject.button")}
+              </Button>
               <Section
                 flexDirection="row"
-                justifyContent="between"
+                justifyContent="end"
                 gap={1}
-                wrap
+                width="fit"
                 height="auto"
               >
-                {onDecide ? (
-                  <>
+                <Button
+                  prominence={canApproveForSession ? "secondary" : "primary"}
+                  size="sm"
+                  disabled={submitting}
+                  onClick={() => void decide("approve_once")}
+                  aria-label={
+                    approveLabel?.ariaLabel ?? t("approveOnce.ariaLabel")
+                  }
+                >
+                  {approveLabel?.button ?? t("approveOnce.button")}
+                </Button>
+                {canApproveForSession && (
+                  <Tooltip
+                    tooltip={t(`${sessionCopy}.tooltip`)}
+                    delayDuration={200}
+                  >
                     <Button
-                      variant="danger"
-                      prominence="secondary"
+                      prominence="primary"
                       size="sm"
                       disabled={submitting}
-                      onClick={() => void decide("reject")}
-                      aria-label={t("reject.ariaLabel")}
+                      onClick={() => void decide(scope.decision)}
+                      aria-label={t(`${sessionCopy}.tooltip`)}
                     >
-                      {t("reject.button")}
+                      {t(`${sessionCopy}.button`)}
                     </Button>
-                    <Section
-                      flexDirection="row"
-                      justifyContent="end"
-                      gap={1}
-                      width="fit"
-                      height="auto"
-                    >
-                      <Button
-                        prominence={
-                          canApproveForSession ? "secondary" : "primary"
-                        }
-                        size="sm"
-                        disabled={submitting}
-                        onClick={() => void decide("approve_once")}
-                        aria-label={
-                          approveLabel?.ariaLabel ?? t("approveOnce.ariaLabel")
-                        }
-                      >
-                        {approveLabel?.button ?? t("approveOnce.button")}
-                      </Button>
-                      {canApproveForSession && (
-                        <Tooltip
-                          tooltip={t(`${sessionCopy}.tooltip`)}
-                          delayDuration={200}
-                        >
-                          <Button
-                            prominence="primary"
-                            size="sm"
-                            disabled={submitting}
-                            onClick={() => void decide(scope.decision)}
-                            aria-label={t(`${sessionCopy}.tooltip`)}
-                          >
-                            {t(`${sessionCopy}.button`)}
-                          </Button>
-                        </Tooltip>
-                      )}
-                    </Section>
-                  </>
-                ) : (
-                  decisions
+                  </Tooltip>
                 )}
               </Section>
-            </Section>
-          </div>
-        </div>
-      </CometEdge>
-    </div>
+            </>
+          ) : (
+            decisions
+          )}
+        </>
+      }
+    />
   );
 }

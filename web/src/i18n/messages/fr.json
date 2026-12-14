@@ -11986,6 +11986,17 @@
         "noModels": {
           "askAdminTooltip": "Le chat n'est pas encore prêt. Demandez à votre administrateur de connecter un modèle d'IA, et vous pourrez commencer."
         },
+        "stopHint": {
+          "label": "Arrêter"
+        },
+        "historyHint": {
+          "previous": {
+            "label": "Précédent"
+          },
+          "next": {
+            "label": "Suivant"
+          }
+        },
         "readOnly": {
           "tooltip": "Le playground est en lecture seule : son essai est terminé."
         }
@@ -12070,10 +12081,10 @@
           "ariaLabel": "Retirer le message en attente : {message}"
         },
         "editHint": {
-          "label": "modifier ·"
+          "label": "Modifier"
         },
         "removeHint": {
-          "label": "retirer"
+          "label": "Retirer"
         },
         "editButton": {
           "tooltip": "Modifier le message en file",
@@ -12085,7 +12096,7 @@
           "ariaLabel": "Envoyer maintenant : {message}"
         },
         "sendHint": {
-          "label": "envoyer maintenant ·"
+          "label": "Envoyer maintenant"
         }
       },
       "sharedAppInputBar": {
@@ -12139,7 +12150,7 @@
     "messages": {
       "agentMessage": {
         "stoppedGeneration": {
-          "text": "L'utilisateur a arrêté la génération"
+          "text": "Génération arrêtée par l'utilisateur"
         },
         "timedOut": {
           "text": "La réponse s'est arrêtée, car elle a atteint sa limite de temps."
@@ -12293,6 +12304,18 @@
         },
         "validationError": {
           "title": "Erreur de validation"
+        },
+        "saveError": {
+          "title": "Erreur d'enregistrement"
+        },
+        "streamInterrupted": {
+          "title": "Flux interrompu"
+        },
+        "startupError": {
+          "title": "Erreur de démarrage"
+        },
+        "agentError": {
+          "title": "Erreur de l'agent"
         }
       },
       "navigation": {
@@ -12369,7 +12392,7 @@
         }
       },
       "messageTime": {
-        "yesterdayLabel": "Hier à {time}"
+        "label": "{time}, {date}"
       },
       "multiModelPanel": {
         "deselectButton": {
@@ -12419,10 +12442,7 @@
       },
       "resubmit": {
         "regenerateButton": {
-          "label": "Régénérer"
-        },
-        "responseError": {
-          "text": "Une erreur s'est produite avec la réponse."
+          "label": "Réessayer"
         }
       },
       "text": {

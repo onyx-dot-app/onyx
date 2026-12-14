@@ -1,5 +1,5 @@
 import { act, render, screen } from "@tests/setup/test-utils";
-import { ErrorBanner } from "@/lib/timeline/chat/message/Resubmit";
+import { ErrorBanner } from "@/lib/timeline/chat/message/ErrorBanner";
 import { RATE_LIMITED_ERROR_CODE } from "@/app/app/types";
 import type { SalesHandoff } from "@/lib/playground-sales/types";
 import {
@@ -24,6 +24,22 @@ describe("rate-limit error banner", () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  test("announces the failure, without the countdown", () => {
+    render(
+      <ErrorBanner
+        error="You've reached the usage budget for your account."
+        errorCode={RATE_LIMITED_ERROR_CODE}
+        details={{ reset_at: "2026-07-28T12:00:30Z" }}
+      />
+    );
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(
+      "You've reached the usage budget for your account."
+    );
+    expect(alert).not.toHaveTextContent(/Resets in/);
   });
 
   test("updates when the reset time is reached", () => {

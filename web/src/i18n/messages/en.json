@@ -11986,6 +11986,17 @@
         "noModels": {
           "askAdminTooltip": "Chat isn't ready yet. Ask your admin to connect an AI model, and you're good to go."
         },
+        "stopHint": {
+          "label": "Stop"
+        },
+        "historyHint": {
+          "previous": {
+            "label": "Previous"
+          },
+          "next": {
+            "label": "Next"
+          }
+        },
         "readOnly": {
           "tooltip": "The playground is read-only: its trial has ended."
         }
@@ -12070,10 +12081,10 @@
           "ariaLabel": "Remove queued message: {message}"
         },
         "editHint": {
-          "label": "edit ·"
+          "label": "Edit"
         },
         "removeHint": {
-          "label": "remove"
+          "label": "Remove"
         },
         "editButton": {
           "tooltip": "Edit queued message",
@@ -12085,7 +12096,7 @@
           "ariaLabel": "Send now: {message}"
         },
         "sendHint": {
-          "label": "send now ·"
+          "label": "Send Now"
         }
       },
       "sharedAppInputBar": {
@@ -12139,7 +12150,7 @@
     "messages": {
       "agentMessage": {
         "stoppedGeneration": {
-          "text": "User has stopped generation"
+          "text": "User stopped generation"
         },
         "timedOut": {
           "text": "The response stopped because it reached its time limit."
@@ -12293,6 +12304,18 @@
         },
         "validationError": {
           "title": "Validation Error"
+        },
+        "saveError": {
+          "title": "Save Error"
+        },
+        "streamInterrupted": {
+          "title": "Stream Interrupted"
+        },
+        "startupError": {
+          "title": "Startup Error"
+        },
+        "agentError": {
+          "title": "Agent Error"
         }
       },
       "navigation": {
@@ -12369,7 +12392,7 @@
         }
       },
       "messageTime": {
-        "yesterdayLabel": "Yesterday at {time}"
+        "label": "{time}, {date}"
       },
       "multiModelPanel": {
         "deselectButton": {
@@ -12419,10 +12442,7 @@
       },
       "resubmit": {
         "regenerateButton": {
-          "label": "Regenerate"
-        },
-        "responseError": {
-          "text": "There was an error with the response."
+          "label": "Retry"
         }
       },
       "text": {

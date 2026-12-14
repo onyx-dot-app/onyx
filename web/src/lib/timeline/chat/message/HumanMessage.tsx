@@ -18,11 +18,8 @@ import { Section } from "@opal/layouts";
 import { useOverflow } from "@opal/hooks";
 import MessageNavigation from "./MessageNavigation";
 import FileDisplay from "./FileDisplay";
-import MessageTime from "@/lib/timeline/chat/message/MessageTime";
-import {
-  MESSAGE_ACTION_SIZING,
-  MESSAGE_FOOTER_REVEAL,
-} from "@/lib/chat/layout";
+import { Hoverable } from "@opal/core";
+import MessageFooter from "@/lib/timeline/chat/message/MessageFooter";
 import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
 import { userMessageParts } from "@/lib/chat/userMessageParts";
 import type { ComposedMention, MessageEdit, Mention } from "@/lib/chat/types";
@@ -208,84 +205,73 @@ const HumanMessage = React.memo(function HumanMessage({
   };
 
   return (
-    <Section
-      id="onyx-human-message"
-      justifyContent="start"
-      alignItems="end"
-      height="fit"
-      gap={0}
-      className="group/message relative"
-    >
-      <MessageNavigation speaker="user" actionsId={actionsId} />
-      <FileDisplay
-        files={files || []}
-        setPresentingDocument={setPresentingDocument}
-      />
-      <HumanMessageBubble
-        content={content}
-        mentions={mentions}
-        findKey={chatFindTextKey("user", nodeId)}
-      />
+    <Hoverable.Root group="message">
       <Section
-        flexDirection="row"
-        justifyContent="end"
-        alignItems="center"
-        width="fit"
+        id="onyx-human-message"
+        justifyContent="start"
+        alignItems="end"
         height="fit"
-        gap={0.5}
-        id={actionsId}
-        // The bubble's fill makes the space under it look smaller than under
-        // a reply's bare text, so this band moves down 0.25rem. A translate
-        // leaves the layout, so messages stay 4rem apart.
-        className={cn(
-          MESSAGE_FOOTER_REVEAL,
-          MESSAGE_ACTION_SIZING,
-          "translate-y-1"
-        )}
+        gap={0}
+        className="relative"
       >
-        {siblingIndex >= 0 &&
-          onMessageSelection &&
-          otherMessagesCanSwitchTo &&
-          otherMessagesCanSwitchTo.length > 1 && (
-            <MessageSwitcher
-              disableForStreaming={disableSwitchingForStreaming}
-              currentPage={siblingIndex + 1}
-              totalPages={otherMessagesCanSwitchTo.length}
-              handlePrevious={() => selectSibling(siblingIndex - 1)}
-              handleNext={() => selectSibling(siblingIndex + 1)}
-            />
-          )}
-        <CopyButton
-          getCopyText={() => content}
-          prominence="tertiary"
-          size="sm"
-          data-testid="HumanMessage/copy-button"
+        <MessageNavigation speaker="user" actionsId={actionsId} />
+        <FileDisplay
+          files={files || []}
+          setPresentingDocument={setPresentingDocument}
         />
-        {onEdit && messageId != null && (
-          <Button
-            icon={SvgEdit}
+        <HumanMessageBubble
+          content={content}
+          mentions={mentions}
+          findKey={chatFindTextKey("user", nodeId)}
+        />
+        <MessageFooter
+          align="end"
+          timeSent={timeSent}
+          id={actionsId}
+          // The bubble's fill makes the space under it look smaller than under
+          // a reply's bare text, so this band moves down 0.25rem. A translate
+          // leaves the layout, so messages stay 4rem apart.
+          className="translate-y-1"
+        >
+          {siblingIndex >= 0 &&
+            onMessageSelection &&
+            otherMessagesCanSwitchTo &&
+            otherMessagesCanSwitchTo.length > 1 && (
+              <MessageSwitcher
+                disableForStreaming={disableSwitchingForStreaming}
+                currentPage={siblingIndex + 1}
+                totalPages={otherMessagesCanSwitchTo.length}
+                handlePrevious={() => selectSibling(siblingIndex - 1)}
+                handleNext={() => selectSibling(siblingIndex + 1)}
+              />
+            )}
+          <CopyButton
+            getCopyText={() => content}
             prominence="tertiary"
             size="sm"
-            aria-label={t("humanMessage.editButton.tooltip")}
-            tooltip={t("humanMessage.editButton.tooltip")}
-            onClick={() =>
-              onEdit({
-                messageId,
-                message: content,
-                mentions: mentions ?? [],
-                files: files ?? [],
-              })
-            }
-            data-testid="HumanMessage/edit-button"
+            data-testid="HumanMessage/copy-button"
           />
-        )}
-        {timeSent && (
-          <div className="px-1">
-            <MessageTime timeSent={timeSent} />
-          </div>
-        )}
+          {onEdit && messageId != null && (
+            <Button
+              icon={SvgEdit}
+              prominence="tertiary"
+              size="sm"
+              aria-label={t("humanMessage.editButton.tooltip")}
+              tooltip={t("humanMessage.editButton.tooltip")}
+              onClick={() =>
+                onEdit({
+                  messageId,
+                  message: content,
+                  mentions: mentions ?? [],
+                  files: files ?? [],
+                })
+              }
+              data-testid="HumanMessage/edit-button"
+            />
+          )}
+        </MessageFooter>
       </Section>
-    </Section>
+    </Hoverable.Root>
   );
 });
 

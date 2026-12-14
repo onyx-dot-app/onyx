@@ -18,6 +18,22 @@ function belongsToPage(target: EventTarget | null): boolean {
   return document.querySelector(OPEN_LAYER_SELECTOR) === null;
 }
 
+/** Whether Escape should stop the running response: no layer (dialog, menu,
+ *  list) is open to take it, no handler took it, and it was not pressed in a
+ *  field other than the composer. */
+export function shouldStopOnEscape(
+  event: KeyboardEvent,
+  composer: HTMLElement | null
+): boolean {
+  if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) {
+    return false;
+  }
+  if (document.querySelector(OPEN_LAYER_SELECTOR) !== null) return false;
+  const target = event.target;
+  if (target instanceof Node && composer?.contains(target)) return true;
+  return !isTypingTarget(target);
+}
+
 /** Whether a key press outside any field should type into the chat input. */
 export function shouldTypeIntoComposer(event: KeyboardEvent): boolean {
   if (event.defaultPrevented || event.isComposing) return false;
@@ -36,6 +52,22 @@ export function shouldTypeIntoComposer(event: KeyboardEvent): boolean {
 export interface TypeToFocusTarget {
   focus: () => void;
   paste: (data: DataTransfer) => void;
+  recall: (direction: "previous" | "next") => void;
+}
+
+/** Whether Up or Down pressed on the page itself, with nothing focused in
+ *  it, should step the composer's history. A focused control (a tab list, a
+ *  radio group) keeps its own arrows. */
+export function shouldRecallIntoComposer(
+  event: ReactKeyboardEvent<HTMLElement>
+): boolean {
+  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return false;
+  if (event.defaultPrevented || event.nativeEvent.isComposing) return false;
+  if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) {
+    return false;
+  }
+  if (event.target !== event.currentTarget) return false;
+  return belongsToPage(event.target);
 }
 
 export interface TypeToFocusHandlers {
@@ -46,13 +78,21 @@ export interface TypeToFocusHandlers {
 /**
  * Event props for the chat page's focusable root. Typing and pasting that
  * land inside the page but outside any field go to the chat input. A key
- * press only moves focus, so the browser types the character there.
+ * press only moves focus, so the browser types the character there. Up and
+ * Down on the page itself step the composer's history.
  */
 export function typeToFocusHandlers(
   composerRef: RefObject<TypeToFocusTarget | null>
 ): TypeToFocusHandlers {
   return {
     onKeyDown: (event) => {
+      if (shouldRecallIntoComposer(event)) {
+        event.preventDefault();
+        composerRef.current?.recall(
+          event.key === "ArrowUp" ? "previous" : "next"
+        );
+        return;
+      }
       if (shouldTypeIntoComposer(event.nativeEvent)) {
         composerRef.current?.focus();
       }

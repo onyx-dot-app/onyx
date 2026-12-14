@@ -69,6 +69,7 @@ import { paidTierGated } from "@/ce";
 import EESearchUI from "@/ee/sections/SearchUI";
 import useMultiModelChat from "@/hooks/useMultiModelChat";
 import MultiModelSelector from "@/sections/model-selector/MultiModelSelector";
+import ReadAloudCard from "@/sections/input/ReadAloudCard";
 import { useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
 import { resendFiles } from "@/lib/projects/utils";
@@ -594,6 +595,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                       onEmptied={() => chatInputBarRef.current?.focus()}
                     />
                   )}
+                  {!isSearch && <ReadAloudCard />}
                   {hasMessages && activeAgent && (
                     <div className="pb-1">
                       <MultiModelSelector

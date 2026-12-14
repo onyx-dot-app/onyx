@@ -11986,6 +11986,17 @@
         "noModels": {
           "askAdminTooltip": "チャットはまだ準備ができていません。管理者に AI モデルの接続を依頼すれば、すぐに使い始められます。"
         },
+        "stopHint": {
+          "label": "停止"
+        },
+        "historyHint": {
+          "previous": {
+            "label": "前へ"
+          },
+          "next": {
+            "label": "次へ"
+          }
+        },
         "readOnly": {
           "tooltip": "プレイグラウンドは読み取り専用です。トライアルは終了しました。"
         }
@@ -12070,7 +12081,7 @@
           "ariaLabel": "キュー内のメッセージを削除: {message}"
         },
         "editHint": {
-          "label": "編集 ·"
+          "label": "編集"
         },
         "removeHint": {
           "label": "削除"
@@ -12085,7 +12096,7 @@
           "ariaLabel": "今すぐ送信: {message}"
         },
         "sendHint": {
-          "label": "今すぐ送信 ·"
+          "label": "今すぐ送信"
         }
       },
       "sharedAppInputBar": {
@@ -12139,7 +12150,7 @@
     "messages": {
       "agentMessage": {
         "stoppedGeneration": {
-          "text": "ユーザーが生成を停止しました"
+          "text": "ユーザーが生成を停止"
         },
         "timedOut": {
           "text": "応答は制限時間に達したため停止しました。"
@@ -12293,6 +12304,18 @@
         },
         "validationError": {
           "title": "検証エラー"
+        },
+        "saveError": {
+          "title": "保存エラー"
+        },
+        "streamInterrupted": {
+          "title": "ストリームが中断されました"
+        },
+        "startupError": {
+          "title": "開始エラー"
+        },
+        "agentError": {
+          "title": "エージェントエラー"
         }
       },
       "navigation": {
@@ -12369,7 +12392,7 @@
         }
       },
       "messageTime": {
-        "yesterdayLabel": "昨日 {time}"
+        "label": "{time}、{date}"
       },
       "multiModelPanel": {
         "deselectButton": {
@@ -12419,10 +12442,7 @@
       },
       "resubmit": {
         "regenerateButton": {
-          "label": "再生成"
-        },
-        "responseError": {
-          "text": "応答でエラーが発生しました。"
+          "label": "再試行"
         }
       },
       "text": {
