@@ -1,5 +1,5 @@
 {
-  "version": "1.38",
+  "version": "1.39",
   "updated_at": "2026-12-14T00:00:00Z",
   "providers": {
     "openai": {
@@ -48,12 +48,12 @@
           "display_name": "Gemini 4 Argon"
         },
         {
-          "name": "gemini-4-neon",
-          "display_name": "Gemini 4 Neon"
-        },
-        {
           "name": "gemini-4-hydrogen",
           "display_name": "Gemini 4 Hydrogen"
+        },
+        {
+          "name": "gemini-4-neon",
+          "display_name": "Gemini 4 Neon"
         },
         {
           "name": "gemini-4-carbon",
@@ -71,6 +71,10 @@
         {
           "name": "deepseek/deepseek-v4.1-flash-1214",
           "display_name": "DeepSeek V4.1 Flash 1214"
+        },
+        {
+          "name": "qwen/qwen4-35b-a3b",
+          "display_name": "Qwen4 35B A3B"
         },
         {
           "name": "qwen/qwen4-max",
