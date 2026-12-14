@@ -11770,6 +11770,11 @@
       },
       "shareMenu": {
         "label": "مشاركة أو تصدير"
+      },
+      "sharedChat": {
+        "copyLink": {
+          "tooltip": "نسخ رابط المشاركة"
+        }
       }
     },
     "banners": {
@@ -13658,9 +13663,6 @@
         "description": "لم يتم العثور على رسائل في المحادثة المشتركة."
       },
       "header": {
-        "owner": {
-          "text": "بواسطة {name}"
-        },
         "shared": {
           "label": "مشتركة"
         },
@@ -13669,6 +13671,9 @@
         },
         "untitledChat": {
           "title": "محادثة جديدة"
+        },
+        "sharedOnBy": {
+          "text": "تمت المشاركة في {date} بواسطة {name}"
         }
       },
       "inputBar": {

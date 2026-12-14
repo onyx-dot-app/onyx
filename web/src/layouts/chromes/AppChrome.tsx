@@ -25,6 +25,7 @@ import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import FrostedDiv from "@/refresh-components/FrostedDiv";
 import {
   Button,
+  CopyButton,
   Dropdown,
   SelectButton,
   Text,
@@ -58,6 +59,7 @@ import {
   useUrlQuery,
 } from "@opal/navigation";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
+import { sharedChatLink } from "@/lib/chat/sharedChat";
 import { AppChromeLoader } from "@/layouts/chromes/AppChromeLoader";
 import { useRefreshPlaygroundTrial } from "@/lib/playground-trial/hooks";
 import ChromeHeaderEnd, {
@@ -208,6 +210,8 @@ function Header({ titleSlotRef }: HeaderProps) {
     removeSession,
     navigation,
   ]);
+
+  const sharedChatId = appPosition.sharedChat();
 
   return (
     <>
@@ -366,6 +370,18 @@ function Header({ titleSlotRef }: HeaderProps) {
                       tooltip={t("incognitoExit.tooltip")}
                     />
                   )}
+                </FrostedDiv>
+              )}
+              {sharedChatId !== null && (
+                // A reader passes the link on; only the owner changes who
+                // can open it.
+                <FrostedDiv className="flex shrink flex-row items-center">
+                  <CopyButton
+                    idleIcon={SvgShare}
+                    getCopyText={() => sharedChatLink(sharedChatId)}
+                    tooltip={t("sharedChat.copyLink.tooltip")}
+                    data-testid="share-chat-button"
+                  />
                 </FrostedDiv>
               )}
               {appPosition.isChat() &&

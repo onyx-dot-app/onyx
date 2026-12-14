@@ -14,15 +14,7 @@ import SvgLock from "@opal/icons/lock";
 
 import type { IconProps } from "@opal/types";
 import useChatSessions from "@/hooks/useChatSessions";
-import { routeWithQuery } from "@/lib/routes";
-import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-
-function buildShareLink(chatSessionId: string) {
-  const baseUrl = `${window.location.protocol}//${window.location.host}`;
-  return `${baseUrl}${routeWithQuery("/app", {
-    [SEARCH_PARAM_NAMES.SHARED_CHAT_ID]: chatSessionId,
-  })}`;
-}
+import { sharedChatLink } from "@/lib/chat/sharedChat";
 
 async function generateShareLink(chatSessionId: string) {
   const response = await fetch(`/api/chat/chat-session/${chatSessionId}`, {
@@ -32,7 +24,7 @@ async function generateShareLink(chatSessionId: string) {
   });
 
   if (response.ok) {
-    return buildShareLink(chatSessionId);
+    return sharedChatLink(chatSessionId);
   }
   return null;
 }
@@ -110,7 +102,7 @@ export default function ShareChatSessionModal({
     isCurrentlyPublic ? "public" : "private"
   );
   const [shareLink, setShareLink] = useState<string>(
-    isCurrentlyPublic ? buildShareLink(chatSession.id) : ""
+    isCurrentlyPublic ? sharedChatLink(chatSession.id) : ""
   );
   const [isLoading, setIsLoading] = useState(false);
   const updateCurrentChatSessionSharedStatus = useChatSessionStore(

@@ -335,51 +335,35 @@ interface SharedChatTitleProps {
 function SharedChatTitle({ chatSession }: SharedChatTitleProps) {
   const t = useTranslations("chat.sharedChat");
   const locale = useLocale();
+  const sharedOn = humanReadableFormat(chatSession.time_created, locale);
   return (
-    <Section
-      flexDirection="row"
-      justifyContent="between"
-      alignItems="center"
-      gap={2}
-      height="fit"
-    >
-      <TitleCrumbs
-        crumbs={[
-          { key: "shared", label: t("header.shared.label"), truncate: false },
-          {
-            key: "chat",
-            label: chatSession.description || t("header.untitledChat.title"),
-            truncate: true,
-          },
-        ]}
-      />
-      <Section
-        flexDirection="row"
-        width="fit"
-        height="fit"
-        gap={1}
-        className="max-md:hidden"
-      >
-        <Text
-          font="secondary-body"
-          color="text-03"
-          wordWrap="whitespace-nowrap"
-        >
-          {t("header.sharedOn.text", {
-            date: humanReadableFormat(chatSession.time_created, locale),
-          })}
-        </Text>
-        {chatSession.owner_name && (
+    <TitleCrumbs
+      crumbs={[
+        { key: "shared", label: t("header.shared.label"), truncate: false },
+        {
+          key: "chat",
+          label: chatSession.description || t("header.untitledChat.title"),
+          truncate: true,
+        },
+      ]}
+      trailing={
+        // 0.5rem more than the crumbs' own gap: it is a note, not a crumb
+        <div className="shrink-0 ps-2 max-md:hidden">
           <Text
             font="secondary-body"
             color="text-03"
             wordWrap="whitespace-nowrap"
           >
-            {t("header.owner.text", { name: chatSession.owner_name })}
+            {chatSession.owner_name
+              ? t("header.sharedOnBy.text", {
+                  date: sharedOn,
+                  name: chatSession.owner_name,
+                })
+              : t("header.sharedOn.text", { date: sharedOn })}
           </Text>
-        )}
-      </Section>
-    </Section>
+        </div>
+      }
+    />
   );
 }
 

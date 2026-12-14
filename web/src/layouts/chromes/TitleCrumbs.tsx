@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Section } from "@opal/layouts";
 import { Text } from "@opal/components";
 import { type LinkProps, NavLink } from "@opal/navigation";
@@ -16,14 +16,17 @@ export interface TitleCrumb {
 
 interface TitleCrumbsProps {
   crumbs: TitleCrumb[];
+  /** Sits right after the last crumb, which then takes only its own width. */
+  trailing?: ReactNode;
 }
 
 /** The page header's title: crumbs with a slash between them. */
-export default function TitleCrumbs({ crumbs }: TitleCrumbsProps) {
+export default function TitleCrumbs({ crumbs, trailing }: TitleCrumbsProps) {
   return (
     <Section flexDirection="row" justifyContent="start" gap={0.5} height="fit">
       {crumbs.map((crumb, index) => {
         const last = index === crumbs.length - 1;
+        const fills = last && trailing === undefined;
         const text = (
           <Text
             as="p"
@@ -47,8 +50,8 @@ export default function TitleCrumbs({ crumbs }: TitleCrumbsProps) {
               <Section
                 alignItems="stretch"
                 height="fit"
-                grow={last ? 1 : 0}
-                width={last ? undefined : "auto"}
+                grow={fills ? 1 : 0}
+                width={fills ? undefined : "auto"}
                 // A long name truncates when the row is too narrow.
                 shrink
               >
@@ -73,6 +76,7 @@ export default function TitleCrumbs({ crumbs }: TitleCrumbsProps) {
           </Fragment>
         );
       })}
+      {trailing}
     </Section>
   );
 }

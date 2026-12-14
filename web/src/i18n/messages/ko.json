@@ -11770,6 +11770,11 @@
       },
       "shareMenu": {
         "label": "공유 또는 내보내기"
+      },
+      "sharedChat": {
+        "copyLink": {
+          "tooltip": "공유 링크 복사"
+        }
       }
     },
     "banners": {
@@ -13658,9 +13663,6 @@
         "description": "공유된 채팅에 메시지가 없습니다."
       },
       "header": {
-        "owner": {
-          "text": "{name} 작성"
-        },
         "shared": {
           "label": "공유됨"
         },
@@ -13669,6 +13671,9 @@
         },
         "untitledChat": {
           "title": "새 채팅"
+        },
+        "sharedOnBy": {
+          "text": "{date}에 {name} 님이 공유함"
         }
       },
       "inputBar": {

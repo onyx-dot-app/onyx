@@ -1,6 +1,6 @@
 # CopyButton
 
-A button that copies text to the clipboard on click. The icon transitions through three states: idle (`SvgCopy`), copied (`SvgCheck`), and error (`SvgAlertTriangle`). The icon is not overridable by callers.
+A button that copies text to the clipboard on click. The icon transitions through three states: idle (`SvgCopy`), copied (`SvgCheck`), and error (`SvgAlertTriangle`). `idleIcon` replaces the idle icon; the copied and error icons are fixed.
 
 ## Usage
 
@@ -43,5 +43,5 @@ All other `Button` props (except `icon`, `onClick`, `rightIcon`) are forwarded.
 ## Notes
 
 - Uses `navigator.clipboard` when available, falls back to `copy-to-clipboard` package.
-- The icon is always controlled by internal copy state — it cannot be overridden via props.
+- The copied and error icons come from the internal copy state. Only the idle icon can change, through `idleIcon`.
 - The copied / error state resets after 3 seconds.

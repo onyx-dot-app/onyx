@@ -11770,6 +11770,11 @@
       },
       "shareMenu": {
         "label": "Partager ou exporter"
+      },
+      "sharedChat": {
+        "copyLink": {
+          "tooltip": "Copier le lien de partage"
+        }
       }
     },
     "banners": {
@@ -13658,9 +13663,6 @@
         "description": "Aucun message trouvé dans la discussion partagée."
       },
       "header": {
-        "owner": {
-          "text": "par {name}"
-        },
         "shared": {
           "label": "Partagé"
         },
@@ -13669,6 +13671,9 @@
         },
         "untitledChat": {
           "title": "Nouvelle discussion"
+        },
+        "sharedOnBy": {
+          "text": "Partagée le {date} par {name}"
         }
       },
       "inputBar": {

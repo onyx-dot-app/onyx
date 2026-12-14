@@ -1,5 +1,7 @@
 import { createContext } from "react";
 import { create } from "zustand";
+import { routeWithQuery } from "@/lib/routes";
+import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 
 /**
  * The chat shows to a viewer who does not own it: a shared chat. The message
@@ -8,6 +10,13 @@ import { create } from "zustand";
  * and the decision of an approval request or a question.
  */
 export const SharedChatContext = createContext(false);
+
+/** The link that opens a chat's shared view, on this origin. */
+export function sharedChatLink(chatSessionId: string): string {
+  return `${window.location.origin}${routeWithQuery("/app", {
+    [SEARCH_PARAM_NAMES.SHARED_CHAT_ID]: chatSessionId,
+  })}`;
+}
 
 /** A shared chat the viewer opened. */
 export interface OpenedSharedChat {
