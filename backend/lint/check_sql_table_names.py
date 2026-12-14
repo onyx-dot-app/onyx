@@ -22,7 +22,10 @@ flags three shapes:
   roots, less the tables that set a schema in `__table_args__`.
 
 It follows a raw SQL argument through string concatenation, `%`, `.format()`
-and a name assigned a string in the same module. It does not follow a table
+and a name assigned a string in the same scope or at module level. Table
+references in SQL string literals and comments, and references to a CTE of the
+same name, pass. Postgres folds an unquoted name to lower case, so the check
+does too. It does not follow a table
 name through a variable. A name qualified with a schema (`public.x`,
 `{schema}.x`) passes.
 
@@ -37,7 +40,8 @@ import io
 import re
 import sys
 import tokenize
-from collections.abc import Iterable
+from collections import ChainMap
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 # A deliberate exception opts out per statement and must say why:
@@ -75,6 +79,12 @@ _RELATION_LITERAL = re.compile(
     re.IGNORECASE,
 )
 _REGCLASS_CAST = re.compile(r"'([^'.]+)'\s*::\s*regclass", re.IGNORECASE)
+# String literals and comments, which name no table.
+_SQL_NON_CODE = re.compile(r"'(?:[^']|'')*'|--[^\n]*|/\*.*?\*/", re.DOTALL)
+_CTE_NAME = re.compile(
+    _IDENT + r"\s+AS\s+(?:NOT\s+)?(?:MATERIALIZED\s+)?\(", re.IGNORECASE
+)
+_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
 
 _FIX = (
     "Use the ORM objects so schema_translate_map adds the tenant schema: "
@@ -121,9 +131,15 @@ def _is_model_table_name(node: ast.AST) -> bool:
     return isinstance(table, ast.Attribute) and table.attr == "__table__"
 
 
-def _string_assignments(tree: ast.Module) -> dict[str, list[ast.expr]]:
+def _string_assignments(scope: ast.AST) -> dict[str, list[ast.expr]]:
+    """Values assigned to each name in one scope, not in the scopes it nests."""
     assigned: dict[str, list[ast.expr]] = {}
-    for node in ast.walk(tree):
+    pending = list(ast.iter_child_nodes(scope))
+    while pending:
+        node = pending.pop()
+        if isinstance(node, _SCOPES):
+            continue
+        pending.extend(ast.iter_child_nodes(node))
         if isinstance(node, ast.Assign):
             targets, value = node.targets, node.value
         elif isinstance(node, ast.AnnAssign) and node.value is not None:
@@ -137,7 +153,7 @@ def _string_assignments(tree: ast.Module) -> dict[str, list[ast.expr]]:
 
 
 def _sql_texts(
-    node: ast.expr, assigned: dict[str, list[ast.expr]], seen: frozenset[str]
+    node: ast.expr, assigned: Mapping[str, list[ast.expr]], seen: frozenset[str]
 ) -> list[str]:
     """Every text the expression can produce, interpolated values as _EXPR."""
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -177,16 +193,23 @@ def _sql_texts(
     return []
 
 
+def _identifier(match: re.Match[str]) -> str:
+    """Postgres folds an unquoted name to lower case."""
+    return match.group(2) if match.group(1) else match.group(2).lower()
+
+
 def _raw_sql_problems(sql: str, tables: frozenset[str]) -> list[str]:
     problems = (
         [_FIX_MODEL_NAME.format(expr="a model table name")]
         if _MODEL_TABLE in sql
         else []
     )
+    code = _SQL_NON_CODE.sub(" ", sql)
+    ctes = {_identifier(match) for match in _CTE_NAME.finditer(code)}
     problems += [
-        _FIX_TABLE.format(name=match.group(2))
-        for match in _TABLE_REFERENCE.finditer(sql)
-        if match.group(2) in tables
+        _FIX_TABLE.format(name=name)
+        for name in map(_identifier, _TABLE_REFERENCE.finditer(code))
+        if name in tables and name not in ctes
     ]
     problems += [
         _FIX_RELATION.format(function=match.group(1), name=match.group(2))
@@ -204,34 +227,43 @@ class _Finder(ast.NodeVisitor):
         self,
         comments: dict[int, str],
         tables: frozenset[str],
-        assigned: dict[str, list[ast.expr]],
+        module: ast.Module,
     ) -> None:
         self._comments = comments
         self._tables = tables
-        self._assigned = assigned
+        # Innermost scope first, so a local name hides a module name.
+        self._assigned = ChainMap(_string_assignments(module))
         self._statement: ast.stmt | None = None
         # Whether the nearest enclosing call, past `.format()`, takes SQL.
         self._in_sql_call = [False]
+        self._call_lines: list[int] = []
         self.found: dict[int, str] = {}
 
     def visit(self, node: ast.AST) -> None:
         outer = self._statement
         if isinstance(node, ast.stmt):
             self._statement = node
-        if isinstance(node, ast.Call) and _call_name(node) != "format":
+        if isinstance(node, _SCOPES):
+            self._assigned = self._assigned.new_child(_string_assignments(node))
+            super().visit(node)
+            self._assigned = self._assigned.parents
+        elif isinstance(node, ast.Call) and _call_name(node) != "format":
             self._in_sql_call.append(
                 _is_func_call(node) or _call_name(node) in _RAW_SQL_CALLS
             )
+            self._call_lines.append(node.lineno)
             super().visit(node)
+            self._call_lines.pop()
             self._in_sql_call.pop()
         else:
             super().visit(node)
         self._statement = outer
 
     def _flag(self, node: ast.expr, message: str) -> None:
-        """The marker exempts one node: on its own lines or its statement's first."""
+        """The marker exempts one node: on its own lines, the first line of a
+        call around it, or its statement's first line."""
         end = node.end_lineno or node.lineno
-        lines = {*range(node.lineno, end + 1)}
+        lines = {*range(node.lineno, end + 1), *self._call_lines}
         if self._statement is not None:
             lines.add(self._statement.lineno)
         marked = [self._comments[line] for line in lines if line in self._comments]
@@ -274,7 +306,7 @@ def find_text_table_names(source: str, tables: Iterable[str]) -> dict[int, str]:
         if token.type == tokenize.COMMENT
     }
     tree = ast.parse(source)
-    finder = _Finder(comments, frozenset(tables), _string_assignments(tree))
+    finder = _Finder(comments, frozenset(tables), tree)
     finder.visit(tree)
     return dict(sorted(finder.found.items()))
 

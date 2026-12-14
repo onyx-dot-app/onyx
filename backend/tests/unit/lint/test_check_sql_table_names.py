@@ -38,6 +38,10 @@ def _flagged(source: str) -> list[int]:
         '_QUERY = "SELECT id FROM document WHERE id = :id"\n\ndef f(s):\n    return s.execute(text(_QUERY))',
         'text(f"SELECT id FROM document LIMIT {limit}")',
         'text("SELECT id FROM document WHERE id = %s" % doc_id)',
+        'text("SELECT id FROM DOCUMENT")',
+        'text("WITH recent AS (SELECT id FROM document) SELECT id FROM recent")',
+        "text(\"SELECT 'x' AS label FROM document\")",
+        'query = "SELECT id FROM document"\n\ndef f(s):\n    s.execute(text(query))',
     ],
 )
 def test_text_table_or_sequence_name_is_flagged(source: str) -> None:
@@ -66,6 +70,14 @@ def test_text_table_or_sequence_name_is_flagged(source: str) -> None:
         'cursor.execute("SELECT id FROM salesforce_objects")',
         'server_default=text("now()")',
         'print("Copy rows FROM document to the archive")',
+        "text('SELECT id FROM \"DOCUMENT\"')",
+        "text(\"SELECT 'FROM document' AS label\")",
+        'text("SELECT 1 -- FROM document\\n")',
+        'text("WITH document AS (SELECT 1 AS id) SELECT id FROM document")',
+        # A local name in another function does not leak into this one.
+        'def a():\n    query = "rows FROM document"\n    return query\n\n'
+        'def b(s):\n    query = "SELECT 1"\n    s.execute(text(query))',
+        'query = "SELECT id FROM document"\n\ndef f(s):\n    query = "SELECT 1"\n    s.execute(text(query))',
     ],
 )
 def test_orm_and_qualified_names_pass(source: str) -> None:
@@ -87,6 +99,17 @@ def test_marker_with_a_reason_exempts_the_call() -> None:
         "db_session.execute(\n"
         '    text("SELECT id FROM document")'
         "  # sql-table-name: allow (single-tenant maintenance on public)\n"
+        ")\n"
+    )
+    assert _flagged(source) == []
+
+
+def test_marker_on_the_call_line_exempts_a_model_name_inside_it() -> None:
+    source = (
+        "db_session.execute(\n"
+        "    text(  # sql-table-name: allow (single-tenant maintenance on public)\n"
+        '        f"SELECT id FROM {Document.__tablename__}"\n'
+        "    )\n"
         ")\n"
     )
     assert _flagged(source) == []
