@@ -610,20 +610,22 @@ export default function AddIntegrationForm({
     }
   }
 
+  // A GraphQL API with no schema yet loads it with the shared key on Add:
+  // one that refused introspection with no key, or answered it with an
+  // error.
+  const loadsWithKey =
+    detection?.shape === "graphql" &&
+    !detection.config.graphql_schema &&
+    (detection.needsKey || (detection.apiError !== null && needsKeys));
+
   async function add() {
     setError(null);
     setKeyRefused(false);
     const missingKey = needsKeys && keys.some((key) => !keyValues[key]?.trim());
     const invalid =
       !name.trim() || signInErrors(signIn).length > 0 || missingKey;
-    // A GraphQL API with no schema yet loads it with the shared key: one
-    // that refused introspection with no key, or answered it with an error.
-    const loadWithKey =
-      detection?.shape === "graphql" &&
-      !detection.config.graphql_schema &&
-      (detection.needsKey || (detection.apiError !== null && needsKeys));
     const found =
-      detection?.shape === "graphql" && loadWithKey && !invalid
+      detection?.shape === "graphql" && loadsWithKey && !invalid
         ? await schemaWithKey(detection)
         : detection;
     if (detection && !found) return;
@@ -1023,7 +1025,7 @@ export default function AddIntegrationForm({
                     : !showErrors || found.config.graphql_schema
                       ? undefined
                       : // One key for everyone loads the schema on Add.
-                        needsKeys
+                        needsKeys && loadsWithKey
                         ? undefined
                         : !found.needsKey
                           ? t("graphql.schema.required")
