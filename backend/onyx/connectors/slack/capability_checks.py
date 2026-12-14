@@ -797,9 +797,11 @@ class _OrgPrivateChannelListingCheck(_SlackCheck):
             check_id=_ORG_PRIVATE_LISTING_CHECK_ID,
             display_name="Search private channels",
             remediation=(
-                "Give the Org Admin the Channel Management role with access to "
-                "public and private channels, or install the app as the Org "
-                "Primary Owner. Grant the `admin.conversations:read` user scope."
+                "Give the Org Admin the 'Manage private channels at the org "
+                "level' and 'Manage public channels at the org level' "
+                "permissions (Roles & permissions > Account types), or install "
+                "the app as the Org Primary Owner. Grant the "
+                "`admin.conversations:read` user scope."
             ),
         )
 
@@ -854,14 +856,14 @@ class _OrgPrivateChannelListingCheck(_SlackCheck):
                 raise InsufficientPermissionsError(
                     "The Org Admin cannot search private channels "
                     "(`admin.conversations.search` returned `not_allowed`). The "
-                    "admin needs the Channel Management role with access to "
-                    "private channels. By default, only the Org Primary Owner "
-                    "has it.",
+                    "admin needs the 'Manage private channels at the org level' "
+                    "permission. By default, only the Org Primary Owner has it.",
                     summary="Admin cannot manage private channels",
                     description=(
                         "Only an admin who can manage private channels can find "
-                        "them.\nGive the admin the Channel Management role for "
-                        "private channels, or install the app as the Primary Owner."
+                        "them.\nGive the admin the 'Manage private channels at "
+                        "the org level' permission, or install the app as the "
+                        "Primary Owner."
                     ),
                 ) from (slack_api_error_detail(e) or e)
             _raise_for_slack_api_error(
