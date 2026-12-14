@@ -1062,6 +1062,7 @@ async def process_oauth_callback(
         mcp_server,
         client_info,
         code,
+        admin_entered_client=mcp_oauth_setup_mode(user_config_data) == "own_client",
     )
 
     db_session.commit()

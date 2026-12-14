@@ -10,6 +10,7 @@ the DB layer and the outbound network call.
 """
 
 import asyncio
+import base64
 import threading
 import time
 from collections.abc import AsyncIterator, Iterator
@@ -368,6 +369,168 @@ def test_refresh_uses_basic_auth_for_client_secret_basic(
         "client_id": ["cid"],
     }
     assert sent_request.headers["Authorization"] == "Basic Y2lkOmNzZWNyZXQ="
+
+
+def _client_auth_config(
+    *,
+    setup_mode: str | None,
+    client_secret: str | None,
+    token_endpoint_auth_method: str,
+    auth_methods_supported: list[str] | None,
+) -> dict[str, Any]:
+    metadata: dict[str, Any] = {
+        "issuer": "https://gitlab.example.com",
+        "authorization_endpoint": "https://gitlab.example.com/oauth/authorize",
+        "token_endpoint": _TOKEN_ENDPOINT,
+    }
+    if auth_methods_supported is not None:
+        metadata["token_endpoint_auth_methods_supported"] = auth_methods_supported
+    config: dict[str, Any] = {
+        "headers": {"Authorization": "Bearer OLD"},
+        MCPOAuthKeys.TOKENS.value: {
+            "access_token": "OLD",
+            "token_type": "Bearer",
+            "refresh_token": "REFRESH_1",
+        },
+        MCPOAuthKeys.TOKEN_EXPIRES_AT.value: time.time() - 60,
+        MCPOAuthKeys.CLIENT_INFO.value: {
+            "client_id": "c id",
+            "client_secret": client_secret,
+            "redirect_uris": [_REDIRECT_URI],
+            "token_endpoint_auth_method": token_endpoint_auth_method,
+        },
+        MCPOAuthKeys.METADATA.value: metadata,
+    }
+    if setup_mode is not None:
+        config["oauth_setup_mode"] = setup_mode
+    return config
+
+
+@pytest.mark.parametrize("setup_mode", ["own_client", None])
+def test_stored_entered_client_refreshes_with_basic_when_server_requires_it(
+    monkeypatch: pytest.MonkeyPatch,
+    setup_mode: str | None,
+) -> None:
+    config_data = _client_auth_config(
+        setup_mode=setup_mode,
+        client_secret="s:e/c",
+        token_endpoint_auth_method="client_secret_post",
+        auth_methods_supported=["client_secret_basic"],
+    )
+    captured = _install_mocks(monkeypatch, config_data, response=_token_response())
+
+    header = refresh_mcp_oauth_token_if_expired(_server_stub(), 42)
+
+    assert header == "Bearer NEW"
+    sent_request = captured["sent_request"]
+    assert parse_qs(sent_request.content.decode()) == {
+        "grant_type": ["refresh_token"],
+        "refresh_token": ["REFRESH_1"],
+        "client_id": ["c id"],
+    }
+    expected_credentials = base64.b64encode(b"c%20id:s%3Ae%2Fc").decode()
+    assert sent_request.headers["Authorization"] == f"Basic {expected_credentials}"
+    assert (
+        captured["updated_config_data"][MCPOAuthKeys.CLIENT_INFO.value][
+            "token_endpoint_auth_method"
+        ]
+        == "client_secret_post"
+    )
+
+
+@pytest.mark.parametrize(
+    ("setup_mode", "auth_methods_supported"),
+    [
+        ("own_client", ["client_secret_post"]),
+        ("own_client", ["client_secret_basic", "client_secret_post"]),
+        ("own_client", None),
+        ("automatic", ["client_secret_basic"]),
+    ],
+)
+def test_refresh_sends_secret_in_body_unless_entered_client_needs_basic(
+    monkeypatch: pytest.MonkeyPatch,
+    setup_mode: str,
+    auth_methods_supported: list[str] | None,
+) -> None:
+    config_data = _client_auth_config(
+        setup_mode=setup_mode,
+        client_secret="csecret",
+        token_endpoint_auth_method="client_secret_post",
+        auth_methods_supported=auth_methods_supported,
+    )
+    captured = _install_mocks(monkeypatch, config_data, response=_token_response())
+
+    header = refresh_mcp_oauth_token_if_expired(_server_stub(), 42)
+
+    assert header == "Bearer NEW"
+    sent_request = captured["sent_request"]
+    assert parse_qs(sent_request.content.decode()) == {
+        "grant_type": ["refresh_token"],
+        "refresh_token": ["REFRESH_1"],
+        "client_id": ["c id"],
+        "client_secret": ["csecret"],
+    }
+    assert "Authorization" not in sent_request.headers
+
+
+def test_shared_entered_client_refreshes_with_basic_when_server_requires_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    shared_config_data = _client_auth_config(
+        setup_mode="own_client",
+        client_secret="csecret",
+        token_endpoint_auth_method="client_secret_post",
+        auth_methods_supported=["client_secret_basic"],
+    )
+    user_config_data = {
+        key: value
+        for key, value in shared_config_data.items()
+        if key not in (MCPOAuthKeys.CLIENT_INFO.value, "oauth_setup_mode")
+    }
+    configs = {42: user_config_data, 7: shared_config_data}
+    captured = _install_mocks(monkeypatch, user_config_data, response=_token_response())
+    monkeypatch.setattr(
+        mcp_oauth,
+        "extract_connection_data",
+        lambda config, _apply_mask=False: configs[config.id],
+    )
+
+    provider = make_oauth_provider(_server_stub(), 42, 7)
+    tokens = asyncio.run(provider.refresh_access_token_if_expired())
+
+    assert tokens is not None
+    assert tokens.access_token == "NEW"
+    sent_request = captured["sent_request"]
+    assert parse_qs(sent_request.content.decode()) == {
+        "grant_type": ["refresh_token"],
+        "refresh_token": ["REFRESH_1"],
+        "client_id": ["c id"],
+    }
+    expected_credentials = base64.b64encode(b"c%20id:csecret").decode()
+    assert sent_request.headers["Authorization"] == f"Basic {expected_credentials}"
+
+
+def test_public_entered_client_refresh_sends_no_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_data = _client_auth_config(
+        setup_mode="own_client",
+        client_secret=None,
+        token_endpoint_auth_method="none",
+        auth_methods_supported=["client_secret_basic"],
+    )
+    captured = _install_mocks(monkeypatch, config_data, response=_token_response())
+
+    header = refresh_mcp_oauth_token_if_expired(_server_stub(), 42)
+
+    assert header == "Bearer NEW"
+    sent_request = captured["sent_request"]
+    assert parse_qs(sent_request.content.decode()) == {
+        "grant_type": ["refresh_token"],
+        "refresh_token": ["REFRESH_1"],
+        "client_id": ["c id"],
+    }
+    assert "Authorization" not in sent_request.headers
 
 
 def test_no_refresh_when_token_still_valid(monkeypatch: pytest.MonkeyPatch) -> None:
