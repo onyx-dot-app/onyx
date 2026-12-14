@@ -1,11 +1,11 @@
 import type { Page } from "@playwright/test";
 import type {
-  LibraryFile,
   LibraryFileDetail,
-  LibraryFolder,
+  LibraryFileSnapshot as LibraryFile,
   LibraryFolderContents,
-  LibraryRoot,
-} from "@/lib/library/types";
+  LibraryFolderSnapshot as LibraryFolder,
+  LibraryRootResponse as LibraryRoot,
+} from "@onyx-ai/shared/api";
 
 const NOW = new Date().toISOString();
 const ROOT_ID = "00000000-0000-4000-8000-00000000000a";

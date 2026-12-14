@@ -18,7 +18,7 @@ import {
   publishedFileLabel,
 } from "@/lib/chat/publishedFiles";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { libraryFileHref } from "@/lib/library/paths";
+import { libraryFileHref } from "@/lib/library/utils";
 import { DownloadButton } from "@/sections/file-preview/DownloadButton";
 import { PublishedFilePreview } from "@/sections/chat/PublishedFileViews";
 

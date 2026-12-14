@@ -27,7 +27,7 @@ import { SYSTEM_NODE_ID } from "@/app/app/services/messageTree";
 import type { PickerSections } from "@/lib/skills/picker";
 import { useChatSkills } from "@/lib/skills/hooks";
 import type { ChatSkill } from "@/lib/skills/types";
-import type { LibraryFile } from "@/lib/library/types";
+import type { LibraryFileSnapshot } from "@onyx-ai/shared/api";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
 import { draftKey } from "@/hooks/useDraft";
@@ -173,7 +173,7 @@ jest.mock("@/lib/integrations/hooks", () => ({
     refresh: jest.fn(),
   }),
 }));
-let mockLibraryFiles: LibraryFile[] = [];
+let mockLibraryFiles: LibraryFileSnapshot[] = [];
 jest.mock("@/lib/library/hooks", () => ({
   ...jest.requireActual<typeof import("@/lib/library/hooks")>(
     "@/lib/library/hooks"
@@ -1795,7 +1795,7 @@ describe("`/` skill mentions", () => {
   });
 
   test("`@` offers Library files by name, and a pick sends the file", async () => {
-    const libraryFile = (id: string, name: string): LibraryFile => ({
+    const libraryFile = (id: string, name: string): LibraryFileSnapshot => ({
       id,
       name,
       folder_id: "root",

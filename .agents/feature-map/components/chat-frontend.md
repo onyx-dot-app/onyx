@@ -1450,15 +1450,14 @@ tiles that open a new chat with a starter prompt in the input, not sent. The
 card preview is `sections/file-preview/FileThumbnail.tsx:FileThumbnail`, which
 the chat's Files list uses too. A file with no image, drawn page or text tile
 shows a placeholder page: its type's icon and extension on its type family's
-theme colour (`PlaceholderPage`, keyed by `lib/library/fileKind.ts:libraryFileKind`
+theme colour (`PlaceholderPage`, keyed by `lib/library/utils.ts:libraryFileKind`
 as the card's kind label is; doc, sheet and slides reuse the starter tiles'
 colours). The page header holds the Search, Sort, Upload and New folder
 buttons, and the search field below the title (`views/LibraryPage/page.tsx`). Edit in chat puts the file in the composer as an `@` mention
 (`LibraryFileActions`, `AppInputBarHandle.replaceMessage`); the composer's `@`
 menu offers Library files (`lib/chat/mentions.ts:FILE_MENTION_TRIGGER`). A file opens as Claude opens an artifact: in
 a new chat's right panel, at full size (`/app?libraryFile=<id>[&libraryVersion=<n>]`,
-`lib/library/paths.ts:libraryFileHref`; `/app/library/files/<id>` redirects
-there). Before its first message a new chat keeps a draft panel in the
+`lib/library/utils.ts:libraryFileHref`). Before its first message a new chat keeps a draft panel in the
 session store (`draftRightPanel`), which
 `sections/library/LibraryFileInChat.tsx:useLibraryFileDraft` fills, and the
 chat that the first message makes takes it
@@ -1470,10 +1469,10 @@ wrote a version). Without one, it puts the panel beside the chat (or
 closes it on a narrow screen) and starts a prompt with the file's
 `library_file_id` in the composer. Once the panel is not full size, the
 rail shows Chats, not Library (`web/src/lib/sidebar/hooks.ts:useSidebarWindow`); its menu has Details, Version history
-(`sections/library/LibraryFileDetails.tsx`), Rename, Move and Delete (a confirm
+(`sections/library/LibraryFileInChat.tsx`), Rename, Move and Delete (a confirm
 dialog, then `POST /api/library/delete`). The data
 comes from the `/api/library` routes through `web/src/lib/library/hooks.ts`,
-typed in `web/src/lib/library/types.ts`. `ArtifactLinkPage` sends the owner of
+typed with the generated `@onyx-ai/shared/api` types. `ArtifactLinkPage` sends the owner of
 an `/app/artifacts/<id>` link to the file, and a file tab in a chat's right
 panel links there too.
 

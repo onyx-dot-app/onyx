@@ -6,7 +6,7 @@ import { ChatSession } from "@/app/app/types";
 import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { LOCAL_STORAGE_KEYS } from "@/lib/sidebar/constants";
 import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
-import { LIBRARY_PATH } from "@/lib/library/paths";
+import { LIBRARY_PATH } from "@/lib/library/utils";
 
 /** Parameters shared by move-operation helpers. */
 export interface MoveOperationParams {

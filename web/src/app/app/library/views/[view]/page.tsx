@@ -1,5 +1,5 @@
 import { notFound } from "@opal/navigation";
-import { isLibraryFileView } from "@/lib/library/views";
+import { isLibraryFileView } from "@/lib/library/utils";
 import LibraryPage from "@/views/LibraryPage/page";
 
 interface PageProps {

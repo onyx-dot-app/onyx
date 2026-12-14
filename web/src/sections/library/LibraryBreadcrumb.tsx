@@ -6,8 +6,8 @@ import { Button, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgChevronRight } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
-import { LIBRARY_PATH, libraryFolderHref } from "@/lib/library/paths";
-import type { LibraryCrumb } from "@/lib/library/types";
+import type { LibraryBreadcrumbItem as LibraryCrumb } from "@onyx-ai/shared/api";
+import { LIBRARY_PATH, libraryFolderHref } from "@/lib/library/utils";
 
 interface LibraryBreadcrumbProps {
   // The folders above the current one, My Library first
@@ -25,7 +25,7 @@ export function LibraryBreadcrumb({
 }: LibraryBreadcrumbProps) {
   const t = useTranslations("library.breadcrumb");
   const navigation = useNavigation();
-  // The root's stored name is not translated.
+  // The root's stored name is not translated
   const label = (crumb: LibraryCrumb, index: number) =>
     index === 0 ? t("root") : crumb.name;
   return (

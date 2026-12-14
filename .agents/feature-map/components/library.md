@@ -63,7 +63,7 @@
 - **The Library sidebar** (`web/src/sections/library/LibrarySidebarContent.tsx`)
   shows My Library with a folder tree (open along the open folder's path;
   the folder icon toggles a folder) and the views of
-  `web/src/lib/library/views.ts`: Recent, From chats, Uploads, Documents,
+  `web/src/lib/library/utils.ts`: Recent, From chats, Uploads, Documents,
   Sheets, Slides and Images. A view is `/app/library/views/<view>`, a list
   of `GET /library/recent` with `source` and `category`
   (`db/library.py:artifact_category_clause`, the agent list's types); the

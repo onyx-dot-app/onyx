@@ -1,5 +1,5 @@
 import type { MemberIntegration } from "@/lib/integrations/types";
-import type { LibraryFile } from "@/lib/library/types";
+import type { LibraryFileSnapshot } from "@onyx-ai/shared/api";
 import type { CaretText } from "@/lib/contentEditable";
 
 export interface PickerSkill {
@@ -25,7 +25,7 @@ export interface PickerIntegration {
 /** A Library file, for the `@` menu. */
 export interface PickerFile {
   kind: "file";
-  file: LibraryFile;
+  file: LibraryFileSnapshot;
 }
 
 export type PickerEntry = PickerSkill | PickerIntegration | PickerFile;

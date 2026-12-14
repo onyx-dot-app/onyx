@@ -1,13 +1,13 @@
 import { renderHook } from "@tests/setup/test-utils";
 import { useMentionableLibraryFiles } from "@/lib/library/hooks";
-import type { LibraryFile } from "@/lib/library/types";
+import type { LibraryFileSnapshot } from "@onyx-ai/shared/api";
 
-function file(id: string): LibraryFile {
-  return { id, name: `${id}.md` } as LibraryFile;
+function file(id: string): LibraryFileSnapshot {
+  return { id, name: `${id}.md` } as LibraryFileSnapshot;
 }
 
 // By URL: the page that each Library request returns.
-const pages: Record<string, LibraryFile[]> = {};
+const pages: Record<string, LibraryFileSnapshot[]> = {};
 const requested: string[] = [];
 
 jest.mock("swr", () => ({

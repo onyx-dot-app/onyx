@@ -1,70 +1,45 @@
-import { parseErrorDetail } from "@/lib/fetcher";
 import type {
-  LibraryFile,
-  LibraryFileDetail,
-  LibraryFolder,
-  LibraryItemRef,
-} from "@/lib/library/types";
+  CreateLibraryFolderRequest,
+  LibraryItemReference,
+  LibraryItemsRequest,
+  RestoreLibraryVersionRequest,
+  UpdateLibraryFileRequest,
+  UpdateLibraryFolderRequest,
+} from "@onyx-ai/shared/api";
+import { parseErrorDetail } from "@/lib/fetcher";
 
-const BASE = "/api/library";
-
-type RequestBody =
-  | { parent_id: string | null; name: string }
-  | FolderPatch
-  | FilePatch
-  | { items: LibraryItemRef[] }
-  | { expected_version: number };
-
-export interface FolderPatch {
-  name?: string;
-  parent_id?: string;
-  searchable?: boolean;
-}
-
-export interface FilePatch {
-  name?: string;
-  folder_id?: string;
-  searchable?: boolean;
-}
-
-async function request<T>(
-  url: string,
-  method: "POST" | "PATCH" | "DELETE",
-  body?: RequestBody
-): Promise<T> {
-  const res = await fetch(url, {
+async function request(
+  path: string,
+  method: "POST" | "PATCH",
+  body:
+    | CreateLibraryFolderRequest
+    | UpdateLibraryFileRequest
+    | UpdateLibraryFolderRequest
+    | RestoreLibraryVersionRequest
+    | LibraryItemsRequest
+    | FormData
+): Promise<void> {
+  const json = !(body instanceof FormData);
+  const res = await fetch(`/api/library/${path}`, {
     method,
-    headers:
-      body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: json ? { "Content-Type": "application/json" } : undefined,
+    body: json ? JSON.stringify(body) : body,
   });
-  if (!res.ok) {
+  if (!res.ok)
     throw new Error(
       await parseErrorDetail(res, `Request failed (${res.status})`)
     );
-  }
-  return res.json();
 }
 
-export function createFolder(
-  parentId: string,
-  name: string
-): Promise<LibraryFolder> {
-  return request(`${BASE}/folders`, "POST", { parent_id: parentId, name });
+export function createFolder(parentId: string, name: string): Promise<void> {
+  return request("folders", "POST", { parent_id: parentId, name });
 }
 
-export function updateFolder(
-  folderId: string,
-  patch: FolderPatch
-): Promise<LibraryFolder> {
-  return request(`${BASE}/folders/${folderId}`, "PATCH", patch);
-}
-
-export function updateFile(
-  fileId: string,
-  patch: FilePatch
-): Promise<LibraryFile> {
-  return request(`${BASE}/files/${fileId}`, "PATCH", patch);
+export function updateItem(
+  { kind, id }: LibraryItemReference,
+  patch: UpdateLibraryFileRequest & UpdateLibraryFolderRequest
+): Promise<void> {
+  return request(`${kind}s/${id}`, "PATCH", patch);
 }
 
 /** Copies `version` as the newest version. `expectedVersion` is the newest
@@ -73,34 +48,21 @@ export function restoreVersion(
   fileId: string,
   version: number,
   expectedVersion: number
-): Promise<LibraryFileDetail> {
-  return request(
-    `${BASE}/files/${fileId}/versions/${version}/restore`,
-    "POST",
-    {
-      expected_version: expectedVersion,
-    }
-  );
+): Promise<void> {
+  return request(`files/${fileId}/versions/${version}/restore`, "POST", {
+    expected_version: expectedVersion,
+  });
 }
 
 /** Uploads `file` as a new file in `folderId`, by default My Library. A
  * name the folder has already gets a free one, such as "name (2)". */
-export async function uploadFile(
-  file: File,
-  folderId: string | null
-): Promise<LibraryFile> {
+export function uploadFile(file: File, folderId: string | null): Promise<void> {
   const form = new FormData();
   form.append("file", file);
   if (folderId) form.append("folder_id", folderId);
-  const res = await fetch(`${BASE}/files`, { method: "POST", body: form });
-  if (!res.ok) {
-    throw new Error(
-      await parseErrorDetail(res, `Request failed (${res.status})`)
-    );
-  }
-  return res.json();
+  return request("files", "POST", form);
 }
 
-export function deleteItems(items: LibraryItemRef[]): Promise<void> {
-  return request(`${BASE}/delete`, "POST", { items });
+export function deleteItems(items: LibraryItemReference[]): Promise<void> {
+  return request("delete", "POST", { items });
 }

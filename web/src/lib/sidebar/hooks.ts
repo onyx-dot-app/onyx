@@ -29,7 +29,7 @@ import { useUser } from "@/providers/UserProvider";
 import { getFirstPermittedAdminRoute } from "@/lib/permissions/utils";
 import { CUSTOMIZE_PATH } from "@/lib/customize/paths";
 import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
-import { LIBRARY_PATH } from "@/lib/library/paths";
+import { LIBRARY_PATH } from "@/lib/library/utils";
 import { appPositionOf, useAppPosition } from "@/lib/navigation/hooks";
 import { useResetNewSession } from "@/lib/shortcuts/hooks";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";

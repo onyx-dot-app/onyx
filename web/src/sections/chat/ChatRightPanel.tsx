@@ -75,7 +75,7 @@ import {
   useOutputPanelWorkspace,
 } from "@/sections/output-panel/PanelResize";
 import { PanelUrlBar } from "@/sections/output-panel/PanelUrlBar";
-import { libraryFileHref } from "@/lib/library/paths";
+import { libraryFileHref } from "@/lib/library/utils";
 import {
   LibraryFileActions,
   useLibraryDraftFiles,
@@ -690,9 +690,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                           icon: SvgFiles,
                           onSelect: showFilesList,
                         },
-                        ...(browserAvailable &&
-                        !chromeShared &&
-                        sessionId !== null
+                        ...(browserAvailable && !chromeShared
                           ? [
                               {
                                 kind: "action" as const,

@@ -3,17 +3,18 @@
 import { useCallback, useEffect, useMemo } from "react";
 import useSWR, { mutate } from "swr";
 import useSWRInfinite from "swr/infinite";
+import { useTranslations } from "next-intl";
+import type {
+  LibraryFileDetail,
+  LibraryFilePage,
+  LibraryFileSnapshot,
+  LibraryFolderContents,
+  LibraryRootResponse,
+} from "@onyx-ai/shared/api";
+import { toast } from "@opal/layouts";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import type {
-  LibraryFile,
-  LibraryFileDetail,
-  LibraryFolderContents,
-  LibraryRoot,
-  LibraryFilePage,
-  LibrarySort,
-} from "@/lib/library/types";
-import type { LibraryFileFilters } from "@/lib/library/views";
+import type { LibraryFileFilters, LibrarySort } from "@/lib/library/utils";
 
 /** The files that the chat's `@` menu offers: the files that the chat
  * `chatId` wrote, then the others whose name holds `query`, then the
@@ -23,7 +24,7 @@ export function useMentionableLibraryFiles(
   enabled: boolean,
   query: string,
   chatId: string | null
-): LibraryFile[] {
+): LibraryFileSnapshot[] {
   const chat = useSWR<LibraryFilePage, Error>(
     enabled && chatId
       ? SWR_KEYS.libraryRecent(query, { chatId }, "recent", null)
@@ -31,7 +32,7 @@ export function useMentionableLibraryFiles(
     errorHandlingFetcher,
     { keepPreviousData: true }
   );
-  const recent = useSWR<LibraryFilePage, Error>(
+  const newest = useSWR<LibraryFilePage, Error>(
     enabled ? SWR_KEYS.libraryRecent("", {}, "recent", null) : null,
     errorHandlingFetcher
   );
@@ -41,43 +42,32 @@ export function useMentionableLibraryFiles(
     { keepPreviousData: true }
   );
   return useMemo(() => {
-    const files = new Map<string, LibraryFile>();
+    const files = new Map<string, LibraryFileSnapshot>();
     for (const file of [
       ...(chatId ? (chat.data?.items ?? []) : []),
       ...(query ? (found.data?.items ?? []) : []),
-      ...(recent.data?.items ?? []),
+      ...(newest.data?.items ?? []),
     ])
       if (!files.has(file.id)) files.set(file.id, file);
     return [...files.values()];
-  }, [chatId, query, chat.data, found.data, recent.data]);
+  }, [chatId, query, chat.data, found.data, newest.data]);
 }
 
-/** My Library, the root folder; its id opens its contents. */
 export function useLibraryRoot() {
-  return useSWR<LibraryRoot, Error>(SWR_KEYS.libraryRoot, errorHandlingFetcher);
+  return useSWR<LibraryRootResponse, Error>(
+    SWR_KEYS.libraryRoot,
+    errorHandlingFetcher
+  );
 }
 
-// The paged hooks' own revalidations: a filtered global mutate skips the
-// keys of useSWRInfinite.
+// A filtered global mutate skips the keys of useSWRInfinite, so each paged
+// hook registers its own revalidation.
 const pagedRevalidators = new Set<() => Promise<void>>();
 
-function usePagedRevalidation(revalidate: () => Promise<void>) {
-  useEffect(() => {
-    pagedRevalidators.add(revalidate);
-    return () => {
-      pagedRevalidators.delete(revalidate);
-    };
-  }, [revalidate]);
-}
-
-interface Page {
-  next_cursor: string | null;
-}
-
-/** The loaded pages of a paged library listing, joined. */
-function usePages<T extends Page>(
+/** The loaded pages of a paged library listing. */
+function usePages<T extends { next_cursor: string | null }>(
   key: (cursor: string | null) => string | null,
-  { keepPreviousData = false }: { keepPreviousData?: boolean } = {}
+  keepPreviousData = false
 ) {
   const pages = useSWRInfinite<T, Error>(
     (index, previous: T | null) =>
@@ -90,19 +80,21 @@ function usePages<T extends Page>(
     { revalidateAll: true, keepPreviousData }
   );
   const { mutate: refetch, setSize, size } = pages;
-  const revalidate = useCallback(async () => {
-    await refetch();
+  useEffect(() => {
+    const revalidate = async () => {
+      await refetch();
+    };
+    pagedRevalidators.add(revalidate);
+    return () => {
+      pagedRevalidators.delete(revalidate);
+    };
   }, [refetch]);
-  usePagedRevalidation(revalidate);
-  const last = pages.data?.[pages.data.length - 1];
   return {
     pages: pages.data,
     error: pages.error,
-    hasMore: !!last?.next_cursor,
-    loadingMore: pages.isValidating && pages.size > (pages.data?.length ?? 0),
-    loadMore: () => {
-      void setSize(size + 1);
-    },
+    hasMore: !!pages.data?.at(-1)?.next_cursor,
+    loadingMore: pages.isValidating && size > (pages.data?.length ?? 0),
+    loadMore: () => void setSize(size + 1),
   };
 }
 
@@ -122,8 +114,7 @@ export function useLibraryFolder(folderId: string | null, sort: LibrarySort) {
       files: pages.flatMap((page) => page.files),
     },
     // The last page has files only once every folder is loaded.
-    moreFolders:
-      rest.hasMore && (pages?.[pages.length - 1]?.files.length ?? 0) === 0,
+    moreFolders: rest.hasMore && pages?.at(-1)?.files.length === 0,
   };
 }
 
@@ -139,9 +130,9 @@ export function useLibraryFiles(
       query || filters
         ? SWR_KEYS.libraryRecent(query, filters ?? {}, sort, cursor)
         : null,
-    { keepPreviousData: true }
+    true
   );
-  return { ...rest, data: pages && pages.flatMap((page) => page.items) };
+  return { ...rest, data: pages?.flatMap((page) => page.items) };
 }
 
 export function useLibraryFile(fileId: string | null) {
@@ -163,4 +154,34 @@ export async function revalidateLibrary(except?: string): Promise<void> {
     ),
     ...[...pagedRevalidators].map((revalidate) => revalidate()),
   ]);
+}
+
+/** Runs a Library change with a toast for its outcome, then refetches the
+ * Library except `keep` (a deleted file's details would 404). True when it
+ * succeeded. */
+export function useLibraryRun() {
+  const t = useTranslations("library");
+  return useCallback(
+    async (
+      work: () => Promise<void>,
+      success: string,
+      keep?: string
+    ): Promise<boolean> => {
+      try {
+        await work();
+        toast.success(success);
+        return true;
+      } catch (error) {
+        toast.error(
+          t("toasts.error", {
+            detail: error instanceof Error ? error.message : "",
+          })
+        );
+        return false;
+      } finally {
+        await revalidateLibrary(keep);
+      }
+    },
+    [t]
+  );
 }

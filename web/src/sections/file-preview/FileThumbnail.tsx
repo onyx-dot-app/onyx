@@ -11,8 +11,11 @@ import { buildImgUrl } from "@/app/app/components/files/images/utils";
 import { SvgCodeFile, SvgFileText, SvgImage } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import { getFileIcon } from "@/lib/utils";
-import { STARTER_STYLES } from "@/lib/library/starters";
-import { libraryFileKind, type LibraryFileKind } from "@/lib/library/fileKind";
+import {
+  libraryFileKind,
+  STARTER_STYLES,
+  type LibraryFileKind,
+} from "@/lib/library/utils";
 import { parseCsv } from "@/lib/csv";
 import { OutputImageThumbnail } from "@/sections/output-panel/OutputTile";
 import { resolveFilePreviewFormat, svgDataUrl } from "@/lib/filePreview/format";
@@ -32,8 +35,7 @@ type TileContent =
   | { format: "markdown" | "text" | "svg"; text: string }
   | { format: "csv"; rows: string[][] };
 
-// A text tile shows the start of its file: files up to this size
-// load for it
+// A text tile loads only files up to this size
 const TILE_TEXT_MAX_BYTES = 256 * 1024;
 const TILE_TEXT_CHARACTERS = 4000;
 const TILE_CSV_LIMITS = { maxRows: 24, maxColumns: 8 };
@@ -75,34 +77,23 @@ async function loadTileContent(
   }
 }
 
-/** The scale that fits `layoutWidth` into the element's width. */
-function useFitScale(layoutWidth: number) {
+/** Lays its content out at `DOCUMENT_WIDTH` and scales it down to the tile. */
+function ScaledDocument({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [box, setBox] = useState({ scale: 0, height: 0 });
+  const [{ scale, height }, setBox] = useState({ scale: 0, height: 0 });
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
     const measure = () =>
       setBox({
-        scale: element.clientWidth / layoutWidth,
+        scale: element.clientWidth / DOCUMENT_WIDTH,
         height: element.clientHeight,
       });
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [layoutWidth]);
-  return { ref, ...box };
-}
-
-interface ScaledDocumentProps {
-  layoutWidth: number;
-  children: ReactNode;
-}
-
-/** Lays its content out at `layoutWidth` and scales it down to the tile. */
-function ScaledDocument({ layoutWidth, children }: ScaledDocumentProps) {
-  const { ref, scale, height } = useFitScale(layoutWidth);
+  }, []);
   return (
     <div ref={ref} className="relative h-full w-full overflow-hidden">
       {/* Hidden until measured, which happens before the first paint */}
@@ -112,8 +103,8 @@ function ScaledDocument({ layoutWidth, children }: ScaledDocumentProps) {
         // print keeps its letter spacing
         style={
           scale > 0
-            ? { width: layoutWidth, height: height / scale, zoom: scale }
-            : { width: layoutWidth }
+            ? { width: DOCUMENT_WIDTH, height: height / scale, zoom: scale }
+            : { width: DOCUMENT_WIDTH }
         }
       >
         {children}
@@ -122,12 +113,8 @@ function ScaledDocument({ layoutWidth, children }: ScaledDocumentProps) {
   );
 }
 
-interface CsvTileProps {
-  rows: string[][];
-}
-
 /** The first rows of a sheet as a small grid with a header row. */
-function CsvTile({ rows }: CsvTileProps) {
+function CsvTile({ rows }: { rows: string[][] }) {
   const [header, ...body] = rows;
   if (!header) return null;
   return (
@@ -202,7 +189,7 @@ function TextTilePreview({ file, format, fallback }: TextTilePreviewProps) {
     );
   else
     content = (
-      <ScaledDocument layoutWidth={DOCUMENT_WIDTH}>
+      <ScaledDocument>
         {data.format === "markdown" ? (
           <div className="p-6">
             <MarkdownFilePreview text={data.text} thumbnail />
@@ -239,12 +226,6 @@ function TextTilePreview({ file, format, fallback }: TextTilePreviewProps) {
   );
 }
 
-interface PlaceholderStyle {
-  icon: IconFunctionComponent;
-  fill: string;
-  stroke: string;
-}
-
 const NEUTRAL = { fill: "bg-background-neutral-02", stroke: "stroke-text-03" };
 
 // Keyed as the card's kind label is, so the two agree
@@ -262,13 +243,12 @@ const PLACEHOLDER_STYLES = {
   },
   code: { icon: SvgCodeFile, ...NEUTRAL },
   file: { icon: SvgFileText, ...NEUTRAL },
-} satisfies Record<LibraryFileKind, PlaceholderStyle>;
+} satisfies Record<
+  LibraryFileKind,
+  { icon: IconFunctionComponent; fill: string; stroke: string }
+>;
 
-interface PlaceholderPageProps {
-  name: string;
-}
-
-function PlaceholderPage({ name }: PlaceholderPageProps) {
+function PlaceholderPage({ name }: { name: string }) {
   const kind = libraryFileKind(name);
   const style = PLACEHOLDER_STYLES[kind];
   // An unknown kind still shows an audio or video file's own icon

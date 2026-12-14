@@ -20,7 +20,7 @@ import {
 } from "@/lib/skills/picker";
 import { integrationLogo } from "@/sections/integrations/integrationLogo";
 import { useLibraryCardMeta } from "@/sections/library/LibraryCards";
-import { libraryFileKind } from "@/lib/library/fileKind";
+import { libraryFileKind } from "@/lib/library/utils";
 import { SvgFileText, SvgSettings } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 

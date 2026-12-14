@@ -1,29 +1,53 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
-import { Button, Modal } from "@opal/components";
-import { toast } from "@opal/layouts";
-import { SvgArrowRight, SvgHistory, SvgInfoSmall } from "@opal/icons";
+import { useFormatter, useTranslations } from "next-intl";
+import useSWR from "swr";
+import type {
+  LibraryFileDetail,
+  LibraryFileVersionSnapshot,
+} from "@onyx-ai/shared/api";
+import { Button, Card, InputSwitch, Modal, Text } from "@opal/components";
+import {
+  Content,
+  IllustrationContent,
+  KeyValue,
+  Section,
+  toast,
+} from "@opal/layouts";
+import { LineLoader } from "@opal/loaders";
+import {
+  SvgArrowRight,
+  SvgColumn,
+  SvgExternalLink,
+  SvgHistory,
+  SvgInfoSmall,
+  SvgRevert,
+} from "@opal/icons";
+import type { IconFunctionComponent } from "@opal/types";
+import SvgEmpty from "@opal/illustrations/empty";
+import SvgNoResult from "@opal/illustrations/no-result";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
-import { INITIAL_RIGHT_PANEL, rightPanelFileTab } from "@/lib/chat/rightPanel";
-import { isNotFoundError } from "@/lib/fetcher";
-import { useLibraryFile } from "@/lib/library/hooks";
-import { LIBRARY_PATH, libraryFileHref } from "@/lib/library/paths";
-import type { LibraryFileDetail } from "@/lib/library/types";
-import { useLibraryItemActions } from "@/sections/library/LibraryItemActions";
-import {
-  FileDetails,
-  FileVersions,
-} from "@/sections/library/LibraryFileDetails";
-import MoreMenu from "@/sections/customize/MoreMenu";
+import { useFormatBytes } from "@/hooks/useFormatBytes";
 import { Logo } from "@/lib/app/components";
-import { useAppPosition } from "@/lib/navigation/hooks";
 import { FILE_MENTION_TRIGGER } from "@/lib/chat/mentions";
+import { INITIAL_RIGHT_PANEL, rightPanelFileTab } from "@/lib/chat/rightPanel";
 import type { ComposedMessage } from "@/lib/chat/types";
+import { isNotFoundError } from "@/lib/fetcher";
+import { resolveFilePreviewFormat } from "@/lib/filePreview/format";
+import { loadChatFilePreview } from "@/lib/filePreview/loadChatFilePreview";
+import { useLibraryFile, useLibraryRun } from "@/lib/library/hooks";
+import { restoreVersion, updateItem } from "@/lib/library/svc";
+import { LIBRARY_PATH, libraryFileHref } from "@/lib/library/utils";
+import { useAppPosition } from "@/lib/navigation/hooks";
+import { routeWithQuery } from "@/lib/routes";
+import { DiffBody } from "@/lib/timeline/components/bodies/DiffBody";
+import MoreMenu from "@/sections/customize/MoreMenu";
+import { useLibraryTimeAgo } from "@/sections/library/LibraryCards";
+import { useLibraryItemActions } from "@/sections/library/LibraryItemActions";
 
 /** The Library file and version that the new chat's URL names. */
 function useLibraryFileParams(): { fileId: string | null; version: number } {
@@ -170,9 +194,7 @@ export function LibraryFileActions({
   const navigation = useNavigation();
   const appPosition = useAppPosition();
   const { data: detail } = useLibraryFile(fileId);
-  const actions = useLibraryItemActions({
-    onDeleted: () => navigation.go(LIBRARY_PATH),
-  });
+  const actions = useLibraryItemActions(() => navigation.go(LIBRARY_PATH));
   const [dialog, setDialog] = useState<"details" | "history" | null>(null);
   if (!detail) return null;
   const { file } = detail;
@@ -187,11 +209,11 @@ export function LibraryFileActions({
           <Modal.Content width="sm">
             <Modal.Header
               icon={dialog === "details" ? SvgInfoSmall : SvgHistory}
-              title={
+              title={t(
                 dialog === "details"
-                  ? t("file.details.title")
-                  : t("file.versions.title")
-              }
+                  ? "file.details.title"
+                  : "file.versions.title"
+              )}
               onClose={close}
             />
             <Modal.Body padding={1} alignItems="stretch">
@@ -264,7 +286,7 @@ export function LibraryFileActions({
               ]
             : []),
           ...actions
-            .fileMenu(file)
+            .menu({ kind: "file", item: file })
             .filter(
               (item) =>
                 item.kind === "action" &&
@@ -273,5 +295,299 @@ export function LibraryFileActions({
         ]}
       />
     </>
+  );
+}
+
+interface FileDetailsProps {
+  detail: LibraryFileDetail;
+}
+
+function FileDetails({ detail }: FileDetailsProps) {
+  const { file } = detail;
+  const t = useTranslations("library");
+  const ago = useLibraryTimeAgo();
+  const format = useFormatter();
+  const formatBytes = useFormatBytes();
+  const navigation = useNavigation();
+  const run = useLibraryRun();
+  const [searchable, setSearchable] = useState(file.searchable);
+  // The first version: when the file was made
+  const created = detail.versions.at(-1);
+  const location = detail.breadcrumb
+    .map((crumb, index) => (index === 0 ? t("breadcrumb.root") : crumb.name))
+    .join(" / ");
+  const row = {
+    flexDirection: "row",
+    justifyContent: "between",
+    alignItems: "center",
+    height: "auto",
+  } as const;
+
+  return (
+    <Section gap={3} alignItems="stretch" height="auto" padding={1}>
+      <KeyValue label={t("file.details.location")} value={location} />
+      <KeyValue
+        label={t("file.details.modified")}
+        value={ago(file.updated_at)}
+      />
+      {created && (
+        <KeyValue
+          label={t("file.details.created")}
+          value={format.dateTime(new Date(created.created_at), {
+            dateStyle: "medium",
+            timeStyle: "short",
+          })}
+        />
+      )}
+      {file.size !== null && (
+        <KeyValue
+          label={t("file.details.size")}
+          value={formatBytes(file.size)}
+        />
+      )}
+      <Section {...row} gap={2}>
+        <Text font="main-ui-body" color="text-03">
+          {t("file.details.origin")}
+        </Text>
+        {!file.uploaded && file.chat_id ? (
+          <Button
+            size="sm"
+            prominence="tertiary"
+            rightIcon={SvgExternalLink}
+            {...navigation.linkTo(
+              routeWithQuery("/app", {
+                [SEARCH_PARAM_NAMES.CHAT_ID]: file.chat_id,
+              })
+            )}
+          >
+            {t("file.details.openChat")}
+          </Button>
+        ) : (
+          <Text font="main-ui-body" color="text-04">
+            {t(
+              file.uploaded
+                ? "file.details.uploaded"
+                : "file.details.unknownChat"
+            )}
+          </Text>
+        )}
+      </Section>
+      <Card padding={3} border="solid" color="transparent">
+        <Section {...row} gap={3}>
+          <Content
+            title={t("file.details.searchable")}
+            description={t("file.details.searchableDescription")}
+          />
+          <InputSwitch
+            aria-label={t("file.details.searchable")}
+            checked={searchable}
+            onCheckedChange={async (on) => {
+              setSearchable(on);
+              const saved = await run(
+                () =>
+                  updateItem({ kind: "file", id: file.id }, { searchable: on }),
+                t("toasts.searchable", { on: String(on), name: file.name })
+              );
+              if (!saved) setSearchable(!on);
+            }}
+          />
+        </Section>
+      </Card>
+    </Section>
+  );
+}
+
+interface FileVersionsProps {
+  detail: LibraryFileDetail;
+  // The version the viewer shows
+  shown: number;
+  // After a version opens or is restored, so the dialog can close
+  onOpened: () => void;
+}
+
+function FileVersions({ detail, shown, onOpened }: FileVersionsProps) {
+  const { file, versions } = detail;
+  const t = useTranslations("library.file.versions");
+  const ago = useLibraryTimeAgo();
+  const navigation = useNavigation();
+  const run = useLibraryRun();
+  const [comparing, setComparing] = useState<LibraryFileVersionSnapshot | null>(
+    null
+  );
+  const format = resolveFilePreviewFormat(
+    file.name,
+    file.mime_type ?? "application/octet-stream"
+  ).kind;
+  const comparable =
+    format === "code" || format === "markdown" || format === "csv";
+  const latest = versions[0];
+
+  return (
+    <Section gap={1} alignItems="stretch" height="auto" padding={1}>
+      {comparing && latest && (
+        <CompareModal
+          name={file.name}
+          from={comparing}
+          to={latest}
+          onClose={() => setComparing(null)}
+        />
+      )}
+      {versions.map((version) => {
+        const { version: number } = version;
+        const isLatest = number === file.version;
+        const isShown = number === shown;
+        const button = (
+          key: "open" | "restore" | "compare",
+          icon: IconFunctionComponent,
+          onClick: () => void
+        ) => (
+          <Button
+            size="sm"
+            prominence="tertiary"
+            icon={icon}
+            aria-label={t(key, { number })}
+            tooltip={t(key, { number })}
+            onClick={onClick}
+          />
+        );
+        return (
+          <Card
+            key={number}
+            padding={2}
+            border={isShown ? "solid" : "none"}
+            color="transparent"
+          >
+            <Section
+              flexDirection="row"
+              justifyContent="between"
+              alignItems="start"
+              height="auto"
+              gap={2}
+            >
+              <Content
+                title={t("number", { number })}
+                description={[version.version_reason, ago(version.created_at)]
+                  .filter(Boolean)
+                  .join(" · ")}
+                descriptionMaxLines={2}
+                badge={
+                  isLatest
+                    ? { title: t("latest") }
+                    : isShown
+                      ? { title: t("viewing"), color: "info" }
+                      : undefined
+                }
+              />
+              <Section
+                flexDirection="row"
+                width="auto"
+                justifyContent="end"
+                alignItems="center"
+                height="auto"
+                gap={0.5}
+              >
+                {!isShown &&
+                  button("open", SvgExternalLink, () => {
+                    navigation.go(libraryFileHref(file.id, number), {
+                      replace: true,
+                      scroll: false,
+                    });
+                    onOpened();
+                  })}
+                {!isLatest &&
+                  button("restore", SvgRevert, () =>
+                    run(
+                      async () => {
+                        await restoreVersion(file.id, number, file.version);
+                        navigation.go(libraryFileHref(file.id), {
+                          replace: true,
+                        });
+                        onOpened();
+                      },
+                      t("restored", { number })
+                    )
+                  )}
+                {!isLatest &&
+                  comparable &&
+                  button("compare", SvgColumn, () => setComparing(version))}
+              </Section>
+            </Section>
+          </Card>
+        );
+      })}
+      {!comparable && versions.length > 1 && (
+        <Text as="p" font="secondary-body" color="text-03">
+          {t("compareUnavailable")}
+        </Text>
+      )}
+    </Section>
+  );
+}
+
+/** A version's text, for Compare; null when it is not text. */
+async function loadVersionText(
+  fileId: string,
+  name: string
+): Promise<string | null> {
+  const preview = await loadChatFilePreview(fileId, name);
+  if (preview.kind === "code" || preview.kind === "markdown")
+    return preview.text;
+  return preview.kind === "csv" ? preview.sheets[0].csv : null;
+}
+
+interface CompareModalProps {
+  name: string;
+  from: LibraryFileVersionSnapshot;
+  to: LibraryFileVersionSnapshot;
+  onClose: () => void;
+}
+
+/** The changes from an older version to the latest, as a diff. */
+function CompareModal({ name, from, to, onClose }: CompareModalProps) {
+  const t = useTranslations("library.file.versions");
+  const { data, error } = useSWR(
+    ["library-compare", from.file_id, to.file_id],
+    async () => {
+      const [oldText, newText] = await Promise.all([
+        loadVersionText(from.file_id, name),
+        loadVersionText(to.file_id, name),
+      ]);
+      if (oldText === null || newText === null)
+        throw new Error(t("compareFailed"));
+      return { oldText, newText };
+    },
+    { revalidateOnFocus: false }
+  );
+  return (
+    <Modal open onOpenChange={(open) => !open && onClose()}>
+      <Modal.Content width="xl" height="lg">
+        <Modal.Header
+          icon={SvgColumn}
+          title={t("compareTitle", { from: from.version, to: to.version })}
+          onClose={onClose}
+        />
+        <Modal.Body padding={2} alignItems="stretch">
+          {error ? (
+            <IllustrationContent
+              illustration={SvgNoResult}
+              title={t("compareFailed")}
+            />
+          ) : !data ? (
+            <LineLoader lines={6} />
+          ) : data.oldText === data.newText ? (
+            <IllustrationContent
+              illustration={SvgEmpty}
+              title={t("noChanges")}
+            />
+          ) : (
+            <DiffBody
+              title={name}
+              oldText={data.oldText}
+              newText={data.newText}
+            />
+          )}
+        </Modal.Body>
+      </Modal.Content>
+    </Modal>
   );
 }

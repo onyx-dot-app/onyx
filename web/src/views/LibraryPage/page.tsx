@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Dropdown, InputTypeIn, Text } from "@opal/components";
 import {
@@ -13,27 +13,22 @@ import { LineLoader } from "@opal/loaders";
 import { SvgFolderPlus, SvgSearch, SvgSort, SvgUploadCloud } from "@opal/icons";
 import SvgEmpty from "@opal/illustrations/empty";
 import SvgNoResult from "@opal/illustrations/no-result";
-import { useNavigation } from "@opal/navigation";
 import {
   useLibraryFiles,
   useLibraryFolder,
   useLibraryRoot,
 } from "@/lib/library/hooks";
-import { libraryFileHref, libraryFolderHref } from "@/lib/library/paths";
-import type {
-  LibraryFile,
-  LibraryFolder,
-  LibrarySort,
-} from "@/lib/library/types";
 import {
-  LibraryFileCard,
-  LibraryFolderCard,
-  useLibraryCardMeta,
-} from "@/sections/library/LibraryCards";
+  LIBRARY_VIEWS,
+  type LibraryFileView,
+  type LibrarySort,
+} from "@/lib/library/utils";
+import { LibraryCard } from "@/sections/library/LibraryCards";
 import { LibraryBreadcrumb } from "@/sections/library/LibraryBreadcrumb";
-import { libraryFileKind } from "@/lib/library/fileKind";
-import { LIBRARY_VIEWS, type LibraryFileView } from "@/lib/library/views";
-import { useLibraryItemActions } from "@/sections/library/LibraryItemActions";
+import {
+  useLibraryItemActions,
+  type LibraryItem,
+} from "@/sections/library/LibraryItemActions";
 import { LibraryStarters } from "@/sections/library/LibraryStarters";
 import { useLibraryUpload } from "@/sections/library/LibraryUpload";
 
@@ -46,7 +41,19 @@ interface LibraryPageProps {
   view: LibraryView;
 }
 
-/** The Library: My Library's folders and files, or the files of a view. */
+const GRID_SKELETON = (
+  <CardGrid columns="one-to-three" gap={4}>
+    {[0, 1, 2].map((index) => (
+      <Section key={index} gap={2} alignItems="stretch" height="auto">
+        <div className="aspect-[16/10] rounded-12 bg-background-tint-02" />
+        <LineLoader lines={2} width="1/2" />
+      </Section>
+    ))}
+  </CardGrid>
+);
+
+/** The Library: My Library's folders and files, or the files that a search
+ * or a view finds across every folder. */
 export default function LibraryPage({ view }: LibraryPageProps) {
   const t = useTranslations("library");
   const actions = useLibraryItemActions();
@@ -60,16 +67,24 @@ export default function LibraryPage({ view }: LibraryPageProps) {
     (view.kind === "folder" ? view.folderId : null) ??
     root.data?.folder.id ??
     null;
-  const upload = useLibraryUpload(folderId, !folderId);
+  const upload = useLibraryUpload(folderId);
   const focusOnMount = useCallback(
     (input: HTMLInputElement | null) => input?.focus(),
     []
   );
+  const search = query.trim();
+  const listing = !!(search || fileView);
+  const folder = useLibraryFolder(listing ? null : folderId, sort);
+  const files = useLibraryFiles(
+    search,
+    fileView ? LIBRARY_VIEWS[fileView].filters : null,
+    sort
+  );
+  const { error, hasMore, loadingMore, loadMore } = listing ? files : folder;
 
   // An empty drive has nothing to search or sort
   const hasItems =
     !!root.data && root.data.file_count + root.data.folder_count > 0;
-
   const headerActions = [
     ...(hasItems
       ? [
@@ -100,18 +115,11 @@ export default function LibraryPage({ view }: LibraryPageProps) {
               onSelect={(option) =>
                 setSort(option.value === "name" ? "name" : "recent")
               }
-              items={[
-                {
-                  kind: "option",
-                  value: "recent",
-                  title: t("toolbar.sort.recent"),
-                },
-                {
-                  kind: "option",
-                  value: "name",
-                  title: t("toolbar.sort.name"),
-                },
-              ]}
+              items={(["recent", "name"] as const).map((value) => ({
+                kind: "option",
+                value,
+                title: t(`toolbar.sort.${value}`),
+              }))}
             />
           </Dropdown>,
         ]
@@ -123,7 +131,7 @@ export default function LibraryPage({ view }: LibraryPageProps) {
       aria-label={t("toolbar.upload")}
       tooltip={t("toolbar.upload")}
       disabled={!folderId}
-      onClick={upload.open}
+      onClick={upload.openFilePicker}
     />,
     ...(fileView
       ? []
@@ -139,6 +147,100 @@ export default function LibraryPage({ view }: LibraryPageProps) {
           />,
         ]),
   ];
+
+  const grid = (items: LibraryItem[], gap: 2 | 4) => (
+    <CardGrid columns="one-to-three" gap={gap}>
+      {items.map((target) => (
+        <LibraryCard
+          key={target.item.id}
+          target={target}
+          menu={actions.menu(target)}
+        />
+      ))}
+    </CardGrid>
+  );
+  const section = (title: string, items: LibraryItem[], gap: 2 | 4) =>
+    items.length > 0 && (
+      <Section gap={2} alignItems="stretch" height="auto">
+        <Text as="h2" font="secondary-body" color="text-03">
+          {title}
+        </Text>
+        {grid(items, gap)}
+      </Section>
+    );
+
+  let body: ReactNode;
+  if (error)
+    body = (
+      <IllustrationContent
+        illustration={SvgNoResult}
+        title={t("errors.load")}
+        description={error.message}
+      />
+    );
+  else if (listing)
+    body = !files.data ? (
+      GRID_SKELETON
+    ) : files.data.length === 0 ? (
+      <IllustrationContent
+        illustration={search ? SvgNoResult : SvgEmpty}
+        title={
+          search ? t("search.noResults", { query: search }) : t("views.empty")
+        }
+      />
+    ) : (
+      grid(
+        files.data.map((item) => ({ kind: "file", item })),
+        4
+      )
+    );
+  else if (!folder.data)
+    body = (
+      <Section gap={6} alignItems="stretch" height="auto">
+        <LineLoader width="1/4" />
+        {GRID_SKELETON}
+      </Section>
+    );
+  else {
+    const { folders, files: folderFiles, folder: shown } = folder.data;
+    const empty = folders.length === 0 && folderFiles.length === 0;
+    body = (
+      <>
+        {!shown.is_root && (
+          <LibraryBreadcrumb
+            trail={folder.data.breadcrumb.slice(0, -1)}
+            current={shown}
+          />
+        )}
+        {empty && (
+          <IllustrationContent
+            illustration={SvgEmpty}
+            title={t(shown.is_root ? "empty.title" : "folderEmpty.title")}
+            description={t(
+              shown.is_root ? "empty.description" : "folderEmpty.description"
+            )}
+          />
+        )}
+        {/* A folder with files keeps its room for them */}
+        {(shown.is_root || empty) && (
+          <LibraryStarters
+            folder={shown.is_root ? null : shown}
+            onUpload={upload.openFilePicker}
+          />
+        )}
+        {section(
+          t("sections.folders"),
+          folders.map((item) => ({ kind: "folder", item })),
+          2
+        )}
+        {section(
+          t("sections.files"),
+          folderFiles.map((item) => ({ kind: "file", item })),
+          4
+        )}
+      </>
+    );
+  }
 
   return (
     <SettingsLayouts.Root
@@ -171,26 +273,25 @@ export default function LibraryPage({ view }: LibraryPageProps) {
       </SettingsLayouts.Header>
       {/* Files dropped anywhere on the page upload to the folder shown */}
       <div {...upload.rootProps} className="contents">
-        {upload.input}
+        {upload.fileInput}
         <SettingsLayouts.Body gap={6}>
-          {query.trim() || fileView ? (
-            <LibraryFileList
-              query={query.trim()}
-              view={fileView}
-              sort={sort}
-              actions={actions}
-            />
-          ) : (
-            <LibraryFolderView
-              folderId={folderId}
-              sort={sort}
-              actions={actions}
-              onUpload={upload.open}
-            />
-          )}
+          <Section gap={listing ? 6 : 8} alignItems="stretch" height="auto">
+            {body}
+            {hasMore && (
+              <Section height="auto">
+                <Button
+                  prominence="secondary"
+                  disabled={loadingMore}
+                  onClick={loadMore}
+                >
+                  {t("loadMore")}
+                </Button>
+              </Section>
+            )}
+          </Section>
         </SettingsLayouts.Body>
       </div>
-      {upload.dragging && (
+      {upload.isDragActive && (
         <div className="pointer-events-none fixed inset-2 z-50 rounded-16 border-2 border-dashed border-border-05 bg-background-tint-01 opacity-80">
           <Section height="full">
             <Text as="p" font="main-ui-action" color="text-04">
@@ -200,215 +301,5 @@ export default function LibraryPage({ view }: LibraryPageProps) {
         </div>
       )}
     </SettingsLayouts.Root>
-  );
-}
-
-type Actions = ReturnType<typeof useLibraryItemActions>;
-
-function GridSkeleton() {
-  return (
-    <CardGrid columns="one-to-three" gap={4}>
-      {[0, 1, 2].map((index) => (
-        <Section key={index} gap={2} alignItems="stretch" height="auto">
-          <div className="aspect-[16/10] rounded-12 bg-background-tint-02" />
-          <LineLoader lines={2} width="1/2" />
-        </Section>
-      ))}
-    </CardGrid>
-  );
-}
-
-interface SectionTitleProps {
-  children: string;
-}
-
-function SectionTitle({ children }: SectionTitleProps) {
-  return (
-    <Text as="h2" font="secondary-body" color="text-03">
-      {children}
-    </Text>
-  );
-}
-
-interface FileGridProps {
-  files: LibraryFile[];
-  actions: Actions;
-}
-
-function FileGrid({ files, actions }: FileGridProps) {
-  const navigation = useNavigation();
-  const meta = useLibraryCardMeta();
-  return (
-    <CardGrid columns="one-to-three" gap={4}>
-      {files.map((file) => (
-        <LibraryFileCard
-          key={file.id}
-          file={file}
-          meta={meta(libraryFileKind(file.name), file.updated_at)}
-          onOpen={() => navigation.go(libraryFileHref(file.id))}
-          menu={actions.fileMenu(file)}
-        />
-      ))}
-    </CardGrid>
-  );
-}
-
-interface FolderGridProps {
-  folders: LibraryFolder[];
-  actions: Actions;
-}
-
-function FolderGrid({ folders, actions }: FolderGridProps) {
-  const navigation = useNavigation();
-  return (
-    <CardGrid columns="one-to-three" gap={2}>
-      {folders.map((folder) => (
-        <LibraryFolderCard
-          key={folder.id}
-          folder={folder}
-          onOpen={() => navigation.go(libraryFolderHref(folder.id))}
-          menu={actions.folderMenu(folder)}
-        />
-      ))}
-    </CardGrid>
-  );
-}
-
-interface LoadMoreProps {
-  loading: boolean;
-  onLoad: () => void;
-}
-
-function LoadMore({ loading, onLoad }: LoadMoreProps) {
-  const t = useTranslations("library");
-  return (
-    <Section height="auto">
-      <Button prominence="secondary" disabled={loading} onClick={onLoad}>
-        {t("loadMore")}
-      </Button>
-    </Section>
-  );
-}
-
-interface LibraryFolderViewProps {
-  folderId: string | null;
-  sort: LibrarySort;
-  actions: Actions;
-  // Opens the upload's file picker
-  onUpload: () => void;
-}
-
-function LibraryFolderView({
-  folderId,
-  sort,
-  actions,
-  onUpload,
-}: LibraryFolderViewProps) {
-  const t = useTranslations("library");
-  const { data, error, hasMore, loadingMore, loadMore } = useLibraryFolder(
-    folderId,
-    sort
-  );
-
-  if (error)
-    return (
-      <IllustrationContent
-        illustration={SvgNoResult}
-        title={t("errors.load")}
-        description={error.message}
-      />
-    );
-  if (!data)
-    return (
-      <Section gap={6} alignItems="stretch" height="auto">
-        <LineLoader width="1/4" />
-        <GridSkeleton />
-      </Section>
-    );
-
-  const { folders, files } = data;
-  const atRoot = data.folder.is_root;
-  const empty = folders.length === 0 && files.length === 0;
-  return (
-    <Section gap={8} alignItems="stretch" height="auto">
-      {!atRoot && (
-        <LibraryBreadcrumb
-          trail={data.breadcrumb.slice(0, -1)}
-          current={data.folder}
-        />
-      )}
-      {empty && (
-        <IllustrationContent
-          illustration={SvgEmpty}
-          title={atRoot ? t("empty.title") : t("folderEmpty.title")}
-          description={
-            atRoot ? t("empty.description") : t("folderEmpty.description")
-          }
-        />
-      )}
-      {/* A folder with files keeps its room for them */}
-      {(atRoot || empty) && (
-        <LibraryStarters
-          folder={atRoot ? null : data.folder}
-          onUpload={onUpload}
-        />
-      )}
-      {folders.length > 0 && (
-        <Section gap={2} alignItems="stretch" height="auto">
-          <SectionTitle>{t("sections.folders")}</SectionTitle>
-          <FolderGrid folders={folders} actions={actions} />
-        </Section>
-      )}
-      {files.length > 0 && (
-        <Section gap={2} alignItems="stretch" height="auto">
-          <SectionTitle>{t("sections.files")}</SectionTitle>
-          <FileGrid files={files} actions={actions} />
-        </Section>
-      )}
-      {hasMore && <LoadMore loading={loadingMore} onLoad={loadMore} />}
-    </Section>
-  );
-}
-
-interface LibraryFileListProps {
-  // Names hold it; empty for every file of the view
-  query: string;
-  // Null searches the whole Library
-  view: LibraryFileView | null;
-  sort: LibrarySort;
-  actions: Actions;
-}
-
-/** The files that a search or a view finds, across every folder. */
-function LibraryFileList({ query, view, sort, actions }: LibraryFileListProps) {
-  const t = useTranslations("library");
-  const { data, error, hasMore, loadingMore, loadMore } = useLibraryFiles(
-    query,
-    view ? LIBRARY_VIEWS[view].filters : null,
-    sort
-  );
-  if (error)
-    return (
-      <IllustrationContent
-        illustration={SvgNoResult}
-        title={t("errors.load")}
-        description={error.message}
-      />
-    );
-  if (!data) return <GridSkeleton />;
-  if (data.length === 0)
-    return query ? (
-      <IllustrationContent
-        illustration={SvgNoResult}
-        title={t("search.noResults", { query })}
-      />
-    ) : (
-      <IllustrationContent illustration={SvgEmpty} title={t("views.empty")} />
-    );
-  return (
-    <Section gap={6} alignItems="stretch" height="auto">
-      <FileGrid files={data} actions={actions} />
-      {hasMore && <LoadMore loading={loadingMore} onLoad={loadMore} />}
-    </Section>
   );
 }

@@ -1,21 +1,23 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import {
-  Button,
-  Dropdown,
-  SelectCard,
-  Text,
-  type DropdownMenuItem,
-} from "@opal/components";
+import { SelectCard, Text, type DropdownMenuItem } from "@opal/components";
 import { Hoverable } from "@opal/core";
 import { Content, Section } from "@opal/layouts";
-import { SvgFolder, SvgMoreHorizontal } from "@opal/icons";
+import { SvgFolder } from "@opal/icons";
+import { useNavigation } from "@opal/navigation";
 import { timeAgo } from "@opal/time";
-import type { LibraryFileKind } from "@/lib/library/fileKind";
-import type { LibraryFile, LibraryFolder } from "@/lib/library/types";
+import { cn } from "@opal/utils";
+import {
+  libraryFileHref,
+  libraryFileKind,
+  libraryFolderHref,
+  type LibraryFileKind,
+} from "@/lib/library/utils";
+import MoreMenu from "@/sections/customize/MoreMenu";
 import { FileThumbnail } from "@/sections/file-preview/FileThumbnail";
+import type { LibraryItem } from "@/sections/library/LibraryItemActions";
 
 /** "3 hours ago", or "just now" in the first minute. */
 export function useLibraryTimeAgo() {
@@ -36,184 +38,104 @@ export function useLibraryCardMeta() {
     t("card.meta", { kind: t(`kinds.${kind}`), time: ago(time) });
 }
 
-interface CardMenuProps {
-  items: DropdownMenuItem[];
-  onOpenChange: (open: boolean) => void;
-}
-
-function CardMenu({ items, onOpenChange }: CardMenuProps) {
-  const t = useTranslations("library.card");
-  return (
-    <Dropdown align="end" width={50} onOpenChange={onOpenChange}>
-      <Dropdown.Trigger asChild>
-        <Button
-          size="sm"
-          prominence="tertiary"
-          icon={SvgMoreHorizontal}
-          aria-label={t("menu")}
-          tooltip={t("menu")}
-        />
-      </Dropdown.Trigger>
-      <Dropdown.Data label={t("menu")} items={items} />
-    </Dropdown>
-  );
-}
-
-interface LibraryCardFrameProps {
-  label: string;
-  onOpen?: () => void;
+interface LibraryCardProps {
+  target: LibraryItem;
   menu: DropdownMenuItem[];
-  preview: ReactNode;
-  title: string;
-  meta: string;
-  testId: string;
 }
 
-/** A Library card: a large preview, the name and a line under it, and a
- * "…" menu that shows on hover. */
-function LibraryCardFrame({
-  label,
-  onOpen,
-  menu,
-  preview,
-  title,
-  meta,
-  testId,
-}: LibraryCardFrameProps) {
+/** A file's card: a large preview with its name and kind under it. A
+ * folder's: a compact card with its icon and name. Each has a "…" menu that
+ * shows on hover. */
+export function LibraryCard({ target, menu }: LibraryCardProps) {
+  const t = useTranslations("library.card");
+  const navigation = useNavigation();
+  const meta = useLibraryCardMeta();
   const [menuOpen, setMenuOpen] = useState(false);
+  const { item } = target;
+  const isFile = target.kind === "file";
   return (
-    <div className="relative min-w-0" data-testid={testId}>
+    <div
+      className="relative min-w-0"
+      data-testid={isFile ? "LibraryFileCard" : "LibraryFolderCard"}
+    >
       <Hoverable.Root
         group="library-card"
         interaction={menuOpen ? "hover" : "rest"}
       >
         <SelectCard
-          role={onOpen ? "button" : "group"}
-          aria-label={label}
+          role="button"
+          aria-label={t("open", { name: item.name })}
           state="empty"
-          border="none"
-          padding={1.5}
-          rounding={4}
-          onClick={onOpen}
+          border={isFile ? "none" : "solid"}
+          padding={isFile ? 1.5 : 3}
+          rounding={isFile ? 4 : 3}
+          onClick={() =>
+            navigation.go(
+              isFile ? libraryFileHref(item.id) : libraryFolderHref(item.id)
+            )
+          }
         >
-          <Section alignItems="stretch" height="auto" gap={2}>
-            {preview}
-            <div className="min-w-0 ps-1 pe-9 pb-1">
-              {/* Names come from the model or the user */}
-              <Text
-                as="p"
-                dir="auto"
-                font="main-ui-action"
-                color="text-05"
-                maxLines={1}
-                overflowTooltip
-              >
-                {title}
-              </Text>
-              <Text as="p" font="secondary-body" color="text-03" maxLines={1}>
-                {meta}
-              </Text>
+          {target.kind === "file" ? (
+            <Section alignItems="stretch" height="auto" gap={2}>
+              {/* The file sits on a page that the frame cuts at the bottom */}
+              <div className="@container aspect-[16/10] overflow-hidden rounded-12 bg-background-tint-02 px-[9%] pt-[7%]">
+                <Section
+                  gap={0}
+                  className="overflow-hidden rounded-t-08 border border-b-0 border-border-01 bg-background-neutral-01"
+                >
+                  <FileThumbnail
+                    file={{
+                      ...target.item,
+                      mime_type:
+                        target.item.mime_type ?? "application/octet-stream",
+                      // Unknown: no text preview, which loads only small files
+                      size: target.item.size ?? Number.POSITIVE_INFINITY,
+                    }}
+                  />
+                </Section>
+              </div>
+              <div className="min-w-0 ps-1 pe-9 pb-1">
+                {/* Names come from the model or the user */}
+                <Text
+                  as="p"
+                  dir="auto"
+                  font="main-ui-action"
+                  color="text-05"
+                  maxLines={1}
+                  overflowTooltip
+                >
+                  {item.name}
+                </Text>
+                <Text as="p" font="secondary-body" color="text-03" maxLines={1}>
+                  {meta(libraryFileKind(item.name), item.updated_at)}
+                </Text>
+              </div>
+            </Section>
+          ) : (
+            <div className="min-w-0 pe-8">
+              <Content
+                icon={SvgFolder}
+                title={item.name}
+                titleMaxLines={1}
+                description={meta("folder", item.updated_at)}
+                descriptionMaxLines={1}
+              />
             </div>
-          </Section>
+          )}
         </SelectCard>
-        <div className="absolute end-2 bottom-2.5">
-          <Hoverable.Item group="library-card" variant="appear-on-hover">
-            <CardMenu items={menu} onOpenChange={setMenuOpen} />
-          </Hoverable.Item>
-        </div>
-      </Hoverable.Root>
-    </div>
-  );
-}
-
-interface LibraryFileCardProps {
-  file: LibraryFile;
-  // The line under the name: its kind and when it changed
-  meta: string;
-  onOpen?: () => void;
-  menu: DropdownMenuItem[];
-}
-
-export function LibraryFileCard({
-  file,
-  meta,
-  onOpen,
-  menu,
-}: LibraryFileCardProps) {
-  const t = useTranslations("library.card");
-  return (
-    <LibraryCardFrame
-      testId="LibraryFileCard"
-      label={t("open", { name: file.name })}
-      onOpen={onOpen}
-      menu={menu}
-      title={file.name}
-      meta={meta}
-      preview={
-        // The file sits on a page that the frame cuts at the bottom
-        <div className="@container aspect-[16/10] overflow-hidden rounded-12 bg-background-tint-02 px-[9%] pt-[7%]">
-          <Section
-            gap={0}
-            className="overflow-hidden rounded-t-08 border border-b-0 border-border-01 bg-background-neutral-01"
-          >
-            <FileThumbnail
-              file={{
-                ...file,
-                mime_type: file.mime_type ?? "application/octet-stream",
-                // Unknown: no text preview, which loads only small files
-                size: file.size ?? Number.POSITIVE_INFINITY,
-              }}
-            />
-          </Section>
-        </div>
-      }
-    />
-  );
-}
-
-interface LibraryFolderCardProps {
-  folder: LibraryFolder;
-  onOpen?: () => void;
-  menu: DropdownMenuItem[];
-}
-
-/** A folder: a compact card with its icon, name and item count. */
-export function LibraryFolderCard({
-  folder,
-  onOpen,
-  menu,
-}: LibraryFolderCardProps) {
-  const t = useTranslations("library.card");
-  const cardMeta = useLibraryCardMeta();
-  const [menuOpen, setMenuOpen] = useState(false);
-  return (
-    <div className="relative min-w-0" data-testid="LibraryFolderCard">
-      <Hoverable.Root
-        group="library-folder"
-        interaction={menuOpen ? "hover" : "rest"}
-      >
-        <SelectCard
-          role={onOpen ? "button" : "group"}
-          aria-label={t("open", { name: folder.name })}
-          state="empty"
-          border="solid"
-          padding={3}
-          rounding={3}
-          onClick={onOpen}
+        <div
+          className={cn(
+            "absolute end-2",
+            isFile ? "bottom-2.5" : "top-1/2 -translate-y-1/2"
+          )}
         >
-          <div className="min-w-0 pe-8">
-            <Content
-              icon={SvgFolder}
-              title={folder.name}
-              titleMaxLines={1}
-              description={cardMeta("folder", folder.updated_at)}
-              descriptionMaxLines={1}
+          <Hoverable.Item group="library-card" variant="appear-on-hover">
+            <MoreMenu
+              label={t("menu")}
+              items={menu}
+              width={50}
+              onOpenChange={setMenuOpen}
             />
-          </div>
-        </SelectCard>
-        <div className="absolute end-2 top-1/2 -translate-y-1/2">
-          <Hoverable.Item group="library-folder" variant="appear-on-hover">
-            <CardMenu items={menu} onOpenChange={setMenuOpen} />
           </Hoverable.Item>
         </div>
       </Hoverable.Root>

@@ -24,7 +24,7 @@ import type { PublishedFile } from "@/app/app/services/streamingModels";
 import { buildImgUrl } from "@/app/app/components/files/images/utils";
 import { DownloadButton } from "@/sections/file-preview/DownloadButton";
 import { getFileIcon } from "@/lib/utils";
-import { libraryFileKind } from "@/lib/library/fileKind";
+import { libraryFileKind } from "@/lib/library/utils";
 
 export interface PublishedFilesPanel {
   chatId: string | null;
