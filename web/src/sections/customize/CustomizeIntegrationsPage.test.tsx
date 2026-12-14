@@ -68,6 +68,7 @@ const NOTION_ENTRY: CatalogIntegrationView = {
   key: "notion",
   name: "Notion",
   description: "Pages and databases",
+  category: "productivity",
   needs_oauth_client: false,
   onyx_client_available: false,
   redirect_uri: "https://onyx.example.com/oauth/callback",
@@ -93,6 +94,7 @@ const SALESFORCE_ENTRY: CatalogIntegrationView = {
   key: "salesforce",
   name: "Salesforce",
   description: "Accounts and deals",
+  category: "productivity",
   needs_oauth_client: true,
 };
 

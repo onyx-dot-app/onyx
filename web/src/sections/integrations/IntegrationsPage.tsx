@@ -241,7 +241,11 @@ export default function IntegrationsPage() {
                       prominence="tertiary"
                       onClick={() => navigation.go(setUpHref(row))}
                     >
-                      {stateCopy.adminLabel("needs_setup")}
+                      {stateCopy.adminLabel(
+                        row.integration
+                          ? stateCopy.adminSetupState(row.integration)
+                          : "needs_setup"
+                      )}
                     </Button>
                   </Section>
                 ) : (
@@ -251,7 +255,13 @@ export default function IntegrationsPage() {
                     justifyContent="start"
                     height="auto"
                   >
-                    <Badge {...stateCopy.adminBadge("needs_setup")} />
+                    <Badge
+                      {...stateCopy.adminBadge(
+                        row.integration
+                          ? stateCopy.adminSetupState(row.integration)
+                          : "needs_setup"
+                      )}
+                    />
                   </Section>
                 )}
               </Section>
@@ -329,7 +339,19 @@ export default function IntegrationsPage() {
           illustration={SvgUnPlugged}
           title={t("empty.title")}
           description={t("empty.description")}
-          action={canCreate && <AddIntegrationMenu from="admin" />}
+          action={
+            canCreate && (
+              <Section
+                flexDirection="row"
+                justifyContent="center"
+                gap={2}
+                height="auto"
+                wrap
+              >
+                <AddIntegrationMenu from="admin" inline />
+              </Section>
+            )
+          }
         />
       ) : (
         <>

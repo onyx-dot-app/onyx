@@ -101,6 +101,7 @@ from onyx.integrations.access import (
 )
 from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connection_models import (
+    LEGACY_SIGN_IN_REJECTED_REASON,
     SCOPE_INSUFFICIENT_REASON,
     SIGN_IN_EXPIRED_REASON,
     SIGN_IN_REJECTED_REASON,
@@ -119,6 +120,7 @@ from onyx.integrations.connections import (
     connect_with_fields__no_commit,
     credential_field_keys,
     credential_fields_json,
+    default_credential_label,
     has_placeholder,
     header_field_keys,
     header_template_missing,
@@ -144,6 +146,7 @@ from onyx.integrations.integration_catalog import (
     uses_onyx_client,
 )
 from onyx.integrations.kinds.api import (
+    ApiKindHandler,
     sync_integration_actions__no_commit,
 )
 from onyx.integrations.kinds.mcp_server import (
@@ -155,6 +158,7 @@ from onyx.integrations.kinds.mcp_server import (
 from onyx.integrations.models import (
     CatalogIntegration,
     EffectivePolicy,
+    IntegrationActionSpec,
     McpEndpoint,
     McpServerActions,
     McpServerPlan,
@@ -228,7 +232,10 @@ from onyx.server.manage.voice.text_utils import strip_markdown_for_tts
 from onyx.server.security.models import outbound_ssrf_params, ssrf_error_hint
 from onyx.server.security.store import get_security_settings
 from onyx.server.usage_limits import check_integration_cap
-from onyx.tools.argument_overrides import top_level_argument_schemas
+from onyx.tools.argument_overrides import (
+    flatten_root_schema,
+    top_level_argument_schemas,
+)
 from onyx.tools.tool_implementations.api_app.graphql_tool import introspection_to_sdl
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     check_nesting_depth,
@@ -408,6 +415,7 @@ def catalog_views(user: User) -> list[CatalogIntegrationView]:
                 key=entry.key,
                 name=entry.name,
                 description=entry.description,
+                category=entry.category,
                 needs_oauth_client=entry.needs_oauth_client,
                 onyx_client_available=onyx,
                 can_set_up=manages,
@@ -559,6 +567,9 @@ def _imported_view(document: str) -> OpenApiConfigView:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e)) from e
     view = _openapi_view(document, spec)
     view.skipped = skipped
+    info = spec.get("info")
+    title = info.get("title") if isinstance(info, dict) else None
+    view.title = title.strip() or None if isinstance(title, str) else None
     return view
 
 
@@ -1261,7 +1272,8 @@ def create_integration__no_commit(
     ):
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-            "Only an organization-wide action manager can set the company setting.",
+            "Only an organization-wide action manager can set the organization "
+            "setting.",
         )
     name = request.name.strip()
     if not name:
@@ -1773,6 +1785,7 @@ def _setup_problem(
 _RECONNECT_REASONS = {
     SIGN_IN_EXPIRED_REASON: IntegrationStateReason.SIGN_IN_EXPIRED,
     SIGN_IN_REJECTED_REASON: IntegrationStateReason.SIGN_IN_REVOKED,
+    LEGACY_SIGN_IN_REJECTED_REASON: IntegrationStateReason.SIGN_IN_REVOKED,
     SIGN_IN_SETTINGS_CHANGED_REASON: IntegrationStateReason.SIGN_IN_SETTINGS_CHANGED,
     SCOPE_INSUFFICIENT_REASON: IntegrationStateReason.NEEDS_MORE_ACCESS,
 }
@@ -1871,11 +1884,13 @@ def _credential_fields(integration: Integration) -> list[CredentialField]:
     fields: list[CredentialField] = []
     for key in credential_field_keys(integration):
         field = stored.get(key, {})
+        label = str(field.get("label") or "")
+        # Older rows saved the raw name, such as "api key", as the label.
+        if not label or label == key.replace("_", " "):
+            label = default_credential_label(key)
         fields.append(
             CredentialField(
-                key=key,
-                label=str(field.get("label") or key.replace("_", " ")),
-                secret=bool(field.get("secret", True)),
+                key=key, label=label, secret=bool(field.get("secret", True))
             )
         )
     return fields
@@ -1885,10 +1900,57 @@ def _argument_names(input_schema: Mapping[str, Any] | None) -> list[str]:
     return sorted(top_level_argument_schemas(input_schema))
 
 
+def _requires_argument(schema: Any, depth: int = 0) -> bool:
+    """Whether ``schema`` or a nested ``anyOf``/``oneOf``/``allOf`` branch
+    requires an argument. A schema too deep to check counts as requiring
+    one."""
+    if not isinstance(schema, dict):
+        return False
+    if depth > 32:
+        return True
+    return bool(schema.get("required")) or any(
+        _requires_argument(branch, depth + 1)
+        for keyword in ("anyOf", "oneOf", "allOf")
+        if isinstance(alternatives := schema.get(keyword), list)
+        for branch in alternatives
+    )
+
+
+def action_can_test(action: IntegrationAction | IntegrationActionSpec) -> bool:
+    """A read-only action with no required argument is a safe call. A path
+    parameter is required, also when the schema does not say so. An
+    ``anyOf``/``oneOf``/``allOf`` branch at any depth that requires an
+    argument counts as required."""
+    return (
+        action.read_only is True
+        and not _requires_argument(flatten_root_schema(dict(action.input_schema or {})))
+        and "{" not in (action.path_template or "")
+    )
+
+
+def safe_test_actions(
+    integration: Integration, actions: list[IntegrationAction], db_session: Session
+) -> list[IntegrationAction]:
+    """The actions that a connection test can call. An API row saved before
+    actions listed their required arguments does not list them, so the check
+    reads the spec as it is now. With no readable spec, none is safe. An
+    action that no listing has confirmed is not safe: its tool can be gone."""
+    actions = [action for action in actions if action.available]
+    if integration.kind is not IntegrationKind.API:
+        return [action for action in actions if action_can_test(action)]
+    try:
+        specs = ApiKindHandler().discover_actions(integration, db_session)
+    except OnyxError:
+        return []
+    testable = {spec.key for spec in specs if action_can_test(spec)}
+    return [action for action in actions if action.key in testable]
+
+
 def _action_views(
     kind: IntegrationKind,
     actions: list[IntegrationAction],
     admin_rows: Mapping[int | None, IntegrationActionPolicyValue],
+    testable_ids: Collection[int] = (),
 ) -> list[IntegrationActionView]:
     return [
         IntegrationActionView(
@@ -1908,6 +1970,7 @@ def _action_views(
             always_asks=always_asks(kind, action.key),
             argument_names=_argument_names(action.input_schema),
             mcp_server_id=action.mcp_server_id,
+            can_test=action.id in testable_ids,
         )
         for action in actions
     ]
@@ -2107,8 +2170,8 @@ def set_availability__no_commit(
         if policy != integration.installation_policy:
             raise OnyxError(
                 OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-                "Only an organization-wide action manager can change the company "
-                "setting.",
+                "Only an organization-wide action manager can change the "
+                "organization setting.",
             )
         managed = set(scope.group_ids)
         if any(group_id not in managed for group_id in group_changes):
@@ -2433,14 +2496,19 @@ def admin_actions(
 ) -> IntegrationActionsResponse:
     rows = get_policy_rows(db_session, integration.id, None)
     default_row = rows.admin.get(None)
+    actions = list_integration_actions(integration.id, db_session)
     return IntegrationActionsResponse(
         default_policy=(
             STORED_TO_EFFECTIVE[default_row] if default_row is not None else None
         ),
         actions=_action_views(
             integration.kind,
-            list_integration_actions(integration.id, db_session),
+            actions,
             rows.admin,
+            {
+                action.id
+                for action in safe_test_actions(integration, actions, db_session)
+            },
         ),
     )
 
@@ -2511,6 +2579,24 @@ def refresh_actions__no_commit(
 ) -> None:
     with _reaching(integration.name):
         _discover_and_sync(integration, user, db_session)
+
+
+def load_mcp_actions_for_test__no_commit(
+    user: User, integration: Integration, db_session: Session
+) -> McpServerActions:
+    """The live tool list of each MCP server of the integration, with the
+    sign-in of ``user``. The listing adds and updates actions and removes
+    none: another account can list more tools, and a removal deletes the
+    policies of the action. When every server refuses the credential, the
+    connection needs a reconnect, so the pages stop showing it as
+    connected."""
+    target = _mcp_target(integration.id, db_session)
+    with _reaching(integration.name):
+        listing = fetch_mcp_actions(integration, user, db_session)
+    _save_mcp_listing__no_commit(
+        integration, target, listing, db_session, by_admin=False
+    )
+    return listing
 
 
 def refresh_mcp_actions_in_background(integration_id: int) -> None:

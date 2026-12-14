@@ -9,6 +9,7 @@ import { deleteIntegration } from "@/lib/integrations/svc";
 import type { AdminIntegration } from "@/lib/integrations/types";
 import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
 import MoreMenu from "@/sections/customize/MoreMenu";
+import { fetchErrorDetail } from "@/lib/fetcher";
 
 interface IntegrationAdminMenuProps {
   integration: AdminIntegration;
@@ -42,9 +43,7 @@ export default function IntegrationAdminMenu({
       setConfirmDelete(false);
       onDeleted?.();
     } catch (failure) {
-      toast.error(
-        failure instanceof Error ? failure.message : t("deleteFailed")
-      );
+      toast.error(fetchErrorDetail(failure) ?? t("deleteFailed"));
     } finally {
       setBusy(false);
     }

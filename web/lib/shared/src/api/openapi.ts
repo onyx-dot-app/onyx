@@ -8159,6 +8159,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/integrations/{integration_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Integration Connection */
+        post: operations["test_integration_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/integrations/{integration_id}/organization-connection": {
         parameters: {
             query?: never;
@@ -14145,6 +14162,8 @@ export interface components {
             name: string;
             /** Description */
             description: string;
+            /** Category */
+            category: string;
             /** Needs Oauth Client */
             needs_oauth_client: boolean;
             /** Onyx Client Available */
@@ -15265,6 +15284,23 @@ export interface components {
          * @enum {string}
          */
         ConnectionState: "connected" | "not_connected" | "needs_reconnect" | "not_set_up";
+        /** ConnectionTestResult */
+        ConnectionTestResult: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "passed" | "failed" | "not_connected" | "no_safe_call";
+            /** Status Code */
+            status_code?: number | null;
+            /** Detail */
+            detail?: string | null;
+            /**
+             * Action Count
+             * @default 0
+             */
+            action_count: number;
+        };
         /** ConnectorCredentialPairDescriptor */
         ConnectorCredentialPairDescriptor: {
             /** Id */
@@ -18644,6 +18680,11 @@ export interface components {
             argument_names: string[];
             /** Mcp Server Id */
             mcp_server_id?: number | null;
+            /**
+             * Can Test
+             * @default false
+             */
+            can_test: boolean;
         };
         /** IntegrationActionsResponse */
         IntegrationActionsResponse: {
@@ -18724,6 +18765,10 @@ export interface components {
             oauth_client?: components["schemas"]["OAuthClientInput"] | null;
             /** Config */
             config: components["schemas"]["McpServerConfigInput"] | components["schemas"]["OpenApiConfigInput"] | components["schemas"]["GraphQLConfigInput"];
+            /** Organization Fields */
+            organization_fields?: {
+                [key: string]: string;
+            } | null;
         };
         /** IntegrationEnableRequest */
         IntegrationEnableRequest: {
@@ -20063,6 +20108,11 @@ export interface components {
             argument_names: string[];
             /** Mcp Server Id */
             mcp_server_id?: number | null;
+            /**
+             * Can Test
+             * @default false
+             */
+            can_test: boolean;
             user_policy: components["schemas"]["EffectivePolicy"] | null;
         };
         /** MemberIntegration */
@@ -20982,6 +21032,8 @@ export interface components {
              * @default []
              */
             skipped: string[];
+            /** Title */
+            title?: string | null;
         };
         /**
          * OpenApiEndpointsRequest
@@ -28103,6 +28155,7 @@ export type ConfigurationSchemaResponse = components['schemas']['ConfigurationSc
 export type ConnectTarget = components['schemas']['ConnectTarget'];
 export type ConnectionFieldsRequest = components['schemas']['ConnectionFieldsRequest'];
 export type ConnectionState = components['schemas']['ConnectionState'];
+export type ConnectionTestResult = components['schemas']['ConnectionTestResult'];
 export type ConnectorCredentialPairDescriptor = components['schemas']['ConnectorCredentialPairDescriptor'];
 export type ConnectorCredentialPairIdentifier = components['schemas']['ConnectorCredentialPairIdentifier'];
 export type ConnectorCredentialPairMetadata = components['schemas']['ConnectorCredentialPairMetadata'];
@@ -45302,6 +45355,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_integration_connection: {
+        parameters: {
+            query?: {
+                action_id?: number | null;
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path: {
+                integration_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionTestResult"];
                 };
             };
             /** @description Validation Error */

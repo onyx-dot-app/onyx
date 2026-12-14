@@ -12,6 +12,7 @@ import {
   InputTextArea,
   InputTypeIn,
   MessageCard,
+  ReadOnlyRegion,
   Text,
 } from "@opal/components";
 import {
@@ -29,9 +30,17 @@ import {
   parseNewIntegrationPrefill,
   type NewIntegrationPrefill,
 } from "@/lib/customize/paths";
-import { FetchError } from "@/lib/fetcher";
+import {
+  FetchError,
+  fetchErrorDetail,
+  isCredentialRefusal,
+} from "@/lib/fetcher";
+import { connectWithOAuth } from "@/lib/integrations/connect";
 import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
-import { createIntegration } from "@/lib/integrations/svc";
+import {
+  createIntegration,
+  startOrganizationOAuth,
+} from "@/lib/integrations/svc";
 import type {
   IntegrationAuthMethod,
   EndpointLineError,
@@ -40,9 +49,18 @@ import type {
   IntegrationShape,
   McpTransport,
 } from "@/lib/integrations/types";
-import { integrationDetailHref } from "@/lib/integrations/utils";
+import {
+  integrationDetailHref,
+  withConnectionTest,
+} from "@/lib/integrations/utils";
+import {
+  oauthFailureMessage,
+  opensOAuthInSystemBrowser,
+} from "@/lib/oauth/launch";
+import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { capReached } from "@/lib/playground/caps";
 import { usePlaygroundCaps } from "@/lib/playground/hooks";
+import { Permission } from "@/lib/types";
 import { streamMCPServerProbe } from "@/lib/mcp/svc";
 import type { MCPSetupProbeResult } from "@/lib/mcp/types";
 import {
@@ -53,21 +71,26 @@ import {
   type DetectedApi,
   type SpecFile,
 } from "@/sections/integrations/detectApi";
-import { INTEGRATION_SHAPE_ICONS } from "@/sections/integrations/integrationLabels";
-import {
-  SignInMethodFields,
-  SignInModeField,
+import { integrationLogo } from "@/sections/integrations/integrationLogo";
+import IntegrationSignInCard, {
+  keyFieldNames,
+  signInOptionOf,
+  type SignInOption,
 } from "@/sections/integrations/IntegrationSignInFields";
 import { CreatePage } from "@/sections/customize/CustomizePanel";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
+import CatalogSuggestion from "@/sections/integrations/CatalogSuggestion";
 import UseExistingSuggestion from "@/sections/integrations/UseExistingSuggestion";
+import { AudienceCard } from "@/sections/integrations/IntegrationAccessSetting";
 import IntegrationNameField from "@/sections/integrations/IntegrationNameField";
+import EndpointLine from "@/sections/integrations/EndpointLine";
 import {
   EndpointLinesField,
   SkippedOperations,
 } from "@/sections/integrations/RestEndpointFields";
 import {
   DEFAULT_SIGN_IN,
+  isHttpsUrl,
   normalizedUrl,
   SIGN_IN_METHODS,
   signInErrors,
@@ -100,7 +123,8 @@ export function parseAddIntegrationStart(
 type Flow = "mcp_server" | "api";
 type Step = "connect" | "detecting" | "setup";
 type McpProbe = MCPSetupProbeResult | { kind: "forbidden" };
-type Detection = { shape: "mcp_server"; probe: McpProbe } | DetectedApi;
+type Detection = { shape: "mcp_server"; probe: ReachedProbe } | DetectedApi;
+type Audience = "off" | "available";
 
 /** The URL and spec file that a detection checked. */
 interface DetectionInputs {
@@ -109,28 +133,69 @@ interface DetectionInputs {
 }
 
 const TRANSPORTS: readonly McpTransport[] = ["STREAMABLE_HTTP", "SSE"];
+/** A probe that reached the server. An unreachable one stays on the URL. */
+type ReachedProbe = Exclude<McpProbe, { kind: "unreachable" }>;
+
+/** The probe's summary key: OAuth whose sign-in server did not answer has
+ * its own. */
+function probeKey(
+  probe: Exclude<ReachedProbe, { kind: "public" }>
+): "oauth" | "oauthNoAnswer" | "authUnknown" | "forbidden" {
+  switch (probe.kind) {
+    case "oauth":
+      return probe.discovery.status === "metadata_found"
+        ? "oauth"
+        : "oauthNoAnswer";
+    case "auth_unknown":
+      return "authUnknown";
+    case "forbidden":
+      return "forbidden";
+  }
+}
+
+/** The sign-in option that the probe found. A guess, or a probe that found
+ * no answer, marks none. */
+export function mcpDetected(probe: ReachedProbe): SignInOption | undefined {
+  if (probe.kind === "public") return "none";
+  if (probe.kind === "oauth" && probe.discovery.status === "metadata_found")
+    return "oauth_individual";
+  return undefined;
+}
+
+/** Why Onyx cannot register its own client at the sign-in server. */
+export function mcpRegistrationUnavailable(
+  probe: ReachedProbe
+): "unsupported" | "noAnswer" | undefined {
+  if (probe.kind !== "oauth") return undefined;
+  if (probe.discovery.status !== "metadata_found") return "noAnswer";
+  return probe.discovery.supports_automatic_registration === false
+    ? "unsupported"
+    : undefined;
+}
 
 /** Sign-in from the probe. The method is set even with no sign-in, so a
  * later choice of sign-in starts from a working method. */
-function mcpSignIn(probe: McpProbe): SignInDraft {
+export function mcpSignIn(probe: ReachedProbe): SignInDraft {
   switch (probe.kind) {
-    case "oauth":
+    case "oauth": {
+      const { discovery } = probe;
+      // The server rejects an http endpoint for a client that a person
+      // enters, so it is not filled in.
+      const https = (value: string | null) =>
+        value && isHttpsUrl(value) ? value : "";
       return {
         ...DEFAULT_SIGN_IN,
         authMode: "individual",
         authMethod: "oauth2",
-        providerMode: probe.discovery.supports_automatic_registration
+        providerMode: discovery.supports_automatic_registration
           ? "discovery"
           : "manual",
-        authorizationUrl: probe.discovery.authorization_endpoint ?? "",
-        tokenUrl: probe.discovery.token_endpoint ?? "",
+        authorizationUrl: https(discovery.authorization_endpoint),
+        tokenUrl: https(discovery.token_endpoint),
       };
+    }
     case "auth_unknown":
-      return {
-        ...DEFAULT_SIGN_IN,
-        authMode: "individual",
-        authMethod: "api_key",
-      };
+      return { ...DEFAULT_SIGN_IN, authMode: "shared", authMethod: "api_key" };
     default:
       return {
         ...DEFAULT_SIGN_IN,
@@ -140,16 +205,31 @@ function mcpSignIn(probe: McpProbe): SignInDraft {
   }
 }
 
+/** The name that users see: the spec title, the MCP server name, or the
+ * host without a leading `api.`, `mcp.` or `www.`. */
+function suggestedName(found: Detection, url: string): string {
+  const title =
+    found.shape === "mcp_server" && found.probe.kind === "public"
+      ? found.probe.server_name
+      : found.shape === "openapi"
+        ? found.view.title
+        : undefined;
+  if (title?.trim()) return title.trim();
+  return URL.canParse(url)
+    ? new URL(url).hostname.replace(/^(api|mcp|www)\./, "")
+    : "";
+}
+
 interface AddIntegrationFormProps {
   /** Admin adds to either library; Customize adds to the user's own. */
   from: "admin" | "customize";
   start: AddIntegrationStart;
-  /** Cancel, back to the list. */
   onClose: () => void;
 }
 
-/** Adds an integration on its own page, in two steps: a name and a URL, then
- * the sign-in that Onyx detected. The integration's page holds the rest. */
+/** Adds an integration in two screens, as Claude adds a custom connector:
+ * where it is, then one review of what Onyx found with the sign-in and who
+ * can use it. Add saves all of it in one request. */
 export default function AddIntegrationForm({
   from,
   start,
@@ -157,9 +237,14 @@ export default function AddIntegrationForm({
 }: AddIntegrationFormProps) {
   const t = useTranslations("admin.integrations.add");
   const showRefusal = usePlaygroundRefusalToast();
+  const organizationCopy = useTranslations(
+    "admin.integrations.detail.configuration.organization"
+  );
+  const signInCopy = useTranslations("admin.integrations.signIn");
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   const refreshIntegrationLists = useRefreshIntegrationLists();
+  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   const prefill = start.kind === "prefill" ? start.prefill : null;
   const flow: Flow = start.kind === "prefill" ? "mcp_server" : start.kind;
   const capsT = useTranslations("common.playground.caps");
@@ -169,6 +254,7 @@ export default function AddIntegrationForm({
   const flowAtCap =
     (flow === "mcp_server" && capReached(caps.mcp_servers)) ||
     (flow === "api" && capReached(caps.custom_apis));
+  const showAudience = from === "admin" && isGlobalHolder;
 
   const badPrefillUrl = prefill !== null && !normalizedUrl(prefill.serverUrl);
   const [step, setStep] = useState<Step>(
@@ -176,6 +262,8 @@ export default function AddIntegrationForm({
   );
   const [name, setName] = useState(prefill?.name ?? "");
   const [integrationDescription, setIntegrationDescription] = useState("");
+  // A name that the user typed, or that a link gave, stays on a new check.
+  const nameChosen = useRef(prefill !== null);
   const [url, setUrl] = useState(prefill?.serverUrl ?? "");
   const [file, setFile] = useState<SpecFile | null>(null);
   const [readingFile, setReadingFile] = useState(false);
@@ -185,21 +273,36 @@ export default function AddIntegrationForm({
   const [skippedAll, setSkippedAll] = useState<string[]>([]);
   const [detection, setDetection] = useState<Detection | null>(null);
   const [signIn, setSignIn] = useState<SignInDraft>(DEFAULT_SIGN_IN);
+  const [keyValues, setKeyValues] = useState<Record<string, string>>({});
+  const [audience, setAudience] = useState<Audience>("available");
   const [transport, setTransport] = useState<McpTransport>(
     prefill?.transport ?? "STREAMABLE_HTTP"
   );
   const [endpoints, setEndpoints] = useState("");
-  // The base URL of a spec with no single server URL.
+  // The base URL of a REST API, or the endpoint of a GraphQL API.
   const [baseUrl, setBaseUrl] = useState("");
   const [lineErrors, setLineErrors] = useState<EndpointLineError[]>([]);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [showErrors, setShowErrors] = useState(badPrefillUrl);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [keyRefused, setKeyRefused] = useState(false);
+  const [detected, setDetected] = useState<SignInOption>();
+  const [registrationUnavailable, setRegistrationUnavailable] = useState<
+    "unsupported" | "noAnswer" | undefined
+  >();
   // Each detection gets a new run; Back and close drop the run in flight.
   const run = useRef<AbortController | null>(null);
   // Continue with these inputs again returns to the setup step as it was.
   // Null after a failed check, so Continue checks again.
   const detectedFrom = useRef<DetectionInputs | null>(null);
+  // The MCP URL that the entered key is for.
+  const [keyUrl, setKeyUrl] = useState<string | null>(null);
+
+  /** The key and its refusal are for one server or API only. */
+  function clearKey() {
+    setKeyValues({});
+    setKeyRefused(false);
+  }
 
   // The prefill's server is checked once the caps are known: when the form
   // opens below the MCP cap, or later if the cap clears while it is open.
@@ -213,7 +316,7 @@ export default function AddIntegrationForm({
       !prefillChecked.current
     ) {
       prefillChecked.current = true;
-      void probeMcp(prefill.name, prefill.serverUrl);
+      void probeMcp(prefill.serverUrl);
     }
     // Only the caps can change: the prefill is where this form starts.
   }, [capsLoading, flowAtCap]);
@@ -228,11 +331,16 @@ export default function AddIntegrationForm({
 
   const shape: IntegrationShape =
     detection === null
-      ? "mcp_server"
+      ? flow === "api"
+        ? "openapi"
+        : "mcp_server"
       : detection.shape === "rest"
         ? "openapi"
         : detection.shape;
   const methods: readonly IntegrationAuthMethod[] = SIGN_IN_METHODS[shape];
+  const keys = keyFieldNames(signIn);
+  const needsKeys =
+    signIn.authMode === "shared" && signIn.authMethod === "api_key";
 
   function newRun(): AbortController {
     run.current?.abort();
@@ -243,19 +351,31 @@ export default function AddIntegrationForm({
   function enterSetup(
     next: Detection,
     signInDraft: SignInDraft,
-    inputs: DetectionInputs | null
+    inputs: DetectionInputs | null,
+    checkedUrl: string | null
   ) {
     detectedFrom.current = inputs;
+    setError(null);
     setDetection(next);
     setSignIn(signInDraft);
+    setDetected(
+      next.shape === "mcp_server"
+        ? mcpDetected(next.probe)
+        : signInOptionOf(signInDraft)
+    );
+    setRegistrationUnavailable(
+      next.shape === "mcp_server"
+        ? mcpRegistrationUnavailable(next.probe)
+        : undefined
+    );
+    if (!nameChosen.current) setName(suggestedName(next, checkedUrl ?? ""));
     setShowErrors(false);
     setLineErrors([]);
     setStep("setup");
   }
 
-  async function probeMcp(nextName: string, serverUrl: string) {
+  async function probeMcp(serverUrl: string) {
     const controller = newRun();
-    setName(nextName);
     setUrl(serverUrl);
     setStep("detecting");
     let probe: McpProbe;
@@ -274,12 +394,20 @@ export default function AddIntegrationForm({
           : { kind: "unreachable", reason: "connection_failed" };
     }
     if (controller.signal.aborted) return;
+    // Nothing to set up at a server that Onyx cannot reach: the user fixes
+    // the URL.
+    if (probe.kind === "unreachable") {
+      detectedFrom.current = null;
+      setDetection(null);
+      setDetectError(t("mcp.probe.unreachable"));
+      setStep("connect");
+      return;
+    }
+    // The key of another server must not go to this one.
+    if (keyUrl !== normalizedUrl(serverUrl)) clearKey();
     // A probe with no transport falls back to the default, not to the
-    // transport of the server before Back.
-    const found =
-      probe.kind !== "unreachable" && probe.kind !== "forbidden"
-        ? probe.transport
-        : null;
+    // transport of the server checked before.
+    const found = probe.kind !== "forbidden" ? probe.transport : null;
     setTransport(
       found ??
         (prefill &&
@@ -290,9 +418,8 @@ export default function AddIntegrationForm({
     enterSetup(
       { shape: "mcp_server", probe },
       mcpSignIn(probe),
-      probe.kind === "unreachable"
-        ? null
-        : { url: normalizedUrl(serverUrl), file: null }
+      { url: normalizedUrl(serverUrl), file: null },
+      serverUrl
     );
   }
 
@@ -328,26 +455,33 @@ export default function AddIntegrationForm({
       return;
     }
     if (detected.shape === "openapi") setBaseUrl(detected.view.base_url);
+    if (detected.shape === "graphql") setBaseUrl(detected.config.endpoint_url);
     // A check again of the same REST API keeps the draft.
     const sameRestApi =
       detected.shape === "rest" &&
       detection?.shape === "rest" &&
       detected.baseUrl === detection.baseUrl;
-    if (!sameRestApi) setEndpoints("");
-    // Most APIs take a key; the method is ready for a later choice of sign-in.
+    if (detected.shape === "rest" && !sameRestApi) {
+      setEndpoints("");
+      setBaseUrl(detected.baseUrl);
+    }
+    // The key of another API must not go to this one.
+    if (!sameRestApi) clearKey();
+    // Onyx reached the API with no credential, or found no sign-in to ask
+    // for, so the API starts with no sign-in.
     enterSetup(
       detected,
-      sameRestApi ? signIn : { ...DEFAULT_SIGN_IN, authMethod: "api_key" },
+      sameRestApi ? signIn : DEFAULT_SIGN_IN,
       detected.shape === "rest" && detected.warning !== null
         ? null
-        : { url: apiUrl, file }
+        : { url: apiUrl, file },
+      apiUrl
     );
   }
 
   function next() {
     setShowErrors(true);
     setDetectError(null);
-    if (!name.trim()) return;
     const target = normalizedUrl(url);
     // A bad URL is not a blank one: never reuse a setup from no URL.
     if (url.trim() && !target) return;
@@ -358,14 +492,18 @@ export default function AddIntegrationForm({
       return;
     }
     if (flow === "mcp_server") {
-      if (target) void probeMcp(name, target);
+      if (target) void probeMcp(target);
       return;
     }
     if (!target && !file) return;
     void detectCustomApi(target);
   }
 
-  function back() {
+  /** An edit of the URL or the spec locks the setup until Continue checks
+   * the new input. */
+  function editInput() {
+    setDetectError(null);
+    if (step === "connect") return;
     run.current?.abort();
     setStep("connect");
   }
@@ -391,28 +529,50 @@ export default function AddIntegrationForm({
         };
       }
       case "rest": {
+        const base = restBaseUrl(baseUrl);
         const lines = endpoints.split("\n");
-        if (!lines.some((line) => line.trim())) return null;
+        if (!base || !lines.some((line) => line.trim())) return null;
         return {
           shape: "openapi",
           openapi_document: null,
-          base_url: detection.baseUrl,
+          base_url: base,
           endpoints: lines,
         };
       }
-      case "graphql":
-        return detection.config;
+      case "graphql": {
+        const endpoint = normalizedUrl(baseUrl);
+        return endpoint
+          ? { ...detection.config, endpoint_url: endpoint }
+          : null;
+      }
     }
   }
 
   async function add() {
+    setError(null);
+    setKeyRefused(false);
     const body = config();
-    const errors = signInErrors(signIn);
-    if (!body || errors.length > 0) {
+    const missingKey = needsKeys && keys.some((key) => !keyValues[key]?.trim());
+    if (
+      !name.trim() ||
+      !body ||
+      signInErrors(signIn).length > 0 ||
+      missingKey
+    ) {
       setShowErrors(true);
-      if (errors.length > 0) setAdvancedOpen(true);
       return;
     }
+    // One account for everyone: Add goes on to the vendor's consent, in a
+    // tab that opens in the click, before the awaits.
+    const consent =
+      from === "admin" &&
+      !prefill?.returnTo &&
+      signIn.authMode === "shared" &&
+      signIn.authMethod === "oauth2";
+    const popup =
+      consent && !opensOAuthInSystemBrowser()
+        ? window.open("about:blank", "_blank")
+        : null;
     setBusy(true);
     setLineErrors([]);
     try {
@@ -422,59 +582,206 @@ export default function AddIntegrationForm({
         description: trimmedDescription || null,
         ...signInPayload(signIn),
         config: body,
+        state: showAudience ? audience : undefined,
+        organization_fields: needsKeys
+          ? Object.fromEntries(keys.map((key) => [key, keyValues[key] ?? ""]))
+          : null,
       };
       const created = await createIntegration(request);
       toast.success(t("created", { name: created.name }));
       await refreshIntegrationLists();
-      if (prefill?.returnTo) {
-        navigation.go(prefill.returnTo);
+      // Replace the add page, so Back does not open it again.
+      if (prefill?.returnTo || from !== "admin") {
+        navigation.go(prefill?.returnTo ?? integrationHref(created.id), {
+          replace: true,
+        });
         return;
       }
-      if (from === "admin") {
-        navigation.go(
-          integrationDetailHref(
-            created.id,
-            created.setup_reason !== null ? "configuration" : "actions"
+      const detail = withConnectionTest(
+        integrationDetailHref(
+          created.id,
+          created.setup_reason !== null ? "configuration" : "actions"
+        )
+      );
+      if (consent) {
+        try {
+          if (
+            (await connectWithOAuth(
+              (path) => startOrganizationOAuth(created.id, path),
+              detail,
+              undefined,
+              popup
+            )) === "redirected"
           )
-        );
-      } else {
-        navigation.go(integrationHref(created.id));
+            return;
+        } catch (error) {
+          const message = oauthFailureMessage(
+            error,
+            organizationCopy("failed")
+          );
+          if (message) toast.error(message);
+        }
       }
+      navigation.go(detail, { replace: true });
     } catch (error) {
+      popup?.close();
       if (error instanceof FetchError)
         setLineErrors(error.info?.line_errors ?? []);
-      if (!showRefusal(error))
-        toast.error(error instanceof Error ? error.message : t("createFailed"));
+      // A refused key shows under the key field, where the user fixes it.
+      if (needsKeys && isCredentialRefusal(error)) setKeyRefused(true);
+      else if (!showRefusal(error))
+        setError(fetchErrorDetail(error) ?? t("createFailed"));
       setBusy(false);
     }
   }
 
-  function probeSummary(probe: McpProbe): string {
-    switch (probe.kind) {
-      case "public":
-        return t("mcp.probe.public", { count: probe.tool_count });
-      case "oauth":
-        return t("mcp.probe.oauth");
-      case "auth_unknown":
-        return t("mcp.probe.authUnknown");
-      case "unreachable":
-        return t("mcp.probe.unreachable");
-      case "forbidden":
-        return t("mcp.probe.forbidden");
-    }
+  // The review step names what it adds, as a confirm step does.
+  const title =
+    prefill || (step === "setup" && name.trim())
+      ? t("modal.namedTitle", { name: name.trim() || (prefill?.name ?? "") })
+      : t(`modal.${flow}.title`);
+
+  function connectStep() {
+    const apiUrl = normalizedUrl(url);
+    const urlKey = flow === "mcp_server" ? "mcp.url" : "api.url";
+    const urlError =
+      detectError ??
+      (flow === "mcp_server"
+        ? showErrors && !apiUrl
+          ? t("mcp.url.error")
+          : undefined
+        : showErrors && (url.trim() ? !apiUrl : !file)
+          ? t("api.url.error")
+          : undefined);
+    return (
+      <Card padding={4}>
+        <Section gap={4} alignItems="stretch" height="auto">
+          <InputVertical
+            title={t(`${urlKey}.title`)}
+            description={
+              flow === "mcp_server" ? undefined : t("api.url.description")
+            }
+            error={urlError}
+          >
+            <InputTypeIn
+              aria-label={t(`${urlKey}.title`)}
+              placeholder={t(`${urlKey}.placeholder`)}
+              value={url}
+              variant={busy ? "disabled" : "primary"}
+              onChange={(event) => {
+                setUrl(event.target.value);
+                editInput();
+              }}
+            />
+          </InputVertical>
+          {flow === "api" && (
+            <Section
+              flexDirection="row"
+              justifyContent="start"
+              alignItems="center"
+              gap={1}
+              height="auto"
+            >
+              {file && (
+                <Text font="secondary-body" color="text-03">
+                  {t("api.upload.chosen", { file: file.name })}
+                </Text>
+              )}
+              {!file && (
+                <FilePickerButton
+                  size="sm"
+                  prominence="tertiary"
+                  icon={SvgUploadCloud}
+                  multiple={false}
+                  disabled={readingFile}
+                  inputLabel={t("api.upload.label")}
+                  onFiles={(files) => {
+                    const picked = files[0];
+                    if (!picked) return;
+                    if (picked.size > SPEC_MAX_SIZE_KB * 1024) {
+                      setFileError(t("api.tooLarge"));
+                      return;
+                    }
+                    setReadingFile(true);
+                    setFileError(null);
+                    picked
+                      .text()
+                      .then((text) => {
+                        if (!text.trim()) {
+                          setFileError(t("api.failed"));
+                          return;
+                        }
+                        setFile({ name: picked.name, text });
+                        editInput();
+                      })
+                      .catch(() => setFileError(t("api.failed")))
+                      .finally(() => setReadingFile(false));
+                  }}
+                >
+                  {t("api.upload.label")}
+                </FilePickerButton>
+              )}
+              {(file || fileError) && (
+                <Button
+                  size="sm"
+                  prominence="tertiary"
+                  icon={SvgX}
+                  aria-label={t("api.upload.remove")}
+                  disabled={busy}
+                  onClick={() => {
+                    setFile(null);
+                    setFileError(null);
+                    editInput();
+                  }}
+                />
+              )}
+            </Section>
+          )}
+          {flow === "api" && fileError && (
+            <InputErrorText type="error">{fileError}</InputErrorText>
+          )}
+          {detectError !== null && <SkippedOperations lines={skippedAll} />}
+          <Section
+            flexDirection="row"
+            justifyContent="start"
+            alignItems="center"
+            gap={2}
+            height="auto"
+          >
+            <Button
+              prominence={step === "setup" ? "secondary" : "primary"}
+              disabled={
+                step !== "connect" ||
+                busy ||
+                readingFile ||
+                (flow === "api" && fileError !== null)
+              }
+              onClick={next}
+            >
+              {t("continue")}
+            </Button>
+            {step === "detecting" && (
+              <>
+                <IconLoader size={16} />
+                <Text font="secondary-body" color="text-03">
+                  {t("detecting")}
+                </Text>
+              </>
+            )}
+          </Section>
+        </Section>
+      </Card>
+    );
   }
 
   function summary(found: Detection): string {
     switch (found.shape) {
       case "mcp_server":
-        return probeSummary(found.probe);
+        return found.probe.kind === "public"
+          ? t("mcp.probe.public", { count: found.probe.tool_count })
+          : t(`mcp.probe.${probeKey(found.probe)}`);
       case "openapi":
-        return found.view.skipped.length > 0
-          ? t("detected.openapiSkipped", {
-              count: found.view.endpoints.length,
-              skipped: found.view.skipped.length,
-            })
-          : t("detected.openapi", { count: found.view.endpoints.length });
+        return t("detected.openapi", { count: found.view.endpoints.length });
       case "rest":
         if (found.warning === null) return t("detected.rest");
         return found.warning.reason === "tooLarge"
@@ -488,254 +795,201 @@ export default function AddIntegrationForm({
     }
   }
 
-  const title =
-    prefill && step === "setup"
-      ? t("modal.namedTitle", { name })
-      : t(`modal.${flow}.title`);
-  const showAdvanced =
-    signIn.authMode !== "none" || detection?.shape === "mcp_server";
-
-  const showDescriptionOnSetup = prefill !== null && !badPrefillUrl;
-
-  function descriptionField(disabled = false) {
-    return (
-      <InputVertical title={t("description.title")} suffix="optional">
-        <InputTextArea
-          aria-label={t("description.title")}
-          placeholder={t("description.placeholder")}
-          rows={3}
-          value={integrationDescription}
-          variant={disabled ? "disabled" : "primary"}
-          onChange={(event) => setIntegrationDescription(event.target.value)}
-        />
-      </InputVertical>
-    );
-  }
-
-  function connectStep() {
-    const apiUrl = normalizedUrl(url);
-    const urlKey = flow === "mcp_server" ? "mcp.url" : "api.url";
-    const urlError =
-      flow === "mcp_server"
-        ? showErrors && !apiUrl
-          ? t("mcp.url.error")
-          : undefined
-        : (detectError ??
-          (showErrors && (url.trim() ? !apiUrl : !file)
-            ? t("api.url.error")
-            : undefined));
-    return (
-      <Section gap={4} alignItems="stretch" height="auto">
-        <IntegrationNameField
-          value={name}
-          onChange={setName}
-          showErrors={showErrors}
-        />
-        {!showDescriptionOnSetup && descriptionField()}
-        <InputVertical
-          title={t(`${urlKey}.title`)}
-          description={
-            flow === "mcp_server" ? undefined : t("api.url.description")
-          }
-          error={urlError}
-        >
-          <InputTypeIn
-            aria-label={t(`${urlKey}.title`)}
-            placeholder={t(`${urlKey}.placeholder`)}
-            value={url}
-            onChange={(event) => {
-              setUrl(event.target.value);
-              setDetectError(null);
-            }}
-          />
-        </InputVertical>
-        {flow === "api" && (
-          <Section
-            flexDirection="row"
-            justifyContent="start"
-            alignItems="center"
-            gap={1}
-            height="auto"
-          >
-            {file && (
-              <Text font="secondary-body" color="text-03">
-                {t("api.upload.chosen", { file: file.name })}
-              </Text>
-            )}
-            {!file && (
-              <FilePickerButton
-                size="sm"
-                prominence="tertiary"
-                icon={SvgUploadCloud}
-                multiple={false}
-                disabled={readingFile}
-                inputLabel={t("api.upload.label")}
-                onFiles={(files) => {
-                  const picked = files[0];
-                  if (!picked) return;
-                  if (picked.size > SPEC_MAX_SIZE_KB * 1024) {
-                    setFileError(t("api.tooLarge"));
-                    return;
-                  }
-                  setReadingFile(true);
-                  setFileError(null);
-                  picked
-                    .text()
-                    .then((text) => {
-                      if (!text.trim()) {
-                        setFileError(t("api.failed"));
-                        return;
-                      }
-                      setFile({ name: picked.name, text });
-                      setDetectError(null);
-                    })
-                    .catch(() => setFileError(t("api.failed")))
-                    .finally(() => setReadingFile(false));
-                }}
-              >
-                {t("api.upload.label")}
-              </FilePickerButton>
-            )}
-            {(file || fileError) && (
-              <Button
-                size="sm"
-                prominence="tertiary"
-                icon={SvgX}
-                aria-label={t("api.upload.remove")}
-                onClick={() => {
-                  setFile(null);
-                  setFileError(null);
-                  setDetectError(null);
-                }}
-              />
+  function foundCard(found: Detection) {
+    const problem =
+      (found.shape === "mcp_server" &&
+        (found.probe.kind === "forbidden" ||
+          (found.probe.kind === "oauth" &&
+            found.probe.discovery.status !== "metadata_found"))) ||
+      (found.shape === "rest" && found.warning !== null);
+    if (found.shape === "mcp_server")
+      return (
+        <Card padding={4}>
+          <Section gap={4} alignItems="stretch" height="auto">
+            <Content
+              font="main-ui-action"
+              title={t("foundTitle")}
+              description={problem ? undefined : summary(found)}
+            />
+            {problem && (
+              <MessageCard variant="warning" title={summary(found)} />
             )}
           </Section>
-        )}
-        {flow === "api" && fileError && (
-          <InputErrorText type="error">{fileError}</InputErrorText>
-        )}
-        {detectError !== null && <SkippedOperations lines={skippedAll} />}
-      </Section>
+        </Card>
+      );
+    const [urlTitle, urlError, valid] =
+      found.shape === "graphql"
+        ? [
+            t("graphql.endpointUrl.title"),
+            t("graphql.endpointUrl.required"),
+            normalizedUrl(baseUrl),
+          ]
+        : [
+            t("rest.baseUrl.title"),
+            t("rest.baseUrl.required"),
+            restBaseUrl(baseUrl),
+          ];
+    return (
+      <Card padding={4}>
+        <Section gap={4} alignItems="stretch" height="auto">
+          <Content
+            font="main-ui-action"
+            title={t("foundTitle")}
+            description={
+              problem || found.shape === "openapi" ? undefined : summary(found)
+            }
+          />
+          {problem && <MessageCard variant="warning" title={summary(found)} />}
+          <InputVertical
+            title={urlTitle}
+            error={showErrors && !valid ? urlError : undefined}
+          >
+            <InputTypeIn
+              aria-label={urlTitle}
+              value={baseUrl}
+              variant={busy ? "disabled" : "primary"}
+              onChange={(event) => {
+                const value = event.target.value;
+                const destination =
+                  found.shape === "graphql" ? normalizedUrl : restBaseUrl;
+                // The key of one API must not go to another.
+                if (destination(value) !== destination(baseUrl)) clearKey();
+                setBaseUrl(value);
+              }}
+            />
+          </InputVertical>
+          {found.shape === "openapi" && (
+            <Collapsible
+              defaultOpen={false}
+              title={t("detected.openapi", {
+                count: found.view.endpoints.length,
+              })}
+            >
+              <Section gap={2} alignItems="stretch" height="auto">
+                {found.view.endpoints.map((line) => (
+                  <EndpointLine key={line} line={line} />
+                ))}
+              </Section>
+            </Collapsible>
+          )}
+          {found.shape === "openapi" && (
+            <SkippedOperations lines={found.view.skipped} />
+          )}
+          {found.shape === "rest" && (
+            <EndpointLinesField
+              value={endpoints}
+              onChange={(value) => {
+                setEndpoints(value);
+                setLineErrors([]);
+              }}
+              lineErrors={lineErrors}
+              showErrors={showErrors}
+              disabled={busy}
+            />
+          )}
+        </Section>
+      </Card>
     );
   }
 
-  function setupStep(found: Detection) {
-    const unreachable =
-      found.shape === "mcp_server" && found.probe.kind === "unreachable";
+  /** The setup of what Onyx found. Before a check, its empty form shows
+   * what comes next. */
+  function setupStep(found: Detection | null) {
+    const Logo = integrationLogo({
+      name,
+      shape,
+      server_url: shape === "mcp_server" ? url : baseUrl,
+    });
     return (
       <Section gap={4} alignItems="stretch" height="auto">
-        <Card padding={2} border="solid">
-          <Content
-            icon={INTEGRATION_SHAPE_ICONS[shape]}
-            title={name}
-            // The warning below asks to check the URL, so the card shows it;
-            // Back opens it to change.
-            description={unreachable ? url : summary(found)}
-          />
-        </Card>
-        {unreachable && (
-          <MessageCard variant="warning" title={summary(found)} />
-        )}
-        {showDescriptionOnSetup && descriptionField(busy)}
-        {found.shape === "openapi" && (
-          <SkippedOperations lines={found.view.skipped} />
-        )}
-        {found.shape === "openapi" && found.baseUrlGuessed && (
-          <InputVertical
-            title={t("rest.baseUrl.title")}
-            error={
-              showErrors && !restBaseUrl(baseUrl)
-                ? t("rest.baseUrl.required")
-                : undefined
-            }
-          >
-            <InputTypeIn
-              aria-label={t("rest.baseUrl.title")}
-              placeholder={t("rest.baseUrl.placeholder")}
-              value={baseUrl}
-              variant={busy ? "disabled" : "primary"}
-              onChange={(event) => setBaseUrl(event.target.value)}
+        <Card padding={4}>
+          <Section gap={4} alignItems="stretch" height="auto">
+            <IntegrationNameField
+              icon={Logo}
+              value={name}
+              onChange={(value) => {
+                nameChosen.current = true;
+                setName(value);
+              }}
+              showErrors={showErrors && found !== null}
+              disabled={busy}
             />
-          </InputVertical>
-        )}
-        <SignInModeField
+            <InputVertical title={t("description.title")} suffix="optional">
+              <InputTextArea
+                aria-label={t("description.title")}
+                placeholder={t("description.placeholder")}
+                rows={3}
+                value={integrationDescription}
+                variant={busy ? "disabled" : "primary"}
+                onChange={(event) =>
+                  setIntegrationDescription(event.target.value)
+                }
+              />
+            </InputVertical>
+          </Section>
+        </Card>
+        {found && foundCard(found)}
+        <IntegrationSignInCard
           draft={signIn}
-          onChange={setSignIn}
+          onChange={(draft) => {
+            setSignIn(draft);
+            setError(null);
+            setKeyRefused(false);
+          }}
           methods={methods}
           shape={shape}
-          showErrors={showErrors}
+          showErrors={showErrors && found !== null}
           disabled={busy}
+          keyValues={keyValues}
+          detected={found?.shape === "mcp_server" ? detected : undefined}
+          registrationUnavailable={registrationUnavailable}
+          onKeyValuesChange={(values) => {
+            setKeyUrl(normalizedUrl(url));
+            setKeyValues(values);
+            setError(null);
+            setKeyRefused(false);
+          }}
+          keyError={keyRefused ? signInCopy("keyRefused") : undefined}
         />
-        {found.shape === "rest" && (
-          <EndpointLinesField
-            value={endpoints}
-            onChange={(value) => {
-              setEndpoints(value);
-              setLineErrors([]);
-            }}
-            lineErrors={lineErrors}
-            showErrors={showErrors}
+        {showAudience && (
+          <AudienceCard
+            value={audience}
+            onChange={setAudience}
             disabled={busy}
           />
         )}
-        {showAdvanced && (
-          <Collapsible
-            title={t("advanced")}
-            open={advancedOpen}
-            onOpenChange={setAdvancedOpen}
-          >
-            <Section gap={4} alignItems="stretch" height="auto">
-              <SignInMethodFields
-                draft={signIn}
-                onChange={setSignIn}
-                methods={methods}
-                shape={shape}
-                showErrors={showErrors}
-                disabled={busy}
-              />
-              {found.shape === "mcp_server" && (
-                <InputVertical title={t("mcp.transport.title")}>
-                  <InputSingleSelect
-                    placeholder={t("mcp.transport.title")}
-                    value={transport}
-                    defaultOption="STREAMABLE_HTTP"
-                    disabled={busy}
-                    options={TRANSPORTS.map((value) => ({
-                      value,
-                      title:
-                        value === "SSE"
-                          ? t("mcp.transport.sse")
-                          : t("mcp.transport.streamableHttp"),
-                    }))}
-                    onValueChange={(value) => {
-                      const picked = TRANSPORTS.find(
-                        (option) => option === value
-                      );
-                      if (picked) setTransport(picked);
-                    }}
-                  />
-                </InputVertical>
-              )}
-            </Section>
-          </Collapsible>
+        {shape === "mcp_server" && (
+          <Card padding={4}>
+            <Collapsible defaultOpen={false} title={t("advanced")}>
+              <InputVertical title={t("mcp.transport.title")}>
+                <InputSingleSelect
+                  placeholder={t("mcp.transport.title")}
+                  value={transport}
+                  defaultOption="STREAMABLE_HTTP"
+                  disabled={busy}
+                  options={TRANSPORTS.map((value) => ({
+                    value,
+                    title:
+                      value === "SSE"
+                        ? t("mcp.transport.sse")
+                        : t("mcp.transport.streamableHttp"),
+                  }))}
+                  onValueChange={(value) => {
+                    const picked = TRANSPORTS.find(
+                      (option) => option === value
+                    );
+                    if (picked) setTransport(picked);
+                  }}
+                />
+              </InputVertical>
+            </Collapsible>
+          </Card>
         )}
       </Section>
     );
   }
 
-  const cancels = step === "connect";
-  const backButton = (
-    <Button
-      prominence="secondary"
-      disabled={busy}
-      onClick={cancels ? onClose : back}
-    >
-      {t("back")}
-    </Button>
-  );
-
-  const description =
-    step !== "setup" ? t(`modal.${flow}.description`) : undefined;
+  const description = t(`modal.${flow}.description`);
   const atCap = salesHandoffParts(
     capsT(flow === "mcp_server" ? "mcpServersTooltip" : "customApisTooltip"),
     capHandoff
@@ -760,52 +1014,41 @@ export default function AddIntegrationForm({
           }
         />
       )}
-      {step === "connect" && connectStep()}
-      {step === "detecting" && (
-        <Section
-          flexDirection="row"
-          justifyContent="start"
-          alignItems="center"
-          gap={2}
-          height="auto"
-        >
-          <IconLoader size={16} />
-          <Text font="secondary-body" color="text-03">
-            {t("detecting")}
+      {connectStep()}
+      {step === "setup" && flow === "mcp_server" && (
+        <CatalogSuggestion serverUrl={url} />
+      )}
+      <ReadOnlyRegion readOnly={step !== "setup"} tooltip={t("locked")}>
+        {setupStep(step === "setup" ? detection : null)}
+      </ReadOnlyRegion>
+      {error && (
+        <Section role="alert" height="auto" alignItems="start">
+          <Text as="p" font="secondary-body" color="status-error-05">
+            {error}
           </Text>
         </Section>
       )}
-      {step === "setup" && detection && setupStep(detection)}
     </>
   );
   const footer = flowAtCap ? (
     <BasicModalFooter
       cancel={
         <Button prominence="secondary" onClick={onClose}>
-          {t("back")}
+          {t("cancel")}
         </Button>
       }
     />
   ) : (
     <BasicModalFooter
-      cancel={backButton}
+      cancel={
+        <Button prominence="secondary" disabled={busy} onClick={onClose}>
+          {t("cancel")}
+        </Button>
+      }
       submit={
-        step === "setup" ? (
-          <Button disabled={busy} onClick={() => void add()}>
-            {busy ? t("adding") : t("submit")}
-          </Button>
-        ) : (
-          <Button
-            disabled={
-              step === "detecting" ||
-              readingFile ||
-              (flow === "api" && fileError !== null)
-            }
-            onClick={next}
-          >
-            {t("continue")}
-          </Button>
-        )
+        <Button disabled={busy || step !== "setup"} onClick={() => void add()}>
+          {busy ? t("adding") : t("submit")}
+        </Button>
       }
     />
   );

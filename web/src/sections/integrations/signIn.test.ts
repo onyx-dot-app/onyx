@@ -1,0 +1,52 @@
+import {
+  DEFAULT_SIGN_IN,
+  isHttpsUrl,
+  signInErrors,
+} from "@/sections/integrations/signIn";
+
+describe("isHttpsUrl", () => {
+  test.each([
+    ["https://auth.example.com/authorize", true],
+    [" https://auth.example.com/token ", true],
+    ["http://auth.example.com/authorize", false],
+    ["auth.example.com", false],
+    ["", false],
+  ])("%s is https: %s", (value, https) => {
+    expect(isHttpsUrl(value)).toBe(https);
+  });
+});
+
+describe("signInErrors", () => {
+  test("a manual OAuth client needs https endpoints", () => {
+    const draft = {
+      ...DEFAULT_SIGN_IN,
+      authMode: "individual" as const,
+      authMethod: "oauth2" as const,
+      providerMode: "manual" as const,
+      authorizationUrl: "http://auth.example.com/authorize",
+      tokenUrl: "http://auth.example.com/token",
+      clientId: "client-1",
+    };
+    expect(signInErrors(draft)).toEqual(["authorizationUrl", "tokenUrl"]);
+    expect(
+      signInErrors({
+        ...draft,
+        authorizationUrl: "https://auth.example.com/authorize",
+        tokenUrl: "https://auth.example.com/token",
+      })
+    ).toEqual([]);
+  });
+
+  test("machine to machine needs an https token URL", () => {
+    expect(
+      signInErrors({
+        ...DEFAULT_SIGN_IN,
+        authMode: "shared",
+        authMethod: "client_credentials",
+        tokenUrl: "http://auth.example.com/token",
+        clientId: "client-1",
+        clientSecret: "secret",
+      })
+    ).toEqual(["tokenUrl"]);
+  });
+});

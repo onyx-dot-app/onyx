@@ -2,6 +2,7 @@ import { fetchErrorWithDetail } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type {
   AdminIntegrationDetail,
+  ConnectionTestResult,
   GraphQLConfig,
   IntegrationActionsResponse,
   IntegrationActionsUpdate,
@@ -104,6 +105,21 @@ export async function refreshIntegrationActions(
 ): Promise<IntegrationActionsResponse> {
   const res = await request(
     `${SWR_KEYS.adminIntegrationActions(id)}/refresh`,
+    "POST"
+  );
+  return res.json();
+}
+
+export async function testIntegrationConnection(
+  id: number,
+  actionId?: number
+): Promise<ConnectionTestResult> {
+  const query =
+    actionId === undefined
+      ? ""
+      : `?${new URLSearchParams({ action_id: String(actionId) })}`;
+  const res = await request(
+    `${SWR_KEYS.adminIntegration(id)}/test${query}`,
     "POST"
   );
   return res.json();

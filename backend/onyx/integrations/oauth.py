@@ -14,7 +14,10 @@ from mcp.shared.auth import OAuthMetadata
 from pydantic import AnyUrl
 from sqlalchemy.orm import Session
 
-from onyx.auth.oauth_token_manager import exchange_oauth_code_for_token
+from onyx.auth.oauth_token_manager import (
+    exchange_oauth_code_for_token,
+    validate_oauth_endpoint_url,
+)
 from onyx.auth.pkce import generate_pkce_pair
 from onyx.cache.factory import get_cache_backend
 from onyx.configs.app_configs import WEB_DOMAIN
@@ -55,7 +58,7 @@ from onyx.integrations.connections import (
 )
 from onyx.integrations.integration_catalog import load_mcp_server_config
 from onyx.integrations.models import McpEndpoint, McpServerConfig
-from onyx.integrations.service import manages_integration
+from onyx.integrations.service import is_off, manages_integration
 from onyx.oauth.authorization_attempt import (
     AuthorizationAttemptStore,
     canonical_json_fingerprint,
@@ -71,8 +74,12 @@ from onyx.server.features.mcp.oauth import (
     IntegrationTokenStorage,
     MCPClientRegistrationConflict,
     OnyxOAuthClientProvider,
+    TokenExchangeFailed,
+    TokenExchangeRefused,
+    TokenResponseUnreadable,
     integration_mcp_server_connection,
     make_integration_oauth_provider,
+    oauth_error_from_response,
 )
 from onyx.server.features.mcp.oauth_discovery import oauth_setup_error
 from onyx.server.features.mcp.oauth_flow import (
@@ -82,6 +89,7 @@ from onyx.server.features.mcp.oauth_flow import (
 )
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import run_async_sync_no_cancel
+from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 
@@ -481,12 +489,13 @@ def complete_integration_oauth(
         _check_response_issuer(integration, payload.mcp.oauth_metadata, iss)
     if error:
         error = _single_line(error)
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            _single_line(error_description or "")
-            or f"{integration.name} did not complete the sign-in ({error}).",
-            extra={"oauth_error": error},
+        logger.warning(
+            "The provider of integration %s returned OAuth error %s: %s",
+            integration.id,
+            error,
+            _single_line(error_description or ""),
         )
+        raise _provider_refused(integration, error, user, db_session)
     if not code:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
@@ -494,11 +503,24 @@ def complete_integration_oauth(
         )
     owner_id = _owner_id(user, for_organization)
 
-    if integration.kind is IntegrationKind.MCP:
-        # The token storage saves the grant in a session of its own.
-        _complete_mcp(integration, oauth_client, payload, owner_id, code, db_session)
-    else:
-        _complete_manual(integration, oauth_client, payload, owner_id, code, db_session)
+    try:
+        if integration.kind is IntegrationKind.MCP:
+            # The token storage saves the grant in a session of its own.
+            _complete_mcp(
+                integration, oauth_client, payload, owner_id, code, db_session
+            )
+        else:
+            _complete_manual(
+                integration, oauth_client, payload, owner_id, code, db_session
+            )
+    except TokenExchangeFailed as failed:
+        logger.warning(
+            "The code exchange of integration %s gave no token: %s",
+            integration.id,
+            failed.cause,
+        )
+        raise _sign_in_failed(integration, failed, user, db_session) from failed
+    if integration.kind is not IntegrationKind.MCP:
         if owner_id is not None:
             set_member_on__no_commit(owner_id, integration, True, db_session)
         db_session.commit()
@@ -506,6 +528,65 @@ def complete_integration_oauth(
         integration_id=integration.id,
         for_organization=for_organization,
         return_path=payload.return_path,
+    )
+
+
+def _can_fix_sign_in(user: User, integration: Integration, db_session: Session) -> bool:
+    """A manager, or the owner of a private integration, can change the
+    sign-in settings."""
+    return manages_integration(user, integration, db_session) or (
+        integration.owner_user_id == user.id and is_off(integration)
+    )
+
+
+def _sign_in_failed(
+    integration: Integration,
+    failure: TokenExchangeFailed,
+    user: User,
+    db_session: Session,
+) -> OnyxError:
+    """A failed code exchange in plain words. A refusal most often means a
+    wrong OAuth client; another failure comes from the token URL."""
+    can_fix = _can_fix_sign_in(user, integration, db_session)
+    ask_admin = "Ask your admin to check the sign-in settings."
+    if isinstance(failure, TokenExchangeRefused):
+        detail = (
+            "Sign-in failed. Check the client ID and client secret in the "
+            "sign-in settings."
+            if can_fix
+            else f"Sign-in failed. {ask_admin}"
+        )
+    elif isinstance(failure, TokenResponseUnreadable):
+        detail = (
+            f"The sign-in server of {integration.name} sent an answer Onyx cannot read."
+        )
+        if not can_fix:
+            detail += f" {ask_admin}"
+    else:
+        detail = f"Onyx could not reach the sign-in server of {integration.name}. " + (
+            "Check the token URL." if can_fix else ask_admin
+        )
+    return OnyxError(OnyxErrorCode.BAD_GATEWAY, detail)
+
+
+def _provider_refused(
+    integration: Integration, oauth_error: str, user: User, db_session: Session
+) -> OnyxError:
+    """A provider error on the callback in plain words. The provider's own
+    text goes to the log only."""
+    if oauth_error == "access_denied":
+        detail = f"{integration.name} did not give Onyx access. Try again."
+    elif not _can_fix_sign_in(user, integration, db_session):
+        detail = "Sign-in failed. Ask your admin to check the sign-in settings."
+    elif oauth_error == "invalid_scope":
+        detail = f"{integration.name} refused the sign-in request. Check the scopes."
+    else:
+        detail = (
+            f"{integration.name} refused the sign-in request. Check the "
+            "sign-in settings."
+        )
+    return OnyxError(
+        OnyxErrorCode.INVALID_INPUT, detail, extra={"oauth_error": oauth_error}
     )
 
 
@@ -586,6 +667,12 @@ def _complete_manual(
 ) -> None:
     client_id, client_secret = _client_id_and_secret(integration, oauth_client)
     authorization_url, token_url = _manual_urls(integration, oauth_client)
+    # The exchange raises ValueError both for a blocked URL and for a bad
+    # answer; the check here keeps the two apart.
+    try:
+        validate_oauth_endpoint_url(token_url, resolve_dns=False)
+    except (SSRFException, ValueError) as error:
+        raise TokenExchangeFailed("the token URL is not allowed") from error
     try:
         token_data = exchange_oauth_code_for_token(
             OAuthFlowParams(
@@ -600,15 +687,22 @@ def _complete_manual(
             integration_oauth_redirect_uri(integration),
             code_verifier=payload.code_verifier,
         )
-    except (requests.RequestException, ValueError) as error:
-        logger.warning(
-            "Integration OAuth token exchange failed for integration %s: %s",
-            integration.id,
-            type(error).__name__,
+    except requests.HTTPError as error:
+        if error.response is None:
+            raise TokenExchangeFailed("the token request failed") from error
+        oauth_error, _ = oauth_error_from_response(
+            error.response.content, error.response.headers.get("content-type")
         )
-        raise OnyxError(
-            OnyxErrorCode.BAD_GATEWAY,
-            f"{integration.name} did not complete the sign-in.",
+        raise TokenExchangeRefused(error.response.status_code, oauth_error) from error
+    except requests.exceptions.JSONDecodeError as error:
+        raise TokenResponseUnreadable("the token response is not JSON") from error
+    except (requests.RequestException, SSRFException) as error:
+        raise TokenExchangeFailed(
+            f"the token request failed ({type(error).__name__})"
+        ) from error
+    except ValueError as error:
+        raise TokenResponseUnreadable(
+            f"the token response is not valid ({error})"
         ) from error
     _lock_and_check_settings_unchanged(integration.id, payload, db_session)
     expires_at = token_data.get("expires_at")

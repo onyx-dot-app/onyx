@@ -307,6 +307,7 @@ test("Overview of a catalog integration names no product and no server", async (
           key: "google",
           name: "Google",
           description: "",
+          category: "productivity",
           needs_oauth_client: true,
           onyx_client_available: false,
           redirect_uri: "https://onyx.example.com/oauth/callback",

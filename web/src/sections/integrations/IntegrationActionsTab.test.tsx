@@ -624,23 +624,60 @@ test("has no Refresh button for an app and no edits without manage access", asyn
   ).toHaveAttribute("aria-pressed", "true");
 });
 
-test("tells the admin to connect an own account for an individual MCP server", async () => {
+test("offers Connect my account for an individual MCP server, in place of Refresh", async () => {
   mockFetch({ [URL_ACTIONS]: { default_policy: null, actions: [] } });
+  const connect = jest.fn();
+  const u = user();
   render(
     <IntegrationActionsTab
       integration={makeDetail({ auth_mode: "individual" })}
       onOpenConfiguration={jest.fn()}
+      myAccount={{ busy: false, connect }}
     />
   );
   expect(
-    await screen.findByText(copy.connectFirst.individualDescription)
+    await screen.findByText(copy.connectFirst.individualTitle)
   ).toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: copy.connectFirst.open })
   ).not.toBeInTheDocument();
   expect(
-    screen.getByRole("button", { name: copy.connectFirst.openIntegration })
-  ).toBeInTheDocument();
+    screen.queryByRole("button", { name: copy.refresh })
+  ).not.toBeInTheDocument();
+  await u.click(
+    screen.getByRole("button", {
+      name: messages.admin.integrations.detail.myAccount.connect,
+    })
+  );
+  expect(connect).toHaveBeenCalled();
+});
+
+test("each choice explains itself, and a phone shows the choices as icons", async () => {
+  const width = window.innerWidth;
+  window.innerWidth = 390;
+  try {
+    mockFetch({ [URL_ACTIONS]: { default_policy: null, actions } });
+    const u = user();
+    render(
+      <IntegrationActionsTab
+        integration={makeDetail()}
+        onOpenConfiguration={jest.fn()}
+      />
+    );
+    const auto = await waitFor(() =>
+      within(rowOf("List issues")).getByRole("button", {
+        name: labels.auto.label,
+      })
+    );
+    // The name is in the tooltip only, so the action name keeps the row.
+    await waitFor(() => expect(auto).not.toHaveTextContent(labels.auto.label));
+    await u.hover(auto);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      labels.auto.description
+    );
+  } finally {
+    window.innerWidth = width;
+  }
 });
 
 test("locks Allow for an action that always asks, with the reason", async () => {
@@ -726,4 +763,44 @@ test("shows Ask for a stored Allow on an action that always asks", async () => {
     "aria-pressed",
     "true"
   );
+});
+
+test("a connected account with no actions keeps Refresh", async () => {
+  mockFetch({ [URL_ACTIONS]: { default_policy: null, actions: [] } });
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail({
+        auth_mode: "individual",
+        organization_status: null,
+      })}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  expect(
+    await screen.findByRole("button", { name: copy.refresh })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByText(copy.connectFirst.individualTitle)
+  ).not.toBeInTheDocument();
+});
+
+test("after the admin disconnects, the stored actions give way to Connect", async () => {
+  mockFetch({ [URL_ACTIONS]: { default_policy: null, actions } });
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail({ auth_mode: "individual" })}
+      onOpenConfiguration={jest.fn()}
+      myAccount={{ busy: false, connect: jest.fn() }}
+    />
+  );
+  expect(
+    await screen.findByText(copy.connectFirst.individualTitle)
+  ).toBeInTheDocument();
+  expect(screen.queryByText("Write Actions")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: copy.refresh })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("textbox", { name: copy.search })
+  ).not.toBeInTheDocument();
 });

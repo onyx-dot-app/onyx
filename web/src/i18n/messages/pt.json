@@ -179,16 +179,20 @@
     },
     "policyToggle": {
       "always": {
-        "label": "Permitir"
+        "label": "Permitir",
+        "description": "Permitir: o Onyx executa a ação sem perguntar."
       },
       "auto": {
-        "label": "Automático"
+        "label": "Automático",
+        "description": "Automático: um modelo aprova as chamadas seguras. Se nenhum modelo de aprovação automática estiver definido, o Onyx pergunta a você."
       },
       "ask": {
-        "label": "Perguntar"
+        "label": "Perguntar",
+        "description": "Perguntar: o Onyx pergunta a você antes de cada chamada."
       },
       "deny": {
-        "label": "Bloqueada"
+        "label": "Bloqueada",
+        "description": "Bloqueado: o Onyx nunca executa a ação."
       }
     },
     "switchList": {
@@ -10017,6 +10021,7 @@
           "probe": {
             "public": "{count, plural, one {# ferramenta encontrada} other {# ferramentas encontradas}}. O servidor não exige login.",
             "oauth": "O servidor usa login com OAuth.",
+            "oauthNoAnswer": "O servidor usa login OAuth, mas o servidor de login não responde. Insira os dados do cliente ou tente novamente mais tarde.",
             "authUnknown": "O servidor exige login. Adicione um cabeçalho de chave de API ou OAuth.",
             "unreachable": "O Onyx não consegue acessar este servidor. Verifique a URL.",
             "forbidden": "Somente um administrador pode verificar este servidor antes de adicioná-lo. Você ainda pode adicioná-lo."
@@ -10087,7 +10092,9 @@
         },
         "menu": {
           "mcpServer": "Servidor MCP",
-          "customApi": "API personalizada"
+          "customApi": "API personalizada",
+          "browse": "Explorar apps",
+          "browseDescription": "Configure um app que o Onyx conhece, como GitHub ou Slack."
         },
         "modal": {
           "mcp_server": {
@@ -10121,24 +10128,27 @@
         },
         "detected": {
           "openapi": "API REST, {count, plural, one {# endpoint} other {# endpoints}}",
-          "openapiSkipped": "API REST, {count, plural, one {# endpoint} other {# endpoints}}. Ignorados: {skipped}.",
           "skippedTitle": "Endpoints ignorados",
           "rest": "API REST sem especificação. Adicione os endpoints abaixo.",
           "restUnreachable": "O Onyx não consegue acessar a URL: {detail} Você ainda pode adicioná-la como uma API REST sem especificação. Adicione os endpoints abaixo.",
           "restTooLarge": "O Onyx não consegue verificar se a URL tem uma especificação: {detail} Você ainda pode adicioná-la como uma API REST sem especificação ou enviar um arquivo de especificação menor. Adicione os endpoints abaixo.",
-          "graphql": "API GraphQL, {queries, plural, one {# consulta} other {# consultas}} e {mutations, plural, one {# mutação} other {# mutações}}"
+          "graphql": "API GraphQL, {queries, plural, one {# consulta} other {# consultas}} e {mutations, plural, one {# mutação} other {# mutações}}",
+          "skipped": "{count} ignorados"
         },
         "continue": "Continuar",
-        "back": "Voltar",
         "detecting": "Verificando a URL…",
-        "advanced": "Avançado",
+        "locked": "Insira primeiro o URL e selecione Continuar.",
+        "advanced": "Mais opções",
         "useExisting": {
           "title": "Você já tem {name}",
           "description": "Use-o para este servidor em vez de adicionar uma nova integração.",
           "action": "Usar {name}",
           "done": "Os plugins agora usam {name} para este servidor.",
           "failed": "Não foi possível vincular {name}."
-        }
+        },
+        "foundTitle": "O que o Onyx encontrou",
+        "useCatalogTitle": "{name} está em Explorar apps",
+        "useCatalogDescription": "Configure-o pela página do app. Essa página mostra os passos do fornecedor, o URI de redirecionamento e o login correto."
       },
       "filters": {
         "mcp": "Servidores MCP",
@@ -10164,20 +10174,8 @@
       },
       "signInSummary": "{mode, select, none {Sem login} shared {{method, select, oauth2 {Conta da organização (OAuth)} api_key {Chave de API da organização} onyx_login {Login do Onyx} managed {Gerenciado pelo Onyx} other {Conta da organização}}} individual {{method, select, oauth2 {Cada usuário (OAuth)} api_key {Cada usuário (chave de API)} onyx_login {Login do Onyx} managed {Gerenciado pelo Onyx} other {Cada usuário}}} other {Desconhecido}}",
       "signIn": {
-        "mode": {
-          "title": "Modo de login",
-          "description": "Escolha quem faz login no serviço.",
-          "none": "Sem login",
-          "shared": "Uma conta para a organização",
-          "individual": "Cada usuário faz login"
-        },
         "method": {
-          "title": "Método de login",
-          "oauth2": "OAuth",
-          "apiKey": "Chave de API",
-          "onyxLogin": "Login do Onyx",
-          "managed": "Gerenciado pelo Onyx",
-          "clientCredentials": "Credenciais do cliente (máquina a máquina)"
+          "title": "Método de login"
         },
         "header": {
           "name": {
@@ -10199,12 +10197,15 @@
           "providerMode": {
             "title": "Cliente OAuth",
             "manual": "Inserir os dados do cliente",
-            "discovery": "Registrar um cliente automaticamente"
+            "discovery": "Registrar um cliente automaticamente",
+            "unsupported": "O servidor de login não permite que o Onyx registre um cliente. Insira os dados do cliente.",
+            "noAnswer": "O servidor de login não responde, então o Onyx não pode registrar um cliente. Insira os dados do cliente."
           },
           "authorizationUrl": "URL de autorização",
           "tokenUrl": "URL do token",
           "urlPlaceholder": "https://",
           "urlError": "Insira uma URL válida.",
+          "httpsError": "Use um URL https.",
           "clientId": "ID do cliente",
           "clientIdPlaceholder": "Adicione o ID do cliente",
           "clientIdError": "Adicione um ID do cliente.",
@@ -10220,7 +10221,15 @@
         },
         "clientCredentials": {
           "description": "O Onyx obtém o próprio token de acesso na URL do token com o ID e o segredo do cliente, e o renova antes que expire. Ninguém faz login."
-        }
+        },
+        "sendAsTitle": "Enviar como",
+        "sendAsOption": "{as, select, bearer {Authorization: Bearer} plain {Authorization (sem prefixo)} header {Cabeçalho personalizado} other {Modelo de cabeçalhos personalizado}}",
+        "keyTitle": "Chave de API",
+        "keyRequired": "Adicione a chave.",
+        "optionTitle": "{option, select, none {Sem login} api_shared {Chave de API, uma chave para todos} api_individual {Chave de API, cada usuário adiciona a sua} oauth_individual {OAuth, cada usuário faz login} oauth_shared {OAuth, uma conta para a organização} machine {OAuth, máquina a máquina} onyx_login {Login do Onyx} other {}}",
+        "optionDescription": "{option, select, none {O Onyx chama o serviço sem credencial.} api_shared {Você cola uma chave agora. Todos a usam.} api_individual {Cada usuário insere uma chave ao conectar.} oauth_individual {Cada usuário conecta a própria conta.} oauth_shared {Você faz login uma vez. Todos usam essa conta.} machine {O Onyx obtém o próprio token com o ID e o segredo do cliente.} onyx_login {O Onyx envia o login do Onyx de cada usuário.} other {}}",
+        "detected": "Detectado",
+        "keyRefused": "O serviço recusou esta chave. Verifique-a e tente novamente."
       },
       "detail": {
         "title": "Integração",
@@ -10235,7 +10244,6 @@
           "readOnly": "Você pode ver esta integração, mas não pode alterá-la.",
           "signIn": "Login",
           "createdBy": "Adicionada por",
-          "needsSetup": "Requer configuração",
           "delete": {
             "label": "Excluir",
             "confirmTitle": "Excluir {name}?",
@@ -10260,12 +10268,21 @@
           "connection": {
             "title": "Conexão",
             "serverUrl": "URL do servidor",
-            "serverUrlError": "Insira uma URL de servidor válida."
+            "serverUrlError": "Insira uma URL de servidor válida.",
+            "confirm": {
+              "title": "Alterar o endereço?",
+              "description": "{who, select, organization {Você precisa conectar novamente a conta da organização de {name}.} other {Cada usuário precisa conectar {name} novamente antes de usá-lo.}}",
+              "submit": "Alterar endereço"
+            }
           },
           "signIn": {
-            "title": "Login",
             "description": "Se você alterar o método de login, o cliente, as URLs ou os escopos, cada usuário precisará se conectar novamente.",
-            "clientCredentialsDescription": "Quando você salva uma alteração nas configurações de login, o Onyx obtém um novo token. Os usuários não precisam se conectar."
+            "clientCredentialsDescription": "Quando você salva uma alteração nas configurações de login, o Onyx obtém um novo token. Os usuários não precisam se conectar.",
+            "confirm": {
+              "title": "Alterar o login?",
+              "description": "Cada usuário deve conectar {name} de novo antes de usá-la.",
+              "submit": "Alterar login"
+            }
           },
           "alwaysAllow": {
             "title": "Usuários podem salvar “Sempre permitir”",
@@ -10273,7 +10290,7 @@
           },
           "save": "Salvar",
           "saving": "Salvando…",
-          "saved": "A configuração foi salva.",
+          "saved": "{part, select, name {O nome foi salvo.} other {A configuração foi salva.}}",
           "saveFailed": "Não foi possível salvar a configuração.",
           "organization": {
             "title": "Conexão da organização",
@@ -10284,8 +10301,14 @@
             "disconnected": "A conta da organização foi desconectada.",
             "failed": "Não foi possível alterar a conexão da organização.",
             "newToken": "Obter novo token",
-            "requiredNoDisconnect": "Você não pode desconectar a conta da organização de uma integração obrigatória. Altere o acesso dela primeiro."
-          }
+            "requiredNoDisconnect": "Você não pode desconectar a conta da organização de uma integração obrigatória. Altere o acesso dela primeiro.",
+            "confirmDisconnect": {
+              "title": "Desconectar a conta da organização?",
+              "description": "Cada membro perde o acesso a {name} até você conectar a conta de novo."
+            },
+            "reconnect": "Reconectar"
+          },
+          "saveLabel": "{card, select, name {Salvar o nome} connection {Salvar a conexão} signIn {Salvar o login} other {Salvar}}"
         },
         "actions": {
           "loadFailed": "Não foi possível carregar as ações.",
@@ -10316,10 +10339,21 @@
             "title": "Conecte o servidor primeiro",
             "description": "O Onyx carrega as ações de um servidor MCP depois que o servidor é conectado.",
             "open": "Abrir Configuração",
-            "individualDescription": "Cada usuário entra neste servidor. Conecte sua própria conta na página da integração e clique em Atualizar.",
-            "openIntegration": "Abrir Integração"
+            "individualTitle": "Conecte sua conta para ver as ações."
           }
-        }
+        },
+        "testActionPassed": "A chamada de teste foi bem-sucedida.",
+        "testResult": "{outcome, select, passed {Conectada. {count, plural, one {# ação pronta} other {# ações prontas}}.} failed {{status, select, none {A chamada de teste falhou.} other {A chamada de teste falhou com HTTP {status}.}}} not_connected {Conecte sua conta para testar esta integração.} other {O Onyx não encontrou uma chamada segura para testar.}}",
+        "testRun": "Testar",
+        "myAccount": {
+          "connect": "Conectar minha conta",
+          "disconnect": "Desconectar minha conta"
+        },
+        "testRefused": "{method, select, api_key {{name} recusou a chave. Conecte-a novamente.} other {{name} recusou o login. Conecte novamente.}}",
+        "testForbidden": "{method, select, api_key {{name} recusou esta solicitação. A chave pode não ter permissão para ela.} other {{name} recusou esta solicitação. O login pode não ter permissão para ela.}}",
+        "testOrganizationFirst": "Conecte primeiro a conta da organização.",
+        "testRunLabel": "Testar a conexão de {name}",
+        "testActionLabel": "Testar {action}"
       },
       "groupAccess": {
         "saved": "Configurações de grupo de {name} salvas.",
@@ -10351,22 +10385,26 @@
         "select": "Acesso de {name}",
         "saved": "Acesso de {name} salvo.",
         "saveFailed": "Não foi possível salvar o acesso.",
-        "off": "Os membros não podem conectá-la. Só a usam os grupos e usuários a quem ela foi dada.",
+        "off": "Os membros não podem conectá-la, a menos que uma configuração de grupo ou uma concessão de usuário lhes dê acesso.",
         "available": "Os membros podem conectá-la.",
         "required": "Cada membro deve conectá-la antes de usar o chat.",
         "needsSetup": "Você pode dar mais acesso quando a configuração terminar.",
-        "inherit": "Igual para todos",
-        "inheritDescription": "O grupo recebe o acesso de todos.",
-        "everyone": "Todos",
+        "inherit": "Igual à organização",
+        "inheritDescription": "O grupo usa a configuração da organização.",
+        "everyone": "Organização",
         "users": {
           "title": "Usuários",
-          "description": "Esses usuários podem conectar a integração, seja qual for o acesso para todos.",
+          "description": "Esses usuários podem conectá-la, qualquer que seja a configuração da organização.",
           "empty": "Nenhum usuário.",
           "remove": "Remover {name}",
           "add": "Adicionar usuários"
         },
         "save": "Salvar",
-        "saving": "Salvando..."
+        "saving": "Salvando...",
+        "audience": {
+          "off": "Só você pode conectá-la. Você pode dar acesso a grupos e usuários depois.",
+          "available": "Cada membro pode conectá-la."
+        }
       },
       "catalog": {
         "setUp": "Configurar",
@@ -10390,11 +10428,6 @@
           "secret": "Segredo do cliente",
           "required": "Insira o ID do cliente."
         },
-        "access": {
-          "title": "Acesso",
-          "description": "Quem na organização pode conectar esta integração."
-        },
-        "advanced": "Avançado",
         "ownClient": {
           "title": "Usar seu próprio app OAuth",
           "description": "Faça login com um app OAuth da sua organização. Os produtos que precisam de mais acesso ficam disponíveis."
@@ -10402,7 +10435,9 @@
         "submit": "Configurar",
         "submitting": "Configurando...",
         "created": "{name} está configurado.",
-        "createFailed": "Não foi possível configurar {name}."
+        "createFailed": "Não foi possível configurar {name}.",
+        "category": "{category, select, all {Todos} productivity {Produtividade} development {Desenvolvimento} communication {Comunicação} sales {Vendas} other {Outros}}",
+        "added": "Adicionado"
       }
     },
     "plugins": {
@@ -16948,7 +16983,7 @@
       },
       "credentials": {
         "title": "Conectar {name}",
-        "description": "Insira suas credenciais. Somente você as usa.",
+        "description": "{fields, select, api_key {Insira sua chave de API. Somente você a usa.} other {Insira suas credenciais. Somente você as usa.}}",
         "required": "Adicione este valor.",
         "failed": "Não foi possível salvar suas credenciais. Tente novamente.",
         "submit": {
@@ -17330,9 +17365,10 @@
     },
     "state": {
       "member": "{state, select, not_available {Não disponível} not_connected {Não conectado} connected {Conectado} other {Desconhecido}}",
-      "admin": "{state, select, needs_setup {Requer configuração} off {Desativado} available {Disponível} required {Obrigatório} other {Desconhecido}}",
+      "admin": "{state, select, needs_setup {Requer configuração} needs_reconnect {Requer reconexão} off {Não disponível} available {Disponível} required {Obrigatório} other {Desconhecido}}",
       "memberReason": "{reason, select, not_set_up {Peça ao seu admin para configurar isto.} no_access {Peça acesso ao seu admin.} organization_not_connected {Peça ao seu admin para corrigir isto.} sign_in_expired {Seu login expirou.} sign_in_revoked {Seu login foi revogado.} sign_in_settings_changed {As configurações de login mudaram.} needs_more_access {Conecte de novo para dar mais acesso.} onyx_login_unavailable {Esta integração usa o seu login único. Saia do Onyx e entre de novo com SSO para usá-la.} not_supported {O Onyx não pode usar este servidor.} product_off {Um produto que este plugin usa está desativado.} other {}}",
-      "adminReason": "{reason, select, not_set_up {Conclua a configuração.} missing_client {Adicione o ID e o segredo do cliente OAuth.} missing_header_template {Adicione o modelo de cabeçalho.} organization_not_connected {Conecte a conta da organização.} needs_own_client {Precisa do seu próprio app OAuth.} tools_not_loaded {As ferramentas carregam após o primeiro login.} other {}}"
+      "adminReason": "{reason, select, not_set_up {Conclua a configuração.} missing_client {Adicione o ID e o segredo do cliente OAuth.} missing_header_template {Adicione o modelo de cabeçalho.} organization_not_connected {Conecte a conta da organização.} needs_own_client {Precisa do seu próprio app OAuth.} tools_not_loaded {As ferramentas carregam após o primeiro login.} other {}}",
+      "reconnectReason": "{method, select, api_key {O serviço recusou a chave. Conecte-a novamente.} other {O serviço recusou o login. Conecte novamente.}}"
     }
   },
   "customize": {

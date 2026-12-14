@@ -299,11 +299,11 @@ leaves out `issuer`.
 **Callback issuer check (RFC 9207).** For a `DISCOVERY` sign-in, the callback
 runs the SDK `validate_authorization_response_iss` against the metadata stored
 in the attempt (`integrations/oauth.py:_check_response_issuer`), before the
-code exchange and before it shows a provider error. A rejected response still
+code exchange and before it maps a provider error. A rejected response still
 uses up the attempt. `_complete_mcp` then rejects the sign-in before the
 exchange when the stored client is not the client of the attempt (fingerprint
 compare), so a code never goes to an old server with a replacement client.
-Provider error text is cut to one line before it is shown or logged.
+Provider error text goes only to the log, cut to one line. The user gets plain words from `_provider_refused` (a manager reads which setting to check). Every failed code exchange raises `TokenExchangeFailed`. `_sign_in_failed` turns a refused exchange (`TokenExchangeRefused`) into "Sign-in failed. Check the client ID and client secret…", a blocked or unreachable token URL into "Onyx could not reach the sign-in server of {name}. Check the token URL.", and an answer that is not a token (`TokenResponseUnreadable`) into "The sign-in server of {name} sent an answer Onyx cannot read." A manager and the owner of a private integration (`_can_fix_sign_in`) get these; another member gets "…Ask your admin…".
 
 The metadata of the authorization server must name the issuer that the
 protected resource metadata lists. `OnyxOAuthClientProvider._select_authorization_server`
@@ -1165,7 +1165,9 @@ default agent, is Blocked.
    only an admin refresh changes the tools, and it only adds and updates
    them. A refusal in that refresh does not mark the
    credential rejected (`fetch_mcp_actions(reject_credentials=False)`): it
-   lacks the MCP headers that a chat request can add. New tools from the automatic refresh run under the
+   lacks the MCP headers that a chat request can add. A connection Test
+   (`load_mcp_actions_for_test__no_commit`) does mark it: when every server
+   refuses the credential, the connection is Needs reconnect. New tools from the automatic refresh run under the
    admin default row ("Default for New Actions") or their own default, with no
    admin review. Onyx does not handle `notifications/tools/list_changed`: each
    call opens its own short session, so the server has no session to send it

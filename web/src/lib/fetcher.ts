@@ -80,6 +80,14 @@ export function fetchErrorDetail(error: unknown): string | null {
   return typeof detail === "string" && detail !== "" ? detail : null;
 }
 
+/** The service refused the key or sign-in that the request sent. */
+export function isCredentialRefusal(error: unknown): boolean {
+  return (
+    error instanceof FetchError &&
+    error.info?.error_code === "CREDENTIAL_INVALID"
+  );
+}
+
 /**
  * The backend's text `detail`, or else the first `msg` of a validation-error
  * `detail` list; `null` when it gave neither.

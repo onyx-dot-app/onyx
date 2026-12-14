@@ -17,19 +17,6 @@ export const SIGN_IN_METHODS: Record<
   graphql: ["oauth2", "api_key", "onyx_login"],
 };
 
-/** The methods that fit a sign-in mode. Onyx login sends each user's own
- * login, so the server accepts it only with `individual`. Client credentials
- * are one Onyx sign-in, so only with `shared`. */
-export function methodsForMode(
-  methods: readonly IntegrationAuthMethod[],
-  mode: IntegrationAuthMode
-): IntegrationAuthMethod[] {
-  if (mode === "none") return [];
-  const other: IntegrationAuthMethod =
-    mode === "individual" ? "client_credentials" : "onyx_login";
-  return methods.filter((method) => method !== other);
-}
-
 /** The method uses the client fields: a manual OAuth client, or client
  * credentials, which have no authorization URL. */
 export function usesClientFields(draft: SignInDraft): boolean {
@@ -103,12 +90,14 @@ export const DEFAULT_SIGN_IN: SignInDraft = {
   pkce: null,
 };
 
-/** Without `user_email`. */
-function placeholders(headers: Record<string, string>): string[] {
+/** The placeholders of header values that a person fills, in order and
+ * without `user_email`. `{{` and `}}` are literal braces, as the server
+ * reads them. */
+export function headerPlaceholders(values: string[]): string[] {
   return [
     ...new Set(
-      Object.values(headers).flatMap((value) =>
-        [...value.matchAll(/\{([^}]+)\}/g)].flatMap((match) =>
+      values.flatMap((value) =>
+        [...value.matchAll(/\{\{|\}\}|\{([^{}]+)\}/g)].flatMap((match) =>
           match[1] && match[1] !== "user_email" ? [match[1]] : []
         )
       )
@@ -133,6 +122,12 @@ export function normalizedUrl(value: string): string | null {
   }
 }
 
+/** The server takes only https endpoints for an OAuth client that a person
+ * enters. */
+export function isHttpsUrl(value: string): boolean {
+  return normalizedUrl(value)?.startsWith("https:") ?? false;
+}
+
 export function signInErrors(draft: SignInDraft): SignInError[] {
   if (draft.authMode === "none") return [];
   const errors: SignInError[] = [];
@@ -144,14 +139,14 @@ export function signInErrors(draft: SignInDraft): SignInError[] {
       errors.push("headerName");
     else if (new Set(names).size !== names.length)
       errors.push("headerDuplicate");
-    if (placeholders(headerTemplate(draft)).length === 0)
+    if (headerPlaceholders(Object.values(headerTemplate(draft))).length === 0)
       errors.push("headerValue");
   }
   if (draft.authMethod === "oauth2" && draft.providerMode === "manual") {
-    if (!normalizedUrl(draft.authorizationUrl)) errors.push("authorizationUrl");
+    if (!isHttpsUrl(draft.authorizationUrl)) errors.push("authorizationUrl");
   }
   if (usesClientFields(draft)) {
-    if (!normalizedUrl(draft.tokenUrl)) errors.push("tokenUrl");
+    if (!isHttpsUrl(draft.tokenUrl)) errors.push("tokenUrl");
     if (!draft.clientId.trim()) errors.push("clientId");
   }
   // Onyx signs in with the secret, so it is required.

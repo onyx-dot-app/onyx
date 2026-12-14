@@ -97,6 +97,7 @@ const NOTION_ENTRY: CatalogIntegrationView = {
   key: "notion",
   name: "Notion",
   description: "Pages and databases",
+  category: "productivity",
   needs_oauth_client: false,
   onyx_client_available: false,
   redirect_uri: "https://onyx.example.com/oauth/callback",
@@ -246,7 +247,7 @@ test("a scoped manager sets up a catalog entry with no access for everyone, and 
 
   await screen.findByRole("heading", { level: 1, name: "Set up Notion" });
   expect(
-    screen.queryByRole("combobox", { name: catalogCopy.access.title })
+    screen.queryByRole("button", { name: "Not available" })
   ).not.toBeInTheDocument();
   await setupUser().click(
     screen.getByRole("button", { name: new RegExp(`^${catalogCopy.submit}$`) })
@@ -285,7 +286,7 @@ test("the setup link opens the create form also when an integration from the ent
   );
   await waitFor(() =>
     expect(`${window.location.pathname}${window.location.search}`).toBe(
-      "/admin/integrations/9?tab=actions"
+      "/admin/integrations/9?tab=actions&test=1"
     )
   );
 });
@@ -329,7 +330,7 @@ test("a setup opens the new integration on the tab that it needs", async () => {
 
   await waitFor(() =>
     expect(`${window.location.pathname}${window.location.search}`).toBe(
-      "/admin/integrations/9?tab=actions"
+      "/admin/integrations/9?tab=actions&test=1"
     )
   );
 });
@@ -406,6 +407,7 @@ const GOOGLE_ENTRY: CatalogIntegrationView = {
   key: "google_workspace",
   name: "Google Workspace",
   description: "Gmail, Docs and more",
+  category: "productivity",
   needs_oauth_client: true,
   setup_steps: [{ text: "Create an OAuth client.", url: null }],
   products: [
@@ -448,10 +450,6 @@ test.each([
     level: 1,
     name: "Set up Google Workspace",
   });
-  // Advanced holds only the own OAuth app, so it shows only with Onyx's client.
-  expect(!!screen.queryByText(catalogCopy.advanced)).toBe(onyxClient);
-  if (onyxClient)
-    await setupUser().click(screen.getByText(catalogCopy.advanced));
   expect(!!screen.queryByText(catalogCopy.steps.title)).toBe(!onyxClient);
   expect(!!screen.queryByLabelText(catalogCopy.client.id)).toBe(!onyxClient);
   expect(!!screen.queryByText(catalogCopy.ownClient.title)).toBe(onyxClient);
@@ -492,7 +490,6 @@ test.each([
       name: "Set up Google Workspace",
     });
     if (ownApp) {
-      await user.click(screen.getByText(catalogCopy.advanced));
       await user.click(
         screen.getByRole("switch", { name: catalogCopy.ownClient.title })
       );
@@ -595,7 +592,7 @@ test("on a phone the list shows only the name", async () => {
   }
 });
 
-test("an organization-wide action manager picks Off, Available or Required", async () => {
+test("an organization-wide action manager picks Not available, Available or Required", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   const fetchMock = mockList({
     "PUT /api/admin/integrations/1/availability": makeDetail(),
@@ -607,7 +604,7 @@ test("an organization-wide action manager picks Off, Available or Required", asy
   expect(
     screen.getAllByRole("option").map((option) => option.textContent)
   ).toEqual([
-    `Off${copy.access.off}`,
+    `Not available${copy.access.off}`,
     `Available${copy.access.available}`,
     `Required${copy.access.required}`,
   ]);
@@ -624,7 +621,7 @@ test("an organization-wide action manager picks Off, Available or Required", asy
   );
 });
 
-test("an integration that is off shows Off and its access select saves only the access", async () => {
+test("an integration that is off shows Not available and its access select saves only the access", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   const fetchMock = mockList({
     "/api/admin/integrations": [{ ...linear, state: "off" }],
@@ -635,7 +632,7 @@ test("an integration that is off shows Off and its access select saves only the 
   const select = await screen.findByRole("button", {
     name: "Access of Linear",
   });
-  expect(select).toHaveTextContent("Off");
+  expect(select).toHaveTextContent("Not available");
 
   await user.click(select);
   await user.click(screen.getByRole("option", { name: /^Available/ }));
@@ -735,7 +732,14 @@ test("the Add menu has MCP server and Custom API", async () => {
   await user.click(screen.getByRole("button", { name: copy.add.label }));
   expect(
     (await screen.findAllByRole("menuitem")).map((item) => item.textContent)
-  ).toEqual([copy.add.menu.mcpServer, copy.add.menu.customApi]);
+  ).toEqual([
+    copy.add.menu.browse + copy.add.menu.browseDescription,
+    copy.add.menu.mcpServer + copy.add.modal.mcp_server.description,
+    copy.add.menu.customApi + copy.add.modal.api.description,
+  ]);
+  expect(
+    screen.getByRole("menuitem", { name: new RegExp(copy.add.menu.customApi) })
+  ).toHaveAttribute("href", "/admin/integrations/new?kind=api");
 });
 
 test("Needs setup opens the configuration of an integration that needs setup", async () => {
@@ -752,6 +756,34 @@ test("Needs setup opens the configuration of an integration that needs setup", a
       "/admin/integrations/2?tab=configuration"
     )
   );
+});
+
+test("a refused organization key reads Needs reconnect, not Needs setup", async () => {
+  mockList({
+    "/api/admin/integrations": [
+      {
+        ...reports,
+        message: "The service refused the sign-in. Connect it again.",
+        organization_status: {
+          state: "needs_reconnect",
+          reason: "The service refused the sign-in. Connect it again.",
+          uses_organization_connection: true,
+        },
+      },
+    ],
+  });
+  render(<IntegrationsPage />);
+
+  const row = within(
+    await screen.findByRole("row", { name: "Open Reports API" })
+  );
+  expect(
+    row.getByRole("button", { name: "Needs reconnect" })
+  ).toBeInTheDocument();
+  expect(
+    row.getByText("The service refused the key. Connect it again.")
+  ).toBeInTheDocument();
+  expect(row.queryByText("Needs setup")).not.toBeInTheDocument();
 });
 
 test("an integration that needs setup has only its state for a user who cannot manage it", async () => {
@@ -1132,9 +1164,9 @@ test("with no integrations, the empty state replaces the table and offers Add", 
 
   expect(await screen.findByText(copy.empty.title)).toBeInTheDocument();
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
-  expect(screen.getAllByRole("button", { name: copy.add.label })).toHaveLength(
-    2
-  );
+  expect(
+    screen.getByRole("link", { name: copy.add.menu.browse })
+  ).toHaveAttribute("href", "/admin/integrations/new?browse=1");
 });
 
 // ── Playground caps ──────────────────────────────────────────────────────────
@@ -1223,4 +1255,32 @@ test("off the playground, neither caps nor a notice", async () => {
       String(input).includes("playground-caps")
     )
   ).toBe(false);
+});
+
+test("Browse apps lists the catalog by category and search, and Set up opens an app", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  window.history.replaceState(null, "", "/admin/integrations/new?browse=1");
+  mockList({
+    "/api/admin/integrations": [{ ...linear, catalog_key: "notion" }],
+    "/api/integrations/catalog": [
+      NOTION_ENTRY,
+      { ...NOTION_ENTRY, key: "gh", name: "GitHub", category: "development" },
+    ],
+  });
+  render(<IntegrationsPage />);
+
+  expect(await screen.findByText("GitHub")).toBeInTheDocument();
+  expect(await screen.findByText(copy.catalog.added)).toBeInTheDocument();
+  const productivity = screen.getByRole("button", { name: "Productivity" });
+  await user.click(productivity);
+  expect(productivity).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByText("GitHub")).not.toBeInTheDocument();
+  // Set up is a link, so it can open in a new tab.
+  const setUp = screen.getByRole("link", { name: "Set up Notion" });
+  expect(setUp).toHaveAttribute(
+    "href",
+    expect.stringContaining("catalog=notion")
+  );
+  await user.click(setUp);
+  await waitFor(() => expect(window.location.search).toBe("?catalog=notion"));
 });

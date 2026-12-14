@@ -65,6 +65,7 @@ export function makeMemberAction(
     always_asks: false,
     argument_names: [],
     mcp_server_id: null,
+    can_test: false,
     user_policy: null,
     ...overrides,
   };

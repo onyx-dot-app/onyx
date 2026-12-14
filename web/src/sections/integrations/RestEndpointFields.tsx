@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
+  Badge,
   Button,
   Collapsible,
   InputSingleSelect,
@@ -24,6 +25,7 @@ import {
   specTextTooLarge,
   specBaseUrl,
 } from "@/sections/integrations/detectApi";
+import { fetchErrorDetail } from "@/lib/fetcher";
 
 /** The REST endpoint form: a base URL and one endpoint per line. */
 export interface RestDraft {
@@ -106,9 +108,7 @@ export default function RestEndpointFields({
       toast.success(t("import.done", { count: view.endpoints.length }));
     } catch (error) {
       setErrorSource("spec_url" in body ? "url" : "file");
-      onImportErrorChange(
-        error instanceof Error ? error.message : t("import.failed")
-      );
+      onImportErrorChange(fetchErrorDetail(error) ?? t("import.failed"));
     } finally {
       onImportingChange(false);
     }
@@ -230,23 +230,6 @@ export default function RestEndpointFields({
   );
 }
 
-/** The spec operations that an import could not turn into endpoints. */
-export function SkippedOperations({ lines }: { lines: string[] }) {
-  const t = useTranslations("admin.integrations.add");
-  if (lines.length === 0) return null;
-  return (
-    <Collapsible title={t("detected.skippedTitle")} defaultOpen={false}>
-      <Section gap={1} alignItems="stretch" height="auto">
-        {lines.map((line) => (
-          <Text key={line} as="p" font="secondary-body" color="text-03">
-            {line}
-          </Text>
-        ))}
-      </Section>
-    </Collapsible>
-  );
-}
-
 export const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 export type HttpMethod = (typeof HTTP_METHODS)[number];
 
@@ -317,6 +300,93 @@ export function serializeEndpointRow(row: EndpointRow): string {
   // being empty, because the server skips an empty line.
   const words = path ? [row.method, path, name] : [row.method ?? "?"];
   return words.filter(Boolean).join(" ");
+}
+
+export interface ParsedEndpointLine {
+  method: string;
+  /** The path without its query parameter names. */
+  path: string;
+  /** Empty when the operation has no summary. */
+  summary: string;
+}
+
+/** Reads an endpoint line, `METHOD /path?query1&query2 Summary`, as the
+ * server writes it. Null for a line in another shape. */
+export function readEndpointLine(line: string): ParsedEndpointLine | null {
+  const { method, path, name } = parseEndpointLine(line);
+  if (method === null || !path.startsWith("/")) return null;
+  return {
+    method,
+    path: path.split("?")[0] ?? path,
+    summary: name.trim(),
+  };
+}
+
+/** The method tag and the path of an endpoint line, on one line. A line in
+ * another shape shows as it is. */
+export function EndpointMethodPath({ line }: { line: string }) {
+  const parsed = readEndpointLine(line);
+  if (!parsed) {
+    return (
+      <Text
+        as="p"
+        font="secondary-mono"
+        color="text-03"
+        maxLines={1}
+        overflowTooltip
+      >
+        {line}
+      </Text>
+    );
+  }
+  return (
+    <Section flexDirection="row" justifyContent="start" gap={2} height="auto">
+      {/* A fixed width, so that the paths of a list align. */}
+      <Section width={3.5} shrink={false} alignItems="start" height="auto">
+        <Badge title={parsed.method} />
+      </Section>
+      <Text font="secondary-mono" color="text-03" maxLines={1} overflowTooltip>
+        {parsed.path}
+      </Text>
+    </Section>
+  );
+}
+
+/** The spec operations that an import could not turn into endpoints: one
+ * folded section, so a large spec does not fill the page with warnings. */
+export function SkippedOperations({ lines }: { lines: string[] }) {
+  const t = useTranslations("admin.integrations.add");
+  if (lines.length === 0) return null;
+  return (
+    <Collapsible
+      title={t("detected.skippedTitle")}
+      defaultOpen={false}
+      rightChildren={
+        <Text font="secondary-body" color="status-warning-05">
+          {t("detected.skipped", { count: lines.length })}
+        </Text>
+      }
+    >
+      <Section gap={0.5} alignItems="stretch" height="auto">
+        {lines.map((line) => {
+          // An import line reads "METHOD /path: reason".
+          const split = line.indexOf(": ");
+          const operation = split < 0 ? line : line.slice(0, split);
+          const reason = split < 0 ? "" : line.slice(split + 2);
+          return (
+            <Section key={line} gap={0.5} alignItems="stretch" height="auto">
+              <EndpointMethodPath line={operation} />
+              {reason && (
+                <Text as="p" font="secondary-body" color="text-03">
+                  {reason}
+                </Text>
+              )}
+            </Section>
+          );
+        })}
+      </Section>
+    </Collapsible>
+  );
 }
 
 export function parseEndpointLines(value: string): EndpointRow[] {

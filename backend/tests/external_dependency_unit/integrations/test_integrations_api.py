@@ -288,7 +288,7 @@ def test_a_header_change_keeps_the_stored_credential_fields(
 
     assert [
         (field.key, field.label, field.secret) for field in updated.credential_fields
-    ] == [("api_key", "Weather key", False), ("region", "region", True)]
+    ] == [("api_key", "Weather key", False), ("region", "Region", True)]
 
 
 def test_a_spec_with_no_server_url_does_not_break_the_admin_list(
@@ -1629,19 +1629,19 @@ def _unauthorized(status: int) -> HTTPStatusError:
             True,
             _unauthorized(401),
             400,
-            "{name} refused the credential. Reconnect it and try again.",
+            "{name} refused the key. Connect it again.",
         ),
         (
             True,
             _unauthorized(403),
             400,
-            "{name} refused the credential. Reconnect it and try again.",
+            "{name} refused the key. Connect it again.",
         ),
         (
             True,
             MCPReauthenticationRequired(),
             400,
-            "{name} refused the credential. Reconnect it and try again.",
+            "{name} refused the key. Connect it again.",
         ),
         (True, ConnectError("refused"), 502, "Could not reach {name}."),
         (
