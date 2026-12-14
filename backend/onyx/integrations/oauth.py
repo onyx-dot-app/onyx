@@ -75,7 +75,11 @@ from onyx.oauth.authorization_attempt import (
     generate_authorization_state,
 )
 from onyx.oauth.protocol import OAuthFlowParams, build_authorization_url
-from onyx.server.features.mcp.client import is_server_refusal, server_message
+from onyx.server.features.mcp.client import (
+    is_server_refusal,
+    plain_line,
+    server_message,
+)
 from onyx.server.features.mcp.client_metadata import mcp_oauth_redirect_uri
 from onyx.server.features.mcp.credentials import (
     mcp_oauth_client_information_fingerprint,
@@ -479,7 +483,8 @@ def complete_integration_oauth(
     token_may_manage: bool = True,
 ) -> IntegrationOAuthCallbackResult:
     """Completes a sign-in from the parameters of the authorization response.
-    A provider error consumes the attempt and raises after the issuer check."""
+    A provider error consumes the attempt and raises with the provider's
+    reason."""
     payload = INTEGRATION_OAUTH_ATTEMPTS.consume(
         owner_id=str(user.id), state=state
     ).payload
@@ -492,12 +497,15 @@ def complete_integration_oauth(
     if for_organization != payload.for_organization:
         _raise_settings_changed()
     oauth_client = _check_settings_unchanged(integration, payload, db_session)
-    if (
-        payload.mcp is not None
-        and payload.mcp.oauth_metadata is not None
-        and oauth_client.provider_mode.discovers
-    ):
-        _check_response_issuer(integration, payload.mcp.oauth_metadata, iss)
+    issuer_metadata = (
+        payload.mcp.oauth_metadata
+        if payload.mcp is not None and oauth_client.provider_mode.discovers
+        else None
+    )
+    # An error response can omit iss (RFC 6749 section 4.1.2.1), but an error
+    # that names a different server is not shown.
+    if issuer_metadata is not None and (iss is not None or not error):
+        _check_response_issuer(integration, issuer_metadata, iss)
     if error:
         error = _single_line(error)
         logger.warning(
@@ -506,7 +514,7 @@ def complete_integration_oauth(
             error,
             _single_line(error_description or ""),
         )
-        raise _provider_refused(integration, error, user, db_session)
+        raise _provider_refused(integration, error, error_description, user, db_session)
     if not code:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
@@ -636,21 +644,28 @@ def _sign_in_failed(
 
 
 def _provider_refused(
-    integration: Integration, oauth_error: str, user: User, db_session: Session
+    integration: Integration,
+    oauth_error: str,
+    error_description: str | None,
+    user: User,
+    db_session: Session,
 ) -> OnyxError:
-    """A provider error on the callback in plain words. The provider's own
-    text goes to the log only."""
+    """A provider error on the callback in plain words, with the provider's
+    own reason as one short line of plain text."""
+    name = integration.name
     if oauth_error == "access_denied":
-        detail = f"{integration.name} did not give Onyx access. Try again."
+        detail = f"The sign-in to {name} was cancelled or denied. Try again."
     elif not _can_fix_sign_in(user, integration, db_session):
-        detail = "Sign-in failed. Ask your admin to check the sign-in settings."
-    elif oauth_error == "invalid_scope":
-        detail = f"{integration.name} refused the sign-in request. Check the scopes."
-    else:
         detail = (
-            f"{integration.name} refused the sign-in request. Check the "
-            "sign-in settings."
+            f"{name} denied the sign-in. Ask your admin to check the sign-in settings."
         )
+    elif oauth_error == "invalid_scope":
+        detail = f"{name} denied the sign-in. Check the scopes."
+    else:
+        detail = f"{name} denied the sign-in. Check the sign-in settings."
+    reason = plain_line(error_description or "")
+    if reason is not None:
+        detail += f" Error from {name}: {reason}"
     return OnyxError(
         OnyxErrorCode.INVALID_INPUT, detail, extra={"oauth_error": oauth_error}
     )

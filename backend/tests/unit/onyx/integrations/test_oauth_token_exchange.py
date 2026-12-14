@@ -7,6 +7,8 @@ from uuid import UUID
 
 import pytest
 import requests
+from mcp.shared.auth import OAuthMetadata
+from pydantic import AnyHttpUrl
 from urllib3.response import HTTPResponse
 
 from onyx.auth import oauth_token_manager
@@ -86,6 +88,8 @@ def _callback(
     owner: bool = False,
     token_url: str = "https://t.example",
     token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | None = None,
+    iss: str | None = None,
+    issuer_metadata: OAuthMetadata | None = None,
 ) -> OnyxError:
     integration = Integration(
         id=7,
@@ -97,7 +101,9 @@ def _callback(
     attempt = MagicMock()
     attempt.payload.integration_id = 7
     attempt.payload.for_organization = False
-    attempt.payload.mcp = None
+    attempt.payload.mcp = (
+        None if issuer_metadata is None else MagicMock(oauth_metadata=issuer_metadata)
+    )
     monkeypatch.setattr(
         oauth.INTEGRATION_OAUTH_ATTEMPTS, "consume", lambda **_: attempt
     )
@@ -130,6 +136,7 @@ def _callback(
             "state",
             User(id=_OWNER_ID if owner else None, email="a@example.com"),
             MagicMock(),
+            iss=iss,
             error=error,
             error_description="Scope mail.read is not valid for client 1234"
             if error
@@ -283,7 +290,7 @@ def test_the_owner_of_a_private_integration_is_told_to_check_the_scopes(
         monkeypatch, IntegrationKind.MCP, False, owner=True, error="invalid_scope"
     )
 
-    assert error.detail == "Docs refused the sign-in request. Check the scopes."
+    assert error.detail.startswith("Docs denied the sign-in. Check the scopes.")
 
 
 @pytest.mark.parametrize(
@@ -292,15 +299,23 @@ def test_the_owner_of_a_private_integration_is_told_to_check_the_scopes(
         (
             "invalid_scope",
             True,
-            "Docs refused the sign-in request. Check the scopes.",
+            "Docs denied the sign-in. Check the scopes.",
         ),
         (
             "unauthorized_client",
             True,
-            "Docs refused the sign-in request. Check the sign-in settings.",
+            "Docs denied the sign-in. Check the sign-in settings.",
         ),
-        ("invalid_scope", False, _MEMBER_DETAIL),
-        ("access_denied", False, "Docs did not give Onyx access. Try again."),
+        (
+            "invalid_scope",
+            False,
+            "Docs denied the sign-in. Ask your admin to check the sign-in settings.",
+        ),
+        (
+            "access_denied",
+            False,
+            "The sign-in to Docs was cancelled or denied. Try again.",
+        ),
     ],
 )
 def test_a_provider_error_shows_plain_words(
@@ -309,6 +324,48 @@ def test_a_provider_error_shows_plain_words(
     error = _callback(monkeypatch, IntegrationKind.MCP, manager, error=oauth_error)
 
     assert error.error_code is OnyxErrorCode.INVALID_INPUT
-    assert error.detail == detail
+    assert error.detail == (
+        f"{detail} Error from Docs: Scope mail.read is not valid for client 1234"
+    )
     assert error.extra == {"oauth_error": oauth_error}
+
+
+_ISSUER_METADATA = OAuthMetadata(
+    issuer=AnyHttpUrl("https://accounts.example.com"),
+    authorization_endpoint=AnyHttpUrl("https://accounts.example.com/authorize"),
+    token_endpoint=AnyHttpUrl("https://accounts.example.com/token"),
+    authorization_response_iss_parameter_supported=True,
+)
+
+
+def test_a_denial_without_iss_shows_the_denial(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    error = _callback(
+        monkeypatch,
+        IntegrationKind.MCP,
+        False,
+        error="access_denied",
+        issuer_metadata=_ISSUER_METADATA,
+    )
+
+    assert error.detail.startswith(
+        "The sign-in to Docs was cancelled or denied. Try again."
+    )
+    assert error.extra == {"oauth_error": "access_denied"}
+
+
+def test_a_provider_error_from_a_different_server_is_not_shown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    error = _callback(
+        monkeypatch,
+        IntegrationKind.MCP,
+        False,
+        error="access_denied",
+        iss="https://evil.example.com",
+        issuer_metadata=_ISSUER_METADATA,
+    )
+
+    assert error.extra == {"oauth_error": "issuer_mismatch"}
     assert "mail.read" not in error.detail
