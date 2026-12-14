@@ -20,6 +20,7 @@ packages:
   internal/deployfilessync: 100
   internal/devstack: 80
   internal/docker: 95
+  internal/docs: 95
   internal/dotenv: 90
   internal/git: 90
   internal/imgdiff: 95
