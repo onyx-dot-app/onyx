@@ -140,10 +140,10 @@ function showChat(messages: Message[], sessionId = "s") {
 
 /** The tool of the card that the dock shows. */
 function shownTool(): string {
-  return (
-    screen.getByRole("button", { name: /^Approval requested: / }).textContent ??
+  return (screen.getByText(/ wants to run /).textContent ?? "").replace(
+    /^.+ wants to run /,
     ""
-  ).replace(/^.+ wants to run /, "");
+  );
 }
 
 function renderDock() {
@@ -302,9 +302,10 @@ test("after a decision the focus moves to the next card's title, or to the input
   );
   expect(shownTool()).toBe("first_tool");
   const focused = document.activeElement;
+  // The card's announcement is its title (`data-request-title`).
   expect(focused).toHaveAttribute("data-request-title");
-  expect(focused).toHaveTextContent("Onyx wants to run first_tool");
-  // Enter on the title decides nothing.
+  expect(focused).toHaveTextContent("first_tool");
+  // Enter on the card decides nothing.
   await user.keyboard("{Enter}");
   expect(fetchSpy).not.toHaveBeenCalled();
   expect(shownTool()).toBe("first_tool");
@@ -365,7 +366,12 @@ test("shows a waiting question with its answers", () => {
   renderDock();
 
   expect(screen.getByTestId("tool-question-card")).toBeVisible();
-  expect(screen.getByText("Which files?")).toBeVisible();
+  // The card's screen-reader announcement repeats its title.
+  expect(
+    screen.getByText("Which files?", {
+      ignore: '[role="status"] *, script, style',
+    })
+  ).toBeVisible();
   expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
 });
 

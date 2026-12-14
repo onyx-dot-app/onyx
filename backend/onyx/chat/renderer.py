@@ -1190,6 +1190,7 @@ class ToolRenderer:
                     tool_name=details.tool_name,
                     tool_id=self.tool_id,
                     integration_id=details.integration_id,
+                    integration_kind=details.integration_kind,
                     response_type=details.response_type,
                     data=data,
                     file_ids=files.file_ids

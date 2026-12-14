@@ -179,16 +179,16 @@
     },
     "policyToggle": {
       "always": {
-        "label": "Permitir"
-      },
-      "auto": {
-        "label": "Automático"
+        "label": "Permitir",
+        "description": "Permitir: Onyx ejecuta la acción sin preguntarle."
       },
       "ask": {
-        "label": "Preguntar"
+        "label": "Preguntar",
+        "description": "Preguntar: Onyx le pregunta antes de cada llamada."
       },
       "deny": {
-        "label": "Bloqueada"
+        "label": "Bloqueada",
+        "description": "Bloqueado: Onyx nunca ejecuta la acción."
       }
     },
     "switchList": {
@@ -9991,17 +9991,16 @@
     },
     "integrations": {
       "title": "Integraciones",
-      "description": "Conecta servidores MCP y aplicaciones.",
+      "description": "Conecta servidores MCP y API para que el chat y los agentes puedan usar sus acciones.",
       "search": "Buscar integraciones",
       "open": "Abrir {name}",
       "loadFailed": "No se pudieron cargar las integraciones.",
       "add": {
+        "personal": "{share, select, yes {Solo tú puedes usarlo. Puedes compartirlo más tarde.} other {Solo tú puedes usarlo.}}",
+        "personalDescription": "{flow, select, mcp_server {Conecta un servidor MCP remoto mediante su URL.} other {Conecta una API REST o GraphQL. Onyx encuentra los endpoints a partir de la URL o de una especificación.}} {share, select, yes {Solo tú puedes usarlo. Puedes compartirlo más tarde.} other {Solo tú puedes usarlo.}}",
         "label": "Agregar",
         "created": "Se agregó {name}.",
         "createFailed": "No se pudo agregar la integración.",
-        "preset": {
-          "credentialRequired": "Agrega este valor."
-        },
         "name": {
           "title": "Nombre",
           "placeholder": "Agrega un nombre",
@@ -10020,22 +10019,17 @@
           "probe": {
             "public": "Se {count, plural, one {encontró # herramienta} other {encontraron # herramientas}}. El servidor no requiere inicio de sesión.",
             "oauth": "El servidor usa inicio de sesión con OAuth.",
+            "oauthNoAnswer": "El servidor usa inicio de sesión OAuth, pero su servidor de inicio de sesión no responde. Introduce los datos del cliente o inténtalo de nuevo más tarde.",
             "authUnknown": "El servidor requiere inicio de sesión. Agrega un encabezado de clave de API u OAuth.",
             "unreachable": "Onyx no puede acceder a este servidor. Comprueba la URL.",
-            "forbidden": "Solo un administrador puede comprobar este servidor antes de añadirlo. Aun así, puedes añadirlo."
+            "forbidden": "Solo un administrador puede comprobar este servidor antes de añadirlo. Aun así, puedes añadirlo.",
+            "forbiddenCannotAdd": "Solo un administrador puede comprobar este servidor. No puedes añadir integraciones. Pide ayuda a tu administrador."
           },
           "transport": {
             "title": "Transporte",
             "streamableHttp": "HTTP transmisible",
             "sse": "Eventos enviados por el servidor (SSE)"
           }
-        },
-        "owner": {
-          "title": "Propietario",
-          "personal": "Para mí",
-          "organization": "Para la organización",
-          "personalDescription": "Solo tú puedes usar la integración. Puedes compartirla más tarde.",
-          "organizationDescription": "Cada usuario de la organización puede activar la integración."
         },
         "submit": "Agregar",
         "adding": "Agregando…",
@@ -10055,7 +10049,9 @@
           "baseUrl": {
             "title": "URL Base",
             "placeholder": "https://api.example.com",
-            "required": "Añade una URL base."
+            "required": "Añade una URL base.",
+            "guessed": "Onyx dedujo esta URL. Revísala.",
+            "variable": "Reemplaza {variable} por un valor real."
           },
           "endpoints": {
             "title": "Endpoints",
@@ -10063,6 +10059,7 @@
             "placeholder": "GET /tickets?status&limit Listar tickets",
             "required": "Añade al menos un endpoint.",
             "lineError": "Línea {line} ({text}): {message}",
+            "selectRequired": "Selecciona al menos un endpoint.",
             "methodLabel": "Método",
             "pathLabel": "Ruta",
             "nameLabel": "Nombre de acción",
@@ -10087,7 +10084,10 @@
             "title": "Esquema",
             "description": "Pega el esquema en GraphQL SDL, sube un archivo .graphql o cárgalo desde el endpoint. Cada query y mutation se convierte en una acción.",
             "upload": "Subir un archivo .graphql",
-            "required": "Añade un esquema."
+            "required": "Añade un esquema.",
+            "needsKey": "Onyx necesita una clave para leer el esquema. Suba el esquema o añada ahora una clave para leerlo.",
+            "needsSharedKey": "Onyx necesita una clave para leer el esquema. Suba el esquema o elija «{option}» para leerlo.",
+            "needsOwnKey": "Onyx necesita una clave para leer el esquema. Suba el esquema o añada su clave de API para leerlo."
           },
           "introspect": {
             "submit": "Cargar desde el endpoint",
@@ -10098,8 +10098,8 @@
         "menu": {
           "mcpServer": "Servidor MCP",
           "customApi": "API personalizada",
-          "fromCatalog": "Desde el catálogo",
-          "searchCatalog": "Buscar apps del catálogo"
+          "browse": "Explorar apps",
+          "browseDescription": "Configura una app que Onyx conoce, como GitHub o Slack."
         },
         "modal": {
           "mcp_server": {
@@ -10133,42 +10133,45 @@
         },
         "detected": {
           "openapi": "API REST, {count, plural, one {# endpoint} other {# endpoints}}",
-          "openapiSkipped": "API REST, {count, plural, one {# endpoint} other {# endpoints}}. Omitidos: {skipped}.",
           "skippedTitle": "Endpoints omitidos",
           "rest": "API REST sin especificación. Agrega los endpoints abajo.",
-          "restUnreachable": "Onyx no puede acceder a la URL: {detail} Aún puedes agregarla como una API REST sin especificación. Agrega los endpoints abajo.",
+          "restUnreachable": "Onyx no puede acceder a esta URL. Agrega los endpoints abajo.",
+            "restBlocked": "{detail} Agrega los endpoints abajo.",
           "restTooLarge": "Onyx no puede comprobar si la URL tiene una especificación: {detail} Aún puedes agregarla como una API REST sin especificación o subir un archivo de especificación más pequeño. Agrega los endpoints abajo.",
+          "notFound": "Onyx no encontró ninguna API en esta URL. Revísala.",
+          "addByHand": "Añadir los endpoints a mano",
+          "unreachable": "Onyx no puede acceder a esta URL. Compruébela.",
+          "restNotFound": "Onyx no encontró ninguna especificación de API en esta URL. Añada los endpoints a continuación.",
+          "tryAgain": "Intentar de nuevo",
           "graphql": "API GraphQL, {queries, plural, one {# consulta} other {# consultas}} y {mutations, plural, one {# mutación} other {# mutaciones}}",
-          "preset": "App integrada. Onyx llama a su API."
+          "graphqlNeedsKey": "Parece una API GraphQL que necesita una clave. Añade la clave o sube el esquema.",
+          "skipped": "{count} omitidos"
         },
         "continue": "Continuar",
-        "back": "Atrás",
         "detecting": "Comprobando la URL…",
-        "advanced": "Avanzado",
-        "setup": {
-          "title": "Configurar {name}",
-          "callbackUrl": "URL de devolución de llamada",
-          "copyCallbackUrl": "Copiar la URL de devolución de llamada",
-          "scopes": "Ámbitos",
-          "open": "Abrir {name}"
-        },
+        "locked": "Introduce primero la URL y selecciona Continuar.",
+        "advanced": "Más opciones",
         "useExisting": {
           "title": "Ya tiene {name}",
           "description": "Úselo para este servidor en lugar de añadir una integración nueva.",
           "action": "Usar {name}",
           "done": "Los plugins ahora usan {name} para este servidor.",
           "failed": "No se pudo vincular {name}."
-        }
+        },
+        "foundTitle": "Lo que encontró Onyx",
+        "useCatalogTitle": "{name} está en Explorar apps",
+        "useCatalogDescription": "Configúralo desde su página de app. Esa página muestra los pasos del proveedor, el URI de redirección y el inicio de sesión correcto."
       },
       "filters": {
         "mcp": "Servidores MCP",
         "api": "Apps",
         "label": "Filtrar por tipo",
-        "all": "Todos los tipos"
+        "all": "Todos los tipos",
+        "onyx": "Proporcionadas por Onyx"
       },
       "columns": {
         "name": "Nombre",
-        "installation": "Instalación"
+        "state": "Estado"
       },
       "empty": {
         "title": "No hay integraciones",
@@ -10179,31 +10182,12 @@
       "shape": {
         "mcp_server": "Servidor MCP",
         "openapi": "App REST",
-        "preset": "App",
-        "custom": "App de patrones de URL",
         "graphql": "App GraphQL"
       },
       "signInSummary": "{mode, select, none {Sin inicio de sesión} shared {{method, select, oauth2 {Cuenta de la organización (OAuth)} api_key {Clave de API de la organización} onyx_login {Inicio de sesión de Onyx} managed {Administrado por Onyx} other {Cuenta de la organización}}} individual {{method, select, oauth2 {Cada usuario (OAuth)} api_key {Cada usuario (clave de API)} onyx_login {Inicio de sesión de Onyx} managed {Administrado por Onyx} other {Cada usuario}}} other {Desconocido}}",
-      "status": {
-        "needsSetup": "Requiere configuración",
-        "needsReconnect": "Requiere reconexión",
-        "ready": "Lista"
-      },
       "signIn": {
-        "mode": {
-          "title": "Modo de inicio de sesión",
-          "description": "Elige quién inicia sesión en el servicio.",
-          "none": "Sin inicio de sesión",
-          "shared": "Una cuenta para la organización",
-          "individual": "Cada usuario inicia sesión"
-        },
         "method": {
-          "title": "Método de inicio de sesión",
-          "oauth2": "OAuth",
-          "apiKey": "Clave de API",
-          "onyxLogin": "Inicio de sesión de Onyx",
-          "managed": "Administrado por Onyx",
-          "clientCredentials": "Credenciales de cliente (máquina a máquina)"
+          "title": "Método de inicio de sesión"
         },
         "header": {
           "name": {
@@ -10226,12 +10210,14 @@
             "title": "Cliente OAuth",
             "manual": "Introducir los datos del cliente",
             "discovery": "Registrar un cliente automáticamente",
-            "preset": "Usar el cliente de la plantilla"
+            "unsupported": "El servidor de inicio de sesión no permite que Onyx registre un cliente. Introduce los datos del cliente.",
+            "noAnswer": "El servidor de inicio de sesión no responde, así que Onyx no puede registrar un cliente. Introduce los datos del cliente."
           },
           "authorizationUrl": "URL de autorización",
           "tokenUrl": "URL del token",
           "urlPlaceholder": "https://",
           "urlError": "Introduce una URL válida.",
+          "httpsError": "Usa una URL https.",
           "clientId": "ID de cliente",
           "clientIdPlaceholder": "Agrega el ID de cliente",
           "clientIdError": "Agrega un ID de cliente.",
@@ -10247,7 +10233,20 @@
         },
         "clientCredentials": {
           "description": "Onyx obtiene su propio token de acceso de la URL del token con el ID y el secreto del cliente, y lo renueva antes de que caduque. Nadie inicia sesión."
-        }
+        },
+        "sendAsTitle": "Enviar como",
+        "sendAsOption": "{as, select, bearer {Authorization: Bearer} plain {Authorization (sin prefijo)} header {Encabezado personalizado} other {Plantilla de encabezados personalizada}}",
+        "keyTitle": "Clave de API",
+        "keyRequired": "Agrega la clave.",
+        "optionTitle": "{option, select, none {Sin inicio de sesión} api_shared {Clave de API, una clave para todos} api_individual {Clave de API, cada usuario agrega la suya} oauth_individual {OAuth, cada usuario inicia sesión} oauth_shared {OAuth, una cuenta para la organización} machine {OAuth, máquina a máquina} onyx_login {Inicio de sesión de Onyx} other {}}",
+        "optionDescription": "{option, select, none {Onyx llama al servicio sin credenciales.} api_shared {Pegas una clave ahora. Todos la usan.} api_individual {Cada usuario introduce una clave al conectar.} oauth_individual {Cada usuario conecta su propia cuenta.} oauth_shared {Inicias sesión una vez. Todos usan esa cuenta.} machine {Onyx obtiene su propio token con el ID y el secreto del cliente.} onyx_login {Onyx envía el inicio de sesión de Onyx de cada usuario.} other {}}",
+        "detected": "Detectado",
+        "keyRefused": "El servicio rechazó esta clave. Revísela e inténtelo de nuevo.",
+        "personalOptionTitle": "{option, select, none {Sin inicio de sesión} api_individual {Tu clave de API} oauth_individual {Iniciar sesión con OAuth} other {}}",
+        "personalOptionDescription": "{option, select, none {Onyx llama al servicio sin credenciales.} api_individual {Pegas tu propia clave ahora. Onyx la usa solo para ti.} oauth_individual {Inicias sesión con tu propia cuenta después de añadirla.} other {}}",
+        "personalSavedOptionDescription": "{option, select, none {Onyx llama al servicio sin credenciales.} api_individual {Guarda y luego conecta con tu clave.} oauth_individual {Guarda y luego inicia sesión con tu cuenta.} other {}}",
+        "personalKeyTitle": "Clave de API",
+        "advanced": "Avanzado"
       },
       "detail": {
         "title": "Integración",
@@ -10262,23 +10261,16 @@
           "readOnly": "Puedes ver esta integración, pero no puedes cambiarla.",
           "signIn": "Inicio de sesión",
           "createdBy": "Agregada por",
-          "needsSetup": "Requiere configuración",
-          "needsSetupDefault": "Completa la configuración de inicio de sesión en la pestaña Configuración.",
           "delete": {
-            "label": "Desinstalar",
-            "confirmTitle": "¿Desinstalar {name}?",
+            "label": "Eliminar",
+            "confirmTitle": "¿Eliminar {name}?",
             "confirmDescription": "Onyx quita la integración con sus conexiones y configuraciones de acciones, y la quita de cada agente y automatización. No puedes deshacer esto.",
-            "confirm": "Desinstalar"
+            "confirm": "Eliminar"
           },
-          "deleted": "Se desinstaló {name}.",
-          "deleteFailed": "No se pudo desinstalar la integración.",
+          "deleted": "Se eliminó {name}.",
+          "deleteFailed": "No se pudo eliminar la integración.",
           "saveFailed": "No se pudo guardar el cambio.",
           "menu": "Más acciones",
-          "owner": "Propietario",
-          "urlPatternApp": {
-            "title": "Esta app usa patrones de URL",
-            "description": "Onyx ya no añade apps con patrones de URL. Para reemplazar esta app, añade una app REST personalizada para cada host al que llegan sus patrones de URL. Sigue los pasos de configuración de la documentación antes de eliminar esta app."
-          },
           "linkedUrls": {
             "title": "Servidores de plugins vinculados",
             "remove": "Quitar {url}",
@@ -10293,12 +10285,25 @@
           "connection": {
             "title": "Conexión",
             "serverUrl": "URL del servidor",
-            "serverUrlError": "Introduce una URL de servidor válida."
+            "serverUrlError": "Introduce una URL de servidor válida.",
+            "confirm": {
+              "title": "¿Cambiar la dirección?",
+              "description": "{who, select, organization {Debe conectar de nuevo la cuenta de la organización de {name}.} other {Cada usuario debe conectar {name} de nuevo antes de poder usarlo.}}",
+              "submit": "Cambiar dirección"
+            }
           },
           "signIn": {
-            "title": "Inicio de sesión",
             "description": "Si cambias el método de inicio de sesión, el cliente, las URL o los ámbitos, cada usuario debe volver a conectarse.",
-            "clientCredentialsDescription": "Cuando guardas un cambio en la configuración de inicio de sesión, Onyx obtiene un token nuevo. Los usuarios no necesitan conectarse."
+            "clientCredentialsDescription": "Cuando guardas un cambio en la configuración de inicio de sesión, Onyx obtiene un token nuevo. Los usuarios no necesitan conectarse.",
+            "ownDescription": "Si cambias el método de inicio de sesión, el cliente, las URL o los ámbitos, debes conectarte de nuevo.",
+            "ownSavedConnect": "{method, select, api_key {Guardado. Conéctate ahora con tu clave.} other {Guardado. Inicia sesión ahora con tu cuenta.}}",
+            "confirm": {
+              "title": "¿Cambiar el inicio de sesión?",
+              "description": "Cada usuario debe conectar {name} de nuevo antes de poder usarla.",
+              "submit": "Cambiar inicio de sesión",
+              "ownDescription": "Onyx desconecta tu cuenta de {name}. Vuelve a conectarla después de guardar.",
+              "ownNoSignIn": "Onyx elimina tu clave o inicio de sesión guardados. Después llama a {name} sin inicio de sesión."
+            }
           },
           "alwaysAllow": {
             "title": "Los usuarios pueden guardar «Permitir siempre»",
@@ -10306,7 +10311,7 @@
           },
           "save": "Guardar",
           "saving": "Guardando…",
-          "saved": "Se guardó la configuración.",
+          "saved": "{part, select, name {Se guardó el nombre.} other {Se guardó la configuración.}}",
           "saveFailed": "No se pudo guardar la configuración.",
           "organization": {
             "title": "Conexión de la organización",
@@ -10317,13 +10322,14 @@
             "disconnected": "Se desconectó la cuenta de la organización.",
             "failed": "No se pudo cambiar la conexión de la organización.",
             "newToken": "Obtener un token nuevo",
-            "disconnectBlocked": "Esta integración es obligatoria. Reduce su configuración de instalación antes de desconectar la cuenta de la organización."
+            "requiredNoDisconnect": "No puedes desconectar la cuenta de la organización de una integración obligatoria. Cambia primero su acceso.",
+            "confirmDisconnect": {
+              "title": "¿Desconectar la cuenta de la organización?",
+              "description": "Cada miembro pierde el acceso a {name} hasta que vuelvas a conectar la cuenta."
+            },
+            "reconnect": "Volver a conectar"
           },
-          "preset": {
-            "title": "Configuración de la cuenta",
-            "description": "Introduce nuevos valores para reemplazar la configuración de la cuenta y el cliente OAuth guardados. Deja los campos vacíos para conservarlos.",
-            "credentialRequired": "Completa cada campo para reemplazar la configuración de la cuenta."
-          }
+          "saveLabel": "{card, select, name {Guardar el nombre} connection {Guardar la conexión} signIn {Guardar el inicio de sesión} other {Guardar}}"
         },
         "actions": {
           "loadFailed": "No se pudieron cargar las acciones.",
@@ -10354,22 +10360,22 @@
             "title": "Conecta primero el servidor",
             "description": "Onyx carga las acciones de un servidor MCP después de que el servidor se conecta.",
             "open": "Abrir Configuración",
-            "individualDescription": "Cada usuario inicia sesión en este servidor. Conecta tu propia cuenta en la página de la integración y luego haz clic en Actualizar.",
-            "openIntegration": "Abrir Integración"
+            "individualTitle": "Conecte su cuenta para ver sus acciones."
           }
-        }
+        },
+        "testActionPassed": "La llamada de prueba se realizó correctamente.",
+        "testResult": "{outcome, select, passed {Conectada. {count, plural, one {# acción lista} other {# acciones listas}}.} failed {{status, select, none {La llamada de prueba falló.} other {La llamada de prueba falló con HTTP {status}.}}} not_connected {Conecta tu cuenta para probar esta integración.} other {Onyx no encontró ninguna acción para probar. Onyx solo puede probar acciones de solo lectura que no necesitan datos de entrada.}}",
+        "testRun": "Probar",
+        "myAccount": {
+          "connect": "Conectar mi cuenta",
+          "disconnect": "Desconectar mi cuenta"
+        },
+        "testRefused": "{method, select, api_key {{name} rechazó la clave. Conéctela de nuevo.} other {{name} rechazó el inicio de sesión. Conéctelo de nuevo.}}",
+        "testForbidden": "{method, select, api_key {{name} rechazó esta solicitud. Es posible que la clave no tenga permiso para ella.} other {{name} rechazó esta solicitud. Es posible que el inicio de sesión no tenga permiso para ella.}}",
+        "testOrganizationFirst": "Conecte primero la cuenta de la organización.",
+        "testRunLabel": "Probar la conexión de {name}",
+        "testActionLabel": "Probar {action}"
       },
-      "installation": {
-        "select": "Configuración de instalación de {name}",
-        "saved": "{name} ahora es {policy}.",
-        "saveFailed": "No se pudo guardar la configuración de instalación.",
-        "title": "Configuración de Instalación",
-        "description": "Quién recibe esta integración en la organización.",
-        "notAvailable": "Privada. Solo la usan el propietario y las personas con quienes se comparte.",
-        "required": "Los miembros que inician sesión con su propia cuenta deben conectarla antes de usar el chat.",
-        "needsSetup": "Termina la configuración antes de dar esta integración a más personas. Puedes bajar el ajuste."
-      },
-      "ownedBy": "Propiedad de {owner}",
       "groupAccess": {
         "saved": "Se guardó la configuración de grupo de {name}.",
         "saveFailed": "No se pudo guardar la configuración de grupo."
@@ -10384,19 +10390,89 @@
         "retry": "Reintentar"
       },
       "bulk": {
-        "deleteTitle": "{count, plural, one {¿Desinstalar # integración?} other {¿Desinstalar # integraciones?}}",
-        "deleted": "{count, plural, one {# integración desinstalada} other {# integraciones desinstaladas}}",
-        "deleteFailure": "{count, plural, one {No se pudo desinstalar # integración} other {No se pudieron desinstalar # integraciones}}"
+        "deleteTitle": "{count, plural, one {¿Eliminar # integración?} other {¿Eliminar # integraciones?}}",
+        "deleted": "{count, plural, one {# integración eliminada} other {# integraciones eliminadas}}",
+        "deleteFailure": "{count, plural, one {No se pudo eliminar # integración} other {No se pudieron eliminar # integraciones}}"
       },
       "select": "Seleccionar {name}",
       "selectReason": {
-        "notManaged": "Solo puedes eliminar tus propias integraciones privadas.",
-        "onyxProvided": "Onyx proporciona esta app, así que no puedes eliminarla."
+        "notManaged": "Solo puede eliminar las integraciones que administra.",
+        "onyxProvided": "Onyx proporciona esta app, así que no puedes eliminarla.",
+        "catalogEntry": "Esta es una entrada del catálogo de Onyx, no una integración."
+      },
+      "access": {
+        "title": "Acceso",
+        "description": "Quién de la organización puede conectar esta integración.",
+        "select": "Acceso de {name}",
+        "saved": "Se guardó el acceso de {name}.",
+        "saveFailed": "No se pudo guardar el acceso.",
+        "off": "Los miembros no pueden conectarla, salvo que una configuración de grupo o un permiso de usuario les dé acceso.",
+        "available": "Los miembros pueden conectarla.",
+        "required": "Cada miembro debe conectarla antes de usar el chat.",
+        "needsSetup": "Puedes dar más acceso cuando termine la configuración.",
+        "inherit": "Igual que la organización",
+        "inheritDescription": "El grupo usa la configuración de la organización.",
+        "everyone": "Organización",
+        "users": {
+          "title": "Usuarios",
+          "description": "Estos usuarios pueden conectarla, sea cual sea la configuración de la organización.",
+          "empty": "Ningún usuario.",
+          "remove": "Quitar a {name}",
+          "add": "Agregar usuarios"
+        },
+        "save": "Guardar",
+        "saving": "Guardando...",
+        "audience": {
+          "off": "Solo tú puedes conectarla. Puedes dar acceso a grupos y usuarios más tarde.",
+          "available": "Cada miembro puede conectarla."
+        }
+      },
+      "catalog": {
+        "setUp": "Configurar",
+        "setUpLabel": "Configurar {name}",
+        "title": "Configurar {name}",
+        "loadFailed": "No se pudo cargar el catálogo de Onyx.",
+        "retry": "Reintentar",
+        "notFound": "El catálogo de Onyx no tiene esta entrada.",
+        "cannotSetUp": "No puedes configurar integraciones del catálogo de Onyx.",
+        "askAdmin": "{name} necesita una aplicación OAuth que registra un administrador. Pide a un administrador que lo configure.",
+        "ownSignIn": "Onyx abre {name} en una pestaña nueva. Inicias sesión con tu propia cuenta de {name} y apruebas el acceso.",
+        "steps": {
+          "title": "Crear la app OAuth",
+          "description": "Haz estos pasos en la consola del proveedor y luego introduce el cliente.",
+          "open": "Abrir",
+          "redirectUri": "URI de redirección",
+          "copyRedirectUri": "Copiar la URI de redirección",
+          "enableCommand": "Comando para habilitar las API",
+          "copyEnableCommand": "Copiar el comando"
+        },
+        "client": {
+          "id": "ID de cliente",
+          "secret": "Secreto de cliente",
+          "required": "Introduce el ID de cliente."
+        },
+        "ownClient": {
+          "title": "Usar tu propia app OAuth",
+          "description": "Inicia sesión con una app OAuth de tu organización. Así quedan disponibles los productos que necesitan más acceso."
+        },
+        "submit": "Configurar",
+        "submitting": "Configurando...",
+        "created": "{name} está configurado.",
+        "createFailed": "No se pudo configurar {name}.",
+        "category": "{category, select, all {Todas} productivity {Productividad} development {Desarrollo} communication {Comunicación} sales {Ventas} other {Otras}}",
+        "added": "Agregada",
+        "refused": {
+          "title": "{name} necesita un administrador",
+          "inAdminTitle": "Configura {name} en el panel de administración",
+          "inAdmin": "Puedes configurar {name} para la organización en el panel de administración. Luego conéctalo aquí.",
+          "back": "Atrás",
+          "openAdmin": "Abrir Panel de Administración"
+        }
       }
     },
     "plugins": {
       "title": "Plugins",
-      "description": "Sube plugins de Claude Code y Codex, y sincroniza marketplaces desde GitHub. Un plugin es un conjunto de skills e indica las integraciones que esas skills necesitan."
+      "description": "Sube plugins o sincronízalos desde marketplaces de GitHub. Un plugin agrega habilidades y puede necesitar integraciones."
     },
     "serviceStatus": {
       "page": {
@@ -10836,7 +10912,7 @@
           "title": "Predeterminado para Otras Acciones"
         },
         "description": "Dale integraciones al agente. Cada acción usa la configuración de la integración, salvo que elijas otra.",
-        "effective": "{policy, select, allow {Permite} auto {Aprueba automáticamente las llamadas seguras} ask {Pregunta} other {Bloqueada}} ({source, select, integration {configuración de la integración} agentDefault {predeterminado del agente} other {configuración del agente}})",
+        "effective": "{policy, select, allow {Permite} ask {Pregunta} other {Bloqueada}} ({source, select, integration {configuración de la integración} agentDefault {predeterminado del agente} other {configuración del agente}})",
         "empty": "No tienes integraciones disponibles.",
         "loadFailed": "No se pudieron cargar las integraciones.",
         "lock": {
@@ -10864,8 +10940,7 @@
         },
         "openIntegration": {
           "label": "Abrir acciones de {integration}"
-        },
-        "sharedWider": "Algunas personas que pueden usar este agente no pueden usar {integration}. Sus chats funcionan sin ella. Comparte {integration} con ellas para darles acceso."
+        }
       }
     },
     "filters": {
@@ -11911,6 +11986,17 @@
         "noModels": {
           "askAdminTooltip": "El chat aún no está listo. Pide a tu administrador que conecte un modelo de IA y podrás empezar."
         },
+        "stopHint": {
+          "label": "Detener"
+        },
+        "historyHint": {
+          "previous": {
+            "label": "Anterior"
+          },
+          "next": {
+            "label": "Siguiente"
+          }
+        },
         "readOnly": {
           "tooltip": "El playground es de solo lectura: su prueba ha terminado."
         }
@@ -11995,10 +12081,10 @@
           "ariaLabel": "Quitar mensaje en cola: {message}"
         },
         "editHint": {
-          "label": "editar ·"
+          "label": "Editar"
         },
         "removeHint": {
-          "label": "quitar"
+          "label": "Quitar"
         },
         "editButton": {
           "tooltip": "Editar mensaje en cola",
@@ -12010,7 +12096,7 @@
           "ariaLabel": "Enviar ahora: {message}"
         },
         "sendHint": {
-          "label": "enviar ahora ·"
+          "label": "Enviar ahora"
         }
       },
       "sharedAppInputBar": {
@@ -12052,13 +12138,11 @@
         "modes": {
           "auto": {
             "title": "Auto",
-            "description": "Un modelo aprueba las acciones seguras. Usted aprueba las demás.",
-            "noModel": "Un administrador debe configurar primero un modelo de aprobación automática.",
-            "noModelLink": "No se encontró un modelo de aprobación automática. Configura uno en la página [Modelos predeterminados]({url}) antes de continuar."
+            "description": "Un modelo aprueba las acciones seguras. Usted aprueba las demás."
           },
           "default": {
-            "title": "Predeterminado",
-            "description": "Cada acción sigue su política."
+            "title": "Manual",
+            "description": "Usted aprueba cada acción que pide aprobación."
           }
         }
       }
@@ -12066,7 +12150,7 @@
     "messages": {
       "agentMessage": {
         "stoppedGeneration": {
-          "text": "El usuario detuvo la generación"
+          "text": "Generación detenida por el usuario"
         },
         "timedOut": {
           "text": "La respuesta se detuvo porque alcanzó su límite de tiempo."
@@ -12220,6 +12304,18 @@
         },
         "validationError": {
           "title": "Error de validación"
+        },
+        "saveError": {
+          "title": "Error al guardar"
+        },
+        "streamInterrupted": {
+          "title": "Transmisión interrumpida"
+        },
+        "startupError": {
+          "title": "Error de inicio"
+        },
+        "agentError": {
+          "title": "Error del agente"
         }
       },
       "navigation": {
@@ -12296,7 +12392,7 @@
         }
       },
       "messageTime": {
-        "yesterdayLabel": "Ayer a las {time}"
+        "label": "{time}, {date}"
       },
       "multiModelPanel": {
         "deselectButton": {
@@ -12346,10 +12442,7 @@
       },
       "resubmit": {
         "regenerateButton": {
-          "label": "Regenerar"
-        },
-        "responseError": {
-          "text": "Hubo un error con la respuesta."
+          "label": "Reintentar"
         }
       },
       "text": {
@@ -12942,7 +13035,7 @@
           }
         },
         "request": {
-          "waitingForApproval": "Esperando tu aprobación",
+          "waitingForApproval": "Esperando tu aprobación...",
           "waitingForAnswer": "Esperando tu respuesta",
           "waitingForOwnerApproval": "Esperando la aprobación del propietario",
           "waitingForOwnerAnswer": "Esperando la respuesta del propietario",
@@ -13978,7 +14071,9 @@
         "toast": "Esta solicitud ya se respondió en otro lugar."
       },
       "announce": "Nueva solicitud: {name}",
-      "questionName": "Una pregunta"
+      "questionName": "Una pregunta",
+      "previous": "Solicitud anterior ({position} de {count})",
+      "next": "Siguiente solicitud ({position} de {count})"
     }
   },
   "common": {
@@ -16661,7 +16756,8 @@
         "refreshFailed": "{name} se actualizó, pero no se pudo actualizar la lista de habilidades.",
         "listRefreshFailed": "No se pudo actualizar la lista de habilidades. Vuelve a cargar la página para ver el cambio.",
         "pluginInstalled": "Se instaló el plugin {name}"
-      }
+      },
+      "description": "Crea y sube habilidades que enseñan una tarea al asistente, y elige quién puede usarlas."
     },
     "sections": {
       "bundlePicker": {
@@ -16714,7 +16810,6 @@
       "private": "{count, plural, one {Solo tú puedes acceder a esta habilidad.} other {Solo tú puedes acceder a estas habilidades.}}"
     },
     "bulk": {
-      "adminDescription": "Gestiona las habilidades y el acceso en toda tu organización.",
       "selected": "{count, plural, one {# seleccionada} other {# seleccionadas}}",
       "share": "Compartir",
       "delete": "Desinstalar",
@@ -16919,7 +17014,6 @@
         }
       },
       "connection": {
-        "askAdmin": "Pregunte a su administrador",
         "connected": "{name} conectada.",
         "disconnected": "{name} desconectada.",
         "failed": "No se pudo conectar. Inténtelo de nuevo.",
@@ -16928,19 +17022,18 @@
           "label": "Conectar",
           "ariaLabel": "Conectar {name}"
         },
-        "reconnect": {
-          "label": "Reconectar",
-          "ariaLabel": "Reconectar {name}"
-        },
         "disconnect": {
           "label": "Desconectar",
           "ariaLabel": "Desconectar {name}"
         },
-        "redirectRefused": "Tu navegador bloqueó la pestaña de inicio de sesión de {name}. Permite las ventanas emergentes para este sitio y vuelve a intentarlo."
+        "menuLabel": "Más para {name}",
+        "redirectRefused": "Tu navegador bloqueó la pestaña de inicio de sesión de {name}. Permite las ventanas emergentes para este sitio y vuelve a intentarlo.",
+        "usedBy": "Usada por {plugins}",
+        "usedByTooltip": "Desinstala {plugins} para desconectar esta integración."
       },
       "credentials": {
         "title": "Conectar {name}",
-        "description": "Introduzca sus credenciales. Solo usted las usa.",
+        "description": "{fields, select, api_key {Introduzca su clave de API. Solo usted la usa.} other {Introduzca sus credenciales. Solo usted las usa.}}",
         "required": "Añada este valor.",
         "failed": "No se pudieron guardar sus credenciales. Inténtelo de nuevo.",
         "submit": {
@@ -17002,12 +17095,12 @@
         }
       },
       "connectPrompt": {
-        "tooltip": "El agente no puede usar estas integraciones hasta que conecte su cuenta.",
+        "tooltip": "El agente no puede usar estas integraciones hasta que las conectes.",
         "title": "Conectar Integraciones",
-        "description": "Inicie sesión para usar estas integraciones en este chat.",
+        "description": "Conecta estas integraciones para usarlas en este chat.",
         "hint": "Puede seguir chateando. El agente no usa una integración hasta que la conecte.",
         "trigger": {
-          "label": "{count, plural, one {# integración necesita inicio de sesión} other {# integraciones necesitan inicio de sesión}}"
+          "label": "{count, plural, one {# integración no conectada} other {# integraciones no conectadas}}"
         },
         "done": {
           "label": "Listo"
@@ -17015,39 +17108,15 @@
       }
     },
     "needs": {
-      "intro": "Un plugin nunca da acceso a una integración. Cada fila muestra tu propio estado de la integración. El plugin funciona sin las integraciones que no están activadas.",
-      "state": {
-        "on": "Activado",
-        "turn_on": "Desactivado",
-        "sign_in": "Sin iniciar sesión",
-        "no_access": "Sin acceso",
-        "not_added": "No añadido",
-        "not_supported": "No compatible"
-      },
-      "note": {
-        "askAdmin": "Pregunta a un admin"
-      },
+      "intro": "{name} funciona sin las apps que no están conectadas.",
       "localServer": "Servidor local. Onyx no ejecuta servidores MCP locales (stdio).",
       "noUrl": "Sin URL de servidor",
-      "turnOn": {
-        "label": "Activar",
-        "ariaLabel": "Activar {name}",
-        "failed": "No se pudo activar {name}."
-      },
-      "add": {
-        "label": "Añadir integración",
-        "ariaLabel": "Añadir la integración {name}"
-      },
       "urlProblem": {
         "variable": "La URL usa una variable. Onyx no rellena variables.",
         "credential": "La URL contiene una credencial. Onyx no la guarda.",
         "invalid": "La URL no es una URL http o https válida."
       },
-      "label": "Integraciones",
-      "columns": {
-        "name": "Nombre",
-        "status": "Estado"
-      }
+      "label": "Integraciones"
     },
     "upload": {
       "title": "Subir Plugin",
@@ -17083,7 +17152,7 @@
         "warnings": "Advertencias",
         "hooks": "Hooks · {count}"
       },
-      "integrationsNote": "Al guardar se activan las integraciones que ya puedes usar. Un plugin nunca da acceso a una integración.",
+      "integrationsNote": "Al guardar se activan las apps que ya puedes usar.",
       "integrationsNoteOff": "El plugin queda desactivado tras guardar, así que no se activa ninguna integración.",
       "unusedParts": {
         "commands": "Comandos",
@@ -17107,9 +17176,8 @@
       }
     },
     "turnOn": {
-      "title": "{name} está activado",
-      "description": "Algunas integraciones que necesita este plugin no están disponibles para ti.",
-      "note": "El plugin funciona sin ellas. Un plugin nunca da acceso a una integración.",
+      "title": "Conectar apps para {name}",
+      "note": "{name} funciona sin ellas. Conéctalas para que {name} pueda usar sus herramientas.",
       "done": "Listo"
     },
     "marketplaces": {
@@ -17324,67 +17392,11 @@
     }
   },
   "integrations": {
-    "connectionState": "{state, select, connected {Conectada} not_connected {No conectada} needs_reconnect {Requiere reconexión} not_set_up {Sin configurar} other {Desconocido}}",
-    "share": {
-      "title": "Compartir {name}",
-      "description": "Da a personas específicas acceso para usar esta integración. Compartir solo permite el uso.",
-      "sharedSignIn": "{name} usa una sola cuenta. Las personas con acceso usan la cuenta que conectaste.",
-      "loadFailed": "No se pudieron cargar las personas con acceso.",
-      "empty": "Solo tú tienes acceso.",
-      "remove": {
-        "label": "Quitar a {name}"
-      },
-      "cancel": {
-        "label": "Cancelar"
-      },
-      "submit": {
-        "label": "Guardar",
-        "pendingLabel": "Guardando..."
-      },
-      "saved": "Se guardó el acceso de {name}.",
-      "failed": "No se pudo guardar el acceso."
-    },
-    "memberState": {
-      "on": {
-        "label": "Activada"
-      },
-      "turn_on": {
-        "label": "Activar"
-      },
-      "sign_in": {
-        "label": "Iniciar sesión"
-      },
-      "no_access": {
-        "label": "Sin acceso",
-        "reason": "Sin acceso: esta integración no se ha compartido contigo.",
-        "reasonOwner": "Sin acceso: {owner} no la ha compartido contigo."
-      }
-    },
-    "menu": {
-      "label": "Más acciones para {name}",
-      "share": "Compartir",
-      "publish": {
-        "label": "Publicar en la organización",
-        "blocked": "Solo un usuario con el permiso Administrar acciones en toda la organización puede publicar una integración.",
-        "confirmTitle": "¿Publicar {name} en la organización?",
-        "confirmMessage": "Luego, cada usuario de la organización puede activarla. Los administradores definen su configuración de instalación. Las personas con quienes la compartiste mantienen el acceso.",
-        "done": "{name} ahora está disponible para la organización.",
-        "failed": "No se pudo publicar la integración."
-      },
-      "toggle": {
-        "off": "Desinstalar",
-        "failed": "No se pudo cambiar la integración.",
-        "onLabel": "Instalar {name}",
-        "offLabel": "Desinstalar {name}"
-      },
-      "disconnect": "Desconectar"
-    },
     "requiredGate": {
       "title": "Conecta tus herramientas de trabajo",
       "description": "Tu administrador requiere estas integraciones. Conecta cada una para continuar.",
       "adminDescription": "Debes conectar estas integraciones antes de usar Onyx. Para cambiar cuáles son obligatorias, abre el panel de administración.",
       "adminPanel": "Abrir panel de administración",
-      "connected": "Conectada",
       "progress": "{connected} de {total} conectadas",
       "continue": "Continuar",
       "signOut": "Cerrar sesión",
@@ -17395,11 +17407,22 @@
         "label": "Cuenta compartida",
         "tooltip": "Usa una cuenta compartida y tiene los permisos de esa cuenta"
       },
-      "individual": {
-        "label": "Tu propia cuenta",
-        "tooltip": "Cada miembro inicia sesión con su propia cuenta y solo tiene sus propios permisos"
+      "none": "No requiere inicio de sesión",
+      "yourKey": {
+        "label": "Tu clave",
+        "tooltip": "Onyx llama al servicio con tu propia clave, así que solo puede hacer lo que permite tu clave"
       },
-      "none": "No requiere inicio de sesión"
+      "yourAccount": {
+        "label": "Tu cuenta",
+        "tooltip": "Onyx llama al servicio con tu propia cuenta, así que solo puede hacer lo que tú puedes hacer"
+      }
+    },
+    "state": {
+      "member": "{state, select, not_available {No disponible} not_connected {No conectado} connected {Conectado} other {Desconocido}}",
+      "admin": "{state, select, needs_setup {Requiere configuración} needs_reconnect {Requiere reconexión} off {No disponible} available {Disponible} required {Obligatorio} other {Desconocido}}",
+      "memberReason": "{reason, select, not_set_up {Pide a tu administrador que lo configure.} no_access {Pide acceso a tu administrador.} organization_not_connected {Pide a tu administrador que lo arregle.} sign_in_expired {Tu inicio de sesión caducó.} sign_in_revoked {Tu inicio de sesión se revocó.} sign_in_settings_changed {La configuración de inicio de sesión cambió.} needs_more_access {Conecta de nuevo para dar más acceso.} onyx_login_unavailable {Esta integración usa tu inicio de sesión único. Cierra sesión en Onyx y vuelve a iniciar sesión con SSO para usarla.} not_supported {Onyx no puede usar este servidor.} product_off {Un producto que usa este plugin está desactivado.} other {}}",
+      "adminReason": "{reason, select, not_set_up {Termina la configuración.} missing_client {Añade el ID y el secreto del cliente OAuth.} missing_header_template {Añade la plantilla de encabezado.} organization_not_connected {Conecta la cuenta de la organización.} needs_own_client {Necesita tu propia app OAuth.} tools_not_loaded {Las herramientas se cargan tras el primer inicio de sesión.} other {}}",
+      "reconnectReason": "{method, select, api_key {El servicio rechazó la clave. Conéctela de nuevo.} other {El servicio rechazó el inicio de sesión. Conéctelo de nuevo.}}"
     }
   },
   "customize": {
@@ -17451,6 +17474,7 @@
     "integrations": {
       "title": "Integraciones",
       "loadFailed": "No se pudieron cargar tus integraciones.",
+      "cannotAdd": "No puedes añadir integraciones. Pídeselo a tu administrador.",
       "empty": {
         "title": "Aún no hay integraciones",
         "description": "Pide a tu administrador que añada una integración.",
@@ -17461,40 +17485,17 @@
         "description": "Pruebe otra búsqueda.",
         "clear": "Borrar búsqueda"
       },
-      "row": {
-        "status": {
-          "notSetUp": "Esperando a un administrador",
-          "off": "No instalada",
-          "forYou": "Instalada para ti",
-          "forOrganization": "Instalada por tu administrador",
-          "signIn": "<warning>{problem, select, expired {Inicio de sesión caducado} other {Sin iniciar sesión}}</warning> · {fix, select, install {Instala para iniciar sesión} signIn {Inicia sesión para usarlo} onyxAgain {Vuelve a iniciar sesión en Onyx} onyxSso {Inicia sesión en Onyx con inicio de sesión único} other {Esperando a un administrador}}",
-          "why": "{problem, select, expired {Por qué caducó el inicio de sesión} other {Por qué no has iniciado sesión}}"
-        }
-      },
       "adminSettings": "Administrar las integraciones de tu organización",
       "showAll": "Mostrar todas ({count})",
       "showLess": "Mostrar menos",
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
-        "graphql": "GraphQL",
-        "preset": "App",
-        "custom": "App"
+        "graphql": "GraphQL"
       },
       "description": "Conexiones a servidores MCP y API que permiten al asistente usar tus otras herramientas.",
       "search": "Buscar integraciones",
-      "kindAt": "{kind} · {host}",
-      "presetDescriptions": {
-        "SLACK": "Busca mensajes y publica en canales de Slack.",
-        "GOOGLE_CALENDAR": "Busca, crea y actualiza eventos en Google Calendar.",
-        "GOOGLE_DRIVE": "Busca y lee archivos en Google Drive.",
-        "GMAIL": "Busca, lee y redacta correos en Gmail.",
-        "LINEAR": "Busca, crea y actualiza incidencias y proyectos de Linear.",
-        "GITHUB": "Trabaja con repositorios, incidencias y pull requests de GitHub.",
-        "HUBSPOT": "Consulta y actualiza contactos, empresas y negocios de HubSpot.",
-        "NOTION": "Busca, lee y edita páginas y bases de datos de Notion.",
-        "ZENDESK": "Busca y actualiza tickets de Zendesk."
-      }
+      "kindAt": "{kind} · {host}"
     },
     "plugins": {
       "loadFailed": "No se pudieron cargar tus plugins.",
@@ -17584,10 +17585,7 @@
       "overview": {
         "type": "Tipo",
         "signIn": "Inicio de sesión",
-        "url": "URL del servidor",
-        "owner": "Propietario",
-        "you": "Tú",
-        "organization": "Organización"
+        "url": "URL del servidor"
       },
       "usedBy": {
         "title": "Usado por {count, plural, one {# plugin} other {# plugins}}",
@@ -17595,8 +17593,11 @@
       },
       "tabs": {
         "overview": "Resumen",
-        "actions": "Acciones"
-      }
+        "actions": "Acciones",
+        "configuration": "Configuración"
+      },
+      "configurationLoadFailed": "No se pudo cargar la configuración.",
+      "lockedNote": "{reason, select, permission {Ahora no puedes añadir integraciones, así que solo un administrador puede cambiar esta integración.} manager {Esta integración se da a otros usuarios. Cámbiala en el panel de administración.} other {Un administrador compartió esta integración, así que solo un administrador puede cambiarla.}}"
     },
     "pluginPage": {
       "tabs": {
@@ -17609,7 +17610,9 @@
     "installed": {
       "title": "Instalados",
       "search": "Buscar instalados",
-      "skillCount": "{count, plural, one {# habilidad} other {# habilidades}}"
+      "skillCount": "{count, plural, one {# habilidad} other {# habilidades}}",
+      "connectedTitle": "Conectadas",
+      "connectedSearch": "Buscar conectadas"
     },
     "catalog": {
       "marketplace": "{scope, select, personal {{name} (personal)} other {{name}}}",
@@ -17631,15 +17634,10 @@
       "state": {
         "installLabel": "Instalar {name}",
         "required": "Obligatorio",
-        "setUp": "Configurar",
-        "setUpLabel": "Configurar {name}",
         "menuLabel": "Más opciones de {name}",
         "tryInChat": "Probar en el chat",
         "uninstall": "Desinstalar",
-        "needsSetup": "Requiere configuración",
-        "alwaysOn": "Siempre activado",
-        "signIn": "Iniciar sesión",
-        "signInLabel": "Iniciar sesión en {name}"
+        "alwaysOn": "Siempre activado"
       },
       "discoverEmpty": "Todavía no hay nada de tu organización.",
       "marketplaceFrom": "Marketplace · {repository}",
@@ -17941,10 +17939,6 @@
       "empty": "No hay otras integraciones disponibles para conectar.",
       "browse": "Ver todas en Personalizar",
       "done": "Listo",
-      "turnOn": "Activar",
-      "turnOnLabel": "Activar {name}",
-      "turnOnFailed": "No se pudo activar {name}.",
-      "askAdmin": "Pregunta a tu administrador",
       "state": {
         "off": "Desactivada en Personalizar",
         "signIn": "Requiere inicio de sesión"
@@ -18021,10 +18015,9 @@
     "saveChanges": "Guardar cambios",
     "resetDefaults": "Restablecer la configuración de la integración",
     "needsSignIn": "{name} requiere iniciar sesión.",
-    "taskPolicyCounts": "{allow} permitir · {auto} automático · {ask} preguntar · {blocked} bloqueadas",
+    "taskPolicyCounts": "{allow} permitir · {ask} preguntar · {blocked} bloqueadas",
     "actionSetting": "Configuración de {action}",
     "lockedAllow": "La configuración del espacio de trabajo se aplica a esta acción, por lo que Permitir no tiene efecto.",
-    "lockedAuto": "La configuración del espacio de trabajo se aplica a esta acción, por lo que Automático no tiene efecto.",
     "newTaskIntegrationsDescription": "Elige las integraciones conectadas que puede usar esta automatización. Cada acción usa tu configuración de la integración hasta que la cambies.",
     "emptyIntegrations": "No tienes integraciones conectadas.",
     "notRunnable": "{name} no puede ejecutarse ahora. Una ejecución que lo usa espera hasta que funcione.",
@@ -18038,6 +18031,6 @@
       "write": "Escritura"
     },
     "adminBlocked": "{count, plural, one {Tu administrador bloqueó # acción.} other {Tu administrador bloqueó # acciones.}}",
-    "taskPolicyCountsOffInChats": "{allow} permitir · {auto} automático · {ask} preguntar · {blocked} bloqueadas · desactivada en tus chats"
+    "taskPolicyCountsOffInChats": "{allow} permitir · {ask} preguntar · {blocked} bloqueadas · desactivada en tus chats"
   }
 }

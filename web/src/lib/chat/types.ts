@@ -38,6 +38,8 @@ export interface RecordedSkillMention extends SkillMention {
  * accepted. */
 export interface RecordedIntegrationMention extends IntegrationMention {
   kind: IntegrationKind;
+  /** The names of its MCP servers, which start the names of its tools. */
+  server_names: string[];
 }
 
 /** A mention as its question's turn resolved it. Mirrors `RecordedMention`

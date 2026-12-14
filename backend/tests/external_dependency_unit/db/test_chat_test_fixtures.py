@@ -34,6 +34,7 @@ from tests.external_dependency_unit.conftest import (
     delete_test_users_and_owned_rows,
     temporary_default_llm_provider,
 )
+from tests.external_dependency_unit.integration_helpers import add_mcp_server
 
 
 def test_user_cleanup_preserves_shared_personas_and_their_chats(
@@ -115,10 +116,8 @@ def test_user_cleanup_removes_persona_links(
     document_set = DocumentSet(name=f"fixture-docs-{suffix}")
     group = UserGroup(name=f"fixture-group-{suffix}")
     label = PersonaLabel(name=f"fixture-label-{suffix}")
-    server = MCPServer(
-        owner=user.email, name="Fixture server", server_url="https://example.com/mcp"
-    )
-    db_session.add_all([persona, document_set, group, label, server])
+    server = add_mcp_server(db_session, owner=user.email, name="Fixture server")
+    db_session.add_all([persona, document_set, group, label])
     db_session.flush()
     db_session.add_all(
         [

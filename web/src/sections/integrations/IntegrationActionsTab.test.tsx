@@ -25,11 +25,13 @@ const URL_ACTIONS = "/api/admin/integrations/1/actions";
 const actions = [
   makeAction(),
   makeAction({
+    id: 2,
     key: "get_issue",
     display_name: "Get issue",
     description: "Read one issue",
   }),
   makeAction({
+    id: 3,
     key: "create_issue",
     display_name: "Create issue",
     description: "Create an issue",
@@ -62,17 +64,26 @@ function ActionsRevalidator() {
   return null;
 }
 
-test("groups actions with an unknown read-only state apart from write actions", async () => {
+test("groups actions with an unknown read-only state apart from write actions and hides a description that repeats the name", async () => {
   mockFetch({
     [URL_ACTIONS]: {
       default_policy: null,
       actions: [
         ...actions,
         makeAction({
+          id: 4,
           key: "read_wiki",
           display_name: "Read wiki",
+          description: "Read wiki.",
           read_only: null,
           default_policy: "ask",
+        }),
+        makeAction({
+          id: 5,
+          key: "list_orders",
+          display_name: "List orders.",
+          description: "List orders.",
+          read_only: true,
         }),
       ],
     },
@@ -88,6 +99,203 @@ test("groups actions with an unknown read-only state apart from write actions", 
   ).toBeInTheDocument();
   expect(screen.getByText("Write Actions")).toBeInTheDocument();
   expect(screen.getByText("Read-Only Actions")).toBeInTheDocument();
+  expect(screen.getByText("Read wiki")).toBeInTheDocument();
+  expect(screen.queryByText("Read wiki.")).not.toBeInTheDocument();
+  expect(screen.getAllByText("List orders.")).toHaveLength(1);
+});
+
+test("an app lists its tools in one list, with no product name", async () => {
+  mockFetch({
+    [URL_ACTIONS]: {
+      default_policy: null,
+      actions: [
+        makeAction({
+          id: 1,
+          key: "search",
+          display_name: "search",
+          mcp_server_id: 11,
+        }),
+        makeAction({
+          id: 2,
+          key: "send",
+          display_name: "send",
+          read_only: false,
+          mcp_server_id: 11,
+        }),
+        makeAction({
+          id: 3,
+          key: "list",
+          display_name: "list",
+          mcp_server_id: 12,
+        }),
+      ],
+    },
+  });
+  const product = (key: string, name: string, mcpServerId: number | null) => ({
+    key,
+    name,
+    url: `https://${key}.example.com/mcp`,
+    enabled: mcpServerId !== null,
+    mcp_server_id: mcpServerId,
+    allowed: true,
+    reason: null,
+  });
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail({
+        config: {
+          shape: "mcp_server",
+          server_url: "https://gmail.example.com/mcp",
+          transport: "STREAMABLE_HTTP",
+          sends_chat_file_ids: false,
+          catalog_key: "google_workspace",
+          products: [
+            product("gmail", "Gmail", 11),
+            product("drive", "Drive", 12),
+            product("calendar", "Calendar", null),
+          ],
+          uses_onyx_client: false,
+        },
+      })}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  expect(await screen.findByText("Read-Only Actions")).toBeInTheDocument();
+  expect(screen.getByText("Write Actions")).toBeInTheDocument();
+  expect(screen.getByText("2 actions")).toBeInTheDocument();
+  expect(screen.getByText("1 action")).toBeInTheDocument();
+  for (const product of ["Gmail", "Drive", "Calendar"])
+    expect(screen.queryByText(product)).not.toBeInTheDocument();
+});
+
+test("an action name that two products share shows its product", async () => {
+  mockFetch({
+    [URL_ACTIONS]: {
+      default_policy: null,
+      actions: [
+        makeAction({
+          id: 1,
+          key: "search",
+          display_name: "Search",
+          mcp_server_id: 11,
+        }),
+        makeAction({
+          id: 2,
+          key: "search",
+          display_name: "Search",
+          mcp_server_id: 12,
+        }),
+        makeAction({
+          id: 3,
+          key: "list",
+          display_name: "List",
+          mcp_server_id: 12,
+        }),
+      ],
+    },
+  });
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail({
+        config: {
+          shape: "mcp_server",
+          server_url: "https://gmail.example.com/mcp",
+          transport: "STREAMABLE_HTTP",
+          sends_chat_file_ids: false,
+          catalog_key: "google_workspace",
+          products: [
+            {
+              key: "gmail",
+              name: "Gmail",
+              url: "https://gmail.example.com/mcp",
+              enabled: true,
+              mcp_server_id: 11,
+              allowed: true,
+              reason: null,
+            },
+            {
+              key: "drive",
+              name: "Drive",
+              url: "https://drive.example.com/mcp",
+              enabled: true,
+              mcp_server_id: 12,
+              allowed: true,
+              reason: null,
+            },
+          ],
+          uses_onyx_client: false,
+        },
+      })}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  expect(await screen.findByText("Search (Gmail)")).toBeInTheDocument();
+  expect(screen.getByText("Search (Drive)")).toBeInTheDocument();
+  expect(screen.getByText("List")).toBeInTheDocument();
+});
+
+test("the action search matches the product in a shown name", async () => {
+  mockFetch({
+    [URL_ACTIONS]: {
+      default_policy: null,
+      actions: [
+        makeAction({
+          id: 1,
+          key: "search",
+          display_name: "Search",
+          description: null,
+          mcp_server_id: 11,
+        }),
+        makeAction({
+          id: 2,
+          key: "search",
+          display_name: "Search",
+          description: null,
+          mcp_server_id: 12,
+        }),
+      ],
+    },
+  });
+  const u = user();
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail({
+        config: {
+          shape: "mcp_server",
+          server_url: "https://gmail.example.com/mcp",
+          transport: "STREAMABLE_HTTP",
+          sends_chat_file_ids: false,
+          catalog_key: "google_workspace",
+          products: [
+            {
+              key: "gmail",
+              name: "Gmail",
+              url: "https://gmail.example.com/mcp",
+              enabled: true,
+              mcp_server_id: 11,
+              allowed: true,
+              reason: null,
+            },
+            {
+              key: "drive",
+              name: "Drive",
+              url: "https://drive.example.com/mcp",
+              enabled: true,
+              mcp_server_id: 12,
+              allowed: true,
+              reason: null,
+            },
+          ],
+          uses_onyx_client: false,
+        },
+      })}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  await screen.findByText("Search (Gmail)");
+  await u.type(screen.getByLabelText(copy.search), "gmail");
+  expect(screen.getByText("Search (Gmail)")).toBeInTheDocument();
+  expect(screen.queryByText("Search (Drive)")).not.toBeInTheDocument();
 });
 
 test("shows the default row, then read-only and write actions with their counts", async () => {
@@ -156,20 +364,20 @@ test("saves only the default row and the actions that changed", async () => {
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", URL_ACTIONS)).toEqual({
       default_policy: "ask",
-      actions: { get_issue: "ask" },
+      actions: { 2: "ask" },
     })
   );
 });
 
 test("a save after a revalidation keeps the newer values of rows it did not change", async () => {
   // Another admin blocked Get issue and allowed Create issue.
-  const newerPolicy = { get_issue: "blocked", create_issue: "allow" } as const;
+  const newerPolicy = { 2: "blocked", 3: "allow" } as const;
   const newer = actions.map((action) =>
-    action.key === "get_issue" || action.key === "create_issue"
+    action.id === 2 || action.id === 3
       ? {
           ...action,
-          admin_policy: newerPolicy[action.key],
-          effective_admin_policy: newerPolicy[action.key],
+          admin_policy: newerPolicy[action.id],
+          effective_admin_policy: newerPolicy[action.id],
         }
       : action
   );
@@ -225,7 +433,7 @@ test("a save after a revalidation keeps the newer values of rows it did not chan
 test("an edit that a revalidation saved does not cover a later value", async () => {
   const withCreateIssue = (policy: "ask" | "allow") =>
     actions.map((action) =>
-      action.key === "create_issue"
+      action.id === 3
         ? { ...action, admin_policy: policy, effective_admin_policy: policy }
         : action
     );
@@ -267,6 +475,34 @@ test("an edit that a revalidation saved does not cover a later value", async () 
   expect(screen.getByRole("button", { name: copy.save })).toBeDisabled();
 });
 
+test("hides an unavailable action and leaves its setting out of a save", async () => {
+  const fetchMock = mockFetch({
+    [URL_ACTIONS]: {
+      default_policy: null,
+      actions: actions.map((action) =>
+        action.id === 3 ? { ...action, available: false } : action
+      ),
+    },
+    [`PUT ${URL_ACTIONS}`]: { default_policy: null, actions },
+  });
+  const u = user();
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail()}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  const getIssue = within(await waitFor(() => rowOf("Get issue")));
+  expect(screen.queryByText("Create issue")).not.toBeInTheDocument();
+  await u.click(getIssue.getByRole("button", { name: labels.ask.label }));
+  await u.click(screen.getByRole("button", { name: copy.save }));
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PUT", URL_ACTIONS)).toEqual({
+      actions: { 2: "ask" },
+    })
+  );
+});
+
 test("Use defaults clears the admin values of a group", async () => {
   const fetchMock = mockFetch({
     [URL_ACTIONS]: { default_policy: "allow", actions },
@@ -289,7 +525,7 @@ test("Use defaults clears the admin values of a group", async () => {
   await u.click(screen.getByRole("button", { name: copy.save }));
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", URL_ACTIONS)).toEqual({
-      actions: { create_issue: null },
+      actions: { 3: null },
     })
   );
 });
@@ -349,6 +585,7 @@ test("asks to connect an MCP server before its actions load", async () => {
         organization_status: {
           state: "not_set_up",
           reason: null,
+          uses_organization_connection: false,
         },
       })}
       onOpenConfiguration={onOpenConfiguration}
@@ -387,23 +624,60 @@ test("has no Refresh button for an app and no edits without manage access", asyn
   ).toHaveAttribute("aria-pressed", "true");
 });
 
-test("tells the admin to connect an own account for an individual MCP server", async () => {
+test("offers Connect my account for an individual MCP server, in place of Refresh", async () => {
   mockFetch({ [URL_ACTIONS]: { default_policy: null, actions: [] } });
+  const connect = jest.fn();
+  const u = user();
   render(
     <IntegrationActionsTab
       integration={makeDetail({ auth_mode: "individual" })}
       onOpenConfiguration={jest.fn()}
+      myAccount={{ busy: false, connect }}
     />
   );
   expect(
-    await screen.findByText(copy.connectFirst.individualDescription)
+    await screen.findByText(copy.connectFirst.individualTitle)
   ).toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: copy.connectFirst.open })
   ).not.toBeInTheDocument();
   expect(
-    screen.getByRole("button", { name: copy.connectFirst.openIntegration })
-  ).toBeInTheDocument();
+    screen.queryByRole("button", { name: copy.refresh })
+  ).not.toBeInTheDocument();
+  await u.click(
+    screen.getByRole("button", {
+      name: messages.admin.integrations.detail.myAccount.connect,
+    })
+  );
+  expect(connect).toHaveBeenCalled();
+});
+
+test("each choice explains itself, and a phone shows the choices as icons", async () => {
+  const width = window.innerWidth;
+  window.innerWidth = 390;
+  try {
+    mockFetch({ [URL_ACTIONS]: { default_policy: null, actions } });
+    const u = user();
+    render(
+      <IntegrationActionsTab
+        integration={makeDetail()}
+        onOpenConfiguration={jest.fn()}
+      />
+    );
+    const ask = await waitFor(() =>
+      within(rowOf("List issues")).getByRole("button", {
+        name: labels.ask.label,
+      })
+    );
+    // The name is in the tooltip only, so the action name keeps the row.
+    await waitFor(() => expect(ask).not.toHaveTextContent(labels.ask.label));
+    await u.hover(ask);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      labels.ask.description
+    );
+  } finally {
+    window.innerWidth = width;
+  }
 });
 
 test("locks Allow for an action that always asks, with the reason", async () => {
@@ -413,6 +687,7 @@ test("locks Allow for an action that always asks, with the reason", async () => 
       actions: [
         makeAction({ read_only: false }),
         makeAction({
+          id: 5,
           key: "unspecified",
           display_name: "Other requests",
           description: "Requests that match no other action",
@@ -428,7 +703,7 @@ test("locks Allow for an action that always asks, with the reason", async () => 
   const u = user();
   render(
     <IntegrationActionsTab
-      integration={makeDetail({ kind: "api", shape: "custom" })}
+      integration={makeDetail({ kind: "api", shape: "openapi" })}
       onOpenConfiguration={jest.fn()}
     />
   );
@@ -454,7 +729,78 @@ test("locks Allow for an action that always asks, with the reason", async () => 
   await u.click(screen.getByRole("button", { name: copy.save }));
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", URL_ACTIONS)).toEqual({
-      actions: { list_issues: "allow" },
+      actions: { 1: "allow" },
     })
   );
+});
+
+test("shows Ask for a stored Allow on an action that always asks", async () => {
+  mockFetch({
+    [URL_ACTIONS]: {
+      default_policy: "allow",
+      actions: [
+        makeAction({
+          id: 5,
+          key: "unspecified",
+          display_name: "Other requests",
+          read_only: false,
+          default_policy: "ask",
+          admin_policy: "allow",
+          effective_admin_policy: "ask",
+          always_asks: true,
+        }),
+      ],
+    },
+  });
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail({ kind: "api", shape: "openapi" })}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  const other = within(await waitFor(() => rowOf("Other requests")));
+  expect(other.getByRole("button", { name: labels.ask.label })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+});
+
+test("a connected account with no actions keeps Refresh", async () => {
+  mockFetch({ [URL_ACTIONS]: { default_policy: null, actions: [] } });
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail({
+        auth_mode: "individual",
+        organization_status: null,
+      })}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  expect(
+    await screen.findByRole("button", { name: copy.refresh })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByText(copy.connectFirst.individualTitle)
+  ).not.toBeInTheDocument();
+});
+
+test("after the admin disconnects, the stored actions give way to Connect", async () => {
+  mockFetch({ [URL_ACTIONS]: { default_policy: null, actions } });
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail({ auth_mode: "individual" })}
+      onOpenConfiguration={jest.fn()}
+      myAccount={{ busy: false, connect: jest.fn() }}
+    />
+  );
+  expect(
+    await screen.findByText(copy.connectFirst.individualTitle)
+  ).toBeInTheDocument();
+  expect(screen.queryByText("Write Actions")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: copy.refresh })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("textbox", { name: copy.search })
+  ).not.toBeInTheDocument();
 });

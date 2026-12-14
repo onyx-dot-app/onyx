@@ -31,6 +31,7 @@ import MarketplaceSyncStatus, {
 import MarketplacesTable, {
   useMarketplaceActions,
 } from "@/sections/marketplaces/MarketplacesTable";
+import { useCanCreatePlugins } from "@/lib/plugins/hooks";
 
 export type MarketplacesView =
   | { kind: "list" }
@@ -70,6 +71,7 @@ export default function MarketplacesPages({
   onOpenPlugin,
   onAdded,
 }: MarketplacesPagesProps) {
+  const canCreate = useCanCreatePlugins();
   const t = useTranslations("plugins.marketplaces");
   const pluginsCrumb = useListCrumb("plugins");
   const toList = () => onView({ kind: "list" });
@@ -78,7 +80,7 @@ export default function MarketplacesPages({
     { label: t("page.title"), onClick: toList },
   ];
 
-  if (view.kind === "add")
+  if (view.kind === "add" && canCreate)
     return (
       <AddMarketplaceForm onClose={toList} onAdded={onAdded} page={{ trail }} />
     );
@@ -100,9 +102,11 @@ export default function MarketplacesPages({
       title={t("page.title")}
       description={t("page.description")}
       actions={
-        <Button icon={SvgPlus} onClick={() => onView({ kind: "add" })}>
-          {t("add.menuItem")}
-        </Button>
+        canCreate && (
+          <Button icon={SvgPlus} onClick={() => onView({ kind: "add" })}>
+            {t("add.menuItem")}
+          </Button>
+        )
       }
       loading={false}
       error={false}
@@ -140,13 +144,11 @@ function MarketplaceDetailView({
   const marketplaceTitle = useMarketplaceTitle();
   const policyCopy = useInstallationPolicyCopy();
   const [tab, setTab] = useState<DetailTabValue>("overview");
-  const { busy, syncNow, remove, menu, modals } = useMarketplaceActions(
-    async () => {
+  const { busy, canSync, syncNow, remove, menu, modals } =
+    useMarketplaceActions(async () => {
       await Promise.all([refresh(), list.refresh()]);
       refreshPluginLists();
-    },
-    onRemoved
-  );
+    }, onRemoved);
 
   const name = marketplace ? marketplaceTitle(marketplace) : t("detail.title");
   const menuLabel = t("menu", { name });
@@ -241,14 +243,16 @@ function MarketplaceDetailView({
               disabled={busy.has(marketplace.id)}
               onClick={() => remove(marketplace)}
             />
-            <Button
-              prominence="secondary"
-              icon={SvgRefreshCw}
-              disabled={busy.has(marketplace.id) || marketplace.syncing}
-              onClick={() => syncNow(marketplace)}
-            >
-              {t("sync.now")}
-            </Button>
+            {canSync && (
+              <Button
+                prominence="secondary"
+                icon={SvgRefreshCw}
+                disabled={busy.has(marketplace.id) || marketplace.syncing}
+                onClick={() => syncNow(marketplace)}
+              >
+                {t("sync.now")}
+              </Button>
+            )}
             <MoreMenu
               header
               width={60}

@@ -15,6 +15,8 @@ import {
   useOpenArtifactFromUrl,
   usePublishedFiles,
   useAwaitingUser,
+  useComposerHistory,
+  type ComposerHistoryEntry,
   useSendChatMessageFromURL,
   useWaitingQuestionIds,
 } from "@/lib/chat/hooks";
@@ -76,7 +78,7 @@ function request(
       type: PacketType.TOOL_APPROVAL_REQUEST,
       approval_id: approvalId,
       tool_call_id: `call-${approvalId}`,
-      tool_name: "mcp__3__github__create_issue",
+      tool_name: "mcp__github__create_issue",
       display_name: "Create issue",
       arguments: { title: "Bug" },
       agent_name: agentName,
@@ -1019,4 +1021,62 @@ describe("useOpenArtifactFromUrl", () => {
       expect(openFile).not.toHaveBeenCalled();
     }
   );
+});
+
+describe("useComposerHistory", () => {
+  const entry = (nodeId: number, message: string): ComposerHistoryEntry => ({
+    nodeId,
+    message,
+    mentions: [],
+  });
+  const draft = { message: "draft", mentions: [] };
+
+  function renderComposerHistory(history: ComposerHistoryEntry[]) {
+    const inputRef = { current: document.createElement("div") };
+    const setMessage = jest.fn();
+    const hook = renderHook(
+      ({ history }) =>
+        useComposerHistory({
+          scope: "chat",
+          history,
+          composed: draft,
+          setMessage,
+          inputRef,
+        }),
+      { initialProps: { history } }
+    );
+    return { ...hook, setMessage };
+  }
+
+  it("keeps the held draft when another version of the chat shows", () => {
+    const { result, rerender, setMessage } = renderComposerHistory([
+      entry(1, "first"),
+      entry(2, "second"),
+    ]);
+    act(() => result.current.recall("previous"));
+    expect(result.current.heldDraft).toEqual(draft);
+
+    rerender({ history: [entry(1, "first"), entry(3, "other version")] });
+    expect(result.current.heldDraft).toEqual(draft);
+
+    act(() => result.current.recall("next"));
+    expect(setMessage).toHaveBeenLastCalledWith("draft", []);
+    expect(result.current.heldDraft).toBeNull();
+  });
+
+  it("ends recall on a text change other than its own", () => {
+    const { result, setMessage } = renderComposerHistory([
+      entry(1, "first"),
+      entry(2, "second"),
+    ]);
+    // The composer reports each text change, also the ones that recall makes.
+    setMessage.mockImplementation(() => result.current.markEdited());
+    act(() => result.current.recall("previous"));
+    act(() => result.current.recall("previous"));
+    expect(setMessage).toHaveBeenLastCalledWith("first", []);
+    expect(result.current.heldDraft).toEqual(draft);
+
+    act(() => result.current.markEdited());
+    expect(result.current.heldDraft).toBeNull();
+  });
 });

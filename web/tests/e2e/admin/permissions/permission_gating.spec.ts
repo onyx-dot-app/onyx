@@ -529,7 +529,6 @@ test.describe("Permission gating: MANAGE_ACTIONS", () => {
 
     const mcpName = `E2E Manage MCP ${Date.now()}`;
     const { id: mcpIntegrationId } = await adminClient.createIntegration({
-      for_organization: true,
       name: mcpName,
       description: "E2E test MCP server",
       auth_mode: "individual",

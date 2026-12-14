@@ -4,13 +4,7 @@ import { useIsPresent } from "motion/react";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { getModelIcon } from "@/lib/languageModels/utils";
-import {
-  Button,
-  SelectButton,
-  Popover,
-  Divider,
-  Tooltip,
-} from "@opal/components";
+import { Button, Popover, Divider, Tooltip } from "@opal/components";
 import { SvgPlusCircle, SvgSparkle, SvgX } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import { cn } from "@opal/utils";
@@ -268,7 +262,11 @@ export default function MultiModelSelector({
               }
               prominence="tertiary"
               icon={SvgPlusCircle}
-              size="sm"
+              interaction={
+                isPresent && open && replacingIndex === null
+                  ? "hover"
+                  : undefined
+              }
               tooltip={t("multiModel.addModelButton.label")}
               aria-label={t("multiModel.addModelButton.label")}
               onClick={(e: React.MouseEvent<HTMLElement>) =>
@@ -283,7 +281,7 @@ export default function MultiModelSelector({
                 <Divider
                   orientation="vertical"
                   paddingParallel={2}
-                  paddingPerpendicular={2}
+                  paddingPerpendicular={1}
                 />
               )}
               <div className="flex items-center shrink-0">
@@ -312,15 +310,18 @@ export default function MultiModelSelector({
                         <Divider
                           orientation="vertical"
                           paddingParallel={2}
-                          paddingPerpendicular={2}
+                          paddingPerpendicular={1}
                         />
                       )}
-                      <SelectButton
+                      <Button
+                        prominence="tertiary"
                         icon={ProviderIcon}
                         rightIcon={isMultiModel ? SvgX : undefined}
-                        state="empty"
-                        variant="select-input"
-                        size="lg"
+                        interaction={
+                          isPresent && open && replacingIndex === index
+                            ? "hover"
+                            : undefined
+                        }
                         onClick={(e: React.MouseEvent<HTMLElement>) => {
                           if (isRemoveIcon(e.currentTarget, e.target)) {
                             removeModel(index);
@@ -330,7 +331,7 @@ export default function MultiModelSelector({
                         }}
                       >
                         {isAutoModel ? t("autoItem.label") : model.displayName}
-                      </SelectButton>
+                      </Button>
                     </div>
                   );
                 })}

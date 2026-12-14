@@ -30,8 +30,6 @@ import { MessageRow } from "@/components/chat/MessageRow";
 import { ToolApprovalCard } from "@/components/chat/ToolApprovalCard";
 import SvgArrowRight from "@/icons/arrow-right";
 import SvgPlug from "@/icons/plug";
-import SvgGmail from "@/logos/gmail";
-import SvgGoogleCalendar from "@/logos/google-calendar";
 import {
   recoverChatSession,
   watchBackgroundAgents,
@@ -321,19 +319,16 @@ describe("ToolApprovalCard scheduled task approvals", () => {
       {
         id: 1,
         name: "Gmail",
-        app_type: "GMAIL",
         needs_sign_in: false,
       },
       {
         id: 2,
         name: "Linear",
-        app_type: null,
         needs_sign_in: true,
       },
       {
         id: 3,
         name: "Team calendar",
-        app_type: "GOOGLE_CALENDAR",
         needs_sign_in: false,
       },
     ],
@@ -401,9 +396,7 @@ describe("ToolApprovalCard scheduled task approvals", () => {
       ),
     ).toBeTruthy();
     const integrations = view.getByLabelText("3 integrations, 1 need sign-in");
-    for (const logo of [SvgGmail, SvgPlug, SvgGoogleCalendar]) {
-      expect(within(integrations).UNSAFE_getByType(logo)).toBeTruthy();
-    }
+    expect(within(integrations).UNSAFE_getByType(SvgPlug)).toBeTruthy();
     expect(view.getByLabelText("2 skills")).toBeTruthy();
     expect(view.getByText("Summarize my unread mail.")).toBeTruthy();
     expect(view.getByText("Create")).toBeTruthy();

@@ -11,7 +11,7 @@ import { Message } from "@/app/app/types";
 import type { ComposedMessage, MessageEdit } from "@/lib/chat/types";
 import { OnyxDocument, MinimalOnyxDocument } from "@/lib/search/types";
 import HumanMessage from "@/lib/timeline/chat/message/HumanMessage";
-import { ErrorBanner } from "@/lib/timeline/chat/message/Resubmit";
+import { ErrorBanner } from "@/lib/timeline/chat/message/ErrorBanner";
 import { MinimalAgent } from "@/lib/agents/types";
 import { LlmManager } from "@/lib/hooks";
 import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
@@ -263,7 +263,7 @@ const ChatUI = React.memo(function ChatUI({
         <WindowedRow
           id={messageReactComponentKey}
           key={messageReactComponentKey}
-          className="flex flex-col gap-3 w-full"
+          className="flex flex-col gap-8 w-full"
           pinned={pinned}
           initiallyMounted={initiallyMounted}
           heightCache={rowHeightCache}
@@ -314,11 +314,13 @@ const ChatUI = React.memo(function ChatUI({
     } else if (message.type === "agent_results") {
       // The follow-up continues the turn, as T3 Code shows it: the hidden
       // question takes no room, but keeps its row for the scroll anchor.
+      // `-mb-8` takes back the turn's gap after this empty row, so the
+      // follow-up sits one gap below the answer, not two.
       return (
         <WindowedRow
           id={messageReactComponentKey}
           key={messageReactComponentKey}
-          className={cn("w-full self-center", msgWidth)}
+          className={cn("w-full self-center -mb-8", msgWidth)}
           pinned={pinned}
           initiallyMounted={initiallyMounted}
           heightCache={rowHeightCache}
@@ -347,11 +349,7 @@ const ChatUI = React.memo(function ChatUI({
         <WindowedRow
           id={messageReactComponentKey}
           key={messageReactComponentKey}
-          className={cn(
-            "w-full self-center",
-            previousMessage && "mt-3",
-            msgWidth
-          )}
+          className={cn("w-full self-center", msgWidth)}
           pinned={pinned}
           initiallyMounted={initiallyMounted}
           heightCache={rowHeightCache}
@@ -373,8 +371,11 @@ const ChatUI = React.memo(function ChatUI({
               onRegenerate={createRegenerator}
               parentMessage={previousMessage}
               processingDurationSeconds={message.processingDurationSeconds}
-              timeSent={message.timeSent}
+              // A failed response's time sits in the error's toolbar, under
+              // the error.
+              timeSent={message.type === "error" ? undefined : message.timeSent}
               hideFooter={message.type === "error" || continued}
+              followedByNotice={message.type === "error"}
               alwaysShowFooter={i === messages.length - 1}
               disableTTS={message.type === "error"}
             />
@@ -393,6 +394,8 @@ const ChatUI = React.memo(function ChatUI({
               isRetryable={message.isRetryable ?? true}
               details={message.errorDetails ?? undefined}
               stackTrace={message.stackTrace}
+              timeSent={message.timeSent}
+              alwaysShowFooter={i === messages.length - 1}
             />
           )}
         </WindowedRow>
@@ -414,13 +417,7 @@ const ChatUI = React.memo(function ChatUI({
   // Inside a turn the banner sets its own space below the reply; with no
   // messages it renders outside any turn.
   const errorBanner = errorContent && (
-    <div
-      className={cn(
-        "p-4 w-full self-center",
-        messages.length > 0 && "mt-3",
-        msgWidth
-      )}
-    >
+    <div className={cn("py-4 w-full self-center", msgWidth)}>
       {errorContent}
     </div>
   );
@@ -458,7 +455,7 @@ const ChatUI = React.memo(function ChatUI({
               data-chat-turn
               justifyContent="start"
               height="fit"
-              gap={0}
+              gap={8}
               className={cn(
                 latest &&
                   "min-h-[calc(100cqh-3rem-var(--app-composer-height,0px))]"

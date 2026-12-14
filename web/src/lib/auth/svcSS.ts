@@ -73,7 +73,11 @@ interface AuthCheckResult {
   redirect?: string;
 }
 
-export async function requireAuth(): Promise<AuthCheckResult> {
+/** With `signedIn`, an anonymous user also goes to the login page: the page
+ * holds the user's own settings, which an anonymous user does not have. */
+export async function requireAuth({
+  signedIn = false,
+}: { signedIn?: boolean } = {}): Promise<AuthCheckResult> {
   let user: User | null = null;
   let authTypeMetadata: AuthTypeMetadata | null = null;
 
@@ -86,7 +90,7 @@ export async function requireAuth(): Promise<AuthCheckResult> {
     console.log(`Failed to fetch auth information - ${e}`);
   }
 
-  if (!user) {
+  if (!user || (signedIn && user.is_anonymous_user)) {
     const originalPath = (await headers()).get(ORIGINAL_PATH_HEADER);
     return {
       user,

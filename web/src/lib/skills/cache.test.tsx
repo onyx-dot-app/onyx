@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import useSWR, { SWRConfig, useSWRConfig } from "swr";
 import {
@@ -43,4 +43,26 @@ test("a failed list fetch makes the checked refresh report false", async () => {
   expect(
     await refreshSkillListsChecked(result.current.mutate, result.current.cache)
   ).toBe(false);
+});
+
+test("a skill list refresh refetches the integrations, whose rows name the plugins that need them", async () => {
+  let usedBy = ["review-kit"];
+  const fetcher = async (key: string) =>
+    key === SWR_KEYS.integrations ? [{ used_by_plugins: usedBy }] : [];
+  const { result } = renderHook(
+    () => {
+      const integrations = useSWR(SWR_KEYS.integrations, fetcher);
+      return { integrations, config: useSWRConfig() };
+    },
+    { wrapper }
+  );
+  await waitFor(() =>
+    expect(result.current.integrations.data).toEqual([
+      { used_by_plugins: ["review-kit"] },
+    ])
+  );
+
+  usedBy = [];
+  await act(() => refreshSkillLists(result.current.config.mutate));
+  expect(result.current.integrations.data).toEqual([{ used_by_plugins: [] }]);
 });

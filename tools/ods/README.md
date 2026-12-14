@@ -1468,12 +1468,16 @@ edge environment.
 ods deploy edge [flags]
 ```
 
-Without `--ref`, or with `--ref main`, the command force-pushes the `edge` tag
-to `origin/main`. With `--ref <branch or commit>`, it pushes the tag
-`dev-build-<branch>-<short-sha>` on that commit. The tag starts
+The command pushes the tag `dev-build-<branch>-<short-sha>` on the commit of
+`--ref` (`dev-build-main-<short-sha>` for main). The tag starts
 `deployment.yml`, which publishes the images to Docker Hub. When the build
 succeeds, the command dispatches the configured deploy workflow with
-`version_tag=<tag>`.
+`version_tag=<tag>`, or `version_tag=edge` for main.
+
+The command never moves the `edge` tag. `deployment.yml` moves the `edge` git
+tag and the `:edge` images to a build when its commit is the newest commit of
+`main` that built. The "Edge Protection" tag ruleset blocks each other push of
+the `edge` tag.
 
 A `dev-build-` tag never moves. If the tag already points at the commit, the
 command waits for its build and does not push again. If the tag points at
@@ -1485,7 +1489,7 @@ filename, and saves them in the ods config file.
 | Flag                | Default | Description                                                         |
 | ------------------- | ------- | ------------------------------------------------------------------- |
 | `--ref`             | `main`  | Branch name or full commit SHA on origin to build                   |
-| `--tag`             |         | Tag for `--ref` instead of the derived tag; must start `dev-build-`, and must not contain `cloud` or end in `-dev` |
+| `--tag`             |         | Tag to push instead of the derived tag; must start `dev-build-`, and must not contain `cloud` or end in `-dev` |
 | `--dry-run`         | `false` | Resolve the ref and tag only; push and dispatch nothing             |
 | `--yes`             | `false` | Skip the confirmation prompt                                        |
 | `--no-wait-deploy`  | `false` | Do not wait for the deploy workflow to finish                       |

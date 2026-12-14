@@ -6,8 +6,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { Button, InputTypeIn, SelectCard, Text } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
 import { cn } from "@opal/utils";
-import { SvgCheckSquare, SvgLoader, SvgSquare } from "@opal/icons";
-import CometEdge from "@/refresh-components/CometEdge";
+import { SvgCheckSquare, SvgSquare } from "@opal/icons";
 import MinimalMarkdown from "@/components/chat/MinimalMarkdown";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
 import type {
@@ -17,8 +16,10 @@ import type {
 import type { ToolQuestionAnswer } from "@onyx-ai/shared/api";
 import { fetchErrorDetail } from "@/lib/fetcher";
 import { useNudgedCard, useToolQuestionAnswers } from "@/lib/chat/hooks";
+import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import { connectTarget, localDateTime } from "@/lib/chat/toolQuestions";
 import ToolConnectCard from "@/lib/timeline/chat/message/messageComponents/ToolConnectCard";
+import RequestCard from "@/sections/approvals/RequestCard";
 
 interface ToolQuestionCardProps {
   request: ToolQuestionRequest;
@@ -121,7 +122,7 @@ function answerOf(question: ToolQuestion, choice: Choice): ToolQuestionAnswer {
  * above the questions. Its questions have no "Other" answer: a field
  * question takes typed text, a question that is not required can stay
  * empty, and Decline declines the form. Choosing the chosen option of a
- * single-select question that is not required again clears it.
+ * single-select question again clears it.
  */
 function ToolQuestionCard({ request }: ToolQuestionCardProps) {
   const t = useTranslations("chat.messages.toolQuestion");
@@ -133,19 +134,52 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
     onAnimationEnd,
   } = useNudgedCard(request.question_request_id);
   const sendAnswers = useToolQuestionAnswers(request.question_request_id);
+  // The answers the user left when the dock showed another request.
+  const [draft] = useState(() =>
+    useToolRequestUi.getState().questionDrafts.get(request.question_request_id)
+  );
   const [choices, setChoices] = useState<ReadonlyMap<string, Choice>>(
     () =>
+      draft?.choices ??
       new Map(request.questions.map((item) => [item.id, defaultChoice(item)]))
   );
   const form = request.elicitation ?? null;
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(draft?.page ?? 0);
+  // A card that the user only looks at saves no draft.
+  const mounting = useRef(true);
+  useEffect(() => {
+    if (mounting.current) {
+      mounting.current = false;
+      return;
+    }
+    useToolRequestUi
+      .getState()
+      .saveQuestionDraft(request.question_request_id, { choices, page });
+  }, [choices, page]);
   // Takes the focus after Back or Next, so screen readers read the new page.
   const pageRef = useRef<HTMLDivElement>(null);
   const pageTurned = useRef(false);
   const hintId = useId();
   const descriptionId = useId();
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // In the store, not the card: the dock swaps the card out and back, and a
+  // send that is still running must keep Submit off and show its error.
+  const submitting = useToolRequestUi((state) =>
+    state.submittingQuestions.has(request.question_request_id)
+  );
+  const setSubmitting = (value: boolean) =>
+    useToolRequestUi
+      .getState()
+      .setQuestionSubmitting(request.question_request_id, value);
+  const error = useToolRequestUi(
+    (state) => state.questionErrors.get(request.question_request_id) ?? null
+  );
+  const setError = (value: string | null) =>
+    useToolRequestUi
+      .getState()
+      .setQuestionError(request.question_request_id, value);
+  // A failed submit and a turned page open a folded card: its error and
+  // its new page show only in the details.
+  const [open, setOpen] = useState(true);
 
   const choiceOf = (item: ToolQuestion) => choices.get(item.id) ?? NO_CHOICE;
   const setChoice = (item: ToolQuestion, choice: Choice) =>
@@ -173,6 +207,7 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
     } catch (cause) {
       console.error("Failed to submit answers:", cause);
       setError(fetchErrorDetail(cause) ?? t("submitError"));
+      setOpen(true);
     } finally {
       setSubmitting(false);
     }
@@ -191,6 +226,7 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
 
   function turnTo(next: number) {
     pageTurned.current = true;
+    setOpen(true);
     setPage(next);
   }
 
@@ -207,9 +243,27 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
       className={cn(shaking && "motion-safe:animate-shake")}
       onAnimationEnd={onAnimationEnd}
     >
-      <CometEdge active tone="info" speedSeconds={3.6}>
-        <div className="rounded-08 max-h-[45dvh] overflow-y-auto bg-background-neutral-00 p-4">
-          <Section gap={4} alignItems="stretch" height="auto">
+      <RequestCard
+        title={item?.question ?? ""}
+        titleMaxLines={null}
+        announcement={item?.question ?? ""}
+        open={open}
+        onOpenChange={setOpen}
+        headerAside={
+          total > 1 && (
+            <Text
+              as="p"
+              font="secondary-body"
+              color="text-03"
+              wordWrap="whitespace-nowrap"
+              aria-live="polite"
+            >
+              {t("page.progress", { current: page + 1, total })}
+            </Text>
+          )
+        }
+        details={
+          <Section gap={2} alignItems="stretch" height="auto">
             {form && (
               <Section gap={1} alignItems="stretch" height="auto">
                 <Text as="p" font="secondary-body" color="text-03">
@@ -225,68 +279,28 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
                 </div>
               </Section>
             )}
-            <Section
-              flexDirection="row"
-              justifyContent="between"
-              gap={4}
-              height="auto"
-            >
-              <Section
-                flexDirection="row"
-                justifyContent="start"
-                gap={2}
-                width="fit"
-                height="auto"
+            {form && item?.description && (
+              <Text
+                as="p"
+                id={descriptionId}
+                font="secondary-body"
+                color="text-03"
+                wordWrap="wrap-anywhere"
               >
-                <SvgLoader className="size-4 shrink-0 stroke-status-info-05 motion-safe:animate-spin" />
-                <div
-                  data-request-title=""
-                  tabIndex={-1}
-                  className="min-w-0 outline-none"
-                >
-                  <Text
-                    as="p"
-                    font="main-ui-action"
-                    color="text-05"
-                    wordWrap="wrap-anywhere"
-                  >
-                    {item?.question}
-                  </Text>
-                  {/* A form field shows its description only when it says
-                      more than its title. */}
-                  {form && item?.description && (
-                    <Text
-                      as="p"
-                      id={descriptionId}
-                      font="secondary-body"
-                      color="text-03"
-                      wordWrap="wrap-anywhere"
-                    >
-                      {item.description}
-                    </Text>
-                  )}
-                </div>
-              </Section>
-              {total > 1 && (
-                <Text
-                  as="p"
-                  font="secondary-body"
-                  color="text-03"
-                  aria-live="polite"
-                >
-                  {t("page.progress", { current: page + 1, total })}
-                </Text>
-              )}
-            </Section>
+                {item.description}
+              </Text>
+            )}
             {item && (
               <div
                 ref={pageRef}
                 role="group"
+                // The header: the options group inside already has the
+                // question as its name.
                 aria-label={item.header}
                 tabIndex={-1}
                 className="outline-none"
               >
-                <Section gap={3} alignItems="stretch" height="auto">
+                <Section gap={2} alignItems="stretch" height="auto">
                   {item.input ? (
                     <InputTypeIn
                       key={`${item.id}-input`}
@@ -319,11 +333,14 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
                           item,
                           !item.multi_select
                             ? {
-                                optionLabels:
-                                  item.optional &&
-                                  choice.optionLabels.includes(optionLabel)
-                                    ? []
-                                    : [optionLabel],
+                                // A second click on the chosen option
+                                // clears it; a required question then
+                                // disables Submit again.
+                                optionLabels: choice.optionLabels.includes(
+                                  optionLabel
+                                )
+                                  ? []
+                                  : [optionLabel],
                                 note: "",
                               }
                             : {
@@ -381,69 +398,65 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
                 {error}
               </Text>
             )}
+          </Section>
+        }
+        footer={
+          <>
+            <Text id={hintId} font="secondary-body" color="text-03">
+              {footerHint ?? ""}
+            </Text>
             <Section
               flexDirection="row"
-              justifyContent="between"
-              gap={4}
-              wrap
+              justifyContent="end"
+              gap={2}
+              width="fit"
               height="auto"
             >
-              <Text id={hintId} font="secondary-body" color="text-03">
-                {footerHint ?? ""}
-              </Text>
-              <Section
-                flexDirection="row"
-                justifyContent="end"
-                gap={2}
-                width="fit"
-                height="auto"
-              >
-                {form && (
-                  <Button
-                    prominence="secondary"
-                    size="sm"
-                    disabled={submitting}
-                    onClick={() => void submit(true)}
-                  >
-                    {t("elicitation.decline")}
-                  </Button>
-                )}
-                {total > 1 && (
-                  <Button
-                    prominence="secondary"
-                    size="sm"
-                    disabled={page === 0}
-                    onClick={() => turnTo(page - 1)}
-                  >
-                    {tCommon("backButton.label")}
-                  </Button>
-                )}
-                {isLastPage ? (
-                  <Button
-                    key="submit"
-                    prominence="primary"
-                    size="sm"
-                    disabled={!complete || submitting}
-                    aria-describedby={footerHint ? hintId : undefined}
-                    onClick={() => void submit()}
-                  >
-                    {t("submit")}
-                  </Button>
-                ) : (
-                  <Button
-                    key="next"
-                    prominence="primary"
-                    size="sm"
-                    onClick={() => turnTo(page + 1)}
-                  >
-                    {t("page.next")}
-                  </Button>
-                )}
-              </Section>
+              {form && (
+                <Button
+                  prominence="secondary"
+                  size="sm"
+                  disabled={submitting}
+                  onClick={() => void submit(true)}
+                >
+                  {t("elicitation.decline")}
+                </Button>
+              )}
+              {total > 1 && (
+                <Button
+                  prominence="secondary"
+                  size="sm"
+                  disabled={page === 0}
+                  onClick={() => turnTo(page - 1)}
+                >
+                  {tCommon("backButton.label")}
+                </Button>
+              )}
+              {isLastPage ? (
+                <Button
+                  key="submit"
+                  prominence="primary"
+                  size="sm"
+                  disabled={!complete || submitting}
+                  aria-describedby={footerHint ? hintId : undefined}
+                  onClick={() => void submit()}
+                >
+                  {t("submit")}
+                </Button>
+              ) : (
+                <Button
+                  key="next"
+                  prominence="primary"
+                  size="sm"
+                  onClick={() => turnTo(page + 1)}
+                >
+                  {t("page.next")}
+                </Button>
+              )}
             </Section>
-          </Section>
-        </div>
-      </CometEdge>
+          </>
+        }
+      />
     </div>
   );
 }

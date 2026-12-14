@@ -183,7 +183,7 @@ decision route saves such an approval as a single one. An exec_command or
 write_stdin call also sends both packets, from its progress, for an app
 request of its command that the egress proxy holds
 (`CommandApprovalRequest`, `CommandApprovalResolved`;
-[[craft-external-apps#chat-command-approvals]]): `can_approve_for_command`,
+[[sandbox-egress-proxy#chat-command-approvals]]): `can_approve_for_command`,
 `app_name` and `expires_at` (the proxy's wait deadline,
 `action_approval.wait_deadline`) are set. These packets go through the stream
 buffer, so a client that reconnects to a live stream gets them again from its

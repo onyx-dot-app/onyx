@@ -32,7 +32,7 @@ from onyx.server.query_and_chat.models import (
 from onyx.server.query_and_chat.streaming_models import Packet, ToolQuestionRequest
 from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
 from onyx.tools.tool_implementations.question.models import ToolQuestionAnswer
-from onyx.tools.tool_name import normalize_external_tool_name
+from onyx.tools.tool_name import model_tool_name
 from tests.external_dependency_unit.code_mode_helpers import (
     ChatLLM,
     code_step,
@@ -89,9 +89,7 @@ class ConfirmChat:
             db_session=db_session,
         )
         self.chat_session_id = chat.id
-        tool_name = normalize_external_tool_name(
-            f"mcp__{self.integration_id}__{SERVER}__{TOOL}"
-        )
+        tool_name = model_tool_name(SERVER, TOOL)
         arguments: dict[str, object] = {
             "to": "ann@example.com",
             "body": "Hi",

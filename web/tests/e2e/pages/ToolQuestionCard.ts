@@ -1,3 +1,4 @@
+import { onScreen } from "@tests/e2e/utils/locators";
 import { type Locator, type Page, expect } from "@playwright/test";
 
 /** An option's accessible name, which also holds its description. */
@@ -43,7 +44,9 @@ export class ToolQuestionCard {
   /** The dock asks the question, and the question's step waits for the
    * answer. The transcript shows no card. */
   async expectPending(question: string): Promise<void> {
-    await expect(this.card.getByText(question, { exact: true })).toBeVisible({
+    await expect(
+      onScreen(this.card.getByText(question, { exact: true }))
+    ).toBeVisible({
       timeout: 30_000,
     });
     await expect(

@@ -44,7 +44,6 @@ import {
   useQuestionRecord,
 } from "@/lib/timeline/chat/renderers/question/QuestionRecord";
 import { useToolIntegration } from "@/lib/integrations/hooks";
-import { integrationLogo, isMcpToolName } from "@/lib/integrations/registry";
 
 function constructCustomToolState(
   packets: CustomToolPacket[],
@@ -74,7 +73,7 @@ function constructCustomToolState(
   const error = latestDelta?.error || null;
   const toolId = toolStart?.tool_id ?? latestDelta?.tool_id ?? null;
   const integrationId = latestDelta?.integration_id ?? null;
-  const qualifiedName = toolStart?.tool_name ?? latestDelta?.tool_name;
+  const fromMcp = latestDelta?.integration_kind === "mcp";
 
   let connectName: string | null = null;
   let connectNeedsAdmin = false;
@@ -98,7 +97,7 @@ function constructCustomToolState(
     toolName,
     toolId,
     integrationId,
-    qualifiedName,
+    fromMcp,
     connectName,
     connectNeedsAdmin,
     connected,
@@ -334,7 +333,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     toolName,
     toolId,
     integrationId,
-    qualifiedName,
+    fromMcp,
     connectName,
     connectNeedsAdmin,
     connected,
@@ -348,7 +347,8 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     isComplete,
   } = constructCustomToolState(packets, t("customTool.fallbackName.label"));
   const toolFailed = responseType === CUSTOM_TOOL_ERROR_RESPONSE_TYPE;
-  const fromMcp = qualifiedName !== undefined && isMcpToolName(qualifiedName);
+  // An MCP tool's payload wraps its output; another tool's payload is the
+  // output itself.
   const data = useMemo(
     () => (fromMcp ? toolOutput(rawData, toolFailed) : rawData),
     [rawData, toolFailed, fromMcp]
@@ -365,11 +365,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     }
   }, [isComplete, onComplete]);
 
-  // A call of an integration shows the integration's logo. A custom
-  // integration has none, so it keeps the tool icon.
   const { integration } = useToolIntegration(toolId, integrationId);
-  const logo = integration && integrationLogo(integration.preset_id);
-  const icon = logo ?? STEP_ICONS.tool;
 
   // The title names the tool and its integration. A tool with no known
   // integration shows its name as a code span. Tools and integrations choose
@@ -588,7 +584,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   if (connectStatus !== null) {
     return children([
       {
-        icon,
+        icon: STEP_ICONS.tool,
         status: connectStatus.waiting,
         doneStatus: connectStatus.ended,
         supportsCollapsible: false,
@@ -601,7 +597,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   if (error && (error.status_code === null || error.is_auth_error)) {
     return children([
       {
-        icon,
+        icon: STEP_ICONS.tool,
         status,
         doneStatus,
         supportsCollapsible: false,
@@ -614,7 +610,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   if (renderType === RenderType.FULL) {
     return children([
       {
-        icon,
+        icon: STEP_ICONS.tool,
         status,
         doneStatus,
         supportsCollapsible: true,
@@ -625,7 +621,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
 
   return children([
     {
-      icon,
+      icon: STEP_ICONS.tool,
       status,
       doneStatus,
       supportsCollapsible: true,

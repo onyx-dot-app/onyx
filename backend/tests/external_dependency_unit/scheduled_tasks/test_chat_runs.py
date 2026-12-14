@@ -48,6 +48,7 @@ from onyx.db.enums import (
     IntegrationActionPolicyValue,
     IntegrationAuthMethod,
     IntegrationAuthMode,
+    LinkValue,
     PluginInstallationPolicy,
     QuestionAnsweredVia,
     QuestionOutcome,
@@ -109,6 +110,7 @@ from onyx.server.query_and_chat.models import (
 from onyx.server.query_and_chat.streaming_models import APPROVAL_EXPIRED
 from onyx.tools.models import IntegrationLinkConfiguration
 from onyx.tools.tool_implementations.question.models import ToolQuestionAnswer
+from onyx.tools.tool_name import model_tool_name
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.chat.test_wait_agent import ScriptedLLM
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -116,6 +118,7 @@ from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
     make_mcp_integration,
+    stored_action_id,
 )
 from tests.external_dependency_unit.integrations.conftest import add_connection
 
@@ -245,7 +248,7 @@ def _approval_request(
         ApprovalRequest(
             chat_session_id=response.chat_session_id,
             chat_message_id=response.id,
-            action_id="send_email",
+            builtin_action="onyx:send_email",
             tool_call_id=f"call-{uuid4().hex}",
             tool_name="send_email",
             display_name="Send email",
@@ -297,7 +300,7 @@ def _broken_task(
         header_template={"X-Api-Key": "{api_key}"},
     )
     cleanup.append(integration.id)
-    give_access(db_session, [integration], published=True)
+    give_access(db_session, [integration])
     task = _task(
         db_session,
         owner,
@@ -656,7 +659,7 @@ def test_a_run_chat_keeps_the_task_integrations_after_the_run_ends(
     owner: User,
     cleanup: list[int],
 ) -> None:
-    linked, _ = make_mcp_integration(
+    linked, linked_server = make_mcp_integration(
         db_session,
         server_url=f"https://linked-{uuid4().hex[:8]}.example.com/mcp",
         name=f"linked-{uuid4().hex[:8]}",
@@ -674,7 +677,11 @@ def test_a_run_chat_keeps_the_task_integrations_after_the_run_ends(
         [linked, other],
         installation_policy=PluginInstallationPolicy.REQUIRED,
     )
-    task_settings = ActionSettings(actions={"send_report": "allow"})
+    task_settings = ActionSettings(
+        actions={
+            stored_action_id(db_session, linked.id, "send_report"): LinkValue.ALLOW
+        }
+    )
     task = _task(
         db_session,
         owner,
@@ -760,10 +767,11 @@ def test_a_task_ask_ignores_the_owners_always_allow(
     give_access(
         db_session, [linked], installation_policy=PluginInstallationPolicy.REQUIRED
     )
+    send_report = stored_action_id(db_session, linked.id, "send_report")
     db_session.add(
         IntegrationActionPolicy(
             integration_id=linked.id,
-            action="send_report",
+            action_id=send_report,
             user_id=owner.id,
             policy=IntegrationActionPolicyValue.ALLOW,
         )
@@ -774,7 +782,7 @@ def test_a_task_ask_ignores_the_owners_always_allow(
         integrations=[
             IntegrationLinkConfiguration(
                 integration_id=linked.id,
-                action_settings=ActionSettings(default="ask"),
+                action_settings=ActionSettings(default=LinkValue.ASK),
             )
         ],
     )
@@ -786,10 +794,10 @@ def test_a_task_ask_ignores_the_owners_always_allow(
         return resolve_chat_action_policies(
             db_session,
             integration=linked,
-            action_keys=["send_report"],
+            action_ids=[send_report],
             user_id=owner.id,
             chat_session_id=chat_session_id,
-        )["send_report"]
+        )[send_report]
 
     assert policy() is EffectivePolicy.ASK
 
@@ -1395,7 +1403,9 @@ def test_a_run_that_needs_an_integration_finishes_once_the_owner_connects(
         trigger_source=ScheduledTaskTriggerSource.MANUAL_RUN_NOW,
     )
     db_session.commit()
-    connect = ToolCall(id="c", name=f"app__{integration.id}__connect", arguments={})
+    connect = ToolCall(
+        id="c", name=model_tool_name(integration.name, "connect"), arguments={}
+    )
 
     def generate(request: GenerationRequest, _: CancellationSignal) -> AssistantMessage:
         done = any(isinstance(m, ToolResultMessage) for m in request.messages)

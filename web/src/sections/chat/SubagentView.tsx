@@ -27,7 +27,7 @@ import { STEP_ICONS } from "@/lib/timeline/icons";
 import { useStreamingDuration } from "@/lib/timeline/useStreamingDuration";
 import HumanMessage from "@/lib/timeline/chat/message/HumanMessage";
 import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
-import { ErrorBanner } from "@/lib/timeline/chat/message/Resubmit";
+import { ErrorBanner } from "@/lib/timeline/chat/message/ErrorBanner";
 
 function FilledSquare(props: IconProps) {
   return <SvgSquare {...props} fill="currentColor" />;
