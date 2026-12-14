@@ -10039,7 +10039,7 @@
         "menu": {
           "mcpServer": "MCP-Server",
           "customApi": "Eigene API",
-          "browse": "Apps durchsuchen",
+          "browse": "Verzeichnis durchsuchen",
           "browseDescription": "Richten Sie eine App ein, die Onyx kennt, etwa GitHub oder Slack."
         },
         "modal": {
@@ -10077,7 +10077,7 @@
           "skippedTitle": "Übersprungene Endpunkte",
           "rest": "REST-API ohne Spezifikation. Fügen Sie unten die Endpunkte hinzu.",
           "restUnreachable": "Onyx kann diese URL nicht erreichen. Fügen Sie unten die Endpunkte hinzu.",
-            "restBlocked": "{detail} Fügen Sie unten die Endpunkte hinzu.",
+          "restBlocked": "{detail} Fügen Sie unten die Endpunkte hinzu.",
           "restTooLarge": "Onyx kann die URL nicht auf eine Spezifikation prüfen: {detail} Sie können sie trotzdem als REST-API ohne Spezifikation hinzufügen oder eine kleinere Spezifikationsdatei hochladen. Fügen Sie unten die Endpunkte hinzu.",
           "notFound": "Onyx hat unter dieser URL keine API gefunden. Prüfen Sie sie.",
           "addByHand": "Endpunkte manuell hinzufügen",
@@ -10100,7 +10100,7 @@
           "failed": "{name} konnte nicht verknüpft werden."
         },
         "foundTitle": "Was Onyx gefunden hat",
-        "useCatalogTitle": "{name} ist unter „Apps durchsuchen“",
+        "useCatalogTitle": "{name} ist im Verzeichnis",
         "useCatalogDescription": "Richten Sie es auf seiner App-Seite ein. Diese Seite zeigt die Schritte beim Anbieter, die Weiterleitungs-URI und die richtige Anmeldung."
       },
       "filters": {
@@ -10270,7 +10270,7 @@
             },
             "reconnect": "Neu verbinden"
           },
-          "saveLabel": "{card, select, name {Namen speichern} connection {Verbindung speichern} signIn {Anmeldung speichern} other {Speichern}}"
+          "saveLabel": "{card, select, name {Namen speichern} connection {Verbindung speichern} signIn {Anmeldung speichern} apps {Apps speichern} other {Speichern}}"
         },
         "actions": {
           "loadFailed": "Die Aktionen konnten nicht geladen werden.",
@@ -10408,6 +10408,13 @@
           "inAdmin": "Du kannst {name} im Admin-Bereich für die Organisation einrichten. Verbinde es dann hier.",
           "back": "Zurück",
           "openAdmin": "Admin-Bereich öffnen"
+        },
+        "products": {
+          "title": "Apps",
+          "description": "Wählen Sie die Apps aus, die hinzugefügt werden sollen.",
+          "summary": "{count, plural, one {# App} other {# Apps}}",
+          "required": "Wählen Sie mindestens eine App aus.",
+          "needsAdminClient": "Benötigt eine OAuth-App, die ein Administrator registriert."
         }
       }
     },
@@ -17474,7 +17481,8 @@
       "addDescription": "Beschreibung hinzufügen",
       "save": "Speichern",
       "saving": "Wird gespeichert…",
-      "cancel": "Abbrechen"
+      "cancel": "Abbrechen",
+      "edit": "Bearbeiten"
     },
     "skillPage": {
       "title": "Skill",
@@ -17484,7 +17492,6 @@
       "ownerOrganization": "von Ihrer Organisation",
       "share": "Teilen",
       "menu": "Mehr",
-      "edit": "Bearbeiten",
       "loadFailed": "Dieser Skill ist für Sie nicht verfügbar.",
       "tabs": {
         "overview": "Übersicht",
@@ -17499,7 +17506,6 @@
         "addFile": "Datei hinzufügen",
         "removeFile": "{name} entfernen",
         "editorLabel": "SKILL.md",
-        "noPreview": "Onyx zeigt nur den Text von SKILL.md. Diese Datei gehört zum Skill.",
         "addedFile": "„Version speichern“ fügt diese Datei dem Skill hinzu.",
         "notText": "Onyx zeigt nur Textdateien bis 1 MB. Diese Datei gehört zum Skill.",
         "fileLoadFailed": "Diese Datei konnte nicht geladen werden.",

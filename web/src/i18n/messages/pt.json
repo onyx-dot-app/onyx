@@ -10039,7 +10039,7 @@
         "menu": {
           "mcpServer": "Servidor MCP",
           "customApi": "API personalizada",
-          "browse": "Explorar apps",
+          "browse": "Explorar o diretório",
           "browseDescription": "Configure um app que o Onyx conhece, como GitHub ou Slack."
         },
         "modal": {
@@ -10077,7 +10077,7 @@
           "skippedTitle": "Endpoints ignorados",
           "rest": "API REST sem especificação. Adicione os endpoints abaixo.",
           "restUnreachable": "O Onyx não consegue acessar esta URL. Adicione os endpoints abaixo.",
-            "restBlocked": "{detail} Adicione os endpoints abaixo.",
+          "restBlocked": "{detail} Adicione os endpoints abaixo.",
           "restTooLarge": "O Onyx não consegue verificar se a URL tem uma especificação: {detail} Você ainda pode adicioná-la como uma API REST sem especificação ou enviar um arquivo de especificação menor. Adicione os endpoints abaixo.",
           "notFound": "O Onyx não encontrou nenhuma API nesta URL. Verifique-a.",
           "addByHand": "Adicionar os endpoints manualmente",
@@ -10100,7 +10100,7 @@
           "failed": "Não foi possível vincular {name}."
         },
         "foundTitle": "O que o Onyx encontrou",
-        "useCatalogTitle": "{name} está em Explorar apps",
+        "useCatalogTitle": "{name} está no diretório",
         "useCatalogDescription": "Configure-o pela página do app. Essa página mostra os passos do fornecedor, o URI de redirecionamento e o login correto."
       },
       "filters": {
@@ -10270,7 +10270,7 @@
             },
             "reconnect": "Reconectar"
           },
-          "saveLabel": "{card, select, name {Salvar o nome} connection {Salvar a conexão} signIn {Salvar o login} other {Salvar}}"
+          "saveLabel": "{card, select, name {Salvar o nome} connection {Salvar a conexão} signIn {Salvar o login} apps {Salvar os apps} other {Salvar}}"
         },
         "actions": {
           "loadFailed": "Não foi possível carregar as ações.",
@@ -10408,6 +10408,13 @@
           "inAdmin": "Você pode configurar {name} para a organização no painel de administração. Depois, conecte-o aqui.",
           "back": "Voltar",
           "openAdmin": "Abrir Painel de Administração"
+        },
+        "products": {
+          "title": "Apps",
+          "description": "Selecione os apps a adicionar.",
+          "summary": "{count, plural, one {# app} other {# apps}}",
+          "required": "Selecione pelo menos um app.",
+          "needsAdminClient": "Precisa de um app OAuth que um administrador registre."
         }
       }
     },
@@ -17474,7 +17481,8 @@
       "addDescription": "Adicionar descrição",
       "save": "Salvar",
       "saving": "Salvando…",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "edit": "Editar"
     },
     "skillPage": {
       "title": "Habilidade",
@@ -17484,7 +17492,6 @@
       "ownerOrganization": "pela sua organização",
       "share": "Compartilhar",
       "menu": "Mais",
-      "edit": "Editar",
       "loadFailed": "Esta habilidade não está disponível para você.",
       "tabs": {
         "overview": "Visão geral",
@@ -17499,7 +17506,6 @@
         "addFile": "Adicionar arquivo",
         "removeFile": "Remover {name}",
         "editorLabel": "SKILL.md",
-        "noPreview": "O Onyx mostra apenas o texto do SKILL.md. Este arquivo faz parte da habilidade.",
         "addedFile": "Salvar versão adiciona este arquivo à habilidade.",
         "notText": "O Onyx mostra apenas arquivos de texto de até 1 MB. Este arquivo faz parte da habilidade.",
         "fileLoadFailed": "Não foi possível carregar este arquivo.",

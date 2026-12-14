@@ -26,6 +26,7 @@ from onyx.db.models import (
     User__UserGroup,
 )
 from onyx.db.models import DocumentSet as DocumentSetDBModel
+from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.db.scoped_permissions import (
     scoped_group_ids_subquery,
     within_managed_scope_clause,
@@ -46,7 +47,7 @@ logger = setup_logger()
 # credential) in one statement, so a pair deleted between two statements cannot
 # leave a pair without its connector.
 _DOCUMENT_SET_MEMBER_LOADS = (
-    selectinload(DocumentSetDBModel.users),
+    selectinload(DocumentSetDBModel.users).options(*SKIP_USER_PERMISSIONS),
     selectinload(DocumentSetDBModel.groups),
     selectinload(DocumentSetDBModel.federated_connectors).joinedload(
         FederatedConnector__DocumentSet.federated_connector, innerjoin=True

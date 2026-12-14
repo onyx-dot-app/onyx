@@ -10039,7 +10039,7 @@
         "menu": {
           "mcpServer": "Serveur MCP",
           "customApi": "API personnalisée",
-          "browse": "Parcourir les apps",
+          "browse": "Parcourir le répertoire",
           "browseDescription": "Configurez une app que Onyx connaît, comme GitHub ou Slack."
         },
         "modal": {
@@ -10077,7 +10077,7 @@
           "skippedTitle": "Points de terminaison ignorés",
           "rest": "API REST sans spécification. Ajoutez les points de terminaison ci-dessous.",
           "restUnreachable": "Onyx ne peut pas joindre cette URL. Ajoutez les points de terminaison ci-dessous.",
-            "restBlocked": "{detail} Ajoutez les points de terminaison ci-dessous.",
+          "restBlocked": "{detail} Ajoutez les points de terminaison ci-dessous.",
           "restTooLarge": "Onyx ne peut pas vérifier si l’URL contient une spécification : {detail} Vous pouvez quand même l’ajouter comme API REST sans spécification, ou importer un fichier de spécification plus petit. Ajoutez les points de terminaison ci-dessous.",
           "notFound": "Onyx n’a trouvé aucune API à cette URL. Vérifiez-la.",
           "addByHand": "Ajouter les endpoints à la main",
@@ -10100,7 +10100,7 @@
           "failed": "Impossible de lier {name}."
         },
         "foundTitle": "Ce qu’Onyx a trouvé",
-        "useCatalogTitle": "{name} est dans Parcourir les apps",
+        "useCatalogTitle": "{name} est dans le répertoire",
         "useCatalogDescription": "Configurez-le depuis sa page d'app. Cette page affiche les étapes du fournisseur, l'URI de redirection et la bonne connexion."
       },
       "filters": {
@@ -10270,7 +10270,7 @@
             },
             "reconnect": "Reconnecter"
           },
-          "saveLabel": "{card, select, name {Enregistrer le nom} connection {Enregistrer la connexion} signIn {Enregistrer la méthode de connexion} other {Enregistrer}}"
+          "saveLabel": "{card, select, name {Enregistrer le nom} connection {Enregistrer la connexion} signIn {Enregistrer la méthode de connexion} apps {Enregistrer les apps} other {Enregistrer}}"
         },
         "actions": {
           "loadFailed": "Impossible de charger les actions.",
@@ -10408,6 +10408,13 @@
           "inAdmin": "Vous pouvez configurer {name} pour l'organisation dans le panneau d'administration. Connectez-le ensuite ici.",
           "back": "Retour",
           "openAdmin": "Ouvrir le Panneau d'Administration"
+        },
+        "products": {
+          "title": "Apps",
+          "description": "Sélectionnez les apps à ajouter.",
+          "summary": "{count, plural, one {# app} other {# apps}}",
+          "required": "Sélectionnez au moins une app.",
+          "needsAdminClient": "Nécessite une app OAuth qu'un administrateur enregistre."
         }
       }
     },
@@ -17474,7 +17481,8 @@
       "addDescription": "Ajouter une description",
       "save": "Enregistrer",
       "saving": "Enregistrement…",
-      "cancel": "Annuler"
+      "cancel": "Annuler",
+      "edit": "Modifier"
     },
     "skillPage": {
       "title": "Compétence",
@@ -17484,7 +17492,6 @@
       "ownerOrganization": "par votre organisation",
       "share": "Partager",
       "menu": "Plus",
-      "edit": "Modifier",
       "loadFailed": "Cette compétence ne vous est pas disponible.",
       "tabs": {
         "overview": "Aperçu",
@@ -17499,7 +17506,6 @@
         "addFile": "Ajouter un fichier",
         "removeFile": "Supprimer {name}",
         "editorLabel": "SKILL.md",
-        "noPreview": "Onyx affiche uniquement le texte de SKILL.md. Ce fichier fait partie de la compétence.",
         "addedFile": "Enregistrer la version ajoute ce fichier à la compétence.",
         "notText": "Onyx affiche uniquement les fichiers texte de 1 Mo ou moins. Ce fichier fait partie de la compétence.",
         "fileLoadFailed": "Impossible de charger ce fichier.",

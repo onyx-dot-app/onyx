@@ -35,11 +35,15 @@ jest.mock("@/lib/permissions/hooks", () => ({
     isScopedManager: false,
   }),
 }));
+let mockIsAdmin = false;
 jest.mock("@/providers/UserProvider", () => ({
-  useUser: () => ({ user: { email: "me@example.com" } }),
+  useUser: () => ({ user: { email: "me@example.com" }, isAdmin: mockIsAdmin }),
 }));
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.restoreAllMocks();
+  mockIsAdmin = false;
+});
 
 function integrationNeed(
   name: string,
@@ -467,8 +471,17 @@ test("a skill from the Skills tab opens with the skill page's Overview and Conte
   mockFetch({
     "/api/plugins": { builtins: [], customs: [{ ...plugin, plugin: null }] },
     [`/api/plugins/${PLUGIN_ID}`]: plugin,
-    [`/api/plugins/${PLUGIN_ID}/skill?path=skills%2Fplan`]: {
-      instructions_markdown: "Write the plan first.",
+    [`/api/plugins/${PLUGIN_ID}/preview?path=skills%2Fplan`]: {
+      source: "custom",
+      id: PLUGIN_ID,
+      name: "plan",
+      description: "Plan.",
+      author_email: null,
+      instructions_markdown: "Write the plan first. See [the notes](notes.md).",
+      files: [{ path: "notes.md", size: 9 }],
+    },
+    [`/api/plugins/${PLUGIN_ID}/file?path=skills%2Fplan%2Fnotes.md`]: {
+      text: "The plan notes.",
     },
   });
   const user = setupUser();
@@ -484,16 +497,18 @@ test("a skill from the Skills tab opens with the skill page's Overview and Conte
   ).toBeVisible();
   expect(screen.getByText("Plan.")).toBeVisible();
   expect(screen.getByText("Audience")).toBeVisible();
-  expect(screen.queryByText("Write the plan first.")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Write the plan first\./)).not.toBeInTheDocument();
 
   await user.click(screen.getByRole("tab", { name: "Contents" }));
   expect(window.location.search).toBe("?skill=skills%2Fplan&tab=contents");
-  expect(await screen.findByText("Write the plan first.")).toBeVisible();
-  // Only SKILL.md is known: no file list claims it is the whole skill.
-  expect(screen.getByText("/SKILL.md")).toBeVisible();
-  expect(
-    screen.queryByRole("button", { name: "SKILL.md" })
-  ).not.toBeInTheDocument();
+  // The skill's files list beside SKILL.md, and its link opens one.
+  expect(await screen.findByRole("button", { name: "notes.md" })).toBeVisible();
+  await user.click(
+    within(screen.getByText(/Write the plan first\./)).getByRole("button", {
+      name: "the notes",
+    })
+  );
+  expect(await screen.findByText("The plan notes.")).toBeVisible();
   expect(
     screen.getByText(
       "Part of review-kit. To change it, upload a new version of review-kit."
@@ -558,8 +573,14 @@ describe("the page of a plugin's skill", () => {
         customs: [{ ...plugin, plugin: null }],
       }),
       [`/api/plugins/${PLUGIN_ID}`]: () => plugin,
-      [`/api/plugins/${PLUGIN_ID}/skill?path=skills%2Fplan`]: {
+      [`/api/plugins/${PLUGIN_ID}/preview?path=skills%2Fplan`]: {
+        source: "custom",
+        id: PLUGIN_ID,
+        name: "plan",
+        description: "Plan.",
+        author_email: null,
         instructions_markdown: "Write the plan first.",
+        files: [],
       },
       "/api/integrations": [],
       [`PUT /api/plugins/${PLUGIN_ID}/enabled`]: (init?: RequestInit) => {
@@ -1000,4 +1021,64 @@ test("a plugin shows the name that picks each of its skills in chat", async () =
     await screen.findByText("In chat: @onyx:deep-research:run · Research.")
   ).toBeInTheDocument();
   expect(screen.getByText("Draft.")).toBeInTheDocument();
+});
+
+describe("Edit, to the plugin's admin page", () => {
+  const plugin = customFixture({
+    id: PLUGIN_ID,
+    name: "review-kit",
+    kind: "plugin",
+    user_permission: "EDITOR",
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
+  });
+
+  function open(path: string) {
+    window.history.replaceState(null, "", path);
+    mockFetch({
+      "/api/plugins": { builtins: [], customs: [{ ...plugin, plugin: null }] },
+      [`/api/plugins/${PLUGIN_ID}`]: plugin,
+    });
+    render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+  }
+
+  test("an admin opens it from the menu", async () => {
+    mockIsAdmin = true;
+    open(`/app/customize/plugins/${PLUGIN_ID}`);
+    await setupUser().click(
+      await screen.findByRole("button", { name: "More actions" })
+    );
+    expect(
+      await screen.findByRole("menuitem", {
+        name: messages.customize.detail.edit,
+      })
+    ).toHaveAttribute("href", `/admin/plugins/${PLUGIN_ID}`);
+  });
+
+  test("a user who is not an admin does not get it", async () => {
+    // An editor or the owner, without the admin panel.
+    open(`/app/customize/plugins/${PLUGIN_ID}`);
+    await setupUser().click(
+      await screen.findByRole("button", { name: "More actions" })
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Upload New Version" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: messages.customize.detail.edit })
+    ).not.toBeInTheDocument();
+  });
+
+  test("the admin panel's own page does not offer it", async () => {
+    mockIsAdmin = true;
+    open(`/admin/plugins/${PLUGIN_ID}`);
+    await setupUser().click(
+      await screen.findByRole("button", { name: "More actions" })
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Upload New Version" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: messages.customize.detail.edit })
+    ).not.toBeInTheDocument();
+  });
 });

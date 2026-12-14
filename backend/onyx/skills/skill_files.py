@@ -23,7 +23,7 @@ from onyx.server.features.sandbox.models import CHAT_SKILLS_PATH, FileSet
 from onyx.skills.built_in import (
     BUILT_IN_SKILLS,
     BuiltInSkillDefinition,
-    iter_builtin_skill_files,
+    builtin_skill_files,
 )
 from onyx.skills.bundle import (
     DEFAULT_PER_FILE_MAX_BYTES,
@@ -66,9 +66,8 @@ def _add_static_builtin(
     folders: Iterable[RuntimeSkillFolder],
     definition: BuiltInSkillDefinition,
 ) -> None:
-    source_dir = definition.source_dir
-    for path in iter_builtin_skill_files(source_dir):
-        sandbox_path = _sandbox_path(path.relative_to(source_dir).as_posix(), folders)
+    for name, path in builtin_skill_files(definition.source_dir).items():
+        sandbox_path = _sandbox_path(name, folders)
         if sandbox_path is not None:
             files[sandbox_path] = path.read_bytes()
 

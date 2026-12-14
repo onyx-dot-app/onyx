@@ -12,9 +12,10 @@ two providers share a ``skill_id``. Adding a built-in skill is a single
 ``_REGISTRY`` entry plus its on-disk ``builtin/<skill_id>/`` directory.
 """
 
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Mapping
 from functools import cache
 from pathlib import Path
+from types import MappingProxyType
 from typing import Final, Literal
 from uuid import UUID, uuid5
 
@@ -37,17 +38,18 @@ from onyx.tools.constants import AGENT_DEFINITION_TOOL_NAMES
 BUILTIN_SKILLS_PATH: Final[Path] = Path(__file__).parent / "builtin"
 
 
-def iter_builtin_skill_files(source_dir: Path) -> Iterator[Path]:
-    """Yield source files, excluding hidden paths and Python caches."""
+@cache
+def builtin_skill_files(source_dir: Path) -> Mapping[str, Path]:
+    """Each file in a built-in skill folder, by its path in the folder. Hidden
+    paths and Python caches are not files of the skill."""
+    files: dict[str, Path] = {}
     for path in sorted(source_dir.rglob("*")):
-        if not path.is_file():
-            continue
-        if any(
-            part == "__pycache__" or part.startswith(".")
-            for part in path.relative_to(source_dir).parts
+        relative = path.relative_to(source_dir)
+        if path.is_file() and not any(
+            part == "__pycache__" or part.startswith(".") for part in relative.parts
         ):
-            continue
-        yield path
+            files[relative.as_posix()] = path
+    return MappingProxyType(files)
 
 
 def _always_available(_: Session) -> bool:
@@ -275,7 +277,7 @@ def built_in_skills_usage() -> SkillUsage:
     paths = [
         path
         for definition in BUILT_IN_SKILLS.values()
-        for path in iter_builtin_skill_files(definition.source_dir)
+        for path in builtin_skill_files(definition.source_dir).values()
     ]
     return SkillUsage(
         bytes=sum(path.stat().st_size for path in paths), files=len(paths)

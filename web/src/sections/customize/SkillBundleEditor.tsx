@@ -19,6 +19,7 @@ import InstructionsDisplayModeToggle, {
 } from "@/sections/skills/InstructionsDisplayModeToggle";
 import SkillFileView, {
   isMarkdownPath,
+  skillFileLinks,
   type SkillFileSource,
 } from "@/sections/customize/SkillFileView";
 
@@ -77,8 +78,8 @@ interface SkillBundleEditorProps {
   /** What happens to an added file, shown in place of its contents when
    * they are not text. */
   addedFileNote: string | RichStr;
-  /** The URL of a saved file's text; undefined for a user who may not read
-   * the files of the skill. */
+  /** The URL of a saved file's text; unset where every file is an upload, as
+   * on the create page. */
   savedFileUrl?: (path: string) => string;
 }
 
@@ -112,6 +113,7 @@ export default function SkillBundleEditor({
     : selectedFile && savedFileUrl
       ? { kind: "saved", url: savedFileUrl(selectedFile.path) }
       : undefined;
+  const paths = new Set([SKILL_MD, ...listed.map((file) => file.path)]);
 
   return (
     <SplitCard
@@ -185,16 +187,13 @@ export default function SkillBundleEditor({
         </Section>
       </Section>
       {shown !== SKILL_MD ? (
-        source ? (
+        source && (
           <SkillFileView
             path={shown}
             source={source}
             rendered={mode === "rendered"}
+            links={skillFileLinks(shown, paths, setSelected)}
           />
-        ) : (
-          <Text as="p" font="secondary-body" color="text-03">
-            {t("noPreview")}
-          </Text>
         )
       ) : mode === "raw" ? (
         <InputTextArea
@@ -206,7 +205,11 @@ export default function SkillBundleEditor({
           variant={!editing ? "readOnly" : busy ? "disabled" : "internal"}
         />
       ) : (
-        <CompactMarkdown>{preview}</CompactMarkdown>
+        <CompactMarkdown
+          components={skillFileLinks(SKILL_MD, paths, setSelected)}
+        >
+          {preview}
+        </CompactMarkdown>
       )}
     </SplitCard>
   );

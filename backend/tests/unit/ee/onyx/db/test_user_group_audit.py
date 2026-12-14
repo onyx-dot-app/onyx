@@ -5,7 +5,6 @@ must emit nothing while an add/remove of users must emit exactly one event.
 """
 
 import logging
-from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -19,13 +18,10 @@ from tests.utils.audit import audit_events
 pytestmark = pytest.mark.usefixtures("enterprise_audit")
 
 
-def _make_db_session(
-    existing_user_ids: list[Any], existing_cc_pair_ids: list[int]
-) -> MagicMock:
+def _make_db_session(existing_cc_pair_ids: list[int]) -> MagicMock:
     group = MagicMock()
     group.name = "Engineering"
     group.is_default = False
-    group.users = [MagicMock(id=uid) for uid in existing_user_ids]
     group.cc_pairs = [MagicMock(id=cid) for cid in existing_cc_pair_ids]
     db_session = MagicMock()
     db_session.scalar.return_value = group
@@ -34,7 +30,6 @@ def _make_db_session(
     return db_session
 
 
-@patch("ee.onyx.db.user_group.recompute_user_permissions__no_commit")
 @patch("ee.onyx.db.user_group._add_user__user_group_relationships__no_commit")
 @patch(
     "ee.onyx.db.user_group.fetch_users_by_ids",
@@ -52,12 +47,11 @@ def test_update_user_group_emits_on_membership_change(
     _modifiable: MagicMock,
     _fetch: MagicMock,
     _add_rel: MagicMock,
-    _recompute: MagicMock,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     existing = uuid4()
     added = uuid4()
-    db_session = _make_db_session([existing], [10])
+    db_session = _make_db_session([10])
     admin = MagicMock(
         id="admin-1",
         email="admin@example.com",
@@ -67,7 +61,13 @@ def test_update_user_group_emits_on_membership_change(
         is_group_manager=False,
     )
 
-    with caplog.at_level(logging.INFO, logger="onyx.audit"):
+    with (
+        caplog.at_level(logging.INFO, logger="onyx.audit"),
+        patch(
+            "ee.onyx.db.user_group.fetch_user_group_member_ids",
+            return_value=[existing],
+        ),
+    ):
         update_user_group(
             db_session=db_session,
             user=admin,
@@ -89,7 +89,6 @@ def test_update_user_group_emits_on_membership_change(
     assert events[0]["extra"]["is_default"] is False
 
 
-@patch("ee.onyx.db.user_group.recompute_user_permissions__no_commit")
 @patch("ee.onyx.db.user_group._add_user_group__cc_pair_relationships__no_commit")
 @patch(
     "ee.onyx.db.user_group._mark_user_group__cc_pair_relationships_outdated__no_commit"
@@ -99,11 +98,10 @@ def test_update_user_group_cc_pair_only_emits_nothing(
     _modifiable: MagicMock,
     _mark: MagicMock,
     _add_cc: MagicMock,
-    _recompute: MagicMock,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     existing = uuid4()
-    db_session = _make_db_session([existing], [10])
+    db_session = _make_db_session([10])
     admin = MagicMock(
         id="admin-1",
         email="admin@example.com",
@@ -113,7 +111,13 @@ def test_update_user_group_cc_pair_only_emits_nothing(
         is_group_manager=False,
     )
 
-    with caplog.at_level(logging.INFO, logger="onyx.audit"):
+    with (
+        caplog.at_level(logging.INFO, logger="onyx.audit"),
+        patch(
+            "ee.onyx.db.user_group.fetch_user_group_member_ids",
+            return_value=[existing],
+        ),
+    ):
         update_user_group(
             db_session=db_session,
             user=admin,

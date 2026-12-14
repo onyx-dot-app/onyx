@@ -54,6 +54,7 @@ from onyx.db.models import (
     UserGroup,
 )
 from onyx.db.notification import create_notification
+from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.db.persona_sharing import (
     get_persona_access_level,
     get_user_group_ids_for_user,
@@ -701,7 +702,9 @@ def create_update_persona(
         select(Persona)
         .where(Persona.id == persona.id)
         .options(
-            selectinload(Persona.user_shares).selectinload(Persona__User.user),
+            selectinload(Persona.user_shares)
+            .selectinload(Persona__User.user)
+            .options(*SKIP_USER_PERMISSIONS),
             selectinload(Persona.group_shares).selectinload(
                 Persona__UserGroup.user_group
             ),
@@ -1065,7 +1068,7 @@ def get_minimal_persona_snapshots_for_user(
         selectinload(Persona.attached_documents).selectinload(
             Document.parent_hierarchy_node
         ),
-        selectinload(Persona.user),
+        selectinload(Persona.user).options(*SKIP_USER_PERMISSIONS),
         # groups feeds the per-agent edit affordance (persona_edit_within_scope);
         # eager-load it so stamping the page's permissions isn't an N+1.
         selectinload(Persona.groups),
@@ -1108,12 +1111,14 @@ def get_persona_snapshots_for_user(
         ),
         selectinload(Persona.labels),
         selectinload(Persona.document_sets).options(*DOCUMENT_SET_SUMMARY_LOADS),
-        selectinload(Persona.user),
+        selectinload(Persona.user).options(*SKIP_USER_PERMISSIONS),
         selectinload(Persona.user_files),
-        selectinload(Persona.users),
+        selectinload(Persona.users).options(*SKIP_USER_PERMISSIONS),
         selectinload(Persona.groups),
         selectinload(Persona.owner_group),
-        selectinload(Persona.user_shares).selectinload(Persona__User.user),
+        selectinload(Persona.user_shares)
+        .selectinload(Persona__User.user)
+        .options(*SKIP_USER_PERMISSIONS),
         selectinload(Persona.group_shares).selectinload(Persona__UserGroup.user_group),
     )
 
@@ -1211,7 +1216,7 @@ def get_minimal_persona_snapshots_paginated(
         ),
         selectinload(Persona.labels),
         selectinload(Persona.document_sets).options(*DOCUMENT_SET_SUMMARY_LOADS),
-        selectinload(Persona.user),
+        selectinload(Persona.user).options(*SKIP_USER_PERMISSIONS),
         # groups feeds the per-agent edit affordance (persona_edit_within_scope);
         # eager-load it so stamping the page's permissions isn't an N+1.
         selectinload(Persona.groups),
@@ -1286,12 +1291,14 @@ def get_persona_snapshots_paginated(
         ),
         selectinload(Persona.labels),
         selectinload(Persona.document_sets).options(*DOCUMENT_SET_SUMMARY_LOADS),
-        selectinload(Persona.user),
+        selectinload(Persona.user).options(*SKIP_USER_PERMISSIONS),
         selectinload(Persona.user_files),
-        selectinload(Persona.users),
+        selectinload(Persona.users).options(*SKIP_USER_PERMISSIONS),
         selectinload(Persona.groups),
         selectinload(Persona.owner_group),
-        selectinload(Persona.user_shares).selectinload(Persona__User.user),
+        selectinload(Persona.user_shares)
+        .selectinload(Persona__User.user)
+        .options(*SKIP_USER_PERMISSIONS),
         selectinload(Persona.group_shares).selectinload(Persona__UserGroup.user_group),
     )
 

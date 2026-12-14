@@ -30,6 +30,7 @@ import type {
 } from "@/lib/integrations/types";
 import { setUpCatalogEntryHref } from "@/lib/customize/paths";
 import {
+  canSetUpCatalogEntry,
   integrationDetailHref,
   parsePositiveId,
   sortIntegrations,
@@ -136,7 +137,7 @@ export default function IntegrationsPage() {
   );
   // One table: every integration, then each catalog entry that the
   // organization has no shared integration of yet, as Needs setup. A
-  // private one does not count. Browse apps sets up an entry again.
+  // private one does not count. Browse the directory sets up an entry again.
   const sharedKeys = new Set(
     (data ?? [])
       .filter((integration) => integration.state !== "off")
@@ -147,7 +148,7 @@ export default function IntegrationsPage() {
     ...(catalog.data ?? [])
       .filter(
         (entry) =>
-          entry.can_set_up &&
+          canSetUpCatalogEntry(entry, "admin") &&
           !sharedKeys.has(entry.key) &&
           kind !== "api" &&
           `${entry.name} ${entry.description}`
@@ -158,7 +159,7 @@ export default function IntegrationsPage() {
   ];
   const hasAny =
     (data ?? []).length > 0 ||
-    (catalog.data ?? []).some((entry) => entry.can_set_up);
+    (catalog.data ?? []).some((entry) => canSetUpCatalogEntry(entry, "admin"));
   // A search or filter keeps only the selected rows that stay visible.
   const rowKey = rows.map(rowId).join();
   useEffect(() => {
@@ -367,8 +368,9 @@ export default function IntegrationsPage() {
             items={rows}
             columns={columns}
             search={searchBar}
-            filters={
+            filters={[
               <AdminSourceFilter
+                key="kind"
                 label={t("filters.label")}
                 allLabel={t("filters.all")}
                 value={kind}
@@ -378,8 +380,8 @@ export default function IntegrationsPage() {
                   { value: "onyx", title: t("filters.onyx") },
                 ]}
                 onChange={setKind}
-              />
-            }
+              />,
+            ]}
             selectionBehavior="multi-select"
             values={selectedIds}
             onSelectionChange={setSelectedIds}

@@ -124,6 +124,7 @@ from tests.external_dependency_unit.integration_helpers import (
     make_mcp_integration,
     stored_action_id,
 )
+from tests.external_dependency_unit.permission_grants import manage_default_groups
 
 OPENAPI_SPEC: dict[str, Any] = {
     "openapi": "3.0.0",
@@ -160,7 +161,7 @@ def admin(make_test_user: MakeTestUser) -> User:
 @pytest.fixture
 def scoped(make_test_user: MakeTestUser, db_session: Session) -> User:
     user = make_test_user("u6-scoped")
-    user.is_group_manager = True
+    manage_default_groups(db_session, user)
     db_session.commit()
     return user
 

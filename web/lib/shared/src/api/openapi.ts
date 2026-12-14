@@ -8442,7 +8442,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Preview Skill For Current User */
+        /**
+         * Preview Skill For Current User
+         * @description The instructions and supporting files of the skill the user runs.
+         *     `path` names one skill of a plugin, such as `skills/plan`.
+         */
         get: operations["preview_skill_for_current_user"];
         put?: never;
         post?: never;
@@ -8452,7 +8456,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/plugins/{plugin_id}/skill": {
+    "/plugins/{plugin_id}/file": {
         parameters: {
             query?: never;
             header?: never;
@@ -8460,11 +8464,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read Plugin Skill For Current User
-         * @description The SKILL.md instructions of one skill in the plugin version the user
-         *     runs, or of one skill of a built-in plugin.
+         * Read Skill File For Current User
+         * @description The text of one file of the skill the user runs, by its path in the
+         *     plugin. `text` is null for a binary or very large file.
          */
-        get: operations["read_plugin_skill_for_current_user"];
+        get: operations["read_skill_file_for_current_user"];
         put?: never;
         post?: never;
         delete?: never;
@@ -21924,11 +21928,6 @@ export interface components {
             /** New Name */
             new_name: string;
         };
-        /** PluginSkillInstructions */
-        PluginSkillInstructions: {
-            /** Instructions Markdown */
-            instructions_markdown: string;
-        };
         /** PluginSkillSummary */
         PluginSkillSummary: {
             /** Path */
@@ -24585,6 +24584,14 @@ export interface components {
             /** Enabled */
             enabled: boolean;
         };
+        /**
+         * SkillFileResponse
+         * @description `text` is None for a binary or very large file.
+         */
+        SkillFileResponse: {
+            /** Text */
+            text: string | null;
+        };
         /** SkillGroupSettingRequest */
         SkillGroupSettingRequest: {
             /** Group Id */
@@ -24890,8 +24897,8 @@ export interface components {
         };
         /**
          * SkillVersionFileResponse
-         * @description `text` is None for a binary or very large file. `published_text` is
-         *     the published version's text at the same path, when it differs.
+         * @description `published_text` is the published version's text at the same path,
+         *     when it differs.
          */
         SkillVersionFileResponse: {
             /** Text */
@@ -28660,7 +28667,6 @@ export type PluginNeedState = components['schemas']['PluginNeedState'];
 export type PluginNeedView = components['schemas']['PluginNeedView'];
 export type PluginPublishingPolicy = components['schemas']['PluginPublishingPolicy'];
 export type PluginRename = components['schemas']['PluginRename'];
-export type PluginSkillInstructions = components['schemas']['PluginSkillInstructions'];
 export type PluginSkillSummary = components['schemas']['PluginSkillSummary'];
 export type PluginUnusedPart = components['schemas']['PluginUnusedPart'];
 export type PluginUploadPreview = components['schemas']['PluginUploadPreview'];
@@ -28825,6 +28831,7 @@ export type SkillBundleInspectResponse = components['schemas']['SkillBundleInspe
 export type SkillDeniedReview = components['schemas']['SkillDeniedReview'];
 export type SkillEditableDetailResponse = components['schemas']['SkillEditableDetailResponse'];
 export type SkillEnableRequest = components['schemas']['SkillEnableRequest'];
+export type SkillFileResponse = components['schemas']['SkillFileResponse'];
 export type SkillGroupSettingRequest = components['schemas']['SkillGroupSettingRequest'];
 export type SkillGroupShare = components['schemas']['SkillGroupShare'];
 export type SkillGroupShareRequest = components['schemas']['SkillGroupShareRequest'];
@@ -46188,6 +46195,7 @@ export interface operations {
     preview_skill_for_current_user: {
         parameters: {
             query?: {
+                path?: string;
                 tenant_id?: string | null;
             };
             header?: never;
@@ -46218,7 +46226,7 @@ export interface operations {
             };
         };
     };
-    read_plugin_skill_for_current_user: {
+    read_skill_file_for_current_user: {
         parameters: {
             query: {
                 path: string;
@@ -46238,7 +46246,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PluginSkillInstructions"];
+                    "application/json": components["schemas"]["SkillFileResponse"];
                 };
             };
             /** @description Validation Error */

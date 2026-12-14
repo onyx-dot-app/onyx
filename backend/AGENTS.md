@@ -19,6 +19,8 @@ and queues, migrations). This file holds what they cannot check.
 - OpenSearch is the only document index. Celery names that say "vespa" (the `vespa_metadata_sync`
   queue, `check_for_vespa_sync_task`, `onyx.background.celery.tasks.vespa`) sync the document index
   and keep their names for running deployments.
+- Every `User` row load computes the user's permissions. Bulk loads use `SKIP_USER_PERMISSIONS`
+  from `onyx/db/permissions.py` or select only the columns they need.
 
 ## Celery
 

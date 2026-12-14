@@ -285,7 +285,7 @@ class SkillPreviewResponse(BaseModel):
     description: str
     author_email: str | None = None
     instructions_markdown: str
-    # The supporting files of the version the user runs; empty for a built-in.
+    # The supporting files of the skill the user runs, without SKILL.md.
     files: list[SkillBundleFile] = []
 
     @classmethod
@@ -294,6 +294,7 @@ class SkillPreviewResponse(BaseModel):
         definition: BuiltInSkillDefinition,
         *,
         instructions_markdown: str,
+        files: list[SkillBundleFile],
     ) -> "SkillPreviewResponse":
         return cls(
             source="builtin",
@@ -302,6 +303,7 @@ class SkillPreviewResponse(BaseModel):
             description=definition.description,
             author_email=None,
             instructions_markdown=instructions_markdown,
+            files=files,
         )
 
     @classmethod
@@ -348,16 +350,17 @@ class SkillVersionPreviewResponse(BaseModel):
     plugin: PluginDetail | None = None
 
 
-class SkillVersionFileResponse(BaseModel):
-    """`text` is None for a binary or very large file. `published_text` is
-    the published version's text at the same path, when it differs."""
+class SkillFileResponse(BaseModel):
+    """`text` is None for a binary or very large file."""
 
     text: str | None
+
+
+class SkillVersionFileResponse(SkillFileResponse):
+    """`published_text` is the published version's text at the same path,
+    when it differs."""
+
     published_text: str | None
-
-
-class PluginSkillInstructions(BaseModel):
-    instructions_markdown: str
 
 
 class SkillVersionRestoreRequest(BaseModel):

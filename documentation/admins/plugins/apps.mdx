@@ -50,8 +50,8 @@ or add its REST or GraphQL API as a custom API (see [OpenAPI](/admins/plugins/op
   Onyx adds it with the access **Not available** and gives it to that user,
   who can give it to the groups that they manage and their members.
 - A user with the **Create Integrations** permission can set up an app for their own use.
-  They go to **Customize → Integrations** and click the app card or its **+** button. The app is private:
-  only that user gets it, and each sign-in is the user's own.
+  They go to **Customize → Integrations** and click the app card or its **+** button, or click **Add**,
+  then select **Browse the directory**. The app is private: only that user gets it, and each sign-in is the user's own.
 - **Customize → Integrations** always sets up a private app for the user who adds it, also for an admin.
   To share it later, an admin opens it in **Admin Panel → Integrations**. To set up an app for your organization,
   use **Admin Panel → Integrations**.
@@ -63,10 +63,18 @@ or add its REST or GraphQL API as a custom API (see [OpenAPI](/admins/plugins/op
 
 <Steps>
   <Step title="Open the setup page">
-    Go to **Admin Panel → Integrations**, click **Add**, then select **Browse apps**, and click **Set up**.
+    Go to **Admin Panel → Integrations**, click **Add**, then select **Browse the directory**, and click **Set up**.
     Each app of the Onyx catalog that the organization has not set up also has a row with **Needs setup** in the
     **State** column. Click **Needs setup** to open the setup page of the app. After you set up the app,
-    the row goes away. To set up the app again, use **Browse apps**.
+    the row goes away. To set up the app again, use **Browse the directory**.
+  </Step>
+
+  <Step title="Select the apps">
+    An app with more than one product, such as Google Workspace,
+    has an **Apps** section with one entry for each product, such as Gmail and Drive.
+    The section shows how many of them Onyx adds. Expand it and select the ones to add. All of them start selected.
+    One that the selected OAuth app cannot use is unavailable and shows why. To make it available,
+    turn on **Use Your Own OAuth App**.
   </Step>
 
   <Step title="Create the OAuth app in the vendor's console">
@@ -216,10 +224,14 @@ each user must connect again.
 
 ## Products
 
-Onyx shows an app as one integration. Chat can use the tools of all the products of the app. With the OAuth app of Onyx,
-Onyx turns on only the products that the OAuth app of Onyx serves. With your own OAuth app,
-Onyx turns on all the products. When you change the OAuth app on the **Configuration** tab,
-Onyx turns the products on or off again. When a product that Onyx turns on needs more access than a user gave,
+Onyx shows an app as one integration. Chat can use the tools of the products of the app that are on. At setup,
+you select the products under **Apps**. To change them later, open the **Configuration** tab of the app,
+select the products under **Apps**, and click **Save**. The OAuth app of Onyx serves only some products.
+Your own OAuth app serves all the products. A product that the OAuth app cannot serve is unavailable.
+When you change the OAuth app,
+Onyx keeps your selection and turns on only the selected products that the new OAuth app serves.
+A product that becomes available stays off until you select it under **Apps**.
+When a product that Onyx turns on needs more access than a user gave,
 the user sees **Connect again to give more access.** and must connect again.
 
 ## User sign-in

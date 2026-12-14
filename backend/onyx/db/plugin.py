@@ -555,8 +555,9 @@ class StoredVersionContent(BaseModel):
 
 
 def get_stored_version_content(
-    version_id: UUID, db_session: Session
+    version_id: UUID, db_session: Session, path: str = ""
 ) -> StoredVersionContent:
+    """The SKILL.md fields are those of the skill in folder ``path``."""
     row = db_session.execute(
         select(
             PluginVersion.bundle_file_id,
@@ -569,7 +570,7 @@ def get_stored_version_content(
             PluginSkill,
             and_(
                 PluginSkill.plugin_version_id == PluginVersion.id,
-                PluginSkill.path == "",
+                PluginSkill.path == path,
             ),
         )
         .where(PluginVersion.id == version_id)

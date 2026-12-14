@@ -328,27 +328,27 @@ export default function AdminSkillsTable({
           ref: searchRef,
           readOnly: bulk.busy,
         }}
-        filters={
-          <>
-            {sourceOptions.length > 1 && (
-              <AdminSourceFilter
-                label={filterCopy("label")}
-                allLabel={filterCopy("all")}
-                value={source}
-                options={sourceOptions}
-                disabled={bulk.busy}
-                onChange={(next) => onFiltersChange({ source: next, group })}
-              />
-            )}
-            {groupFilter.groups.length > 0 && (
-              <GroupFilter
-                filter={groupFilter}
-                disabled={bulk.busy}
-                onChange={(next) => onFiltersChange({ source, group: next })}
-              />
-            )}
-          </>
-        }
+        filters={[
+          sourceOptions.length > 1 && (
+            <AdminSourceFilter
+              key="source"
+              label={filterCopy("label")}
+              allLabel={filterCopy("all")}
+              value={source}
+              options={sourceOptions}
+              disabled={bulk.busy}
+              onChange={(next) => onFiltersChange({ source: next, group })}
+            />
+          ),
+          groupFilter.groups.length > 0 && (
+            <GroupFilter
+              key="group"
+              filter={groupFilter}
+              disabled={bulk.busy}
+              onChange={(next) => onFiltersChange({ source, group: next })}
+            />
+          ),
+        ]}
         actions={bulk.toolbarActions}
       />
       {bulk.modals}

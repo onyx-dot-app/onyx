@@ -39,7 +39,7 @@ from onyx.server.features.skill.api import (
     fetch_custom_skill_sharing,
     fetch_skill_for_current_user,
     patch_current_user_skill,
-    read_plugin_skill_for_current_user,
+    preview_skill_for_current_user,
     remove_current_user_skill_file,
     replace_current_user_skill_bundle,
     set_skill_enabled_for_current_user,
@@ -317,7 +317,7 @@ def test_remove_file_authorizes_before_reading_bundle(
     )
     read_bundle = MagicMock()
     monkeypatch.setattr(
-        "onyx.server.features.skill.api.read_skill_bundle_blob",
+        "onyx.skills.content.read_skill_bundle_blob",
         read_bundle,
     )
 
@@ -346,7 +346,7 @@ def test_remove_file_rejects_empty_path_before_reading_bundle(
     )
     read_bundle = MagicMock()
     monkeypatch.setattr(
-        "onyx.server.features.skill.api.read_skill_bundle_blob",
+        "onyx.skills.content.read_skill_bundle_blob",
         read_bundle,
     )
 
@@ -601,13 +601,18 @@ def test_built_in_plugin_is_a_read_only_plugin(db_session: Session) -> None:
     assert (response.can_toggle, response.can_delete) == (False, False)
     assert response.user_permission == SkillAccessLevel.VIEWER
 
-    read = read_plugin_skill_for_current_user(
+    read = preview_skill_for_current_user(
         definition.id, "skills/run", user=user, db_session=db_session
     )
     assert read.instructions_markdown.strip()
-    for path in ("", "agents", "skills/../skills/run"):
+    # With no folder named, a built-in plugin previews its first skill.
+    assert (
+        preview_skill_for_current_user(definition.id, user=user, db_session=db_session)
+        == read
+    )
+    for path in ("agents", "skills/../skills/run"):
         with pytest.raises(OnyxError) as error:
-            read_plugin_skill_for_current_user(
+            preview_skill_for_current_user(
                 definition.id, path, user=user, db_session=db_session
             )
         assert error.value.error_code == OnyxErrorCode.NOT_FOUND
@@ -624,8 +629,8 @@ def test_one_skill_built_in_is_not_a_plugin(db_session: Session) -> None:
     )
     assert (response.kind, response.plugin) == ("skill", None)
     with pytest.raises(OnyxError) as error:
-        read_plugin_skill_for_current_user(
-            definition.id, "", user=user, db_session=db_session
+        preview_skill_for_current_user(
+            definition.id, "skills/run", user=user, db_session=db_session
         )
     assert error.value.error_code == OnyxErrorCode.NOT_FOUND
 
@@ -672,7 +677,7 @@ def test_full_replacement_upload_does_not_read_current_bundle(
     )
     current_read = MagicMock(side_effect=AssertionError("current bundle was read"))
     monkeypatch.setattr(
-        "onyx.server.features.skill.api.read_skill_bundle_blob",
+        "onyx.skills.content.read_skill_bundle_blob",
         current_read,
     )
 
