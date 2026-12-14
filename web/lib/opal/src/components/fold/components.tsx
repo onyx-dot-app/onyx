@@ -6,6 +6,7 @@ import React, {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -51,15 +52,36 @@ function openEndTop(
   );
 }
 
+/**
+ * Where a scroll area's scroll ends for a closing fold: `startTop`, capped at
+ * the area's maximum once the fold's `height` is gone.
+ */
+function closeEndTop(
+  container: HTMLElement,
+  startTop: number,
+  height: number
+): number {
+  const contentHeight = container.scrollHeight - height;
+  const areaHeight = Math.min(container.clientHeight, contentHeight);
+  return Math.min(startTop, Math.max(0, contentHeight - areaHeight));
+}
+
 /** Scrolls the area at once to `openEndTop` of a fold that is open. */
 function scrollToOpenEnd(container: HTMLElement, item: HTMLElement): void {
   container.scrollTop = openEndTop(container, item, 0);
 }
 
 /** The scroll area that the folds inside `Fold.ScrollArea` live in. */
-const FoldScrollAreaContext = createContext<
-  React.RefObject<HTMLElement | null> | undefined
->(undefined);
+interface FoldScrollArea {
+  containerRef: React.RefObject<HTMLElement | null>;
+  /** Makes a fold the one that scrolls the area: calls the last one's
+   *  `stop`, unless it is the same. */
+  claimScroll: (stop: () => void) => void;
+}
+
+const FoldScrollAreaContext = createContext<FoldScrollArea | undefined>(
+  undefined
+);
 
 interface FoldScrollAreaProps {
   /** The element that scrolls the folds inside. */
@@ -72,8 +94,19 @@ interface FoldScrollAreaProps {
  * scrolls it in the same frame as its own growth. It adds no element.
  */
 function FoldScrollArea({ scrollContainerRef, children }: FoldScrollAreaProps) {
+  const stopScrollRef = useRef<(() => void) | null>(null);
+  const area = useMemo<FoldScrollArea>(
+    () => ({
+      containerRef: scrollContainerRef,
+      claimScroll: (stop) => {
+        if (stopScrollRef.current !== stop) stopScrollRef.current?.();
+        stopScrollRef.current = stop;
+      },
+    }),
+    [scrollContainerRef]
+  );
   return (
-    <FoldScrollAreaContext.Provider value={scrollContainerRef}>
+    <FoldScrollAreaContext.Provider value={area}>
       {children}
     </FoldScrollAreaContext.Provider>
   );
@@ -121,7 +154,7 @@ function FoldRoot({
   frame,
   children,
 }: FoldProps) {
-  const scrollContainerRef = useContext(FoldScrollAreaContext);
+  const scrollArea = useContext(FoldScrollAreaContext);
   const boxRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -173,7 +206,7 @@ function FoldRoot({
     // The resting styles; the animations play over them.
     box.style.height = open ? "" : "0px";
     content.style.opacity = open ? "" : "0";
-    const container = scrollContainerRef?.current ?? null;
+    const container = scrollArea?.containerRef.current ?? null;
     const item = rootRef.current?.parentElement ?? null;
     // Without the Web Animations API (jsdom, old browsers), the fold
     // changes at once, as with reduced motion.
@@ -185,7 +218,7 @@ function FoldRoot({
     }
     let to = open ? content.offsetHeight : 0;
     const timing = { duration: FOLD_OPEN_MS, easing: FOLD_EASING };
-    const height = box.animate(
+    let height = box.animate(
       // oxlint-disable-next-line react-doctor/no-layout-property-animation -- an accordion moves layout: the content below and the scroll area follow the fold's height
       [{ height: `${from}px` }, { height: `${to}px` }],
       timing
@@ -203,12 +236,17 @@ function FoldRoot({
       }
     );
     animationsRef.current = [height, fade];
+    // The fold's clock before the running height animation started: content
+    // that grows while the fold opens replaces it (below).
+    let offset = 0;
     let resize: ResizeObserver | null = null;
-    height.onfinish = () => {
-      animationsRef.current = [];
+    const onHeightFinish = () => {
+      // The opening fade can still run; a toggle or unmount must cancel it.
+      animationsRef.current = [fade];
       resize?.disconnect();
       if (!open) setClosing(false);
     };
+    height.onfinish = onHeightFinish;
 
     // Inside a scroll area, the area's scroll moves with the fold, on the
     // fold's own curve and clock (the height animation's progress), so both
@@ -235,57 +273,78 @@ function FoldRoot({
       }
       const progress = Math.min(
         1,
-        Number(height.currentTime ?? FOLD_OPEN_MS) / FOLD_OPEN_MS
+        (offset + Number(height.currentTime ?? FOLD_OPEN_MS)) / FOLD_OPEN_MS
       );
+      // Content added while the fold closes can let the scroll stay.
+      if (!open)
+        endTop = closeEndTop(
+          container,
+          startTop,
+          box.getBoundingClientRect().height
+        );
       container.scrollTop =
         startTop + (endTop - startTop) * easeInOutCubic(progress);
       expectedTop = container.scrollTop;
       if (progress < 1 && height.playState !== "idle")
         frameRef.current = requestAnimationFrame(follow);
     };
+    // One fold at a time scrolls the area: a new one stops the last one's
+    // scroll, but not its height.
+    const stopScroll = () => {
+      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
+      userScrolled = true;
+    };
     const startFollow = () => {
       if (
-        frameRef.current === null &&
-        !userScrolled &&
-        Math.abs(endTop - startTop) > 0.5
+        frameRef.current !== null ||
+        userScrolled ||
+        Math.abs(endTop - startTop) <= 0.5
       )
-        frameRef.current = requestAnimationFrame(follow);
+        return;
+      scrollArea?.claimScroll(stopScroll);
+      frameRef.current = requestAnimationFrame(follow);
     };
 
     if (container && item) {
       if (open) {
         endTop = openEndTop(container, item, to - from);
       } else {
-        const contentHeight = container.scrollHeight - from;
-        const areaHeight = Math.min(container.clientHeight, contentHeight);
-        endTop = Math.min(startTop, Math.max(0, contentHeight - areaHeight));
+        endTop = closeEndTop(container, startTop, from);
       }
       startFollow();
     }
     if (!open) return;
 
     // Content that grows while the fold opens (a streaming body) moves both
-    // ends: the height animates to the new height on the same clock, and the
-    // scroll shows the new part, also when the item first fitted.
+    // ends: the height animates from its current value to the new height
+    // over the time left, and the scroll shows the new part, also when the
+    // item first fitted.
     const observer = new ResizeObserver(() => {
       const next = content.offsetHeight;
       if (Math.abs(next - to) <= 0.5 || height.playState === "finished") return;
+      const elapsed = offset + Number(height.currentTime ?? 0);
+      if (elapsed >= FOLD_OPEN_MS) return;
       to = next;
-      const effect = height.effect;
-      if (effect instanceof KeyframeEffect)
-        effect.setKeyframes([{ height: `${from}px` }, { height: `${to}px` }]);
-      if (!container || !item) return;
-      endTop = openEndTop(
-        container,
-        item,
-        to - box.getBoundingClientRect().height
+      const current = box.getBoundingClientRect().height;
+      height.onfinish = null;
+      height.cancel();
+      offset = elapsed;
+      height = box.animate(
+        // oxlint-disable-next-line react-doctor/no-layout-property-animation -- an accordion moves layout: the content below and the scroll area follow the fold's height
+        [{ height: `${current}px` }, { height: `${to}px` }],
+        { ...timing, duration: FOLD_OPEN_MS - elapsed }
       );
+      height.onfinish = onHeightFinish;
+      animationsRef.current = [height, fade];
+      if (!container || !item) return;
+      endTop = openEndTop(container, item, to - current);
       startFollow();
     });
     observer.observe(content);
     resize = observer;
     return () => observer.disconnect();
-  }, [open, scrollContainerRef]);
+  }, [open, scrollArea]);
 
   // The fade is on the content alone, so a frame around it stays visible.
   const box = (
