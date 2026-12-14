@@ -26,6 +26,7 @@ import { useSettings } from "@/lib/settings/hooks";
 import Dropzone from "react-dropzone";
 import { useAppBackground } from "@/providers/AppBackgroundProvider";
 import ToolRequestsDock from "@/sections/chat/ToolRequestsDock";
+import ReadAloudCard from "@/sections/input/ReadAloudCard";
 import { buildModelProviderLookup } from "@/lib/languageModels/options";
 import AppInputBar, {
   type AppInputBarHandle,
@@ -1250,6 +1251,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                         />
                       ) : (
                         <>
+                          {appPosition.isChat() && <ReadAloudCard />}
                           {appPosition.isChat() && activeAgent && (
                             <div className="pb-1">
                               <MultiModelSelector

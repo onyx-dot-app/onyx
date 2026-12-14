@@ -96,7 +96,6 @@ import {
 import {
   Button,
   MessageCard,
-  Presence,
   SelectButton,
   Spacer,
   Text,
@@ -420,7 +419,6 @@ const AppInputBar = React.memo(function AppInputBar({
     state.phase === "searching" || state.phase === "search-results";
   const {
     stopTTS,
-    stopReadAloud,
     isTTSPlaying,
     isManualTTSPlaying,
     isTTSLoading,
@@ -1489,19 +1487,6 @@ const AppInputBar = React.memo(function AppInputBar({
           title={queue.error}
         />
       )}
-      {/* Read-aloud, above the composer at its full width. Presence plays the
-          entry and the exit; the card stays rendered through the exit. */}
-      <Presence show={isTTSActuallySpeaking} grow>
-        <div className="pb-1.5">
-          <Waveform
-            variant="speaking"
-            isActive
-            isMuted={isTTSMuted}
-            onMuteToggle={toggleTTSMute}
-            onStop={stopReadAloud}
-          />
-        </div>
-      </Presence>
       <Disabled
         disabled={disabled}
         tooltip={lockedTooltip}
