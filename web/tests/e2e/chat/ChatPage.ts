@@ -5,6 +5,7 @@
  * individual tests remain declarative.
  */
 
+import { onScreen } from "@tests/e2e/utils/locators";
 import {
   type Download,
   type Page,
@@ -101,7 +102,9 @@ export class ChatPage {
     this.scrollToBottomButton = page.getByRole("button", {
       name: "Scroll to bottom",
     });
-    this.usageLimitBanner = page.getByText(/you've reached the usage budget/i);
+    this.usageLimitBanner = onScreen(
+      page.getByText(/you've reached the usage budget/i)
+    );
     this.errorBanners = page.getByTestId("chat-error-banner");
     this.editMessageBanner = page.getByTestId("edit-message-banner");
     this.rightPanelToggle = page.getByRole("button", {
@@ -1312,6 +1315,6 @@ export class ChatPage {
 
   async expectAccountUsageLimit(): Promise<void> {
     await expect(this.usageLimitBanner).toBeVisible();
-    await expect(this.page.getByText(/your account/i)).toBeVisible();
+    await expect(onScreen(this.page.getByText(/your account/i))).toBeVisible();
   }
 }

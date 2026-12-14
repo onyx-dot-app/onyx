@@ -32,11 +32,12 @@ export class ToolApprovalCard {
    * command's request adds its deadline. The transcript shows no card. */
   async expectPending(headline: string): Promise<void> {
     const name = headline.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    await expect(
-      this.card.getByRole("button", {
-        name: new RegExp(`^Approval requested: ${name}(\\.? ?Approve by .+)?$`),
-      })
-    ).toBeVisible({ timeout: 30_000 });
+    // The card's screen-reader announcement (its running icon is a status
+    // region too, so the locator names the announcement).
+    await expect(this.card.locator("[data-request-title]")).toHaveText(
+      new RegExp(`^Approval requested: ${name}(\\.? ?Approve by .+)?$`),
+      { timeout: 30_000 }
+    );
     await expect(this.transcript.getByTestId("tool-approval-card")).toHaveCount(
       0
     );
