@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { InputTypeIn } from "@opal/components";
 import { InputVertical } from "@opal/layouts";
+import type { IconFunctionComponent } from "@opal/types";
 
 interface IntegrationNameFieldProps {
   value: string;
@@ -10,6 +11,8 @@ interface IntegrationNameFieldProps {
   /** Show the error of an empty name. */
   showErrors: boolean;
   disabled?: boolean;
+  /** The logo at the start of the field, on the review step of an add. */
+  icon?: IconFunctionComponent;
 }
 
 /** The name of an integration, which every member sees. An empty name is an
@@ -19,6 +22,7 @@ export default function IntegrationNameField({
   onChange,
   showErrors,
   disabled = false,
+  icon,
 }: IntegrationNameFieldProps) {
   const t = useTranslations("admin.integrations.add.name");
   return (
@@ -29,6 +33,7 @@ export default function IntegrationNameField({
       <InputTypeIn
         aria-label={t("title")}
         placeholder={t("placeholder")}
+        icon={icon}
         value={value}
         variant={disabled ? "disabled" : "primary"}
         onChange={(event) => onChange(event.target.value)}
