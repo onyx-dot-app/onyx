@@ -149,11 +149,9 @@ def transform_openapi(input_spec: dict[str, Any]) -> dict[str, Any]:
     input_schemas = input_spec.get("components", {}).get("schemas", {})
     all_refs = get_all_referenced_schemas(input_schemas, initial_refs)
 
-    for schema_name in all_refs:
-        if schema_name in input_schemas:
-            output_spec["components"]["schemas"][schema_name] = copy.deepcopy(
-                input_schemas[schema_name]
-            )
+    for schema_name, schema in input_schemas.items():
+        if schema_name in all_refs:
+            output_spec["components"]["schemas"][schema_name] = copy.deepcopy(schema)
 
     remove_internal_parameters(output_spec)
 
