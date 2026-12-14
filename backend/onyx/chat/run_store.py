@@ -1722,13 +1722,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     session, self.chat_session_id, self._user.id
                 ):
                     return cannot_ask_result(call.name)
-        elif (
-            scope.builtin_action is not None
-            and self._approval_mode is ApprovalMode.RUN_WITHOUT_ASKING
-        ):
-            # As the policies allow an integration's Ask actions; a plugin
-            # hook that asks cannot be answered.
-            return None if details.ask_reason is None else cannot_ask_result(call.name)
         arguments = tool_arguments_for_display(call)
         if scope.auto:
             auto_call = AutoApprovalCall(
