@@ -1780,11 +1780,23 @@ export function useComposerHistory({
     newest,
     length: history.length,
   });
-  if (seen.scope !== scope || seen.newest !== newest) {
-    // Another chat, a send or another version of the chat.
+  if (seen.scope !== scope) {
     setSeen({ scope, newest, length: history.length });
     setIndex(null);
     setDraft(null);
+  } else if (seen.newest !== newest) {
+    // A send clears the composer, which ends recall first. Another version
+    // of the chat keeps the recalled message on show, so Down still puts
+    // the held draft back.
+    setSeen({ scope, newest, length: history.length });
+    if (index !== null) {
+      if (history.length === 0) {
+        setIndex(null);
+        setDraft(null);
+      } else {
+        setIndex(Math.min(index, history.length - 1));
+      }
+    }
   } else if (seen.length !== history.length) {
     // Older messages loaded before the first: the shown message moves.
     setSeen({ scope, newest, length: history.length });
@@ -1794,6 +1806,16 @@ export function useComposerHistory({
       if (moved < 0) setDraft(null);
     }
   }
+  // Set while this hook replaces the composer's text, which is no edit.
+  const replacingRef = useRef(false);
+  function show(message: ComposedMessage) {
+    replacingRef.current = true;
+    try {
+      setMessage(message.message, message.mentions);
+    } finally {
+      replacingRef.current = false;
+    }
+  }
 
   function showPrevious(element: HTMLElement): boolean {
     const next = index === null ? history.length - 1 : index - 1;
@@ -1801,7 +1823,7 @@ export function useComposerHistory({
     if (index === null) setDraft(composed);
     const shown = history[next]!;
     setIndex(next);
-    setMessage(shown.message, shown.mentions);
+    show(shown);
     requestAnimationFrame(() => setCursorToEnd(element));
     return true;
   }
@@ -1813,13 +1835,13 @@ export function useComposerHistory({
       const restored = draft ?? { message: "", mentions: [] };
       setDraft(null);
       setIndex(null);
-      setMessage(restored.message, restored.mentions);
+      show(restored);
       requestAnimationFrame(() => setCursorToEnd(element));
       return true;
     }
     const shown = history[next]!;
     setIndex(next);
-    setMessage(shown.message, shown.mentions);
+    show(shown);
     requestAnimationFrame(() => setCursorToStart(element));
     return true;
   }
@@ -1832,10 +1854,11 @@ export function useComposerHistory({
     /** What the user was typing before the first Up, while a recalled
      *  message shows; null while the draft shows. */
     heldDraft: index === null ? null : draft,
-    /** The user changed the composer's text: what it holds is the draft now,
-     *  and the next Up starts from the newest message again. */
+    /** The composer's text changed other than by Up or Down: what it holds
+     *  is the draft now, and the next Up starts from the newest message
+     *  again. */
     markEdited(): void {
-      if (index === null) return;
+      if (replacingRef.current) return;
       setIndex(null);
       setDraft(null);
     },

@@ -311,6 +311,12 @@ const AppInputBar = React.memo(function AppInputBar({
     ? "interrupt"
     : "send";
   const inputWrapperRef = useRef<HTMLDivElement>(null);
+  // Composer history is made below, from this hook's output.
+  const composerEditedRef = useRef<() => void>(() => {});
+  const handleContentChange = useCallback(
+    () => composerEditedRef.current(),
+    []
+  );
   const {
     ref: inputRef,
     message,
@@ -337,6 +343,7 @@ const AppInputBar = React.memo(function AppInputBar({
     initialContent: "",
     wrapperRef: inputWrapperRef,
     pasteTilesEnabled: user?.preferences?.paste_as_tile ?? true,
+    onContentChange: handleContentChange,
     disabled,
   });
 
@@ -389,9 +396,8 @@ const AppInputBar = React.memo(function AppInputBar({
     [insertMentionTile]
   );
   // A pick from the Integrations menu goes after the text, as `/name `.
-  // Returns whether the mention went in.
   const appendIntegrationMention = useCallback(
-    (integration: MemberIntegration): boolean => {
+    (integration: MemberIntegration) => {
       const mention: Mention = {
         type: "integration",
         integration_id: integration.id,
@@ -402,9 +408,8 @@ const AppInputBar = React.memo(function AppInputBar({
         !picked.has(mentionKey(mention)) &&
         picked.size >= MAX_MENTIONS_PER_MESSAGE
       )
-        return false;
+        return;
       appendMentionTile(mention);
-      return true;
     },
     [mentions, appendMentionTile]
   );
@@ -636,7 +641,7 @@ const AppInputBar = React.memo(function AppInputBar({
     setEditing({
       messageId,
       stash: editing?.stash ?? {
-        ...composedRef.current,
+        ...(composerHistory.heldDraft ?? composedRef.current),
         files: currentMessageFiles,
       },
     });
@@ -690,6 +695,9 @@ const AppInputBar = React.memo(function AppInputBar({
     composed,
     setMessage,
     inputRef,
+  });
+  useEffect(() => {
+    composerEditedRef.current = composerHistory.markEdited;
   });
   // A recalled message is not the draft: the draft stays what the user
   // typed before the first Up.
@@ -1097,9 +1105,8 @@ const AppInputBar = React.memo(function AppInputBar({
     (event: React.SyntheticEvent<HTMLDivElement>) => {
       handleInput(event);
       mentionPicker.onInput(event);
-      composerHistory.markEdited();
     },
-    [handleInput, mentionPicker.onInput, composerHistory]
+    [handleInput, mentionPicker.onInput]
   );
 
   const shouldCompactImages = useMemo(() => {
@@ -1171,11 +1178,7 @@ const AppInputBar = React.memo(function AppInputBar({
               agent={activeAgent}
               toolConfiguration={toolConfiguration}
               disabled={disabled}
-              onPickIntegration={(integration) => {
-                // The tile goes in without an input event.
-                if (appendIntegrationMention(integration))
-                  composerHistory.markEdited();
-              }}
+              onPickIntegration={appendIntegrationMention}
             />
           )}
           {onToggleTabReading && (
