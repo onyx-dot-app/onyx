@@ -1,7 +1,7 @@
 import { fetchSS } from "@/lib/utilsSS";
 import type { Agent } from "@/lib/agents/types";
 import type { BackendChatSession } from "@/app/app/types";
-import SharedChatDisplay from "@/sections/chat/SharedChatDisplay";
+import SharedAppPage from "@/views/SharedAppPage";
 
 /** The agent of a shared chat, of which the reader gets only a name. */
 function sharedChatAgent(name: string, id: number): Agent {
@@ -47,7 +47,7 @@ async function getSharedChat(
   return chatSession;
 }
 
-interface SharedChatPageProps {
+interface SharedChatLoaderProps {
   chatId: string;
 }
 
@@ -55,11 +55,13 @@ interface SharedChatPageProps {
  * A shared chat, read-only (`/app?sharedChatId=…`). The server loads it, so
  * the first paint has its messages. `/app`'s layout has checked the session.
  */
-export default async function SharedChatPage({ chatId }: SharedChatPageProps) {
+export default async function SharedChatLoader({
+  chatId,
+}: SharedChatLoaderProps) {
   // An unreachable backend renders the not-found state, not a crash
   const chatSession = await getSharedChat(chatId).catch(() => null);
   return (
-    <SharedChatDisplay
+    <SharedAppPage
       chatSession={chatSession}
       persona={sharedChatAgent(
         chatSession?.persona_name ?? "",

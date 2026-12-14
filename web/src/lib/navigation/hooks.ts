@@ -271,7 +271,7 @@ class AppPosition {
    * `useAppDocumentTitle` uses this to decide when the chat name belongs in
    * the document title. `AppPage` uses it to decide when the sources panel may
    * stay open — there the shared arm changes nothing, because shared chats
-   * render through `SharedChatDisplay`, which has no sources panel.
+   * render through `SharedAppPage`, which has no sources panel.
    */
   isChattable(): boolean {
     return this.isChat() || this.isSharedChat();

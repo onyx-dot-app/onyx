@@ -16,7 +16,7 @@ import { ValidSources } from "@/lib/connectors/types/source";
 import type { OnyxDocument } from "@/lib/search/types";
 import { fetchChatFile } from "@/lib/chat/svc";
 import { resumeStream } from "@/app/app/services/lib";
-import SharedChatDisplay from "@/sections/chat/SharedChatDisplay";
+import SharedAppPage from "@/views/SharedAppPage";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { RootLayoutRightPanelSlotContext } from "@opal/layouts";
 
@@ -247,10 +247,7 @@ function SharedChatInWorkspace({ children }: { children: ReactNode }) {
 function renderSharedChat(chatSession: BackendChatSession) {
   render(
     <SharedChatInWorkspace>
-      <SharedChatDisplay
-        chatSession={chatSession}
-        persona={{ id: 7 } as Agent}
-      />
+      <SharedAppPage chatSession={chatSession} persona={{ id: 7 } as Agent} />
     </SharedChatInWorkspace>
   );
 }

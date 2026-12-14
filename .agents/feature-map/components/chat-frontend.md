@@ -580,8 +580,8 @@
   read-only copy. The page needs a session, so a visitor with none goes to
   sign-in.
 - **A user reads a shared chat**
-  (`/app?sharedChatId={id}`: `/app`'s page renders `sections/chat/SharedChatPage.tsx`,
-  which loads the chat on the server for `sections/chat/SharedChatDisplay.tsx`;
+  (`/app?sharedChatId={id}`: `/app`'s page renders `sections/chat/SharedChatLoader.tsx`,
+  which loads the chat on the server for `views/SharedAppPage.tsx`;
   `AppChrome` hides the kept chat page for this query, and `next.config.js`
   redirects the old `/app/shared/{id}`). The tab reads
   `{chat title} (shared) | {app name}` (`useSharedChatDocumentTitle`). The app chrome's header

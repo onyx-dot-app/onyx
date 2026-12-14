@@ -67,15 +67,15 @@ import {
 } from "@/sections/chat/PublishedFileCards";
 import { useLocale, useTranslations } from "next-intl";
 
-export interface SharedChatDisplayProps {
+export interface SharedAppPageProps {
   chatSession: BackendChatSession | null;
   persona: Agent;
 }
 
-export default function SharedChatDisplay({
+export default function SharedAppPage({
   chatSession,
   persona,
-}: SharedChatDisplayProps) {
+}: SharedAppPageProps) {
   const t = useTranslations("chat.sharedChat");
   useSharedChatDocumentTitle(
     chatSession
