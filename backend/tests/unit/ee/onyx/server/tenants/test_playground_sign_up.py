@@ -14,7 +14,6 @@ import httpx
 import pytest
 
 from ee.onyx.server.tenants.models import SignUpDomainState
-from ee.onyx.server.tenants.playground_emails import PLAYGROUND_READY_EMAIL
 from ee.onyx.server.tenants.provisioning import (
     PLAYGROUND_CHECK_FAILED_CODE,
     PLAYGROUND_FREE_MAIL_CODE,
@@ -218,7 +217,7 @@ class _SlotRecorder:
         self.refusal = refusal
         self.raised: list[BaseException] = []
 
-    def __call__(self, _user_email: str) -> Any:
+    def __call__(self) -> Any:
         @asynccontextmanager
         async def slot() -> AsyncIterator[None]:
             self.events.append("slot")
@@ -259,7 +258,6 @@ class _SignUp:
         self.pool = AsyncMock(side_effect=take_from_pool)
         self.built = built or AsyncMock(return_value="tenant_built")
         self.slot = _SlotRecorder(self.events, cap_refusal)
-        self.email = AsyncMock()
         self._patches = [
             patch(f"{_MODULE}.MULTI_TENANT", True),
             patch(f"{_MODULE}.IS_PLAYGROUND", playground),
@@ -271,7 +269,6 @@ class _SignUp:
             patch(f"{_MODULE}.assign_tenant_to_user", AsyncMock()),
             patch(f"{_MODULE}.create_tenant", self.built),
             patch(f"{_MODULE}.playground_signup_slot", self.slot),
-            patch(f"{_MODULE}.send_email_quietly", self.email),
         ]
 
     def __enter__(self) -> "_SignUp":
@@ -318,8 +315,7 @@ class TestGetOrProvisionTenant:
 
 
 class TestPlaygroundSignupSlot:
-    """A new tenant takes a slot after the rules and before the pool, and an
-    inline build on the playground sends the ready email."""
+    """A new tenant takes a slot after the rules and before the pool."""
 
     @pytest.mark.asyncio
     async def test_the_slot_comes_after_the_rules_and_before_the_pool(self) -> None:
@@ -327,7 +323,6 @@ class TestPlaygroundSignupSlot:
             assert await get_or_provision_tenant(email=EMAIL) == "tenant_pool"
 
         assert run.events == ["rules", "slot", "pool"]
-        run.email.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_a_cap_refusal_reaches_the_caller_and_takes_no_tenant(
@@ -344,13 +339,6 @@ class TestPlaygroundSignupSlot:
         assert run.events == ["rules", "slot"]
 
     @pytest.mark.asyncio
-    async def test_a_tenant_built_inline_sends_the_ready_email(self) -> None:
-        with _SignUp(pool_tenant=None) as run:
-            assert await get_or_provision_tenant(email=EMAIL) == "tenant_built"
-
-        run.email.assert_awaited_once_with(EMAIL, PLAYGROUND_READY_EMAIL)
-
-    @pytest.mark.asyncio
     async def test_a_failed_build_passes_through_the_slot(self) -> None:
         failing_build = AsyncMock(side_effect=RuntimeError("build failed"))
         with _SignUp(pool_tenant=None, built=failing_build) as run:
@@ -358,7 +346,6 @@ class TestPlaygroundSignupSlot:
                 await get_or_provision_tenant(email=EMAIL)
 
         assert len(run.slot.raised) == 1
-        run.email.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_a_slow_build_is_logged(self) -> None:
@@ -373,10 +360,3 @@ class TestPlaygroundSignupSlot:
         logger.warning.assert_called_once_with(
             "Tenant built at sign-up in %.0f s", 130.0
         )
-
-    @pytest.mark.asyncio
-    async def test_other_deployments_send_no_ready_email(self) -> None:
-        with _SignUp(playground=False, pool_tenant=None) as run:
-            assert await get_or_provision_tenant(email=EMAIL) == "tenant_built"
-
-        run.email.assert_not_called()

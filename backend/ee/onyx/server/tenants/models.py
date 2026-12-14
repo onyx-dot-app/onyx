@@ -251,14 +251,3 @@ class ApproveUserRequest(BaseModel):
 
 class StripePublishableKeyResponse(BaseModel):
     publishable_key: str
-
-
-class PlaygroundEmail(BaseModel):
-    """One of the playground's sign-up emails."""
-
-    model_config = ConfigDict(frozen=True)
-
-    subject: str
-    heading: str
-    body: str
-    button: str
