@@ -287,7 +287,11 @@ export default function MultiModelPanel({
         <div className={cn(isNonPreferredInSelection && "pointer-events-none")}>
           <AgentMessage
             {...agentMessageProps}
-            hideFooter={isNonPreferredInSelection || Boolean(errorMessage)}
+            hideFooter={
+              Boolean(agentMessageProps.hideFooter) ||
+              isNonPreferredInSelection ||
+              Boolean(errorMessage)
+            }
             disableTTS
           />
         </div>

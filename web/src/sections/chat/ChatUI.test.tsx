@@ -1018,3 +1018,86 @@ test("the latest answer hides its footer while chatState is not input", async ()
     expect(screen.getByTestId("AgentMessage/toolbar")).toBeVisible();
   });
 });
+
+test("multi-model panels hide their footers while the latest turn is in progress", async () => {
+  const tree = new Map<number, Message>([
+    [1, { ...question, childrenNodeIds: [2, 3], latestChildNodeId: 3 }],
+    [
+      2,
+      {
+        ...savedAnswer(2, "Earlier A", "Model A", true),
+        timeSent: "2026-10-27T00:00:00Z",
+      },
+    ],
+    [
+      3,
+      {
+        ...savedAnswer(3, "Earlier B", "Model B", true),
+        timeSent: "2026-10-27T00:00:00Z",
+        childrenNodeIds: [4],
+        latestChildNodeId: 4,
+      },
+    ],
+    [
+      4,
+      {
+        ...question,
+        nodeId: 4,
+        messageId: 4,
+        parentNodeId: 3,
+        childrenNodeIds: [5, 6],
+        latestChildNodeId: 6,
+      },
+    ],
+    [
+      5,
+      {
+        ...savedAnswer(5, "Latest A", "Model A", true),
+        parentNodeId: 4,
+        timeSent: "2026-10-27T00:01:00Z",
+      },
+    ],
+    [
+      6,
+      {
+        ...savedAnswer(6, "Latest B", "Model B", true),
+        parentNodeId: 4,
+        timeSent: "2026-10-27T00:01:00Z",
+      },
+    ],
+  ]);
+  useChatSessionStore.getState().updateSessionData("session", {
+    chatState: "streaming",
+    messageTree: tree,
+  });
+
+  render(<ChatUI {...props} />);
+  await act(async () => {});
+
+  const answerOf = (text: string) =>
+    screen
+      .getByText(text)
+      .closest<HTMLElement>('[data-testid="onyx-ai-message"]')!;
+
+  for (const text of ["Latest A", "Latest B"]) {
+    expect(
+      within(answerOf(text)).queryByTestId("AgentMessage/footer")
+    ).toBeNull();
+  }
+  // Earlier multi-model turn keeps its footers.
+  for (const text of ["Earlier A", "Earlier B"]) {
+    expect(
+      within(answerOf(text)).getByTestId("AgentMessage/toolbar")
+    ).toBeInTheDocument();
+  }
+
+  act(() => useChatSessionStore.getState().updateChatState("session", "input"));
+  await waitFor(() => {
+    for (const text of ["Latest A", "Latest B"]) {
+      expect(
+        within(answerOf(text)).getByTestId("AgentMessage/toolbar")
+      ).toBeVisible();
+      expect(within(answerOf(text)).getByTestId("message-time")).toBeVisible();
+    }
+  });
+});

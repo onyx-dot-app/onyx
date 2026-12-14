@@ -321,6 +321,7 @@ const ChatUI = React.memo(function ChatUI({
               }
               onMessageSelection={onMessageSelection}
               selectionDisabled={chatState !== "input"}
+              hideFooter={i === latestUserIndex && turnInProgress}
               alwaysShowFooter={i === latestUserIndex}
             />
           )}

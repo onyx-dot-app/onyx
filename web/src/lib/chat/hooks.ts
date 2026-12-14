@@ -694,6 +694,7 @@ function statusPollInterval(
 ): number {
   return streaming ||
     requestWaits ||
+    current?.is_processing ||
     current?.has_startable_input ||
     current?.has_active_subagents
     ? SERVER_WORK_POLL_MS

@@ -44,6 +44,8 @@ export interface MultiModelResponseViewProps {
   readOnly?: boolean;
   /** Show each answer's footer at all times (the latest turn). */
   alwaysShowFooter?: boolean;
+  /** Hide each answer's footer and timestamp while the turn is in progress. */
+  hideFooter?: boolean;
 }
 
 /** Fades the last 6rem of a panel that has more content below the fold. */
@@ -91,6 +93,7 @@ export default function MultiModelResponseView({
   selectionDisabled = false,
   readOnly = false,
   alwaysShowFooter = false,
+  hideFooter = false,
 }: MultiModelResponseViewProps) {
   // preferredIndex mirrors the tree's preferred_response_id, which the backend
   // pairs with latest_child: it marks the response the flow continued through.
@@ -567,7 +570,7 @@ export default function MultiModelResponseView({
     agentMessageProps: {
       rawPackets: response.packets,
       packetCount: response.packetCount,
-      timeSent: response.timeSent,
+      timeSent: hideFooter ? undefined : response.timeSent,
       chatState,
       nodeId: response.nodeId,
       messageId: response.messageId,
@@ -576,6 +579,7 @@ export default function MultiModelResponseView({
       otherMessagesCanSwitchTo,
       onMessageSelection,
       parentMessage,
+      hideFooter,
       alwaysShowFooter,
     },
     errorMessage: response.errorMessage,
