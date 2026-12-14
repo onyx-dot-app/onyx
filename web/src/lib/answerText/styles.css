@@ -79,13 +79,71 @@
   background: var(--background-neutral-01);
 }
 
-/* Use the same opaque surfaces for code in either speaker's message. */
-.dark .opal-code-panel:has(> .answer-code-source) {
+/* Use the same opaque surfaces for code in either speaker's message. A
+   diagram's theme takes its colours from the same surface. */
+.dark .opal-code-panel:has(> :is(.answer-code-source, .answer-mermaid)) {
   background: var(--background-neutral-01);
 }
 
-.dark .opal-code-panel:has(> .answer-code-source) > .opal-code-panel-header {
+.dark
+  .opal-code-panel:has(> :is(.answer-code-source, .answer-mermaid))
+  > .opal-code-panel-header {
   background: var(--background-neutral-02);
+}
+
+.answer-mermaid {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  overflow: hidden;
+}
+
+.answer-mermaid-svg {
+  max-width: 100%;
+}
+
+.answer-mermaid-svg > svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  max-height: 32rem;
+}
+
+.answer-mermaid-pending {
+  min-height: 12rem;
+}
+
+.answer-mermaid-viewer {
+  position: relative;
+  width: 100%;
+  height: calc(var(--opal-modal-available-height) - 8rem);
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.answer-mermaid-viewer:active {
+  cursor: grabbing;
+}
+
+.answer-mermaid-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.answer-mermaid-canvas > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.answer-mermaid-zoom {
+  min-width: 3.5rem;
+  text-align: center;
 }
 
 .answer-code-source {

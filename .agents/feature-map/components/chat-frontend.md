@@ -77,6 +77,9 @@
   matches inside rows marked `data-chat-find-text`
   (`lib/chatFind/highlights.ts`, `lib/chatFind/hooks.ts`). Citation chips and
   callout titles are marked `data-chat-find-ignore`; footnotes are left out.
+  A closed ```` ```mermaid ```` fence renders as a diagram, so find skips it
+  like math (`data-chat-find-ignore` on the panel); a fence that has not
+  closed yet shows, and is found, as code.
   It searches every answer of a multi-model turn and the user messages a
   reply shows in place. A match in a closed `<details>` opens it, and one
   below a long question's fold unfolds the bubble (`data-chat-find-fold`).
@@ -570,6 +573,19 @@
   full screen, so Escape skips that step. Then it closes the active file's
   tab, back on its tile, or on the Files tab for a file without one, or the
   active document's tab, then closes the panel. Multi-model turns have no sandbox, so they publish no files.
+- **A user reads a diagram in an answer.** A closed ```` ```mermaid ```` fence
+  renders as a diagram in the code panel (`lib/answerText/mermaidBlock.tsx`),
+  in every pipeline that uses `AnswerCodeBlock` (answers, deep research
+  reports, markdown file previews, `MinimalMarkdown`). `remarkOpenMermaidFence`
+  marks a fence whose closing fence has not arrived; it stays code, so a
+  streaming fence switches to the diagram once, when it closes. The header
+  toggles the source, copies it, and opens a large view with pan, zoom (wheel,
+  pinch, buttons, + / - / 0) and Download SVG. `lib/answerText/mermaid.ts`
+  imports `mermaid` only on first use, renders one diagram at a time, themes
+  it from the Onyx tokens (`@onyx-ai/shared/native`) for light and dark,
+  sanitizes the SVG with DOMPurify, and caches up to 64 renders by source and
+  theme. Source that Mermaid cannot parse shows as code with a notice. Message
+  copy keeps the source as a code block.
 - **A user rates, copies or shares an answer.** Copy renders rich text from the answer Markdown
   so code and tables keep their structure without chat controls. Its plain text
   uses tabs between table cells so a spreadsheet keeps the columns. Each answer table

@@ -12329,6 +12329,25 @@
           "message": "Este arquivo não está disponível."
         }
       },
+      "mermaidDiagram": {
+        "label": "Diagrama",
+        "showCode": "Mostrar código",
+        "showDiagram": "Mostrar diagrama",
+        "expandButton": {
+          "label": "Ampliar diagrama"
+        },
+        "renderError": {
+          "title": "Não foi possível exibir este diagrama"
+        },
+        "loading": "Gerando o diagrama…",
+        "viewer": {
+          "zoomIn": "Aumentar zoom",
+          "zoomOut": "Diminuir zoom",
+          "zoomLevel": "{scale, number, percent}",
+          "fit": "Ajustar à tela",
+          "download": "Baixar SVG"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "Aguarde a mensagem do agente terminar"

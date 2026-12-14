@@ -12329,6 +12329,25 @@
           "message": "This file is not available."
         }
       },
+      "mermaidDiagram": {
+        "label": "Diagram",
+        "showCode": "Show code",
+        "showDiagram": "Show diagram",
+        "expandButton": {
+          "label": "Expand diagram"
+        },
+        "renderError": {
+          "title": "Couldn't render this diagram"
+        },
+        "loading": "Rendering diagram…",
+        "viewer": {
+          "zoomIn": "Zoom in",
+          "zoomOut": "Zoom out",
+          "zoomLevel": "{scale, number, percent}",
+          "fit": "Fit to screen",
+          "download": "Download SVG"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "Wait for agent message to complete"

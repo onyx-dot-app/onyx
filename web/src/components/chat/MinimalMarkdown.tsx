@@ -1,4 +1,5 @@
 import { AnswerCodeBlock, InlineCode } from "@/lib/answerText/codeBlocks";
+import { remarkOpenMermaidFence } from "@/lib/answerText/remarkOpenMermaidFence";
 import {
   MemoizedLink,
   MemoizedParagraph,
@@ -26,6 +27,11 @@ interface MinimalMarkdownProps {
   components?: MinimalMarkdownComponentOverrides;
 }
 
+const REMARK_PLUGINS: PluggableList = [
+  remarkOpenMermaidFence,
+  remarkGfm,
+  [remarkMath, { singleDollarTextMath: false }],
+];
 const REHYPE_PLUGINS: PluggableList = [rehypeKatex, rehypeDirection];
 
 export default function MinimalMarkdown({
@@ -62,10 +68,7 @@ export default function MinimalMarkdown({
         )}
         components={markdownComponents}
         rehypePlugins={REHYPE_PLUGINS}
-        remarkPlugins={[
-          remarkGfm,
-          [remarkMath, { singleDollarTextMath: false }],
-        ]}
+        remarkPlugins={REMARK_PLUGINS}
         urlTransform={transformLinkUri}
       >
         {content}

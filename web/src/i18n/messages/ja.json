@@ -12329,6 +12329,25 @@
           "message": "このファイルは利用できません。"
         }
       },
+      "mermaidDiagram": {
+        "label": "図",
+        "showCode": "コードを表示",
+        "showDiagram": "図を表示",
+        "expandButton": {
+          "label": "図を拡大"
+        },
+        "renderError": {
+          "title": "この図を表示できませんでした"
+        },
+        "loading": "図を描画しています…",
+        "viewer": {
+          "zoomIn": "拡大",
+          "zoomOut": "縮小",
+          "zoomLevel": "{scale, number, percent}",
+          "fit": "画面に合わせる",
+          "download": "SVG をダウンロード"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "エージェントのメッセージが完了するまでお待ちください"

@@ -12329,6 +12329,25 @@
           "message": "此文件不可用。"
         }
       },
+      "mermaidDiagram": {
+        "label": "图表",
+        "showCode": "显示代码",
+        "showDiagram": "显示图表",
+        "expandButton": {
+          "label": "展开图表"
+        },
+        "renderError": {
+          "title": "无法显示此图表"
+        },
+        "loading": "正在绘制图表…",
+        "viewer": {
+          "zoomIn": "放大",
+          "zoomOut": "缩小",
+          "zoomLevel": "{scale, number, percent}",
+          "fit": "适应屏幕",
+          "download": "下载 SVG"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "请等待智能体消息完成"

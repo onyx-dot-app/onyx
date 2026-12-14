@@ -12329,6 +12329,25 @@
           "message": "هذا الملف غير متاح."
         }
       },
+      "mermaidDiagram": {
+        "label": "مخطط",
+        "showCode": "إظهار الرمز",
+        "showDiagram": "إظهار المخطط",
+        "expandButton": {
+          "label": "توسيع المخطط"
+        },
+        "renderError": {
+          "title": "تعذّر عرض هذا المخطط"
+        },
+        "loading": "جارٍ عرض المخطط…",
+        "viewer": {
+          "zoomIn": "تكبير",
+          "zoomOut": "تصغير",
+          "zoomLevel": "{scale, number, percent}",
+          "fit": "ملاءمة الشاشة",
+          "download": "تنزيل SVG"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "انتظر اكتمال رسالة الوكيل"

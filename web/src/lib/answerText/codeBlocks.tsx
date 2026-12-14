@@ -1,10 +1,11 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, useState } from "react";
 import type { ExtraProps } from "react-markdown";
 import type { Element, ElementContent } from "hast";
 import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
 import { parseCodeFence } from "@/lib/answerText/codeFence";
+import { MermaidBlock } from "@/lib/answerText/mermaidBlock";
 
 /** The markdown still grows: code blocks keep their last line plain. */
 export const StreamingCodeContext = createContext(false);
@@ -41,14 +42,22 @@ export function AnswerCodeBlock({
     languageClass?.slice("language-".length),
     code?.data?.meta ?? undefined
   );
+  const source = code ? textOf(code.children).replace(/\n$/, "") : "";
+  const fenceOpen = code?.properties.dataFenceOpen === true;
+  // Whether this block first showed as open code.
+  const [streamed] = useState(fenceOpen);
   return (
     <div data-testid="answer-code-block" className="not-prose">
-      <CodeBlockBody
-        code={code ? textOf(code.children).replace(/\n$/, "") : ""}
-        language={language}
-        fileName={fileName}
-        streaming={streaming}
-      />
+      {language?.toLowerCase() === "mermaid" && !fenceOpen ? (
+        <MermaidBlock source={source} streamed={streamed} />
+      ) : (
+        <CodeBlockBody
+          code={source}
+          language={language}
+          fileName={fileName}
+          streaming={streaming}
+        />
+      )}
     </div>
   );
 }

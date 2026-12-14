@@ -11,6 +11,7 @@ import ReactMarkdown, {
   type Components,
   type ExtraProps,
 } from "react-markdown";
+import type { PluggableList } from "unified";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { ANSWER_REHYPE_PLUGINS } from "@/lib/answerText/rehypePlugins";
@@ -28,6 +29,7 @@ import {
 } from "@/lib/timeline/chat/message/codeUtils";
 import { stripPartialCitations } from "@/lib/answerText/utils";
 import { AnswerCodeBlock, InlineCode } from "@/lib/answerText/codeBlocks";
+import { remarkOpenMermaidFence } from "@/lib/answerText/remarkOpenMermaidFence";
 import { transformLinkUri } from "@/lib/utils";
 import { cn, clickOnKeyDown } from "@opal/utils";
 import { Text } from "@opal/components";
@@ -49,6 +51,12 @@ import {
 } from "@/lib/answerText/scrollableMarkdown";
 
 const LinkedMarkdownImage = createContext(false);
+
+const REPORT_REMARK_PLUGINS: PluggableList = [
+  remarkOpenMermaidFence,
+  remarkGfm,
+  [remarkMath, { singleDollarTextMath: true }],
+];
 
 export function MarkdownLinkContent({ children }: React.PropsWithChildren) {
   return (
@@ -264,10 +272,7 @@ export const renderMarkdown = (
           textSize
         )}
         components={markdownComponents}
-        remarkPlugins={[
-          remarkGfm,
-          [remarkMath, { singleDollarTextMath: true }],
-        ]}
+        remarkPlugins={REPORT_REMARK_PLUGINS}
         rehypePlugins={ANSWER_REHYPE_PLUGINS}
         urlTransform={transformLinkUri}
       >

@@ -137,7 +137,7 @@ export function answerFindSegments(
     includeMath = false,
     joinInline = false,
   }: {
-    /** Keep math source as text (find skips it). */
+    /** Keep math and diagram source as text (find skips them). */
     includeMath?: boolean;
     /** A skipped inline node (a citation) does not split the run, and a
      * space before it goes when punctuation follows: "Done [1]." reads
@@ -145,8 +145,11 @@ export function answerFindSegments(
     joinInline?: boolean;
   } = {}
 ): string[] {
+  const markdown = prepareAnswerMarkdown(stripPartialCitations(content));
+  // The source goes along: a plugin reads whether a fence closed from it.
   const tree: MarkdownAstNode = answerParser.runSync(
-    answerParser.parse(prepareAnswerMarkdown(stripPartialCitations(content)))
+    answerParser.parse(markdown),
+    markdown
   );
   const segments: string[] = [];
   let text = "";
@@ -183,6 +186,15 @@ export function answerFindSegments(
     }
     if (node.type === "code") {
       flush();
+      // A closed mermaid fence shows as a diagram, which find skips like math.
+      if (
+        !includeMath &&
+        "lang" in node &&
+        typeof node.lang === "string" &&
+        node.lang.toLowerCase() === "mermaid" &&
+        node.data?.hProperties?.dataFenceOpen !== true
+      )
+        return;
       // A code block shows one row per line.
       for (const line of (node.value ?? "").split(/\r\n?|\n/)) {
         if (line) segments.push(line);
