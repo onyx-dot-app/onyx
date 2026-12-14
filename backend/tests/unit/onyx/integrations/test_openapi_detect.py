@@ -231,6 +231,38 @@ def test_the_security_requirements_choose_the_sign_in(
     assert (sign_in and sign_in.auth_method) == expected
 
 
+WIDE_CODE = {**CODE, "scopes": {"r": "", "w": "", "admin": ""}}
+
+
+def _scoped(top: Any, *operations: Any) -> dict[str, Any]:
+    spec = _secured(top, *operations)
+    spec["components"]["securitySchemes"] = {
+        "oauth": {"type": "oauth2", "flows": {"authorizationCode": WIDE_CODE}}
+    }
+    return spec
+
+
+@pytest.mark.parametrize(
+    ("spec", "expected"),
+    [
+        # The requirement names the scopes, not the flow's whole list.
+        (_scoped([{"oauth": ["r"]}], None), ["r"]),
+        (_scoped([{"other": []}, {"oauth": ["w", "r"]}], None), ["w", "r"]),
+        (_scoped([{"oauth": []}], None), []),
+        # The operations that use the scheme add their scopes, once each.
+        (_scoped(None, [{"oauth": ["r"]}], [{"oauth": ["w", "r"]}]), ["r", "w"]),
+        # With no requirement, the first scheme with each scope of its flow.
+        (_scoped(None, None), ["r", "w", "admin"]),
+    ],
+)
+def test_an_oauth_sign_in_asks_for_the_scopes_of_its_requirement(
+    spec: dict[str, Any], expected: list[str]
+) -> None:
+    sign_in = detected_sign_in(spec, None)
+    assert sign_in is not None
+    assert sign_in.scopes == expected
+
+
 RELATIVE = {"authorizationUrl": "/oauth/authorize", "tokenUrl": "token", "scopes": 42}
 
 

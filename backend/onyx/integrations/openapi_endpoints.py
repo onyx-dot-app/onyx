@@ -584,20 +584,31 @@ _NO_SIGN_IN = ""
 
 def _met_requirement(
     requirements: list[Any], signs_in: dict[str, DetectedSignIn]
-) -> str | None:
+) -> tuple[str, list[str]] | None:
     """The first requirement Onyx can meet: ``_NO_SIGN_IN`` for ``{}`` or no
-    requirement, else the name of its one scheme. Onyx sends one credential,
-    so a requirement with more schemes is not met."""
+    requirement, else the name of its one scheme and the scopes it asks for.
+    Onyx sends one credential, so a requirement with more schemes is not
+    met."""
     if not requirements:
-        return _NO_SIGN_IN
+        return _NO_SIGN_IN, []
     for requirement in requirements:
         if requirement == {}:
-            return _NO_SIGN_IN
+            return _NO_SIGN_IN, []
         if isinstance(requirement, dict) and len(requirement) == 1:
-            (name,) = requirement
+            ((name, scopes),) = requirement.items()
             if name in signs_in:
-                return name
+                return name, [str(s) for s in scopes] if isinstance(
+                    scopes, list
+                ) else []
     return None
+
+
+def _with_scopes(sign_in: DetectedSignIn, scopes: list[str]) -> DetectedSignIn:
+    """An OAuth sign-in asks for the scopes of its requirement, not for each
+    scope that the flow lists."""
+    if sign_in.auth_method != "oauth2":
+        return sign_in
+    return sign_in.model_copy(update={"scopes": list(dict.fromkeys(scopes))})
 
 
 def detected_sign_in(
@@ -618,8 +629,10 @@ def detected_sign_in(
     }
     top = spec.get("security")
     if isinstance(top, list) and top:
-        name = _met_requirement(top, signs_in)
-        return signs_in.get(name) if name else None
+        met_top = _met_requirement(top, signs_in)
+        if met_top is None or not met_top[0]:
+            return None
+        return _with_scopes(signs_in[met_top[0]], met_top[1])
     declared = [
         operation["security"]
         for operation in _operations(spec).values()
@@ -628,9 +641,19 @@ def detected_sign_in(
     if not declared:
         # A top-level `security: []` says the API needs no sign-in.
         return None if top == [] else next(iter(signs_in.values()), None)
-    met = [_met_requirement(requirements, signs_in) for requirements in declared]
-    counts = Counter(name for name in met if name is not None)
+    met = [
+        found
+        for requirements in declared
+        if (found := _met_requirement(requirements, signs_in)) is not None
+    ]
+    counts = Counter(name for name, _ in met)
     if not counts:
         return None
     name = counts.most_common(1)[0][0]
-    return signs_in.get(name) if name else None
+    if not name:
+        return None
+    # The operations that use the scheme can each ask for other scopes.
+    return _with_scopes(
+        signs_in[name],
+        [scope for met_name, scopes in met if met_name == name for scope in scopes],
+    )
