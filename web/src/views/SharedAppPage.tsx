@@ -3,6 +3,7 @@
 import {
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useReducer,
   useRef,
@@ -50,7 +51,7 @@ import {
   useSharedChatSession,
 } from "@/lib/chat/hooks";
 import { fetchSettledChatSession } from "@/lib/chat/sessionReadiness";
-import { SharedChatContext } from "@/lib/chat/sharedChat";
+import { SharedChatContext, useOpenedSharedChats } from "@/lib/chat/sharedChat";
 import { ChatRightPanel } from "@/sections/chat/ChatRightPanel";
 import {
   INITIAL_RIGHT_PANEL,
@@ -84,6 +85,15 @@ export default function SharedAppPage({
         })
       : null
   );
+  // The sidebar lists the shared chats opened in this page load
+  const rememberSharedChat = useOpenedSharedChats((state) => state.remember);
+  const sharedChatId = chatSession?.chat_session_id;
+  const sharedChatTitle =
+    chatSession?.description || t("header.untitledChat.title");
+  useEffect(() => {
+    if (sharedChatId)
+      rememberSharedChat({ id: sharedChatId, title: sharedChatTitle });
+  }, [sharedChatId, sharedChatTitle, rememberSharedChat]);
   // The page keeps the panel's state: a shared chat has no chat store entry
   const [rightPanel, dispatchRightPanel] = useReducer(
     rightPanelReducer,

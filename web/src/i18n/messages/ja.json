@@ -16217,6 +16217,9 @@
       },
       "customize": {
         "label": "カスタマイズ"
+      },
+      "shared": {
+        "title": "共有"
       }
     },
     "chatButton": {

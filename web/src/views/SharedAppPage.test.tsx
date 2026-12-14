@@ -17,6 +17,7 @@ import type { OnyxDocument } from "@/lib/search/types";
 import { fetchChatFile } from "@/lib/chat/svc";
 import { resumeStream } from "@/app/app/services/lib";
 import SharedAppPage from "@/views/SharedAppPage";
+import { useOpenedSharedChats } from "@/lib/chat/sharedChat";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { RootLayoutRightPanelSlotContext } from "@opal/layouts";
 
@@ -245,7 +246,7 @@ function SharedChatInWorkspace({ children }: { children: ReactNode }) {
 }
 
 function renderSharedChat(chatSession: BackendChatSession) {
-  render(
+  return render(
     <SharedChatInWorkspace>
       <SharedAppPage chatSession={chatSession} persona={{ id: 7 } as Agent} />
     </SharedChatInWorkspace>
@@ -401,6 +402,19 @@ test("a shared chat's citation of a file without a link opens its preview in the
   );
   expect(panelToggle()).toHaveAttribute("aria-expanded", "true");
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("an opened shared chat is listed once for the sidebar", async () => {
+  useOpenedSharedChats.setState({ chats: [] });
+  const first = renderSharedChat(sharedChat());
+  await screen.findByRole("button", { name: "Start New Session" });
+  first.unmount();
+  renderSharedChat(sharedChat());
+  await screen.findByRole("button", { name: "Start New Session" });
+
+  expect(useOpenedSharedChats.getState().chats).toEqual([
+    { id: "shared", title: "Shared chat" },
+  ]);
 });
 
 test("a shared chat's title sits in the page header after Shared", async () => {

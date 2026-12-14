@@ -16217,6 +16217,9 @@
       },
       "customize": {
         "label": "Personnaliser"
+      },
+      "shared": {
+        "title": "Partagés"
       }
     },
     "chatButton": {

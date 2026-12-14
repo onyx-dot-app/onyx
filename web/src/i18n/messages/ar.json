@@ -16217,6 +16217,9 @@
       },
       "customize": {
         "label": "التخصيص"
+      },
+      "shared": {
+        "title": "مشتركة"
       }
     },
     "chatButton": {
