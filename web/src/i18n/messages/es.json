@@ -4182,7 +4182,7 @@
         "testrailBaseUrl": "Por ejemplo, https://yourcompany.testrail.io.",
         "googleServiceAccountKey": "Sube o pega la clave `.json` de una cuenta de servicio de Google con delegación de todo el dominio.",
         "confluencePersonalAccessToken": "Pega el [token de acceso personal](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) de tu cuenta de administrador de Confluence.",
-        "slackOrgAdminToken": "Onyx usa este token para agregar el bot a cada canal privado dentro del alcance. El User OAuth Token (`xoxp-`) de una app que un administrador o propietario de la organización instaló en toda la organización Enterprise. Agregue los scopes de usuario `admin.conversations:read` y `admin.conversations:write`. El administrador debe poder gestionar los canales privados."
+        "slackOrgAdminToken": "El User OAuth Token (`xoxp-`) de la misma app, que un administrador o propietario de la organización con permiso para gestionar canales privados instaló en toda la organización Enterprise Grid. Agregue los scopes de usuario `admin.conversations:read` y `admin.conversations:write`."
       },
       "options": {
         "ldaps": "LDAPS",
@@ -4220,7 +4220,7 @@
           "zendeskOAuthClient": "El conector inicia sesión con un cliente OAuth del Centro de administración de Zendesk. Establezca el tipo de cliente en Confidencial. Proporcione el ID y el secreto del cliente.",
           "zendeskApiToken": "El conector inicia sesión con el correo electrónico y el token de API de un agente. Zendesk deja de aceptar tokens de API el 30 de abril de 2027. Use un cliente OAuth para los conectores nuevos.",
           "slackBotToken": "El conector inicia sesión con el token del bot de una app de Slack. El bot se une solo a los canales públicos. Para indexar un canal privado, invite al bot a ese canal.",
-          "slackOrgAdmin": "Para organizaciones de Slack Enterprise. El conector lee los canales con el token del bot. Con el token de administrador de la organización, encuentra cada canal privado de su alcance y agrega el bot, así que nadie tiene que invitarlo. Los miembros del canal ven que el bot se une. Establezca Acceso a documentos en Sincronizar con Slack para que solo los miembros del canal puedan buscar los mensajes privados."
+          "slackOrgAdmin": "Solo para Slack Enterprise Grid. El conector lee los canales con el token del bot. Con el token de administrador de la organización, encuentra cada canal privado de su alcance y agrega el bot, así que nadie tiene que invitarlo. Los miembros del canal ven que el bot se une. Establezca Acceso a documentos en Sincronizar con Slack para que solo los miembros del canal puedan buscar los mensajes privados."
         }
       },
       "oauth": {

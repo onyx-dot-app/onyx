@@ -4182,7 +4182,7 @@
         "testrailBaseUrl": "예: https://yourcompany.testrail.io.",
         "googleServiceAccountKey": "도메인 전체 위임이 설정된 Google 서비스 계정의 `.json` 키를 업로드하거나 붙여 넣으세요.",
         "confluencePersonalAccessToken": "Confluence 관리자 계정의 [개인 액세스 토큰](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)을 붙여 넣으세요.",
-        "slackOrgAdminToken": "Onyx는 이 토큰으로 범위 안의 모든 비공개 채널에 봇을 추가합니다. 조직 관리자 또는 소유자가 Enterprise 조직 전체에 설치한 앱의 User OAuth Token(`xoxp-`)입니다. 사용자 스코프 `admin.conversations:read` 및 `admin.conversations:write`를 추가하세요. 관리자는 비공개 채널을 관리할 수 있어야 합니다."
+        "slackOrgAdminToken": "같은 앱의 User OAuth Token(`xoxp-`)으로, 비공개 채널을 관리할 수 있는 조직 관리자 또는 소유자가 Enterprise Grid 조직 전체에 설치한 것입니다. 사용자 스코프 `admin.conversations:read` 및 `admin.conversations:write`를 추가하세요."
       },
       "options": {
         "ldaps": "LDAPS",
@@ -4220,7 +4220,7 @@
           "zendeskOAuthClient": "커넥터는 Zendesk 관리 센터의 OAuth 클라이언트로 로그인합니다. 클라이언트 종류를 기밀로 설정하고 클라이언트 ID와 시크릿을 입력하세요.",
           "zendeskApiToken": "커넥터는 상담원의 이메일과 API 토큰으로 로그인합니다. Zendesk는 2027년 4월 30일부터 API 토큰을 허용하지 않습니다. 새 커넥터에는 OAuth 클라이언트를 사용하세요.",
           "slackBotToken": "커넥터는 Slack 앱의 봇 토큰으로 로그인합니다. 봇은 공개 채널에 스스로 참여합니다. 비공개 채널을 인덱싱하려면 해당 채널에 봇을 초대하세요.",
-          "slackOrgAdmin": "Slack Enterprise 조직용입니다. 커넥터는 봇 토큰으로 채널을 읽습니다. 조직 관리자 토큰으로 범위 안의 모든 비공개 채널을 찾아 봇을 추가하므로 봇을 초대할 필요가 없습니다. 채널 멤버에게는 봇이 참여한 것이 표시됩니다. 채널 멤버만 비공개 메시지를 검색할 수 있도록 문서 액세스를 “Slack와(과) 동기화”로 설정하세요."
+          "slackOrgAdmin": "Slack Enterprise Grid 전용입니다. 커넥터는 봇 토큰으로 채널을 읽습니다. 조직 관리자 토큰으로 범위 안의 모든 비공개 채널을 찾아 봇을 추가하므로 봇을 초대할 필요가 없습니다. 채널 멤버에게는 봇이 참여한 것이 표시됩니다. 채널 멤버만 비공개 메시지를 검색할 수 있도록 문서 액세스를 “Slack와(과) 동기화”로 설정하세요."
         }
       },
       "oauth": {

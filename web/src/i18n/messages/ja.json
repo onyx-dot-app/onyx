@@ -4182,7 +4182,7 @@
         "testrailBaseUrl": "例: https://yourcompany.testrail.io。",
         "googleServiceAccountKey": "ドメイン全体の委任を設定した Google サービスアカウントの `.json` キーをアップロードまたは貼り付けてください。",
         "confluencePersonalAccessToken": "Confluence 管理者アカウントの[個人用アクセストークン](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)を貼り付けてください。",
-        "slackOrgAdminToken": "Onyx はこのトークンを使って、対象範囲のすべてのプライベートチャンネルにボットを追加します。組織管理者またはオーナーが Enterprise 組織全体にインストールしたアプリの User OAuth Token (`xoxp-`)。ユーザースコープ `admin.conversations:read` と `admin.conversations:write` を追加してください。管理者はプライベートチャンネルを管理できる必要があります。"
+        "slackOrgAdminToken": "同じアプリの User OAuth Token (`xoxp-`)。プライベートチャンネルを管理できる組織管理者またはオーナーが Enterprise Grid 組織全体にインストールしたものです。ユーザースコープ `admin.conversations:read` と `admin.conversations:write` を追加してください。"
       },
       "options": {
         "ldaps": "LDAPS",
@@ -4220,7 +4220,7 @@
           "zendeskOAuthClient": "コネクタは Zendesk 管理センターの OAuth クライアントでサインインします。クライアントの種類を「機密」に設定し、クライアント ID とシークレットを入力してください。",
           "zendeskApiToken": "コネクタはエージェントのメールアドレスと API トークンでサインインします。Zendesk は 2027 年 4 月 30 日に API トークンの受け付けを終了します。新しいコネクタには OAuth クライアントを使用してください。",
           "slackBotToken": "コネクタは Slack アプリのボットトークンでサインインします。ボットはパブリックチャンネルに自動で参加します。プライベートチャンネルをインデックスするには、そのチャンネルにボットを招待してください。",
-          "slackOrgAdmin": "Slack Enterprise 組織向けです。コネクタはボットトークンでチャンネルを読み取ります。組織管理者トークンで対象範囲内のすべてのプライベートチャンネルを見つけてボットを追加するため、ボットを招待する必要はありません。チャンネルメンバーにはボットの参加が表示されます。プライベートメッセージをチャンネルメンバーだけが検索できるように、ドキュメントへのアクセスを「Slackと同期」に設定してください。"
+          "slackOrgAdmin": "Slack Enterprise Grid 専用です。コネクタはボットトークンでチャンネルを読み取ります。組織管理者トークンで対象範囲内のすべてのプライベートチャンネルを見つけてボットを追加するため、ボットを招待する必要はありません。チャンネルメンバーにはボットの参加が表示されます。プライベートメッセージをチャンネルメンバーだけが検索できるように、ドキュメントへのアクセスを「Slackと同期」に設定してください。"
         }
       },
       "oauth": {

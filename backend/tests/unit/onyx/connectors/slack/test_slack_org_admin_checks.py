@@ -17,6 +17,7 @@ from onyx.connectors.capability_checks.models import (
 )
 from onyx.connectors.capability_checks.runner import run_capability_checks
 from onyx.connectors.exceptions import (
+    ConnectorValidationError,
     CredentialExpiredError,
     CredentialInvalidError,
     InconclusiveValidationError,
@@ -166,6 +167,15 @@ class TestSignInAsOrgAdmin:
         gateway = _org_gateway(admin_auth)
 
         with pytest.raises(InsufficientPermissionsError, match="org-wide install"):
+            _run(_AUTH_CHECK_ID, _context(gateway))
+
+    def test_a_workspace_off_grid_fails_and_names_enterprise_grid(self) -> None:
+        gateway = _org_gateway(
+            _admin_auth(enterprise_id=None, is_enterprise_install=False)
+        )
+        gateway.check_auth.return_value = auth_response(enterprise_id=None)
+
+        with pytest.raises(ConnectorValidationError, match="Enterprise Grid"):
             _run(_AUTH_CHECK_ID, _context(gateway))
 
     def test_tokens_from_different_orgs_fail(self) -> None:

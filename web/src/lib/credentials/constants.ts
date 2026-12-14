@@ -389,11 +389,12 @@ export const CREDENTIAL_SPECS = {
         fields: ["slack_bot_token"],
       },
       {
-        // Slack Enterprise only: the admin token adds the bot to every
+        // Slack Enterprise Grid only: the admin token adds the bot to every
         // private channel in scope.
         value: "org_admin",
         label: "botAndOrgAdminTokens",
         description: "slackOrgAdmin",
+        showDescription: true,
         fields: ["slack_bot_token", "slack_admin_token"],
       },
     ],

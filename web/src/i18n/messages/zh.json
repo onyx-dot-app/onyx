@@ -4182,7 +4182,7 @@
         "testrailBaseUrl": "例如 https://yourcompany.testrail.io。",
         "googleServiceAccountKey": "上传或粘贴已启用全网域委派的 Google 服务账号的 `.json` 密钥。",
         "confluencePersonalAccessToken": "粘贴您的 Confluence 管理员账户的[个人访问令牌](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)。",
-        "slackOrgAdminToken": "Onyx 使用此令牌将机器人添加到范围内的每个私有频道。由组织管理员或所有者安装到整个 Enterprise 组织的应用的 User OAuth Token（`xoxp-`）。请添加用户范围 `admin.conversations:read` 和 `admin.conversations:write`。该管理员必须能够管理私有频道。"
+        "slackOrgAdminToken": "同一应用的 User OAuth Token（`xoxp-`），由能够管理私有频道的组织管理员或所有者安装到整个 Enterprise Grid 组织。请添加用户范围 `admin.conversations:read` 和 `admin.conversations:write`。"
       },
       "options": {
         "ldaps": "LDAPS",
@@ -4220,7 +4220,7 @@
           "zendeskOAuthClient": "连接器使用 Zendesk 管理中心中的 OAuth 客户端登录。将客户端类型设为“机密”，并提供客户端 ID 和密钥。",
           "zendeskApiToken": "连接器使用客服人员的电子邮件和 API 令牌登录。Zendesk 将于 2027 年 4 月 30 日停止接受 API 令牌。新连接器请使用 OAuth 客户端。",
           "slackBotToken": "连接器使用 Slack 应用的机器人令牌登录。机器人会自动加入公开频道。要索引私有频道，请将机器人邀请到该频道。",
-          "slackOrgAdmin": "适用于 Slack Enterprise 组织。连接器使用机器人令牌读取频道，并使用组织管理员令牌查找其范围内的每个私有频道并添加机器人，因此无需邀请机器人。频道成员会看到机器人加入。请将“文档访问”设置为“与 Slack 同步”，以便只有频道成员可以搜索私有消息。"
+          "slackOrgAdmin": "仅适用于 Slack Enterprise Grid。连接器使用机器人令牌读取频道，并使用组织管理员令牌查找其范围内的每个私有频道并添加机器人，因此无需邀请机器人。频道成员会看到机器人加入。请将“文档访问”设置为“与 Slack 同步”，以便只有频道成员可以搜索私有消息。"
         }
       },
       "oauth": {

@@ -712,10 +712,11 @@ class _OrgAdminTokenAuthCheck(_SlackCheck):
             check_id=_ORG_ADMIN_AUTH_CHECK_ID,
             display_name="Sign in as Org Admin",
             remediation=(
-                "Install the Slack app on the whole Enterprise org as an Org "
-                "Admin or Owner, with the `admin.conversations:read` and "
-                "`admin.conversations:write` user scopes. Paste its User OAuth "
-                "Token (`xoxp-...`) into the credential."
+                "Slack Enterprise Grid only. Install the Slack app on the whole "
+                "Enterprise Grid org as an Org Admin or Owner, with the "
+                "`admin.conversations:read` and `admin.conversations:write` user "
+                "scopes. Paste its User OAuth Token (`xoxp-...`) into the "
+                "credential."
             ),
             fails_when_unreachable=True,
             timeout_text=sign_in_timeout_text("Slack"),
@@ -760,6 +761,18 @@ class _OrgAdminTokenAuthCheck(_SlackCheck):
                     f"reach {SLACK_DOMAIN}."
                 ),
             ) from e
+        bot_auth = _auth_test(slack_client)
+        if not bot_auth.enterprise_id:
+            raise ConnectorValidationError(
+                "Bot and Org Admin Tokens works only on Slack Enterprise Grid, "
+                "and the bot's workspace is not on Enterprise Grid. Slack's admin "
+                "methods exist only on Enterprise Grid.",
+                summary="Workspace is not on Enterprise Grid",
+                description=(
+                    "Bot and Org Admin Tokens needs a Slack Enterprise Grid org.\n"
+                    "Use Bot Token, and invite the bot to each private channel."
+                ),
+            )
         if not admin_auth.enterprise_id or not admin_auth.is_enterprise_install:
             raise InsufficientPermissionsError(
                 "The Org Admin token does not come from an install on a whole "
@@ -771,7 +784,6 @@ class _OrgAdminTokenAuthCheck(_SlackCheck):
                     "an Org Admin or Owner."
                 ),
             )
-        bot_auth = _auth_test(slack_client)
         if bot_auth.enterprise_id != admin_auth.enterprise_id:
             raise CredentialInvalidError(
                 f"The bot token is for Enterprise org `{bot_auth.enterprise_id}`, "
