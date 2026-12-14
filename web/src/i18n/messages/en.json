@@ -13157,9 +13157,6 @@
           "sharedTitle": "Chat shared",
           "title": "Share this chat"
         },
-        "linkCopiedToast": {
-          "message": "Share link copied to clipboard!"
-        },
         "linkInput": {
           "copyTooltip": "Copy link"
         },

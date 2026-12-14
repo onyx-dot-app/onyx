@@ -13157,9 +13157,6 @@
           "sharedTitle": "تمت مشاركة المحادثة",
           "title": "مشاركة هذه المحادثة"
         },
-        "linkCopiedToast": {
-          "message": "تم نسخ رابط المشاركة إلى الحافظة!"
-        },
         "linkInput": {
           "copyTooltip": "نسخ الرابط"
         },

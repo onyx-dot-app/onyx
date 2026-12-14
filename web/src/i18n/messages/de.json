@@ -13157,9 +13157,6 @@
           "sharedTitle": "Chat geteilt",
           "title": "Diesen Chat teilen"
         },
-        "linkCopiedToast": {
-          "message": "Freigabelink in die Zwischenablage kopiert!"
-        },
         "linkInput": {
           "copyTooltip": "Link kopieren"
         },

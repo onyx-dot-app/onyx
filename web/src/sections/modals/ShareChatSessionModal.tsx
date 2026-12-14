@@ -135,7 +135,6 @@ export default function ShareChatSessionModal({
     link.textContent = url;
     try {
       await copyText(url, link.outerHTML);
-      toast.success(t("linkCopiedToast.message"));
     } catch {
       toast.info(t("manualCopyToast.message"));
     }

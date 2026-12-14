@@ -13157,9 +13157,6 @@
           "sharedTitle": "Discussion partagée",
           "title": "Partager cette discussion"
         },
-        "linkCopiedToast": {
-          "message": "Lien de partage copié dans le presse-papiers !"
-        },
         "linkInput": {
           "copyTooltip": "Copier le lien"
         },

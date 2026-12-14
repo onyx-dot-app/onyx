@@ -145,8 +145,6 @@ test.describe("Share Chat Session Modal", () => {
 
     await share.submit.click();
 
-    await share.expectToast("Share link copied to clipboard!");
-
     await chatPage.expectClipboardText(await share.link.inputValue());
 
     await share.dismiss();

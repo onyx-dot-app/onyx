@@ -13157,9 +13157,6 @@
           "sharedTitle": "对话已共享",
           "title": "共享此对话"
         },
-        "linkCopiedToast": {
-          "message": "共享链接已复制到剪贴板！"
-        },
         "linkInput": {
           "copyTooltip": "复制链接"
         },

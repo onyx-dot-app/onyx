@@ -13157,9 +13157,6 @@
           "sharedTitle": "チャットを共有しました",
           "title": "このチャットを共有"
         },
-        "linkCopiedToast": {
-          "message": "共有リンクをクリップボードにコピーしました！"
-        },
         "linkInput": {
           "copyTooltip": "リンクをコピー"
         },
