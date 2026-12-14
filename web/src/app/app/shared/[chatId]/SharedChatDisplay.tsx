@@ -11,7 +11,6 @@ import {
 import { createPortal } from "react-dom";
 import { humanReadableFormat } from "@opal/time";
 import { BackendChatSession, type Message } from "@/app/app/types";
-import { processRawChatHistory } from "@/app/app/services/lib";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
 import HumanMessage from "@/lib/timeline/chat/message/HumanMessage";
 import { ErrorBanner } from "@/lib/timeline/chat/message/ErrorBanner";
@@ -49,7 +48,11 @@ import {
   NO_LOADED_PUBLISHED_FILES,
   startChatLoad,
 } from "@/lib/chat/publishedFiles";
-import { useOpenArtifactFromUrl, usePublishedFiles } from "@/lib/chat/hooks";
+import {
+  useOpenArtifactFromUrl,
+  usePublishedFiles,
+  useSharedChatSession,
+} from "@/lib/chat/hooks";
 import { fetchSettledChatSession } from "@/lib/chat/sessionReadiness";
 import { ToolRequestDeciderContext } from "@/lib/chat/toolApprovals";
 import { ChatRightPanel } from "@/sections/chat/ChatRightPanel";
@@ -100,18 +103,15 @@ export default function SharedChatDisplay({
     page: BackendChatSession;
     chatLoad: ChatLoad;
   } | null>(null);
-  const sharedMessageTree = useMemo(
-    () =>
-      chatSession &&
-      processRawChatHistory(chatSession.messages, chatSession.packets),
-    [chatSession]
-  );
+  // A running answer streams live, then shows its saved page.
+  const { page: sharedPage, messageTree: sharedMessageTree } =
+    useSharedChatSession(chatSession);
   const chat = useMemo(() => {
-    if (!chatSession || !sharedMessageTree) return null;
+    if (!chatSession || !sharedPage || !sharedMessageTree) return null;
     // The server rendered the first page: sequence 0
     const loaded = addLoadedPublishedFiles(
       NO_LOADED_PUBLISHED_FILES,
-      chatSession,
+      sharedPage,
       { sequence: 0, heldFileIds: new Set() }
     );
     return {
@@ -122,7 +122,7 @@ export default function SharedChatDisplay({
           ? addLoadedPublishedFiles(loaded, reloaded.page, reloaded.chatLoad)
           : loaded,
     };
-  }, [chatSession, sharedMessageTree, reloaded]);
+  }, [chatSession, sharedPage, sharedMessageTree, reloaded]);
   const publishedFiles = usePublishedFiles(chat);
   const sessionId = chatSession?.chat_session_id ?? null;
   const reloadFiles = useCallback(async () => {

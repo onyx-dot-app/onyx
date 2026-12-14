@@ -1186,7 +1186,24 @@ heartbeats, so `followChatSession` drops `chat_heartbeat` itself, and the
 `replay_end` marker of a continuation stream. A resumed
 error packet turns its answer into an `error` node. The backend decides whether
 queued input can run. When
-the reader ends, it settles the session.
+the reader ends, it settles the session. `followChatSession` reads through
+`lib/chat/settleChatSession.ts:readStreamBatches`, which owns the cursor
+batches, the backlog restore, the model-index routing and the error rows, and
+needs no chat store.
+
+**Shared view live answer.** The shared view (`app/app/shared/[chatId]`) loads
+its page on the server. When the owner's answer still runs, that page has a
+`running` placeholder row ("Response was terminated...") and `current_stream`.
+`lib/chat/hooks.ts:useSharedChatSession` shows the stream's rows reset by
+`prepareSavedChat`, and `lib/chat/settleChatSession.ts:followSharedChat` reads the
+stream with `readStreamBatches` and `resumeStream(..., { shared: true })`
+(`resume-stream?is_shared=True`). Each live batch replaces the rows. When the
+reader ends, it reads the shared page again with `fetchSettledChatSession`
+(`cache: "no-store"`), and the saved page replaces the live rows once it
+holds the stream's end. A turn without a stream to read, a 404, or a stream
+that ended while the chat still runs polls the page every `CHAT_STATUS_POLL_MS`
+until the chat is idle. A next stream, such as a continuation, is followed
+the same way. The shared view does not watch for turns that start after its load.
 
 When the user opens a session, it is fetched again when its state is
 `input` or `unconfirmed`, or its `AbortController` is aborted. In the last two
