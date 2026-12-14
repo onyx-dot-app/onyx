@@ -1,3 +1,4 @@
+from typing import Literal
 from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlparse
 
@@ -287,3 +288,53 @@ async def test_existing_registration_keeps_negotiated_token_auth(
     assert token_request is not None
     assert token_request.headers["Authorization"].startswith("Basic ")
     assert b"client_secret=" not in token_request.content
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("setup_mode", "expects_basic"),
+    [("own_client", True), (None, True), ("automatic", False)],
+)
+async def test_entered_client_exchange_uses_basic_when_server_requires_it(
+    cache: FakeCache,
+    setup_mode: Literal["own_client", "automatic"] | None,
+    expects_basic: bool,
+) -> None:
+    request = _request().model_copy(update={"oauth_setup_mode": setup_mode})
+    _, _, url = await setup_oauth.start_setup_oauth(request, "owner", {})
+    assert url is not None
+    state = parse_qs(urlparse(url).query)["state"][0]
+    attempt = setup_oauth.consume_setup_oauth(state, "owner")
+    assert not cache.store
+    assert attempt.oauth_metadata is not None
+    attempt.oauth_metadata.token_endpoint_auth_methods_supported = [
+        "client_secret_basic"
+    ]
+    token_request = None
+
+    async def exchange(
+        self: setup_oauth.OnyxOAuthClientProvider,
+        code: str,
+        verifier: str,
+        *,
+        resource: str | None,
+    ) -> OAuthToken:
+        nonlocal token_request
+        token_request = await self._exchange_token_authorization_code(
+            code, verifier, token_data={"resource": resource} if resource else None
+        )
+        return OAuthToken(access_token="access", token_type="Bearer")
+
+    with patch.object(
+        setup_oauth.OnyxOAuthClientProvider,
+        "complete_authorization_code_exchange",
+        new=exchange,
+    ):
+        await setup_oauth.complete_setup_oauth(attempt, "code")
+    assert token_request is not None
+    if expects_basic:
+        assert token_request.headers["Authorization"].startswith("Basic ")
+        assert b"client_secret=" not in token_request.content
+    else:
+        assert "Authorization" not in token_request.headers
+        assert b"client_secret=client-secret" in token_request.content

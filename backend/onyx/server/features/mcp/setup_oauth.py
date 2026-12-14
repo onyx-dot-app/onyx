@@ -283,6 +283,10 @@ async def complete_setup_oauth(
     provider = make_oauth_provider_with_storage(_connection(attempt.request), storage)
     context = provider.context
     context.client_info = attempt.client_information
+    context.admin_entered_client = (
+        attempt.request.oauth_setup_mode
+        or ("own_client" if attempt.request.oauth_client_id else None)
+    ) == "own_client"
     context.client_metadata.redirect_uris = [attempt.redirect_uri]
     context.client_metadata.scope = attempt.scope
     context.oauth_metadata = attempt.oauth_metadata
