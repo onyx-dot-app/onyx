@@ -188,3 +188,47 @@ test("closing a step at the end of a short list follows new steps again", async 
     jest.restoreAllMocks();
   }
 });
+
+test("a running card that takes over an open step that fits does not follow past it", async () => {
+  const observers: ResizeObserverCallback[] = [];
+  const resized = () =>
+    observers.forEach((callback) => callback([], {} as ResizeObserver));
+  jest.spyOn(global, "ResizeObserver").mockImplementation((callback) => {
+    observers.push(callback);
+    return {
+      observe: () => {},
+      unobserve: () => {},
+      disconnect: () => {},
+    } as unknown as ResizeObserver;
+  });
+  try {
+    render(
+      <RunCard
+        steps={steps}
+        workingText="Working"
+        isActive
+        appear={false}
+        stepOpenState={{ openIds: new Set(["b"]), setOpen: () => {} }}
+        renderStep={(step) => (
+          <RunStep
+            id={step.id}
+            status={step.status}
+            title={`Step ${step.id}`}
+            body={<p>{`Body ${step.id}`}</p>}
+          />
+        )}
+      />
+    );
+    const list = (await screen.findByText("Body b")).closest(
+      ".overflow-y-auto"
+    );
+    if (!(list instanceof HTMLElement)) throw new Error("no step list");
+    Object.defineProperty(list, "clientHeight", { value: 100 });
+    Object.defineProperty(list, "scrollHeight", { value: 600 });
+
+    resized();
+    expect(list.scrollTop).toBe(0);
+  } finally {
+    jest.restoreAllMocks();
+  }
+});

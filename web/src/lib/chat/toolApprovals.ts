@@ -447,6 +447,13 @@ interface ToolRequestUiState {
     questionRequestId: string,
     draft: ToolQuestionDraft
   ) => void;
+  /** Question requests whose answers are being sent, so a card that the dock
+   *  swaps out and back cannot send them again before the first send ends. */
+  submittingQuestions: ReadonlySet<string>;
+  setQuestionSubmitting: (
+    questionRequestId: string,
+    submitting: boolean
+  ) => void;
 }
 
 export const useToolRequestUi = create<ToolRequestUiState>()((set, get) => ({
@@ -456,6 +463,14 @@ export const useToolRequestUi = create<ToolRequestUiState>()((set, get) => ({
   shownRequestId: null,
   setShownRequestId: (requestId) => set({ shownRequestId: requestId }),
   questionDrafts: new Map(),
+  submittingQuestions: new Set(),
+  setQuestionSubmitting: (questionRequestId, submitting) =>
+    set((state) => {
+      const next = new Set(state.submittingQuestions);
+      if (submitting) next.add(questionRequestId);
+      else next.delete(questionRequestId);
+      return { submittingQuestions: next };
+    }),
   saveQuestionDraft: (questionRequestId, draft) =>
     set((state) => ({
       questionDrafts: new Map(state.questionDrafts).set(

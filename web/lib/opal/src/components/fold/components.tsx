@@ -181,7 +181,7 @@ function FoldRoot({
       else if (container && item) scrollToOpenEnd(container, item);
       return;
     }
-    const to = open ? content.offsetHeight : 0;
+    let to = open ? content.offsetHeight : 0;
     const timing = { duration: FOLD_OPEN_MS, easing: FOLD_EASING };
     const height = box.animate(
       // oxlint-disable-next-line react-doctor/no-layout-property-animation -- an accordion moves layout: the content below and the scroll area follow the fold's height
@@ -201,37 +201,36 @@ function FoldRoot({
       }
     );
     animationsRef.current = [height, fade];
+    let resize: ResizeObserver | null = null;
     height.onfinish = () => {
       animationsRef.current = [];
+      resize?.disconnect();
       if (!open) setClosing(false);
     };
 
     // Inside a scroll area, the area's scroll moves with the fold, on the
     // fold's own curve and clock (the height animation's progress), so both
-    // start slow, peak and settle together. Its end is known up front:
+    // start slow, peak and settle together. Its end is set up front (content
+    // that grows while the fold opens moves it, below):
     // - opening (pin): the part of the item hidden below once the fold reaches
     //   its full height, never past the item's top;
     // - closing (unpin): where the area ends up once the body is gone, the
     //   current scroll capped at the area's new maximum.
     // A scroll by the user against that direction stops it.
-    if (!container || !item) return;
-    const startTop = container.scrollTop;
+    const startTop = container?.scrollTop ?? 0;
     let endTop = startTop;
-    if (open) {
-      endTop = openEndTop(container, item, to - from);
-    } else {
-      const contentHeight = container.scrollHeight - from;
-      const areaHeight = Math.min(container.clientHeight, contentHeight);
-      endTop = Math.min(startTop, Math.max(0, contentHeight - areaHeight));
-    }
-    if (Math.abs(endTop - startTop) <= 0.5) return;
     let expectedTop = startTop;
+    let userScrolled = false;
     const follow = () => {
       frameRef.current = null;
+      if (!container) return;
       // A scroll against the motion, from where it left the area, is the
       // user's.
       const moved = container.scrollTop - expectedTop;
-      if (open ? moved < -1 : moved > 1) return;
+      if (open ? moved < -1 : moved > 1) {
+        userScrolled = true;
+        return;
+      }
       const progress = Math.min(
         1,
         Number(height.currentTime ?? FOLD_OPEN_MS) / FOLD_OPEN_MS
@@ -242,7 +241,48 @@ function FoldRoot({
       if (progress < 1 && height.playState !== "idle")
         frameRef.current = requestAnimationFrame(follow);
     };
-    frameRef.current = requestAnimationFrame(follow);
+    const startFollow = () => {
+      if (
+        frameRef.current === null &&
+        !userScrolled &&
+        Math.abs(endTop - startTop) > 0.5
+      )
+        frameRef.current = requestAnimationFrame(follow);
+    };
+
+    if (container && item) {
+      if (open) {
+        endTop = openEndTop(container, item, to - from);
+      } else {
+        const contentHeight = container.scrollHeight - from;
+        const areaHeight = Math.min(container.clientHeight, contentHeight);
+        endTop = Math.min(startTop, Math.max(0, contentHeight - areaHeight));
+      }
+      startFollow();
+    }
+    if (!open) return;
+
+    // Content that grows while the fold opens (a streaming body) moves both
+    // ends: the height animates to the new height on the same clock, and the
+    // scroll shows the new part, also when the item first fitted.
+    const observer = new ResizeObserver(() => {
+      const next = content.offsetHeight;
+      if (Math.abs(next - to) <= 0.5 || height.playState === "finished") return;
+      to = next;
+      const effect = height.effect;
+      if (effect instanceof KeyframeEffect)
+        effect.setKeyframes([{ height: `${from}px` }, { height: `${to}px` }]);
+      if (!container || !item) return;
+      endTop = openEndTop(
+        container,
+        item,
+        to - box.getBoundingClientRect().height
+      );
+      startFollow();
+    });
+    observer.observe(content);
+    resize = observer;
+    return () => observer.disconnect();
   }, [open, scrollContainerRef]);
 
   // The fade is on the content alone, so a frame around it stays visible.
