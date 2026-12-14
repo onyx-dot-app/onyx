@@ -36,6 +36,9 @@ from onyx.microvm.registry import (
     get_sandbox_daemon_key,
     set_sandbox_daemon_key,
 )
+from onyx.server.features.sandbox.container.disk_limit import (
+    delete_if_over_disk_limit,
+)
 from onyx.server.features.sandbox.container.models import (
     ContainerRecord,
     ContainerSpec,
@@ -615,6 +618,8 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
         for found in self.runtime.list_containers(deadline):
             if time.monotonic() >= deadline:
                 break
+            if delete_if_over_disk_limit(self.runtime, found):
+                continue
             record = (
                 None
                 if found.tenant_id is None or found.sandbox_id is None

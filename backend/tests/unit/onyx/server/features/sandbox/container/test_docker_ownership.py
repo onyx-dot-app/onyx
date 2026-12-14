@@ -23,22 +23,29 @@ def _matches(labels: dict[str, str], wanted: list[list[str]]) -> bool:
     return all(labels.get(key) == value for key, value in wanted)
 
 
-class _FakeContainers:
+class _FakeApi:
     """Applies ``label`` filters the way the Docker API does: every
     ``key=value`` entry must match."""
 
     def __init__(self, containers: list[MagicMock]) -> None:
         self._containers = containers
+        self.sizes: list[bool] = []
 
-    def list(
+    def containers(
         self,
         *,
-        all: bool,
-        filters: dict[str, list[str]],  # noqa: A002 - Docker SDK name
-    ) -> list[MagicMock]:
+        all: bool,  # noqa: A002 - Docker SDK name
+        filters: dict[str, list[str]],
+        size: bool,
+    ) -> list[dict[str, object]]:
         assert all
+        self.sizes.append(size)
         wanted = [entry.split("=", 1) for entry in filters["label"]]
-        return [c for c in self._containers if _matches(c.labels, wanted)]
+        return [
+            {"Id": c.id, "Labels": c.labels, "SizeRw": 4096}
+            for c in self._containers
+            if _matches(c.labels, wanted)
+        ]
 
 
 def _labels(network: str, *, harness: bool = True) -> dict[str, str]:
@@ -53,20 +60,25 @@ def _labels(network: str, *, harness: bool = True) -> dict[str, str]:
 
 
 def test_sweep_lists_only_this_deployments_harness_containers() -> None:
-    docker = MagicMock()
-    docker.containers = _FakeContainers(
+    api = _FakeApi(
         [
             _container("ours", _labels(_NETWORK)),
             _container("other", _labels("other_onyx_sandbox")),
             _container("craft", _labels(_NETWORK, harness=False)),
         ]
     )
+    docker = MagicMock()
+    docker.api = api
     runtime = DockerRuntime.__new__(DockerRuntime)
     runtime._cleanup_docker = docker
     runtime._network_name = _NETWORK
 
-    ids = runtime._owned_container_ids(
-        [f"{LABEL_SANDBOX_KIND}={SANDBOX_KIND_HARNESS}"], deadline=float("inf")
+    listed = runtime._owned_containers(
+        [f"{LABEL_SANDBOX_KIND}={SANDBOX_KIND_HARNESS}"],
+        deadline=float("inf"),
+        size=True,
     )
 
-    assert ids == ["ours"]
+    assert [item["Id"] for item in listed] == ["ours"]
+    assert listed[0]["SizeRw"] == 4096
+    assert api.sizes == [True]

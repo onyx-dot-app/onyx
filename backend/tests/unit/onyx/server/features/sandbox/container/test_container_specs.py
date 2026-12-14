@@ -149,6 +149,7 @@ def test_the_docker_container_is_hardened_and_labeled() -> None:
         memory_limit="2g",
         cpu_limit=1.5,
         pids_limit=2048,
+        disk_limit_bytes=20 * 1024**3,
         oci_runtime="",
         publish_daemon_port=False,
         compose_project="onyx",
@@ -172,6 +173,7 @@ def test_the_docker_container_is_hardened_and_labeled() -> None:
     assert kwargs["mem_limit"] == "2g"
     assert kwargs["nano_cpus"] == 1_500_000_000
     assert kwargs["pids_limit"] == 2048
+    assert kwargs["storage_opt"] == {"size": str(20 * 1024**3)}
     assert kwargs["restart_policy"] == {"Name": "unless-stopped"}
     assert "runtime" not in kwargs
     assert "ports" not in kwargs
@@ -201,6 +203,7 @@ def test_docker_options_for_gvisor_and_host_run_dev() -> None:
         memory_limit="2g",
         cpu_limit=1.0,
         pids_limit=512,
+        disk_limit_bytes=None,
         oci_runtime="runsc",
         publish_daemon_port=True,
         compose_project=None,
@@ -208,4 +211,5 @@ def test_docker_options_for_gvisor_and_host_run_dev() -> None:
 
     assert kwargs["runtime"] == "runsc"
     assert kwargs["ports"] == {"8052/tcp": ("127.0.0.1", None)}
+    assert "storage_opt" not in kwargs
     assert "com.docker.compose.project" not in kwargs["labels"]

@@ -350,7 +350,8 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   `.../container/pod_runtime.py:PodRuntime` (a pod from the PodTemplate
   `SANDBOX_HARNESS_POD_TEMPLATE` plus an overlay, a daemon Secret owned by
   the pod) or `.../container/docker_runtime.py:DockerRuntime` (Compose,
-  `firewall-init` entrypoint, `pids_limit`, optional `SANDBOX_DOCKER_RUNTIME`).
+  `firewall-init` entrypoint, `pids_limit`, `SANDBOX_DOCKER_DISK_LIMIT` as a
+  storage quota with a sweep fallback, optional `SANDBOX_DOCKER_RUNTIME`).
   The image is the craft-runtime `container` target; the guest daemon
   listens on TCP with TLS, and the client pins a self-signed certificate
   made per container (`.../container/tls.py`). The container record
@@ -363,7 +364,8 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   (`.../container/transfer.py:FileStoreSessionTransfer`). The Celery sweep
   (`SWEEP_HARNESS_CONTAINERS`, beat only with
   `backend/onyx/configs/sandbox_configs.py:CONTAINER_HARNESS_ENABLED`) deletes containers without a
-  record after the resource grace time and sends
+  record after the resource grace time, deletes a container above
+  `SANDBOX_DOCKER_DISK_LIMIT` (`.../container/disk_limit.py`), and sends
   `STOP_IDLE_HARNESS_CONTAINER`, which saves every session and deletes the
   container. `.../sandbox/harness_factory.py:get_container_harness_sandbox`
   builds it. On Kubernetes the pods start from

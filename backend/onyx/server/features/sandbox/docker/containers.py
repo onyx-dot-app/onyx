@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import time
 from threading import Lock
+from typing import Any
 from uuid import UUID
 
 from docker import DockerClient
@@ -256,13 +257,11 @@ class DockerSandboxOps:
                 e,
             )
 
-    def _owned_container_ids(
-        self, extra_labels: list[str], deadline: float
-    ) -> list[str]:
-        """IDs of this deployment's sandbox containers: the ones labelled with its
-        sandbox network, so another Onyx deployment on the same Docker host keeps
-        its containers."""
-        filters: dict[str, str | list[str] | bool] = {
+    def _sandbox_label_filters(self, extra_labels: list[str]) -> dict[str, list[str]]:
+        """Labels of this deployment's sandbox containers: the ones on its
+        sandbox network, so another Onyx deployment on the same Docker host
+        keeps its containers."""
+        return {
             "label": [
                 f"{LABEL_COMPONENT}={LABEL_COMPONENT_VALUE}",
                 f"{LABEL_K8S_MANAGED_BY}={LABEL_K8S_MANAGED_BY_ONYX}",
@@ -270,6 +269,13 @@ class DockerSandboxOps:
                 *extra_labels,
             ]
         }
+
+    def _owned_containers(
+        self, extra_labels: list[str], deadline: float, *, size: bool = False
+    ) -> list[dict[str, Any]]:
+        """The Docker API's listing of this deployment's sandbox containers;
+        `size` adds the writable-layer size (`SizeRw`) of each."""
         remaining_request_timeout(deadline)
-        containers = self._cleanup_docker.containers.list(all=True, filters=filters)
-        return [container.id for container in containers if container.id]
+        return self._cleanup_docker.api.containers(
+            all=True, filters=self._sandbox_label_filters(extra_labels), size=size
+        )
