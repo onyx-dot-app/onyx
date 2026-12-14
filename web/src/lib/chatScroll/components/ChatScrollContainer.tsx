@@ -546,19 +546,23 @@ const ChatScrollContainer = React.memo(
           restore();
           return;
         }
-        const hidden = () => {
+        const measure = () => {
           const viewport = container.getBoundingClientRect();
           const rect = row.getBoundingClientRect();
           const hiddenBelow =
             rect.bottom -
             (viewport.bottom - footerHeight(contentWrapperRef.current));
           const roomAbove = rect.top - viewport.top - TURN_TOP_OFFSET_PX;
-          return Math.min(hiddenBelow, roomAbove);
+          return { hiddenBelow, delta: Math.min(hiddenBelow, roomAbove) };
+        };
+        // Following again would scroll a row that does not fit past its top.
+        const restoreIfFits = (hiddenBelow: number) => {
+          if (hiddenBelow <= 0.5) restore();
         };
         if (prefersReducedMotion()) {
-          const delta = hidden();
+          const { hiddenBelow, delta } = measure();
           if (delta > 0) container.scrollTop += delta;
-          else restore();
+          else restoreIfFits(hiddenBelow);
           return;
         }
         const start = performance.now();
@@ -580,7 +584,7 @@ const ChatScrollContainer = React.memo(
             return;
           }
           frame = null;
-          const delta = hidden();
+          const { hiddenBelow, delta } = measure();
           const elapsed = now - start;
           if (delta > 0.5 && elapsed < REVEAL_EASE_MAX_MS) {
             // At least a pixel, so the browser's rounding does not stall it.
@@ -592,7 +596,7 @@ const ChatScrollContainer = React.memo(
           } else if (elapsed > FOLD_OPEN_MS || elapsed >= REVEAL_EASE_MAX_MS) {
             stop();
             // A row that fits needed no move: the view follows again.
-            if (!moved) restore();
+            if (!moved) restoreIfFits(hiddenBelow);
             return;
           }
           frame = requestAnimationFrame(ease);
