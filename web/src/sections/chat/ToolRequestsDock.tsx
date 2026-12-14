@@ -206,6 +206,11 @@ function ChatRequestsDock({
   const focusCard = (id: string) => (element: HTMLDivElement | null) => {
     if (element === null || focusOnMount.current !== id) return;
     focusOnMount.current = null;
+    // The user can move the focus elsewhere while the cards swap.
+    const focus = document.activeElement;
+    const inDock =
+      focus instanceof Node && dockRef.current?.contains(focus) === true;
+    if (focus !== null && focus !== document.body && !inDock) return;
     (
       element.querySelector<HTMLElement>("[data-request-title]") ?? element
     ).focus();

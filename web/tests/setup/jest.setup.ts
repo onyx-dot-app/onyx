@@ -100,6 +100,12 @@ if (typeof window !== "undefined") {
   } as any;
 
   global.scrollTo = jest.fn();
+
+  // jsdom has no canvas: its getContext logs "Not implemented". A null
+  // context is what a browser without the context type returns.
+  HTMLCanvasElement.prototype.getContext = jest.fn(
+    () => null
+  ) as typeof HTMLCanvasElement.prototype.getContext;
 }
 
 // Muted lines are not test output:

@@ -43,7 +43,17 @@ jest.mock(
   "@/lib/timeline/chat/message/messageComponents/CustomToolAuthCard",
   () => ({
     __esModule: true,
-    default: ({ toolName }: { toolName: string }) => <p>Connect {toolName}</p>,
+    default: ({
+      toolName,
+      onConnected,
+    }: {
+      toolName: string;
+      onConnected: () => void;
+    }) => (
+      <button type="button" onClick={onConnected}>
+        Connect {toolName}
+      </button>
+    ),
   })
 );
 
@@ -2458,6 +2468,63 @@ test("an auth error after an accepted user message shows its card without an ans
       bubble.compareDocumentPosition(cards[1]!) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a card connected in place goes away", async () => {
+  seedSessionAwaitingAnswer();
+  const packets: Packet[] = [
+    ...answerPackets.slice(0, 2),
+    {
+      placement: { turn_index: 1, tab_index: 0 },
+      obj: {
+        type: PacketType.CUSTOM_TOOL_START,
+        tool_name: "mcp__Api7__get_user",
+        display_name: "Get user",
+        tool_id: 7,
+      },
+    },
+    {
+      placement: { turn_index: 1, tab_index: 0 },
+      obj: {
+        type: PacketType.CUSTOM_TOOL_DELTA,
+        tool_name: "mcp__Api7__get_user",
+        tool_id: 7,
+        response_type: "text",
+        error: {
+          is_auth_error: true,
+          is_unreachable: false,
+          status_code: 401,
+          message: "unauthorized",
+        },
+      },
+    },
+    {
+      placement: { turn_index: 1, tab_index: 0 },
+      obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
+    },
+  ];
+  const user = setupUser();
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    await user.click(
+      await screen.findByRole("button", { name: "Connect Get user" })
+    );
+    expect(
+      screen.queryByRole("button", { name: "Connect Get user" })
+    ).not.toBeInTheDocument();
   } finally {
     view.unmount();
   }
