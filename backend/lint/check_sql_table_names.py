@@ -53,7 +53,6 @@ _DEFAULT_ROOTS = ("onyx", "ee", "shared_configs", "model_server", "scripts")
 _RAW_SQL_CALLS = {"text", "exec_driver_sql", "execute", "literal_column", "DDL"}
 _RELATION_FUNCTIONS = {
     "currval",
-    "has_table_privilege",
     "nextval",
     "pg_get_serial_sequence",
     "pg_indexes_size",
@@ -131,7 +130,17 @@ def _string_assignments(scope: ast.AST) -> dict[str, list[ast.expr]]:
     """Values assigned to each name in one scope, not in the scopes it nests.
     A parameter has no known value, and hides an outer name."""
     assigned: dict[str, list[ast.expr]] = (
-        {arg.arg: [] for arg in ast.walk(scope.args) if isinstance(arg, ast.arg)}
+        {
+            arg.arg: []
+            for arg in (
+                *scope.args.posonlyargs,
+                *scope.args.args,
+                *scope.args.kwonlyargs,
+                scope.args.vararg,
+                scope.args.kwarg,
+            )
+            if arg is not None
+        }
         if isinstance(scope, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda)
         else {}
     )
@@ -336,19 +345,13 @@ def tenant_table_names(source: str) -> set[str]:
     names: set[str] = set()
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.ClassDef):
-            body = {
-                target.id: statement.value
-                for statement in node.body
-                if isinstance(statement, ast.Assign)
-                for target in statement.targets
-                if isinstance(target, ast.Name)
-            }
-            name = body.get("__tablename__")
-            table_args = body.get("__table_args__")
+            body = _string_assignments(node)
+            name = next(iter(body.get("__tablename__", [])), None)
+            table_args = body.get("__table_args__", [])
             if (
                 isinstance(name, ast.Constant)
                 and isinstance(name.value, str)
-                and not (table_args is not None and _sets_schema(table_args))
+                and not any(map(_sets_schema, table_args))
             ):
                 names.add(name.value)
         elif (

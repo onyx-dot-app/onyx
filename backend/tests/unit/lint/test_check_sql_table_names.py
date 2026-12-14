@@ -41,6 +41,7 @@ def _flagged(source: str) -> list[int]:
         'text("SELECT id FROM DOCUMENT")',
         'text("WITH recent AS (SELECT id FROM document) SELECT id FROM recent")',
         'text("WITH document AS (SELECT id FROM document) SELECT id FROM document")',
+        'query = "SELECT id FROM document"\n\ndef run(s, callback=lambda query: query):\n    s.execute(text(query))',
         'query = "SELECT id FROM {}".format(Document.__tablename__)\ns.execute(text(query))',
         'query = "SELECT id FROM %s" % Document.__tablename__\ns.execute(text(query))',
         'query = "SELECT id FROM %s.%s" % (schema, Document.__tablename__)\ns.execute(text(query))',
@@ -136,6 +137,10 @@ class Document(Base):
     __tablename__ = "document"
 
 
+class Widget(Base):
+    __tablename__: str = "widget"
+
+
 class TenantShard(Base):
     __tablename__ = "tenant_shard"
     __table_args__ = ({"schema": "public"},)
@@ -155,6 +160,7 @@ pdf_table = Table(rows, colWidths=widths)
 """
     assert check_sql_table_names.tenant_table_names(source) == {
         "document",
+        "widget",
         "persona__tool",
     }
 
