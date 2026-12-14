@@ -101,16 +101,27 @@ export class AdminIntegrationsPage {
     await expect(this.addForm.getByText(`Spec: ${fileName}`)).toBeVisible();
   }
 
-  /** Adds a custom REST API by its base URL, filling structured endpoint rows. */
+  /** Adds a custom REST API by a base URL that Onyx cannot reach, filling
+   * structured endpoint rows. */
   async fillCustomApi(details: {
     name: string;
     baseUrl: string;
     endpoints: string[];
   }): Promise<void> {
     await this.apiUrlInput.fill(details.baseUrl);
-    await this.continueAdd();
+    await this.addForm
+      .getByRole("button", { name: "Continue", exact: true })
+      .click();
     await expect(
-      this.addForm.getByText("REST API with no spec.", { exact: false })
+      this.addForm.getByText("Onyx cannot reach this URL. Check it.", {
+        exact: true,
+      })
+    ).toBeVisible();
+    await this.addForm
+      .getByRole("button", { name: "Add the endpoints by hand", exact: true })
+      .click();
+    await expect(
+      this.addForm.getByText(/Add the endpoints below\.$/)
     ).toBeVisible();
     await this.nameInput.fill(details.name);
     for (let i = 0; i < details.endpoints.length; i++) {
