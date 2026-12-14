@@ -12349,7 +12349,7 @@ export interface components {
         ActionGrantsUpdate: {
             /** Actions */
             actions: {
-                [key: string]: components["schemas"]["EffectivePolicy"] | null;
+                [key: string]: ("allow" | "ask" | "blocked") | null;
             };
         };
         /**
@@ -18653,13 +18653,13 @@ export interface components {
         };
         /** IntegrationActionsUpdate */
         IntegrationActionsUpdate: {
-            default_policy?: components["schemas"]["EffectivePolicy"] | null;
+            default_policy?: ("allow" | "ask" | "blocked") | null;
             /**
              * Actions
              * @default {}
              */
             actions: {
-                [key: string]: components["schemas"]["EffectivePolicy"] | null;
+                [key: string]: ("allow" | "ask" | "blocked") | null;
             };
         };
         /**

@@ -2,7 +2,6 @@ import { RefObject, useCallback, useEffect, useRef } from "react";
 import type { ChatScrollContainerHandle } from "@/lib/chatScroll/components/ChatScrollContainer";
 import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollContainerContext";
 import { prefersReducedMotion } from "@opal/utils";
-import { FOLD_OPEN_MS } from "@opal/components";
 
 /**
  * After a send adds a new turn, glide to the end. The latest turn fills the
@@ -54,6 +53,19 @@ export function useRevealOnOpen() {
       if (!open || !row) return;
       const reveal = scroll?.prepareReveal(row);
       if (!reveal) return;
+      if (prefersReducedMotion()) {
+        // The toggle runs before the open state commits, and a reduced
+        // motion reveal measures the row one time: wait for the open row.
+        const frame = requestAnimationFrame(() => {
+          cancelRef.current = undefined;
+          reveal();
+        });
+        cancelRef.current = () => {
+          cancelAnimationFrame(frame);
+          reveal(true);
+        };
+        return;
+      }
       // The view eases the row into view while its fold opens.
       reveal();
       cancelRef.current = () => reveal(true);

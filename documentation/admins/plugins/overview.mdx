@@ -228,8 +228,9 @@ Users cannot run an action with the **Blocked** policy.
 
 <Note>
   Earlier versions of Onyx had an **Auto** policy. When you upgrade, Onyx changes each saved **Auto** value to **Ask**:
-  the admin policies, the users' own choices, and the settings of each Agent and Scheduled Task.
-  To let the Auto Approval Model decide these actions, users select **Auto** in the approvals menu of a chat.
+  the admin policies, the users' own choices, and the settings of each Agent and Scheduled Task. In a chat,
+  users can select **Auto** in the approvals menu to let the Auto Approval Model decide these actions.
+  A Scheduled Task has no approval mode: set an action to **Allow** where your admin permits it.
 </Note>
 
 An Agent can also set each action of its integrations. See [Action Settings](/admins/agents/overview#action-settings).
@@ -260,7 +261,9 @@ In **Auto**, these calls always show an approval card:
 
 - A call of an action that always asks, such as **Any other request**.
 - A call of an action with the **Ask** policy from the admin or from the Agent, when **Users Can Save Always Allow**
-  is off. A user's own **Ask** on an action that the admin sets to **Allow** still goes to the Auto Approval Model.
+  is off.
+  A user's own **Ask** on an action that the admin and the Agent leave at **Allow** still goes to the Auto Approval
+  Model.
 
 The approval mode also applies to the requests of the commands that the agent runs in the chat.
 A safe request runs without a card. [Scheduled Task](/overview/core_features/scheduled_tasks)
