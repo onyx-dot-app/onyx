@@ -97,6 +97,7 @@ beforeEach(() => {
     localAnswers: new Map(),
     questionDrafts: new Map(),
     submittingQuestions: new Set(),
+    questionErrors: new Map(),
     nudge: null,
   });
   useChatSessionStore.setState({
@@ -688,6 +689,22 @@ test("Decline declines the form", async () => {
   expect(JSON.parse(String(fetchSpy.mock.calls[0]![1]?.body))).toEqual({
     decline: true,
   });
+});
+
+test("a failed send's error stays when the dock swaps the card out and back", async () => {
+  respond(500, { detail: "The server is down." });
+  jest.spyOn(console, "error").mockImplementation(() => {});
+  const user = setupUser();
+  const { unmount } = render(<Harness questions={form} />);
+
+  await user.click(screen.getByRole("button", { name: "Decline" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "The server is down."
+  );
+
+  unmount();
+  render(<Harness questions={form} />);
+  expect(screen.getByRole("alert")).toHaveTextContent("The server is down.");
 });
 
 // Jest runs in America/Los_Angeles, eight hours behind UTC in December.
