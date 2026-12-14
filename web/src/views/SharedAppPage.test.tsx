@@ -56,7 +56,10 @@ jest.mock("@/providers/AppBackgroundProvider", () => ({
   useAppBackground: () => ({ hasBackground: false }),
 }));
 jest.mock("@/lib/navigation/hooks", () => ({
-  useAppPosition: () => ({ linkToNewSession: () => ({}) }),
+  useAppPosition: () => ({
+    linkToNewSession: () => ({}),
+    isSharedChat: () => true,
+  }),
 }));
 jest.mock("@/providers/VoiceModeProvider", () => ({
   useVoiceMode: () => ({
