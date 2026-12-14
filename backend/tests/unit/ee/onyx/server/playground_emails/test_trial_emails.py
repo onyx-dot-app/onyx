@@ -16,10 +16,15 @@ from ee.onyx.server.playground_emails.trial_emails import (
     trial_email_fields,
 )
 from onyx.server.features.lifecycle_emails import engine
-from onyx.server.features.lifecycle_emails.engine import DAY, run_lifecycle_emails
+from onyx.server.features.lifecycle_emails.engine import (
+    DAY,
+    lifecycle_emails_due,
+    run_lifecycle_emails,
+)
 from onyx.server.features.lifecycle_emails.models import (
     ConditionedEmail,
     EmailDefinition,
+    EmailSequence,
     Period,
 )
 from onyx.server.features.suggested_questions.models import (
@@ -207,7 +212,31 @@ def _ending(trial_days: int) -> list[tuple[str, timedelta]]:
     ]
 
 
-@pytest.mark.usefixtures("person_data")
+@pytest.fixture
+def in_memory(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Sent records in memory, and sends that go nowhere."""
+    fake_sent_records(monkeypatch)
+    monkeypatch.setattr(engine, "send_lifecycle_email", MagicMock())
+
+
+def _run_every_step(
+    sequence: EmailSequence, trial: Period, start: datetime, end: datetime
+) -> list[tuple[str, timedelta]]:
+    """Runs the engine as the job does, once a beat interval from ``start`` to
+    ``end``; returns each email sent, with the time since the trial start."""
+    fields = trial_email_fields(USER, trial.end, None)
+    sent: list[tuple[str, timedelta]] = []
+    now = start
+    while now < end:
+        if lifecycle_emails_due(USER.id, sequence, now):
+            key = run_lifecycle_emails(DB, USER, sequence, trial, now, fields)
+            if key is not None:
+                sent.append((key, now - trial.start))
+        now += STEP
+    return sent
+
+
+@pytest.mark.usefixtures("person_data", "in_memory")
 @pytest.mark.parametrize(
     ("changes", "trial_days", "timeline"),
     [
@@ -223,7 +252,6 @@ def _ending(trial_days: int) -> list[tuple[str, timedelta]]:
 )
 def test_a_whole_trial_runs_every_half_hour(
     facts: dict[str, bool],
-    monkeypatch: pytest.MonkeyPatch,
     changes: dict[str, bool],
     trial_days: int,
     timeline: list[tuple[str, timedelta]],
@@ -231,17 +259,25 @@ def test_a_whole_trial_runs_every_half_hour(
     """Each email goes on the first run of its day, the ending emails follow
     the trial's end, and nothing goes after the read-only week."""
     facts.update(changes)
-    fake_sent_records(monkeypatch)
-    monkeypatch.setattr(engine, "send_lifecycle_email", MagicMock())
     trial = Period(start=TRIAL.start, end=TRIAL.start + trial_days * DAY)
-    fields = trial_email_fields(USER, trial.end, None)
 
-    sent: list[tuple[str, timedelta]] = []
-    now = trial.start
-    while now < trial.end + 8 * DAY:
-        key = run_lifecycle_emails(DB, USER, TRIAL_EMAILS, trial, now, fields)
-        if key is not None:
-            sent.append((key, now - trial.start))
-        now += STEP
+    sent = _run_every_step(TRIAL_EMAILS, trial, trial.start, trial.end + 8 * DAY)
 
     assert sent == timeline
+
+
+@pytest.mark.usefixtures("facts", "person_data", "in_memory")
+def test_a_creator_who_finished_the_nudges_still_gets_the_ending_emails() -> None:
+    """A record that the nudges alone marked finished, before the ending
+    emails were added, still gets them."""
+    nudges = EmailSequence(
+        name=TRIAL_EMAILS.name,
+        emails=tuple(e for e in TRIAL_EMAILS.emails if e.key.startswith("day")),
+    )
+    ending_starts = TRIAL.end - 3 * DAY
+    _run_every_step(nudges, TRIAL, TRIAL.start, ending_starts + STEP)
+    assert not lifecycle_emails_due(USER.id, nudges, ending_starts)
+
+    sent = _run_every_step(TRIAL_EMAILS, TRIAL, ending_starts, TRIAL.end + 8 * DAY)
+
+    assert sent == _ending(14)
