@@ -41,10 +41,12 @@ type LineCardHeaderProps =
 type LineProps = LineExpandableProps &
   LineCardHeaderProps & {
     /**
-     * Where the body starts: `flush` with the card's padding, or `title`,
-     * under the header's title text (past its icon). @default "flush"
+     * Where the body starts: `flush` with the card's padding, `title`, under
+     * the header's title text (past its icon), or `edge`, at the card's
+     * edges (e.g. a scroll area whose shadow spans the card; it pads its
+     * content itself). @default "flush"
      */
-    bodyInset?: "flush" | "title";
+    bodyInset?: "flush" | "title" | "edge";
     /** Trailing content at the end of the header, such as the fold button. */
     rightChildren?: React.ReactNode;
     /** Fills the card with `background-tint-00`, e.g. while it is open. */

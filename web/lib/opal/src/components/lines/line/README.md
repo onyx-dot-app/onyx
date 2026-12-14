@@ -31,6 +31,7 @@ clicks and text selection in the body never reach `onClick`.
 | `expandable`      | `true`                  | —                | Enables `expanded` and `expandedContent`                                                                                                                                                                                                                                                                     |
 | `expanded`        | `boolean`               | —                | Whether the body is open; controlled, the caller owns the state                                                                                                                                                                                                                                              |
 | `expandedContent` | `ReactNode`             | —                | The body, opened in a `Fold`, flush with the card's padding                                                                                                                                                                                                                                                  |
+| `bodyInset`       | `"flush" \| "title" \| "edge"` | `"flush"` | Where the body starts: flush with the card's padding, under the title's text, or at the card's edges (for a scroll area whose shadow spans the card; it pads its own content) |
 
 ## Usage
 
