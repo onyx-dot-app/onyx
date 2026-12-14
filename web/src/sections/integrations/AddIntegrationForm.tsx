@@ -272,6 +272,8 @@ export default function AddIntegrationForm({
   const [url, setUrl] = useState(prefill?.serverUrl ?? "");
   const [file, setFile] = useState<SpecFile | null>(null);
   const [readingFile, setReadingFile] = useState(false);
+  // A schema file that is still being read: Add would save the old schema.
+  const [readingSchema, setReadingSchema] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [detectError, setDetectError] = useState<string | null>(null);
   // A URL that answered 404 or that Onyx cannot reach: the user fixes it, or
@@ -1046,6 +1048,7 @@ export default function AddIntegrationForm({
                   variant={busy ? "disabled" : "primary"}
                   maxSizeKb={SPEC_MAX_SIZE_KB}
                   onFileSizeExceeded={() => setSchemaTooLarge(true)}
+                  onReadingChange={setReadingSchema}
                   setValue={(text) => {
                     // A paste skips the file size check.
                     const tooLarge = specTextTooLarge(text);
@@ -1282,7 +1285,10 @@ export default function AddIntegrationForm({
         </Button>
       }
       submit={
-        <Button disabled={busy || step !== "setup"} onClick={() => void add()}>
+        <Button
+          disabled={busy || readingSchema || step !== "setup"}
+          onClick={() => void add()}
+        >
           {busy ? t("adding") : t("submit")}
         </Button>
       }

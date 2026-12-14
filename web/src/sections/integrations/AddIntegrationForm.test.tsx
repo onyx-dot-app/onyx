@@ -2146,6 +2146,37 @@ type Ticket { id: ID! }`,
     ).toBe(false);
   });
 
+  test("Add waits while a replacement GraphQL schema file is read", async () => {
+    mockGraphqlError();
+    const { user } = open({ kind: "api" });
+    await fillConnect(
+      user,
+      "Tickets",
+      add.api.url.title,
+      "https://api.example.com/graphql"
+    );
+    await screen.findByText("The API answered with an error: Down.");
+    const input = () =>
+      document.querySelector<HTMLInputElement>('input[accept^=".graphql"]')!;
+    await user.upload(
+      input(),
+      new File(["type Query { a: Int }"], "schema.graphql")
+    );
+    await screen.findByText("GraphQL API, 1 query and 0 mutations");
+    expect(screen.getByRole("button", { name: /^Add$/ })).toBeEnabled();
+
+    // The read of the next file does not end.
+    jest
+      .spyOn(FileReader.prototype, "readAsText")
+      .mockImplementation(() => undefined);
+    await user.upload(
+      input(),
+      new File(["type Query { b: Int }"], "other.graphql")
+    );
+
+    expect(screen.getByRole("button", { name: /^Add$/ })).toBeDisabled();
+  });
+
   test("a pasted GraphQL schema over the size limit is not taken", async () => {
     mockGraphqlError();
     const { user } = open({ kind: "api" });
