@@ -8,7 +8,8 @@ export type StepNote =
   | string
   | {
       kind: "approval";
-      requestId: string;
+      /** The step's approval requests; the dock can show any of them. */
+      requestIds: readonly string[];
       state: ApprovalState;
       /** The chat's owner decides, not this viewer. */
       owner: boolean;

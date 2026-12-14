@@ -140,10 +140,10 @@ function showChat(messages: Message[], sessionId = "s") {
 
 /** The tool of the card that the dock shows. */
 function shownTool(): string {
-  return (
-    screen.getByRole("button", { name: /^Approval requested: / }).textContent ??
+  return (screen.getByText(/ wants to run /).textContent ?? "").replace(
+    /^.+ wants to run /,
     ""
-  ).replace(/^.+ wants to run /, "");
+  );
 }
 
 function renderDock() {
