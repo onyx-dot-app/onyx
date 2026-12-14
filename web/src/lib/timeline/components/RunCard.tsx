@@ -3,7 +3,6 @@
 import React, {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -112,6 +111,15 @@ function fitDelta(list: HTMLElement, row: HTMLElement): number {
   return Math.min(rowBox.bottom - listBox.bottom, rowBox.top - listBox.top);
 }
 
+/** Scrolls the list by `fitDelta`, if the row needs it. Returns whether it
+ *  scrolled. */
+function scrollToFit(list: HTMLElement, row: HTMLElement): boolean {
+  const delta = fitDelta(list, row);
+  if (delta <= 0) return false;
+  list.scrollTop += delta;
+  return true;
+}
+
 /**
  * Scrolls the step list as a step opens or closes, and keeps it at its end while the run works and the user is at the end (opening a step or
  * a scroll up stops that).
@@ -121,14 +129,25 @@ function fitDelta(list: HTMLElement, row: HTMLElement): number {
  * fold closes, the content below follows, and nothing scrolls on its own.
  */
 function useStepListScroll(
-  listRef: React.RefObject<HTMLDivElement | null>,
-  isRunning: boolean
+  isRunning: boolean,
+  initialOpenId: string | undefined
 ) {
-  // The list element, as state, so the effects below attach once it mounts.
+  // The list element, as state, so the effects below attach once it mounts
+  // and detach once it unmounts. ShadowDiv takes a ref object, so React's
+  // writes to `current` go through to the state.
   const [list, setList] = useState<HTMLDivElement | null>(null);
-  useLayoutEffect(() => {
-    if (listRef.current !== list) setList(listRef.current);
-  });
+  const listRef = useMemo<React.RefObject<HTMLDivElement | null>>(() => {
+    let current: HTMLDivElement | null = null;
+    return {
+      get current() {
+        return current;
+      },
+      set current(element) {
+        current = element;
+        setList(element);
+      },
+    };
+  }, []);
   const runningRef = useRef(isRunning);
   useEffect(() => {
     runningRef.current = isRunning;
@@ -144,6 +163,19 @@ function useStepListScroll(
     frameRef.current = null;
   }, []);
   useEffect(() => cancelPending, [cancelPending]);
+
+  // A card that mounts with an open step (a handover) shows the latest one
+  // one time, when its list first mounts.
+  const pendingInitialIdRef = useRef(initialOpenId);
+  useEffect(() => {
+    const id = pendingInitialIdRef.current;
+    if (!list || id === undefined) return;
+    pendingInitialIdRef.current = undefined;
+    const row = findRunStepRow(list, id);
+    if (!row || !scrollToFit(list, row)) return;
+    atEndRef.current = false;
+    lastTopRef.current = list.scrollTop;
+  }, [list]);
 
   useEffect(() => {
     if (!list) return;
@@ -216,14 +248,13 @@ function useStepListScroll(
       if (!open) return;
       const row = findRunStepRow(list, id);
       requestAnimationFrame(() => {
-        const delta = row ? fitDelta(list, row) : 0;
-        if (delta > 0) list.scrollTop += delta;
+        if (row) scrollToFit(list, row);
       });
     },
     [list, cancelPending, easeOpened]
   );
 
-  return { onScroll, onStepToggle };
+  return { listRef, onScroll, onStepToggle };
 }
 
 /**
@@ -262,13 +293,18 @@ export function RunCard<S extends RunCardStep>({
   const [initialStepIds] = useState(
     () => new Set(steps.map((step) => step.id))
   );
-  const listRef = useRef<HTMLDivElement>(null);
-  const { onScroll, onStepToggle } = useStepListScroll(listRef, isRunning);
   const { rowRef, onToggle } = useRevealOnOpen();
   const scrollContainer = useOptionalScrollContainer();
   // Kept here, so each step's open state survives a fold of the card.
   const ownOpenState = useRunStepOpenState();
   const { openIds, setOpen } = sharedOpenState ?? ownOpenState;
+  const [initialOpenId] = useState(() =>
+    isOpen ? Array.from(openIds).at(-1) : undefined
+  );
+  const { listRef, onScroll, onStepToggle } = useStepListScroll(
+    isRunning,
+    initialOpenId
+  );
   const stepOpenState = useMemo<RunStepOpenState>(
     () => ({
       openIds,

@@ -1600,7 +1600,13 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     container's `prepareReveal` at once: while the fold opens, each frame
     scrolls a share (`REVEAL_EASE_SHARE`) of the smaller of the part of the row
     hidden below and the room above it, so the row and the view move together.
-    Scroll input stops it. Inside an open run card, a step that opens
+    Scroll input stops it, and a newer reveal takes over from an older one. A
+    row that needed no move, or that closed before the ease moved the view,
+    gives a view that followed back its `following` mode. Under reduced
+    motion, the reveal measures the row one frame after the toggle, once the
+    open state commits. A run card that mounts open with an open step (a
+    handover, `startOpen`) scrolls its list one time to show the latest open
+    step. Inside an open run card, a step that opens
     eases into view once, showing as much of it as fits (its top stays in
     view); a step that closes is an accordion: its fold closes, the content
     below follows, and nothing scrolls on its own;
@@ -1610,7 +1616,7 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     (`lib/timeline/components/RunCard.tsx:useStepListScroll`). The footer's height (a
     spacer the height of the composer laid over the view) counts as hidden.
     It does nothing while the view follows a streaming reply (`isStreaming`) with
-    auto-scroll on, or when the user closes the row again, and jumps instead
+    auto-scroll on, and jumps instead
     of easing under reduced motion. Otherwise it makes the view a
     reading one, so the click's catch-up does not jump a following idle view to
     the end.
