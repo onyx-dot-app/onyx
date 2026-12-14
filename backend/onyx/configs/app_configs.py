@@ -2037,9 +2037,13 @@ TARGET_AVAILABLE_TENANTS = int(os.environ.get("TARGET_AVAILABLE_TENANTS", "5"))
 PLAYGROUND_DAILY_SIGNUP_CAP = _int_env("PLAYGROUND_DAILY_SIGNUP_CAP", 0) or 0
 
 # The length of one day in lifecycle email ranges. A test of a shortened
-# trial sets it to an hour.
-LIFECYCLE_EMAIL_DAY_SECONDS = max(
-    1, _non_negative_int_env("LIFECYCLE_EMAIL_DAY_SECONDS", 24 * 60 * 60)
+# trial sets it to an hour. A value that is not a positive integer gives one
+# day.
+_lifecycle_email_day_seconds = _int_env("LIFECYCLE_EMAIL_DAY_SECONDS", 24 * 60 * 60)
+LIFECYCLE_EMAIL_DAY_SECONDS = (
+    _lifecycle_email_day_seconds
+    if _lifecycle_email_day_seconds is not None and _lifecycle_email_day_seconds > 0
+    else 24 * 60 * 60
 )
 
 # Playground only: false stops every playground email.
