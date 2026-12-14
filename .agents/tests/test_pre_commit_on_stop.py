@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -24,12 +25,17 @@ def _commit(repo: Path, name: str, content: str = "new\n") -> None:
 
 
 def _run(
-    repo: Path, event: str, stop_hook_active: bool = False
+    repo: Path,
+    event: str,
+    stop_hook_active: bool = False,
+    session: str = "test",
+    **fields: Any,
 ) -> subprocess.CompletedProcess[str]:
-    payload: dict[str, str | bool] = {
+    payload: dict[str, Any] = {
         "cwd": str(repo),
-        "session_id": "test",
+        "session_id": session,
         "hook_event_name": event,
+        **fields,
     }
     if stop_hook_active:
         payload["stop_hook_active"] = True
@@ -482,3 +488,52 @@ def test_turn_start_records_files_with_unusual_names(repo: Path) -> None:
         check=True,
     ).stdout
     assert content == "dirty before the turn"
+
+
+def _tool_edit(repo: Path, session: str, name: str, codex: bool = False) -> None:
+    """Write a file as an edit tool of `session` does, with its PostToolUse."""
+    (repo / name).write_text(f"edited by {session}\n")
+    tool_input = (
+        {"command": f"*** Begin Patch\n*** Update File: {name}\n*** End Patch"}
+        if codex
+        else {"file_path": str(repo / name)}
+    )
+    result = _run(repo, "PostToolUse", session=session, tool_input=tool_input)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("codex", [False, True])
+def test_other_sessions_tool_edits_are_skipped(repo: Path, codex: bool) -> None:
+    assert _run(repo, "UserPromptSubmit", session="other").returncode == 0
+    _start(repo)
+    _tool_edit(repo, "other", "theirs.txt", codex)
+    _tool_edit(repo, "test", "mine.txt", codex)
+    (repo / "shell.txt").write_text("written by a shell command")
+    _stop(repo)
+    assert _checked(repo) == {"mine.txt", "shell.txt"}
+
+
+def test_file_both_sessions_edit_is_checked(repo: Path) -> None:
+    assert _run(repo, "UserPromptSubmit", session="other").returncode == 0
+    _start(repo)
+    _tool_edit(repo, "other", "shared.txt")
+    _tool_edit(repo, "test", "shared.txt")
+    _stop(repo)
+    assert _checked(repo) == {"shared.txt"}
+
+
+def test_other_sessions_edits_before_the_turn_do_not_skip(repo: Path) -> None:
+    assert _run(repo, "UserPromptSubmit", session="other").returncode == 0
+    _tool_edit(repo, "other", "file.txt")
+    _start(repo)
+    (repo / "file.txt").write_text("edited by a shell command in this turn")
+    _stop(repo)
+    assert _checked(repo) == {"file.txt"}
+
+
+def test_a_new_turn_clears_the_sessions_edits(repo: Path) -> None:
+    assert _run(repo, "UserPromptSubmit", session="other").returncode == 0
+    _tool_edit(repo, "other", "old.txt")
+    assert _run(repo, "UserPromptSubmit", session="other").returncode == 0
+    edits = repo / ".git" / "agent-turns" / "other.edits"
+    assert not edits.exists()

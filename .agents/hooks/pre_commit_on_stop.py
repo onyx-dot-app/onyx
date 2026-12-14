@@ -3,8 +3,15 @@
 
 On `UserPromptSubmit` the hook records HEAD, the HEAD reflog and every dirty file.
 On `Stop` it compares against that record, so it only looks at the files this turn
-changed (edited, created or committed), never scratch files or older edits. For
-those files it:
+changed (edited, created or committed), never scratch files or older edits.
+
+Several sessions can work in one checkout. On `PostToolUse` of an edit tool, the
+hook writes the edited files to a log of the session's turn. On `Stop` it skips
+the files that another session's edit tools changed during this turn, unless this
+session's edit tools changed them too. A file that another session changed only
+through a shell command still counts as this turn's change.
+
+For the files of the turn it:
 
 - runs the pre-commit hooks with prek;
 - when the feature map has `stale_docs.py`, builds an editing brief: the parts of
@@ -33,8 +40,11 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
+
+from agent_hook_io import edited_files
 
 _BLOCK = 2
 _TIMEOUT_SECONDS = 540
@@ -101,6 +111,58 @@ def _blobs(repo: Path, files: list[str]) -> dict[str, str]:
 def _snapshot_path(repo: Path, session: str) -> Path:
     git_dir = Path(_git(repo, "rev-parse", "--absolute-git-dir").strip())
     return git_dir / "agent-turns" / f"{re.sub(r'[^A-Za-z0-9_-]', '_', session)}.json"
+
+
+def _edits_path(repo: Path, session: str) -> Path:
+    return _snapshot_path(repo, session).with_suffix(".edits")
+
+
+def _record_edits(repo: Path, session: str, payload: dict[str, Any]) -> None:
+    """Append a line for each file the edit tool wrote: the time, a tab, the path.
+
+    Each call writes its lines at once in append mode, so the lines of parallel
+    tool calls do not mix.
+    """
+    if not _snapshot_path(repo, session).is_file():
+        return
+    lines = []
+    for path, _ in edited_files(payload):
+        try:
+            relative = path.relative_to(repo.resolve())
+        except ValueError:
+            continue
+        lines.append(f"{time.time()}\t{relative.as_posix()}\n")
+    if lines:
+        with _edits_path(repo, session).open("a") as log:
+            log.write("".join(lines))
+
+
+def _tool_edits(log: Path, since: float) -> set[str]:
+    """Files the log names with an edit at or after `since`."""
+    try:
+        text = log.read_text()
+    except OSError:
+        return set()
+    files = set()
+    for line in text.splitlines():
+        stamp, separator, path = line.partition("\t")
+        try:
+            if separator and float(stamp) >= since:
+                files.add(path)
+        except ValueError:
+            continue
+    return files
+
+
+def _other_sessions_edits(repo: Path, session: str, since: float) -> set[str]:
+    """Files the edit tools of other sessions changed at or after `since`."""
+    own = _edits_path(repo, session)
+    return {
+        path
+        for log in own.parent.glob("*.edits")
+        if log != own
+        for path in _tool_edits(log, since)
+    }
 
 
 def _head_reflog(repo: Path) -> bytes:
@@ -188,9 +250,11 @@ def _record_turn_start(repo: Path, session: str) -> None:
     snapshot.parent.mkdir(exist_ok=True)
     reflog = _head_reflog(repo)
     dirty = sorted(_dirty_files(repo))
+    _edits_path(repo, session).unlink(missing_ok=True)
     snapshot.write_text(
         json.dumps(
             {
+                "started_at": time.time(),
                 "head": _head(repo),
                 "reflog_offset": len(reflog),
                 "reflog_digest": hashlib.sha256(reflog).hexdigest(),
@@ -236,6 +300,11 @@ def _turn_changes(repo: Path, session: str) -> set[str] | None:
             changed |= _committed_files(repo, offset, digest)
     except (subprocess.CalledProcessError, KeyError):
         pass
+    started_at = start.get("started_at")
+    if isinstance(started_at, (int, float)):
+        changed -= _other_sessions_edits(repo, session, started_at) - _tool_edits(
+            _edits_path(repo, session), started_at
+        )
     return changed
 
 
@@ -349,6 +418,9 @@ def main() -> int:
         )
         if payload.get("hook_event_name") == "UserPromptSubmit":
             _record_turn_start(repo, session)
+            return 0
+        if payload.get("hook_event_name") == "PostToolUse":
+            _record_edits(repo, session, payload)
             return 0
         if continued:
             start = _read_turn_start(repo, session)
