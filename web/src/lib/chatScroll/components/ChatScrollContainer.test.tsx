@@ -231,6 +231,14 @@ test("opening a row in an idle view at the end does not jump to the end after th
     children: <OpenableRow />,
   });
   settleInput();
+  // The open row's top is at the top of the view and its bottom is below
+  // it: no reveal move fits, and following would scroll past its top.
+  jest
+    .spyOn(container, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 0, 500, 400));
+  jest
+    .spyOn(screen.getByTestId("openable-row"), "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 0, 500, 600));
   const open = screen.getByRole("button", { name: "Open" });
   fireEvent.pointerDown(open);
   fireEvent.pointerUp(open);
