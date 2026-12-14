@@ -444,6 +444,34 @@ repos:
         # A commit that only deletes a baselined file must run the check too.
         always_run: true
         stages: [pre-commit]
+      - id: no-lightweight-tables
+        name: no lightweight table() without a schema
+        description: "Fail when backend code builds a sqlalchemy table() that tenant schema translation cannot rewrite"
+        language: system
+        entry: python3 backend/lint/check_no_lightweight_tables.py
+        pass_filenames: false
+        files: ^backend/(onyx|ee)/.*\.py$
+        stages: [pre-commit]
+      # Lower the baseline with `check_no_permission_assignment.py --write-baseline`.
+      # Runs on every commit so the deletion of a baseline file fails in the same PR.
+      - id: no-permission-assignment
+        name: user permissions are not set by hand
+        description: "Fail when code sets User.effective_permissions or User.is_group_manager, which are computed"
+        language: system
+        entry: python3 backend/lint/check_no_permission_assignment.py
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+      # Lower the baseline with `check_user_load_permissions.py --write-baseline`.
+      # Runs on every commit so the deletion of a baseline file fails in the same PR.
+      - id: user-load-permissions
+        name: User row loads decide about permissions
+        description: "Fail when backend code loads User rows without SKIP_USER_PERMISSIONS or a needed marker"
+        language: system
+        entry: python3 backend/lint/check_user_load_permissions.py
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
       - id: import-boundaries
         name: backend import boundaries
         description: "Fail on an import that crosses a boundary in backend/lint/import_boundaries.toml"

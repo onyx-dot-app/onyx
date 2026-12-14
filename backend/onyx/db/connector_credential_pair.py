@@ -42,6 +42,7 @@ from onyx.db.models import (
     UserGroup__CCPairDataAccess,
     UserGroup__ConnectorCredentialPair,
 )
+from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.db.scoped_permissions import scoped_group_ids_subquery
 from onyx.db.usage import (
     UsageLimitExceededError,
@@ -535,7 +536,11 @@ def get_connector_credential_pairs_for_user(
         )
     stmt = select(ConnectorCredentialPair).distinct()
     if eager_load_creator:
-        stmt = stmt.options(selectinload(ConnectorCredentialPair.creator))
+        stmt = stmt.options(
+            selectinload(ConnectorCredentialPair.creator).options(
+                *SKIP_USER_PERMISSIONS
+            )
+        )
 
     if eager_load_connector:
         connector_load = joinedload(ConnectorCredentialPair.connector, innerjoin=True)
@@ -546,7 +551,9 @@ def get_connector_credential_pairs_for_user(
     if eager_load_credential:
         load_opts = joinedload(ConnectorCredentialPair.credential, innerjoin=True)
         if eager_load_user:
-            load_opts = load_opts.joinedload(Credential.user)
+            load_opts = load_opts.joinedload(Credential.user).options(
+                *SKIP_USER_PERMISSIONS
+            )
         stmt = stmt.options(load_opts)
 
     stmt = _add_user_filters(stmt, user, access_level)
