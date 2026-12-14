@@ -96,5 +96,9 @@ if [ -n "${synced}" ]; then
 else
   subject="chore(skills): update vendored skill symlinks"
 fi
-git commit --quiet -m "${subject}"
+commit_args=(-m "${subject}")
+if [ -n "${CO_AUTHOR:-}" ]; then
+  commit_args+=(-m "Co-authored-by: ${CO_AUTHOR}")
+fi
+git commit --quiet "${commit_args[@]}"
 echo "Committed: ${subject}"
