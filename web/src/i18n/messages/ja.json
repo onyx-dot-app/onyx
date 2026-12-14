@@ -10039,7 +10039,7 @@
         "menu": {
           "mcpServer": "MCP サーバー",
           "customApi": "カスタム API",
-          "browse": "アプリを探す",
+          "browse": "ディレクトリを見る",
           "browseDescription": "GitHub や Slack など、Onyx が対応しているアプリを設定します。"
         },
         "modal": {
@@ -10077,7 +10077,7 @@
           "skippedTitle": "スキップしたエンドポイント",
           "rest": "仕様のない REST API です。下にエンドポイントを追加してください。",
           "restUnreachable": "Onyx はこの URL にアクセスできません。下にエンドポイントを追加してください。",
-            "restBlocked": "{detail} 下にエンドポイントを追加してください。",
+          "restBlocked": "{detail} 下にエンドポイントを追加してください。",
           "restTooLarge": "Onyx は URL の仕様を確認できません: {detail} 仕様のない REST API として追加するか、より小さい仕様ファイルをアップロードしてください。下にエンドポイントを追加してください。",
           "notFound": "この URL に API が見つかりませんでした。URL を確認してください。",
           "addByHand": "エンドポイントを手動で追加",
@@ -10100,7 +10100,7 @@
           "failed": "{name} をリンクできませんでした。"
         },
         "foundTitle": "Onyx が見つけたもの",
-        "useCatalogTitle": "{name} は「アプリを探す」にあります",
+        "useCatalogTitle": "{name} はディレクトリにあります",
         "useCatalogDescription": "アプリのページから設定してください。そのページには、ベンダー側の手順、リダイレクト URI、正しいサインイン方法が表示されます。"
       },
       "filters": {
@@ -10270,7 +10270,7 @@
             },
             "reconnect": "再接続"
           },
-          "saveLabel": "{card, select, name {名前を保存} connection {接続を保存} signIn {サインインを保存} other {保存}}"
+          "saveLabel": "{card, select, name {名前を保存} connection {接続を保存} signIn {サインインを保存} apps {アプリを保存} other {保存}}"
         },
         "actions": {
           "loadFailed": "アクションを読み込めませんでした。",
@@ -10408,6 +10408,13 @@
           "inAdmin": "管理パネルで組織向けに {name} を設定できます。その後、ここで接続してください。",
           "back": "戻る",
           "openAdmin": "管理パネルを開く"
+        },
+        "products": {
+          "title": "アプリ",
+          "description": "追加するアプリを選択します。",
+          "summary": "{count, plural, other {# 個のアプリ}}",
+          "required": "アプリを 1 つ以上選択してください。",
+          "needsAdminClient": "管理者が登録する OAuth アプリが必要です。"
         }
       }
     },

@@ -10039,7 +10039,7 @@
         "menu": {
           "mcpServer": "خادم MCP",
           "customApi": "واجهة API مخصصة",
-          "browse": "تصفح التطبيقات",
+          "browse": "تصفح الدليل",
           "browseDescription": "أعدّ تطبيقًا يعرفه Onyx، مثل GitHub أو Slack."
         },
         "modal": {
@@ -10077,7 +10077,7 @@
           "skippedTitle": "نقاط النهاية التي تم تخطيها",
           "rest": "واجهة REST بدون مواصفة. أضف نقاط النهاية أدناه.",
           "restUnreachable": "لا يستطيع Onyx الوصول إلى عنوان URL هذا. أضف نقاط النهاية أدناه.",
-            "restBlocked": "{detail} أضف نقاط النهاية أدناه.",
+          "restBlocked": "{detail} أضف نقاط النهاية أدناه.",
           "restTooLarge": "لا يمكن لـ Onyx التحقق من وجود مواصفة في عنوان URL: {detail} لا يزال بإمكانك إضافته كواجهة REST بدون مواصفة، أو رفع ملف مواصفة أصغر. أضف نقاط النهاية أدناه.",
           "notFound": "لم يجد Onyx أي واجهة API على هذا العنوان. تحقّق منه.",
           "addByHand": "أضف نقاط النهاية يدويًا",
@@ -10100,7 +10100,7 @@
           "failed": "تعذر ربط {name}."
         },
         "foundTitle": "ما وجده Onyx",
-        "useCatalogTitle": "{name} موجود في تصفح التطبيقات",
+        "useCatalogTitle": "{name} موجود في الدليل",
         "useCatalogDescription": "اضبطه من صفحة التطبيق. تعرض هذه الصفحة خطوات المورّد وعنوان إعادة التوجيه وطريقة تسجيل الدخول الصحيحة."
       },
       "filters": {
@@ -10270,7 +10270,7 @@
             },
             "reconnect": "إعادة الاتصال"
           },
-          "saveLabel": "{card, select, name {حفظ الاسم} connection {حفظ الاتصال} signIn {حفظ تسجيل الدخول} other {حفظ}}"
+          "saveLabel": "{card, select, name {حفظ الاسم} connection {حفظ الاتصال} signIn {حفظ تسجيل الدخول} apps {حفظ التطبيقات} other {حفظ}}"
         },
         "actions": {
           "loadFailed": "تعذّر تحميل الإجراءات.",
@@ -10408,6 +10408,13 @@
           "inAdmin": "يمكنك إعداد {name} للمؤسسة في لوحة الإدارة. ثم اتصل به هنا.",
           "back": "رجوع",
           "openAdmin": "فتح لوحة الإدارة"
+        },
+        "products": {
+          "title": "التطبيقات",
+          "description": "اختر التطبيقات المراد إضافتها.",
+          "summary": "{count, plural, zero {# تطبيق} one {تطبيق واحد} two {تطبيقان} few {# تطبيقات} many {# تطبيقًا} other {# تطبيق}}",
+          "required": "اختر تطبيقًا واحدًا على الأقل.",
+          "needsAdminClient": "يحتاج إلى تطبيق OAuth يسجّله المسؤول."
         }
       }
     },

@@ -270,8 +270,9 @@
   `/admin/plugins/{id}?skill=<path>`) has the Customize header (`sections/customize/CustomizeLayout.tsx`;
   Create), then an inventory table
   (`sections/customize/AdminTable.tsx`: an Opal `SearchableTable` of list rows, ten to a
-  page, with the selected count, the search, the source filter, the group filter and the
-  bulk "…" (Edit sharing, Uninstall) in the bar above the rows; `AdminSkillsTable` owns
+  page, with the search, the source filter and the group filter side by side, then the
+  selected count and the bulk "…" (Edit sharing, Uninstall) at the end of the bar above
+  the rows, where they show with no shift of the search or the filters; `AdminSkillsTable` owns
   the filters (the page keeps their selections, so they stay while an item's
   page shows), the search through `lib/customize/catalog.ts:searchItems` and the bulk
   actions for Admin Skills and Admin Plugins alike. The source filter keys on

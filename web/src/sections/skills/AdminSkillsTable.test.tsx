@@ -215,6 +215,42 @@ test("the group filter offers the groups of the chosen source", async () => {
   ).toEqual(["All groups", "Ops"]);
 });
 
+test("the source and group filters sit side by side in their own boxes, after the search", () => {
+  const summary = (group_id: number, group_name: string) => ({
+    group_id,
+    group_name,
+    permission: null,
+    installation_policy: null,
+  });
+  renderTable([
+    customFixture({
+      id: "library",
+      name: "library-skill",
+      marketplace: ORGANIZATION_LIBRARY,
+      group_summaries: [summary(1, "Sales")],
+    }),
+    customFixture({
+      id: "upload",
+      name: "upload-skill",
+      group_summaries: [summary(2, "Ops")],
+    }),
+  ]);
+
+  const search = screen.getByRole("searchbox", { name: "Search skills" });
+  const source = screen.getByRole("combobox", { name: "Filter by source" });
+  const group = screen.getByRole("combobox", { name: "Filter by group" });
+  let bar = search.parentElement;
+  while (bar && !(bar.contains(source) && bar.contains(group)))
+    bar = bar.parentElement;
+  const boxes = Array.from(bar?.children ?? []);
+  const indexOf = (element: HTMLElement) =>
+    boxes.findIndex((box) => box.contains(element));
+  // The search, then each filter in its own box of the same row.
+  expect(indexOf(search)).toBe(0);
+  expect(indexOf(source)).toBe(1);
+  expect(indexOf(group)).toBe(2);
+});
+
 test("the source filter lists the library, the uploads, then each marketplace by its shown title", async () => {
   const user = setupUser();
   const personal = customFixture({

@@ -10039,7 +10039,7 @@
         "menu": {
           "mcpServer": "Servidor MCP",
           "customApi": "API personalizada",
-          "browse": "Explorar apps",
+          "browse": "Explorar el directorio",
           "browseDescription": "Configura una app que Onyx conoce, como GitHub o Slack."
         },
         "modal": {
@@ -10077,7 +10077,7 @@
           "skippedTitle": "Endpoints omitidos",
           "rest": "API REST sin especificación. Agrega los endpoints abajo.",
           "restUnreachable": "Onyx no puede acceder a esta URL. Agrega los endpoints abajo.",
-            "restBlocked": "{detail} Agrega los endpoints abajo.",
+          "restBlocked": "{detail} Agrega los endpoints abajo.",
           "restTooLarge": "Onyx no puede comprobar si la URL tiene una especificación: {detail} Aún puedes agregarla como una API REST sin especificación o subir un archivo de especificación más pequeño. Agrega los endpoints abajo.",
           "notFound": "Onyx no encontró ninguna API en esta URL. Revísala.",
           "addByHand": "Añadir los endpoints a mano",
@@ -10100,7 +10100,7 @@
           "failed": "No se pudo vincular {name}."
         },
         "foundTitle": "Lo que encontró Onyx",
-        "useCatalogTitle": "{name} está en Explorar apps",
+        "useCatalogTitle": "{name} está en el directorio",
         "useCatalogDescription": "Configúralo desde su página de app. Esa página muestra los pasos del proveedor, el URI de redirección y el inicio de sesión correcto."
       },
       "filters": {
@@ -10270,7 +10270,7 @@
             },
             "reconnect": "Volver a conectar"
           },
-          "saveLabel": "{card, select, name {Guardar el nombre} connection {Guardar la conexión} signIn {Guardar el inicio de sesión} other {Guardar}}"
+          "saveLabel": "{card, select, name {Guardar el nombre} connection {Guardar la conexión} signIn {Guardar el inicio de sesión} apps {Guardar las apps} other {Guardar}}"
         },
         "actions": {
           "loadFailed": "No se pudieron cargar las acciones.",
@@ -10408,6 +10408,13 @@
           "inAdmin": "Puedes configurar {name} para la organización en el panel de administración. Luego conéctalo aquí.",
           "back": "Atrás",
           "openAdmin": "Abrir Panel de Administración"
+        },
+        "products": {
+          "title": "Apps",
+          "description": "Selecciona las apps que quieres añadir.",
+          "summary": "{count, plural, one {# app} other {# apps}}",
+          "required": "Selecciona al menos una app.",
+          "needsAdminClient": "Necesita una app OAuth que registre un administrador."
         }
       }
     },

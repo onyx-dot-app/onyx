@@ -1105,6 +1105,93 @@ test("the user's own private integration has a Configuration tab that saves on t
   ).toBe(false);
 });
 
+test("the Apps card of the user's own catalog integration saves on the member route", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations/1?tab=configuration"
+  );
+  const url = (key: string) => `https://${key}mcp.googleapis.com/mcp/v1`;
+  const fetchMock = mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({ created_by_you: true, private_to_you: true }),
+    ],
+    "/api/action-policies/integration/1": {
+      users_can_save_always_allow: false,
+      actions: [],
+    },
+    "/api/integrations/catalog": [
+      {
+        key: "google_workspace",
+        name: "Google Workspace",
+        description: "",
+        category: "productivity",
+        needs_oauth_client: true,
+        onyx_client_available: true,
+        redirect_uri: "https://onyx.example.com/oauth/callback",
+        console_url: null,
+        apis_to_enable: [],
+        setup_steps: [],
+        enable_command: null,
+        can_set_up: true,
+        can_set_up_personally: true,
+        products: ["gmail", "docs"].map((key) => ({
+          key,
+          name: key === "gmail" ? "Gmail" : "Docs",
+          url: url(key),
+          default_on: true,
+          allowed: true,
+          reason: null,
+        })),
+      } satisfies CatalogIntegrationView,
+    ],
+    "/api/integrations/1/configuration": makeDetail({
+      can_manage: false,
+      name: "Google Workspace",
+      auth_mode: "individual",
+      auth_method: "oauth2",
+      oauth_client: null,
+      config: {
+        shape: "mcp_server",
+        server_url: url("gmail"),
+        transport: "STREAMABLE_HTTP",
+        sends_chat_file_ids: false,
+        catalog_key: "google_workspace",
+        products: ["gmail", "docs"].map((key) => ({
+          key,
+          name: key === "gmail" ? "Gmail" : "Docs",
+          url: url(key),
+          enabled: key === "gmail",
+          mcp_server_id: key === "gmail" ? 1 : null,
+          allowed: true,
+          reason: null,
+        })),
+        uses_onyx_client: false,
+      },
+    }),
+    "PATCH /api/integrations/1": makeDetail({ oauth_client: null }),
+  });
+  render(<CustomizeIntegrationPage integrationId={1} />);
+  const u = user();
+
+  await u.click(await screen.findByRole("button", { name: /1 app/ }));
+  await u.click(screen.getByRole("checkbox", { name: "Docs" }));
+  await u.click(screen.getByRole("button", { name: "Save the apps" }));
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", "/api/integrations/1")).toEqual({
+      config: {
+        shape: "mcp_server",
+        catalog_key: "google_workspace",
+        transport: "STREAMABLE_HTTP",
+        products: [{ key: "docs", enabled: true }],
+      },
+    })
+  );
+  expect(
+    fetchMock.mock.calls.some(([url]) => String(url).includes("/admin/"))
+  ).toBe(false);
+});
+
 test("a sign-in change on the user's own integration says to connect after the save, and confirms the disconnect", async () => {
   window.history.replaceState(
     null,

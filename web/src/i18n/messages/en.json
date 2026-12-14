@@ -10039,7 +10039,7 @@
         "menu": {
           "mcpServer": "MCP server",
           "customApi": "Custom API",
-          "browse": "Browse apps",
+          "browse": "Browse the directory",
           "browseDescription": "Set up an app that Onyx knows, such as GitHub or Slack."
         },
         "modal": {
@@ -10077,7 +10077,7 @@
           "skippedTitle": "Skipped endpoints",
           "rest": "REST API with no spec. Add the endpoints below.",
           "restUnreachable": "Onyx cannot reach this URL. Add the endpoints below.",
-            "restBlocked": "{detail} Add the endpoints below.",
+          "restBlocked": "{detail} Add the endpoints below.",
           "restTooLarge": "Onyx cannot check the URL for a spec: {detail} You can still add it as a REST API with no spec, or upload a smaller spec file. Add the endpoints below.",
           "notFound": "Onyx found no API at this URL. Check it.",
           "addByHand": "Add the endpoints by hand",
@@ -10100,7 +10100,7 @@
           "failed": "Could not link {name}."
         },
         "foundTitle": "What Onyx Found",
-        "useCatalogTitle": "{name} is in Browse apps",
+        "useCatalogTitle": "{name} is in the directory",
         "useCatalogDescription": "Set it up from its app page. That page shows the vendor steps, the redirect URI and the right sign-in."
       },
       "filters": {
@@ -10270,7 +10270,7 @@
             },
             "reconnect": "Reconnect"
           },
-          "saveLabel": "{card, select, name {Save the name} connection {Save the connection} signIn {Save the sign-in} other {Save}}"
+          "saveLabel": "{card, select, name {Save the name} connection {Save the connection} signIn {Save the sign-in} apps {Save the apps} other {Save}}"
         },
         "actions": {
           "loadFailed": "Could not load the actions.",
@@ -10408,6 +10408,13 @@
           "inAdmin": "You can set up {name} for the organization in the Admin panel. Then connect it here.",
           "back": "Back",
           "openAdmin": "Open Admin Panel"
+        },
+        "products": {
+          "title": "Apps",
+          "description": "Select the apps to add.",
+          "summary": "{count, plural, one {# app} other {# apps}}",
+          "required": "Select at least one app.",
+          "needsAdminClient": "Needs an OAuth app that an admin registers."
         }
       }
     },
