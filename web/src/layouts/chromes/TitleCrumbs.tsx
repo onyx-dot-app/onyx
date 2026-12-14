@@ -4,10 +4,11 @@ import { Fragment } from "react";
 import { Section } from "@opal/layouts";
 import { Text } from "@opal/components";
 import { type LinkProps, NavLink } from "@opal/navigation";
+import type { RichStr } from "@opal/types";
 
 export interface TitleCrumb {
   key: string;
-  label: string;
+  label: string | RichStr;
   /** Where the crumb leads; the last crumb, the page itself, has none. */
   link?: Pick<LinkProps, "href"> & Partial<Pick<LinkProps, "onClick">>;
   /** Cut with a tooltip when the row is short; else kept whole. */

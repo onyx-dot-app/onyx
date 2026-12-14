@@ -3,6 +3,7 @@
 import {
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useReducer,
   useRef,
@@ -97,6 +98,9 @@ export default function SharedChatDisplay({
   const [reloaded, setReloaded] = useState<{
     page: BackendChatSession;
     chatLoad: ChatLoad;
+    // The shared page that showed when the reload read: a page that loads
+    // after it has the newer list.
+    after: BackendChatSession | null;
   } | null>(null);
   // A running answer streams live, then shows its saved page.
   const {
@@ -109,6 +113,10 @@ export default function SharedChatDisplay({
   const { user } = useUser();
   const scrollRef = useRef<ChatScrollContainerHandle>(null);
   const [showScrollButton, setShowScrollButton] = useState(false);
+  const sharedPageRef = useRef(sharedPage);
+  useEffect(() => {
+    sharedPageRef.current = sharedPage;
+  }, [sharedPage]);
   const chat = useMemo(() => {
     if (!chatSession || !sharedPage || !sharedMessageTree) return null;
     // The server rendered the first page: sequence 0
@@ -121,7 +129,8 @@ export default function SharedChatDisplay({
       sessionId: chatSession.chat_session_id,
       messageTree: sharedMessageTree,
       loadedPublishedFiles:
-        reloaded?.page.chat_session_id === chatSession.chat_session_id
+        reloaded?.page.chat_session_id === chatSession.chat_session_id &&
+        reloaded.after === sharedPage
           ? addLoadedPublishedFiles(loaded, reloaded.page, reloaded.chatLoad)
           : loaded,
     };
@@ -136,7 +145,7 @@ export default function SharedChatDisplay({
     setReloaded((current) =>
       current && current.chatLoad.sequence > chatLoad.sequence
         ? current
-        : { page, chatLoad }
+        : { page, chatLoad, after: sharedPageRef.current }
     );
   }, [sessionId]);
 
@@ -217,7 +226,12 @@ export default function SharedChatDisplay({
     nodeId: sourcesNodeId,
     panel: rightPanel,
     dispatch: dispatchRightPanel,
-    selectNode: setSourcesNodeId,
+    // Each answer has its own filters, as the store's selection resets them
+    selectNode: (nodeId) => {
+      if (nodeId !== sourcesNodeId)
+        dispatchRightPanel({ type: "resetSourcesFilters" });
+      setSourcesNodeId(nodeId);
+    },
   };
   const sourcesNode =
     sourcesNodeId === null ? undefined : messageTree.get(sourcesNodeId);
