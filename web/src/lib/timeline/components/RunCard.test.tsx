@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@tests/setup/test-utils";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@tests/setup/test-utils";
 import userEvent from "@testing-library/user-event";
 import {
   RUN_STEP_LIST_MAX_HEIGHT_CLASS,
@@ -142,7 +148,9 @@ test("closing a step at the end of a short list follows new steps again", async 
   // Titles observe their size too, so every observer is called.
   const observers: ResizeObserverCallback[] = [];
   const resized = () =>
-    observers.forEach((callback) => callback([], {} as ResizeObserver));
+    act(() =>
+      observers.forEach((callback) => callback([], {} as ResizeObserver))
+    );
   jest.spyOn(global, "ResizeObserver").mockImplementation((callback) => {
     observers.push(callback);
     return {
@@ -192,7 +200,9 @@ test("closing a step at the end of a short list follows new steps again", async 
 test("a running card that takes over an open step that fits does not follow past it", async () => {
   const observers: ResizeObserverCallback[] = [];
   const resized = () =>
-    observers.forEach((callback) => callback([], {} as ResizeObserver));
+    act(() =>
+      observers.forEach((callback) => callback([], {} as ResizeObserver))
+    );
   jest.spyOn(global, "ResizeObserver").mockImplementation((callback) => {
     observers.push(callback);
     return {
