@@ -497,10 +497,6 @@ class SkillEnableRequest(BaseModel):
     enabled: bool
 
 
-class BuiltInAvailabilityRequest(BaseModel):
-    available: bool
-
-
 class SkillCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

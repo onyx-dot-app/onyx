@@ -83,7 +83,6 @@ from onyx.integrations.plugin_needs import (
 from onyx.integrations.service import list_member_integrations
 from onyx.microvm.availability import sandbox_tools_available
 from onyx.server.features.skill.models import (
-    BuiltInAvailabilityRequest,
     GitHubImportedSkill,
     GitHubSkillNotImported,
     GitHubSkillsImportResponse,
@@ -123,7 +122,7 @@ from onyx.server.features.skill.response_helpers import (
     skills_list_response_for_user,
 )
 from onyx.server.settings.store import load_settings
-from onyx.skills.built_in import BuiltInSkillDefinition, set_built_in_available
+from onyx.skills.built_in import BuiltInSkillDefinition
 from onyx.skills.bundle import (
     SKILL_MD_NAME,
     build_single_file_bundle,
@@ -430,24 +429,6 @@ def set_skill_enabled_for_current_user(
     db_session.commit()
     return skill_response_for_user(
         skill, user, db_session, include_plugin_detail=isinstance(skill, Plugin)
-    )
-
-
-@plugin_router.put("/{plugin_id}/available")
-def set_built_in_available_for_organization(
-    plugin_id: UUID,
-    request: BuiltInAvailabilityRequest,
-    user: User = Depends(require_permission(Permission.MANAGE_PLUGINS)),
-    db_session: Session = Depends(get_session),
-) -> SkillResponse:
-    """Turn a built-in on or off for the organization. While it is off, only
-    a plugin manager sees it."""
-    skill = fetch_skill(plugin_id, db_session=db_session, user=user)
-    if not isinstance(skill, BuiltInSkillDefinition):
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Built-in not found.")
-    set_built_in_available(skill, request.available)
-    return skill_response_for_user(
-        skill, user, db_session, include_plugin_detail=skill.is_plugin
     )
 
 

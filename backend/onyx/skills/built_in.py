@@ -22,12 +22,7 @@ from uuid import UUID, uuid5
 from pydantic import BaseModel, ConfigDict, computed_field
 from sqlalchemy.orm import Session
 
-from onyx.server.settings.models import Settings
-from onyx.server.settings.store import (
-    load_settings,
-    settings_write_lock,
-    store_settings,
-)
+from onyx.server.settings.store import load_settings
 from onyx.skills.metadata import (
     AGENTS_DIR,
     SKILLS_DIR,
@@ -57,6 +52,10 @@ def builtin_skill_files(source_dir: Path) -> Mapping[str, Path]:
     return MappingProxyType(files)
 
 
+def _always_available(_: Session) -> bool:
+    return True
+
+
 DEEP_RESEARCH_SKILL_ID: Final = "deep-research"
 # A built-in's id is derived from its skill id, so it is the same on every
 # tenant and deploy. Never change the namespace: saved chats hold the ids.
@@ -67,36 +66,14 @@ ONYX_MARKETPLACE_ID: Final = uuid5(_BUILT_IN_ID_NAMESPACE, "marketplace")
 ONYX_MARKETPLACE_NAME: Final = "Onyx"
 
 
-def _always_available(_: Session) -> bool:
-    return True
-
-
-def _reads_settings(is_on: Callable[[Settings], bool]) -> Callable[[Session], bool]:
-    # A failed read means off, so a store error does not turn a built-in that
-    # an admin turned off back on.
-    def is_available(_: Session) -> bool:
-        try:
-            settings = load_settings(raise_on_error=True)
-        except Exception:
-            return False
-        return is_on(settings)
-
-    return is_available
-
-
-# An unset setting means on, as the Chat Preferences page shows it.
-_is_deep_research_enabled: Final = _reads_settings(
-    lambda settings: settings.deep_research_enabled is not False
-)
-
-
-def _is_turned_on(skill_id: str) -> Callable[[Session], bool]:
-    return _reads_settings(
-        lambda settings: skill_id not in settings.turned_off_built_in_skills
-    )
-
-
-_TURNED_OFF_REASON: Final = "An admin turned this off for the organization."
+def _is_deep_research_enabled(_: Session) -> bool:
+    # An unset setting means on, as the admin page shows it. A failed read
+    # means off, so a store error does not turn deep research back on.
+    try:
+        settings = load_settings(raise_on_error=True)
+    except Exception:
+        return False
+    return settings.deep_research_enabled is not False
 
 
 class BuiltInPluginSkill(BaseModel):
@@ -213,9 +190,8 @@ class BuiltInProvider(BaseModel):
 
     kind: str
     skill_id: SkillName
-    # None: on until an admin turns it off in the admin tables.
-    is_available: Callable[[Session], bool] | None = None
-    unavailable_reason: str = _TURNED_OFF_REASON
+    is_available: Callable[[Session], bool] = _always_available
+    unavailable_reason: str | None = None
     needs_sandbox: bool = True
 
     def to_definition(self) -> BuiltInSkillDefinition:
@@ -223,7 +199,7 @@ class BuiltInProvider(BaseModel):
         # declaration deliberately stays disk-layout-agnostic.
         return BuiltInSkillDefinition(
             built_in_skill_id=self.skill_id,
-            is_available=self.is_available or _is_turned_on(self.skill_id),
+            is_available=self.is_available,
             unavailable_reason=self.unavailable_reason,
             needs_sandbox=self.needs_sandbox,
         )
@@ -296,22 +272,6 @@ _REGISTRY: Final = BuiltInSkillRegistry(
 BUILT_IN_SKILLS: Final[dict[str, BuiltInSkillDefinition]] = (
     _REGISTRY.definitions_by_skill_id
 )
-
-
-def set_built_in_available(definition: BuiltInSkillDefinition, available: bool) -> None:
-    """Turn a built-in on or off for the organization. Deep research keeps
-    its own setting, which the Chat Preferences page also writes."""
-    skill_id = definition.built_in_skill_id
-    with settings_write_lock():
-        settings = load_settings(raise_on_error=True)
-        if skill_id == DEEP_RESEARCH_SKILL_ID:
-            settings.deep_research_enabled = available
-        else:
-            turned_off = set(settings.turned_off_built_in_skills) - {skill_id}
-            if not available:
-                turned_off.add(skill_id)
-            settings.turned_off_built_in_skills = sorted(turned_off)
-        store_settings(settings)
 
 
 @cache

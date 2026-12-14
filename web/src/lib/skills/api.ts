@@ -48,13 +48,8 @@ interface OrganizationLibraryDefaultAccessRequest {
   installation_policy: OrganizationLibraryDefaultPolicy;
 }
 
-interface BuiltInAvailabilityRequest {
-  available: boolean;
-}
-
 type SkillRequestBody =
   | FormData
-  | BuiltInAvailabilityRequest
   | BulkSkillRequest
   | SkillEnabledRequest
   | PatchPluginInput
@@ -229,16 +224,6 @@ export async function setSkillEnabled(
   enabled: boolean
 ): Promise<Skill> {
   return send(`${SWR_KEYS.userSkill(skillId)}/enabled`, "PUT", { enabled });
-}
-
-/** Turns a built-in on or off for the organization. */
-export async function setBuiltInAvailable(
-  skillId: string,
-  available: boolean
-): Promise<Skill> {
-  return send(`${SWR_KEYS.userSkill(skillId)}/available`, "PUT", {
-    available,
-  });
 }
 
 export interface PluginGroupSettingPayload {

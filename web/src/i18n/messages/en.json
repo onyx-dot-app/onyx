@@ -16899,13 +16899,11 @@
       "delete": "Delete",
       "select": "Select {name}",
       "selectReason": {
-        "builtIn": "Onyx provides this. Turn it on or off from its menu.",
+        "builtIn": "Onyx provides this, so you cannot change it.",
         "pluginSkill": "Part of the {plugin} plugin. Select the plugin on the Plugins page.",
         "noEditAccess": "{kind, select, plugin {You can only change plugins you own or can edit.} other {You can only change skills you own or can edit.}}"
       },
-      "viewDetails": "View details",
-      "turnOff": "Turn off",
-      "turnOn": "Turn on"
+      "viewDetails": "View details"
     },
     "takenName": {
       "title": "Name",

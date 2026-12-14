@@ -281,7 +281,7 @@ Group or user restriction needs EE.
   marketplace) and From Onyx (Onyx). Every built-in is in the Onyx
   marketplace, which is code with no row
   (`skills/built_in.py:ONYX_MARKETPLACE_ID`, `MarketplaceKind.ONYX`, on
-  `SkillResponse.marketplace`). A built-in row opens, shows no version, and its menu turns the built-in off or on for the organization.
+  `SkillResponse.marketplace`). A built-in row only opens, and shows no version.
   Rows the admin owns or edits (`lib/skills/sharing.ts:canManageSkill`) can be
   selected; the others show a disabled checkbox whose tooltip says why
   (Opal `selectDisabledReason`). The selection gets the Admin

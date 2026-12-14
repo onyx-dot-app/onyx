@@ -11,13 +11,6 @@ import {
 } from "@/lib/skills/__fixtures__/picker";
 import type { Skill } from "@/lib/skills/types";
 
-const mockSetBuiltInAvailable = jest.fn();
-jest.mock("@/lib/skills/api", () => ({
-  ...jest.requireActual("@/lib/skills/api"),
-  setBuiltInAvailable: (id: string, available: boolean) =>
-    mockSetBuiltInAvailable(id, available),
-}));
-
 let mockIsMobile = false;
 jest.mock("@/hooks/useScreenSize", () => ({
   __esModule: true,
@@ -480,36 +473,6 @@ test("the search matches each word anywhere in a row's search text", async () =>
   expect(
     screen.queryByRole("row", { name: "Open sql-helper" })
   ).not.toBeInTheDocument();
-});
-
-test("a built-in's menu turns it off, and on again while it is off", async () => {
-  const user = setupUser();
-  mockSetBuiltInAvailable.mockResolvedValue(undefined);
-  // The settings load again, since deep research follows one of them.
-  const fetchSpy = jest
-    .spyOn(global, "fetch")
-    .mockImplementation(async () => new Response("{}", { status: 200 }));
-  const on = builtinFixture({ id: "on", name: "deep-research" });
-  const off = builtinFixture({
-    id: "off",
-    name: "pptx",
-    is_available: false,
-  });
-  renderTable([on, off]);
-
-  await user.click(
-    screen.getByRole("button", { name: "More for deep-research" })
-  );
-  expect(
-    screen.queryByRole("menuitem", { name: "Turn on" })
-  ).not.toBeInTheDocument();
-  await user.click(screen.getByRole("menuitem", { name: "Turn off" }));
-  expect(mockSetBuiltInAvailable).toHaveBeenCalledWith("on", false);
-
-  await user.click(screen.getByRole("button", { name: "More for pptx" }));
-  await user.click(screen.getByRole("menuitem", { name: "Turn on" }));
-  expect(mockSetBuiltInAvailable).toHaveBeenCalledWith("off", true);
-  fetchSpy.mockRestore();
 });
 
 test("a built-in plugin's row has no Share and cannot be selected or uninstalled", async () => {

@@ -745,7 +745,6 @@
   "PUT /manage/connector/{connector_id}/credential/{credential_id}": "manage:connectors +scope",
   "PUT /marketplaces/{marketplace_id}/default-access": "basic",
   "PUT /plugins/organization-library/default-access": "manage:plugins",
-  "PUT /plugins/{plugin_id}/available": "manage:plugins",
   "PUT /plugins/{plugin_id}/bundle": "basic",
   "PUT /plugins/{plugin_id}/enabled": "basic",
   "PUT /scim/v2/Groups/{group_id}": "verify_scim_token",

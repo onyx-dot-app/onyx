@@ -81,11 +81,7 @@
   (`web/src/lib/timeline/chat/renderers/skill/SkillToolRenderer.tsx`) opens
   to what it listed or the file it read. A failed call opens to nothing.
 - **Built-in skills** are on for every user while their availability gate is
-  on (Deep research needs Deep Research in Chat Preferences; a plugin manager
-  turns any built-in off for the organization through
-  `PUT /api/plugins/{id}/available`, which `skills/built_in.py:set_built_in_available`
-  stores in the settings: `turned_off_built_in_skills`, or
-  `deep_research_enabled` for Deep research). A custom skill written for an app is an
+  on (Deep research needs Deep Research in Chat Preferences). A custom skill written for an app is an
   ordinary custom skill: it loads before the user connects the app.
 - **Authoring.** A user writes a skill in the browser editor, or uploads a
   `.zip` or a single SKILL.md. The owner shares with users or groups as
@@ -280,9 +276,7 @@
   the filters (the page keeps their selections, so they stay while an item's
   page shows), the search through `lib/customize/catalog.ts:searchItems` and the bulk
   actions for Admin Skills and Admin Plugins alike. Admin Skills also lists
-  the built-in skills, as rows that open and whose menu turns the built-in
-  off or on for the organization (`lib/skills/hooks.ts:useBuiltInAvailability`;
-  a skill of a built-in plugin only opens). The marketplace filter keys on
+  the built-in skills, as rows that only open. The marketplace filter keys on
   `skillOrigin` and the marketplace id, in two titled groups: the
   organization's library, uploads and GitHub marketplaces by shown title,
   then Onyx's built-ins. With both groups, a group of several marketplaces

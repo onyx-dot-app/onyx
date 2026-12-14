@@ -16899,13 +16899,11 @@
       "delete": "Excluir",
       "select": "Selecionar {name}",
       "selectReason": {
-        "builtIn": "A Onyx fornece isto. Ative ou desative no menu.",
+        "builtIn": "A Onyx fornece isto, então você não pode alterá-lo.",
         "pluginSkill": "Faz parte do plugin {plugin}. Selecione o plugin na página Plugins.",
         "noEditAccess": "{kind, select, plugin {Você só pode alterar plugins que são seus ou que você pode editar.} other {Você só pode alterar habilidades que são suas ou que você pode editar.}}"
       },
-      "viewDetails": "Ver detalhes",
-      "turnOff": "Desativar",
-      "turnOn": "Ativar"
+      "viewDetails": "Ver detalhes"
     },
     "takenName": {
       "title": "Nome",

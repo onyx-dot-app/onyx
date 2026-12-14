@@ -16899,13 +16899,11 @@
       "delete": "Löschen",
       "select": "{name} auswählen",
       "selectReason": {
-        "builtIn": "Onyx stellt dies bereit. Aktivieren oder deaktivieren Sie es über das Menü.",
+        "builtIn": "Onyx stellt dies bereit, daher können Sie es nicht ändern.",
         "pluginSkill": "Teil des Plugins {plugin}. Wählen Sie das Plugin auf der Seite „Plugins“ aus.",
         "noEditAccess": "{kind, select, plugin {Sie können nur Plugins ändern, die Ihnen gehören oder die Sie bearbeiten dürfen.} other {Sie können nur Skills ändern, die Ihnen gehören oder die Sie bearbeiten dürfen.}}"
       },
-      "viewDetails": "Details anzeigen",
-      "turnOff": "Deaktivieren",
-      "turnOn": "Aktivieren"
+      "viewDetails": "Details anzeigen"
     },
     "takenName": {
       "title": "Name",

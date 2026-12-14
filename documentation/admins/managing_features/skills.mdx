@@ -27,7 +27,7 @@ See [Uploaded plugins](#uploaded-plugins). Open **Customize → Skills** in the 
 
 | Type         | Where it comes from            | What an admin can do                                                                    |
 | ------------ | ------------------------------ | --------------------------------------------------------------------------------------- |
-| **Built-in** | Shipped and maintained by Onyx | Open its page to read its instructions and status, or turn it off for the organization. Built-ins are not editable. |
+| **Built-in** | Shipped and maintained by Onyx | Open its page to read its instructions and status. Built-ins are not editable.           |
 | **Custom**   | Created by an admin or user    | Edit, share, set installation policy, manage files, enable or disable, transfer ownership, or delete. |
 
 New custom Skills start private unless you configure access during creation or import. Share Skills with people, groups,
@@ -42,11 +42,6 @@ or the organization when others should use them.
 
 Chat uses only the Presentations and Deep research built-ins. It uses its own tools for search, browsing,
 images and Apps.
-
-To turn a built-in off for the organization,
-open the **...** menu of its row in **Admin Panel → Skills** or **Admin Panel → Plugins** and click **Turn off**.
-Members no longer see it and chat no longer uses it. **Turn on** in the same menu brings it back. For Deep research,
-the menu and the **Deep Research** switch in Chat Preferences change the same setting.
 
 An unavailable built-in remains visible to Admins with the reason it cannot be used.
 Chat offers Presentations only in a chat that has sandbox tools. These chats have none: a chat with several models,
@@ -149,10 +144,9 @@ Admins can also open **Admin Panel → Plugins** (`/admin/plugins`) and click **
 That page lists uploaded and synced plugins, including private uploads from other members, ten to a page,
 with **Share** and **Uninstall** in the row menu. The marketplace filter in the table bar (**All marketplaces**)
 shows the plugins of one marketplace. **From your organization** lists **Organization library**, **Users' uploads**,
-and each GitHub marketplace. **From Onyx** lists **Onyx**, the plugins and Skills that Onyx ships. A built-in row opens,
-and its menu turns the built-in off or on for the organization.
-Only the member who added a personal marketplace sees its plugins, and those plugins have no **Share** in the row menu.
-Click a plugin to open its page. For an uploaded plugin,
+and each GitHub marketplace. **From Onyx** lists **Onyx**, the plugins and Skills that Onyx ships.
+A built-in row only opens. Only the member who added a personal marketplace sees its plugins,
+and those plugins have no **Share** in the row menu. Click a plugin to open its page. For an uploaded plugin,
 the **...** menu shows **Upload New Version** if you can edit it and **Delete Plugin** if you can delete it.
 To update a synced plugin, change it in GitHub and sync its marketplace.
 The plugin ZIP uses the same limits as a Skill bundle. Onyx uses these parts of a plugin:
@@ -617,7 +611,6 @@ Onyx reports invalid bundles separately.
   ask the deployment operator to turn them on and to check that the sandbox runtime is ready. In chat,
   the Skill shows only in a chat that has sandbox tools.
   **Deep research** needs the Deep Research switch in Chat Preferences. See [Built-in Skills](#built-in-skills).
-  An Admin can also turn a built-in off for the organization. **Turn on** in the menu of its row brings it back.
   Built-in Skills cannot be replaced or enabled from the Skills editor.
 </Accordion>
 
