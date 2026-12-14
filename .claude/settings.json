@@ -75,7 +75,20 @@
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.agents/hooks/pre_commit_on_stop.py\"",
             "timeout": 30,
-            "statusMessage": "Record the files this session edits"
+            "statusMessage": "Record the files this turn edited"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.agents/hooks/pre_commit_on_stop.py\"",
+            "timeout": 30,
+            "statusMessage": "Record the starting state of a worktree this turn edits"
           }
         ]
       }
