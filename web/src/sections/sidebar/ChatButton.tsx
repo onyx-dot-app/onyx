@@ -38,7 +38,6 @@ import { useAppPosition } from "@/lib/navigation/hooks";
 import { ShownOnly, useKeptPageShown } from "@opal/navigation";
 import {
   SvgAlertCircle,
-  SvgAlertTriangle,
   SvgCheck,
   SvgChevronLeft,
   SvgHelpCircle,
@@ -66,7 +65,7 @@ import UnseenMarker from "@/refresh-components/UnseenMarker";
 const PREFETCH_HOVER_MS = 80;
 
 const RUN_STATUS_ICONS = {
-  approval: { icon: SvgAlertTriangle, className: "stroke-status-warning-05" },
+  approval: { icon: SvgAlertCircle, className: "stroke-status-info-05" },
   question: { icon: SvgHelpCircle, className: "stroke-status-warning-05" },
   failed: { icon: SvgAlertCircle, className: "stroke-status-error-05" },
 } satisfies Record<
