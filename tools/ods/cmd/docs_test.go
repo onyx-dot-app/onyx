@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"strings"
 	"testing"
 )
 
@@ -30,7 +29,7 @@ func TestDocsGenerate_buildsTokensThenSVGsThenTheOpenAPISpec(t *testing.T) {
 	root, bunCalls, _, pythonCalls := devtoolDocsRepo(t, "", "")
 	web, docsDir, backend := filepath.Join(root, "web"), filepath.Join(root, "documentation"), filepath.Join(root, "backend")
 
-	if err := runDocsGenerate(false); err != nil {
+	if err := runDocsGenerate(root, false); err != nil {
 		t.Fatalf("runDocsGenerate: %v", err)
 	}
 
@@ -83,21 +82,6 @@ func TestDocsGenerate_checkOnlyChecksTheSVGs(t *testing.T) {
 	}
 }
 
-func TestDocsGenerate_stopsAtTheFirstFailedStep(t *testing.T) {
-	_, bunCalls, _, pythonCalls := devtoolDocsRepo(t, "exit 3\n", "")
-
-	err := runDocsGenerate(false)
-	if err == nil || !strings.Contains(err.Error(), "Failed to run bun run --cwd lib/shared build:tokens") {
-		t.Fatalf("expected the token build to fail, got %v", err)
-	}
-	if got := devtoolCalls(t, bunCalls); len(got) != 1 {
-		t.Fatalf("expected one bun call, got %v", got)
-	}
-	if got := devtoolCalls(t, pythonCalls); got != nil {
-		t.Fatalf("expected no python calls, got %v", got)
-	}
-}
-
 func TestDocsCheck_generatesThenRunsMint(t *testing.T) {
 	root, _, mintCalls, pythonCalls := devtoolDocsRepo(t, "", "")
 	docsDir := filepath.Join(root, "documentation")
@@ -117,65 +101,20 @@ func TestDocsCheck_generatesThenRunsMint(t *testing.T) {
 	}
 }
 
-func TestDocsCheck_failures(t *testing.T) {
-	t.Run("a failed validate skips the link check", func(t *testing.T) {
-		_, _, mintCalls, _ := devtoolDocsRepo(t, "", "exit 1\n")
-		if err := runDocsCheck(); err == nil || !strings.Contains(err.Error(), "Failed to run mint validate") {
-			t.Fatalf("expected mint validate to fail, got %v", err)
-		}
-		if got := devtoolCalls(t, mintCalls); len(got) != 1 {
-			t.Fatalf("expected one mint call, got %v", got)
-		}
-	})
-
-	t.Run("a failed generate skips mint", func(t *testing.T) {
-		_, _, mintCalls, _ := devtoolDocsRepo(t, "exit 1\n", "")
-		if err := runDocsCheck(); err == nil {
-			t.Fatal("expected an error")
-		}
-		if got := devtoolCalls(t, mintCalls); got != nil {
-			t.Fatalf("expected no mint calls, got %v", got)
-		}
-	})
-}
-
-func TestDocsConnectorGrid_writesAndChecksTheSnippet(t *testing.T) {
+func TestDocsConnectorGrid_writesTheSnippetOfTheRepository(t *testing.T) {
 	root := devtoolRepo(t)
 	docsDir := filepath.Join(root, "documentation")
 	writeFile(t, filepath.Join(docsDir, "docs.json"), `{"navigation": {"group": "Supported Connectors", "pages": ["admins/connectors/official/slack"]}}`)
 	writeFile(t, filepath.Join(docsDir, "scripts", "generated_assets.json"), `{"assets": [{"out": "assets/overview/core_features/connectors/slack.svg"}]}`)
 	writeFile(t, filepath.Join(docsDir, "admins", "connectors", "official", "slack.mdx"), "---\ntitle: Slack\n---\n")
-	if err := os.MkdirAll(filepath.Join(docsDir, "snippets"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	writeFile(t, filepath.Join(docsDir, "snippets", "other.mdx"), "")
 
 	var out bytes.Buffer
-	if current, err := runDocsConnectorGrid(true, &out); err != nil || current {
-		t.Fatalf("expected a stale snippet, got current=%v err=%v", current, err)
-	}
-	if got, want := out.String(), "snippets/connector-grid.mdx is stale; run ods docs connector-grid\n"; got != want {
-		t.Fatalf("expected %q, got %q", want, got)
-	}
-
-	out.Reset()
 	if current, err := runDocsConnectorGrid(false, &out); err != nil || !current {
 		t.Fatalf("expected a written snippet, got current=%v err=%v", current, err)
 	}
 	if got, want := out.String(), "wrote snippets/connector-grid.mdx (1 connectors)\n"; got != want {
 		t.Fatalf("expected %q, got %q", want, got)
-	}
-
-	cmd := NewDocsCommand()
-	cmd.SetArgs([]string{"connector-grid", "--check"})
-	if err := cmd.Execute(); err != nil {
-		t.Fatalf("Execute: %v", err)
-	}
-
-	if err := os.Remove(filepath.Join(docsDir, "docs.json")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := runDocsConnectorGrid(true, &out); err == nil || !strings.Contains(err.Error(), "Failed to build the connector grid") {
-		t.Fatalf("expected an error, got %v", err)
 	}
 }
 

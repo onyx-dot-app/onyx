@@ -10,7 +10,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 )
 
 // ConnectorGridPath is the connector grid snippet, relative to documentation/.
@@ -26,36 +25,17 @@ var (
 	// A subgroup becomes one tile, except these, whose pages each get a tile.
 	expandGroups = map[string]bool{"Microsoft 365": true}
 	skipPages    = map[string]bool{"admins/connectors/official/microsoft-365/setup": true}
-	pageTitle    = regexp.MustCompile(`(?m)^title:[` + pySpace + `]*"?([^"\n]+)`)
+	pageTitle    = regexp.MustCompile(`(?m)^title:\s*"?([^"\n]+)`)
 )
 
 // UpdateConnectorGrid renders the connector grid snippet from the Supported
 // Connectors navigation in docsDir/docs.json. Each connector gets one logo
 // tile. It writes the snippet, or with check only compares it with the file.
-// It returns the snippet and whether the file matches it.
-func UpdateConnectorGrid(docsDir string, check bool) (string, bool, error) {
-	content, err := renderConnectorGrid(docsDir)
-	if err != nil {
-		return "", false, err
-	}
-	out := filepath.Join(docsDir, ConnectorGridPath)
-	if !check {
-		return content, true, os.WriteFile(out, []byte(content), 0o644)
-	}
-	existing, err := os.ReadFile(out)
-	if errors.Is(err, fs.ErrNotExist) {
-		return content, false, nil
-	}
-	if err != nil {
-		return "", false, err
-	}
-	return content, universalNewlines.Replace(string(existing)) == content, nil
-}
-
-func renderConnectorGrid(docsDir string) (string, error) {
+// It returns the number of tiles and whether the file matches the snippet.
+func UpdateConnectorGrid(docsDir string, check bool) (int, bool, error) {
 	assetsJSON, err := os.ReadFile(filepath.Join(docsDir, "scripts", "generated_assets.json"))
 	if err != nil {
-		return "", err
+		return 0, false, err
 	}
 	var assets struct {
 		Assets []struct {
@@ -63,7 +43,7 @@ func renderConnectorGrid(docsDir string) (string, error) {
 		} `json:"assets"`
 	}
 	if err := json.Unmarshal(assetsJSON, &assets); err != nil {
-		return "", fmt.Errorf("scripts/generated_assets.json: %w", err)
+		return 0, false, fmt.Errorf("scripts/generated_assets.json: %w", err)
 	}
 	generated := map[string]bool{}
 	for _, a := range assets.Assets {
@@ -72,17 +52,17 @@ func renderConnectorGrid(docsDir string) (string, error) {
 
 	docsJSON, err := os.ReadFile(filepath.Join(docsDir, "docs.json"))
 	if err != nil {
-		return "", err
+		return 0, false, err
 	}
 	site, err := decodeJSON(docsJSON)
 	if err != nil {
-		return "", fmt.Errorf("docs.json: %w", err)
+		return 0, false, fmt.Errorf("docs.json: %w", err)
 	}
 	siteObject, _ := site.(object)
 	navigation, _ := siteObject.get("navigation")
 	group := findGroup(navigation, connectorsGroup)
 	if group == nil {
-		return "", fmt.Errorf("docs.json has no %q group", connectorsGroup)
+		return 0, false, fmt.Errorf("docs.json has no %q group", connectorsGroup)
 	}
 
 	type tile struct{ title, page string }
@@ -96,11 +76,11 @@ func renderConnectorGrid(docsDir string) (string, error) {
 		if err != nil {
 			return tile{}, err
 		}
-		m := pageTitle.FindStringSubmatch(universalNewlines.Replace(string(text)))
+		m := pageTitle.FindStringSubmatch(string(text))
 		if m == nil {
 			return tile{name[strings.LastIndex(name, "/")+1:], name}, nil
 		}
-		return tile{strings.TrimFunc(m[1], func(r rune) bool { return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x1f) }), name}, nil
+		return tile{strings.TrimSpace(m[1]), name}, nil
 	}
 	pages, _ := group.get("pages")
 	items, _ := pages.([]any)
@@ -109,7 +89,7 @@ func renderConnectorGrid(docsDir string) (string, error) {
 		if !isGroup {
 			t, err := titled(item)
 			if err != nil {
-				return "", err
+				return 0, false, err
 			}
 			tiles = append(tiles, t)
 			continue
@@ -125,18 +105,18 @@ func renderConnectorGrid(docsDir string) (string, error) {
 				}
 				t, err := titled(page)
 				if err != nil {
-					return "", err
+					return 0, false, err
 				}
 				tiles = append(tiles, t)
 			}
 			continue
 		}
 		if len(subItems) == 0 {
-			return "", fmt.Errorf("connector group %q has no pages", name)
+			return 0, false, fmt.Errorf("connector group %q has no pages", name)
 		}
 		first, ok := subItems[0].(string)
 		if !ok {
-			return "", fmt.Errorf("the first page of connector group %q is not a string", name)
+			return 0, false, fmt.Errorf("the first page of connector group %q is not a string", name)
 		}
 		tiles = append(tiles, tile{name, first})
 	}
@@ -156,14 +136,27 @@ func renderConnectorGrid(docsDir string) (string, error) {
 			slug = parts[3]
 		}
 		if !generated[logoPrefix+"/"+slug+".svg"] {
-			return "", fmt.Errorf("no logo mapped for %s (%s): add it to scripts/generated_assets.json", slug, t.page)
+			return 0, false, fmt.Errorf("no logo mapped for %s (%s): add it to scripts/generated_assets.json", slug, t.page)
 		}
 		lines = append(lines, fmt.Sprintf(
 			`  <a href="/%s" title="%s" className="%s"><img src="/%s/%s.svg" alt="%s" className="h-8 w-8" noZoom /></a>`,
 			t.page, t.title, tileClass, logoPrefix, slug, t.title))
 	}
 	lines = append(lines, "</div>", "")
-	return strings.Join(lines, "\n"), nil
+	content := strings.Join(lines, "\n")
+
+	out := filepath.Join(docsDir, ConnectorGridPath)
+	if !check {
+		return len(tiles), true, os.WriteFile(out, []byte(content), 0o644)
+	}
+	existing, err := os.ReadFile(out)
+	if errors.Is(err, fs.ErrNotExist) {
+		return len(tiles), false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	return len(tiles), string(existing) == content, nil
 }
 
 // findGroup returns the first navigation group named name, depth first.

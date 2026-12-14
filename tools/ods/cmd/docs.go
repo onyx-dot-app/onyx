@@ -11,6 +11,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 
+	"github.com/onyx-dot-app/onyx/tools/ods/internal/childproc"
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/docs"
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/openapi"
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/paths"
@@ -92,7 +93,7 @@ func runDocsConnectorGrid(check bool, stdout io.Writer) (bool, error) {
 	if err != nil {
 		return false, fatalErrorf("Failed to find git root: %v", err)
 	}
-	content, current, err := docs.UpdateConnectorGrid(filepath.Join(root, "documentation"), check)
+	connectors, current, err := docs.UpdateConnectorGrid(filepath.Join(root, "documentation"), check)
 	if err != nil {
 		return false, fatalErrorf("Failed to build the connector grid: %v", err)
 	}
@@ -100,7 +101,7 @@ func runDocsConnectorGrid(check bool, stdout io.Writer) (bool, error) {
 	case !current:
 		_, _ = fmt.Fprintf(stdout, "%s is stale; run ods docs connector-grid\n", docs.ConnectorGridPath)
 	case !check:
-		_, _ = fmt.Fprintf(stdout, "wrote %s (%d connectors)\n", docs.ConnectorGridPath, strings.Count(content, "<a href"))
+		_, _ = fmt.Fprintf(stdout, "wrote %s (%d connectors)\n", docs.ConnectorGridPath, connectors)
 	}
 	return current, nil
 }
@@ -110,8 +111,8 @@ func NewDocsGenerateCommand() *cobra.Command {
 	var check bool
 	cmd := &cobra.Command{
 		Use:   "generate",
-		Short: "Build the docs files that are not committed",
-		Long: `Build the docs files that are not committed: the SVGs rendered from
+		Short: "Build the docs files that are not in git",
+		Long: `Build the docs files that are not in git: the SVGs rendered from
 web/lib/opal, and the public OpenAPI spec. Run it before mint dev, mint
 validate, or a publish.
 
@@ -122,7 +123,11 @@ Requirements:
 With --check, only the SVGs are checked, and the command fails when one is stale.`,
 		Args: cobra.NoArgs,
 		Run: func(cmd *cobra.Command, args []string) {
-			if err := runDocsGenerate(check); err != nil {
+			root, err := paths.GitRoot()
+			if err != nil {
+				log.Fatalf("Failed to find git root: %v", err)
+			}
+			if err := runDocsGenerate(root, check); err != nil {
 				log.Fatal(err)
 			}
 		},
@@ -144,36 +149,36 @@ Requirements:
   - The Mintlify CLI (npm install --global mint)`,
 		Args: cobra.NoArgs,
 		Run: func(cmd *cobra.Command, args []string) {
-			if err := runDocsCheck(); err != nil {
+			root, err := paths.GitRoot()
+			if err != nil {
+				log.Fatalf("Failed to find git root: %v", err)
+			}
+			if err := runDocsGenerate(root, false); err != nil {
 				log.Fatal(err)
 			}
+			docsDir := filepath.Join(root, "documentation")
+			childproc.Run(docsCommand(docsDir, "mint", "validate"), "mint validate")
+			childproc.Run(docsCommand(docsDir, "mint", "broken-links"), "mint broken-links")
 		},
 	}
 }
 
-func runDocsGenerate(check bool) error {
-	root, err := paths.GitRoot()
-	if err != nil {
-		return fatalErrorf("Failed to find git root: %v", err)
-	}
+// runDocsGenerate runs each bun step through childproc, which exits with the
+// step's code when it fails. Only the OpenAPI steps return an error, so the
+// schema temp dir is always removed.
+func runDocsGenerate(root string, check bool) error {
 	web := filepath.Join(root, "web")
 	docsDir := filepath.Join(root, "documentation")
 
 	if _, err := os.Stat(filepath.Join(web, "lib", "opal", "dist", "root.css")); err != nil {
-		if err := runDocsTool(web, "bun", "run", "--cwd", "lib/shared", "build:tokens"); err != nil {
-			return err
-		}
-		if err := runDocsTool(web, "bun", "lib/opal/scripts/bundle-css.mjs"); err != nil {
-			return err
-		}
+		childproc.Run(docsCommand(web, "bun", "run", "--cwd", "lib/shared", "build:tokens"), "bun")
+		childproc.Run(docsCommand(web, "bun", "lib/opal/scripts/bundle-css.mjs"), "bun")
 	}
 	svgArgs := []string{"lib/opal/scripts/export-svgs.tsx", filepath.Join(docsDir, "scripts", "generated_assets.json"), docsDir}
 	if check {
 		svgArgs = append(svgArgs, "--check")
 	}
-	if err := runDocsTool(web, "bun", svgArgs...); err != nil {
-		return err
-	}
+	childproc.Run(docsCommand(web, "bun", svgArgs...), "bun")
 	if check {
 		return nil
 	}
@@ -191,34 +196,17 @@ func runDocsGenerate(check bool) error {
 	if err != nil {
 		return err
 	}
-	return runDocsTool(filepath.Join(root, "backend"), python, "scripts/transform_openapi_for_docs.py",
+	transform := docsCommand(filepath.Join(root, "backend"), python, "scripts/transform_openapi_for_docs.py",
 		"-i", tagged, "-o", filepath.Join(docsDir, filepath.FromSlash(docs.Spec)))
-}
-
-func runDocsCheck() error {
-	if err := runDocsGenerate(false); err != nil {
-		return err
-	}
-	root, err := paths.GitRoot()
-	if err != nil {
-		return fatalErrorf("Failed to find git root: %v", err)
-	}
-	docsDir := filepath.Join(root, "documentation")
-	if err := runDocsTool(docsDir, "mint", "validate"); err != nil {
-		return err
-	}
-	return runDocsTool(docsDir, "mint", "broken-links")
-}
-
-// runDocsTool runs one build step with our output streams, so its progress
-// and errors show as they happen.
-func runDocsTool(dir, name string, args ...string) error {
-	c := exec.Command(name, args...)
-	c.Dir = dir
-	c.Stdout = os.Stdout
-	c.Stderr = os.Stderr
-	if err := c.Run(); err != nil {
-		return fatalErrorf("Failed to run %s %s: %v", filepath.Base(name), strings.Join(args, " "), err)
+	transform.Stdout, transform.Stderr = os.Stdout, os.Stderr
+	if err := transform.Run(); err != nil {
+		return fatalErrorf("Failed to transform the OpenAPI schema for the docs: %v", err)
 	}
 	return nil
+}
+
+func docsCommand(dir, name string, args ...string) *exec.Cmd {
+	c := exec.Command(name, args...)
+	c.Dir = dir
+	return c
 }

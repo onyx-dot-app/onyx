@@ -3,6 +3,7 @@ package docs
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,28 +13,21 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 )
 
 // Spec is the path of the public OpenAPI spec inside one version of the docs.
 const Spec = "developers/api_reference/openapi.json"
 
-// pySpace is the class of characters that Python's \s matches. Go's \s matches
-// ASCII whitespace only.
-const pySpace = `\t\n\v\f\r\x1c-\x1f \x{85}\x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}`
-
 var (
 	versionDir = regexp.MustCompile(`^v([0-9]+)\.([0-9]+)$`)
 	// A root-relative link or asset path right after a quote or an opening
 	// parenthesis. A path that starts with "//" names another host.
-	rootRef            = regexp.MustCompile(`(["'(])/([^` + pySpace + `"')#?]+)`)
-	openAPIFrontmatter = regexp.MustCompile(`(?m)^(openapi:[` + pySpace + `]*["']?)(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)([` + pySpace + `])`)
+	rootRef            = regexp.MustCompile(`(["'(])/([^\s"')#?]+)`)
+	openAPIFrontmatter = regexp.MustCompile(`(?m)^(openapi:\s*["']?)(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)(\s)`)
 	textSuffixes       = map[string]bool{".mdx": true, ".md": true, ".jsx": true, ".tsx": true, ".js": true, ".css": true}
 	// Mintlify loads every docs.json and .css file in the tree, so an archived
 	// copy keeps neither.
 	siteFiles = []string{"docs.json", "style.css"}
-	// Python reads text with universal newlines.
-	universalNewlines = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 )
 
 // Combine copies the documentation/ tree of each vX.Y folder in versionsDir
@@ -112,10 +106,18 @@ func Combine(versionsDir, outDir string) ([]string, error) {
 		}
 	}
 
-	var b strings.Builder
-	encodeJSON(&b, site, "")
-	b.WriteString("\n")
-	return versions, os.WriteFile(filepath.Join(outDir, "docs.json"), []byte(b.String()), 0o644)
+	f, err := os.Create(filepath.Join(outDir, "docs.json"))
+	if err != nil {
+		return nil, err
+	}
+	enc := json.NewEncoder(f)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(site); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return versions, f.Close()
 }
 
 // combinedDocsJSON merges the docs.json of each version, newest first, into
@@ -138,20 +140,17 @@ func combinedDocsJSON(versions []string, docsJSONs map[string]any) (object, erro
 		if i > 0 {
 			tree = prefixNavigation(tree, v)
 		}
-		versionNavigation := object{{"version", v}}
-		for _, m := range tree.(object) {
-			versionNavigation = versionNavigation.with(m.Key, m.Value)
-		}
+		versionNavigation := append(object{{"version", v}}, tree.(object)...)
 		if i == 0 {
 			site, siteNavigation = docsJSON, navigation
-			versionNavigation = versionNavigation.with("tag", "Latest")
+			versionNavigation = append(versionNavigation, member{"tag", "Latest"})
 		}
 		navigations[i] = versionNavigation
 	}
 
 	combinedNavigation := object{{"versions", navigations}}
 	if global, ok := siteNavigation.get("global"); ok {
-		combinedNavigation = combinedNavigation.with("global", global)
+		combinedNavigation = append(combinedNavigation, member{"global", global})
 	}
 	api := object{}
 	if value, ok := site.get("api"); ok {
@@ -200,95 +199,58 @@ func prefixNavigation(node any, folder string) any {
 }
 
 // rewriteVersion rewrites the pages of the version in root. An empty folder
-// means the site root.
+// means the site root. Links and assets point at the version's copy, and
+// openapi frontmatter names the version's spec. A link to a path that the
+// version does not have keeps its root destination, so the site redirects
+// still apply.
 func rewriteVersion(root, folder string) error {
 	spec := Spec
 	sitePaths := map[string]bool{}
 	if folder != "" {
 		spec = folder + "/" + Spec
-		var err error
-		if sitePaths, err = pathsIn(root); err != nil {
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || !d.Type().IsRegular() {
+				return err
+			}
+			rel, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			rel = filepath.ToSlash(rel)
+			sitePaths[rel] = true
+			for _, suffix := range []string{".mdx", ".md"} {
+				if page, ok := strings.CutSuffix(rel, suffix); ok {
+					sitePaths[page] = true
+					if folderPage, ok := strings.CutSuffix(page, "/index"); ok {
+						sitePaths[folderPage] = true
+					}
+				}
+			}
+			return nil
+		})
+		if err != nil {
 			return err
 		}
 	}
 	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || !d.Type().IsRegular() {
+		if err != nil || !d.Type().IsRegular() || !textSuffixes[filepath.Ext(path)] {
 			return err
-		}
-		if i := strings.LastIndex(d.Name(), "."); i <= 0 || !textSuffixes[d.Name()[i:]] {
-			return nil
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		if !utf8.Valid(data) {
-			return fmt.Errorf("%s is not UTF-8", path)
-		}
-		text := universalNewlines.Replace(string(data))
-		newText := rewritePage(text, folder, spec, sitePaths)
-		if newText == text {
+		text := rootRef.ReplaceAllStringFunc(string(data), func(ref string) string {
+			g := rootRef.FindStringSubmatch(ref)
+			if sitePaths[strings.TrimRight(g[2], "/")] {
+				return g[1] + "/" + folder + "/" + g[2]
+			}
+			return ref
+		})
+		text = openAPIFrontmatter.ReplaceAllString(text, "${1}/"+spec+" ${2}${3}")
+		if text == string(data) {
 			return nil
 		}
-		return os.WriteFile(path, []byte(newText), 0o644)
+		return os.WriteFile(path, []byte(text), 0o644)
 	})
-}
-
-// pathsIn returns every path a root-relative link can name in the tree at
-// root: files, pages without their suffix, and folders that have an index page.
-func pathsIn(root string) (map[string]bool, error) {
-	paths := map[string]bool{}
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || !d.Type().IsRegular() {
-			return err
-		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		rel = filepath.ToSlash(rel)
-		paths[rel] = true
-		for _, suffix := range []string{".mdx", ".md"} {
-			if page, ok := strings.CutSuffix(rel, suffix); ok {
-				paths[page] = true
-				if folderPage, ok := strings.CutSuffix(page, "/index"); ok {
-					paths[folderPage] = true
-				}
-			}
-		}
-		return nil
-	})
-	return paths, err
-}
-
-// rewritePage points the links and assets of a page at the version in folder
-// and names the version's spec in openapi frontmatter. A link to a path that
-// the version does not have keeps its root destination, so the site redirects
-// still apply.
-func rewritePage(text, folder, spec string, sitePaths map[string]bool) string {
-	text = replaceSubmatches(rootRef, text, func(g []string) string {
-		if sitePaths[strings.TrimRight(g[2], "/")] {
-			return g[1] + "/" + folder + "/" + g[2]
-		}
-		return g[0]
-	})
-	return replaceSubmatches(openAPIFrontmatter, text, func(g []string) string {
-		return g[1] + "/" + spec + " " + g[2] + g[3]
-	})
-}
-
-func replaceSubmatches(re *regexp.Regexp, text string, replace func(groups []string) string) string {
-	var b strings.Builder
-	last := 0
-	for _, loc := range re.FindAllStringSubmatchIndex(text, -1) {
-		groups := make([]string, len(loc)/2)
-		for i := range groups {
-			groups[i] = text[loc[2*i]:loc[2*i+1]]
-		}
-		b.WriteString(text[last:loc[0]])
-		b.WriteString(replace(groups))
-		last = loc[1]
-	}
-	b.WriteString(text[last:])
-	return b.String()
 }

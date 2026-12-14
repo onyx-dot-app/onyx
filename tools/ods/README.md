@@ -958,7 +958,7 @@ ods docs connector-grid [--check]
 ods docs combine <versions_dir> <out_dir>
 ```
 
-- `generate` builds the files that the docs do not commit: the logo and icon
+- `generate` builds the files that are not in git: the logo and icon
   SVGs from `web/lib/opal`, and the public OpenAPI spec. Run it before
   `mint dev`. With `--check`, it only checks the SVGs and fails when one is stale.
 - `check` runs the checks that CI runs: `generate`, then `mint validate` and
