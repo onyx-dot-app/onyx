@@ -2,7 +2,7 @@
 
 **Import:** `import { Keycap, KeyHints, type KeyHint } from "@opal/components";`
 
-`Keycap` is one keyboard key in a box: a `<kbd>` one text line tall, so a row of hints keeps the height of its text and the box centres on the label beside it. A word such as "Esc" makes a wider cap than a glyph such as "↑".
+`Keycap` is one keyboard key in a box: a `<kbd>` one text line tall, so a row of hints keeps the height of its text and the box centres on the label beside it. A word such as "Esc" makes a wider cap than a glyph such as "↑". The arrow keys "↑" and "↓" show a caret icon, centred on the cap, with the glyph kept for screen readers.
 
 `KeyHints` is a row of shortcut hints: each hint's keys in keycaps, then what they do, with a dot between hints. A disabled hint stays in the row, dimmed with `Disabled`, so the row keeps its shape.
 

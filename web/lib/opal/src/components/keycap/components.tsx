@@ -4,7 +4,15 @@ import "@opal/components/keycap/styles.css";
 import { Fragment } from "react";
 import { Text } from "@opal/components";
 import { Disabled } from "@opal/core";
-import type { RichStr } from "@opal/types";
+import { SvgChevronDown, SvgChevronUp } from "@opal/icons";
+import type { IconFunctionComponent, RichStr } from "@opal/types";
+
+// The arrow glyphs sit low in most fonts, so these keys show a centred caret.
+// The glyph stays as the key's text for screen readers.
+const KEY_ICONS: Readonly<Record<string, IconFunctionComponent>> = {
+  "↑": SvgChevronUp,
+  "↓": SvgChevronDown,
+};
 
 interface KeycapProps {
   /** The key, e.g. "Esc", "↵", "⌫" or "⌘". */
@@ -13,11 +21,19 @@ interface KeycapProps {
 
 /** One keyboard key in a box, for a shortcut hint. */
 function Keycap({ children }: KeycapProps) {
+  const Icon = KEY_ICONS[children];
   return (
     <kbd className="opal-keycap">
-      <Text font="secondary-body" color="text-02">
-        {children}
-      </Text>
+      {Icon ? (
+        <>
+          <Icon size={12} aria-hidden className="opal-keycap-icon" />
+          <span className="sr-only">{children}</span>
+        </>
+      ) : (
+        <Text font="secondary-body" color="text-02">
+          {children}
+        </Text>
+      )}
     </kbd>
   );
 }
