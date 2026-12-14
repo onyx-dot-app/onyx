@@ -1,3 +1,4 @@
+from datetime import datetime
 from enum import Enum
 
 from pydantic import BaseModel, Field
@@ -37,6 +38,9 @@ class ApplicationStatus(str, Enum):
     GRACE_PERIOD = "grace_period"
     GATED_ACCESS = "gated_access"
     SEAT_LIMIT_EXCEEDED = "seat_limit_exceeded"
+    # Playground only: the trial has ended and the data is not deleted yet.
+    # Reads pass and writes are refused (middleware/tenant_tracking.py).
+    READ_ONLY = "read_only"
 
 
 class Tier(str, Enum):
@@ -195,6 +199,14 @@ class UserSettings(Settings):
     playground_restrictions: list[PlaygroundRestrictedFeature] = Field(
         default_factory=list
     )
+    # The playground trial (features/playground_trial/trial_settings.py): when
+    # it ends, when the tenant's data is deleted after the read-only week, the
+    # cal.com booking link for "Talk to sales", and whether a lead can be
+    # emailed. None and False elsewhere.
+    playground_trial_end: datetime | None = None
+    playground_delete_at: datetime | None = None
+    playground_sales_cal_link: str | None = None
+    playground_sales_email_enabled: bool = False
     # Application version, read from the ONYX_VERSION env var at startup.
     version: str | None = None
     # Git details of the server's build (server/settings/build_info.py).

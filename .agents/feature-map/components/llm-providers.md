@@ -187,7 +187,7 @@ and each chat acts as Manual. The chat run store builds its `DecisionClient` wit
 `llm/factory.py:get_auto_approval_client` (`get_role_decision_client` with
 `decision_only=False`) for each Ask call in a chat in the Auto approval mode ([[mcp-and-custom-tools]]
 Chat approvals), and so does the sandbox proxy for a request of a chat VM
-command ([[craft-external-apps]]). It answers one predicate and gives no reason;
+command ([[sandbox-egress-proxy]]). It answers one predicate and gives no reason;
 a call is safe only at `AUTO_APPROVAL_MIN_SAFE_PROBABILITY` (0.9) or more. It
 has no fallback: with no model, an Auto call asks, because the model that made a
 call must not judge it.

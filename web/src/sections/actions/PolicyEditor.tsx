@@ -7,15 +7,15 @@ import { Text, InputSingleSelect } from "@opal/components";
 import PolicyToggle, {
   usePolicyOptions,
 } from "@/sections/actions/PolicyToggle";
-import type { PolicyValue } from "@/lib/integrations/types";
+import type { EffectivePolicy } from "@/lib/integrations/types";
 
 export interface PolicyEditorItem {
   id: string;
   name: string;
   description: string;
-  defaultPolicy: PolicyValue;
+  defaultPolicy: EffectivePolicy;
   /** Values the admin cannot choose for this item. */
-  disabledPolicies?: readonly PolicyValue[];
+  disabledPolicies?: readonly EffectivePolicy[];
   note?: string | RichStr;
 }
 
@@ -25,8 +25,8 @@ interface PolicyEditorProps {
   onReset: () => void;
   resetLabel: string | RichStr;
   items: PolicyEditorItem[];
-  policies: Record<string, PolicyValue>;
-  onChange: (policies: Record<string, PolicyValue>) => void;
+  policies: Record<string, EffectivePolicy>;
+  onChange: (policies: Record<string, EffectivePolicy>) => void;
 }
 
 export default function PolicyEditor({
@@ -41,7 +41,7 @@ export default function PolicyEditor({
   const copy = useTranslations("actionPolicies");
   const editorCopy = useTranslations("actions.policyEditor");
   const options = usePolicyOptions();
-  function accepts(item: PolicyEditorItem, value: PolicyValue): boolean {
+  function accepts(item: PolicyEditorItem, value: EffectivePolicy): boolean {
     return !item.disabledPolicies?.includes(value);
   }
 

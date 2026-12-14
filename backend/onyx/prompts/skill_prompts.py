@@ -79,8 +79,7 @@ MENTIONED_SKILL_PROMPT = """<skill>
 MENTIONED_INTEGRATION_PROMPT = """<integration>
 <name>{name}</name>
 The user picked this integration for the message above. Use its tools for \
-this request. Their names, or their code mode namespaces, start with \
-{prefixes}.
+this request. Their names start with {prefixes}.{namespace}
 </integration>"""
 
 # Saved with the message, so it names no tool: the model that reads it can

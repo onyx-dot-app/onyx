@@ -47,7 +47,7 @@ def sitemap_too_large_message(pages: int, limit: int) -> str:
     return (
         f"This is a playground limit. The sitemap lists {pages} pages, and "
         f"the playground indexes a sitemap of up to {limit} pages. Use a "
-        "smaller sitemap or a single page, or talk to sales to raise it."
+        "smaller sitemap or a single page."
     )
 
 

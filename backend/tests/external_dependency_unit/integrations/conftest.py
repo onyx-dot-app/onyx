@@ -23,10 +23,31 @@ from onyx.db.models import (
 )
 from onyx.integrations.connection_models import ConnectionSecret
 from onyx.integrations.connections import ConnectionProblem, ResolvedConnection
+from onyx.server.security.models import SSRFProtectionLevel
 from tests.external_dependency_unit.integration_helpers import delete_integrations
+from tests.external_dependency_unit.mcp_test_servers import ConfirmServer, serve_asgi
+from tests.integration.mock_services.mcp_test_server.run_mcp_server_confirm import (
+    ConfirmRound,
+    confirm_app,
+)
 
 TOKEN_URL = "https://auth.example.test/token"
 AUTHORIZE_URL = "https://auth.example.test/authorize"
+
+
+@pytest.fixture
+def confirm_server() -> Generator[ConfirmServer, None, None]:
+    """A server whose tool confirms with forms. It listens on loopback, which
+    only the SSRF level Disabled allows."""
+    rounds: list[ConfirmRound] = []
+    with (
+        patch(
+            "onyx.server.features.mcp.ssrf.get_security_settings",
+            return_value=MagicMock(ssrf_protection_level=SSRFProtectionLevel.DISABLED),
+        ),
+        serve_asgi(confirm_app(rounds)) as base,
+    ):
+        yield ConfirmServer(f"{base}/mcp", rounds)
 
 
 @pytest.fixture(autouse=True)

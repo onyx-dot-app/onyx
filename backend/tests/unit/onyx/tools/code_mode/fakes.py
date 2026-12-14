@@ -5,6 +5,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 
+from mcp.types import ElicitResult
 from pydantic import JsonValue
 
 from onyx.agents.tools import ToolExecutionMode, ToolInvocation, ToolOutcome
@@ -27,7 +28,9 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
+from onyx.tools.tool_implementations.question.models import SavedElicitation
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
+from onyx.tools.tool_name import model_tool_name
 
 RunFunction = Callable[[ToolInvocation, ToolContext], ToolOutcome]
 
@@ -197,20 +200,34 @@ class FakeMCPTool(MCPTool):
         server: str = "acme",
         server_description: str | None = None,
         output_schema: dict[str, JsonValue] | None = None,
+        integration_id: int = 1,
+        action_id: int = 1,
     ) -> None:
-        self.integration_action = IntegrationActionRef(integration_id=1, action=name)
-        self._integration_id = 1
+        """``action_id``: the integration action, which an approval of a call
+        names."""
+        self.integration_action = IntegrationActionRef(
+            integration_id=integration_id, action_id=action_id, key=name
+        )
+        self._integration_id = integration_id
         self._integration_name = server
         self._namespace_description = server_description
         self._mcp_tool_name = name
+        self._server_name = server
+        self.model_name_source = (server, name, f"action:{action_id}")
         self._output_schema = output_schema
-        self._name = name
+        self._name = model_tool_name(server, name)
         self._description = f"MCP tool {name}."
         self._display_name = name
         self._tool_definition = parameters
         self._run_function = run
 
-    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
+    def _run(
+        self,
+        invocation: ToolInvocation,
+        context: ToolContext,
+        form: SavedElicitation | None = None,  # noqa: ARG002
+        reply: ElicitResult | None = None,  # noqa: ARG002
+    ) -> ToolResult:
         """A `{"tool_result": value}` result gets the CallToolResult that
         MCPTool attaches: the value as text, and as structured content when
         it is an object."""

@@ -642,7 +642,7 @@ function awaitToolApproval() {
           type: PacketType.TOOL_APPROVAL_REQUEST,
           approval_id: "approval-1",
           tool_call_id: "call-1",
-          tool_name: "mcp__3__github__create_issue",
+          tool_name: "mcp__github__create_issue",
           display_name: "Create issue",
           arguments: {},
           agent_name: null,
@@ -748,6 +748,7 @@ function awaitQuestion() {
         placement: { turn_index: 1, tab_index: 0 },
         obj: {
           type: PacketType.TOOL_QUESTION_REQUEST,
+          agent_name: null,
           question_request_id: "question-1",
           tool_call_id: "call-1",
           questions: [
@@ -804,6 +805,7 @@ describe("while a question waits", () => {
           new Response(
             JSON.stringify({
               question_request_id: "question-1",
+              answered_question_request_ids: ["question-1"],
               continuation: null,
             })
           )
@@ -922,7 +924,7 @@ describe("while a question waits", () => {
             type: PacketType.TOOL_APPROVAL_REQUEST,
             approval_id: "approval-1",
             tool_call_id: "call-2",
-            tool_name: "mcp__3__github__create_issue",
+            tool_name: "mcp__github__create_issue",
             display_name: "Create issue",
             arguments: {},
             agent_name: null,
