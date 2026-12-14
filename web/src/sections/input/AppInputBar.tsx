@@ -292,6 +292,10 @@ const AppInputBar = React.memo(function AppInputBar({
     editWithdrawalSession !== null &&
     editWithdrawalSession === currentSessionId;
   const [editing, setEditing] = useState<DraftEdit | null>(null);
+  // The queue's last error stays on its card through the card's exit.
+  const [shownQueueError, setShownQueueError] = useState(queue.error ?? "");
+  if (queue.error && queue.error !== shownQueueError)
+    setShownQueueError(queue.error);
   const editingRef = useRef(editing);
   useEffect(() => {
     editingRef.current = editing;
@@ -1475,15 +1479,22 @@ const AppInputBar = React.memo(function AppInputBar({
         disabled={queue.busy || disabled}
         canEdit={!message.trim() && !editing}
       />
-      {editing && <EditMessageBanner onCancel={() => endEdit(editing.stash)} />}
-      {queue.error && (
+      <Presence show={editing !== null} grow>
+        <EditMessageBanner
+          onCancel={() => {
+            // The banner stays through its exit, after the edit has ended.
+            if (editing) endEdit(editing.stash);
+          }}
+        />
+      </Presence>
+      <Presence show={queue.error !== null} grow>
         <MessageCard
           variant="error"
           outerPadding={1}
           innerPadding={1}
-          title={queue.error}
+          title={shownQueueError}
         />
-      )}
+      </Presence>
       <Disabled
         disabled={disabled}
         tooltip={lockedTooltip}

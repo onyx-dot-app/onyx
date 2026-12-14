@@ -1177,30 +1177,35 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     {appPosition.isChat() && !hasBackground && (
                       <div className="absolute bottom-full inset-x-0 h-6 bg-linear-to-t from-background to-transparent pointer-events-none" />
                     )}
-                    {appPosition.isChat() &&
-                      showScrollButton &&
-                      !shownSubagentId && (
-                        <div className="absolute -top-11 self-center">
-                          <Button
-                            icon={SvgChevronDown}
-                            onClick={handleScrollToBottom}
-                            aria-label={
-                              jumpToLatestReason
-                                ? undefined
-                                : t("scrollToBottomButton.label")
-                            }
-                            prominence="secondary"
-                            size="sm"
-                            rounding="full"
-                          >
-                            {jumpToLatestReason
-                              ? t(
-                                  `scrollToBottomButton.reason.${jumpToLatestReason}`
-                                )
-                              : undefined}
-                          </Button>
-                        </div>
-                      )}
+                    <div className="absolute -top-11 self-center">
+                      <Presence
+                        show={
+                          appPosition.isChat() &&
+                          showScrollButton &&
+                          !shownSubagentId
+                        }
+                        width="fit"
+                      >
+                        <Button
+                          icon={SvgChevronDown}
+                          onClick={handleScrollToBottom}
+                          aria-label={
+                            jumpToLatestReason
+                              ? undefined
+                              : t("scrollToBottomButton.label")
+                          }
+                          prominence="secondary"
+                          size="sm"
+                          rounding="full"
+                        >
+                          {jumpToLatestReason
+                            ? t(
+                                `scrollToBottomButton.reason.${jumpToLatestReason}`
+                              )
+                            : undefined}
+                        </Button>
+                      </Presence>
+                    </div>
 
                     {onboardingLaidOut && (
                       // The scroll container stays the column's flex child, so
