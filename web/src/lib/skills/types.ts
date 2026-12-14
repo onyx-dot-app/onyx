@@ -159,7 +159,7 @@ export interface SkillPreview {
   description: string;
   author_email: string | null;
   instructions_markdown: string;
-  /** The supporting files of the version the user runs; empty for a built-in. */
+  /** The supporting files of the skill the user runs, without SKILL.md. */
   files: SkillBundleFile[];
 }
 
@@ -208,9 +208,12 @@ export interface SkillFileChange {
 }
 
 /** One file of a version. */
-export interface SkillVersionFile {
+export interface SkillFile {
   /** Null for a binary or very large file. */
   text: string | null;
+}
+
+export interface SkillVersionFile extends SkillFile {
   /** The published version's text at the same path, when it differs. */
   published_text: string | null;
 }

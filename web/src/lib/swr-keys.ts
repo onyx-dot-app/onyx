@@ -298,9 +298,10 @@ export const SWR_KEYS = {
   userSkills: "/api/plugins",
   chatSkills: "/api/plugins/chat-skills",
   userSkill: (skillId: string) => `/api/plugins/${skillId}`,
-  userSkillPreview: (skillId: string) => `/api/plugins/${skillId}/preview`,
-  pluginSkill: (pluginId: string, path: string) =>
-    `/api/plugins/${pluginId}/skill?path=${encodeURIComponent(path)}`,
+  userSkillPreview: (skillId: string, path?: string) =>
+    `/api/plugins/${skillId}/preview${path ? `?path=${encodeURIComponent(path)}` : ""}`,
+  userSkillFile: (skillId: string, path: string) =>
+    `/api/plugins/${skillId}/file?path=${encodeURIComponent(path)}`,
   pluginSharing: (pluginId: string) => `/api/plugins/${pluginId}/share`,
   editablePlugin: (pluginId: string) => `/api/plugins/${pluginId}/edit`,
   pluginReviewRequests: "/api/plugins/review-requests",

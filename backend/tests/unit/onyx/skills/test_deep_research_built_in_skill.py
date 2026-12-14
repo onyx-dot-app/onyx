@@ -17,7 +17,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.skill.response_helpers import skill_preview_response
 from onyx.server.settings.models import Settings
-from onyx.skills.built_in import BUILT_IN_SKILLS, iter_builtin_skill_files
+from onyx.skills.built_in import BUILT_IN_SKILLS, builtin_skill_files
 from onyx.skills.bundle import SKILL_MD_NAME
 from onyx.skills.chat import (
     DEEP_RESEARCH_SKILL_NAME,
@@ -93,10 +93,10 @@ def test_skill_md_parses_and_fits_a_pick() -> None:
     assert document.metadata.description
     assert len(content) < MAX_SKILL_PROMPT_BYTES
     assert not _DEFINITION.needs_sandbox
-    assert [
-        path.relative_to(_DEFINITION.source_dir).as_posix()
-        for path in iter_builtin_skill_files(_DEFINITION.source_dir)
-    ] == ["agents/researcher.md", f"{_SKILL_PATH}/{SKILL_MD_NAME}"]
+    assert list(builtin_skill_files(_DEFINITION.source_dir)) == [
+        "agents/researcher.md",
+        f"{_SKILL_PATH}/{SKILL_MD_NAME}",
+    ]
 
 
 @pytest.mark.parametrize(

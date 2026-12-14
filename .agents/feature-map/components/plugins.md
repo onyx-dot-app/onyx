@@ -525,7 +525,8 @@ integrations available" (the list row shows the description); a `kind: plugin` p
 `sections/plugins/PluginHookList.tsx`)
 and does not redirect to the skill page. A skill row sets
 `?skill=<path>`, and the same `CustomizeDetailLayout` shows that skill's
-SKILL.md under a Plugins > plugin > skill breadcrumb, in both panels. The admin skills table leaves out
+SKILL.md and supporting files (`GET /plugins/{id}/preview?path=`, each file
+through `GET /plugins/{id}/file`) under a Plugins > plugin > skill breadcrumb, in both panels. The admin skills table leaves out
 `kind: plugin` rows, and the skill page redirects a `kind: plugin` id here
 (`/admin/skills/<id>` to `/admin/plugins/<id>`). `sections/plugins/PluginNeedList.tsx`
 shows each integration that a plugin needs, one row for each integration or

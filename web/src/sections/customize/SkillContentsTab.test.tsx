@@ -48,6 +48,7 @@ function Harness({
   const [editing, setEditing] = useState(false);
   return (
     <SkillContentsTab
+      fileUrl={(path) => `/api/plugins/custom-1/file?path=${path}`}
       name={detail.name}
       description={detail.description}
       versionNumber={1}
@@ -95,17 +96,16 @@ describe("SkillContentsTab file view", () => {
     expect(await screen.findByText("# Notes")).toBeInTheDocument();
   });
 
-  it("shows no file text to a user who may not edit the skill", async () => {
+  it("reads a file of the version a user who may not edit the skill runs", async () => {
     const user = setupUser();
     render(<Harness canEdit={false} />);
     await user.click(screen.getByRole("button", { name: "notes.md" }));
 
-    expect(
-      screen.getByText(
-        "Onyx shows the text of SKILL.md only. This file is part of the skill."
+    await waitFor(() =>
+      expect(mockFetch).toHaveBeenCalledWith(
+        "/api/plugins/custom-1/file?path=notes.md"
       )
-    ).toBeInTheDocument();
-    expect(mockFetch).not.toHaveBeenCalled();
+    );
   });
 });
 
@@ -187,6 +187,7 @@ function VersionsHarness() {
     <>
       <button onClick={() => setShown("v0")}>View version 1</button>
       <SkillContentsTab
+        fileUrl={(path) => `/api/plugins/custom-1/file?path=${path}`}
         name={detail.name}
         description={detail.description}
         versionNumber={2}
@@ -256,6 +257,7 @@ test.each([
     const onVersionChange = jest.fn();
     const tab = (shownVersionId: string | null) => (
       <SkillContentsTab
+        fileUrl={(path) => `/api/plugins/custom-1/file?path=${path}`}
         name={detail.name}
         description={detail.description}
         versionNumber={1}

@@ -1405,14 +1405,23 @@ def test_a_viewer_reads_the_instructions_of_one_skill_in_a_plugin(
     ).raise_first_failure()
     db_session.commit()
 
-    read = api.read_plugin_skill_for_current_user(
-        saved.plugin.id, "skills/two", viewer, db_session
+    read = api.preview_skill_for_current_user(
+        saved.plugin.id, "skills/two", user=viewer, db_session=db_session
+    )
+    notes = api.read_skill_file_for_current_user(
+        saved.plugin.id, "skills/two/notes.md", viewer
     )
 
     assert read.instructions_markdown.strip() == "Steps."
+    assert [file.path for file in read.files] == ["notes.md"]
+    assert notes.text == "two notes"
     with pytest.raises(OnyxError):
-        api.read_plugin_skill_for_current_user(
-            saved.plugin.id, "skills/two", outsider, db_session
+        api.preview_skill_for_current_user(
+            saved.plugin.id, "skills/two", user=outsider, db_session=db_session
+        )
+    with pytest.raises(OnyxError):
+        api.read_skill_file_for_current_user(
+            saved.plugin.id, "skills/two/notes.md", outsider
         )
 
 

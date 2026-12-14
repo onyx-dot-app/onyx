@@ -17499,7 +17499,6 @@
         "addFile": "파일 추가",
         "removeFile": "{name} 제거",
         "editorLabel": "SKILL.md",
-        "noPreview": "Onyx는 SKILL.md의 텍스트만 표시합니다. 이 파일은 스킬의 일부입니다.",
         "addedFile": "버전 저장을 누르면 이 파일이 스킬에 추가됩니다.",
         "notText": "Onyx는 1MB 이하의 텍스트 파일만 표시합니다. 이 파일은 스킬의 일부입니다.",
         "fileLoadFailed": "이 파일을 불러올 수 없습니다.",

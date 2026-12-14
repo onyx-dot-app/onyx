@@ -383,8 +383,12 @@ test("a built-in skill opens read-only, with its SKILL.md on Contents", async ()
       name: "pptx",
       description: "Build PowerPoint decks.",
       author_email: null,
-      instructions_markdown: "# pptx\n\nMake the deck.",
-      files: [],
+      instructions_markdown:
+        "# pptx\n\nMake the deck. Read [charts.md](charts.md#data), [the docs](https://example.com/pptx) and [the guide](guide.md).",
+      files: [{ path: "charts.md", size: 20 }],
+    },
+    [`/api/plugins/${id}/file?path=charts.md`]: {
+      text: "# Charts\n\nPlot real data.",
     },
   });
   render(<CustomizeSkillPage skillId={id} />);
@@ -414,10 +418,32 @@ test("a built-in skill opens read-only, with its SKILL.md on Contents", async ()
   ).not.toBeInTheDocument();
 
   await user.click(screen.getByRole("tab", { name: /^Contents/ }));
-  expect(await screen.findByText("Make the deck.")).toBeVisible();
+  expect(await screen.findByText(/Make the deck\./)).toBeVisible();
   expect(
     screen.queryByRole("button", { name: copy.contents.edit })
   ).not.toBeInTheDocument();
+  // A link to a file the skill does not have goes nowhere, so it is text.
+  expect(screen.getByText(/and the guide\.$/)).toBeVisible();
+  expect(
+    screen.queryByRole("link", { name: "the guide" })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "the guide" })
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "the docs" })).toHaveAttribute(
+    "target",
+    "_blank"
+  );
+
+  // The file list holds the supporting file, and the link in SKILL.md
+  // opens it.
+  expect(screen.getAllByRole("button", { name: "charts.md" })).toHaveLength(2);
+  await user.click(
+    within(screen.getByText(/Make the deck\./)).getByRole("button", {
+      name: "charts.md",
+    })
+  );
+  expect(await screen.findByText("Plot real data.")).toBeVisible();
 });
 
 test("a viewer has no Versions tab and no Share", async () => {
@@ -438,17 +464,25 @@ test("a viewer has no Versions tab and no Share", async () => {
   ).not.toBeInTheDocument();
 });
 
-test("a viewer sees the supporting files on the Contents tab", async () => {
+test("a viewer opens a supporting file on the Contents tab", async () => {
   open(
     detail({
       user_permission: "VIEWER",
       owner: { id: "other", email: "other@example.com" },
     }),
-    "/app/customize/skills/custom-1?tab=contents"
+    "/app/customize/skills/custom-1?tab=contents",
+    undefined,
+    {
+      "/api/plugins/custom-1/file?path=references%2Fguide.md": {
+        text: "Read the guide.",
+      },
+    }
   );
-  expect(
+  const user = setupUser();
+  await user.click(
     await screen.findByRole("button", { name: "references/guide.md" })
-  ).toBeVisible();
+  );
+  expect(await screen.findByText("Read the guide.")).toBeVisible();
 });
 
 test("a skill another user shared names the same source as its catalog section", async () => {

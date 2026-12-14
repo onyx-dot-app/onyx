@@ -17499,7 +17499,6 @@
         "addFile": "Añadir archivo",
         "removeFile": "Quitar {name}",
         "editorLabel": "SKILL.md",
-        "noPreview": "Onyx solo muestra el texto de SKILL.md. Este archivo forma parte de la habilidad.",
         "addedFile": "Guardar versión añade este archivo a la habilidad.",
         "notText": "Onyx solo muestra archivos de texto de 1 MB o menos. Este archivo forma parte de la habilidad.",
         "fileLoadFailed": "No se pudo cargar este archivo.",
