@@ -270,7 +270,7 @@
   replays the request and the stop the same way.
   While a reply's own card waits, the timeline header reads "Waiting for your
   approval", also after a preamble and for parallel tool calls. The shared
-  chat view sets `ToolRequestDeciderContext` to false and has no dock, so
+  chat view sets `SharedChatContext` (`lib/chat/sharedChat.ts`) and has no dock, so
   its header and steps read "Waiting for the owner's approval" (or answer)
   instead. The server
   refuses new input with a 409 `APPROVAL_PENDING`; the client does not check
@@ -584,14 +584,22 @@
   and owner at its end on a wide screen: the page portals `TitleCrumbs`
   (`layouts/chromes/TitleCrumbs.tsx`, also the chat title's renderer) into the
   header's `headerTitleSlot` (`layouts/chromes/AppWorkspace.tsx`). The input
-  bar is `BaseInputBar`, disabled and `inert` under a "Shared chats are
-  read-only." notice with Start New Session. It is not `AppInputBar`: that
-  composer reads the open chat's store entry, drafts and the shared attachment
-  list, which the kept chat page owns, and a second one clears its
-  attachments. Messages get the same display props as `ChatUI` (times,
-  durations, research type, error details). Copy, read aloud, citations,
-  Sources and Files work; feedback, regenerate, edit and branch switching do
-  not show, as the viewer does not own the chat.
+  bar is `BaseInputBar`, disabled and `inert` under Start New Session. It is
+  not `AppInputBar`: that composer reads the open chat's store entry, drafts
+  and the shared attachment list, which the kept chat page owns, and a second
+  one clears its attachments. The message list is `sections/chat/ChatUI.tsx`,
+  the same component as `/app`: the page passes a `ChatViewSource` (its
+  messages, tree and chat state from `useSharedChatSession`) in place of the
+  chat store, and no owner actions. The page wraps itself in
+  `SharedChatContext` (`lib/chat/sharedChat.ts`), read by
+  `lib/chat/hooks.ts:useIsSharedChat`. Under it `MessageToolbar` hides
+  feedback and regenerate and shows the answer's own model, `HumanMessage`
+  hides edit and its version switch, `AgentMessage` hides its version switch,
+  `MultiModelResponseView` is read-only (equal-width panels, no pick),
+  `ErrorBanner` hides retry, and approval requests and questions read "Waiting
+  for the owner". Copy, read aloud, citations, Sources and Files work. The
+  scroller keeps its place under `shared:{id}`, apart from the owner's view of
+  the chat.
 - **A user shares or exports a chat.** The header's share button opens a menu
   with **Share…** and the two exports. Each chat's menu in the sidebar and on
   the project page has **Export As…** with the same formats
@@ -774,8 +782,8 @@ The reader returns a rejected send’s error when it finishes. Completion and
 Stop both read that result before releasing the input.
 An automatic follow-up response has a hidden `agent_results` question node as
 its parent. `ChatUI` keeps that node as an empty row, which takes no room but
-stays the scroll anchor while the follow-up streams. The shared chat view and
-the subagent view skip it. The answer before it hides its footer. Checks that
+stays the scroll anchor while the follow-up streams, also in the shared chat
+view, which renders `ChatUI`. The subagent view skips it. The answer before it hides its footer. Checks that
 look for the last `user` node skip it, and export omits it. A multi-model turn
 is unresolved only while the chain tip's parent is its user message
 (`web/src/lib/timeline/chat/message/multiModel.ts:getUnresolvedMultiModelTurn`), so a follow-up past it does not
@@ -1042,8 +1050,8 @@ that answer, or closes it when it shows that answer already; `aria-expanded` mar
 panel shows and keeps that answer's footer shown. The answer footer
 (`lib/timeline/chat/message/messageComponents/AgentMessage.tsx`) shows the toolbar, then the answer time, then the Sources button. The toolbar order is copy,
 feedback, read aloud, then the read-only model label or the regenerate button.
-Without an `llmManager` (a shared chat) the toolbar shows no feedback and no
-regenerate. Regenerate resends the question with the model selected in the
+In a shared chat (`useIsSharedChat`), or without an `llmManager` (a subagent's
+view), the toolbar shows no feedback and no regenerate. Regenerate resends the question with the model selected in the
 input bar (`llmManager.currentLlm`). Multi-model panels offer no regenerate.
 `sections/chat/ChatSidePanel.tsx` is
 the sliding panel frame: it returns focus to the opener on close. It records
