@@ -73,12 +73,16 @@ def _retry_after_key(member: bytes) -> str:
     return f"playground_signups_open_retry_after:{member.decode()}"
 
 
-def _addresses_to_tell(cache: CacheBackend, keys: list[str]) -> Iterator[bytes]:
+def _addresses_to_tell(
+    cache: CacheBackend, keys: list[str], deadline: float
+) -> Iterator[bytes]:
     """Each refused address once, from the oldest day first, except those that
-    wait to be retried."""
+    wait to be retried. Stops at ``deadline``."""
     seen: set[bytes] = set()
     for key in keys:
         for member in cache.set_members(key, limit=_MAX_ADDRESSES_READ):
+            if monotonic() > deadline:
+                return
             if member in seen or cache.exists(_retry_after_key(member)):
                 continue
             seen.add(member)
@@ -108,10 +112,10 @@ def tell_refused_signups(deadline: float) -> ToldSignups:
     ]
     told = ToldSignups()
     failures_in_a_row = 0
-    for member in islice(_addresses_to_tell(cache, keys), _MAX_EMAILS_PER_RUN):
+    addresses = _addresses_to_tell(cache, keys, deadline)
+    for member in islice(addresses, _MAX_EMAILS_PER_RUN):
         if (
-            monotonic() > deadline
-            or failures_in_a_row >= _MAX_FAILURES_IN_A_ROW
+            failures_in_a_row >= _MAX_FAILURES_IN_A_ROW
             or told.sent >= PLAYGROUND_DAILY_SIGNUP_CAP - admitted_today(cache)
         ):
             break

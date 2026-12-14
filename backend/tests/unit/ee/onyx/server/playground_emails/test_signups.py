@@ -205,6 +205,18 @@ class TestTellRefusedSignups:
         assert tell_refused_signups(deadline=monotonic() - 1) == ToldSignups()
         assert _refused(cache, 1) == {b"one@acme.com"}
 
+    def test_the_deadline_also_stops_the_scan_past_waiting_addresses(
+        self, cache: FakeCache, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        for n in range(3):
+            _refuse_on(cache, 1, f"waiting{n}@acme.com")
+        exists = MagicMock(wraps=cache.exists)
+        monkeypatch.setattr(cache, "exists", exists)
+
+        tell_refused_signups(deadline=monotonic() - 1)
+
+        exists.assert_not_called()
+
     def test_a_failed_send_stays_for_the_next_run(
         self, cache: FakeCache, failing: MagicMock
     ) -> None:
