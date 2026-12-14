@@ -664,7 +664,7 @@ export class ChatPage {
       { data: { sharing_status: "public" } }
     );
     expect(shared.ok()).toBe(true);
-    await this.page.goto(`/app/shared/${sessionId}`);
+    await this.page.goto(`/app?sharedChatId=${sessionId}`);
   }
 
   /** Opens a new chat with an agent and waits until the chat uses it. A

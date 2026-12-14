@@ -16,7 +16,7 @@ import { ValidSources } from "@/lib/connectors/types/source";
 import type { OnyxDocument } from "@/lib/search/types";
 import { fetchChatFile } from "@/lib/chat/svc";
 import { resumeStream } from "@/app/app/services/lib";
-import SharedChatDisplay from "@/app/app/shared/[chatId]/SharedChatDisplay";
+import SharedChatDisplay from "@/sections/chat/SharedChatDisplay";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { RootLayoutRightPanelSlotContext } from "@opal/layouts";
 

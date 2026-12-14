@@ -13690,6 +13690,9 @@
         "locked": {
           "tooltip": "このチャットの所有者だけがモデルを変更できます。"
         }
+      },
+      "documentTitle": {
+        "text": "{name}（共有）"
       }
     },
     "welcome": {

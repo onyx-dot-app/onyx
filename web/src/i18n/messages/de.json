@@ -13690,6 +13690,9 @@
         "locked": {
           "tooltip": "Nur der Inhaber dieses Chats kann Modelle ändern."
         }
+      },
+      "documentTitle": {
+        "text": "{name} (geteilt)"
       }
     },
     "welcome": {

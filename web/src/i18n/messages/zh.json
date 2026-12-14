@@ -13690,6 +13690,9 @@
         "locked": {
           "tooltip": "只有此聊天的所有者可以更改模型。"
         }
+      },
+      "documentTitle": {
+        "text": "{name}（已共享）"
       }
     },
     "welcome": {

@@ -55,7 +55,9 @@ import {
   usePathname,
   useSearchParams,
   useUrlPathname,
+  useUrlQuery,
 } from "@opal/navigation";
+import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { AppChromeLoader } from "@/layouts/chromes/AppChromeLoader";
 import { useRefreshPlaygroundTrial } from "@/lib/playground-trial/hooks";
 import ChromeHeaderEnd, {
@@ -470,13 +472,20 @@ export interface AppChromeProps {
 
 const CHAT_PATH = "/app";
 
+function namesSharedChat(query: string): boolean {
+  return new URLSearchParams(query).has(SEARCH_PARAM_NAMES.SHARED_CHAT_ID);
+}
+
 /**
  * The chat page lives here, not in /app's page: it stays mounted, hidden,
  * while another window shows, so going back to the chat shows it at once
- * instead of building it again.
+ * instead of building it again. A shared chat has the chat's path, but /app's
+ * page renders it.
  */
 function useOnChatPath(): boolean {
-  return useUrlPathname() === CHAT_PATH;
+  const pathname = useUrlPathname();
+  const query = useUrlQuery();
+  return pathname === CHAT_PATH && !namesSharedChat(query);
 }
 
 /** The other pages of /app. Hidden at once when the URL names the chat. */
@@ -487,9 +496,12 @@ function RoutedPages({ children }: { children: ReactNode }) {
 
 function KeptAppPage() {
   const onChat = useOnChatPath();
-  const firstMessage = useSearchParams().get("firstMessage") ?? undefined;
+  const searchParams = useSearchParams();
+  const firstMessage = searchParams.get("firstMessage") ?? undefined;
   // The first mount waits for Next's URL: the page reads its chat from it.
-  const rendered = usePathname() === CHAT_PATH;
+  const rendered =
+    usePathname() === CHAT_PATH &&
+    !searchParams.has(SEARCH_PARAM_NAMES.SHARED_CHAT_ID);
   const [visited, setVisited] = useState(rendered);
   if (rendered && !visited) setVisited(true);
   if (!visited) return null;

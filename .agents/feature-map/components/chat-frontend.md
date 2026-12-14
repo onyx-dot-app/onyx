@@ -580,7 +580,11 @@
   read-only copy. The page needs a session, so a visitor with none goes to
   sign-in.
 - **A user reads a shared chat**
-  (`app/app/shared/[chatId]/SharedChatDisplay.tsx`). The app chrome's header
+  (`/app?sharedChatId={id}`: `/app`'s page renders `sections/chat/SharedChatPage.tsx`,
+  which loads the chat on the server for `sections/chat/SharedChatDisplay.tsx`;
+  `AppChrome` hides the kept chat page for this query, and `next.config.js`
+  redirects the old `/app/shared/{id}`). The tab reads
+  `{chat title} (shared) | {app name}` (`useSharedChatDocumentTitle`). The app chrome's header
   shows `Shared / {chat title}`, with the share date and owner at its end on a
   wide screen: the page portals `TitleCrumbs`
   (`layouts/chromes/TitleCrumbs.tsx`, also the chat title's renderer) into the
@@ -829,7 +833,7 @@ the link's new tab. The route `app/app/artifacts/[...link]`
 (`sections/chat/ArtifactLinkPage.tsx`) resolves a link outside a chat by the
 metadata route's `access`: the `owner` goes with `artifactId` and
 `artifactVersion` to the owning chat, a `chat_reader` (a public share) to
-the chat's shared view (`app/app/shared/[chatId]`), and `file_only` (a
+the chat's shared view (`/app?sharedChatId={id}`), and `file_only` (a
 version that a chat the user can read holds, such as a reader of another
 chat whose replace added it; only a link with `/v<N>`) shows the file alone
 with `PublishedFilePreview` and `DownloadButton`, with no chat. A response
@@ -1205,7 +1209,7 @@ the reader ends, it settles the session. `followChatSession` reads through
 batches, the backlog restore, the model-index routing and the error rows, and
 needs no chat store.
 
-**Shared view live answer.** The shared view (`app/app/shared/[chatId]`) loads
+**Shared view live answer.** The shared view (`/app?sharedChatId={id}`) loads
 its page on the server. When the owner's answer still runs, that page has a
 `running` placeholder row ("Response was terminated...") and `current_stream`.
 `lib/chat/hooks.ts:useSharedChatSession` shows the stream's rows reset by
