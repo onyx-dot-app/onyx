@@ -758,8 +758,6 @@ export interface PluginBulkSelection {
     action: BulkPluginAction,
     sharing?: PluginShareUpdatePayload
   ) => Promise<void>;
-  /** Clears the selection and the failure report, as a filter change must. */
-  reset: () => void;
 }
 
 /** Selection plus bulk share and delete requests for an
@@ -794,6 +792,12 @@ export function usePluginBulkSelection({
       ),
     [items, selectedIds]
   );
+  // A search or filter keeps the selected rows that stay listed and drops
+  // the others, so they do not come back selected.
+  useEffect(() => {
+    if (listedSelectedIds.size !== selectedIds.size)
+      setSelectedIds(listedSelectedIds);
+  }, [listedSelectedIds, selectedIds]);
   // Snapshotted on open: the selection clears when the delete lands, while
   // the card still fades out.
   const [deleteTargets, setDeleteTargets] = useState<CustomSkill[]>([]);
@@ -905,9 +909,5 @@ export function usePluginBulkSelection({
     deleteModal,
     confirmDelete,
     run,
-    reset: () => {
-      setSelectedIds(new Set());
-      setFailures([]);
-    },
   };
 }

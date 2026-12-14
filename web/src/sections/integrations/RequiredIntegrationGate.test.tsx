@@ -23,6 +23,8 @@ jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
     user: { id: "user-1", is_anonymous_user: false },
     isAdmin: mockIsAdmin,
+    permissions: [],
+    adminCapabilities: [],
   }),
 }));
 jest.mock("@/lib/settings/hooks", () => ({

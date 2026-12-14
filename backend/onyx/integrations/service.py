@@ -5,7 +5,7 @@ import json
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 from uuid import uuid4
 
 import requests
@@ -63,7 +63,9 @@ from onyx.db.integration_access import (
     change_integration_user_grants__no_commit,
     group_limited_integration_ids,
     inaccessible_integration_ids,
+    integrations_given_to_others,
     integrations_outside_manager_scope,
+    is_member_private,
     load_integration_group_settings,
     load_integration_user_grants,
     load_user_integration_states,
@@ -101,11 +103,13 @@ from onyx.integrations.access import (
 )
 from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connection_models import (
+    LEGACY_SIGN_IN_REJECTED_REASON,
     SCOPE_INSUFFICIENT_REASON,
     SIGN_IN_EXPIRED_REASON,
     SIGN_IN_REJECTED_REASON,
     SIGN_IN_SETTINGS_CHANGED_REASON,
     ConnectionProblem,
+    ConnectionSecret,
     ConnectionState,
     SignInSettings,
     read_connection_secret,
@@ -119,6 +123,7 @@ from onyx.integrations.connections import (
     connect_with_fields__no_commit,
     credential_field_keys,
     credential_fields_json,
+    default_credential_label,
     has_placeholder,
     header_field_keys,
     header_template_missing,
@@ -144,6 +149,7 @@ from onyx.integrations.integration_catalog import (
     uses_onyx_client,
 )
 from onyx.integrations.kinds.api import (
+    ApiKindHandler,
     sync_integration_actions__no_commit,
 )
 from onyx.integrations.kinds.mcp_server import (
@@ -154,7 +160,9 @@ from onyx.integrations.kinds.mcp_server import (
 )
 from onyx.integrations.models import (
     CatalogIntegration,
+    CatalogProduct,
     EffectivePolicy,
+    IntegrationActionSpec,
     McpEndpoint,
     McpServerActions,
     McpServerPlan,
@@ -162,8 +170,12 @@ from onyx.integrations.models import (
 from onyx.integrations.openapi_endpoints import (
     EndpointLinesError,
     apply_endpoint_lines,
+    detected_sign_in,
     drop_uncallable_operations,
     endpoint_lines,
+    keep_operations,
+    operation_keys,
+    spec_discovery_urls,
 )
 from onyx.integrations.policy import (
     STORED_TO_EFFECTIVE,
@@ -228,10 +240,18 @@ from onyx.server.manage.voice.text_utils import strip_markdown_for_tts
 from onyx.server.security.models import outbound_ssrf_params, ssrf_error_hint
 from onyx.server.security.store import get_security_settings
 from onyx.server.usage_limits import check_integration_cap
-from onyx.tools.argument_overrides import top_level_argument_schemas
-from onyx.tools.tool_implementations.api_app.graphql_tool import introspection_to_sdl
+from onyx.tools.argument_overrides import (
+    flatten_root_schema,
+    top_level_argument_schemas,
+)
+from onyx.tools.tool_implementations.api_app.graphql_tool import (
+    graphql_error_message,
+    introspection_to_sdl,
+    looks_like_graphql,
+)
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     check_nesting_depth,
+    openapi_server_url,
     openapi_to_url,
     parse_openapi_document,
     validate_openapi_schema,
@@ -268,6 +288,7 @@ _MCP_ACTIONS_REFRESH_KEY_PREFIX = "mcp_actions_refresh:"
 
 _MAX_SPEC_BYTES = 5 * 1024 * 1024
 _SPEC_FETCH_TIMEOUT_SECONDS = 15
+_NOT_GRAPHQL = "Could not load the schema. This URL is not a GraphQL endpoint."
 
 
 _TOKEN_METHODS = frozenset(
@@ -315,6 +336,26 @@ def manages_integration(
     return integration.id in managed_integration_ids(user, [integration], db_session)
 
 
+def own_private_integration_ids(
+    user: User, integrations: Collection[Integration], db_session: Session
+) -> set[int]:
+    """The caller's own private integrations, which the member routes change:
+    the ones given to nobody else. Changing one given to others needs manager
+    authority, which only the admin routes check."""
+    if has_permission(user, Permission.CREATE_INTEGRATIONS) is PermissionAuthority.NONE:
+        return set()
+    own_off = [i.id for i in integrations if i.owner_user_id == user.id and is_off(i)]
+    return set(own_off) - integrations_given_to_others(own_off, user.id, db_session)
+
+
+def owns_private_integration(
+    user: User, integration: Integration, db_session: Session
+) -> bool:
+    return integration.id in own_private_integration_ids(
+        user, [integration], db_session
+    )
+
+
 def _integration_or_404(
     integration_id: int, db_session: Session, *, lock: bool = False
 ) -> Integration:
@@ -341,9 +382,20 @@ def get_viewable_integration(
 
 
 def get_manageable_integration(
-    user: User, integration_id: int, db_session: Session, *, lock: bool = False
+    user: User,
+    integration_id: int,
+    db_session: Session,
+    *,
+    lock: bool = False,
+    own_private: bool = False,
 ) -> Integration:
+    """With ``own_private`` (the member routes), only the caller's own
+    private integration."""
     integration = _integration_or_404(integration_id, db_session, lock=lock)
+    if own_private:
+        if owns_private_integration(user, integration, db_session):
+            return integration
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Integration not found.")
     if manages_integration(user, integration, db_session):
         return integration
     if user_can_use_integration(db_session, integration.id, user.id):
@@ -394,23 +446,59 @@ def _shapes(
     return shapes
 
 
+def catalog_entry_works_personally(entry: CatalogIntegration) -> bool:
+    """A private integration needs no OAuth client that the organization
+    registers in the vendor's console: with none, it could never connect."""
+    return not entry.needs_oauth_client or onyx_client(entry) is not None
+
+
+def catalog_product_works_personally(
+    entry: CatalogIntegration, product: CatalogProduct
+) -> bool:
+    """A product of a private integration signs in with no OAuth client of
+    the organization: the entry registers its own, or Onyx's client serves
+    that product."""
+    return not entry.needs_oauth_client or (
+        onyx_client(entry) is not None and product.onyx_client
+    )
+
+
+def _can_set_up_personally(user: User, entry: CatalogIntegration) -> bool:
+    return has_global_permission(
+        user, Permission.CREATE_INTEGRATIONS
+    ) and catalog_entry_works_personally(entry)
+
+
+def check_can_set_up_catalog_entry_personally(user: User, key: str) -> None:
+    entry = _catalog_entry(key)
+    if not _can_set_up_personally(user, entry):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            f"{entry.name} needs an OAuth client that an admin registers. "
+            "Set it up for the organization in Admin, Integrations.",
+        )
+
+
 def catalog_views(user: User) -> list[CatalogIntegrationView]:
-    """The entries of the Onyx integration catalog. A caller who can add
-    integrations can set up each entry, as many times as needed."""
+    """The entries of the Onyx integration catalog. An action manager sets up
+    each entry for the organization, as many times as needed."""
     manages = has_permission(user, Permission.MANAGE_ACTIONS) is not (
         PermissionAuthority.NONE
     )
     views: list[CatalogIntegrationView] = []
     for entry in sorted(CATALOG.values(), key=lambda entry: entry.name):
         onyx = onyx_client(entry) is not None
+        personal = _can_set_up_personally(user, entry)
         views.append(
             CatalogIntegrationView(
                 key=entry.key,
                 name=entry.name,
                 description=entry.description,
+                category=entry.category,
                 needs_oauth_client=entry.needs_oauth_client,
                 onyx_client_available=onyx,
-                can_set_up=manages,
+                can_set_up=manages or personal,
+                can_set_up_personally=personal,
                 redirect_uri=mcp_oauth_redirect_uri(),
                 console_url=entry.setup.console_url,
                 setup_steps=list(entry.setup.steps),
@@ -462,6 +550,29 @@ def _check_server_url(server_url: str, *, allow_relative: bool = False) -> None:
         ) from e
 
 
+def _check_member_private_url(integration: Integration, db_session: Session) -> None:
+    """The server URL of a member's private API integration gets the admin
+    SSRF level, as its calls do."""
+    if integration.kind is not IntegrationKind.API:
+        return
+    db_session.flush()
+    app = get_api_app_for_integration(integration.id, db_session)
+    if (
+        app is None
+        or not app.base_url
+        or not is_member_private(integration, db_session)
+    ):
+        return
+    try:
+        validate_api_app_url(app.base_url, resolve_dns=False, member_private=True)
+    except (SSRFException, ValueError) as e:
+        raise OnyxError(
+            OnyxErrorCode.VALIDATION_ERROR,
+            f"Server URL '{app.base_url}' is not allowed: {e}"
+            f"{ssrf_error_hint(app.base_url, e)}",
+        ) from e
+
+
 def validate_openapi_definition(definition: dict[str, Any]) -> None:
     try:
         validate_openapi_schema(definition)
@@ -510,8 +621,15 @@ def _openapi_document(
                 base_url=(config.base_url or "").strip(),
                 lines=config.endpoints,
             )
-            if document != stored:
+            # The kept operations can make a document that is too large fit,
+            # so with operations only the final document is checked.
+            if document != stored and config.operations is None:
                 check_api_document_size(document, "spec")
+        if config.operations is not None:
+            document = keep_operations(
+                document, config.operations, max_bytes=_MAX_SPEC_BYTES
+            )
+            check_api_document_size(document, "spec")
         spec = parse_openapi_document(document)
     except EndpointLinesError as e:
         raise OnyxError(
@@ -535,7 +653,7 @@ def _openapi_view(document: str, spec: dict[str, Any]) -> OpenApiConfigView:
     )
 
 
-def _imported_view(document: str) -> OpenApiConfigView:
+def _imported_view(document: str, spec_url: str | None) -> OpenApiConfigView:
     """The view of a spec to import, without the operations that no tool can
     call. Runs the checks of create except the server URL ones: the client
     may still set the URL. A document that is not a spec at all is
@@ -559,6 +677,23 @@ def _imported_view(document: str) -> OpenApiConfigView:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e)) from e
     view = _openapi_view(document, spec)
     view.skipped = skipped
+    info = spec.get("info")
+    info = info if isinstance(info, dict) else {}
+    title, text = info.get("title"), info.get("description")
+    view.title = title.strip() or None if isinstance(title, str) else None
+    line = text.strip().split("\n")[0] if isinstance(text, str) else ""
+    plain = strip_markdown_for_tts(line)[:MAX_DESCRIPTION_FROM_INSTRUCTIONS_CHARS]
+    view.description = plain or None
+    view.operation_keys = operation_keys(spec)
+    # OpenAPI resolves a relative URL against the server URL as written (the
+    # view's base URL drops its trailing slash), which is "/" when there is
+    # none, and that against the spec URL. Of several servers none is the base.
+    try:
+        server = openapi_server_url(spec) if spec.get("servers") else "/"
+        server_url: str | None = urljoin(spec_url or "", server)
+    except ValueError:
+        server_url = None
+    view.detected_sign_in = detected_sign_in(spec, server_url)
     return view
 
 
@@ -569,10 +704,32 @@ def import_openapi_document(request: OpenApiEndpointsRequest) -> OpenApiConfigVi
     GraphQL endpoint that only takes POST."""
     if request.openapi_document is not None:
         check_api_document_size(request.openapi_document, "spec")
-        return _checked_import(_imported_view(request.openapi_document), fetched=False)
+        return _checked_import(
+            _imported_view(request.openapi_document, None), fetched=False
+        )
     if request.spec_url is None:
         raise RuntimeError("Bug: the model requires the spec text or a URL.")
     spec_url = request.spec_url.strip()
+    try:
+        return _import_spec_url(spec_url)
+    except OnyxError as not_a_spec:
+        if not_a_spec.error_code is not OnyxErrorCode.INVALID_INPUT:
+            raise
+        # The URL answered, so a guess that Onyx cannot fetch is no spec. A
+        # BAD_GATEWAY here would make the client skip the GraphQL check.
+        for candidate in spec_discovery_urls(spec_url):
+            try:
+                return _import_spec_url(candidate)
+            except OnyxError as e:
+                if e.error_code in (
+                    OnyxErrorCode.VALIDATION_ERROR,
+                    OnyxErrorCode.PAYLOAD_TOO_LARGE,
+                ):
+                    raise
+        raise not_a_spec
+
+
+def _import_spec_url(spec_url: str) -> OpenApiConfigView:
     policy = outbound_ssrf_params(get_security_settings().ssrf_protection_level)
     try:
         with ssrf_safe_get(
@@ -585,15 +742,20 @@ def import_openapi_document(request: OpenApiEndpointsRequest) -> OpenApiConfigVi
             stream=True,
         ) as response:
             if not 200 <= response.status_code < 300:
+                # The client tells a mistyped URL (404) from an API base URL
+                # that only has no spec.
                 raise OnyxError(
                     OnyxErrorCode.INVALID_INPUT,
                     f"The spec URL answered with HTTP {response.status_code}.",
+                    extra={"answer_status": response.status_code},
                 )
             body = read_bounded_body(
                 response,
                 max_bytes=_MAX_SPEC_BYTES,
                 deadline_seconds=_SPEC_FETCH_TIMEOUT_SECONDS,
             ).content
+            # After redirects; a relative server URL resolves against it.
+            found_at = response.url
     except BodyReadError as e:
         if e.failure is BodyReadFailure.TOO_LARGE:
             raise OnyxError(
@@ -606,6 +768,7 @@ def import_openapi_document(request: OpenApiEndpointsRequest) -> OpenApiConfigVi
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY,
             f"Onyx cannot fetch the spec: {e}{ssrf_error_hint(spec_url, e)}",
+            extra={"blocked": True},
         ) from e
     except (requests.RequestException, urllib3.exceptions.HTTPError) as e:
         # The URL and the error text can carry tokens of a signed spec URL.
@@ -617,9 +780,12 @@ def import_openapi_document(request: OpenApiEndpointsRequest) -> OpenApiConfigVi
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY, "Onyx could not connect to the spec URL."
         ) from e
-    return _checked_import(
-        _imported_view(body.decode("utf-8", errors="replace")), fetched=True
+    view = _checked_import(
+        _imported_view(body.decode("utf-8", errors="replace"), found_at),
+        fetched=True,
     )
+    view.spec_url = found_at
+    return view
 
 
 def _checked_import(view: OpenApiConfigView, *, fetched: bool) -> OpenApiConfigView:
@@ -656,14 +822,24 @@ def _graphql_endpoint_url(config: GraphQLConfigInput) -> str:
 def introspect_graphql_endpoint(
     request: GraphQLIntrospectRequest,
 ) -> GraphQLConfigInput:
-    """The schema of an endpoint that answers an introspection query with no
-    sign-in. An endpoint that Onyx cannot reach is ``BAD_GATEWAY``."""
+    """The schema of an endpoint that answers an introspection query, sent
+    with the headers of ``request.header_template`` filled from
+    ``request.fields``, or with no sign-in. An endpoint that Onyx cannot
+    reach is ``BAD_GATEWAY``. An endpoint that looks like GraphQL and refuses
+    the query with no sign-in is ``INVALID_INPUT`` with ``needs_key``. An
+    answer with a GraphQL ``errors`` list and no schema is ``INVALID_INPUT``
+    with ``graphql_error`` and the first message."""
     endpoint_url = request.endpoint_url.strip()
+    headers = (
+        render_headers(request.header_template, ConnectionSecret(fields=request.fields))
+        if request.header_template
+        else {}
+    )
     try:
         response = send_tool_request(
             "POST",
             endpoint_url,
-            headers={},
+            headers=headers,
             # An admin setup fetch: the admin SSRF level, as for the spec URL
             # import and MCP servers, not the chat tool policy.
             ssrf=outbound_ssrf_params(get_security_settings().ssrf_protection_level),
@@ -683,9 +859,8 @@ def introspect_graphql_endpoint(
             OnyxErrorCode.BAD_GATEWAY, f"Onyx could not reach the endpoint: {reason}"
         ) from e
     if not response.ok:
-        raise OnyxError(
-            OnyxErrorCode.BAD_GATEWAY,
-            f"The endpoint answered with HTTP {response.status_code}.",
+        raise _introspection_refused(
+            endpoint_url, response.status_code, response.body, signed_in=bool(headers)
         )
     if response.truncated:
         raise OnyxError(
@@ -693,10 +868,55 @@ def introspect_graphql_endpoint(
             "The schema is larger than 5 MB. Upload a smaller SDL file.",
         )
     try:
-        sdl = introspection_to_sdl(json.loads(response.body))
+        answer = json.loads(response.body)
     except ValueError as e:
-        raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, _NOT_GRAPHQL) from e
+    data = answer.get("data") if isinstance(answer, dict) else None
+    # A GraphQL server reports a failed query with a 2xx status and an
+    # `errors` list, also next to a `data` object with a null `__schema`, so
+    # the answer still marks the URL as GraphQL.
+    api_error = graphql_error_message(answer)
+    graphql_failure = (
+        OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"The API answered with an error: {api_error.rstrip('.')}.",
+            extra={"graphql_error": True},
+        )
+        if api_error is not None
+        else None
+    )
+    if not isinstance(data, dict):
+        raise graphql_failure or OnyxError(OnyxErrorCode.INVALID_INPUT, _NOT_GRAPHQL)
+    try:
+        sdl = introspection_to_sdl(answer)
+    except ValueError as e:
+        raise graphql_failure or OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
     return GraphQLConfigInput(endpoint_url=endpoint_url, graphql_schema=sdl)
+
+
+def _introspection_refused(
+    endpoint_url: str, status_code: int, body: bytes, *, signed_in: bool
+) -> OnyxError:
+    if status_code in (401, 403):
+        if signed_in:
+            return OnyxError(
+                OnyxErrorCode.CREDENTIAL_INVALID,
+                "The endpoint refused the key. Check the key.",
+            )
+        if looks_like_graphql(endpoint_url, body.decode("utf-8", errors="replace")):
+            return OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "This looks like a GraphQL API that needs a key. "
+                "Add the key, or upload the schema.",
+                extra={"needs_key": True},
+            )
+    if status_code >= 500:
+        return OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"Could not load the schema. The endpoint answered with HTTP "
+            f"{status_code}.",
+        )
+    return OnyxError(OnyxErrorCode.INVALID_INPUT, _NOT_GRAPHQL)
 
 
 _TOKEN_PLACEHOLDERS = frozenset({"access_token", "refresh_token", "token_type"})
@@ -1245,6 +1465,7 @@ def create_integration__no_commit(
     db_session: Session,
     *,
     save_unreachable_server: bool = False,
+    personal: bool = False,
 ) -> Integration:
     """Make the integration, its kind row, its OAuth client and its actions,
     for the organization. The user is its creator, who always has access as
@@ -1261,7 +1482,8 @@ def create_integration__no_commit(
     ):
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-            "Only an organization-wide action manager can set the company setting.",
+            "Only an organization-wide action manager can set the organization "
+            "setting.",
         )
     name = request.name.strip()
     if not name:
@@ -1405,8 +1627,9 @@ def create_integration__no_commit(
         with _reaching(name):
             mcp_actions = fetch_mcp_actions(integration, user, db_session)
 
-    if not organization_wide:
-        # The creator has access as its owner (db/integration_access.py).
+    if not organization_wide or personal:
+        # The creator has access as its owner (db/integration_access.py). A
+        # personal create (POST /integrations) also turns it on for a manager.
         set_integration_preferences__no_commit(
             user.id, [integration.id], True, db_session
         )
@@ -1414,6 +1637,7 @@ def create_integration__no_commit(
     if mcp_actions is not None:
         _save_mcp_actions(integration, mcp_actions, db_session, by_admin=True)
     elif shape is not IntegrationShape.MCP_SERVER:
+        _check_member_private_url(integration, db_session)
         sync_integration_actions__no_commit(integration, db_session)
 
     capped = _CAPPED_SHAPES.get(shape)
@@ -1546,12 +1770,14 @@ def update_integration__no_commit(
     integration_id: int,
     request: IntegrationUpdate,
     db_session: Session,
+    *,
+    own_private: bool = False,
 ) -> Integration:
     """Apply a partial update. A change of the sign-in settings sets each
     connection to Needs reconnect; a change of only the client secret does
     not. The caller commits."""
     integration = get_manageable_integration(
-        user, integration_id, db_session, lock=True
+        user, integration_id, db_session, lock=True, own_private=own_private
     )
     fields = request.model_fields_set
     shape = _shapes([integration])[integration.id]
@@ -1673,6 +1899,7 @@ def update_integration__no_commit(
         if config is not None
         else False
     )
+    _check_member_private_url(integration, db_session)
     db_session.flush()
 
     new_token = _apply_sign_in_change(
@@ -1743,10 +1970,10 @@ def _reload_mcp_actions(
 
 
 def delete_integration_for_user__no_commit(
-    user: User, integration_id: int, db_session: Session
+    user: User, integration_id: int, db_session: Session, *, own_private: bool = False
 ) -> None:
     integration = get_manageable_integration(
-        user, integration_id, db_session, lock=True
+        user, integration_id, db_session, lock=True, own_private=own_private
     )
     record_removed_task_integration__no_commit(
         db_session, integration.id, integration.name
@@ -1773,6 +2000,7 @@ def _setup_problem(
 _RECONNECT_REASONS = {
     SIGN_IN_EXPIRED_REASON: IntegrationStateReason.SIGN_IN_EXPIRED,
     SIGN_IN_REJECTED_REASON: IntegrationStateReason.SIGN_IN_REVOKED,
+    LEGACY_SIGN_IN_REJECTED_REASON: IntegrationStateReason.SIGN_IN_REVOKED,
     SIGN_IN_SETTINGS_CHANGED_REASON: IntegrationStateReason.SIGN_IN_SETTINGS_CHANGED,
     SCOPE_INSUFFICIENT_REASON: IntegrationStateReason.NEEDS_MORE_ACCESS,
 }
@@ -1871,11 +2099,13 @@ def _credential_fields(integration: Integration) -> list[CredentialField]:
     fields: list[CredentialField] = []
     for key in credential_field_keys(integration):
         field = stored.get(key, {})
+        label = str(field.get("label") or "")
+        # Older rows saved the raw name, such as "api key", as the label.
+        if not label or label == key.replace("_", " "):
+            label = default_credential_label(key)
         fields.append(
             CredentialField(
-                key=key,
-                label=str(field.get("label") or key.replace("_", " ")),
-                secret=bool(field.get("secret", True)),
+                key=key, label=label, secret=bool(field.get("secret", True))
             )
         )
     return fields
@@ -1885,10 +2115,57 @@ def _argument_names(input_schema: Mapping[str, Any] | None) -> list[str]:
     return sorted(top_level_argument_schemas(input_schema))
 
 
+def _requires_argument(schema: Any, depth: int = 0) -> bool:
+    """Whether ``schema`` or a nested ``anyOf``/``oneOf``/``allOf`` branch
+    requires an argument. A schema too deep to check counts as requiring
+    one."""
+    if not isinstance(schema, dict):
+        return False
+    if depth > 32:
+        return True
+    return bool(schema.get("required")) or any(
+        _requires_argument(branch, depth + 1)
+        for keyword in ("anyOf", "oneOf", "allOf")
+        if isinstance(alternatives := schema.get(keyword), list)
+        for branch in alternatives
+    )
+
+
+def action_can_test(action: IntegrationAction | IntegrationActionSpec) -> bool:
+    """A read-only action with no required argument is a safe call. A path
+    parameter is required, also when the schema does not say so. An
+    ``anyOf``/``oneOf``/``allOf`` branch at any depth that requires an
+    argument counts as required."""
+    return (
+        action.read_only is True
+        and not _requires_argument(flatten_root_schema(dict(action.input_schema or {})))
+        and "{" not in (action.path_template or "")
+    )
+
+
+def safe_test_actions(
+    integration: Integration, actions: list[IntegrationAction], db_session: Session
+) -> list[IntegrationAction]:
+    """The actions that a connection test can call. An API row saved before
+    actions listed their required arguments does not list them, so the check
+    reads the spec as it is now. With no readable spec, none is safe. An
+    action that no listing has confirmed is not safe: its tool can be gone."""
+    actions = [action for action in actions if action.available]
+    if integration.kind is not IntegrationKind.API:
+        return [action for action in actions if action_can_test(action)]
+    try:
+        specs = ApiKindHandler().discover_actions(integration, db_session)
+    except OnyxError:
+        return []
+    testable = {spec.key for spec in specs if action_can_test(spec)}
+    return [action for action in actions if action.key in testable]
+
+
 def _action_views(
     kind: IntegrationKind,
     actions: list[IntegrationAction],
     admin_rows: Mapping[int | None, IntegrationActionPolicyValue],
+    testable_ids: Collection[int] = (),
 ) -> list[IntegrationActionView]:
     return [
         IntegrationActionView(
@@ -1908,6 +2185,7 @@ def _action_views(
             always_asks=always_asks(kind, action.key),
             argument_names=_argument_names(action.input_schema),
             mcp_server_id=action.mcp_server_id,
+            can_test=action.id in testable_ids,
         )
         for action in actions
     ]
@@ -2107,8 +2385,8 @@ def set_availability__no_commit(
         if policy != integration.installation_policy:
             raise OnyxError(
                 OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-                "Only an organization-wide action manager can change the company "
-                "setting.",
+                "Only an organization-wide action manager can change the "
+                "organization setting.",
             )
         managed = set(scope.group_ids)
         if any(group_id not in managed for group_id in group_changes):
@@ -2393,8 +2671,14 @@ def masked_header_template(
 
 
 def admin_detail(
-    user: User, integration: Integration, db_session: Session
+    user: User,
+    integration: Integration,
+    db_session: Session,
+    *,
+    own_private: bool = False,
 ) -> AdminIntegrationDetail:
+    """With ``own_private`` (the member routes), the caller owns the private
+    integration, so it sees its header template as a manager does."""
     view = _admin_views(user, [integration], db_session)[0]
     return AdminIntegrationDetail(
         **view.model_dump(),
@@ -2402,7 +2686,7 @@ def admin_detail(
         credential_fields=_credential_fields(integration),
         header_template=(
             masked_header_template(integration.header_template)
-            if view.can_manage
+            if view.can_manage or own_private
             else None
         ),
         users_can_save_always_allow=integration.users_can_save_always_allow,
@@ -2433,14 +2717,19 @@ def admin_actions(
 ) -> IntegrationActionsResponse:
     rows = get_policy_rows(db_session, integration.id, None)
     default_row = rows.admin.get(None)
+    actions = list_integration_actions(integration.id, db_session)
     return IntegrationActionsResponse(
         default_policy=(
             STORED_TO_EFFECTIVE[default_row] if default_row is not None else None
         ),
         actions=_action_views(
             integration.kind,
-            list_integration_actions(integration.id, db_session),
+            actions,
             rows.admin,
+            {
+                action.id
+                for action in safe_test_actions(integration, actions, db_session)
+            },
         ),
     )
 
@@ -2511,6 +2800,24 @@ def refresh_actions__no_commit(
 ) -> None:
     with _reaching(integration.name):
         _discover_and_sync(integration, user, db_session)
+
+
+def load_mcp_actions_for_test__no_commit(
+    user: User, integration: Integration, db_session: Session
+) -> McpServerActions:
+    """The live tool list of each MCP server of the integration, with the
+    sign-in of ``user``. The listing adds and updates actions and removes
+    none: another account can list more tools, and a removal deletes the
+    policies of the action. When every server refuses the credential, the
+    connection needs a reconnect, so the pages stop showing it as
+    connected."""
+    target = _mcp_target(integration.id, db_session)
+    with _reaching(integration.name):
+        listing = fetch_mcp_actions(integration, user, db_session)
+    _save_mcp_listing__no_commit(
+        integration, target, listing, db_session, by_admin=False
+    )
+    return listing
 
 
 def refresh_mcp_actions_in_background(integration_id: int) -> None:
@@ -2766,6 +3073,7 @@ def _member_views(
         db_session,
     )
     saved_values = _saved_credential_values(user, integrations, db_session)
+    private = own_private_integration_ids(user, integrations, db_session)
     views: list[MemberIntegration] = []
     for integration in integrations:
         servers = mcp_servers.get(integration.id, [])
@@ -2797,6 +3105,7 @@ def _member_views(
                     and (match := catalog_product_of(server.server_url)) is not None
                 ],
                 created_by_you=integration.owner_user_id == user.id,
+                private_to_you=integration.id in private,
                 extra_server_urls=list(integration.extra_server_urls),
                 mcp_servers=on_servers,
                 off_server_urls=off_urls,

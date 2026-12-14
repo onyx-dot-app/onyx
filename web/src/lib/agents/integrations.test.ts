@@ -38,6 +38,7 @@ const action: IntegrationActionView = {
   always_asks: false,
   argument_names: [],
   mcp_server_id: null,
+  can_test: false,
 };
 
 const integration: AgentCatalogIntegration = {
