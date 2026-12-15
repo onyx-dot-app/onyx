@@ -564,7 +564,7 @@ function Content({
                         if (!onTitleSave) commit();
                         else if (!saving) void save(onTitleSave);
                       }
-                      if (e.key === "Escape") cancel();
+                      if (e.key === "Escape" && !saving) cancel();
                     }}
                   />
                 </div>

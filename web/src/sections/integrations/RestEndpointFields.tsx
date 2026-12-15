@@ -72,14 +72,14 @@ interface RestEndpointFieldsProps {
 
 export default function RestEndpointFields({
   draft,
-  onChange,
+  onChange: changeDraft,
   lineErrors,
   showErrors,
   endpointsRequired,
   disabled,
-  onImportingChange,
+  onImportingChange: reportBusy,
   importError,
-  onImportErrorChange,
+  onImportErrorChange: reportImportError,
   baseUrlWarning,
   endpoints,
   initialSkipped = [],
@@ -97,14 +97,27 @@ export default function RestEndpointFields({
   // True from a file pick until its text arrives, so an empty or unreadable
   // file is told apart from the clear button, which also reports "".
   const readingFileRef = useRef(false);
-  // A Cancel mounts the fields again; an answer to the old fields is dropped.
+  // A Cancel mounts the fields again. The old fields then stop reporting to
+  // the page, and end the busy state that they reported.
   const mounted = useRef(true);
+  const busy = useRef(false);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      if (busy.current) reportBusy(false);
     };
   }, []);
+  const onChange = (next: RestDraft) => {
+    if (mounted.current) changeDraft(next);
+  };
+  const onImportingChange = (next: boolean) => {
+    busy.current = next;
+    if (mounted.current) reportBusy(next);
+  };
+  const onImportErrorChange = (next: string | null) => {
+    if (mounted.current) reportImportError(next);
+  };
   const variable = serverVariable(draft.baseUrl);
   const variableHint =
     variable !== null ? t("baseUrl.variable", { variable }) : undefined;
@@ -115,7 +128,6 @@ export default function RestEndpointFields({
     onImportingChange(true);
     try {
       const view = await importOpenApiSpec(body);
-      if (!mounted.current) return;
       setSkipped(view.skipped);
       // Saving a spec with no endpoints would drop every current action.
       if (view.endpoints.length === 0) {
@@ -138,7 +150,6 @@ export default function RestEndpointFields({
       onImportErrorChange(null);
       toast.success(t("import.done", { count: view.endpoints.length }));
     } catch (error) {
-      if (!mounted.current) return;
       setErrorSource("spec_url" in body ? "url" : "file");
       onImportErrorChange(fetchErrorDetail(error) ?? t("import.failed"));
     } finally {

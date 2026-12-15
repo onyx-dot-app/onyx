@@ -67,6 +67,23 @@ test("an error from the save shows under the field and keeps the typed title", a
   expect(screen.getByRole("textbox", { name: "Edit" })).toHaveFocus();
 });
 
+test("Esc during a save keeps the field open for the save's error", async () => {
+  const u = setupUser();
+  let answer: (error: string | null) => void = () => undefined;
+  renderSaving(
+    () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      })
+  );
+  const field = await openEditor(u);
+  await u.clear(field);
+  await u.keyboard("{Enter}{Escape}");
+  answer("Enter a name.");
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Enter a name.");
+});
+
 test("Cancel, Esc and a click outside close the field and never save", async () => {
   const u = setupUser();
   const onTitleSave = jest.fn().mockResolvedValue(null);

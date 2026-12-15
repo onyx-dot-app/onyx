@@ -455,6 +455,8 @@ export default function AddIntegrationForm({
       setImportError(null);
       setApiKey((key) => key + 1);
       clearKey();
+      // A client secret is for the server that it was made for, as a key is.
+      setSignInDraft((draft) => draft && { ...draft, clientSecret: "" });
     }
     setChecked(next);
     setByHand(null);

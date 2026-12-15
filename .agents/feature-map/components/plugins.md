@@ -219,6 +219,8 @@ Group or user restriction needs EE.
   PATCH sends the saved sign-in with its changed scopes and client
   authentication, and the transport with the saved URL; the Sign-in Save
   sends its own fields with the saved scopes and client authentication. A
+  new method, account or client instead sends the page's scopes and client
+  authentication with it, and Advanced has no sign-in Save until then. A
   scope change asks before users must connect again; a client authentication
   or transport change does not (a transport change loads the tools again).
   The tab checks a custom MCP server once (`sections/integrations/signIn.ts:probeServer`), when it

@@ -60,7 +60,13 @@ export default function IntegrationIdentitySection({
           variant={disabled ? "disabled" : "primary"}
           onChange={(event) => onNameChange(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key !== "Enter" || !onNameEnter) return;
+            // An IME's Enter picks a candidate, not Continue.
+            if (
+              event.key !== "Enter" ||
+              event.nativeEvent.isComposing ||
+              !onNameEnter
+            )
+              return;
             event.preventDefault();
             onNameEnter();
           }}

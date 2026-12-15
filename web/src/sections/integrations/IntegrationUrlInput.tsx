@@ -108,7 +108,8 @@ export default function IntegrationUrlInput({
         onClick={state === "checked" && !disabled ? onEdit : undefined}
         onBlur={onBlur}
         onKeyDown={(event) => {
-          if (!editable || disabled) return;
+          // An IME's keys pick a candidate, not the check.
+          if (!editable || disabled || event.nativeEvent.isComposing) return;
           if (event.key === "Escape") onCancel?.();
           if (event.key !== "Enter") return;
           event.preventDefault();

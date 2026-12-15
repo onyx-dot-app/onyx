@@ -25,7 +25,7 @@ MCP plugins work in default Chat and in custom agents. Use an MCP plugin when a 
     />
   </Step>
   <Step title="Enter the server details">
-    Enter the **Server URL**, then click **Continue** or press Enter. After Onyx checks the server, the **Name** and **Description** show under the URL. Check the name, then click **Continue** or press Enter in the name. **Sign-in**, the access and **Advanced** then show below. The **Sign-in** section marks what Onyx found as **Recommended**. If Onyx cannot reach the server, it shows "Onyx cannot reach this server. Check the URL." under the URL. Correct the URL and click **Continue** again. To change the URL after the check, click the URL, edit it, then press Enter or click outside the field. Press Escape to keep the checked URL. The values that you entered in the rest of the form stay.
+    Enter the **Server URL**, then click **Continue** or press Enter. After Onyx checks the server, the **Name** and **Description** show under the URL. Check the name, then click **Continue** or press Enter in the name. **Sign-in**, the access and **Advanced** then show below. The **Sign-in** section marks what Onyx found as **Recommended**. If Onyx cannot reach the server, it shows "Onyx cannot reach this server. Check the URL." under the URL. Correct the URL and click **Continue** again. To change the URL after the check, click the URL, edit it, then press Enter or click outside the field. Press Escape to keep the checked URL. The values that you entered in the rest of the form stay. A different server clears the client secret, so enter it again before you click **Add**.
 
     The Onyx API server must be able to reach the URL. Enter the final URL of the server. Onyx follows a redirect only to the same scheme, host, and port, or from http to https on the same host, so a URL that redirects to another host fails. Onyx checks the server's TLS certificate against the trusted certificates of the API server's operating system. To trust a private certificate authority, add it to those certificates. Setup checks follow the [SSRF Protection](/admins/advanced_configs/security_hardening#ssrf-protection) level: by default Onyx blocks private, loopback, and link-local addresses. Cloud metadata addresses stay blocked at every level.
   </Step>
@@ -115,7 +115,7 @@ Onyx keeps the token and requests a new token about two minutes before the old t
 
 - If the MCP server rejects the token, Onyx requests a new token on the next call.
 - If the token endpoint is not available, Onyx keeps the old token until it expires, and then tries again on each call.
-- If the token endpoint later refuses the client ID, the secret, or the scopes, the **Organization Connection** shows **Needs reconnect** with the error. Correct the fields in the **Sign-in** section and click **Save**.
+- If the token endpoint later refuses the client ID, the secret, or the scopes, the **Organization Connection** shows **Needs reconnect** with the error. Correct the client ID or the secret in the **Sign-in** section, or the scopes in **Advanced**, and click **Save** in that section.
 
 ### Client authentication
 

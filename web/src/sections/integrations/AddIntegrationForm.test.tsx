@@ -1,5 +1,6 @@
 import {
   act,
+  fireEvent,
   render,
   screen,
   setupUser,
@@ -969,6 +970,18 @@ describe("MCP server", () => {
     expect(screen.getByRole("button", { name: /^Add$/ })).toBeEnabled();
   });
 
+  test("Enter that picks an IME candidate in the name does not continue", async () => {
+    mockProbe.mockResolvedValue({ kind: "auth_unknown", transport: null });
+    const { user } = open({ kind: "mcp_server" });
+    await connect(user, add.mcp.url.title, "https://10.0.0.5/mcp");
+    const name = await screen.findByRole("textbox", { name: add.name.title });
+    await user.type(name, "Internal");
+
+    fireEvent.keyDown(name, { key: "Enter", isComposing: true });
+
+    expect(screen.queryByRole("combobox", { name: METHOD })).toBeNull();
+  });
+
   test("a URL check after Continue keeps the sections, and the name changes with no second Continue", async () => {
     mockProbe.mockResolvedValue(OAUTH_PROBE);
     const { user } = open({ kind: "mcp_server" });
@@ -1045,6 +1058,32 @@ describe("MCP server", () => {
     expect(screen.getByRole("tab", { name: "Organization" })).toHaveAttribute(
       "aria-selected",
       "true"
+    );
+  });
+
+  test("a different server clears the typed client secret and keeps the client ID", async () => {
+    mockProbe.mockResolvedValue(OAUTH_PROBE);
+    const { user } = open({ kind: "mcp_server" });
+    await connect(user, add.mcp.url.title, "https://mcp.example.com/mcp");
+    await findRecommended();
+    await chooseSignIn(user, "OAuth", "Machine to Machine");
+    await user.type(
+      screen.getByRole("textbox", { name: copy.signIn.oauth.clientId }),
+      "client-1"
+    );
+    await user.type(
+      screen.getByLabelText(copy.signIn.oauth.clientSecret),
+      "secret-1"
+    );
+
+    await editUrl(user, add.mcp.url.title, "https://other.example.com/mcp");
+    await checkAgain(user);
+
+    expect(
+      screen.getByRole("textbox", { name: copy.signIn.oauth.clientId })
+    ).toHaveValue("client-1");
+    expect(screen.getByLabelText(copy.signIn.oauth.clientSecret)).toHaveValue(
+      ""
     );
   });
 

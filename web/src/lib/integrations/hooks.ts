@@ -205,7 +205,8 @@ export function useOpenConfiguration(
 
   function openConfiguration(section: IntegrationConfigurationSection) {
     pending.current = section;
-    if (onConfiguration) focusPending();
+    // A toast keeps the callback of an older render, so read the tab now.
+    if (shown.current) focusPending();
     else showConfiguration();
   }
 

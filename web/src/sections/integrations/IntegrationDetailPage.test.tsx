@@ -2487,6 +2487,50 @@ test("Cancel during a REST import discards the import when it answers", async ()
   ).not.toBeInTheDocument();
 });
 
+test("an import from before Cancel does not end a newer import", async () => {
+  const answers: (() => void)[] = [];
+  mockFetch({
+    [URL_DETAIL]: makeDetail({
+      kind: "api",
+      shape: "openapi",
+      auth_mode: "none",
+      auth_method: null,
+      oauth_client: null,
+      config: OPENAPI_VIEW,
+    }),
+    "POST /api/integrations/openapi": () =>
+      new Promise((resolve) => {
+        answers.push(() => resolve(NEW_SPEC));
+      }),
+  });
+  const u = user();
+  open();
+  const view = await inPanel();
+  const startImport = async () => {
+    await u.type(
+      view.getByRole("textbox", { name: copy.add.rest.baseUrl.title }),
+      "/v2"
+    );
+    await u.type(
+      view.getByRole("textbox", { name: copy.add.rest.import.url }),
+      "https://pets.example.com/openapi.json"
+    );
+    await u.click(
+      view.getByRole("button", { name: copy.add.rest.import.submit })
+    );
+  };
+  await view.findByRole("textbox", { name: copy.add.rest.baseUrl.title });
+  await startImport();
+  await u.click(view.getByRole("button", { name: copy.add.cancel }));
+  await startImport();
+  await act(async () => answers[0]?.());
+
+  // The second import still runs, so Save waits for it.
+  expect(
+    view.getByRole("button", { name: "Save the endpoints" })
+  ).toBeDisabled();
+});
+
 test("a refused REST upload can be discarded to keep the current spec", async () => {
   mockFetch({
     [URL_DETAIL]: makeDetail({
@@ -5400,6 +5444,35 @@ describe("the organization account", () => {
       )
     );
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
+  test("Open Configuration on a toast from Configuration opens it again from Overview", async () => {
+    const toastInfo = jest.spyOn(toast, "info");
+    mockFetch({
+      [URL_DETAIL]: orgKey("not_set_up"),
+      [URL_ACTIONS]: NO_ACTIONS,
+      [`POST ${URL_DETAIL}/test`]: {
+        outcome: "not_connected",
+        detail: "Linear is not set up for your organization. Ask your admin.",
+        action_count: 0,
+      },
+      "/api/admin/integrations": [],
+    });
+    const u = user();
+    open("configuration");
+    await inPanel();
+    await u.click(
+      await screen.findByRole("button", {
+        name: "Test the connection of Linear",
+      })
+    );
+    await waitFor(() => expect(toastInfo).toHaveBeenCalled());
+    await u.click(screen.getByRole("tab", { name: detailCopy.tabs.overview }));
+    expect(window.location.search).not.toBe("?tab=configuration");
+
+    act(() => toastInfo.mock.calls[0]![1]?.action?.onClick());
+
+    expect(window.location.search).toBe("?tab=configuration");
   });
 
   test("a Test of a refused organization key says so, and offers Open Configuration", async () => {

@@ -1,4 +1,4 @@
-import { render, screen, setupUser } from "@tests/setup/test-utils";
+import { fireEvent, render, screen, setupUser } from "@tests/setup/test-utils";
 import IntegrationUrlInput, {
   type IntegrationUrlState,
 } from "@/sections/integrations/IntegrationUrlInput";
@@ -66,6 +66,12 @@ test("Enter checks the URL while the user edits it", async () => {
     expect(onCheck).toHaveBeenCalledTimes(1);
     document.body.innerHTML = "";
   }
+});
+
+test("Enter that picks an IME candidate does not check the URL", () => {
+  const { input, onCheck } = renderInput("editing");
+  fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+  expect(onCheck).not.toHaveBeenCalled();
 });
 
 test("an editing URL has no icon", () => {

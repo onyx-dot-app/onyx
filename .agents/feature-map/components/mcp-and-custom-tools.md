@@ -329,9 +329,9 @@ leaves out `issuer`.
 names a `token_endpoint_auth_method` uses it. An admin-entered client uses the
 **Client Authentication** setting
 (`integration_oauth_client.token_endpoint_auth_method`). The select shows for
-manual OAuth clients and client credentials, under the Advanced fold of the
-client details in `web/src/sections/integrations/IntegrationSignInSection.tsx`,
-with two options: Request body
+manual OAuth clients and client credentials, in the Advanced section
+(`web/src/sections/integrations/IntegrationAdvancedSection.tsx`), apart from
+Sign-in, with two options: Request body
 (`client_secret_post`, the default; a stored NULL shows as it) and HTTP Basic.
 A save from the select sends the explicit value. When the add form's probe
 finds the server metadata, `server/features/mcp/oauth_discovery.py:_discover_oauth_capabilities`
