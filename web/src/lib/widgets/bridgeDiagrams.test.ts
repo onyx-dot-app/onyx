@@ -167,6 +167,19 @@ test("a hand-drawn edge that runs clear of the boxes keeps its path", () => {
   );
 });
 
+test("a quadratic edge that clears a box keeps its path", () => {
+  draw(
+    '<svg viewBox="-60 0 320 140">' +
+      '<rect x="-40" y="80" width="40" height="40"/>' +
+      '<rect x="90" y="15" width="20" height="20"/>' +
+      '<rect x="200" y="80" width="40" height="40"/>' +
+      '<path class="edge" d="M0 100 Q100 0 200 100"/></svg>'
+  );
+  expect(document.querySelector(".edge")!.getAttribute("d")).toBe(
+    "M0 100 Q100 0 200 100"
+  );
+});
+
 test("a named edge from a box back to itself loops out of its side", () => {
   draw(
     `<svg viewBox="0 0 680 120">${node("a", 20, 30)}` +

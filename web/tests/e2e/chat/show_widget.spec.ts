@@ -544,17 +544,19 @@ function diagramProblems(svg: SVGSVGElement, reach: number) {
     r: Math.max(all.r, box.r),
     b: Math.max(all.b, box.b),
   }));
-  const empty = Math.max(
+  const margins = [
     (content.x - view.x) / view.width,
     (view.x + view.width - content.r) / view.width,
     (content.y - view.y) / view.height,
-    (view.y + view.height - content.b) / view.height
-  );
+    (view.y + view.height - content.b) / view.height,
+  ];
   return {
     crossings,
     detached,
     overlaps,
-    empty: Math.round(empty * 100) / 100,
+    // A side that cuts content off has a negative margin.
+    clipped: Math.min(...margins) < -0.005,
+    empty: Math.max(...margins),
   };
 }
 
@@ -578,6 +580,7 @@ visualTest(
           crossings: [],
           detached: [],
           overlaps: [],
+          clipped: false,
           fitsViewBox: true,
         });
     }
@@ -726,3 +729,14 @@ visualTest(
     expect(sends.length).toBe(sharedBefore);
   }
 );
+
+test("a click in a visual in the extension's chat sends its message", async ({
+  chatPage,
+  page,
+}) => {
+  await page.goto("/nrf");
+  await askForVisual(chatPage, "trip_planner", PROMPT_WIDGET);
+  const visual = new ChatVisual(chatPage.aiMessage(0));
+  await visual.clickInFrame("Plan it");
+  await expect(chatPage.humanMessage(1)).toContainText("Budget: $2,000");
+});

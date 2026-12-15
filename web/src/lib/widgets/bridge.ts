@@ -285,6 +285,12 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         if (kind === "C" || kind === "Q") {
           var c1 = { x: c[0] + ox, y: c[1] + oy };
           var c2 = kind === "C" ? { x: c[2] + ox, y: c[3] + oy } : c1;
+          // A quadratic is the cubic whose controls sit two thirds of the
+          // way from each end to its one control.
+          if (kind === "Q") {
+            c2 = { x: nx + (2 / 3) * (c1.x - nx), y: ny + (2 / 3) * (c1.y - ny) };
+            c1 = { x: x + (2 / 3) * (c1.x - x), y: y + (2 / 3) * (c1.y - y) };
+          }
           for (var s = 1; s < 8; s++) {
             var t = s / 8, u = 1 - t;
             points.push({
@@ -828,10 +834,12 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       // A backdrop that framed the old view frames the new one.
       backdrops.forEach(function (rect) {
         var box = boxOf(rect, svg);
-        rect.setAttribute("x", String(round(next.x + (box.x - view.x))));
-        rect.setAttribute("y", String(round(next.y + (box.y - view.y))));
-        rect.setAttribute("width", String(round(next.r - next.x - (view.r - view.x - (box.r - box.x)))));
-        rect.setAttribute("height", String(round(next.b - next.y - (view.b - view.y - (box.b - box.y)))));
+        var start = toElementSpace(rect, svg, { x: next.x + (box.x - view.x), y: next.y + (box.y - view.y) });
+        var end = toElementSpace(rect, svg, { x: next.r - (view.r - box.r), y: next.b - (view.b - box.b) });
+        rect.setAttribute("x", String(round(Math.min(start.x, end.x))));
+        rect.setAttribute("y", String(round(Math.min(start.y, end.y))));
+        rect.setAttribute("width", String(round(Math.abs(end.x - start.x))));
+        rect.setAttribute("height", String(round(Math.abs(end.y - start.y))));
       });
     });
   }

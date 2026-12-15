@@ -16,7 +16,7 @@ The page lays out and styles the diagram parts, so the SVG holds only the boxes 
 
 - Use one box size for the whole diagram, and place every box on a grid.
 - Column centers step by the box width plus 40, and plus 100 where a labeled link runs between the columns; row centers step by the box height plus 50.
-- Fit the columns to the 680-unit `viewBox` width: for example 3 columns of 160, 4 of 130, or 5 of 108 with short names.
+- Fit the columns to the 680-unit `viewBox` width: for example 3 columns of 160 with labeled links between them, or 4 of 130 or 5 of 100 with short names and unlabeled links.
 - A long sequence wraps to the next row or runs top to bottom. A tree has one level per row, with children centered under their parent.
 - The legend sits in an empty cell of the grid.
 - A name is one to three words; details go in the note line.

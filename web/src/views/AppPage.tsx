@@ -51,7 +51,7 @@ import {
 } from "@/sections/chat/ChatRightPanel";
 import { PublishedFilesPanelContext } from "@/sections/chat/PublishedFileCards";
 import { WidgetSendContext } from "@/sections/chat/WidgetCard";
-import { useSubmitUserText } from "@/lib/chat/submitUserText";
+import { useWidgetSend } from "@/lib/chat/submitUserText";
 import useChatController from "@/hooks/useChatController";
 import { useDropNewChatChromeOnOpen } from "@/lib/chat/browser/hooks";
 import useMultiModelChat from "@/hooks/useMultiModelChat";
@@ -773,45 +773,16 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     ]
   );
 
-  // A visual's message takes the route that typed text takes, and leaves
-  // the composer as it is. The send is stable, so visuals do not render
-  // again as the response streams.
-  const userText = useSubmitUserText({
+  const sendWidgetPrompt = useWidgetSend({
     chatState: currentChatState,
     queue,
     isMultiModelActive: multiModel.isMultiModelActive,
     llmManager,
+    onSubmit,
+    selectedModels: multiModel.isMultiModelActive
+      ? multiModel.selectedModels
+      : undefined,
   });
-  const sendWidgetPromptRef = useRef<(text: string) => Promise<boolean>>(
-    async () => false
-  );
-  useEffect(() => {
-    sendWidgetPromptRef.current = (text) =>
-      userText.submit(
-        { message: text, mentions: [] },
-        {
-          send: (composed) =>
-            new Promise<boolean>((resolve) => {
-              void onSubmit({
-                ...composed,
-                currentMessageFiles: [],
-                selectedModels: multiModel.isMultiModelActive
-                  ? multiModel.selectedModels
-                  : undefined,
-                returnTo: () => resolve(false),
-              }).then(
-                // A send that gave its text back resolved false already.
-                () => resolve(true),
-                () => resolve(false)
-              );
-            }),
-        }
-      );
-  });
-  const sendWidgetPrompt = useCallback(
-    (text: string) => sendWidgetPromptRef.current(text),
-    []
-  );
 
   // A stable element, so the panel's memo holds while messages stream
   const sourcesView = useMemo(

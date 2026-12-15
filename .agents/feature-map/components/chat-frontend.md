@@ -647,11 +647,14 @@
   theme change only clears the colour cache and updates each chart. A chart
   in a `.card` with 1–40 labels gets a chart/table switch (`onyxTable`
   plugin; `options.plugins.onyxTable: false` opts out). A
-  visual's `sendPrompt` sends at once when the frame has focus, at most once
-  a second, with invisible characters removed and blank runs collapsed,
-  through `WidgetSendContext`, which `views/AppPage.tsx` provides as a stable
-  callback over `web/src/lib/chat/submitUserText.ts:useSubmitUserText`, the entry the
-  composer also uses (answer a waiting question, send, or queue). It sends with
+  visual's `sendPrompt` sends once per trusted pointer or key action in the
+  frame (the bridge keeps that state), and the page accepts it only while the
+  frame has focus and the page's user activation is active, at most once a
+  second, with invisible characters removed and blank runs collapsed,
+  through `WidgetSendContext`, which `views/AppPage.tsx` and the extension's
+  `app/nrf/NRFPage.tsx` provide from
+  `web/src/lib/chat/submitUserText.ts:useWidgetSend`, a stable callback over
+  `useSubmitUserText`, the entry the composer also uses (answer a waiting question, send, or queue). It sends with
   `OnSubmitProps.returnTo`, so the composer's draft stays; a refused send
   shows a notice with Retry. Shared chats provide no context, so their visuals
   send nothing. Colours come from `web/src/lib/appearance/answerPalette.ts`, which

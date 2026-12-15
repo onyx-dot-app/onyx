@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { ChatState } from "@/app/app/types";
 import { useAnswerWithMessage, useWaitingQuestionIds } from "@/lib/chat/hooks";
 import type {
@@ -7,6 +7,7 @@ import type {
   PendingChatMessage,
 } from "@/lib/chat/types";
 import type { LlmManager } from "@/lib/hooks";
+import type { OnSubmitProps } from "@/hooks/useChatController";
 
 /**
  * Where text that the user submits goes now: the answer to the agent's
@@ -111,4 +112,44 @@ export function useSubmitUserText({
   );
 
   return { route, submit };
+}
+
+/**
+ * The send that a chat page gives its visuals: a visual's message takes the
+ * route that typed text takes, and leaves the composer as it is. The send is
+ * stable, so visuals do not render again as the response streams.
+ */
+export function useWidgetSend({
+  onSubmit,
+  selectedModels,
+  ...options
+}: SubmitUserTextOptions & {
+  onSubmit: (props: OnSubmitProps) => Promise<void>;
+  /** The models of a multi-model send; undefined for one model. */
+  selectedModels: OnSubmitProps["selectedModels"];
+}): (text: string) => Promise<boolean> {
+  const userText = useSubmitUserText(options);
+  const sendRef = useRef<(text: string) => Promise<boolean>>(async () => false);
+  useEffect(() => {
+    sendRef.current = (text) =>
+      userText.submit(
+        { message: text, mentions: [] },
+        {
+          send: (composed) =>
+            new Promise<boolean>((resolve) => {
+              void onSubmit({
+                ...composed,
+                currentMessageFiles: [],
+                selectedModels,
+                returnTo: () => resolve(false),
+              }).then(
+                // A send that gave its text back resolved false already.
+                () => resolve(true),
+                () => resolve(false)
+              );
+            }),
+        }
+      );
+  });
+  return useCallback((text: string) => sendRef.current(text), []);
 }

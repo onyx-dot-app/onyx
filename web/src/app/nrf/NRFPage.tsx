@@ -42,6 +42,8 @@ import {
   useSourcesShown,
 } from "@/app/app/stores/useChatSessionStore";
 import ChatUI from "@/sections/chat/ChatUI";
+import { WidgetSendContext } from "@/sections/chat/WidgetCard";
+import { useWidgetSend } from "@/lib/chat/submitUserText";
 import ToolRequestsDock from "@/sections/chat/ToolRequestsDock";
 import { buildModelProviderLookup } from "@/lib/languageModels/options";
 import ChatActivity from "@/sections/chat/ChatActivity";
@@ -369,6 +371,17 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     onSubmit,
   });
 
+  const sendWidgetPrompt = useWidgetSend({
+    chatState: currentChatState,
+    queue,
+    isMultiModelActive: multiModel.isMultiModelActive,
+    llmManager,
+    onSubmit,
+    selectedModels: multiModel.isMultiModelActive
+      ? multiModel.selectedModels
+      : undefined,
+  });
+
   const handleFileUpload = useCallback(
     async (acceptedFiles: File[]) => {
       handleMessageSpecificFileUpload(acceptedFiles);
@@ -541,17 +554,19 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                       isStreaming={isStreaming}
                       hideScrollbar={isSidePanel}
                     >
-                      <ChatUI
-                        activeAgent={resolvedAgent}
-                        llmManager={llmManager}
-                        setPresentingDocument={setPresentingDocument}
-                        onSubmit={onSubmit}
-                        onMessageSelection={() => {}}
-                        stopGenerating={stopGenerating}
-                        onResubmit={handleResubmitLastMessage}
-                        anchorNodeId={anchorNodeId}
-                        onEditMessage={editMessage}
-                      />
+                      <WidgetSendContext.Provider value={sendWidgetPrompt}>
+                        <ChatUI
+                          activeAgent={resolvedAgent}
+                          llmManager={llmManager}
+                          setPresentingDocument={setPresentingDocument}
+                          onSubmit={onSubmit}
+                          onMessageSelection={() => {}}
+                          stopGenerating={stopGenerating}
+                          onResubmit={handleResubmitLastMessage}
+                          anchorNodeId={anchorNodeId}
+                          onEditMessage={editMessage}
+                        />
+                      </WidgetSendContext.Provider>
                     </ChatScrollContainer>
                   </>
                 )}

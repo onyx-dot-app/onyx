@@ -1,7 +1,8 @@
 import { renderHook } from "@testing-library/react";
 import type { ChatState } from "@/app/app/types";
 import type { ChatSessionQueue } from "@/lib/chat/types";
-import { useSubmitUserText } from "@/lib/chat/submitUserText";
+import { useSubmitUserText, useWidgetSend } from "@/lib/chat/submitUserText";
+import type { OnSubmitProps } from "@/hooks/useChatController";
 
 let waitingQuestionIds: string[] = [];
 const answerWithMessage = jest.fn(async () => true);
@@ -98,4 +99,39 @@ test.each([
   expect(entry.route(false)).toBeNull();
   await expect(entry.submit(text, {})).resolves.toBe(false);
   expect(q.submit).not.toHaveBeenCalled();
+});
+
+describe("a visual's send", () => {
+  function widgetSend(onSubmit: (props: OnSubmitProps) => Promise<void>) {
+    return renderHook(() =>
+      useWidgetSend({
+        chatState: "input",
+        queue: queue(),
+        isMultiModelActive: false,
+        llmManager,
+        onSubmit,
+        selectedModels: undefined,
+      })
+    ).result.current;
+  }
+
+  test("sends the text as a new message without files", async () => {
+    const onSubmit = jest.fn(async (_props: OnSubmitProps) => {});
+    await expect(widgetSend(onSubmit)("Plan it")).resolves.toBe(true);
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: "Plan it",
+        mentions: [],
+        currentMessageFiles: [],
+        selectedModels: undefined,
+      })
+    );
+  });
+
+  test("resolves false when the send gives the text back", async () => {
+    const send = widgetSend(async ({ returnTo, message }) => {
+      returnTo?.({ message, mentions: [], files: [] });
+    });
+    await expect(send("Plan it")).resolves.toBe(false);
+  });
 });
