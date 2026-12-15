@@ -176,6 +176,30 @@ test("switching chats cancels the earlier history load", async () => {
   await waitFor(() => expect(loads).toHaveLength(2));
   expect(loads[0]!.signal?.aborted).toBe(true);
   expect(loads[1]!.signal?.aborted).toBe(false);
+  const { sessions } = useChatSessionStore.getState();
+  expect(sessions.get("session")?.isFetchingChatMessages).toBe(false);
+  expect(sessions.get("other")?.isFetchingChatMessages).toBe(true);
+});
+
+test("a send supersedes a history load without leaving the chat loading", async () => {
+  const loads = holdHistoryLoads();
+  mountController();
+  await waitFor(() => expect(loads).toHaveLength(1));
+  const store = useChatSessionStore.getState();
+  act(() => {
+    store.setAbortController("session", new AbortController());
+    store.updateChatState("session", "loading");
+  });
+  await act(async () => {
+    loads[0]!.response.resolve(
+      new Response(JSON.stringify(backendSession(false)))
+    );
+  });
+  expect(processRawChatHistory).not.toHaveBeenCalled();
+  expect(useChatSessionStore.getState().sessions.get("session")).toMatchObject({
+    isFetchingChatMessages: false,
+    chatState: "loading",
+  });
 });
 
 test("reloaded setup stays busy until execution and history are settled", async () => {

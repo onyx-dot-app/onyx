@@ -293,7 +293,10 @@ describe("useChatSessionQueue", () => {
   beforeEach(() => jest.mocked(refreshChatSession).mockClear());
   afterEach(() => jest.restoreAllMocks());
 
-  function serveStatus(approvalsVersion: string) {
+  function serveStatus(
+    approvalsVersion: string,
+    latestResponseId: number | null = null
+  ) {
     return jest.spyOn(global, "fetch").mockImplementation(
       async () =>
         new Response(
@@ -302,7 +305,7 @@ describe("useChatSessionQueue", () => {
             current_stream: null,
             has_startable_input: false,
             has_active_subagents: false,
-            latest_response_id: null,
+            latest_response_id: latestResponseId,
             approvals_version: approvalsVersion,
           }),
           { status: 200, headers: { "Content-Type": "application/json" } }
@@ -340,6 +343,48 @@ describe("useChatSessionQueue", () => {
     await waitFor(() =>
       expect(refreshChatSession).toHaveBeenCalledWith(
         "asked-session",
+        expect.any(String)
+      )
+    );
+  });
+
+  it("refreshes when the selected response is cached on another branch", async () => {
+    startChat("branched");
+    const answer: Message = {
+      type: "assistant",
+      nodeId: 2,
+      messageId: 2,
+      parentNodeId: 1,
+      latestChildNodeId: null,
+      message: "",
+      files: [],
+      packets: [],
+      toolCall: null,
+    };
+    useChatSessionStore.getState().updateSessionMessageTree(
+      "branched",
+      new Map<number, Message>([
+        [
+          1,
+          {
+            ...answer,
+            type: "user",
+            nodeId: 1,
+            messageId: 1,
+            parentNodeId: null,
+            childrenNodeIds: [2, 3],
+            latestChildNodeId: 2,
+          },
+        ],
+        [2, answer],
+        [3, { ...answer, nodeId: 3, messageId: 3 }],
+      ])
+    );
+    serveStatus("", 3);
+    renderHook(() => useChatSessionQueue(true));
+    await waitFor(() =>
+      expect(refreshChatSession).toHaveBeenCalledWith(
+        "branched",
         expect.any(String)
       )
     );

@@ -639,6 +639,7 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
   setAbortController: (sessionId: string, controller: AbortController) => {
     get().updateSessionData(sessionId, {
       abortController: controller,
+      isFetchingChatMessages: false,
       sendAcknowledged: undefined,
       readerFinished: undefined,
     });

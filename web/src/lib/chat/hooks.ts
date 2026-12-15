@@ -75,7 +75,6 @@ import type {
 } from "@/lib/chat/types";
 import {
   getLatestMessageChain,
-  getMessageByMessageId,
   type MessageTreeState,
 } from "@/app/app/services/messageTree";
 import { getUnresolvedMultiModelTurn } from "@/lib/timeline/chat/message/multiModel";
@@ -805,7 +804,9 @@ export function useChatSessionQueue(
     if (!session) return;
     const missingResponse =
       status.latest_response_id !== null &&
-      !getMessageByMessageId(session.messageTree, status.latest_response_id);
+      !getLatestMessageChain(session.messageTree).some(
+        (message) => message.messageId === status.latest_response_id
+      );
     if (status.is_processing || missingResponse)
       void refreshChatSession(sessionId, checkFailed);
   }, [sessionId, status, idle, checkFailed]);

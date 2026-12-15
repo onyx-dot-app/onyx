@@ -579,11 +579,6 @@ export default function useChatController({
         stillOnComposer()
       );
 
-      // Navigate immediately for new sessions (before streaming starts)
-      if (isNewSession && stillOnComposer()) {
-        handleNewSessionNavigation(currChatSessionId);
-      }
-
       const shouldAutoNameChatSessionAfterResponse =
         !searchParamBasedChatSessionName &&
         !hadAnyUserMessagesBeforeSubmit &&
@@ -639,6 +634,11 @@ export default function useChatController({
       );
 
       updateChatStateAction(frozenSessionId, "loading");
+
+      // URL subscribers must see the send before they decide to load history.
+      if (isNewSession && stillOnComposer()) {
+        handleNewSessionNavigation(currChatSessionId);
+      }
 
       const currMessageHistory =
         messageToResendIndex !== null

@@ -15,7 +15,11 @@ import {
   setMessageAsLatest,
   restoreIncognitoMessages,
 } from "@/app/app/services/messageTree";
-import { BackendChatSession, ChatSessionSharedStatus } from "@/app/app/types";
+import {
+  BackendChatSession,
+  ChatSessionSharedStatus,
+  type ChatState,
+} from "@/app/app/types";
 import {
   SEARCH_PARAM_NAMES,
   shouldSubmitOnLoad,
@@ -78,6 +82,19 @@ export type SessionFetchError = {
   detail: string;
 } | null;
 
+function canLoadHistory(
+  session:
+    | { chatState: ChatState; abortController: AbortController }
+    | undefined
+) {
+  return (
+    !session ||
+    session.chatState === "input" ||
+    session.chatState === "unconfirmed" ||
+    session.abortController.signal.aborted
+  );
+}
+
 export default function useChatSessionController({
   existingChatSessionId,
   searchParams,
@@ -118,12 +135,7 @@ export default function useChatSessionController({
   const updateCurrentSelectedNodeForDocDisplay = useChatSessionStore(
     (state) => state.updateCurrentSelectedNodeForDocDisplay
   );
-  const currentChatState = useChatSessionStore(
-    (state) =>
-      state.sessions.get(state.currentSessionId || "")?.chatState || "input"
-  );
   const currentChatHistory = useCurrentMessageHistory();
-  const chatSessions = useChatSessionStore((state) => state.sessions);
   const { incognitoEnabled, setIncognitoEnabled, setIncognitoSessionId } =
     useIncognito();
   const { user } = useUser();
@@ -146,7 +158,7 @@ export default function useChatSessionController({
         if (position.location !== "chat") return;
         const store = useChatSessionStore.getState();
         const session = store.sessions.get(position.id);
-        if (session?.isLoaded) {
+        if (session?.isLoaded || !canLoadHistory(session)) {
           store.setCurrentSession(position.id);
         } else if (
           position.id === chatSessionIdRef.current &&
@@ -187,6 +199,19 @@ export default function useChatSessionController({
 
     const load = new AbortController();
 
+    // Cleanup runs before the next effect starts. A late response from this
+    // load must never clear the next load's indicator.
+    let fetching = false;
+    function finishLoad() {
+      if (!fetching || !existingChatSessionId) return;
+      fetching = false;
+      if (
+        useChatSessionStore.getState().sessions.get(existingChatSessionId)
+          ?.isFetchingChatMessages
+      )
+        setIsFetchingChatMessages(existingChatSessionId, false);
+    }
+
     async function initialSessionFetch() {
       setSessionFetchError(null);
 
@@ -211,6 +236,7 @@ export default function useChatSessionController({
 
       // Set the current session first, then set fetching state to prevent intro flash
       setCurrentSession(existingChatSessionId);
+      fetching = true;
       setIsFetchingChatMessages(existingChatSessionId, true);
 
       const fetchOwner = useChatSessionStore
@@ -218,11 +244,12 @@ export default function useChatSessionController({
         .sessions.get(existingChatSessionId)?.abortController;
       const ownsFetch = () => {
         const store = useChatSessionStore.getState();
+        const session = store.sessions.get(existingChatSessionId);
         return (
           !load.signal.aborted &&
           store.currentSessionId === existingChatSessionId &&
-          store.sessions.get(existingChatSessionId)?.abortController ===
-            fetchOwner
+          session?.abortController === fetchOwner &&
+          canLoadHistory(session)
         );
       };
 
@@ -241,7 +268,6 @@ export default function useChatSessionController({
           }));
       } catch (error) {
         if (!ownsFetch()) return;
-        setIsFetchingChatMessages(existingChatSessionId, false);
         console.error("Failed to fetch chat session", {
           chatSessionId: existingChatSessionId,
           error,
@@ -255,7 +281,6 @@ export default function useChatSessionController({
 
       if (!ownsFetch()) return;
       if (!response.ok) {
-        setIsFetchingChatMessages(existingChatSessionId, false);
         let detail = "An unexpected error occurred.";
         try {
           const errorBody: ErrorResponseBody = await response.json();
@@ -362,15 +387,7 @@ export default function useChatSessionController({
       // Check the local tip, not the saved one: a saved chat that ends in an
       // error must still load, or the next send has no parent and branches
       // from the root, hiding the conversation.
-      if (
-        (localTip?.type !== "error" || loadedSessionId != null) &&
-        !(
-          currentChatState == "toolBuilding" ||
-          currentChatState == "streaming" ||
-          currentChatState == "loading" ||
-          currentChatState == "cancelling"
-        )
-      ) {
+      if (localTip?.type !== "error" || loadedSessionId != null) {
         const selected = localSession?.selectedNodeIdForDocDisplay ?? null;
         const selectedMessageId =
           selected === null
@@ -400,7 +417,7 @@ export default function useChatSessionController({
         chatSessionIdRef.current = chatSession.chat_session_id;
       }
 
-      setIsFetchingChatMessages(chatSession.chat_session_id, false);
+      finishLoad();
 
       if (
         sessionOwner &&
@@ -456,28 +473,21 @@ export default function useChatSessionController({
       currentChatHistory.length === 0
     ) {
       const existingChatSession = existingChatSessionId
-        ? chatSessions.get(existingChatSessionId)
-        : null;
+        ? useChatSessionStore.getState().sessions.get(existingChatSessionId)
+        : undefined;
 
-      if (
-        !existingChatSession?.chatState ||
-        existingChatSession.chatState === "input" ||
-        existingChatSession.chatState === "unconfirmed" ||
-        existingChatSession.abortController.signal.aborted
-      ) {
-        void initialSessionFetch().catch((error: unknown) => {
-          // Only the cancelled request ends quietly; other failures surface.
-          if (
-            !load.signal.aborted ||
-            !(error instanceof Error && error.name === "AbortError")
-          )
-            throw error;
-        });
+      if (canLoadHistory(existingChatSession)) {
+        void initialSessionFetch()
+          .finally(finishLoad)
+          .catch((error: unknown) => {
+            // Only the cancelled request ends quietly; other failures surface.
+            if (
+              !load.signal.aborted ||
+              !(error instanceof Error && error.name === "AbortError")
+            )
+              throw error;
+          });
       } else {
-        // no need to fetch if the chat session is currently streaming (it would be )
-        // out of date).
-        // this means that the user kicked off a message, switched to a different
-        // chat, and then switched back.
         setCurrentSession(existingChatSessionId);
       }
     } else {
@@ -496,7 +506,10 @@ export default function useChatSessionController({
       }
     }
 
-    return () => load.abort();
+    return () => {
+      load.abort();
+      finishLoad();
+    };
   }, [
     existingChatSessionId,
     searchParams?.get(SEARCH_PARAM_NAMES.AGENT_ID),
