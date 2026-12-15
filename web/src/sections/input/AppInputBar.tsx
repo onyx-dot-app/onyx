@@ -1543,10 +1543,12 @@ const AppInputBar = React.memo(function AppInputBar({
           data-chat-state={chatState}
           data-accepts-send={acceptsSend}
           className={cn(
-            "relative w-full flex flex-col shadow-box-01 bg-background-neutral-00 rounded-16",
+            // The bar clips its content to its rounded box: the scroll shadow
+            // of the input is a rectangle.
+            "relative w-full flex flex-col shadow-box-01 bg-background-neutral-00 rounded-16 overflow-hidden",
             // Locked: the bar's content blurs inside the bar's own rounded
             // box, which keeps its edge and shadow.
-            disabled && "isolate overflow-hidden *:blur-xs"
+            disabled && "isolate *:blur-xs"
             // # Note (from @raunakab):
             //
             // `shadow-box-01` extends ~14px below the element (2px offset + 12px blur).
