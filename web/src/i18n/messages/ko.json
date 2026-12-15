@@ -11948,17 +11948,6 @@
         "noModels": {
           "askAdminTooltip": "채팅이 아직 준비되지 않았습니다. 관리자에게 AI 모델 연결을 요청하면 바로 시작할 수 있습니다."
         },
-        "stopHint": {
-          "label": "중지"
-        },
-        "historyHint": {
-          "previous": {
-            "label": "이전"
-          },
-          "next": {
-            "label": "다음"
-          }
-        },
         "readOnly": {
           "tooltip": "플레이그라운드는 읽기 전용입니다. 체험 기간이 끝났습니다."
         }

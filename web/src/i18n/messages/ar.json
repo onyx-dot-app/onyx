@@ -11948,17 +11948,6 @@
         "noModels": {
           "askAdminTooltip": "الدردشة ليست جاهزة بعد. اطلب من المسؤول ربط نموذج ذكاء اصطناعي، وستكون جاهزًا للبدء."
         },
-        "stopHint": {
-          "label": "إيقاف"
-        },
-        "historyHint": {
-          "previous": {
-            "label": "السابق"
-          },
-          "next": {
-            "label": "التالي"
-          }
-        },
         "readOnly": {
           "tooltip": "الـ playground للقراءة فقط: انتهت فترته التجريبية."
         }

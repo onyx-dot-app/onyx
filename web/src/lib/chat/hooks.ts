@@ -1858,10 +1858,6 @@ export function useComposerHistory({
   }
 
   return {
-    /** Whether Up has an older message to recall. */
-    hasPrevious: history.length > 0 && (index === null || index > 0),
-    /** Whether a recalled message shows, so Down goes on toward the draft. */
-    hasNext: index !== null,
     /** What the user was typing before the first Up, while a recalled
      *  message shows; null while the draft shows. */
     heldDraft: index === null ? null : draft,
