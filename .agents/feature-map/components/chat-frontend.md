@@ -628,7 +628,12 @@
   table lists (cards, tiles, charts, slider rows, tones, diagram
   nodes and edges, form options; `lib/widgets/guidance.test.ts` checks the
   two agree), and the bridge script of `lib/widgets/bridge.ts`), then the
-  code. The bridge adds the `#onyx-arrow` marker outside the body, and
+  code. After each render the bridge lays out diagrams: it centers node
+  texts, routes `.edge` paths named by `data-from`/`data-to` (and any edge
+  through a box that is not one of its ends) around the boxes with
+  orthogonal segments, keeps edge labels clear of boxes, edges and
+  arrowheads, and fits the `viewBox` to the content on the final render.
+  The bridge adds the `#onyx-arrow` marker outside the body, and
   resolves `var()` and `color-mix()` colours that a canvas takes through a
   probe element, cached per theme.
   The bridge holds a per-frame secret in its closure and removes its own

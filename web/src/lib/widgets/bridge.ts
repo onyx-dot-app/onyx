@@ -148,6 +148,569 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       });
     });
   }
+  // Diagram layout that the frame owns: edges route around boxes, labels
+  // keep clear of boxes, edges and arrowheads, and the view fits the
+  // content. Edges are \`.edge\` paths and any path or line with an arrowhead;
+  // boxes are \`.node\` rects and the other rects that are not a backdrop or a
+  // legend key. Everything is in the SVG's own units.
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  var BOX_MARGIN = 10;
+  var LABEL_CLEARANCE = 6;
+  function toSvgSpace(element, svg) {
+    try {
+      return svg.getCTM().inverse().multiply(element.getCTM());
+    } catch (error) {
+      return null;
+    }
+  }
+  function mapPoint(matrix, x, y) {
+    return matrix
+      ? { x: matrix.a * x + matrix.c * y + matrix.e, y: matrix.b * x + matrix.d * y + matrix.f }
+      : { x: x, y: y };
+  }
+  // An element's bounding box in the SVG's units.
+  function boxOf(element, svg) {
+    var box;
+    if (element.getBBox) {
+      try {
+        box = element.getBBox();
+      } catch (error) {}
+    }
+    if (!box || !(box.width > 0 || box.height > 0)) {
+      if (element.tagName.toLowerCase() === "text") {
+        var size = parseFloat(element.getAttribute("font-size")) || 12;
+        var width = (element.textContent || "").length * size * 0.55;
+        var anchor = element.getAttribute("text-anchor");
+        var left = parseFloat(element.getAttribute("x")) || 0;
+        if (anchor === "middle") left -= width / 2;
+        else if (anchor === "end") left -= width;
+        var baseline = parseFloat(element.getAttribute("y")) || 0;
+        var central = element.getAttribute("dominant-baseline") === "central";
+        box = { x: left, y: central ? baseline - size * 0.6 : baseline - size, width: width, height: size * 1.2 };
+      } else {
+        var value = function (name) {
+          return parseFloat(element.getAttribute(name)) || 0;
+        };
+        box = { x: value("x"), y: value("y"), width: value("width"), height: value("height") };
+      }
+    }
+    var matrix = toSvgSpace(element, svg);
+    var corners = [
+      mapPoint(matrix, box.x, box.y),
+      mapPoint(matrix, box.x + box.width, box.y),
+      mapPoint(matrix, box.x, box.y + box.height),
+      mapPoint(matrix, box.x + box.width, box.y + box.height)
+    ];
+    var xs = corners.map(function (p) { return p.x; });
+    var ys = corners.map(function (p) { return p.y; });
+    var x = Math.min.apply(null, xs);
+    var y = Math.min.apply(null, ys);
+    return { x: x, y: y, r: Math.max.apply(null, xs), b: Math.max.apply(null, ys) };
+  }
+  function grow(box, by) {
+    return { x: box.x - by, y: box.y - by, r: box.r + by, b: box.b + by };
+  }
+  function overlaps(a, b) {
+    return a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b;
+  }
+  function holds(box, p, by) {
+    return p.x >= box.x - by && p.x <= box.r + by && p.y >= box.y - by && p.y <= box.b + by;
+  }
+  // Whether the segment from p to q passes through the inside of a box.
+  function crosses(p, q, box) {
+    var t0 = 0, t1 = 1, dx = q.x - p.x, dy = q.y - p.y;
+    var edges = [[-dx, p.x - box.x], [dx, box.r - p.x], [-dy, p.y - box.y], [dy, box.b - p.y]];
+    for (var i = 0; i < 4; i++) {
+      var step = edges[i][0], room = edges[i][1];
+      if (step === 0) {
+        if (room <= 0) return false;
+      } else {
+        var t = room / step;
+        if (step < 0) t0 = Math.max(t0, t);
+        else t1 = Math.min(t1, t);
+        if (t0 >= t1) return false;
+      }
+    }
+    return t1 - t0 > 1e-6;
+  }
+  // The points of a path's outline: lines, and curves in short steps.
+  function outline(element) {
+    if (element.tagName.toLowerCase() === "line") {
+      var at = function (name) { return parseFloat(element.getAttribute(name)) || 0; };
+      return [{ x: at("x1"), y: at("y1") }, { x: at("x2"), y: at("y2") }];
+    }
+    var points = [];
+    var x = 0, y = 0, startX = 0, startY = 0;
+    (element.getAttribute("d") || "").replace(/([a-zA-Z])([^a-zA-Z]*)/g, function (_, command, args) {
+      var n = (args.match(/-?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[-+]?\\d+)?/gi) || []).map(Number);
+      var relative = command === command.toLowerCase();
+      var kind = command.toUpperCase();
+      var size = { M: 2, L: 2, T: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, A: 7, Z: 0 }[kind];
+      if (size === undefined) return "";
+      if (size === 0) {
+        points.push({ x: startX, y: startY });
+        x = startX;
+        y = startY;
+        return "";
+      }
+      for (var i = 0; i + size <= n.length; i += size) {
+        var c = n.slice(i, i + size);
+        var ox = relative ? x : 0, oy = relative ? y : 0;
+        var nx = x, ny = y;
+        if (kind === "H") nx = c[0] + ox;
+        else if (kind === "V") ny = c[0] + oy;
+        else {
+          nx = c[size - 2] + ox;
+          ny = c[size - 1] + oy;
+        }
+        if (kind === "C" || kind === "Q") {
+          var c1 = { x: c[0] + ox, y: c[1] + oy };
+          var c2 = kind === "C" ? { x: c[2] + ox, y: c[3] + oy } : c1;
+          for (var s = 1; s < 8; s++) {
+            var t = s / 8, u = 1 - t;
+            points.push({
+              x: u * u * u * x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * nx,
+              y: u * u * u * y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * ny
+            });
+          }
+        }
+        if (kind === "M" && i === 0) {
+          startX = nx;
+          startY = ny;
+        }
+        points.push({ x: nx, y: ny });
+        x = nx;
+        y = ny;
+        if (kind === "M") kind = "L";
+      }
+      return "";
+    });
+    return points;
+  }
+  function pathData(points) {
+    return points
+      .map(function (p, i) {
+        var x = Math.round(p.x * 10) / 10, y = Math.round(p.y * 10) / 10;
+        if (i === 0) return "M" + x + " " + y;
+        return points[i - 1].y === p.y ? "H" + x : points[i - 1].x === p.x ? "V" + y : "L" + x + " " + y;
+      })
+      .join(" ");
+  }
+  // The center of a box side, and the side's outward direction.
+  function sidePort(box, side) {
+    var cx = (box.x + box.r) / 2, cy = (box.y + box.b) / 2;
+    return [
+      { x: box.r, y: cy, nx: 1, ny: 0 },
+      { x: box.x, y: cy, nx: -1, ny: 0 },
+      { x: cx, y: box.b, nx: 0, ny: 1 },
+      { x: cx, y: box.y, nx: 0, ny: -1 }
+    ][side];
+  }
+  // A point on a box's border keeps its place as the port of that side.
+  function portAt(box, p) {
+    if (!p) return null;
+    var near = function (a, b) { return Math.abs(a - b) < 1.5; };
+    var inX = p.x >= box.x - 1.5 && p.x <= box.r + 1.5, inY = p.y >= box.y - 1.5 && p.y <= box.b + 1.5;
+    if (near(p.x, box.r) && inY) return { x: box.r, y: p.y, nx: 1, ny: 0 };
+    if (near(p.x, box.x) && inY) return { x: box.x, y: p.y, nx: -1, ny: 0 };
+    if (near(p.y, box.b) && inX) return { x: p.x, y: box.b, nx: 0, ny: 1 };
+    if (near(p.y, box.y) && inX) return { x: p.x, y: box.y, nx: 0, ny: -1 };
+    return null;
+  }
+  // An orthogonal route from box a to box b around the other boxes. Each
+  // pair of sides that face the other box is tried; the route with the
+  // fewest bends and the fewest runs along earlier edges wins, then the
+  // shortest. A point on a box's border keeps its place as that end's port.
+  function route(a, b, boxes, taken, startHint, endHint) {
+    var right = b.x + b.r > a.x + a.r, below = b.y + b.b > a.y + a.b;
+    var fromSides = portAt(a, startHint) ? [portAt(a, startHint)] : [sidePort(a, right ? 0 : 1), sidePort(a, below ? 2 : 3)];
+    var toSides = portAt(b, endHint) ? [portAt(b, endHint)] : [sidePort(b, right ? 1 : 0), sidePort(b, below ? 3 : 2)];
+    var best = null;
+    fromSides.forEach(function (from) {
+      toSides.forEach(function (to) {
+        var found = routeBetween(from, to, boxes, taken);
+        if (!best || found.cost < best.cost) best = found;
+      });
+    });
+    return best.points;
+  }
+  function routeBetween(from, to, boxes, taken) {
+    var start = { x: from.x + from.nx * BOX_MARGIN, y: from.y + from.ny * BOX_MARGIN };
+    var end = { x: to.x + to.nx * BOX_MARGIN, y: to.y + to.ny * BOX_MARGIN };
+    var blocks = boxes.map(function (box) { return grow(box, BOX_MARGIN); });
+    var inside = function (x, y) {
+      return blocks.some(function (k) {
+        return x > k.x + 0.01 && x < k.r - 0.01 && y > k.y + 0.01 && y < k.b - 0.01;
+      });
+    };
+    var lines = function (values) {
+      return values.filter(function (v, i) { return values.indexOf(v) === i; }).sort(function (p, q) { return p - q; });
+    };
+    var xs = lines([start.x, end.x].concat(blocks.map(function (k) { return k.x; }), blocks.map(function (k) { return k.r; })));
+    var ys = lines([start.y, end.y].concat(blocks.map(function (k) { return k.y; }), blocks.map(function (k) { return k.b; })));
+    var width = xs.length;
+    var key = function (i, j, axis) { return ((j * width + i) << 1) | axis; };
+    var startAxis = from.nx ? 0 : 1, endAxis = to.nx ? 0 : 1;
+    var si = xs.indexOf(start.x), sj = ys.indexOf(start.y), ei = xs.indexOf(end.x), ej = ys.indexOf(end.y);
+    // A binary heap of [cost, state].
+    var heap = [];
+    var push = function (item) {
+      heap.push(item);
+      for (var i = heap.length - 1; i > 0; ) {
+        var parent = (i - 1) >> 1;
+        if (heap[parent][0] <= heap[i][0]) break;
+        var swap = heap[parent];
+        heap[parent] = heap[i];
+        heap[i] = swap;
+        i = parent;
+      }
+    };
+    var pop = function () {
+      var top = heap[0], last = heap.pop();
+      if (heap.length) {
+        heap[0] = last;
+        for (var i = 0; ; ) {
+          var l = 2 * i + 1, r = l + 1, m = i;
+          if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+          if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+          if (m === i) break;
+          var swap = heap[m];
+          heap[m] = heap[i];
+          heap[i] = swap;
+          i = m;
+        }
+      }
+      return top;
+    };
+    var cost = {}, previous = {};
+    var first = key(si, sj, startAxis);
+    cost[first] = 0;
+    push([0, first]);
+    // A bend costs more than any detour, so the fewest bends win.
+    var BEND = 1000;
+    var found = null;
+    while (heap.length) {
+      var current = pop();
+      var state = current[1];
+      if (current[0] > cost[state]) continue;
+      var axis = state & 1, cell = state >> 1, ci = cell % width, cj = (cell - ci) / width;
+      if (ci === ei && cj === ej) {
+        found = state;
+        break;
+      }
+      [[1, 0, 0], [-1, 0, 0], [0, 1, 1], [0, -1, 1]].forEach(function (move) {
+        var ni = ci + move[0], nj = cj + move[1];
+        if (ni < 0 || nj < 0 || ni >= width || nj >= ys.length) return;
+        var mx = (xs[ci] + xs[ni]) / 2, my = (ys[cj] + ys[nj]) / 2;
+        if (inside(xs[ni], ys[nj]) || inside(mx, my)) return;
+        var next = key(ni, nj, move[2]);
+        var x1 = Math.min(xs[ci], xs[ni]), x2 = Math.max(xs[ci], xs[ni]);
+        var y1 = Math.min(ys[cj], ys[nj]), y2 = Math.max(ys[cj], ys[nj]);
+        // Running along an earlier edge reads as one line: avoid it more
+        // than a bend.
+        var shared = taken.some(function (segment) {
+          var p = segment[0], q = segment[1];
+          return move[2] === 0
+            ? p.y === q.y && p.y === y1 && Math.min(p.x, q.x) < x2 && Math.max(p.x, q.x) > x1
+            : p.x === q.x && p.x === x1 && Math.min(p.y, q.y) < y2 && Math.max(p.y, q.y) > y1;
+        });
+        var total =
+          current[0] +
+          (x2 - x1) +
+          (y2 - y1) +
+          (shared ? 1500 : 0) +
+          (move[2] !== axis ? BEND : 0) +
+          (ni === ei && nj === ej && move[2] !== endAxis ? BEND : 0);
+        if (cost[next] === undefined || total < cost[next]) {
+          cost[next] = total;
+          previous[next] = state;
+          push([total, next]);
+        }
+      });
+    }
+    var middle = [];
+    if (found !== null) {
+      for (var s = found; s !== undefined; s = previous[s]) {
+        var c = s >> 1, i = c % width;
+        middle.unshift({ x: xs[i], y: ys[(c - i) / width] });
+      }
+    } else if (startAxis === 0) {
+      var mx = (start.x + end.x) / 2;
+      middle = [start, { x: mx, y: start.y }, { x: mx, y: end.y }, end];
+    } else {
+      var my = (start.y + end.y) / 2;
+      middle = [start, { x: start.x, y: my }, { x: end.x, y: my }, end];
+    }
+    var points = [{ x: from.x, y: from.y }].concat(middle, [{ x: to.x, y: to.y }]);
+    // Straight runs keep only their ends.
+    return {
+      cost: found !== null ? cost[found] : Infinity,
+      points: points.filter(function (p, i) {
+        var before = points[i - 1], after = points[i + 1];
+        if (before && before.x === p.x && before.y === p.y) return false;
+        return !(before && after && ((before.x === p.x && p.x === after.x) || (before.y === p.y && p.y === after.y)));
+      })
+    };
+  }
+  function layoutDiagrams(final) {
+    document.body.querySelectorAll("svg").forEach(function (svg) {
+      if (!svg.querySelector(".node, .edge, [marker-end], path, line")) return;
+      var viewBox = (svg.getAttribute("viewBox") || "").split(/[\\s,]+/).map(Number);
+      var view = viewBox.length === 4 && viewBox[2] > 0 ? { x: viewBox[0], y: viewBox[1], r: viewBox[0] + viewBox[2], b: viewBox[1] + viewBox[3] } : null;
+      var inDefs = function (element) { return !!element.closest("defs, marker, symbol, clipPath, mask, pattern"); };
+      var backdrops = [];
+      var boxes = [];
+      // Legend items: a key and its text, which edges route around.
+      var legends = [];
+      var nodes = {};
+      svg.querySelectorAll("rect").forEach(function (rect) {
+        if (inDefs(rect)) return;
+        var box = boxOf(rect, svg);
+        var width = box.r - box.x, height = box.b - box.y;
+        if (rect.classList.contains("swatch") || (width <= 16 && height <= 16)) {
+          Array.prototype.forEach.call(rect.parentNode.querySelectorAll(":scope > text"), function (text) {
+            var label = boxOf(text, svg);
+            box = { x: Math.min(box.x, label.x), y: Math.min(box.y, label.y), r: Math.max(box.r, label.r), b: Math.max(box.b, label.b) };
+          });
+          legends.push(grow(box, 2));
+          return;
+        }
+        if (view && width >= 0.9 * (view.r - view.x) && height >= 0.9 * (view.b - view.y)) {
+          backdrops.push(rect);
+          return;
+        }
+        boxes.push(box);
+        var node = rect.closest(".node");
+        if (node && node.id && rect.parentNode === node) nodes[node.id] = box;
+      });
+      var markerOf = function (element, name) {
+        var owner = element.closest("[" + name + "]");
+        var value = owner ? owner.getAttribute(name) : "";
+        if (!value && window.getComputedStyle) value = getComputedStyle(element)[name === "marker-end" ? "markerEnd" : "markerStart"] || "";
+        return value && value !== "none";
+      };
+      var edges = [];
+      var taken = [];
+      svg.querySelectorAll("path, line").forEach(function (element) {
+        if (inDefs(element) || element.closest(".node")) return;
+        var named = element.hasAttribute("data-from") || element.hasAttribute("data-to");
+        if (!named && !element.classList.contains("edge") && !markerOf(element, "marker-end")) return;
+        var points;
+        if (named) {
+          var a = nodes[element.getAttribute("data-from")], b = nodes[element.getAttribute("data-to")];
+          // While the model writes, an edge waits for both of its boxes.
+          if (!a || !b || a === b) return;
+          points = route(a, b, boxes.concat(legends), taken);
+          element.setAttribute("d", pathData(points));
+        } else {
+          points = outline(element);
+          if (points.length < 2) return;
+          var first = points[0], last = points[points.length - 1];
+          var through = false;
+          for (var i = 1; i < points.length && !through; i++) {
+            for (var k = 0; k < boxes.length && !through; k++) {
+              var box = boxes[k];
+              if (holds(box, first, 2) || holds(box, last, 2)) continue;
+              through = crosses(points[i - 1], points[i], box);
+            }
+          }
+          if (through && element.tagName.toLowerCase() === "path") {
+            var distance = function (box, p) {
+              return Math.hypot(Math.max(box.x - p.x, 0, p.x - box.r), Math.max(box.y - p.y, 0, p.y - box.b));
+            };
+            var nearest = function (p) {
+              return boxes.reduce(function (best, box) {
+                return !best || distance(box, p) < distance(best, p) ? box : best;
+              }, null);
+            };
+            var from = nearest(first), to = nearest(last);
+            if (from && to && from !== to) {
+              points = route(from, to, boxes.concat(legends), taken, first, last);
+              element.setAttribute("d", pathData(points));
+            }
+          }
+        }
+        edges.push({ element: element, points: points, label: element.getAttribute("data-label") });
+        for (var n = 1; n < points.length; n++) taken.push([points[n - 1], points[n]]);
+      });
+      // A diagram has edges or nodes; other drawings, such as icons, keep
+      // their own layout.
+      if (edges.length === 0 && !svg.querySelector(".node")) return;
+      // The frame's own labels follow their edge.
+      svg.querySelectorAll("text[data-onyx-label]").forEach(function (text) {
+        text.remove();
+      });
+      edges.forEach(function (edge) {
+        if (!edge.label) return;
+        var text = document.createElementNS(SVG_NS, "text");
+        text.setAttribute("class", "edge-label");
+        text.setAttribute("data-onyx-label", "");
+        text.textContent = edge.label;
+        edge.element.after(text);
+        edge.text = text;
+      });
+      var segments = [];
+      var keepOut = boxes.slice();
+      edges.forEach(function (edge) {
+        for (var i = 1; i < edge.points.length; i++) segments.push([edge.points[i - 1], edge.points[i]]);
+        var end = edge.points[edge.points.length - 1];
+        keepOut.push({ x: end.x - 6, y: end.y - 6, r: end.x + 6, b: end.y + 6 });
+        if (markerOf(edge.element, "marker-start")) {
+          var start = edge.points[0];
+          keepOut.push({ x: start.x - 6, y: start.y - 6, r: start.x + 6, b: start.y + 6 });
+        }
+      });
+      // Labels: free-standing texts near an edge, outside boxes and legends.
+      var labels = [];
+      var fixed = [];
+      svg.querySelectorAll("text").forEach(function (text) {
+        if (inDefs(text) || text.closest(".node")) return;
+        var box = boxOf(text, svg);
+        var center = { x: (box.x + box.r) / 2, y: (box.y + box.b) / 2 };
+        var legend = Array.prototype.some.call(text.parentNode.children, function (sibling) {
+          return (
+            sibling.tagName.toLowerCase() === "rect" &&
+            (sibling.classList.contains("swatch") || parseFloat(sibling.getAttribute("width")) <= 16)
+          );
+        });
+        if (legend || boxes.some(function (b) { return holds(b, center, 0); })) {
+          fixed.push(box);
+          return;
+        }
+        var owner = edges.filter(function (edge) { return edge.text === text; })[0];
+        if (!owner && edges.length) {
+          var gap = function (edge) {
+            var best = Infinity;
+            for (var i = 1; i < edge.points.length; i++) {
+              var p = edge.points[i - 1], q = edge.points[i];
+              var dx = q.x - p.x, dy = q.y - p.y, length = dx * dx + dy * dy;
+              var t = length ? Math.max(0, Math.min(1, ((center.x - p.x) * dx + (center.y - p.y) * dy) / length)) : 0;
+              best = Math.min(best, Math.hypot(p.x + t * dx - center.x, p.y + t * dy - center.y));
+            }
+            return best;
+          };
+          owner = edges.reduce(function (best, edge) { return !best || gap(edge) < gap(best) ? edge : best; }, null);
+          if (gap(owner) > 40) owner = null;
+        }
+        if (owner) labels.push({ text: text, box: box, edge: owner, generated: owner.text === text });
+        else fixed.push(box);
+      });
+      var placed = fixed.slice();
+      var free = function (box) {
+        var clear = grow(box, LABEL_CLEARANCE);
+        return (
+          !keepOut.some(function (k) { return overlaps(clear, k); }) &&
+          !placed.some(function (k) { return overlaps(box, grow(k, 2)); }) &&
+          !segments.some(function (s) { return crosses(s[0], s[1], clear); })
+        );
+      };
+      labels.forEach(function (label) {
+        var width = label.box.r - label.box.x, height = label.box.b - label.box.y;
+        if (!label.generated && free(label.box)) {
+          placed.push(label.box);
+          return;
+        }
+        var points = label.edge.points;
+        var anchors = [];
+        var longest = 1;
+        for (var i = 2; i < points.length; i++) {
+          if (Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y) > Math.hypot(points[longest].x - points[longest - 1].x, points[longest].y - points[longest - 1].y)) longest = i;
+        }
+        var lengths = [0];
+        for (var j = 1; j < points.length; j++) lengths.push(lengths[j - 1] + Math.hypot(points[j].x - points[j - 1].x, points[j].y - points[j - 1].y));
+        var along = function (share) {
+          var goal = lengths[lengths.length - 1] * share;
+          for (var k = 1; k < points.length; k++) {
+            if (lengths[k] >= goal) {
+              var span = lengths[k] - lengths[k - 1] || 1, t = (goal - lengths[k - 1]) / span;
+              return { x: points[k - 1].x + t * (points[k].x - points[k - 1].x), y: points[k - 1].y + t * (points[k].y - points[k - 1].y), dx: points[k].x - points[k - 1].x, dy: points[k].y - points[k - 1].y };
+            }
+          }
+          return null;
+        };
+        var p = points[longest - 1], q = points[longest];
+        anchors.push({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, dx: q.x - p.x, dy: q.y - p.y });
+        [0.5, 0.35, 0.65, 0.2, 0.8].forEach(function (share) {
+          var anchor = along(share);
+          if (anchor) anchors.push(anchor);
+        });
+        var choice = null;
+        // Nearest the line first, along the whole edge, then farther out.
+        for (var level = 0; level < 5 && !choice; level++) {
+          for (var a = 0; a < anchors.length && !choice; a++) {
+            var anchor = anchors[a];
+            var size = Math.hypot(anchor.dx, anchor.dy) || 1;
+            var normal = { x: -anchor.dy / size, y: anchor.dx / size };
+            var extent = (width / 2) * Math.abs(normal.x) + (height / 2) * Math.abs(normal.y);
+            var offset = extent + LABEL_CLEARANCE + 2 + level * 12;
+            var options = [-1, 1].map(function (side) {
+              var cx = anchor.x + normal.x * offset * side, cy = anchor.y + normal.y * offset * side;
+              return { x: cx - width / 2, y: cy - height / 2, r: cx + width / 2, b: cy + height / 2 };
+            });
+            // The side away from the boxes first.
+            var room = function (box) {
+              return Math.min.apply(null, boxes.map(function (k) {
+                return Math.hypot(Math.max(k.x - box.r, 0, box.x - k.r), Math.max(k.y - box.b, 0, box.y - k.b));
+              }).concat([Infinity]));
+            };
+            options.sort(function (m, n) { return room(n) - room(m); });
+            choice = options.filter(free)[0] || null;
+          }
+        }
+        var box = choice || label.box;
+        if (choice || label.generated) {
+          label.text.setAttribute("x", String(Math.round(((box.x + box.r) / 2) * 10) / 10));
+          label.text.setAttribute("y", String(Math.round(((box.y + box.b) / 2) * 10) / 10));
+          label.text.setAttribute("text-anchor", "middle");
+          label.text.setAttribute("dominant-baseline", "central");
+        }
+        placed.push(box);
+      });
+      if (!view) return;
+      // The view holds every route and label, and fits content that leaves
+      // much of it empty.
+      var content = null;
+      var add = function (box) {
+        content = content ? { x: Math.min(content.x, box.x), y: Math.min(content.y, box.y), r: Math.max(content.r, box.r), b: Math.max(content.b, box.b) } : box;
+      };
+      boxes.forEach(add);
+      placed.forEach(add);
+      segments.forEach(function (s) {
+        add({ x: Math.min(s[0].x, s[1].x), y: Math.min(s[0].y, s[1].y), r: Math.max(s[0].x, s[1].x), b: Math.max(s[0].y, s[1].y) });
+      });
+      Array.prototype.forEach.call(svg.children, function (child) {
+        var tag = child.tagName.toLowerCase();
+        if (!child.getBBox || /^(defs|title|desc|style|metadata)$/.test(tag) || backdrops.indexOf(child) >= 0) return;
+        add(boxOf(child, svg));
+      });
+      if (!content) return;
+      var width = view.r - view.x, height = view.b - view.y, pad = 16;
+      var next = { x: view.x, y: view.y, r: view.r, b: view.b };
+      var spare =
+        content.x - view.x > 0.15 * width ||
+        view.r - content.r > 0.15 * width ||
+        content.y - view.y > 0.15 * height ||
+        view.b - content.b > 0.15 * height;
+      if (final && spare) next = grow(content, pad);
+      else {
+        next.x = Math.min(view.x, content.x - pad);
+        next.y = Math.min(view.y, content.y - pad);
+        next.r = Math.max(view.r, content.r + pad);
+        next.b = Math.max(view.b, content.b + pad);
+      }
+      if (next.x === view.x && next.y === view.y && next.r === view.r && next.b === view.b) return;
+      var round = function (v) { return Math.round(v * 10) / 10; };
+      svg.setAttribute("viewBox", [next.x, next.y, next.r - next.x, next.b - next.y].map(round).join(" "));
+      // A backdrop that framed the old view frames the new one.
+      backdrops.forEach(function (rect) {
+        var box = boxOf(rect, svg);
+        rect.setAttribute("x", String(round(next.x + (box.x - view.x))));
+        rect.setAttribute("y", String(round(next.y + (box.y - view.y))));
+        rect.setAttribute("width", String(round(next.r - next.x - (view.r - view.x - (box.r - box.x)))));
+        rect.setAttribute("height", String(round(next.b - next.y - (view.b - view.y - (box.b - box.y)))));
+      });
+    });
+  }
   function leave() {
     if (left) return;
     left = true;
@@ -174,6 +737,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));
       window.dispatchEvent(new Event("load"));
       layoutNodes();
+      layoutDiagrams(true);
       size();
     })();
   }
@@ -210,6 +774,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
           });
       });
     layoutNodes();
+    layoutDiagrams(final);
     size();
     if (final) {
       rendered = true;
@@ -521,6 +1086,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     loaded = true;
     post({ secret: secret, type: "ready" });
     layoutNodes();
+    layoutDiagrams(true);
     size();
     new ResizeObserver(size).observe(document.body);
   });

@@ -1,0 +1,60 @@
+<svg viewBox="0 0 680 310" role="img" font-family="var(--font-sans)">
+  <title>Request flow from CDN through load balancer to two app servers and a shared database</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--color-text-muted)"></path>
+    </marker>
+    <style>
+      .node rect { fill: var(--color-surface); stroke: var(--color-border); rx: 12; }
+      .node text:first-of-type { fill: var(--color-text); font-size: 14px; font-weight: 600; text-anchor: middle; dominant-baseline: middle; }
+      .node text:nth-of-type(2) { fill: var(--color-text-muted); font-size: 12px; text-anchor: middle; dominant-baseline: middle; }
+      .edge { fill: none; stroke: var(--color-text-muted); stroke-width: 1.5; marker-end: url(#arrow); }
+      .edge-label { fill: var(--color-text-muted); font-size: 12px; text-anchor: middle; }
+      .tone-1 rect { fill: color-mix(in srgb, var(--color-series-1) 12%, var(--color-surface)); stroke: color-mix(in srgb, var(--color-series-1) 55%, var(--color-border)); }
+      .tone-2 rect { fill: color-mix(in srgb, var(--color-series-2) 12%, var(--color-surface)); stroke: color-mix(in srgb, var(--color-series-2) 55%, var(--color-border)); }
+      .tone-3 rect { fill: color-mix(in srgb, var(--color-series-3) 12%, var(--color-surface)); stroke: color-mix(in srgb, var(--color-series-3) 55%, var(--color-border)); }
+      .tone-4 rect { fill: color-mix(in srgb, var(--color-series-4) 12%, var(--color-surface)); stroke: color-mix(in srgb, var(--color-series-4) 55%, var(--color-border)); }
+    </style>
+  </defs>
+
+  <g class="node tone-1">
+    <rect x="60" y="35" width="130" height="58"></rect>
+    <text x="125" y="56">CDN</text>
+    <text x="125" y="75">Edge cache</text>
+  </g>
+
+  <g class="node tone-2">
+    <rect x="275" y="35" width="130" height="58"></rect>
+    <text x="340" y="56">Load Balancer</text>
+    <text x="340" y="75">Routes traffic</text>
+  </g>
+
+  <g class="node tone-3">
+    <rect x="490" y="20" width="130" height="58"></rect>
+    <text x="555" y="41">App Server 1</text>
+    <text x="555" y="60">Handles request</text>
+  </g>
+
+  <g class="node tone-3">
+    <rect x="490" y="115" width="130" height="58"></rect>
+    <text x="555" y="136">App Server 2</text>
+    <text x="555" y="155">Handles request</text>
+  </g>
+
+  <g class="node tone-4">
+    <rect x="275" y="225" width="130" height="58"></rect>
+    <text x="340" y="246">Database</text>
+    <text x="340" y="265">Shared data</text>
+  </g>
+
+  <path class="edge" d="M190 64 H275"></path>
+  <text class="edge-label" x="232" y="52">HTTP request</text>
+
+  <path class="edge" d="M405 64 H445 V49 H490"></path>
+  <path class="edge" d="M405 64 H445 V144 H490"></path>
+  <text class="edge-label" x="448" y="99">balanced</text>
+
+  <path class="edge" d="M555 78 V202 H370 V225"></path>
+  <path class="edge" d="M555 173 V202 H370 V225"></path>
+  <text class="edge-label" x="500" y="198">read/write</text>
+</svg>

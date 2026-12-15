@@ -80,6 +80,8 @@ body { color: var(--color-text); font: 400 14px/1.5 var(--font-sans); overflow-w
 :where(.tone-5) { --tone: var(--color-series-5); } :where(.tone-6) { --tone: var(--color-series-6); }
 :where(.tone-7) { --tone: var(--color-series-7); } :where(.tone-8) { --tone: var(--color-series-8); }
 :where(${TONES}) { --tone-fill: color-mix(in srgb, var(--tone) 13%, var(--color-background)); --tone-line: color-mix(in srgb, var(--tone) 55%, var(--color-background)); --tone-text: color-mix(in srgb, var(--tone) 60%, var(--color-text)); }
+:where(svg text) { fill: currentColor; }
+:where(.swatch ~ text) { font-size: 13px; fill: var(--color-text-muted); }
 :where(.swatch) { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--tone, var(--color-text-muted)); }
 :where(svg .swatch) { fill: var(--tone-fill, var(--color-background)); stroke: var(--tone-line, var(--color-series-muted)); rx: 3px; }
 :where(.node > rect) { fill: var(--color-background); stroke: var(--color-series-muted); stroke-width: 1px; rx: 10px; }

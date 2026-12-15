@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { test, expect } from "@tests/e2e/chat/fixtures";
 import { ChatVisual } from "@tests/e2e/pages/ChatVisual";
 import {
@@ -317,6 +319,190 @@ visualTest(
     await expect(visual.chartTable).toBeVisible();
     await visual.showChart();
     await expect(visual.chartTable).toBeHidden();
+  }
+);
+
+// Diagrams that models drew in QA: an edge through a box, and curved
+// edges whose plain-text labels sat on boxes; and the guide's example.
+const DIAGRAMS = [
+  readFileSync(
+    path.join(
+      __dirname,
+      "../../../src/lib/widgets/__fixtures__/flow-through-box.svg"
+    ),
+    "utf8"
+  ),
+  readFileSync(
+    path.join(
+      __dirname,
+      "../../../src/lib/widgets/__fixtures__/flow-curves.svg"
+    ),
+    "utf8"
+  ),
+  /```svg\n([\s\S]*?)```/.exec(
+    readFileSync(
+      path.join(
+        __dirname,
+        "../../../../backend/onyx/tools/tool_implementations/widgets/guidance/diagram.md"
+      ),
+      "utf8"
+    )
+  )![1]!,
+];
+
+/**
+ * What a diagram's layout breaks: edges through a box that is not one of
+ * their ends, labels that touch a box, an edge, an arrowhead or another
+ * label, and the empty share of each side of the view.
+ */
+function diagramProblems() {
+  const svg = document.querySelector<SVGSVGElement>("body > svg")!;
+  const view = svg.viewBox.baseVal;
+  const root = svg.getCTM()!.inverse();
+  type Box = { x: number; y: number; r: number; b: number };
+  const boxOf = (element: SVGGraphicsElement): Box => {
+    const box = element.getBBox();
+    const matrix = root.multiply(element.getCTM()!);
+    const corners = [
+      [box.x, box.y],
+      [box.x + box.width, box.y],
+      [box.x, box.y + box.height],
+      [box.x + box.width, box.y + box.height],
+    ].map(([x, y]) => new DOMPoint(x, y).matrixTransform(matrix));
+    return {
+      x: Math.min(...corners.map((p) => p.x)),
+      y: Math.min(...corners.map((p) => p.y)),
+      r: Math.max(...corners.map((p) => p.x)),
+      b: Math.max(...corners.map((p) => p.y)),
+    };
+  };
+  const grow = (box: Box, by: number): Box => ({
+    x: box.x - by,
+    y: box.y - by,
+    r: box.r + by,
+    b: box.b + by,
+  });
+  const overlap = (a: Box, b: Box) =>
+    a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b;
+  const holds = (box: Box, p: DOMPoint) =>
+    p.x > box.x && p.x < box.r && p.y > box.y && p.y < box.b;
+  const outside = (element: Element) => !element.closest("defs, marker, .node");
+  const boxes = Array.from(svg.querySelectorAll<SVGRectElement>("rect"))
+    .filter(
+      (rect) => outside(rect) || rect.parentElement!.classList.contains("node")
+    )
+    .filter((rect) => !rect.classList.contains("swatch"))
+    .map(boxOf)
+    .filter(
+      (box) =>
+        (box.r - box.x > 16 || box.b - box.y > 16) &&
+        !(
+          box.r - box.x >= 0.9 * view.width &&
+          box.b - box.y >= 0.9 * view.height
+        )
+    );
+  const edges = Array.from(
+    svg.querySelectorAll<SVGPathElement | SVGLineElement>("path, line")
+  )
+    .filter(
+      (element) =>
+        outside(element) &&
+        (element.classList.contains("edge") ||
+          getComputedStyle(element).markerEnd !== "none")
+    )
+    .map((element) => {
+      const length = element.getTotalLength();
+      const matrix = root.multiply(element.getCTM()!);
+      return Array.from({ length: 160 }, (_, i) =>
+        element.getPointAtLength((length * i) / 159).matrixTransform(matrix)
+      );
+    });
+  const crossings = edges.flatMap((points, index) => {
+    const ends = [points[0]!, points.at(-1)!];
+    return boxes
+      .filter((box) => !ends.some((p) => holds(grow(box, 2), p)))
+      .filter((box) => points.some((p) => holds(grow(box, -1), p)))
+      .map((box) => `edge ${index} through ${JSON.stringify(box)}`);
+  });
+  const texts = Array.from(svg.querySelectorAll<SVGTextElement>("text")).filter(
+    (text) =>
+      outside(text) &&
+      !Array.from(text.parentElement!.children).some(
+        (sibling) =>
+          sibling.tagName === "rect" &&
+          (sibling.classList.contains("swatch") ||
+            Number(sibling.getAttribute("width")) <= 16)
+      )
+  );
+  const labels = texts
+    .map((text) => ({ text: text.textContent, box: boxOf(text) }))
+    .filter(
+      ({ box }) =>
+        !boxes.some((b) =>
+          holds(b, new DOMPoint((box.x + box.r) / 2, (box.y + box.b) / 2))
+        )
+    );
+  const arrowheads = edges.map((points) =>
+    grow(
+      {
+        x: points.at(-1)!.x,
+        y: points.at(-1)!.y,
+        r: points.at(-1)!.x,
+        b: points.at(-1)!.y,
+      },
+      5
+    )
+  );
+  const overlaps = labels.flatMap(({ text, box }, index) => {
+    const clear = grow(box, 2);
+    return [
+      ...boxes.filter((b) => overlap(clear, b)).map(() => `${text} on a box`),
+      ...arrowheads
+        .filter((b) => overlap(clear, b))
+        .map(() => `${text} on an arrowhead`),
+      ...edges
+        .filter((points) => points.some((p) => holds(clear, p)))
+        .map(() => `${text} on an edge`),
+      ...labels
+        .slice(index + 1)
+        .filter((other) => overlap(clear, other.box))
+        .map((other) => `${text} on ${other.text}`),
+    ];
+  });
+  const content = [
+    ...boxes,
+    ...labels.map(({ box }) => box),
+    ...edges.flat().map((p) => grow({ x: p.x, y: p.y, r: p.x, b: p.y }, 0)),
+  ].reduce((all, box) => ({
+    x: Math.min(all.x, box.x),
+    y: Math.min(all.y, box.y),
+    r: Math.max(all.r, box.r),
+    b: Math.max(all.b, box.b),
+  }));
+  const empty = Math.max(
+    (content.x - view.x) / view.width,
+    (view.x + view.width - content.r) / view.width,
+    (content.y - view.y) / view.height,
+    (view.y + view.height - content.b) / view.height
+  );
+  return { crossings, overlaps, empty: Math.round(empty * 100) / 100 };
+}
+
+visualTest(
+  "a diagram's edges run around its boxes and its labels stay clear",
+  async ({ chatPage, sessionId }) => {
+    await chatPage.goto(sessionId);
+    for (const [index, code] of DIAGRAMS.entries()) {
+      await askForVisual(chatPage, `diagram_${index}`, code);
+      const visual = new ChatVisual(chatPage.aiMessage(index));
+      await expect(visual.iframe).toHaveAttribute("data-ready", "true");
+      const frame =
+        (await (await visual.iframe.elementHandle())!.contentFrame())!;
+      await expect
+        .poll(() => frame.evaluate(diagramProblems))
+        .toEqual({ crossings: [], overlaps: [], empty: expect.any(Number) });
+      expect((await frame.evaluate(diagramProblems)).empty).toBeLessThan(0.15);
+    }
   }
 );
 
