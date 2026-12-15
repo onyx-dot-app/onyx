@@ -508,7 +508,12 @@ def test_connect_answers_the_chats_other_cards_of_the_app(
         db_session, orders, user.id, ConnectionSecret(fields={"api_key": "k"})
     )
     db_session.commit()
-    with patch("onyx.server.query_and_chat.chat_backend._continue_response"):
+    # No turn continues here: the test reads only which cards the answer
+    # answered.
+    with patch(
+        "onyx.server.query_and_chat.chat_backend._continue_response",
+        return_value=None,
+    ):
         answered = answer_questions(
             offer.id,
             ChatQuestionAnswersRequest(
