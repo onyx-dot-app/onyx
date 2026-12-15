@@ -13479,6 +13479,12 @@ export interface components {
             temp_ids?: string | null;
             /** Incognito Session Id */
             incognito_session_id?: string | null;
+            /**
+             * Skip Indexing
+             * @description Store the files as SKIPPED and do not index them, e.g. images uploaded only as image references for the Ingestion API.
+             * @default false
+             */
+            skip_indexing: boolean;
         };
         /** Body_upload_user_profile_image_user_profile_image_post */
         Body_upload_user_profile_image_user_profile_image_post: {
