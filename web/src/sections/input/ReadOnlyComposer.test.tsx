@@ -30,8 +30,9 @@ jest.mock("@/lib/hooks", () => ({
     currentLlm: {
       name: "Provider",
       provider: "openai",
-      modelName: "model-1",
-      modelConfigurationId: 1,
+      // The agent's default is not the first model of the list
+      modelName: "model-2",
+      modelConfigurationId: 2,
     },
     updateCurrentLlm: mockUpdateCurrentLlm,
     llmProviders: mockProviders,
@@ -82,9 +83,10 @@ beforeEach(() => {
 });
 
 test("shows the chat's model, locked, and leaves the model choice alone", async () => {
-  render(<ReadOnlyComposer agent={agent} modelName="model-2" />);
+  // An answer saves its model's label, not its name
+  render(<ReadOnlyComposer agent={agent} modelName="Model A" />);
 
-  const pill = screen.getByRole("button", { name: /Model B/ });
+  const pill = screen.getByRole("button", { name: /Model A/ });
   expect(pill).toBeDisabled();
   expect(screen.getByRole("button", { name: /add/i })).toBeDisabled();
   await setupUser().click(pill);
@@ -101,11 +103,16 @@ test("shows the chat's model, locked, and leaves the model choice alone", async 
     "Only the owner of this chat can send messages."
   );
   expect(mockInputBar?.persistDraft).toBe(false);
-  expect(mockInputBar?.llmManager.currentLlm.modelName).toBe("model-2");
+  expect(mockInputBar?.llmManager.currentLlm.modelName).toBe("model-1");
 });
 
 test("without a model the viewer has, shows the agent's default", () => {
   render(<ReadOnlyComposer agent={agent} modelName="gone-model" />);
+  expect(screen.getByRole("button", { name: /Model B/ })).toBeDisabled();
+});
+
+test("shows the chat's model by its name", () => {
+  render(<ReadOnlyComposer agent={agent} modelName="model-1" />);
   expect(screen.getByRole("button", { name: /Model A/ })).toBeDisabled();
 });
 

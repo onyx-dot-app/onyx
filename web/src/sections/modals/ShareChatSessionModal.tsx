@@ -15,6 +15,7 @@ import SvgLock from "@opal/icons/lock";
 import type { IconProps } from "@opal/types";
 import useChatSessions from "@/hooks/useChatSessions";
 import { sharedChatLink } from "@/lib/chat/sharedChat";
+import { useSettings } from "@/lib/settings/hooks";
 
 async function generateShareLink(chatSessionId: string) {
   const response = await fetch(`/api/chat/chat-session/${chatSessionId}`, {
@@ -107,6 +108,17 @@ export default function ShareChatSessionModal({
     isCurrentlyPublic ? sharedChatLink(chatSession.id) : ""
   );
   const [isLoading, setIsLoading] = useState(false);
+  // Another tab can share the chat or make it private while the dialog is
+  // open: the reloaded session then says what the chat is.
+  const [seenStatus, setSeenStatus] = useState(chatSession.shared_status);
+  if (seenStatus !== chatSession.shared_status) {
+    setSeenStatus(chatSession.shared_status);
+    if (!isLoading) {
+      setShareLink(isCurrentlyPublic ? sharedChatLink(chatSession.id) : "");
+      setSelectedPrivacy(isCurrentlyPublic ? "public" : "private");
+    }
+  }
+  const { anonymous_user_enabled } = useSettings();
   const updateCurrentChatSessionSharedStatus = useChatSessionStore(
     (state) => state.updateCurrentChatSessionSharedStatus
   );
@@ -169,7 +181,13 @@ export default function ShareChatSessionModal({
         <Modal.Header
           icon={SvgShare}
           title={t("header.title")}
-          description={t("header.description")}
+          // With anonymous access on, a visitor without an account who has
+          // the link reads the chat too: the dialog says so.
+          description={
+            anonymous_user_enabled
+              ? t("header.descriptionAnonymous")
+              : t("header.description")
+          }
           onClose={onClose}
         />
         <Modal.Body twoTone>
@@ -225,6 +243,7 @@ export default function ShareChatSessionModal({
             disabled={submitDisabled}
             onClick={handleSubmit}
             aria-label="share-modal-submit"
+            aria-busy={isLoading}
           >
             {submitButtonText}
           </Button>

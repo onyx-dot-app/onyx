@@ -38,7 +38,7 @@ import {
   Text,
   useCreateModal,
 } from "@opal/components";
-import { useSidebarState } from "@opal/layouts";
+import { toast, useSidebarState } from "@opal/layouts";
 import useScreenSize from "@/hooks/useScreenSize";
 import {
   SvgBubbleText,
@@ -67,7 +67,11 @@ import {
   useUrlQuery,
 } from "@opal/navigation";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import { sharedChatLink, useOpenedSharedChats } from "@/lib/chat/sharedChat";
+import {
+  namesSharedChat,
+  sharedChatLink,
+  useOpenedSharedChats,
+} from "@/lib/chat/sharedChat";
 import { AppChromeLoader } from "@/layouts/chromes/AppChromeLoader";
 import { useRefreshPlaygroundTrial } from "@/lib/playground-trial/hooks";
 import ChromeHeaderEnd, {
@@ -393,7 +397,8 @@ function Header({ titleSlotRef }: HeaderProps) {
                 sharedChatTitle !== undefined && (
                   // The owner's menu, for a reader: they pass the link on, as
                   // only the owner changes who can open the chat. Only for a
-                  // chat that loaded: a chat that is not found has no link.
+                  // chat that loaded: its title names the export, and a chat
+                  // that is not found has no link.
                   <FrostedDiv className="flex shrink flex-row items-center">
                     <Dropdown width={60} align="end">
                       <Dropdown.Trigger asChild>
@@ -414,7 +419,12 @@ function Header({ titleSlotRef }: HeaderProps) {
                             icon: SvgLink,
                             title: t("sharedChat.copyLink.label"),
                             onSelect: () =>
-                              void copyText(sharedChatLink(sharedChatId)),
+                              void copyText(sharedChatLink(sharedChatId)).catch(
+                                () =>
+                                  toast.error(
+                                    t("sharedChat.copyLink.failed.message")
+                                  )
+                              ),
                           },
                           ...sharedExportItems,
                         ]}
@@ -526,10 +536,6 @@ export interface AppChromeProps {
 
 const CHAT_PATH = "/app";
 
-function namesSharedChat(query: string): boolean {
-  return new URLSearchParams(query).has(SEARCH_PARAM_NAMES.SHARED_CHAT_ID);
-}
-
 /** /app shows a chat: the user's own, or with `sharedChatId` a shared one. */
 function useOnChatPath(): boolean {
   return useUrlPathname() === CHAT_PATH;
@@ -571,7 +577,7 @@ function KeptAppPage() {
   // The first mount waits for Next's URL: the page reads its chat from it.
   const rendered =
     usePathname() === CHAT_PATH &&
-    !searchParams.has(SEARCH_PARAM_NAMES.SHARED_CHAT_ID);
+    !searchParams.get(SEARCH_PARAM_NAMES.SHARED_CHAT_ID);
   const [visited, setVisited] = useState(rendered);
   if (rendered && !visited) setVisited(true);
   if (!visited) return null;

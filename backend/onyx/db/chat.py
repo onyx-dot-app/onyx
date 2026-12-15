@@ -166,6 +166,18 @@ def session_descendants(root_id: UUID | None = None) -> CTE:
     )
 
 
+def get_latest_chat_message_id(
+    chat_session_id: UUID, db_session: Session
+) -> int | None:
+    """The id of the session's newest message, on any branch. It rises with
+    each question, answer and regeneration."""
+    return db_session.scalar(
+        select(func.max(ChatMessage.id)).where(
+            ChatMessage.chat_session_id == chat_session_id
+        )
+    )
+
+
 def get_chat_session_by_id(
     chat_session_id: UUID,
     user_id: UUID | None,

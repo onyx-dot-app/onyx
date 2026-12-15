@@ -11773,7 +11773,10 @@
       },
       "sharedChat": {
         "copyLink": {
-          "label": "Copier le lien"
+          "label": "Copier le lien",
+          "failed": {
+            "message": "Impossible de copier le lien."
+          }
         }
       }
     },
@@ -13155,7 +13158,8 @@
         },
         "header": {
           "description": "Une discussion privée n'appartient qu'à vous. Partagez-la, et toute personne de votre organisation qui a le lien peut la lire, avec chaque message que vous ajoutez ensuite. Elle ne peut pas répondre.",
-          "title": "Partager la discussion"
+          "title": "Partager la discussion",
+          "descriptionAnonymous": "Une discussion privée n'appartient qu'à vous. Partagez-la, et toute personne qui a le lien peut la lire, connectée ou non, avec chaque message que vous ajoutez ensuite. Elle ne peut pas répondre."
         },
         "linkInput": {
           "copyTooltip": "Copier le lien"

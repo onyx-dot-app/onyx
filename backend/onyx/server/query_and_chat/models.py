@@ -561,6 +561,9 @@ class SharedChatStatus(BaseModel):
 
     is_processing: bool
     time_updated: datetime
+    # Rises with each question, answer and regeneration. A regeneration
+    # leaves ``time_updated`` as it is.
+    latest_message_id: int | None = None
 
 
 class ChatSubagent(BaseModel):
