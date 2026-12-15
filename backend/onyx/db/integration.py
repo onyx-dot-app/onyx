@@ -4,7 +4,7 @@ from uuid import UUID
 
 from sqlalchemy import ColumnElement, Select, delete, func, select, true, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.orm import InstrumentedAttribute, Session, selectinload
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from onyx.db.enums import (
     ApiAppType,
@@ -339,7 +339,6 @@ def list_integration_actions(
     return list(
         db_session.scalars(
             select(IntegrationAction)
-            .options(selectinload(IntegrationAction.mcp_server))
             .where(IntegrationAction.integration_id == integration_id)
             .order_by(IntegrationAction.id)
         ).all()
@@ -372,7 +371,6 @@ def list_integration_actions_by_id(
         return actions
     for action in db_session.scalars(
         select(IntegrationAction)
-        .options(selectinload(IntegrationAction.mcp_server))
         .where(IntegrationAction.integration_id.in_(integration_ids))
         .order_by(IntegrationAction.id)
     ):

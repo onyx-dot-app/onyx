@@ -628,7 +628,6 @@ def test_match_a_write_tool_with_no_default_on_a_google_server_asks(
                 read_only=False,
                 default_policy=None,
                 mcp_server_id=3,
-                mcp_server=server,
             )
         ],
     )
