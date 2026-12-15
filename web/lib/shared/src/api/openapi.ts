@@ -621,7 +621,8 @@ export interface paths {
          *     a buffer that is missing or has a gap there. The client then refetches
          *     the session. A 200 stream starts with a cursor packet; a stream that ends
          *     without a stop packet lost its tail, and a resume from its last cursor gets
-         *     output or 404.
+         *     output or 404. With ``is_shared``, any reader of a public shared chat
+         *     gets the stream, redacted as ``get-chat-session`` redacts a shared read.
          */
         get: operations["resume_chat_stream"];
         put?: never;
@@ -30116,6 +30117,7 @@ export interface operations {
             query?: {
                 cursor?: number;
                 stream_id?: number | null;
+                is_shared?: boolean;
                 tenant_id?: string | null;
             };
             header?: never;

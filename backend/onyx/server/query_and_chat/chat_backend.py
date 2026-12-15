@@ -1,4 +1,5 @@
 import datetime
+import json
 import posixpath
 import time
 from collections.abc import Callable, Generator
@@ -512,6 +513,39 @@ def update_chat_session_model(
     db_session.commit()
 
 
+def _redact_shared_packet(packet: Packet) -> Packet:
+    """A shared view shows no skills the owner picked: not on questions and
+    not on messages accepted during a response. It also names no integration
+    on an approval card, as the viewer may not have access."""
+    if isinstance(packet.obj, UserMessagePacket):
+        return packet.model_copy(
+            update={"obj": packet.obj.model_copy(update={"mentions": []})}
+        )
+    if isinstance(packet.obj, ToolApprovalRequest):
+        return packet.model_copy(
+            update={"obj": packet.obj.model_copy(update={"app_name": None})}
+        )
+    return packet
+
+
+def _redact_shared_lines(block: str) -> str:
+    """Redact a block of buffered stream lines for a shared reader: each
+    packet as ``_redact_shared_packet`` does, and the skills on the line that
+    names the turn's question and responses."""
+    lines = block.splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        if '"mentions"' not in line and '"tool_approval_request"' not in line:
+            continue
+        data = json.loads(line)
+        if "obj" in data:
+            lines[index] = get_json_line(
+                _redact_shared_packet(Packet.model_validate(data)).model_dump()
+            )
+        elif "mentions" in data:
+            lines[index] = get_json_line({**data, "mentions": []})
+    return "".join(lines)
+
+
 @router.get("/get-chat-session/{session_id}", tags=PUBLIC_API_TAGS)
 def get_chat_session(
     session_id: UUID,
@@ -639,26 +673,13 @@ def get_chat_session(
         else None
     )
     if is_shared:
-        # A shared view shows no skills the owner picked: not on questions and
-        # not on messages accepted during a response. It also names no
-        # integration on an approval card, as the viewer may not have access.
+        # A shared view shows no skills the owner picked on questions.
         chat_message_details = [
             detail.model_copy(update={"mentions": []})
             for detail in chat_message_details
         ]
         replay_packet_lists = [
-            [
-                packet.model_copy(
-                    update={"obj": packet.obj.model_copy(update={"mentions": []})}
-                )
-                if isinstance(packet.obj, UserMessagePacket)
-                else packet.model_copy(
-                    update={"obj": packet.obj.model_copy(update={"app_name": None})}
-                )
-                if isinstance(packet.obj, ToolApprovalRequest)
-                else packet
-                for packet in packets
-            ]
+            [_redact_shared_packet(packet) for packet in packets]
             for packets in replay_packet_lists
         ]
 
@@ -1740,6 +1761,9 @@ _RESUME_MAX_CHUNKS_PER_READ = 32
 # How long a reader waits for the final flush of a writer that released its
 # chat; past it, the writer counts as dead.
 _WRITER_FINAL_FLUSH_GRACE_S = 10.0
+# How long a reader of a shared chat keeps a stream after the owner makes the
+# chat private.
+_READER_ACCESS_RECHECK_S = 2.0
 
 
 @router.get("/chat-session/{session_id}/status", tags=PUBLIC_API_TAGS)
@@ -2057,6 +2081,7 @@ def resume_chat_stream(
     session_id: UUID,
     cursor: int = Query(0, ge=0),
     expected_stream_id: int | None = Query(None, alias="stream_id", gt=0),
+    is_shared: bool = False,
     user: User = Depends(
         require_permission(Permission.READ_CHAT, allow_anonymous=True)
     ),
@@ -2067,7 +2092,8 @@ def resume_chat_stream(
     a buffer that is missing or has a gap there. The client then refetches
     the session. A 200 stream starts with a cursor packet; a stream that ends
     without a stop packet lost its tail, and a resume from its last cursor gets
-    output or 404."""
+    output or 404. With ``is_shared``, any reader of a public shared chat
+    gets the stream, redacted as ``get-chat-session`` redacts a shared read."""
     # Short-lived session: a Depends(get_session) would stay checked out (idle
     # in transaction) for the lifetime of the SSE response.
     with get_session_with_current_tenant() as db_session:
@@ -2076,6 +2102,7 @@ def resume_chat_stream(
                 chat_session_id=session_id,
                 user_id=user.id,
                 db_session=db_session,
+                is_shared=is_shared,
             )
         except ValueError:
             raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND)
@@ -2088,6 +2115,20 @@ def resume_chat_stream(
         raise OnyxError(
             OnyxErrorCode.NOT_FOUND, "No resumable stream for this chat session"
         )
+
+    def still_shared() -> bool:
+        with get_session_with_current_tenant() as db_session:
+            try:
+                get_chat_session_by_id(
+                    chat_session_id=session_id,
+                    user_id=user.id,
+                    db_session=db_session,
+                    is_shared=True,
+                )
+            except ValueError:
+                return False
+        return True
+
     return _tail_stream_buffer(
         cache,
         session_id,
@@ -2095,6 +2136,9 @@ def resume_chat_stream(
         cursor,
         lambda: is_chat_session_processing(session_id, cache),
         replays_response=stream.resumed,
+        transform_block=_redact_shared_lines if is_shared else None,
+        # The owner can make the chat private while a reader's stream is open.
+        reader_allowed=still_shared if is_shared else None,
     )
 
 
@@ -2106,6 +2150,8 @@ def _tail_stream_buffer(
     writer_live: Callable[[], bool],
     *,
     replays_response: bool = False,
+    transform_block: Callable[[str], str] | None = None,
+    reader_allowed: Callable[[], bool] | None = None,
 ) -> StreamingResponse:
     """Replay a stream buffer from ``cursor`` and tail it until the buffer is
     done, which the writer's final flush marks. A writer releases its chat
@@ -2119,7 +2165,10 @@ def _tail_stream_buffer(
     reader attaches. Its ``replay_complete`` waits for the end of the replay
     as well as the backlog, so a client never shows the response with less
     than the saved output. A stream that ends first completes the replay at
-    its end."""
+    its end.
+
+    ``reader_allowed`` is asked again every ``_READER_ACCESS_RECHECK_S``: the
+    stream ends, with no further output, once the reader may not read."""
     first_read = read_stream_chunks(
         cache,
         buffer_session_id,
@@ -2141,6 +2190,7 @@ def _tail_stream_buffer(
         # final flush, which marks the buffer done.
         writer_stopped_at: float | None = None
         last_emit = time.monotonic()
+        access_checked_at = time.monotonic()
         restored = False
 
         def stream_cursor(*, ending: bool = False) -> str:
@@ -2163,8 +2213,16 @@ def _tail_stream_buffer(
 
         yield stream_cursor()
         while True:
+            if (
+                reader_allowed is not None
+                and time.monotonic() - access_checked_at >= _READER_ACCESS_RECHECK_S
+            ):
+                if not reader_allowed():
+                    return
+                access_checked_at = time.monotonic()
             if read.blocks:
-                yield "".join(read.blocks)
+                block = "".join(read.blocks)
+                yield transform_block(block) if transform_block else block
                 chunk_cursor = read.next_cursor
                 yield stream_cursor()
                 # Drain the backlog before sleeping; done is only trusted once

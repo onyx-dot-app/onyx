@@ -483,7 +483,6 @@
         "src/sections/input/BaseInputBar.tsx",
         "src/sections/input/PasteTilePopover.tsx",
         "src/sections/input/QueuedMessageBar.tsx",
-        "src/sections/input/SharedAppInputBar.tsx",
         "src/sections/modals/AddPeoplePicker.tsx",
         "src/sections/modals/ConfirmEntityModal.tsx",
         "src/sections/modals/ShareAccessRow.tsx",

@@ -12053,14 +12053,6 @@
           "label": "إرسال الآن"
         }
       },
-      "sharedAppInputBar": {
-        "input": {
-          "placeholder": "كيف يمكن لـ {appName} مساعدتك اليوم"
-        },
-        "startSessionButton": {
-          "label": "بدء جلسة جديدة"
-        }
-      },
       "pendingMessages": {
         "submitFailed": "تعذر إرسال الرسالة.",
         "withdrawFailed": "تعذر إزالة الرسالة المعلقة.",
@@ -13170,9 +13162,6 @@
           "sharedTitle": "تمت مشاركة المحادثة",
           "title": "مشاركة هذه المحادثة"
         },
-        "linkCopiedToast": {
-          "message": "تم نسخ رابط المشاركة إلى الحافظة!"
-        },
         "linkInput": {
           "copyTooltip": "نسخ الرابط"
         },
@@ -13678,11 +13667,19 @@
         "owner": {
           "text": "بواسطة {name}"
         },
+        "shared": {
+          "label": "مشتركة"
+        },
         "sharedOn": {
           "text": "تمت المشاركة في {date}"
         },
         "untitledChat": {
           "title": "محادثة جديدة"
+        }
+      },
+      "inputBar": {
+        "startSessionButton": {
+          "label": "بدء جلسة جديدة"
         }
       },
       "newChatButton": {

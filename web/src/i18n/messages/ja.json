@@ -12053,14 +12053,6 @@
           "label": "今すぐ送信"
         }
       },
-      "sharedAppInputBar": {
-        "input": {
-          "placeholder": "{appName} がお手伝いできることはありますか"
-        },
-        "startSessionButton": {
-          "label": "新しいセッションを開始"
-        }
-      },
       "pendingMessages": {
         "submitFailed": "メッセージを送信できませんでした。",
         "withdrawFailed": "保留中のメッセージを削除できませんでした。",
@@ -13170,9 +13162,6 @@
           "sharedTitle": "チャットを共有しました",
           "title": "このチャットを共有"
         },
-        "linkCopiedToast": {
-          "message": "共有リンクをクリップボードにコピーしました！"
-        },
         "linkInput": {
           "copyTooltip": "リンクをコピー"
         },
@@ -13678,11 +13667,19 @@
         "owner": {
           "text": "{name} による"
         },
+        "shared": {
+          "label": "共有"
+        },
         "sharedOn": {
           "text": "{date} に共有"
         },
         "untitledChat": {
           "title": "新しいチャット"
+        }
+      },
+      "inputBar": {
+        "startSessionButton": {
+          "label": "新しいセッションを開始"
         }
       },
       "newChatButton": {

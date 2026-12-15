@@ -12053,14 +12053,6 @@
           "label": "立即发送"
         }
       },
-      "sharedAppInputBar": {
-        "input": {
-          "placeholder": "今天 {appName} 能为您做些什么"
-        },
-        "startSessionButton": {
-          "label": "开始新会话"
-        }
-      },
       "pendingMessages": {
         "submitFailed": "无法提交消息。",
         "withdrawFailed": "无法移除待处理消息。",
@@ -13170,9 +13162,6 @@
           "sharedTitle": "对话已共享",
           "title": "共享此对话"
         },
-        "linkCopiedToast": {
-          "message": "共享链接已复制到剪贴板！"
-        },
         "linkInput": {
           "copyTooltip": "复制链接"
         },
@@ -13678,11 +13667,19 @@
         "owner": {
           "text": "来自 {name}"
         },
+        "shared": {
+          "label": "已共享"
+        },
         "sharedOn": {
           "text": "共享于 {date}"
         },
         "untitledChat": {
           "title": "新对话"
+        }
+      },
+      "inputBar": {
+        "startSessionButton": {
+          "label": "开始新会话"
         }
       },
       "newChatButton": {

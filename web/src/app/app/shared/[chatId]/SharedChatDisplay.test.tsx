@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState } from "react";
-import { act, render, screen } from "@tests/setup/test-utils";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { act, render, screen, within } from "@tests/setup/test-utils";
 import {
+  type Packet,
   PacketType,
   StopReason,
   type PublishedFile,
@@ -14,22 +15,24 @@ import type { Agent } from "@/lib/agents/types";
 import { ValidSources } from "@/lib/connectors/types/source";
 import type { OnyxDocument } from "@/lib/search/types";
 import { fetchChatFile } from "@/lib/chat/svc";
+import { resumeStream } from "@/app/app/services/lib";
 import SharedChatDisplay from "@/app/app/shared/[chatId]/SharedChatDisplay";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
+import { RootLayoutRightPanelSlotContext } from "@opal/layouts";
 
 jest.mock("@/lib/chat/svc", () => ({
   ...jest.requireActual("@/lib/chat/svc"),
   fetchChatFile: jest.fn(),
+}));
+jest.mock("@/app/app/services/lib", () => ({
+  ...jest.requireActual("@/app/app/services/lib"),
+  resumeStream: jest.fn(),
 }));
 jest.mock("@/lib/languageModels/hooks", () => ({
   useLanguageModels: () => ({ llmProviders: [] }),
 }));
 jest.mock("@/lib/navigation/hooks", () => ({
   useAppPosition: () => ({ linkToNewSession: () => ({}) }),
-}));
-jest.mock("@/sections/input/SharedAppInputBar", () => ({
-  __esModule: true,
-  default: () => null,
 }));
 jest.mock("@/providers/VoiceModeProvider", () => ({
   useVoiceMode: () => ({
@@ -50,10 +53,6 @@ jest.mock("@/hooks/useVoiceStatus", () => ({
     isLoading: false,
     error: undefined,
   }),
-}));
-jest.mock("@/lib/timeline/chat/message/HumanMessage", () => ({
-  __esModule: true,
-  default: () => null,
 }));
 
 const REPORT: PublishedFile = {
@@ -125,38 +124,115 @@ function sharedChat(
   };
 }
 
+// A chat whose answer cites a chat file without a link
+function citedChat(): BackendChatSession {
+  // A citation's ID carries the chat file after its source prefix
+  const cited: OnyxDocument = {
+    document_id: "FILE_CONNECTOR__file-doc",
+    semantic_identifier: "notes.md",
+    link: "",
+    source_type: ValidSources.File,
+    blurb: "",
+    boost: 0,
+    hidden: false,
+    score: 1,
+    chunk_ind: 0,
+    match_highlights: [],
+    metadata: {},
+    updated_at: null,
+    is_internet: false,
+  };
+  const placement = { turn_index: 0, tab_index: 0 };
+  const chat = sharedChat();
+  return {
+    ...chat,
+    messages: [
+      chat.messages[0]!,
+      {
+        ...chat.messages[1]!,
+        context_docs: [cited],
+        citations: { 1: cited.document_id },
+      },
+    ],
+    packets: [
+      [
+        {
+          placement,
+          obj: {
+            type: PacketType.MESSAGE_START,
+            id: "answer",
+            content: "Revenue grew [[1]](https://onyx.app).",
+            final_documents: [cited],
+          },
+        },
+        {
+          placement,
+          obj: {
+            type: PacketType.CITATION_INFO,
+            citation_number: 1,
+            document_id: cited.document_id,
+          },
+        },
+        { placement, obj: { type: PacketType.SECTION_END } },
+        {
+          placement,
+          obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
+        },
+      ],
+    ],
+  };
+}
+
 // The shared chat in the app chrome's workspace, which the panel needs
-function SharedChatInWorkspace({
-  chatSession,
-}: {
-  chatSession: BackendChatSession;
-}) {
+function SharedChatInWorkspace({ children }: { children: ReactNode }) {
   const workspace = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const [panelToggleSlot, setPanelToggleSlot] = useState<HTMLElement | null>(
     null
   );
-  const elements = useMemo(
-    () => ({ workspace, page, panelToggleSlot, activitySlot: null }),
-    [panelToggleSlot]
+  const [headerTitleSlot, setHeaderTitleSlot] = useState<HTMLElement | null>(
+    null
   );
+  const elements = useMemo(
+    () => ({
+      workspace,
+      page,
+      panelToggleSlot,
+      activitySlot: null,
+      headerTitleSlot,
+    }),
+    [panelToggleSlot, headerTitleSlot]
+  );
+  // As the app chrome does, the right panel renders outside the page, which
+  // stays the same element
+  const [rightPanel, setRightPanel] = useState<ReactNode>(null);
   return (
-    <AppWorkspaceElementsContext.Provider value={elements}>
-      <div ref={workspace}>
-        <div ref={setPanelToggleSlot} />
-        <SharedChatDisplay chatSession={chatSession} persona={{} as Agent} />
-      </div>
-    </AppWorkspaceElementsContext.Provider>
+    <RootLayoutRightPanelSlotContext.Provider value={setRightPanel}>
+      <AppWorkspaceElementsContext.Provider value={elements}>
+        <header ref={setHeaderTitleSlot} />
+        <div ref={workspace}>
+          <div ref={setPanelToggleSlot} />
+          {children}
+        </div>
+        {rightPanel}
+      </AppWorkspaceElementsContext.Provider>
+    </RootLayoutRightPanelSlotContext.Provider>
   );
 }
 
 function renderSharedChat(chatSession: BackendChatSession) {
-  render(<SharedChatInWorkspace chatSession={chatSession} />);
+  render(
+    <SharedChatInWorkspace>
+      <SharedChatDisplay chatSession={chatSession} persona={{} as Agent} />
+    </SharedChatInWorkspace>
+  );
 }
 
 const panelToggle = () => screen.getByRole("button", { name: "Toggle panel" });
 
 beforeAll(() => {
+  // The chat scroller scrolls its element, which jsdom does not implement
+  Element.prototype.scrollTo = jest.fn();
   Object.defineProperty(window.URL, "createObjectURL", {
     configurable: true,
     value: () => "blob:report",
@@ -279,61 +355,7 @@ test("a shared chat's citation of a file without a link opens its preview in the
       headers: { "Content-Type": "text/markdown" },
     })
   );
-  // A citation's ID carries the chat file after its source prefix
-  const cited: OnyxDocument = {
-    document_id: "FILE_CONNECTOR__file-doc",
-    semantic_identifier: "notes.md",
-    link: "",
-    source_type: ValidSources.File,
-    blurb: "",
-    boost: 0,
-    hidden: false,
-    score: 1,
-    chunk_ind: 0,
-    match_highlights: [],
-    metadata: {},
-    updated_at: null,
-    is_internet: false,
-  };
-  const placement = { turn_index: 0, tab_index: 0 };
-  const chat = sharedChat();
-  renderSharedChat({
-    ...chat,
-    messages: [
-      chat.messages[0]!,
-      {
-        ...chat.messages[1]!,
-        context_docs: [cited],
-        citations: { 1: cited.document_id },
-      },
-    ],
-    packets: [
-      [
-        {
-          placement,
-          obj: {
-            type: PacketType.MESSAGE_START,
-            id: "answer",
-            content: "Revenue grew [[1]](https://onyx.app).",
-            final_documents: [cited],
-          },
-        },
-        {
-          placement,
-          obj: {
-            type: PacketType.CITATION_INFO,
-            citation_number: 1,
-            document_id: cited.document_id,
-          },
-        },
-        { placement, obj: { type: PacketType.SECTION_END } },
-        {
-          placement,
-          obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
-        },
-      ],
-    ],
-  });
+  renderSharedChat(citedChat());
 
   const citation = await screen.findByRole("button", {
     name: "notes.md",
@@ -355,4 +377,168 @@ test("a shared chat's citation of a file without a link opens its preview in the
   );
   expect(panelToggle()).toHaveAttribute("aria-expanded", "true");
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("a shared chat's title sits in the page header after Shared", async () => {
+  renderSharedChat({ ...sharedChat(), owner_name: "Ada" });
+
+  const header = await screen.findByRole("banner");
+  expect(await within(header).findByText("Shared")).toBeVisible();
+  expect(within(header).getByText("/")).toBeVisible();
+  expect(within(header).getByText("Shared chat")).toBeVisible();
+  expect(within(header).getByText("by Ada")).toBeVisible();
+});
+
+test("a shared chat's input bar is locked and offers a new session", async () => {
+  renderSharedChat(sharedChat());
+
+  expect(
+    await screen.findByRole("button", { name: "Start New Session" })
+  ).toBeEnabled();
+  // The muted input bar under the notice takes no input
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+});
+
+test("every message of a shared chat shows its time, and no feedback", async () => {
+  const chat = sharedChat();
+  renderSharedChat({
+    ...chat,
+    messages: chat.messages.map((m) => ({
+      ...m,
+      time_sent: `2026-12-10T0${m.message_id}:00:00Z`,
+    })),
+  });
+
+  await screen.findByRole("button", { name: "Preview report.md" });
+  const times = screen
+    .getAllByTestId("message-time")
+    .map((time) => time.querySelector("time")?.getAttribute("dateTime"));
+  expect(times).toEqual([
+    expect.stringContaining("2026-12-10T01:00"),
+    expect.stringContaining("2026-12-10T02:00"),
+  ]);
+  expect(screen.queryByRole("button", { name: "Good Response" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Bad Response" })).toBeNull();
+});
+
+test("a shared chat's Sources button opens the answer's sources in the panel", async () => {
+  renderSharedChat(citedChat());
+
+  const sources = await screen.findByRole("button", { name: "Sources" });
+  expect(sources).toHaveAttribute("aria-expanded", "false");
+  await act(async () => sources.click());
+
+  expect(sources).toHaveAttribute("aria-expanded", "true");
+  expect(panelToggle()).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("tab", { name: "Sources" })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  );
+  const panel = screen.getByRole("tabpanel");
+  expect(
+    within(panel).getByRole("button", { name: /notes\.md/ })
+  ).toBeVisible();
+
+  await act(async () => sources.click());
+  expect(sources).toHaveAttribute("aria-expanded", "false");
+});
+
+test("a shared chat follows its owner's running answer, then shows the saved answer", async () => {
+  const placement = { turn_index: 0, tab_index: 0 };
+  const chat = sharedChat([]);
+  const answer = (content: string): Packet[] => [
+    {
+      placement,
+      obj: {
+        type: PacketType.MESSAGE_START,
+        id: "answer",
+        content,
+        final_documents: null,
+      },
+    },
+    { placement, obj: { type: PacketType.SECTION_END } },
+    {
+      placement,
+      obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
+    },
+  ];
+  // While the answer runs, its saved row is a placeholder with a stop
+  const running: BackendChatSession = {
+    ...chat,
+    messages: [
+      chat.messages[0]!,
+      {
+        ...chat.messages[1]!,
+        message:
+          "Response was terminated prior to completion, try regenerating.",
+      },
+    ],
+    packets: [
+      [
+        {
+          placement,
+          obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
+        },
+      ],
+    ],
+    is_processing: true,
+    current_stream: { stream_id: 7, response_ids: [2] },
+  };
+  let endStream: () => void = () => {};
+  const streamEnded = new Promise<void>((resolve) => {
+    endStream = resolve;
+  });
+  jest.mocked(resumeStream).mockImplementation(async function* () {
+    yield { stream_id: 7, next_cursor: 0, replay_complete: false };
+    yield {
+      placement,
+      obj: {
+        type: PacketType.MESSAGE_START,
+        id: "answer",
+        content: "Hello, my name is Onyx.",
+        final_documents: null,
+      },
+    };
+    yield { stream_id: 7, next_cursor: 1, replay_complete: true };
+    await streamEnded;
+    yield {
+      placement,
+      obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
+    };
+    yield { stream_id: 7, next_cursor: 2, replay_complete: true };
+  });
+  const saved: BackendChatSession = {
+    ...chat,
+    packets: [answer("Hello, my name is Onyx. The answer is saved.")],
+    is_processing: false,
+    current_stream: null,
+  };
+  const fetchPage = jest
+    .spyOn(global, "fetch")
+    .mockResolvedValue(new Response(JSON.stringify(saved)));
+
+  renderSharedChat(running);
+
+  expect(await screen.findByText("Hello, my name is Onyx.")).toBeVisible();
+  expect(resumeStream).toHaveBeenCalledWith(
+    "shared",
+    7,
+    0,
+    expect.any(AbortSignal),
+    { shared: true }
+  );
+  expect(fetchPage).not.toHaveBeenCalled();
+
+  await act(async () => endStream());
+  expect(
+    await screen.findByText("Hello, my name is Onyx. The answer is saved.")
+  ).toBeVisible();
+  expect(fetchPage).toHaveBeenCalledWith(
+    expect.stringMatching(
+      /^\/api\/chat\/get-chat-session\/shared\?.*is_shared=true/
+    ),
+    expect.objectContaining({ cache: "no-store" })
+  );
+  fetchPage.mockRestore();
 });

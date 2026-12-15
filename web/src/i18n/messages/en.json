@@ -12053,14 +12053,6 @@
           "label": "Send Now"
         }
       },
-      "sharedAppInputBar": {
-        "input": {
-          "placeholder": "How can {appName} help you today"
-        },
-        "startSessionButton": {
-          "label": "Start New Session"
-        }
-      },
       "pendingMessages": {
         "submitFailed": "Could not submit the message.",
         "withdrawFailed": "Could not remove the pending message.",
@@ -13170,9 +13162,6 @@
           "sharedTitle": "Chat shared",
           "title": "Share this chat"
         },
-        "linkCopiedToast": {
-          "message": "Share link copied to clipboard!"
-        },
         "linkInput": {
           "copyTooltip": "Copy link"
         },
@@ -13678,11 +13667,19 @@
         "owner": {
           "text": "by {name}"
         },
+        "shared": {
+          "label": "Shared"
+        },
         "sharedOn": {
           "text": "Shared on {date}"
         },
         "untitledChat": {
           "title": "New Chat"
+        }
+      },
+      "inputBar": {
+        "startSessionButton": {
+          "label": "Start New Session"
         }
       },
       "newChatButton": {
