@@ -41,6 +41,7 @@ import OlderMessagesLoader from "@/sections/chat/OlderMessagesLoader";
 import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollContainerContext";
 import { cn } from "@opal/utils";
 import { Section } from "@opal/layouts";
+import { Presence } from "@opal/components";
 import { CHAT_COLUMN_WIDTH, groupChatTurns } from "@/lib/chat/layout";
 import { messageRowId } from "@/lib/chat/rowIds";
 import { getChatScrollMemory } from "@/lib/chatScroll/scrollMemory";
@@ -132,6 +133,35 @@ export interface ChatUIProps {
    * comes from the page's `--app-chat-column-width`, not from this prop.
    */
   wideChat?: boolean;
+}
+
+interface AnswerSwapProps {
+  /** The row id of the answer shown. */
+  swapKey: string;
+  /** Where the answer is among the versions of its answer. */
+  index: number;
+  children: React.ReactNode;
+}
+
+/** Swaps one version of an answer for another: a later version comes in
+ * from the end, an earlier one from the start. */
+function AnswerSwap({ swapKey, index, children }: AnswerSwapProps) {
+  const [shown, setShown] = useState({ swapKey, index, back: false });
+  let { back } = shown;
+  if (shown.swapKey !== swapKey) {
+    back = index < shown.index;
+    setShown({ swapKey, index, back });
+  }
+  return (
+    // An answer sets its own height: a streamed one grows with each token.
+    <Presence.Swap
+      swapKey={swapKey}
+      direction={back ? "back" : "forward"}
+      smoothResize={false}
+    >
+      {children}
+    </Presence.Swap>
+  );
 }
 
 const ChatUI = React.memo(function ChatUI({
@@ -395,15 +425,12 @@ const ChatUI = React.memo(function ChatUI({
         researchType: message.researchType,
       };
 
-      return (
-        <WindowedRow
-          id={messageReactComponentKey}
-          key={messageReactComponentKey}
-          className={cn("w-full self-center", msgWidth)}
-          pinned={pinned}
-          initiallyMounted={initiallyMounted}
-          heightCache={rowHeightCache}
-        >
+      const siblings = parentMessage?.childrenNodeIds ?? EMPTY_CHILDREN_IDS;
+      // An answer with other versions keeps one row for all of them, so a
+      // switch swaps the answer inside the row and does not remount the row.
+      const switchable = !!parentMessage && siblings.length > 1;
+      const answer = (
+        <>
           {(message.type !== "error" || message.packets.length > 0) && (
             <AgentMessage
               rawPackets={message.packets}
@@ -447,6 +474,32 @@ const ChatUI = React.memo(function ChatUI({
               timeSent={message.timeSent}
               alwaysShowFooter={i === messages.length - 1}
             />
+          )}
+        </>
+      );
+
+      return (
+        <WindowedRow
+          id={messageReactComponentKey}
+          key={
+            switchable
+              ? `answers-${messageRowId(parentMessage)}`
+              : messageReactComponentKey
+          }
+          className={cn("w-full self-center", msgWidth)}
+          pinned={pinned}
+          initiallyMounted={initiallyMounted}
+          heightCache={rowHeightCache}
+        >
+          {switchable ? (
+            <AnswerSwap
+              swapKey={messageReactComponentKey}
+              index={siblings.indexOf(message.nodeId)}
+            >
+              {answer}
+            </AnswerSwap>
+          ) : (
+            answer
           )}
         </WindowedRow>
       );
