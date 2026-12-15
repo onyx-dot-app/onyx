@@ -11773,7 +11773,10 @@
       },
       "sharedChat": {
         "copyLink": {
-          "label": "Copy Link"
+          "label": "Copy Link",
+          "failed": {
+            "message": "Could not copy the link."
+          }
         }
       }
     },

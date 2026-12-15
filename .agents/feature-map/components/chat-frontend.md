@@ -589,8 +589,9 @@
   and Recents (`useOpenedSharedChats` in `lib/chat/sharedChat.ts`, in memory
   only: the server keeps no list of the chats shared with a user). Its rows
   are links, not drop targets. The app chrome's header
-  shows `Shared / {chat title}`, with the share date and owner at its end on a
-  wide screen: the page portals `TitleCrumbs`
+  shows `Shared / {chat title}`, then "Shared on {date} by {owner}" on a wide
+  screen, and at its end the owner's share menu for a reader: Copy Link and the
+  exports, read from the shared copy. The page portals `TitleCrumbs`
   (`layouts/chromes/TitleCrumbs.tsx`, also the chat title's renderer) into the
   header's `headerTitleSlot` (`layouts/chromes/AppWorkspace.tsx`). The
   composer is `sections/input/ReadOnlyComposer.tsx`: the `/app` model row

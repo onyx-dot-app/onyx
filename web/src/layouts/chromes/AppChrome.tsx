@@ -30,7 +30,7 @@ import {
   Text,
   useCreateModal,
 } from "@opal/components";
-import { useSidebarState } from "@opal/layouts";
+import { toast, useSidebarState } from "@opal/layouts";
 import useScreenSize from "@/hooks/useScreenSize";
 import {
   SvgBubbleText,
@@ -59,7 +59,11 @@ import {
   useUrlQuery,
 } from "@opal/navigation";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import { sharedChatLink, useOpenedSharedChats } from "@/lib/chat/sharedChat";
+import {
+  namesSharedChat,
+  sharedChatLink,
+  useOpenedSharedChats,
+} from "@/lib/chat/sharedChat";
 import { AppChromeLoader } from "@/layouts/chromes/AppChromeLoader";
 import { useRefreshPlaygroundTrial } from "@/lib/playground-trial/hooks";
 import ChromeHeaderEnd, {
@@ -381,37 +385,44 @@ function Header({ titleSlotRef }: HeaderProps) {
                   )}
                 </FrostedDiv>
               )}
-              {sharedChatId !== null && (
-                // The owner's menu, for a reader: they pass the link on, as
-                // only the owner changes who can open the chat.
-                <FrostedDiv className="flex shrink flex-row items-center">
-                  <Dropdown width={60} align="end">
-                    <Dropdown.Trigger asChild>
-                      <Button
-                        icon={SvgShare}
-                        prominence="tertiary"
-                        aria-label={t("shareMenu.label")}
-                        tooltip={t("shareMenu.label")}
-                        data-testid="share-chat-button"
+              {sharedChatId !== null &&
+                sharedChatTitle !== undefined && (
+                  // The owner's menu, for a reader: they pass the link on, as
+                  // only the owner changes who can open the chat. Only for a
+                  // chat that loaded: its title names the export.
+                  <FrostedDiv className="flex shrink flex-row items-center">
+                    <Dropdown width={60} align="end">
+                      <Dropdown.Trigger asChild>
+                        <Button
+                          icon={SvgShare}
+                          prominence="tertiary"
+                          aria-label={t("shareMenu.label")}
+                          tooltip={t("shareMenu.label")}
+                          data-testid="share-chat-button"
+                        />
+                      </Dropdown.Trigger>
+                      <Dropdown.Data
+                        label={t("shareMenu.label")}
+                        items={[
+                          {
+                            kind: "action",
+                            id: "copy-link",
+                            icon: SvgLink,
+                            title: t("sharedChat.copyLink.label"),
+                            onSelect: () =>
+                              void copyText(sharedChatLink(sharedChatId)).catch(
+                                () =>
+                                  toast.error(
+                                    t("sharedChat.copyLink.failed.message")
+                                  )
+                              ),
+                          },
+                          ...sharedExportItems,
+                        ]}
                       />
-                    </Dropdown.Trigger>
-                    <Dropdown.Data
-                      label={t("shareMenu.label")}
-                      items={[
-                        {
-                          kind: "action",
-                          id: "copy-link",
-                          icon: SvgLink,
-                          title: t("sharedChat.copyLink.label"),
-                          onSelect: () =>
-                            void copyText(sharedChatLink(sharedChatId)),
-                        },
-                        ...sharedExportItems,
-                      ]}
-                    />
-                  </Dropdown>
-                </FrostedDiv>
-              )}
+                    </Dropdown>
+                  </FrostedDiv>
+                )}
               {appPosition.isChat() &&
                 currentChatSession &&
                 currentChatSession.id === appPosition.chat() &&
@@ -515,11 +526,6 @@ export interface AppChromeProps {
 }
 
 const CHAT_PATH = "/app";
-
-/** An empty `sharedChatId` names no chat, as /app's page reads it. */
-function namesSharedChat(query: string): boolean {
-  return !!new URLSearchParams(query).get(SEARCH_PARAM_NAMES.SHARED_CHAT_ID);
-}
 
 /**
  * The chat page lives here, not in /app's page: it stays mounted, hidden,
