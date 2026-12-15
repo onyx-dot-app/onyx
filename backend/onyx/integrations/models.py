@@ -38,18 +38,15 @@ ALWAYS_ASK_BUILTIN_ACTIONS = frozenset(
 
 def default_action_policy(
     read_only: bool | None,
-    confirms_actions: bool = False,
     stored: IntegrationActionPolicyValue | None = None,
 ) -> IntegrationActionPolicyValue:
     """The default policy of an action: its ``stored`` one, else a tool that
-    its server marks read-only runs, and so does each tool of a server that
-    asks the user to confirm its actions itself
-    (``CatalogProduct.confirms_actions``); each other action asks."""
+    its server marks read-only runs; each other action asks."""
     if stored is not None:
         return stored
     return (
         IntegrationActionPolicyValue.ALLOW
-        if read_only or confirms_actions
+        if read_only
         else IntegrationActionPolicyValue.ASK
     )
 
@@ -72,9 +69,6 @@ class IntegrationActionSpec(BaseModel):
     path_template: str | None = None
     # The server of an MCP tool.
     mcp_server_id: int | None = None
-    # The server asks the user to confirm its actions itself, so a stored row
-    # of the tool with no default is Allow (``default_action_policy``).
-    confirms_actions: bool = False
 
 
 class MatchedIntegrationAction(BaseModel):
@@ -472,12 +466,8 @@ class CatalogProduct(BaseModel):
     # Onyx's own client serves the product. A curated choice: a product off
     # this list needs the organization's own client.
     onyx_client: bool = False
-    # The server asks the user to confirm its sensitive actions with a form
-    # (MCP elicitation), so each of its tools runs without Onyx's approval
-    # card by default.
     # By tool name.
     file_fields: dict[str, McpToolFileFields] = {}
-    confirms_actions: bool = False
 
 
 class CatalogIntegration(BaseModel):

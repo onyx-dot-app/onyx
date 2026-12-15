@@ -418,13 +418,10 @@ and stores the credential.
 
 - The proxy does not scrub responses. An upstream API that echoes request
   headers in its response body returns the injected credential to the agent.
-- The MCP tool default comes from the server's unverified `readOnlyHint`, or
-  is Allow for each tool of a catalog product with `confirms_actions` (the
-  Google products, whose servers ask the user to confirm sensitive actions)
-  (`integrations/models.py:default_action_policy`,
-  `integrations/integration_catalog.py:confirms_actions`). The proxy and chat tool
+- The MCP tool default comes from the server's unverified `readOnlyHint`
+  (`integrations/models.py:default_action_policy`). The proxy and chat tool
   construction read it from the `integration_action` row; a row with none
-  gets the rule of its server, the same in the Actions view and the proxy
+  gets the read-only rule, the same in the Actions view and the proxy
   (`integrations/policy.py:stored_default_policy`).
 - The evaluator loads the kind rows of each integration the user can use on
   each request. A change to the access or the on/off choice of a user reaches the proxy after up

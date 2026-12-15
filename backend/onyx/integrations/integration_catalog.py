@@ -93,13 +93,6 @@ def server_identity(url: str) -> str | None:
     return mcp_server_match_key(match.product.url if match is not None else url)
 
 
-def confirms_actions(url: str) -> bool:
-    """The catalog product at the server URL asks the user to confirm its
-    sensitive actions itself."""
-    match = catalog_product_of(url)
-    return match is not None and match.product.confirms_actions
-
-
 def catalog_entry_of(server_urls: Iterable[str]) -> CatalogIntegration | None:
     """The catalog entry of an MCP integration: the entry whose products all
     of its servers are, else None (a custom integration)."""
