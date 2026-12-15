@@ -20,7 +20,7 @@ import PasteTilePopover from "@/sections/input/PasteTilePopover";
 import { cn } from "@opal/utils";
 import { firstStrongTextDir } from "@/lib/rehypeDirection";
 import { Disabled } from "@opal/core";
-import { Button, Text, Keycap } from "@opal/components";
+import { Button, Text, Keycap, ShadowDiv } from "@opal/components";
 import { SvgArrowUp, SvgLoader, SvgStop } from "@opal/icons";
 import { useContentEditable } from "@/hooks/useContentEditable";
 import QueuedMessageBar from "@/sections/input/QueuedMessageBar";
@@ -278,7 +278,19 @@ const BaseInputBar = memo(
           {/* Slot owns its own padding so it can animate (e.g. collapse). */}
           {topSlot}
 
-          <div ref={inputWrapperRef} className="flex-1 overflow-hidden">
+          {/* The padding scrolls with the text, so a long message runs to
+              the edge of the bar and fades there. */}
+          <ShadowDiv
+            scrollContainerRef={inputWrapperRef}
+            variant={{ top: "shadow", bottom: "mask" }}
+            shadowHeight={4}
+            containerClassName="flex-1"
+            className="px-3 pb-2 pt-3 overscroll-contain"
+            style={{
+              scrollbarWidth: "thin",
+              scrollbarColor: "var(--border-02) transparent",
+            }}
+          >
             <div
               ref={inputRef}
               contentEditable={!disabled}
@@ -299,15 +311,10 @@ const BaseInputBar = memo(
               onFocus={onFocus}
               onBlur={() => queueNav.setHighlightedId(null)}
               className={cn(
-                "w-full h-full min-h-[44px] outline-hidden bg-transparent",
-                "whitespace-pre-wrap wrap-break-word overscroll-contain",
-                "overflow-y-auto px-3 pb-2 pt-3"
+                "w-full min-h-full h-fit outline-hidden bg-transparent",
+                "whitespace-pre-wrap wrap-break-word"
               )}
               tabIndex={disabled ? -1 : 0}
-              style={{
-                scrollbarWidth: "thin",
-                scrollbarColor: "var(--border-02) transparent",
-              }}
               role="textbox"
               aria-label={t("baseInputBar.input.ariaLabel")}
               aria-multiline={true}
@@ -320,7 +327,7 @@ const BaseInputBar = memo(
               onMouseDown={handleTileMouseDown}
               onClick={handleTileClick}
             />
-          </div>
+          </ShadowDiv>
 
           <div className="flex justify-between items-center w-full p-1 min-h-[40px]">
             <div className="flex flex-row items-center gap-2">

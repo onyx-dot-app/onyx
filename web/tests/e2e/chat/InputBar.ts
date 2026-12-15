@@ -401,7 +401,9 @@ export class InputBar {
   async expectScrollable(): Promise<void> {
     await poll(() =>
       this.page.evaluate(() => {
-        const el = document.getElementById("onyx-chat-input-textbox")!;
+        const el = document.getElementById(
+          "onyx-chat-input-textbox"
+        )!.parentElement!;
         return el.scrollHeight > el.clientHeight;
       })
     ).toBe(true);

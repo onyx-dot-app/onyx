@@ -156,7 +156,8 @@ export function insertTextAtCursor(element: HTMLElement, text: string): string {
   return getTextContent(element);
 }
 
-/** Scrolls `element` so that the caret is in view after a programmatic edit. */
+/** Scrolls `element`, the scroll container of an input, so that the caret
+ * is in view after a programmatic edit. */
 export function scrollCaretIntoView(element: HTMLElement): void {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0) return;

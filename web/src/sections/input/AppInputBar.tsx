@@ -100,6 +100,7 @@ import {
   MessageCard,
   Presence,
   SelectButton,
+  ShadowDiv,
   Spacer,
   Text,
 } from "@opal/components";
@@ -1583,9 +1584,18 @@ const AppInputBar = React.memo(function AppInputBar({
           </div>
 
           <div className="flex flex-row items-center w-full">
-            <div
-              ref={inputWrapperRef}
-              className="px-3 pb-2 pt-3 flex-1 flex h-11 overflow-hidden"
+            {/* The padding scrolls with the text, so a long message runs to
+                the edge of the bar and fades there. */}
+            <ShadowDiv
+              scrollContainerRef={inputWrapperRef}
+              variant={{ top: "shadow", bottom: "mask" }}
+              shadowHeight={4}
+              containerClassName="flex-1 min-w-0"
+              className="px-3 pb-2 pt-3 flex h-11"
+              style={{
+                scrollbarWidth: "thin",
+                scrollbarColor: "var(--border-02) transparent",
+              }}
             >
               <div
                 ref={inputRef}
@@ -1612,12 +1622,8 @@ const AppInputBar = React.memo(function AppInputBar({
                 onInput={handleContentEditableInput}
                 onCompositionStart={handleCompositionStart}
                 onCompositionEnd={handleCompositionEnd}
-                className="w-full h-full outline-hidden bg-transparent whitespace-pre-wrap wrap-break-word overflow-y-auto"
+                className="w-full min-h-full h-fit outline-hidden bg-transparent whitespace-pre-wrap wrap-break-word"
                 tabIndex={disabled ? -1 : 0}
-                style={{
-                  scrollbarWidth: "thin",
-                  scrollbarColor: "var(--border-02) transparent",
-                }}
                 aria-multiline={true}
                 aria-disabled={disabled}
                 aria-placeholder={t("appInputBar.input.placeholder")}
@@ -1667,7 +1673,7 @@ const AppInputBar = React.memo(function AppInputBar({
                   }
                 }}
               />
-            </div>
+            </ShadowDiv>
 
             {isSearchMode && (
               <Section flexDirection="row" width="fit" gap={0}>
