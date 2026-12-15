@@ -19,6 +19,7 @@ import {
   useComposerHistory,
   type ComposerHistoryEntry,
   useSendChatMessageFromURL,
+  useSpawnedSubagents,
   useWaitingQuestionIds,
 } from "@/lib/chat/hooks";
 import type { Message } from "@/app/app/types";
@@ -1076,5 +1077,132 @@ describe("useComposerHistory", () => {
 
     act(() => result.current.markEdited());
     expect(result.current.heldDraft).toBeNull();
+  });
+});
+
+describe("useSpawnedSubagents", () => {
+  const realFetch = global.fetch;
+
+  afterEach(() => {
+    global.fetch = realFetch;
+    mockSearchParams = SEND_ON_LOAD_PARAMS;
+  });
+
+  function sharedWrapper({ children }: { children: React.ReactNode }) {
+    return (
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <SharedChatContext.Provider value={true}>
+          {children}
+        </SharedChatContext.Provider>
+      </SWRConfig>
+    );
+  }
+
+  it("resolves agents from the shared chat instead of a retained owned chat", async () => {
+    const sharedChatId = "shared-session";
+    const ownedChatId = "owned-session";
+    mockSearchParams = new URLSearchParams({
+      [SEARCH_PARAM_NAMES.SHARED_CHAT_ID]: sharedChatId,
+    });
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: ownedChatId,
+    });
+
+    const sharedAgent = {
+      id: "shared-agent-id",
+      path: "/root/researcher",
+      status: "complete",
+      stopped_by_user: false,
+      started_at: null,
+      latest_run_id: 10,
+      stream_id: null,
+      activity_tool: null,
+      model: null,
+      duration_seconds: 3,
+    };
+    const ownedAgent = { ...sharedAgent, id: "owned-agent-id" };
+
+    global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === SWR_KEYS.sharedChatStatus(sharedChatId)) {
+        return new Response(
+          JSON.stringify({ is_processing: false, latest_message_id: 1 }),
+          { status: 200 }
+        );
+      }
+      if (url === SWR_KEYS.chatSessionAgents(sharedChatId, true)) {
+        return new Response(JSON.stringify([sharedAgent]), { status: 200 });
+      }
+      if (url === SWR_KEYS.chatSessionStatus(ownedChatId)) {
+        return new Response(
+          JSON.stringify({
+            has_active_subagents: false,
+            latest_response_id: 1,
+          }),
+          { status: 200 }
+        );
+      }
+      if (url === SWR_KEYS.chatSessionAgents(ownedChatId)) {
+        return new Response(JSON.stringify([ownedAgent]), { status: 200 });
+      }
+      return new Response("Not found", { status: 404 });
+    });
+
+    const { result } = renderHook(() => useSpawnedSubagents(["researcher"]), {
+      wrapper: sharedWrapper,
+    });
+
+    await waitFor(() =>
+      expect(result.current.agents[0]?.id).toBe("shared-agent-id")
+    );
+    expect(result.current.available).toBe(true);
+  });
+
+  it("resolves agents from the shared chat when no owned chat is open", async () => {
+    const sharedChatId = "shared-session-only";
+    mockSearchParams = new URLSearchParams({
+      [SEARCH_PARAM_NAMES.SHARED_CHAT_ID]: sharedChatId,
+    });
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: null,
+    });
+
+    const sharedAgent = {
+      id: "shared-only-agent-id",
+      path: "/root/helper",
+      status: "complete",
+      stopped_by_user: false,
+      started_at: null,
+      latest_run_id: 11,
+      stream_id: null,
+      activity_tool: null,
+      model: null,
+      duration_seconds: 2,
+    };
+
+    global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === SWR_KEYS.sharedChatStatus(sharedChatId)) {
+        return new Response(
+          JSON.stringify({ is_processing: false, latest_message_id: 2 }),
+          { status: 200 }
+        );
+      }
+      if (url === SWR_KEYS.chatSessionAgents(sharedChatId, true)) {
+        return new Response(JSON.stringify([sharedAgent]), { status: 200 });
+      }
+      return new Response("Not found", { status: 404 });
+    });
+
+    const { result } = renderHook(() => useSpawnedSubagents(["helper"]), {
+      wrapper: sharedWrapper,
+    });
+
+    await waitFor(() =>
+      expect(result.current.agents[0]?.id).toBe("shared-only-agent-id")
+    );
+    expect(result.current.available).toBe(true);
   });
 });
