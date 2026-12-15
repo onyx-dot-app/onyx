@@ -16902,7 +16902,10 @@
         "name": "Name",
         "source": "Source",
         "version": "Version",
-        "audience": "Audience"
+        "audience": "Audience",
+        "marketplace": "Marketplace",
+        "capabilities": "Capabilities",
+        "updated": "Updated"
       },
       "version": "v{current}{published, select, none {} other { · v{published} live}}",
       "private": "Only the owner",
@@ -16917,7 +16920,31 @@
         "pluginSkill": "Part of the {plugin} plugin. Select the plugin on the Plugins page.",
         "noEditAccess": "{kind, select, plugin {You can only change plugins you own or can edit.} other {You can only change skills you own or can edit.}}"
       },
-      "viewDetails": "View details"
+      "viewDetails": "View details",
+      "capabilities": {
+        "skills": "{count, plural, one {# skill} other {# skills}}",
+        "integrations": "{count, plural, one {# integration} other {# integrations}}",
+        "hooks": "{count, plural, one {# hook} other {# hooks}}"
+      },
+      "uploadVersion": "Upload new version",
+      "versionHistory": "Version history",
+      "defaultAccess": {
+        "title": "Default access",
+        "saved": "Changed the default access of {name}.",
+        "failed": "Could not change the default access of {name}."
+      },
+      "copyLink": {
+        "label": "Copy link for members",
+        "copied": "Link copied."
+      },
+      "audienceFilter": {
+        "label": "Filter by audience",
+        "all": "Any audience",
+        "everyone": "Everyone",
+        "specific": "Specific people",
+        "creator": "Only creator",
+        "none": "No one"
+      }
     },
     "takenName": {
       "title": "Name",
@@ -17470,7 +17497,8 @@
       "noMatches": {
         "title": "No matching plugins",
         "description": "Try another search.",
-        "clear": "Clear search"
+        "clear": "Clear search",
+        "clearAll": "Clear search and filters"
       },
       "integrations": "{available} of {needed} integrations available",
       "manageMarketplaces": "Manage marketplaces",

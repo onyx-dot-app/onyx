@@ -3,7 +3,34 @@ import type { DetailFact } from "@/sections/customize/CustomizeDetailLayout";
 import { useInstallationPolicyCopy } from "@/lib/skills/hooks";
 import { skillOrigin } from "@/lib/customize/sources";
 import { useMarketplaceTitle } from "@/lib/marketplaces/hooks";
+import { hiddenFromOrganization } from "@/lib/skills/sharing";
 import type { Skill } from "@/lib/skills/types";
+
+/** Who a skill or plugin reaches, as the admin tables filter by it. */
+export const AUDIENCE_KINDS = [
+  "everyone",
+  "specific",
+  "creator",
+  "none",
+] as const;
+export type AudienceKind = (typeof AUDIENCE_KINDS)[number];
+
+export function isAudienceKind(value: string): value is AudienceKind {
+  return AUDIENCE_KINDS.some((kind) => kind === value);
+}
+
+export function audienceKind(skill: Skill): AudienceKind {
+  if (skill.source === "builtin")
+    return skill.is_available === false ? "none" : "everyone";
+  if (skill.public_permission === null)
+    return skill.is_personal ? "creator" : "specific";
+  return hiddenFromOrganization(
+    skill.installation_policy,
+    skill.default_installation_policy
+  )
+    ? "none"
+    : "everyone";
+}
 
 /** The audience of a skill or plugin, as the admin table and the detail
  * pages show it. */

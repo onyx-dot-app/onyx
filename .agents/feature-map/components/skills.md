@@ -282,7 +282,12 @@
   then Onyx's built-ins. With both groups, a group of several marketplaces
   starts with a row that keeps all of them. The group filter offers the
   groups of the chosen marketplace; Name through `AdminNameCell`,
-  Version hidden by default, Audience with the group names, row menu with Share and
+  Marketplace, Version, Capabilities (plugins: counts of skills, needs and
+  hooks) and a hidden Updated column, an audience filter
+  (`sections/skills/useSkillAudience.ts:audienceKind`), Audience with the
+  group names, row menu (`sections/skills/useAdminRowMenu.tsx`: Upload new
+  version, Version history, Default access for a global `MANAGE_PLUGINS`
+  holder through `PATCH /api/plugins/{id}/share`, Copy link) with Share and
   Uninstall, which deletes) above which a publish request banner stays (its
   Review opens the requests in a dialog, and a request's Review swaps it for
   the review dialog: the version's files in a `SplitCard`, each opening its

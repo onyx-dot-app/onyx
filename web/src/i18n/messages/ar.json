@@ -16902,7 +16902,10 @@
         "name": "الاسم",
         "source": "المصدر",
         "version": "الإصدار",
-        "audience": "الجمهور"
+        "audience": "الجمهور",
+        "marketplace": "السوق",
+        "capabilities": "الإمكانات",
+        "updated": "آخر تحديث"
       },
       "version": "v{current}{published, select, none {} other { · v{published} منشور}}",
       "private": "المالك فقط",
@@ -16917,7 +16920,31 @@
         "pluginSkill": "جزء من الإضافة {plugin}. حدّد الإضافة في صفحة الإضافات.",
         "noEditAccess": "{kind, select, plugin {يمكنك تغيير الإضافات التي تملكها أو يمكنك تعديلها فقط.} other {يمكنك تغيير المهارات التي تملكها أو يمكنك تعديلها فقط.}}"
       },
-      "viewDetails": "عرض التفاصيل"
+      "viewDetails": "عرض التفاصيل",
+      "capabilities": {
+        "skills": "{count, plural, one {مهارة واحدة} other {# مهارات}}",
+        "integrations": "{count, plural, one {تكامل واحد} other {# تكاملات}}",
+        "hooks": "{count, plural, one {خطاف واحد} other {# خطافات}}"
+      },
+      "uploadVersion": "رفع إصدار جديد",
+      "versionHistory": "سجل الإصدارات",
+      "defaultAccess": {
+        "title": "الوصول الافتراضي",
+        "saved": "تم تغيير الوصول الافتراضي لـ {name}.",
+        "failed": "تعذّر تغيير الوصول الافتراضي لـ {name}."
+      },
+      "copyLink": {
+        "label": "نسخ الرابط للأعضاء",
+        "copied": "تم نسخ الرابط."
+      },
+      "audienceFilter": {
+        "label": "تصفية حسب الجمهور",
+        "all": "أي جمهور",
+        "everyone": "الجميع",
+        "specific": "أشخاص محددون",
+        "creator": "المنشئ فقط",
+        "none": "لا أحد"
+      }
     },
     "takenName": {
       "title": "الاسم",
@@ -17470,7 +17497,8 @@
       "noMatches": {
         "title": "لا توجد إضافات مطابقة",
         "description": "جرّب بحثًا آخر.",
-        "clear": "مسح البحث"
+        "clear": "مسح البحث",
+        "clearAll": "مسح البحث وعوامل التصفية"
       },
       "integrations": "{available} من {needed} من التكاملات متاحة",
       "manageMarketplaces": "إدارة الأسواق",

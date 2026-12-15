@@ -16902,7 +16902,10 @@
         "name": "Name",
         "source": "Quelle",
         "version": "Version",
-        "audience": "Zielgruppe"
+        "audience": "Zielgruppe",
+        "marketplace": "Marketplace",
+        "capabilities": "Funktionen",
+        "updated": "Aktualisiert"
       },
       "version": "v{current}{published, select, none {} other { · v{published} live}}",
       "private": "Nur der Eigentümer",
@@ -16917,7 +16920,31 @@
         "pluginSkill": "Teil des Plugins {plugin}. Wählen Sie das Plugin auf der Seite „Plugins“ aus.",
         "noEditAccess": "{kind, select, plugin {Sie können nur Plugins ändern, die Ihnen gehören oder die Sie bearbeiten dürfen.} other {Sie können nur Skills ändern, die Ihnen gehören oder die Sie bearbeiten dürfen.}}"
       },
-      "viewDetails": "Details anzeigen"
+      "viewDetails": "Details anzeigen",
+      "capabilities": {
+        "skills": "{count, plural, one {# Skill} other {# Skills}}",
+        "integrations": "{count, plural, one {# Integration} other {# Integrationen}}",
+        "hooks": "{count, plural, one {# Hook} other {# Hooks}}"
+      },
+      "uploadVersion": "Neue Version hochladen",
+      "versionHistory": "Versionsverlauf",
+      "defaultAccess": {
+        "title": "Standardzugriff",
+        "saved": "Der Standardzugriff von {name} wurde geändert.",
+        "failed": "Der Standardzugriff von {name} konnte nicht geändert werden."
+      },
+      "copyLink": {
+        "label": "Link für Mitglieder kopieren",
+        "copied": "Link kopiert."
+      },
+      "audienceFilter": {
+        "label": "Nach Zielgruppe filtern",
+        "all": "Jede Zielgruppe",
+        "everyone": "Alle",
+        "specific": "Bestimmte Personen",
+        "creator": "Nur Ersteller",
+        "none": "Niemand"
+      }
     },
     "takenName": {
       "title": "Name",
@@ -17470,7 +17497,8 @@
       "noMatches": {
         "title": "Keine passenden Plugins",
         "description": "Versuchen Sie eine andere Suche.",
-        "clear": "Suche löschen"
+        "clear": "Suche löschen",
+        "clearAll": "Suche und Filter zurücksetzen"
       },
       "integrations": "{available} von {needed} Integrationen verfügbar",
       "manageMarketplaces": "Marktplätze verwalten",
