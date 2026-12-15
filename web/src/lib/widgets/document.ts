@@ -211,7 +211,7 @@ ${svgDefaults([".swatch ~ text"], { "font-size": "13px", fill: "var(--color-text
 :where(.swatch) { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--tone, var(--color-text-muted)); }
 ${svgDefaults(["svg .swatch"], { fill: "var(--tone-fill, var(--color-background))", stroke: "var(--tone-line, var(--color-series-muted))", rx: "3px" })}
 ${svgDefaults([".node > rect"], { fill: "var(--color-background)", stroke: "var(--color-series-muted)", "stroke-width": "1px", rx: "10px" })}
-${svgDefaults([".node > text"], { "text-anchor": "middle", "dominant-baseline": "central", "font-size": "14px", "font-weight": "600", fill: "var(--color-text)" })}
+${svgDefaults([".node > text"], { "text-anchor": "middle", "dominant-baseline": "central", "font-size": "14px", "font-weight": "500", fill: "var(--color-text)" })}
 ${svgDefaults([".node > text ~ text"], { "font-size": "12px", "font-weight": "400", fill: "var(--color-text-muted)" })}
 ${svgDefaults([`.node:is(${TONES}) > rect`], { fill: "var(--tone-fill)", stroke: "var(--tone-line)" })}
 ${svgDefaults([`.node:is(${TONES}) > text`], { fill: "var(--tone-text)" })}

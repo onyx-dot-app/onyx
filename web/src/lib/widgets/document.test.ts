@@ -222,6 +222,25 @@ describe("the base style sheet", () => {
     style.remove();
     document.body.innerHTML = "";
   });
+
+  test("draws diagram text in two weights, 400 and 500", () => {
+    const html = buildWidgetDocument({
+      ...FULL,
+      code: "",
+      theme: THEME,
+      origin: ORIGIN,
+    });
+    const css = parse(html).head.querySelector("style")!.textContent ?? "";
+    const weights = new Set(
+      Array.from(
+        css.matchAll(
+          /:where\([^)]*(?:\.node|svg \.t)[^{]*\{ font-weight: (\d+)/g
+        ),
+        ([, weight]) => weight
+      )
+    );
+    expect([...weights].sort()).toEqual(["400", "500"]);
+  });
 });
 
 describe("names for compatibility with Claude models", () => {
