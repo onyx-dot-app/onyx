@@ -13,7 +13,10 @@ import {
   createIntegration,
   startOrganizationOAuth,
 } from "@/lib/integrations/svc";
-import type { IntegrationCreate } from "@/lib/integrations/types";
+import type {
+  IntegrationAccessDraft,
+  IntegrationCreate,
+} from "@/lib/integrations/types";
 import {
   integrationDetailHref,
   withConnectionTest,
@@ -24,10 +27,7 @@ import {
 } from "@/lib/oauth/launch";
 import type { SignInDraft } from "@/sections/integrations/signIn";
 import { availabilityAfterAdd } from "@/sections/integrations/IntegrationAccessFields";
-import {
-  accessChanges,
-  type IntegrationAccessDraft,
-} from "@/sections/integrations/IntegrationAccessSection";
+import { accessChanges } from "@/sections/integrations/IntegrationAccessSection";
 
 interface FinishCreate {
   /** The user's own private integration, through the member routes. */

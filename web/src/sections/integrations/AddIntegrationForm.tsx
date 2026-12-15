@@ -32,6 +32,7 @@ import { introspectGraphQL } from "@/lib/integrations/svc";
 import type {
   EndpointLineError,
   GraphQLConfig,
+  IntegrationAccessDraft,
   IntegrationConfig,
   IntegrationShape,
   McpTransport,
@@ -58,7 +59,6 @@ import CatalogSuggestion from "@/sections/integrations/CatalogSuggestion";
 import UseExistingSuggestion from "@/sections/integrations/UseExistingSuggestion";
 import IntegrationAccessSection, {
   EMPTY_ACCESS_DRAFT,
-  type IntegrationAccessDraft,
 } from "@/sections/integrations/IntegrationAccessSection";
 import IntegrationIdentitySection from "@/sections/integrations/IntegrationIdentitySection";
 import IntegrationAdvancedSection, {

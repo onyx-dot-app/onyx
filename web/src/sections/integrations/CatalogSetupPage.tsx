@@ -24,7 +24,10 @@ import {
   useFinishIntegrationCreate,
 } from "@/lib/integrations/create";
 import { useIntegrationCatalog } from "@/lib/integrations/hooks";
-import type { CatalogIntegrationView } from "@/lib/integrations/types";
+import type {
+  CatalogIntegrationView,
+  IntegrationAccessDraft,
+} from "@/lib/integrations/types";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import {
@@ -43,7 +46,6 @@ import { catalogLogo } from "@/sections/integrations/integrationLogo";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import IntegrationAccessSection, {
   EMPTY_ACCESS_DRAFT,
-  type IntegrationAccessDraft,
 } from "@/sections/integrations/IntegrationAccessSection";
 import IntegrationAdvancedSection from "@/sections/integrations/IntegrationAdvancedSection";
 import IntegrationIdentitySection from "@/sections/integrations/IntegrationIdentitySection";

@@ -14,6 +14,7 @@ import type {
   PluginInstallationPolicy,
   IntegrationAvailability,
   IntegrationAvailabilityUpdate,
+  IntegrationAccessDraft,
 } from "@/lib/integrations/types";
 import {
   groupSettingChanges,
@@ -38,17 +39,6 @@ const AVAILABILITY_OF = {
   Exclude<PluginInstallationPolicy, "DEFAULT">,
   IntegrationAvailability
 >;
-
-/** The admin's edits of who gets an integration, over its stored access. */
-export interface IntegrationAccessDraft {
-  /** Null keeps the stored organization setting. */
-  policy: IntegrationAvailability | null;
-  /** By group ID; null removes the group's setting. */
-  groupEdits: ReadonlyMap<number, GroupSettingRow | null>;
-  removedUserIds: ReadonlySet<string>;
-  /** The users that the picker added. */
-  stagedUsers: MinimalUserSnapshot[];
-}
 
 export const EMPTY_ACCESS_DRAFT: IntegrationAccessDraft = {
   policy: null,
