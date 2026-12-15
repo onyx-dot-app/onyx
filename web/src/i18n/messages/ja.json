@@ -12337,14 +12337,26 @@
           "label": "図を拡大"
         },
         "renderError": {
-          "title": "この図を表示できませんでした"
+          "title": "この図を表示できません"
         },
-        "loading": "図を描画しています…",
+        "loading": "図を読み込んでいます…",
         "viewer": {
-          "zoomIn": "拡大",
-          "zoomOut": "縮小",
+          "canvas": {
+            "label": "図の領域"
+          },
+          "zoomIn": {
+            "label": "拡大",
+            "tooltip": "拡大 (+)"
+          },
+          "zoomOut": {
+            "label": "縮小",
+            "tooltip": "縮小 (-)"
+          },
           "zoomLevel": "{scale, number, percent}",
-          "fit": "画面に合わせる",
+          "fit": {
+            "label": "表示に合わせる",
+            "tooltip": "表示に合わせる (0)"
+          },
           "download": "SVG をダウンロード"
         }
       },

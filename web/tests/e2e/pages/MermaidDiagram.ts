@@ -1,5 +1,8 @@
 import { type Locator, type Page, expect } from "@playwright/test";
 
+/** Set on the panel to tell later whether React kept it. */
+const KEPT_PANEL_MARK = "data-e2e-kept";
+
 /**
  * A ```` ```mermaid ```` block in answer text: the diagram panel and its
  * large view.
@@ -10,10 +13,11 @@ export class MermaidDiagram {
   readonly showCodeButton: Locator;
   readonly showDiagramButton: Locator;
   readonly expandButton: Locator;
+  readonly renderError: Locator;
   readonly viewer: Locator;
   readonly viewerCanvas: Locator;
   readonly zoomInButton: Locator;
-  readonly downloadLink: Locator;
+  readonly downloadButton: Locator;
 
   /** `answer` holds the block as its only code block, such as one AI message. */
   constructor(answer: Locator) {
@@ -26,12 +30,15 @@ export class MermaidDiagram {
     this.expandButton = this.panel.getByRole("button", {
       name: "Expand diagram",
     });
+    this.renderError = this.panel.getByRole("status");
     this.viewer = this.page.getByRole("dialog");
     this.viewerCanvas = this.viewer
       .getByTestId("mermaid-viewer")
       .getByRole("img");
     this.zoomInButton = this.viewer.getByRole("button", { name: "Zoom in" });
-    this.downloadLink = this.viewer.getByRole("link", { name: "Download SVG" });
+    this.downloadButton = this.viewer.getByRole("button", {
+      name: "Download SVG",
+    });
   }
 
   diagram(label: string): Locator {
@@ -47,11 +54,59 @@ export class MermaidDiagram {
     ).not.toHaveCount(0);
   }
 
-  async expectRenderError(source: string): Promise<void> {
-    await expect(
-      this.panel.getByText("Couldn't render this diagram")
-    ).toBeVisible();
+  /** The block shows its source as code and no diagram. */
+  async expectCode(source: string, label = "Diagram"): Promise<void> {
     await expect(this.panel.locator("pre")).toContainText(source);
+    await expect(this.diagram(label)).toHaveCount(0);
+  }
+
+  async expectRenderError(message: string, source: string): Promise<void> {
+    await expect(this.renderError).toContainText("Could not show this diagram");
+    await expect(this.renderError).toContainText(message);
+    await this.expectCode(source);
+  }
+
+  /** The diagram's SVG holds no script, handler, HTML or global CSS. */
+  async expectInert(): Promise<void> {
+    const svg = this.panel.locator("svg[aria-hidden]");
+    await expect(svg).toHaveCount(1);
+    await expect(
+      svg.locator(
+        'script, foreignObject, [href^="javascript"], [*|href^="javascript"]'
+      )
+    ).toHaveCount(0);
+    const handlers = await svg.evaluate((element) =>
+      [element, ...Array.from(element.querySelectorAll("*"))].flatMap((node) =>
+        node.getAttributeNames().filter((name) => name.startsWith("on"))
+      )
+    );
+    expect(handlers).toEqual([]);
+  }
+
+  /** Whether the page has a `@keyframes` rule of this name anywhere. */
+  async hasKeyframes(name: string): Promise<boolean> {
+    return this.page.evaluate(
+      (keyframes) =>
+        Array.from(document.styleSheets).some((sheet) =>
+          Array.from(sheet.cssRules).some(
+            (rule) =>
+              rule instanceof CSSKeyframesRule && rule.name === keyframes
+          )
+        ),
+      name
+    );
+  }
+
+  async markPanel(): Promise<void> {
+    await this.panel.evaluate(
+      (element, mark) => element.setAttribute(mark, ""),
+      KEPT_PANEL_MARK
+    );
+  }
+
+  /** The panel is the element `markPanel` marked: React did not remount it. */
+  async expectPanelKept(): Promise<void> {
+    await expect(this.panel).toHaveAttribute(KEPT_PANEL_MARK, "");
   }
 
   /** Mermaid leaves no scratch element in the page body. */
@@ -71,6 +126,12 @@ export class MermaidDiagram {
     await this.showDiagramButton.click();
   }
 
+  /** Opens the large view with a click on the diagram. */
+  async openByClick(): Promise<void> {
+    await this.panel.getByTestId("mermaid-open").click();
+    await expect(this.viewer).toBeVisible();
+  }
+
   /** Opens the large view from the keyboard, as focus return applies to it. */
   async expand(): Promise<void> {
     await this.expandButton.focus();
@@ -78,19 +139,20 @@ export class MermaidDiagram {
     await expect(this.viewer).toBeVisible();
   }
 
-  /** Zooms in with the button and checks that the scale grew. */
+  /** Zooms in with the button and checks that the zoom level grew. */
   async zoomIn(): Promise<void> {
-    const before = await this.viewerCanvas.evaluate(
-      (element) => getComputedStyle(element).transform
-    );
+    const level = this.viewer.getByTestId("mermaid-zoom-level");
+    const before = Number.parseInt((await level.textContent()) ?? "0", 10);
     await this.zoomInButton.click();
     await expect
-      .poll(() =>
-        this.viewerCanvas.evaluate(
-          (element) => getComputedStyle(element).transform
-        )
-      )
-      .not.toBe(before);
+      .poll(async () => Number.parseInt((await level.textContent()) ?? "0", 10))
+      .toBeGreaterThan(before);
+  }
+
+  async download(): Promise<string> {
+    const download = this.page.waitForEvent("download");
+    await this.downloadButton.click();
+    return (await download).suggestedFilename();
   }
 
   async closeViewer(): Promise<void> {

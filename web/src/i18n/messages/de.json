@@ -12337,14 +12337,26 @@
           "label": "Diagramm vergrößern"
         },
         "renderError": {
-          "title": "Dieses Diagramm konnte nicht dargestellt werden"
+          "title": "Dieses Diagramm kann nicht angezeigt werden"
         },
-        "loading": "Diagramm wird dargestellt…",
+        "loading": "Diagramm wird geladen…",
         "viewer": {
-          "zoomIn": "Vergrößern",
-          "zoomOut": "Verkleinern",
+          "canvas": {
+            "label": "Diagrammbereich"
+          },
+          "zoomIn": {
+            "label": "Vergrößern",
+            "tooltip": "Vergrößern (+)"
+          },
+          "zoomOut": {
+            "label": "Verkleinern",
+            "tooltip": "Verkleinern (-)"
+          },
           "zoomLevel": "{scale, number, percent}",
-          "fit": "An Bildschirm anpassen",
+          "fit": {
+            "label": "An Ansicht anpassen",
+            "tooltip": "An Ansicht anpassen (0)"
+          },
           "download": "SVG herunterladen"
         }
       },

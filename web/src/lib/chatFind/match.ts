@@ -134,11 +134,11 @@ function isLinkWithoutText(node: MarkdownAstNode): boolean {
 export function answerFindSegments(
   content: string,
   {
-    includeMath = false,
+    includeRenderedSource = false,
     joinInline = false,
   }: {
-    /** Keep math and diagram source as text (find skips them). */
-    includeMath?: boolean;
+    /** Keep the source of math and diagrams as text (find skips them). */
+    includeRenderedSource?: boolean;
     /** A skipped inline node (a citation) does not split the run, and a
      * space before it goes when punctuation follows: "Done [1]." reads
      * "Done.". */
@@ -159,12 +159,12 @@ export function answerFindSegments(
     text = "";
   };
   const visit = (node: MarkdownAstNode) => {
-    if (includeMath && node.type === "inlineMath") {
+    if (includeRenderedSource && node.type === "inlineMath") {
       text += (node.value ?? "").replace(/\r?\n/g, " ");
       return;
     }
     // Block math is its own run, so two formulas never merge.
-    if (includeMath && node.type === "math") {
+    if (includeRenderedSource && node.type === "math") {
       flush();
       text += (node.value ?? "").replace(/\r?\n/g, " ");
       flush();
@@ -186,13 +186,10 @@ export function answerFindSegments(
     }
     if (node.type === "code") {
       flush();
-      // A closed mermaid fence shows as a diagram, which find skips like math.
+      // A closed Mermaid fence shows as a diagram, which find skips like math.
       if (
-        !includeMath &&
-        "lang" in node &&
-        typeof node.lang === "string" &&
-        node.lang.toLowerCase() === "mermaid" &&
-        node.data?.hProperties?.dataFenceOpen !== true
+        !includeRenderedSource &&
+        node.data?.hProperties?.dataMermaid === "closed"
       )
         return;
       // A code block shows one row per line.
@@ -226,7 +223,10 @@ export function answerFindSegments(
 /** An answer as one line of the text it shows, for a summary. Math keeps
  * its source, which reads better than nothing. */
 export function answerPlainText(content: string): string {
-  return answerFindSegments(content, { includeMath: true, joinInline: true })
+  return answerFindSegments(content, {
+    includeRenderedSource: true,
+    joinInline: true,
+  })
     .join(" ")
     .replace(/\s+/g, " ")
     .trim();

@@ -12337,14 +12337,26 @@
           "label": "Expand diagram"
         },
         "renderError": {
-          "title": "Couldn't render this diagram"
+          "title": "Could not show this diagram"
         },
-        "loading": "Rendering diagram…",
+        "loading": "Loading diagram…",
         "viewer": {
-          "zoomIn": "Zoom in",
-          "zoomOut": "Zoom out",
+          "canvas": {
+            "label": "Diagram area"
+          },
+          "zoomIn": {
+            "label": "Zoom in",
+            "tooltip": "Zoom in (+)"
+          },
+          "zoomOut": {
+            "label": "Zoom out",
+            "tooltip": "Zoom out (-)"
+          },
           "zoomLevel": "{scale, number, percent}",
-          "fit": "Fit to screen",
+          "fit": {
+            "label": "Fit to view",
+            "tooltip": "Fit to view (0)"
+          },
           "download": "Download SVG"
         }
       },

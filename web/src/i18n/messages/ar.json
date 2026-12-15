@@ -12337,14 +12337,26 @@
           "label": "توسيع المخطط"
         },
         "renderError": {
-          "title": "تعذّر عرض هذا المخطط"
+          "title": "لا يمكن عرض هذا المخطط"
         },
-        "loading": "جارٍ عرض المخطط…",
+        "loading": "جارٍ تحميل المخطط…",
         "viewer": {
-          "zoomIn": "تكبير",
-          "zoomOut": "تصغير",
+          "canvas": {
+            "label": "منطقة المخطط"
+          },
+          "zoomIn": {
+            "label": "تكبير",
+            "tooltip": "تكبير (+)"
+          },
+          "zoomOut": {
+            "label": "تصغير",
+            "tooltip": "تصغير (-)"
+          },
           "zoomLevel": "{scale, number, percent}",
-          "fit": "ملاءمة الشاشة",
+          "fit": {
+            "label": "ملاءمة العرض",
+            "tooltip": "ملاءمة العرض (0)"
+          },
           "download": "تنزيل SVG"
         }
       },

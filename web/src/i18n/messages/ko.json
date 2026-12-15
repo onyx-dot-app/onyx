@@ -12337,14 +12337,26 @@
           "label": "다이어그램 확대"
         },
         "renderError": {
-          "title": "이 다이어그램을 표시할 수 없습니다"
+          "title": "다이어그램을 표시할 수 없습니다"
         },
-        "loading": "다이어그램을 그리는 중…",
+        "loading": "다이어그램을 불러오는 중…",
         "viewer": {
-          "zoomIn": "확대",
-          "zoomOut": "축소",
+          "canvas": {
+            "label": "다이어그램 영역"
+          },
+          "zoomIn": {
+            "label": "확대",
+            "tooltip": "확대 (+)"
+          },
+          "zoomOut": {
+            "label": "축소",
+            "tooltip": "축소 (-)"
+          },
           "zoomLevel": "{scale, number, percent}",
-          "fit": "화면에 맞추기",
+          "fit": {
+            "label": "보기에 맞추기",
+            "tooltip": "보기에 맞추기 (0)"
+          },
           "download": "SVG 다운로드"
         }
       },

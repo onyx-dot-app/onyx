@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext } from "react";
 import type { ExtraProps } from "react-markdown";
 import type { Element, ElementContent } from "hast";
 import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
@@ -43,13 +43,17 @@ export function AnswerCodeBlock({
     code?.data?.meta ?? undefined
   );
   const source = code ? textOf(code.children).replace(/\n$/, "") : "";
-  const fenceOpen = code?.properties.dataFenceOpen === true;
-  // Whether this block first showed as open code.
-  const [streamed] = useState(fenceOpen);
+  // Set by `remarkMermaidFences`.
+  const mermaid = code?.properties.dataMermaid;
   return (
     <div data-testid="answer-code-block" className="not-prose">
-      {language?.toLowerCase() === "mermaid" && !fenceOpen ? (
-        <MermaidBlock source={source} streamed={streamed} />
+      {mermaid === "open" || mermaid === "closed" ? (
+        <MermaidBlock
+          source={source}
+          open={mermaid === "open"}
+          streaming={streaming}
+          fileName={fileName}
+        />
       ) : (
         <CodeBlockBody
           code={source}

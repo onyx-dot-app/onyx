@@ -12337,14 +12337,26 @@
           "label": "Ampliar diagrama"
         },
         "renderError": {
-          "title": "No se pudo mostrar este diagrama"
+          "title": "No se puede mostrar este diagrama"
         },
-        "loading": "Generando el diagrama…",
+        "loading": "Cargando el diagrama…",
         "viewer": {
-          "zoomIn": "Acercar",
-          "zoomOut": "Alejar",
+          "canvas": {
+            "label": "Área del diagrama"
+          },
+          "zoomIn": {
+            "label": "Acercar",
+            "tooltip": "Acercar (+)"
+          },
+          "zoomOut": {
+            "label": "Alejar",
+            "tooltip": "Alejar (-)"
+          },
           "zoomLevel": "{scale, number, percent}",
-          "fit": "Ajustar a la pantalla",
+          "fit": {
+            "label": "Ajustar a la vista",
+            "tooltip": "Ajustar a la vista (0)"
+          },
           "download": "Descargar SVG"
         }
       },

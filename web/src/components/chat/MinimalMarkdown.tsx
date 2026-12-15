@@ -1,5 +1,5 @@
 import { AnswerCodeBlock, InlineCode } from "@/lib/answerText/codeBlocks";
-import { remarkOpenMermaidFence } from "@/lib/answerText/remarkOpenMermaidFence";
+import { MARKDOWN_REMARK_PLUGINS } from "@/lib/answerText/remarkPlugins";
 import {
   MemoizedLink,
   MemoizedParagraph,
@@ -7,8 +7,6 @@ import {
 import { useMemo, CSSProperties } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import type { PluggableList } from "unified";
-import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import { transformLinkUri } from "@/lib/utils";
@@ -27,11 +25,6 @@ interface MinimalMarkdownProps {
   components?: MinimalMarkdownComponentOverrides;
 }
 
-const REMARK_PLUGINS: PluggableList = [
-  remarkOpenMermaidFence,
-  remarkGfm,
-  [remarkMath, { singleDollarTextMath: false }],
-];
 const REHYPE_PLUGINS: PluggableList = [rehypeKatex, rehypeDirection];
 
 export default function MinimalMarkdown({
@@ -68,7 +61,7 @@ export default function MinimalMarkdown({
         )}
         components={markdownComponents}
         rehypePlugins={REHYPE_PLUGINS}
-        remarkPlugins={REMARK_PLUGINS}
+        remarkPlugins={MARKDOWN_REMARK_PLUGINS}
         urlTransform={transformLinkUri}
       >
         {content}

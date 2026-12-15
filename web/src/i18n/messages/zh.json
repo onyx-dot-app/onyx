@@ -12337,14 +12337,26 @@
           "label": "展开图表"
         },
         "renderError": {
-          "title": "无法显示此图表"
+          "title": "此图表无法显示"
         },
-        "loading": "正在绘制图表…",
+        "loading": "正在加载图表…",
         "viewer": {
-          "zoomIn": "放大",
-          "zoomOut": "缩小",
+          "canvas": {
+            "label": "图表区域"
+          },
+          "zoomIn": {
+            "label": "放大",
+            "tooltip": "放大 (+)"
+          },
+          "zoomOut": {
+            "label": "缩小",
+            "tooltip": "缩小 (-)"
+          },
           "zoomLevel": "{scale, number, percent}",
-          "fit": "适应屏幕",
+          "fit": {
+            "label": "适应视图",
+            "tooltip": "适应视图 (0)"
+          },
           "download": "下载 SVG"
         }
       },

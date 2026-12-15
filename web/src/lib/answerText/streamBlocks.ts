@@ -49,9 +49,12 @@ export function endsInOpenCodeFence(text: string): boolean {
       if (isBlankLine(rest)) continue;
       const left = rest.slice(0, fence.indent);
       if (depth >= fence.depth && !/\S/.test(left)) {
-        const closing = rest.trim();
+        // A closing fence sits at most 3 spaces into its container.
+        const closing = /^ {0,3}(`+|~+)[ \t]*$/.exec(
+          rest.slice(fence.indent)
+        )?.[1];
         if (
-          /^(`+|~+)$/.test(closing) &&
+          closing &&
           closing[0] === fence.marker[0] &&
           closing.length >= fence.marker.length
         )

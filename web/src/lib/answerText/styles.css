@@ -92,32 +92,47 @@
 }
 
 .answer-mermaid {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   padding: 1rem;
-  overflow: hidden;
+  overflow-x: auto;
 }
 
-.answer-mermaid-svg {
-  max-width: 100%;
+.answer-mermaid-image {
+  position: relative;
+  margin-inline: auto;
 }
 
-.answer-mermaid-svg > svg {
+.answer-mermaid-image svg {
   display: block;
-  max-width: 100%;
+  width: 100%;
   height: auto;
-  max-height: 32rem;
+}
+
+.answer-mermaid-open {
+  position: absolute;
+  inset: 0;
+  cursor: zoom-in;
 }
 
 .answer-mermaid-pending {
-  min-height: 12rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* The large view shares the panel's surface, which the diagram's colours
+   are built on. */
+.opal-modal-card:has(.answer-mermaid-viewer) {
+  background: var(--background-tint-00);
+}
+
+.dark .opal-modal-card:has(.answer-mermaid-viewer) {
+  background: var(--background-neutral-01);
 }
 
 .answer-mermaid-viewer {
   position: relative;
-  width: 100%;
-  height: calc(var(--opal-modal-available-height) - 8rem);
+  flex: 1;
+  min-height: 0;
   overflow: hidden;
   cursor: grab;
   touch-action: none;
@@ -126,6 +141,11 @@
 
 .answer-mermaid-viewer:active {
   cursor: grabbing;
+}
+
+.answer-mermaid-viewer:focus-visible {
+  outline: 2px solid var(--border-05);
+  outline-offset: -2px;
 }
 
 .answer-mermaid-canvas {

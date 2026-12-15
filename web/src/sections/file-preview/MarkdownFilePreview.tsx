@@ -2,21 +2,14 @@
 
 import ReactMarkdown from "react-markdown";
 import type { PluggableList } from "unified";
-import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import { rehypeDirection } from "@/lib/rehypeDirection";
 import { transformLinkUri, URI_SCHEME_REGEX } from "@/lib/utils";
 import "katex/dist/katex.min.css";
 import "@/lib/answerText/styles.css";
 import { AnswerCodeBlock, InlineCode } from "@/lib/answerText/codeBlocks";
-import { remarkOpenMermaidFence } from "@/lib/answerText/remarkOpenMermaidFence";
+import { MARKDOWN_REMARK_PLUGINS } from "@/lib/answerText/remarkPlugins";
 
-const REMARK_PLUGINS: PluggableList = [
-  remarkOpenMermaidFence,
-  remarkGfm,
-  [remarkMath, { singleDollarTextMath: false }],
-];
 const REHYPE_PLUGINS: PluggableList = [rehypeKatex, rehypeDirection];
 
 interface MarkdownFilePreviewProps {
@@ -41,7 +34,7 @@ export function MarkdownFilePreview({
   const document = (
     <ReactMarkdown
       className="prose prose-onyx max-w-none text-sm wrap-break-word"
-      remarkPlugins={REMARK_PLUGINS}
+      remarkPlugins={MARKDOWN_REMARK_PLUGINS}
       rehypePlugins={REHYPE_PLUGINS}
       urlTransform={transformLinkUri}
       components={{

@@ -3,16 +3,25 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { remarkDetails } from "@/lib/answerText/remarkDetails";
 import { remarkGithubAlerts } from "@/lib/answerText/remarkGithubAlerts";
-import { remarkOpenMermaidFence } from "@/lib/answerText/remarkOpenMermaidFence";
+import { remarkMermaidFences } from "@/lib/answerText/remarkMermaidFences";
+
+/**
+ * The remark plugins of every markdown view that renders code blocks with
+ * `AnswerCodeBlock`: GFM, `$$…$$` math and Mermaid fences.
+ */
+export const MARKDOWN_REMARK_PLUGINS: PluggableList = [
+  remarkGfm,
+  [remarkMath, { singleDollarTextMath: false }],
+  remarkMermaidFences,
+];
 
 /**
  * The remark plugins of answer markdown, shared by `AnswerMarkdown` and find
- * in chat. Math is `$$…$$` only (see `prepareAnswerMarkdown`).
+ * in chat, so both read each fence the same way. Math is `$$…$$` only (see
+ * `prepareAnswerMarkdown`).
  */
 export const ANSWER_REMARK_PLUGINS: PluggableList = [
-  remarkOpenMermaidFence,
-  remarkGfm,
-  [remarkMath, { singleDollarTextMath: false }],
+  ...MARKDOWN_REMARK_PLUGINS,
   remarkGithubAlerts,
   remarkDetails,
 ];

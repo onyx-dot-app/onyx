@@ -26,6 +26,10 @@ describe("endsInOpenCodeFence", () => {
     ["> ```\n> x\n>\n> more code", true],
     ["- ```\n  x\n```\nnew fence", true],
     ["- ```\n  x\n  ```\n\nafter", false],
+    ["```\nx\n   ```", false],
+    ["```\nx\n    ```", true],
+    ["```\nx\n```  ", false],
+    ["1.  ```\n    x\n    ```", false],
   ])("%j: %s", (text, open) => {
     expect(endsInOpenCodeFence(text)).toBe(open);
   });

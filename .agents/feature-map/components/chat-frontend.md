@@ -573,19 +573,27 @@
   full screen, so Escape skips that step. Then it closes the active file's
   tab, back on its tile, or on the Files tab for a file without one, or the
   active document's tab, then closes the panel. Multi-model turns have no sandbox, so they publish no files.
-- **A user reads a diagram in an answer.** A closed ```` ```mermaid ```` fence
-  renders as a diagram in the code panel (`lib/answerText/mermaidBlock.tsx`),
-  in every pipeline that uses `AnswerCodeBlock` (answers, deep research
-  reports, markdown file previews, `MinimalMarkdown`). `remarkOpenMermaidFence`
-  marks a fence whose closing fence has not arrived; it stays code, so a
-  streaming fence switches to the diagram once, when it closes. The header
-  toggles the source, copies it, and opens a large view with pan, zoom (wheel,
-  pinch, buttons, + / - / 0) and Download SVG. `lib/answerText/mermaid.ts`
-  imports `mermaid` only on first use, renders one diagram at a time, themes
-  it from the Onyx tokens (`@onyx-ai/shared/native`) for light and dark,
-  sanitizes the SVG with DOMPurify, and caches up to 64 renders by source and
-  theme. Source that Mermaid cannot parse shows as code with a notice. Message
-  copy keeps the source as a code block.
+- **A user reads a diagram in an answer.** A closed ```` ```mermaid ````
+  fence renders as a diagram in the code panel (`lib/answerText/mermaidBlock.tsx`),
+  in every pipeline built on `MARKDOWN_REMARK_PLUGINS`
+  (`lib/answerText/remarkPlugins.ts`): answers, deep research reports,
+  markdown file previews and `MinimalMarkdown`. `remarkMermaidFences` is the
+  one place that decides a fence is Mermaid (its parsed language, so
+  `mermaid:flow.mmd` and `flow.mermaid` count) and whether it has closed
+  (`web/src/lib/answerText/streamBlocks.ts:endsInOpenCodeFence`); `AnswerCodeBlock` and find in chat
+  read its `data-mermaid` state. An open fence stays code in the same panel and
+  switches once when it closes. A diagram renders only near the view. The
+  header toggles the source, copies it, and opens a large view (also by a
+  click on the diagram) with pan, zoom (wheel, pinch, buttons, + / - / 0, arrow
+  keys) and Download SVG. `lib/answerText/mermaid.ts` imports `mermaid` on
+  first use, renders one diagram per task, themes it from the web tokens on
+  the page for light and dark, keeps `%%{init}%%` from changing security,
+  HTML labels or CSS, drops a diagram that needs HTML labels (it shows as code
+  with a notice), sanitizes the SVG with DOMPurify, and keeps the 64 most
+  recently used renders by source, theme and interface font. Message copy
+  keeps the source as a code block. The default system prompt
+  (`backend/onyx/prompts/chat_prompts.py`) tells the model that Mermaid blocks
+  render.
 - **A user rates, copies or shares an answer.** Copy renders rich text from the answer Markdown
   so code and tables keep their structure without chat controls. Its plain text
   uses tabs between table cells so a spreadsheet keeps the columns. Each answer table
