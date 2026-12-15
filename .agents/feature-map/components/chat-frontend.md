@@ -605,30 +605,47 @@
   model that Mermaid blocks render (`backend/onyx/chat/agent.py:DIAGRAM_CLIENT_ORIGINS`);
   other clients show the source as code and get nothing.
 - **A user sees a visual that the model drew.** A `show_widget` call (the
-  Visuals tool) shows a card right after its step, placed like a generated
-  image (`ProcessorState.placedOutputs`). While the arguments stream
-  (`tool_call_argument_delta` with `tool_type: "show_widget"`), the card shows
-  the amount written and a toggle to the code. `show_widget_start` completes
-  it, also on replay; `complete: false`, a stop or an error leaves the partial
-  code with a notice. `sections/chat/WidgetCard.tsx` mounts the visual near the
-  view, once, in `<iframe srcdoc sandbox="allow-scripts">`, and keeps it
-  mounted while the code shows. `lib/widgets/document.ts` builds the document:
-  a fixed prologue (doctype, a CSP that names the page's absolute origin and
-  allows only inline code and `/widget-libs/` scripts, the theme style, and the
-  bridge script of `lib/widgets/bridge.ts`), then the code. Only messages that
-  `lib/widgets/messages.ts:parseWidgetMessage` accepts (from that frame, origin
-  `"null"`, a known shape and size) reach the card. No `ready` in 5 s, or a
-  second frame load (the visual navigated), replaces the visual with its code.
-  A theme change posts `theme` to the frame instead of a new document. A
-  visual's `sendPrompt` shows its text in a confirm row only when the frame
-  has focus, at most once a second, without invisible characters; Send waits
-  1 s after each new text, and sends through `WidgetPromptContext`, which
-  `views/AppPage.tsx` provides (normal send, or the chat's queue while a
-  response runs). Shared chats provide no context, so their visuals send
-  nothing. The guide step (`widget_guide_start`) is one line with the
-  modules. `web/tools/prepare-public-assets.cjs` copies the Chart.js and D3 UMD
-  builds into the gitignored `/widget-libs/` folder of the web app's public
-  files before `dev` and `build`.
+  Visuals tool) has no timeline step: `ProcessorState.widgetGroupKeys` keeps
+  its group out of `toolTurnGroups`, and its visual is placed by its turn
+  (`ProcessorState.placedOutputs`), between the text before and after it.
+  `sections/chat/WidgetCard.tsx` draws it on the page background at the
+  column's width, in `<iframe srcdoc sandbox="allow-scripts" csp=…>`. A card
+  that first renders while the arguments stream (`tool_call_argument_delta`
+  with `tool_type: "show_widget"`) mounts at once with an empty live document
+  and posts `render` messages: `lib/widgets/document.ts:partialWidgetMarkup`
+  (no scripts, no unclosed last tag), and the full code once
+  `show_widget_start` has `complete: true`. The bridge morphs the body with
+  morphdom (new elements fade in) and runs the scripts once, in order, on the
+  final render. Other cards mount near the view (the transcript's
+  `observeNearViewport`) with their code in the document; a stopped or failed
+  call keeps its markup without scripts and a quiet notice.
+  `lib/widgets/document.ts` builds the document: a fixed prologue (doctype, a
+  CSP that names the page's absolute origin and allows only inline code and
+  `/widget-libs/` scripts, the theme variables and a base style sheet in
+  `:where()` that styles plain HTML and the `card`/`label`/`stat`/`grid`
+  classes, and the bridge script of `lib/widgets/bridge.ts`), then the code.
+  The bridge holds a per-frame secret in its closure and removes its own
+  element; `lib/widgets/messages.ts:parseWidgetMessage` accepts only messages
+  from that frame, origin `"null"`, with the secret, in a known shape. The
+  bridge says `alive` each second and `leaving` on `pagehide`/`beforeunload`;
+  `leaving`, 5 s without `alive` on a visible page, or two documents without
+  `ready` in 5 s each remove the frame with a quiet notice. A runtime error
+  shows a generic notice. A theme change posts `theme`; the bridge's
+  `onyx.applyChartTheme(Chart)` themes Chart.js and recolors it then. A
+  visual's `sendPrompt` sends at once when the frame has focus, at most once
+  a second, with invisible characters removed and blank runs collapsed,
+  through `WidgetSendContext`, which `views/AppPage.tsx` provides as a stable
+  callback over `web/src/lib/chat/submitUserText.ts:useSubmitUserText`, the entry the
+  composer also uses (answer a waiting question, send, or queue). It sends with
+  `OnSubmitProps.returnTo`, so the composer's draft stays; a refused send
+  shows a notice with Retry. Shared chats provide no context, so their visuals
+  send nothing. Colours come from `web/src/lib/appearance/answerPalette.ts`, which
+  Mermaid's theme also reads. The guide step (`widget_guide_start`) is one
+  line with the modules. `web/tools/prepare-public-assets.cjs` copies the
+  Chart.js, D3 and morphdom UMD builds into the gitignored `/widget-libs/`
+  folder of the web app's public files before `dev` and `build`;
+  `next.config.js` serves the font files with `Access-Control-Allow-Origin: *`
+  so the frame can load them.
 - **A user rates, copies or shares an answer.** Copy renders rich text from the answer Markdown
   so code and tables keep their structure without chat controls. Its plain text
   uses tabs between table cells so a spreadsheet keeps the columns. Each answer table
@@ -889,7 +906,7 @@ that arrive first do not decide the kind. `buildGroupsFromKeys` drops a group wi
 `CONTENT_PACKET_TYPES_SET`. Citation and stop packets update state instead of
 making their own step. Generated images accumulate across tool steps, unique
 by file ID, and render once, inline right after the step that made them; a
-visual is placed the same way, one per `show_widget` call
+visual, one per `show_widget` call, has no step and is placed by its turn
 (`ProcessorState.placedOutputs`)
 (`web/src/lib/timeline/chat/message/messageComponents/AgentMessage.tsx:buildSectionSegments`), as soon as they arrive. An image
 ends its step's run, so a later step starts a new run card. Later tool
