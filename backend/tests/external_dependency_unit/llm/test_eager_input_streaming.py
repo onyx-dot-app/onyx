@@ -8,10 +8,10 @@ from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import (
     GenerationOptions,
     GenerationRequest,
-    NamedToolChoice,
     ReasoningEffort,
     ToolCallDeltaEvent,
     ToolCallEndEvent,
+    ToolChoiceOptions,
     UserMessage,
 )
 from onyx.llm.multi_llm import LitellmLLM
@@ -35,15 +35,15 @@ def test_claude_streams_the_code_of_a_visual_while_it_writes_it(
         messages=[
             UserMessage(
                 content=(
-                    "Call show_widget with title monthly_sales and an SVG bar "
-                    "chart of 12 monthly values, one labeled <rect> and <text> "
-                    "per month."
+                    "Use the show_widget tool now: draw an SVG bar chart titled "
+                    "monthly_sales of 12 monthly values, with one labeled <rect> "
+                    "and <text> per month. Do not answer in text."
                 )
             )
         ],
         tools=[tool],
         options=GenerationOptions(
-            tool_choice=NamedToolChoice(name=tool.name),
+            tool_choice=ToolChoiceOptions.AUTO,
             reasoning_effort=ReasoningEffort.OFF,
             max_tokens=8000,
         ),
