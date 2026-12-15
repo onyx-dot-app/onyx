@@ -18788,30 +18788,31 @@ export interface components {
         /**
          * IntegrationAvailabilityUpdate
          * @description Who gets an integration, in one write: the company setting
-         *     (``state``), the groups to change (a group left out keeps its setting),
-         *     and the users that an admin gives it to. A scoped manager changes only
-         *     what ``IntegrationAccessScope`` allows.
+         *     (``state``), the group settings, and the user grants to add and to
+         *     remove.
          */
         IntegrationAvailabilityUpdate: {
+            /** Group Settings */
+            group_settings?: components["schemas"]["IntegrationGroupSettingChange"][];
+            /** Added User Ids */
+            added_user_ids?: string[];
             state?: components["schemas"]["IntegrationAvailability"] | null;
-            /**
-             * Group Settings
-             * @default []
-             */
-            group_settings: components["schemas"]["IntegrationGroupSettingChange"][];
-            /**
-             * Added User Ids
-             * @default []
-             */
-            added_user_ids: string[];
             /**
              * Removed User Ids
              * @default []
              */
             removed_user_ids: string[];
         };
-        /** IntegrationCreate */
+        /**
+         * IntegrationCreate
+         * @description A new integration, with the group settings and the user grants that it
+         *     starts with. A personal integration takes none.
+         */
         IntegrationCreate: {
+            /** Group Settings */
+            group_settings?: components["schemas"]["IntegrationGroupSettingChange"][];
+            /** Added User Ids */
+            added_user_ids?: string[];
             state?: components["schemas"]["IntegrationAvailability"] | null;
             /** Name */
             name: string;

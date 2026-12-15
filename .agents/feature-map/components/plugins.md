@@ -56,7 +56,7 @@ Group or user restriction needs EE.
   (`lib/customize/paths.ts:setUpCatalogEntryHref`), or else the prefilled add
   form, for global MANAGE_ACTIONS holders
   only; a server that any integration serves, also one that is Off, is not
-  requested; a type filter and search. While `setup_reason` is set, `PUT .../availability` refuses only a change that gives more access than now, a new user grant included (`integrations/service.py:set_availability__no_commit`: `check_company_setting_change`, `check_group_setting_changes`; the old `PUT /admin/mcp/server` route saves a shared sign-in's credentials before the access, and a per-user server's admin key after it); `POST /admin/integrations` refuses Required, and the old `PUT /admin/tool/custom/{id}` does not set Required (`default_chat_enabled`). `DELETE .../organization-connection` refuses a Required integration (`integrations/service.py:refuse_disconnect_while_required`).
+  requested; a type filter and search. While `setup_reason` is set, `PUT .../availability` refuses only a change that gives more access than now, a new user grant included (`integrations/service.py:set_availability__no_commit`: `check_company_setting_change`, `check_group_setting_changes`; the old `PUT /admin/mcp/server` route saves a shared sign-in's credentials before the access, and a per-user server's admin key after it); `POST /admin/integrations` refuses Required, for everyone or a group, but takes Available group settings and user grants, and the old `PUT /admin/tool/custom/{id}` does not set Required (`default_chat_enabled`). `DELETE .../organization-connection` refuses a Required integration (`integrations/service.py:refuse_disconnect_while_required`).
   The "Add" menu (here and on the Customize
   Integrations tab) has MCP server and Custom API, and Browse the directory
   (`?browse=1`, `lib/customize/paths.ts:browseIntegrationCatalogHref`,
@@ -142,11 +142,9 @@ Group or user restriction needs EE.
   section (`web/src/sections/integrations/IntegrationSignInSection.tsx` with
   `catalog`; Onyx's client sends `oauth_client` with provider mode `onyx`,
   the own client sends provider mode `discovery` with the client; an entry with
-  no client to choose sends a discovery client with none, and the sign-in registers one); and, for a
-  global action manager, the
-  access select (`IntegrationAccessFields`; Required is off while one
-  organization account signs in after Add; a scoped manager's integration
-  starts Off, given to that manager). Set up posts
+  no client to choose sends a discovery client with none, and the sign-in registers one); and, for an
+  action manager, the Access section (`IntegrationAccessSection` with
+  `create`, the same one as on Configuration; see below). Set up posts
   `POST /admin/integrations`
   with `config.catalog_key` and `config.products` and opens the Actions tab. The
   admin integration page (`sections/integrations/IntegrationDetailPage.tsx`)
@@ -160,13 +158,21 @@ Group or user restriction needs EE.
   Configuration tab ends with who gets the integration
   (`sections/integrations/IntegrationAccessSection.tsx`, its own Save and
   `useUnsavedChangesGuard`, over
-  `IntegrationAccessFields`): the access for everyone (only when
+  `IntegrationAccessFields`; its edits are an `IntegrationAccessDraft` over the
+  stored access, and `accessChanges` turns them into the write). Both create
+  forms render the same section with `create`: the form holds the draft, the
+  section has no Save, Cancel or unsaved guard, the stored access is empty
+  (Available for a global manager, Off for a scoped one), and Required, for
+  everyone and for each group, is off while one organization account signs
+  in after Add. It holds the access for everyone (a disabled select unless
   `access_scope.can_set_company_access`), Groups and Users. Both are one
   `IntegrationAccessFields:AccessList`: a label, a slot one pill row tall
   that holds opal `Tag`s or the empty text, and an `AddPeoplePicker` below.
   A group pill reads "Sales · Available" and opens a `Dropdown` picker of
   Restricted, Available and Required; its remove button drops the setting.
-  The groups that `access_scope.group_ids` allows can be added. A user pill
+  The groups that `access_scope.group_ids` allows, from
+  `GET /manage/user-groups/minimal?manageable_for=manage:actions` (none
+  without EE, which hides Groups), can be added. A user pill
   is the email, for each stored or staged grant (`AddPeoplePicker`, from
   `GET /users?manageable_for=manage:actions`: a scoped manager gets itself
   and the members of the groups it manages; shown only while the access for
@@ -584,6 +590,14 @@ on the tab that `setup_reason` needs, with `?test=1` unless the sign-in is
 for each user, whose admin account is not connected yet), show a create error in
 the Sign-in section, and take the Required clamp from
 `IntegrationAccessFields` (`createSignIn`, `sections/integrations/signIn.ts:setupPendingAfterAdd`).
+`useFinishIntegrationCreate` sends the Access draft in the create body:
+`state` only when the admin picked one, `group_settings` and
+`added_user_ids` (`IntegrationCreate` extends `IntegrationAccessGrants`, as
+`IntegrationAvailabilityUpdate` does). `create_integration__no_commit` checks
+them with `check_grant_scope` (as `set_availability__no_commit`) and saves
+them in the transaction of the integration; a personal create refuses them,
+and `admin_api.create_and_commit` refuses a Required group setting, as a
+Required company setting, while the setup needs something.
 An MCP URL goes through `POST /mcp/probe` for the transport and the
 sign-in. The suggested name is the server name, else the probe's
 `resource_name` (`oauth` and `auth_unknown`), else the host, and empty for an IP address or `localhost`. An `unreachable` probe keeps the typed URL with the error under it, so a first check stays on step 1.

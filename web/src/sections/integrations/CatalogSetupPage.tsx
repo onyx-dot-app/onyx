@@ -26,7 +26,7 @@ import {
 import { useIntegrationCatalog } from "@/lib/integrations/hooks";
 import type {
   CatalogIntegrationView,
-  IntegrationAvailability,
+  IntegrationAccessDraft,
 } from "@/lib/integrations/types";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
@@ -44,9 +44,9 @@ import CatalogProductPicker, {
 } from "@/sections/integrations/CatalogProductPicker";
 import { catalogLogo } from "@/sections/integrations/integrationLogo";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
-import IntegrationAccessFields, {
-  availabilityAfterAdd,
-} from "@/sections/integrations/IntegrationAccessFields";
+import IntegrationAccessSection, {
+  EMPTY_ACCESS_DRAFT,
+} from "@/sections/integrations/IntegrationAccessSection";
 import IntegrationAdvancedSection from "@/sections/integrations/IntegrationAdvancedSection";
 import IntegrationIdentitySection from "@/sections/integrations/IntegrationIdentitySection";
 import IntegrationSection from "@/sections/integrations/IntegrationSection";
@@ -171,7 +171,6 @@ interface CatalogSetupFormProps {
 function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
   const t = useTranslations("admin.integrations.catalog");
   const addCopy = useTranslations("admin.integrations.add");
-  const accessCopy = useTranslations("admin.integrations.access");
   const connectionCopy = useTranslations("plugins.member.connection");
   const oauthCopy = useTranslations("admin.credentials.oauth.signIn");
   const stateCopy = useIntegrationStateCopy();
@@ -199,7 +198,8 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
   const [selectedProducts, setSelectedProducts] = useState<ReadonlySet<string>>(
     () => new Set(entry.products.map((product) => product.key))
   );
-  const [access, setAccess] = useState<IntegrationAvailability>("available");
+  const [access, setAccess] =
+    useState<IntegrationAccessDraft>(EMPTY_ACCESS_DRAFT);
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -229,12 +229,8 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
       await finishCreate({
         own,
         signIn,
+        access,
         request: {
-          // A scoped manager's integration starts Off, given to the manager.
-          state:
-            isGlobalHolder && !own
-              ? availabilityAfterAdd(access, signIn)
-              : undefined,
           name: name.trim(),
           description: description.trim() || null,
           ...signInPayload(signIn),
@@ -348,16 +344,17 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
           />
         </>
       )}
-      {!own && isGlobalHolder && (
-        <IntegrationSection title={accessCopy("title")}>
-          <IntegrationAccessFields
-            name={name.trim()}
-            policy={access}
-            onPolicyChange={setAccess}
-            createSignIn={signIn}
-            disabled={busy}
-          />
-        </IntegrationSection>
+      {!own && (isGlobalHolder || isScopedManager) && (
+        <IntegrationAccessSection
+          create={{
+            name: name.trim(),
+            canSetCompanyAccess: isGlobalHolder,
+            signIn,
+            draft: access,
+            onChange: setAccess,
+            disabled: busy,
+          }}
+        />
       )}
       {!own && (
         <IntegrationAdvancedSection

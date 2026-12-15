@@ -74,7 +74,7 @@ interface IntegrationAccessFieldsProps {
 }
 
 /** Who gets an integration: the organization setting, the group settings
- * and the users with a grant. Create shows only the organization setting. */
+ * and the users with a grant. */
 export default function IntegrationAccessFields({
   name,
   policy,
@@ -85,9 +85,16 @@ export default function IntegrationAccessFields({
   users,
 }: IntegrationAccessFieldsProps) {
   const t = useTranslations("admin.integrations.access");
-  const policyOptions = useIntegrationPolicyOptions();
   const requiredBlocked =
     createSignIn !== undefined && setupPendingAfterAdd(createSignIn);
+  const policyOptions = useIntegrationPolicyOptions().map((option) => {
+    const blocked = requiredBlocked && option.value === "required";
+    return {
+      ...option,
+      disabled: blocked,
+      tooltip: blocked ? t("requiredAfterSetup") : undefined,
+    };
+  });
   const shownPolicy = createSignIn
     ? availabilityAfterAdd(policy, createSignIn)
     : policy;
@@ -119,14 +126,7 @@ export default function IntegrationAccessFields({
               placeholder={name ? t("select", { name }) : t("title")}
               value={shownPolicy}
               disabled={disabled || !onPolicyChange}
-              options={policyOptions.map((option) => {
-                const blocked = requiredBlocked && option.value === "required";
-                return {
-                  ...option,
-                  disabled: blocked,
-                  tooltip: blocked ? t("requiredAfterSetup") : undefined,
-                };
-              })}
+              options={policyOptions}
               onValueChange={(picked) => {
                 const next = AVAILABILITIES.find((option) => option === picked);
                 if (next) onPolicyChange?.(next);
@@ -143,8 +143,12 @@ export default function IntegrationAccessFields({
             description={t("groups.description")}
             empty={t("groups.empty")}
             items={groups.rows.map((row) => {
+              const choice =
+                requiredBlocked && row.choice === POLICY_OF.required
+                  ? POLICY_OF.available
+                  : row.choice;
               const setting = policyOptions.find(
-                (option) => POLICY_OF[option.value] === row.choice
+                (option) => POLICY_OF[option.value] === choice
               );
               const title = t("groups.item", {
                 name: row.group_name,

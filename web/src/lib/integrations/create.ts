@@ -13,7 +13,10 @@ import {
   createIntegration,
   startOrganizationOAuth,
 } from "@/lib/integrations/svc";
-import type { IntegrationCreate } from "@/lib/integrations/types";
+import type {
+  IntegrationAccessDraft,
+  IntegrationCreate,
+} from "@/lib/integrations/types";
 import {
   integrationDetailHref,
   withConnectionTest,
@@ -23,6 +26,8 @@ import {
   opensOAuthInSystemBrowser,
 } from "@/lib/oauth/launch";
 import type { SignInDraft } from "@/sections/integrations/signIn";
+import { availabilityAfterAdd } from "@/sections/integrations/IntegrationAccessFields";
+import { accessChanges } from "@/sections/integrations/IntegrationAccessSection";
 
 interface FinishCreate {
   /** The user's own private integration, through the member routes. */
@@ -33,7 +38,12 @@ interface FinishCreate {
   /** The page that opened the add, which the add returns to with no
    * sign-in. */
   returnTo?: PluginPagePath;
-  request: IntegrationCreate;
+  request: Omit<
+    IntegrationCreate,
+    "state" | "group_settings" | "added_user_ids"
+  >;
+  /** Who gets the integration, from the Access section of the add. */
+  access: IntegrationAccessDraft;
 }
 
 /** Adds an integration and leaves the add page: the request, the list
@@ -51,7 +61,13 @@ export function useFinishIntegrationCreate(): (
   const refreshIntegrationLists = useRefreshIntegrationLists();
   const signInToOwn = useSignInToOwnIntegration();
 
-  return async function finishCreate({ own, signIn, returnTo, request }) {
+  return async function finishCreate({
+    own,
+    signIn,
+    returnTo,
+    request,
+    access,
+  }) {
     const consent =
       !returnTo &&
       signIn.authMethod === "oauth2" &&
@@ -62,12 +78,29 @@ export function useFinishIntegrationCreate(): (
       consent && !opensOAuthInSystemBrowser()
         ? window.open("about:blank", "_blank")
         : null;
-    const created = await createIntegration(request, own).catch(
-      (error: unknown) => {
-        popup?.close();
-        throw error;
-      }
+    const grants = accessChanges(
+      { group_settings: [], user_grants: [] },
+      access
     );
+    const created = await createIntegration(
+      {
+        ...request,
+        // Left out, the server gives its default: Available, or Off for a
+        // scoped manager. Required waits until the setup is done.
+        state: access.policy
+          ? availabilityAfterAdd(access.policy, signIn)
+          : undefined,
+        group_settings: grants.group_settings.map((setting) => ({
+          ...setting,
+          state: setting.state && availabilityAfterAdd(setting.state, signIn),
+        })),
+        added_user_ids: grants.added_user_ids,
+      },
+      own
+    ).catch((error: unknown) => {
+      popup?.close();
+      throw error;
+    });
     toast.success(t("created", { name: created.name }));
     await refreshIntegrationLists();
     if (returnTo) {

@@ -56,6 +56,16 @@ jest.mock("react-markdown", () => ({
 jest.mock("@/lib/mcp/svc", () => ({
   streamMCPServerProbe: (...args: unknown[]) => mockProbe(...args),
 }));
+let mockGroups: { id: number; name: string }[] = [];
+jest.mock("@/hooks/useShareableGroups", () => ({
+  __esModule: true,
+  default: () => ({ data: mockGroups }),
+}));
+let mockUsers: { id: string; email: string }[] = [];
+jest.mock("@/hooks/useShareableUsers", () => ({
+  __esModule: true,
+  default: () => ({ data: mockUsers }),
+}));
 
 const linear = makeIntegration();
 const reports = makeIntegration({
@@ -92,6 +102,8 @@ beforeEach(() => {
   mockGlobalHolder = true;
   mockScopedManager = false;
   mockPlayground = false;
+  mockGroups = [];
+  mockUsers = [];
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -237,7 +249,7 @@ test("a link to a catalog entry opens its setup page", async () => {
   ).toBeVisible();
 });
 
-test("a scoped manager sets up a catalog entry with no access for everyone, and the server starts it Off", async () => {
+test("a scoped manager sees the starting access read-only on a catalog setup, and the server starts it Off", async () => {
   mockGlobalHolder = false;
   mockScopedManager = true;
   window.history.replaceState(
@@ -252,9 +264,9 @@ test("a scoped manager sets up a catalog entry with no access for everyone, and 
   render(<IntegrationsPage />);
 
   await screen.findByRole("heading", { level: 1, name: "Set up Notion" });
-  expect(
-    screen.queryByRole("combobox", { name: "Access of Notion" })
-  ).not.toBeInTheDocument();
+  const access = screen.getByRole("combobox", { name: "Access of Notion" });
+  expect(access).toHaveValue("Restricted");
+  expect(access).toBeDisabled();
   await setupUser().click(
     screen.getByRole("button", { name: new RegExp(`^${catalogCopy.submit}$`) })
   );
@@ -436,6 +448,49 @@ test("a setup offers Required, except for one account that signs in after the se
   expect(screen.getByRole("option", { name: /^Required/ })).toHaveAttribute(
     "aria-disabled",
     "true"
+  );
+});
+
+test("a setup gives the groups and the users of Access with Add, with no Save of its own", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  mockGroups = [{ id: 3, name: "Sales" }];
+  mockUsers = [{ id: "u2", email: "ana@example.com" }];
+  const fetchMock = mockList({
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
+  });
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
+  const user = setupUser();
+  const section = within(
+    await screen.findByRole("region", { name: copy.access.title })
+  );
+  await user.click(section.getByPlaceholderText(copy.access.groups.add));
+  await user.click(await screen.findByRole("option", { name: /^Sales/ }));
+  await user.click(section.getByRole("combobox", { name: "Access of Notion" }));
+  await user.click(screen.getByRole("option", { name: /^Restricted/ }));
+  await user.type(section.getByPlaceholderText(copy.access.users.add), "ana");
+  await user.click(
+    await screen.findByRole("option", { name: /ana@example.com/ })
+  );
+  expect(section.queryByRole("button", { name: /^Save/ })).toBeNull();
+
+  await user.click(
+    screen.getByRole("button", {
+      name: new RegExp(`^${catalogCopy.submit}$`),
+    })
+  );
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).toMatchObject({
+      state: "off",
+      group_settings: [{ group_id: 3, state: "available" }],
+      added_user_ids: ["u2"],
+    })
   );
 });
 

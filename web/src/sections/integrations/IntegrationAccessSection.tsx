@@ -7,12 +7,14 @@ import { toast } from "@opal/layouts";
 import { SvgUser } from "@opal/icons";
 import useShareableGroups from "@/hooks/useShareableGroups";
 import useShareableUsers from "@/hooks/useShareableUsers";
-import { Permission } from "@/lib/types";
+import { Permission, type MinimalUserSnapshot } from "@/lib/types";
 import { setIntegrationAvailability } from "@/lib/integrations/svc";
 import type {
   AdminIntegrationDetail,
   PluginInstallationPolicy,
   IntegrationAvailability,
+  IntegrationAvailabilityUpdate,
+  IntegrationAccessDraft,
 } from "@/lib/integrations/types";
 import {
   groupSettingChanges,
@@ -25,10 +27,8 @@ import IntegrationSection from "@/sections/integrations/IntegrationSection";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import { useRefreshIntegration } from "@/lib/integrations/hooks";
-import {
-  AddPeoplePicker,
-  useStagedPeople,
-} from "@/sections/modals/AddPeoplePicker";
+import { AddPeoplePicker } from "@/sections/modals/AddPeoplePicker";
+import type { SignInDraft } from "@/sections/integrations/signIn";
 import { fetchErrorDetail } from "@/lib/fetcher";
 
 const AVAILABILITY_OF = {
@@ -40,103 +40,60 @@ const AVAILABILITY_OF = {
   IntegrationAvailability
 >;
 
-interface IntegrationAccessSectionProps {
-  integration: Pick<
-    AdminIntegrationDetail,
-    | "id"
-    | "name"
-    | "state"
-    | "setup_reason"
-    | "organization_status"
-    | "group_settings"
-    | "user_grants"
-    | "access_scope"
-    | "can_manage"
-  >;
-  /** The section card, which takes focus when a page opens the section. */
-  ref?: Ref<HTMLDivElement>;
+export const EMPTY_ACCESS_DRAFT: IntegrationAccessDraft = {
+  policy: null,
+  groupEdits: new Map(),
+  removedUserIds: new Set(),
+  stagedUsers: [],
+};
+
+type StoredAccess = Pick<
+  AdminIntegrationDetail,
+  "group_settings" | "user_grants"
+>;
+
+/** The stored group settings, as rows. */
+function storedGroupRows(stored: StoredAccess): GroupSettingRow[] {
+  return stored.group_settings.map((setting) => ({
+    group_id: setting.group_id,
+    group_name: setting.group_name,
+    choice: POLICY_OF[setting.state],
+  }));
 }
 
-/** Who gets an organization integration: the access for everyone, the
- * group settings and the users that get it as Available. `access_scope`
- * says which of them the user can change. Save stores every change in one
- * write. A user who cannot manage the integration reads the group settings
- * and the users. */
-export default function IntegrationAccessSection({
-  integration,
-  ref,
-}: IntegrationAccessSectionProps) {
-  const t = useTranslations("admin.integrations.access");
-  const configurationCopy = useTranslations(
-    "admin.integrations.detail.configuration"
-  );
-  const refreshIntegration = useRefreshIntegration(integration.id);
-  const scope = integration.access_scope;
-  const readOnly = !integration.can_manage;
-  const storedGroups: GroupSettingRow[] = integration.group_settings.map(
-    (setting) => ({
-      group_id: setting.group_id,
-      group_name: setting.group_name,
-      choice: POLICY_OF[setting.state],
-    })
-  );
-  // Null until the user picks, so a refetch shows another admin's change.
-  const [policyDraft, setPolicyDraft] =
-    useState<IntegrationAvailability | null>(null);
-  const policy = policyDraft ?? integration.state;
-  // The user's own edits, by group ID (null: removed) and user ID, over the
-  // stored rows. A refetch then shows another admin's change, and Save sends
-  // only these edits.
-  const [groupEdits, setGroupEdits] = useState<
-    ReadonlyMap<number, GroupSettingRow | null>
-  >(new Map());
-  const [removedUserIds, setRemovedUserIds] = useState<ReadonlySet<string>>(
-    new Set()
-  );
-  const storedGroupIds = new Set(storedGroups.map((row) => row.group_id));
-  const groupRows = [
-    ...storedGroups.map((row) =>
-      groupEdits.has(row.group_id) ? groupEdits.get(row.group_id) : row
+/** The group rows that show: each stored row with its edit, then each
+ * added group. */
+function groupRowsOf(
+  stored: StoredAccess,
+  draft: IntegrationAccessDraft
+): GroupSettingRow[] {
+  const storedRows = storedGroupRows(stored);
+  const storedIds = new Set(storedRows.map((row) => row.group_id));
+  return [
+    ...storedRows.map((row) =>
+      draft.groupEdits.has(row.group_id)
+        ? draft.groupEdits.get(row.group_id)
+        : row
     ),
-    ...[...groupEdits.entries()]
-      .filter(([groupId]) => !storedGroupIds.has(groupId))
+    ...[...draft.groupEdits.entries()]
+      .filter(([groupId]) => !storedIds.has(groupId))
       .map(([, row]) => row),
   ].filter((row): row is GroupSettingRow => !!row);
-  const users = integration.user_grants.filter(
-    (user) => !removedUserIds.has(user.user_id)
-  );
-  const editGroup = (groupId: number, row: GroupSettingRow | null) =>
-    setGroupEdits(new Map(groupEdits).set(groupId, row));
-  // Only the users the user can give the integration to.
-  const { data: allUsers } = useShareableUsers({
-    includeApiKeys: false,
-    enabled: !readOnly,
-    manageableFor: Permission.MANAGE_ACTIONS,
-  });
-  const { data: allGroups } = useShareableGroups(!readOnly);
-  const inScope = (groupId: number) =>
-    !readOnly &&
-    (scope.group_ids === null || scope.group_ids.includes(groupId));
-  const groups = (allGroups ?? []).filter((group) => inScope(group.id));
-  // The server refuses a Save that changes a group or a user out of scope.
-  const readOnlyGroupIds = new Set(
-    groupRows.map((row) => row.group_id).filter((id) => !inScope(id))
-  );
-  const grantableUserIds = new Set((allUsers ?? []).map((user) => user.id));
-  const { stagedUsers, setStagedUsers, pickerProps } = useStagedPeople();
-  const listedUsers = [
-    ...users.map((user) => ({
-      id: user.user_id,
-      email: user.email,
-      staged: false,
-    })),
-    ...stagedUsers
-      .filter((staged) => !users.some((user) => user.user_id === staged.id))
-      .map((staged) => ({ id: staged.id, email: staged.email, staged: true })),
-  ];
-  const [busy, setBusy] = useState(false);
-  const changes = groupSettingChanges(storedGroups, groupRows).flatMap(
-    (change) =>
+}
+
+/** The group settings and the user grants that a write sends for the
+ * draft. Only the admin's own edits go out, so a group or a grant that
+ * another admin changed since the last refetch stays as it is. */
+export function accessChanges(
+  stored: StoredAccess,
+  draft: IntegrationAccessDraft
+): Required<Omit<IntegrationAvailabilityUpdate, "state">> {
+  const stagedIds = draft.stagedUsers.map((user) => user.id);
+  return {
+    group_settings: groupSettingChanges(
+      storedGroupRows(stored),
+      groupRowsOf(stored, draft)
+    ).flatMap((change) =>
       change.installation_policy === "DEFAULT"
         ? []
         : [
@@ -148,51 +105,165 @@ export default function IntegrationAccessSection({
                   : AVAILABILITY_OF[change.installation_policy],
             },
           ]
-  );
-  // Only this admin's own adds and removes go out, so a grant that another
-  // admin changed since the last refetch stays as it is.
-  const addedUserIds = stagedUsers
-    .map((user) => user.id)
-    .filter(
-      (id) => !integration.user_grants.some((user) => user.user_id === id)
-    );
-  // A user removed and then added back keeps the grant.
-  const removedIds = [...removedUserIds].filter(
-    (id) => !stagedUsers.some((user) => user.id === id)
-  );
-  const usersChanged = addedUserIds.length > 0 || removedIds.length > 0;
-  const dirty =
-    policy !== integration.state || changes.length > 0 || usersChanged;
-  const unsavedChanges = useUnsavedChangesGuard({ isDirty: dirty });
+    ),
+    added_user_ids: stagedIds.filter(
+      (id) => !stored.user_grants.some((user) => user.user_id === id)
+    ),
+    // A user removed and then added back keeps the grant.
+    removed_user_ids: [...draft.removedUserIds].filter(
+      (id) => !stagedIds.includes(id)
+    ),
+  };
+}
 
-  function discard() {
-    setPolicyDraft(null);
-    setGroupEdits(new Map());
-    setRemovedUserIds(new Set());
-    setStagedUsers([]);
-  }
+/** An add: the section's values go with Add, so it has no Save. */
+interface IntegrationAccessCreate {
+  name: string;
+  /** An organization-wide action manager picks the organization setting. A
+   * scoped manager's integration starts Off. */
+  canSetCompanyAccess: boolean;
+  /** The sign-in that Add saves: Required is off while it leaves the setup
+   * pending. */
+  signIn: SignInDraft;
+  draft: IntegrationAccessDraft;
+  onChange: (draft: IntegrationAccessDraft) => void;
+  disabled: boolean;
+}
+
+type StoredIntegration = Pick<
+  AdminIntegrationDetail,
+  | "id"
+  | "name"
+  | "state"
+  | "setup_reason"
+  | "organization_status"
+  | "group_settings"
+  | "user_grants"
+  | "access_scope"
+  | "can_manage"
+>;
+
+type IntegrationAccessSectionProps =
+  | {
+      integration: StoredIntegration;
+      /** The section card, which takes focus when a page opens the section. */
+      ref?: Ref<HTMLDivElement>;
+      create?: never;
+    }
+  | { create: IntegrationAccessCreate; integration?: never; ref?: never };
+
+/** Who gets an organization integration: the access for everyone, the
+ * group settings and the users that get it as Available. On Configuration,
+ * `access_scope` says which of them the user can change, and Save stores
+ * every change in one write; a user who cannot manage the integration reads
+ * them. On an add, the same fields go with Add. */
+export default function IntegrationAccessSection({
+  integration,
+  ref,
+  create,
+}: IntegrationAccessSectionProps) {
+  const t = useTranslations("admin.integrations.access");
+  const configurationCopy = useTranslations(
+    "admin.integrations.detail.configuration"
+  );
+  // An add starts with the organization setting it gets with no pick.
+  const stored: StoredIntegration = integration ?? {
+    id: 0,
+    name: create.name,
+    state: create.canSetCompanyAccess ? "available" : "off",
+    setup_reason: null,
+    organization_status: null,
+    group_settings: [],
+    user_grants: [],
+    access_scope: {
+      can_set_company_access: create.canSetCompanyAccess,
+      // The pickers offer only the groups and users in the user's scope.
+      group_ids: null,
+    },
+    can_manage: true,
+  };
+  const refreshIntegration = useRefreshIntegration(stored.id);
+  const scope = stored.access_scope;
+  const readOnly = !stored.can_manage;
+  // Kept empty until the user edits, so a refetch shows another admin's
+  // change. An add holds its draft in the form.
+  const [ownDraft, setOwnDraft] =
+    useState<IntegrationAccessDraft>(EMPTY_ACCESS_DRAFT);
+  const draft = create?.draft ?? ownDraft;
+  const setDraft = create?.onChange ?? setOwnDraft;
+  const policy = draft.policy ?? stored.state;
+  const groupRows = groupRowsOf(stored, draft);
+  const users = stored.user_grants.filter(
+    (user) => !draft.removedUserIds.has(user.user_id)
+  );
+  const editGroup = (groupId: number, row: GroupSettingRow | null) =>
+    setDraft({
+      ...draft,
+      groupEdits: new Map(draft.groupEdits).set(groupId, row),
+    });
+  // Only the users and the groups the user can give the integration to.
+  const { data: allUsers } = useShareableUsers({
+    includeApiKeys: false,
+    enabled: !readOnly,
+    manageableFor: Permission.MANAGE_ACTIONS,
+  });
+  const { data: allGroups } = useShareableGroups(
+    !readOnly,
+    Permission.MANAGE_ACTIONS
+  );
+  const inScope = (groupId: number) =>
+    !readOnly &&
+    (scope.group_ids === null || scope.group_ids.includes(groupId));
+  const groups = (allGroups ?? []).filter((group) => inScope(group.id));
+  // The server refuses a Save that changes a group or a user out of scope.
+  const readOnlyGroupIds = new Set(
+    groupRows.map((row) => row.group_id).filter((id) => !inScope(id))
+  );
+  const grantableUserIds = new Set((allUsers ?? []).map((user) => user.id));
+  const listedUsers = [
+    ...users.map((user) => ({
+      id: user.user_id,
+      email: user.email,
+      staged: false,
+    })),
+    ...draft.stagedUsers
+      .filter((staged) => !users.some((user) => user.user_id === staged.id))
+      .map((staged) => ({ id: staged.id, email: staged.email, staged: true })),
+  ];
+  const removeStagedUser = (userId: string) =>
+    setDraft({
+      ...draft,
+      stagedUsers: draft.stagedUsers.filter((user) => user.id !== userId),
+    });
+  const [busy, setBusy] = useState(false);
+  const disabled = create?.disabled ?? busy;
+  const changes = accessChanges(stored, draft);
+  const dirty =
+    policy !== stored.state ||
+    changes.group_settings.length > 0 ||
+    changes.added_user_ids.length > 0 ||
+    changes.removed_user_ids.length > 0;
+  const unsavedChanges = useUnsavedChangesGuard({ isDirty: !create && dirty });
 
   async function save() {
     setBusy(true);
     try {
-      await setIntegrationAvailability(integration.id, {
+      await setIntegrationAvailability(stored.id, {
         // Null keeps the company setting, so a group or user edit never
         // writes back a value that another admin has since changed.
-        state: policy !== integration.state ? policy : null,
-        group_settings: changes,
-        added_user_ids: addedUserIds,
-        removed_user_ids: removedIds,
+        state: policy !== stored.state ? policy : null,
+        ...changes,
       });
     } catch (saveError) {
       toast.error(fetchErrorDetail(saveError) ?? t("saveFailed"));
       setBusy(false);
       return;
     }
-    toast.success(t("saved", { name: integration.name }));
+    toast.success(t("saved", { name: stored.name }));
     // The drafts stay until the refetch has the saved access, so the old
     // access never shows in between.
     await refreshIntegration();
-    discard();
+    setOwnDraft(EMPTY_ACCESS_DRAFT);
     setBusy(false);
   }
 
@@ -201,14 +272,14 @@ export default function IntegrationAccessSection({
       ref={ref}
       title={t("title")}
       save={
-        readOnly
+        readOnly || create
           ? undefined
           : {
               dirty,
               busy,
               label: configurationCopy("saveLabel", { card: "access" }),
               onSave: () => void save(),
-              onCancel: discard,
+              onCancel: () => setOwnDraft(EMPTY_ACCESS_DRAFT),
             }
       }
     >
@@ -216,18 +287,21 @@ export default function IntegrationAccessSection({
       a change that gives more access. A missing client or header template
       keeps it not set up in each sign-in mode. */}
       {!readOnly &&
-        (integration.setup_reason === "missing_client" ||
-          integration.setup_reason === "missing_header_template" ||
-          integration.organization_status?.state === "not_set_up") && (
+        (stored.setup_reason === "missing_client" ||
+          stored.setup_reason === "missing_header_template" ||
+          stored.organization_status?.state === "not_set_up") && (
           <MessageCard variant="default" title={t("needsSetup")} />
         )}
       <IntegrationAccessFields
-        name={integration.name}
+        name={stored.name}
         policy={policy}
         onPolicyChange={
-          !readOnly && scope.can_set_company_access ? setPolicyDraft : undefined
+          !readOnly && scope.can_set_company_access
+            ? (next) => setDraft({ ...draft, policy: next })
+            : undefined
         }
-        disabled={busy}
+        createSignIn={create?.signIn}
+        disabled={disabled}
         groups={{
           rows: groupRows,
           candidates: readOnly ? undefined : groups,
@@ -238,14 +312,14 @@ export default function IntegrationAccessSection({
           // Stored and staged grants keep the list, so an edit never hides
           // itself.
           hasGrants:
-            integration.user_grants.length > 0 || stagedUsers.length > 0,
+            stored.user_grants.length > 0 || draft.stagedUsers.length > 0,
           items: listedUsers.map((user) => (
             <Tag
               key={user.id}
               icon={SvgUser}
               title={user.email}
               truncate
-              disabled={busy}
+              disabled={disabled}
               onRemove={
                 !readOnly &&
                 (user.staged ||
@@ -253,17 +327,20 @@ export default function IntegrationAccessSection({
                   grantableUserIds.has(user.id))
                   ? () =>
                       user.staged
-                        ? pickerProps.onRemoveUser(user.id)
-                        : setRemovedUserIds(
-                            new Set(removedUserIds).add(user.id)
-                          )
+                        ? removeStagedUser(user.id)
+                        : setDraft({
+                            ...draft,
+                            removedUserIds: new Set(draft.removedUserIds).add(
+                              user.id
+                            ),
+                          })
                   : undefined
               }
             />
           )),
           picker: !readOnly && (
             <AddPeoplePicker
-              disabled={busy}
+              disabled={disabled}
               existingUserIds={new Set()}
               existingGroupIds={new Set()}
               users={(allUsers ?? []).filter(
@@ -273,16 +350,28 @@ export default function IntegrationAccessSection({
               groups={[]}
               placeholder={t("users.add")}
               showStaged={false}
-              {...pickerProps}
+              stagedUsers={draft.stagedUsers}
+              stagedGroups={[]}
+              onAddUser={(user) =>
+                setDraft({
+                  ...draft,
+                  stagedUsers: [...draft.stagedUsers, user],
+                })
+              }
+              onRemoveUser={removeStagedUser}
+              onAddGroup={() => undefined}
+              onRemoveGroup={() => undefined}
             />
           ),
         }}
       />
-      <UnsavedChangesModal
-        open={unsavedChanges.confirmationOpen}
-        onCancel={unsavedChanges.cancelLeave}
-        onDiscard={unsavedChanges.discardAndLeave}
-      />
+      {!create && (
+        <UnsavedChangesModal
+          open={unsavedChanges.confirmationOpen}
+          onCancel={unsavedChanges.cancelLeave}
+          onDiscard={unsavedChanges.discardAndLeave}
+        />
+      )}
     </IntegrationSection>
   );
 }
