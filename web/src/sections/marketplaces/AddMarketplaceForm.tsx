@@ -16,6 +16,7 @@ import { InputVertical, Section } from "@opal/layouts";
 import { SvgArrowLeft } from "@opal/icons";
 import { createMarketplace, previewMarketplace } from "@/lib/marketplaces/api";
 import { useMarketplaceCopy } from "@/lib/marketplaces/hooks";
+import { usePanel } from "@/lib/customize/hooks";
 import type {
   MarketplaceDefaultPolicy,
   MarketplaceDetail,
@@ -58,7 +59,11 @@ export function AddMarketplaceForm({
     levels: MARKETPLACE_DEFAULT_POLICIES,
   });
   const [fields, setFields] = useState({ repository: "", folder: "", ref: "" });
-  const [scope, setScope] = useState<MarketplaceScope>("personal");
+  // In the admin panel a manager adds for the organization. A personal
+  // marketplace there is one that only the manager sees.
+  const [scope, setScope] = useState<MarketplaceScope>(
+    usePanel() === "admin" && isGlobalHolder ? "company" : "personal"
+  );
   const [policy, setPolicy] = useState<MarketplaceDefaultPolicy>("AVAILABLE");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState<"preview" | "add" | null>(null);

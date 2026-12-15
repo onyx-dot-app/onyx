@@ -19,6 +19,18 @@ export function skillOrigin(skill: Skill): SkillOrigin {
   return { kind: "upload" };
 }
 
+/** The marketplace filter value of the rows that come from `origin`. Only
+ * the id of a GitHub marketplace is read. */
+export function originFilterValue(
+  origin:
+    | { kind: Exclude<SkillOrigin["kind"], "marketplace"> }
+    | { kind: "marketplace"; marketplace: Pick<SkillMarketplace, "id"> }
+): string {
+  return origin.kind === "marketplace"
+    ? `marketplace:${origin.marketplace.id}`
+    : origin.kind;
+}
+
 /** Whose marketplace a row is in: the organization's, or Onyx's for a
  * built-in. */
 export type MarketplaceOwner = "organization" | "onyx";

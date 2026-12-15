@@ -17261,7 +17261,7 @@
       },
       "sync": {
         "now": "Sync now",
-        "requested": "Started a sync of {name}.",
+        "requested": "{name} is syncing.",
         "failed": "Could not start the sync.",
         "lastSync": "Last sync {date}",
         "never": "Not synced yet",
@@ -17284,7 +17284,8 @@
       "loadFailed": "Could not load the marketplaces.",
       "page": {
         "title": "Marketplaces",
-        "description": "GitHub repositories that publish plugins. Sync one to get its latest plugins."
+        "description": "GitHub repositories that publish plugins. Sync one to get its latest plugins.",
+        "descriptionWithLibraries": "Where the plugins of your organization come from: its library, its members, the GitHub repositories that it syncs, and Onyx."
       },
       "attention": {
         "failedTitle": "The last sync of {name} failed"
@@ -17302,7 +17303,10 @@
         "description": "Sync the repository as you. Onyx uses your GitHub connection if you have one.",
         "done": "Onyx now syncs {name} as you.",
         "doneWithoutGithub": "Onyx now syncs {name} as you, but you have not connected GitHub. Onyx can read only a public repository. Connect GitHub in Integrations.",
-        "failed": "Could not replace the login."
+        "failed": "Could not replace the login.",
+        "confirmTitle": "Replace the login of {name}?",
+        "confirmDescription": "Onyx syncs this marketplace as {email}. After this, Onyx syncs it as you, with your GitHub connection if you have one.",
+        "confirmDescriptionNoLogin": "After this, Onyx syncs this marketplace as you, with your GitHub connection if you have one."
       },
       "remove": {
         "label": "Uninstall",
@@ -17351,7 +17355,15 @@
         "notAvailable": "Not available to you"
       },
       "search": "Search marketplaces",
-      "copyLink": "Copy GitHub link"
+      "copyLink": "Copy GitHub link",
+      "library": {
+        "uploadOnly": "Upload only",
+        "managedByOnyx": "Managed by Onyx"
+      },
+      "viewPlugins": {
+        "label": "View in Plugins",
+        "row": "View the plugins of {name}"
+      }
     },
     "bulk": {
       "updated": "{count, plural, one {# plugin updated} other {# plugins updated}}",

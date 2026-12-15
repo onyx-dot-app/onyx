@@ -17261,7 +17261,7 @@
       },
       "sync": {
         "now": "지금 동기화",
-        "requested": "{name} 동기화를 시작했습니다.",
+        "requested": "{name}을(를) 동기화하고 있습니다.",
         "failed": "동기화를 시작할 수 없습니다.",
         "lastSync": "마지막 동기화 {date}",
         "never": "아직 동기화되지 않음",
@@ -17284,7 +17284,8 @@
       "loadFailed": "마켓플레이스를 불러올 수 없습니다.",
       "page": {
         "title": "마켓플레이스",
-        "description": "플러그인을 게시하는 GitHub 저장소입니다. 동기화하면 최신 플러그인을 가져옵니다."
+        "description": "플러그인을 게시하는 GitHub 저장소입니다. 동기화하면 최신 플러그인을 가져옵니다.",
+        "descriptionWithLibraries": "조직의 플러그인이 오는 곳입니다. 조직 라이브러리, 구성원, 동기화하는 GitHub 저장소, Onyx가 있습니다."
       },
       "attention": {
         "failedTitle": "{name}의 마지막 동기화에 실패했습니다"
@@ -17302,7 +17303,10 @@
         "description": "사용자 본인으로 저장소를 동기화합니다. GitHub 연결이 있으면 그 연결을 사용합니다.",
         "done": "이제 Onyx가 {name}을(를) 사용자 본인으로 동기화합니다.",
         "doneWithoutGithub": "이제 Onyx가 {name}을(를) 사용자 계정으로 동기화하지만 GitHub가 연결되어 있지 않습니다. Onyx는 공개 저장소만 읽을 수 있습니다. 통합에서 GitHub를 연결하세요.",
-        "failed": "로그인을 교체할 수 없습니다."
+        "failed": "로그인을 교체할 수 없습니다.",
+        "confirmTitle": "{name}의 로그인을 교체할까요?",
+        "confirmDescription": "Onyx는 이 마켓플레이스를 {email}(으)로 동기화합니다. 교체하면 Onyx가 사용자 본인으로 동기화하며, GitHub 연결이 있으면 그 연결을 사용합니다.",
+        "confirmDescriptionNoLogin": "교체하면 Onyx가 이 마켓플레이스를 사용자 본인으로 동기화하며, GitHub 연결이 있으면 그 연결을 사용합니다."
       },
       "remove": {
         "label": "제거",
@@ -17351,7 +17355,15 @@
         "notAvailable": "사용할 수 없음"
       },
       "search": "마켓플레이스 검색",
-      "copyLink": "GitHub 링크 복사"
+      "copyLink": "GitHub 링크 복사",
+      "library": {
+        "uploadOnly": "업로드 전용",
+        "managedByOnyx": "Onyx가 관리"
+      },
+      "viewPlugins": {
+        "label": "플러그인에서 보기",
+        "row": "{name}의 플러그인 보기"
+      }
     },
     "bulk": {
       "updated": "{count, plural, one {플러그인 #개 업데이트됨} other {플러그인 #개 업데이트됨}}",

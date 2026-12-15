@@ -115,18 +115,26 @@ A plugin never gives access to an integration. Onyx matches each MCP server of t
 
 ### Marketplaces
 
-A marketplace is a GitHub repository with a `.claude-plugin/marketplace.json` file. Each entry becomes one plugin. Users add one on **Customize → Plugins** with **Add → Add marketplace**. Admins can also use **Admin Panel → Plugins**. **Marketplaces**, next to **Add** in **Customize → Plugins** and in **Admin Panel → Plugins**, opens the **Marketplaces** page. Click a marketplace to see its source, its sync and its entries on its own page. Click **Marketplaces** in the path at the top to go back to the list. The list shows the personal marketplaces that you added and each company marketplace, with **Sync now**, **Default Access**, **Replace login** and **Uninstall**. Members see each company marketplace read-only.
+A marketplace is a GitHub repository with a `.claude-plugin/marketplace.json` file. Each entry becomes one plugin. Users add one on **Customize → Plugins** with **Add → Add marketplace**. Admins can also use **Admin Panel → Plugins**. There, **Marketplace Type** starts at **Company** for a user who can add a company marketplace. **Marketplaces**, next to **Add** in **Customize → Plugins** and in **Admin Panel → Plugins**, opens the **Marketplaces** page. Click a marketplace to see its source, its sync and its entries on its own page. Click **Marketplaces** in the path at the top to go back to the list. The list shows the personal marketplaces that you added and each company marketplace, with **Sync now**, **Default Access**, **Replace login** and **Uninstall**. Members see each company marketplace read-only.
 
 | Type | Who can add it | Who gets its plugins |
 | --- | --- | --- |
 | **Personal** | Any user | Only the user who adds it. Each new plugin starts off until that user turns it on. Nobody can share these plugins, and plugin managers do not see them. |
 | **Company** | A user with the organization-wide `manage:plugins` permission | The organization, as with a published plugin, under the **Default Access** of the marketplace |
 
+In **Admin Panel → Plugins**, **Marketplaces** always shows. Its page also lists the sources that no one adds: **Organization library**, **Made by members** and **Onyx library**. Each row shows its number of plugins. Click one of these rows to see its plugins in the Plugins table. **View in Plugins** in the **...** menu of a row does the same, also for a GitHub marketplace. A row with no plugins has no **View in Plugins**. The **Default Access** column shows the setting of the **Organization library** and of each company marketplace.
+
+<img
+  className="rounded-image"
+  src="/assets/admins/skills/marketplaces_page.webp"
+  alt="The Marketplaces page of Admin Panel Plugins, with Organization library, Made by members, a GitHub marketplace and Onyx library, and View in Plugins in an open row menu"
+/>
+
 The **Default Access** of a company marketplace is **Available**, **Installed**, **Required** or **Not available**. With **Required**, every member gets each plugin of the marketplace and cannot turn it off. Set the installation policy of one plugin to override the default. Only a user with the organization-wide `manage:plugins` permission manages a company marketplace. Members see it read-only.
 
-Onyx reads the repository with the login's connection to a [GitHub app](/admins/plugins/apps) from the catalog. With more than one, Onyx uses the first one that the login can use and is connected to. The login is the user who added the marketplace. A public repository needs no connection. If the login loses access or leaves, the sync fails with the reason. Another manager can click **Replace login** to become the login. Onyx then reads the repository with their GitHub connection, or without one for a public repository. The plugins, their versions and their shares stay.
+Onyx reads the repository with the login's connection to a [GitHub app](/admins/plugins/apps) from the catalog. With more than one, Onyx uses the first one that the login can use and is connected to. The login is the user who added the marketplace. A public repository needs no connection. If the login loses access or leaves, the sync fails with the reason. Another manager can click **Replace login** to become the login. Onyx names the current login and asks the manager to confirm. Onyx then reads the repository with their GitHub connection, or without one for a public repository. The plugins, their versions and their shares stay.
 
-A sync runs when a user adds the marketplace, clicks **Sync now**, or clicks **Replace login**. Onyx also syncs each marketplace whose last sync is more than a day old, once a day. Onyx Lite has no background worker, so it has no scheduled syncs. One sync of a marketplace runs at a time. **Sync now** is off while a sync runs. A sync adds a plugin for each new entry, adds a version when the files of an entry change, and deletes the plugin of an entry that is gone. Each plugin has the name of its entry in `marketplace.json`. Blocked and not supported entries keep their plugins. A sync that cannot read the marketplace changes nothing.
+A sync runs when a user adds the marketplace, clicks **Sync now**, or clicks **Replace login**. Onyx also syncs each marketplace whose last sync is more than a day old, once a day. Onyx Lite has no background worker, so it has no scheduled syncs. One sync of a marketplace runs at a time. **Sync now** is off while a sync runs. A sync can add plugins, so **Sync now** and **Replace login** show only for a user who can add plugins. A sync adds a plugin for each new entry, adds a version when the files of an entry change, and deletes the plugin of an entry that is gone. Each plugin has the name of its entry in `marketplace.json`. Blocked and not supported entries keep their plugins. A sync that cannot read the marketplace changes nothing.
 
 The content of a synced plugin changes only in GitHub. Onyx refuses edits, uploaded versions, restores, publishes, transfers and deletes of a synced plugin with **Change this plugin in GitHub**. The sharing and installation policy of a company plugin still change in Onyx. A personal plugin has neither. **Uninstall** removes the marketplace and all its plugins. When you delete a user, Onyx also removes the user's personal marketplaces and their plugins. See [Add a marketplace](/overview/core_features/plugins#add-a-marketplace).
 
@@ -206,7 +214,7 @@ If Onyx cannot read the setting, no plugin hook runs. See [Plugin hooks](/overvi
 
 ### Set the default access
 
-The **Default Access** setting applies to every published Skill that does not have its own installation policy, including Skills that are published later. Open **Admin Panel → Skills** and choose a value under **Default Access**:
+The **Default Access** setting applies to every published Skill that does not have its own installation policy, including Skills that are published later. Open **Admin Panel → Skills** and choose a value under **Default Access**. You can also set it in **Admin Panel → Plugins**: click **Marketplaces**, then **Default Access** in the **...** menu of **Organization library**. The values are:
 
 | Value | Effect |
 | --- | --- |

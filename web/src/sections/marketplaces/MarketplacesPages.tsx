@@ -30,6 +30,7 @@ import MarketplaceSyncStatus, {
 } from "@/sections/marketplaces/MarketplaceSyncStatus";
 import MarketplacesTable, {
   useMarketplaceActions,
+  type LibraryCounts,
 } from "@/sections/marketplaces/MarketplacesTable";
 import { useCanCreatePlugins } from "@/lib/plugins/hooks";
 
@@ -60,6 +61,12 @@ interface MarketplacesPagesProps {
   onView: (view: MarketplacesView) => void;
   onOpenPlugin: (pluginId: string) => void;
   onAdded: (marketplace: MarketplaceDetail) => void;
+  /** The plugin count of each marketplace that no one adds, for a page that
+   * lists them with the GitHub marketplaces. */
+  libraries?: LibraryCounts;
+  /** Opens the Plugins table on the plugins of one marketplace, by the value
+   * of its marketplace filter. */
+  onViewPlugins?: (filter: string) => void;
 }
 
 /** The marketplaces of a Plugins page, each view a subpage under Plugins >
@@ -70,6 +77,8 @@ export default function MarketplacesPages({
   onView,
   onOpenPlugin,
   onAdded,
+  libraries,
+  onViewPlugins,
 }: MarketplacesPagesProps) {
   const canCreate = useCanCreatePlugins();
   const t = useTranslations("plugins.marketplaces");
@@ -100,7 +109,9 @@ export default function MarketplacesPages({
     <CustomizePanel
       trail={[pluginsCrumb]}
       title={t("page.title")}
-      description={t("page.description")}
+      description={t(
+        libraries ? "page.descriptionWithLibraries" : "page.description"
+      )}
       actions={
         canCreate && (
           <Button icon={SvgPlus} onClick={() => onView({ kind: "add" })}>
@@ -114,6 +125,8 @@ export default function MarketplacesPages({
       <MarketplacesTable
         list={list}
         onOpen={(row) => onView({ kind: "detail", id: row.id })}
+        libraries={libraries}
+        onViewPlugins={onViewPlugins}
       />
     </CustomizePanel>
   );
@@ -152,6 +165,7 @@ function MarketplaceDetailView({
 
   const name = marketplace ? marketplaceTitle(marketplace) : t("detail.title");
   const menuLabel = t("menu", { name });
+  const menuItems = marketplace ? menu(marketplace, true) : [];
   const tabs: DetailTab<DetailTabValue>[] | undefined = marketplace && [
     {
       value: "overview",
@@ -253,12 +267,9 @@ function MarketplaceDetailView({
                 {t("sync.now")}
               </Button>
             )}
-            <MoreMenu
-              header
-              width={60}
-              label={menuLabel}
-              items={menu(marketplace, true)}
-            />
+            {menuItems.length > 0 && (
+              <MoreMenu header width={60} label={menuLabel} items={menuItems} />
+            )}
           </>
         )
       }

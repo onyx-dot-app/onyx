@@ -4,6 +4,7 @@ import type {
   MarketplaceSummary,
   MarketplaceSyncState,
 } from "@/lib/marketplaces/types";
+import type { OrganizationLibraryDefaultPolicy } from "@/lib/skills/types";
 
 export const MARKETPLACE_DEFAULT_POLICIES = [
   "AVAILABLE",
@@ -11,6 +12,13 @@ export const MARKETPLACE_DEFAULT_POLICIES = [
   "REQUIRED",
   "NOT_AVAILABLE",
 ] as const satisfies readonly MarketplaceDefaultPolicy[];
+
+/** The Organization library takes no REQUIRED default. */
+export const ORGANIZATION_LIBRARY_POLICIES = [
+  "AVAILABLE",
+  "DEFAULT",
+  "NOT_AVAILABLE",
+] as const satisfies readonly OrganizationLibraryDefaultPolicy[];
 
 export function isMarketplaceDefaultPolicy(
   value: string

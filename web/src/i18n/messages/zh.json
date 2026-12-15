@@ -17261,7 +17261,7 @@
       },
       "sync": {
         "now": "立即同步",
-        "requested": "已开始同步 {name}。",
+        "requested": "正在同步 {name}。",
         "failed": "无法开始同步。",
         "lastSync": "上次同步 {date}",
         "never": "尚未同步",
@@ -17284,7 +17284,8 @@
       "loadFailed": "无法加载市场。",
       "page": {
         "title": "市场",
-        "description": "发布插件的 GitHub 仓库。同步一个仓库即可获取其最新插件。"
+        "description": "发布插件的 GitHub 仓库。同步一个仓库即可获取其最新插件。",
+        "descriptionWithLibraries": "贵组织插件的来源：组织库、组织成员、组织同步的 GitHub 仓库，以及 Onyx。"
       },
       "attention": {
         "failedTitle": "{name} 上次同步失败"
@@ -17302,7 +17303,10 @@
         "description": "以你的身份同步该仓库。如果你有 GitHub 连接，Onyx 会使用它。",
         "done": "Onyx 现在以你的身份同步 {name}。",
         "doneWithoutGithub": "Onyx 现在以你的身份同步 {name}，但你尚未连接 GitHub。Onyx 只能读取公开仓库。请在集成中连接 GitHub。",
-        "failed": "无法替换登录。"
+        "failed": "无法替换登录。",
+        "confirmTitle": "替换 {name} 的登录？",
+        "confirmDescription": "Onyx 目前以 {email} 的身份同步此市场。替换后，Onyx 以您的身份同步它，并在您有 GitHub 连接时使用该连接。",
+        "confirmDescriptionNoLogin": "替换后，Onyx 以您的身份同步此市场，并在您有 GitHub 连接时使用该连接。"
       },
       "remove": {
         "label": "卸载",
@@ -17351,7 +17355,15 @@
         "notAvailable": "对你不可用"
       },
       "search": "搜索市场",
-      "copyLink": "复制 GitHub 链接"
+      "copyLink": "复制 GitHub 链接",
+      "library": {
+        "uploadOnly": "仅上传",
+        "managedByOnyx": "由 Onyx 管理"
+      },
+      "viewPlugins": {
+        "label": "在插件中查看",
+        "row": "查看 {name} 的插件"
+      }
     },
     "bulk": {
       "updated": "{count, plural, one {已更新 # 个插件} other {已更新 # 个插件}}",

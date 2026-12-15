@@ -9,7 +9,10 @@ import {
 import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
 import { toast } from "@opal/layouts";
 import { useMarketplaces } from "@/lib/marketplaces/hooks";
-import MarketplacesTable from "@/sections/marketplaces/MarketplacesTable";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import MarketplacesTable, {
+  type LibraryCounts,
+} from "@/sections/marketplaces/MarketplacesTable";
 import {
   MARKETPLACE_ID,
   detailFixture,
@@ -41,8 +44,15 @@ afterEach(() => {
   mockCanCreate = true;
 });
 
-function Table() {
-  return <MarketplacesTable list={useMarketplaces()} onOpen={jest.fn()} />;
+interface TableProps {
+  libraries?: LibraryCounts;
+  onViewPlugins?: (filter: string) => void;
+}
+
+function Table(props: TableProps) {
+  return (
+    <MarketplacesTable list={useMarketplaces()} onOpen={jest.fn()} {...props} />
+  );
 }
 
 test("lists each marketplace with its source, plugin count and sync", async () => {
@@ -161,12 +171,10 @@ test("without create:plugins a failed sync offers no Sync now", async () => {
   await actor.click(
     screen.getByRole("button", { name: "Actions for acme/plugins (personal)" })
   );
+  // A new login starts a sync too, so the server refuses both.
   expect(
-    await screen.findByRole("menuitem", { name: /Replace login/ })
-  ).toBeInTheDocument();
-  expect(
-    screen.queryByRole("menuitem", { name: /Sync now/ })
-  ).not.toBeInTheDocument();
+    (await screen.findAllByRole("menuitem")).map((item) => item.textContent)
+  ).toEqual(["View details", "Uninstall"]);
 });
 
 test("a running sync disables Sync now", async () => {
@@ -355,11 +363,234 @@ test("Replace login warns when the new login has no GitHub connection", async ()
   await actor.click(
     await screen.findByRole("menuitem", { name: /Replace login/ })
   );
+  await actor.click(
+    within(await screen.findByRole("dialog")).getByRole("button", {
+      name: "Replace login",
+    })
+  );
   await waitFor(() =>
     expect(warning).toHaveBeenCalledWith(
       expect.stringContaining("you have not connected GitHub")
     )
   );
+});
+
+test("Replace login names the login it replaces and waits for a confirm", async () => {
+  const fetchMock = mockFetch({
+    "/api/marketplaces": { marketplaces: [summaryFixture()] },
+    [`POST ${DETAIL_URL}/replace-login`]: detailFixture(),
+  });
+  render(<Table />);
+  const actor = user();
+  const replaced = () =>
+    fetchMock.mock.calls.some(([url]) => url === `${DETAIL_URL}/replace-login`);
+  const ask = async () => {
+    await actor.click(
+      await screen.findByRole("button", {
+        name: "Actions for acme/plugins (personal)",
+      })
+    );
+    await actor.click(
+      await screen.findByRole("menuitem", { name: /Replace login/ })
+    );
+    return screen.findByRole("dialog");
+  };
+
+  const dialog = await ask();
+  expect(dialog).toHaveAccessibleName(
+    /^Replace the login of acme\/plugins \(personal\)\?/
+  );
+  expect(dialog).toHaveAccessibleDescription(
+    /syncs this marketplace as me@example\.com/
+  );
+  await actor.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(replaced()).toBe(false);
+
+  await actor.click(
+    within(await ask()).getByRole("button", { name: "Replace login" })
+  );
+  await waitFor(() => expect(replaced()).toBe(true));
+});
+
+test("Sync now says that the marketplace is syncing, which holds for a sync that already ran", async () => {
+  mockFetch({
+    "/api/marketplaces": { marketplaces: [summaryFixture()] },
+    [`POST ${DETAIL_URL}/sync`]: detailFixture({ syncing: true }),
+  });
+  const success = jest.spyOn(toast, "success").mockReturnValue("toast-id");
+  render(<Table />);
+  const actor = user();
+
+  await actor.click(
+    await screen.findByRole("button", {
+      name: "Actions for acme/plugins (personal)",
+    })
+  );
+  await actor.click(await screen.findByRole("menuitem", { name: /Sync now/ }));
+
+  await waitFor(() =>
+    expect(success).toHaveBeenCalledWith("acme/plugins (personal) is syncing.")
+  );
+});
+
+test("with the libraries, the table lists each source of plugins with its count and default access", async () => {
+  mockFetch({
+    "/api/marketplaces": {
+      marketplaces: [
+        summaryFixture({
+          scope: "company",
+          default_installation_policy: "REQUIRED",
+        }),
+      ],
+    },
+    [SWR_KEYS.organizationLibraryDefaultAccess]: {
+      installation_policy: "DEFAULT",
+    },
+  });
+  render(<Table libraries={{ library: 4, upload: 1, builtin: 3 }} />);
+
+  const table = await screen.findByRole("table", { name: "Marketplaces" });
+  await within(table).findByText("Installed");
+  const cells = (name: string) =>
+    within(within(table).getByText(name).closest("tr") ?? table)
+      .getAllByRole("cell")
+      .map((cell) => cell.textContent);
+  // The members' uploads are private, and Onyx's plugins are always on.
+  expect(cells("Organization library").slice(1, 4)).toEqual([
+    "4 plugins",
+    "Installed",
+    "Upload only",
+  ]);
+  expect(cells("Made by members").slice(1, 4)).toEqual([
+    "1 plugin",
+    "",
+    "Upload only",
+  ]);
+  expect(cells("acme/plugins").slice(1, 4)).toEqual([
+    "2 plugins",
+    "Required",
+    "Synced",
+  ]);
+  expect(cells("Onyx library").slice(1, 4)).toEqual([
+    "3 plugins",
+    "",
+    "Managed by Onyx",
+  ]);
+  expect(
+    within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell")[0]?.textContent)
+  ).toEqual([
+    expect.stringMatching(/^Organization library/),
+    expect.stringMatching(/^Made by members/),
+    expect.stringMatching(/^acme\/plugins/),
+    expect.stringMatching(/^Onyx library/),
+  ]);
+});
+
+test("View in Plugins opens the Plugins table on the plugins of one marketplace", async () => {
+  mockFetch({
+    "/api/marketplaces": {
+      marketplaces: [summaryFixture({ scope: "company" })],
+    },
+    [SWR_KEYS.organizationLibraryDefaultAccess]: {
+      installation_policy: "AVAILABLE",
+    },
+  });
+  const onViewPlugins = jest.fn();
+  render(
+    <Table
+      libraries={{ library: 4, upload: 0, builtin: 3 }}
+      onViewPlugins={onViewPlugins}
+    />
+  );
+  const actor = user();
+  const view = async (name: string) => {
+    await actor.click(
+      await screen.findByRole("button", { name: `Actions for ${name}` })
+    );
+    await actor.click(
+      await screen.findByRole("menuitem", { name: "View in Plugins" })
+    );
+  };
+
+  await view("Organization library");
+  await view("acme/plugins");
+  await actor.click(
+    screen.getByRole("row", { name: "View the plugins of Onyx library" })
+  );
+  expect(onViewPlugins.mock.calls).toEqual([
+    ["library"],
+    [`marketplace:${MARKETPLACE_ID}`],
+    ["builtin"],
+  ]);
+
+  // A marketplace with no plugins has no row in the Plugins table's filter.
+  expect(
+    screen.queryByRole("button", { name: "Actions for Made by members" })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("row", { name: "View the plugins of Made by members" })
+  ).not.toBeInTheDocument();
+});
+
+test("a plugin manager sets the default access of the Organization library, which takes no Required", async () => {
+  const fetchMock = mockFetch({
+    "/api/marketplaces": { marketplaces: [] },
+    [SWR_KEYS.organizationLibraryDefaultAccess]: {
+      installation_policy: "AVAILABLE",
+    },
+    [`PUT ${SWR_KEYS.organizationLibraryDefaultAccess}`]: {
+      installation_policy: "NOT_AVAILABLE",
+    },
+  });
+  render(<Table libraries={{ library: 0, upload: 0, builtin: 0 }} />);
+  const actor = user();
+
+  await actor.click(
+    await screen.findByRole("button", {
+      name: "Actions for Organization library",
+    })
+  );
+  await actor.click(
+    await screen.findByRole("menuitem", { name: /Default Access/ })
+  );
+  const dialog = await screen.findByRole("dialog");
+  await actor.click(
+    within(dialog).getByRole("combobox", { name: "Default Access" })
+  );
+  expect(await screen.findAllByRole("option")).toHaveLength(3);
+  expect(
+    screen.queryByRole("option", { name: /^Required/ })
+  ).not.toBeInTheDocument();
+  await actor.click(screen.getByRole("option", { name: /^Not available/ }));
+  await actor.click(within(dialog).getByRole("button", { name: "Save" }));
+
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "PUT", SWR_KEYS.organizationLibraryDefaultAccess)
+    ).toEqual({
+      installation_policy: "NOT_AVAILABLE",
+    })
+  );
+});
+
+test("a user who is no organization-wide plugin manager does not read or set the library default", async () => {
+  mockCanCreate = false;
+  const fetchMock = mockFetch({ "/api/marketplaces": { marketplaces: [] } });
+  render(<Table libraries={{ library: 2, upload: 0, builtin: 1 }} />);
+
+  await screen.findByText("Organization library");
+  expect(
+    screen.queryByRole("button", { name: "Actions for Organization library" })
+  ).not.toBeInTheDocument();
+  expect(
+    fetchMock.mock.calls.some(
+      ([url]) => url === SWR_KEYS.organizationLibraryDefaultAccess
+    )
+  ).toBe(false);
 });
 
 test("a failed marketplace the user cannot manage shows its reason at phone width", async () => {

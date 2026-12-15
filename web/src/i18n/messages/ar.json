@@ -17261,7 +17261,7 @@
       },
       "sync": {
         "now": "مزامنة الآن",
-        "requested": "بدأت مزامنة {name}.",
+        "requested": "تجري مزامنة {name}.",
         "failed": "تعذر بدء المزامنة.",
         "lastSync": "آخر مزامنة {date}",
         "never": "لم تتم المزامنة بعد",
@@ -17284,7 +17284,8 @@
       "loadFailed": "تعذر تحميل الأسواق.",
       "page": {
         "title": "الأسواق",
-        "description": "مستودعات GitHub التي تنشر الإضافات. زامن أحدها للحصول على أحدث إضافاته."
+        "description": "مستودعات GitHub التي تنشر الإضافات. زامن أحدها للحصول على أحدث إضافاته.",
+        "descriptionWithLibraries": "مصادر إضافات مؤسستك: مكتبتها، وأعضاؤها، ومستودعات GitHub التي تزامنها، وOnyx."
       },
       "attention": {
         "failedTitle": "فشلت آخر مزامنة لـ {name}"
@@ -17302,7 +17303,10 @@
         "description": "زامِن المستودع باسمك. يستخدم Onyx اتصال GitHub الخاص بك إن وُجد.",
         "done": "يزامن Onyx الآن {name} باسمك.",
         "doneWithoutGithub": "يزامن Onyx الآن {name} باسمك، لكنك لم تربط GitHub. يمكن لـ Onyx قراءة المستودعات العامة فقط. اربط GitHub في التكاملات.",
-        "failed": "تعذر استبدال تسجيل الدخول."
+        "failed": "تعذر استبدال تسجيل الدخول.",
+        "confirmTitle": "استبدال تسجيل دخول {name}؟",
+        "confirmDescription": "تزامن Onyx هذا السوق باسم {email}. بعد ذلك تزامنه Onyx باسمك، باستخدام اتصال GitHub الخاص بك إن وُجد.",
+        "confirmDescriptionNoLogin": "بعد ذلك تزامن Onyx هذا السوق باسمك، باستخدام اتصال GitHub الخاص بك إن وُجد."
       },
       "remove": {
         "label": "إلغاء التثبيت",
@@ -17351,7 +17355,15 @@
         "notAvailable": "غير متاح لك"
       },
       "search": "البحث في الأسواق",
-      "copyLink": "نسخ رابط GitHub"
+      "copyLink": "نسخ رابط GitHub",
+      "library": {
+        "uploadOnly": "رفع فقط",
+        "managedByOnyx": "تديرها Onyx"
+      },
+      "viewPlugins": {
+        "label": "عرض في الإضافات",
+        "row": "عرض إضافات {name}"
+      }
     },
     "bulk": {
       "updated": "{count, plural, zero {لم يتم تحديث أي إضافة} one {تم تحديث إضافة واحدة} two {تم تحديث إضافتين} few {تم تحديث # إضافات} many {تم تحديث # إضافة} other {تم تحديث # إضافة}}",

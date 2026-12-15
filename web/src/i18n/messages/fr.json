@@ -17261,7 +17261,7 @@
       },
       "sync": {
         "now": "Synchroniser maintenant",
-        "requested": "Synchronisation de {name} démarrée.",
+        "requested": "{name} est en cours de synchronisation.",
         "failed": "Impossible de démarrer la synchronisation.",
         "lastSync": "Dernière synchronisation {date}",
         "never": "Pas encore synchronisé",
@@ -17284,7 +17284,8 @@
       "loadFailed": "Impossible de charger les marketplaces.",
       "page": {
         "title": "Marketplaces",
-        "description": "Dépôts GitHub qui publient des plugins. Synchronisez-en un pour obtenir ses derniers plugins."
+        "description": "Dépôts GitHub qui publient des plugins. Synchronisez-en un pour obtenir ses derniers plugins.",
+        "descriptionWithLibraries": "D’où viennent les plugins de votre organisation : sa bibliothèque, ses membres, les dépôts GitHub qu’elle synchronise et Onyx."
       },
       "attention": {
         "failedTitle": "La dernière synchronisation de {name} a échoué"
@@ -17302,7 +17303,10 @@
         "description": "Synchroniser le dépôt en votre nom. Onyx utilise votre connexion GitHub si vous en avez une.",
         "done": "Onyx synchronise maintenant {name} en votre nom.",
         "doneWithoutGithub": "Onyx synchronise maintenant {name} en votre nom, mais vous n'avez pas connecté GitHub. Onyx ne peut lire qu'un dépôt public. Connectez GitHub dans Intégrations.",
-        "failed": "Impossible de remplacer la connexion."
+        "failed": "Impossible de remplacer la connexion.",
+        "confirmTitle": "Remplacer la connexion de {name} ?",
+        "confirmDescription": "Onyx synchronise ce marketplace en tant que {email}. Ensuite, Onyx le synchronise en votre nom, avec votre connexion GitHub si vous en avez une.",
+        "confirmDescriptionNoLogin": "Ensuite, Onyx synchronise ce marketplace en votre nom, avec votre connexion GitHub si vous en avez une."
       },
       "remove": {
         "label": "Désinstaller",
@@ -17351,7 +17355,15 @@
         "notAvailable": "Non disponible pour vous"
       },
       "search": "Rechercher des marketplaces",
-      "copyLink": "Copier le lien GitHub"
+      "copyLink": "Copier le lien GitHub",
+      "library": {
+        "uploadOnly": "Téléversements uniquement",
+        "managedByOnyx": "Gérée par Onyx"
+      },
+      "viewPlugins": {
+        "label": "Voir dans Plugins",
+        "row": "Voir les plugins de {name}"
+      }
     },
     "bulk": {
       "updated": "{count, plural, one {# plugin mis à jour} other {# plugins mis à jour}}",

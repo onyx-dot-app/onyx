@@ -108,12 +108,25 @@
   (Overview and Entries tabs under a Plugins > Marketplaces > name breadcrumb; an entry
   that became a plugin opens it). After an add the page shows the new
   marketplace. Admin Panel → Plugins uses the same subpages at
-  `/admin/plugins?marketplaces=`, with the same button in its header. The page holds the one `useMarketplaces`
+  `/admin/plugins?marketplaces=`, with the same button in its header, which
+  always shows there: the admin list also has the sources that no one adds
+  (Organization library, Made by members, Onyx library; `libraries` on
+  `MarketplacesTable`, counted from the panel's plugins by
+  `lib/customize/sources.ts:skillOrigin`). A click on one of those rows, or
+  View in Plugins in a row menu, opens the Plugins table on that marketplace
+  (`lib/customize/sources.ts:originFilterValue`, the value of the table's
+  marketplace filter); a row with no plugins has neither. The Default Access
+  column shows a company marketplace's default and the Organization library's,
+  which an organization-wide plugin manager sets from that row's menu
+  (`PUT /plugins/organization-library/default-access`, no Required). In the
+  admin panel the add form starts at Company for such a manager. The page holds the one `useMarketplaces`
   subscription and passes it down, because each subscription refreshes the
   skill lists on a sync change. The table has failed syncs above it with the
-  error (the Sync cell shows only the state and the time), a row menu
+  error (the Sync cell shows only the state), a row menu
   (`sections/marketplaces/MarketplacesTable.tsx:useMarketplaceActions`: Sync now, Default Access,
-  Replace login, Uninstall, which names the plugins it uninstalls). Members see
+  Replace login, which names the current login and asks to confirm, and
+  Uninstall, which names the plugins it uninstalls; Sync now and Replace
+  login only with create:plugins). Members see
   company marketplaces read-only (`can_manage` false: no row menu, no Sync
   now). The confirm step asks for the type before the entries and lists ready
   entries first; the others fold behind one button. On the Plugins tab
@@ -1493,7 +1506,9 @@ publishes.
     the default branch as its ref. Every JSON
     read in `skills/marketplace/reader.py` turns a `RecursionError` into a
     blocked entry or a failed read. Replace login needs no GitHub
-    connection: the new login reads a public repository without one. The Celery task
+    connection: the new login reads a public repository without one. It
+    starts a sync, so it needs create:plugins as Sync now does
+    (`server/features/skill/marketplace_api.py:replace_marketplace_login`). The Celery task
     `sync_marketplace` runs on the `sandbox` queue; Onyx Lite runs the sync
     in the API server after the response. Company plugins have no author and
     `published_version_id` follows each version;
@@ -1522,7 +1537,8 @@ publishes.
     and chat authoring refuse; so do personal marketplace add, sync and
     `create_synced_plugin__no_commit`. A new version needs no token. The token
     of the request must allow it too (`auth/permissions.py:request_token_allows`).
-    Without the token, Manage marketplaces hides Add and Sync now.
+    Without the token, Manage marketplaces hides Add, Sync now and Replace
+    login.
 ---
 
 ## Decisions

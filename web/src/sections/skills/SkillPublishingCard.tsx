@@ -20,18 +20,13 @@ import {
   PluginPublishingPolicy,
 } from "@/lib/settings/types";
 import { updateAdminSettings } from "@/lib/settings/svc";
+import { ORGANIZATION_LIBRARY_POLICIES } from "@/lib/marketplaces/utils";
 import { setOrganizationLibraryDefaultAccess } from "@/lib/skills/api";
 import { usePolicyOptions } from "@/lib/skills/hooks";
 import type {
   OrganizationLibraryDefaultAccess,
   OrganizationLibraryDefaultPolicy,
 } from "@/lib/skills/types";
-
-const DEFAULT_ACCESS_POLICIES = [
-  "AVAILABLE",
-  "DEFAULT",
-  "NOT_AVAILABLE",
-] as const satisfies readonly OrganizationLibraryDefaultPolicy[];
 
 function isPublishingPolicy(value: string): value is PluginPublishingPolicy {
   return Object.values<string>(PluginPublishingPolicy).includes(value);
@@ -44,7 +39,7 @@ function isHooksPolicy(value: string): value is PluginHooksPolicy {
 function isDefaultAccessPolicy(
   value: string
 ): value is OrganizationLibraryDefaultPolicy {
-  return DEFAULT_ACCESS_POLICIES.some((policy) => policy === value);
+  return ORGANIZATION_LIBRARY_POLICIES.some((policy) => policy === value);
 }
 
 /** The admin skill policies: Publishing, Default access of the Organization
@@ -73,7 +68,7 @@ export default function SkillPublishingCard() {
   });
   const [isSaving, setIsSaving] = useState(false);
   const defaultAccessOptions = usePolicyOptions({
-    levels: DEFAULT_ACCESS_POLICIES,
+    levels: ORGANIZATION_LIBRARY_POLICIES,
   });
 
   async function saveSetting(run: () => Promise<void>, key: string) {

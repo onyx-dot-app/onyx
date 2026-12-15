@@ -492,6 +492,58 @@ describe("admin page", () => {
     expect(shown()).toEqual(["synced-kit"]);
   });
 
+  test("with no GitHub marketplace, Marketplaces lists the other sources and opens one in the table", async () => {
+    window.history.replaceState(null, "", "/admin/plugins");
+    mockFetch({
+      "/api/plugins": {
+        builtins: [
+          builtinFixture({ id: "research", name: "research", kind: "plugin" }),
+        ],
+        customs: [
+          plugin("mine", "my-kit", { marketplace: userUploads("user-me") }),
+          plugin("pub", "pub-kit", { marketplace: ORGANIZATION_LIBRARY }),
+          plugin("pub-2", "plan-kit", { marketplace: ORGANIZATION_LIBRARY }),
+        ],
+      },
+      "/api/marketplaces": { marketplaces: [] },
+      "/api/plugins/organization-library/default-access": {
+        installation_policy: "AVAILABLE",
+      },
+    });
+    render(<CustomizePluginsPage />);
+    const user = setupUser({
+      pointerEventsCheck: PointerEventsCheckLevel.Never,
+    });
+
+    await user.click(
+      await screen.findByRole("button", { name: "Manage marketplaces" })
+    );
+    const table = await screen.findByRole("table", { name: "Marketplaces" });
+    const count = (name: string) =>
+      within(within(table).getByText(name).closest("tr") ?? table).getByText(
+        /^\d+ plugins?$/
+      ).textContent;
+    expect(count("Organization library")).toBe("2 plugins");
+    expect(count("Made by members")).toBe("1 plugin");
+    expect(count("Onyx library")).toBe("1 plugin");
+
+    await user.click(
+      screen.getByRole("row", {
+        name: "View the plugins of Organization library",
+      })
+    );
+    expect(
+      await screen.findByRole("row", { name: "Open pub-kit" })
+    ).toBeVisible();
+    expect(screen.getByRole("row", { name: "Open plan-kit" })).toBeVisible();
+    expect(
+      screen.queryByRole("row", { name: "Open my-kit" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: "Filter by marketplace" })
+    ).toHaveValue("Organization library");
+  });
+
   test("a filter that leaves no row offers to clear the search and the filters", async () => {
     window.history.replaceState(null, "", "/admin/plugins");
     mockFetch({

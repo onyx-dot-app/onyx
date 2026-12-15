@@ -12,6 +12,7 @@ import { useNavigation, useParams, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { groupBySection, searchItems } from "@/lib/customize/catalog";
 import { pluginSearchText } from "@/lib/customize/plugins";
+import { skillOrigin, type SkillOrigin } from "@/lib/customize/sources";
 import { catalogShows, skillSection } from "@/lib/customize/skills";
 import { usePanel, usePluginEntries } from "@/lib/customize/hooks";
 import {
@@ -55,6 +56,15 @@ import AdminSkillsTable, {
   type AdminSkillsFilters,
 } from "@/sections/skills/AdminSkillsTable";
 import { useCanCreatePlugins } from "@/lib/plugins/hooks";
+import type { LibraryCounts } from "@/sections/marketplaces/MarketplacesTable";
+
+function originCount(
+  entries: readonly MemberPluginEntry[],
+  kind: SkillOrigin["kind"]
+): number {
+  return entries.filter((entry) => skillOrigin(entry.skill).kind === kind)
+    .length;
+}
 
 /** The Plugins tab is the catalog of plugins to install; the admin panel
  * lists every plugin the admin sees in one table. In both panels a plugin,
@@ -105,7 +115,18 @@ export default function CustomizePluginsPage() {
       onAddMarketplace={addMarketplace}
     />
   );
+  // The admin panel lists the marketplaces that no one adds with the GitHub
+  // ones, so its Marketplaces page always has rows.
+  const libraries: LibraryCounts | undefined =
+    panel === "admin"
+      ? {
+          library: originCount(entries, "library"),
+          upload: originCount(entries, "upload"),
+          builtin: originCount(entries, "builtin"),
+        }
+      : undefined;
   const showMarketplaces =
+    libraries !== undefined ||
     marketplaceList.isLoading ||
     (marketplaceList.marketplaces?.length ?? 0) > 0 ||
     marketplaceList.error !== undefined;
@@ -162,6 +183,14 @@ export default function CustomizePluginsPage() {
           onMarketplaceAdded(marketplace);
           openMarketplaces({ kind: "detail", id: marketplace.id });
         }}
+        libraries={libraries}
+        onViewPlugins={
+          libraries &&
+          ((source) => {
+            setAdminFilters({ ...NO_ADMIN_SKILLS_FILTERS, source });
+            navigation.go(pluginsHref(panel));
+          })
+        }
       />
     );
 
