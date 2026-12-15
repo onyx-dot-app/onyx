@@ -24,7 +24,7 @@ export const ANSWER_ROLE_TOKENS = {
   /** Outlines of nodes and controls. */
   border: { light: "border-02", dark: "border-03" },
   /** Hairlines: card edges, dividers and grid lines. */
-  divider: { light: "border-01", dark: "border-02" },
+  divider: "border-01",
   accent: "action-selection-05",
   /** Text on an accent fill, at 4.5:1 or more in both modes. */
   onAccent: "text-light-05",
