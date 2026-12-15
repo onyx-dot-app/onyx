@@ -818,8 +818,8 @@ def test_a_scoped_reader_sees_only_the_shared_groups_they_can_see(
             user_id=member.id, user_group_id=groups[group_names[2]].id, is_manager=False
         )
     )
-    manager.is_group_manager = True
     db_session.commit()
+    db_session.refresh(manager)
 
     def private_row(user: User) -> IndexingConnectorRow:
         response = get_indexing_connectors(

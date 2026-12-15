@@ -218,8 +218,6 @@ export const SWR_KEYS = {
   reindexProgress: "/api/search-settings/reindex-progress",
   vectorQuantizationSupport: "/api/search-settings/vector-quantization-support",
   reindexErrors: "/api/search-settings/reindex-errors",
-  ccPairIdsBackfillProgress:
-    "/api/search-settings/cc-pair-ids-backfill-progress",
   embeddingProviders: "/api/admin/embedding/embedding-provider",
 
   chatSessions: "/api/chat/get-user-chat-sessions",
@@ -302,9 +300,10 @@ export const SWR_KEYS = {
   userSkills: "/api/plugins",
   chatSkills: "/api/plugins/chat-skills",
   userSkill: (skillId: string) => `/api/plugins/${skillId}`,
-  userSkillPreview: (skillId: string) => `/api/plugins/${skillId}/preview`,
-  pluginSkill: (pluginId: string, path: string) =>
-    `/api/plugins/${pluginId}/skill?path=${encodeURIComponent(path)}`,
+  userSkillPreview: (skillId: string, path?: string) =>
+    `/api/plugins/${skillId}/preview${path ? `?path=${encodeURIComponent(path)}` : ""}`,
+  userSkillFile: (skillId: string, path: string) =>
+    `/api/plugins/${skillId}/file?path=${encodeURIComponent(path)}`,
   pluginSharing: (pluginId: string) => `/api/plugins/${pluginId}/share`,
   editablePlugin: (pluginId: string) => `/api/plugins/${pluginId}/edit`,
   pluginReviewRequests: "/api/plugins/review-requests",

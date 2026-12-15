@@ -458,8 +458,138 @@ test.each([
   expect(!!screen.queryByText(catalogCopy.steps.title)).toBe(!onyxClient);
   expect(!!screen.queryByLabelText(catalogCopy.client.id)).toBe(!onyxClient);
   expect(!!screen.queryByText(catalogCopy.ownClient.title)).toBe(onyxClient);
-  // The setup shows the app as one integration, with no product to pick.
+});
+
+const GOOGLE_WITH_CHAT: CatalogIntegrationView = {
+  ...GOOGLE_ENTRY,
+  onyx_client_available: true,
+  products: [
+    ...GOOGLE_ENTRY.products,
+    {
+      key: "chat",
+      name: "Chat",
+      url: "https://chatmcp.googleapis.com/mcp/v1",
+      default_on: true,
+      allowed: false,
+      reason: "needs_own_client",
+    },
+  ],
+};
+
+test("the Apps card starts folded with the count, shows why an app is unavailable, and the setup adds only the chosen apps", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=google_workspace"
+  );
+  const fetchMock = mockList({
+    "/api/integrations/catalog": [GOOGLE_WITH_CHAT],
+    "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
+  });
+  render(<IntegrationsPage />);
+  const user = setupUser();
+
+  const expand = await screen.findByRole("button", { name: /2 apps/ });
+  expect(expand).toHaveAttribute("aria-expanded", "false");
   expect(screen.queryByRole("checkbox", { name: "Gmail" })).toBeNull();
+
+  await user.click(expand);
+  const docs = await screen.findByRole("checkbox", { name: "Docs" });
+  expect(screen.getByRole("checkbox", { name: "Gmail" })).toBeChecked();
+  expect(docs).toBeChecked();
+  const chat = screen.getByRole("checkbox", { name: "Chat" });
+  expect(chat).not.toBeChecked();
+  expect(chat).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByText("Needs your own OAuth app.")).toBeInTheDocument();
+
+  await user.click(docs);
+  expect(docs).not.toBeChecked();
+  expect(screen.getByRole("button", { name: /1 app/ })).toBeInTheDocument();
+  await user.click(
+    screen.getByRole("button", { name: new RegExp(`^${catalogCopy.submit}$`) })
+  );
+
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).toMatchObject({
+      config: {
+        products: [
+          { key: "gmail", enabled: true },
+          { key: "docs", enabled: false },
+          { key: "chat", enabled: false },
+        ],
+      },
+    })
+  );
+});
+
+test("an app that the own OAuth app serves becomes selectable, and a setup with no app asks for one", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=google_workspace"
+  );
+  const fetchMock = mockList({
+    "/api/integrations/catalog": [GOOGLE_WITH_CHAT],
+    "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
+  });
+  render(<IntegrationsPage />);
+  const user = setupUser();
+
+  await user.click(await screen.findByRole("button", { name: /2 apps/ }));
+  await user.click(
+    screen.getByRole("switch", { name: catalogCopy.ownClient.title })
+  );
+  await user.type(screen.getByLabelText(catalogCopy.client.id), "own-id");
+  const chat = screen.getByRole("checkbox", { name: "Chat" });
+  expect(chat).not.toHaveAttribute("aria-disabled");
+  expect(chat).toBeChecked();
+  expect(screen.getByRole("button", { name: /3 apps/ })).toBeInTheDocument();
+
+  for (const name of ["Gmail", "Docs", "Chat"])
+    await user.click(screen.getByRole("checkbox", { name }));
+  const submit = screen.getByRole("button", {
+    name: new RegExp(`^${catalogCopy.submit}$`),
+  });
+  await user.click(submit);
+  expect(
+    await screen.findByText(catalogCopy.products.required)
+  ).toBeInTheDocument();
+  expect(() =>
+    requestBody(fetchMock, "POST", "/api/admin/integrations")
+  ).toThrow();
+
+  await user.click(screen.getByRole("checkbox", { name: "Chat" }));
+  await user.click(submit);
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).toMatchObject({
+      config: {
+        products: [
+          { key: "gmail", enabled: false },
+          { key: "docs", enabled: false },
+          { key: "chat", enabled: true },
+        ],
+      },
+    })
+  );
+});
+
+test("an entry with one app has no Apps card", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  mockList({ "/api/integrations/catalog": [NOTION_ENTRY] });
+  render(<IntegrationsPage />);
+
+  await screen.findByRole("heading", { level: 1, name: "Set up Notion" });
+  expect(
+    screen.queryByRole("button", { name: /\d+ apps?/ })
+  ).not.toBeInTheDocument();
 });
 
 test.each([
@@ -514,7 +644,7 @@ test.each([
           provider_mode: providerMode,
           client_id: ownApp ? "own-id" : null,
         },
-        // Each product that the client can serve is on.
+        // Each app that the client can serve is on.
         config: {
           products: [
             { key: "gmail", enabled: true },
@@ -728,9 +858,9 @@ test("hides Add without manage:actions", async () => {
   ).not.toBeInTheDocument();
 });
 
-test("the Add menu has MCP server and Custom API", async () => {
+test("the Add menu has Browse the directory, MCP server and Custom API", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
-  mockList();
+  mockList({ "/api/integrations/catalog": [NOTION_ENTRY] });
   render(<IntegrationsPage />);
   await screen.findByText("Linear");
 
@@ -743,8 +873,28 @@ test("the Add menu has MCP server and Custom API", async () => {
     copy.add.menu.customApi + copy.add.modal.api.description,
   ]);
   expect(
+    screen.getByRole("menuitem", { name: /^Browse the directory/ })
+  ).toHaveAttribute("href", "/admin/integrations/new?browse=1");
+  expect(
     screen.getByRole("menuitem", { name: new RegExp(copy.add.menu.customApi) })
   ).toHaveAttribute("href", "/admin/integrations/new?kind=api");
+});
+
+test("with no app that the admin can set up, the Add menu has no Browse the directory", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  mockList({
+    "/api/integrations/catalog": [{ ...NOTION_ENTRY, can_set_up: false }],
+  });
+  render(<IntegrationsPage />);
+  await screen.findByText("Linear");
+
+  await user.click(screen.getByRole("button", { name: copy.add.label }));
+  expect(
+    (await screen.findAllByRole("menuitem")).map((item) => item.textContent)
+  ).toEqual([
+    copy.add.menu.mcpServer + copy.add.modal.mcp_server.description,
+    copy.add.menu.customApi + copy.add.modal.api.description,
+  ]);
 });
 
 test("Needs setup opens the configuration of an integration that needs setup", async () => {
@@ -1170,8 +1320,12 @@ test("with no integrations, the empty state replaces the table and offers Add", 
   expect(await screen.findByText(copy.empty.title)).toBeInTheDocument();
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
   expect(
-    screen.getByRole("link", { name: copy.add.menu.browse })
-  ).toHaveAttribute("href", "/admin/integrations/new?browse=1");
+    screen.getByRole("link", { name: copy.add.menu.mcpServer })
+  ).toHaveAttribute("href", "/admin/integrations/new");
+  // An empty catalog has no app to browse.
+  expect(
+    screen.queryByRole("link", { name: copy.add.menu.browse })
+  ).not.toBeInTheDocument();
 });
 
 // ── Playground caps ──────────────────────────────────────────────────────────
@@ -1262,7 +1416,7 @@ test("off the playground, neither caps nor a notice", async () => {
   ).toBe(false);
 });
 
-test("Browse apps lists the catalog by category and search, and Set up opens an app", async () => {
+test("Browse the directory lists the catalog by category and search, and Set up opens an app", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   window.history.replaceState(null, "", "/admin/integrations/new?browse=1");
   mockList({

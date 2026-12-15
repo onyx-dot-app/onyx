@@ -5488,10 +5488,6 @@
       }
     },
     "indexSettings": {
-      "advanced": {
-        "title": "Erweiterte Optionen",
-        "description": "Diese Einstellungen bestimmen, wie effizient {appName} Dokumentberechtigungen bei der Suche anwendet. Sie ändern nicht, welche Dokumente jeder Benutzer sehen kann. Ändern Sie sie nicht ohne ausdrückliche Anweisung des Onyx-Teams."
-      },
       "actions": {
         "applyForward": {
           "label": "Auf neue und aktualisierte Dokumente anwenden"
@@ -6004,61 +6000,6 @@
         "e5SmallV2": "Die kleinste und schnellste Variante der E5-Modellreihe. Eine gute Wahl, wenn {appName} auf einem System mit begrenzten Ressourcen läuft.",
         "multilingualE5Base": "Für Korpora in anderen Sprachen als Englisch ist dies die richtige Wahl.",
         "multilingualE5Small": "Für Korpora in anderen Sprachen als Englisch auf einem System mit begrenzten Ressourcen ist dies die richtige Wahl."
-      },
-      "ccPairIdsBackfill": {
-        "complete": {
-          "description": {
-            "enforce": "Jeder Chunk im Suchindex hat seine Konnektor-IDs. Die Suche verwendet den Zugriff auf Konnektorebene.",
-            "off": "Jeder Chunk im Suchindex hat seine Konnektor-IDs. Die Suche verwendet die Zugriffslisten der Dokumente. Der Zugriff auf Konnektorebene ist ausgeschaltet.",
-            "shadow": "Jeder Chunk im Suchindex hat seine Konnektor-IDs. Die Suche verwendet die Zugriffslisten der Dokumente und vergleicht sie mit dem Zugriff auf Konnektorebene."
-          },
-          "title": "Aktualisierung des Konnektorzugriffs abgeschlossen."
-        },
-        "notStarted": {
-          "description": "Ein Hintergrundjob fügt den vorhandenen Chunks im Suchindex Konnektor-IDs hinzu. Er startet in wenigen Minuten.",
-          "title": "Aktualisierung des Konnektorzugriffs noch nicht gestartet."
-        },
-        "progress": {
-          "ariaLabel": "Fortschritt der Aktualisierung des Konnektorzugriffs"
-        },
-        "running": {
-          "description": "Ein Hintergrundjob fügt den vorhandenen Chunks im Suchindex Konnektor-IDs hinzu. Der Suchzugriff auf Konnektorebene kann erst danach erzwungen werden.",
-          "title": "Suchindex wird für den Konnektorzugriff aktualisiert…"
-        },
-        "status": {
-          "connectors": "{done, number} von {total, number} Konnektoren fertig",
-          "connectorsLeft": "{count, plural, one {# Konnektor übrig} other {# Konnektoren übrig}}",
-          "current": "Aktueller Konnektor: {name}",
-          "documentsLeft": "{count, plural, one {# Dokument übrig} other {# Dokumente übrig}}"
-        },
-        "mode": {
-          "description": "Wie die Suche entscheidet, welche Dokumente ein Benutzer sehen kann.",
-          "enforcePending": "Erzwingen ist eingestellt und beginnt, wenn die Aktualisierung abgeschlossen ist.",
-          "enforceUnavailable": "Verfügbar, nachdem die Aktualisierung des Suchindex abgeschlossen ist.",
-          "label": "Suchzugriffsmodus",
-          "options": {
-            "enforce": {
-              "description": "Die Suche verwendet den Zugriff auf Konnektorebene.",
-              "title": "Erzwingen"
-            },
-            "off": {
-              "description": "Die Suche verwendet die Zugriffslisten der Dokumente.",
-              "title": "Aus"
-            },
-            "shadow": {
-              "description": "Die Suche verwendet die Zugriffslisten der Dokumente und protokolliert, wo der Zugriff auf Konnektorebene ein anderes Ergebnis liefert.",
-              "title": "Schatten"
-            }
-          },
-          "placeholder": "Modus auswählen",
-          "toasts": {
-            "error": "Der Suchzugriffsmodus konnte nicht aktualisiert werden."
-          }
-        },
-        "loadError": {
-          "description": "Laden Sie die Seite neu, um es erneut zu versuchen.",
-          "title": "Die Aktualisierung des Konnektorzugriffs konnte nicht geladen werden."
-        }
       },
       "embeddingRateLimit": {
         "title": "Embedding-Ratenlimit",
@@ -10098,7 +10039,7 @@
         "menu": {
           "mcpServer": "MCP-Server",
           "customApi": "Eigene API",
-          "browse": "Apps durchsuchen",
+          "browse": "Verzeichnis durchsuchen",
           "browseDescription": "Richten Sie eine App ein, die Onyx kennt, etwa GitHub oder Slack."
         },
         "modal": {
@@ -10136,7 +10077,7 @@
           "skippedTitle": "Übersprungene Endpunkte",
           "rest": "REST-API ohne Spezifikation. Fügen Sie unten die Endpunkte hinzu.",
           "restUnreachable": "Onyx kann diese URL nicht erreichen. Fügen Sie unten die Endpunkte hinzu.",
-            "restBlocked": "{detail} Fügen Sie unten die Endpunkte hinzu.",
+          "restBlocked": "{detail} Fügen Sie unten die Endpunkte hinzu.",
           "restTooLarge": "Onyx kann die URL nicht auf eine Spezifikation prüfen: {detail} Sie können sie trotzdem als REST-API ohne Spezifikation hinzufügen oder eine kleinere Spezifikationsdatei hochladen. Fügen Sie unten die Endpunkte hinzu.",
           "notFound": "Onyx hat unter dieser URL keine API gefunden. Prüfen Sie sie.",
           "addByHand": "Endpunkte manuell hinzufügen",
@@ -10159,7 +10100,7 @@
           "failed": "{name} konnte nicht verknüpft werden."
         },
         "foundTitle": "Was Onyx gefunden hat",
-        "useCatalogTitle": "{name} ist unter „Apps durchsuchen“",
+        "useCatalogTitle": "{name} ist im Verzeichnis",
         "useCatalogDescription": "Richten Sie es auf seiner App-Seite ein. Diese Seite zeigt die Schritte beim Anbieter, die Weiterleitungs-URI und die richtige Anmeldung."
       },
       "filters": {
@@ -10225,6 +10166,12 @@
           "clientSecretPlaceholder": "Client-Secret eingeben",
           "clientSecretSaved": "Gespeichert. Geben Sie ein neues Secret ein, um es zu ersetzen.",
           "clientSecretError": "Geben Sie das Client-Secret ein.",
+          "clientAuthentication": {
+            "title": "Client-Authentifizierung",
+            "description": "Wählen Sie HTTP Basic, wenn der Server die Client-ID und das Secret im Authorization-Header verlangt.",
+            "basic": "HTTP Basic",
+            "body": "Anfragetext"
+          },
           "scopes": {
             "title": "Scopes",
             "description": "Trennen Sie Scopes durch Leerzeichen.",
@@ -10329,7 +10276,7 @@
             },
             "reconnect": "Neu verbinden"
           },
-          "saveLabel": "{card, select, name {Namen speichern} connection {Verbindung speichern} signIn {Anmeldung speichern} other {Speichern}}"
+          "saveLabel": "{card, select, name {Namen speichern} connection {Verbindung speichern} signIn {Anmeldung speichern} apps {Apps speichern} other {Speichern}}"
         },
         "actions": {
           "loadFailed": "Die Aktionen konnten nicht geladen werden.",
@@ -10467,6 +10414,13 @@
           "inAdmin": "Du kannst {name} im Admin-Bereich für die Organisation einrichten. Verbinde es dann hier.",
           "back": "Zurück",
           "openAdmin": "Admin-Bereich öffnen"
+        },
+        "products": {
+          "title": "Apps",
+          "description": "Wählen Sie die Apps aus, die hinzugefügt werden sollen.",
+          "summary": "{count, plural, one {# App} other {# Apps}}",
+          "required": "Wählen Sie mindestens eine App aus.",
+          "needsAdminClient": "Benötigt eine OAuth-App, die ein Administrator registriert."
         }
       }
     },
@@ -16935,7 +16889,7 @@
       }
     },
     "adminTable": {
-      "label": "Benutzerdefinierte Skills",
+      "label": "Skills",
       "columns": {
         "name": "Name",
         "source": "Quelle",
@@ -16951,6 +16905,7 @@
       "delete": "Löschen",
       "select": "{name} auswählen",
       "selectReason": {
+        "builtIn": "Onyx stellt dies bereit, daher können Sie es nicht ändern.",
         "pluginSkill": "Teil des Plugins {plugin}. Wählen Sie das Plugin auf der Seite „Plugins“ aus.",
         "noEditAccess": "{kind, select, plugin {Sie können nur Plugins ändern, die Ihnen gehören oder die Sie bearbeiten dürfen.} other {Sie können nur Skills ändern, die Ihnen gehören oder die Sie bearbeiten dürfen.}}"
       },
@@ -17533,7 +17488,8 @@
       "addDescription": "Beschreibung hinzufügen",
       "save": "Speichern",
       "saving": "Wird gespeichert…",
-      "cancel": "Abbrechen"
+      "cancel": "Abbrechen",
+      "edit": "Bearbeiten"
     },
     "skillPage": {
       "title": "Skill",
@@ -17543,7 +17499,6 @@
       "ownerOrganization": "von Ihrer Organisation",
       "share": "Teilen",
       "menu": "Mehr",
-      "edit": "Bearbeiten",
       "loadFailed": "Dieser Skill ist für Sie nicht verfügbar.",
       "tabs": {
         "overview": "Übersicht",
@@ -17558,7 +17513,6 @@
         "addFile": "Datei hinzufügen",
         "removeFile": "{name} entfernen",
         "editorLabel": "SKILL.md",
-        "noPreview": "Onyx zeigt nur den Text von SKILL.md. Diese Datei gehört zum Skill.",
         "addedFile": "„Version speichern“ fügt diese Datei dem Skill hinzu.",
         "notText": "Onyx zeigt nur Textdateien bis 1 MB. Diese Datei gehört zum Skill.",
         "fileLoadFailed": "Diese Datei konnte nicht geladen werden.",
@@ -17644,10 +17598,15 @@
       "marketplaceHint": "Marktplatz"
     },
     "adminSource": {
-      "all": "Alle Quellen",
+      "all": "Alle Marktplätze",
       "library": "Organisationsbibliothek",
-      "upload": "Uploads von Benutzern",
-      "label": "Nach Quelle filtern"
+      "upload": "Von Mitgliedern erstellt",
+      "label": "Nach Marktplatz filtern",
+      "organizationAll": "Alle",
+      "builtin": "Onyx-Bibliothek",
+      "libraryDescription": "Skills und Plugins, die für die Organisation veröffentlicht wurden.",
+      "uploadDescription": "Private Skills und Plugins, die Mitglieder erstellt oder hochgeladen haben.",
+      "builtinDescription": "Skills und Plugins, die Onyx bereitstellt."
     },
     "builtinNames": {
       "pptx": "Präsentationen"

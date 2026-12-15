@@ -10,7 +10,7 @@ from onyx.auth.permissions import (
     has_global_permission,
     require_permission,
 )
-from onyx.db.engine.sql_engine import get_session
+from onyx.db.engine.sql_engine import get_session, get_session_with_current_tenant
 from onyx.db.enums import Permission
 from onyx.db.models import Plugin, User
 from onyx.db.plugin import (
@@ -87,7 +87,6 @@ from onyx.server.features.skill.models import (
     GitHubSkillNotImported,
     GitHubSkillsImportResponse,
     OrganizationLibraryDefaultAccess,
-    PluginSkillInstructions,
     PluginUploadPreview,
     PluginUploadResponse,
     PluginUploadSkill,
@@ -100,6 +99,7 @@ from onyx.server.features.skill.models import (
     SkillCreateRequest,
     SkillEditableDetailResponse,
     SkillEnableRequest,
+    SkillFileResponse,
     SkillLimitUsersResponse,
     SkillPatchRequest,
     SkillPreviewResponse,
@@ -139,16 +139,14 @@ from onyx.skills.bundle import (
     read_custom_bundle_instructions,
     read_stored_bundle_text,
     rewrite_custom_bundle_skill_md,
-    strip_skill_md_frontmatter,
     update_custom_bundle_files,
 )
 from onyx.skills.content import (
-    read_builtin_skill_instructions,
+    read_builtin_skill_file,
     read_skill_bundle_blob,
     read_version_bundle,
     read_version_contents,
     read_version_manifest,
-    read_versions_skill_md,
 )
 from onyx.skills.ingest import (
     IngestedBundle,
@@ -267,9 +265,9 @@ def _bundle_to_edit(skill: Plugin, user: User, db_session: Session) -> bytes:
     the order of every save and toggle, and holds them to the save, so the
     current version cannot move under the edit."""
     lock_skill_for_save(skill, user, db_session)
-    stored = get_stored_version_content(skill.current_version_id, db_session)
-    return read_skill_bundle_blob(
-        stored.bundle_file_id, stored.name or str(skill.current_version_id)
+    return read_version_bundle(
+        skill.current_version_id,
+        get_stored_version_content(skill.current_version_id, db_session),
     )
 
 
@@ -516,41 +514,35 @@ def fetch_skill_for_current_user(
 @plugin_router.get("/{plugin_id}/preview")
 def preview_skill_for_current_user(
     plugin_id: UUID,
+    path: str = "",
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SkillPreviewResponse:
+    """The instructions and supporting files of the skill the user runs.
+    `path` names one skill of a plugin, such as `skills/plan`."""
     skill = _visible_skill(plugin_id, user, db_session)
-    return skill_preview_response(skill, user, db_session)
+    return skill_preview_response(skill, user, db_session, path)
 
 
-@plugin_router.get("/{plugin_id}/skill")
-def read_plugin_skill_for_current_user(
+@plugin_router.get("/{plugin_id}/file")
+def read_skill_file_for_current_user(
     plugin_id: UUID,
     path: str,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
-) -> PluginSkillInstructions:
-    """The SKILL.md instructions of one skill in the plugin version the user
-    runs, or of one skill of a built-in plugin."""
-    skill = fetch_skill(plugin_id, user=user, db_session=db_session)
-    if isinstance(skill, BuiltInSkillDefinition) and skill.is_plugin:
-        # Only a path the plugin lists is read from disk.
-        if all(entry.path != path for entry in skill.skills):
-            raise OnyxError(OnyxErrorCode.NOT_FOUND, "This skill could not be read.")
-        return PluginSkillInstructions(
-            instructions_markdown=read_builtin_skill_instructions(skill, path)
-        )
-    if not isinstance(skill, Plugin):
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
-    version_id = get_version_user_runs(skill.id, user.id, db_session)
-    if version_id is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
-    key = (version_id, path)
-    skill_md = read_versions_skill_md([key], user.id, db_session).get(key)
-    if skill_md is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "This skill could not be read.")
-    return PluginSkillInstructions(
-        instructions_markdown=strip_skill_md_frontmatter(skill_md)
+) -> SkillFileResponse:
+    """The text of one file of the skill the user runs, by its path in the
+    plugin. `text` is null for a binary or very large file."""
+    # A short session: the file store read holds no database connection.
+    with get_session_with_current_tenant() as db_session:
+        skill = _visible_skill(plugin_id, user, db_session)
+        if isinstance(skill, BuiltInSkillDefinition):
+            return SkillFileResponse(text=read_builtin_skill_file(skill, path))
+        version_id = get_version_user_runs(skill.id, user.id, db_session)
+        if version_id is None:
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
+        stored = get_stored_version_content(version_id, db_session)
+    return SkillFileResponse(
+        text=read_stored_bundle_text(read_version_bundle(version_id, stored), path)
     )
 
 
@@ -1031,18 +1023,26 @@ def read_custom_skill_version_file(
     version_id: UUID,
     path: str,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
 ) -> SkillVersionFileResponse:
     """The text of one file of a version, and the published version's text
     at the same path when it differs, for the client to diff."""
-    skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
-    get_plugin_version(skill.id, version_id, db_session)
+    # A short session: the file store reads hold no database connection.
+    with get_session_with_current_tenant() as db_session:
+        skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
+        get_plugin_version(skill.id, version_id, db_session)
+        published_id = skill.published_version_id
+        stored = {
+            version: get_stored_version_content(version, db_session)
+            for version in (version_id, published_id)
+            if version is not None
+        }
 
     def text(version: UUID) -> str | None:
-        return read_stored_bundle_text(read_version_bundle(version, db_session), path)
+        return read_stored_bundle_text(
+            read_version_bundle(version, stored[version]), path
+        )
 
     new = text(version_id)
-    published_id = skill.published_version_id
     old = None
     if new is not None and published_id not in (None, version_id):
         try:
@@ -1060,19 +1060,20 @@ def download_custom_skill_version(
     plugin_id: UUID,
     version_id: UUID,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
 ) -> Response:
     """The stored ZIP of one version, for the owners and editors who see its
     versions."""
-    skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
-    version = get_plugin_version(skill.id, version_id, db_session)
+    # A short session: the file store read holds no database connection.
+    with get_session_with_current_tenant() as db_session:
+        skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
+        version = get_plugin_version(skill.id, version_id, db_session)
+        file_name = f"{skill.name}-v{version.version_number}.zip"
+        stored = get_stored_version_content(version_id, db_session)
     return Response(
-        content=read_version_bundle(version_id, db_session),
+        content=read_version_bundle(version_id, stored),
         media_type="application/zip",
         headers={
-            "Content-Disposition": build_content_disposition(
-                "attachment", f"{skill.name}-v{version.version_number}.zip"
-            )
+            "Content-Disposition": build_content_disposition("attachment", file_name)
         },
     )
 
@@ -1096,7 +1097,7 @@ def restore_custom_skill_version(
         )
     return _replace_skill_bundle_from_editor(
         skill,
-        read_skill_bundle_blob(stored.bundle_file_id, stored.name or str(version_id)),
+        read_version_bundle(version_id, stored),
         request.base_version_id,
         user,
         db_session,

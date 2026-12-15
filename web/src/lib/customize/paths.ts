@@ -153,8 +153,15 @@ export function addIntegrationHref(
   return start.kind === "mcp_server" ? path : `${path}?kind=api`;
 }
 
-export function browseIntegrationCatalogHref(): `/admin/integrations/new?${string}` {
-  return `${ADMIN_NEW_INTEGRATION_PATH}?browse=1`;
+/** The directory of the catalog apps that the user can set up from a panel. */
+export function browseIntegrationCatalogHref(
+  panel: CustomizePanel = "admin"
+):
+  | `/admin/integrations/new?${string}`
+  | `/app/customize/integrations/new?${string}` {
+  const path =
+    panel === "admin" ? ADMIN_NEW_INTEGRATION_PATH : NEW_INTEGRATION_PATH;
+  return `${path}?browse=1`;
 }
 
 /** The setup page of a catalog entry. Each visit sets up a new integration

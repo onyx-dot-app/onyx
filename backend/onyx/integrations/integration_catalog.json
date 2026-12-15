@@ -247,7 +247,10 @@
             "url": "https://api.slack.com/apps"
           },
           {
-            "text": "Under OAuth & Permissions, add the redirect URI below as a redirect URL, and add the user token scopes of the tools that you need."
+            "text": "Under OAuth & Permissions, add the redirect URI below as a redirect URL."
+          },
+          {
+            "text": "Under Agents, turn on Slack Model Context Protocol (MCP) Server."
           },
           {
             "text": "Copy the client ID and the client secret from Basic Information into Onyx."

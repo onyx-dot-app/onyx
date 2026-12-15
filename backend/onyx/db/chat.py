@@ -3166,9 +3166,7 @@ def reserve_stream_id(db_session: Session) -> int:
     continues a suspended response. It comes from the message ID sequence, so
     it never equals another stream's ID, which is a message ID."""
     stream_id = db_session.scalar(
-        select(
-            func.nextval(func.pg_get_serial_sequence(ChatMessage.__tablename__, "id"))
-        )
+        select(ChatMessage.__table__.c.id.default.next_value())
     )
     if stream_id is None:
         raise RuntimeError("The message ID sequence returned no value")

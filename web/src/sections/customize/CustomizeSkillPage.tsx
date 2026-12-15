@@ -261,7 +261,7 @@ export default function CustomizeSkillPage({
             kind: "action" as const,
             id: "edit",
             icon: SvgEdit,
-            title: t("edit"),
+            title: detailCopy("edit"),
             onSelect: () => setEditing(true),
           },
         ]
@@ -348,6 +348,7 @@ export default function CustomizeSkillPage({
                   instructions,
                   files,
                 })}
+                fileUrl={(path) => SWR_KEYS.userSkillFile(skillId, path)}
                 edit={
                   canEdit && detail.data
                     ? {

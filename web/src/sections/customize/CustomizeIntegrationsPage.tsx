@@ -30,6 +30,7 @@ import type {
   CatalogIntegrationView,
   MemberIntegration,
 } from "@/lib/integrations/types";
+import { canSetUpCatalogEntry } from "@/lib/integrations/utils";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { useUser } from "@/providers/UserProvider";
 import { Permission } from "@/lib/types";
@@ -130,7 +131,9 @@ export default function CustomizeIntegrationsPage() {
         })),
         ...(catalog.data ?? [])
           .filter(
-            (entry) => entry.can_set_up_personally && !shownKeys.has(entry.key)
+            (entry) =>
+              canSetUpCatalogEntry(entry, "customize") &&
+              !shownKeys.has(entry.key)
           )
           .map((entry) => ({ type: "entry" as const, entry })),
       ],

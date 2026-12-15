@@ -8,10 +8,6 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import Permission
 from onyx.db.models import PermissionGrant, User__UserGroup
 from onyx.db.models import UserGroup as UserGroupModel
-from onyx.db.permissions import (
-    recompute_permissions_for_group__no_commit,
-    recompute_user_permissions__no_commit,
-)
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.user import UserManager
@@ -21,7 +17,7 @@ from tests.integration.common_utils.test_models import DATestUser, DATestUserGro
 
 
 def _set_membership_is_manager(user_id: str, group_id: int, value: bool) -> None:
-    """Flip is_manager on one (user, group) edge, then recompute."""
+    """Flip is_manager on one (user, group) edge."""
     with get_session_with_current_tenant() as db_session:
         db_session.execute(
             update(User__UserGroup)
@@ -31,8 +27,6 @@ def _set_membership_is_manager(user_id: str, group_id: int, value: bool) -> None
             )
             .values(is_manager=value)
         )
-        db_session.flush()
-        recompute_user_permissions__no_commit(user_id, db_session)
         db_session.commit()
 
 
@@ -74,8 +68,6 @@ def test_user_gets_permissions_when_added_to_group(admin_user: DATestUser) -> No
                 grant_source="SYSTEM",
             )
         )
-        db_session.flush()
-        recompute_user_permissions__no_commit(basic_user.id, db_session)
         db_session.commit()
 
     updated_permissions = UserManager.get_permissions(basic_user)
@@ -115,8 +107,6 @@ def test_group_permission_change_propagates_to_all_members(
             grant_source="SYSTEM",
         )
         db_session.add(grant)
-        db_session.flush()
-        recompute_permissions_for_group__no_commit(group.id, db_session)
         db_session.commit()
 
     # add:agents must not imply read:agents — making your own agents is not see-all
@@ -125,7 +115,7 @@ def test_group_permission_change_propagates_to_all_members(
         assert "add:agents" in perms, f"{u.id} missing add:agents: {perms}"
         assert "read:agents" not in perms, f"{u.id} must not gain see-all: {perms}"
 
-    # Soft-delete the grant and recompute — permission should be removed
+    # Soft-delete the grant — the permission goes with it
     with get_session_with_current_tenant() as db_session:
         db_grant = (
             db_session.query(PermissionGrant)
@@ -134,8 +124,6 @@ def test_group_permission_change_propagates_to_all_members(
         )
         assert db_grant is not None
         db_grant.is_deleted = True
-        db_session.flush()
-        recompute_permissions_for_group__no_commit(group.id, db_session)
         db_session.commit()
 
     for u in (user_a, user_b):
@@ -147,11 +135,10 @@ def test_group_permission_change_propagates_to_all_members(
     os.environ.get("RUN_EE_TESTS", "").lower() != "true",
     reason="User group tests are enterprise only",
 )
-def test_is_group_manager_flag_recomputed_on_manager_change(
+def test_is_group_manager_follows_the_manager_edge(
     reset: None,  # noqa: ARG001
     admin_user: DATestUser,
 ) -> None:
-    """is_group_manager is the second column recompute writes (with effective_permissions)."""
     member: DATestUser = UserManager.create()
     group = UserGroupManager.create(
         name="manager-flag-group",

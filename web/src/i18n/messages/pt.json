@@ -5488,10 +5488,6 @@
       }
     },
     "indexSettings": {
-      "advanced": {
-        "title": "Opções avançadas",
-        "description": "Estas configurações alteram a eficiência com que o {appName} aplica as permissões de documentos na pesquisa. Elas não alteram quais documentos cada usuário pode ver. Não as altere sem orientação explícita da equipe Onyx."
-      },
       "actions": {
         "applyForward": {
           "label": "Aplicar a documentos novos e atualizados"
@@ -6004,61 +6000,6 @@
         "e5SmallV2": "A versão menor e mais rápida da linha de modelos E5. Se você executa o {appName} em um sistema com recursos limitados, pode ser uma boa escolha.",
         "multilingualE5Base": "Para corpora em outros idiomas além do inglês, esta é a escolha certa.",
         "multilingualE5Small": "Para corpora em outros idiomas além do inglês em um sistema com recursos limitados, esta é a escolha certa."
-      },
-      "ccPairIdsBackfill": {
-        "complete": {
-          "description": {
-            "enforce": "Todos os fragmentos do índice de pesquisa têm seus IDs de conector. A pesquisa usa o acesso por conector.",
-            "off": "Todos os fragmentos do índice de pesquisa têm seus IDs de conector. A pesquisa usa as listas de acesso dos documentos. O acesso por conector está desativado.",
-            "shadow": "Todos os fragmentos do índice de pesquisa têm seus IDs de conector. A pesquisa usa as listas de acesso dos documentos e as compara com o acesso por conector."
-          },
-          "title": "Atualização do acesso por conector concluída."
-        },
-        "notStarted": {
-          "description": "Um trabalho em segundo plano adicionará os IDs de conector aos fragmentos existentes do índice de pesquisa. Ele começa em alguns minutos.",
-          "title": "A atualização do acesso por conector ainda não começou."
-        },
-        "progress": {
-          "ariaLabel": "Progresso da atualização do acesso por conector"
-        },
-        "running": {
-          "description": "Um trabalho em segundo plano adiciona os IDs de conector aos fragmentos existentes do índice de pesquisa. O acesso de pesquisa por conector só pode ser aplicado depois que ele terminar.",
-          "title": "Atualizando o índice de pesquisa para o acesso por conector…"
-        },
-        "status": {
-          "connectors": "{done, number} de {total, number} conectores concluídos",
-          "connectorsLeft": "{count, plural, one {# conector restante} other {# conectores restantes}}",
-          "current": "Conector atual: {name}",
-          "documentsLeft": "{count, plural, one {# documento restante} other {# documentos restantes}}"
-        },
-        "mode": {
-          "description": "Como a pesquisa decide quais documentos um usuário pode ver.",
-          "enforcePending": "Aplicar está definido e começa quando a atualização terminar.",
-          "enforceUnavailable": "Disponível depois que a atualização do índice de pesquisa terminar.",
-          "label": "Modo de acesso à pesquisa",
-          "options": {
-            "enforce": {
-              "description": "A pesquisa usa o acesso por conector.",
-              "title": "Aplicar"
-            },
-            "off": {
-              "description": "A pesquisa usa as listas de acesso dos documentos.",
-              "title": "Desativado"
-            },
-            "shadow": {
-              "description": "A pesquisa usa as listas de acesso dos documentos e registra onde o acesso por conector dá um resultado diferente.",
-              "title": "Sombra"
-            }
-          },
-          "placeholder": "Selecione um modo",
-          "toasts": {
-            "error": "Não foi possível atualizar o modo de acesso à pesquisa."
-          }
-        },
-        "loadError": {
-          "description": "Recarregue a página para tentar novamente.",
-          "title": "Não foi possível carregar a atualização do acesso por conector."
-        }
       },
       "embeddingRateLimit": {
         "title": "Limite de requisições de embedding",
@@ -10098,7 +10039,7 @@
         "menu": {
           "mcpServer": "Servidor MCP",
           "customApi": "API personalizada",
-          "browse": "Explorar apps",
+          "browse": "Explorar o diretório",
           "browseDescription": "Configure um app que o Onyx conhece, como GitHub ou Slack."
         },
         "modal": {
@@ -10136,7 +10077,7 @@
           "skippedTitle": "Endpoints ignorados",
           "rest": "API REST sem especificação. Adicione os endpoints abaixo.",
           "restUnreachable": "O Onyx não consegue acessar esta URL. Adicione os endpoints abaixo.",
-            "restBlocked": "{detail} Adicione os endpoints abaixo.",
+          "restBlocked": "{detail} Adicione os endpoints abaixo.",
           "restTooLarge": "O Onyx não consegue verificar se a URL tem uma especificação: {detail} Você ainda pode adicioná-la como uma API REST sem especificação ou enviar um arquivo de especificação menor. Adicione os endpoints abaixo.",
           "notFound": "O Onyx não encontrou nenhuma API nesta URL. Verifique-a.",
           "addByHand": "Adicionar os endpoints manualmente",
@@ -10159,7 +10100,7 @@
           "failed": "Não foi possível vincular {name}."
         },
         "foundTitle": "O que o Onyx encontrou",
-        "useCatalogTitle": "{name} está em Explorar apps",
+        "useCatalogTitle": "{name} está no diretório",
         "useCatalogDescription": "Configure-o pela página do app. Essa página mostra os passos do fornecedor, o URI de redirecionamento e o login correto."
       },
       "filters": {
@@ -10225,6 +10166,12 @@
           "clientSecretPlaceholder": "Adicione o segredo do cliente",
           "clientSecretSaved": "Salvo. Insira um novo segredo para substituí-lo.",
           "clientSecretError": "Adicione o segredo do cliente.",
+          "clientAuthentication": {
+            "title": "Autenticação do cliente",
+            "description": "Selecione HTTP Basic se o servidor precisar do ID e do segredo do cliente no cabeçalho Authorization.",
+            "basic": "HTTP Basic",
+            "body": "Corpo da solicitação"
+          },
           "scopes": {
             "title": "Escopos",
             "description": "Separe os escopos com espaços.",
@@ -10329,7 +10276,7 @@
             },
             "reconnect": "Reconectar"
           },
-          "saveLabel": "{card, select, name {Salvar o nome} connection {Salvar a conexão} signIn {Salvar o login} other {Salvar}}"
+          "saveLabel": "{card, select, name {Salvar o nome} connection {Salvar a conexão} signIn {Salvar o login} apps {Salvar os apps} other {Salvar}}"
         },
         "actions": {
           "loadFailed": "Não foi possível carregar as ações.",
@@ -10467,6 +10414,13 @@
           "inAdmin": "Você pode configurar {name} para a organização no painel de administração. Depois, conecte-o aqui.",
           "back": "Voltar",
           "openAdmin": "Abrir Painel de Administração"
+        },
+        "products": {
+          "title": "Apps",
+          "description": "Selecione os apps a adicionar.",
+          "summary": "{count, plural, one {# app} other {# apps}}",
+          "required": "Selecione pelo menos um app.",
+          "needsAdminClient": "Precisa de um app OAuth que um administrador registre."
         }
       }
     },
@@ -16935,7 +16889,7 @@
       }
     },
     "adminTable": {
-      "label": "Habilidades personalizadas",
+      "label": "Habilidades",
       "columns": {
         "name": "Nome",
         "source": "Origem",
@@ -16951,6 +16905,7 @@
       "delete": "Excluir",
       "select": "Selecionar {name}",
       "selectReason": {
+        "builtIn": "A Onyx fornece isto, então você não pode alterá-lo.",
         "pluginSkill": "Faz parte do plugin {plugin}. Selecione o plugin na página Plugins.",
         "noEditAccess": "{kind, select, plugin {Você só pode alterar plugins que são seus ou que você pode editar.} other {Você só pode alterar habilidades que são suas ou que você pode editar.}}"
       },
@@ -17533,7 +17488,8 @@
       "addDescription": "Adicionar descrição",
       "save": "Salvar",
       "saving": "Salvando…",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "edit": "Editar"
     },
     "skillPage": {
       "title": "Habilidade",
@@ -17543,7 +17499,6 @@
       "ownerOrganization": "pela sua organização",
       "share": "Compartilhar",
       "menu": "Mais",
-      "edit": "Editar",
       "loadFailed": "Esta habilidade não está disponível para você.",
       "tabs": {
         "overview": "Visão geral",
@@ -17558,7 +17513,6 @@
         "addFile": "Adicionar arquivo",
         "removeFile": "Remover {name}",
         "editorLabel": "SKILL.md",
-        "noPreview": "O Onyx mostra apenas o texto do SKILL.md. Este arquivo faz parte da habilidade.",
         "addedFile": "Salvar versão adiciona este arquivo à habilidade.",
         "notText": "O Onyx mostra apenas arquivos de texto de até 1 MB. Este arquivo faz parte da habilidade.",
         "fileLoadFailed": "Não foi possível carregar este arquivo.",
@@ -17644,10 +17598,15 @@
       "marketplaceHint": "Marketplace"
     },
     "adminSource": {
-      "all": "Todas as origens",
+      "all": "Todos os marketplaces",
       "library": "Biblioteca da organização",
-      "upload": "Envios dos usuários",
-      "label": "Filtrar por origem"
+      "upload": "Criados por membros",
+      "label": "Filtrar por marketplace",
+      "organizationAll": "Todos",
+      "builtin": "Biblioteca da Onyx",
+      "libraryDescription": "Skills e plugins publicados para a organização.",
+      "uploadDescription": "Skills e plugins privados que os membros criaram ou enviaram.",
+      "builtinDescription": "Skills e plugins que a Onyx fornece."
     },
     "builtinNames": {
       "pptx": "Apresentações"

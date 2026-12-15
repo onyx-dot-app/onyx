@@ -157,5 +157,6 @@ jobs:
       branch: auto/image-generation-models
       pr-title: "fix(image-gen): update image models after nightly failures"
       reviewer: rohoswagger
+      co-author: "roshan <38771624+rohoswagger@users.noreply.github.com>"
       slack-channel: C0C6T9W2U3X # #ai-pr-reviews
       slack-mention: rohoswagger

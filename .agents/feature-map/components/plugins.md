@@ -17,14 +17,14 @@ Group or user restriction needs EE.
   `GET /admin/integrations`, then each catalog entry that the user can set up
   (`GET /integrations/catalog`, `can_set_up`; a scoped action manager sees
   them too), as a row with Needs setup, unless an integration from the entry
-  is shared (state not `off`); Browse apps sets an entry up again. Name (the setup
+  is shared (state not `off`); Browse the directory sets an entry up again. Name (the setup
   reason when `setup_reason` is set, else the description) with
   the type chip (`sections/integrations/integrationLabels.ts:useKindBadge`),
   State and the row menu (`sections/integrations/IntegrationAdminMenu.tsx`,
   also the detail page header menu: View details in a table row, Delete; the
   name is edited on the Configuration tab, and Overview edits the description inline when `can_manage`) (ten to a page through `sections/customize/AdminTable.tsx`, the
-  same `SearchableTable` as Admin Skills and Plugins: the search in the bar
-  above the rows, the selected count at its start, and the `AdminBulkMenu`
+  same `SearchableTable` as Admin Skills and Plugins: the search at the start
+  of the bar above the rows, the selected count at its end, and the `AdminBulkMenu`
   "…" with Delete, which calls `DELETE /admin/integrations/{id}` per
   selected row; the "…" shows only with a selection, which a search or filter
   keeps for the rows that stay visible), and a row the admin cannot delete has a disabled checkbox
@@ -52,8 +52,14 @@ Group or user restriction needs EE.
   only; a server that any integration serves, also one that is Off, is not
   requested; a type filter and search. While `setup_reason` is set, `PUT .../availability` refuses only a change that gives more access than now, a new user grant included (`integrations/service.py:set_availability__no_commit`: `check_company_setting_change`, `check_group_setting_changes`; the old `PUT /admin/mcp/server` route saves a shared sign-in's credentials before the access, and a per-user server's admin key after it); `POST /admin/integrations` refuses Required, and the old `PUT /admin/tool/custom/{id}` does not set Required (`default_chat_enabled`). `DELETE .../organization-connection` refuses a Required integration (`integrations/service.py:refuse_disconnect_while_required`).
   The "Add" menu (here and on the Customize
-  Integrations tab) has MCP server and Custom API; the admin list also has
-  Browse apps, which opens the catalog. Onyx suggests no public MCP
+  Integrations tab) has MCP server and Custom API, and Browse the directory
+  (`?browse=1`, `lib/customize/paths.ts:browseIntegrationCatalogHref`,
+  `sections/integrations/CatalogBrowsePage.tsx`) when the catalog has an entry
+  that the user can set up from that panel
+  (`lib/integrations/utils.ts:canSetUpCatalogEntry`: `can_set_up_personally`
+  on Customize, `can_set_up` in Admin). The Customize directory lists only the
+  entries that the user can set up as their own, marks Added the ones that the
+  user created, and opens their personal setup. Onyx suggests no public MCP
   servers; admins add those themselves. MCP server and Custom API open the
   two-step add form: the URL only, then a review of what Onyx found with the
   name and the detected sign-in, which posts to
@@ -80,9 +86,10 @@ Group or user restriction needs EE.
   fields are under Advanced). An entry that the user cannot set up shows
   `CatalogSetupRefused`: the reason, Back, and Open Admin Panel for a manager.
   The personal setup page ("Connect <app>") has one sign-in card with the
-  logo ("Sign in with <app>"), and no product choice, name field,
+  logo ("Sign in with <app>"), the Apps card for an entry with more than one
+  product (below), and no name field,
   organization OAuth, client fields, access select or More options. The
-  create turns on each product that the client allows
+  create turns on each selected product that Onyx's client allows
   (`sections/integrations/CatalogClientFields.tsx:productAllowed`). Its description reads "Only you can use it." and
   adds "You can share it later." for an action manager, who shares it in
   Admin. Its button (`CatalogSetupForm.submit` with `own`) opens a
@@ -92,14 +99,28 @@ Group or user restriction needs EE.
   failed create closes the tab and shows the error on the page. Creation on Customize starts
   private; sharing is a later step. An entry that needs the organization's
   OAuth client has no `can_set_up_personally`, so Customize shows its card to
-  nobody, admins included; it shows only in Admin, Browse apps. A direct
-  Customize link reads "Ask an admin to set it up". `CatalogSuggestion` reads
-  `can_set_up_personally` on Customize and `can_set_up` in Admin. Admin always
+  nobody, admins included; it shows only in Admin, Browse the directory. A direct
+  Customize link reads "Ask an admin to set it up". `CatalogSuggestion`,
+  `CatalogSetupPage`, the directory and the Customize cards read
+  `canSetUpCatalogEntry`. Admin always
   opens the create form for a user with `can_set_up`, also when integrations
   from the entry exist; other users read why they cannot set it up. The UI
-  shows an app as one integration and never names its MCP servers or
-  products: the form sends each product on that the client in use can serve
-  (`productAllowed`), and the others off; the numbered vendor console steps with
+  shows an app as one integration and never names its MCP servers. An entry
+  with more than one product has the Apps card
+  (`sections/integrations/CatalogProductPicker.tsx`) between the name and the
+  sign-in: folded under the count of apps that the setup adds, it opens to a
+  two-column grid of the products with their logos
+  (`sections/integrations/integrationLogo.ts:catalogProductLogo`) and a checkbox each. Every product
+  starts selected; a product that the client in use cannot serve
+  (`productAllowed`) is unavailable, with the reason. The form sends each
+  selected product that the client can serve on and the others off, so the
+  server creates no row for them (`sections/integrations/CatalogProductPicker.tsx:chosenProducts`).
+  The Configuration tab (admin and Customize) shows the same Apps card, with
+  its own Save (`save("apps")`), seeded from the saved products that are on; a
+  product that a new client can serve stays off until the admin selects it
+  (`sections/integrations/IntegrationConfigurationTab.tsx:productOn`). A sign-in
+  save sends the products too; with no selected product that the client
+  serves, the card asks for one and nothing is sent. The page shows the numbered vendor console steps with
   links, and the redirect URI and the enable command with copy buttons; the
   client ID and secret when the entry needs a client and Onyx has none; on cloud,
   "Use your own OAuth app" in the sign-in card
@@ -139,8 +160,9 @@ Group or user restriction needs EE.
   Configuration (the name, in `sections/integrations/IntegrationNameField.tsx`,
   which the add form and the catalog setup page also use; an empty name blocks
   Save, and Save refreshes the admin and member integration lists; a catalog
-  integration has no Connection card, and a change of its client sends each
-  product on that the new client can serve, and the others off; sign-in settings (Scopes only
+  integration has no Connection card; one with more than one product has the
+  Apps card, and a change of its client sends each selected product that the
+  new client can serve on, and the others off; sign-in settings (Scopes only
   for manual OAuth and client credentials: a DISCOVERY sign-in asks for the
   scopes that the server publishes) and the organization connection (no Disconnect while the
   integration is Required for the company or a group: a line says to change
@@ -151,7 +173,7 @@ Group or user restriction needs EE.
   vendor steps and the client ID and secret of the setup page
   (`sections/integrations/CatalogClientFields.tsx`), behind "Use your own
   OAuth app" when Onyx has its own client; `productAllowed` in that module
-  decides which products are on on both pages, from the catalog
+  decides which selected products can be on on both pages, from the catalog
   product flag, so a switch back to Onyx's client turns off the products
   that it cannot use; a server that matches the catalog with another saved
   sign-in, such as a manual OAuth client, shows the regular sign-in fields) and Actions ("Default for new actions", then
@@ -160,7 +182,9 @@ Group or user restriction needs EE.
   action key). The tabs stay
   mounted, so a tab switch keeps a draft. The Configuration Save sends the
   name and the sign-in fields only when they changed, because the backend replaces each
-  one it gets.
+  one it gets; the Apps and sign-in saves send only the products that change.
+  The Apps Save waits while a client change is unsaved, so the sign-in save
+  sends the client and the products together.
 - **A full admin turns a plugin on for Default Chat.** Default Chat is the chat
   with no custom agent. The switch on the plugin and the tool list in Admin >
   Chat Preferences change the same selection, so a change in one shows in the
@@ -206,7 +230,7 @@ Group or user restriction needs EE.
   pages use the same header (`sections/customize/CustomizeLayout.tsx`) and
   filter their table in the table bar
   (`sections/customize/AdminTable.tsx:AdminSourceFilter`): Skills and Plugins
-  by source, Integrations by type. The Plugins
+  by marketplace, Integrations by type. The Plugins
   catalog takes each plugin of `lib/plugins/directory.ts:memberPluginEntries`
   that `lib/customize/skills.ts:catalogShows` keeps (the user can act on it,
   or owns it), by `lib/customize/skills.ts:skillSection`; its
@@ -251,8 +275,13 @@ Group or user restriction needs EE.
   marketplace (`db/plugin_access.py:not_others_personal_marketplace`), and the
   marketplaces as the same subpages as the tab (the Manage marketplaces button in its header). The admin panel shows the
   plugins in `sections/skills/AdminSkillsTable.tsx`, not in groups; the
-  source filter picks Organization library, Users' uploads, a marketplace or
-  Onyx. A built-in row only opens, and shows no version.
+  marketplace filter groups its options by owner
+  (`lib/customize/sources.ts:marketplaceFilterGroups`): From your
+  organization (Organization library, Made by members, each GitHub
+  marketplace) and From Onyx (Onyx library). Every built-in is in the Onyx
+  marketplace, which is code with no row
+  (`skills/built_in.py:ONYX_MARKETPLACE_ID`, `MarketplaceKind.ONYX`, on
+  `SkillResponse.marketplace`). A built-in row only opens, and shows no version.
   Rows the admin owns or edits (`lib/skills/sharing.ts:canManageSkill`) can be
   selected; the others show a disabled checkbox whose tooltip says why
   (Opal `selectDisabledReason`). The selection gets the Admin
@@ -436,7 +465,7 @@ Its neighbours own:
 integrations. `web/src/lib/integrations/hooks.ts`, `web/src/lib/integrations/svc.ts`
 and `web/src/lib/integrations/types.ts` follow the integration API. The add form
 (`sections/integrations/AddIntegrationForm.tsx`, opened by
-`sections/integrations/AddIntegrationMenu.tsx`, which also opens Browse apps,
+`sections/integrations/AddIntegrationMenu.tsx`, which also opens Browse the directory,
 `web/src/sections/integrations/CatalogBrowsePage.tsx`) is one page in two
 steps: the URL (step 1) with Continue, and the setup (step 2) shown from the
 start in a `ReadOnlyRegion` that unlocks when a check passes. An edit of the
@@ -525,7 +554,8 @@ integrations available" (the list row shows the description); a `kind: plugin` p
 `sections/plugins/PluginHookList.tsx`)
 and does not redirect to the skill page. A skill row sets
 `?skill=<path>`, and the same `CustomizeDetailLayout` shows that skill's
-SKILL.md under a Plugins > plugin > skill breadcrumb, in both panels. The admin skills table leaves out
+SKILL.md and supporting files (`GET /plugins/{id}/preview?path=`, each file
+through `GET /plugins/{id}/file`) under a Plugins > plugin > skill breadcrumb, in both panels. The admin skills table leaves out
 `kind: plugin` rows, and the skill page redirects a `kind: plugin` id here
 (`/admin/skills/<id>` to `/admin/plugins/<id>`). `sections/plugins/PluginNeedList.tsx`
 shows each integration that a plugin needs, one row for each integration or

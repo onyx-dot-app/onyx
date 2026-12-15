@@ -8,6 +8,7 @@ import urllib3
 
 from onyx.oauth.protocol import (
     OAuthFlowParams,
+    authenticate_token_request,
     build_authorization_code_token_body,
 )
 from onyx.server.security.models import outbound_ssrf_params
@@ -60,11 +61,16 @@ def exchange_oauth_code_for_token(
         code=code,
         redirect_uri=redirect_uri,
         client_id=params.client_id,
-        client_secret=params.client_secret or None,
         code_verifier=code_verifier,
     )
+    data, headers = authenticate_token_request(
+        data,
+        configured=params.token_endpoint_auth_method,
+        client_id=params.client_id,
+        client_secret=params.client_secret,
+    )
 
-    return _post_oauth_token_request(params.token_url, data)
+    return _post_oauth_token_request(params.token_url, data, headers)
 
 
 class TokenEndpointError(requests.HTTPError):
@@ -78,7 +84,9 @@ class TokenEndpointError(requests.HTTPError):
         self.content_type = content_type
 
 
-def _post_oauth_token_request(token_url: str, data: dict[str, str]) -> dict[str, Any]:
+def _post_oauth_token_request(
+    token_url: str, data: dict[str, str], headers: dict[str, str]
+) -> dict[str, Any]:
     """Validate the endpoint and token response before callers persist tokens.
     The request connects only to an address the SSRF setting allows."""
     validate_oauth_endpoint_url(token_url, resolve_dns=False)
@@ -87,7 +95,7 @@ def _post_oauth_token_request(token_url: str, data: dict[str, str]) -> dict[str,
         response = session.post(
             token_url,
             data=data,
-            headers={"Accept": "application/json"},
+            headers={**headers, "Accept": "application/json"},
             timeout=30,
             allow_redirects=False,
             stream=True,

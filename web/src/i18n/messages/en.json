@@ -5488,10 +5488,6 @@
       }
     },
     "indexSettings": {
-      "advanced": {
-        "title": "Advanced Options",
-        "description": "These settings change how efficiently {appName} applies document permissions in search. They do not change which documents each user can see. Do not change them without explicit guidance from the Onyx team."
-      },
       "actions": {
         "applyForward": {
           "label": "Apply to new and updated documents"
@@ -6004,61 +6000,6 @@
         "e5SmallV2": "The smallest and fastest version of the E5 line of models. If you're running {appName} on a resource constrained system, then this may be a good choice.",
         "multilingualE5Base": "For corpora in other languages besides English, this is the one to choose.",
         "multilingualE5Small": "For corpora in other languages besides English, as well as being on a resource constrained system, this is the one to choose."
-      },
-      "ccPairIdsBackfill": {
-        "complete": {
-          "description": {
-            "enforce": "Every chunk in the search index has its connector IDs. Search uses connector-level access.",
-            "off": "Every chunk in the search index has its connector IDs. Search uses the document access lists. Connector-level access is turned off.",
-            "shadow": "Every chunk in the search index has its connector IDs. Search uses the document access lists and compares them with connector-level access."
-          },
-          "title": "Connector access update complete."
-        },
-        "notStarted": {
-          "description": "A background job will add connector IDs to the existing chunks in the search index. It starts within a few minutes.",
-          "title": "Connector access update has not started."
-        },
-        "progress": {
-          "ariaLabel": "Connector access update progress"
-        },
-        "running": {
-          "description": "A background job adds connector IDs to the existing chunks in the search index. Connector-level search access can be enforced only after it completes.",
-          "title": "Updating the search index for connector access…"
-        },
-        "status": {
-          "connectors": "{done, number} of {total, number} connectors done",
-          "connectorsLeft": "{count, plural, one {# connector left} other {# connectors left}}",
-          "current": "Current connector: {name}",
-          "documentsLeft": "{count, plural, one {# document left} other {# documents left}}"
-        },
-        "mode": {
-          "description": "How search decides which documents a user can see.",
-          "enforcePending": "Enforce is set and starts when the update completes.",
-          "enforceUnavailable": "Available after the search index update completes.",
-          "label": "Search Access Mode",
-          "options": {
-            "enforce": {
-              "description": "Search uses connector-level access.",
-              "title": "Enforce"
-            },
-            "off": {
-              "description": "Search uses the document access lists.",
-              "title": "Off"
-            },
-            "shadow": {
-              "description": "Search uses the document access lists and logs where connector-level access gives a different result.",
-              "title": "Shadow"
-            }
-          },
-          "placeholder": "Select a mode",
-          "toasts": {
-            "error": "Could not update the search access mode."
-          }
-        },
-        "loadError": {
-          "description": "Reload the page to try again.",
-          "title": "Could not load the connector access update."
-        }
       },
       "embeddingRateLimit": {
         "title": "Embedding Rate Limit",
@@ -10098,7 +10039,7 @@
         "menu": {
           "mcpServer": "MCP server",
           "customApi": "Custom API",
-          "browse": "Browse apps",
+          "browse": "Browse the directory",
           "browseDescription": "Set up an app that Onyx knows, such as GitHub or Slack."
         },
         "modal": {
@@ -10136,7 +10077,7 @@
           "skippedTitle": "Skipped endpoints",
           "rest": "REST API with no spec. Add the endpoints below.",
           "restUnreachable": "Onyx cannot reach this URL. Add the endpoints below.",
-            "restBlocked": "{detail} Add the endpoints below.",
+          "restBlocked": "{detail} Add the endpoints below.",
           "restTooLarge": "Onyx cannot check the URL for a spec: {detail} You can still add it as a REST API with no spec, or upload a smaller spec file. Add the endpoints below.",
           "notFound": "Onyx found no API at this URL. Check it.",
           "addByHand": "Add the endpoints by hand",
@@ -10159,7 +10100,7 @@
           "failed": "Could not link {name}."
         },
         "foundTitle": "What Onyx Found",
-        "useCatalogTitle": "{name} is in Browse apps",
+        "useCatalogTitle": "{name} is in the directory",
         "useCatalogDescription": "Set it up from its app page. That page shows the vendor steps, the redirect URI and the right sign-in."
       },
       "filters": {
@@ -10225,6 +10166,12 @@
           "clientSecretPlaceholder": "Add the client secret",
           "clientSecretSaved": "Saved. Enter a new secret to replace it.",
           "clientSecretError": "Add the client secret.",
+          "clientAuthentication": {
+            "title": "Client Authentication",
+            "description": "Select HTTP Basic if the server needs the client ID and secret in the Authorization header.",
+            "basic": "HTTP Basic",
+            "body": "Request body"
+          },
           "scopes": {
             "title": "Scopes",
             "description": "Separate scopes with spaces.",
@@ -10329,7 +10276,7 @@
             },
             "reconnect": "Reconnect"
           },
-          "saveLabel": "{card, select, name {Save the name} connection {Save the connection} signIn {Save the sign-in} other {Save}}"
+          "saveLabel": "{card, select, name {Save the name} connection {Save the connection} signIn {Save the sign-in} apps {Save the apps} other {Save}}"
         },
         "actions": {
           "loadFailed": "Could not load the actions.",
@@ -10467,6 +10414,13 @@
           "inAdmin": "You can set up {name} for the organization in the Admin panel. Then connect it here.",
           "back": "Back",
           "openAdmin": "Open Admin Panel"
+        },
+        "products": {
+          "title": "Apps",
+          "description": "Select the apps to add.",
+          "summary": "{count, plural, one {# app} other {# apps}}",
+          "required": "Select at least one app.",
+          "needsAdminClient": "Needs an OAuth app that an admin registers."
         }
       }
     },
@@ -16935,7 +16889,7 @@
       }
     },
     "adminTable": {
-      "label": "Custom skills",
+      "label": "Skills",
       "columns": {
         "name": "Name",
         "source": "Source",
@@ -16951,6 +16905,7 @@
       "delete": "Delete",
       "select": "Select {name}",
       "selectReason": {
+        "builtIn": "Onyx provides this, so you cannot change it.",
         "pluginSkill": "Part of the {plugin} plugin. Select the plugin on the Plugins page.",
         "noEditAccess": "{kind, select, plugin {You can only change plugins you own or can edit.} other {You can only change skills you own or can edit.}}"
       },
@@ -17533,7 +17488,8 @@
       "addDescription": "Add description",
       "save": "Save",
       "saving": "Saving…",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "edit": "Edit"
     },
     "skillPage": {
       "title": "Skill",
@@ -17543,7 +17499,6 @@
       "ownerOrganization": "by your organization",
       "share": "Share",
       "menu": "More",
-      "edit": "Edit",
       "loadFailed": "This skill is not available to you.",
       "tabs": {
         "overview": "Overview",
@@ -17558,7 +17513,6 @@
         "addFile": "Add File",
         "removeFile": "Remove {name}",
         "editorLabel": "SKILL.md",
-        "noPreview": "Onyx shows the text of SKILL.md only. This file is part of the skill.",
         "addedFile": "Save Version adds this file to the skill.",
         "notText": "Onyx shows only text files of 1 MB or less. This file is part of the skill.",
         "fileLoadFailed": "Could not load this file.",
@@ -17644,10 +17598,15 @@
       "marketplaceHint": "Marketplace"
     },
     "adminSource": {
-      "all": "All sources",
+      "all": "All marketplaces",
       "library": "Organization library",
-      "upload": "Users' uploads",
-      "label": "Filter by source"
+      "upload": "Made by members",
+      "label": "Filter by marketplace",
+      "organizationAll": "All",
+      "builtin": "Onyx library",
+      "libraryDescription": "Skills and plugins published to the organization.",
+      "uploadDescription": "Private skills and plugins that members made or uploaded.",
+      "builtinDescription": "Skills and plugins that Onyx provides."
     },
     "builtinNames": {
       "pptx": "Presentations"

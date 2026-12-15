@@ -152,12 +152,10 @@ class AssistantKnowledgeFilters(BaseModel):
 
 
 class CCPairAccessMode(str, Enum):
-    # The cc-pair filter is off. It is built only to hide guarded pairs
-    # (SYNC_RESTRICTED, or awaiting a first permission sync) from the old ACL
-    # filter.
-    OFF = "off"
-    # Results use the old ACL filter; the cc-pair filter is only compared.
-    SHADOW = "shadow"
+    # Some chunks do not have cc_pair_ids yet, so results use the old ACL
+    # filter. The cc-pair filter is built only to hide guarded pairs
+    # (SYNC_RESTRICTED, or awaiting a first permission sync) from it.
+    BACKFILL_PENDING = "backfill_pending"
     ENFORCE = "enforce"
 
 

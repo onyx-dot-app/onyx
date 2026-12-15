@@ -380,6 +380,14 @@ repos:
         pass_filenames: true
         stages: [pre-commit]
         files: ^backend/(onyx|ee|scripts)/.*\.py$
+      - id: sql-table-names
+        name: SQL names tenant tables through ORM objects
+        description: "Fail when runtime SQL names a tenant table or sequence as text"
+        language: system
+        entry: python3 backend/lint/check_sql_table_names.py
+        pass_filenames: true
+        stages: [pre-commit]
+        files: ^backend/(onyx|ee|shared_configs|model_server|scripts)/.*\.py$
       - id: celery-task-allowlist
         name: celery tasks and beat entries are on the approved list
         description: "Fail a Celery task or beat entry that is not on backend/lint/celery_task_allowlist.txt"
@@ -442,6 +450,34 @@ repos:
         entry: python3 backend/lint/check_db_ops_outside_db.py
         pass_filenames: false
         # A commit that only deletes a baselined file must run the check too.
+        always_run: true
+        stages: [pre-commit]
+      - id: no-lightweight-tables
+        name: no lightweight table() without a schema
+        description: "Fail when backend code builds a sqlalchemy table() that tenant schema translation cannot rewrite"
+        language: system
+        entry: python3 backend/lint/check_no_lightweight_tables.py
+        pass_filenames: false
+        files: ^backend/(onyx|ee)/.*\.py$
+        stages: [pre-commit]
+      # Lower the baseline with `check_no_permission_assignment.py --write-baseline`.
+      # Runs on every commit so the deletion of a baseline file fails in the same PR.
+      - id: no-permission-assignment
+        name: user permissions are not set by hand
+        description: "Fail when code sets User.effective_permissions or User.is_group_manager, which are computed"
+        language: system
+        entry: python3 backend/lint/check_no_permission_assignment.py
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+      # Lower the baseline with `check_user_load_permissions.py --write-baseline`.
+      # Runs on every commit so the deletion of a baseline file fails in the same PR.
+      - id: user-load-permissions
+        name: User row loads decide about permissions
+        description: "Fail when backend code loads User rows without SKIP_USER_PERMISSIONS or a needed marker"
+        language: system
+        entry: python3 backend/lint/check_user_load_permissions.py
+        pass_filenames: false
         always_run: true
         stages: [pre-commit]
       - id: import-boundaries

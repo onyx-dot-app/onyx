@@ -381,9 +381,9 @@ export function useOwnsPrivateIntegration(
   return !!integration?.private_to_you && canCreate;
 }
 
-export function useMemberIntegrations() {
+export function useMemberIntegrations(enabled = true) {
   return useSWR<MemberIntegration[], Error>(
-    SWR_KEYS.integrations,
+    enabled ? SWR_KEYS.integrations : null,
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
