@@ -10153,7 +10153,7 @@
             "title": "OAuth 客户端",
             "option": "{mode, select, discovery {自动注册} own {输入客户端 ID 和密钥} manual {输入全部详细信息} onyx {Onyx 的客户端} other {}}",
             "optionDescription": "{mode, select, discovery {Onyx 会自动向服务器注册。你无需输入任何内容。} own {使用你在提供商控制台中创建的客户端。Onyx 从服务器读取端点。} manual {对于不发布 OAuth 设置的服务器，请自行输入客户端和端点。} onyx {Onyx 使用自己的 OAuth 应用登录。} other {}}",
-            "unsupported": "不允许 Onyx 自动注册客户端；请输入客户端 ID 和密钥。",
+            "unsupported": "此服务器不支持自动注册客户端。",
             "noAnswer": "登录服务器没有响应，因此 Onyx 无法读取其 OAuth 设置。请输入全部详细信息。"
           },
           "authorizationUrl": "授权 URL",

@@ -10153,7 +10153,7 @@
             "title": "OAuth Client",
             "option": "{mode, select, discovery {Register automatically} own {Enter client ID and secret} manual {Enter all details} onyx {Onyx's client} other {}}",
             "optionDescription": "{mode, select, discovery {Onyx registers itself with the server. You enter nothing.} own {Use a client you created in the provider's console. Onyx reads the endpoints from the server.} manual {Enter the client and the endpoints yourself, for servers that publish no OAuth settings.} onyx {Onyx signs in with its own OAuth app.} other {}}",
-            "unsupported": "It does not let Onyx register a client automatically; enter a client ID and secret.",
+            "unsupported": "This server does not support automatic client registration.",
             "noAnswer": "The sign-in server does not answer, so Onyx cannot read its OAuth settings. Enter all details."
           },
           "authorizationUrl": "Authorization URL",

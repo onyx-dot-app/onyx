@@ -35,10 +35,13 @@ export class CatalogSetupPage {
     access: "Restricted" | "Available" | "Required"
   ): Promise<void> {
     const select = this.form.getByRole("combobox", { name: /^Access of / });
-    await select.click();
-    await this.page
-      .getByRole("option", { name: new RegExp(`^${access}`) })
-      .click();
+    // A pick of the selected option clears the select.
+    if ((await select.inputValue()) !== access) {
+      await select.click();
+      await this.page
+        .getByRole("option", { name: new RegExp(`^${access}`) })
+        .click();
+    }
     await expect(select).toHaveValue(access);
   }
 

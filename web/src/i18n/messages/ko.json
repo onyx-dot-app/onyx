@@ -10153,7 +10153,7 @@
             "title": "OAuth 클라이언트",
             "option": "{mode, select, discovery {자동 등록} own {클라이언트 ID 및 시크릿 입력} manual {모든 세부 정보 입력} onyx {Onyx 클라이언트} other {}}",
             "optionDescription": "{mode, select, discovery {Onyx가 서버에 스스로 등록합니다. 입력할 항목이 없습니다.} own {공급자 콘솔에서 만든 클라이언트를 사용합니다. Onyx가 서버에서 엔드포인트를 읽습니다.} manual {OAuth 설정을 게시하지 않는 서버의 경우 클라이언트와 엔드포인트를 직접 입력합니다.} onyx {Onyx가 자체 OAuth 앱으로 로그인합니다.} other {}}",
-            "unsupported": "Onyx의 클라이언트 자동 등록을 허용하지 않습니다. 클라이언트 ID와 시크릿을 입력하세요.",
+            "unsupported": "이 서버는 자동 클라이언트 등록을 지원하지 않습니다.",
             "noAnswer": "로그인 서버가 응답하지 않아 Onyx가 OAuth 설정을 읽을 수 없습니다. 모든 세부 정보를 입력하세요."
           },
           "authorizationUrl": "인증 URL",

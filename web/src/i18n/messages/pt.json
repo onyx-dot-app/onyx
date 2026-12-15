@@ -10153,7 +10153,7 @@
             "title": "Cliente OAuth",
             "option": "{mode, select, discovery {Registrar automaticamente} own {Inserir ID e segredo do cliente} manual {Inserir todos os detalhes} onyx {Cliente do Onyx} other {}}",
             "optionDescription": "{mode, select, discovery {O Onyx se registra no servidor. Você não insere nada.} own {Use um cliente que você criou no console do provedor. O Onyx lê os endpoints no servidor.} manual {Insira você mesmo o cliente e os endpoints, para servidores que não publicam configurações de OAuth.} onyx {O Onyx faz login com o próprio app OAuth.} other {}}",
-            "unsupported": "Ele não permite que o Onyx registre um cliente automaticamente; insira um ID e um segredo de cliente.",
+            "unsupported": "Este servidor não oferece suporte ao registro automático de clientes.",
             "noAnswer": "O servidor de login não responde, então o Onyx não consegue ler as configurações de OAuth. Insira todos os detalhes."
           },
           "authorizationUrl": "URL de autorização",

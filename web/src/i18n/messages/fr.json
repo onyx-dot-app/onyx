@@ -10153,7 +10153,7 @@
             "title": "Client OAuth",
             "option": "{mode, select, discovery {Enregistrer automatiquement} own {Saisir l’ID et le secret du client} manual {Saisir tous les détails} onyx {Client d’Onyx} other {}}",
             "optionDescription": "{mode, select, discovery {Onyx s’enregistre lui-même auprès du serveur. Vous ne saisissez rien.} own {Utilisez un client que vous avez créé dans la console du fournisseur. Onyx lit les points de terminaison sur le serveur.} manual {Saisissez vous-même le client et les points de terminaison, pour les serveurs qui ne publient pas de paramètres OAuth.} onyx {Onyx se connecte avec sa propre app OAuth.} other {}}",
-            "unsupported": "Il ne permet pas à Onyx d’enregistrer un client automatiquement ; saisissez un ID et un secret de client.",
+            "unsupported": "Ce serveur ne prend pas en charge l’enregistrement automatique des clients.",
             "noAnswer": "Le serveur de connexion ne répond pas, Onyx ne peut donc pas lire ses paramètres OAuth. Saisissez tous les détails."
           },
           "authorizationUrl": "URL d’autorisation",

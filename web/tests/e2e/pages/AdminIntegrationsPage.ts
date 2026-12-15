@@ -253,11 +253,12 @@ export class AdminIntegrationsPage {
    * selects OAuth and marks it Recommended, after the Continue of step 2.
    */
   async expectOAuthProbe(): Promise<void> {
-    const method = this.addForm.getByRole("combobox", {
+    // `has` matches inside each candidate, so it takes a page-relative locator.
+    const method = this.page.getByRole("combobox", {
       name: "Sign-in Method",
       exact: true,
     });
-    await expect(method).toHaveValue("OAuth");
+    await expect(this.addForm.locator(method)).toHaveValue("OAuth");
     await expect(
       this.addForm
         .locator(".opal-input", { has: method })
@@ -274,13 +275,20 @@ export class AdminIntegrationsPage {
   /** Picks Enter client ID and secret: Onyx reads the endpoints from the
    * server, and the admin enters the client. */
   async fillOAuthClient(clientId: string, clientSecret: string): Promise<void> {
-    await this.addForm
-      .getByRole("combobox", { name: "OAuth Client", exact: true })
-      .click();
-    // An option also reads its description, so match the start.
-    await this.page
-      .getByRole("option", { name: /^Enter client ID and secret/ })
-      .click();
+    const select = this.addForm.getByRole("combobox", {
+      name: "OAuth Client",
+      exact: true,
+    });
+    const option = "Enter client ID and secret";
+    // A pick of the selected option clears the select.
+    if ((await select.inputValue()) !== option) {
+      await select.click();
+      // An option also reads its description, so match the start.
+      await this.page
+        .getByRole("option", { name: new RegExp(`^${option}`) })
+        .click();
+    }
+    await expect(select).toHaveValue(option);
     await this.addForm
       .getByRole("textbox", { name: "Client ID", exact: true })
       .fill(clientId);
@@ -295,10 +303,10 @@ export class AdminIntegrationsPage {
     await this.goto();
     await this.openAdd("Custom API");
     await this.uploadSpec("openapi.json", schema);
+    await this.nameAndContinue(name);
     await expect(
       this.addForm.getByRole("textbox", { name: "Base URL", exact: true })
     ).toBeVisible();
-    await this.nameInput.fill(name);
     await this.selectSignIn("No sign-in");
     return this.submit();
   }
@@ -396,7 +404,11 @@ export class AdminIntegrationsPage {
       .getByRole("button", { name: "Save the access", exact: true })
       .click();
     expect((await response).ok()).toBeTruthy();
-    await expect(this.page.getByText(email, { exact: true })).toBeVisible();
+    await expect(
+      this.page
+        .getByRole("group", { name: "Users", exact: true })
+        .getByText(email, { exact: true })
+    ).toBeVisible();
   }
 
   /** Sets the access of an integration for everyone from the list. */

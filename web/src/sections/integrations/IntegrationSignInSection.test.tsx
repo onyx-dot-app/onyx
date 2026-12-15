@@ -699,7 +699,7 @@ describe("detection", () => {
     expect(automatic).toHaveAttribute("aria-disabled", "true");
     // The reason reads in the option itself.
     expect(automatic).toHaveTextContent(
-      "It does not let Onyx register a client automatically; enter a client ID and secret."
+      "This server does not support automatic client registration."
     );
   });
 

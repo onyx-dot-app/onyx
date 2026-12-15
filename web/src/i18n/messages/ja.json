@@ -10153,7 +10153,7 @@
             "title": "OAuth クライアント",
             "option": "{mode, select, discovery {自動で登録} own {クライアント ID とシークレットを入力} manual {すべての詳細を入力} onyx {Onyx のクライアント} other {}}",
             "optionDescription": "{mode, select, discovery {Onyx がサーバーに自身を登録します。入力は不要です。} own {プロバイダーのコンソールで作成したクライアントを使用します。Onyx はエンドポイントをサーバーから読み取ります。} manual {OAuth 設定を公開していないサーバー向けに、クライアントとエンドポイントを自分で入力します。} onyx {Onyx は独自の OAuth アプリでサインインします。} other {}}",
-            "unsupported": "Onyx によるクライアントの自動登録を許可していません。クライアント ID とシークレットを入力してください。",
+            "unsupported": "このサーバーはクライアントの自動登録に対応していません。",
             "noAnswer": "サインインサーバーが応答しないため、Onyx は OAuth 設定を読み取れません。すべての詳細を入力してください。"
           },
           "authorizationUrl": "認可 URL",
