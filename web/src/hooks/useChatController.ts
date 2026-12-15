@@ -63,7 +63,7 @@ import { isStillOnLocation } from "@/app/app/services/submitLocation";
 import { locationKey } from "@/lib/routes";
 import { useTranslations } from "next-intl";
 import { track, AnalyticsEvent } from "@/lib/analytics/utils";
-import { getExtensionContext } from "@/lib/extension/utils";
+import { getExtensionContext, messageOrigin } from "@/lib/extension/utils";
 import { getChromeContext } from "@/lib/extension/chromeContext";
 import { openAgentBrowser } from "@/lib/chat/browser/agentBrowser";
 import {
@@ -1100,7 +1100,6 @@ export default function useChatController({
 
         const { isExtension, context: extensionContext } =
           getExtensionContext();
-        const messageOrigin = isExtension ? "chrome_extension" : "webapp";
 
         // The sandbox proxy reads the saved options, so the turn waits for the
         // user's latest pick to be saved.
@@ -1161,7 +1160,7 @@ export default function useChatController({
           temperature: llmManager.hasTemperatureOverride
             ? llmManager.temperature
             : undefined,
-          origin: messageOrigin,
+          origin: messageOrigin(),
           additionalContext,
           chromeContext: sentChromeContext,
           browser: browserChoice,

@@ -1,3 +1,5 @@
+import type { MessageOrigin } from "@/app/app/services/lib";
+
 export type ExtensionContext = "new_tab" | "side_panel" | null;
 
 // Returns the origin of the Chrome extension panel (our parent frame).
@@ -23,4 +25,9 @@ export function getExtensionContext(): {
     return { isExtension: true, context: "new_tab" };
   }
   return { isExtension: false, context: null };
+}
+
+/** The client that this page sends messages as, sent and queued alike. */
+export function messageOrigin(): MessageOrigin {
+  return getExtensionContext().isExtension ? "chrome_extension" : "webapp";
 }

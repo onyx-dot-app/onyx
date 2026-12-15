@@ -47,7 +47,9 @@
   A pending message carries the skills picked in it with `/`
   ([[skills]]): sent into the running response, they apply to that response.
   Pending submission takes no attached files and is unavailable in incognito
-  and for anonymous users.
+  and for anonymous users. It sends the page's origin
+  (`lib/extension/utils.ts:messageOrigin`, as a normal send does), so the
+  message's turn renders for that client.
 - **A user drives the chat from the keyboard.** Cmd/Ctrl+Shift+O starts a
   new session, Cmd/Ctrl+Shift+S folds the sidebar, Cmd/Ctrl+Shift+E opens or closes the shown chat's right panel (only while a chat is shown: the store keeps the last chat on other windows), Cmd/Ctrl+/ opens or closes the
   model picker, Alt+Up and Alt+Down open the previous or next Recents chat,
