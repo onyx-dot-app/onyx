@@ -578,12 +578,21 @@ def server_message(error: BaseException) -> str | None:
             ).strip() or _error_body_message(current.response)
         elif isinstance(current, MCPError) and _is_server_rpc_error(current):
             text = current.message
-        line = " ".join((text or "").split())
-        if line:
-            if len(line) <= MAX_SERVER_MESSAGE_CHARS:
-                return line
-            return line[: MAX_SERVER_MESSAGE_CHARS - 1].rstrip() + "…"
+        line = plain_line(text or "")
+        if line is not None:
+            return line
     return None
+
+
+def plain_line(text: str) -> str | None:
+    """Untrusted text from a server as one line of at most
+    MAX_SERVER_MESSAGE_CHARS. None when the text is blank."""
+    line = " ".join(text.split())
+    if not line:
+        return None
+    if len(line) <= MAX_SERVER_MESSAGE_CHARS:
+        return line
+    return line[: MAX_SERVER_MESSAGE_CHARS - 1].rstrip() + "…"
 
 
 # JSON-RPC reserves these codes for the server's own errors, which are often
