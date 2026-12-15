@@ -1,5 +1,5 @@
-// A visual that the model drew in a web chat. Mobile has no sandboxed web view for model-written
-// code, so the step names the visual and points to the web, where it renders.
+// A visual from a web chat. Mobile has no sandboxed web view for model-written code, so one quiet
+// row names the visual and points to the web, where it renders. A stopped call shows the same row.
 import { useEffect, useRef } from "react";
 import { View } from "react-native";
 
@@ -41,11 +41,10 @@ export const ShowWidgetRenderer: MessageRenderer<Packet, FullChatState> = ({
     }
   }, [ended, onComplete]);
 
-  const title = start?.obj.title;
   return children([
     {
       icon: SvgBarChartSmall,
-      status: title ? `Drew ${title}` : "Drew a visual",
+      status: start?.obj.title || null,
       content: (
         <View style={bodyStyle}>
           <Text font="secondary-body" color="text-03">

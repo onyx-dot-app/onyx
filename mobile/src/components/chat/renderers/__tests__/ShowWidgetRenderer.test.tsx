@@ -48,7 +48,32 @@ describe("ShowWidgetRenderer", () => {
   it("names the visual and points to the web", () => {
     const results = renderWidget([start, sectionEnd]);
     expect(results).toHaveLength(1);
-    expect(results[0]!.status).toBe("Drew sales_by_region");
+    expect(results[0]!.status).toBe("sales_by_region");
+    expect(screen.getByText(OPEN_ON_WEB_NOTE)).toBeTruthy();
+  });
+
+  it("shows the same row for a stopped call", () => {
+    const stopped = makePacket({
+      type: "show_widget_start",
+      title: "sales_by_region",
+      widget_code: "<svg",
+      complete: false,
+    });
+    const results = renderWidget([stopped, sectionEnd]);
+    expect(results).toHaveLength(1);
+    expect(results[0]!.status).toBe("sales_by_region");
+    expect(screen.getByText(OPEN_ON_WEB_NOTE)).toBeTruthy();
+  });
+
+  it("shows only the note before the title arrives", () => {
+    const untitled = makePacket({
+      type: "show_widget_start",
+      title: "",
+      widget_code: "",
+      complete: false,
+    });
+    const results = renderWidget([untitled, sectionEnd]);
+    expect(results[0]!.status).toBeNull();
     expect(screen.getByText(OPEN_ON_WEB_NOTE)).toBeTruthy();
   });
 
