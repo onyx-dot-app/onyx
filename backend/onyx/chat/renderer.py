@@ -130,6 +130,7 @@ from onyx.tools.tool_implementations.sandbox.shapes import (
     SHELL_TOOL_NAMES,
 )
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
+from onyx.tools.tool_implementations.utils import truncate_output
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
 from onyx.tools.tool_implementations.widgets.models import (
     ShowWidgetArguments,
@@ -157,6 +158,21 @@ CODE_ARGUMENT_TOOLS = RUN_TOOL_NAMES
 # Tools whose string arguments stream to the browser as appended text while
 # the model writes them.
 TEXT_ARGUMENT_TOOLS = frozenset({ImageGenerationTool.NAME, SHOW_WIDGET_TOOL_NAME})
+# The generic tool step shows each string argument up to this length, so a
+# long argument (a file's content, a visual's code) does not fill the step.
+MAX_DISPLAYED_ARGUMENT_CHARS = 2_000
+
+
+def displayed_argument(value: JsonValue) -> JsonValue:
+    """An argument as the generic tool step shows it: each string, also in
+    lists and objects, cut to MAX_DISPLAYED_ARGUMENT_CHARS."""
+    if isinstance(value, str):
+        return truncate_output(value, MAX_DISPLAYED_ARGUMENT_CHARS, "tool argument")
+    if isinstance(value, list):
+        return [displayed_argument(item) for item in value]
+    if isinstance(value, dict):
+        return {key: displayed_argument(item) for key, item in value.items()}
+    return value
 
 
 class FileToolArguments(NamedTuple):
@@ -904,7 +920,9 @@ class ToolRenderer:
                 packets.CustomToolArgs(
                     tool_name=name,
                     tool_args={
-                        key: value for key, value in args.items() if key != REQUEST_BODY
+                        key: displayed_argument(value)
+                        for key, value in args.items()
+                        if key != REQUEST_BODY
                     },
                 ),
             ]

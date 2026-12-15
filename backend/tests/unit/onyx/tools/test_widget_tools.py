@@ -15,7 +15,12 @@ from onyx.chat.models import (
     RunDocuments,
     SavedAgentContext,
 )
-from onyx.chat.renderer import MessageRenderer, ResponseLayout, ToolRenderer
+from onyx.chat.renderer import (
+    MAX_DISPLAYED_ARGUMENT_CHARS,
+    MessageRenderer,
+    ResponseLayout,
+    ToolRenderer,
+)
 from onyx.chat.restoration import restore_subagent
 from onyx.file_store.models import ExtractedContextFiles
 from onyx.llm.cancellation import CancellationSignal
@@ -32,6 +37,7 @@ from onyx.llm.models import (
 )
 from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import (
+    CustomToolArgs,
     CustomToolDelta,
     CustomToolStart,
     SectionEnd,
@@ -261,20 +267,26 @@ def test_a_stopped_call_renders_its_partial_code() -> None:
     assert end == SectionEnd()
 
 
-def test_a_refused_call_does_not_render_a_visual() -> None:
+def test_a_refused_call_shows_its_error_and_only_the_start_of_its_code() -> None:
+    code = "<div>" + "x" * MAX_WIDGET_CODE_BYTES
     call = ToolCall(
         id="w",
         name="show_widget",
-        arguments={"title": "Not Snake", "widget_code": SVG},
+        arguments={"title": "Not Snake", "widget_code": code},
     )
     objects = [
         packet.obj
         for packet in ToolRenderer(call, Placement(turn_index=0)).complete(
-            ToolResult(content="Invalid tool arguments", is_error=True)
+            ToolResult(content="Use a snake_case title", is_error=True)
         )
     ]
     assert not any(isinstance(obj, ShowWidgetStart) for obj in objects)
     assert any(isinstance(obj, CustomToolStart) for obj in objects)
+    [arguments] = [obj for obj in objects if isinstance(obj, CustomToolArgs)]
+    shown = arguments.tool_args["widget_code"]
+    assert shown.startswith("<div>x") and len(shown) < 2 * MAX_DISPLAYED_ARGUMENT_CHARS
+    [delta] = [obj for obj in objects if isinstance(obj, CustomToolDelta)]
+    assert delta.response_type == "error"
 
 
 def test_widget_code_streams_while_the_model_writes_it() -> None:
