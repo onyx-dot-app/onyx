@@ -116,13 +116,13 @@ _ONYX_CLIENTS: dict[str, tuple[str, str]] = {
 def onyx_client(entry: CatalogIntegration) -> tuple[str, str] | None:
     """Onyx's own client ID and secret for the vendor of the catalog entry.
     Only cloud has one, only when the deployment sets it, and only for an
-    entry with an approved scope list and a known authorization server."""
+    entry with a product that it serves and a known authorization server."""
     client_id, client_secret = _ONYX_CLIENTS.get(entry.vendor, ("", ""))
     if (
         not MULTI_TENANT
         or not client_id
         or not client_secret
-        or entry.onyx_client_scopes is None
+        or not any(product.onyx_client for product in entry.products)
         or entry.authorization_server is None
     ):
         return None

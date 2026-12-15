@@ -203,9 +203,10 @@ the id and URL of its own row, so a 401 of any row asks for a new sign-in.
 `integrations/integration_catalog.py`, holds only what no server publishes: the products
 and their default URLs, the setup steps of the vendor console (a step can name one value
 that the setup page shows in it, `shows`: `redirect_uri`, `scopes` or `enable_command`), which products
-can use Onyx's own client (`onyx_client`, false by default), and for Onyx's own
-client the approved scopes (`onyx_client_scopes`) and the issuer of the
-vendor's authorization server. Each entry is a suggestion: an organization can
+can use Onyx's own client (`onyx_client`, false by default), the scopes that
+each product's tools need (`scopes`; a product that Onyx's client serves must
+declare them, and they are the scopes that Onyx's client is approved for), and
+for Onyx's own client the issuer of the vendor's authorization server. Each entry is a suggestion: an organization can
 set up an entry many times, and each setup is a separate integration.
 The catalog entry of an integration is the entry whose products all its rows
 are (`integration_catalog.catalog_entry_of`, which compares
@@ -266,17 +267,22 @@ tool's schema does not mark them, for example Drive's
 `create_file.base64Content` and `download_file_content`'s `content`
 ([[#mcp-file-fields]]).
 
-**Scopes.** Discovery owns the scopes of a DISCOVERY sign-in
-(`connections.mcp_sign_in_scopes`): for each row that is on, the SDK's
-selection (`get_client_metadata_scopes`: the WWW-Authenticate challenge, else
-the protected resource metadata, else the authorization server's
-`scopes_supported`) from `server/features/mcp/oauth_discovery.py`, and with
-Onyx's own client only the approved scopes. Nothing stores the set. The
+**Scopes.** `connections.mcp_sign_in_scopes` owns the scopes of a DISCOVERY
+sign-in, with either client: for each row that is on, the `scopes` that its
+catalog product declares, else the SDK's selection
+(`get_client_metadata_scopes`: the WWW-Authenticate challenge, else the
+protected resource metadata, else the authorization server's
+`scopes_supported`) from `server/features/mcp/oauth_discovery.py`. When each
+row declares its scopes, or with Onyx's client, the sign-in asks for exactly
+that set (`allowed_scopes`), so the sign-in server's own selection adds
+nothing. Discovery is best effort, so with an undeclared row the sign-in
+server's own selection can add scopes. Onyx's client serves only products with
+`onyx_client`, so it asks only for their declared scopes. Nothing stores the set. The
 discovery runs with no open database transaction. A 403 `insufficient_scope`
 during a call raises `MCPInsufficientScope` (no SDK step-up), and for an OAuth2
 sign-in a tool error that says a scope is missing counts the same. A tool list
 that gets it fails with "needs more access".
-`call_credentials.scope_step_up` discovers the scopes again, on this error path
+`call_credentials.scope_step_up` reads the sign-in scopes again, on this error path
 only: when the next sign-in would ask for a scope that the connection was not
 granted, the connection goes to Needs reconnect (the token-fingerprint guard
 of `mark_credential_rejected`); otherwise the call fails with an error that the

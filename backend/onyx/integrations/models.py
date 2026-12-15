@@ -466,8 +466,20 @@ class CatalogProduct(BaseModel):
     # Onyx's own client serves the product. A curated choice: a product off
     # this list needs the organization's own client.
     onyx_client: bool = False
+    # The scopes that the product's tools need. A server publishes each scope
+    # that it accepts, often far more than its tools need, so a sign-in asks
+    # for these instead. None: the scopes that the server asks for.
+    scopes: tuple[str, ...] | None = None
     # By tool name.
     file_fields: dict[str, McpToolFileFields] = {}
+
+    @model_validator(mode="after")
+    def _onyx_client_scopes_are_declared(self) -> "CatalogProduct":
+        # Onyx's own client is approved for a fixed scope list, so it never
+        # asks for what a server publishes.
+        if self.onyx_client and self.scopes is None:
+            raise ValueError("A product that Onyx's client serves declares its scopes.")
+        return self
 
 
 class CatalogIntegration(BaseModel):
@@ -482,9 +494,6 @@ class CatalogIntegration(BaseModel):
     # The issuer of the vendor's authorization server. Onyx's own client
     # signs in only there, so its secret never goes to another server.
     authorization_server: str | None = None
-    # The scopes that Onyx's own client is approved for. None: Onyx's client
-    # does not serve this catalog entry.
-    onyx_client_scopes: tuple[str, ...] | None = None
     # The vendor gives no automatic client registration, so the admin
     # creates a client in the vendor's console and enters it.
     needs_oauth_client: bool
