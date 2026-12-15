@@ -259,7 +259,7 @@ test.describe("MCP server forms in chat @code-mode", () => {
       { times: 1 }
     );
     const loading = page.waitForRequest(url);
-    await page.goBack();
+    await chat.goBackToSession(id);
     await loading;
     const gate = mockLlmNonce();
     const { nonce, answer } = await scriptForm(gate);
