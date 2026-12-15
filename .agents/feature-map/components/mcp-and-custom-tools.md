@@ -329,11 +329,13 @@ leaves out `issuer`.
 names a `token_endpoint_auth_method` uses it. An admin-entered client uses the
 **Client Authentication** setting
 (`integration_oauth_client.token_endpoint_auth_method`). The select shows for
-manual OAuth clients and client credentials, with two options: Request body
+manual OAuth clients and client credentials, in the Advanced section
+(`web/src/sections/integrations/IntegrationAdvancedSection.tsx`), apart from
+Sign-in, with two options: Request body
 (`client_secret_post`, the default; a stored NULL shows as it) and HTTP Basic.
 A save from the select sends the explicit value. When the add form's probe
 finds the server metadata, `server/features/mcp/oauth_discovery.py:_discover_oauth_capabilities`
-returns `token_endpoint_auth_method`, and `web/src/sections/integrations/AddIntegrationForm.tsx:mcpSignIn`
+returns `token_endpoint_auth_method`, and `web/src/sections/integrations/signIn.ts:mcpSignIn`
 fills in the select from it. `integrations/service.py:_write_oauth_client`
 stores the setting only for a `MANUAL` client with a client ID, and NULL for
 every other client (Onyx's own client, catalog and discovery clients).
@@ -880,7 +882,14 @@ because it is the user's only way to make an agent's Allow ask again.
   organization-wide manage:actions adds for the organization or sets
   `onyx_login`. Manage-plugins scope gives no right on an integration.
 - PATCH compares `sign_in_settings_for` before and after and calls
-  `mark_sign_in_settings_changed`; `client_secret: null` keeps the secret. A
+  `mark_sign_in_settings_changed`; `client_secret: null` keeps the secret.
+  The admin view (`integrations/service.py:_oauth_client_view`) sends the
+  client ID and the secret only for a manual client or an entered one
+  (`integrations/connection_models.py:is_entered_client`), never for a
+  registered client, and the secret masked with
+  `backend/onyx/utils/encryption.py:mask_string`, never in full;
+  the Sign-in section shows it as the `InputPasswordTypeIn` `existingValue`
+  and sends null while the field still holds it. A
   change away from `api_key` drops the header template unless the request sets
   one, and clears the credential fields.
 - MCP actions:

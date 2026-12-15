@@ -37,7 +37,11 @@ import {
   connectWithOAuth,
   RedirectRefusedError,
 } from "@/lib/integrations/connect";
-import { integrationDetailHref } from "@/lib/integrations/utils";
+import {
+  integrationDetailHref,
+  type ConfigurationTargets,
+  type IntegrationConfigurationSection,
+} from "@/lib/integrations/utils";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import { needUnmet } from "@/lib/plugins/needs";
@@ -52,6 +56,7 @@ import {
   type CatalogIntegrationView,
   type MemberActionPolicies,
   type MemberIntegration,
+  type IntegrationUpdate,
 } from "@/lib/integrations/types";
 import type {
   MemberIntegrationState,
@@ -107,6 +112,48 @@ export function useRefreshIntegration(id: number): () => Promise<void> {
   }, [refreshLists, mutate, id]);
 }
 
+/** Saves a change to an integration, through the member route for the
+ * user's own private integration. A new config loads the actions again.
+ * When it resolves, the refetched integration has the saved values. */
+export function useSaveIntegration(
+  id: number,
+  own: boolean
+): (update: IntegrationUpdate) => Promise<AdminIntegrationDetail> {
+  const { mutate } = useSWRConfig();
+  const refresh = useRefreshIntegration(id);
+  return async (update) => {
+    const saved = await updateIntegration(id, update, own);
+    if (update.config)
+      await mutate(
+        own
+          ? SWR_KEYS.integrationActionPolicies(id)
+          : SWR_KEYS.adminIntegrationActions(id)
+      );
+    await refresh();
+    return saved;
+  };
+}
+
+/** Renames an integration from its page title. Resolves to the error that
+ * the title field shows, such as for an empty name, or to null once saved. */
+export function useRenameIntegration(
+  id: number,
+  own: boolean
+): (name: string) => Promise<string | null> {
+  const t = useTranslations("admin.integrations");
+  const save = useSaveIntegration(id, own);
+  return async (name) => {
+    if (!name.trim()) return t("add.name.required");
+    try {
+      await save({ name: name.trim() });
+      toast.success(t("detail.configuration.saved", { part: "details" }));
+      return null;
+    } catch (error) {
+      return fetchErrorDetail(error) ?? t("detail.configuration.saveFailed");
+    }
+  };
+}
+
 /** The settings of the user's own private integration, through the member
  * route. Null skips the fetch. */
 export function useOwnIntegrationConfiguration(id: number | null) {
@@ -117,55 +164,53 @@ export function useOwnIntegrationConfiguration(id: number | null) {
   );
 }
 
-/** Saves the description of an integration and reports the result. A failed
- * save throws again, so the editor can stay open with its draft. `own`: the
- * member route, for the user's own private integration. */
-export function useSaveIntegrationDescription(
-  id: number,
-  own = false
-): (description: string | null) => Promise<void> {
-  const t = useTranslations("admin.integrations.detail.overview");
-  const { mutate } = useSWRConfig();
-  const refreshIntegration = useRefreshIntegration(id);
+/** Opens a page's Configuration tab at one section: it scrolls the section
+ * card under the sticky header and focuses the section's target. A page
+ * that shows another tab switches first. The request waits until the tab
+ * shows and the target exists, as when the tab still loads its data. Each
+ * section passes `target(section)` as the ref of its target. */
+export function useOpenConfiguration(
+  onConfiguration: boolean,
+  showConfiguration: () => void
+) {
+  const targets = useRef<ConfigurationTargets>({});
+  const pending = useRef<IntegrationConfigurationSection | null>(null);
+  const shown = useRef(onConfiguration);
 
-  return async function saveDescription(description) {
-    let saved: AdminIntegrationDetail;
-    try {
-      saved = await updateIntegration(id, { description }, own);
-    } catch (error) {
-      toast.error(fetchErrorDetail(error) ?? t("saveFailed"));
-      throw error;
-    }
-    // A refresh that fails keeps the old cached value, and the next edit
-    // would start from it. So the caches get the saved value first.
-    function withSaved<T extends { id: number; description: string | null }>(
-      item: T
-    ): T {
-      return item.id === id
-        ? { ...item, description: saved.description }
-        : item;
-    }
-    const keep = { revalidate: false };
-    await Promise.all([
-      mutate<AdminIntegration[]>(
-        SWR_KEYS.adminIntegrations,
-        (list) => list?.map(withSaved),
-        keep
-      ),
-      mutate<AdminIntegrationDetail>(
-        SWR_KEYS.adminIntegration(id),
-        (detail) => detail && withSaved(detail),
-        keep
-      ),
-      mutate<MemberIntegration[]>(
-        SWR_KEYS.integrations,
-        (list) => list?.map(withSaved),
-        keep
-      ),
-    ]);
-    toast.success(t("descriptionSaved"));
-    await refreshIntegration();
-  };
+  function focusPending() {
+    const section = pending.current;
+    const element = section === null ? null : targets.current[section];
+    if (!element || !shown.current) return;
+    pending.current = null;
+    // The whole card scrolls into view, also for a field inside it, so the
+    // field's label stays visible. IntegrationSection marks the card.
+    (element.closest("[data-integration-section]") ?? element).scrollIntoView({
+      block: "start",
+      behavior: "smooth",
+    });
+    element.focus({ preventScroll: true });
+  }
+
+  useEffect(() => {
+    shown.current = onConfiguration;
+    focusPending();
+  }, [onConfiguration]);
+
+  function target(section: IntegrationConfigurationSection) {
+    return (element: HTMLElement | null) => {
+      targets.current[section] = element;
+      focusPending();
+    };
+  }
+
+  function openConfiguration(section: IntegrationConfigurationSection) {
+    pending.current = section;
+    // A toast keeps the callback of an older render, so read the tab now.
+    if (shown.current) focusPending();
+    else showConfiguration();
+  }
+
+  return { target, openConfiguration };
 }
 
 /** Signs the user in to their own new integration, in the tab that the Add

@@ -56,6 +56,10 @@ export type OpalStrings = {
   dateRangeCustomRange: (from: string, to: string) => string;
   time: string;
   edit: string;
+  /** `Content`'s Save beside a title field opened with `onTitleSave`. */
+  contentEditSave: string;
+  /** `Content`'s Cancel beside a title field opened with `onTitleSave`. */
+  contentEditCancel: string;
   search: string;
   progress: string;
   remove: string;
@@ -197,6 +201,8 @@ export const defaultOpalStrings: OpalStrings = {
   dateRangeCustomRange: (from, to) => `Custom range: ${from} to ${to}`,
   time: "Time",
   edit: "Edit",
+  contentEditSave: "Save",
+  contentEditCancel: "Cancel",
   search: "Search...",
   progress: "Progress",
   remove: "Remove",

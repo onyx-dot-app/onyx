@@ -1,25 +1,40 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
-import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Card, InputTypeIn, MessageCard, Text } from "@opal/components";
-import { ContentAction, Section, toast } from "@opal/layouts";
+import {
+  Button,
+  InputSingleSelect,
+  InputSwitch,
+  MessageCard,
+  Text,
+  type TableCellValue,
+  type TableColumn,
+} from "@opal/components";
+import {
+  Content,
+  ContentAction,
+  InputHorizontal,
+  Section,
+  toast,
+} from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { SvgPlus, SvgRefreshCw } from "@opal/icons";
 import { useScreenSize } from "@opal/hooks";
-import PolicyEditor, {
-  type PolicyEditorItem,
-} from "@/sections/actions/PolicyEditor";
-import PolicyToggle from "@/sections/actions/PolicyToggle";
+import PolicyToggle, {
+  usePolicyOptions,
+} from "@/sections/actions/PolicyToggle";
+import AdminTable from "@/sections/customize/AdminTable";
+import IntegrationSection from "@/sections/integrations/IntegrationSection";
 import {
   useAdminIntegrationActions,
   useConnectionTest,
+  useRefreshIntegration,
   type MyAccountConnect,
 } from "@/lib/integrations/hooks";
 import {
   refreshIntegrationActions,
+  updateIntegration,
   updateIntegrationActions,
 } from "@/lib/integrations/svc";
 import type {
@@ -30,13 +45,18 @@ import type {
   EffectivePolicy,
   PolicyValue,
 } from "@/lib/integrations/types";
-import { savedPolicy } from "@/lib/integrations/utils";
+import {
+  savedPolicy,
+  type IntegrationConfigurationSection,
+} from "@/lib/integrations/utils";
 import { fetchErrorDetail } from "@/lib/fetcher";
 
-interface Draft {
-  defaultPolicy: PolicyValue | null;
+/** The values that saves still in the queue will write, over the saved
+ * ones. */
+interface Unsaved {
+  defaultPolicy?: PolicyValue | null;
   /** By action id. */
-  actions: Record<number, PolicyValue | null>;
+  actions: ReadonlyMap<number, PolicyValue | null>;
 }
 
 function savedOrNull(value: EffectivePolicy | null): PolicyValue | null {
@@ -45,62 +65,19 @@ function savedOrNull(value: EffectivePolicy | null): PolicyValue | null {
 
 const withoutPeriod = (text: string) => text.replace(/\.$/, "");
 
-function savedDraft(data: IntegrationActionsResponse): Draft {
-  return {
-    defaultPolicy: savedOrNull(data.default_policy),
-    actions: Object.fromEntries(
-      data.actions.map((action) => [
-        action.id,
-        savedOrNull(action.admin_policy),
-      ])
-    ),
-  };
-}
+/** The bulk choice that clears the admin values of the selected actions. */
+const USE_DEFAULTS = "defaults";
 
-/** The saved values with the admin's edits on top. A revalidation of `data`
- * shows the newer values of the rows the admin did not edit. */
-function withEdits(saved: Draft, edits: IntegrationActionsUpdate): Draft {
-  return {
-    defaultPolicy:
-      edits.default_policy === undefined
-        ? saved.defaultPolicy
-        : edits.default_policy,
-    actions: { ...saved.actions, ...edits.actions },
-  };
-}
-
-/** The edits that differ from the saved values. A save sends only these, so a
- * save from a stale page keeps the newer settings of the other rows. */
-function changes(
-  edits: IntegrationActionsUpdate,
-  saved: Draft
-): IntegrationActionsUpdate {
-  const update: IntegrationActionsUpdate = {
-    actions: Object.fromEntries(
-      Object.entries(edits.actions).filter(
-        ([id, value]) =>
-          id in saved.actions && value !== saved.actions[Number(id)]
-      )
-    ),
-  };
-  if (
-    edits.default_policy !== undefined &&
-    edits.default_policy !== saved.defaultPolicy
-  )
-    update.default_policy = edits.default_policy;
-  return update;
-}
-
-function hasChanges(update: IntegrationActionsUpdate): boolean {
-  return (
-    update.default_policy !== undefined ||
-    Object.keys(update.actions).length > 0
-  );
+interface ActionRow {
+  action: IntegrationActionView;
+  name: string;
+  /** Empty when it only repeats the name. */
+  description: string;
 }
 
 interface IntegrationActionsTabProps {
   integration: AdminIntegrationDetail;
-  onOpenConfiguration: () => void;
+  onOpenConfiguration: (section: IntegrationConfigurationSection) => void;
   /** Connect of the admin's own account, while it is not connected. */
   myAccount?: MyAccountConnect;
 }
@@ -114,28 +91,36 @@ export default function IntegrationActionsTab({
   const { data, error, isLoading, mutate } = useAdminIntegrationActions(
     integration.id
   );
-  const [edits, setEdits] = useState<IntegrationActionsUpdate>({
-    actions: {},
-  });
   const [query, setQuery] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [refreshing, setRefreshing] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [unsaved, setUnsaved] = useState<Unsaved>({ actions: new Map() });
+  // Saves run one at a time in the order of the changes, so an older value
+  // never lands after a newer one. Each compares with the latest saved
+  // values when it runs.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const latest = useRef(data);
+  useEffect(() => {
+    latest.current = data;
+  }, [data]);
+  // The value being saved, shown until the saved integration loads.
+  const [savingAlwaysAllow, setSavingAlwaysAllow] = useState<boolean | null>(
+    null
+  );
+  const refreshIntegration = useRefreshIntegration(integration.id);
   const connectionTest = useConnectionTest(integration.id, {
     integration,
-    openConfiguration: onOpenConfiguration,
+    // The organization account is set up in the Sign-in section.
+    openConfiguration: () => onOpenConfiguration("signIn"),
   });
   const detailCopy = useTranslations("admin.integrations.detail");
   const myAccountCopy = useTranslations("admin.integrations.detail.myAccount");
+  const policyOptions = usePolicyOptions();
   // On a phone, the names of the choices leave no room for the action names.
   const { isMobile } = useScreenSize();
-  // An edit that newer saved values already match is dropped, so a later
-  // change of that row is not covered by it.
-  useEffect(() => {
-    if (data) setEdits((previous) => changes(previous, savedDraft(data)));
-  }, [data]);
   const readOnly = !integration.can_manage;
   const isMcp = integration.shape === "mcp_server";
-  const dirty = data ? hasChanges(changes(edits, savedDraft(data))) : false;
-  const unsavedChanges = useUnsavedChangesGuard({ isDirty: dirty });
 
   if (isLoading) return <IconLoader />;
   if (error || !data)
@@ -148,18 +133,78 @@ export default function IntegrationActionsTab({
       </Section>
     );
 
-  const saved = savedDraft(data);
-  const current = withEdits(saved, edits);
+  const defaultPolicy =
+    unsaved.defaultPolicy === undefined
+      ? savedOrNull(data.default_policy)
+      : unsaved.defaultPolicy;
 
-  // An edit back to the saved value is dropped, so a later revalidation
-  // shows the newer value of that row and a save leaves it as it is.
-  function setDraft(next: Draft) {
-    setEdits(
-      changes(
-        { default_policy: next.defaultPolicy, actions: next.actions },
-        saved
-      )
+  /** Queues a save of `edit`. The edited values show at once; a failed save
+   * puts the saved values back. Resolves when the save ends. */
+  function save(edit: IntegrationActionsUpdate): Promise<void> {
+    const edits = Object.entries(edit.actions).map(
+      ([id, value]) => [Number(id), value] as const
     );
+    setUnsaved((current) => ({
+      defaultPolicy:
+        edit.default_policy === undefined
+          ? current.defaultPolicy
+          : edit.default_policy,
+      actions: new Map([...current.actions, ...edits]),
+    }));
+    const run = queue.current.then(async () => {
+      const saved = latest.current;
+      // Only the values that differ from the saved ones, so a save from a
+      // stale page keeps the newer settings of the other rows.
+      const update: IntegrationActionsUpdate = {
+        actions: Object.fromEntries(
+          edits.filter(
+            ([id, value]) =>
+              value !==
+              savedOrNull(
+                saved?.actions.find((action) => action.id === id)
+                  ?.admin_policy ?? null
+              )
+          )
+        ),
+      };
+      if (
+        edit.default_policy !== undefined &&
+        edit.default_policy !== savedOrNull(saved?.default_policy ?? null)
+      )
+        update.default_policy = edit.default_policy;
+      try {
+        if (
+          update.default_policy !== undefined ||
+          Object.keys(update.actions).length > 0
+        ) {
+          const result: IntegrationActionsResponse =
+            await updateIntegrationActions(integration.id, update);
+          latest.current = result;
+          await mutate(result, { revalidate: false });
+        }
+      } catch (saveError) {
+        toast.error(fetchErrorDetail(saveError) ?? t("saveFailed"));
+      } finally {
+        // A newer change of the same value stays until its own save ends.
+        setUnsaved((current) => ({
+          defaultPolicy:
+            edit.default_policy !== undefined &&
+            current.defaultPolicy === edit.default_policy
+              ? undefined
+              : current.defaultPolicy,
+          actions: new Map(
+            [...current.actions].filter(
+              ([id, value]) =>
+                !edits.some(
+                  ([editId, edited]) => editId === id && edited === value
+                )
+            )
+          ),
+        }));
+      }
+    });
+    queue.current = run;
+    return run;
   }
 
   function applied(
@@ -169,8 +214,51 @@ export default function IntegrationActionsTab({
     return action.always_asks && value === "allow" ? "ask" : value;
   }
 
-  function fallback(action: IntegrationActionView): EffectivePolicy {
-    return applied(action, current.defaultPolicy ?? action.default_policy);
+  /** The value the action runs with: its own, else the default. */
+  function effective(action: IntegrationActionView): EffectivePolicy {
+    const own = unsaved.actions.has(action.id)
+      ? (unsaved.actions.get(action.id) ?? null)
+      : savedOrNull(action.admin_policy);
+    return applied(action, own ?? defaultPolicy ?? action.default_policy);
+  }
+
+  async function saveAlwaysAllow(allow: boolean) {
+    setSavingAlwaysAllow(allow);
+    try {
+      await updateIntegration(integration.id, {
+        users_can_save_always_allow: allow,
+      });
+    } catch (saveError) {
+      toast.error(fetchErrorDetail(saveError) ?? t("alwaysAllow.saveFailed"));
+      setSavingAlwaysAllow(null);
+      return;
+    }
+    // The switch keeps the saved value until the integration loads again.
+    await refreshIntegration();
+    setSavingAlwaysAllow(null);
+  }
+
+  function refresh() {
+    setRefreshing(true);
+    // In the save queue, so an older listing never lands over a newer save.
+    const run = queue.current.then(async () => {
+      try {
+        const next = await refreshIntegrationActions(integration.id);
+        latest.current = next;
+        await mutate(next, { revalidate: false });
+        toast.success(
+          t("refreshed", {
+            count: next.actions.filter((action) => action.available).length,
+          })
+        );
+      } catch (refreshError) {
+        toast.error(fetchErrorDetail(refreshError) ?? t("refreshFailed"));
+      } finally {
+        setRefreshing(false);
+      }
+    });
+    queue.current = run;
+    return run;
   }
 
   // An unavailable action is hidden; a save leaves its setting as it is.
@@ -192,108 +280,39 @@ export default function IntegrationActionsTab({
       action.display_name,
       (nameCounts.get(action.display_name) ?? 0) + 1
     );
-  function nameOf(action: IntegrationActionView): string {
+  const rows: ActionRow[] = listed.map((action) => {
     const product =
       action.mcp_server_id == null
         ? undefined
         : productNames.get(action.mcp_server_id);
-    return product && (nameCounts.get(action.display_name) ?? 0) > 1
-      ? `${action.display_name} (${product})`
-      : action.display_name;
-  }
-  const search = query.trim().toLocaleLowerCase();
-  const shown = listed.filter((action) =>
-    `${nameOf(action)} ${action.description ?? ""}`
-      .toLocaleLowerCase()
-      .includes(search)
-  );
-  const readActions = shown.filter((action) => action.read_only === true);
-  const writeActions = shown.filter((action) => action.read_only === false);
-  const otherActions = shown.filter((action) => action.read_only === null);
-
-  function items(actions: IntegrationActionView[]): PolicyEditorItem[] {
-    return actions.map((action) => ({
-      id: String(action.id),
-      name: nameOf(action),
+    return {
+      action,
+      name:
+        product && (nameCounts.get(action.display_name) ?? 0) > 1
+          ? `${action.display_name} (${product})`
+          : action.display_name,
       description:
         action.description &&
         withoutPeriod(action.description) !== withoutPeriod(action.display_name)
           ? action.description
           : "",
-      defaultPolicy: fallback(action),
-      disabledPolicies: action.always_asks ? ["allow"] : undefined,
-      note: action.always_asks
-        ? t("alwaysAsks")
-        : (current.actions[action.id] ?? null) === null
-          ? t("usesDefault")
-          : t("setByAdmin"),
-    }));
-  }
+    };
+  });
+  const selectedRows = rows.filter((row) =>
+    selected.has(String(row.action.id))
+  );
 
-  function policies(
-    actions: IntegrationActionView[]
-  ): Record<string, EffectivePolicy> {
-    return Object.fromEntries(
-      actions.flatMap((action) => {
-        const value = current.actions[action.id];
-        return value ? [[String(action.id), applied(action, value)]] : [];
-      })
-    );
-  }
-
-  function changeGroup(
-    actions: IntegrationActionView[],
-    next: Record<string, EffectivePolicy>
-  ) {
-    setDraft({
-      ...current,
-      actions: {
-        ...current.actions,
-        ...Object.fromEntries(
-          actions.map((action) => [action.id, next[String(action.id)] ?? null])
-        ),
-      },
+  async function setSelectedPolicy(value: PolicyValue | null) {
+    setBulkBusy(true);
+    await save({
+      actions: Object.fromEntries(
+        selectedRows
+          // An action that always asks takes no Allow.
+          .filter((row) => !(value === "allow" && row.action.always_asks))
+          .map((row) => [row.action.id, value])
+      ),
     });
-  }
-
-  function resetGroup(actions: IntegrationActionView[]) {
-    setDraft({
-      ...current,
-      actions: {
-        ...current.actions,
-        ...Object.fromEntries(actions.map((action) => [action.id, null])),
-      },
-    });
-  }
-
-  async function save() {
-    setBusy(true);
-    try {
-      const next = await updateIntegrationActions(
-        integration.id,
-        changes(edits, saved)
-      );
-      await mutate(next, { revalidate: false });
-      setEdits({ actions: {} });
-      toast.success(t("saved"));
-    } catch (saveError) {
-      toast.error(fetchErrorDetail(saveError) ?? t("saveFailed"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function refresh() {
-    setBusy(true);
-    try {
-      const next = await refreshIntegrationActions(integration.id);
-      await mutate(next, { revalidate: false });
-      toast.success(t("refreshed"));
-    } catch (refreshError) {
-      toast.error(fetchErrorDetail(refreshError) ?? t("refreshFailed"));
-    } finally {
-      setBusy(false);
-    }
+    setBulkBusy(false);
   }
 
   const individual = integration.auth_mode === "individual";
@@ -307,66 +326,120 @@ export default function IntegrationActionsTab({
       ? myAccount !== undefined
       : listed.length === 0 &&
         integration.organization_status?.state !== "connected");
+  const showRefresh = isMcp && !(waitingForConnection && individual);
+
+  const refreshButton = showRefresh && (
+    <Button
+      key="refresh"
+      prominence="tertiary"
+      icon={refreshing ? IconLoader : SvgRefreshCw}
+      disabled={refreshing || readOnly}
+      tooltip={t("refresh")}
+      aria-label={t("refresh")}
+      onClick={() => void refresh()}
+    />
+  );
+
+  const qualifier: TableColumn<ActionRow>[] = readOnly
+    ? []
+    : [
+        {
+          kind: "qualifier",
+          selectLabel: (row) => t("select", { name: row.name }),
+        },
+      ];
+  const columns: TableColumn<ActionRow>[] = [
+    ...qualifier,
+    {
+      kind: "data",
+      id: "action",
+      title: t("columns.action"),
+      value: (row) => `${row.name} ${row.description}`,
+      weight: 60,
+      sortable: false,
+      cell: (_value: TableCellValue, row: ActionRow) => (
+        <Content
+          title={row.name}
+          description={
+            row.action.always_asks
+              ? t("alwaysAsks")
+              : row.description || undefined
+          }
+          descriptionMaxLines={1}
+          descriptionOverflowTooltip
+          badge={
+            row.action.read_only === true
+              ? { title: t("badge.readOnly") }
+              : row.action.read_only === false
+                ? { title: t("badge.write") }
+                : undefined
+          }
+        />
+      ),
+    },
+    {
+      kind: "display",
+      id: "permission",
+      title: t("columns.permission"),
+      width: { weight: 40, minWidth: isMobile ? 120 : 280 },
+      alignment: "right",
+      cell: (row) => (
+        <Section
+          flexDirection="row"
+          justifyContent="end"
+          alignItems="center"
+          gap={1}
+          height="auto"
+        >
+          {row.action.can_test && !readOnly && (
+            <Button
+              size="sm"
+              prominence="tertiary"
+              disabled={connectionTest.running !== null}
+              aria-label={detailCopy("testActionLabel", { action: row.name })}
+              onClick={() => void connectionTest.run(row.action.id)}
+            >
+              {detailCopy("testRun")}
+            </Button>
+          )}
+          <PolicyToggle
+            label={row.name}
+            showLabels={!isMobile}
+            // Only this row waits for its save.
+            disabled={readOnly || unsaved.actions.has(row.action.id)}
+            disabledValues={row.action.always_asks ? ["allow"] : undefined}
+            value={effective(row.action)}
+            onChange={(value) =>
+              void save({ actions: { [row.action.id]: value } })
+            }
+          />
+        </Section>
+      ),
+    },
+  ];
 
   return (
     <Section gap={4} alignItems="stretch" height="auto">
-      <Section
-        flexDirection="row"
-        justifyContent={
-          listed.length > 0 && !waitingForConnection ? "between" : "end"
-        }
-        gap={2}
-        wrap
-        height="auto"
-      >
-        {listed.length > 0 && !waitingForConnection && (
-          <Section width="auto" height="auto">
-            <InputTypeIn
-              icon="search"
-              aria-label={t("search")}
-              placeholder={t("search")}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </Section>
-        )}
-        <Section flexDirection="row" width="auto" height="auto" gap={2}>
-          {isMcp && !(waitingForConnection && individual) && (
-            <Button
-              prominence="secondary"
-              icon={SvgRefreshCw}
-              disabled={busy || readOnly || dirty}
-              onClick={() => void refresh()}
-            >
-              {t("refresh")}
-            </Button>
-          )}
-          <Button
-            disabled={busy || readOnly || !dirty}
-            onClick={() => void save()}
-          >
-            {busy ? t("saving") : t("save")}
-          </Button>
-        </Section>
-      </Section>
-      <Card padding={4}>
+      <IntegrationSection title={t("settings")}>
         <ContentAction
           font="main-ui-action"
           title={t("default.title")}
           description={
-            current.defaultPolicy === null
+            defaultPolicy === null
               ? t("default.unset")
               : t("default.description")
           }
           padding={0}
           rightChildren={
             <Section flexDirection="row" width="auto" height="auto" gap={1}>
-              {current.defaultPolicy !== null && (
+              {defaultPolicy !== null && (
                 <Button
                   size="xs"
                   prominence="tertiary"
-                  disabled={busy || readOnly}
-                  onClick={() => setDraft({ ...current, defaultPolicy: null })}
+                  disabled={readOnly || unsaved.defaultPolicy !== undefined}
+                  onClick={() =>
+                    void save({ default_policy: null, actions: {} })
+                  }
                 >
                   {t("default.clear")}
                 </Button>
@@ -374,16 +447,34 @@ export default function IntegrationActionsTab({
               <PolicyToggle
                 label={t("default.title")}
                 showLabels={!isMobile}
-                disabled={busy || readOnly}
-                value={current.defaultPolicy}
+                disabled={readOnly || unsaved.defaultPolicy !== undefined}
+                value={defaultPolicy}
                 onChange={(value) =>
-                  setDraft({ ...current, defaultPolicy: value })
+                  void save({ default_policy: value, actions: {} })
                 }
               />
             </Section>
           }
         />
-      </Card>
+        <InputHorizontal
+          withLabel
+          title={t("alwaysAllow.title")}
+          description={t("alwaysAllow.description")}
+          disabled={readOnly}
+        >
+          <InputSwitch
+            aria-label={t("alwaysAllow.title")}
+            checked={
+              savingAlwaysAllow ?? integration.users_can_save_always_allow
+            }
+            disabled={readOnly}
+            loading={savingAlwaysAllow !== null}
+            onCheckedChange={(allow) => {
+              if (savingAlwaysAllow === null) void saveAlwaysAllow(allow);
+            }}
+          />
+        </InputHorizontal>
+      </IntegrationSection>
       {waitingForConnection ? (
         individual ? (
           <MessageCard
@@ -408,75 +499,95 @@ export default function IntegrationActionsTab({
             title={t("connectFirst.title")}
             description={t("connectFirst.description")}
             rightChildren={
-              <Button prominence="secondary" onClick={onOpenConfiguration}>
-                {t("connectFirst.open")}
-              </Button>
+              <Section flexDirection="row" width="auto" height="auto" gap={1}>
+                {refreshButton}
+                <Button
+                  prominence="secondary"
+                  onClick={() => onOpenConfiguration("signIn")}
+                >
+                  {t("connectFirst.open")}
+                </Button>
+              </Section>
             }
           />
         )
       ) : listed.length === 0 ? (
-        <Text font="secondary-body" color="text-03">
-          {t("empty")}
-        </Text>
+        <Section
+          flexDirection="row"
+          justifyContent="between"
+          alignItems="center"
+          height="auto"
+        >
+          <Text font="secondary-body" color="text-03">
+            {t("empty")}
+          </Text>
+          {refreshButton}
+        </Section>
       ) : (
-        <>
-          {[
-            {
-              id: "read",
-              title: t("readOnly"),
-              actions: readActions,
-            },
-            {
-              id: "write",
-              title: t("write"),
-              actions: writeActions,
-            },
-            {
-              id: "other",
-              title: t("other"),
-              actions: otherActions,
-            },
-          ].map((group) =>
-            group.actions.length === 0 ? null : (
-              <Card key={group.id} padding={4}>
-                <PolicyEditor
-                  title={group.title}
-                  disabled={busy || readOnly}
-                  resetLabel={t("useDefaults")}
-                  onReset={() => resetGroup(group.actions)}
-                  items={items(group.actions)}
-                  policies={policies(group.actions)}
-                  onChange={(next) => changeGroup(group.actions, next)}
-                  showLabels={!isMobile}
-                  itemAction={(item) => {
-                    const action = group.actions.find(
-                      (candidate) => String(candidate.id) === item.id
-                    );
-                    return action?.can_test && !readOnly ? (
-                      <Button
-                        size="sm"
-                        prominence="tertiary"
-                        disabled={connectionTest.running !== null}
-                        aria-label={detailCopy("testActionLabel", {
-                          action: item.name,
-                        })}
-                        onClick={() => void connectionTest.run(action.id)}
-                      >
-                        {detailCopy("testRun")}
-                      </Button>
-                    ) : null;
-                  }}
-                />
-              </Card>
-            )
-          )}
-        </>
+        <AdminTable
+          label={t("title")}
+          items={rows}
+          columns={columns}
+          getRowId={(row) => String(row.action.id)}
+          selectionBehavior={readOnly ? "no-select" : "multi-select"}
+          values={selected}
+          onSelectionChange={setSelected}
+          query={query}
+          search={{
+            value: query,
+            onChange: setQuery,
+            placeholder: t("search", { count: listed.length }),
+          }}
+          actions={
+            <Section flexDirection="row" width="auto" height="auto" gap={1}>
+              {selectedRows.length > 0 && (
+                <>
+                  <Section width={11} height="auto">
+                    <InputSingleSelect
+                      aria-label={t("bulk.set", {
+                        count: selectedRows.length,
+                      })}
+                      placeholder={t("bulk.placeholder")}
+                      value=""
+                      disabled={bulkBusy}
+                      options={[
+                        ...policyOptions.map((option) => ({
+                          value: option.value,
+                          title: option.label,
+                          disabled:
+                            option.value === "allow" &&
+                            selectedRows.every((row) => row.action.always_asks),
+                        })),
+                        {
+                          options: [
+                            { value: USE_DEFAULTS, title: t("useDefaults") },
+                          ],
+                        },
+                      ]}
+                      onValueChange={(picked) => {
+                        if (picked === USE_DEFAULTS)
+                          void setSelectedPolicy(null);
+                        const option = policyOptions.find(
+                          (candidate) => candidate.value === picked
+                        );
+                        if (option) void setSelectedPolicy(option.value);
+                      }}
+                    />
+                  </Section>
+                  <Button
+                    prominence="tertiary"
+                    disabled={bulkBusy}
+                    onClick={() => setSelected(new Set())}
+                  >
+                    {t("bulk.clear")}
+                  </Button>
+                </>
+              )}
+              {refreshButton}
+            </Section>
+          }
+        />
       )}
-      <UnsavedChangesModal
-        open={unsavedChanges.confirmationOpen}
-        onCancel={unsavedChanges.cancelLeave}
-        onDiscard={unsavedChanges.discardAndLeave}
-      />
     </Section>
   );
 }

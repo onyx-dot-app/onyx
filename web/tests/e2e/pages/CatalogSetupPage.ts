@@ -18,6 +18,8 @@ export class CatalogSetupPage {
     ).toBeVisible();
   }
 
+  /** Fills the organization's own client, which is the only client when
+   * Onyx has none of its own. */
   async fillClient(clientId: string, clientSecret: string): Promise<void> {
     await this.form
       .getByRole("textbox", { name: "Client ID", exact: true })
@@ -33,10 +35,13 @@ export class CatalogSetupPage {
     access: "Restricted" | "Available" | "Required"
   ): Promise<void> {
     const select = this.form.getByRole("combobox", { name: /^Access of / });
-    await select.click();
-    await this.page
-      .getByRole("option", { name: new RegExp(`^${access}`) })
-      .click();
+    // A pick of the selected option clears the select.
+    if ((await select.inputValue()) !== access) {
+      await select.click();
+      await this.page
+        .getByRole("option", { name: new RegExp(`^${access}`) })
+        .click();
+    }
     await expect(select).toHaveValue(access);
   }
 

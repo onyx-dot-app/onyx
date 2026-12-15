@@ -1,10 +1,10 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { PageLoader } from "@opal/loaders";
 import { Text } from "@opal/components";
 import { SvgEdit } from "@opal/icons";
-import { richNodes } from "@opal/utils";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { customizeTabHref, integrationHref } from "@/lib/customize/paths";
 import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
@@ -14,13 +14,23 @@ import {
   useMemberActionPolicies,
   useMemberIntegrations,
   useOwnIntegrationConfiguration,
+  useOpenConfiguration,
   useOwnsPrivateIntegration,
-  useSaveIntegrationDescription,
+  useRenameIntegration,
 } from "@/lib/integrations/hooks";
-import IntegrationConfigurationTab from "@/sections/integrations/IntegrationConfigurationTab";
+import IntegrationConfigurationTab, {
+  configurationSections,
+} from "@/sections/integrations/IntegrationConfigurationTab";
+import IntegrationDetailsSections from "@/sections/integrations/IntegrationDetailsSections";
+import IntegrationSection, {
+  IntegrationColumns,
+  IntegrationSectionRow,
+} from "@/sections/integrations/IntegrationSection";
 import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
-import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
-import type { MemberIntegration } from "@/lib/integrations/types";
+import type {
+  AdminIntegrationDetail,
+  MemberIntegration,
+} from "@/lib/integrations/types";
 import CustomizePanel from "@/sections/customize/CustomizePanel";
 import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
 import {
@@ -66,6 +76,19 @@ export default function CustomizeIntegrationPage({
   // Customize is personal setup: it changes and deletes only the user's own
   // private integration, on the member routes, for a manager too.
   const ownsPrivate = useOwnsPrivateIntegration(integration);
+  const rename = useRenameIntegration(integrationId, true);
+  const { data: ownDetail } = useOwnIntegrationConfiguration(
+    ownsPrivate ? integrationId : null
+  );
+  // Configuration shows once its settings are known to hold a section, such
+  // as for a catalog app with one product and Connect as its sign-in.
+  const sections = ownDetail ? configurationSections(ownDetail, true) : null;
+  const showConfiguration =
+    ownsPrivate &&
+    (sections === null ||
+      sections.apps ||
+      sections.signIn ||
+      sections.advanced);
 
   const requestedTab = searchParams.get("tab");
   const tab =
@@ -73,10 +96,21 @@ export default function CustomizeIntegrationPage({
       ? requestedTab
       : "overview";
   const pageHref = integrationHref(integrationId);
+  function selectTab(next: "overview" | "configuration" | "actions") {
+    navigation.go(next === "overview" ? pageHref : `${pageHref}?tab=${next}`, {
+      replace: true,
+      scroll: false,
+    });
+  }
+  const { target, openConfiguration } = useOpenConfiguration(
+    tab === "configuration",
+    () => selectTab("configuration")
+  );
   return (
     <CustomizePanel
       trail={[listCrumb]}
       title={integration?.name ?? ""}
+      onTitleSave={ownsPrivate ? rename : undefined}
       badge={requiredBadge}
       loading={!integration && (isLoading || isValidating)}
       error={error && !data ? t("loadFailed") : false}
@@ -132,16 +166,21 @@ export default function CustomizeIntegrationPage({
               {
                 value: "overview" as const,
                 label: tabCopy("overview"),
-                // An open description draft stays across a tab change.
+                // Unsaved Overview edits stay across a tab change.
                 keepMounted: true,
                 content: (
                   <IntegrationOverview
                     integration={integration}
+                    onEditSignIn={
+                      showConfiguration && sections?.signIn !== false
+                        ? () => openConfiguration("signIn")
+                        : undefined
+                    }
                     ownsPrivate={ownsPrivate}
                   />
                 ),
               },
-              ...(ownsPrivate
+              ...(showConfiguration
                 ? [
                     {
                       value: "configuration" as const,
@@ -149,9 +188,15 @@ export default function CustomizeIntegrationPage({
                       // Unsaved Configuration drafts stay across a tab change.
                       keepMounted: true,
                       content: (
-                        <OwnIntegrationConfiguration
-                          integrationId={integration.id}
-                        />
+                        <OwnIntegrationDetail integrationId={integration.id}>
+                          {(detail) => (
+                            <IntegrationConfigurationTab
+                              integration={detail}
+                              target={target}
+                              own
+                            />
+                          )}
+                        </OwnIntegrationDetail>
                       ),
                     },
                   ]
@@ -171,28 +216,25 @@ export default function CustomizeIntegrationPage({
           : undefined
       }
       tab={tab}
-      onTabChange={(next) =>
-        navigation.go(
-          next === "overview" ? pageHref : `${pageHref}?tab=${next}`,
-          { replace: true, scroll: false }
-        )
-      }
+      onTabChange={selectTab}
     />
   );
 }
 
-interface OwnIntegrationConfigurationProps {
+interface OwnIntegrationDetailProps {
   integrationId: number;
+  children: (detail: AdminIntegrationDetail) => ReactNode;
 }
 
-/** The Configuration tab of the user's own private integration, from the
- * member route. */
-function OwnIntegrationConfiguration({
+/** The settings of the user's own private integration, from the member
+ * route, with a loader while they load. */
+function OwnIntegrationDetail({
   integrationId,
-}: OwnIntegrationConfigurationProps) {
+  children,
+}: OwnIntegrationDetailProps) {
   const t = useTranslations("customize.integrationPage");
   const { data, error } = useOwnIntegrationConfiguration(integrationId);
-  if (data) return <IntegrationConfigurationTab integration={data} own />;
+  if (data) return children(data);
   if (error)
     return (
       <Text as="p" font="main-ui-body" color="text-03">
@@ -204,49 +246,80 @@ function OwnIntegrationConfiguration({
 
 interface IntegrationPanelProps {
   integration: MemberIntegration;
-  /** The user changes it on the member routes. */
+  /** Opens the Sign-in section on Configuration, for the user's own private
+   * integration. */
+  onEditSignIn?: () => void;
   ownsPrivate: boolean;
 }
 
-/** The description beside the facts, as on a skill or plugin page, then
- * the plugins that use it. */
+/** The description beside the facts, as on the admin page, then the
+ * plugins that use it. The user's own private integration edits its URL and
+ * description in place. */
 function IntegrationOverview({
   integration,
+  onEditSignIn,
   ownsPrivate,
 }: IntegrationPanelProps) {
-  const t = useTranslations("customize.integrationPage");
+  const detailCopy = useTranslations("customize.detail");
+  const addCopy = useTranslations("admin.integrations.add");
   const overviewCopy = useTranslations("admin.integrations.detail.overview");
   const labels = useIntegrationLabels();
-  const saveDescription = useSaveIntegrationDescription(integration.id, true);
 
   return (
     <>
-      <DetailOverview
-        description={{
-          text: integration.description,
-          edit: ownsPrivate
-            ? {
-                value: integration.description,
-                placeholder: overviewCopy("descriptionPlaceholder"),
-                onSave: saveDescription,
+      <IntegrationColumns
+        main={
+          ownsPrivate ? (
+            <OwnIntegrationDetail integrationId={integration.id}>
+              {(detail) => (
+                <IntegrationDetailsSections integration={detail} own />
+              )}
+            </OwnIntegrationDetail>
+          ) : (
+            <IntegrationSection title={addCopy("details.title")}>
+              <IntegrationSectionRow label={addCopy("description.title")}>
+                <Text
+                  as="p"
+                  font="main-ui-body"
+                  color={integration.description ? "text-04" : "text-03"}
+                >
+                  {integration.description || detailCopy("noDescription")}
+                </Text>
+              </IntegrationSectionRow>
+            </IntegrationSection>
+          )
+        }
+        facts={
+          <IntegrationSection title={overviewCopy("facts")}>
+            <IntegrationSectionRow label={overviewCopy("type")}>
+              <Text font="main-ui-body">{labels.shape(integration)}</Text>
+            </IntegrationSectionRow>
+            <IntegrationSectionRow
+              label={overviewCopy("signIn")}
+              edit={
+                onEditSignIn && {
+                  label: overviewCopy("editSignIn"),
+                  onClick: onEditSignIn,
+                }
               }
-            : undefined,
-        }}
-        facts={[
-          { label: t("overview.type"), value: labels.shape(integration) },
-          {
-            label: t("overview.signIn"),
-            value: richNodes(<AccessMode integration={integration} />),
-          },
-          // The server address is a setup detail of the person who added it.
-          integration.created_by_you &&
-            !!integration.server_url && {
-              label: t("overview.url"),
-              value: integration.server_url,
-              mono: true,
-              oneLine: true,
-            },
-        ]}
+            >
+              <AccessMode integration={integration} />
+            </IntegrationSectionRow>
+            {/* The server address is a setup detail of the person who added
+                it; the owner edits it beside the facts. */}
+            {integration.created_by_you &&
+              !ownsPrivate &&
+              !!integration.server_url && (
+                <IntegrationSectionRow
+                  label={overviewCopy("url", { shape: integration.shape })}
+                >
+                  <Text font="main-ui-mono" maxLines={1} overflowTooltip>
+                    {integration.server_url}
+                  </Text>
+                </IntegrationSectionRow>
+              )}
+          </IntegrationSection>
+        }
       />
       {integration.created_by_you && !ownsPrivate && (
         <LockedNote manages={integration.access.can_manage} />

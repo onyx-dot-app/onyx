@@ -20914,8 +20914,8 @@ export interface components {
             token_endpoint_auth_method: components["schemas"]["OAuthTokenEndpointAuthMethod"] | null;
             /** Client Id */
             client_id: string | null;
-            /** Has Client Secret */
-            has_client_secret: boolean;
+            /** Client Secret */
+            client_secret: string | null;
         };
         /** OAuthConsentDecision */
         OAuthConsentDecision: {

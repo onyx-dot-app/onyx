@@ -201,7 +201,8 @@ class OAuthClientView(BaseModel):
     pkce: bool | None
     token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | None
     client_id: str | None
-    has_client_secret: bool
+    # Masked: the first and last characters at most, never the full secret.
+    client_secret: str | None
 
 
 class CatalogProductInput(BaseModel):

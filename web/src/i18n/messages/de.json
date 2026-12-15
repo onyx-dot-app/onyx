@@ -319,9 +319,6 @@
       "serverDetails": "Serverdetails",
       "authentication": "Authentifizierung",
       "back": "Zurück"
-    },
-    "policyEditor": {
-      "toolCount": "{count, plural, one {# Aktion} other {# Aktionen}}"
     }
   },
   "admin": {
@@ -9952,16 +9949,13 @@
             "error": "Geben Sie eine gültige Server-URL ein."
           },
           "probe": {
-            "public": "{count, plural, one {# Tool gefunden} other {# Tools gefunden}}. Der Server benötigt keine Anmeldung.",
-            "oauth": "Der Server verwendet die OAuth-Anmeldung.",
-            "oauthNoAnswer": "Der Server nutzt die OAuth-Anmeldung, aber sein Anmeldeserver antwortet nicht. Geben Sie die Client-Daten ein oder versuchen Sie es später erneut.",
             "authUnknown": "Der Server benötigt eine Anmeldung. Fügen Sie einen API-Schlüssel-Header oder OAuth hinzu.",
             "unreachable": "Onyx kann diesen Server nicht erreichen. Prüfen Sie die URL.",
             "forbidden": "Nur ein Admin kann diesen Server vor dem Hinzufügen prüfen. Sie können ihn trotzdem hinzufügen.",
             "forbiddenCannotAdd": "Nur ein Admin kann diesen Server prüfen. Sie können keine Integrationen hinzufügen. Fragen Sie Ihren Admin."
           },
           "transport": {
-            "title": "Transport",
+            "title": "MCP-Transport",
             "streamableHttp": "Streamable HTTP",
             "sse": "Server-sent Events (SSE)"
           }
@@ -9979,7 +9973,9 @@
             "submit": "Importieren",
             "done": "{count, plural, one {# Endpunkt importiert.} other {# Endpunkte importiert.}}",
             "failed": "Die Spezifikation konnte nicht importiert werden.",
-            "noActions": "Onyx hat jede Operation der Spezifikation übersprungen, daher bleiben die aktuellen Endpunkte. Verwenden Sie eine andere Spezifikation."
+            "noActions": "Onyx hat jede Operation der Spezifikation übersprungen, daher bleiben die aktuellen Endpunkte. Verwenden Sie eine andere Spezifikation.",
+            "chosenTitle": "OpenAPI-Spezifikation",
+            "replace": "Ersetzen"
           },
           "baseUrl": {
             "title": "Basis-URL",
@@ -10044,8 +10040,7 @@
           "api": {
             "title": "Eigene API hinzufügen",
             "description": "Verbinden Sie eine REST- oder GraphQL-API. Onyx findet die Endpunkte über die URL oder eine Spezifikation."
-          },
-          "namedTitle": "{name} hinzufügen"
+          }
         },
         "api": {
           "url": {
@@ -10067,7 +10062,6 @@
           "noActions": "Onyx hat jede Operation der Spezifikation übersprungen, daher liefert sie keine Aktionen. Verwenden Sie eine andere Spezifikation, oder entfernen Sie sie und geben Sie die Basis-URL der API ein, um die Endpunkte manuell hinzuzufügen."
         },
         "detected": {
-          "openapi": "REST-API, {count, plural, one {# Endpunkt} other {# Endpunkte}}",
           "skippedTitle": "Übersprungene Endpunkte",
           "rest": "REST-API ohne Spezifikation. Fügen Sie unten die Endpunkte hinzu.",
           "restUnreachable": "Onyx kann diese URL nicht erreichen. Fügen Sie unten die Endpunkte hinzu.",
@@ -10078,14 +10072,13 @@
           "unreachable": "Onyx kann diese URL nicht erreichen. Prüfen Sie sie.",
           "restNotFound": "Onyx hat unter dieser URL keine API-Spezifikation gefunden. Fügen Sie unten die Endpunkte hinzu.",
           "tryAgain": "Erneut versuchen",
-          "graphql": "GraphQL-API, {queries, plural, one {# Query} other {# Queries}} und {mutations, plural, one {# Mutation} other {# Mutationen}}",
           "graphqlNeedsKey": "Dies scheint eine GraphQL-API zu sein, die einen Schlüssel braucht. Fügen Sie den Schlüssel hinzu oder laden Sie das Schema hoch.",
           "skipped": "{count} übersprungen"
         },
         "continue": "Weiter",
         "detecting": "URL wird geprüft…",
-        "locked": "Geben Sie zuerst die URL ein und wählen Sie Weiter.",
-        "advanced": "Weitere Optionen",
+        "locked": "Wählen Sie zuerst Erneut prüfen.",
+        "advanced": "Erweitert",
         "useExisting": {
           "title": "Sie haben bereits {name}",
           "description": "Verwenden Sie es für diesen Server, statt eine neue Integration hinzuzufügen.",
@@ -10093,9 +10086,13 @@
           "done": "Plugins verwenden jetzt {name} für diesen Server.",
           "failed": "{name} konnte nicht verknüpft werden."
         },
-        "foundTitle": "Was Onyx gefunden hat",
         "useCatalogTitle": "{name} ist im Verzeichnis",
-        "useCatalogDescription": "Richten Sie es auf seiner App-Seite ein. Diese Seite zeigt die Schritte beim Anbieter, die Weiterleitungs-URI und die richtige Anmeldung."
+        "useCatalogDescription": "Richten Sie es auf seiner App-Seite ein. Diese Seite zeigt die Schritte beim Anbieter, die Weiterleitungs-URI und die richtige Anmeldung.",
+        "details": {
+          "title": "Details"
+        },
+        "checkAgain": "Erneut Prüfen",
+        "editUrl": "URL bearbeiten"
       },
       "filters": {
         "mcp": "MCP-Server",
@@ -10117,13 +10114,23 @@
       },
       "shape": {
         "mcp_server": "MCP-Server",
-        "openapi": "REST-App",
-        "graphql": "GraphQL-App"
+        "openapi": "Eigene API (REST)",
+        "graphql": "Eigene API (GraphQL)"
       },
-      "signInSummary": "{mode, select, none {Keine Anmeldung} shared {{method, select, oauth2 {Organisationskonto (OAuth)} api_key {API-Schlüssel der Organisation} onyx_login {Onyx-Anmeldung} managed {Von Onyx verwaltet} other {Organisationskonto}}} individual {{method, select, oauth2 {Jeder Nutzer (OAuth)} api_key {Jeder Nutzer (API-Schlüssel)} onyx_login {Onyx-Anmeldung} managed {Von Onyx verwaltet} other {Jeder Nutzer}}} other {Unbekannt}}",
+      "signInSummary": "{mode, select, none {Keine Anmeldung} shared {{method, select, oauth2 {OAuth · ein Konto für die Organisation} client_credentials {OAuth · Maschine zu Maschine} api_key {API-Schlüssel · ein Schlüssel für alle} onyx_login {Durchreichen (Onyx-Anmeldung)} managed {Von Onyx verwaltet} other {Ein Konto für die Organisation}}} individual {{method, select, oauth2 {OAuth · jeder Nutzer meldet sich an} api_key {API-Schlüssel · jeder Nutzer gibt seinen eigenen an} onyx_login {Durchreichen (Onyx-Anmeldung)} managed {Von Onyx verwaltet} other {Jeder Nutzer}}} other {Unbekannt}}",
       "signIn": {
+        "title": "Anmeldung",
         "method": {
-          "title": "Anmeldemethode"
+          "title": "Anmeldemethode",
+          "option": "{method, select, none {Keine Anmeldung} api_key {API-Schlüssel} oauth {OAuth} onyx_login {Durchreichen (Onyx-Anmeldung)} other {}}",
+          "description": "{method, select, none {Onyx ruft den Dienst ohne Anmeldedaten auf.} api_key {Onyx sendet einen API-Schlüssel in einem Anfrage-Header.} oauth {Onyx holt ein Zugriffstoken vom Anmeldeserver des Dienstes.} onyx_login {Onyx leitet das Onyx-Anmeldetoken jedes Nutzers weiter. Dafür ist eine Google- oder OIDC-Anmeldung nötig.} other {}}",
+          "personalDescription": "{method, select, none {Onyx ruft den Dienst ohne Zugangsdaten auf.} api_key {Du fügst jetzt deinen eigenen Schlüssel ein. Onyx verwendet ihn nur für dich.} oauth {Du meldest dich nach dem Hinzufügen mit deinem eigenen Konto an.} other {}}",
+          "personalSavedDescription": "{method, select, none {Onyx ruft den Dienst ohne Anmeldedaten auf.} api_key {Speichern Sie, dann verbinden Sie sich mit Ihrem Schlüssel.} oauth {Speichern Sie, dann melden Sie sich mit Ihrem Konto an.} other {}}"
+        },
+        "account": {
+          "title": "Verbinden als",
+          "option": "{account, select, api_shared {Organisation} api_individual {Jeder Benutzer} individual {Jeder Benutzer} shared {Organisation} machine {Maschine zu Maschine} other {}}",
+          "description": "{account, select, api_shared {Sie fügen jetzt einen Schlüssel ein. Alle nutzen ihn.} api_individual {Jeder Nutzer gibt beim Verbinden einen Schlüssel ein.} individual {Jeder Nutzer verbindet sein eigenes Konto.} shared {Sie melden sich einmal an. Alle nutzen dieses Konto.} machine {Onyx holt sich mit Client-ID und Secret ein eigenes Token.} other {}}"
         },
         "header": {
           "name": {
@@ -10144,10 +10151,10 @@
         "oauth": {
           "providerMode": {
             "title": "OAuth-Client",
-            "manual": "Client-Daten eingeben",
-            "discovery": "Client automatisch registrieren",
-            "unsupported": "Der Anmeldeserver lässt Onyx keinen Client registrieren. Geben Sie die Client-Daten ein.",
-            "noAnswer": "Der Anmeldeserver antwortet nicht, daher kann Onyx keinen Client registrieren. Geben Sie die Client-Daten ein."
+            "option": "{mode, select, discovery {Automatisch registrieren} own {Client-ID und Secret eingeben} manual {Alle Details eingeben} onyx {Client von Onyx} other {}}",
+            "optionDescription": "{mode, select, discovery {Onyx registriert sich selbst beim Server. Sie geben nichts ein.} own {Nutzen Sie einen Client, den Sie in der Konsole des Anbieters erstellt haben. Onyx liest die Endpunkte vom Server.} manual {Geben Sie den Client und die Endpunkte selbst ein, für Server, die keine OAuth-Einstellungen veröffentlichen.} onyx {Onyx meldet sich mit seiner eigenen OAuth-App an.} other {}}",
+            "unsupported": "Dieser Server unterstützt keine automatische Client-Registrierung.",
+            "noAnswer": "Der Anmeldeserver antwortet nicht, daher kann Onyx seine OAuth-Einstellungen nicht lesen. Geben Sie alle Details ein."
           },
           "authorizationUrl": "Autorisierungs-URL",
           "tokenUrl": "Token-URL",
@@ -10159,13 +10166,13 @@
           "clientIdError": "Geben Sie eine Client-ID ein.",
           "clientSecret": "Client-Secret",
           "clientSecretPlaceholder": "Client-Secret eingeben",
-          "clientSecretSaved": "Gespeichert. Geben Sie ein neues Secret ein, um es zu ersetzen.",
           "clientSecretError": "Geben Sie das Client-Secret ein.",
           "clientAuthentication": {
             "title": "Client-Authentifizierung",
             "description": "Wählen Sie HTTP Basic, wenn der Server die Client-ID und das Secret im Authorization-Header verlangt.",
             "basic": "HTTP Basic",
-            "body": "Anfragetext"
+            "body": "Anfragetext",
+            "fromServer": "{method, select, client_secret_basic {HTTP Basic (vom Server)} client_secret_post {Anfragetext (vom Server)} other {Vom Server}}"
           },
           "scopes": {
             "title": "Scopes",
@@ -10173,22 +10180,14 @@
             "placeholder": "Zum Beispiel: read write"
           }
         },
-        "clientCredentials": {
-          "description": "Onyx holt sich mit Client-ID und Secret selbst ein Zugriffstoken von der Token-URL und erneuert es vor Ablauf. Niemand meldet sich an."
-        },
         "sendAsTitle": "Senden als",
         "sendAsOption": "{as, select, bearer {Authorization: Bearer} plain {Authorization (ohne Präfix)} header {Eigener Header} other {Eigene Header-Vorlage}}",
         "keyTitle": "API-Schlüssel",
         "keyRequired": "Fügen Sie den Schlüssel hinzu.",
-        "optionTitle": "{option, select, none {Keine Anmeldung} api_shared {API-Schlüssel, ein Schlüssel für alle} api_individual {API-Schlüssel, jeder Nutzer gibt seinen eigenen an} oauth_individual {OAuth, jeder Nutzer meldet sich an} oauth_shared {OAuth, ein Konto für die Organisation} machine {OAuth, Maschine zu Maschine} onyx_login {Onyx-Anmeldung} other {}}",
-        "optionDescription": "{option, select, none {Onyx ruft den Dienst ohne Anmeldedaten auf.} api_shared {Sie fügen jetzt einen Schlüssel ein. Alle nutzen ihn.} api_individual {Jeder Nutzer gibt beim Verbinden einen Schlüssel ein.} oauth_individual {Jeder Nutzer verbindet sein eigenes Konto.} oauth_shared {Sie melden sich einmal an. Alle nutzen dieses Konto.} machine {Onyx holt sich mit Client-ID und Secret ein eigenes Token.} onyx_login {Onyx sendet die Onyx-Anmeldung jedes Nutzers.} other {}}",
-        "detected": "Erkannt",
+        "recommended": "Empfohlen",
         "keyRefused": "Der Dienst hat diesen Schlüssel abgelehnt. Prüfen Sie ihn und versuchen Sie es erneut.",
-        "personalOptionTitle": "{option, select, none {Keine Anmeldung} api_individual {Dein API-Schlüssel} oauth_individual {Mit OAuth anmelden} other {}}",
-        "personalOptionDescription": "{option, select, none {Onyx ruft den Dienst ohne Zugangsdaten auf.} api_individual {Du fügst jetzt deinen eigenen Schlüssel ein. Onyx verwendet ihn nur für dich.} oauth_individual {Du meldest dich nach dem Hinzufügen mit deinem eigenen Konto an.} other {}}",
-        "personalSavedOptionDescription": "{option, select, none {Onyx ruft den Dienst ohne Anmeldedaten auf.} api_individual {Speichern Sie, dann verbinden Sie sich mit Ihrem Schlüssel.} oauth_individual {Speichern Sie, dann melden Sie sich mit Ihrem Konto an.} other {}}",
         "personalKeyTitle": "API-Schlüssel",
-        "advanced": "Erweitert"
+        "afterAdd": "Sie melden sich nach dem Hinzufügen an."
       },
       "detail": {
         "title": "Integration",
@@ -10211,7 +10210,6 @@
           },
           "deleted": "{name} gelöscht.",
           "deleteFailed": "Die Integration konnte nicht gelöscht werden.",
-          "saveFailed": "Die Änderung konnte nicht gespeichert werden.",
           "menu": "Weitere Aktionen",
           "linkedUrls": {
             "title": "Verknüpfte Plugin-Server",
@@ -10219,20 +10217,25 @@
             "removeFailed": "Die Verknüpfung konnte nicht entfernt werden."
           },
           "menuFor": "Weitere Aktionen für {name}",
-          "descriptionPlaceholder": "Beschreiben Sie, was diese Integration tut und wann sie verwendet wird",
-          "descriptionSaved": "Beschreibung gespeichert."
+          "type": "Typ",
+          "url": "{shape, select, mcp_server {Server-URL} graphql {Endpunkt-URL} other {Basis-URL}}",
+          "openConfiguration": "Konfiguration Öffnen",
+          "facts": "Übersicht",
+          "editSignIn": "Anmeldung bearbeiten",
+          "editDescription": "Beschreibung bearbeiten",
+          "endpoints": "{shape, select, graphql {Schema} other {Endpunkte}}",
+          "urlSaved": "Server-URL gespeichert.",
+          "addDescription": "Beschreibung hinzufügen",
+          "urlConfirm": {
+            "title": "{shape, select, mcp_server {Server-URL} graphql {Endpunkt-URL} other {Basis-URL}} ändern?",
+            "description": "{who, select, organization {Sie müssen das Organisationskonto von {name} erneut verbinden.} other {Jeder Benutzer muss {name} erneut verbinden, bevor er es verwenden kann.}}",
+            "submit": "{shape, select, mcp_server {Server-URL ändern} graphql {Endpunkt-URL ändern} other {Basis-URL ändern}}"
+          }
         },
         "configuration": {
           "readOnly": "Sie können diese Integration sehen, aber nicht ändern.",
           "connection": {
-            "title": "Verbindung",
-            "serverUrl": "Server-URL",
-            "serverUrlError": "Geben Sie eine gültige Server-URL ein.",
-            "confirm": {
-              "title": "Adresse ändern?",
-              "description": "{who, select, organization {Sie müssen das Organisationskonto von {name} erneut verbinden.} other {Jeder Benutzer muss {name} erneut verbinden, bevor er es verwenden kann.}}",
-              "submit": "Adresse ändern"
-            }
+            "transportNote": "Onyx lädt die Tools nach einer Änderung neu."
           },
           "signIn": {
             "description": "Wenn Sie die Anmeldemethode, den Client, die URLs oder die Scopes ändern, muss sich jeder Nutzer neu verbinden.",
@@ -10241,23 +10244,19 @@
             "ownSavedConnect": "{method, select, api_key {Gespeichert. Verbinden Sie sich jetzt mit Ihrem Schlüssel.} other {Gespeichert. Melden Sie sich jetzt mit Ihrem Konto an.}}",
             "confirm": {
               "title": "Anmeldung ändern?",
-              "description": "Jeder Benutzer muss {name} erneut verbinden, bevor er es verwenden kann.",
+              "description": "{target, select, shared {Alle Benutzer handeln dann mit einem Organisationskonto. Verbinden Sie es nach dem Speichern; bis dahin kann niemand {name} verwenden.} machine {Onyx meldet sich dann selbst bei {name} an. Niemand muss sich verbinden.} none {Onyx ruft {name} dann ohne Anmeldung auf. Niemand muss sich verbinden.} onyx_login {Jeder Benutzer handelt dann mit seiner Onyx-Anmeldung. Niemand muss sich verbinden.} other {Jeder Benutzer muss {name} erneut verbinden, bevor er es verwenden kann.}}",
               "submit": "Anmeldung ändern",
               "ownDescription": "Onyx trennt Ihr {name}-Konto. Verbinden Sie es nach dem Speichern erneut.",
               "ownNoSignIn": "Onyx löscht Ihren gespeicherten Schlüssel oder Ihre Anmeldung. Danach ruft Onyx {name} ohne Anmeldung auf."
             }
           },
-          "alwaysAllow": {
-            "title": "Nutzer dürfen „Immer erlauben“ speichern",
-            "description": "Jeder Nutzer kann die Genehmigungsabfrage für eine Aktion mit „Nachfragen“ überspringen."
-          },
           "save": "Speichern",
           "saving": "Wird gespeichert …",
-          "saved": "{part, select, name {Der Name wurde gespeichert.} other {Die Konfiguration wurde gespeichert.}}",
+          "saved": "{part, select, details {Die Details wurden gespeichert.} other {Die Konfiguration wurde gespeichert.}}",
           "saveFailed": "Die Konfiguration konnte nicht gespeichert werden.",
           "organization": {
             "title": "Organisationsverbindung",
-            "description": "Jeder Nutzer handelt mit diesem Konto.",
+            "description": "Alle verwenden dieses Konto.",
             "connect": "Verbinden",
             "disconnect": "Trennen",
             "connected": "Das Organisationskonto wurde verbunden.",
@@ -10271,18 +10270,15 @@
             },
             "reconnect": "Neu verbinden"
           },
-          "saveLabel": "{card, select, name {Namen speichern} connection {Verbindung speichern} signIn {Anmeldung speichern} apps {Apps speichern} other {Speichern}}"
+          "saveLabel": "{card, select, description {Beschreibung speichern} endpoints {Endpunkte speichern} signIn {Anmeldung speichern} apps {Apps speichern} advanced {Erweiterte Einstellungen speichern} access {Zugriff speichern} other {Speichern}}"
         },
         "actions": {
           "loadFailed": "Die Aktionen konnten nicht geladen werden.",
           "retry": "Erneut versuchen",
-          "search": "Aktionen suchen",
-          "refresh": "Aktualisieren",
-          "refreshed": "Die Aktionen wurden aktualisiert.",
+          "search": "{count, plural, one {# Aktion durchsuchen} other {# Aktionen durchsuchen}}",
+          "refresh": "Aktionen erneut vom Server laden",
+          "refreshed": "{count, plural, one {# Aktion} other {# Aktionen}} gefunden.",
           "refreshFailed": "Die Aktionen konnten nicht aktualisiert werden.",
-          "save": "Speichern",
-          "saving": "Wird gespeichert …",
-          "saved": "Die Aktionseinstellungen wurden gespeichert.",
           "saveFailed": "Die Aktionseinstellungen konnten nicht gespeichert werden.",
           "default": {
             "title": "Standard für neue Aktionen",
@@ -10290,19 +10286,35 @@
             "unset": "Nicht festgelegt. Jede Aktion verwendet ihren eigenen Standard.",
             "clear": "Zurücksetzen"
           },
-          "usesDefault": "Verwendet Standard",
-          "setByAdmin": "Vom Admin festgelegt",
           "alwaysAsks": "Onyx fragt vor jeder Anfrage nach, die zu keiner anderen Aktion passt. Sie können Erlauben nicht festlegen.",
           "useDefaults": "Standards verwenden",
-          "readOnly": "Lesende Aktionen",
-          "write": "Schreibende Aktionen",
-          "other": "Weitere Aktionen",
           "empty": "Diese Integration hat keine Aktionen.",
           "connectFirst": {
             "title": "Verbinden Sie zuerst den Server",
             "description": "Onyx lädt die Aktionen eines MCP-Servers, nachdem der Server verbunden ist.",
             "open": "Konfiguration öffnen",
             "individualTitle": "Verbinden Sie Ihr Konto, um seine Aktionen zu sehen."
+          },
+          "alwaysAllow": {
+            "title": "Nutzer dürfen „Immer erlauben“ speichern",
+            "description": "Jeder Nutzer kann die Genehmigungsabfrage für eine Aktion mit „Nachfragen“ überspringen.",
+            "saveFailed": "Die Einstellung konnte nicht gespeichert werden."
+          },
+          "settings": "Aktionseinstellungen",
+          "title": "Aktionen",
+          "select": "{name} auswählen",
+          "columns": {
+            "action": "Aktion",
+            "permission": "Berechtigung"
+          },
+          "badge": {
+            "readOnly": "Nur Lesen",
+            "write": "Schreiben"
+          },
+          "bulk": {
+            "set": "Berechtigung für {count, plural, one {# ausgewählte Aktion} other {# ausgewählte Aktionen}} festlegen",
+            "placeholder": "Berechtigung festlegen",
+            "clear": "Auswahl aufheben"
           }
         },
         "testActionPassed": "Der Testaufruf war erfolgreich.",
@@ -10368,8 +10380,6 @@
           "empty": "Keine Benutzer.",
           "add": "Benutzer hinzufügen"
         },
-        "save": "Speichern",
-        "saving": "Wird gespeichert...",
         "summary": "{state}{groups, plural, =0 {} one { · # Gruppeneinstellung} other { · # Gruppeneinstellungen}}{users, plural, =0 {} one { · # Benutzer} other { · # Benutzer}}",
         "edit": "Zugriff bearbeiten",
         "requiredAfterSetup": "Sie können es auf Erforderlich setzen, wenn die Einrichtung abgeschlossen ist."
@@ -10397,20 +10407,11 @@
           "scopes": "Scopes, die Onyx anfordert",
           "copyScopes": "Scopes kopieren",
           "scopesLoading": "Scopes werden vom Anbieter gelesen...",
-          "scopesFailed": "Die Scopes konnten nicht vom Anbieter gelesen werden. Laden Sie die Seite neu, um es erneut zu versuchen."
-        },
-        "client": {
-          "id": "Client-ID",
-          "secret": "Client-Secret",
-          "required": "Geben Sie die Client-ID ein."
-        },
-        "ownClient": {
-          "title": "Eigene OAuth-App verwenden",
-          "description": "Melden Sie sich mit einer OAuth-App Ihrer Organisation an. Produkte, die mehr Zugriff brauchen, werden dann verfügbar."
+          "scopesFailed": "Die Scopes konnten nicht vom Anbieter gelesen werden. Laden Sie die Seite neu, um es erneut zu versuchen.",
+          "redirectUriDescription": "Fügen Sie diese Weiterleitungs-URI zu Ihrer OAuth-App hinzu."
         },
         "submit": "Einrichten",
         "submitting": "Wird eingerichtet...",
-        "created": "{name} ist eingerichtet.",
         "createFailed": "{name} konnte nicht eingerichtet werden.",
         "category": "{category, select, all {Alle} productivity {Produktivität} development {Entwicklung} communication {Kommunikation} sales {Vertrieb} other {Sonstige}}",
         "added": "Hinzugefügt",
@@ -15382,6 +15383,10 @@
       "showFullMessage": "Vollständige Nachricht anzeigen",
       "time": "Uhrzeit"
     },
+    "content": {
+      "save": "Speichern",
+      "cancel": "Abbrechen"
+    },
     "dateRange": {
       "chooseCustom": "Benutzerdefinierten Zeitraum wählen",
       "custom": "Benutzerdefiniert",
@@ -17534,11 +17539,6 @@
         "unavailable": "{kind, select, plugin {Sie können dieses Plugin nicht aktivieren oder deaktivieren.} other {Sie können diesen Skill nicht aktivieren oder deaktivieren.}}",
         "invalid": "{kind, select, plugin {Die aktuelle Version dieses Plugins hat Fehler. Es läuft nicht, und Sie können es erst aktivieren oder deaktivieren, wenn der Eigentümer es korrigiert.} other {Die aktuelle Version dieses Skills hat Fehler. Er läuft nicht, und Sie können ihn erst aktivieren oder deaktivieren, wenn der Eigentümer ihn korrigiert.}}"
       },
-      "editDescription": "Bearbeiten",
-      "addDescription": "Beschreibung hinzufügen",
-      "save": "Speichern",
-      "saving": "Wird gespeichert…",
-      "cancel": "Abbrechen",
       "edit": "Bearbeiten"
     },
     "skillPage": {
@@ -17586,11 +17586,6 @@
     "integrationPage": {
       "title": "Integration",
       "loadFailed": "Diese Integration ist für Sie nicht verfügbar.",
-      "overview": {
-        "type": "Typ",
-        "signIn": "Anmeldung",
-        "url": "Server-URL"
-      },
       "usedBy": {
         "title": "Verwendet von {count, plural, one {# Plugin} other {# Plugins}}",
         "open": "{name} öffnen"
@@ -18018,7 +18013,6 @@
     "actionPolicies": "Genehmigungseinstellungen",
     "taskModalDescription": "Änderungen gelten, wenn Sie die Automatisierung speichern. Workspace-Einschränkungen gelten immer.",
     "searchActions": "Aktionen suchen",
-    "setPermissions": "Berechtigungen festlegen",
     "applyMatching": "{count} passende bearbeitbare Aktionen",
     "close": "Schließen",
     "saveChanges": "Änderungen speichern",

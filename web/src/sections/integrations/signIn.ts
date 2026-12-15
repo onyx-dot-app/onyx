@@ -9,6 +9,10 @@ import type {
   IntegrationOAuthProviderMode,
   OAuthTokenEndpointAuthMethod,
 } from "@/lib/integrations/types";
+import { FetchError } from "@/lib/fetcher";
+import { ownClientRequired } from "@/lib/integrations/utils";
+import { streamMCPServerProbe } from "@/lib/mcp/svc";
+import type { MCPSetupProbeResult } from "@/lib/mcp/types";
 
 export const SIGN_IN_METHODS: Record<
   IntegrationShape,
@@ -24,7 +28,7 @@ export const SIGN_IN_METHODS: Record<
 export function usesClientFields(draft: SignInDraft): boolean {
   return (
     draft.authMethod === "client_credentials" ||
-    (draft.authMethod === "oauth2" && draft.providerMode === "manual")
+    (draft.authMethod === "oauth2" && draft.client === "manual")
   );
 }
 
@@ -39,6 +43,21 @@ export const PROVIDER_MODES: Record<
   graphql: ["manual"],
 };
 
+/** What the admin picks, level by level: the method, whose account Onyx
+ * uses, and the OAuth client. */
+export type SignInMethod = "none" | "api_key" | "oauth" | "onyx_login";
+/** `machine` is OAuth client credentials: Onyx signs in by itself. */
+export type SignInAccount = "shared" | "individual" | "machine";
+/** `discovery` is a client that Onyx registers at the server. `own` is a
+ * client that the admin enters, at the endpoints that the server publishes:
+ * both are the `discovery` provider mode on the wire. */
+export type SignInClient = IntegrationOAuthProviderMode | "own";
+export interface SignInIntent {
+  method: SignInMethod;
+  account: SignInAccount | null;
+  client: SignInClient | null;
+}
+
 export interface HeaderDraft {
   name: string;
   value: string;
@@ -49,13 +68,17 @@ export interface SignInDraft {
   authMethod: IntegrationAuthMethod | null;
   /** The header template, one row for each header, in the order shown. */
   headers: HeaderDraft[];
-  providerMode: IntegrationOAuthProviderMode;
+  /** The OAuth client of an OAuth sign-in. Machine to machine keeps it, so a
+   * switch back finds the client choice. */
+  client: SignInClient;
   authorizationUrl: string;
   tokenUrl: string;
   scopes: string;
   clientId: string;
   clientSecret: string;
-  hasClientSecret: boolean;
+  /** The stored secret as the server shows it, masked. The server keeps the
+   * stored secret when a save sends the masked value. */
+  storedClientSecret: string | null;
   additionalParams: Record<string, string> | null;
   pkce: boolean | null;
   tokenEndpointAuthMethod: OAuthTokenEndpointAuthMethod;
@@ -82,13 +105,13 @@ export const DEFAULT_SIGN_IN: SignInDraft = {
   authMode: "none",
   authMethod: null,
   headers: [{ name: "Authorization", value: "Bearer {api_key}" }],
-  providerMode: "manual",
+  client: "manual",
   authorizationUrl: "",
   tokenUrl: "",
   scopes: "",
   clientId: "",
   clientSecret: "",
-  hasClientSecret: false,
+  storedClientSecret: null,
   additionalParams: null,
   pkce: null,
   tokenEndpointAuthMethod: "client_secret_post",
@@ -168,18 +191,22 @@ export function signInErrors(draft: SignInDraft): SignInError[] {
     if (headerPlaceholders(Object.values(headerTemplate(draft))).length === 0)
       errors.push("headerValue");
   }
-  if (draft.authMethod === "oauth2" && draft.providerMode === "manual") {
+  if (draft.authMethod === "oauth2" && draft.client === "manual") {
     if (!isHttpsUrl(draft.authorizationUrl)) errors.push("authorizationUrl");
   }
-  if (usesClientFields(draft)) {
-    if (!isHttpsUrl(draft.tokenUrl)) errors.push("tokenUrl");
-    if (!draft.clientId.trim()) errors.push("clientId");
-  }
+  if (usesClientFields(draft) && !isHttpsUrl(draft.tokenUrl))
+    errors.push("tokenUrl");
+  if (
+    (usesClientFields(draft) ||
+      (draft.authMethod === "oauth2" && draft.client === "own")) &&
+    !draft.clientId.trim()
+  )
+    errors.push("clientId");
   // Onyx signs in with the secret, so it is required.
   if (
     draft.authMethod === "client_credentials" &&
     !draft.clientSecret &&
-    !draft.hasClientSecret
+    !draft.storedClientSecret
   )
     errors.push("clientSecret");
   return errors;
@@ -187,16 +214,19 @@ export function signInErrors(draft: SignInDraft): SignInError[] {
 
 export function signInPayload(draft: SignInDraft): SignInPayload {
   const method = draft.authMode === "none" ? null : draft.authMethod;
+  const client = method === "client_credentials" ? "manual" : draft.client;
+  // Onyx's client and a registered client are the server's. Onyx reads the
+  // endpoints of an own client from the server.
+  const entered = client === "manual" || client === "own";
   const oauthClient: OAuthClientInput | null =
     method === "oauth2" || method === "client_credentials"
       ? {
-          provider_mode:
-            method === "client_credentials" ? "manual" : draft.providerMode,
+          provider_mode: client === "own" ? "discovery" : client,
           authorization_url:
-            method === "client_credentials"
+            method === "client_credentials" || client === "own"
               ? ""
               : draft.authorizationUrl.trim(),
-          token_url: draft.tokenUrl.trim(),
+          token_url: client === "own" ? "" : draft.tokenUrl.trim(),
           scopes: draft.scopes.trim()
             ? draft.scopes.split(/[\s,]+/).filter(Boolean)
             : null,
@@ -206,8 +236,8 @@ export function signInPayload(draft: SignInDraft): SignInPayload {
           token_endpoint_auth_method: usesClientFields(draft)
             ? draft.tokenEndpointAuthMethod
             : null,
-          client_id: draft.clientId.trim() || null,
-          client_secret: draft.clientSecret || null,
+          client_id: entered ? draft.clientId.trim() || null : null,
+          client_secret: entered ? draft.clientSecret || null : null,
         }
       : null;
   return {
@@ -218,12 +248,21 @@ export function signInPayload(draft: SignInDraft): SignInPayload {
   };
 }
 
+/** The saved sign-in. `entry` is the catalog entry of a catalog sign-in:
+ * without Onyx's own client, it signs in with the organization's own. */
 export function signInDraftFromDetail(
-  detail: AdminIntegrationDetail
+  detail: AdminIntegrationDetail,
+  entry?: Parameters<typeof ownClientRequired>[0]
 ): SignInDraft {
   const saved = Object.entries(detail.header_template ?? {});
   const client = detail.oauth_client;
   const providerModes = PROVIDER_MODES[detail.shape];
+  const mode =
+    client &&
+    (client.provider_mode === "onyx" ||
+      providerModes.some((option) => option === client.provider_mode))
+      ? client.provider_mode
+      : (providerModes[0] ?? DEFAULT_SIGN_IN.client);
   return {
     authMode: detail.auth_mode,
     authMethod: detail.auth_method,
@@ -234,18 +273,18 @@ export function signInDraftFromDetail(
       : detail.auth_method === "api_key"
         ? [{ name: "", value: "" }]
         : DEFAULT_SIGN_IN.headers,
-    providerMode:
-      client &&
-      (client.provider_mode === "onyx" ||
-        providerModes.some((mode) => mode === client.provider_mode))
-        ? client.provider_mode
-        : (providerModes[0] ?? DEFAULT_SIGN_IN.providerMode),
+    // The server shows the client ID only of a client that the admin entered.
+    client:
+      (entry && ownClientRequired(entry)) ||
+      (mode === "discovery" && client?.client_id)
+        ? "own"
+        : mode,
     authorizationUrl: client?.authorization_url ?? "",
     tokenUrl: client?.token_url ?? "",
     scopes: client?.scopes?.join(" ") ?? "",
     clientId: client?.client_id ?? "",
-    clientSecret: "",
-    hasClientSecret: client?.has_client_secret ?? false,
+    clientSecret: client?.client_secret ?? "",
+    storedClientSecret: client?.client_secret ?? null,
     additionalParams: client?.additional_params ?? null,
     pkce: client?.pkce ?? null,
     tokenEndpointAuthMethod:
@@ -254,8 +293,177 @@ export function signInDraftFromDetail(
   };
 }
 
+export function intentOf(draft: SignInDraft): SignInIntent {
+  if (draft.authMode === "none")
+    return { method: "none", account: null, client: null };
+  switch (draft.authMethod) {
+    case "api_key":
+      return { method: "api_key", account: draft.authMode, client: null };
+    case "oauth2":
+      return { method: "oauth", account: draft.authMode, client: draft.client };
+    case "client_credentials":
+      return { method: "oauth", account: "machine", client: null };
+    case "onyx_login":
+      return { method: "onyx_login", account: null, client: null };
+    default:
+      return { method: "none", account: null, client: null };
+  }
+}
+
+/** The draft of an intent. Every field that the intent does not set stays as
+ * it is in `prev`, so a switch back finds what the admin typed and the client
+ * that the admin chose. Endpoints that the admin enters and has left blank
+ * start as the ones in `found`, which the server published. */
+export function draftOf(
+  intent: SignInIntent,
+  prev: SignInDraft,
+  found?: Pick<SignInDraft, "authorizationUrl" | "tokenUrl">
+): SignInDraft {
+  switch (intent.method) {
+    case "none":
+      // The method stays, so a later choice of sign-in starts from it.
+      return { ...prev, authMode: "none" };
+    case "api_key":
+      return {
+        ...prev,
+        authMode: intent.account === "individual" ? "individual" : "shared",
+        authMethod: "api_key",
+      };
+    case "oauth": {
+      const next: SignInDraft =
+        intent.account === "machine"
+          ? { ...prev, authMode: "shared", authMethod: "client_credentials" }
+          : {
+              ...prev,
+              authMode: intent.account === "shared" ? "shared" : "individual",
+              authMethod: "oauth2",
+              client: intent.client ?? prev.client,
+            };
+      return found && usesClientFields(next)
+        ? {
+            ...next,
+            authorizationUrl: next.authorizationUrl || found.authorizationUrl,
+            tokenUrl: next.tokenUrl || found.tokenUrl,
+          }
+        : next;
+    }
+    case "onyx_login":
+      return { ...prev, authMode: "individual", authMethod: "onyx_login" };
+  }
+}
+
+/** Who must connect again after a change of the server or the sign-in: each
+ * user of an own sign-in, or the admin for a working organization account. A
+ * client credentials sign-in gets a new token by itself. */
+export function reconnectsAfterChange(
+  integration: Pick<
+    AdminIntegrationDetail,
+    "auth_mode" | "auth_method" | "organization_status"
+  >,
+  own: boolean
+): "users" | "organization" | null {
+  const keyed =
+    integration.auth_method === "oauth2" ||
+    integration.auth_method === "api_key";
+  if (!keyed) return null;
+  if (integration.auth_mode === "individual") return "users";
+  return !own &&
+    integration.auth_mode === "shared" &&
+    integration.organization_status?.state === "connected"
+    ? "organization"
+    : null;
+}
+
 /** One organization OAuth account signs in only after Add, so the setup
  * stays pending, and the server refuses Required until it is done. */
 export function setupPendingAfterAdd(draft: SignInDraft): boolean {
   return draft.authMode === "shared" && draft.authMethod === "oauth2";
+}
+
+/** A sign-in for a personal integration: one for the organization becomes
+ * the creator's own. */
+export function personalSignIn(draft: SignInDraft): SignInDraft {
+  if (draft.authMode !== "shared") return draft;
+  return draft.authMethod === "api_key" || draft.authMethod === "oauth2"
+    ? { ...draft, authMode: "individual" }
+    : { ...draft, authMode: "none" };
+}
+
+/** The credentials that the header template asks for, by placeholder. */
+export function keyFieldNames({ headers }: SignInDraft): string[] {
+  return headerPlaceholders(headers.map((header) => header.value));
+}
+
+/** The answer of an MCP server check. Only an admin can check a server. */
+export type McpProbe = MCPSetupProbeResult | { kind: "forbidden" };
+/** A probe that reached the server. */
+export type ReachedProbe = Exclude<McpProbe, { kind: "unreachable" }>;
+
+/** Checks the MCP server at the URL. Only admins can check a server, so a
+ * refused check is not an unreachable server. Throws only when `signal`
+ * aborts. */
+export async function probeServer(
+  url: string,
+  signal?: AbortSignal
+): Promise<McpProbe> {
+  try {
+    return await streamMCPServerProbe(url, () => undefined, signal);
+  } catch (failure) {
+    if (signal?.aborted) throw failure;
+    return failure instanceof FetchError && failure.status === 403
+      ? { kind: "forbidden" }
+      : { kind: "unreachable", reason: "connection_failed" };
+  }
+}
+
+/** Sign-in from the probe. The method is set even with no sign-in, so a
+ * later choice of sign-in starts from a working method. */
+export function mcpSignIn(probe: ReachedProbe): SignInDraft {
+  switch (probe.kind) {
+    case "oauth": {
+      const { discovery } = probe;
+      // Registration, else an own client at the published endpoints, else
+      // every detail by hand.
+      const found = discovery.status === "metadata_found";
+      return {
+        ...DEFAULT_SIGN_IN,
+        authMode: "individual",
+        authMethod: "oauth2",
+        client: !found
+          ? "manual"
+          : discovery.supports_automatic_registration === true
+            ? "discovery"
+            : "own",
+        authorizationUrl: httpsOrBlank(discovery.authorization_endpoint),
+        tokenUrl: httpsOrBlank(discovery.token_endpoint),
+        tokenEndpointAuthMethod:
+          discovery.token_endpoint_auth_method ??
+          DEFAULT_SIGN_IN.tokenEndpointAuthMethod,
+      };
+    }
+    case "auth_unknown":
+      return { ...DEFAULT_SIGN_IN, authMode: "shared", authMethod: "api_key" };
+    default:
+      return { ...DEFAULT_SIGN_IN, authMethod: "oauth2", client: "discovery" };
+  }
+}
+
+/** The method that the probe found. A guess, or a probe that found no
+ * answer, marks none. */
+export function mcpDetected(probe: McpProbe): SignInMethod | undefined {
+  if (probe.kind === "public") return "none";
+  if (probe.kind === "oauth" && probe.discovery.status === "metadata_found")
+    return "oauth";
+  return undefined;
+}
+
+/** Why Onyx cannot register its own client at the sign-in server. */
+export function mcpRegistrationUnavailable(
+  probe: McpProbe
+): "unsupported" | "noAnswer" | undefined {
+  if (probe.kind !== "oauth") return undefined;
+  if (probe.discovery.status !== "metadata_found") return "noAnswer";
+  return probe.discovery.supports_automatic_registration === false
+    ? "unsupported"
+    : undefined;
 }

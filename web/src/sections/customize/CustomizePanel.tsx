@@ -33,6 +33,10 @@ type CustomizePanelProps<T extends string> = (
   /** In place of a trail, a link back to the parent page. */
   back?: ReactNode;
   title: string | RichStr;
+  /** Makes the title editable in place: a pencil on hover, then a field
+   * with Save and Cancel. Resolves to the error the field shows, or to null
+   * once saved. */
+  onTitleSave?: (title: string) => Promise<string | null>;
   description?: string | RichStr;
   /** A badge before the actions, such as Required. */
   badge?: BadgeProps;
@@ -62,6 +66,7 @@ export default function CustomizePanel<T extends string = string>({
   back,
   icon,
   title,
+  onTitleSave,
   description,
   badge,
   url,
@@ -104,6 +109,8 @@ export default function CustomizePanel<T extends string = string>({
     <SettingsLayouts.Root width="lg" error={error}>
       <SettingsLayouts.Header
         title={title}
+        editable={onTitleSave !== undefined}
+        onTitleSave={onTitleSave}
         description={description}
         back={back}
         // A trail page asks `canLeave` before it opens.

@@ -22,7 +22,7 @@ Group or user restriction needs EE.
   the type chip (`sections/integrations/integrationLabels.ts:useKindBadge`),
   Access and the row menu (`sections/integrations/IntegrationAdminMenu.tsx`,
   also the detail page header menu: View details in a table row, Delete; the
-  name is edited on the Configuration tab, and Overview edits the description inline when `can_manage`) (ten to a page through `sections/customize/AdminTable.tsx`, the
+  name is edited in place in the page title, and the description on the Overview, when `can_manage`) (ten to a page through `sections/customize/AdminTable.tsx`, the
   same `SearchableTable` as Admin Skills and Plugins: the search at the start
   of the bar above the rows, the selected count at its end, and the `AdminBulkMenu`
   "…" with Delete, which calls `DELETE /admin/integrations/{id}` per
@@ -67,9 +67,9 @@ Group or user restriction needs EE.
   entries that the user can set up as their own, marks Added the ones that the
   user created, and opens their personal setup. Onyx suggests no public MCP
   servers; admins add those themselves. MCP server and Custom API open the
-  two-step add form: the URL only, then a review of what Onyx found with the
-  name and the detected sign-in, which posts to
-  `POST /admin/integrations`. On both lists the form is a subpage under an
+  add form: one card with the URL, then, after Onyx checks the URL, the name,
+  the description and the rest of the form, with the detected sign-in, which
+  posts to `POST /admin/integrations`. On both lists the form is a subpage under an
   Integrations > Create breadcrumb, at `/app/customize/integrations/new` or
   `/admin/integrations/new` (`?kind=api`, or the prefill of a plugin link;
   `lib/customize/paths.ts:addIntegrationHref`). Both lists render
@@ -77,7 +77,7 @@ Group or user restriction needs EE.
   `sections/integrations/AddIntegrationForm.tsx:parseAddIntegrationStart`.
   `/admin/integrations/new?catalog=<key>`
   (`lib/customize/paths.ts:setUpCatalogEntryHref`) is the setup page of a
-  catalog entry (`sections/integrations/CatalogClientFields.tsx:productAllowed`). The page
+  catalog entry (`lib/integrations/utils.ts:productAllowed`). The page
   decides who an integration is for: Admin sets up for the organization;
   Customize (`/app/customize/integrations/new?catalog=<key>` and the Add
   form, `AddIntegrationForm` with `from="customize"`) always adds the user's
@@ -85,18 +85,19 @@ Group or user restriction needs EE.
   The member create and update routes refuse `auth_mode` shared and
   `organization_fields` (`server/features/integrations/api.py:_refuse_organization_sign_in`);
   an older integration keeps a saved shared sign-in until its sign-in changes.
-  The Customize Add form offers only No sign-in, Your API key (sent as
-  `user_fields`, saved as the creator's connection in the same transaction) and
-  Sign in with OAuth (Add starts the user's OAuth in the tab that the click
-  opened, `lib/integrations/hooks.ts:useSignInToOwnIntegration`; the client
-  fields are under Advanced). An entry that the user cannot set up shows
+  The Customize Add form offers only the methods No sign-in, API key (the
+  user's own key, sent as `user_fields`, saved as the creator's connection in
+  the same transaction) and OAuth (Add starts the user's OAuth in the tab that
+  the click opened, `lib/integrations/hooks.ts:useSignInToOwnIntegration`; the
+  OAuth client block is the admin's, with its scopes and client
+  authentication in the Advanced section), with no account choice. An entry that the user cannot set up shows
   `CatalogSetupRefused`: the reason, Back, and Open Admin Panel for a manager.
   The personal setup page ("Connect <app>") has one sign-in card with the
   logo ("Sign in with <app>"), the Apps card for an entry with more than one
   product (below), and no name field,
-  organization OAuth, client fields, access select or More options. The
+  organization OAuth, client fields, access select or Advanced fold. The
   create turns on each selected product that Onyx's client allows
-  (`sections/integrations/CatalogClientFields.tsx:productAllowed`). Its description reads "Only you can use it." and
+  (`lib/integrations/utils.ts:productAllowed`). Its description reads "Only you can use it." and
   adds "You can share it later." for an action manager, who shares it in
   Admin. Its button (`CatalogSetupForm.submit` with `own`) opens a
   blank tab in the click, creates the integration with the entry's name, then
@@ -131,17 +132,18 @@ Group or user restriction needs EE.
   command) shows it inside the step, in a read-only field with its copy button inside, and a value
   shows only where a step names it; an entry that
   needs no client and has steps (vendor approvals, such as Linear and Notion) shows them
-  under "Before Users Connect" (`sections/integrations/CatalogClientFields.tsx:showsCatalogSetup`);
+  under "Before Users Connect" (`sections/integrations/IntegrationSignInSection.tsx:OAuthClientFields`);
   with the organization's own client, a step that shows "Scopes Onyx Will Request" lists the scopes that
   the sign-in asks for, for the selected products, and copies them comma-separated
   (`GET /integrations/catalog/{key}/scopes`, `integrations/service.py:catalog_sign_in_scopes`, which calls
   `connections.mcp_sign_in_scopes` as the sign-in does; only a user who can set up the entry, as for **Set up**); the
   client ID and secret when the entry needs a client and Onyx has none; on cloud,
-  "Use your own OAuth app" in the sign-in card
-  (`web/src/sections/integrations/IntegrationSignInFields.tsx`; off sends
-  `oauth_client` with provider mode `onyx`, on sends provider mode
-  `discovery` with the client; an entry with no client to choose sends none,
-  and the sign-in registers one); and, for a global action manager, the
+  the OAuth Client choice "Onyx's client" or "Enter client ID and secret" in the Sign-in
+  section (`web/src/sections/integrations/IntegrationSignInSection.tsx` with
+  `catalog`; Onyx's client sends `oauth_client` with provider mode `onyx`,
+  the own client sends provider mode `discovery` with the client; an entry with
+  no client to choose sends a discovery client with none, and the sign-in registers one); and, for a
+  global action manager, the
   access select (`IntegrationAccessFields`; Required is off while one
   organization account signs in after Add; a scoped manager's integration
   starts Off, given to that manager). Set up posts
@@ -153,7 +155,8 @@ Group or user restriction needs EE.
   page mounted; its header shows the admin state badge. Every integration is
   the organization's: only action managers add one, and the add form has no
   owner choice. A plugin holds skills only. The Overview tab sums up the
-  access, with Edit access to Configuration for a user who manages it. The
+  access, with Edit access to the Access section of Configuration for a user
+  who manages it. The
   Configuration tab ends with who gets the integration
   (`sections/integrations/IntegrationAccessSection.tsx`, its own Save and
   `useUnsavedChangesGuard`, over
@@ -178,13 +181,53 @@ Group or user restriction needs EE.
   or header template, or a shared sign-in with no organization connection),
   the section says that more access comes after the setup, and its controls
   stay on: the server refuses only a change that gives more access than now,
-  and its error says why. The detail page `/admin/integrations/[id]` has Overview (name,
-  description, added by, access, switch),
-  Configuration (the name, in `sections/integrations/IntegrationNameField.tsx`,
-  which the add form and the catalog setup page also use; an empty name blocks
-  Save, and Save refreshes the admin and member integration lists; a catalog
-  integration has no Connection card; one with more than one product has the
-  Apps card, and a change of its client sends each selected product that the
+  and its error says why. The detail page `/admin/integrations/[id]` edits
+  the name in place in the page title (`CustomizePanel` `onTitleSave`, the
+  opal `SettingsLayouts.Header` trail title through `Content` `onTitleSave`:
+  Save or Enter saves, Cancel, Esc or a click away cancels, and the error of
+  `lib/integrations/hooks.ts:useRenameIntegration`, such as for an empty
+  name, shows under the field with the typed name). Its Overview has a Needs setup card whose button
+  opens Configuration, then two columns (`IntegrationColumns`; the facts go
+  under the other cards below the lg breakpoint):
+  `sections/integrations/IntegrationDetailsSections.tsx` edits in place the
+  server URL of a custom MCP server (`IntegrationUrlInput` over
+  `useIntegrationUrlCheck`: Enter, or a blur with a change, runs the MCP probe
+  and saves a URL that passes; a failed check keeps the typed URL with its
+  error, and Esc or a blur goes back to the saved URL), the description (the
+  row pencil, Save, Cancel or Esc, and an inline error) and, for an API, the
+  endpoints or schema (`RestEndpointFields` / `GraphQLFields`, with its own
+  Save and Cancel); a new URL asks first when users must connect again, and
+  Cancel there keeps the saved URL. The facts card shows the type, the
+  sign-in, the organization account state of a shared sign-in, the access
+  summary and added by, each row through `IntegrationSectionRow`, whose
+  `edit` pencil opens the Sign-in or Access section. Every save goes through `useSaveIntegration`, which refreshes
+  the lists and, after a config change, the actions.
+  Configuration (sections in the order Apps, Access, Sign-in, Advanced;
+  `sections/integrations/IntegrationConfigurationTab.tsx:configurationSections` decides which show,
+  and Customize shows the tab only when one does; each section passes its
+  Cancel and Save as `save` (`sections/integrations/IntegrationSection.tsx:IntegrationSectionSave`),
+  and the footer row, with its `note` such as the Sign-in note, opens
+  through `Presence` only while that section has unsaved changes or other
+  `footer` content, such as an error; a clean card ends after its fields): each draft
+  is `draft | null` over the saved value, and a save sets it back to null,
+  as in `IntegrationAccessSection`. Advanced
+  (`sections/integrations/IntegrationAdvancedSection.tsx`, folded, its header
+  only "Advanced"; `advancedFields` decides what it holds) has the Scopes and Client
+  Authentication of an entered client or machine to machine, the read-only
+  client authentication of an own client, the read-only endpoints of a
+  registered client, and the MCP Transport of a custom MCP server. Its one
+  PATCH sends the saved sign-in with its changed scopes and client
+  authentication, and the transport with the saved URL; the Sign-in Save
+  sends its own fields with the saved scopes and client authentication. A
+  new method, account, client choice or client ID instead sends the page's
+  scopes and client authentication with it, and Advanced has no sign-in Save until then. A
+  scope change asks before users must connect again; a client authentication
+  or transport change does not (a transport change loads the tools again).
+  The tab checks a custom MCP server once (`sections/integrations/signIn.ts:probeServer`), when it
+  first shows for a user who can manage the integration, and passes the
+  result to the Sign-in section; a catalog integration keeps
+  its own transport, and one with more than one product has the Apps
+  section, and a change of its client sends each selected product that the
   new client can serve on, and the others off; sign-in settings (Scopes only
   for manual OAuth and client credentials: a DISCOVERY sign-in asks for the
   scopes that the server publishes) and the organization connection (no Disconnect while the
@@ -193,18 +236,24 @@ Group or user restriction needs EE.
   saved sign-in on a save that does not change it (a change sends `onyx` for
   Onyx's client, else `discovery`) and, when its saved sign-in is Onyx's
   client, OAuth discovery or none, shows who signs in and, when it needs a client or has
-  steps, the vendor steps and (with a client) the client ID and secret of the setup page
-  (`sections/integrations/CatalogClientFields.tsx`), behind "Use your own
-  OAuth app" when Onyx has its own client; `productAllowed` in that module
-  decides which selected products can be on on both pages, from the catalog
+  steps, the vendor steps and (with a client) the client ID and secret as Level 3 of the
+  Sign-in section (`sections/integrations/IntegrationSignInSection.tsx`), behind "Enter
+  client ID and secret" when Onyx has its own client; the draft's `client`
+  (`sections/integrations/signIn.ts:SignInClient`, `own` for the
+  organization's own client, set when the draft is built whenever
+  `lib/integrations/utils.ts:ownClientRequired`) is the one source of the
+  client choice, and `productAllowed` in that module decides which selected products can be on on both pages, from the catalog
   product flag, so a switch back to Onyx's client turns off the products
   that it cannot use; a server that matches the catalog with another saved
-  sign-in, such as a manual OAuth client, shows the regular sign-in fields) and Actions ("Default for new actions", then
-  Read-only and Write actions, each Allow, Ask or Blocked, in one list
-  also for a catalog integration with many servers; the web never parses an
+  sign-in, such as a manual OAuth client, shows the regular sign-in fields) and Actions (one settings card with "Default
+  for New Actions" and "Users Can Save Always Allow", then one multi-select
+  table of every action, ten rows a page, also for a catalog integration with
+  many servers, each Allow, Ask or Blocked; a bulk bar sets one permission
+  for the selected rows; each change saves at once; the web never parses an
   action key). The tabs stay
-  mounted, so a tab switch keeps a draft. The Configuration Save sends the
-  name and the sign-in fields only when they changed, because the backend replaces each
+  mounted, so a tab switch keeps a draft. The name (in the page title), the
+  server URL and the description save in place on Overview, the server URL
+  only after a passed check; the sign-in Save sends the sign-in fields only when they changed, because the backend replaces each
   one it gets; the Apps and sign-in saves send only the products that change.
   The Apps Save waits while a client change is unsaved, so the sign-in save
   sends the client and the products together.
@@ -434,10 +483,13 @@ Group or user restriction needs EE.
   `own_private_integration_ids`, and create:integrations) also has a Configuration tab
   (`?tab=configuration`), the admin `IntegrationConfigurationTab` with `own`: it reads
   `GET /integrations/{id}/configuration` and saves through `PATCH /integrations/{id}`
-  (both gated by `owns_private_integration`), with no Always allow switch, no
-  organization connection card and only the personal sign-in options. Only this
-  integration has a description edit and Delete on Customize, on the member routes, for a
-  manager too. A sign-in change confirms the
+  (both gated by `owns_private_integration`), with no organization account row
+  and only the personal sign-in options. Only this
+  integration edits its name in the title and its URL and description on the
+  Overview (`IntegrationDetailsSections` with `own`), with an Edit link to its
+  Sign-in section, and has Delete on Customize, on the member routes, for a
+  manager too. Other integrations show the description read-only beside the
+  facts in the same `IntegrationColumns`. A sign-in change confirms the
   disconnect of the user's own connection (a change to No sign-in says Onyx deletes the
   saved key or sign-in), and a save to a personal key or OAuth says to connect now. The user's own integration that is not private
   (shared, or create:integrations removed) shows a note why (`LockedNote`). The add page
@@ -489,15 +541,79 @@ integrations. `web/src/lib/integrations/hooks.ts`, `web/src/lib/integrations/svc
 and `web/src/lib/integrations/types.ts` follow the integration API. The add form
 (`sections/integrations/AddIntegrationForm.tsx`, opened by
 `sections/integrations/AddIntegrationMenu.tsx`, which also opens Browse the directory,
-`web/src/sections/integrations/CatalogBrowsePage.tsx`) is one page in two
-steps: the URL (step 1) with Continue, and the setup (step 2) shown from the
-start in a `ReadOnlyRegion` that unlocks when a check passes. An edit of the
-URL or the spec locks step 2 again until Continue. An
-MCP URL goes through `POST /mcp/probe` for the transport and the
-sign-in. An `unreachable` probe stays on step 1 with the error under the URL.
-`sections/integrations/AddIntegrationForm.tsx:mcpDetected` marks Detected only for a public server or
-found OAuth metadata, and `mcpRegistrationUnavailable` turns off "Register a
-client automatically" when the probe shows no registration or no answer.
+`web/src/sections/integrations/CatalogBrowsePage.tsx`) is one page that grows.
+It opens on the main card (`IntegrationIdentitySection`) with only the URL
+focused, Continue at the end of its row and no Add; Enter also checks it, with
+a spinner in the field. The URL row is
+`sections/integrations/IntegrationUrlInput.tsx` (states `editing`,
+`checked` with a pencil, `changed` with a refresh icon, `checking` with a
+spinner), driven by `sections/integrations/useIntegrationUrlCheck.ts`, which
+the Overview URL row shares: a pencil or a click edits the URL with the caret
+at the end; Enter checks it, and so does blur when it differs from the
+checked URL; a failed check keeps the typed value and its error; Escape, blur
+with no change or blur after a failure returns to the checked URL. The first check that passes shows the name and description in the
+same card with a Continue at its end (Enter in the name does the same; an
+empty name shows its error and takes focus). Continue shows the other
+sections through opal `Presence` (`delay` staggers them), focuses the first
+Sign-in control, and brings the footer's Add: for a custom API an endpoints card with `RestEndpointFields` or
+`GraphQLFields` (the fields of Configuration), then Sign-in, Access and, last,
+the Advanced section when it holds a field (the transport of an MCP server,
+or the client settings of the chosen OAuth client); the catalog setup page
+ends with it too. The
+sections never go away again. A URL that differs from the checked one locks
+them in a `ReadOnlyRegion` with their drafts until a check passes; Enter checks
+again also the same URL, and a check again shows its spinner for at least
+300 ms. Each field holds a draft that is null until the user changes it, and
+otherwise shows what the last check found. A check of the same URL and spec
+keeps the endpoint, schema, operation and transport drafts and the typed key;
+another URL or spec drops them. The name, description and sign-in drafts stay
+on every check. Add with a missing field scrolls to the first error and
+focuses its field (`lib/integrations/create.ts:revealFirstError`, also on the
+catalog setup page). A spec that the check imported shows read-only in the
+endpoints card (`RestEndpointFields` `spec`), with Replace for the import. The title stays the type's title, and
+Cancel asks first (`useUnsavedChangesGuard`) once the form has data. The create
+page, the catalog setup page and the detail page use the same section frame,
+`IntegrationSection` (a card with no visible title, a `region` named by
+`aria-label`). A picked
+spec file is checked at once. The catalog setup page has no URL step and shows every section at once. It orders the main card
+(name, description), the Apps card (with the no-app error in its footer), Sign-in
+and Access. Both create forms finish through
+`lib/integrations/create.ts:useFinishIntegrationCreate` (sign-in tab, create,
+list refresh, own sign-in or organization consent, `returnTo`, detail page
+on the tab that `setup_reason` needs, with `?test=1` unless the sign-in is
+for each user, whose admin account is not connected yet), show a create error in
+the Sign-in section, and take the Required clamp from
+`IntegrationAccessFields` (`createSignIn`, `sections/integrations/signIn.ts:setupPendingAfterAdd`).
+An MCP URL goes through `POST /mcp/probe` for the transport and the
+sign-in. The suggested name is the server name, else the probe's
+`resource_name` (`oauth` and `auth_unknown`), else the host, and empty for an IP address or `localhost`. An `unreachable` probe keeps the typed URL with the error under it, so a first check stays on step 1.
+The form passes the probe to the Sign-in section, which shows what it found
+as green Recommended badges: on the method in the list and in the closed
+select, and on the OAuth client that `mcpSignIn` picks. Only a check that
+found no answer (unreachable, forbidden or an unknown sign-in) shows a
+warning, right above the section footer; there is no "What Onyx Found" card
+for an MCP server.
+`sections/integrations/signIn.ts:mcpDetected` recommends a method only for a public server or
+found OAuth metadata, and `mcpRegistrationUnavailable` turns off "Register
+automatically", with the reason as the option's description, when the probe
+shows no registration or no answer. A custom MCP server offers three OAuth
+clients: Register automatically (`discovery`, no client), Enter client ID and secret
+(`own`: `discovery` on the wire with the admin's client ID and secret and no endpoints; Onyx reads
+the endpoints and the client authentication from the server at sign-in, shown as a read-only
+Client Authentication row) and Enter all details (`manual`). Each option has a description line,
+and the own client is off with the reason when the server publishes no metadata.
+`sections/integrations/signIn.ts:mcpSignIn` picks the first for
+registration, the second for metadata with no registration and the third for
+no metadata. The draft holds one `client` field, which `signInPayload` and
+`signInDraftFromDetail` map to and from the wire `provider_mode`; a saved discovery
+client with a client ID reads as `own`. Machine to machine keeps the client, so
+`draftOf` restores the client choice on a switch back, and it fills blank entered
+endpoints from the checked server (`mcpSignIn` of the create probe or of Configuration's check). The backend accepts it as is
+(`integrations/service.py:_validate_sign_in`), and the MCP sign-in uses the
+entered client at the discovered endpoints
+(`integrations/connection_models.py:is_entered_client`). The admin view
+sends a client ID and secret only for a manual or entered client, so a
+registered (DCR or CIMD) client reads as Register automatically.
 Discovered http OAuth endpoints are not prefilled (`sections/integrations/signIn.ts:isHttpsUrl`; the
 server takes only https for a manual client). The sign-in of a custom API
 comes from what detection found: the scheme that an imported spec's `security`
@@ -525,11 +641,12 @@ a spec) also opens REST setup, with `detected.restTooLarge`. Any other failure
 (no permission, an Onyx error, a 413 for an uploaded file or a GraphQL
 schema) stops detection with an error. An import
 `VALIDATION_ERROR` (a spec that Onyx cannot add) stops there and shows under
-the URL. Step 2 lists the endpoints that the import skipped, and asks for the
-base URL when the spec has no single http(s) server URL. With an upload, the entered
-URL is the base URL, prefilled for the admin to check. Step 2 shows the sign-in mode; the method, OAuth
-client and header template show below the sign-in choice, and only the
-transport is under More options. Add sends `organization_fields` (the shared
+the URL. The endpoints card lists the endpoints that the import skipped, and warns
+on a base URL that Onyx guessed. With an upload, the spec's absolute server URL
+is the base URL; a relative one resolves against the entered URL, and a spec
+with no server takes the entered URL (its origin when it is the spec file's
+URL), both marked as guessed. The Sign-in section shows the sign-in mode; the method, OAuth
+client and header template show below the sign-in choice. Add sends `organization_fields` (the shared
 key, saved in the same transaction) and opens the page with `?test=1`, which
 runs `POST /admin/integrations/{id}/test` once, after the detail loads
 (`backend/onyx/integrations/connection_test.py`). The toast comes from
@@ -543,20 +660,55 @@ can lack permission for that one resource
 before a save (`check_api_key_fields`) also refuses only on a 401. With no
 sign-in, a 401 or 403 is a plain HTTP failure and marks nothing. A failed Test with no status shows its detail alone.
 A shared sign-in with no organization account reads "Connect the organization
-account first." with an Open Configuration action, which scrolls to and
-focuses the organization account card; an own sign-in that is missing offers
+account first." with an Open Configuration action, which opens the Sign-in
+section (`lib/integrations/hooks.ts:useOpenConfiguration`, the
+`IntegrationConfigurationSection` ids in `lib/integrations/utils.ts`): the
+request waits until the tab shows and the section's `target(section)` ref
+registers, as when Customize still loads the tab, then scrolls the section
+card under the sticky header (`--settings-header-height`) and focuses the
+Sign-in section, which holds the organization account row; an own sign-in that is missing offers
 "Connect my account" as a text action, in one line; no safe call is an info
 toast. A refused organization key or a
 refused shared key at Add shows under the key field (`lib/fetcher.ts:isCredentialRefusal`).
 An organization account in `needs_reconnect` shows Needs reconnect
 (`sections/integrations/integrationLabels.ts:adminSetupState`) in the list, the header badge and the
-Configuration card, which then has one Reconnect button. The Configuration tab has
-one card per section, each with its own Save. The Actions tab
-(`sections/integrations/IntegrationActionsTab.tsx`) is built from
-`PolicyEditor` and `PolicyToggle`, which take the API values
-`allow|auto|ask|blocked` (`lib/integrations/utils.ts:stricterPolicy` holds
-their order). Each choice has a tooltip that says what it does; on a phone
-the choices show only their icons. An MCP server with an own sign-in and no
+organization account row, which then has one Reconnect button. The Sign-in section
+(`sections/integrations/IntegrationSignInSection.tsx`, shared by create,
+Configuration and the personal Customize page) shows sign-in as intent: the
+method (`InputSingleSelect` with descriptions and a Recommended badge), whose
+account Onyx uses ("Connect As": opal `Tabs` "Each User", "Organization", "Machine to Machine",
+with one line for the selected choice, only with more than one choice) and, for
+OAuth, the OAuth client, each mapped to the backend fields by
+`sections/integrations/signIn.ts:intentOf` and `draftOf`. A catalog own
+client, a custom own client and an entered client share one client block;
+their client authentication and scopes are in the Advanced section. For one key or one account
+for the organization, or machine to machine, it holds the organization account
+row (a plain row: status on the left; Connect, Disconnect or Get new token on
+the right); on create it shows the key field or "You sign in after you add
+it", and its `error` prop shows a failed add as a warning in the section.
+`sections/integrations/signIn.ts:probeServer` holds the one 403 to forbidden
+mapping that create and Configuration's check share; a new server URL drops
+the old result and checks again. A stored client secret shows
+masked (the view's `client_secret`). Overview names the sign-in by its
+intent (`sections/integrations/integrationLabels.ts:useIntegrationLabels`,
+for example "OAuth · each user signs in"). The Actions tab
+(`sections/integrations/IntegrationActionsTab.tsx`) holds one settings card
+(Default for New Actions and Users Can Save Always Allow) over the actions in
+`sections/customize/AdminTable` (opal `SearchableTable`): ten a page, a
+search that counts the actions and searches every page, a reload icon at the
+end of the search bar, and multi-select rows. Each row shows a read-only or
+write badge and a `PolicyToggle` with its effective value; `PolicyToggle`
+takes the API values `allow|auto|ask|blocked`
+(`lib/integrations/utils.ts:stricterPolicy` holds their order). Each choice
+has a tooltip that says what it does; on a phone the choices show only their
+icons. Every control on the tab saves at once, as the Always Allow switch
+does: a policy change (the default, a row, or Set Permission and Use
+defaults on the selected rows) sends only the values that differ from the
+saved ones in one `PUT /admin/integrations/{id}/actions`. Saves run one at a
+time in order; the new value shows while it saves, a save locks only its own
+rows, a save that works shows no toast, and a failed save shows an error toast
+and puts those rows back. The header checkbox selects
+every action. The tab has no Save button and no unsaved changes. An MCP server with an own sign-in and no
 actions yet shows "Connect your account to see its actions." with Connect my
 account (`lib/integrations/hooks.ts:useMyAccountConnection`; the header button is `sections/integrations/MyAccountButton.tsx`).
 
@@ -798,12 +950,11 @@ only the configuration of a chat that does not exist yet.
    An integration with one organization account has no member flow.
 9. `member-directory-no-admin-endpoints` **The member directory must not call
    admin endpoints.** A scoped manager or a member cannot read them. The only
-   admin routes on the page are writes: the add dialog's
-   `POST /admin/integrations`, shown only with manage:actions, and the
-   description save on the detail Overview,
-   `PATCH /admin/integrations/{id}`
-   (`lib/integrations/hooks.ts:useSaveIntegrationDescription`), shown only
-   with `access.can_manage`.
+   admin route on the page is a write: the add dialog's
+   `POST /admin/integrations`, shown only with manage:actions. The edits of
+   the user's own private integration (the name, server URL and description
+   on Overview, the sign-in and transport on Configuration) use
+   `PATCH /integrations/{id}`.
 10. `old-admin-routes-redirect` **Old admin plugin URLs only redirect.**
     `redirects()` in `web/next.config.js` sends `/admin/mcp-actions*`,
     `/admin/openapi-actions`, `/admin/craft/apps` and
@@ -820,8 +971,8 @@ only the configuration of a chat that does not exist yet.
     integration tool, REST and GraphQL too, the approval scope of an Ask action and
     leaves out a Blocked action. The Actions tab
     (`web/src/sections/integrations/IntegrationActionsTab.tsx`) shows the
-    policies, and so does the "Users Can Save Always
-    Allow" switch on the Configuration tab. The member "Always allow" list
+    policies and the "Users Can Save Always Allow" switch, which saves
+    `users_can_save_always_allow` at once. The member "Always allow" list
     (`sections/plugins/AlwaysAllowList.tsx`) shows the policy of each
     action to members, who can set Ask or Blocked on any action the admin
     does not block. `users_can_save_always_allow` only controls whether an

@@ -201,7 +201,7 @@ async def _probe_transport(
         )
         if challenge is not None:
             await contacted()
-            discovery = await discover_oauth_capabilities(
+            discovery, resource_name = await discover_oauth_capabilities(
                 server_url,
                 challenge_url=extract_resource_metadata_from_www_auth(challenge),
             )
@@ -209,8 +209,10 @@ async def _probe_transport(
                 return MCPOAuthProbeResult(
                     discovery=discovery,
                     transport=MCPTransport.SSE if sse_established else None,
+                    resource_name=resource_name,
                 )
             return MCPUnknownAuthProbeResult(
-                transport=MCPTransport.SSE if sse_established else None
+                transport=MCPTransport.SSE if sse_established else None,
+                resource_name=resource_name,
             )
     return None

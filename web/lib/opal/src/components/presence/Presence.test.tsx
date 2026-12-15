@@ -121,3 +121,13 @@ test("a callback ref's cleanup runs on unmount", () => {
   expect(cleanup).toHaveBeenCalledTimes(1);
   expect(ref).not.toHaveBeenCalledWith(null);
 });
+
+test("a delay sets the entry's delay variable in milliseconds", () => {
+  const { container } = render(
+    <Presence delay={120}>
+      <span>Content</span>
+    </Presence>
+  );
+  const root = container.querySelector<HTMLElement>(".opal-presence");
+  expect(root?.style.getPropertyValue("--opal-presence-delay")).toBe("120ms");
+});

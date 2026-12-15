@@ -123,13 +123,13 @@ function TabsList({
   };
   const isPill = variant === "pill" || variant === "underline";
 
-  const { style: indicatorStyle, measured } = useTabIndicator(
+  const { style: indicatorStyle, animate } = useTabIndicator(
     listRef,
     isPill ? rowRef : listRef,
     activeValue
   );
-  // The indicators slide between tabs, but not on their first placement.
-  const indicatorState = { "data-measured": measured || undefined };
+  // The indicators slide only when the selection changes.
+  const indicatorState = { "data-animate": animate || undefined };
   const {
     canScrollLeft,
     canScrollRight,

@@ -17,6 +17,7 @@ every settings-style page arrives through it.
 | `to`       | `"below"` \| `"end"` \| `"start"` \| `"none"` | same as `from` | Where the content leaves to                                             |
 | `appear`   | `boolean`                                     | `true`         | Play the entry when the content is present on mount                     |
 | `grow`     | `boolean`                                     | `false`        | Open the height before the entry and close it after the exit            |
+| `delay`    | `number`                                      | `0`            | Milliseconds to wait before the entry, to stagger contents that appear together |
 | `onExited` | `() => void`                                  | —              | Called once the exit has finished and the content is gone               |
 | `width`    | `ExtremaSizeVariants`                         | `"full"`       | Width preset                                                            |
 | `height`   | `ExtremaSizeVariants`                         | —              | Height preset. Unset, no height class is applied                        |
@@ -39,6 +40,9 @@ every settings-style page arrives through it.
   content stays invisible until it has. After the exit, the height closes to
   zero before the content is removed. Use it so the content around it moves
   aside smoothly.
+- **`delay`:** the entry (and the `grow` opening) waits this long. The content
+  stays invisible while it waits. Give each content of a group a larger delay
+  so they arrive one after another.
 - Mounting with `show={false}` renders nothing, with no animation.
 - `appear={false}` shows content that is present on mount at once. Later
   changes of `show` still animate.

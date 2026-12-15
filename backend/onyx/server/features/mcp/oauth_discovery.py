@@ -49,12 +49,14 @@ def _discovery_client() -> httpx2.AsyncClient:
 
 async def discover_oauth_capabilities(
     server_url: str, *, challenge_url: str | None = None
-) -> MCPOAuthDiscoveryResponse:
+) -> tuple[MCPOAuthDiscoveryResponse, str | None]:
+    """The OAuth capabilities, and the RFC 9728 ``resource_name`` of the
+    protected resource metadata."""
     try:
         async with asyncio.timeout(15):
             return await _discover_oauth_capabilities(server_url, challenge_url)
     except (httpx2.HTTPError, TimeoutError, ValueError, SSRFException):
-        return MCPOAuthDiscoveryResponse(status="unreachable")
+        return MCPOAuthDiscoveryResponse(status="unreachable"), None
 
 
 async def discover_servers_scopes(
@@ -187,13 +189,21 @@ async def _discover_metadata(
 
 async def _discover_oauth_capabilities(
     server_url: str, challenge_url: str | None
-) -> MCPOAuthDiscoveryResponse:
+) -> tuple[MCPOAuthDiscoveryResponse, str | None]:
     async with _discovery_client() as client:
         found = await _discover_metadata(client, server_url, challenge_url)
     metadata = found.authorization_server
+    resource_name = (
+        found.resource_metadata.resource_name
+        if found.resource_metadata is not None
+        else None
+    )
     if metadata is None:
-        return MCPOAuthDiscoveryResponse(
-            status="unreachable" if found.saw_server_error else "metadata_missing"
+        return (
+            MCPOAuthDiscoveryResponse(
+                status="unreachable" if found.saw_server_error else "metadata_missing"
+            ),
+            resource_name,
         )
     supports_client_metadata = (
         await _client_metadata_accepted(
@@ -202,17 +212,20 @@ async def _discover_oauth_capabilities(
         if metadata.client_id_metadata_document_supported
         else False
     )
-    return MCPOAuthDiscoveryResponse(
-        status="metadata_found",
-        supports_automatic_registration=bool(
-            metadata.registration_endpoint or supports_client_metadata is not False
+    return (
+        MCPOAuthDiscoveryResponse(
+            status="metadata_found",
+            supports_automatic_registration=bool(
+                metadata.registration_endpoint or supports_client_metadata is not False
+            ),
+            supports_client_metadata=supports_client_metadata,
+            authorization_endpoint=str(metadata.authorization_endpoint),
+            token_endpoint=str(metadata.token_endpoint),
+            token_endpoint_auth_method=token_endpoint_auth_method_for(
+                metadata.token_endpoint_auth_methods_supported
+            ),
         ),
-        supports_client_metadata=supports_client_metadata,
-        authorization_endpoint=str(metadata.authorization_endpoint),
-        token_endpoint=str(metadata.token_endpoint),
-        token_endpoint_auth_method=token_endpoint_auth_method_for(
-            metadata.token_endpoint_auth_methods_supported
-        ),
+        resource_name,
     )
 
 

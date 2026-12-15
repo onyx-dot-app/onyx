@@ -319,9 +319,6 @@
       "serverDetails": "サーバーの詳細",
       "authentication": "認証",
       "back": "戻る"
-    },
-    "policyEditor": {
-      "toolCount": "{count, plural, other {#個のアクション}}"
     }
   },
   "admin": {
@@ -9952,16 +9949,13 @@
             "error": "有効なサーバー URL を入力してください。"
           },
           "probe": {
-            "public": "{count, plural, one {# 個のツール} other {# 個のツール}}が見つかりました。このサーバーはログイン不要です。",
-            "oauth": "このサーバーは OAuth ログインを使用します。",
-            "oauthNoAnswer": "このサーバーは OAuth サインインを使用しますが、サインインサーバーが応答しません。クライアントの詳細を入力するか、後でもう一度お試しください。",
             "authUnknown": "このサーバーにはログインが必要です。API キーのヘッダーまたは OAuth を追加してください。",
             "unreachable": "Onyx はこのサーバーに接続できません。URL を確認してください。",
             "forbidden": "追加する前にこのサーバーを確認できるのは管理者だけです。このまま追加することもできます。",
             "forbiddenCannotAdd": "このサーバーを確認できるのは管理者だけです。あなたはインテグレーションを追加できません。管理者に依頼してください。"
           },
           "transport": {
-            "title": "トランスポート",
+            "title": "MCP トランスポート",
             "streamableHttp": "Streamable HTTP",
             "sse": "Server-Sent Events (SSE)"
           }
@@ -9979,7 +9973,9 @@
             "submit": "インポート",
             "done": "{count, plural, other {# 件のエンドポイントをインポートしました。}}",
             "failed": "仕様をインポートできませんでした。",
-            "noActions": "Onyx は仕様のすべての操作をスキップしたため、現在のエンドポイントはそのままです。別の仕様を使用してください。"
+            "noActions": "Onyx は仕様のすべての操作をスキップしたため、現在のエンドポイントはそのままです。別の仕様を使用してください。",
+            "chosenTitle": "OpenAPI 仕様",
+            "replace": "置き換え"
           },
           "baseUrl": {
             "title": "ベース URL",
@@ -10044,8 +10040,7 @@
           "api": {
             "title": "カスタム API を追加",
             "description": "REST または GraphQL API に接続します。Onyx は URL または仕様からエンドポイントを見つけます。"
-          },
-          "namedTitle": "{name} を追加"
+          }
         },
         "api": {
           "url": {
@@ -10067,7 +10062,6 @@
           "noActions": "Onyx は仕様のすべての操作をスキップしたため、アクションがありません。別の仕様を使うか、仕様を削除して API のベース URL を入力し、エンドポイントを手動で追加してください。"
         },
         "detected": {
-          "openapi": "REST API、{count, plural, other {# 個のエンドポイント}}",
           "skippedTitle": "スキップしたエンドポイント",
           "rest": "仕様のない REST API です。下にエンドポイントを追加してください。",
           "restUnreachable": "Onyx はこの URL にアクセスできません。下にエンドポイントを追加してください。",
@@ -10078,14 +10072,13 @@
           "unreachable": "Onyx はこの URL にアクセスできません。URL を確認してください。",
           "restNotFound": "この URL に API 仕様が見つかりませんでした。以下にエンドポイントを追加してください。",
           "tryAgain": "再試行",
-          "graphql": "GraphQL API、{queries, plural, other {# 個のクエリ}}と{mutations, plural, other {# 個のミューテーション}}",
           "graphqlNeedsKey": "キーが必要な GraphQL API のようです。キーを追加するか、スキーマをアップロードしてください。",
           "skipped": "{count} 件スキップ"
         },
         "continue": "続行",
         "detecting": "URL を確認しています…",
-        "locked": "先に URL を入力して、[続行] を選択してください。",
-        "advanced": "その他のオプション",
+        "locked": "先に [再確認] を選択してください。",
+        "advanced": "詳細設定",
         "useExisting": {
           "title": "{name} はすでにあります",
           "description": "新しい連携を追加せずに、このサーバーに使用します。",
@@ -10093,9 +10086,13 @@
           "done": "プラグインはこのサーバーに {name} を使用するようになりました。",
           "failed": "{name} をリンクできませんでした。"
         },
-        "foundTitle": "Onyx が見つけたもの",
         "useCatalogTitle": "{name} はディレクトリにあります",
-        "useCatalogDescription": "アプリのページから設定してください。そのページには、ベンダー側の手順、リダイレクト URI、正しいサインイン方法が表示されます。"
+        "useCatalogDescription": "アプリのページから設定してください。そのページには、ベンダー側の手順、リダイレクト URI、正しいサインイン方法が表示されます。",
+        "details": {
+          "title": "詳細"
+        },
+        "checkAgain": "再確認",
+        "editUrl": "URL を編集"
       },
       "filters": {
         "mcp": "MCP サーバー",
@@ -10117,13 +10114,23 @@
       },
       "shape": {
         "mcp_server": "MCP サーバー",
-        "openapi": "REST アプリ",
-        "graphql": "GraphQL アプリ"
+        "openapi": "カスタム API (REST)",
+        "graphql": "カスタム API (GraphQL)"
       },
-      "signInSummary": "{mode, select, none {ログインなし} shared {{method, select, oauth2 {組織アカウント (OAuth)} api_key {組織の API キー} onyx_login {Onyx ログイン} managed {Onyx が管理} other {組織アカウント}}} individual {{method, select, oauth2 {各ユーザー (OAuth)} api_key {各ユーザー (API キー)} onyx_login {Onyx ログイン} managed {Onyx が管理} other {各ユーザー}}} other {不明}}",
+      "signInSummary": "{mode, select, none {サインインなし} shared {{method, select, oauth2 {OAuth · 組織で 1 つのアカウント} client_credentials {OAuth · マシン間} api_key {API キー · 全員で 1 つのキー} onyx_login {パススルー (Onyx ログイン)} managed {Onyx が管理} other {組織で 1 つのアカウント}}} individual {{method, select, oauth2 {OAuth · 各ユーザーがサインイン} api_key {API キー · 各ユーザーが自分のキーを追加} onyx_login {パススルー (Onyx ログイン)} managed {Onyx が管理} other {各ユーザー}}} other {不明}}",
       "signIn": {
+        "title": "サインイン",
         "method": {
-          "title": "ログイン方法"
+          "title": "ログイン方法",
+          "option": "{method, select, none {サインインなし} api_key {API キー} oauth {OAuth} onyx_login {パススルー (Onyx ログイン)} other {}}",
+          "description": "{method, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_key {Onyx はリクエストヘッダーで API キーを送信します。} oauth {Onyx はサービスのサインインサーバーからアクセストークンを取得します。} onyx_login {Onyx は各ユーザーの Onyx ログイントークンを転送します。Google または OIDC ログインが必要です。} other {}}",
+          "personalDescription": "{method, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_key {自分のキーを今貼り付けます。Onyx はあなたのためだけに使います。} oauth {追加した後、自分のアカウントでサインインします。} other {}}",
+          "personalSavedDescription": "{method, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_key {保存してから、あなたのキーで接続します。} oauth {保存してから、あなたのアカウントでサインインします。} other {}}"
+        },
+        "account": {
+          "title": "接続アカウント",
+          "option": "{account, select, api_shared {組織} api_individual {各ユーザー} individual {各ユーザー} shared {組織} machine {マシン間} other {}}",
+          "description": "{account, select, api_shared {今 1 つのキーを貼り付けます。全員がそれを使用します。} api_individual {各ユーザーは接続時にキーを入力します。} individual {各ユーザーが自分のアカウントを接続します。} shared {一度サインインします。全員がそのアカウントを使用します。} machine {Onyx はクライアント ID とシークレットで独自のトークンを取得します。} other {}}"
         },
         "header": {
           "name": {
@@ -10144,10 +10151,10 @@
         "oauth": {
           "providerMode": {
             "title": "OAuth クライアント",
-            "manual": "クライアント情報を入力",
-            "discovery": "クライアントを自動登録",
-            "unsupported": "サインインサーバーでは Onyx がクライアントを登録できません。クライアントの詳細を入力してください。",
-            "noAnswer": "サインインサーバーが応答しないため、Onyx はクライアントを登録できません。クライアントの詳細を入力してください。"
+            "option": "{mode, select, discovery {自動で登録} own {クライアント ID とシークレットを入力} manual {すべての詳細を入力} onyx {Onyx のクライアント} other {}}",
+            "optionDescription": "{mode, select, discovery {Onyx がサーバーに自身を登録します。入力は不要です。} own {プロバイダーのコンソールで作成したクライアントを使用します。Onyx はエンドポイントをサーバーから読み取ります。} manual {OAuth 設定を公開していないサーバー向けに、クライアントとエンドポイントを自分で入力します。} onyx {Onyx は独自の OAuth アプリでサインインします。} other {}}",
+            "unsupported": "このサーバーはクライアントの自動登録に対応していません。",
+            "noAnswer": "サインインサーバーが応答しないため、Onyx は OAuth 設定を読み取れません。すべての詳細を入力してください。"
           },
           "authorizationUrl": "認可 URL",
           "tokenUrl": "トークン URL",
@@ -10159,13 +10166,13 @@
           "clientIdError": "クライアント ID を入力してください。",
           "clientSecret": "クライアントシークレット",
           "clientSecretPlaceholder": "クライアントシークレットを入力",
-          "clientSecretSaved": "保存済みです。置き換えるには新しいシークレットを入力してください。",
           "clientSecretError": "クライアントシークレットを入力してください。",
           "clientAuthentication": {
             "title": "クライアント認証",
             "description": "サーバーがクライアント ID とシークレットを Authorization ヘッダーで求める場合は、HTTP Basic を選択してください。",
             "basic": "HTTP Basic",
-            "body": "リクエスト本文"
+            "body": "リクエスト本文",
+            "fromServer": "{method, select, client_secret_basic {HTTP Basic（サーバーから）} client_secret_post {リクエスト本文（サーバーから）} other {サーバーから}}"
           },
           "scopes": {
             "title": "スコープ",
@@ -10173,22 +10180,14 @@
             "placeholder": "例: read write"
           }
         },
-        "clientCredentials": {
-          "description": "Onyx はクライアント ID とシークレットを使ってトークン URL から自身のアクセストークンを取得し、期限切れの前に更新します。ユーザーのサインインは不要です。"
-        },
         "sendAsTitle": "送信形式",
         "sendAsOption": "{as, select, bearer {Authorization: Bearer} plain {Authorization（プレフィックスなし）} header {カスタムヘッダー} other {カスタムヘッダーテンプレート}}",
         "keyTitle": "API キー",
         "keyRequired": "キーを追加してください。",
-        "optionTitle": "{option, select, none {サインインなし} api_shared {API キー、全員で 1 つのキー} api_individual {API キー、各ユーザーが自分のキーを追加} oauth_individual {OAuth、各ユーザーがサインイン} oauth_shared {OAuth、組織で 1 つのアカウント} machine {OAuth、マシン間} onyx_login {Onyx ログイン} other {}}",
-        "optionDescription": "{option, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_shared {今 1 つのキーを貼り付けます。全員がそれを使用します。} api_individual {各ユーザーは接続時にキーを入力します。} oauth_individual {各ユーザーが自分のアカウントを接続します。} oauth_shared {一度サインインします。全員がそのアカウントを使用します。} machine {Onyx はクライアント ID とシークレットで独自のトークンを取得します。} onyx_login {Onyx は各ユーザーの Onyx ログインを送信します。} other {}}",
-        "detected": "検出済み",
+        "recommended": "推奨",
         "keyRefused": "サービスがこのキーを拒否しました。キーを確認して、もう一度お試しください。",
-        "personalOptionTitle": "{option, select, none {サインインなし} api_individual {自分の API キー} oauth_individual {OAuth でサインイン} other {}}",
-        "personalOptionDescription": "{option, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_individual {自分のキーを今貼り付けます。Onyx はあなたのためだけに使います。} oauth_individual {追加した後、自分のアカウントでサインインします。} other {}}",
-        "personalSavedOptionDescription": "{option, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_individual {保存してから、あなたのキーで接続します。} oauth_individual {保存してから、あなたのアカウントでサインインします。} other {}}",
         "personalKeyTitle": "API キー",
-        "advanced": "詳細設定"
+        "afterAdd": "追加した後にサインインします。"
       },
       "detail": {
         "title": "連携",
@@ -10211,7 +10210,6 @@
           },
           "deleted": "{name} を削除しました。",
           "deleteFailed": "連携を削除できませんでした。",
-          "saveFailed": "変更を保存できませんでした。",
           "menu": "その他の操作",
           "linkedUrls": {
             "title": "リンクされたプラグインサーバー",
@@ -10219,20 +10217,25 @@
             "removeFailed": "リンクを削除できませんでした。"
           },
           "menuFor": "{name} のその他の操作",
-          "descriptionPlaceholder": "この連携の機能と使用場面を説明してください",
-          "descriptionSaved": "説明を保存しました。"
+          "type": "種類",
+          "url": "{shape, select, mcp_server {サーバー URL} graphql {エンドポイント URL} other {ベース URL}}",
+          "openConfiguration": "設定を開く",
+          "facts": "概要",
+          "editSignIn": "サインインを編集",
+          "editDescription": "説明を編集",
+          "endpoints": "{shape, select, graphql {スキーマ} other {エンドポイント}}",
+          "urlSaved": "サーバー URL を保存しました。",
+          "addDescription": "説明を追加",
+          "urlConfirm": {
+            "title": "{shape, select, mcp_server {サーバー URL} graphql {エンドポイント URL} other {ベース URL}}を変更しますか?",
+            "description": "{who, select, organization {{name} の組織アカウントをもう一度接続する必要があります。} other {各ユーザーは {name} を使用する前にもう一度接続する必要があります。}}",
+            "submit": "{shape, select, mcp_server {サーバー URL を変更} graphql {エンドポイント URL を変更} other {ベース URL を変更}}"
+          }
         },
         "configuration": {
           "readOnly": "この連携は表示できますが、変更はできません。",
           "connection": {
-            "title": "接続",
-            "serverUrl": "サーバー URL",
-            "serverUrlError": "有効なサーバー URL を入力してください。",
-            "confirm": {
-              "title": "アドレスを変更しますか?",
-              "description": "{who, select, organization {{name} の組織アカウントをもう一度接続する必要があります。} other {各ユーザーは {name} を使用する前にもう一度接続する必要があります。}}",
-              "submit": "アドレスを変更"
-            }
+            "transportNote": "変更後、Onyx はツールを再読み込みします。"
           },
           "signIn": {
             "description": "ログイン方法、クライアント、URL、スコープを変更すると、各ユーザーは再接続する必要があります。",
@@ -10241,23 +10244,19 @@
             "ownSavedConnect": "{method, select, api_key {保存しました。今すぐキーで接続してください。} other {保存しました。今すぐアカウントでサインインしてください。}}",
             "confirm": {
               "title": "サインインを変更しますか？",
-              "description": "各ユーザーは {name} を使う前にもう一度接続する必要があります。",
+              "description": "{target, select, shared {ユーザーは組織の 1 つのアカウントで操作します。保存後に接続してください。接続するまで誰も {name} を使用できません。} machine {Onyx が自動で {name} にサインインします。接続は不要です。} none {Onyx はサインインなしで {name} を呼び出します。接続は不要です。} onyx_login {各ユーザーは自分の Onyx ログインで操作します。接続は不要です。} other {各ユーザーは {name} を使用する前に再接続する必要があります。}}",
               "submit": "サインインを変更",
               "ownDescription": "Onyx はあなたの {name} アカウントの接続を解除します。保存した後にもう一度接続してください。",
               "ownNoSignIn": "Onyx は保存されたキーまたはサインインを削除します。その後、サインインなしで {name} を呼び出します。"
             }
           },
-          "alwaysAllow": {
-            "title": "ユーザーによる「常に許可」の保存",
-            "description": "「確認」に設定されたアクションについて、各ユーザーが承認プロンプトを省略できるようにします。"
-          },
           "save": "保存",
           "saving": "保存しています…",
-          "saved": "{part, select, name {名前を保存しました。} other {設定を保存しました。}}",
+          "saved": "{part, select, details {詳細を保存しました。} other {設定を保存しました。}}",
           "saveFailed": "設定を保存できませんでした。",
           "organization": {
             "title": "組織の接続",
-            "description": "各ユーザーはこのアカウントで操作します。",
+            "description": "全員がこのアカウントを使用します。",
             "connect": "接続",
             "disconnect": "接続を解除",
             "connected": "組織アカウントを接続しました。",
@@ -10271,18 +10270,15 @@
             },
             "reconnect": "再接続"
           },
-          "saveLabel": "{card, select, name {名前を保存} connection {接続を保存} signIn {サインインを保存} apps {アプリを保存} other {保存}}"
+          "saveLabel": "{card, select, description {説明を保存} endpoints {エンドポイントを保存} signIn {サインインを保存} apps {アプリを保存} advanced {詳細設定を保存} access {アクセスを保存} other {保存}}"
         },
         "actions": {
           "loadFailed": "アクションを読み込めませんでした。",
           "retry": "再試行",
-          "search": "アクションを検索",
-          "refresh": "更新",
-          "refreshed": "アクションを更新しました。",
+          "search": "{count, plural, other {# 件のアクションを検索}}",
+          "refresh": "サーバーからアクションを再読み込み",
+          "refreshed": "{count, plural, other {# 件のアクションが見つかりました。}}",
           "refreshFailed": "アクションを更新できませんでした。",
-          "save": "保存",
-          "saving": "保存しています…",
-          "saved": "アクション設定を保存しました。",
           "saveFailed": "アクション設定を保存できませんでした。",
           "default": {
             "title": "新しいアクションのデフォルト",
@@ -10290,19 +10286,35 @@
             "unset": "未設定です。各アクションは独自のデフォルトを使用します。",
             "clear": "クリア"
           },
-          "usesDefault": "デフォルトを使用",
-          "setByAdmin": "管理者が設定",
           "alwaysAsks": "Onyx は、他のアクションに一致しない各リクエストの前に確認します。許可は設定できません。",
           "useDefaults": "デフォルトを使用",
-          "readOnly": "読み取りアクション",
-          "write": "書き込みアクション",
-          "other": "その他のアクション",
           "empty": "この連携にはアクションがありません。",
           "connectFirst": {
             "title": "まずサーバーに接続してください",
             "description": "Onyx は MCP サーバーの接続後にそのアクションを読み込みます。",
             "open": "設定を開く",
             "individualTitle": "アクションを表示するには、アカウントを接続してください。"
+          },
+          "alwaysAllow": {
+            "title": "ユーザーによる「常に許可」の保存",
+            "description": "「確認」に設定されたアクションについて、各ユーザーが承認プロンプトを省略できるようにします。",
+            "saveFailed": "設定を保存できませんでした。"
+          },
+          "settings": "アクションの設定",
+          "title": "アクション",
+          "select": "{name} を選択",
+          "columns": {
+            "action": "アクション",
+            "permission": "権限"
+          },
+          "badge": {
+            "readOnly": "読み取り専用",
+            "write": "書き込み"
+          },
+          "bulk": {
+            "set": "{count, plural, other {選択した # 件のアクションの権限を設定}}",
+            "placeholder": "権限を設定",
+            "clear": "選択を解除"
           }
         },
         "testActionPassed": "テスト呼び出しに成功しました。",
@@ -10368,8 +10380,6 @@
           "empty": "ユーザーはいません。",
           "add": "ユーザーを追加"
         },
-        "save": "保存",
-        "saving": "保存中...",
         "summary": "{state}{groups, plural, =0 {} other { · グループ設定 # 件}}{users, plural, =0 {} other { · ユーザー # 人}}",
         "edit": "アクセスを編集",
         "requiredAfterSetup": "セットアップの完了後に必須にできます。"
@@ -10397,20 +10407,11 @@
           "scopes": "Onyx が要求するスコープ",
           "copyScopes": "スコープをコピー",
           "scopesLoading": "ベンダーからスコープを読み込んでいます...",
-          "scopesFailed": "ベンダーからスコープを読み込めませんでした。ページを再読み込みしてもう一度お試しください。"
-        },
-        "client": {
-          "id": "クライアント ID",
-          "secret": "クライアントシークレット",
-          "required": "クライアント ID を入力してください。"
-        },
-        "ownClient": {
-          "title": "独自の OAuth アプリを使用",
-          "description": "組織の OAuth アプリでサインインします。より多くのアクセスが必要なプロダクトが利用可能になります。"
+          "scopesFailed": "ベンダーからスコープを読み込めませんでした。ページを再読み込みしてもう一度お試しください。",
+          "redirectUriDescription": "このリダイレクト URI を OAuth アプリに追加してください。"
         },
         "submit": "セットアップ",
         "submitting": "セットアップ中...",
-        "created": "{name} のセットアップが完了しました。",
         "createFailed": "{name} をセットアップできませんでした。",
         "category": "{category, select, all {すべて} productivity {生産性} development {開発} communication {コミュニケーション} sales {営業} other {その他}}",
         "added": "追加済み",
@@ -15382,6 +15383,10 @@
       "showFullMessage": "メッセージ全体を表示",
       "time": "時刻"
     },
+    "content": {
+      "save": "保存",
+      "cancel": "キャンセル"
+    },
     "dateRange": {
       "chooseCustom": "カスタム範囲を選択",
       "custom": "カスタム",
@@ -17534,11 +17539,6 @@
         "unavailable": "{kind, select, plugin {このプラグインのオンとオフを切り替えることはできません。} other {このスキルのオンとオフを切り替えることはできません。}}",
         "invalid": "{kind, select, plugin {このプラグインの現在のバージョンにはエラーがあります。所有者が修正するまで実行されず、オンとオフを切り替えることもできません。} other {このスキルの現在のバージョンにはエラーがあります。所有者が修正するまで実行されず、オンとオフを切り替えることもできません。}}"
       },
-      "editDescription": "編集",
-      "addDescription": "説明を追加",
-      "save": "保存",
-      "saving": "保存中…",
-      "cancel": "キャンセル",
       "edit": "編集"
     },
     "skillPage": {
@@ -17586,11 +17586,6 @@
     "integrationPage": {
       "title": "インテグレーション",
       "loadFailed": "このインテグレーションは利用できません。",
-      "overview": {
-        "type": "種類",
-        "signIn": "サインイン",
-        "url": "サーバー URL"
-      },
       "usedBy": {
         "title": "{count, plural, other {# 個のプラグイン}}で使用中",
         "open": "{name} を開く"
@@ -18018,7 +18013,6 @@
     "actionPolicies": "承認設定",
     "taskModalDescription": "変更はオートメーションの保存時に適用されます。ワークスペースの制限は常に適用されます。",
     "searchActions": "アクションを検索",
-    "setPermissions": "権限を設定",
     "applyMatching": "一致する編集可能なアクション {count} 件",
     "close": "閉じる",
     "saveChanges": "変更を保存",

@@ -54,6 +54,8 @@ export default function OpalStringsBridge({
         t("dateRange.customRange", { from, to }),
       time: t("common.time"),
       edit: t("common.edit"),
+      contentEditSave: t("content.save"),
+      contentEditCancel: t("content.cancel"),
       search: t("common.search"),
       progress: t("common.progress"),
       remove: t("common.remove"),

@@ -10,7 +10,6 @@ interface CredentialFieldInputsProps {
   onChange: (values: Record<string, string>) => void;
   disabled: boolean;
   error?: (field: CredentialField) => string | undefined;
-  placeholder?: (field: CredentialField) => string | undefined;
 }
 
 export default function CredentialFieldInputs({
@@ -19,7 +18,6 @@ export default function CredentialFieldInputs({
   onChange,
   disabled,
   error,
-  placeholder,
 }: CredentialFieldInputsProps) {
   return fields.map((field) => {
     const value = values[field.key] ?? "";
@@ -29,7 +27,6 @@ export default function CredentialFieldInputs({
         {field.secret ? (
           <InputPasswordTypeIn
             aria-label={field.label}
-            placeholder={placeholder?.(field)}
             value={value}
             disabled={disabled}
             onChange={(event) => change(event.target.value)}
@@ -37,7 +34,6 @@ export default function CredentialFieldInputs({
         ) : (
           <InputTypeIn
             aria-label={field.label}
-            placeholder={placeholder?.(field)}
             value={value}
             variant={disabled ? "disabled" : "primary"}
             onChange={(event) => change(event.target.value)}

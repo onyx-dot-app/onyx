@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import { useTranslations } from "next-intl";
-import { Button, MessageCard, Tag } from "@opal/components";
+import { MessageCard, Tag } from "@opal/components";
 import { toast } from "@opal/layouts";
 import { SvgUser } from "@opal/icons";
 import useShareableGroups from "@/hooks/useShareableGroups";
@@ -53,6 +53,8 @@ interface IntegrationAccessSectionProps {
     | "access_scope"
     | "can_manage"
   >;
+  /** The section card, which takes focus when a page opens the section. */
+  ref?: Ref<HTMLDivElement>;
 }
 
 /** Who gets an organization integration: the access for everyone, the
@@ -62,8 +64,12 @@ interface IntegrationAccessSectionProps {
  * and the users. */
 export default function IntegrationAccessSection({
   integration,
+  ref,
 }: IntegrationAccessSectionProps) {
   const t = useTranslations("admin.integrations.access");
+  const configurationCopy = useTranslations(
+    "admin.integrations.detail.configuration"
+  );
   const refreshIntegration = useRefreshIntegration(integration.id);
   const scope = integration.access_scope;
   const readOnly = !integration.can_manage;
@@ -159,6 +165,13 @@ export default function IntegrationAccessSection({
     policy !== integration.state || changes.length > 0 || usersChanged;
   const unsavedChanges = useUnsavedChangesGuard({ isDirty: dirty });
 
+  function discard() {
+    setPolicyDraft(null);
+    setGroupEdits(new Map());
+    setRemovedUserIds(new Set());
+    setStagedUsers([]);
+  }
+
   async function save() {
     setBusy(true);
     try {
@@ -170,28 +183,33 @@ export default function IntegrationAccessSection({
         added_user_ids: addedUserIds,
         removed_user_ids: removedIds,
       });
-      toast.success(t("saved", { name: integration.name }));
-      setPolicyDraft(null);
-      setGroupEdits(new Map());
-      setRemovedUserIds(new Set());
-      setStagedUsers([]);
     } catch (saveError) {
       toast.error(fetchErrorDetail(saveError) ?? t("saveFailed"));
-    } finally {
-      await refreshIntegration();
       setBusy(false);
+      return;
     }
+    toast.success(t("saved", { name: integration.name }));
+    // The drafts stay until the refetch has the saved access, so the old
+    // access never shows in between.
+    await refreshIntegration();
+    discard();
+    setBusy(false);
   }
 
   return (
     <IntegrationSection
+      ref={ref}
       title={t("title")}
-      footer={
-        !readOnly && (
-          <Button disabled={busy || !dirty} onClick={() => void save()}>
-            {busy ? t("saving") : t("save")}
-          </Button>
-        )
+      save={
+        readOnly
+          ? undefined
+          : {
+              dirty,
+              busy,
+              label: configurationCopy("saveLabel", { card: "access" }),
+              onSave: () => void save(),
+              onCancel: discard,
+            }
       }
     >
       {/* While the organization connection is not set up, the server refuses
