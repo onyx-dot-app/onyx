@@ -100,9 +100,9 @@ export interface ProcessorState {
   // Images from every image generation call, nested calls included, unique
   // by file_id, and one visual per show_widget call, in arrival order
   placedOutputs: PlacedOutput[];
-  // The groups of direct show_widget calls. A visual shows in the answer
-  // and has no step in the timeline.
-  widgetGroupKeys: Set<string>;
+  // The groups that show no timeline step: direct show_widget calls, whose
+  // visual shows in the answer, and the visuals guide, a silent setup call.
+  steplessGroupKeys: Set<string>;
 
   // Files from every publishing call, nested calls included, in arrival
   // order and unique by file_id
@@ -155,7 +155,7 @@ export function createInitialState(nodeId: number): ProcessorState {
     toolGroupKeys: new Set(),
     displayGroupKeys: new Set(),
     placedOutputs: [],
-    widgetGroupKeys: new Set(),
+    steplessGroupKeys: new Set(),
     publishedFiles: [],
     savedSkillIds: [],
     finalAnswerComing: false,
@@ -396,9 +396,9 @@ function handleOutputPacket(state: ProcessorState, packet: Packet): void {
   if (obj.type === PacketType.CUSTOM_TOOL_START) {
     if (current?.kind !== "widget") return;
     state.placedOutputs = state.placedOutputs.filter((_, i) => i !== index);
-    const groupKeys = new Set(state.widgetGroupKeys);
+    const groupKeys = new Set(state.steplessGroupKeys);
     groupKeys.delete(getToolKey(at.turnIndex, at.tabIndex));
-    state.widgetGroupKeys = groupKeys;
+    state.steplessGroupKeys = groupKeys;
     return;
   }
   const widget: PlacedWidget =
@@ -432,7 +432,7 @@ function handleOutputPacket(state: ProcessorState, packet: Packet): void {
     return;
   }
   if (index === -1 && at.subTurnIndex === null) {
-    state.widgetGroupKeys = new Set(state.widgetGroupKeys).add(
+    state.steplessGroupKeys = new Set(state.steplessGroupKeys).add(
       getToolKey(at.turnIndex, at.tabIndex)
     );
   }
@@ -637,6 +637,9 @@ function processPacket(state: ProcessorState, packet: Packet): void {
     }
   }
 
+  if (packet.obj.type === PacketType.WIDGET_GUIDE_START) {
+    state.steplessGroupKeys = new Set(state.steplessGroupKeys).add(groupKey);
+  }
   handleOutputPacket(state, packet);
   handlePublishedFilesPacket(state, packet);
   handleSavedSkillsPacket(state, packet);

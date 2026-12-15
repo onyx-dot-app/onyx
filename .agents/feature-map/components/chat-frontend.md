@@ -607,7 +607,7 @@
   model that Mermaid blocks render (`backend/onyx/server/query_and_chat/models.py:RICH_ANSWER_ORIGINS`);
   other clients show the source as code and get nothing.
 - **A user sees a visual that the model drew.** A `show_widget` call has
-  no timeline step: `ProcessorState.widgetGroupKeys` keeps
+  no timeline step: `ProcessorState.steplessGroupKeys` keeps
   its group out of `toolTurnGroups`, and its visual is placed by its turn
   (`ProcessorState.placedOutputs`), between the text before and after it.
   `sections/chat/WidgetCard.tsx` draws it on the page background at the
@@ -658,8 +658,9 @@
   `OnSubmitProps.returnTo`, so the composer's draft stays; a refused send
   shows a notice with Retry. Shared chats provide no context, so their visuals
   send nothing. Colours come from `web/src/lib/appearance/answerPalette.ts`, which
-  Mermaid's theme also reads. The guide step (`widget_guide_start`) is one
-  line with the modules. `web/tools/prepare-public-assets.cjs` copies the
+  Mermaid's theme also reads. The guide call (`widget_guide_start`) is a
+  silent setup call: its group is in `steplessGroupKeys` too, so the
+  timeline shows nothing for it. `web/tools/prepare-public-assets.cjs` copies the
   Chart.js, D3 and morphdom UMD builds into the gitignored `/widget-libs/`
   folder of the web app's public files before `dev` and `build`;
   `next.config.js` serves the font files with `Access-Control-Allow-Origin: *`

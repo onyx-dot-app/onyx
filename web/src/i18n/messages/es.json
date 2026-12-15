@@ -12373,13 +12373,7 @@
           "runtimeError": "Este visual tiene un error"
         },
         "sendFailed": "No se pudo enviar el mensaje del visual",
-        "retry": "Reintentar",
-        "guide": {
-          "reading": "Leyendo la guía de visuales",
-          "read": "Se leyó la guía de visuales",
-          "readModules": "Se leyó la guía de visuales: {modules}",
-          "failed": "No se pudo leer la guía de visuales"
-        }
+        "retry": "Reintentar"
       },
       "messageSwitcher": {
         "disabledWhileStreaming": {
@@ -12523,9 +12517,6 @@
           },
           "readingFile": {
             "label": "Leyendo archivo..."
-          },
-          "readingVisualsGuide": {
-            "label": "Leyendo la guía de visuales..."
           },
           "researching": {
             "label": "Investigando..."

@@ -1026,11 +1026,6 @@ export interface ImageGenerationToolPacket {
   obj: ImageGenerationToolObj;
 }
 
-export interface WidgetGuideToolPacket {
-  placement: Placement;
-  obj: WidgetGuideToolObj;
-}
-
 export interface PythonToolPacket {
   placement: Placement;
   obj: PythonToolObj;

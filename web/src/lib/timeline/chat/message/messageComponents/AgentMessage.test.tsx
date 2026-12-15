@@ -2077,8 +2077,8 @@ test("a visual that streams shows no step line, only itself", async () => {
   try {
     const card = await screen.findByTestId("widget-card");
     expect(card).toHaveAttribute("data-state", "streaming");
-    expect(document.querySelector('[data-run-step-id^="1-"]')).toBeNull();
-    expect(screen.getByText("Read the visuals guide: chart")).toBeVisible();
+    // Neither the visual nor the guide call has a step.
+    expect(document.querySelector("[data-run-step-id]")).toBeNull();
   } finally {
     view.unmount();
   }
@@ -2222,8 +2222,8 @@ test("a visual has no step and sits between its introduction and the answer", as
     expect(cards).toHaveLength(1);
     const card = cards[0]!;
     expect(card).toHaveAttribute("data-state", "complete");
-    // The guide stays a step; the visual has none.
-    expect(screen.getByText("Read the visuals guide: chart")).toBeVisible();
+    // Neither the guide call nor the visual has a step.
+    expect(document.querySelector("[data-run-step-id]")).toBeNull();
     expect(screen.queryByText(/sales_chart/)).toBeNull();
     expect(intro.compareDocumentPosition(card)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING

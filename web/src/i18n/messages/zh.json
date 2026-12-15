@@ -12373,13 +12373,7 @@
           "runtimeError": "此可视化有错误"
         },
         "sendFailed": "无法发送可视化的消息",
-        "retry": "重试",
-        "guide": {
-          "reading": "正在阅读可视化指南",
-          "read": "已阅读可视化指南",
-          "readModules": "已阅读可视化指南：{modules}",
-          "failed": "无法阅读可视化指南"
-        }
+        "retry": "重试"
       },
       "messageSwitcher": {
         "disabledWhileStreaming": {
@@ -12523,9 +12517,6 @@
           },
           "readingFile": {
             "label": "正在读取文件..."
-          },
-          "readingVisualsGuide": {
-            "label": "正在阅读可视化指南..."
           },
           "researching": {
             "label": "正在研究..."

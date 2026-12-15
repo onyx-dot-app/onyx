@@ -150,23 +150,6 @@ describe("useTimelineHeader", () => {
     expect(result.current.headerText).toBe("header.generatingImages.label");
   });
 
-  it("names the visuals guide step", () => {
-    const { result, rerender } = renderHook(
-      ({ packets }: { packets: Packet[] }) => useTimelineHeader(group(packets)),
-      {
-        initialProps: {
-          packets: [
-            {
-              placement: { turn_index: 0 },
-              obj: { type: PacketType.WIDGET_GUIDE_START, modules: [] },
-            },
-          ] as Packet[],
-        },
-      }
-    );
-    expect(result.current.headerText).toBe("header.readingVisualsGuide.label");
-  });
-
   it("names the program a command runs", () => {
     const { result } = renderHook(() =>
       useTimelineHeader(

@@ -78,8 +78,6 @@ function stepHeaderText(
       return t("header.generatingImages.label");
     case PacketType.FILE_READER_START:
       return t("header.readingFile.label");
-    case PacketType.WIDGET_GUIDE_START:
-      return t("header.readingVisualsGuide.label");
     case PacketType.EXEC_COMMAND_START: {
       const program = commandProgramName(obj.cmd.trim());
       return program

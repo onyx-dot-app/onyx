@@ -162,14 +162,14 @@ export function usePacketProcessor(
       transformPacketGroups(
         state.toolGroups.filter(
           (group) =>
-            !state.widgetGroupKeys.has(
+            !state.steplessGroupKeys.has(
               getToolKey(group.turn_index, group.tab_index)
             )
         )
       )
     );
     return { toolTurnGroups: groupStepsByTurn(steps), codeModeWorking };
-  }, [state.toolGroups, state.widgetGroupKeys]);
+  }, [state.toolGroups, state.steplessGroupKeys]);
 
   const onRenderComplete = useCallback(() => {
     if (stateRef.current.finalAnswerComing) {

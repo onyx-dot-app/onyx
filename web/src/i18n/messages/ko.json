@@ -12373,13 +12373,7 @@
           "runtimeError": "이 시각 자료에 오류가 있습니다"
         },
         "sendFailed": "시각 자료의 메시지를 보낼 수 없습니다",
-        "retry": "다시 시도",
-        "guide": {
-          "reading": "시각 자료 가이드 읽는 중",
-          "read": "시각 자료 가이드를 읽음",
-          "readModules": "시각 자료 가이드를 읽음: {modules}",
-          "failed": "시각 자료 가이드를 읽을 수 없습니다"
-        }
+        "retry": "다시 시도"
       },
       "messageSwitcher": {
         "disabledWhileStreaming": {
@@ -12523,9 +12517,6 @@
           },
           "readingFile": {
             "label": "파일 읽는 중..."
-          },
-          "readingVisualsGuide": {
-            "label": "시각 자료 가이드 읽는 중..."
           },
           "researching": {
             "label": "리서치 중..."

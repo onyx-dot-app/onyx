@@ -49,7 +49,6 @@ import {
   ScheduledTaskToolRenderer,
 } from "@/lib/timeline/chat/renderers/scheduledTasks/ScheduledTaskToolRenderer";
 import { FileReaderToolRenderer } from "@/lib/timeline/chat/renderers/filereader/FileReaderToolRenderer";
-import { WidgetGuideToolRenderer } from "@/lib/timeline/chat/renderers/widget/WidgetGuideToolRenderer";
 import { FetchToolRenderer } from "@/lib/timeline/chat/renderers/fetch/FetchToolRenderer";
 import { MemoryToolRenderer } from "@/lib/timeline/chat/renderers/memory/MemoryToolRenderer";
 import { PostgresToolRenderer } from "@/lib/timeline/chat/renderers/postgres/PostgresToolRenderer";
@@ -101,10 +100,6 @@ function isPythonToolPacket(packet: Packet) {
         (packet.obj as ToolCallArgumentDelta).tool_type
       ))
   );
-}
-
-function isWidgetGuidePacket(packet: Packet) {
-  return packet.obj.type === PacketType.WIDGET_GUIDE_START;
 }
 
 function isCustomToolPacket(packet: Packet) {
@@ -201,9 +196,6 @@ export function findRenderer(
   }
   if (packets.some(isFileReaderToolPacket)) {
     return FileReaderToolRenderer;
-  }
-  if (packets.some(isWidgetGuidePacket)) {
-    return WidgetGuideToolRenderer;
   }
   if (packets.some(isExecToolPacket)) {
     return ExecToolRenderer;
