@@ -58,6 +58,7 @@ from onyx.chat.incognito import (
 )
 from onyx.chat.incognito_context import incognito_session_ended
 from onyx.chat.mention_models import AcceptedPicks
+from onyx.chat.message_trace import keep_message_trace, read_message_trace
 from onyx.chat.models import (
     AnswerStream,
     ChatFullResponse,
@@ -66,6 +67,7 @@ from onyx.chat.models import (
     ChatTurnSetup,
     CreateChatSessionID,
     MessageTrace,
+    ParkedRun,
     PersonaPromptConfig,
     QueuedChatTurn,
     ReservedChatResponse,
@@ -101,7 +103,6 @@ from onyx.db.chat import (
     load_message_branch,
     reserve_chat_response_ids,
     reserve_stream_id,
-    response_trace_id,
     save_chat_session_argument_headers__no_commit,
     set_chat_session_use_chrome,
     set_response_model_names__no_commit,
@@ -348,7 +349,7 @@ def prepare_chat_turn(
     request_rebuild: bool = False,
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
     resumed_response_id: int | None = None,
-    parked_agent_response_id: int | None = None,
+    parked_agent: ParkedRun | None = None,
     handed_admission: ChatTurnAdmission | None = None,
     on_reserved: Callable[
         [CreateChatSessionID | MessageResponseIDInfo | MultiModelMessageResponseIDInfo],
@@ -376,8 +377,8 @@ def prepare_chat_turn(
     again, and streams under a new stream ID.
 
     A parked run continues with the model, tools and search filters that its
-    checkpoint saved: the resumed response, or `parked_agent_response_id`, an
-    agent run that the agent host resumes.
+    checkpoint saved: the resumed response, or `parked_agent`, an agent run
+    that the agent host resumes.
 
     `handed_admission` is the admission that the previous turn handed over
     when it ended (`ChatTurnAdmission.release`); the turn claims none.
@@ -473,7 +474,9 @@ def prepare_chat_turn(
             parked_response_id = (
                 resumed_response_id
                 if resumed_response_id is not None
-                else parked_agent_response_id
+                else parked_agent.response_id
+                if parked_agent is not None
+                else None
             )
             parked_model, parked_options = (
                 parked_response_settings(db_session, parked_response_id)
@@ -527,14 +530,17 @@ def prepare_chat_turn(
                 any_branch=resumed_response_id is not None or agent_host,
             )
             # A later turn reads the message's trace from the response that it
-            # continues: a host from the agent that it hosts, which can
-            # belong to an earlier message than the selected response.
-            message_trace_id = (
-                gen_trace_id()
+            # continues: a host from the root of the agent that it hosts,
+            # which can answer an earlier message than the selected response.
+            continued_trace_id = (
+                None
                 if starts_message
-                else parent_message.trace_id
-                if parked_agent_response_id is None
-                else response_trace_id(db_session, parked_agent_response_id)
+                else read_message_trace(
+                    chat_session.id,
+                    parent_message.id
+                    if parked_agent is None
+                    else parked_agent.root_response_id,
+                )
             )
             if (
                 not server_started
@@ -584,7 +590,6 @@ def prepare_chat_turn(
                     # The picks are accepted later. A refused pick fails the
                     # answer, which takes the mark off.
                     deep_research=picks_deep_research(new_msg_req.mentions),
-                    trace_id=message_trace_id,
                 )
                 # Write access can end while a message waits; the error response
                 # pauses the queue instead of retrying the turn.
@@ -1041,7 +1046,6 @@ def prepare_chat_turn(
                     parent_message_id=user_message.id,
                     model_display_names=[name for _, name in selected_models],
                     deep_research=researching,
-                    trace_id=message_trace_id,
                 )
                 # A content-free question has no saved text to continue from,
                 # so its failure stays a rejected send.
@@ -1327,7 +1331,6 @@ def prepare_chat_turn(
                     parent_message_id=response_parent_id,
                     model_display_names=[name for _, name in selected_models],
                     deep_research=researching,
-                    trace_id=message_trace_id,
                 )
             if changed_use_chrome is not None:
                 tenant_id = get_current_tenant_id()
@@ -1354,6 +1357,15 @@ def prepare_chat_turn(
             )
         ]
         is_multi = bool(llm_overrides)
+        message_trace = MessageTrace(
+            message_trace_id=continued_trace_id or gen_trace_id(),
+            continues=continued_trace_id is not None,
+        )
+        # An agent host and a rebuild answer no response of their own.
+        if not parent_is_history:
+            keep_message_trace(
+                chat_session_id, response_ids, message_trace.message_trace_id
+            )
         return ChatTurnSetup(
             new_msg_req=new_msg_req,
             chat_session_id=chat_session_id,
@@ -1371,9 +1383,7 @@ def prepare_chat_turn(
             schedule_tools=schedule_tools,
             checkpoint=checkpoint,
             user_message_id=user_message_id,
-            message_trace=MessageTrace.of(
-                message_trace_id, continues=not starts_message
-            ),
+            message_trace=message_trace,
             auto_name=auto_name,
             mentions=mentions,
             user_identity=LLMUserIdentity(
@@ -1663,9 +1673,7 @@ def dispatch_pending_chat_messages(
                             custom_tool_additional_headers=custom_tool_additional_headers,
                             mcp_headers=mcp_headers,
                             agent_host=True,
-                            parked_agent_response_id=host_run.response_id
-                            if host_run is not None
-                            else None,
+                            parked_agent=host_run,
                             handed_admission=admission,
                         )
                     except Exception as error:

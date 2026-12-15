@@ -208,10 +208,11 @@ and starts the Kubernetes collection in a thread. Each piece has 90 s.
    for a message can run in more than one turn: the turn that answers the
    message, then turns that resume a parked response, answer agent results
    or host agents. These turns can run on different pods. The first turn
-   makes the message's trace ID, and `db/models.py:ChatMessage.trace_id`
-   keeps it on each response of that work. A later turn reads it from the
-   response that it continues and sets `Trace.root_trace_id` to it
-   (`chat/models.py:MessageTrace`). Each turn keeps its own trace ID, because
+   makes the message's trace ID, and the cache keeps it for each response of
+   that work for one hour (`chat/message_trace.py:keep_message_trace`). A
+   later turn reads it from the response that it continues, sets
+   `Trace.root_trace_id` to it (`chat/models.py:MessageTrace`) and keeps it
+   again. Work after a longer wait starts a new trace. Each turn keeps its own trace ID, because
    processors key their state on it and two turns can run in one process at
    the same time. Braintrust logs a later turn as a child of the root span.
    Langfuse logs it as a second root observation in the same trace, so the

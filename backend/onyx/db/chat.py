@@ -2367,27 +2367,17 @@ def configure_response_transaction__no_commit(session: Session) -> None:
     )
 
 
-def response_trace_id(db_session: Session, response_id: int) -> str | None:
-    """The trace of the message whose work the response is (ChatMessage.trace_id)."""
-    return db_session.scalar(
-        select(ChatMessage.trace_id).where(ChatMessage.id == response_id)
-    )
-
-
 def reserve_chat_response_ids(
     db_session: Session,
     chat_session_id: UUID,
     parent_message_id: int,
     model_display_names: list[str],
     deep_research: bool = False,
-    *,
-    trace_id: str | None = None,
 ) -> list[int]:
     """Reserve assistant responses and select the last response as the active branch.
 
     Pending sends without a target were submitted while this turn prepared.
-    ``deep_research`` marks the answers of a deep research turn. Every
-    response records ``trace_id``, the trace of the message whose work it is.
+    ``deep_research`` marks the answers of a deep research turn.
     """
     if not model_display_names:
         raise ValueError("At least one response model is required")
@@ -2418,7 +2408,6 @@ def reserve_chat_response_ids(
             model_display_name=display_name,
             is_deep_research=deep_research,
             is_multi_model_response=len(model_display_names) >= 2,
-            trace_id=trace_id,
         )
         db_session.add(msg)
         reserved.append(msg)
