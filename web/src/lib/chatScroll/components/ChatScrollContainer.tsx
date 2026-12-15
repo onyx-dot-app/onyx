@@ -166,7 +166,11 @@ function buildContentMask(): string {
 /** The mask is on the scroll element, so it would fade the scrollbar too.
  *  A solid strip at each side edge keeps it clear; the strips lie in the
  *  view's gutters (the scrollbar is at the left in a right-to-left layout). */
-const SCROLLBAR_STRIP = "1rem";
+const SCROLLBAR_STRIP = "var(--chat-scrollbar-strip)";
+// Narrower below `sm`, where the view's gutter is 0.5rem and a message
+// bubble reaches further out: a wider strip would leave its edge unfaded.
+const SCROLLBAR_STRIP_CLASS =
+  "[--chat-scrollbar-strip:0.5rem] sm:[--chat-scrollbar-strip:1rem]";
 
 function buildContentMaskStyle(): React.CSSProperties {
   const solid = "linear-gradient(black, black)";
@@ -968,6 +972,7 @@ const ChatScrollContainer = React.memo(
                 // over the view.
                 "flex flex-col flex-1 min-h-0 overflow-y-auto overflow-x-hidden [container-type:size] scroll-pb-(--app-composer-height)",
                 hideScrollbar ? "no-scrollbar" : "default-scrollbar",
+                fadeEdges && SCROLLBAR_STRIP_CLASS,
                 // The wide width (and every width below md) drops the
                 // reserved gutters so content gets the room; the reading
                 // width keeps both-edges to avoid shift.

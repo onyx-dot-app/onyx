@@ -1932,7 +1932,8 @@ export function useSharedChatSession(initial: BackendChatSession | null): {
       ? view
       : { source: initial, page: initial, liveTree: null };
   useEffect(() => {
-    if (!initial?.is_processing) return;
+    // A page can name a stream that started after its `is_processing` read
+    if (!initial?.is_processing && !initial?.current_stream) return;
     const controller = new AbortController();
     void followSharedChat(initial, controller.signal, (page, liveTree) =>
       setView({ source: initial, page, liveTree })

@@ -1762,6 +1762,9 @@ _RESUME_MAX_CHUNKS_PER_READ = 32
 # How long a reader waits for the final flush of a writer that released its
 # chat; past it, the writer counts as dead.
 _WRITER_FINAL_FLUSH_GRACE_S = 10.0
+# How long a reader of a shared chat keeps a stream after the owner makes the
+# chat private.
+_READER_ACCESS_RECHECK_S = 2.0
 
 
 @router.get("/chat-session/{session_id}/shared-status")
@@ -2141,6 +2144,20 @@ def resume_chat_stream(
         raise OnyxError(
             OnyxErrorCode.NOT_FOUND, "No resumable stream for this chat session"
         )
+
+    def still_shared() -> bool:
+        with get_session_with_current_tenant() as db_session:
+            try:
+                get_chat_session_by_id(
+                    chat_session_id=session_id,
+                    user_id=user.id,
+                    db_session=db_session,
+                    is_shared=True,
+                )
+            except ValueError:
+                return False
+        return True
+
     return _tail_stream_buffer(
         cache,
         session_id,
@@ -2149,6 +2166,8 @@ def resume_chat_stream(
         lambda: is_chat_session_processing(session_id, cache),
         replays_response=stream.resumed,
         transform_block=_redact_shared_lines if is_shared else None,
+        # The owner can make the chat private while a reader's stream is open.
+        reader_allowed=still_shared if is_shared else None,
     )
 
 
@@ -2161,6 +2180,7 @@ def _tail_stream_buffer(
     *,
     replays_response: bool = False,
     transform_block: Callable[[str], str] | None = None,
+    reader_allowed: Callable[[], bool] | None = None,
 ) -> StreamingResponse:
     """Replay a stream buffer from ``cursor`` and tail it until the buffer is
     done, which the writer's final flush marks. A writer releases its chat
@@ -2174,7 +2194,10 @@ def _tail_stream_buffer(
     reader attaches. Its ``replay_complete`` waits for the end of the replay
     as well as the backlog, so a client never shows the response with less
     than the saved output. A stream that ends first completes the replay at
-    its end."""
+    its end.
+
+    ``reader_allowed`` is asked again every ``_READER_ACCESS_RECHECK_S``: the
+    stream ends, with no further output, once the reader may not read."""
     first_read = read_stream_chunks(
         cache,
         buffer_session_id,
@@ -2196,6 +2219,7 @@ def _tail_stream_buffer(
         # final flush, which marks the buffer done.
         writer_stopped_at: float | None = None
         last_emit = time.monotonic()
+        access_checked_at = time.monotonic()
         restored = False
 
         def stream_cursor(*, ending: bool = False) -> str:
@@ -2218,6 +2242,13 @@ def _tail_stream_buffer(
 
         yield stream_cursor()
         while True:
+            if (
+                reader_allowed is not None
+                and time.monotonic() - access_checked_at >= _READER_ACCESS_RECHECK_S
+            ):
+                if not reader_allowed():
+                    return
+                access_checked_at = time.monotonic()
             if read.blocks:
                 block = "".join(read.blocks)
                 yield transform_block(block) if transform_block else block

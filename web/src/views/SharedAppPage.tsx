@@ -32,6 +32,7 @@ import { useSharedChatDocumentTitle } from "@/lib/app/hooks";
 import { MinimalOnyxDocument } from "@/lib/search/types";
 import useOnMount from "@/hooks/useOnMount";
 import ReadOnlyComposer from "@/sections/input/ReadOnlyComposer";
+import { messageRowId } from "@/lib/chat/rowIds";
 import TitleCrumbs from "@/layouts/chromes/TitleCrumbs";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import {
@@ -123,6 +124,9 @@ export default function SharedAppPage({
   const [reloaded, setReloaded] = useState<{
     page: BackendChatSession;
     chatLoad: ChatLoad;
+    // The shared page that showed when the reload read: a page that loads
+    // after it has the newer list.
+    after: BackendChatSession | null;
   } | null>(null);
   // A running answer streams live, then shows its saved page.
   const {
@@ -135,6 +139,10 @@ export default function SharedAppPage({
   const { user } = useUser();
   const scrollRef = useRef<ChatScrollContainerHandle>(null);
   const [showScrollButton, setShowScrollButton] = useState(false);
+  const sharedPageRef = useRef(sharedPage);
+  useEffect(() => {
+    sharedPageRef.current = sharedPage;
+  }, [sharedPage]);
   const chat = useMemo(() => {
     if (!chatSession || !sharedPage || !sharedMessageTree) return null;
     // The server rendered the first page: sequence 0
@@ -147,7 +155,8 @@ export default function SharedAppPage({
       sessionId: chatSession.chat_session_id,
       messageTree: sharedMessageTree,
       loadedPublishedFiles:
-        reloaded?.page.chat_session_id === chatSession.chat_session_id
+        reloaded?.page.chat_session_id === chatSession.chat_session_id &&
+        reloaded.after === sharedPage
           ? addLoadedPublishedFiles(loaded, reloaded.page, reloaded.chatLoad)
           : loaded,
     };
@@ -162,7 +171,7 @@ export default function SharedAppPage({
     setReloaded((current) =>
       current && current.chatLoad.sequence > chatLoad.sequence
         ? current
-        : { page, chatLoad }
+        : { page, chatLoad, after: sharedPageRef.current }
     );
   }, [sessionId]);
 
@@ -221,6 +230,12 @@ export default function SharedAppPage({
       dispatchRightPanel({ type: "showTab", tabId: RIGHT_PANEL_FILES_TAB }),
   };
 
+  // The latest question's row, as the owner's page anchors its view
+  const anchorMessage = source.messages.at(-2) ?? source.messages[0];
+  const anchorSelector = anchorMessage
+    ? `#${messageRowId(anchorMessage)}`
+    : undefined;
+
   if (source.messages.length === 0) {
     return (
       <Section gap={0}>
@@ -243,7 +258,12 @@ export default function SharedAppPage({
     nodeId: sourcesNodeId,
     panel: rightPanel,
     dispatch: dispatchRightPanel,
-    selectNode: setSourcesNodeId,
+    // Each answer has its own filters, as the store's selection resets them
+    selectNode: (nodeId) => {
+      if (nodeId !== sourcesNodeId)
+        dispatchRightPanel({ type: "resetSourcesFilters" });
+      setSourcesNodeId(nodeId);
+    },
   };
   const sourcesNode =
     sourcesNodeId === null ? undefined : messageTree.get(sourcesNodeId);
@@ -289,6 +309,9 @@ export default function SharedAppPage({
                     // The shared view keeps its place apart from the owner's
                     // view of the same chat.
                     sessionId={`shared:${chatSession.chat_session_id}`}
+                    // The chat opens at its latest turn whatever the
+                    // viewer's auto-scroll setting, as the owner's does.
+                    anchorSelector={anchorSelector}
                     autoScroll={user?.preferences?.auto_scroll !== false}
                     isStreaming={isStreaming}
                     onScrollButtonVisibilityChange={setShowScrollButton}
@@ -298,6 +321,7 @@ export default function SharedAppPage({
                       <ChatUI
                         activeAgent={persona}
                         source={source}
+                        anchorNodeId={anchorMessage?.nodeId}
                         llmProviders={llmProviders}
                         setPresentingDocument={presentDocument}
                       />

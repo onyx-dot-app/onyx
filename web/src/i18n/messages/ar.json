@@ -11773,7 +11773,10 @@
       },
       "sharedChat": {
         "copyLink": {
-          "label": "نسخ الرابط"
+          "label": "نسخ الرابط",
+          "failed": {
+            "message": "تعذّر نسخ الرابط."
+          }
         }
       }
     },

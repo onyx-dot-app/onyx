@@ -12,6 +12,11 @@ import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
  */
 export const SharedChatContext = createContext(false);
 
+/** The query names a shared chat. An empty `sharedChatId` names none. */
+export function namesSharedChat(query: string): boolean {
+  return !!new URLSearchParams(query).get(SEARCH_PARAM_NAMES.SHARED_CHAT_ID);
+}
+
 /** The link that opens a chat's shared view, on this origin. */
 export function sharedChatLink(chatSessionId: string): string {
   return `${window.location.origin}${routeWithQuery("/app", {
