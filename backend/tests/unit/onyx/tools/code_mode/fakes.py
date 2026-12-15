@@ -5,6 +5,7 @@ import threading
 import time
 from collections.abc import Callable
 from datetime import datetime
+from functools import partial
 from io import BytesIO
 from uuid import UUID
 
@@ -31,7 +32,6 @@ from onyx.tools.models import (
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
-from onyx.tools.tool_implementations.code_mode import cells as cells_module
 from onyx.tools.tool_implementations.code_mode.models import (
     SandboxLimits,
 )
@@ -42,8 +42,11 @@ from onyx.tools.tool_implementations.mcp import file_references
 from onyx.tools.tool_implementations.mcp.file_references import (
     FileReferenceError,
     ImageFile,
+    ImageResolver,
+    image_file,
 )
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
+from onyx.tools.tool_implementations.mcp.results import MAX_MCP_IMAGE_BYTES
 from onyx.tools.tool_implementations.question.models import SavedElicitation
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
 from onyx.tools.tool_name import model_tool_name
@@ -319,26 +322,24 @@ def read_vm_file(path: str, max_bytes: int) -> bytes:
     return VM_FILES[path]
 
 
-def fake_image_files(
-    monkeypatch: pytest.MonkeyPatch,
-    gate: threading.Event | None = None,
-    saved_from_vm: bool = False,
-) -> list[str]:
-    """Give image() the chat's images without a database: each reference that
-    starts with "img-" is one, any other is no image. Returns the references
-    that image() looked up, in order; with `gate`, each lookup waits for it.
-    With `saved_from_vm`, each image is a file saved from the VM."""
+# The images of the CHAT_SESSION_ID chat, as the chat's agent reads them.
+CHAT_IMAGES: ImageResolver = partial(image_file, CHAT_SESSION_ID, MAX_MCP_IMAGE_BYTES)
+
+
+def fake_image_resolver(
+    gate: threading.Event | None = None, saved_from_vm: bool = False
+) -> tuple[ImageResolver, list[str]]:
+    """An image resolver without a database: each reference that starts with
+    "img-" is an image, any other is no image. Also returns the references
+    that it looked up, in order; with `gate`, each lookup waits for it. With
+    `saved_from_vm`, each image is a file saved from the VM."""
     looked_up: list[str] = []
 
-    def image_file(
+    def resolve(
         reference: str,
-        _max_bytes: int,
-        *,
-        chat_session_id: UUID,
-        sandbox_read_file: Callable[[str, int], bytes] | None,  # noqa: ARG001
-        cancellation: CancellationSignal,  # noqa: ARG001
+        _sandbox_read_file: Callable[[str, int], bytes] | None,
+        _cancellation: CancellationSignal,
     ) -> ImageFile:
-        assert chat_session_id == CHAT_SESSION_ID
         looked_up.append(reference)
         if gate is not None:
             assert gate.wait(10)
@@ -349,8 +350,7 @@ def fake_image_files(
             file_id=f"{reference.partition('#')[0]}-file", saved_from_vm=saved_from_vm
         )
 
-    monkeypatch.setattr(cells_module, "image_file", image_file)
-    return looked_up
+    return resolve, looked_up
 
 
 def fake_saves(monkeypatch: pytest.MonkeyPatch) -> list[tuple[bytes, str, str]]:

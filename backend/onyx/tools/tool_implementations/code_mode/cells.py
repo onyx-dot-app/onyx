@@ -16,7 +16,6 @@ from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from functools import partial
 from typing import Literal, cast
-from uuid import UUID
 
 import pydantic_monty
 from pydantic import BaseModel, ConfigDict, JsonValue
@@ -135,9 +134,8 @@ from onyx.tools.tool_implementations.code_mode.stubs import (
 )
 from onyx.tools.tool_implementations.mcp.file_references import (
     FileReferenceError,
-    image_file,
+    ImageResolver,
 )
-from onyx.tools.tool_implementations.mcp.results import MAX_MCP_IMAGE_BYTES
 from onyx.tools.tool_implementations.sandbox.models import (
     CommandApprovalRequest,
     CommandApprovalResolved,
@@ -755,14 +753,14 @@ class CodeCell:
         store: _StoreCommits,
         invocation: ToolInvocation,
         context: ToolContext,
-        chat_session_id: UUID | None,
+        image_resolver: ImageResolver | None,
         saved: SavedCodeCell | None = None,
     ) -> None:
         """A new cell, or with `saved` a parked one saved in another process,
         which `invocation` continues or observes. `shape` names the tools in
         the text the model reads."""
         self.id = cell_id
-        self._chat_session_id = chat_session_id
+        self._image_resolver = image_resolver
         self._program = program
         self._shape = shape
         self._citations = citations
@@ -1711,7 +1709,7 @@ class CodeCell:
                 "image() takes the ID of a file of this chat or the path of a "
                 "file in your VM, as a str."
             )
-        if self._chat_session_id is None:
+        if self._image_resolver is None:
             raise ValueError("This chat keeps no files, so it shows no images.")
         reference = ref.strip()
         with self._lock:
@@ -1735,13 +1733,7 @@ class CodeCell:
             self._reading_images += 1
             reader = self._context.sandbox_read_file
         try:
-            found = image_file(
-                reference,
-                MAX_MCP_IMAGE_BYTES,
-                chat_session_id=self._chat_session_id,
-                sandbox_read_file=reader,
-                cancellation=self._stopping,
-            )
+            found = self._image_resolver(reference, reader, self._stopping)
         except BaseException as error:
             with self._lock:
                 self._reading_images -= 1
@@ -2102,12 +2094,12 @@ class CodeCells:
     """
 
     def __init__(
-        self, shape: CodeModeShape, chat_session_id: UUID | None = None
+        self, shape: CodeModeShape, image_resolver: ImageResolver | None = None
     ) -> None:
-        """`chat_session_id`: the chat whose files programs show with
-        image(); None for a chat that keeps no files."""
+        """`image_resolver` reads the images that programs show with image();
+        None for a chat that keeps no files."""
         self.shape = shape
-        self.chat_session_id = chat_session_id
+        self.image_resolver = image_resolver
         self._lock = threading.Lock()
         self._open()
 
@@ -2158,7 +2150,7 @@ class CodeCells:
             snapshot = self._store.snapshot(invocation.recorded_results)
             cell = CodeCell(
                 shape=self.shape,
-                chat_session_id=self.chat_session_id,
+                image_resolver=self.image_resolver,
                 cell_id=cell_id,
                 program=program,
                 citations=self._citations,
@@ -2196,7 +2188,7 @@ class CodeCells:
                     )
                 cell = CodeCell(
                     shape=self.shape,
-                    chat_session_id=self.chat_session_id,
+                    image_resolver=self.image_resolver,
                     cell_id=cell_id,
                     program=programs(saved.code, saved.limits),
                     citations=self._citations,
@@ -2264,7 +2256,7 @@ class CodeCells:
             if saved is not None:
                 cell: CodeCell | None = CodeCell(
                     shape=self.shape,
-                    chat_session_id=self.chat_session_id,
+                    image_resolver=self.image_resolver,
                     cell_id=saved.cell_id,
                     program=programs(saved.code, saved.limits),
                     citations=self._citations,
@@ -2309,7 +2301,7 @@ class CodeCells:
                 ):
                     self._cells[saved.cell_id] = CodeCell(
                         shape=self.shape,
-                        chat_session_id=self.chat_session_id,
+                        image_resolver=self.image_resolver,
                         cell_id=saved.cell_id,
                         program=programs(saved.code, saved.limits),
                         citations=self._citations,

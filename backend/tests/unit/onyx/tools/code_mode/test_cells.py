@@ -6,7 +6,6 @@ from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any
-from uuid import UUID
 
 import pytest
 from prometheus_client import REGISTRY
@@ -52,17 +51,18 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
     DEFAULT_EXECUTE_YIELD_MS,
     OPENAI_CODE_MODE,
 )
+from onyx.tools.tool_implementations.mcp.file_references import ImageFile, ImageResolver
 from onyx.tools.tool_implementations.sandbox.models import CommandApprovalRequest
 from onyx.utils.threadpool_concurrency import start_thread_future
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 from tests.unit.onyx.tools.code_mode.fakes import (
-    CHAT_SESSION_ID,
+    CHAT_IMAGES,
     LIMITS,
     VM_FILES,
     FakeTool,
     FakeWebSearchTool,
     echo,
-    fake_image_files,
+    fake_image_resolver,
     fake_saves,
     read_vm_file,
     search,
@@ -77,9 +77,9 @@ class Response:
         self,
         history: Sequence[Message] = (),
         limits: SandboxLimits = LIMITS,
-        chat_session_id: UUID | None = None,
+        image_resolver: ImageResolver | None = None,
     ) -> None:
-        self.cells = CodeCells(OPENAI_CODE_MODE, chat_session_id)
+        self.cells = CodeCells(OPENAI_CODE_MODE, image_resolver)
         self.gate = threading.Event()
 
         def gate(invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
@@ -1077,11 +1077,9 @@ def test_a_cell_that_ends_after_its_closing_record_commits_nothing(
     assert _details(restored.run("[load('a'), load('b')]\n")).result == "[None, 2]"
 
 
-def test_image_shows_a_chat_image_with_the_observation_and_returns_its_id(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    fake_image_files(monkeypatch)
-    response = Response(chat_session_id=CHAT_SESSION_ID)
+def test_image_shows_a_chat_image_with_the_observation_and_returns_its_id() -> None:
+    resolver, _ = fake_image_resolver()
+    response = Response(image_resolver=resolver)
 
     details = _details(response.run("print(await image('img-red'))\n"))
 
@@ -1089,11 +1087,9 @@ def test_image_shows_a_chat_image_with_the_observation_and_returns_its_id(
     assert details.images == [ShownImage(file_id="img-red-file")]
 
 
-def test_a_repeated_chat_file_is_looked_up_and_shown_once(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    looked_up = fake_image_files(monkeypatch)
-    response = Response(chat_session_id=CHAT_SESSION_ID)
+def test_a_repeated_chat_file_is_looked_up_and_shown_once() -> None:
+    resolver, looked_up = fake_image_resolver()
+    response = Response(image_resolver=resolver)
 
     details = _details(
         response.run(
@@ -1108,11 +1104,9 @@ def test_a_repeated_chat_file_is_looked_up_and_shown_once(
     assert looked_up == ["img-red", "img-red#copy"]
 
 
-def test_image_raises_for_a_reference_that_is_no_image(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    fake_image_files(monkeypatch)
-    response = Response(chat_session_id=CHAT_SESSION_ID)
+def test_image_raises_for_a_reference_that_is_no_image() -> None:
+    resolver, _ = fake_image_resolver()
+    response = Response(image_resolver=resolver)
 
     details = _details(
         response.run(
@@ -1125,11 +1119,9 @@ def test_image_raises_for_a_reference_that_is_no_image(
     assert details.images == []
 
 
-def test_image_takes_a_reference_that_is_a_nonblank_str(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    looked_up = fake_image_files(monkeypatch)
-    response = Response(chat_session_id=CHAT_SESSION_ID)
+def test_image_takes_a_reference_that_is_a_nonblank_str() -> None:
+    resolver, looked_up = fake_image_resolver()
+    response = Response(image_resolver=resolver)
 
     details = _details(
         response.run(
@@ -1150,11 +1142,9 @@ def test_image_takes_a_reference_that_is_a_nonblank_str(
     assert looked_up == []
 
 
-def test_a_program_shows_at_most_the_image_limit(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    fake_image_files(monkeypatch)
-    response = Response(chat_session_id=CHAT_SESSION_ID)
+def test_a_program_shows_at_most_the_image_limit() -> None:
+    resolver, _ = fake_image_resolver()
+    response = Response(image_resolver=resolver)
 
     details = _details(
         response.run(
@@ -1170,8 +1160,7 @@ def test_a_program_shows_at_most_the_image_limit(
     assert len(details.images) == MAX_SHOWN_IMAGES
 
 
-def test_image_needs_a_chat_that_keeps_files(monkeypatch: pytest.MonkeyPatch) -> None:
-    looked_up = fake_image_files(monkeypatch)
+def test_image_needs_a_chat_that_keeps_files() -> None:
     response = Response()
 
     details = _details(
@@ -1182,15 +1171,12 @@ def test_image_needs_a_chat_that_keeps_files(monkeypatch: pytest.MonkeyPatch) ->
     )
 
     assert details.stdout == "This chat keeps no files, so it shows no images.\n"
-    assert looked_up == []
 
 
-def test_stop_while_image_reads_ends_the_program_and_shows_nothing(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_stop_while_image_reads_ends_the_program_and_shows_nothing() -> None:
     gate = threading.Event()
-    looked_up = fake_image_files(monkeypatch, gate)
-    response = Response(chat_session_id=CHAT_SESSION_ID)
+    resolver, looked_up = fake_image_resolver(gate)
+    response = Response(image_resolver=resolver)
     first = response.run("await image('img-red')\n", yield_time_ms=100)
     assert _details(first).status == "running"
     until(lambda: looked_up == ["img-red"])
@@ -1210,7 +1196,7 @@ def test_a_vm_image_saved_after_its_program_stopped_is_deleted(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     gate = threading.Event()
-    looked_up = fake_image_files(monkeypatch, gate, saved_from_vm=True)
+    resolver, looked_up = fake_image_resolver(gate, saved_from_vm=True)
     deleted: list[str] = []
     monkeypatch.setattr(
         cells_module,
@@ -1219,7 +1205,7 @@ def test_a_vm_image_saved_after_its_program_stopped_is_deleted(
             delete_file=lambda file_id, **_kwargs: deleted.append(file_id)
         ),
     )
-    response = Response(chat_session_id=CHAT_SESSION_ID)
+    response = Response(image_resolver=resolver)
     response.run("await image('img-chart')\n", yield_time_ms=100)
     until(lambda: looked_up == ["img-chart"])
 
@@ -1233,7 +1219,7 @@ def test_a_shown_file_id_is_shown_again_at_the_image_limit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fake_saves(monkeypatch)
-    response = Response(chat_session_id=CHAT_SESSION_ID)
+    response = Response(image_resolver=CHAT_IMAGES)
 
     details = _details(
         response.run(
@@ -1256,7 +1242,7 @@ def test_image_reads_a_vm_path_again_each_time_it_is_shown(
     saved = fake_saves(monkeypatch)
     # The program draws the chart again between the calls.
     charts = iter([VM_FILES["out/chart.png"], VM_FILES["out/large.png"]])
-    response = Response(chat_session_id=CHAT_SESSION_ID)
+    response = Response(image_resolver=CHAT_IMAGES)
 
     details = _details(
         response.run(
@@ -1277,10 +1263,10 @@ def test_image_reads_a_vm_path_again_each_time_it_is_shown(
     ]
 
 
-def test_image_calls_are_no_tool_calls(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake_image_files(monkeypatch)
+def test_image_calls_are_no_tool_calls() -> None:
+    resolver, _ = fake_image_resolver()
     response = Response(
-        chat_session_id=CHAT_SESSION_ID,
+        image_resolver=resolver,
         limits=LIMITS.model_copy(update={"max_tool_calls": 1}),
     )
 
@@ -1297,14 +1283,11 @@ def test_image_calls_are_no_tool_calls(monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(details.images) == 2
 
 
-def test_a_cancelled_image_raises_as_a_cancelled_tool_call(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def cancelled(*_args: object, **_kwargs: object) -> object:
+def test_a_cancelled_image_raises_as_a_cancelled_tool_call() -> None:
+    def cancelled(*_args: object) -> ImageFile:
         raise AgentCancelled()
 
-    monkeypatch.setattr(cells_module, "image_file", cancelled)
-    response = Response(chat_session_id=CHAT_SESSION_ID)
+    response = Response(image_resolver=cancelled)
 
     details = _details(
         response.run(
@@ -1317,11 +1300,9 @@ def test_a_cancelled_image_raises_as_a_cancelled_tool_call(
     assert details.images == []
 
 
-def test_an_image_shown_after_the_last_observation_goes_in_the_closing_record(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    fake_image_files(monkeypatch)
-    response = Response(chat_session_id=CHAT_SESSION_ID)
+def test_an_image_shown_after_the_last_observation_goes_in_the_closing_record() -> None:
+    resolver, _ = fake_image_resolver()
+    response = Response(image_resolver=resolver)
     first = response.run("yield_control()\nawait image('img-red')\n")
     assert _details(first).images == []
     until(lambda: response.ended(1))

@@ -1414,12 +1414,15 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     `image(ref)` (`tools/tool_implementations/code_mode/cells.py:CodeCell._image`)
     is a blocking host function: the sandbox runs it on a call thread as it
     runs a tool call, and a program parks only after it returns. It calls
-    `tools/tool_implementations/mcp/file_references.py:image_file`, which
+    the `ImageResolver` that `CodeCells` gets: `ChatFeature` binds
+    `tools/tool_implementations/mcp/file_references.py:image_file` to the chat
+    ID and `MAX_MCP_IMAGE_BYTES`, and code mode gets no chat ID. `image_file`
     checks a chat file ID with `chat_file_record`, the check of MCP file
-    arguments, so a program names only files of its chat (`CodeCells` gets
-    the chat ID when `ChatFeature` builds code mode). A ref with a `/` is a VM
-    path: it is read through `ToolContext.sandbox_read_file` and saved as a
-    chat output file. A missing file, a file that is not an image and one over
+    arguments, so a program names only files of its chat. A ref with a `/` is
+    a VM path: it is read through `ToolContext.sandbox_read_file` and saved as
+    a chat output file. Both kinds are decoded with PIL, as
+    `chat/tool_images.py` decodes them. A missing file, a file that is not an
+    image and one over
     `MAX_MCP_IMAGE_BYTES` raise ValueError in the program, and a stopped call
     raises as a cancelled tool call does. The cell keeps each shown image
     (`ProgramImage`, also in `SavedCodeCell.images`), once per file: a

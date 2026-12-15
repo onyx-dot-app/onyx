@@ -5,6 +5,7 @@ import base64
 import json
 from collections.abc import Callable, Iterator
 from contextlib import nullcontext
+from io import BytesIO
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import patch
@@ -44,6 +45,7 @@ from onyx.tools.tool_implementations.mcp.results import (
 from tests.unit.fakes import NO_CREDENTIALS
 from tests.unit.onyx.tools.code_mode.fakes import (
     CHAT_SESSION_ID,
+    VM_FILES,
     fake_saves,
     read_vm_file,
 )
@@ -940,11 +942,7 @@ def _image_file(
     cancellation: CancellationSignal | None = None,
 ) -> file_references.ImageFile:
     return file_references.image_file(
-        reference,
-        1024,
-        chat_session_id=CHAT_SESSION_ID,
-        sandbox_read_file=reader,
-        cancellation=cancellation or CancellationSignal(),
+        CHAT_SESSION_ID, 1024, reference, reader, cancellation or CancellationSignal()
     )
 
 
@@ -989,13 +987,19 @@ OTHER_CHAT_ID = UUID(int=2)
 
 @pytest.fixture
 def chat_files(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The file records of two chats, without a database: `red-id` and
-    `sales-id` are files of the chat, `other-id` of another chat."""
+    """The files of two chats, without a database or file store: `red-id`,
+    `vector-id` and `sales-id` are files of the chat, `other-id` of another
+    chat."""
     records = {
         (CHAT_SESSION_ID, "red-id"): ("image/png", 100),
+        (CHAT_SESSION_ID, "vector-id"): ("image/svg+xml", 100),
         (CHAT_SESSION_ID, "sales-id"): ("text/csv", 100),
         (CHAT_SESSION_ID, "large-id"): ("image/png", 2048),
         (OTHER_CHAT_ID, "other-id"): ("image/png", 100),
+    }
+    contents = {
+        "stored-red-id": VM_FILES["out/chart.png"],
+        "stored-vector-id": b'<svg xmlns="http://www.w3.org/2000/svg"/>',
     }
 
     def record(
@@ -1012,6 +1016,13 @@ def chat_files(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(file_references, "get_session_with_current_tenant", nullcontext)
     monkeypatch.setattr(file_references, "chat_file_record", record)
+    monkeypatch.setattr(
+        file_references,
+        "get_default_file_store",
+        lambda: SimpleNamespace(
+            read_file=lambda file_id, mode: BytesIO(contents[file_id])  # noqa: ARG005
+        ),
+    )
 
 
 def _no_vm_read(path: str, _max_bytes: int) -> bytes:
@@ -1031,6 +1042,12 @@ def test_a_chat_file_that_is_no_image_or_too_large_raises() -> None:
         _image_file("sales-id", reader=_no_vm_read)
     with pytest.raises(FileReferenceError, match="is larger than"):
         _image_file("large-id", reader=_no_vm_read)
+
+
+@pytest.mark.usefixtures("chat_files")
+def test_a_chat_image_that_pil_cannot_read_raises() -> None:
+    with pytest.raises(FileReferenceError, match="is not an image file"):
+        _image_file("vector-id", reader=_no_vm_read)
 
 
 @pytest.mark.usefixtures("chat_files")

@@ -105,6 +105,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     ShownImage,
 )
 from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
+from onyx.tools.tool_implementations.mcp.file_references import ImageResolver
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.question.models import (
     ElicitationReply,
@@ -114,10 +115,9 @@ from onyx.tools.tool_implementations.question.models import (
 from onyx.tracing.flows import LLMFlow
 from tests.unit.onyx.agents.fakes import FakeModelClient
 from tests.unit.onyx.tools.code_mode.fakes import (
-    CHAT_SESSION_ID,
     LIMITS,
     FakeTool,
-    fake_image_files,
+    fake_image_resolver,
     until,
 )
 
@@ -246,6 +246,8 @@ class Agents:
         self.overrides: ResolvedArgumentOverrides | None = None
         # The integration action that `send` runs.
         self.send_action: IntegrationActionRef | None = None
+        # Reads the images that programs show; None for a chat without files.
+        self.image_resolver: ImageResolver | None = None
 
     def send(self, invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
         self.sent.append(invocation.arguments["value"])
@@ -269,7 +271,7 @@ class Agents:
         return ToolResult(content=json.dumps({"stuck": invocation.arguments["value"]}))
 
     def agent(self, state: AgentState | None = None) -> Agent:
-        cells = CodeCells(OPENAI_CODE_MODE, CHAT_SESSION_ID)
+        cells = CodeCells(OPENAI_CODE_MODE, self.image_resolver)
         send = FakeTool("send", self.send, parameters=self.parameters)
         send.argument_overrides = self.overrides
         send.integration_action = self.send_action
@@ -381,16 +383,14 @@ def _resumed_program(agents: Agents) -> CodeModeExecutionResult:
     return details
 
 
-def test_an_image_shown_before_a_park_stays_with_its_observation(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    fake_image_files(monkeypatch)
+def test_an_image_shown_before_a_park_stays_with_its_observation() -> None:
     agents = Agents(
         _execute(
             "program",
             "await image('img-red')\nr = await tools.send(value='x')\nprint(r)",
         )
     )
+    agents.image_resolver, _ = fake_image_resolver()
 
     details = _resumed_program(agents)
 
@@ -398,7 +398,6 @@ def test_an_image_shown_before_a_park_stays_with_its_observation(
 
 
 def test_the_image_limit_holds_across_a_park(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake_image_files(monkeypatch)
     monkeypatch.setattr(cells_module, "MAX_SHOWN_IMAGES", 1)
     agents = Agents(
         _execute(
@@ -408,6 +407,7 @@ def test_the_image_limit_holds_across_a_park(monkeypatch: pytest.MonkeyPatch) ->
             "except ValueError as error:\n    print(error)\n",
         )
     )
+    agents.image_resolver, _ = fake_image_resolver()
 
     details = _resumed_program(agents)
 
@@ -415,11 +415,8 @@ def test_the_image_limit_holds_across_a_park(monkeypatch: pytest.MonkeyPatch) ->
     assert details.images == [ShownImage(file_id="img-red-file")]
 
 
-def test_a_call_that_asks_while_an_image_is_read_gets_its_approval(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_a_call_that_asks_while_an_image_is_read_gets_its_approval() -> None:
     gate = threading.Event()
-    looked_up = fake_image_files(monkeypatch, gate)
     agents = Agents(
         _execute(
             "program",
@@ -427,6 +424,7 @@ def test_a_call_that_asks_while_an_image_is_read_gets_its_approval(
             "print(a, b)",
         )
     )
+    agents.image_resolver, looked_up = fake_image_resolver(gate)
     events: list[AgentEvent] = []
     run = agents.agent().start(
         max_steps=3, messages=[UserMessage(content="Go")], on_event=events.append
@@ -1356,13 +1354,11 @@ def test_a_restored_run_that_ends_before_its_answer_closes_the_saved_cell() -> N
     assert agents.sent == []
 
 
-def test_a_restored_run_that_ends_before_its_answer_keeps_the_shown_images(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    fake_image_files(monkeypatch)
+def test_a_restored_run_that_ends_before_its_answer_keeps_the_shown_images() -> None:
     agents = Agents(
         _execute("program", "await image('img-red')\nr = await tools.send(value='x')")
     )
+    agents.image_resolver, _ = fake_image_resolver()
     run = agents.agent().start(max_steps=3, messages=[UserMessage(content="Go")])
     _suspended(run)
     checkpoint = _transferred(run)

@@ -4,7 +4,6 @@ family gets its own shape of them (code_mode/shapes.py)."""
 
 from collections.abc import Callable
 from functools import partial
-from uuid import UUID
 
 from onyx.agents.tools import (
     NestedInputAnswer,
@@ -44,6 +43,7 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
     CodeModeShape,
 )
 from onyx.tools.tool_implementations.code_mode.stubs import build_tool_stubs
+from onyx.tools.tool_implementations.mcp.file_references import ImageResolver
 
 RESTORED_RUNNING_MESSAGE = (
     "Execution was interrupted before it finished and was not run again. Its tool "
@@ -328,11 +328,13 @@ class WaitCodeTool(Tool):
 
 
 def with_code_mode(
-    tools: list[Tool], shape: CodeModeShape, chat_session_id: UUID | None = None
+    tools: list[Tool],
+    shape: CodeModeShape,
+    image_resolver: ImageResolver | None = None,
 ) -> tuple[list[Tool], CodeCells | None]:
     """Offer each tool as its `code_mode_exposure` declares: DIRECT tools stay
     direct, the others become Python functions inside programs of the shape's
-    run tool. Programs show the images of the chat `chat_session_id` with
+    run tool. Programs show the images that `image_resolver` reads with
     image().
 
     The run and wait tools share the returned cells of each run; None when no
@@ -353,7 +355,7 @@ def with_code_mode(
     ]
     if not inner:
         return tools, None
-    cells = CodeCells(shape, chat_session_id)
+    cells = CodeCells(shape, image_resolver)
     code_tool = CodeModeTool(inner, cells=cells, limits=SandboxLimits())
     return [
         *(tool for tool in tools if tool.code_mode_exposure is CodeModeExposure.DIRECT),

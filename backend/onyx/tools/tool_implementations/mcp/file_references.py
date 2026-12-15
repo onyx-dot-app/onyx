@@ -438,11 +438,18 @@ class ImageFile(NamedTuple):
     saved_from_vm: bool
 
 
+# Reads the image that a reference names, for one chat and size limit: a
+# partial of image_file. Takes the reference, the chat's VM reader (None
+# without a VM) and the call's cancellation.
+ImageResolver = Callable[
+    [str, Callable[[str, int], bytes] | None, CancellationSignal], ImageFile
+]
+
+
 def image_file(
-    reference: str,
-    max_bytes: int,
-    *,
     chat_session_id: UUID,
+    max_bytes: int,
+    reference: str,
     sandbox_read_file: Callable[[str, int], bytes] | None,
     cancellation: CancellationSignal,
 ) -> ImageFile:
@@ -455,6 +462,7 @@ def image_file(
         f"{_shown(reference)!r} is larger than {max_bytes >> 20} MB, the largest "
         "image that Onyx shows."
     )
+    chat_file_id: str | None = None
     if "/" not in reference:
         with get_session_with_current_tenant() as db_session:
             record = chat_file_record(reference, chat_session_id, db_session)
@@ -466,17 +474,24 @@ def image_file(
                     )
                 if record.file_size is not None and record.file_size > max_bytes:
                     raise FileReferenceError(over_limit)
-                return ImageFile(file_id=record.file_id, saved_from_vm=False)
-    if sandbox_read_file is None:
+                chat_file_id = record.file_id
+    if chat_file_id is not None:
+        with get_default_file_store().read_file(chat_file_id, mode="b") as stream:
+            content: bytes | None = stream.read(max_bytes + 1)
+        if len(content) > max_bytes:
+            raise FileReferenceError(over_limit)
+    elif sandbox_read_file is None:
         raise FileReferenceError(
             f"No file of this chat has the reference {_shown(reference)!r}, "
             "and this chat has no VM to read a path in."
         )
-    content = _read_vm_file(reference, max_bytes, sandbox_read_file, over_limit)
-    if content is None:
-        raise _no_file(reference, has_vm=True)
+    else:
+        content = _read_vm_file(reference, max_bytes, sandbox_read_file, over_limit)
+        if content is None:
+            raise _no_file(reference, has_vm=True)
     # PIL decodes the images that the model gets (chat/tool_images.py), also
-    # formats that it converts, such as BMP and TIFF.
+    # formats that it converts, such as BMP and TIFF. A stored MIME type such
+    # as image/svg+xml can name a format that PIL does not read.
     try:
         with Image.open(BytesIO(content)) as opened:
             mime_type = Image.MIME.get(opened.format or "", "")
@@ -484,6 +499,8 @@ def image_file(
         mime_type = ""
     if not mime_type.startswith("image/"):
         raise FileReferenceError(f"{_shown(reference)!r} is not an image file.")
+    if chat_file_id is not None:
+        return ImageFile(file_id=chat_file_id, saved_from_vm=False)
     cancellation.check()
     return ImageFile(
         file_id=save_chat_output_file(
