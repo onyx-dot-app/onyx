@@ -259,8 +259,9 @@ How Onyx adds the bot:
   If someone removes the bot from a private channel, Onyx adds it again in the next permission sync, pruning run,
   or index attempt that starts a new channel list. When Onyx adds the bot again,
   pruning keeps the channel's messages in the index. If Slack refuses to add the bot again,
-  or rejects the Org Admin token, pruning removes the channel's messages from the index. To stop indexing a channel,
-  add it to **Channels to Exclude**.
+  or rejects the Org Admin token, pruning removes the channel's messages from the index.
+  If **Channels** names the channel exactly (not with a regex), pruning stops with an error and keeps the messages.
+  To stop indexing a channel, add it to **Channels to Exclude**.
 - The first index attempt reads each private channel from **Index Documents After**, or from its first message.
   A later attempt reads only the messages since the last successful attempt, with a 30-minute overlap.
   If Onyx adds the bot to a channel later, it does not read that channel's older messages.
