@@ -13680,6 +13680,9 @@
       "inputBar": {
         "startSessionButton": {
           "label": "Start New Session"
+        },
+        "locked": {
+          "tooltip": "Only the owner of this chat can send messages."
         }
       },
       "newChatButton": {
@@ -13688,6 +13691,11 @@
       "notFound": {
         "description": "Did not find a shared chat with the specified ID.",
         "title": "Shared chat not found"
+      },
+      "modelSelector": {
+        "locked": {
+          "tooltip": "Only the owner of this chat can change models."
+        }
       }
     },
     "welcome": {

@@ -13680,6 +13680,9 @@
       "inputBar": {
         "startSessionButton": {
           "label": "Neue Sitzung starten"
+        },
+        "locked": {
+          "tooltip": "Nur der Inhaber dieses Chats kann Nachrichten senden."
         }
       },
       "newChatButton": {
@@ -13688,6 +13691,11 @@
       "notFound": {
         "description": "Kein geteilter Chat mit der angegebenen ID gefunden.",
         "title": "Geteilter Chat nicht gefunden"
+      },
+      "modelSelector": {
+        "locked": {
+          "tooltip": "Nur der Inhaber dieses Chats kann Modelle ändern."
+        }
       }
     },
     "welcome": {

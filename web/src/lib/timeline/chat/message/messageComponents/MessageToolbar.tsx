@@ -22,6 +22,7 @@ import FeedbackModal, {
 } from "@/sections/modals/FeedbackModal";
 import TTSButton from "@/lib/timeline/chat/message/messageComponents/TTSButton";
 import { useVoiceStatus } from "@/hooks/useVoiceStatus";
+import { useIsSharedChat } from "@/lib/chat/hooks";
 import { getModelIcon } from "@/lib/languageModels/utils";
 import { Section } from "@opal/layouts";
 
@@ -80,11 +81,14 @@ export default function MessageToolbar({
     return msg ? (messageModelName(msg) ?? undefined) : undefined;
   }, [messageTree, nodeId]);
   const isFollowUp = parentMessage?.type === "agent_results";
-  const readOnlyModelName = !llmManager
-    ? currentModelName
-    : isFollowUp
-      ? (ownModelName ?? currentModelName)
-      : undefined;
+  // Only the owner rates, regenerates and picks the model of a shared chat.
+  const shared = useIsSharedChat();
+  const readOnlyModelName =
+    shared || !llmManager
+      ? currentModelName
+      : isFollowUp
+        ? (ownModelName ?? currentModelName)
+        : undefined;
 
   // Incognito responses take no feedback: votes would persist reviewable
   // signal tied to a chat hidden from the owner's surfaces. The session's
@@ -95,9 +99,8 @@ export default function MessageToolbar({
   );
   const incognitoEnabled =
     (useIncognitoOptional()?.incognitoEnabled ?? false) || sessionIncognito;
-  // Without an LLM manager the viewer reads a chat that they do not own, such
-  // as a shared chat: only the owner rates its answers.
-  const showFeedback = !incognitoEnabled && llmManager !== null;
+  // A subagent's view has no LLM manager and takes no feedback either.
+  const showFeedback = !incognitoEnabled && !shared && llmManager !== null;
 
   const { ttsEnabled } = useVoiceStatus();
 
@@ -251,6 +254,7 @@ export default function MessageToolbar({
                 messageId !== undefined &&
                 parentMessage &&
                 !isFollowUp &&
+                !shared &&
                 llmManager && (
                   <Button
                     prominence="tertiary"

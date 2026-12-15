@@ -13680,6 +13680,9 @@
       "inputBar": {
         "startSessionButton": {
           "label": "Démarrer une nouvelle session"
+        },
+        "locked": {
+          "tooltip": "Seul le propriétaire de cette discussion peut envoyer des messages."
         }
       },
       "newChatButton": {
@@ -13688,6 +13691,11 @@
       "notFound": {
         "description": "Aucune discussion partagée avec l'ID spécifié n'a été trouvée.",
         "title": "Discussion partagée introuvable"
+      },
+      "modelSelector": {
+        "locked": {
+          "tooltip": "Seul le propriétaire de cette discussion peut changer de modèle."
+        }
       }
     },
     "welcome": {

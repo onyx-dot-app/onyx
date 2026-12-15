@@ -100,7 +100,6 @@ import {
   readWaitingToolRequests,
   stepRequestState,
   type ToolRequestEntry,
-  ToolRequestDeciderContext,
   type ToolRequestState,
   toolRequestState,
   useToolRequestUi,
@@ -113,6 +112,7 @@ import type {
 } from "@/app/app/services/streamingModels";
 import { processRawChatHistory } from "@/app/app/services/lib";
 import { handleSSEStream } from "@/lib/search/streamingUtils";
+import { SharedChatContext } from "@/lib/chat/sharedChat";
 import { SubagentPathContext } from "@/lib/chat/subagents";
 import { connectTarget } from "@/lib/chat/toolQuestions";
 import {
@@ -240,6 +240,11 @@ export interface StepPresentation {
   neutralTitle?: string;
 }
 
+/** The viewer reads a chat that they do not own (`SharedChatContext`). */
+export function useIsSharedChat(): boolean {
+  return useContext(SharedChatContext);
+}
+
 /**
  * How each step of a run shows. A step whose request waits has the status
  * `waiting`; a call whose approval did not pass stopped. Either way its note
@@ -254,7 +259,7 @@ export function useStepPresentations<S extends { packets: Packet[] }>(
 ): (StepPresentation & { step: S })[] {
   const tRequest = useTranslations("chat.messages.timeline.request");
   const tApproval = useTranslations("common.approvalCard");
-  const viewerDecides = useContext(ToolRequestDeciderContext);
+  const viewerDecides = !useIsSharedChat();
   const stepRequests = useMemo(
     () => steps.map((step) => readToolRequests(step.packets)),
     [steps]
@@ -343,7 +348,7 @@ export function useStepPresentations<S extends { packets: Packet[] }>(
 export function useAwaitingUser(rawPackets: Packet[]): AwaitingUser | null {
   const entries = readToolRequests(rawPackets);
   const states = useToolRequestStates(entries);
-  const viewerDecides = useContext(ToolRequestDeciderContext);
+  const viewerDecides = !useIsSharedChat();
   const resolvedIds = entries
     .filter((entry) => entry.outcome !== null)
     .map((entry) => entry.id)

@@ -48,7 +48,7 @@ import {
   type AuthError,
   useAuthErrors,
 } from "@/lib/timeline/chat/message/messageComponents/hooks/useAuthErrors";
-import { useAwaitingUser } from "@/lib/chat/hooks";
+import { useAwaitingUser, useIsSharedChat } from "@/lib/chat/hooks";
 import { readToolQuestions } from "@/lib/chat/toolQuestions";
 import { useRunStepOpenState } from "@/lib/timeline/components/RunStep";
 import type { ToolCallPlacement } from "@/lib/chat/toolApprovals";
@@ -417,6 +417,8 @@ const AgentMessage = React.memo(function AgentMessage({
     ]
   );
 
+  // Only the owner switches an answer's versions.
+  const shared = useIsSharedChat();
   const {
     currentMessageInd,
     includeMessageSwitcher,
@@ -425,7 +427,7 @@ const AgentMessage = React.memo(function AgentMessage({
   } = getMessageSwitching({
     nodeId,
     otherMessagesCanSwitchTo,
-    onMessageSelection,
+    onMessageSelection: shared ? undefined : onMessageSelection,
   });
 
   const {
