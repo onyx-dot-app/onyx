@@ -4,7 +4,7 @@ import json
 from collections.abc import Callable, Mapping, Sequence
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from onyx.chat.citation_utils import result_cites_documents
@@ -16,6 +16,7 @@ from onyx.chat.models import (
     PersonaPromptConfig,
     PromptMetadata,
     SearchPassages,
+    StepReplay,
 )
 from onyx.chat.prompt_formatting import (
     count_message_tokens,
@@ -801,20 +802,6 @@ def build_step_context(
     if reminder_message is not None:
         context.append(reminder_message.model_copy())
     return context
-
-
-class StepReplay(BaseModel):
-    """What a run that binds thinking to the conversation resends: each
-    earlier step's context before that step's message, by message id, and
-    the thinking of `thinking_ids` only."""
-
-    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
-    # The length of the history the contexts were built from. A shorter
-    # history was compacted, so its messages no longer match the thinking.
-    history_length: int
-    context: list[Message]
-    earlier_context: dict[str, list[Message]]
-    thinking_ids: frozenset[str]
 
 
 def _without_thinking(message: AssistantMessage) -> AssistantMessage:

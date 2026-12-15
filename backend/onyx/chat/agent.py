@@ -33,10 +33,10 @@ from onyx.chat.models import (
     PersonaPromptConfig,
     PromptMetadata,
     StagedChatFiles,
+    StepReplay,
 )
 from onyx.chat.prompt_utils import (
     SearchPassageCache,
-    StepReplay,
     build_chat_prompt,
     build_step_context,
     callable_tools,

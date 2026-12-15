@@ -2,10 +2,9 @@
 
 import pytest
 
-from onyx.chat.models import PersonaPromptConfig, PromptMetadata
+from onyx.chat.models import PersonaPromptConfig, PromptMetadata, StepReplay
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.chat.prompt_utils import (
-    StepReplay,
     build_chat_prompt,
     build_step_context,
     prepare_prompt,
