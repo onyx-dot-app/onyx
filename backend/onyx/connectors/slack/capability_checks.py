@@ -725,12 +725,28 @@ class _TokenAuthCheck(_SlackCheck):
         return CheckOutput(summary="Signed in to Slack")
 
 
+_PERM_SYNCED_ACCESS_TYPES = frozenset(AccessType.perm_synced_types())
+_PRIVATE_EXPOSURE_ADVISORY = (
+    "Onyx adds the bot to every private channel in scope. With this document "
+    "access, every user who can search this connector can read those private "
+    "messages. To limit each message to the members of its channel, set "
+    "Document Access to Sync with Slack."
+)
+
+
 class _OrgAdminTokenAuthCheck(_SlackCheck):
     """Signs in with the Org Admin token, then verifies what adding the bot to
     private channels needs: an install on the bot's Enterprise org, and both
     admin scopes. ``admin.conversations:write`` is read from the
     ``X-OAuth-Scopes`` header, since a functional probe would add a member to
-    a channel. Does not apply to a bot-only credential."""
+    a channel. Does not apply to a bot-only credential.
+
+    With a document access that does not sync permissions, it warns that the
+    private messages become readable to everyone who can search the connector.
+    The warning is here, not on the search: a token that signs in is a token
+    that indexing uses to add the bot, also when a search fails, and a sign-in
+    that cannot reach Slack fails the check.
+    """
 
     def __init__(self) -> None:
         super().__init__(
@@ -848,10 +864,15 @@ class _OrgAdminTokenAuthCheck(_SlackCheck):
             if admin_auth.user
             else "Signed in as Org Admin"
         )
+        advisories: list[CheckAdvisory] = []
+        if (
+            context.access_type is not None
+            and context.access_type not in _PERM_SYNCED_ACCESS_TYPES
+        ):
+            advisories.append(CheckAdvisory(message=_PRIVATE_EXPOSURE_ADVISORY))
         if unreported:
             # Partial, not inconclusive: the sign-in worked, so the checks
-            # after this one still run, and the private channel search still
-            # gives its document access advisory.
+            # after this one still run.
             return CheckOutput(
                 summary=summary,
                 description=(
@@ -860,8 +881,9 @@ class _OrgAdminTokenAuthCheck(_SlackCheck):
                     "header), so Onyx could not verify them.\nRe-run the checks."
                 ),
                 partial=True,
+                advisories=advisories,
             )
-        return CheckOutput(summary=summary)
+        return CheckOutput(summary=summary, advisories=advisories)
 
 
 def _require_bot_private_scopes(bot_auth: SlackAuthTestResponse) -> bool:
@@ -888,22 +910,10 @@ def _require_bot_private_scopes(bot_auth: SlackAuthTestResponse) -> bool:
     return True
 
 
-_PERM_SYNCED_ACCESS_TYPES = frozenset(AccessType.perm_synced_types())
-_PRIVATE_EXPOSURE_ADVISORY = (
-    "Onyx adds the bot to every private channel in scope. With this document "
-    "access, every user who can search this connector can read those private "
-    "messages. To limit each message to the members of its channel, set "
-    "Document Access to Sync with Slack."
-)
-
-
 class _OrgPrivateChannelListingCheck(_SlackCheck):
     """Searches the private channels of the bot's workspaces with the Org
     Admin token, as indexing does to find the channels to add the bot to. Slack refuses an
     admin without the permission to manage private channels.
-
-    With a document access that does not sync permissions, it warns that the
-    private messages become readable to everyone who can search the connector.
     """
 
     def __init__(self) -> None:
@@ -997,12 +1007,6 @@ class _OrgPrivateChannelListingCheck(_SlackCheck):
                 ),
                 rejections=_ORG_ADMIN_REJECTIONS,
             )
-        advisories: list[CheckAdvisory] = []
-        if (
-            context.access_type is not None
-            and context.access_type not in _PERM_SYNCED_ACCESS_TYPES
-        ):
-            advisories.append(CheckAdvisory(message=_PRIVATE_EXPOSURE_ADVISORY))
         if page.total_count is None:
             summary = "Private channel search works"
         else:
@@ -1010,7 +1014,7 @@ class _OrgPrivateChannelListingCheck(_SlackCheck):
                 f"{counted(page.total_count, 'private channel', 'private channels')} "
                 "found"
             )
-        return CheckOutput(summary=summary, advisories=advisories)
+        return CheckOutput(summary=summary)
 
 
 class _ChannelPatternsCheck(_SlackCheck):

@@ -257,9 +257,9 @@ class TestSignInAsOrgAdmin:
     def test_a_missing_scope_header_keeps_the_access_advisory(
         self, header_missing_for: str
     ) -> None:
-        """The private channel search depends on the sign-in, and only the
-        search warns that every user can read the private messages. Slack not
-        reporting the scopes must not skip it."""
+        """Slack not reporting the scopes makes the sign-in partial, and the
+        warning that every user can read the private messages stays. The
+        search after it still runs."""
         gateway = _org_gateway(
             _admin_auth(granted_scopes=None)
             if header_missing_for == "org_admin"
@@ -277,10 +277,58 @@ class TestSignInAsOrgAdmin:
         )
 
         assert sign_in.status == CapabilityCheckStatus.INCOMPLETE
-        assert search.status == CapabilityCheckStatus.PASSED
-        assert [advisory.message for advisory in search.advisories] == [
+        assert [advisory.message for advisory in sign_in.advisories] == [
             _PRIVATE_EXPOSURE_ADVISORY
         ]
+        assert search.status == CapabilityCheckStatus.PASSED
+
+    @pytest.mark.parametrize(
+        ("access_type", "warns"),
+        [
+            (AccessType.PUBLIC, True),
+            (AccessType.PRIVATE, True),
+            (AccessType.SYNC, False),
+            (AccessType.SYNC_RESTRICTED, False),
+            # Before the admin picks a document access.
+            (None, False),
+        ],
+    )
+    def test_warns_when_access_does_not_follow_channel_membership(
+        self, access_type: AccessType | None, warns: bool
+    ) -> None:
+        output = _run(_AUTH_CHECK_ID, _context(_org_gateway(), access_type=access_type))
+
+        assert output is not None
+        assert bool(output.advisories) is warns
+
+    def test_warns_also_when_the_search_fails(self) -> None:
+        """Indexing uses a token that signs in to add the bot, also after a
+        search that failed during setup."""
+        gateway = _org_gateway()
+        gateway.search_org_private_channels.side_effect = slack_error("internal_error")
+
+        sign_in, search = run_capability_checks(
+            [_CHECKS_BY_ID[_AUTH_CHECK_ID], _CHECKS_BY_ID[_LISTING_CHECK_ID]],
+            _context(gateway, access_type=AccessType.PUBLIC),
+        )
+
+        assert search.status != CapabilityCheckStatus.PASSED
+        assert [advisory.message for advisory in sign_in.advisories] == [
+            _PRIVATE_EXPOSURE_ADVISORY
+        ]
+
+    def test_does_not_warn_for_a_bot_only_credential(self) -> None:
+        context = _context(
+            autospec_gateway(),
+            credential_json={"slack_bot_token": "xoxb-t"},
+            access_type=AccessType.PUBLIC,
+        )
+
+        results = run_capability_checks(
+            [_CHECKS_BY_ID[_AUTH_CHECK_ID], _CHECKS_BY_ID[_LISTING_CHECK_ID]], context
+        )
+
+        assert all(not result.advisories for result in results)
 
 
 class TestSearchPrivateChannels:
@@ -329,30 +377,6 @@ class TestSearchPrivateChannels:
         with pytest.raises(NothingToCheckError, match="no workspace"):
             _run(_LISTING_CHECK_ID, _context(gateway))
         gateway.search_org_private_channels.assert_not_called()
-
-    @pytest.mark.parametrize(
-        ("access_type", "warns"),
-        [
-            (AccessType.PUBLIC, True),
-            (AccessType.PRIVATE, True),
-            (AccessType.SYNC, False),
-            (AccessType.SYNC_RESTRICTED, False),
-            # Before the admin picks a document access.
-            (None, False),
-        ],
-    )
-    def test_warns_when_access_does_not_follow_channel_membership(
-        self, access_type: AccessType | None, warns: bool
-    ) -> None:
-        gateway = _org_gateway()
-        gateway.search_org_private_channels.side_effect = page_side_effect(
-            SlackOrgChannelsPage(conversations=[], total_count=0)
-        )
-
-        output = _run(_LISTING_CHECK_ID, _context(gateway, access_type=access_type))
-
-        assert output is not None
-        assert bool(output.advisories) is warns
 
 
 class TestChannelChecksWithOrgAdmin:

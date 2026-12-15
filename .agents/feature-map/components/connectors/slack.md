@@ -21,8 +21,9 @@ per thread. With EE permission sync, a thread is readable by the members of its
 channel.
 
 On an Enterprise Grid org, the admin can pick the Bot and Org Admin Tokens
-method and add an Org Admin user token. Indexing then adds the bot to every
-private channel in scope, so nobody has to invite it.
+method and add an Org Admin user token. Indexing then tries to add the bot to
+every private channel in scope, so nobody has to invite it. A channel that
+Slack refuses to add the bot to, and that the bot is not in, is skipped.
 
 ---
 
@@ -84,9 +85,10 @@ response body, so a failed check shows them as Error Details.
 2. `exact-includes-validated` **Exact include entries are validated, other
    entries are not.** An unknown exact include entry raises in
    `connectors/slack/connector.py:_validate_channels_exist`. A regex include that matches nothing and an
-   unknown exclude entry are ignored. When an Org Admin token is set but its
-   search did not complete, an unknown exact entry is only logged: it can name
-   a private channel that the search did not get to.
+   unknown exclude entry are ignored. In the crawl, when an Org Admin token is
+   set but its search did not complete, an unknown exact entry is only logged:
+   it can name a private channel that the search did not get to. The slim
+   listing still raises for it ([[#slim-lists-org-admin-channels]]).
    `connectors/slack/connector.py:channel_in_scope`, used by `reindex`,
    skips the include check.
 3. `slim-ignores-start` **The slim listing ignores `start`.** A thread whose root is older than the
@@ -118,12 +120,14 @@ response body, so a failed check shows them as Error Details.
    the crawl indexes.** Pruning reads it, so a channel that it misses loses its
    documents. With an Org Admin token it adds the bot to the private channels
    that the bot is not in, so a channel that someone removed the bot from keeps
-   its documents. An Org Admin error after which a retry can succeed (a
-   connection error, `ratelimited`, a Slack server error, or an HTTP 429 or 5xx
-   response, in the sign-in, the search or an add) raises there. So does an
+   its documents when the search and the add succeed. An Org Admin error after which a retry can succeed (a
+   connection error, `ratelimited`, a Slack server error, an Enterprise
+   migration error, or an HTTP 429 or 5xx response, in the sign-in, the search
+   or an add) raises there, and so does a stop request before an add. So does an
    exact include entry that it cannot find, or that names a private channel
    that it cannot add the bot to. Otherwise a rejected token or a refused add
-   leaves out what the crawl also leaves out. After a failed add, the crawl
+   leaves out what the crawl also leaves out, and pruning removes the
+   documents of a channel that the bot is no longer in. After a failed add, the crawl
    and the slim listing still read a channel that the bot is in.
 7. `channel-and-access-move-together` **A channel and its access change
    together.** `SlackConnector._move_to_next_channel` reads the next channel's

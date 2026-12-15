@@ -405,6 +405,14 @@ _RETRY_LATER_ERRORS = [
     # A Slack server error whose body has no error code that Onyx knows.
     _slack_http_error(503, "unexpected_body"),
     _slack_http_error(429, "unexpected_body"),
+    # A body that is not JSON: the SDK raises with its raw response dict.
+    SlackApiError(
+        "unexpected body",
+        {"status": 503, "headers": {}, "body": "<html>Unavailable</html>"},
+    ),
+    # The workspace is in an Enterprise migration.
+    _slack_error("org_login_required"),
+    _slack_error("team_added_to_org"),
     URLError("Slack is unreachable"),
     TimeoutError("The read operation timed out"),
 ]
@@ -463,6 +471,20 @@ def test_an_admin_sign_in_error_that_a_retry_can_fix_stops_the_slim_listing(
 
     with pytest.raises(RuntimeError, match="Org Admin sign-in"):
         _slim_doc_ids(connector)
+    gateway.add_user_to_org_channel.assert_not_called()
+
+
+def test_a_stop_request_stops_the_slim_listing_before_an_add() -> None:
+    """An add cannot be undone, and Slack tells the channel about it."""
+    gateway = _gateway(
+        public=[], private=[], org_private=[{"id": "G2", "name": "secret"}]
+    )
+    callback = MagicMock()
+    callback.should_stop.return_value = True
+    connector = _connector(gateway)
+
+    with pytest.raises(RuntimeError, match="Stop signal"):
+        list(connector.retrieve_all_slim_docs_perm_sync(callback=callback))
     gateway.add_user_to_org_channel.assert_not_called()
 
 

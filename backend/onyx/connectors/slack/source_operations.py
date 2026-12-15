@@ -550,10 +550,14 @@ def slack_api_error_detail(error: SlackApiError) -> SourceApiError | None:
 
 
 def slack_api_error_status(error: SlackApiError) -> int | None:
-    """The HTTP status of a ``SlackApiError``. None when it carries no
-    ``SlackResponse``."""
+    """The HTTP status of a ``SlackApiError``. None when it carries none."""
     response = error.response
-    return response.status_code if isinstance(response, SlackResponse) else None
+    if isinstance(response, SlackResponse):
+        return response.status_code
+    # The SDK raises with its raw response dict when the body is not JSON.
+    if isinstance(response, dict) and isinstance(response.get("status"), int):
+        return response["status"]
+    return None
 
 
 _PageT = TypeVar("_PageT", bound=SlackPage)

@@ -1059,7 +1059,8 @@ class _ChannelsInScope(NamedTuple):
 
 
 # Slack errors after which a later request can succeed. The client already
-# retried the request.
+# retried the request. ``org_login_required`` and ``team_added_to_org``: the
+# workspace is in an Enterprise migration until the migration completes.
 _SLACK_RETRY_LATER_ERRORS = frozenset(
     {
         "ratelimited",
@@ -1067,6 +1068,8 @@ _SLACK_RETRY_LATER_ERRORS = frozenset(
         "fatal_error",
         "service_unavailable",
         "request_timeout",
+        "org_login_required",
+        "team_added_to_org",
     }
 )
 
@@ -1673,6 +1676,9 @@ class SlackConnector(
         def open_channel(channel: ChannelType) -> ChannelType | None:
             if channel["id"] not in scope.ids_to_join:
                 return channel
+            # An add cannot be undone, and Slack tells the channel about it.
+            if callback is not None and callback.should_stop():
+                raise RuntimeError("Slack slim listing: Stop signal detected")
             opened = self._add_bot_and_read_channel(
                 slack_client, channel["id"], retry_later_raises=True
             )
