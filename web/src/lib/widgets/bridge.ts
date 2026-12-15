@@ -1208,6 +1208,11 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       }
     });
   });
+  function sendPrompt(text) {
+    if (!userActed) return;
+    userActed = false;
+    post({ secret: secret, type: "prompt", text: String(text) });
+  }
   Object.defineProperty(window, "onyx", {
     value: Object.freeze({
       get theme() {
@@ -1217,13 +1222,11 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         if (typeof callback === "function") callbacks.push(callback);
       },
       applyChartTheme: applyChartTheme,
-      sendPrompt: function (text) {
-        if (!userActed) return;
-        userActed = false;
-        post({ secret: secret, type: "prompt", text: String(text) });
-      }
+      sendPrompt: sendPrompt
     })
   });
+  // The plain global, for compatibility with Claude models.
+  Object.defineProperty(window, "sendPrompt", { value: sendPrompt });
   setInterval(function () {
     post({ secret: secret, type: "alive" });
   }, 1000);

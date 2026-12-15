@@ -6,7 +6,7 @@ For one to four multiple-choice questions, the multiple-choice question tool, wh
 
 ### How sending works
 
-- `window.onyx.sendPrompt(text)` sends `text` as the user's next message, at once. Call it from the click handler of the widget's button, after the user has set the values. The button is the send action, so its label says so: "Send", "Submit choices", "Send these settings".
+- `sendPrompt(text)` sends `text` as the user's next message, at once. Call it from the click handler of the widget's button, after the user has set the values. The button is the send action, so its label says so: "Send", "Submit choices", "Send these settings".
 - The text is plain text of up to 4,000 characters.
 - `show_widget` returns at once, before the user acts. End your reply with a short line that asks the user to make their choices. Their message starts your next turn, and you continue from the values that it states.
 
@@ -47,8 +47,8 @@ The page styles the form parts:
   const pick = (name) => document.querySelector(`input[name=${name}]:checked`).value;
   const value = (id) => document.getElementById(id).value;
   document.getElementById("send").addEventListener("click", () =>
-    onyx.sendPrompt(`My chart preferences: type: ${pick("type")}; colors: ${pick("color")}; range: ${value("from")} to ${value("to")}.`));
+    sendPrompt(`My chart preferences: type: ${pick("type")}; colors: ${pick("color")}; range: ${value("from")} to ${value("to")}.`));
   document.getElementById("skip").addEventListener("click", () =>
-    onyx.sendPrompt("Skip the preferences and use your defaults."));
+    sendPrompt("Skip the preferences and use your defaults."));
 </script>
 ```

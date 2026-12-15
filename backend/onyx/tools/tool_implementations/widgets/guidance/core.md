@@ -60,6 +60,7 @@ Onyx sets these CSS variables on `:root` and updates them when the user switches
   - `<script src="/widget-libs/chart.js"></script>` for standard charts (Chart.js 4, global `Chart`).
   - `<script src="/widget-libs/d3.js"></script>` for custom data visuals (D3 7, global `d3`).
 - The code can be at most 64 KB. Generate repeated parts in a script loop.
+- `sendPrompt(text)` sends `text` to the chat as the user's next message, from a click in the visual.
 
 ## Size and layout
 

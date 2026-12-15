@@ -128,6 +128,10 @@ test("a prompt needs a user action: events that a script makes do not count", ()
     expect.objectContaining({ type: "prompt" }),
     "*"
   );
+  // The global is the same function, with the same gate.
+  expect((window as unknown as { sendPrompt: unknown }).sendPrompt).toBe(
+    onyx().sendPrompt
+  );
 });
 
 test("the visual's code cannot read the secret through a setter", () => {

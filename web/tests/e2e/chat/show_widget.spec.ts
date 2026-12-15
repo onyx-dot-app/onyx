@@ -95,14 +95,14 @@ const CHART_COLOUR_WIDGET = `
 const PROMPT_TEXT = "Plan a 3-day trip to Lisbon\nBudget: $2,000";
 const PROMPT_WIDGET = [
   "<button>Focus</button>",
-  `<button onclick="onyx.sendPrompt(${JSON.stringify(PROMPT_TEXT).replace(/"/g, "&quot;")})">Plan it</button>`,
+  `<button onclick="sendPrompt(${JSON.stringify(PROMPT_TEXT).replace(/"/g, "&quot;")})">Plan it</button>`,
   '<input id="field"><p id="timer"></p>',
   // Without a click in the frame, this asks for nothing.
-  "<script>onyx.sendPrompt('Sent without a click');",
+  "<script>sendPrompt('Sent without a click');",
   // After the send, a timer takes the focus back and asks again.
   "document.querySelectorAll('button')[1].addEventListener('click', function () { setTimeout(function () {",
   "  document.getElementById('field').focus();",
-  "  onyx.sendPrompt('Sent by a timer');",
+  "  sendPrompt('Sent by a timer');",
   "  document.getElementById('timer').textContent = 'tried';",
   "}, 1200); });</script>",
 ].join("\n");
