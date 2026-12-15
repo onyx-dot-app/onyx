@@ -849,14 +849,6 @@ class ChatFeature(AgentFeature):
         return self.code_cells.suspend(results)
 
 
-# Clients that render Mermaid code blocks in answers: the web chat, also in
-# the Chrome extension. The desktop launcher, mobile, the Slack and Discord
-# bots, the widget and API callers show the source as code.
-DIAGRAM_CLIENT_ORIGINS = frozenset(
-    {MessageOrigin.WEBAPP, MessageOrigin.CHROME_EXTENSION}
-)
-
-
 def build_chat_agent(
     state: AgentState,
     agent_id: str | None,
@@ -936,8 +928,7 @@ def build_chat_agent(
         and not is_subagent
         and setup.new_msg_req.origin is not MessageOrigin.DESKTOP,
         # A subagent's answer goes to its parent, not to a client.
-        renders_diagrams=not is_subagent
-        and setup.new_msg_req.origin in DIAGRAM_CLIENT_ORIGINS,
+        renders_diagrams=not is_subagent and setup.renders_rich_answers,
     )
     agent = feature.agent(
         state,

@@ -1059,6 +1059,7 @@ def bind_run_store(
         # them with its own, and None would fall back to the chat's options.
         tool_options=setup.new_msg_req.tool_options or ToolOptions(),
         browser_target=setup.browser_target,
+        origin=setup.new_msg_req.origin,
         approval_mode=setup.approval_mode,
         auto_approval_llm=partial(
             get_auto_approval_client,
@@ -1232,7 +1233,7 @@ def construct_chat_tools(
             tool_options=setup.new_msg_req.tool_options,
             search_usage_forcing_setting=setup.search_params.search_usage,
             approval_mode=setup.approval_mode,
-            widget_tools=setup.widget_tools,
+            widget_tools=setup.renders_rich_answers,
         )
         # A user's own setting offers chat search, whatever the agent's tool
         # selection and the memory settings.

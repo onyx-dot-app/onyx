@@ -43,9 +43,9 @@ AUTO_PLACE_AFTER_LATEST_MESSAGE = -1
 
 class MessageOrigin(str, Enum):
     """Origin of a chat message, for telemetry. The Slack and Discord bot
-    origins also keep the sandbox tools out of the turn, and only the web app,
-    the Chrome extension and turns with no origin get the widget tools
-    (chat/process_message.py)."""
+    origins also keep the sandbox tools out of the turn, and
+    RICH_ANSWER_ORIGINS decides which turns get rich answers. A turn that
+    the server starts takes the origin of the client that caused it."""
 
     WEBAPP = "webapp"
     CHROME_EXTENSION = "chrome_extension"
@@ -57,6 +57,12 @@ class MessageOrigin(str, Enum):
     DESKTOP = "desktop"
     UNKNOWN = "unknown"
     UNSET = "unset"
+
+
+# The clients whose chat renders rich answers: Mermaid code blocks and inline
+# visuals. The desktop launcher, mobile, the Slack and Discord bots, the
+# widget and API callers show the source as code.
+RICH_ANSWER_ORIGINS = frozenset({MessageOrigin.WEBAPP, MessageOrigin.CHROME_EXTENSION})
 
 
 class MessageResponseIDInfo(BaseModel):

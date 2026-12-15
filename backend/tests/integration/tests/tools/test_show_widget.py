@@ -6,14 +6,23 @@ from collections.abc import Callable, Iterator
 from typing import Any
 from uuid import UUID, uuid4
 
+import httpx2
 import pytest
 from sqlalchemy import update
 
+from onyx.agents.models import MessageDelivery
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import Tool
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.override_models import LLMOverride
-from onyx.server.query_and_chat.models import MessageOrigin
+from onyx.prompts.chat_prompts import DIAGRAM_GUIDANCE
+from onyx.server.query_and_chat.models import (
+    CurrentStreamInfo,
+    MessageOrigin,
+    PendingChatMessageRequest,
+    SendMessageRequest,
+)
+from onyx.tools.constants import REQUEST_USER_INPUT_TOOL_NAME
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.widgets.shapes import WIDGET_SHAPES
 from tests.integration.common_utils.constants import API_SERVER_URL
@@ -36,6 +45,16 @@ SVG = (
 )
 SHOWN = "Shown to the user as `revenue_bar`."
 WIDGET_TOOL_NAMES = {"show_widget", *(s.guide_name for s in WIDGET_SHAPES.values())}
+DIAGRAM_LINE = DIAGRAM_GUIDANCE.strip()
+QUESTION = {
+    "id": "scope",
+    "header": "Scope",
+    "question": "Who should get the email?",
+    "options": [
+        {"label": "Team", "description": "Only the team."},
+        {"label": "Company", "description": "Everyone."},
+    ],
+}
 
 
 def _script_visual(
@@ -51,7 +70,7 @@ def _script_visual(
                 ToolCall(
                     id=f"guide-{family.value}",
                     name=guide,
-                    arguments={"modules": ["chart"], "platform": None},
+                    arguments={"modules": ["chart"]},
                 )
             ],
             conditions=RequestConditions(
@@ -223,6 +242,15 @@ def visuals_disabled(visuals_tool_id: int) -> Iterator[None]:
             db_session.commit()
 
 
+def _chat_request(mock_llm: MockLLMScript, nonce: str) -> RecordedRequest | None:
+    chat = [
+        request
+        for request in mock_llm.requests
+        if nonce in request.prompt_text and not request.is_tool_free
+    ]
+    return chat[-1] if chat else None
+
+
 def _offered_tools(
     admin_user: DATestUser,
     mock_llm: MockLLMScript,
@@ -246,34 +274,161 @@ def _offered_tools(
         assert response.error is None, response.error
     finally:
         ChatSessionManager.delete(session, admin_user)
-    chat: list[RecordedRequest] = [
-        request
-        for request in mock_llm.requests
-        if nonce in request.prompt_text and not request.is_tool_free
-    ]
-    return set(chat[-1].tools) if chat else set()
+    request = _chat_request(mock_llm, nonce)
+    return set(request.tools) if request is not None else set()
 
 
+def _rich_answers(request: RecordedRequest | None) -> bool:
+    """The turn's request offers the visuals and its prompt has the Mermaid
+    line, or it has neither."""
+    assert request is not None
+    tools = set(request.tools)
+    offered = {"show_widget", "read_widget_guide"} <= tools
+    assert offered or not tools & WIDGET_TOOL_NAMES
+    assert offered == (DIAGRAM_LINE in request.prompt_text)
+    return offered
+
+
+# A raw API caller sends no origin (UNSET).
 @pytest.mark.parametrize(
-    ("origin", "offered"),
+    ("origin", "rich"),
     [
         (MessageOrigin.WEBAPP, True),
         (MessageOrigin.CHROME_EXTENSION, True),
-        (MessageOrigin.UNSET, True),
+        (MessageOrigin.UNSET, False),
+        (MessageOrigin.UNKNOWN, False),
+        (MessageOrigin.API, False),
         (MessageOrigin.SLACKBOT, False),
         (MessageOrigin.MOBILE, False),
-        (MessageOrigin.API, False),
+        (MessageOrigin.DESKTOP, False),
     ],
 )
-def test_only_clients_that_show_visuals_are_offered_the_tools(
+def test_only_the_web_chat_gets_visuals_and_the_mermaid_line(
     admin_user: DATestUser,
     mock_llm: MockLLMScript,
     origin: MessageOrigin,
-    offered: bool,
+    rich: bool,
 ) -> None:
-    tools = _offered_tools(admin_user, mock_llm, origin=origin)
-    assert ({"show_widget", "read_widget_guide"} <= tools) == offered
-    assert offered or not tools & WIDGET_TOOL_NAMES
+    nonce = uuid4().hex
+    session = ChatSessionManager.create(user_performing_action=admin_user)
+    try:
+        response = ChatSessionManager.send_message(
+            session.id, f"Hello. {nonce}", admin_user, origin=origin
+        )
+        assert response.error is None, response.error
+    finally:
+        ChatSessionManager.delete(session, admin_user)
+    assert _rich_answers(_chat_request(mock_llm, nonce)) == rich
+
+
+@pytest.mark.parametrize(
+    ("origin", "rich"), [(MessageOrigin.WEBAPP, True), (MessageOrigin.MOBILE, False)]
+)
+def test_a_resumed_response_keeps_the_client_of_its_turn(
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+    streaming_api: str,
+    origin: MessageOrigin,
+    rich: bool,
+) -> None:
+    """The model asks a question; the answer resumes the parked response as
+    a turn that the server starts, for the client that sent the question's
+    turn."""
+    nonce = uuid4().hex
+    mock_llm.conversation(
+        nonce,
+        Reply(
+            tool_calls=[
+                ToolCall(
+                    id="ask",
+                    name=REQUEST_USER_INPUT_TOOL_NAME,
+                    arguments={"questions": [QUESTION]},
+                )
+            ],
+            conditions=RequestConditions(offers=[REQUEST_USER_INPUT_TOOL_NAME]),
+        ),
+        Reply(text="Done.", conditions=RequestConditions(has_results_for=["ask"])),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    session = ChatSessionManager.create(user_performing_action=admin_user)
+    try:
+        with httpx2.Client(
+            base_url=streaming_api,
+            headers=admin_user.headers,
+            cookies=admin_user.cookies,
+            timeout=60,
+        ) as http:
+            with http.stream(
+                "POST",
+                "/chat/send-chat-message",
+                json=SendMessageRequest(
+                    chat_session_id=session.id,
+                    message=f"Ask me. {nonce}",
+                    origin=origin,
+                ).model_dump(mode="json"),
+            ) as asked:
+                asked.raise_for_status()
+                asked.read()
+            [question_id] = [
+                packet["obj"]["question_request_id"]
+                for packet in _replayed(session.id, admin_user)
+                if packet["obj"]["type"] == "tool_question_request"
+            ]
+            answered = http.post(
+                f"/chat/question-requests/{question_id}/answers",
+                json={"answers": [{"question_id": "scope", "option_labels": ["Team"]}]},
+            )
+            answered.raise_for_status()
+            continuation = CurrentStreamInfo.model_validate(
+                answered.json()["continuation"]
+            )
+            with http.stream(
+                "GET",
+                f"/chat/chat-session/{session.id}/resume-stream",
+                params={"cursor": 0, "stream_id": continuation.stream_id},
+            ) as resumed_stream:
+                resumed_stream.raise_for_status()
+                resumed_stream.read()
+    finally:
+        ChatSessionManager.delete(session, admin_user)
+    first, resumed = mock_llm.requests_in(nonce)
+    assert _rich_answers(first) == rich
+    assert _rich_answers(resumed) == rich
+
+
+def test_a_queued_turn_gets_no_visuals(
+    admin_user: DATestUser, mock_llm: MockLLMScript
+) -> None:
+    """A queued message saves no client, so its turn renders for any
+    client."""
+    nonce = uuid4().hex
+    mock_llm.conversation(
+        nonce,
+        Reply(text="Sent."),
+        Reply(text="Queued."),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    session = ChatSessionManager.create(user_performing_action=admin_user)
+    try:
+        sent = ChatSessionManager.send_message(
+            session.id, f"Hello. {nonce}", admin_user, origin=MessageOrigin.WEBAPP
+        )
+        assert sent.error is None, sent.error
+        client.post(
+            f"{API_SERVER_URL}/chat/chat-session/{session.id}/pending-messages",
+            json=PendingChatMessageRequest(
+                message="Queued", delivery=MessageDelivery.QUEUE
+            ).model_dump(mode="json"),
+            headers=admin_user.headers,
+        ).raise_for_status()
+        mock_llm.wait_for_requests(
+            nonce, 2, timeout=60, failure_message="the queued turn did not start"
+        )
+    finally:
+        ChatSessionManager.delete(session, admin_user)
+    first, queued = mock_llm.requests_in(nonce)
+    assert _rich_answers(first)
+    assert not _rich_answers(queued)
 
 
 def test_a_custom_agent_without_the_row_is_not_offered_the_tools(

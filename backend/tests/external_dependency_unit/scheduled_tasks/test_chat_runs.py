@@ -105,6 +105,7 @@ from onyx.scheduled_tasks.executor import _fail, _start_run, run_scheduled_task_
 from onyx.server.query_and_chat.chat_backend import answer_questions
 from onyx.server.query_and_chat.models import (
     ChatQuestionAnswersRequest,
+    MessageOrigin,
     SendMessageRequest,
 )
 from onyx.server.query_and_chat.streaming_models import APPROVAL_EXPIRED
@@ -888,7 +889,7 @@ def test_deleting_a_running_run_chat_cancels_the_run(
     assert len(sent) == 1
 
 
-def test_a_run_sends_its_turn_in_the_task_time_zone(
+def test_a_run_sends_its_turn_from_the_web_in_the_task_time_zone(
     db_session: Session,
     owner: User,
     cleanup: list[int],  # noqa: ARG001
@@ -909,7 +910,9 @@ def test_a_run_sends_its_turn_in_the_task_time_zone(
     with patch("onyx.scheduled_tasks.executor.run_chat_turn", capture_turn):
         run_scheduled_task_logic(run.id)
 
-    assert [request.timezone for request in sent] == ["America/Los_Angeles"]
+    assert [(request.timezone, request.origin) for request in sent] == [
+        ("America/Los_Angeles", MessageOrigin.WEBAPP)
+    ]
 
 
 def test_a_run_of_a_deactivated_owner_fails_before_its_chat(

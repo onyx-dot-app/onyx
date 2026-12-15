@@ -31,7 +31,7 @@ from onyx.db.scheduled_task import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import ApprovalMode
-from onyx.server.query_and_chat.models import SendMessageRequest
+from onyx.server.query_and_chat.models import MessageOrigin, SendMessageRequest
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import CURRENT_USER_ID_CONTEXTVAR
@@ -51,11 +51,13 @@ def run_scheduled_task_logic(run_id: UUID) -> None:
         try:
             run_chat_turn(
                 # The task's time zone sets the date in the model's
-                # instructions, so a run sees the date its owner sees.
+                # instructions, so a run sees the date its owner sees. The
+                # owner reads the run's chat in the web app.
                 new_msg_req=SendMessageRequest(
                     message=prompt,
                     chat_session_id=chat_session_id,
                     timezone=task_timezone,
+                    origin=MessageOrigin.WEBAPP,
                 ),
                 user=user,
                 approval_mode=ApprovalMode.INTERACTIVE,

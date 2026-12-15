@@ -602,7 +602,7 @@
   Mermaid theme. Message copy keeps the source as a code block. In a turn from the web
   app or the Chrome extension, the default system prompt's
   `{{DIAGRAM_GUIDANCE}}` (`backend/onyx/prompts/chat_prompts.py`) tells the
-  model that Mermaid blocks render (`backend/onyx/chat/agent.py:DIAGRAM_CLIENT_ORIGINS`);
+  model that Mermaid blocks render (`backend/onyx/server/query_and_chat/models.py:RICH_ANSWER_ORIGINS`);
   other clients show the source as code and get nothing.
 - **A user sees a visual that the model drew.** A `show_widget` call (the
   Visuals tool) has no timeline step: `ProcessorState.widgetGroupKeys` keeps

@@ -186,7 +186,7 @@ preamble and growing history.
 **System prompt.** `chat/prompt_utils.py:build_system_prompt` resolves the
 `{{CURRENT_DATETIME}}`, `{{CITATION_GUIDANCE}}`, `{{REMINDER_TAG_DESCRIPTION}}`
 and `{{DIAGRAM_GUIDANCE}}` tags (the last has text only when the turn's
-client renders Mermaid diagrams, `chat/agent.py:DIAGRAM_CLIENT_ORIGINS`,
+client renders Mermaid diagrams, `backend/onyx/server/query_and_chat/models.py:RICH_ANSWER_ORIGINS`,
 and in token estimates), adds the shared user-information framing and company context, then adds
 a `# Tools` section with the guidance that spans tools: the search guidance,
 open a URL after a web search, the sandbox tools and code mode. With sandbox

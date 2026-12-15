@@ -32,6 +32,7 @@ from onyx.db.models import (
 )
 from onyx.db.question_request import resolve_question_requests__no_commit
 from onyx.llm.override_models import LLMOverride
+from onyx.server.query_and_chat.models import MessageOrigin
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.utils.postgres_sanitization import sanitize_json_like
@@ -133,23 +134,25 @@ def parked_response_browser(session: Session, message_id: int) -> BrowserTarget 
 
 def parked_response_settings(
     session: Session, message_id: int
-) -> tuple[LLMOverride | None, ToolOptions | None]:
+) -> tuple[LLMOverride | None, ToolOptions | None, MessageOrigin | None]:
     """The model that a parked response ran, by its saved configuration,
-    with its display name and temperature, and the tools and search filters
-    of its request; each is None when its checkpoint names none."""
+    with its display name and temperature, the tools and search filters of
+    its request, and the client that sent its turn; each is None when its
+    checkpoint names none."""
     row = session.execute(
         select(
             ChatResponseCheckpoint.state["model_configuration_id"].as_integer(),
             ChatResponseCheckpoint.state["temperature"].as_float(),
             ChatResponseCheckpoint.state["tool_options"],
+            ChatResponseCheckpoint.state["origin"].as_string(),
             ChatMessage.model_display_name,
         )
         .join(ChatMessage, ChatMessage.id == ChatResponseCheckpoint.chat_message_id)
         .where(ChatResponseCheckpoint.chat_message_id == message_id)
     ).one_or_none()
     if row is None:
-        return None, None
-    configuration_id, temperature, tool_options, display_name = row
+        return None, None, None
+    configuration_id, temperature, tool_options, origin, display_name = row
     return (
         LLMOverride(
             model_configuration_id=configuration_id,
@@ -159,6 +162,7 @@ def parked_response_settings(
         if configuration_id is not None
         else None,
         _saved_tool_options(tool_options),
+        None if origin is None else MessageOrigin(origin),
     )
 
 
