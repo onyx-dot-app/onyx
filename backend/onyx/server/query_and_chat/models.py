@@ -563,6 +563,8 @@ class ChatSessionProcessingStatus(BaseModel):
     # Queued input or unread root results can start a turn now; a paused queue cannot.
     has_startable_input: bool = False
     latest_response_id: int | None = None
+    # A continuation changes the status of the same response.
+    latest_response_status: RunStatus | None = None
     current_stream: CurrentStreamInfo | None = None
     # Changes when an approval request of the chat opens, is decided or is
     # removed; reload the session to show the requests. Opaque, and empty

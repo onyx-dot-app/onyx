@@ -480,7 +480,10 @@ describe("useChatSessionStatus", () => {
     });
   }
 
-  function serveIdleStatus(latestResponseId: number | null = null) {
+  function serveIdleStatus(response?: {
+    id: number;
+    status: Message["responseStatus"];
+  }) {
     return jest.spyOn(global, "fetch").mockImplementation(
       async () =>
         new Response(
@@ -489,7 +492,8 @@ describe("useChatSessionStatus", () => {
             current_stream: null,
             has_startable_input: false,
             has_active_subagents: false,
-            latest_response_id: latestResponseId,
+            latest_response_id: response?.id ?? null,
+            latest_response_status: response?.status ?? null,
             approvals_version: "",
           }),
           { status: 200, headers: { "Content-Type": "application/json" } }
@@ -566,17 +570,20 @@ describe("useChatSessionStatus", () => {
     expect(statusReads(fetchMock)).toBe(1);
   });
 
-  it("reloads a suspended reply once if its continuation finished between status reads", async () => {
+  it("loads a continuation that finishes between polls with the same ID and approvals version", async () => {
     jest.mocked(refreshChatSession).mockClear();
     startChat("finished", "input", [request("a", 1)], "suspended");
-    const fetchMock = serveIdleStatus(2);
+    const response = {
+      id: 2,
+      status: "suspended" as Message["responseStatus"],
+    };
+    const fetchMock = serveIdleStatus(response);
     renderHook(() => useChatSessionQueue(true), { wrapper: fresh });
     await waitFor(() => expect(statusReads(fetchMock)).toBe(1));
     await passPoll();
     expect(refreshChatSession).not.toHaveBeenCalled();
 
-    // A history read sees the decision but still holds the suspended reply.
-    // The status, including the response ID and approvals version, stays idle.
+    // History sees the decision before dispatch starts the continuation.
     act(() => {
       const store = useChatSessionStore.getState();
       const tree = new Map(store.sessions.get("finished")?.messageTree);
@@ -585,11 +592,17 @@ describe("useChatSessionStatus", () => {
       store.updateSessionMessageTree("finished", tree);
     });
     await passPoll();
+    expect(refreshChatSession).not.toHaveBeenCalled();
+
+    response.status = "complete";
+    await passPoll();
     expect(refreshChatSession).toHaveBeenCalledTimes(1);
     expect(refreshChatSession).toHaveBeenCalledWith(
       "finished",
       expect.any(String)
     );
+    await passPoll();
+    expect(refreshChatSession).toHaveBeenCalledTimes(1);
   });
 
   it("keeps polling when a suspended reply already includes the decision", async () => {

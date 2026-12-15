@@ -79,6 +79,7 @@ function serveSession(session: BackendChatSession) {
       approvals_version: "0",
       has_active_subagents: false,
       latest_response_id: null,
+      latest_response_status: null,
     };
     const body =
       path === SWR_KEYS.pendingChatMessages("session")

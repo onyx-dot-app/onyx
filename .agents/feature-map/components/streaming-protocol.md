@@ -632,7 +632,9 @@ its background task end ([[#pure-asgi-middleware]]).
     polls while `has_startable_input` or `has_active_subagents` is true, and
     checks `current_stream` and `latest_response_id` (the newest response on
     the selected branch) to follow automatic replies, including replies that
-    finish between polls. An automatic reply's
+    finish between polls. The same branch read supplies `latest_response_status`.
+    A continuation can finish between polls and keep its response ID.
+    An automatic reply's
     `MessageResponseIDInfo` has no `user_message_id`; session history returns
     its hidden parent with `message_type: "agent_results"`.
     Other clients wait for the session to become idle. Mobile's

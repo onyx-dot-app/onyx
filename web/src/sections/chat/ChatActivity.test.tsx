@@ -38,6 +38,7 @@ const STATUS: ChatSessionStatus = {
   has_active_subagents: false,
   has_startable_input: false,
   latest_response_id: null,
+  latest_response_status: null,
   approvals_version: "",
 };
 

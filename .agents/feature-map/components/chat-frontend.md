@@ -1434,9 +1434,9 @@ waiting approval, question or suspended reply, or while `has_startable_input` or
 `has_active_subagents` is true. Another tab or client can decide that request
 and continue the response there; the poll sees `is_processing`, a new
 `latest_response_id` or a new `approvals_version` and refreshes the chat.
-If history shows a suspended reply with no waiting request, the queue
-refreshes that reply even when status is idle and both values match.
-The continuation may have finished before the first poll.
+If a suspended reply finishes between polls, only `latest_response_status`
+may change. The queue reloads when the server reports a terminal status
+for that same reply.
 The header's activity button (`sections/chat/ChatActivity.tsx`) shows once a
 chat has a waiting request, a background agent or a published file. It sits
 after the share menu. The extension page (`app/nrf/NRFPage.tsx`) has no app

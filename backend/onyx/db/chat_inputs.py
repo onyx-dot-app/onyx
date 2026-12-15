@@ -478,7 +478,9 @@ def read_chat_inbox(session: Session, chat_session_id: UUID) -> ChatInbox:
     """
     selected, branch = get_selected_branch(session, chat_session_id)
     inbox = ChatInbox(
-        branch=branch, selected_response_id=selected.id if selected else None
+        branch=branch,
+        selected_response_id=selected.id if selected else None,
+        selected_response_status=selected.response_status if selected else None,
     )
     has_inputs = has_chat_inputs(session, chat_session_id)
     # A parked agent has a result row, so only a parked root response can wait

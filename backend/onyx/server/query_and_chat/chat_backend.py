@@ -1831,6 +1831,7 @@ def get_chat_session_processing_status(
     resumes_agents = any(not run.is_root for run in inbox.resumable_runs)
     status = ChatSessionProcessingStatus(
         latest_response_id=inbox.selected_response_id,
+        latest_response_status=inbox.selected_response_status,
         has_active_subagents=any(result.is_running for result in inbox.results)
         or bool(inbox.child_work)
         or resumes_agents,

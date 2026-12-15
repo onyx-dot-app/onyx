@@ -162,6 +162,7 @@ const IDLE_STATUS: ChatSessionStatus = {
   has_startable_input: false,
   approvals_version: "1",
   latest_response_id: 2,
+  latest_response_status: "complete",
 };
 let chatStatus = IDLE_STATUS;
 

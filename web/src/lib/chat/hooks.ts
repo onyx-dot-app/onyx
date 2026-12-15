@@ -725,25 +725,16 @@ export function useChatSessionStatus(sessionId: string | null) {
       };
     })
   );
-  const { awaitingContinuation, decidedResponseId } = useMemo(() => {
+  const { awaitingContinuation, suspendedResponseId } = useMemo(() => {
     if (!idleTree) return { awaitingContinuation: false };
     const chain = getLatestMessageChain(idleTree);
     const latest = chain.at(-1);
     const suspended = latest?.responseStatus === "suspended";
-    const waiting = readWaitingToolRequests(
-      idleTree,
-      NO_LOCAL_DECISIONS,
-      chain
-    );
-    // Another tab can answer between the server reading the reply and its
-    // question. Its continuation can finish without changing either the
-    // response ID or the approvals version again.
     return {
-      awaitingContinuation: suspended || waiting.length > 0,
-      decidedResponseId:
-        suspended && !waiting.some(({ response }) => response === latest)
-          ? latest.messageId
-          : undefined,
+      awaitingContinuation:
+        suspended ||
+        readWaitingToolRequests(idleTree, NO_LOCAL_DECISIONS, chain).length > 0,
+      suspendedResponseId: suspended ? latest.messageId : undefined,
     };
   }, [idleTree]);
   const key = sessionId ? SWR_KEYS.chatSessionStatus(sessionId) : null;
@@ -769,7 +760,7 @@ export function useChatSessionStatus(sessionId: string | null) {
       onErrorRetry: skipRetryOnAuthError,
     }
   );
-  return { data, mutate, decidedResponseId };
+  return { data, mutate, suspendedResponseId };
 }
 
 /**
@@ -817,7 +808,7 @@ export function useChatSessionQueue(
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
-  const { data: status, decidedResponseId } =
+  const { data: status, suspendedResponseId } =
     useChatSessionStatus(statusSessionId);
 
   // An idle chat can miss work started elsewhere. Before its first load a
@@ -827,14 +818,21 @@ export function useChatSessionQueue(
     if (!sessionId || !status || !idle) return;
     const session = useChatSessionStore.getState().sessions.get(sessionId);
     if (!session) return;
+    // A continuation can finish between polls without changing the
+    // response ID or the approvals version.
+    const finishedContinuation =
+      status.latest_response_id === suspendedResponseId &&
+      status.latest_response_status != null &&
+      status.latest_response_status !== "suspended" &&
+      status.latest_response_status !== "running";
     if (
+      finishedContinuation ||
       status.is_processing ||
       status.approvals_version !== (loadedApprovalsVersion ?? "") ||
       (status.latest_response_id !== null &&
-        (status.latest_response_id === decidedResponseId ||
-          !getLatestMessageChain(session.messageTree).some(
-            (message) => message.messageId === status.latest_response_id
-          )))
+        !getLatestMessageChain(session.messageTree).some(
+          (message) => message.messageId === status.latest_response_id
+        ))
     )
       void refreshChatSession(sessionId, checkFailed);
   }, [
@@ -842,7 +840,7 @@ export function useChatSessionQueue(
     status,
     idle,
     loadedApprovalsVersion,
-    decidedResponseId,
+    suspendedResponseId,
     checkFailed,
   ]);
 

@@ -103,6 +103,7 @@ export interface ChatSessionStatus {
   /** Pending input can start a run now; false while the queue is paused. */
   has_startable_input: boolean;
   latest_response_id: number | null;
+  latest_response_status: RunStatus | null;
   /** Changes when any approval request or question of the chat session
    * opens or resolves, on any branch, a reply's or a background
    * subagent's. */
