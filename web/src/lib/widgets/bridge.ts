@@ -101,6 +101,53 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     lastHeight = height;
     post({ secret: secret, type: "size", height: height });
   }
+  // A diagram node's texts sit centered in its box, as one block: the frame
+  // owns this layout, so a box that moved keeps its name and note inside it.
+  function layoutNodes() {
+    document.querySelectorAll(".node").forEach(function (node) {
+      var rect = node.querySelector(":scope > rect");
+      var texts = node.querySelectorAll(":scope > text");
+      if (!rect || texts.length === 0) return;
+      var number = function (name) {
+        return parseFloat(rect.getAttribute(name));
+      };
+      var box = {
+        x: number("x"),
+        y: number("y"),
+        width: number("width"),
+        height: number("height")
+      };
+      if (!(box.width > 0 && box.height > 0)) box = rect.getBBox();
+      var centerX = (box.x || 0) + box.width / 2;
+      var centerY = (box.y || 0) + box.height / 2;
+      // A transform on the rect itself moves it within the group.
+      var own = rect.transform && rect.transform.baseVal.consolidate();
+      if (own) {
+        var m = own.matrix;
+        var x = centerX;
+        centerX = m.a * x + m.c * centerY + m.e;
+        centerY = m.b * x + m.d * centerY + m.f;
+      }
+      // Lines step by 0.7 of the two font sizes: 14px and 12px put the name
+      // and the note 9px above and below the center.
+      var sizes = Array.prototype.map.call(texts, function (text, index) {
+        return parseFloat(getComputedStyle(text).fontSize) || (index === 0 ? 14 : 12);
+      });
+      var steps = sizes.slice(1).map(function (size, index) {
+        return (sizes[index] + size) * 0.35;
+      });
+      var y =
+        centerY -
+        steps.reduce(function (sum, step) {
+          return sum + step;
+        }, 0);
+      texts.forEach(function (text, index) {
+        if (index > 0) y += 2 * steps[index - 1];
+        text.setAttribute("x", String(centerX));
+        text.setAttribute("y", String(y));
+      });
+    });
+  }
   function leave() {
     if (left) return;
     left = true;
@@ -126,6 +173,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       }
       document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));
       window.dispatchEvent(new Event("load"));
+      layoutNodes();
       size();
     })();
   }
@@ -154,6 +202,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
             easing: "ease-out"
           });
       });
+    layoutNodes();
     size();
     if (final) {
       rendered = true;
@@ -430,6 +479,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     if (loaded) return;
     loaded = true;
     post({ secret: secret, type: "ready" });
+    layoutNodes();
     size();
     new ResizeObserver(size).observe(document.body);
   });

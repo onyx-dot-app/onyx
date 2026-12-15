@@ -8,7 +8,7 @@ A mermaid code block is the quickest way to draw a flowchart, a sequence, a time
 
 The page styles diagram parts, so the SVG stays short:
 
-- `<g class="node tone-2">` with a `rect`, then a `text` for the name and a `text` for the note: a box in the tone's fill and line, the name in the tone's text color at weight 600, the note under it. A `node` without a tone is neutral.
+- `<g class="node tone-2">` with a `rect`, then a `text` for the name and a `text` for the note: a box in the tone's fill and line, the name in the tone's text color at weight 600, the note under it. The page centers the texts in the box, so they need no `x` or `y`. A `node` without a tone is neutral.
 - `<path class="edge">`: a 1.25px muted line with an arrowhead at its end. `edge dashed` marks a different kind of link.
 - `<text class="edge-label">`: small muted text on or beside an edge.
 - `<rect class="swatch">` inside a `tone-N` group: a legend key.
@@ -32,10 +32,10 @@ Boxes of 160 × 56 on columns 140, 340, 540 and rows 48, 154:
   <title>Request flow: browser to API, API to Postgres and the worker</title>
   <g class="tone-2"><rect class="swatch" x="470" y="30" width="10" height="10"/><text class="edge-label" x="488" y="39">Services</text></g>
   <g class="tone-3"><rect class="swatch" x="470" y="52" width="10" height="10"/><text class="edge-label" x="488" y="61">Data stores</text></g>
-  <g class="node"><rect x="60" y="20" width="160" height="56"/><text x="140" y="40">Browser</text><text x="140" y="58">Client app</text></g>
-  <g class="node tone-2"><rect x="260" y="20" width="160" height="56"/><text x="340" y="40">API</text><text x="340" y="58">HTTP and auth</text></g>
-  <g class="node tone-3"><rect x="60" y="126" width="160" height="56"/><text x="140" y="146">Postgres</text><text x="140" y="164">Primary data</text></g>
-  <g class="node tone-2"><rect x="460" y="126" width="160" height="56"/><text x="540" y="146">Worker</text><text x="540" y="164">Background jobs</text></g>
+  <g class="node"><rect x="60" y="20" width="160" height="56"/><text>Browser</text><text>Client app</text></g>
+  <g class="node tone-2"><rect x="260" y="20" width="160" height="56"/><text>API</text><text>HTTP and auth</text></g>
+  <g class="node tone-3"><rect x="60" y="126" width="160" height="56"/><text>Postgres</text><text>Primary data</text></g>
+  <g class="node tone-2"><rect x="460" y="126" width="160" height="56"/><text>Worker</text><text>Background jobs</text></g>
   <path class="edge" d="M220 48 H260"/>
   <path class="edge" d="M340 76 V101 H140 V126"/>
   <path class="edge dashed" d="M340 76 V101 H540 V126"/>

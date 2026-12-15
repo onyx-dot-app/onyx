@@ -1,4 +1,5 @@
 import { test, expect } from "@tests/e2e/chat/fixtures";
+import type { Frame } from "@playwright/test";
 import { ChatVisual } from "@tests/e2e/pages/ChatVisual";
 import {
   addMockLlmConversation,
@@ -47,6 +48,8 @@ const COUNTER_WIDGET = [
 // The mock LLM holds its stream after the first third of the arguments: the
 // first paragraph arrives, the rest and the script after the release.
 const STREAMING_WIDGET = [
+  // A model that moved the box 6px up and left its texts at the old place.
+  '<svg viewBox="0 0 680 70"><g class="node tone-3"><rect x="60" y="12" width="160" height="56" transform="translate(0,-6)"/><text x="140" y="40">Postgres</text><text x="140" y="58">Primary data</text></g></svg>',
   '<p id="first">First part</p>',
   ...Array.from({ length: 30 }, (_, i) => `<p class="later">Row ${i}</p>`),
   '<p id="ran">not run</p>',
@@ -180,6 +183,25 @@ const visualTest = test.extend<{ sessionId: string }>({
   },
 });
 
+/** The node's texts, as one block, sit centered inside its box. */
+async function expectNodeTextCentered(frame: Frame): Promise<void> {
+  const layout = await frame.evaluate(() => {
+    const node = document.querySelector(".node")!;
+    const box = node.querySelector("rect")!.getBoundingClientRect();
+    const texts = Array.from(node.querySelectorAll("text"), (text) =>
+      text.getBoundingClientRect()
+    );
+    const top = Math.min(...texts.map((text) => text.top));
+    const bottom = Math.max(...texts.map((text) => text.bottom));
+    return {
+      inside: top >= box.top && bottom <= box.bottom,
+      offset: Math.abs((top + bottom) / 2 - (box.top + box.bottom) / 2),
+    };
+  });
+  expect(layout.inside).toBe(true);
+  expect(layout.offset).toBeLessThan(3);
+}
+
 /** Scripts a turn that draws one visual, then sends the question for it. */
 async function askForVisual(
   chatPage: {
@@ -259,9 +281,11 @@ visualTest(
         (document.getElementById("first") as unknown as { mark: number }).mark =
           1;
       });
+      await expectNodeTextCentered(frame!);
 
       await releaseMockLlmGate(gate);
       await expect(visual.frameText("#ran")).toHaveText("ran");
+      await expectNodeTextCentered(frame!);
       // The arrowhead that diagrams use outlives every render of the body.
       await expect(visual.frame.locator("#onyx-arrow")).toHaveCount(1);
       await expect(visual.card).toHaveAttribute("data-state", "complete");
