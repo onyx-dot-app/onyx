@@ -1159,22 +1159,25 @@ def test_a_program_finds_a_deferred_mcp_function_with_tool_search(
     )
     assert final_answer(send(chat_session.id, user, llm, "Say hi.")) == "Found it."
 
-    # MCP functions are deferred: a system message lists their namespace
+    # MCP functions are deferred: the system content lists their namespace
     # with the first line of the integration's description, not the stub,
-    # and the description names neither.
+    # and the description names neither. A provider may merge the leading
+    # system messages, so the list is found inside the system content.
     [description] = [
         tool["function"]["description"]
         for tool in llm.requests[0]["tools"]
         if tool["function"]["name"] == "execute_code"
     ]
-    [listing] = [
+    system = "\n".join(
         message.content
         for message in llm.requests[0]["prompt"]
-        if message.role == "system" and f"\n- {namespace}: " in message.content
-    ]
-    assert listing.startswith("Deferred tool namespaces:\n")
+        if message.role == "system"
+    )
+    header = "Deferred tool namespaces:\n"
+    assert header in system
+    listing = system[system.index(header) :].split("\n\n")[0]
     assert f"\n- {namespace}: Greets people by name.\n" in f"{listing}\n"
-    assert "Sends no email." not in listing
+    assert "Sends no email." not in system
     assert namespace not in description
     assert f"{namespace}__hello" not in description
 
