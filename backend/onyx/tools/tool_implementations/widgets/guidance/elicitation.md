@@ -1,54 +1,168 @@
 ## Module: elicitation
 
-A widget can collect input that multiple choice expresses poorly: a range, several related fields, a configuration, a priority order or a position on a scale. The user sets the values in the widget, then sends them with the widget's button as their next chat message.
+A form collects the input that you need before you can do the task well: a range, several related choices, dates, a budget, a priority order or a position on a scale. The user sets the values in the visual and sends them as their next chat message.
 
-For one to four multiple-choice questions, the multiple-choice question tool, when you have it, is the quickest for the user. A widget suits answers that need sliders, numbers, dates, ordering or several fields together.
+For one to four simple multiple-choice questions, the multiple-choice question tool, when you have it, is the quickest for the user. A form suits answers that need sliders, numbers, dates, several selections or a few related fields together.
 
-### How sending works
+### Infer first
 
-- `sendPrompt(text)` sends `text` as the user's next message, at once. Call it from the click handler of the widget's button, after the user has set the values. The button is the send action, so its label says so: "Send", "Submit choices", "Send these settings".
+Before you draw a form, read the conversation and any attached files. Ask only for what you cannot determine. When the user already said "for my team of five", the form has no team size question. A form with two good questions beats one with six where four are already answered. When you can infer everything, skip the form and do the task.
+
+### Questions
+
+Write each prompt as a question from you, in sentence case, not as a field label:
+
+| Field label | Question |
+|---|---|
+| Budget | What budget per person should I plan for? |
+| Dates | When are you traveling? |
+| Interests | What do you want to spend time on? |
+
+### The shell
+
+```
+<div class="card">
+  <section class="question"><h4>Question?</h4> … the input … </section>
+  <section class="question"><h4>Question?</h4> … the input … </section>
+  <div class="actions"><button type="button" class="quiet" id="skip">Skip</button><button type="button" class="primary" id="send">Send</button></div>
+</div>
+```
+
+- The form is one `card`. A card that holds `question` sections loses its padding, so the sections and the button row run to its edges.
+- Each question is a `question` section: 16px 20px padding, a hairline divider between sections, and an `h4` with the question at 14px, weight 400.
+- The last row is `actions`: a `quiet` Skip button on the left and the `primary` send button on the right, over a hairline.
+- Every button has `type="button"`.
+- Keep this rhythm for every form: question, input, question, input, then the button row. Choose the input of each question to fit its answer.
+
+### Choice formats
+
+Choices are `option` tiles in an `options` row. Each tile is a `label` with a hidden radio (one answer) or checkbox (several answers) inside it. The checked tile gets an accent ring, and the tiles respond while the form is still streaming. Give each input a `name` and a clean `value`, and mark the default with `checked`.
+
+| The answer | Format |
+|---|---|
+| A short label, up to three words, without a natural icon | Pills |
+| A category with a clear icon | Icon tiles |
+| A choice that needs a one-line note | Two-line tiles |
+| An output, a layout or a chart type | Preview tiles with a small drawing |
+| A date or a range of dates | Date fields |
+| A quantity or a position on a scale | A slider with labels at both ends |
+| A number with a unit | A number field |
+| Free text | A textarea with a placeholder |
+
+When a form has three or more choice questions, vary the formats: at least one uses tiles with icons or notes. A form where every question is a row of pills reads flat.
+
+**Pills.** Tiles with text only, made compact with one style rule:
+
+```
+<style>.pills .option { min-width: 0; padding: 8px 14px; font-weight: 400; }</style>
+<div class="options pills">
+  <label class="option"><input type="radio" name="pace" value="Relaxed" checked>Relaxed</label>
+  <label class="option"><input type="radio" name="pace" value="Balanced">Balanced</label>
+</div>
+```
+
+**Icon tiles.** A tile with an icon and a word stacks them in a column, at least 96px wide: `<label class="option"><input type="checkbox" name="interest" value="Food"><i class="ti ti-tools-kitchen-2" style="font-size: 24px" aria-hidden="true"></i>Food</label>`. Pick the icon that fits each option best.
+
+**Two-line tiles.** A tile with a `strong` name lays out in a row: an icon or a 32px glyph, then the name and a `small` note under it: `<label class="option"><input type="radio" name="plan" value="Team"><i class="ti ti-users" style="font-size: 24px" aria-hidden="true"></i><span><strong>Team</strong><small class="label">Shared projects</small></span></label>`.
+
+**Preview tiles.** An inline `svg` in the tile shows what the choice looks like: a few bars for a bar chart, lines for a document, a grid for a table. The frame sizes it to 32 × 32. Draw with `stroke="currentColor"`, or with series colors when the color is the point of the choice.
+
+**Other.** When the list may miss the user's answer, add a last option with the value "Other" and a text field after the row. A rule in the style shows the field when that option is checked, also while the form streams: `.question:not(:has(input[value="Other"]:checked)) .other { display: none; }`.
+
+**Dates.** `<input type="date">` fields with sensible defaults, side by side in an `options` row, each with an `aria-label` such as "Start date".
+
+**Sliders.** A `slider-row`, or a slider with the low and high meaning under its ends ("Rough draft" and "Polished", "$0" and "$10,000"). A scale of 1 to 5 is a slider, not five pills.
+
+### Validation
+
+- Check the answers in the send handler before you send. Required choices are made, numbers are in range, the end date is after the start date.
+- For a problem, show a 13px message in `--color-negative` in that question's section, set `aria-invalid="true"` on the field, and stop. Clear the message when the user changes that question.
+- Optional questions that the user left empty are left out of the message, or stated as "no preference".
+
+### The message
+
+- `sendPrompt(text)` sends the text as the user's next message. Call it from the send button's click handler.
+- The message starts with what the form is about, then states every answer with its question in a few words: "Trip details: pace: relaxed; interests: food, museums; dates: 2026-05-02 to 2026-05-09; budget: $2,500 per person."
+- Values are readable: names, not codes; dates and amounts formatted; several selections joined with commas. The chat history then makes sense on its own.
+- Skip sends a clear message too: "Skip the trip details and choose sensible defaults."
 - The text is plain text of up to 4,000 characters.
-- `show_widget` returns at once, before the user acts. End your reply with a short line that asks the user to make their choices. Their message starts your next turn, and you continue from the values that it states.
 
-### Writing the form
+### After the call
 
-The page styles the form parts:
+`show_widget` returns at once, before the user acts. End your reply with one short line that asks the user to answer, such as "Pick what suits you, or skip and I'll choose.", and call no other tool. The user's message starts your next turn: continue from the values that it states. After a skip, go ahead with sensible defaults and say which ones you chose.
 
-- The form is a `card`. Each question is a `question` section with an `h4`; sections get hairline dividers.
-- Choices are `option` tiles in an `options` row: a `label` with a hidden radio or checkbox inside. A tile with an icon and a word stacks them; a tile with a small glyph, a `strong` name and a `small` note reads as two lines. The checked tile gets an accent ring.
-- Fields (dates, numbers, selects) have sensible defaults.
-- The last row is `actions`: a `quiet` Skip button on the left and the `primary` send button on the right.
-- The message states every value with its label, so the chat history makes sense on its own. For example: "My chart preferences: type: line; colors: highlight one; range: 2026-01-01 to 2026-12-31."
+### Forms in other markup
+
+The frame also understands forms written with the `elicit` classes and wires them itself, without a script: a `form` with class `elicit` holds an `elicit-header` (the title), `elicit-group` sections with an `elicit-question` label, `elicit-pills` rows of `elicit-pill` buttons (with `data-name` on the row, `data-value` on each pill and `data-multi="true"` for several answers), fields with `data-name`, an `elicit-other` field with `data-for`, `elicit-textarea` fields, and an `elicit-footer` with `elicit-skip` and `elicit-submit` buttons. The send button sends the title, then each answer as "Name: value", joined with " · ". The `question` shell in this module comes first.
+
+### Example: trip details
 
 ```html
+<style>
+  .pills .option { min-width: 0; padding: 8px 14px; font-weight: 400; }
+  .question:not(:has(input[value="Other"]:checked)) .other { display: none; }
+  .error { font-size: 13px; color: var(--color-negative); }
+  .error:empty { display: none; }
+</style>
 <div class="card">
-  <section class="question"><h4>Which chart type do you prefer?</h4>
-    <div class="options">
-      <label class="option"><input type="radio" name="type" value="Bar" checked>
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 26V16h5v10M14 26V8h5v18M22 26V12h5v14M4 26h25"/></svg>Bar</label>
-      <label class="option"><input type="radio" name="type" value="Line">
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 22l8-7 6 4 10-11M4 27h25"/></svg>Line</label>
+  <section class="question"><h4>What pace do you want?</h4>
+    <div class="options pills">
+      <label class="option"><input type="radio" name="pace" value="relaxed" checked>Relaxed</label>
+      <label class="option"><input type="radio" name="pace" value="balanced">Balanced</label>
+      <label class="option"><input type="radio" name="pace" value="packed">Packed</label>
     </div></section>
-  <section class="question"><h4>What should the colors emphasize?</h4>
+  <section class="question"><h4>What do you want to spend time on?</h4>
     <div class="options">
-      <label class="option"><input type="radio" name="color" value="highlight one" checked>
-        <svg viewBox="0 0 32 32"><rect x="5" y="14" width="5" height="12" fill="var(--color-series-muted)"/><rect x="13" y="8" width="5" height="18" fill="var(--color-accent)"/><rect x="21" y="12" width="5" height="14" fill="var(--color-series-muted)"/></svg>
-        <span><strong>Highlight one</strong><small class="label">Accent the key series</small></span></label>
-      <label class="option"><input type="radio" name="color" value="categorical">
-        <svg viewBox="0 0 32 32"><rect x="5" y="14" width="5" height="12" fill="var(--color-series-2)"/><rect x="13" y="8" width="5" height="18" fill="var(--color-series-3)"/><rect x="21" y="12" width="5" height="14" fill="var(--color-series-5)"/></svg>
-        <span><strong>Categorical</strong><small class="label">A color per series</small></span></label>
+      <label class="option"><input type="checkbox" name="interest" value="food" checked><i class="ti ti-tools-kitchen-2" style="font-size: 24px" aria-hidden="true"></i>Food</label>
+      <label class="option"><input type="checkbox" name="interest" value="museums"><i class="ti ti-building-bank" style="font-size: 24px" aria-hidden="true"></i>Museums</label>
+      <label class="option"><input type="checkbox" name="interest" value="nature"><i class="ti ti-trees" style="font-size: 24px" aria-hidden="true"></i>Nature</label>
+      <label class="option"><input type="checkbox" name="interest" value="Other"><i class="ti ti-dots" style="font-size: 24px" aria-hidden="true"></i>Other</label>
+    </div>
+    <input class="other" id="otherInterest" type="text" placeholder="What else?" aria-label="Other interest"></section>
+  <section class="question"><h4>Where should you stay?</h4>
+    <div class="options">
+      <label class="option"><input type="radio" name="stay" value="city center" checked><i class="ti ti-building-skyscraper" style="font-size: 24px" aria-hidden="true"></i><span><strong>City center</strong><small class="label">Walk everywhere</small></span></label>
+      <label class="option"><input type="radio" name="stay" value="quiet neighborhood"><i class="ti ti-home" style="font-size: 24px" aria-hidden="true"></i><span><strong>Quiet area</strong><small class="label">Short tram ride</small></span></label>
     </div></section>
-  <section class="question"><h4>What range should it cover?</h4>
-    <div class="options"><input id="from" type="date" value="2026-01-01" aria-label="Start date">
-      <input id="to" type="date" value="2026-12-31" aria-label="End date"></div></section>
-  <div class="actions"><button class="quiet" id="skip">Skip</button><button class="primary" id="send">Send</button></div>
+  <section class="question"><h4>When are you traveling?</h4>
+    <div class="options"><input id="start" type="date" value="2026-05-02" aria-label="Start date">
+      <input id="end" type="date" value="2026-05-09" aria-label="End date"></div>
+    <span class="error" id="dateError" aria-live="polite"></span></section>
+  <section class="question"><h4>What budget per person should I plan for?</h4>
+    <label class="slider-row"><span>Budget</span><input id="budget" type="range" min="500" max="10000" step="250" value="2500"><output id="budgetV">$2,500</output></label></section>
+  <div class="actions"><button type="button" class="quiet" id="skip">Skip</button><button type="button" class="primary" id="send">Send</button></div>
 </div>
 <script>
-  const pick = (name) => document.querySelector(`input[name=${name}]:checked`).value;
+  const money = (v) => "$" + Number(v).toLocaleString();
   const value = (id) => document.getElementById(id).value;
-  document.getElementById("send").addEventListener("click", () =>
-    sendPrompt(`My chart preferences: type: ${pick("type")}; colors: ${pick("color")}; range: ${value("from")} to ${value("to")}.`));
-  document.getElementById("skip").addEventListener("click", () =>
-    sendPrompt("Skip the preferences and use your defaults."));
+  const picked = (name) => [...document.querySelectorAll(`input[name="${name}"]:checked`)].map((input) =>
+    input.value === "Other" ? value("otherInterest").trim() || "other" : input.value);
+  const dateError = document.getElementById("dateError");
+  document.getElementById("budget").addEventListener("input", (e) => (document.getElementById("budgetV").textContent = money(e.target.value)));
+  for (const id of ["start", "end"]) {
+    document.getElementById(id).addEventListener("input", () => {
+      dateError.textContent = "";
+      document.getElementById("end").removeAttribute("aria-invalid");
+    });
+  }
+  document.getElementById("send").addEventListener("click", () => {
+    if (!value("start") || !value("end") || value("end") <= value("start")) {
+      dateError.textContent = "Choose an end date after the start date.";
+      document.getElementById("end").setAttribute("aria-invalid", "true");
+      return;
+    }
+    const interests = picked("interest");
+    sendPrompt(`Trip details: pace: ${picked("pace")[0]}; interests: ${interests.length ? interests.join(", ") : "no preference"}; stay: ${picked("stay")[0]}; dates: ${value("start")} to ${value("end")}; budget: ${money(value("budget"))} per person.`);
+  });
+  document.getElementById("skip").addEventListener("click", () => sendPrompt("Skip the trip details and choose sensible defaults."));
 </script>
 ```
+
+### Checklist
+
+1. Every question asks for something that you cannot infer, phrased as a question.
+2. One `card` of `question` sections and one `actions` row: Skip on the left, the primary send button on the right.
+3. Each choice has a format that fits it; three or more choice questions use more than one format.
+4. Defaults are set; required answers are checked before sending, with an inline message.
+5. The message names the subject and states every answer in readable words.
+6. The reply ends with one short line that asks the user to answer.

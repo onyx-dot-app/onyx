@@ -231,6 +231,13 @@ def test_families_differ_only_in_the_guide_name() -> None:
             claude_tool.tool_definition().parameters
             == openai_tool.tool_definition().parameters
         )
+    claude_guide, openai_guide = (
+        _run(
+            WidgetGuideTool(WIDGET_SHAPES[family]), {"modules": list(WIDGET_MODULES)}
+        ).text
+        for family in ToolFamily
+    )
+    assert claude_guide == openai_guide
 
 
 # Code mode
