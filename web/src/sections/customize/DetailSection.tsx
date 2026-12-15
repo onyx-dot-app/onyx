@@ -8,7 +8,7 @@ import { SvgEdit } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import type { RichStr } from "@opal/types";
 
-export interface IntegrationSectionSave {
+export interface DetailSectionSave {
   /** The section has unsaved changes. The footer shows only then. */
   dirty: boolean;
   busy: boolean;
@@ -21,14 +21,14 @@ export interface IntegrationSectionSave {
   onCancel: () => void;
 }
 
-export interface IntegrationSectionProps {
+export interface DetailSectionProps {
   /** The accessible name of the section. The fields say what it holds, so
    * it has no visible title. */
   title: string;
   children: ReactNode;
   /** The section's Cancel and Save, which show only while the section has
    * unsaved changes. */
-  save?: IntegrationSectionSave;
+  save?: DetailSectionSave;
   /** Right-aligned content of the footer row, such as an error. */
   footer?: ReactNode;
   /** A note at the start of the footer row, such as what a save does. On a
@@ -38,18 +38,18 @@ export interface IntegrationSectionProps {
   ref?: Ref<HTMLDivElement>;
 }
 
-/** The card frame that every integration section uses on create, on
- * Configuration and on the Customize page, so the sections line up. */
-export default function IntegrationSection({
+/** The card frame of each section of a detail page, such as the cards of an
+ * Overview and an integration's create and Configuration sections, so the
+ * sections line up. */
+export default function DetailSection({
   title,
   children,
   save,
   footer,
   note,
   ref,
-}: IntegrationSectionProps) {
-  const t = useTranslations("admin.integrations.detail.configuration");
-  const addCopy = useTranslations("admin.integrations.add");
+}: DetailSectionProps) {
+  const t = useTranslations("customize.detail");
   // A clean section has no footer row, so the card ends after its fields.
   const dirty = save?.dirty ?? false;
   return (
@@ -61,7 +61,7 @@ export default function IntegrationSection({
       padding={4}
       // useOpenConfiguration scrolls this card into view under the sticky
       // page header.
-      data-integration-section
+      data-detail-section
       className="scroll-mt-[var(--settings-header-height,0px)]"
     >
       <Section gap={4} alignItems="stretch" height="auto">
@@ -103,7 +103,7 @@ export default function IntegrationSection({
                   disabled={save.busy}
                   onClick={save.onCancel}
                 >
-                  {addCopy("cancel")}
+                  {t("cancel")}
                 </Button>
                 <Button
                   disabled={save.busy || save.blocked}
@@ -121,21 +121,20 @@ export default function IntegrationSection({
   );
 }
 
-interface IntegrationSectionRowProps {
+interface DetailSectionRowProps {
   label: string | RichStr;
   /** The pencil that shows on hover or focus of the row, at its end. */
   edit?: { label: string; onClick: () => void };
   children: ReactNode;
 }
 
-/** One labeled value in an integration section, with the label above the
- * value. Every row on the Overview uses it, so the cards and their pencils
- * line up. */
-export function IntegrationSectionRow({
+/** One labeled value in a section, with the label above the value. Every
+ * row on an Overview uses it, so the cards and their pencils line up. */
+export function DetailSectionRow({
   label,
   edit,
   children,
-}: IntegrationSectionRowProps) {
+}: DetailSectionRowProps) {
   const group = useId();
   return (
     <Hoverable.Root group={group}>
@@ -172,16 +171,16 @@ export function IntegrationSectionRow({
   );
 }
 
-interface IntegrationColumnsProps {
+interface DetailColumnsProps {
   /** The cards that a user edits in place. */
   main: ReactNode;
   /** The facts card beside them. */
   facts: ReactNode;
 }
 
-/** The two columns of an integration's Overview. Below the lg breakpoint,
- * the facts go under the main cards. */
-export function IntegrationColumns({ main, facts }: IntegrationColumnsProps) {
+/** The two columns of an Overview. Below the lg breakpoint, the facts go
+ * under the main cards. */
+export function DetailColumns({ main, facts }: DetailColumnsProps) {
   return (
     <Section flexDirection="row" alignItems="start" gap={4} height="auto" wrap>
       <Section

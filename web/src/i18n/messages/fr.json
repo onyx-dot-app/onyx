@@ -10210,7 +10210,6 @@
           },
           "deleted": "{name} supprimé.",
           "deleteFailed": "Impossible de supprimer l'intégration.",
-          "menu": "Plus d’actions",
           "linkedUrls": {
             "title": "Serveurs de plugins liés",
             "remove": "Retirer {url}",
@@ -10315,6 +10314,11 @@
             "set": "Définir l'autorisation de {count, plural, one {# action sélectionnée} other {# actions sélectionnées}}",
             "placeholder": "Définir l'autorisation",
             "clear": "Effacer la sélection"
+          },
+          "filter": {
+            "label": "Filtrer par type",
+            "all": "Tous les types",
+            "unknown": "Inconnu"
           }
         },
         "testActionPassed": "L’appel de test a réussi.",
@@ -16838,15 +16842,15 @@
     "bulk": {
       "selected": "{count, plural, one {# sélectionnée} other {# sélectionnées}}",
       "share": "Partager",
-      "delete": "Désinstaller",
+      "delete": "Supprimer",
       "updated": "{count, plural, one {# compétence mise à jour} other {# compétences mises à jour}}",
       "failed": "Impossible de mettre à jour les compétences. Réessayez.",
       "partialFailure": "{count, plural, one {# compétence n’a pas pu être mise à jour} other {# compétences n’ont pas pu être mises à jour}}",
-      "deleted": "{count, plural, one {# skill désinstallé} other {# skills désinstallés}}",
-      "deleteFailure": "{count, plural, one {# skill n'a pas pu être désinstallé} other {# skills n'ont pas pu être désinstallés}}",
-      "deleteTitle": "{count, plural, one {Désinstaller # skill ?} other {Désinstaller # skills ?}}",
+      "deleted": "{count, plural, one {# skill supprimé} other {# skills supprimés}}",
+      "deleteFailure": "{count, plural, one {# skill n'a pas pu être supprimé} other {# skills n'ont pas pu être supprimés}}",
+      "deleteTitle": "{count, plural, one {Supprimer # skill ?} other {Supprimer # skills ?}}",
       "deleteDescription": "{count, plural, one {Cela retire le skill sélectionné pour toutes les personnes qui y ont accès. Cette action est irréversible.} other {Cela retire les # skills sélectionnés pour toutes les personnes qui y ont accès. Cette action est irréversible.}}",
-      "deleteOneTitle": "Désinstaller {name} ?",
+      "deleteOneTitle": "Supprimer {name} ?",
       "deleteOneDescription": "Cela retire le skill pour toutes les personnes qui y ont accès. Cette action est irréversible.",
       "shareTitle": "{count, plural, one {Mettre à jour l’accès à # compétence} other {Mettre à jour l’accès à # compétences}}",
       "shareDescription": "Appliquez ces modifications à chaque compétence sélectionnée. Les paramètres non modifiés conservent leurs valeurs actuelles.",
@@ -17016,20 +17020,16 @@
         "skills": {
           "readAriaLabel": "Lire la compétence {name}",
           "readFailed": "Impossible de lire cette compétence.",
-          "sourceUploaded": "Fait partie de {plugin} · Plugin importé",
-          "sourceSynced": "Fait partie de {plugin} · Synchronisé depuis GitHub",
           "editUploaded": "Fait partie de {plugin}. Pour le modifier, importez une nouvelle version de {plugin}.",
           "editSynced": "Synchronisé depuis {repository} sur GitHub. Modifiez-le là-bas.",
           "installNotice": "Cette compétence s'installe et se désinstalle avec tout le plugin {plugin}.",
-          "sourceBuiltIn": "Fait partie de {plugin} · Intégré à Onyx",
           "editBuiltIn": "Fait partie de {plugin}, qui est intégré à Onyx. Vous ne pouvez pas le modifier.",
-          "inChat": "Dans le chat : {name}"
+          "inChat": "Dans le chat : {name}",
+          "partOf": "Fait partie de {plugin}"
         },
         "actions": {
           "share": "Partager",
-          "menu": "Plus d’actions",
-          "uploadVersion": "Importer une nouvelle version",
-          "remove": "Supprimer le plugin"
+          "uploadVersion": "Importer une nouvelle version"
         },
         "remove": {
           "entityType": "plugin",
@@ -17074,20 +17074,19 @@
       "alwaysAllow": {
         "loadFailed": "Impossible de charger les actions.",
         "saveFailed": "Enregistrement impossible. Réessayez.",
-        "alwaysAsks": "Onyx demande une approbation pour chacune de ces requêtes.",
         "retry": {
           "label": "Réessayer"
-        },
-        "title": "Actions",
-        "groups": {
-          "read": "Lecture",
-          "write": "Écriture"
         },
         "setAll": {
           "label": "Tout définir"
         },
         "choice": "Comment {name} s’exécute",
-        "blocked": "{count, plural, one {# action est bloquée par votre administrateur.} other {# actions sont bloquées par votre administrateur.}}"
+        "blocked": "{count, plural, one {# action est bloquée par votre administrateur.} other {# actions sont bloquées par votre administrateur.}}",
+        "columns": {
+          "admin": "Paramètre de l'administrateur",
+          "yours": "Votre paramètre"
+        },
+        "adminChoice": "Paramètre de l'administrateur pour {name}"
       },
       "oauthCallback": {
         "processing": "Connexion de votre compte…",
@@ -17329,17 +17328,17 @@
         "failed": "Impossible de remplacer la connexion."
       },
       "remove": {
-        "label": "Désinstaller",
-        "title": "Désinstaller {name} ?",
-        "description": "Cela désinstalle la marketplace et {count, plural, =0 {ses # plugins} one {son plugin} other {ses # plugins}}. Les membres perdent ces plugins.",
-        "listLabel": "Plugins à désinstaller",
+        "label": "Supprimer",
+        "title": "Supprimer {name} ?",
+        "description": "Cela supprime la marketplace et {count, plural, =0 {ses # plugins} one {son plugin} other {ses # plugins}}. Les membres perdent ces plugins.",
+        "listLabel": "Plugins à supprimer",
         "noPlugins": "Ce marketplace n’a aucun plugin.",
-        "confirm": "Désinstaller",
-        "done": "{name} désinstallé.",
-        "failed": "Impossible de désinstaller le marketplace.",
+        "confirm": "Supprimer",
+        "done": "{name} supprimé.",
+        "failed": "Impossible de supprimer le marketplace.",
         "loadFailed": "Impossible de charger les plugins de ce marketplace.",
         "retry": "Réessayer",
-        "personalDescription": "Cela désinstalle la marketplace et {count, plural, =0 {ses # plugins} one {son plugin} other {ses # plugins}}. Vous perdez ces plugins."
+        "personalDescription": "Cela supprime la marketplace et {count, plural, =0 {ses # plugins} one {son plugin} other {ses # plugins}}. Vous perdez ces plugins."
       },
       "detail": {
         "title": "Marketplace",
@@ -17381,11 +17380,11 @@
       "updated": "{count, plural, one {# plugin mis à jour} other {# plugins mis à jour}}",
       "failed": "Impossible de mettre à jour les plugins. Réessayez.",
       "partialFailure": "{count, plural, one {# plugin n’a pas pu être mis à jour} other {# plugins n’ont pas pu être mis à jour}}",
-      "deleted": "{count, plural, one {# plugin désinstallé} other {# plugins désinstallés}}",
-      "deleteFailure": "{count, plural, one {# plugin n'a pas pu être désinstallé} other {# plugins n'ont pas pu être désinstallés}}",
-      "deleteTitle": "{count, plural, one {Désinstaller # plugin ?} other {Désinstaller # plugins ?}}",
+      "deleted": "{count, plural, one {# plugin supprimé} other {# plugins supprimés}}",
+      "deleteFailure": "{count, plural, one {# plugin n'a pas pu être supprimé} other {# plugins n'ont pas pu être supprimés}}",
+      "deleteTitle": "{count, plural, one {Supprimer # plugin ?} other {Supprimer # plugins ?}}",
       "deleteDescription": "{count, plural, one {Cela retire le plugin sélectionné pour toutes les personnes qui y ont accès. Cette action est irréversible.} other {Cela retire les # plugins sélectionnés pour toutes les personnes qui y ont accès. Cette action est irréversible.}}",
-      "deleteOneTitle": "Désinstaller {name} ?",
+      "deleteOneTitle": "Supprimer {name} ?",
       "deleteOneDescription": "Cela retire le plugin pour toutes les personnes qui y ont accès. Cette action est irréversible.",
       "shareTitle": "{count, plural, one {Mettre à jour l’accès à # plugin} other {Mettre à jour l’accès à # plugins}}",
       "shareDescription": "Appliquez ces modifications à chaque plugin sélectionné. Les paramètres non modifiés conservent leurs valeurs actuelles.",
@@ -17551,12 +17550,19 @@
         "label": "Source",
         "status": "Statut"
       },
-      "problem": {
-        "title": "Problème",
-        "unavailable": "{kind, select, plugin {Vous ne pouvez pas activer ou désactiver ce plugin.} other {Vous ne pouvez pas activer ou désactiver cette compétence.}}",
-        "invalid": "{kind, select, plugin {La version actuelle de ce plugin contient des erreurs. Il ne s’exécute pas, et vous ne pouvez pas l’activer ou le désactiver tant que son propriétaire ne l’a pas corrigé.} other {La version actuelle de cette compétence contient des erreurs. Elle ne s’exécute pas, et vous ne pouvez pas l’activer ou la désactiver tant que son propriétaire ne l’a pas corrigée.}}"
+      "header": {
+        "edit": "Modifier {kind, select, skill {la compétence} integration {l'intégration} automation {l'automatisation} other {l'élément}}",
+        "delete": "Supprimer {kind, select, skill {la compétence} plugin {le plugin} integration {l'intégration} marketplace {le marketplace} automation {l'automatisation} other {l'élément}}",
+        "manageInAdmin": "Gérer dans l'administration"
       },
-      "edit": "Modifier"
+      "status": {
+        "invalid": "Contient des erreurs",
+        "invalidTooltip": "{kind, select, plugin {La version actuelle de ce plugin contient des erreurs. Il ne s’exécute pas, et vous ne pouvez pas l’activer ou le désactiver tant que son propriétaire ne l’a pas corrigé.} other {La version actuelle de cette compétence contient des erreurs. Elle ne s’exécute pas, et vous ne pouvez pas l’activer ou la désactiver tant que son propriétaire ne l’a pas corrigée.}}"
+      },
+      "facts": "Résumé",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "cancel": "Annuler"
     },
     "skillPage": {
       "title": "Compétence",
@@ -17565,7 +17571,6 @@
       "ownerEmail": "par {email}",
       "ownerOrganization": "par votre organisation",
       "share": "Partager",
-      "menu": "Plus",
       "loadFailed": "Cette compétence ne vous est pas disponible.",
       "tabs": {
         "overview": "Aperçu",

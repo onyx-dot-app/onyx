@@ -4,6 +4,7 @@ import type { Route } from "next";
 import { useNavigation } from "@opal/navigation/hooks";
 import { cn } from "@opal/utils";
 import {
+  Badge,
   Divider,
   Button,
   Presence,
@@ -213,6 +214,8 @@ export type SettingsHeaderProps = (
   /** Saves a title edit with Save and Cancel beside the field; see `Content`. */
   onTitleSave?: ContentProps["onTitleSave"];
   description?: string | RichStr;
+  /** A status beside the title, such as Required or Needs setup. */
+  badge?: BadgeProps;
   children?: React.ReactNode;
   /**
    * Controls on the right of the title block, left to right. The header lays
@@ -246,6 +249,7 @@ function SettingsHeader({
   moreIcon2,
   title,
   description,
+  badge,
   editable,
   editButton,
   onTitleChange,
@@ -407,6 +411,7 @@ function SettingsHeader({
                       {title}
                     </Text>
                   )}
+                  {badge && <Badge {...badge} />}
                 </div>
                 {description && (
                   <Text as="p" font="secondary-body" color="text-03">
@@ -415,20 +420,23 @@ function SettingsHeader({
                 )}
               </>
             ) : (
-              <Content
-                font="heading-headline"
-                orientation="stacked"
-                headingLevel={1}
-                icon={Icon}
-                moreIcon1={moreIcon1}
-                moreIcon2={moreIcon2}
-                title={title}
-                description={description}
-                editable={editable}
-                editButton={editButton}
-                onTitleChange={onTitleChange}
-                onTitleSave={onTitleSave}
-              />
+              <div className="flex items-end gap-2">
+                <Content
+                  font="heading-headline"
+                  orientation="stacked"
+                  headingLevel={1}
+                  icon={Icon}
+                  moreIcon1={moreIcon1}
+                  moreIcon2={moreIcon2}
+                  title={title}
+                  description={description}
+                  editable={editable}
+                  editButton={editButton}
+                  onTitleChange={onTitleChange}
+                  onTitleSave={onTitleSave}
+                />
+                {badge && <Badge {...badge} />}
+              </div>
             )}
           </div>
           {hasActions && (

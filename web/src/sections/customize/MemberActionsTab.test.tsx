@@ -5,7 +5,7 @@ import {
   waitFor,
   within,
 } from "@tests/setup/test-utils";
-import AlwaysAllowList from "@/sections/plugins/AlwaysAllowList";
+import MemberActionsTab from "@/sections/customize/MemberActionsTab";
 import messages from "@/i18n/messages/en.json";
 import {
   makeAction,
@@ -19,6 +19,8 @@ import type {
 
 const URL_POLICIES = "/api/action-policies/integration/1";
 const copy = messages.plugins.member.alwaysAllow;
+const actionsCopy = messages.admin.integrations.detail.actions;
+const labels = messages.actions.policyToggle;
 const choiceName = copy.choice.replace("{name}", "List issues");
 
 function policies(
@@ -44,7 +46,7 @@ test("lets a user clear a saved grant after the admin stops new grants", async (
     [`PUT ${URL_POLICIES}`]: policies(false, null),
   });
   const u = setupUser();
-  render(<AlwaysAllowList integrationId={1} />);
+  render(<MemberActionsTab integrationId={1} />);
 
   const choice = await screen.findByRole("group", { name: choiceName });
   expect(within(choice).getByRole("button", { name: "Allow" })).toHaveAttribute(
@@ -62,7 +64,7 @@ test("lets a user clear a saved grant after the admin stops new grants", async (
 test("clicking the selected Allow of a saved grant saves nothing", async () => {
   const fetchMock = mockFetch({ [URL_POLICIES]: policies(false, "allow") });
   const u = setupUser();
-  render(<AlwaysAllowList integrationId={1} />);
+  render(<MemberActionsTab integrationId={1} />);
 
   const choice = await screen.findByRole("group", { name: choiceName });
   await u.click(within(choice).getByRole("button", { name: "Allow" }));
@@ -78,7 +80,7 @@ test("Ask on an action the admin asks for is saved as the user's own", async () 
     [`PUT ${URL_POLICIES}`]: policies(true, "ask"),
   });
   const u = setupUser();
-  render(<AlwaysAllowList integrationId={1} />);
+  render(<MemberActionsTab integrationId={1} />);
 
   const choice = await screen.findByRole("group", { name: choiceName });
   await u.click(within(choice).getByRole("button", { name: "Ask" }));
@@ -111,7 +113,7 @@ test("Set all leaves out an unavailable action, which is hidden", async () => {
     [`PUT ${URL_POLICIES}`]: policies(true, "allow"),
   });
   const u = setupUser();
-  render(<AlwaysAllowList integrationId={1} />);
+  render(<MemberActionsTab integrationId={1} />);
 
   const setAll = await screen.findByRole("group", { name: copy.setAll.label });
   expect(screen.queryByText("Create issue")).not.toBeInTheDocument();
@@ -125,7 +127,7 @@ test("Set all leaves out an unavailable action, which is hidden", async () => {
 
 test("offers no new grant when the admin stops new grants", async () => {
   mockFetch({ [URL_POLICIES]: policies(false, null) });
-  render(<AlwaysAllowList integrationId={1} />);
+  render(<MemberActionsTab integrationId={1} />);
 
   const choice = await screen.findByRole("group", { name: choiceName });
   expect(within(choice).getByRole("button", { name: "Allow" })).toBeDisabled();
@@ -164,7 +166,7 @@ test("Set all allows every action the user can change in one save", async () => 
     [`PUT ${URL_POLICIES}`]: policies(true, "allow"),
   });
   const u = setupUser();
-  render(<AlwaysAllowList integrationId={1} />);
+  render(<MemberActionsTab integrationId={1} />);
 
   const setAll = await screen.findByRole("group", { name: copy.setAll.label });
   await u.click(within(setAll).getByRole("button", { name: "Allow" }));
@@ -198,7 +200,7 @@ test("Set all leaves out a saved grant that the server would reject", async () =
     [`PUT ${URL_POLICIES}`]: policies(false, "allow"),
   });
   const u = setupUser();
-  render(<AlwaysAllowList integrationId={1} />);
+  render(<MemberActionsTab integrationId={1} />);
 
   const setAll = await screen.findByRole("group", { name: copy.setAll.label });
   await u.click(within(setAll).getByRole("button", { name: "Allow" }));
@@ -223,7 +225,7 @@ test("a user can block an action the admin allows", async () => {
     [`PUT ${URL_POLICIES}`]: policies(false, "blocked"),
   });
   const u = setupUser();
-  render(<AlwaysAllowList integrationId={1} />);
+  render(<MemberActionsTab integrationId={1} />);
 
   const choice = await screen.findByRole("group", { name: choiceName });
   expect(within(choice).getByRole("button", { name: "Allow" })).toHaveAttribute(
@@ -241,7 +243,7 @@ test("a user can block an action the admin allows", async () => {
   ).toHaveAttribute("aria-pressed", "true");
 });
 
-test("blocked actions are a count, not rows", async () => {
+test("an action the admin blocks shows Blocked, read-only, with no setting of the user's, and the count", async () => {
   mockFetch({
     [URL_POLICIES]: {
       users_can_save_always_allow: true,
@@ -259,11 +261,91 @@ test("blocked actions are a count, not rows", async () => {
       ],
     },
   });
-  render(<AlwaysAllowList integrationId={1} />);
+  render(<MemberActionsTab integrationId={1} />);
 
-  expect(await screen.findByText("List issues")).toBeVisible();
-  expect(screen.queryByText("Delete issue")).not.toBeInTheDocument();
+  const blocked = await screen.findByRole("group", {
+    name: copy.adminChoice.replace("{name}", "Delete issue"),
+  });
+  expect(blocked).toHaveTextContent(labels.deny.label);
+  expect(within(blocked).queryByRole("button")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("group", {
+      name: copy.choice.replace("{name}", "Delete issue"),
+    })
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("group", { name: choiceName })).toBeVisible();
   expect(screen.getByText("1 action is blocked by your admin.")).toBeVisible();
+});
+
+test("each row shows the admin's setting as text beside the user's own choice", async () => {
+  mockFetch({ [URL_POLICIES]: policies(true, "blocked") });
+  render(<MemberActionsTab integrationId={1} />);
+
+  const admin = await screen.findByRole("group", {
+    name: copy.adminChoice.replace("{name}", "List issues"),
+  });
+  expect(admin).toHaveTextContent(labels.ask.label);
+  expect(within(admin).queryByRole("button")).not.toBeInTheDocument();
+  expect(
+    within(screen.getByRole("group", { name: choiceName })).getByRole(
+      "button",
+      { name: labels.deny.label }
+    )
+  ).toHaveAttribute("aria-pressed", "true");
+  expect(
+    screen.getByRole("columnheader", { name: copy.columns.admin })
+  ).toBeVisible();
+  expect(
+    screen.getByRole("columnheader", { name: copy.columns.yours })
+  ).toBeVisible();
+});
+
+test("lists ten actions a page with the search, the type filter and the type badges, and no selection", async () => {
+  const many: MemberActionPolicies = {
+    users_can_save_always_allow: true,
+    actions: Array.from({ length: 12 }, (_, index) => ({
+      ...makeAction({
+        id: index + 1,
+        key: `action_${index + 1}`,
+        display_name: `Action ${index + 1}`,
+        description: `Does thing ${index + 1}`,
+        read_only: index < 9,
+        effective_admin_policy: "ask",
+      }),
+      user_policy: null,
+    })),
+  };
+  mockFetch({ [URL_POLICIES]: many });
+  const u = setupUser();
+  render(<MemberActionsTab integrationId={1} />);
+
+  const shownChoices = () =>
+    screen
+      .getAllByRole("group", { name: /^How Action \d+ runs$/ })
+      .map((group) => group.getAttribute("aria-label"));
+  await screen.findByRole("group", { name: "How Action 1 runs" });
+  expect(shownChoices()).toHaveLength(10);
+  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  expect(
+    screen.getAllByText(actionsCopy.badge.readOnly).length
+  ).toBeGreaterThan(0);
+  await u.click(screen.getByRole("button", { name: "Next page" }));
+  expect(shownChoices()).toEqual(["How Action 11 runs", "How Action 12 runs"]);
+
+  await u.click(
+    screen.getByRole("combobox", { name: actionsCopy.filter.label })
+  );
+  expect(
+    screen.queryByRole("option", { name: actionsCopy.filter.unknown })
+  ).not.toBeInTheDocument();
+  await u.click(screen.getByRole("option", { name: actionsCopy.badge.write }));
+  expect(shownChoices()).toEqual([
+    "How Action 10 runs",
+    "How Action 11 runs",
+    "How Action 12 runs",
+  ]);
+  await u.type(screen.getByLabelText("Search 3 actions"), "thing 12");
+  expect(shownChoices()).toEqual(["How Action 12 runs"]);
 });
 
 test("a choice shows at once and leaves the other rows usable while it saves", async () => {
@@ -290,7 +372,7 @@ test("a choice shows at once and leaves the other rows usable while it saves", a
       new Promise<MemberActionPolicies>((resolve) => (finishSave = resolve)),
   });
   const u = setupUser();
-  render(<AlwaysAllowList integrationId={1} />);
+  render(<MemberActionsTab integrationId={1} />);
 
   const listIssues = await screen.findByRole("group", { name: choiceName });
   await u.click(within(listIssues).getByRole("button", { name: "Ask" }));
@@ -318,7 +400,7 @@ test("a choice that fails to save goes back", async () => {
     [`PUT ${URL_POLICIES}`]: () => new Response("{}", { status: 500 }),
   });
   const u = setupUser();
-  render(<AlwaysAllowList integrationId={1} />);
+  render(<MemberActionsTab integrationId={1} />);
 
   const choice = await screen.findByRole("group", { name: choiceName });
   await u.click(within(choice).getByRole("button", { name: "Blocked" }));
@@ -353,7 +435,7 @@ test("a second choice on the same action saves after the first one", async () =>
       .filter(([, init]) => init?.method === "PUT")
       .map(([, init]) => JSON.parse(String(init?.body)));
   const u = setupUser();
-  render(<AlwaysAllowList integrationId={1} />);
+  render(<MemberActionsTab integrationId={1} />);
 
   const choice = await screen.findByRole("group", { name: choiceName });
   await u.click(within(choice).getByRole("button", { name: "Allow" }));
@@ -415,7 +497,7 @@ test("a choice on another row keeps the one still saving, and a failed save show
       ),
   });
   const u = setupUser();
-  render(<AlwaysAllowList integrationId={1} />);
+  render(<MemberActionsTab integrationId={1} />);
 
   const listIssues = await screen.findByRole("group", { name: choiceName });
   const createIssue = screen.getByRole("group", {
@@ -461,7 +543,7 @@ test("a choice after the list opens again still saves after the earlier one", as
   const puts = () =>
     fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT");
   const u = setupUser();
-  const first = render(<AlwaysAllowList integrationId={1} />);
+  const first = render(<MemberActionsTab integrationId={1} />);
   await u.click(
     within(await screen.findByRole("group", { name: choiceName })).getByRole(
       "button",
@@ -471,7 +553,7 @@ test("a choice after the list opens again still saves after the earlier one", as
   await waitFor(() => expect(puts()).toHaveLength(1));
   first.unmount();
 
-  render(<AlwaysAllowList integrationId={1} />);
+  render(<MemberActionsTab integrationId={1} />);
   await u.click(
     within(await screen.findByRole("group", { name: choiceName })).getByRole(
       "button",
@@ -490,5 +572,103 @@ test("a choice after the list opens again still saves after the earlier one", as
         { name: "Blocked" }
       )
     ).toHaveAttribute("aria-pressed", "true")
+  );
+});
+
+test.each([
+  ["Ping", "ping"],
+  ["reset_cache", "Reset cache"],
+  ["Echo", "echo."],
+  ["List-Issues", "list issues"],
+])(
+  "a description that only repeats the name %s (%s) does not show",
+  async (name, description) => {
+    mockFetch({
+      [URL_POLICIES]: {
+        users_can_save_always_allow: true,
+        actions: [
+          {
+            ...makeAction({ display_name: name, description }),
+            user_policy: null,
+          },
+        ],
+      },
+    });
+    render(<MemberActionsTab integrationId={1} />);
+
+    expect(await screen.findByText(name)).toBeVisible();
+    expect(screen.queryByText(description)).not.toBeInTheDocument();
+  }
+);
+
+function readAndWrite(writePolicy: EffectivePolicy | null) {
+  return {
+    users_can_save_always_allow: true,
+    actions: [
+      { ...makeAction({ effective_admin_policy: "ask" }), user_policy: null },
+      {
+        ...makeAction({
+          id: 2,
+          key: "create_issue",
+          display_name: "Create issue",
+          description: "Make an issue",
+          read_only: false,
+          effective_admin_policy: "ask",
+        }),
+        user_policy: writePolicy,
+      },
+    ],
+  };
+}
+
+test("Set all acts on and shows only the actions the type filter shows", async () => {
+  const fetchMock = mockFetch({
+    [URL_POLICIES]: readAndWrite("allow"),
+    [`PUT ${URL_POLICIES}`]: readAndWrite("allow"),
+  });
+  const u = setupUser();
+  render(<MemberActionsTab integrationId={1} />);
+
+  // A new type filter opens the table again on page 1, with a new header.
+  const setAll = () => screen.getByRole("group", { name: copy.setAll.label });
+  await screen.findByRole("group", { name: copy.setAll.label });
+  await u.click(
+    screen.getByRole("combobox", { name: actionsCopy.filter.label })
+  );
+  await u.click(screen.getByRole("option", { name: actionsCopy.badge.write }));
+  // The one write action is on Allow, so Set all shows Allow.
+  expect(
+    within(setAll()).getByRole("button", { name: "Allow" })
+  ).toHaveAttribute("aria-pressed", "true");
+
+  await u.click(
+    screen.getByRole("combobox", { name: actionsCopy.filter.label })
+  );
+  await u.click(
+    screen.getByRole("option", { name: actionsCopy.badge.readOnly })
+  );
+  await u.click(within(setAll()).getByRole("button", { name: "Allow" }));
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PUT", URL_POLICIES)).toEqual({
+      actions: { 1: "allow" },
+    })
+  );
+});
+
+test("Set all acts only on the actions the search shows", async () => {
+  const fetchMock = mockFetch({
+    [URL_POLICIES]: readAndWrite(null),
+    [`PUT ${URL_POLICIES}`]: readAndWrite("blocked"),
+  });
+  const u = setupUser();
+  render(<MemberActionsTab integrationId={1} />);
+
+  const setAll = await screen.findByRole("group", { name: copy.setAll.label });
+  await u.type(screen.getByLabelText("Search 2 actions"), "create");
+  await u.click(within(setAll).getByRole("button", { name: "Blocked" }));
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PUT", URL_POLICIES)).toEqual({
+      actions: { 2: "blocked" },
+    })
   );
 });

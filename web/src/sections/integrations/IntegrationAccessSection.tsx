@@ -23,7 +23,7 @@ import {
 import IntegrationAccessFields, {
   POLICY_OF,
 } from "@/sections/integrations/IntegrationAccessFields";
-import IntegrationSection from "@/sections/integrations/IntegrationSection";
+import DetailSection from "@/sections/customize/DetailSection";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import { useRefreshIntegration } from "@/lib/integrations/hooks";
@@ -268,7 +268,7 @@ export default function IntegrationAccessSection({
   }
 
   return (
-    <IntegrationSection
+    <DetailSection
       ref={ref}
       title={t("title")}
       save={
@@ -372,6 +372,6 @@ export default function IntegrationAccessSection({
           onDiscard={unsavedChanges.discardAndLeave}
         />
       )}
-    </IntegrationSection>
+    </DetailSection>
   );
 }

@@ -47,6 +47,7 @@ Click a card to open the skill. The right end of a card shows your state:
 | **...** | Installed. The menu has **Try in chat**, and **Uninstall** when you can turn the skill off. |
 | **Required** | Your admin requires the skill. You cannot uninstall it. |
 | **Always on** | A skill from Onyx. |
+| **Has errors** | The current version of the skill has errors. It does not run, and you cannot turn it on or off until its owner fixes it. |
 
 Click a skill from Onyx to open its read-only page, with its source and its instructions.
 
@@ -56,11 +57,11 @@ A skill of a plugin installs and uninstalls with its plugin, so its page has **I
 
 The sidebar lists the skills that you installed under **Installed**, then one row for each installed plugin, with its number of skills. To find one, point to **Installed**, then click the search icon. Click a plugin row to see its skills.
 
-Click a custom skill to open it on its own page. The path at the top, **Skills > name**, takes you back to the catalog. The page shows the owner, the current version, the version that the organization uses, and the date of the last change. It also has **Share**, a menu with **Edit**, and **Install** or **Uninstall**. For a skill that you own, **Uninstall** deletes it. A skill that your admin requires shows **Required** and cannot be uninstalled. If a link opens a skill that you cannot use or that was removed, the page says that it is not available. The page has these tabs:
+Click a custom skill to open it on its own page. The path at the top, **Skills > name**, takes you back to the catalog. The page shows the owner, the current version, the version that the organization uses, and the date of the last change. An admin also sees the gear icon, which opens the skill in the admin panel. The page has the trash icon, which deletes the skill after you confirm, **Share**, and **Install** or **Uninstall**. **Uninstall** turns the skill off for you and does not delete it. A skill that your admin requires shows **Required** and cannot be uninstalled. A skill whose current version has errors shows **Has errors** and does not run until its owner fixes it. If a link opens a skill that you cannot use or that was removed, the page says that it is not available. The page has these tabs:
 
 | Tab | What it shows |
 | --- | --- |
-| **Overview** | The description, **Problem** when you cannot use the skill, the source, who has access, and the groups. |
+| **Overview** | The description, the source, who has access, and the groups. |
 | **Contents** | `SKILL.md` and the supporting files. Click a supporting file, or a link to it in `SKILL.md`, to see its text. Owners and editors also see **Edit**, the version history in a version picker, and a button that downloads the version as a ZIP file. |
 
 A published skill that you did not install shows **Install**. Click it to install the skill for you.
@@ -159,7 +160,7 @@ To get Skills from a GitHub repository, add the repository as a marketplace on t
 
 ### Update a Skill
 
-Open a Skill and click **Edit** in its menu or on the **Contents** tab. The **Contents** tab changes in place:
+Open a Skill and click **Edit** on the **Contents** tab. The **Contents** tab changes in place:
 
 - `SKILL.md` opens as text, with its `name` and `description` at the top. Change the description or the instructions. The name cannot change.
 - Click **Add File** under the file list to add files, ZIP files, or folders. A file with the path of an existing file replaces it. To replace `SKILL.md`, edit its text.

@@ -7,6 +7,7 @@ import {
   waitFor,
   within,
 } from "@tests/setup/test-utils";
+import { headerActionNames, headerActions } from "@tests/setup/detailHeader";
 import IntegrationAccessSection from "@/sections/integrations/IntegrationAccessSection";
 import IntegrationDetailPage from "@/sections/integrations/IntegrationDetailPage";
 import messages from "@/i18n/messages/en.json";
@@ -1124,20 +1125,22 @@ test("Configuration sections have names and no visible titles", async () => {
 test("an integration that is off has Delete and no Turn on", async () => {
   mockFetch({ [URL_DETAIL]: makeDetail({ state: "off" }) });
   open();
-  expect(await screen.findByRole("button", { name: "Delete" })).toBeEnabled();
+  expect(
+    await screen.findByRole("button", { name: "Delete integration" })
+  ).toBeEnabled();
   expect(screen.queryByText("Turn on")).not.toBeInTheDocument();
 });
 
 test("the header has no access badge: the Overview's access shows it", async () => {
   mockFetch({ [URL_DETAIL]: makeDetail({ state: "required" }) });
   open();
-  await screen.findByRole("button", { name: "Delete" });
+  await screen.findByRole("button", { name: "Delete integration" });
   expect(
     screen.queryByText("Required", { selector: "[data-opal-content-title]" })
   ).not.toBeInTheDocument();
 });
 
-test("shows Needs setup in the header, and on Overview what the setup needs with a button to Configuration", async () => {
+test("shows Needs setup beside the title, and on Overview what the setup needs with a button to Configuration", async () => {
   mockFetch({
     [URL_DETAIL]: makeDetail({
       setup_reason: "missing_client",
@@ -1149,12 +1152,17 @@ test("shows Needs setup in the header, and on Overview what the setup needs with
   const card = await view.findByText("Needs setup", {
     selector: "[data-opal-content-title]",
   });
-  // The header badge and the Overview card.
+  // The badge beside the title and the Overview card.
   expect(
     screen.getAllByText("Needs setup", {
       selector: "[data-opal-content-title]",
     })
   ).toHaveLength(2);
+  expect(
+    within(screen.getByLabelText("admin-page-title")).getByText("Needs setup", {
+      selector: "[data-opal-content-title]",
+    })
+  ).toBeInTheDocument();
   expect(card).toBeInTheDocument();
   expect(
     view.getByText("Add the OAuth client ID and secret.")
@@ -1260,12 +1268,14 @@ test("deletes the integration after a confirmation", async () => {
   open();
   const view = await inPanel();
   await view.findByText("Manage issues");
-  const remove = screen.getByRole("button", { name: "Delete" });
+  const remove = screen.getByRole("button", { name: "Delete integration" });
   // An icon button: the trash icon, with the label in the tooltip.
   expect(remove).toHaveTextContent("");
   expect(remove.querySelector("svg")).not.toBeNull();
   await u.hover(remove);
-  expect(await screen.findByRole("tooltip")).toHaveTextContent("Delete");
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(
+    "Delete integration"
+  );
   await u.click(remove);
   const dialog = within(await screen.findByRole("dialog"));
   expect(dialog.getByText("Delete Linear?")).toBeInTheDocument();
@@ -5166,12 +5176,12 @@ test("an empty description offers a muted Add a description that opens the edito
     name: detailCopy.overview.editDescription,
   });
   // The pencil is an icon button, as on the server URL and the title.
-  expect(pencil).not.toHaveTextContent(messages.customize.detail.edit);
+  expect(pencil).not.toHaveTextContent("Edit");
   expect(
     within(
       view.getByRole("region", { name: detailCopy.overview.facts })
     ).getByRole("button", { name: detailCopy.overview.editSignIn })
-  ).not.toHaveTextContent(messages.customize.detail.edit);
+  ).not.toHaveTextContent("Edit");
   // The prompt starts at the left edge, where a description starts; the
   // row does not stretch it across the card.
   const prompt = view.getByRole("button", {
@@ -5793,6 +5803,16 @@ describe("the admin's own account", () => {
     const [connect] = await screen.findAllByRole("button", {
       name: myCopy.connect,
     });
+    // No gear: this is the page where the integration is edited.
+    expect(headerActionNames()).toEqual([
+      "Delete integration",
+      "Test the connection of Linear",
+      myCopy.connect,
+    ]);
+    expect(headerActions()[2]).toHaveAttribute(
+      "data-interactive-prominence",
+      "primary"
+    );
     await u.click(connect!);
     await u.type(await screen.findByLabelText("API Key"), "my-key");
     expect(
@@ -5853,6 +5873,7 @@ describe("the admin's own account", () => {
       "secondary"
     );
     expect(disconnect.querySelector("svg")).toBeNull();
+    expect(headerActionNames().at(-1)).toBe(myCopy.disconnect);
   });
 
   test("a Test that needs the admin's own sign-in is informational and offers Connect", async () => {

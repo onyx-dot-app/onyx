@@ -19,6 +19,7 @@ import {
   makeMemberAction,
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
+import { headerActionNames, headerActions } from "@tests/setup/detailHeader";
 import CustomizeIntegrationPage from "@/sections/customize/CustomizeIntegrationPage";
 import type {
   CatalogIntegrationView,
@@ -141,13 +142,74 @@ test("shows the status, Connect and the admin setting of each action", async () 
     within(screen.getByRole("group", { name: `How ${name} runs` }))
       .getAllByRole("button")
       .filter((button) => button.getAttribute("aria-pressed") === "true")
-      .map((button) => button.getAttribute("aria-label"));
+      .map((button) => button.textContent);
   expect(pressed("List issues")).toEqual(["Allow"]);
   expect(pressed("Update issue")).toEqual(["Ask"]);
-  expect(screen.queryByText("Create issue")).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("group", { name: "Admin setting for Create issue" })
+  ).toHaveTextContent("Blocked");
+  expect(
+    screen.queryByRole("group", { name: "How Create issue runs" })
+  ).not.toBeInTheDocument();
   expect(screen.getByText("1 action is blocked by your admin.")).toBeVisible();
   expect(screen.queryByRole("switch")).not.toBeInTheDocument();
 });
+test("the Actions tab is the actions table of the admin page, with the search and the type filter", async () => {
+  open(makeMemberIntegration(), {
+    "/api/action-policies/integration/1": {
+      users_can_save_always_allow: true,
+      actions: [
+        makeMemberAction({ read_only: false }),
+        makeMemberAction({
+          id: 2,
+          key: "list_issues",
+          display_name: "List issues",
+          read_only: true,
+        }),
+      ],
+    },
+  });
+  const u = user();
+  await u.click(await screen.findByRole("tab", { name: copy.tabs.actions }));
+  const actionsCopy = messages.admin.integrations.detail.actions;
+  expect(
+    await screen.findByRole("table", { name: actionsCopy.title })
+  ).toBeVisible();
+  expect(screen.getByLabelText("Search 2 actions")).toBeVisible();
+  await u.click(
+    screen.getByRole("combobox", { name: actionsCopy.filter.label })
+  );
+  await u.click(
+    screen.getByRole("option", { name: actionsCopy.badge.readOnly })
+  );
+  expect(screen.getByText("List issues")).toBeVisible();
+  expect(screen.queryByText("Create issue")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Search 1 action")).toBeVisible();
+});
+
+test("a refused Disconnect shows the server's reason", async () => {
+  const reason = "Your admin made Linear Required. You cannot disconnect it.";
+  const error = jest.spyOn(toast, "error");
+  open(
+    makeMemberIntegration({
+      status: connected,
+      access: makeAccess({ state: "connected", reason: null }),
+    }),
+    {
+      "DELETE /api/integrations/1/connection": new Response(
+        JSON.stringify({ error_code: "INVALID_INPUT", detail: reason }),
+        { status: 400 }
+      ),
+    }
+  );
+
+  await user().click(
+    await screen.findByRole("button", { name: "Disconnect Linear" })
+  );
+
+  await waitFor(() => expect(error).toHaveBeenCalledWith(reason));
+});
+
 test.each([
   [true, true, false, true],
   [false, true, false, false],
@@ -172,12 +234,15 @@ test.each([
       { [`DELETE ${route}`]: null }
     );
     await screen.findAllByText("Linear");
-    const deleteButton = screen.queryByRole("button", { name: "Delete" });
+    const deleteButton = screen.queryByRole("button", {
+      name: "Delete integration",
+    });
     expect(deleteButton !== null).toBe(shown);
     if (!deleteButton) return;
     const u = user();
     await u.click(deleteButton);
     const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/Linear/)).toBeVisible();
     await u.click(dialog.getByRole("button", { name: "Delete" }));
     await waitFor(() =>
       expect(
@@ -189,7 +254,7 @@ test.each([
   }
 );
 
-test("Disconnect and the Delete icon button in the header have one size and different styles", async () => {
+test("the owner's header is the gear, the trash, then Disconnect as a plain secondary", async () => {
   open(
     makeMemberIntegration({
       created_by_you: true,
@@ -201,13 +266,58 @@ test("Disconnect and the Delete icon button in the header have one size and diff
   const disconnect = await screen.findByRole("button", {
     name: "Disconnect Linear",
   });
-  const remove = screen.getByRole("button", { name: "Delete" });
+  const remove = screen.getByRole("button", { name: "Delete integration" });
   const height = (button: HTMLElement) =>
     Array.from(button.classList).filter((name) => name.startsWith("h-"));
   expect(height(disconnect)).toEqual(height(remove));
+  expect(headerActionNames()).toEqual([
+    "Edit integration",
+    "Delete integration",
+    "Disconnect Linear",
+  ]);
   expect(disconnect).toHaveAttribute("data-interactive-variant", "default");
+  expect(disconnect).toHaveAttribute(
+    "data-interactive-prominence",
+    "secondary"
+  );
+  expect(disconnect).toHaveTextContent("Disconnect");
   expect(remove).toHaveAttribute("data-interactive-prominence", "tertiary");
   expect(remove).toHaveTextContent("");
+  expect(
+    screen.queryByRole("button", { name: /More/ })
+  ).not.toBeInTheDocument();
+
+  await user().click(screen.getByRole("button", { name: "Edit integration" }));
+  await waitFor(() =>
+    expect(window.location.search).toBe("?tab=configuration")
+  );
+});
+
+test("Connect in the header is primary, after the gear of a manager", async () => {
+  open(
+    makeMemberIntegration({
+      access: makeAccess({ can_manage: true }),
+    })
+  );
+  const connect = await screen.findByRole("button", {
+    name: "Connect Linear",
+  });
+  expect(headerActionNames()).toEqual(["Manage in Admin", "Connect Linear"]);
+  expect(connect).toHaveAttribute("data-interactive-prominence", "primary");
+});
+
+test("a connected integration that a plugin needs says Used by in place of Disconnect", async () => {
+  open(
+    makeMemberIntegration({
+      status: connected,
+      used_by_plugins: ["Review kit"],
+      access: makeAccess({ state: "connected", reason: null }),
+    })
+  );
+  expect(await screen.findByText("Used by Review kit")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Disconnect Linear" })
+  ).not.toBeInTheDocument();
 });
 
 test("an integration the user cannot see says it is not available, under the list's crumb", async () => {
@@ -686,7 +796,7 @@ test("each action offers Allow, Ask and Blocked", async () => {
   );
 });
 
-test("a manager's integration has Disconnect as its button and Edit in its menu, to the admin page", async () => {
+test("a manager's integration has the gear to the admin page, then Disconnect", async () => {
   open(
     makeMemberIntegration({
       status: connected,
@@ -700,16 +810,10 @@ test("a manager's integration has Disconnect as its button and Edit in its menu,
   expect(
     await screen.findByRole("button", { name: "Disconnect Linear" })
   ).toBeVisible();
-  await user().click(
-    screen.getByRole("button", {
-      name: messages.admin.integrations.detail.overview.menu,
-    })
-  );
-  expect(
-    await screen.findByRole("menuitem", {
-      name: messages.customize.detail.edit,
-    })
-  ).toHaveAttribute("href", "/admin/integrations/1");
+  expect(headerActionNames()).toEqual(["Manage in Admin", "Disconnect Linear"]);
+  const gear = headerActions()[0];
+  expect(gear).toHaveAttribute("href", "/admin/integrations/1");
+  expect(gear).toHaveAttribute("data-interactive-prominence", "tertiary");
 });
 
 test.each([
@@ -717,7 +821,7 @@ test.each([
   // The owner changes a private integration here, on the member routes.
   ["the owner of a private integration", true],
 ])(
-  "the page of %s who does not manage the integration has no menu",
+  "the page of %s who does not manage the integration has no menu and no admin gear",
   async (_, privateToYou) => {
     open(
       makeMemberIntegration({
@@ -728,14 +832,15 @@ test.each([
     );
     await screen.findAllByText("Linear");
     expect(
-      screen.queryByRole("button", {
-        name: messages.admin.integrations.detail.overview.menu,
-      })
+      screen.queryByRole("button", { name: /More/ })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Manage in Admin" })
     ).not.toBeInTheDocument();
   }
 );
 
-test("a manager who owns a private integration gets Delete and Edit", async () => {
+test("a manager who owns a private integration gets the gear to Configuration and the trash", async () => {
   mockGlobalHolder = true;
   open(
     makeMemberIntegration({
@@ -745,17 +850,13 @@ test("a manager who owns a private integration gets Delete and Edit", async () =
     }),
     { "/api/admin/integrations": [] }
   );
-  expect(await screen.findByRole("button", { name: "Delete" })).toBeVisible();
-  await user().click(
-    screen.getByRole("button", {
-      name: messages.admin.integrations.detail.overview.menu,
-    })
-  );
   expect(
-    await screen.findByRole("menuitem", {
-      name: messages.customize.detail.edit,
-    })
-  ).toHaveAttribute("href", "/admin/integrations/1");
+    await screen.findByRole("button", { name: "Delete integration" })
+  ).toBeVisible();
+  expect(headerActionNames().slice(0, 2)).toEqual([
+    "Edit integration",
+    "Delete integration",
+  ]);
 });
 
 test("Disconnect sends one request that turns the integration off and removes the user's sign-in", async () => {
@@ -947,7 +1048,7 @@ test.each([
     );
     expect(await screen.findByText(note)).toBeVisible();
     expect(
-      screen.queryByRole("button", { name: "Delete" })
+      screen.queryByRole("button", { name: "Delete integration" })
     ).not.toBeInTheDocument();
   }
 );

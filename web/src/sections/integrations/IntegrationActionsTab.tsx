@@ -8,7 +8,6 @@ import {
   InputSwitch,
   MessageCard,
   Text,
-  type TableCellValue,
   type TableColumn,
 } from "@opal/components";
 import { ContentAction, InputHorizontal, Section, toast } from "@opal/layouts";
@@ -18,8 +17,10 @@ import { useScreenSize } from "@opal/hooks";
 import PolicyToggle, {
   usePolicyOptions,
 } from "@/sections/actions/PolicyToggle";
-import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
-import IntegrationSection from "@/sections/integrations/IntegrationSection";
+import IntegrationActionsTable, {
+  type ActionRow,
+} from "@/sections/integrations/IntegrationActionsTable";
+import DetailSection from "@/sections/customize/DetailSection";
 import {
   useAdminIntegrationActions,
   useConnectionTest,
@@ -57,17 +58,8 @@ function savedOrNull(value: EffectivePolicy | null): PolicyValue | null {
   return value === null ? null : savedPolicy(value);
 }
 
-const withoutPeriod = (text: string) => text.replace(/\.$/, "");
-
 /** The bulk choice that clears the admin values of the selected actions. */
 const USE_DEFAULTS = "defaults";
-
-interface ActionRow {
-  action: IntegrationActionView;
-  name: string;
-  /** Empty when it only repeats the name. */
-  description: string;
-}
 
 interface IntegrationActionsTabProps {
   integration: AdminIntegrationDetail;
@@ -85,7 +77,6 @@ export default function IntegrationActionsTab({
   const { data, error, isLoading, mutate } = useAdminIntegrationActions(
     integration.id
   );
-  const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [refreshing, setRefreshing] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -257,8 +248,6 @@ export default function IntegrationActionsTab({
 
   // An unavailable action is hidden; a save leaves its setting as it is.
   const listed = data.actions.filter((action) => action.available);
-  // Two products of one app can have actions with the same name; only those
-  // names show their product.
   const productNames = new Map<number, string>(
     integration.config.shape === "mcp_server"
       ? integration.config.products.flatMap((product) =>
@@ -268,42 +257,18 @@ export default function IntegrationActionsTab({
         )
       : []
   );
-  const nameCounts = new Map<string, number>();
-  for (const action of listed)
-    nameCounts.set(
-      action.display_name,
-      (nameCounts.get(action.display_name) ?? 0) + 1
-    );
-  const rows: ActionRow[] = listed.map((action) => {
-    const product =
-      action.mcp_server_id == null
-        ? undefined
-        : productNames.get(action.mcp_server_id);
-    return {
-      action,
-      name:
-        product && (nameCounts.get(action.display_name) ?? 0) > 1
-          ? `${action.display_name} (${product})`
-          : action.display_name,
-      description:
-        action.description &&
-        withoutPeriod(action.description) !== withoutPeriod(action.display_name)
-          ? action.description
-          : "",
-    };
-  });
-  const selectedRows = rows.filter((row) =>
-    selected.has(String(row.action.id))
+  const selectedActions = listed.filter((action) =>
+    selected.has(String(action.id))
   );
 
   async function setSelectedPolicy(value: PolicyValue | null) {
     setBulkBusy(true);
     await save({
       actions: Object.fromEntries(
-        selectedRows
+        selectedActions
           // An action that always asks takes no Allow.
-          .filter((row) => !(value === "allow" && row.action.always_asks))
-          .map((row) => [row.action.id, value])
+          .filter((action) => !(value === "allow" && action.always_asks))
+          .map((action) => [action.id, value])
       ),
     });
     setBulkBusy(false);
@@ -334,42 +299,7 @@ export default function IntegrationActionsTab({
     />
   );
 
-  const qualifier: TableColumn<ActionRow>[] = readOnly
-    ? []
-    : [
-        {
-          kind: "qualifier",
-          selectLabel: (row) => t("select", { name: row.name }),
-        },
-      ];
-  const columns: TableColumn<ActionRow>[] = [
-    ...qualifier,
-    {
-      kind: "data",
-      id: "action",
-      title: t("columns.action"),
-      value: (row) => `${row.name} ${row.description}`,
-      weight: 60,
-      sortable: false,
-      truncate: true,
-      cell: (_value: TableCellValue, row: ActionRow) => (
-        <AdminNameCell
-          title={row.name}
-          description={
-            row.action.always_asks
-              ? t("alwaysAsks")
-              : row.description || undefined
-          }
-          badge={
-            row.action.read_only === true
-              ? { title: t("badge.readOnly") }
-              : row.action.read_only === false
-                ? { title: t("badge.write") }
-                : undefined
-          }
-        />
-      ),
-    },
+  const columns: TableColumn<ActionRow<IntegrationActionView>>[] = [
     {
       kind: "display",
       id: "permission",
@@ -413,7 +343,7 @@ export default function IntegrationActionsTab({
 
   return (
     <Section gap={4} alignItems="stretch" height="auto">
-      <IntegrationSection title={t("settings")}>
+      <DetailSection title={t("settings")}>
         <ContentAction
           font="main-ui-action"
           title={t("default.title")}
@@ -467,7 +397,7 @@ export default function IntegrationActionsTab({
             }}
           />
         </InputHorizontal>
-      </IntegrationSection>
+      </DetailSection>
       {waitingForConnection ? (
         individual ? (
           <MessageCard
@@ -517,28 +447,21 @@ export default function IntegrationActionsTab({
           {refreshButton}
         </Section>
       ) : (
-        <AdminTable
-          label={t("title")}
-          items={rows}
+        <IntegrationActionsTable
+          actions={listed}
+          productNames={productNames}
           columns={columns}
-          getRowId={(row) => String(row.action.id)}
-          selectionBehavior={readOnly ? "no-select" : "multi-select"}
-          values={selected}
-          onSelectionChange={setSelected}
-          query={query}
-          search={{
-            value: query,
-            onChange: setQuery,
-            placeholder: t("search", { count: listed.length }),
-          }}
-          actions={
+          selection={
+            readOnly ? undefined : { values: selected, onChange: setSelected }
+          }
+          headerActions={() => (
             <Section flexDirection="row" width="auto" height="auto" gap={1}>
-              {selectedRows.length > 0 && (
+              {selectedActions.length > 0 && (
                 <>
                   <Section width={11} height="auto">
                     <InputSingleSelect
                       aria-label={t("bulk.set", {
-                        count: selectedRows.length,
+                        count: selectedActions.length,
                       })}
                       placeholder={t("bulk.placeholder")}
                       value=""
@@ -549,7 +472,9 @@ export default function IntegrationActionsTab({
                           title: option.label,
                           disabled:
                             option.value === "allow" &&
-                            selectedRows.every((row) => row.action.always_asks),
+                            selectedActions.every(
+                              (action) => action.always_asks
+                            ),
                         })),
                         {
                           options: [
@@ -578,7 +503,7 @@ export default function IntegrationActionsTab({
               )}
               {refreshButton}
             </Section>
-          }
+          )}
         />
       )}
     </Section>

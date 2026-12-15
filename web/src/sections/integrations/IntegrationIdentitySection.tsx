@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { InputTextArea, InputTypeIn, Presence } from "@opal/components";
 import { InputVertical, Section } from "@opal/layouts";
 import type { IconFunctionComponent } from "@opal/types";
-import IntegrationSection from "@/sections/integrations/IntegrationSection";
+import DetailSection from "@/sections/customize/DetailSection";
 
 interface IntegrationIdentitySectionProps {
   name: string;
@@ -90,7 +90,7 @@ export default function IntegrationIdentitySection({
     </Section>
   );
   return (
-    <IntegrationSection title={t("details.title")}>
+    <DetailSection title={t("details.title")}>
       {children}
       {revealed === undefined ? (
         fields
@@ -99,6 +99,6 @@ export default function IntegrationIdentitySection({
           {fields}
         </Presence>
       )}
-    </IntegrationSection>
+    </DetailSection>
   );
 }

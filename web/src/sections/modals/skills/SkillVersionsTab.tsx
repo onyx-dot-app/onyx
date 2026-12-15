@@ -11,7 +11,7 @@ import {
   type TableColumn,
 } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
-import { SvgHistory } from "@opal/icons";
+import { SvgHistory, SvgUploadCloud } from "@opal/icons";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { CustomSkill, SkillVersion } from "@/lib/skills/types";
@@ -23,15 +23,20 @@ interface SkillVersionsTabProps {
   canPublish: boolean;
   /** Reloads the skill after a restore or a publish changes it. */
   onChanged: () => Promise<void>;
+  /** Opens the upload of a new version; none when the plugin takes none. */
+  onUpload?: () => void;
 }
 
-/** A plugin's versions: Restore an older one, or publish the current one. */
+/** A plugin's versions: upload a new one, restore an older one, or publish
+ * the current one. */
 export default function SkillVersionsTab({
   skill,
   canPublish,
   onChanged,
+  onUpload,
 }: SkillVersionsTabProps) {
   const t = useTranslations("skills.modals.versions");
+  const pluginCopy = useTranslations("plugins.member.detail.actions");
   const {
     data: versions = [],
     error,
@@ -120,6 +125,18 @@ export default function SkillVersionsTab({
         <Text as="p" font="secondary-body" color="text-03">
           {t("locked")}
         </Text>
+      )}
+      {onUpload && (
+        <Section flexDirection="row" justifyContent="end" height="auto">
+          <Button
+            prominence="secondary"
+            icon={SvgUploadCloud}
+            disabled={actions.disabled}
+            onClick={onUpload}
+          >
+            {pluginCopy("uploadVersion")}
+          </Button>
+        </Section>
       )}
       <Table
         appearance="list"

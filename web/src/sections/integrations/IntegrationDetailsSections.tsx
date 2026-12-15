@@ -22,9 +22,9 @@ import type {
 } from "@/lib/integrations/types";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
-import IntegrationSection, {
-  IntegrationSectionRow,
-} from "@/sections/integrations/IntegrationSection";
+import DetailSection, {
+  DetailSectionRow,
+} from "@/sections/customize/DetailSection";
 import IntegrationUrlInput from "@/sections/integrations/IntegrationUrlInput";
 import { remoteTransport } from "@/sections/integrations/IntegrationAdvancedSection";
 import { useIntegrationUrlCheck } from "@/sections/integrations/useIntegrationUrlCheck";
@@ -248,9 +248,9 @@ export default function IntegrationDetailsSections({
 
   return (
     <>
-      <IntegrationSection title={addCopy("details.title")}>
+      <DetailSection title={addCopy("details.title")}>
         {savedUrl !== null && (
-          <IntegrationSectionRow label={addCopy("mcp.url.title")}>
+          <DetailSectionRow label={addCopy("mcp.url.title")}>
             {!canEdit ? (
               <Text as="p" font="main-ui-body" color="text-04">
                 {savedUrl}
@@ -263,9 +263,9 @@ export default function IntegrationDetailsSections({
                 onSave={saveUrl}
               />
             )}
-          </IntegrationSectionRow>
+          </DetailSectionRow>
         )}
-        <IntegrationSectionRow
+        <DetailSectionRow
           label={addCopy("description.title")}
           edit={
             canEdit && !editingDescription
@@ -342,10 +342,10 @@ export default function IntegrationDetailsSections({
               {detailCopy("noDescription")}
             </Text>
           )}
-        </IntegrationSectionRow>
-      </IntegrationSection>
+        </DetailSectionRow>
+      </DetailSection>
       {config.shape !== "mcp_server" && (
-        <IntegrationSection
+        <DetailSection
           title={t("endpoints", { shape: config.shape })}
           save={
             canEdit
@@ -388,7 +388,7 @@ export default function IntegrationDetailsSections({
               onImportErrorChange={setImportError}
             />
           )}
-        </IntegrationSection>
+        </DetailSection>
       )}
       {confirming !== null && (
         <ConfirmationModalLayout

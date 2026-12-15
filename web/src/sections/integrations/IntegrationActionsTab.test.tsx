@@ -792,6 +792,74 @@ test("the header checkbox selects every action on every page, and the bulk set c
   );
 });
 
+test("the type filter lists its actions from page 1, counts them in the search, and the bulk set covers only them", async () => {
+  // Read-only: 1 to 8. No hint: 9. Write: 10 to 12.
+  const mixed = many.map((action) => ({
+    ...action,
+    read_only: action.id > 9 ? false : action.id === 9 ? null : true,
+  }));
+  const fetchMock = mockFetch({
+    [URL_ACTIONS]: { default_policy: null, actions: mixed },
+    [`PUT ${URL_ACTIONS}`]: savingActions(mixed),
+  });
+  const u = user();
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail()}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  await waitFor(() => rowOf("Action 1"));
+  await u.click(screen.getByRole("button", { name: "Next page" }));
+  expect(screen.getByText("Action 12")).toBeInTheDocument();
+
+  await u.click(screen.getByRole("combobox", { name: copy.filter.label }));
+  expect(
+    screen.getAllByRole("option").map((option) => option.textContent)
+  ).toEqual([
+    copy.filter.all,
+    copy.badge.readOnly,
+    copy.badge.write,
+    copy.filter.unknown,
+  ]);
+  await u.click(screen.getByRole("option", { name: copy.badge.write }));
+  expect(
+    screen
+      .getAllByRole("group", { name: /^Action \d+$/ })
+      .map((group) => group.getAttribute("aria-label"))
+  ).toEqual(["Action 10", "Action 11", "Action 12"]);
+  expect(screen.getByLabelText("Search 3 actions")).toBeInTheDocument();
+
+  await u.click(screen.getByRole("checkbox", { name: "Select all" }));
+  expect(screen.getByText("3 selected")).toBeInTheDocument();
+  await u.click(
+    screen.getByRole("combobox", {
+      name: "Set the permission of 3 selected actions",
+    })
+  );
+  await u.click(await screen.findByRole("option", { name: labels.ask.label }));
+  await waitFor(() =>
+    expect(savedBodies(fetchMock)).toEqual([
+      { actions: { 10: "ask", 11: "ask", 12: "ask" } },
+    ])
+  );
+
+  await u.type(screen.getByLabelText("Search 3 actions"), "thing 11");
+  expect(screen.getAllByRole("group", { name: /^Action \d+$/ })).toHaveLength(
+    1
+  );
+  await u.clear(screen.getByLabelText("Search 3 actions"));
+
+  await u.click(screen.getByRole("combobox", { name: copy.filter.label }));
+  await u.click(screen.getByRole("option", { name: copy.filter.unknown }));
+  expect(screen.queryByText("3 selected")).not.toBeInTheDocument();
+  expect(
+    screen
+      .getAllByRole("group", { name: /^Action \d+$/ })
+      .map((group) => group.getAttribute("aria-label"))
+  ).toEqual(["Action 9"]);
+});
+
 test("hides an unavailable action and leaves its setting out of a save", async () => {
   const fetchMock = mockFetch({
     [URL_ACTIONS]: {

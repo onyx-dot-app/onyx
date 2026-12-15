@@ -1,15 +1,25 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { useTranslations } from "next-intl";
 import { PageLoader } from "@opal/loaders";
-import { Badge, Tabs, Text, type BadgeProps } from "@opal/components";
+import {
+  Button,
+  Tabs,
+  Text,
+  type BadgeProps,
+  type DropdownMenuItem,
+  type DropdownWidth,
+} from "@opal/components";
 import {
   Section,
   SettingsLayouts,
   type SettingsTrailItem,
 } from "@opal/layouts";
+import { SvgSettings, SvgTrash } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
+import HeaderPrimaryButton from "@/sections/customize/HeaderPrimaryButton";
+import MoreMenu from "@/sections/customize/MoreMenu";
 
 export interface DetailTab<T extends string> {
   value: T;
@@ -19,6 +29,85 @@ export interface DetailTab<T extends string> {
   content: ReactNode;
   /** Keep the tab's state, such as unsaved edits, while another tab shows. */
   keepMounted?: boolean;
+}
+
+/** An icon button of the header. */
+interface HeaderIconAction {
+  /** The tooltip and accessible name, which name the object, such as
+   * "Edit skill". */
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+}
+
+/** The gear: a button, or a link to where the object is edited. */
+type HeaderEditAction =
+  | HeaderIconAction
+  | (Omit<HeaderIconAction, "onClick"> & { href: string; onClick?: never });
+
+interface HeaderPendingAction {
+  ariaLabel?: string;
+  /** More about what the button does, such as that it installs a whole
+   * plugin. */
+  tooltip?: string;
+  onClick: () => void;
+  /** In flight: the button shows its loader and ignores clicks, with its
+   * usual look. */
+  pending?: boolean;
+  /** Goes on the element around the button, for a form that gives focus
+   * back to it. */
+  focusRef?: RefObject<HTMLSpanElement | null>;
+}
+
+/** Install, Connect or "Connect my account" when `on` is false; Uninstall,
+ * Disconnect or "Disconnect my account" when it is true. */
+export interface HeaderToggleAction extends HeaderPendingAction {
+  on: boolean;
+  /** The label while on. @default "Uninstall" */
+  onLabel?: string;
+  /** The label while off. @default "Install" */
+  offLabel?: string;
+}
+
+/** A primary action that is not a toggle, such as Add on a list page. */
+export interface HeaderPlainAction extends HeaderPendingAction {
+  label: string;
+}
+
+export type HeaderPrimaryAction = HeaderToggleAction | HeaderPlainAction;
+
+/** The primary action, or the text of why the toggle cannot change now,
+ * such as "Used by Plugin X". A block that lasts has no primary action: the
+ * title badge says why. */
+export type HeaderPrimary = HeaderPrimaryAction | { reason: ReactNode };
+
+/** The actions of a detail page. Each slot has one place, left to right:
+ * Edit, Delete, the secondary, the primary action, then More. An empty slot takes
+ * no space, and the others keep their order. */
+export interface DetailHeader {
+  /** The gear: opens where the object is edited. */
+  edit?: HeaderEditAction;
+  /** The trash: opens the confirmation of a delete for everyone. */
+  remove?: HeaderIconAction;
+  /** The "…" menu: rare actions that manage the object and have no other
+   * place. Never Edit, Delete, Share or the primary action. */
+  overflow?: {
+    label: string;
+    items: DropdownMenuItem[];
+    /** The open list's width. @default 40 */
+    width?: DropdownWidth;
+  };
+  /** One labeled button, such as Share or Test connection. Labeled buttons
+   * have no icon: only the icon buttons do. */
+  secondary?: {
+    label: string | RichStr;
+    ariaLabel?: string;
+    onClick: () => void;
+    disabled?: boolean;
+  };
+  /** The rightmost button: the toggle of a detail page, or the action of a
+   * list page. */
+  primary?: HeaderPrimary;
 }
 
 type CustomizePanelProps<T extends string> = (
@@ -38,12 +127,10 @@ type CustomizePanelProps<T extends string> = (
    * once saved. */
   onTitleSave?: (title: string) => Promise<string | null>;
   description?: string | RichStr;
-  /** A badge before the actions, such as Required. */
+  /** A status beside the title, such as Required or Needs setup. */
   badge?: BadgeProps;
-  /** A mono line under the title, such as a source. */
-  url?: string;
   status?: ReactNode;
-  actions?: ReactNode;
+  header?: DetailHeader;
   /** Return false to stay on the page, as for unsaved changes. */
   canLeave?: () => boolean;
   /** The item is not known yet. The page shows one loader and no header,
@@ -69,9 +156,8 @@ export default function CustomizePanel<T extends string = string>({
   onTitleSave,
   description,
   badge,
-  url,
   status,
-  actions,
+  header,
   canLeave,
   loading,
   error,
@@ -105,10 +191,74 @@ export default function CustomizePanel<T extends string = string>({
   const shown = tabs?.some((candidate) => candidate.value === tab)
     ? tab
     : tabs?.[0]?.value;
+  const primary = header?.primary;
+  const actions = [
+    header?.edit && (
+      <Button
+        key="edit"
+        prominence="tertiary"
+        icon={SvgSettings}
+        aria-label={header.edit.label}
+        tooltip={header.edit.label}
+        disabled={header.edit.disabled}
+        {...("href" in header.edit
+          ? { href: header.edit.href }
+          : { onClick: header.edit.onClick })}
+      />
+    ),
+    header?.remove && (
+      <Button
+        key="remove"
+        prominence="tertiary"
+        icon={SvgTrash}
+        aria-label={header.remove.label}
+        tooltip={header.remove.label}
+        disabled={header.remove.disabled}
+        onClick={header.remove.onClick}
+      />
+    ),
+    header?.secondary && (
+      <Button
+        key="secondary"
+        prominence="secondary"
+        aria-label={header.secondary.ariaLabel}
+        disabled={header.secondary.disabled}
+        onClick={header.secondary.onClick}
+      >
+        {header.secondary.label}
+      </Button>
+    ),
+    primary &&
+      ("reason" in primary ? (
+        // As tall as the buttons, so the text sits on their center line.
+        // 2.25rem: the height of a header button (`lg`).
+        <Section
+          key="primary"
+          justifyContent="center"
+          width="auto"
+          height="auto"
+          minHeight={2.25}
+        >
+          {primary.reason}
+        </Section>
+      ) : (
+        <HeaderPrimaryButton key="primary" action={primary} />
+      )),
+    header?.overflow && header.overflow.items.length > 0 && (
+      <MoreMenu
+        key="overflow"
+        header
+        label={header.overflow.label}
+        items={header.overflow.items}
+        width={header.overflow.width}
+      />
+    ),
+  ].filter(Boolean);
   return (
     <SettingsLayouts.Root width="lg" error={error}>
       <SettingsLayouts.Header
         title={title}
+        badge={badge}
         editable={onTitleSave !== undefined}
         onTitleSave={onTitleSave}
         description={description}
@@ -125,38 +275,11 @@ export default function CustomizePanel<T extends string = string>({
               })),
             }
           : { icon })}
-        actions={
-          actions || badge
-            ? [
-                <Section
-                  key="actions"
-                  flexDirection="row"
-                  alignItems="center"
-                  width="auto"
-                  height="auto"
-                  gap={1}
-                >
-                  {badge && <Badge {...badge} />}
-                  {actions}
-                </Section>,
-              ]
-            : undefined
-        }
+        actions={actions.length > 0 ? actions : undefined}
         stackActionsOnMobile
       >
-        {(url || status) && (
+        {status && (
           <Section gap={2} alignItems="start" height="auto" className="-mt-4">
-            {url && (
-              <Text
-                as="p"
-                font="secondary-mono"
-                color="text-03"
-                maxLines={1}
-                overflowTooltip
-              >
-                {url}
-              </Text>
-            )}
             {status}
           </Section>
         )}

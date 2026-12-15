@@ -4,13 +4,15 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { PageLoader } from "@opal/loaders";
 import { Text } from "@opal/components";
-import { SvgEdit } from "@opal/icons";
+import { richNodes } from "@opal/utils";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { customizeTabHref, integrationHref } from "@/lib/customize/paths";
-import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import { integrationDetailHref } from "@/lib/integrations/utils";
-import MoreMenu from "@/sections/customize/MoreMenu";
+import { canConnect } from "@/lib/integrations/connect";
 import {
+  useIntegrationConnect,
+  useIntegrationDisconnect,
+  useIntegrationDelete,
   useMemberActionPolicies,
   useMemberIntegrations,
   useOwnIntegrationConfiguration,
@@ -22,10 +24,7 @@ import IntegrationConfigurationTab, {
   configurationSections,
 } from "@/sections/integrations/IntegrationConfigurationTab";
 import IntegrationDetailsSections from "@/sections/integrations/IntegrationDetailsSections";
-import IntegrationSection, {
-  IntegrationColumns,
-  IntegrationSectionRow,
-} from "@/sections/integrations/IntegrationSection";
+import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
 import type {
   AdminIntegrationDetail,
@@ -37,8 +36,9 @@ import {
   AccessMode,
   IntegrationStatus,
 } from "@/sections/customize/IntegrationAccessControls";
-import AlwaysAllowList from "@/sections/plugins/AlwaysAllowList";
-import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
+import MemberActionsTab from "@/sections/customize/MemberActionsTab";
+import { integrationToggle } from "@/sections/customize/integrationToggle";
+import IntegrationCredentialsModal from "@/sections/plugins/IntegrationCredentialsModal";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 import { useRequiredBadge } from "@/sections/customize/CustomizeList";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -55,7 +55,8 @@ export default function CustomizeIntegrationPage({
   const listCrumb = useListCrumb("integrations");
   const detailCopy = useTranslations("customize.detail");
   const tabCopy = useTranslations("customize.integrationPage.tabs");
-  const adminCopy = useTranslations("admin.integrations.detail.overview");
+  const headerCopy = useTranslations("customize.detail.header");
+  const connectionCopy = useTranslations("plugins.member.connection");
   const navigation = useNavigation();
   const searchParams = useSearchParams();
   const { data, error, isLoading, isValidating } = useMemberIntegrations();
@@ -106,6 +107,16 @@ export default function CustomizeIntegrationPage({
     tab === "configuration",
     () => selectTab("configuration")
   );
+  const connection = useIntegrationConnect(integration, {
+    returnPath: pageHref,
+  });
+  const disconnection = useIntegrationDisconnect(integration);
+  const deletion = useIntegrationDelete({
+    integration: { id: integrationId, name: integration?.name ?? "" },
+    own: true,
+    onDeleted: () => navigation.go(customizeTabHref("integrations")),
+  });
+  const access = integration?.access;
   return (
     <CustomizePanel
       trail={[listCrumb]}
@@ -120,45 +131,63 @@ export default function CustomizeIntegrationPage({
         detailCopy("notFoundMessage", { kind: "integration" })
       }
       status={integration && <IntegrationStatus integration={integration} />}
-      actions={
-        integration && (
-          <>
-            {ownsPrivate && (
-              <IntegrationAdminMenu
-                integration={{ ...integration, can_delete: true }}
-                own
-                placement="header"
-                onDeleted={() =>
-                  navigation.go(customizeTabHref("integrations"))
+      header={
+        integration &&
+        access && {
+          // The owner edits a private integration here; a manager sets
+          // access, sign-in and actions on the admin page.
+          edit: ownsPrivate
+            ? showConfiguration
+              ? {
+                  label: headerCopy("edit", { kind: "integration" }),
+                  onClick: () => selectTab("configuration"),
                 }
-              />
-            )}
-            <IntegrationConnectButton
-              integration={integration}
-              returnPath={pageHref}
-              prominence="primary"
-              header
-              allowDisconnect
-              hideReason
-            />
-            {/* A manager sets access, sign-in and actions on the admin page. */}
-            {integration.access.can_manage && (
-              <MoreMenu
-                header
-                label={adminCopy("menu")}
-                items={[
-                  {
-                    kind: "action",
-                    id: "edit",
-                    icon: SvgEdit,
-                    title: detailCopy("edit"),
-                    href: integrationDetailHref(integration.id),
-                  },
-                ]}
-              />
-            )}
-          </>
-        )
+              : undefined
+            : access.can_manage
+              ? {
+                  label: headerCopy("manageInAdmin"),
+                  href: integrationDetailHref(integration.id),
+                }
+              : undefined,
+          // Customize changes and deletes only the user's own private
+          // integration, on the member routes, for a manager too.
+          remove: ownsPrivate
+            ? {
+                label: headerCopy("delete", { kind: "integration" }),
+                disabled: deletion.busy,
+                onClick: deletion.ask,
+              }
+            : undefined,
+          primary: integrationToggle(
+            access.state === "connected"
+              ? {
+                  kind: "connected",
+                  required: access.required,
+                  usedByPlugins: integration.used_by_plugins,
+                  disconnecting: disconnection.disconnecting,
+                  disconnect: disconnection.disconnect,
+                }
+              : // The status line gives the reason when Connect cannot help.
+                canConnect(integration)
+                ? {
+                    kind: "connect",
+                    busy: connection.busy,
+                    connect: connection.connect,
+                  }
+                : { kind: "none" },
+            connection.focusRef,
+            {
+              connect: connectionCopy("connect.label"),
+              disconnect: connectionCopy("disconnect.label"),
+              connectAria: connectionCopy("connect.ariaLabel", {
+                name: integration.name,
+              }),
+              disconnectAria: connectionCopy("disconnect.ariaLabel", {
+                name: integration.name,
+              }),
+            }
+          ),
+        }
       }
       tabs={
         integration
@@ -207,7 +236,7 @@ export default function CustomizeIntegrationPage({
                       value: "actions" as const,
                       label: tabCopy("actions"),
                       content: (
-                        <AlwaysAllowList integrationId={integration.id} />
+                        <MemberActionsTab integrationId={integration.id} />
                       ),
                     },
                   ]
@@ -217,7 +246,12 @@ export default function CustomizeIntegrationPage({
       }
       tab={tab}
       onTabChange={selectTab}
-    />
+    >
+      {connection.credentials && (
+        <IntegrationCredentialsModal {...connection.credentials} />
+      )}
+      {deletion.modal}
+    </CustomizePanel>
   );
 }
 
@@ -260,67 +294,49 @@ function IntegrationOverview({
   onEditSignIn,
   ownsPrivate,
 }: IntegrationPanelProps) {
-  const detailCopy = useTranslations("customize.detail");
-  const addCopy = useTranslations("admin.integrations.add");
   const overviewCopy = useTranslations("admin.integrations.detail.overview");
   const labels = useIntegrationLabels();
+  const facts = [
+    { label: overviewCopy("type"), value: labels.shape(integration) },
+    {
+      label: overviewCopy("signIn"),
+      value: richNodes(<AccessMode integration={integration} />),
+      edit: onEditSignIn && {
+        label: overviewCopy("editSignIn"),
+        onClick: onEditSignIn,
+      },
+    },
+    // The server address is a setup detail of the person who added it; the
+    // owner edits it beside the facts.
+    integration.created_by_you &&
+      !ownsPrivate &&
+      !!integration.server_url && {
+        label: overviewCopy("url", { shape: integration.shape }),
+        value: integration.server_url,
+        mono: true,
+        oneLine: true,
+      },
+  ];
 
   return (
     <>
-      <IntegrationColumns
-        main={
-          ownsPrivate ? (
+      {ownsPrivate ? (
+        <DetailOverview
+          main={
             <OwnIntegrationDetail integrationId={integration.id}>
               {(detail) => (
                 <IntegrationDetailsSections integration={detail} own />
               )}
             </OwnIntegrationDetail>
-          ) : (
-            <IntegrationSection title={addCopy("details.title")}>
-              <IntegrationSectionRow label={addCopy("description.title")}>
-                <Text
-                  as="p"
-                  font="main-ui-body"
-                  color={integration.description ? "text-04" : "text-03"}
-                >
-                  {integration.description || detailCopy("noDescription")}
-                </Text>
-              </IntegrationSectionRow>
-            </IntegrationSection>
-          )
-        }
-        facts={
-          <IntegrationSection title={overviewCopy("facts")}>
-            <IntegrationSectionRow label={overviewCopy("type")}>
-              <Text font="main-ui-body">{labels.shape(integration)}</Text>
-            </IntegrationSectionRow>
-            <IntegrationSectionRow
-              label={overviewCopy("signIn")}
-              edit={
-                onEditSignIn && {
-                  label: overviewCopy("editSignIn"),
-                  onClick: onEditSignIn,
-                }
-              }
-            >
-              <AccessMode integration={integration} />
-            </IntegrationSectionRow>
-            {/* The server address is a setup detail of the person who added
-                it; the owner edits it beside the facts. */}
-            {integration.created_by_you &&
-              !ownsPrivate &&
-              !!integration.server_url && (
-                <IntegrationSectionRow
-                  label={overviewCopy("url", { shape: integration.shape })}
-                >
-                  <Text font="main-ui-mono" maxLines={1} overflowTooltip>
-                    {integration.server_url}
-                  </Text>
-                </IntegrationSectionRow>
-              )}
-          </IntegrationSection>
-        }
-      />
+          }
+          facts={facts}
+        />
+      ) : (
+        <DetailOverview
+          description={{ text: integration.description }}
+          facts={facts}
+        />
+      )}
       {integration.created_by_you && !ownsPrivate && (
         <LockedNote manages={integration.access.can_manage} />
       )}

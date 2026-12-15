@@ -64,7 +64,7 @@ import IntegrationIdentitySection from "@/sections/integrations/IntegrationIdent
 import IntegrationAdvancedSection, {
   advancedFields,
 } from "@/sections/integrations/IntegrationAdvancedSection";
-import IntegrationSection from "@/sections/integrations/IntegrationSection";
+import DetailSection from "@/sections/customize/DetailSection";
 import IntegrationUrlInput from "@/sections/integrations/IntegrationUrlInput";
 import {
   useIntegrationUrlCheck,
@@ -762,7 +762,7 @@ export default function AddIntegrationForm({
     found.baseUrlGuessed &&
     rest.baseUrl === found.view.base_url;
   const apiCard = found && found.shape !== "mcp_server" && (
-    <IntegrationSection
+    <DetailSection
       title={
         found.shape === "graphql"
           ? t("graphql.schema.title")
@@ -885,7 +885,7 @@ export default function AddIntegrationForm({
           }
         />
       )}
-    </IntegrationSection>
+    </DetailSection>
   );
 
   // Customize adds the user's own integration: the page says who can use it.

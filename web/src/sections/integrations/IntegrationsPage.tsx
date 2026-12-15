@@ -17,7 +17,7 @@ import {
   Section,
   toast,
 } from "@opal/layouts";
-import { SvgXCircle } from "@opal/icons";
+import { SvgTrash, SvgXCircle } from "@opal/icons";
 import { SvgUnPlugged } from "@opal/illustrations";
 import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
@@ -403,8 +403,8 @@ export default function IntegrationsPage() {
                   items={[
                     {
                       kind: "action",
-                      id: "uninstall",
-                      icon: SvgXCircle,
+                      id: "delete",
+                      icon: SvgTrash,
                       title: t("detail.overview.delete.label"),
                       danger: true,
                       onSelect: () => setConfirmUninstall(true),

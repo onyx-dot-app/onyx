@@ -49,7 +49,7 @@ import IntegrationAccessSection, {
 } from "@/sections/integrations/IntegrationAccessSection";
 import IntegrationAdvancedSection from "@/sections/integrations/IntegrationAdvancedSection";
 import IntegrationIdentitySection from "@/sections/integrations/IntegrationIdentitySection";
-import IntegrationSection from "@/sections/integrations/IntegrationSection";
+import DetailSection from "@/sections/customize/DetailSection";
 import IntegrationSignInSection from "@/sections/integrations/IntegrationSignInSection";
 import {
   DEFAULT_SIGN_IN,
@@ -266,7 +266,7 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
         : t("products.required")
       : null;
   const appsCard = entry.products.length > 1 && (
-    <IntegrationSection
+    <DetailSection
       title={t("products.title")}
       footer={
         productError && (
@@ -287,7 +287,7 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
         own={own}
         disabled={busy}
       />
-    </IntegrationSection>
+    </DetailSection>
   );
   // With no Apps card, the error shows with the sign-in, whose client
   // decides which apps can be on.

@@ -2,13 +2,13 @@
 
 import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
-import { Badge, Button } from "@opal/components";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { isNotFoundError } from "@/lib/fetcher";
 import {
   useAdminIntegration,
   useConnectionTest,
+  useIntegrationDelete,
   useMyAccountConnection,
   useOpenConfiguration,
   useRenameIntegration,
@@ -27,11 +27,10 @@ import {
   useIntegrationStateCopy,
 } from "@/sections/integrations/integrationLabels";
 import IntegrationOverviewTab from "@/sections/integrations/IntegrationOverviewTab";
-import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import IntegrationConfigurationTab from "@/sections/integrations/IntegrationConfigurationTab";
 import IntegrationActionsTab from "@/sections/integrations/IntegrationActionsTab";
-import MyAccountButton from "@/sections/integrations/MyAccountButton";
 import IntegrationCredentialsModal from "@/sections/plugins/IntegrationCredentialsModal";
+import { integrationToggle } from "@/sections/customize/integrationToggle";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 
 interface IntegrationDetailPageProps {
@@ -43,6 +42,7 @@ export default function IntegrationDetailPage({
 }: IntegrationDetailPageProps) {
   const listCrumb = useListCrumb("integrations");
   const t = useTranslations("admin.integrations.detail");
+  const headerCopy = useTranslations("customize.detail.header");
   const navigation = useNavigation();
   const searchParams = useSearchParams();
   const labels = useIntegrationLabels();
@@ -50,7 +50,14 @@ export default function IntegrationDetailPage({
   const { data, error, isLoading } = useAdminIntegration(integrationId);
   const tab = parseIntegrationTab(searchParams.get("tab"));
   const myAccount = useMyAccountConnection(integrationId);
+  const { account } = myAccount;
+  const myAccountCopy = useTranslations("admin.integrations.detail.myAccount");
   const rename = useRenameIntegration(integrationId, false);
+  const deletion = useIntegrationDelete({
+    integration: { id: integrationId, name: data?.name ?? "" },
+    onDeleted: () =>
+      navigation.go(ADMIN_ROUTES.INTEGRATIONS.path, { replace: true }),
+  });
   const { target, openConfiguration } = useOpenConfiguration(
     tab === "configuration",
     () => selectTab("configuration")
@@ -144,51 +151,50 @@ export default function IntegrationDetailPage({
       tabs={tabs}
       tab={tab}
       onTabChange={selectTab}
-      actions={
-        data && (
-          <>
-            {/* The Overview's access shows the state once the setup is done. */}
-            {data.setup_reason !== null && (
-              <Badge
-                size={6}
-                {...stateCopy.adminBadge(stateCopy.adminSetupState(data))}
-                tooltip={
-                  stateCopy.serviceMessage({
-                    reason: data.setup_reason,
-                    message: data.message,
-                  }) ??
-                  stateCopy.adminReason(data) ??
-                  undefined
-                }
-              />
-            )}
-            <MyAccountButton
-              account={myAccount.account}
-              focusRef={myAccount.focusRef}
-            />
-            {myAccount.credentials && (
-              <IntegrationCredentialsModal {...myAccount.credentials} />
-            )}
-            {data.can_manage && (
-              <Button
-                prominence="secondary"
-                disabled={connectionTest.running !== null}
-                aria-label={t("testRunLabel", { name: data.name })}
-                onClick={() => void connectionTest.run()}
-              >
-                {t("testConnection")}
-              </Button>
-            )}
-            <IntegrationAdminMenu
-              placement="header"
-              integration={data}
-              onDeleted={() =>
-                navigation.go(ADMIN_ROUTES.INTEGRATIONS.path, { replace: true })
-              }
-            />
-          </>
-        )
+      // The Overview's access shows the state once the setup is done.
+      badge={
+        data && data.setup_reason !== null
+          ? {
+              size: 6,
+              ...stateCopy.adminBadge(stateCopy.adminSetupState(data)),
+              tooltip:
+                stateCopy.serviceMessage({
+                  reason: data.setup_reason,
+                  message: data.message,
+                }) ??
+                stateCopy.adminReason(data) ??
+                undefined,
+            }
+          : undefined
       }
-    />
+      header={
+        data && {
+          remove: data.can_delete
+            ? {
+                label: headerCopy("delete", { kind: "integration" }),
+                disabled: deletion.busy,
+                onClick: deletion.ask,
+              }
+            : undefined,
+          secondary: data.can_manage
+            ? {
+                label: t("testConnection"),
+                ariaLabel: t("testRunLabel", { name: data.name }),
+                disabled: connectionTest.running !== null,
+                onClick: () => void connectionTest.run(),
+              }
+            : undefined,
+          primary: integrationToggle(account, myAccount.focusRef, {
+            connect: myAccountCopy("connect"),
+            disconnect: myAccountCopy("disconnect"),
+          }),
+        }
+      }
+    >
+      {myAccount.credentials && (
+        <IntegrationCredentialsModal {...myAccount.credentials} />
+      )}
+      {deletion.modal}
+    </CustomizePanel>
   );
 }

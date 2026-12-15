@@ -10210,7 +10210,6 @@
           },
           "deleted": "{name}을(를) 삭제했습니다.",
           "deleteFailed": "통합을 삭제할 수 없습니다.",
-          "menu": "추가 작업",
           "linkedUrls": {
             "title": "연결된 플러그인 서버",
             "remove": "{url} 제거",
@@ -10315,6 +10314,11 @@
             "set": "{count, plural, other {선택한 작업 #개의 권한 설정}}",
             "placeholder": "권한 설정",
             "clear": "선택 해제"
+          },
+          "filter": {
+            "label": "유형으로 필터링",
+            "all": "모든 유형",
+            "unknown": "알 수 없음"
           }
         },
         "testActionPassed": "테스트 호출에 성공했습니다.",
@@ -16838,15 +16842,15 @@
     "bulk": {
       "selected": "{count, plural, one {#개 선택됨} other {#개 선택됨}}",
       "share": "공유",
-      "delete": "제거",
+      "delete": "삭제",
       "updated": "{count, plural, one {스킬 #개 업데이트됨} other {스킬 #개 업데이트됨}}",
       "failed": "스킬을 업데이트하지 못했습니다. 다시 시도하세요.",
       "partialFailure": "{count, plural, one {스킬 #개를 업데이트하지 못했습니다} other {스킬 #개를 업데이트하지 못했습니다}}",
-      "deleted": "{count, plural, =1 {스킬 #개를 제거했습니다} other {스킬 #개를 제거했습니다}}",
-      "deleteFailure": "{count, plural, =1 {스킬 #개를 제거하지 못했습니다} other {스킬 #개를 제거하지 못했습니다}}",
-      "deleteTitle": "{count, plural, =1 {스킬 #개를 제거할까요?} other {스킬 #개를 제거할까요?}}",
+      "deleted": "{count, plural, =1 {스킬 #개를 삭제했습니다} other {스킬 #개를 삭제했습니다}}",
+      "deleteFailure": "{count, plural, =1 {스킬 #개를 삭제하지 못했습니다} other {스킬 #개를 삭제하지 못했습니다}}",
+      "deleteTitle": "{count, plural, =1 {스킬 #개를 삭제할까요?} other {스킬 #개를 삭제할까요?}}",
       "deleteDescription": "{count, plural, =1 {선택한 스킬 #개를 액세스 권한이 있는 모든 사용자에게서 제거합니다. 되돌릴 수 없습니다.} other {선택한 스킬 #개를 액세스 권한이 있는 모든 사용자에게서 제거합니다. 되돌릴 수 없습니다.}}",
-      "deleteOneTitle": "{name}을(를) 제거할까요?",
+      "deleteOneTitle": "{name}을(를) 삭제할까요?",
       "deleteOneDescription": "이 스킬을 액세스 권한이 있는 모든 사용자에게서 제거합니다. 되돌릴 수 없습니다.",
       "shareTitle": "{count, plural, one {스킬 #개의 액세스 업데이트} other {스킬 #개의 액세스 업데이트}}",
       "shareDescription": "선택한 모든 스킬에 변경 사항을 적용합니다. 변경하지 않은 설정은 현재 값을 유지합니다.",
@@ -17016,20 +17020,16 @@
         "skills": {
           "readAriaLabel": "{name} 스킬 읽기",
           "readFailed": "이 스킬을 읽을 수 없습니다.",
-          "sourceUploaded": "{plugin}의 일부 · 업로드한 플러그인",
-          "sourceSynced": "{plugin}의 일부 · GitHub에서 동기화됨",
           "editUploaded": "{plugin}의 일부입니다. 변경하려면 {plugin}의 새 버전을 업로드하세요.",
           "editSynced": "GitHub의 {repository}에서 동기화되었습니다. 변경은 GitHub에서 하세요.",
           "installNotice": "이 스킬은 {plugin} 플러그인 전체와 함께 설치되고 제거됩니다.",
-          "sourceBuiltIn": "{plugin}의 일부 · Onyx 기본 제공",
           "editBuiltIn": "Onyx에 기본 제공되는 {plugin}의 일부입니다. 변경할 수 없습니다.",
-          "inChat": "채팅에서: {name}"
+          "inChat": "채팅에서: {name}",
+          "partOf": "{plugin}의 일부"
         },
         "actions": {
           "share": "공유",
-          "menu": "추가 작업",
-          "uploadVersion": "새 버전 업로드",
-          "remove": "플러그인 삭제"
+          "uploadVersion": "새 버전 업로드"
         },
         "remove": {
           "entityType": "플러그인",
@@ -17074,20 +17074,19 @@
       "alwaysAllow": {
         "loadFailed": "작업을 불러올 수 없습니다.",
         "saveFailed": "저장할 수 없습니다. 다시 시도하세요.",
-        "alwaysAsks": "Onyx는 이러한 요청마다 승인을 요청합니다.",
         "retry": {
           "label": "다시 시도"
-        },
-        "title": "작업",
-        "groups": {
-          "read": "읽기",
-          "write": "쓰기"
         },
         "setAll": {
           "label": "모두 설정"
         },
         "choice": "{name} 실행 방식",
-        "blocked": "{count, plural, other {관리자가 # 개의 작업을 차단했습니다.}}"
+        "blocked": "{count, plural, other {관리자가 # 개의 작업을 차단했습니다.}}",
+        "columns": {
+          "admin": "관리자 설정",
+          "yours": "내 설정"
+        },
+        "adminChoice": "{name}의 관리자 설정"
       },
       "oauthCallback": {
         "processing": "계정을 연결하는 중…",
@@ -17329,17 +17328,17 @@
         "failed": "로그인을 교체할 수 없습니다."
       },
       "remove": {
-        "label": "제거",
-        "title": "{name}을(를) 제거할까요?",
-        "description": "마켓플레이스와 {count, plural, =1 {해당 플러그인} other {해당 플러그인 #개}}을(를) 제거합니다. 멤버는 이 플러그인을 잃게 됩니다.",
-        "listLabel": "제거할 플러그인",
+        "label": "삭제",
+        "title": "{name}을(를) 삭제할까요?",
+        "description": "마켓플레이스와 {count, plural, =1 {해당 플러그인} other {해당 플러그인 #개}}을(를) 삭제합니다. 멤버는 이 플러그인을 잃게 됩니다.",
+        "listLabel": "삭제할 플러그인",
         "noPlugins": "이 마켓플레이스에는 플러그인이 없습니다.",
-        "confirm": "제거",
-        "done": "{name}을(를) 제거했습니다.",
-        "failed": "마켓플레이스를 제거할 수 없습니다.",
+        "confirm": "삭제",
+        "done": "{name}을(를) 삭제했습니다.",
+        "failed": "마켓플레이스를 삭제할 수 없습니다.",
         "loadFailed": "이 마켓플레이스의 플러그인을 불러올 수 없습니다.",
         "retry": "다시 시도",
-        "personalDescription": "마켓플레이스와 {count, plural, =1 {해당 플러그인} other {해당 플러그인 #개}}을(를) 제거합니다. 이 플러그인을 잃게 됩니다."
+        "personalDescription": "마켓플레이스와 {count, plural, =1 {해당 플러그인} other {해당 플러그인 #개}}을(를) 삭제합니다. 이 플러그인을 잃게 됩니다."
       },
       "detail": {
         "title": "마켓플레이스",
@@ -17381,11 +17380,11 @@
       "updated": "{count, plural, one {플러그인 #개 업데이트됨} other {플러그인 #개 업데이트됨}}",
       "failed": "플러그인을 업데이트하지 못했습니다. 다시 시도하세요.",
       "partialFailure": "{count, plural, one {플러그인 #개를 업데이트하지 못했습니다} other {플러그인 #개를 업데이트하지 못했습니다}}",
-      "deleted": "{count, plural, =1 {플러그인 #개를 제거했습니다} other {플러그인 #개를 제거했습니다}}",
-      "deleteFailure": "{count, plural, =1 {플러그인 #개를 제거하지 못했습니다} other {플러그인 #개를 제거하지 못했습니다}}",
-      "deleteTitle": "{count, plural, =1 {플러그인 #개를 제거할까요?} other {플러그인 #개를 제거할까요?}}",
+      "deleted": "{count, plural, =1 {플러그인 #개를 삭제했습니다} other {플러그인 #개를 삭제했습니다}}",
+      "deleteFailure": "{count, plural, =1 {플러그인 #개를 삭제하지 못했습니다} other {플러그인 #개를 삭제하지 못했습니다}}",
+      "deleteTitle": "{count, plural, =1 {플러그인 #개를 삭제할까요?} other {플러그인 #개를 삭제할까요?}}",
       "deleteDescription": "{count, plural, =1 {선택한 플러그인 #개를 액세스 권한이 있는 모든 사용자에게서 제거합니다. 되돌릴 수 없습니다.} other {선택한 플러그인 #개를 액세스 권한이 있는 모든 사용자에게서 제거합니다. 되돌릴 수 없습니다.}}",
-      "deleteOneTitle": "{name}을(를) 제거할까요?",
+      "deleteOneTitle": "{name}을(를) 삭제할까요?",
       "deleteOneDescription": "이 플러그인을 액세스 권한이 있는 모든 사용자에게서 제거합니다. 되돌릴 수 없습니다.",
       "shareTitle": "{count, plural, one {플러그인 #개의 액세스 업데이트} other {플러그인 #개의 액세스 업데이트}}",
       "shareDescription": "선택한 모든 플러그인에 변경 사항을 적용합니다. 변경하지 않은 설정은 현재 값을 유지합니다.",
@@ -17551,12 +17550,19 @@
         "label": "출처",
         "status": "상태"
       },
-      "problem": {
-        "title": "문제",
-        "unavailable": "{kind, select, plugin {이 플러그인을 켜거나 끌 수 없습니다.} other {이 스킬을 켜거나 끌 수 없습니다.}}",
-        "invalid": "{kind, select, plugin {이 플러그인의 현재 버전에 오류가 있습니다. 소유자가 수정할 때까지 실행되지 않으며 켜거나 끌 수 없습니다.} other {이 스킬의 현재 버전에 오류가 있습니다. 소유자가 수정할 때까지 실행되지 않으며 켜거나 끌 수 없습니다.}}"
+      "header": {
+        "edit": "{kind, select, skill {스킬} integration {통합} automation {자동화} other {항목}} 편집",
+        "delete": "{kind, select, skill {스킬} plugin {플러그인} integration {통합} marketplace {마켓플레이스} automation {자동화} other {항목}} 삭제",
+        "manageInAdmin": "관리자에서 관리"
       },
-      "edit": "편집"
+      "status": {
+        "invalid": "오류 있음",
+        "invalidTooltip": "{kind, select, plugin {이 플러그인의 현재 버전에 오류가 있습니다. 소유자가 수정할 때까지 실행되지 않으며 켜거나 끌 수 없습니다.} other {이 스킬의 현재 버전에 오류가 있습니다. 소유자가 수정할 때까지 실행되지 않으며 켜거나 끌 수 없습니다.}}"
+      },
+      "facts": "요약",
+      "save": "저장",
+      "saving": "저장 중…",
+      "cancel": "취소"
     },
     "skillPage": {
       "title": "스킬",
@@ -17565,7 +17571,6 @@
       "ownerEmail": "{email}님이 만듦",
       "ownerOrganization": "조직에서 만듦",
       "share": "공유",
-      "menu": "더 보기",
       "loadFailed": "이 스킬을 사용할 수 없습니다.",
       "tabs": {
         "overview": "개요",
