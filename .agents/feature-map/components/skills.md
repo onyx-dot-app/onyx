@@ -285,7 +285,7 @@
   `sections/skills/useSkillAudience.ts:audienceKind`; Name through `AdminNameCell`,
   Marketplace, Version, Capabilities on Admin Plugins (counts of skills,
   needs and hooks), a hidden Updated column, Audience (the install setting
-  or who has access), row menu (`sections/skills/useAdminRowMenu.ts`:
+  or who has access), row menu (`lib/skills/hooks.ts:useAdminRowMenu`:
   Upload new version and Version history on Admin Plugins, Installation
   for a global `MANAGE_PLUGINS` holder through
   `PATCH /api/plugins/{id}/share`, Copy link) with Share and

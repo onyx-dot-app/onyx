@@ -31,12 +31,15 @@ import {
   useSkillAudience,
   type AudienceKind,
 } from "@/sections/skills/useSkillAudience";
-import { useAdminRowMenu } from "@/sections/skills/useAdminRowMenu";
 import GroupFilter, { useGroupFilter } from "@/sections/skills/GroupFilter";
 import useScreenSize from "@/hooks/useScreenSize";
 import { searchItems } from "@/lib/customize/catalog";
 import { canManageSkill, hasUnpublishedChanges } from "@/lib/skills/sharing";
-import type { PluginEnablement, PluginNoun } from "@/lib/skills/hooks";
+import {
+  useAdminRowMenu,
+  type PluginEnablement,
+  type PluginNoun,
+} from "@/lib/skills/hooks";
 import { isCustomSkill } from "@/lib/plugins/directory";
 import type { CustomSkill, Skill } from "@/lib/skills/types";
 import { skillIcon } from "@/sections/customize/skillIcon";
