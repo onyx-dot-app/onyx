@@ -1663,11 +1663,13 @@ def started_runs_cte(response_ids: Collection[int]) -> CTE:
     )
 
 
-def unanswered_connect_names(db_session: Session, response_id: int) -> list[str]:
-    """The apps whose connect card the response or a run that it started
+def unanswered_connect_names(
+    db_session: Session, response_ids: Collection[int]
+) -> list[str]:
+    """The apps whose connect card the responses or a run that they started
     showed because the task needed it (not proactively), and that the user
     has not answered yet, by name."""
-    started = started_runs_cte([response_id])
+    started = started_runs_cte(response_ids)
     connect = QuestionRequest.questions[0]["connect"]
     return list(
         dict.fromkeys(
@@ -1675,7 +1677,7 @@ def unanswered_connect_names(db_session: Session, response_id: int) -> list[str]
                 select(connect["name"].astext)
                 .where(
                     or_(
-                        QuestionRequest.chat_message_id == response_id,
+                        QuestionRequest.chat_message_id.in_(response_ids),
                         QuestionRequest.chat_message_id.in_(
                             select(started.c.response_id)
                         ),

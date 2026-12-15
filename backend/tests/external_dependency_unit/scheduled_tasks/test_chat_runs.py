@@ -1678,6 +1678,49 @@ def test_only_an_unanswered_needed_card_fails_a_finished_run(
     assert delegated.error_detail == "Linear"
 
 
+def test_a_follow_up_turn_fails_while_an_earlier_needed_card_is_unanswered(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    """The run's turn needs two apps and the owner connects one: the hidden
+    follow-up turn that the connection starts finishes, and the run fails on
+    the other app's card, which the first turn showed."""
+    task = _task(db_session, owner)
+    run, response = _run_with_response(db_session, task, RunStatus.COMPLETE)
+    db_session.flush()
+    _connect_card(db_session, response, "Linear", outcome=QuestionOutcome.ANSWERED)
+    _connect_card(db_session, response, "GitHub")
+    connected = ChatMessage(
+        chat_session_id=response.chat_session_id,
+        parent_message_id=response.id,
+        message="Linear is connected.",
+        token_count=3,
+        message_type=MessageType.AGENT_RESULTS,
+    )
+    db_session.add(connected)
+    db_session.flush()
+    db_session.add(
+        ChatMessage(
+            chat_session_id=response.chat_session_id,
+            parent_message_id=connected.id,
+            message="Digest sent.",
+            token_count=3,
+            message_type=MessageType.ASSISTANT,
+            response_status=RunStatus.COMPLETE,
+        )
+    )
+    db_session.commit()
+
+    sync_chat_run__no_commit(db_session, run)
+    db_session.commit()
+
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.FAILED
+    assert run.error_class == ScheduledTaskErrorClass.NEEDS_INTEGRATION
+    assert run.error_detail == "GitHub"
+
+
 @pytest.mark.parametrize(
     "newer_status", [ScheduledTaskRunStatus.QUEUED, ScheduledTaskRunStatus.RUNNING]
 )
