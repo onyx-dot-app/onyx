@@ -358,28 +358,35 @@ def chat_file_record(
     )
 
 
+def _read_stored_file(
+    stored_id: str, size: int | None, max_bytes: int, over_limit: str
+) -> bytes:
+    """The content of a stored file. `size` is the size that its record
+    gives, None when the record has none. A file over `max_bytes` raises
+    with `over_limit`."""
+    store = get_default_file_store()
+    if size is None:
+        size = store.get_file_size(stored_id)
+    if size is not None and size > max_bytes:
+        raise FileReferenceError(over_limit)
+    # A file of unknown size goes to a temporary file, not to memory.
+    with store.read_file(stored_id, mode="b", use_tempfile=size is None) as stream:
+        content = stream.read(max_bytes + 1)
+    if len(content) > max_bytes:
+        raise FileReferenceError(over_limit)
+    return content
+
+
 def _read_chat_file(
     reference: str, chat_session_id: UUID, max_bytes: int
 ) -> bytes | None:
     """The content of a file of the chat (`chat_file_record`), or None."""
-    store = get_default_file_store()
     with get_session_with_current_tenant() as db_session:
         record = chat_file_record(reference, chat_session_id, db_session)
         if record is None:
             return None
-        stored_id = record.file_id
-        size = (
-            record.file_size
-            if record.file_size is not None
-            else store.get_file_size(stored_id, db_session)
-        )
-    if size is not None and size > max_bytes:
-        raise FileReferenceError(_OVER_LIMIT)
-    # A file of unknown size goes to a temporary file, not to memory.
-    content = store.read_file(stored_id, use_tempfile=size is None).read(max_bytes + 1)
-    if len(content) > max_bytes:
-        raise FileReferenceError(_OVER_LIMIT)
-    return content
+        stored_id, size = record.file_id, record.file_size
+    return _read_stored_file(stored_id, size, max_bytes, _OVER_LIMIT)
 
 
 def _read_vm_file(
@@ -463,6 +470,7 @@ def image_file(
         "image that Onyx shows."
     )
     chat_file_id: str | None = None
+    chat_file_size: int | None = None
     if "/" not in reference:
         with get_session_with_current_tenant() as db_session:
             record = chat_file_record(reference, chat_session_id, db_session)
@@ -472,14 +480,11 @@ def image_file(
                         f"{_shown(reference)!r} is a {record.file_type} file, "
                         "not an image."
                     )
-                if record.file_size is not None and record.file_size > max_bytes:
-                    raise FileReferenceError(over_limit)
-                chat_file_id = record.file_id
+                chat_file_id, chat_file_size = record.file_id, record.file_size
     if chat_file_id is not None:
-        with get_default_file_store().read_file(chat_file_id, mode="b") as stream:
-            content: bytes | None = stream.read(max_bytes + 1)
-        if len(content) > max_bytes:
-            raise FileReferenceError(over_limit)
+        content: bytes | None = _read_stored_file(
+            chat_file_id, chat_file_size, max_bytes, over_limit
+        )
     elif sandbox_read_file is None:
         raise FileReferenceError(
             f"No file of this chat has the reference {_shown(reference)!r}, "

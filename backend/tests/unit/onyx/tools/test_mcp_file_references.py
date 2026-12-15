@@ -986,19 +986,22 @@ OTHER_CHAT_ID = UUID(int=2)
 
 
 @pytest.fixture
-def chat_files(monkeypatch: pytest.MonkeyPatch) -> None:
+def chat_files(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """The files of two chats, without a database or file store: `red-id`,
-    `vector-id` and `sales-id` are files of the chat, `other-id` of another
-    chat."""
+    `vector-id`, `sales-id`, `large-id` and `unsized-id` are files of the
+    chat, `other-id` of another chat. Returns the IDs of the files read
+    through a temporary file."""
     records = {
         (CHAT_SESSION_ID, "red-id"): ("image/png", 100),
         (CHAT_SESSION_ID, "vector-id"): ("image/svg+xml", 100),
         (CHAT_SESSION_ID, "sales-id"): ("text/csv", 100),
         (CHAT_SESSION_ID, "large-id"): ("image/png", 2048),
+        (CHAT_SESSION_ID, "unsized-id"): ("image/png", None),
         (OTHER_CHAT_ID, "other-id"): ("image/png", 100),
     }
     contents = {
         "stored-red-id": VM_FILES["out/chart.png"],
+        "stored-unsized-id": VM_FILES["out/chart.png"],
         "stored-vector-id": b'<svg xmlns="http://www.w3.org/2000/svg"/>',
     }
 
@@ -1016,13 +1019,22 @@ def chat_files(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(file_references, "get_session_with_current_tenant", nullcontext)
     monkeypatch.setattr(file_references, "chat_file_record", record)
+    through_tempfile: list[str] = []
+
+    def read_file(file_id: str, mode: str, use_tempfile: bool) -> BytesIO:
+        assert mode == "b"
+        if use_tempfile:
+            through_tempfile.append(file_id)
+        return BytesIO(contents[file_id])
+
     monkeypatch.setattr(
         file_references,
         "get_default_file_store",
         lambda: SimpleNamespace(
-            read_file=lambda file_id, mode: BytesIO(contents[file_id])  # noqa: ARG005
+            read_file=read_file, get_file_size=lambda _file_id: None
         ),
     )
+    return through_tempfile
 
 
 def _no_vm_read(path: str, _max_bytes: int) -> bytes:
@@ -1048,6 +1060,15 @@ def test_a_chat_file_that_is_no_image_or_too_large_raises() -> None:
 def test_a_chat_image_that_pil_cannot_read_raises() -> None:
     with pytest.raises(FileReferenceError, match="is not an image file"):
         _image_file("vector-id", reader=_no_vm_read)
+
+
+def test_a_chat_image_of_unknown_size_is_read_through_a_temporary_file(
+    chat_files: list[str],
+) -> None:
+    assert _image_file("unsized-id", reader=_no_vm_read) == file_references.ImageFile(
+        file_id="stored-unsized-id", saved_from_vm=False
+    )
+    assert chat_files == ["stored-unsized-id"]
 
 
 @pytest.mark.usefixtures("chat_files")
