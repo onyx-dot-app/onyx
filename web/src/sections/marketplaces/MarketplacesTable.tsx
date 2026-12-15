@@ -419,7 +419,6 @@ export default function MarketplacesTable({
               icon={FIXED_ICON[row.kind]}
               title={row.title}
               description={row.description}
-              descriptionOverflowTooltip={false}
             />
           );
         const { marketplace } = row;
@@ -438,7 +437,6 @@ export default function MarketplacesTable({
             description={
               failure ?? (source === marketplace.name ? undefined : source)
             }
-            descriptionOverflowTooltip={false}
           />
         );
       },
@@ -449,7 +447,7 @@ export default function MarketplacesTable({
       title: t("columns.items"),
       width: { weight: 14 },
       cell: (row) => (
-        <Text font="main-ui-body" color="text-03" maxLines={1}>
+        <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
           {t("items", {
             count:
               row.kind === "marketplace"
@@ -468,7 +466,12 @@ export default function MarketplacesTable({
         const access = defaultAccess(row);
         return (
           access !== null && (
-            <Text font="main-ui-body" color="text-03" maxLines={1}>
+            <Text
+              font="main-ui-body"
+              color="text-03"
+              maxLines={1}
+              overflowTooltip
+            >
               {access}
             </Text>
           )
@@ -488,7 +491,12 @@ export default function MarketplacesTable({
             color={SYNC_STATE_COLOR[marketplaceSyncState(row.marketplace)]}
           />
         ) : (
-          <Text font="main-ui-body" color="text-03" maxLines={1}>
+          <Text
+            font="main-ui-body"
+            color="text-03"
+            maxLines={1}
+            overflowTooltip
+          >
             {t(`library.${FIXED_SYNC[row.kind]}`)}
           </Text>
         ),
