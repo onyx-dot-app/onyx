@@ -347,14 +347,29 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     if (near(p.y, box.y) && inX) return { x: p.x, y: box.y, nx: 0, ny: -1 };
     return null;
   }
+  // A free port on a box side: its center, or else a step along the side,
+  // so two edges never meet the box at one point.
+  function freePort(box, side, used) {
+    var port = sidePort(box, side);
+    var across = port.nx !== 0;
+    var low = across ? box.y : box.x, high = across ? box.b : box.r;
+    var steps = [0, 16, -16, 32, -32];
+    for (var i = 0; i < steps.length; i++) {
+      var p = { x: across ? port.x : port.x + steps[i], y: across ? port.y + steps[i] : port.y, nx: port.nx, ny: port.ny };
+      var along = across ? p.y : p.x;
+      if (along < low + 8 || along > high - 8) continue;
+      if (!used.some(function (u) { return Math.hypot(u.x - p.x, u.y - p.y) < 8; })) return p;
+    }
+    return port;
+  }
   // An orthogonal route from box a to box b around the other boxes. Each
   // pair of sides that face the other box is tried; the route with the
   // fewest bends and the fewest runs along earlier edges wins, then the
   // shortest. A point on a box's border keeps its place as that end's port.
-  function route(a, b, boxes, taken, startHint, endHint) {
+  function route(a, b, boxes, taken, used, startHint, endHint) {
     var right = b.x + b.r > a.x + a.r, below = b.y + b.b > a.y + a.b;
-    var fromSides = portAt(a, startHint) ? [portAt(a, startHint)] : [sidePort(a, right ? 0 : 1), sidePort(a, below ? 2 : 3)];
-    var toSides = portAt(b, endHint) ? [portAt(b, endHint)] : [sidePort(b, right ? 1 : 0), sidePort(b, below ? 3 : 2)];
+    var fromSides = portAt(a, startHint) ? [portAt(a, startHint)] : [freePort(a, right ? 0 : 1, used), freePort(a, below ? 2 : 3, used)];
+    var toSides = portAt(b, endHint) ? [portAt(b, endHint)] : [freePort(b, right ? 1 : 0, used), freePort(b, below ? 3 : 2, used)];
     var best = null;
     fromSides.forEach(function (from) {
       toSides.forEach(function (to) {
@@ -493,11 +508,19 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       var viewBox = (svg.getAttribute("viewBox") || "").split(/[\\s,]+/).map(Number);
       var view = viewBox.length === 4 && viewBox[2] > 0 ? { x: viewBox[0], y: viewBox[1], r: viewBox[0] + viewBox[2], b: viewBox[1] + viewBox[3] } : null;
       var inDefs = function (element) { return !!element.closest("defs, marker, symbol, clipPath, mask, pattern"); };
+      // A legend that the last layout moved up starts from its own place.
+      svg.querySelectorAll("[data-onyx-transform]").forEach(function (group) {
+        var transform = group.getAttribute("data-onyx-transform");
+        if (transform) group.setAttribute("transform", transform);
+        else group.removeAttribute("transform");
+        group.removeAttribute("data-onyx-transform");
+      });
       var backdrops = [];
       var boxes = [];
       // Legend items: a key and its text, which edges route around.
       var legends = [];
       var nodes = {};
+      var shapes = [];
       svg.querySelectorAll("rect").forEach(function (rect) {
         if (inDefs(rect)) return;
         var box = boxOf(rect, svg);
@@ -510,13 +533,36 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
           legends.push(grow(box, 2));
           return;
         }
-        if (view && width >= 0.9 * (view.r - view.x) && height >= 0.9 * (view.b - view.y)) {
-          backdrops.push(rect);
-          return;
+        shapes.push({ rect: rect, box: box, width: width, height: height });
+      });
+      var within = function (inner, outer) {
+        return inner !== outer && inner.x >= outer.x - 1 && inner.r <= outer.r + 1 && inner.y >= outer.y - 1 && inner.b <= outer.b + 1;
+      };
+      // A rect around other boxes, such as a panel or a group's frame, is a
+      // surface: edges cross it and labels sit on it. A node's own rect is a
+      // box.
+      // A rect across the whole view frames it, and follows the fitted view.
+      var frames = [];
+      var surfaces = shapes.filter(function (shape) {
+        if (shape.rect.closest(".node")) return false;
+        if (view && shape.width >= 0.9 * (view.r - view.x) && shape.height >= 0.9 * (view.b - view.y)) {
+          frames.push(shape.rect);
+          return true;
         }
-        boxes.push(box);
-        var node = rect.closest(".node");
-        if (node && node.id && rect.parentNode === node) nodes[node.id] = box;
+        return shapes.some(function (other) {
+          return other.width > 16 && other.height > 16 && within(other.box, shape.box) && !within(shape.box, other.box);
+        });
+      });
+      shapes.forEach(function (shape) {
+        if (surfaces.indexOf(shape) >= 0) return;
+        boxes.push(shape.box);
+        var node = shape.rect.closest(".node");
+        if (node && node.id && shape.rect.parentNode === node) nodes[node.id] = shape.box;
+      });
+      // A surface around every box is the drawing's backdrop: it gives the
+      // halo its colour.
+      surfaces.forEach(function (shape) {
+        if (boxes.every(function (box) { return within(box, shape.box); })) backdrops.push(shape.rect);
       });
       var markerOf = function (element, name) {
         var owner = element.closest("[" + name + "]");
@@ -597,12 +643,24 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       var span = function (item) {
         return Math.hypot(item.from.x + item.from.r - item.to.x - item.to.r, item.from.y + item.from.b - item.to.y - item.to.b);
       };
+      // Boxes side by side or one above the other can meet in a straight
+      // line, which takes their facing ports first.
+      var aligned = function (item) {
+        var a = item.from, b = item.to;
+        return (a.y < b.b && b.y < a.b) || (a.x < b.r && b.x < a.r) ? 0 : 1;
+      };
+      // The ends of the edges that stay as drawn and of each route so far.
+      var used = [];
+      edges.forEach(function (edge) {
+        if (edge.points) used.push(edge.points[0], edge.points[edge.points.length - 1]);
+      });
       routes
         .map(function (item, index) { return { item: item, index: index }; })
-        .sort(function (p, q) { return span(q.item) - span(p.item) || p.index - q.index; })
+        .sort(function (p, q) { return aligned(p.item) - aligned(q.item) || span(q.item) - span(p.item) || p.index - q.index; })
         .forEach(function (entry) {
           var item = entry.item;
-          var points = route(item.from, item.to, boxes.concat(legends), taken, item.first, item.last);
+          var points = route(item.from, item.to, boxes.concat(legends), taken, used, item.first, item.last);
+          used.push(points[0], points[points.length - 1]);
           var element = item.edge.element;
           // A line has no path data: a path in its place draws the route.
           if (element.tagName.toLowerCase() === "line") {
@@ -662,9 +720,17 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         }
         return best;
       };
+      // How far a box is from the nearest box.
+      var room = function (box) {
+        return Math.min.apply(null, boxes.map(function (k) {
+          return Math.hypot(Math.max(k.x - box.r, 0, box.x - k.r), Math.max(k.y - box.b, 0, box.y - k.b));
+        }).concat([Infinity]));
+      };
       // Labels: free-standing texts near an edge, outside boxes and legends.
       var labels = [];
       var fixed = [];
+      var legendGroups = [];
+      var legendTexts = [];
       svg.querySelectorAll("text").forEach(function (text) {
         if (inDefs(text) || text.closest(".node")) return;
         var box = boxOf(text, svg);
@@ -675,6 +741,10 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
             (sibling.classList.contains("swatch") || parseFloat(sibling.getAttribute("width")) <= 16)
           );
         });
+        if (legend) {
+          legendGroups.push(text.parentNode);
+          legendTexts.push(box);
+        }
         if (legend || boxes.some(function (b) { return holds(b, center, 0); })) {
           fixed.push(box);
           return;
@@ -684,7 +754,15 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
           owner = edges.reduce(function (best, edge) {
             return !best || gapTo(edge, center) < gapTo(best, center) ? edge : best;
           }, null);
-          if (gapTo(owner, center) > 40) owner = null;
+          var gap = gapTo(owner, center) - (box.b - box.y) / 2;
+          // A text that is nearer a box than any edge, and clear of it, is
+          // that box's caption, such as a section name over a column. A
+          // text that names itself an edge's label is a label.
+          var caption =
+            !/edge/i.test(text.getAttribute("class") || "") &&
+            !boxes.some(function (b) { return overlaps(grow(box, -2), b); }) &&
+            room(box) <= gap;
+          if (gap > 40 || caption) owner = null;
         }
         if (owner) labels.push({ text: text, box: box, edge: owner, generated: owner.text === text });
         else fixed.push(box);
@@ -750,69 +828,89 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
           var anchor = along(share);
           if (anchor) anchors.push(anchor);
         });
-        var at = function (x, y) {
-          return { x: x - width / 2, y: y - height / 2, r: x + width / 2, b: y + height / 2 };
-        };
-        var room = function (box) {
-          return Math.min.apply(null, boxes.map(function (k) {
-            return Math.hypot(Math.max(k.x - box.r, 0, box.x - k.r), Math.max(k.y - box.b, 0, box.y - k.b));
-          }).concat([Infinity]));
+        var at = function (x, y, size) {
+          return { x: x - size.width / 2, y: y - size.height / 2, r: x + size.width / 2, b: y + size.height / 2 };
         };
         // Beside the line, on the side away from the boxes; else on the line
-        // over a halo; only then farther out.
-        var beside = function (anchor, offset) {
-          var size = Math.hypot(anchor.dx, anchor.dy) || 1;
-          var normal = { x: -anchor.dy / size, y: anchor.dx / size };
-          var extent = (width / 2) * Math.abs(normal.x) + (height / 2) * Math.abs(normal.y);
-          return [-1, 1]
-            .map(function (side) {
-              return at(anchor.x + normal.x * (extent + offset) * side, anchor.y + normal.y * (extent + offset) * side);
-            })
-            .sort(function (m, n) { return room(n) - room(m); })
-            .concat([extent + offset]);
-        };
-        var choice = null;
-        anchors.some(function (anchor) {
-          var options = beside(anchor, 4);
-          if (options[2] > 14) return false;
-          choice = [options[0], options[1]].filter(function (box) { return free(box, label.edge, "beside"); })[0] || null;
-          return !!choice;
-        });
-        // On the line: along each segment, longest first, from its middle out
-        // a unit at a time.
-        if (!choice) {
+        // over a halo.
+        var near = function (size) {
+          var found = null;
+          anchors.some(function (anchor) {
+            var length = Math.hypot(anchor.dx, anchor.dy) || 1;
+            var normal = { x: -anchor.dy / length, y: anchor.dx / length };
+            var offset = (size.width / 2) * Math.abs(normal.x) + (size.height / 2) * Math.abs(normal.y) + 4;
+            if (offset > 14) return false;
+            found = [-1, 1]
+              .map(function (side) {
+                return at(anchor.x + normal.x * offset * side, anchor.y + normal.y * offset * side, size);
+              })
+              .sort(function (m, n) { return room(n) - room(m); })
+              .filter(function (box) { return free(box, label.edge, "beside"); })[0] || null;
+            return !!found;
+          });
+          if (found) return found;
+          // On the line: along each segment, longest first, from its middle
+          // out a unit at a time. On a curve, the steps nearest the middle of
+          // the edge come first.
           var pieces = [];
-          for (var n = 1; n < points.length; n++) pieces.push([points[n - 1], points[n]]);
+          for (var n = 1; n < points.length; n++) pieces.push([points[n - 1], points[n], Math.abs(lengths[n - 1] + lengths[n] - lengths[lengths.length - 1])]);
+          var straight = pieces.every(function (m) { return m[0].x === m[1].x || m[0].y === m[1].y; });
           pieces.sort(function (m, k) {
+            if (!straight) return m[2] - k[2];
             return Math.hypot(k[1].x - k[0].x, k[1].y - k[0].y) - Math.hypot(m[1].x - m[0].x, m[1].y - m[0].y);
           });
           pieces.some(function (piece) {
             var length = Math.hypot(piece[1].x - piece[0].x, piece[1].y - piece[0].y);
-            for (var step = 0; step <= length / 2 && !choice; step++) {
+            for (var step = 0; step <= length / 2 && !found; step++) {
               [0.5 + step / length, 0.5 - step / length].some(function (t) {
-                var box = at(piece[0].x + t * (piece[1].x - piece[0].x), piece[0].y + t * (piece[1].y - piece[0].y));
-                if (free(box, label.edge, "on")) choice = box;
-                return !!choice;
+                var box = at(piece[0].x + t * (piece[1].x - piece[0].x), piece[0].y + t * (piece[1].y - piece[0].y), size);
+                if (free(box, label.edge, "on")) found = box;
+                return !!found;
               });
             }
-            return !!choice;
+            return !!found;
           });
+          return found;
+        };
+        var single = { width: width, height: height };
+        var choice = near(single);
+        // A label of the frame's own that has no room near its edge on one
+        // line tries two, split at the space nearest its middle.
+        var words = label.generated ? label.text.textContent.split(" ") : [];
+        var lines = null;
+        if (!choice && words.length > 1) {
+          var middle = label.text.textContent.length / 2;
+          var split = 1;
+          for (var w = 1, count = words[0].length; w < words.length; count += words[w].length + 1, w++) {
+            if (Math.abs(count - middle) < Math.abs(words.slice(0, split).join(" ").length - middle)) split = w;
+          }
+          var wrapped = [words.slice(0, split).join(" "), words.slice(split).join(" ")];
+          var longestLine = Math.max(wrapped[0].length, wrapped[1].length);
+          choice = near({ width: (width * longestLine) / label.text.textContent.length, height: height * 2 });
+          if (choice) lines = wrapped;
         }
         // Farther out: the free spot nearest the edge, beside it or straight
-        // above, below or to a side of a point on it.
+        // above, below or to a side of a point on it. A spot with no other
+        // edge between it and its own comes first.
+        var nearestGap = Infinity;
+        var hidden = false;
         if (!choice) {
-          var nearestGap = Infinity;
           anchors.forEach(function (anchor) {
             var size = Math.hypot(anchor.dx, anchor.dy) || 1;
             [[-anchor.dy / size, anchor.dx / size], [anchor.dy / size, -anchor.dx / size], [0, -1], [0, 1], [1, 0], [-1, 0]].forEach(function (direction) {
               var extent = (width / 2) * Math.abs(direction[0]) + (height / 2) * Math.abs(direction[1]);
-              for (var level = 0; level < 5; level++) {
+              for (var level = 0; level < 10; level++) {
                 var offset = extent + LABEL_CLEARANCE + 2 + level * 8;
-                var box = at(anchor.x + direction[0] * offset, anchor.y + direction[1] * offset);
+                var box = at(anchor.x + direction[0] * offset, anchor.y + direction[1] * offset, single);
                 if (!free(box, label.edge, "beside")) continue;
-                var distance = gapTo(label.edge, { x: (box.x + box.r) / 2, y: (box.y + box.b) / 2 });
-                if (distance < nearestGap) {
+                var spot = { x: (box.x + box.r) / 2, y: (box.y + box.b) / 2 };
+                var distance = gapTo(label.edge, spot);
+                var behind = segments.some(function (s) {
+                  return s.edge !== label.edge && segmentsCross(anchor, spot, s.p, s.q);
+                });
+                if (!choice || (hidden && !behind) || (hidden === behind && distance < nearestGap)) {
                   nearestGap = distance;
+                  hidden = behind;
                   choice = box;
                 }
                 break;
@@ -823,13 +921,45 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         var box = choice || label.box;
         if (choice || label.generated) {
           var center = toElementSpace(label.text, svg, { x: (box.x + box.r) / 2, y: (box.y + box.b) / 2 });
-          label.text.setAttribute("x", String(Math.round(center.x * 10) / 10));
+          var x = String(Math.round(center.x * 10) / 10);
+          label.text.setAttribute("x", x);
           label.text.setAttribute("y", String(Math.round(center.y * 10) / 10));
           label.text.setAttribute("text-anchor", "middle");
           label.text.setAttribute("dominant-baseline", "central");
+          if (lines) {
+            label.text.textContent = "";
+            lines.forEach(function (line, index) {
+              var span = document.createElementNS(SVG_NS, "tspan");
+              span.setAttribute("x", x);
+              span.setAttribute("dy", index ? "1.2em" : "-0.6em");
+              span.textContent = line;
+              label.text.appendChild(span);
+            });
+          }
         }
         placed.push(box);
       });
+      // A legend far below the drawing moves up under it, so the view does
+      // not keep the empty band between them.
+      var legendBoxes = legendGroups.map(function (group) { return boxOf(group, svg); });
+      var bottom = -Infinity;
+      boxes.concat(placed).forEach(function (box) {
+        if (legendTexts.indexOf(box) < 0) bottom = Math.max(bottom, box.b);
+      });
+      segments.forEach(function (s) { bottom = Math.max(bottom, s.p.y, s.q.y); });
+      var top = Math.min.apply(null, legendBoxes.map(function (box) { return box.y; }).concat([Infinity]));
+      if (
+        final &&
+        top - bottom > 40 &&
+        legendGroups.every(function (group) { return group.tagName.toLowerCase() === "g" && group.parentNode === svg; })
+      ) {
+        legendGroups.forEach(function (group) {
+          if (group.hasAttribute("data-onyx-transform")) return;
+          var transform = group.getAttribute("transform") || "";
+          group.setAttribute("data-onyx-transform", transform);
+          group.setAttribute("transform", ("translate(0 " + -(top - bottom - 24) + ") " + transform).trim());
+        });
+      }
       if (!view) return;
       // The view holds every route and label, and fits content that leaves
       // much of it empty.
@@ -838,13 +968,16 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         content = content ? { x: Math.min(content.x, box.x), y: Math.min(content.y, box.y), r: Math.max(content.r, box.r), b: Math.max(content.b, box.b) } : box;
       };
       boxes.forEach(add);
-      placed.forEach(add);
+      // Legend texts count where their groups are now, with the SVG's children.
+      placed.forEach(function (box) {
+        if (legendTexts.indexOf(box) < 0) add(box);
+      });
       segments.forEach(function (s) {
         add({ x: Math.min(s.p.x, s.q.x), y: Math.min(s.p.y, s.q.y), r: Math.max(s.p.x, s.q.x), b: Math.max(s.p.y, s.q.y) });
       });
       Array.prototype.forEach.call(svg.children, function (child) {
         var tag = child.tagName.toLowerCase();
-        if (!child.getBBox || /^(defs|title|desc|style|metadata)$/.test(tag) || backdrops.indexOf(child) >= 0) return;
+        if (!child.getBBox || /^(defs|title|desc|style|metadata)$/.test(tag) || frames.indexOf(child) >= 0) return;
         add(boxOf(child, svg));
       });
       if (!content) return;
@@ -866,7 +999,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       var round = function (v) { return Math.round(v * 10) / 10; };
       svg.setAttribute("viewBox", [next.x, next.y, next.r - next.x, next.b - next.y].map(round).join(" "));
       // A backdrop that framed the old view frames the new one.
-      backdrops.forEach(function (rect) {
+      frames.forEach(function (rect) {
         var box = boxOf(rect, svg);
         var start = toElementSpace(rect, svg, { x: next.x + (box.x - view.x), y: next.y + (box.y - view.y) });
         var end = toElementSpace(rect, svg, { x: next.r - (view.r - box.r), y: next.b - (view.b - box.b) });

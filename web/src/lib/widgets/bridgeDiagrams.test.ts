@@ -267,3 +267,44 @@ test("ramp boxes and an arrow line that runs through one route like nodes and ed
     false
   );
 });
+
+test("a panel around the boxes is not a box: an edge through a box inside it is rerouted", () => {
+  draw(
+    '<svg viewBox="0 0 760 200"><rect class="panel" x="20" y="20" width="720" height="160"/>' +
+      '<g id="a"><rect x="40" y="70" width="120" height="56"/><text x="100" y="100">A</text></g>' +
+      '<g id="m"><rect x="320" y="70" width="120" height="56"/><text x="380" y="100">M</text></g>' +
+      '<g id="b"><rect x="600" y="70" width="120" height="56"/><text x="660" y="100">B</text></g>' +
+      '<path class="edge" d="M160 98 H600"/></svg>'
+  );
+  expect(document.querySelector(".edge")!.getAttribute("d")).not.toBe(
+    "M160 98 H600"
+  );
+  expect(crossings()).toEqual([]);
+  // The panel keeps its place and size.
+  expect(document.querySelector(".panel")!.getAttribute("width")).toBe("720");
+});
+
+test("edges that meet one side of a box each get their own port", () => {
+  draw(
+    '<svg viewBox="0 0 680 220">' +
+      '<g class="node" id="cdn"><rect x="260" y="20" width="160" height="56"/></g>' +
+      '<g class="node" id="lb"><rect x="490" y="20" width="160" height="56"/></g>' +
+      '<g class="node" id="app1"><rect x="260" y="126" width="160" height="56"/></g>' +
+      '<g class="node" id="app2"><rect x="490" y="126" width="160" height="56"/></g>' +
+      '<path class="edge" data-from="cdn" data-to="lb"/>' +
+      '<path class="edge" data-from="lb" data-to="app1"/>' +
+      '<path class="edge" data-from="lb" data-to="app2"/></svg>'
+  );
+  const routes = Array.from(document.querySelectorAll(".edge"), (edge) =>
+    corners(edge.getAttribute("d") ?? "")
+  );
+  const ends = routes.flatMap((points) => [points[0]!, points.at(-1)!]);
+  ends.forEach((p, i) =>
+    ends.slice(i + 1).forEach((q) => {
+      expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(8);
+    })
+  );
+  // The straight edges between aligned boxes stay straight.
+  expect(routes[0]).toHaveLength(2);
+  expect(routes[2]).toHaveLength(2);
+});

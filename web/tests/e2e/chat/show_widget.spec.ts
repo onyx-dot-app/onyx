@@ -364,6 +364,34 @@ const DIAGRAMS: Array<[string, number]> = [
     ),
     32,
   ],
+  // Diagrams with their own classes: a panel around the boxes, captions
+  // over columns, curved edges and labels with their own halo. Some labels
+  // are wider than the gap between their boxes, so they sit above or below.
+  ...["panel-request-flow", "panel-architecture"].map(
+    (name): [string, number] => [
+      readFileSync(
+        path.join(
+          __dirname,
+          `../../../src/lib/widgets/__fixtures__/${name}.svg`
+        ),
+        "utf8"
+      ),
+      60,
+    ]
+  ),
+  // Named edges that share box sides, and a legend far below the boxes.
+  ...["named-request-flow", "named-architecture"].map(
+    (name): [string, number] => [
+      readFileSync(
+        path.join(
+          __dirname,
+          `../../../src/lib/widgets/__fixtures__/${name}.svg`
+        ),
+        "utf8"
+      ),
+      14,
+    ]
+  ),
   [GUIDE_DIAGRAM, 14],
   // The same diagram inside a moved and scaled group.
   [
@@ -419,36 +447,40 @@ function diagramProblems(svg: SVGSVGElement, reach: number) {
   const holds = (box: Box, p: DOMPoint) =>
     p.x > box.x && p.x < box.r && p.y > box.y && p.y < box.b;
   const outside = (element: Element) => !element.closest("defs, marker, .node");
-  const boxes = Array.from(svg.querySelectorAll<SVGRectElement>("rect"))
+  const shapes = Array.from(svg.querySelectorAll<SVGRectElement>("rect"))
     .filter(
       (rect) => outside(rect) || rect.parentElement!.classList.contains("node")
     )
     .filter((rect) => !rect.classList.contains("swatch"))
     .map(boxOf)
-    .filter(
-      (box) =>
-        (box.r - box.x > 16 || box.b - box.y > 16) &&
-        !(
-          box.r - box.x >= 0.9 * view.width &&
-          box.b - box.y >= 0.9 * view.height
-        )
-    );
-  const edges = Array.from(
+    .filter((box) => box.r - box.x > 16 || box.b - box.y > 16);
+  const within = (inner: Box, outer: Box) =>
+    inner !== outer &&
+    inner.x >= outer.x - 1 &&
+    inner.r <= outer.r + 1 &&
+    inner.y >= outer.y - 1 &&
+    inner.b <= outer.b + 1;
+  // A rect around other boxes, such as a panel, is a surface, not a box.
+  const boxes = shapes.filter(
+    (box) =>
+      !shapes.some((other) => within(other, box)) &&
+      !(box.r - box.x >= 0.9 * view.width && box.b - box.y >= 0.9 * view.height)
+  );
+  const edgeElements = Array.from(
     svg.querySelectorAll<SVGPathElement | SVGLineElement>("path, line")
-  )
-    .filter(
-      (element) =>
-        outside(element) &&
-        (element.classList.contains("edge") ||
-          getComputedStyle(element).markerEnd !== "none")
-    )
-    .map((element) => {
-      const length = element.getTotalLength();
-      const matrix = root.multiply(element.getCTM()!);
-      return Array.from({ length: 160 }, (_, i) =>
-        element.getPointAtLength((length * i) / 159).matrixTransform(matrix)
-      );
-    });
+  ).filter(
+    (element) =>
+      outside(element) &&
+      (element.classList.contains("edge") ||
+        getComputedStyle(element).markerEnd !== "none")
+  );
+  const edges = edgeElements.map((element) => {
+    const length = element.getTotalLength();
+    const matrix = root.multiply(element.getCTM()!);
+    return Array.from({ length: 160 }, (_, i) =>
+      element.getPointAtLength((length * i) / 159).matrixTransform(matrix)
+    );
+  });
   // A named edge starts and ends on the borders of its two boxes.
   const onBorder = (box: Box, p: DOMPoint) =>
     holds(grow(box, 2), p) && !holds(grow(box, -2), p);
@@ -483,14 +515,23 @@ function diagramProblems(svg: SVGSVGElement, reach: number) {
             Number(sibling.getAttribute("width")) <= 16)
       )
   );
-  const labels = texts
-    .map((text) => ({ text: text.textContent, box: boxOf(text) }))
+  const free = texts
+    .map((text) => ({
+      text: text.textContent,
+      box: boxOf(text),
+      // An edge's label, by its class or because the frame placed it.
+      label:
+        /edge/i.test(text.getAttribute("class") ?? "") ||
+        text.classList.contains("onyx-label") ||
+        text.hasAttribute("data-onyx-label"),
+    }))
     .filter(
       ({ box }) =>
         !boxes.some((b) =>
           holds(b, new DOMPoint((box.x + box.r) / 2, (box.y + box.b) / 2))
         )
     );
+  const labels = free.filter(({ label }) => label);
   const arrowheads = edges.map((points) =>
     grow(
       {
@@ -528,15 +569,38 @@ function diagramProblems(svg: SVGSVGElement, reach: number) {
         .filter((points) => points !== owners[index])
         .filter((points) => points.some((p) => holds(clear, p)))
         .map(() => `${text} on another edge`),
-      ...labels
-        .slice(index + 1)
-        .filter((other) => overlap(clear, other.box))
+      ...free
+        .filter((other) => other.box !== box && overlap(clear, other.box))
         .map((other) => `${text} on ${other.text}`),
     ];
   });
+  // Each named edge meets its boxes at its own points, off every other
+  // edge. A drawn edge keeps the ends that the model gave it.
+  const named = edgeElements.map((element) =>
+    element.hasAttribute("data-from")
+  );
+  const sharedEnds = edges.flatMap((points, index) =>
+    (named[index] ? [points[0]!, points.at(-1)!] : []).flatMap((end) =>
+      edges
+        .filter((other) => other !== points)
+        .filter((other) =>
+          other.some((p) => Math.hypot(p.x - end.x, p.y - end.y) < 3)
+        )
+        .map(() => `edge ${index} ends on another edge`)
+    )
+  );
   const content = [
-    ...boxes,
-    ...labels.map(({ box }) => box),
+    ...shapes.filter(
+      (box) =>
+        !(
+          box.r - box.x >= 0.9 * view.width &&
+          box.b - box.y >= 0.9 * view.height
+        )
+    ),
+    // Every text, legend keys' names too.
+    ...Array.from(svg.querySelectorAll<SVGTextElement>("text"))
+      .filter(outside)
+      .map(boxOf),
     ...edges.flat().map((p) => grow({ x: p.x, y: p.y, r: p.x, b: p.y }, 0)),
   ].reduce((all, box) => ({
     x: Math.min(all.x, box.x),
@@ -554,6 +618,7 @@ function diagramProblems(svg: SVGSVGElement, reach: number) {
     crossings,
     detached,
     overlaps,
+    sharedEnds,
     // A side that cuts content off has a negative margin.
     clipped: Math.min(...margins) < -0.005,
     empty: Math.max(...margins),
@@ -562,24 +627,33 @@ function diagramProblems(svg: SVGSVGElement, reach: number) {
 
 visualTest(
   "a diagram's edges run around its boxes and its labels stay clear",
-  async ({ chatPage, sessionId }) => {
+  async ({ chatPage, page, sessionId }) => {
     await chatPage.goto(sessionId);
     for (const [index, [code, reach]] of DIAGRAMS.entries()) {
       await askForVisual(chatPage, `diagram_${index}`, code);
-      const visual = new ChatVisual(chatPage.aiMessage(index));
+      // By its frame: a long chat does not keep every earlier message.
+      const visual = new ChatVisual(
+        chatPage.messageRows.filter({
+          has: page.locator(`iframe[title="diagram_${index}"]`),
+        })
+      );
       await expect(visual.iframe).toHaveAttribute("data-ready", "true");
       await expect
-        .poll(async () => {
-          const { empty, ...problems } = await visual.drawing.evaluate(
-            diagramProblems,
-            reach
-          );
-          return { ...problems, fitsViewBox: empty < 0.15 };
-        })
+        .poll(
+          async () => {
+            const { empty, ...problems } = await visual.drawing.evaluate(
+              diagramProblems,
+              reach
+            );
+            return { ...problems, fitsViewBox: empty < 0.15 };
+          },
+          { message: `diagram ${index}` }
+        )
         .toEqual({
           crossings: [],
           detached: [],
           overlaps: [],
+          sharedEnds: [],
           clipped: false,
           fitsViewBox: true,
         });

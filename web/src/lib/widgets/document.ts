@@ -193,7 +193,7 @@ body { display: flow-root; color: var(--color-text); font: 400 14px/1.5 var(--fo
 :where(.edge) { fill: none; stroke: color-mix(in srgb, var(--color-text) 45%, var(--color-background)); stroke-width: 1.25px; marker-end: url(#onyx-arrow); }
 :where(.edge.dashed) { stroke-dasharray: 4 4; }
 :where(.edge-label) { font-size: 12px; fill: var(--color-text-muted); }
-:where(.edge-label), .onyx-label { paint-order: stroke; stroke: var(--onyx-halo, var(--color-background)); stroke-width: 6px; stroke-linejoin: round; }
+:where(.edge-label), svg text.onyx-label { paint-order: stroke; stroke: var(--onyx-halo, var(--color-background)); stroke-width: 6px; stroke-linejoin: round; }
 ${Object.entries(RAMPS)
   .map(([name, colour]) => `:where(.c-${name}) { --tone: ${colour}; }`)
   .join("\n")}
