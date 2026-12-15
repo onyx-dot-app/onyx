@@ -2031,6 +2031,11 @@ MAX_EMBEDDING_RATE_LIMIT_PERIOD_SECONDS = 24 * 60 * 60
 
 TARGET_AVAILABLE_TENANTS = int(os.environ.get("TARGET_AVAILABLE_TENANTS", "5"))
 
+# Playground only: new workspaces per UTC day. A value that is not an integer
+# counts as 0. The API server refuses to start on the playground without a
+# positive value.
+PLAYGROUND_DAILY_SIGNUP_CAP = _int_env("PLAYGROUND_DAILY_SIGNUP_CAP", 0) or 0
+
 # Master switch for the tenant work-gating feature. Controls the `enabled`
 # axis only — flipping this True puts the feature in shadow mode (compute
 # the gate, log skip counts, but do not actually skip). The `enforce` axis
@@ -2038,14 +2043,6 @@ TARGET_AVAILABLE_TENANTS = int(os.environ.get("TARGET_AVAILABLE_TENANTS", "5"))
 # cannot cause real tenants to be skipped. Default off.
 ENABLE_TENANT_WORK_GATING = (
     os.environ.get("ENABLE_TENANT_WORK_GATING", "").lower() == "true"
-)
-
-# Master switch for query-time cc-pair access filtering. Controls the `enabled`
-# axis only: True puts the filter in shadow mode (search keeps the old ACL
-# filter and logs where the cc-pair filter disagrees). The `enforce` axis is
-# cache-only (Redis, or the Postgres cache) with a hard-coded default of False.
-ENABLE_CC_PAIR_ACCESS_FILTER = (
-    os.environ.get("ENABLE_CC_PAIR_ACCESS_FILTER", "").lower() == "true"
 )
 
 # Turns on behavior that needs the connector checks UI (today: the first index

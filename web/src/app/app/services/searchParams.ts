@@ -1,5 +1,7 @@
 export const SEARCH_PARAM_NAMES = {
   CHAT_ID: "chatId",
+  // A chat someone shared, opened read-only
+  SHARED_CHAT_ID: "sharedChatId",
   SEARCH_ID: "searchId",
   // An artifact link opened from outside the chat: the chat opens the file's
   // version in its panel, then drops them

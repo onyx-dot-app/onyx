@@ -7,6 +7,8 @@ import {
   addIntegrationHref,
   browseIntegrationCatalogHref,
 } from "@/lib/customize/paths";
+import { useIntegrationCatalog } from "@/lib/integrations/hooks";
+import { canSetUpCatalogEntry } from "@/lib/integrations/utils";
 import { capReached } from "@/lib/playground/caps";
 import {
   usePlaygroundCapTooltips,
@@ -19,8 +21,9 @@ interface AddIntegrationMenuProps {
   inline?: boolean;
 }
 
-/** The Add button of an integrations list: the apps of the catalog (admin
- * only), an MCP server or a custom API, each on its own page. */
+/** The Add button of an integrations list: the directory of the catalog
+ * apps that the user can set up from this panel, an MCP server or a custom
+ * API, each on its own page. */
 export default function AddIntegrationMenu({
   from,
   inline = false,
@@ -30,15 +33,19 @@ export default function AddIntegrationMenu({
   const { caps } = usePlaygroundCaps();
   const mcpAtCap = capReached(caps.mcp_servers);
   const apiAtCap = capReached(caps.custom_apis);
+  const catalog = useIntegrationCatalog();
+  const canBrowse = (catalog.data ?? []).some((entry) =>
+    canSetUpCatalogEntry(entry, from)
+  );
   const items = [
-    ...(from === "admin"
+    ...(canBrowse
       ? [
           {
             id: "catalog",
             icon: SvgBookOpen,
             title: t("menu.browse"),
             description: t("menu.browseDescription"),
-            href: browseIntegrationCatalogHref(),
+            href: browseIntegrationCatalogHref(from),
           },
         ]
       : []),

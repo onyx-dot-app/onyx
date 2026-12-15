@@ -32,9 +32,9 @@ import { downloadPluginVersion, reviewPluginVersion } from "@/lib/skills/api";
 import type {
   SkillFileChange,
   SkillReviewRequest,
-  SkillVersionFile,
   SkillVersionPreview,
 } from "@/lib/skills/types";
+import type { SkillVersionFileResponse } from "@onyx-ai/shared/api";
 import { getLanguageFromPath } from "@/lib/codeHighlight/language";
 import { DiffBody } from "@/lib/timeline/components/bodies/DiffBody";
 import { useCodeLines } from "@/lib/timeline/components/bodies/useCodeLines";
@@ -460,7 +460,7 @@ interface FileViewProps {
  * text, highlighted by its extension. Both stop at `MAX_SHOWN_LINES`. */
 function FileView({ path, url }: FileViewProps) {
   const t = useTranslations("skills.reviewRequests.files");
-  const { data, error } = useSWRImmutable<SkillVersionFile, Error>(
+  const { data, error } = useSWRImmutable<SkillVersionFileResponse, Error>(
     url,
     errorHandlingFetcher
   );

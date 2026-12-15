@@ -3,21 +3,38 @@
 import "@opal/components/keycap/styles.css";
 import { Fragment } from "react";
 import { Text } from "@opal/components";
-import { Disabled } from "@opal/core";
-import type { RichStr } from "@opal/types";
+import { SvgChevronDown, SvgChevronUp } from "@opal/icons";
+import type { IconFunctionComponent, RichStr } from "@opal/types";
+
+// The arrow glyphs sit low in most fonts, so these keys show a centred caret.
+// The glyph stays as the key's text for screen readers.
+const KEY_ICONS: Readonly<Record<string, IconFunctionComponent>> = {
+  "↑": SvgChevronUp,
+  "↓": SvgChevronDown,
+};
 
 interface KeycapProps {
   /** The key, e.g. "Esc", "↵", "⌫" or "⌘". */
   children: string;
+  /** The key does nothing now: the cap fades to the muted colours. */
+  disabled?: boolean;
 }
 
 /** One keyboard key in a box, for a shortcut hint. */
-function Keycap({ children }: KeycapProps) {
+function Keycap({ children, disabled = false }: KeycapProps) {
+  const Icon = KEY_ICONS[children];
   return (
-    <kbd className="opal-keycap">
-      <Text font="secondary-body" color="text-02">
-        {children}
-      </Text>
+    <kbd className="opal-keycap" data-disabled={disabled || undefined}>
+      {Icon ? (
+        <>
+          <Icon size={12} aria-hidden />
+          <span className="sr-only">{children}</span>
+        </>
+      ) : (
+        <Text font="secondary-body" color="inherit">
+          {children}
+        </Text>
+      )}
     </kbd>
   );
 }
@@ -27,8 +44,8 @@ interface KeyHint {
   keys: readonly string[];
   /** What the keys do, e.g. "Send Now". */
   label: string | RichStr;
-  /** The keys do nothing now: the hint stays, dimmed, so the row keeps its
-   *  shape. */
+  /** The keys do nothing now: the hint stays, in the muted colours, so the
+   *  row keeps its shape. Defaults to false. */
   disabled?: boolean;
 }
 
@@ -48,18 +65,22 @@ function KeyHints({ hints }: KeyHintsProps) {
               ·
             </Text>
           )}
-          <Disabled disabled={hint.disabled ?? false}>
-            <span className="opal-key-hint">
-              <span className="opal-key-hint-keys">
-                {hint.keys.map((key) => (
-                  <Keycap key={key}>{key}</Keycap>
-                ))}
-              </span>
-              <Text font="secondary-body" color="text-02">
-                {hint.label}
-              </Text>
+          <span
+            className="opal-key-hint"
+            aria-disabled={hint.disabled || undefined}
+            data-disabled={hint.disabled || undefined}
+          >
+            <span className="opal-key-hint-keys">
+              {hint.keys.map((key) => (
+                <Keycap key={key} disabled={hint.disabled}>
+                  {key}
+                </Keycap>
+              ))}
             </span>
-          </Disabled>
+            <Text font="secondary-body" color="inherit">
+              {hint.label}
+            </Text>
+          </span>
         </Fragment>
       ))}
     </div>

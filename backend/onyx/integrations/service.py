@@ -131,6 +131,7 @@ from onyx.integrations.connections import (
     integration_statuses,
     mark_sign_in_settings_changed,
     mcp_catalog_entries,
+    mcp_sign_in_scopes,
     oauth_client_configured,
     render_headers,
     sign_in_host,
@@ -227,6 +228,7 @@ from onyx.server.features.mcp.client import (
     MCPToolListIncomplete,
     discover_mcp_tools,
     http_status,
+    server_message,
     unfollowed_redirect,
 )
 from onyx.server.features.mcp.client_metadata import mcp_oauth_redirect_uri
@@ -479,12 +481,43 @@ def check_can_set_up_catalog_entry_personally(user: User, key: str) -> None:
         )
 
 
+def _can_set_up(user: User, entry: CatalogIntegration) -> bool:
+    """An action manager sets up the entry for the organization; a creator
+    sets it up for their own use when it needs no client of the
+    organization."""
+    return has_permission(user, Permission.MANAGE_ACTIONS) is not (
+        PermissionAuthority.NONE
+    ) or _can_set_up_personally(user, entry)
+
+
+def catalog_sign_in_scopes(
+    user: User, key: str, product_keys: Sequence[str]
+) -> list[str]:
+    """The scopes that a sign-in with the organization's own client asks
+    for, for these products of a catalog entry. The servers publish them, so
+    this asks the servers, as the sign-in does (`mcp_sign_in_scopes`). An
+    admin copies the list, so a server that cannot be read fails it. Only a
+    user who can set up the entry reads it."""
+    entry = _catalog_entry(key)
+    if not _can_set_up(user, entry):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            f"You cannot set up {entry.name}.",
+        )
+    urls = {product.key: product.url for product in entry.products}
+    chosen = list(dict.fromkeys(product_keys))
+    unknown = sorted(set(chosen) - urls.keys())
+    if unknown:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"{entry.name} has no product {', '.join(unknown)}.",
+        )
+    return mcp_sign_in_scopes([urls[product] for product in chosen], None, strict=True)
+
+
 def catalog_views(user: User) -> list[CatalogIntegrationView]:
     """The entries of the Onyx integration catalog. An action manager sets up
     each entry for the organization, as many times as needed."""
-    manages = has_permission(user, Permission.MANAGE_ACTIONS) is not (
-        PermissionAuthority.NONE
-    )
     views: list[CatalogIntegrationView] = []
     for entry in sorted(CATALOG.values(), key=lambda entry: entry.name):
         onyx = onyx_client(entry) is not None
@@ -497,7 +530,7 @@ def catalog_views(user: User) -> list[CatalogIntegrationView]:
                 category=entry.category,
                 needs_oauth_client=entry.needs_oauth_client,
                 onyx_client_available=onyx,
-                can_set_up=manages or personal,
+                can_set_up=_can_set_up(user, entry),
                 can_set_up_personally=personal,
                 redirect_uri=mcp_oauth_redirect_uri(),
                 console_url=entry.setup.console_url,
@@ -1080,6 +1113,14 @@ def _write_oauth_client(
         scopes=oauth_client.scopes,
         additional_params=oauth_client.additional_params,
         pkce=oauth_client.pkce,
+        # Only a manual client that an admin enters takes the setting: Onyx's
+        # own client and a discovery client authenticate as their source says.
+        token_endpoint_auth_method=(
+            oauth_client.token_endpoint_auth_method
+            if oauth_client.provider_mode is IntegrationOAuthProviderMode.MANUAL
+            and oauth_client.client_id
+            else None
+        ),
         # Onyx's own client comes from the deployment at each use.
         client_id=None if onyx else oauth_client.client_id or None,
         client_secret=None if onyx else oauth_client.client_secret or UNSET,
@@ -1105,8 +1146,13 @@ def _reaching(name: str, *, log_traceback: bool = True) -> Iterator[None]:
     from the server and a redirect to another origin."""
     try:
         yield
-    except OnyxError:
-        raise
+    except OnyxError as error:
+        reason = server_message(error)
+        if reason is None or reason in error.detail:
+            raise
+        raise OnyxError(
+            error.error_code, f"{error.detail} Error from {name}: {reason}"
+        ) from error
     except MCPToolListIncomplete as error:
         logger.warning("Could not read the tool list of %s: %s", name, error)
         raise OnyxError(OnyxErrorCode.BAD_GATEWAY, f"{name}: {error}") from error
@@ -1125,8 +1171,12 @@ def _reaching(name: str, *, log_traceback: bool = True) -> Iterator[None]:
             ) from error
         if log_traceback:
             logger.exception("Could not reach %s", name)
+        reason = server_message(error)
         raise OnyxError(
-            OnyxErrorCode.BAD_GATEWAY, f"Could not reach {name}."
+            OnyxErrorCode.BAD_GATEWAY,
+            f"Error from {name}: {reason}"
+            if reason is not None
+            else f"Could not reach {name}.",
         ) from error
 
 
@@ -2632,6 +2682,7 @@ def _oauth_client_view(
         scopes=oauth_client.scopes,
         additional_params=oauth_client.additional_params,
         pkce=oauth_client.pkce,
+        token_endpoint_auth_method=oauth_client.token_endpoint_auth_method,
         client_id=credentials.client_id,
         has_client_secret=bool(credentials.client_secret),
     )
@@ -2902,9 +2953,8 @@ def load_unloaded_mcp_actions(
 ) -> None:
     """Load the actions of the MCP servers of an integration that have no
     available action, with the sign-in that `user` just saved, so the chat
-    that asked to connect gets its tools. The listing only adds: a member's
-    server can list fewer tools than the admin's. A server that does not
-    answer keeps what it has until a refresh."""
+    that asked to connect gets its tools. A server that does not answer
+    keeps what it has until a refresh."""
     integration = get_integration_by_id(integration_id, db_session)
     if (
         integration is None
@@ -2918,10 +2968,8 @@ def load_unloaded_mcp_actions(
         <= loaded_mcp_server_ids(integration_id, db_session)
     ):
         return
-    target = _mcp_target(integration_id, db_session)
     try:
-        with _reaching(integration.name):
-            listing = fetch_mcp_actions(integration, user, db_session)
+        fetch_and_save_unloaded_mcp_actions(integration, user, db_session)
     except OnyxError as error:
         db_session.rollback()
         logger.info(
@@ -2929,7 +2977,26 @@ def load_unloaded_mcp_actions(
             integration_id,
             error.detail,
         )
-        return
+
+
+def fetch_and_save_unloaded_mcp_actions(
+    integration: Integration,
+    user: User,
+    db_session: Session,
+    *,
+    renew_token: bool = True,
+) -> None:
+    """Ask the MCP servers of the integration for their tools with the
+    sign-in of `user`, and save the actions of each server that has no
+    available action. The listing only adds: a member's server can
+    list fewer tools than the admin's. Raises the error of the listing.
+    `renew_token` as for `fetch_mcp_actions`. Commits `db_session`."""
+    integration_id = integration.id
+    target = _mcp_target(integration_id, db_session)
+    with _reaching(integration.name):
+        listing = fetch_mcp_actions(
+            integration, user, db_session, renew_token=renew_token
+        )
     # Discovery ran before the lock. Under it, another sign-in that loaded
     # the actions meanwhile, or a changed server, keeps what is stored.
     lock_integration__no_commit(integration_id, db_session)

@@ -21,6 +21,8 @@ export const BESIDE = {
   // Named, so a control inside a LineLayout's own container still measures the body.
   hiddenStacked: "@max-[51rem]/page-body:hidden",
   hiddenBeside: "@min-[51rem]/page-body:hidden",
+  // Above 53rem (51rem body + 2rem gutters), match the 40rem column (+ 2rem gutters = 42rem) when the panel is hidden.
+  columnBand: "mx-auto @min-[53rem]/settings-page:max-w-(--app-container-sm)",
 };
 
 /** Whether the body row holding `panel` has stacked it under the column. The stack point is a container query, so only the row's computed direction knows it. */

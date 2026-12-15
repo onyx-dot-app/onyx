@@ -887,7 +887,7 @@ test.describe("Artifact links", () => {
           const url = new URL(page.url());
           return `${url.pathname}${url.search}`;
         })
-        .toBe(`/app/shared/${sessionId}`);
+        .toBe(`/app?sharedChatId=${sessionId}`);
     } finally {
       await cleanUp(
         () => (sessionId ? owner?.deleteChatSession(sessionId) : undefined),

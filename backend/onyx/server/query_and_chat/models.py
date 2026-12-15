@@ -554,6 +554,18 @@ class ChatSessionProcessingStatus(BaseModel):
     approvals_version: str = ""
 
 
+class SharedChatStatus(BaseModel):
+    """What a reader of a shared chat may know between loads: whether a
+    response runs and when the chat last got a message. The owner's status
+    (``ChatSessionProcessingStatus``) says more than a reader may see."""
+
+    is_processing: bool
+    time_updated: datetime
+    # Rises with each question, answer and regeneration. A regeneration
+    # leaves ``time_updated`` as it is.
+    latest_message_id: int | None = None
+
+
 class ChatSubagent(BaseModel):
     """A background agent that the chat's selected branch started."""
 

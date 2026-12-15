@@ -54,6 +54,7 @@ from onyx.tools.models import (
 from onyx.tools.tool_name import model_tool_name
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integrations.conftest import add_connection
+from tests.external_dependency_unit.permission_grants import manage_default_groups
 
 _SEND = "onyx.tools.tool_implementations.http_request.ssrf_safe_request"
 _SPEC_GET = "onyx.integrations.service.ssrf_safe_get"
@@ -139,7 +140,7 @@ def member(make_test_user: MakeTestUser) -> User:
 @pytest.fixture
 def scoped(make_test_user: MakeTestUser, db_session: Session) -> User:
     user = make_test_user("paths-scoped")
-    user.is_group_manager = True
+    manage_default_groups(db_session, user)
     db_session.commit()
     return user
 

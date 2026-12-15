@@ -126,6 +126,13 @@ const nextConfig = {
         destination: "/app/automations/:path*",
         permanent: false,
       },
+      // A shared chat opens in the chat's page. Share links sent before the
+      // change keep working; the query (a file link's artifact) carries over.
+      {
+        source: "/app/shared/:chatId",
+        destination: "/app?sharedChatId=:chatId",
+        permanent: false,
+      },
       {
         source: "/chat",
         destination: "/app",

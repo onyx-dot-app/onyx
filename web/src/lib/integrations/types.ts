@@ -39,6 +39,7 @@ import type {
   IntegrationCreate,
   IntegrationUpdate,
   OAuthClientInput,
+  OAuthTokenEndpointAuthMethod,
   OpenApiConfigInput,
   OpenApiConfigView,
 } from "@onyx-ai/shared/api";
@@ -84,6 +85,7 @@ export type {
   IntegrationCreate,
   IntegrationUpdate,
   OAuthClientInput,
+  OAuthTokenEndpointAuthMethod,
   OpenApiConfigInput,
   OpenApiConfigView,
 };

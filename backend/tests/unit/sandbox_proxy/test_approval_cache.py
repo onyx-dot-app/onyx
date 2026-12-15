@@ -67,6 +67,11 @@ class _MemoryCache(CacheBackend):
         self.values[key] = str(count).encode()
         return count
 
+    def decr(self, key: str) -> int:
+        count = int(self.values.get(key, b"0")) - 1
+        self.values[key] = str(count).encode()
+        return count
+
     def delete(self, key: str) -> None:
         self.values.pop(key, None)
 

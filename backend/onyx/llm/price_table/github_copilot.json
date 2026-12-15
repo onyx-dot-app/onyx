@@ -29,6 +29,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-06-09",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -527,6 +528,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-09-02",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -558,6 +560,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-10-13",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -1391,6 +1394,56 @@
       "temperature": false,
       "tool_call": true
     },
+    "gpt-6.3-astra": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.4,
+        "cache_write": 10,
+        "context_over_200k": {
+          "cache_read": 0.8,
+          "cache_write": 20,
+          "input": 16,
+          "output": 60
+        },
+        "input": 8,
+        "output": 40,
+        "tiers": [
+          {
+            "cache_read": 0.8,
+            "cache_write": 20,
+            "input": 16,
+            "output": 60,
+            "tier": {
+              "size": 272000,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "family": "gpt-astra",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT-6.3 Astra",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-11",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "grok-4.5": {
       "attachment": true,
       "cost": {
@@ -1481,6 +1534,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-08-12",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -1589,6 +1643,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-07-16",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true

@@ -74,6 +74,9 @@ export type InputTypeInProps = WithoutStyles<
    * even when focus moves into the list.
    */
   open?: boolean;
+  /** The value is code or a value to copy, such as a URL or a command: it
+   * shows in the monospace font, as `Code` does. */
+  monospace?: boolean;
 };
 
 /**
@@ -121,6 +124,7 @@ export default function InputTypeIn({
   loading = false,
   readOnly = false,
   open = false,
+  monospace = false,
   value,
   onChange,
   name,
@@ -175,6 +179,7 @@ export default function InputTypeIn({
             value={value}
             onChange={onChange}
             className="opal-input-field"
+            data-font={monospace ? "mono" : undefined}
             {...props}
           />
         </InputTitleLine>

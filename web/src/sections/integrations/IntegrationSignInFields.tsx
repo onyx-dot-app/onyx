@@ -19,9 +19,11 @@ import { Permission } from "@/lib/types";
 import type {
   IntegrationAuthMethod,
   IntegrationShape,
+  OAuthTokenEndpointAuthMethod,
 } from "@/lib/integrations/types";
 import { CopyField } from "@/sections/integrations/CatalogClientFields";
 import {
+  DEFAULT_SIGN_IN,
   headerPlaceholders,
   isHttpsUrl,
   normalizedUrl,
@@ -31,6 +33,14 @@ import {
   type HeaderDraft,
   type SignInDraft,
 } from "@/sections/integrations/signIn";
+
+const CLIENT_AUTHENTICATION_OPTIONS = [
+  { value: "client_secret_post", label: "body" },
+  { value: "client_secret_basic", label: "basic" },
+] as const satisfies readonly {
+  value: OAuthTokenEndpointAuthMethod;
+  label: string;
+}[];
 
 /** The sign-in options, in the order the card lists them: each sets one
  * method and who signs in. */
@@ -627,6 +637,29 @@ function SignInMethodFields({
               value={draft.clientSecret}
               disabled={disabled}
               onChange={(event) => update({ clientSecret: event.target.value })}
+            />
+          </InputVertical>
+          <InputVertical
+            title={t("oauth.clientAuthentication.title")}
+            description={t("oauth.clientAuthentication.description")}
+          >
+            <InputSingleSelect
+              placeholder={t("oauth.clientAuthentication.title")}
+              value={draft.tokenEndpointAuthMethod}
+              defaultOption={DEFAULT_SIGN_IN.tokenEndpointAuthMethod}
+              disabled={disabled}
+              options={CLIENT_AUTHENTICATION_OPTIONS.map(
+                ({ value, label }) => ({
+                  value,
+                  title: t(`oauth.clientAuthentication.${label}`),
+                })
+              )}
+              onValueChange={(value) => {
+                const method = CLIENT_AUTHENTICATION_OPTIONS.find(
+                  (option) => option.value === value
+                )?.value;
+                if (method) update({ tokenEndpointAuthMethod: method });
+              }}
             />
           </InputVertical>
         </>

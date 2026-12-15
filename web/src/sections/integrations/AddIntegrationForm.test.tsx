@@ -72,6 +72,7 @@ const OAUTH_PROBE = {
     supports_client_metadata: null,
     authorization_endpoint: "https://mcp.example.com/authorize",
     token_endpoint: "https://mcp.example.com/token",
+    token_endpoint_auth_method: "client_secret_post",
   },
 };
 
@@ -2973,8 +2974,9 @@ describe("Review screen", () => {
       await screen.findByRole("radio", { name: "OAuth, each user signs in" })
     );
     expect(
-      screen.getByLabelText(copy.catalog.steps.redirectUri)
-    ).toHaveTextContent("/oauth-config/callback");
+      screen.getByLabelText<HTMLInputElement>(copy.catalog.steps.redirectUri)
+        .value
+    ).toContain("/oauth-config/callback");
     for (const label of ["authorizationUrl", "tokenUrl", "clientId"] as const)
       expect(screen.getByLabelText(copy.signIn.oauth[label])).toBeVisible();
   });
@@ -2992,6 +2994,7 @@ describe("MCP sign-in from the probe", () => {
       supports_client_metadata: null,
       authorization_endpoint: "https://mcp.example.com/authorize",
       token_endpoint: "https://mcp.example.com/token",
+      token_endpoint_auth_method: "client_secret_post",
       ...patch,
     },
   });
@@ -3104,6 +3107,44 @@ describe("OAuth client of an MCP server", () => {
     await waitFor(() => expectLocked(false));
     return { user, fetchMock };
   }
+
+  test("discovery fills in the client authentication, and the admin can change it", async () => {
+    const { user, fetchMock } = await check({
+      ...OAUTH_PROBE,
+      discovery: {
+        ...OAUTH_PROBE.discovery,
+        supports_automatic_registration: false,
+        token_endpoint_auth_method: "client_secret_basic",
+      },
+    });
+    const clientAuthentication = screen.getByRole("combobox", {
+      name: copy.signIn.oauth.clientAuthentication.title,
+    });
+    expect(clientAuthentication).toHaveValue(
+      copy.signIn.oauth.clientAuthentication.basic
+    );
+    await user.click(
+      screen.getByRole("textbox", { name: copy.signIn.oauth.clientId })
+    );
+    await user.paste("client-1");
+    await user.click(clientAuthentication);
+    await user.click(
+      screen.getByRole("option", {
+        name: copy.signIn.oauth.clientAuthentication.body,
+      })
+    );
+    await submit(user);
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        oauth_client: {
+          provider_mode: "manual",
+          token_endpoint_auth_method: "client_secret_post",
+        },
+      })
+    );
+  });
 
   test("an http endpoint is not filled in, and a typed one shows the https error", async () => {
     const { user, fetchMock } = await check(NO_REGISTRATION);

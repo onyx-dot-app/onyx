@@ -131,6 +131,17 @@ shows one page per code on `/auth/error`
 (`web/src/app/auth/error/AuthErrorContent.tsx`). A control plane that does not
 answer refuses too (`PLAYGROUND_CHECK_FAILED`): no tenant without the rules.
 
+**Playground daily cap.** After the rules, a new playground tenant takes one of
+the day's slots (`ee/onyx/server/tenants/signup_cap.py:playground_signup_slot`):
+an atomic increment of a per-UTC-day counter in the shared cache, taken before
+the pool step so a tenant still being built counts. Past
+`PLAYGROUND_DAILY_SIGNUP_CAP` the sign-up is refused with
+`PLAYGROUND_SIGNUP_FULL`. A sign-up that fails after taking a slot gives it
+back. The API server does not start on the playground without a positive cap
+(`onyx/main.py:validate_playground_settings`). A cache that does not answer lets
+the sign-up in. When the pool is empty the tenant is built inside the request,
+and the build is logged when it passes 120 s.
+
 **Sign-up codes.** When `CLOUD_SIGNUP_CODES` holds codes, a new tenant needs
 one. `ee/onyx/server/tenants/provisioning.py:check_cloud_signup_code` refuses
 with `CLOUD_SIGNUP_CODE_REQUIRED`, which has a page on `/auth/error`. It runs in
@@ -253,7 +264,7 @@ On the web, `usePlaygroundTrial` (`web/src/lib/playground-trial/`) turns the end
 into days left and a phase (urgent from three days left), and
 `web/src/layouts/chromes/ChromeHeaderEnd.tsx` shows it at the end of the page
 header (`web/src/sections/playground-trial/`); both chromes render the header on
-every page except shared chats while it has items. For an admin it also holds Talk to sales, which
+every page while it has items. For an admin it also holds Talk to sales, which
 opens the app-wide panel (`SalesPanelProvider` in `web/src/providers/AppProvider.tsx`,
 an end-side Opal `Modal`); `?talk-to-sales=<source>` opens it from a link.
 The panel offers a call on the cal.com booking page (`PLAYGROUND_SALES_CAL_LINK`,

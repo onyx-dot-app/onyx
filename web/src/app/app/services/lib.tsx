@@ -347,14 +347,16 @@ async function* withoutHeartbeats(
 }
 
 // Cursors apply only to the named stream and its retained packet prefix.
+// A shared reader reads a public chat through its share link.
 export async function* resumeStream(
   chatSessionId: string,
   streamId: number,
   cursor: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  { shared = false }: { shared?: boolean } = {}
 ): AsyncGenerator<PacketType | StreamCursor, void, unknown> {
   const response = await fetch(
-    `/api/chat/chat-session/${chatSessionId}/resume-stream?stream_id=${streamId}&cursor=${cursor}`,
+    `/api/chat/chat-session/${chatSessionId}/resume-stream?stream_id=${streamId}&cursor=${cursor}${shared ? "&is_shared=True" : ""}`,
     { signal }
   );
 

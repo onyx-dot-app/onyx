@@ -5,7 +5,7 @@
 > pushes documents into the index without a connector.
 
 **Verified against:** `73e0ae3c31` (2026-10-28)
-**Edition:** CE for the tag, the ingestion router and the OpenAPI scripts. Several
+**Edition:** CE for the tag, the ingestion router and the OpenAPI commands. Several
 EE routers also carry the tag.
 
 ---
@@ -39,7 +39,7 @@ EE routers also carry the tag.
 This component owns:
 - the `public` tag convention (`PUBLIC_API_TAGS`) and what it promises callers;
 - the ingestion API, which writes and deletes documents with no connector;
-- the scripts that build the OpenAPI spec for the customer reference.
+- the commands that build the OpenAPI spec for the customer reference.
 
 It does not own the tagged routes. Each belongs to the component that owns its
 router. To list them, run `git grep -n "PUBLIC_API_TAGS" backend`.
@@ -62,12 +62,13 @@ Its neighbours own:
 **The reference pipeline.**
 
 ```
-documentation/scripts/generate.sh
-  -> backend/scripts/onyx_openapi_schema.py --tagged-for-docs
+ods docs generate
+  -> tools/ods/internal/openapi/openapi_schema.py --tagged-for-docs
+                                         embedded, sent to Python on stdin;
                                          imports onyx.main:app, which loads the EE app
        default output: tags stripped, for client generation
        tagged output: every route, tags kept
-  -> backend/scripts/transform_openapi_for_docs.py
+  -> tools/ods/internal/docs/openapi.go:PublicOpenAPI
                                          keeps operations tagged "public",
                                          Bearer auth only, drops tenant_id
                                          and db_session, prunes schemas
@@ -79,7 +80,7 @@ documentation/scripts/generate.sh
 ```
 web/tools/openapi-types/generate.sh       allowlisted environment, MULTI_TENANT=true;
                                          a duplicate operation id is an error
-  -> backend/scripts/onyx_openapi_schema.py
+  -> ods openapi schema                  default output, tags stripped
   -> openapi-typescript
   -> web/lib/shared/src/api/openapi.ts     committed; @onyx-ai/shared/api
 ```
@@ -151,10 +152,11 @@ Postgres.
    routes, so the Community `delete_user` keeps its name and the SCIM
    `delete_user` gets the default id.
 5. `transform-needs-tagged-output` **Run the docs transform on the tagged
-   output.** The default output of `backend/scripts/onyx_openapi_schema.py` has no
-   tags, so the transform keeps nothing.
-   `backend/scripts/transform_openapi_for_docs.py:PUBLIC_TAG` repeats the string
-   `"public"` instead of importing `PUBLIC_API_TAGS`. Change both together.
+   output.** The default output of `ods openapi schema` has no tags, so the
+   transform keeps nothing. `tools/ods/internal/docs/openapi.go:PublicOpenAPI`
+   uses the literal `"public"`, and
+   `backend/onyx/configs/constants.py:PUBLIC_API_TAGS` defines it in the
+   backend. Change the two together.
 6. `spec-from-ee-app` **The spec comes from the EE app.** Tagged EE routes appear
    in the reference. A Community deployment refuses the paid ones at runtime.
 7. `ingestion-idempotent` **Ingestion is idempotent on `document_id`.** The
@@ -210,8 +212,7 @@ Postgres.
   [[rate-and-usage-limits#every-entry-point-checks]] when it drives LLM work. List the
   current set with `git grep -n "PUBLIC_API_TAGS" backend`. Then add a reference
   page by copying a page in `documentation/developers/api_reference/search/`.
-- `check-generated-reference` **Check the generated reference.** Run `documentation/scripts/generate.sh`
-  from the repo root. Search the generated OpenAPI spec in the API reference
+- `check-generated-reference` **Check the generated reference.** Run `ods docs generate`. Search the generated OpenAPI spec in the API reference
   directory for the operation. A
   route that is missing has no `public` tag, or the transform ran on the stripped
   output ([[#transform-needs-tagged-output]]).

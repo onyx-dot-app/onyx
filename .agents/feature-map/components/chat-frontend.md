@@ -77,6 +77,9 @@
   matches inside rows marked `data-chat-find-text`
   (`lib/chatFind/highlights.ts`, `lib/chatFind/hooks.ts`). Citation chips and
   callout titles are marked `data-chat-find-ignore`; footnotes are left out.
+  A closed ```` ```mermaid ```` fence renders as a diagram, so find skips it
+  like math (`data-chat-find-ignore` on the panel); a fence that has not
+  closed yet shows, and is found, as code.
   It searches every answer of a multi-model turn and the user messages a
   reply shows in place. A match in a closed `<details>` opens it, and one
   below a long question's fold unfolds the bubble (`data-chat-find-fold`).
@@ -270,7 +273,7 @@
   replays the request and the stop the same way.
   While a reply's own card waits, the timeline header reads "Waiting for your
   approval", also after a preamble and for parallel tool calls. The shared
-  chat view sets `ToolRequestDeciderContext` to false and has no dock, so
+  chat view sets `SharedChatContext` (`lib/chat/sharedChat.ts`) and has no dock, so
   its header and steps read "Waiting for the owner's approval" (or answer)
   instead. The server
   refuses new input with a 409 `APPROVAL_PENDING`; the client does not check
@@ -459,7 +462,7 @@
   side panel sends `chrome_context` (its window and tab, from
   `BROWSER_CONTEXT` messages) with each message.
 - **A chat has a right panel, with a toggle at the far end of its header**
-  (the shared view's header for a shared chat), with or without published
+  (the same app chrome header for a shared chat), with or without published
   files. The toggle sits over the workspace's top end, so it stays at the
   same place over the header, the panel beside the page and a panel over it.
   The panel's controls keep out of its room
@@ -570,15 +573,101 @@
   full screen, so Escape skips that step. Then it closes the active file's
   tab, back on its tile, or on the Files tab for a file without one, or the
   active document's tab, then closes the panel. Multi-model turns have no sandbox, so they publish no files.
+- **A user reads a diagram in an answer.** A closed ```` ```mermaid ````
+  fence renders as a diagram in the code panel (`lib/answerText/mermaidBlock.tsx`),
+  in every view built on `lib/answerText/remarkPlugins.ts:markdownRemarkPlugins`:
+  answers, deep research reports, markdown file previews and `MinimalMarkdown`.
+  A plugin list never names the same plugin twice, because unified merges
+  the second options into the first object; a view that needs other math
+  options builds its own list with `markdownRemarkPlugins(...)`. `remarkMermaidFences` is the one
+  place that decides a fence is Mermaid (its parsed language, so
+  `mermaid:flow.mmd` and `flow.mermaid` count) and whether a closing fence
+  ended it (from remark's own node); `AnswerCodeBlock` and find in chat read
+  its `data-mermaid` state. An open fence stays code in the same panel and
+  switches once when it closes. A diagram renders only near the view (in the
+  chat, through the transcript's `observeNearViewport`). The header toggles
+  the source, copies it, and opens the large view
+  (`lib/answerText/mermaidViewer.tsx`), also by a click on the diagram, with
+  pan, zoom (wheel, pinch, buttons, + / - / 0, arrow keys) and Download SVG;
+  it opens no smaller than the inline diagram. `lib/answerText/mermaid.ts`
+  imports `mermaid` on first use, renders one diagram per task with a time
+  limit (a render that runs out of time is not cached), keeps `%%{init}%%`
+  from changing security, HTML labels, theme or CSS, drops a diagram that
+  needs HTML labels (it shows as code with a notice), sanitizes the SVG
+  (DOMPurify, no outside links), keeps only CSS rules scoped to the diagram
+  (`scopedDiagramCss`), and keeps the 64 most recently requested renders by
+  source and theme; the cache empties when the interface font changes.
+  `lib/answerText/mermaidTheme.ts` maps the design tokens and the panel
+  surface (`--answer-code-surface` in `lib/answerText/styles.css`) to the
+  Mermaid theme. Message copy keeps the source as a code block. In a turn from the web
+  app or the Chrome extension, the default system prompt's
+  `{{DIAGRAM_GUIDANCE}}` (`backend/onyx/prompts/chat_prompts.py`) tells the
+  model that Mermaid blocks render (`backend/onyx/chat/agent.py:DIAGRAM_CLIENT_ORIGINS`);
+  other clients show the source as code and get nothing.
 - **A user rates, copies or shares an answer.** Copy renders rich text from the answer Markdown
   so code and tables keep their structure without chat controls. Its plain text
   uses tabs between table cells so a spreadsheet keeps the columns. Each answer table
   also has its own copy button, which writes HTML with links and full source
-  names (`lib/timeline/chat/message/tableCopyUtils.ts`). A share link opens a
+  names (`lib/timeline/chat/message/tableCopyUtils.ts`). Copy buttons and the
+  Share modal's Copy Link show no success toast: the button's check is the
+  confirmation; a failure still shows a toast. A share link opens a
   read-only copy. The page needs a session, so a visitor with none goes to
   sign-in.
+- **A user reads a shared chat**
+  (`/app?sharedChatId={id}`: `AppChrome` mounts `views/SharedAppPageLoader.tsx`
+  for this query and hides the kept chat page. The loader reads the chat on
+  the client with SWR, as links within /app only rewrite the query, and
+  renders `views/SharedAppPage.tsx`; `next.config.js` redirects the old
+  `/app/shared/{id}`). The tab reads
+  `{chat title} (shared) | {app name}` (`useSharedChatDocumentTitle`). The sidebar lists the
+  shared chats opened in this page load in a Shared section between Projects
+  and Recents (`useOpenedSharedChats` in `lib/chat/sharedChat.ts`, in memory
+  only: the server keeps no list of the chats shared with a user). Its rows
+  (`sections/sidebar/SharedChatButton.tsx`) read as a chat's own row: the
+  time, a mark while unread and a menu to copy the link, mark and export. Each
+  row polls `GET /chat/chat-session/{id}/shared-status` (any reader of a public
+  shared chat; running or not, the last update time and the newest message's id): its title shimmers
+  while the owner's answer runs, and a chat that is not open becomes unread
+  when it gets a message, an answer is regenerated or its answer ends (`observe` in
+  `lib/chat/sharedChat.ts`). Opening the chat clears the mark. The rows are not
+  drop targets. When the owner makes the chat private, the status read
+  answers `SESSION_NOT_FOUND`: the row goes and the open page reads again
+  and shows its not-found state. The shared read answers a private, deleted
+  or missing chat with the same 404, so a reader cannot tell which. A reader
+  also sees the chat's background agents: the header's activity card lists
+  them (no requests, files, Chrome or Stop, which are the owner's), and one
+  opens in the page as `SubagentView` (`?subagent=`). The agents list, an
+  agent's history and its stream take `is_shared` like `get-chat-session`,
+  with the same redaction and the stream's access recheck; the hooks add it
+  when the URL's shared chat is the session they read. The app chrome's header
+  shows `Shared / {chat title}`, then "Shared on {date} by {owner}" on a wide
+  screen, and at its end the owner's share menu for a reader: Copy Link and the
+  exports, read from the shared copy. The page portals `TitleCrumbs`
+  (`layouts/chromes/TitleCrumbs.tsx`, also the chat title's renderer) into the
+  header's `headerTitleSlot` (`layouts/chromes/AppWorkspace.tsx`). The
+  composer is `sections/input/ReadOnlyComposer.tsx`: the `/app` model row
+  (`MultiModelSelector`, `disabled`, showing the latest answer's model or the
+  chat's) and `AppInputBar`, under Start New Session. Its model and tool state
+  are its own, so the kept chat page's stay as they were. A `disabled`
+  `AppInputBar` shows the bar under a mask, makes its contents `inert`, hides
+  the key hints, and does not read or write the shared attachment list or the
+  chat's draft, so it leaves the kept chat page's composer as it was. `/app`
+  passes `disabled` while the composer is locked (no provider, onboarding, the
+  playground's read-only week). The message list is
+  `sections/chat/ChatUI.tsx`, the same component as `/app`: the page passes a
+  `ChatViewSource` (its messages, tree and chat state from
+  `useSharedChatSession`) in place of the chat store, and no owner actions.
+  The page wraps itself in `SharedChatContext` (`lib/chat/sharedChat.ts`),
+  read by `lib/chat/hooks.ts:useIsSharedChat`. Under it `MessageToolbar` hides
+  feedback and regenerate and shows the answer's own model, `HumanMessage`
+  hides edit and its version switch, `AgentMessage` hides its version switch,
+  `MultiModelResponseView` is read-only (equal-width panels, no pick),
+  `ErrorBanner` hides retry, and approval requests and questions read "Waiting
+  for the owner". Copy, read aloud, citations, Sources and Files work. The
+  scroller keeps its place under `shared:{id}`, apart from the owner's view of
+  the chat.
 - **A user shares or exports a chat.** The header's share button opens a menu
-  with **Share…** and the two exports. Each chat's menu in the sidebar and on
+  with **Share** and the two exports. Each chat's menu in the sidebar and on
   the project page has **Export As…** with the same formats
   (`web/src/lib/chat/hooks.ts:useChatExportMenu`). An export downloads the
   user and assistant turns as Markdown or plain text
@@ -759,8 +848,8 @@ The reader returns a rejected send’s error when it finishes. Completion and
 Stop both read that result before releasing the input.
 An automatic follow-up response has a hidden `agent_results` question node as
 its parent. `ChatUI` keeps that node as an empty row, which takes no room but
-stays the scroll anchor while the follow-up streams. The shared chat view and
-the subagent view skip it. The answer before it hides its footer. Checks that
+stays the scroll anchor while the follow-up streams, also in the shared chat
+view, which renders `ChatUI`. The subagent view skips it. The answer before it hides its footer. Checks that
 look for the last `user` node skip it, and export omits it. A multi-model turn
 is unresolved only while the chain tip's parent is its user message
 (`web/src/lib/timeline/chat/message/multiModel.ts:getUnresolvedMultiModelTurn`), so a follow-up past it does not
@@ -800,7 +889,7 @@ the link's new tab. The route `app/app/artifacts/[...link]`
 (`sections/chat/ArtifactLinkPage.tsx`) resolves a link outside a chat by the
 metadata route's `access`: the `owner` goes with `artifactId` and
 `artifactVersion` to the owning chat, a `chat_reader` (a public share) to
-the chat's shared view (`app/app/shared/[chatId]`), and `file_only` (a
+the chat's shared view (`/app?sharedChatId={id}`), and `file_only` (a
 version that a chat the user can read holds, such as a reader of another
 chat whose replace added it; only a link with `/v<N>`) shows the file alone
 with `PublishedFilePreview` and `DownloadButton`, with no chat. A response
@@ -903,11 +992,13 @@ keeps them the same while their content does, and the panel and its views
 are memoized, so a packet that changes no file or tab does not render the
 panel.
 `views/AppPage.tsx` puts a memoized `CurrentChatRightPanel` element in the
-app shell's right slot, as the shared view places `ChatRightPanel`. Both
+app shell's right slot, as the shared view places `ChatRightPanel`, with a
+`SourcesPanel` inside a `SourcesSelectionContext` (the slot renders outside
+the page, so the panel content carries its own provider). Both
 always mount it, so a card opens its file also when the list holds no files;
 closed, the panel takes no room. The panel draws its own toggle once the chat
 has a session, and the header leaves room for it at its end
-(`layouts/chromes/AppChrome.tsx`, the shared view's header padding). That room
+(`layouts/chromes/AppChrome.tsx`, for a chat and a shared chat). That room
 is `--panel-toggle-reserve`, a registered property in `app/globals.css`: the
 open panel sets it to zero on the page element, in the same frame as the
 panel opens. The size button's `end-12` in
@@ -953,7 +1044,10 @@ counts as seen
 (`markSeen`); the first time the panel shows files after the chat loads,
 the panel marks the listed files seen once (`initializeSeen`). The store keeps one state per
 session and applies the reducer (`updateCurrentRightPanel`); the shared view
-applies it with `useReducer`. The store keeps each chat's width, mode, tabs
+applies it with `useReducer`, and keeps its Sources answer in its own state.
+`SourcesButton` and `SourcesPanel` read the store, or the
+`SourcesSelectionContext` (`sections/chat/SourcesPanel.tsx`) that a page
+without a store entry provides. The store keeps each chat's width, mode, tabs
 without the browser, active tab, history and the Sources answer's message ID
 (from `selectedNodeIdForDocDisplay`) in session storage
 (`lib/outputPanel/preferences.ts`) on each change to them, except for an
@@ -1021,7 +1115,9 @@ cited document's icon, else the first found one's; a click opens Sources on
 that answer, or closes it when it shows that answer already; `aria-expanded` marks the answer whose sources the
 panel shows and keeps that answer's footer shown. The answer footer
 (`lib/timeline/chat/message/messageComponents/AgentMessage.tsx`) shows the toolbar, then the answer time, then the Sources button. The toolbar order is copy,
-feedback, read aloud, then the read-only model label or the regenerate button. Regenerate resends the question with the model selected in the
+feedback, read aloud, then the read-only model label or the regenerate button.
+In a shared chat (`useIsSharedChat`), or without an `llmManager` (a subagent's
+view), the toolbar shows no feedback and no regenerate. Regenerate resends the question with the model selected in the
 input bar (`llmManager.currentLlm`). Multi-model panels offer no regenerate.
 `sections/chat/ChatSidePanel.tsx` is
 the sliding panel frame: it returns focus to the opener on close. It records
@@ -1164,7 +1260,24 @@ heartbeats, so `followChatSession` drops `chat_heartbeat` itself, and the
 `replay_end` marker of a continuation stream. A resumed
 error packet turns its answer into an `error` node. The backend decides whether
 queued input can run. When
-the reader ends, it settles the session.
+the reader ends, it settles the session. `followChatSession` reads through
+`lib/chat/settleChatSession.ts:readStreamBatches`, which owns the cursor
+batches, the backlog restore, the model-index routing and the error rows, and
+needs no chat store.
+
+**Shared view live answer.** The shared view (`/app?sharedChatId={id}`) loads
+its page on the server. When the owner's answer still runs, that page has a
+`running` placeholder row ("Response was terminated...") and `current_stream`.
+`lib/chat/hooks.ts:useSharedChatSession` shows the stream's rows reset by
+`prepareSavedChat`, and `lib/chat/settleChatSession.ts:followSharedChat` reads the
+stream with `readStreamBatches` and `resumeStream(..., { shared: true })`
+(`resume-stream?is_shared=True`). Each live batch replaces the rows. When the
+reader ends, it reads the shared page again with `fetchSettledChatSession`
+(`cache: "no-store"`), and the saved page replaces the live rows once it
+holds the stream's end. A turn without a stream to read, a 404, or a stream
+that ended while the chat still runs polls the page every `CHAT_STATUS_POLL_MS`
+until the chat is idle. A next stream, such as a continuation, is followed
+the same way. The shared view does not watch for turns that start after its load.
 
 When the user opens a session, it is fetched again when its state is
 `input` or `unconfirmed`, or its `AbortController` is aborted. In the last two
