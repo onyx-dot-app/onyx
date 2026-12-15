@@ -250,6 +250,7 @@ function fakeChart() {
     beforeUpdate?(chart: unknown): void;
     afterInit?(chart: unknown): void;
     afterUpdate?(chart: unknown): void;
+    afterDestroy?(chart: unknown): void;
   }> = [];
   const update = jest.fn();
   const Chart = {
@@ -353,6 +354,45 @@ test("applies the Onyx chart theme as CSS colours and colours datasets without c
   // A theme change redraws each chart, which resolves its colours again.
   fromParent({ type: "theme", mode: "dark", variables: VARIABLES });
   expect(update).toHaveBeenCalled();
+});
+
+test("a chart that the visual rebuilds keeps a live table view", () => {
+  const { Chart, plugins } = fakeChart();
+  onyx().applyChartTheme(Chart);
+  const table = plugins.find((plugin) => plugin.id === "onyxTable")!;
+  document.body.innerHTML =
+    '<div class="card"><div class="chart"><canvas id="c"></canvas></div></div>';
+  const chart = (values: number[]) => ({
+    canvas: document.getElementById("c")!,
+    data: { labels: ["Q1"], datasets: [{ label: "Revenue", data: values }] },
+    getDatasetMeta: () => ({ vAxisID: "y" }),
+    scales: { y: { getLabelForValue: (value: number) => String(value) } },
+    legend: { top: 200, options: { display: false } },
+  });
+  const cells = () =>
+    document.querySelector(".onyx-chart-table tbody td + td")?.textContent;
+
+  const first = chart([1]);
+  table.afterInit!(first);
+  document.querySelector<HTMLButtonElement>('[aria-label="Table"]')!.click();
+  expect(cells()).toBe("1");
+
+  // destroy() and new Chart(): the new chart's values, still as a table.
+  table.afterDestroy!(first);
+  const second = chart([2]);
+  table.afterInit!(second);
+  table.afterUpdate!(second);
+  expect(document.querySelectorAll(".onyx-view-toggle")).toHaveLength(1);
+  expect(cells()).toBe("2");
+
+  // The visual replaced the chart's markup without destroy().
+  document.querySelector(".chart")!.innerHTML = '<canvas id="c"></canvas>';
+  const third = chart([3]);
+  table.afterInit!(third);
+  table.afterUpdate!(third);
+  expect(document.querySelectorAll(".onyx-view-toggle")).toHaveLength(1);
+  expect(cells()).toBe("3");
+  document.body.innerHTML = "";
 });
 
 test("a chart in a card switches to a table of its values", () => {

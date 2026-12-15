@@ -212,6 +212,9 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   var chartLibraries = [];
   var seriesDatasets = new WeakSet();
   var tables = new WeakMap();
+  // The view each card shows, so a chart that the visual rebuilds keeps it.
+  var cardViews = new WeakMap();
+  var toggleOwners = new WeakMap();
   var pixel = null;
   function seriesColor(index) {
     return "var(--color-series-" + ((index % 8) + 1) + ")";
@@ -264,7 +267,16 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         ? legend.top + "px"
         : "100%";
   }
+  function removeTableView(chart) {
+    var view = tables.get(chart);
+    if (!view) return;
+    view.toggle.remove();
+    view.table.remove();
+    tables.delete(chart);
+  }
   // A chart in a card gets a chart and table switch at the card's top right.
+  // The switch belongs to the card's live chart: a chart that the visual
+  // destroys, or whose canvas it replaced, gives it up to the next.
   function addTableView(chart) {
     var box = chart.canvas.parentNode;
     var card = chart.canvas.closest(".card");
@@ -275,10 +287,17 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       box === card ||
       !labels ||
       labels.length === 0 ||
-      labels.length > 40 ||
-      card.querySelector(".onyx-view-toggle")
+      labels.length > 40
     )
       return;
+    var current = card.querySelector(".onyx-view-toggle");
+    if (current) {
+      var owner = toggleOwners.get(current);
+      if (owner && owner.canvas.isConnected) return;
+      if (owner) removeTableView(owner);
+      current.remove();
+    }
+    var showsTable = cardViews.get(card) === "table";
     var toggle = document.createElement("div");
     toggle.className = "onyx-view-toggle";
     toggle.setAttribute("role", "group");
@@ -287,16 +306,20 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       '<button type="button" aria-label="Table" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 6h12M2 9.5h12M6 2.5v11"/></svg></button>';
     var table = document.createElement("div");
     table.className = "onyx-chart-table";
-    table.hidden = true;
-    tables.set(chart, { table: table });
-    toggle.addEventListener("click", function (event) {
-      var button = event.target.closest("button");
-      if (!button) return;
-      var showTable = button === toggle.lastChild;
+    var show = function (showTable) {
       toggle.firstChild.setAttribute("aria-pressed", String(!showTable));
       toggle.lastChild.setAttribute("aria-pressed", String(showTable));
       table.hidden = !showTable;
-      if (showTable) fillTable(chart);
+      cardViews.set(card, showTable ? "table" : "chart");
+    };
+    show(showsTable);
+    tables.set(chart, { table: table, toggle: toggle });
+    toggleOwners.set(toggle, chart);
+    toggle.addEventListener("click", function (event) {
+      var button = event.target.closest("button");
+      if (!button) return;
+      show(button === toggle.lastChild);
+      if (!table.hidden) fillTable(chart);
     });
     card.classList.add("onyx-has-toggle");
     card.insertBefore(toggle, card.firstChild);
@@ -370,7 +393,8 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       afterUpdate: function (chart) {
         var view = tables.get(chart);
         if (view && !view.table.hidden) fillTable(chart);
-      }
+      },
+      afterDestroy: removeTableView
     });
     // Datasets without colours of their own take the series colours.
     Chart.register({
