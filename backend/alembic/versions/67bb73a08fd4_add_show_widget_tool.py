@@ -1,7 +1,7 @@
 """add_show_widget_tool
 
 Revision ID: 67bb73a08fd4
-Revises: 19193600e40c
+Revises: 9d79084d7586
 Create Date: 2026-12-14 16:34:33.971999
 
 """
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = "67bb73a08fd4"
-down_revision = "19193600e40c"
+down_revision = "9d79084d7586"
 branch_labels = None
 depends_on = None
 
