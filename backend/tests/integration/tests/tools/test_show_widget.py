@@ -396,11 +396,17 @@ def test_a_resumed_response_keeps_the_client_of_its_turn(
     assert _rich_answers(resumed) == rich
 
 
-def test_a_queued_turn_gets_no_visuals(
-    admin_user: DATestUser, mock_llm: MockLLMScript
+# A queued message without an origin runs as an UNSET turn.
+@pytest.mark.parametrize(
+    ("origin", "rich"),
+    [(MessageOrigin.WEBAPP, True), (MessageOrigin.MOBILE, False), (None, False)],
+)
+def test_a_queued_turn_runs_as_a_turn_of_the_client_that_queued_it(
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+    origin: MessageOrigin | None,
+    rich: bool,
 ) -> None:
-    """A queued message saves no client, so its turn renders for any
-    client."""
     nonce = uuid4().hex
     mock_llm.conversation(
         nonce,
@@ -408,6 +414,7 @@ def test_a_queued_turn_gets_no_visuals(
         Reply(text="Queued."),
         conditions=RequestConditions(prompt_contains=[nonce]),
     )
+    queued = PendingChatMessageRequest(message="Queued", delivery=MessageDelivery.QUEUE)
     session = ChatSessionManager.create(user_performing_action=admin_user)
     try:
         sent = ChatSessionManager.send_message(
@@ -416,9 +423,9 @@ def test_a_queued_turn_gets_no_visuals(
         assert sent.error is None, sent.error
         client.post(
             f"{API_SERVER_URL}/chat/chat-session/{session.id}/pending-messages",
-            json=PendingChatMessageRequest(
-                message="Queued", delivery=MessageDelivery.QUEUE
-            ).model_dump(mode="json"),
+            json=queued.model_dump(mode="json", exclude={"origin"})
+            if origin is None
+            else queued.model_copy(update={"origin": origin}).model_dump(mode="json"),
             headers=admin_user.headers,
         ).raise_for_status()
         mock_llm.wait_for_requests(
@@ -426,9 +433,9 @@ def test_a_queued_turn_gets_no_visuals(
         )
     finally:
         ChatSessionManager.delete(session, admin_user)
-    first, queued = mock_llm.requests_in(nonce)
+    first, queued_turn = mock_llm.requests_in(nonce)
     assert _rich_answers(first)
-    assert not _rich_answers(queued)
+    assert _rich_answers(queued_turn) == rich
 
 
 def test_a_custom_agent_without_the_row_is_not_offered_the_tools(

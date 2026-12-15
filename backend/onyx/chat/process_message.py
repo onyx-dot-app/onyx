@@ -1716,6 +1716,9 @@ def dispatch_pending_chat_messages(
                         mentions=queued_turn.message.mentions
                         if queued_turn.message is not None
                         else [],
+                        origin=queued_turn.message.origin
+                        if queued_turn.message is not None
+                        else MessageOrigin.UNSET,
                         timezone=timezone,
                         # Turns the server starts deliver their follow-ups through
                         # the chat, so they offer agent tools. The pending route

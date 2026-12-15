@@ -2367,6 +2367,7 @@ def submit_pending_chat_message(
         deep_research=body.deep_research,
         llm_override=body.llm_override,
         mentions=body.mentions,
+        origin=body.origin,
         # The turn that takes the message uses this request's values.
         argument_headers=override_header_values(
             db_session, chat_session, dict(request.headers)

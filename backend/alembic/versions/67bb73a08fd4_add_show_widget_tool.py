@@ -1,5 +1,8 @@
 """add_show_widget_tool
 
+Seed the visuals tool row, and save the client that sent a queued or
+interrupting message, so its turn renders for that client.
+
 Revision ID: 67bb73a08fd4
 Revises: 9d79084d7586
 Create Date: 2026-12-14 16:34:33.971999
@@ -28,6 +31,7 @@ SHOW_WIDGET_TOOL = {
 
 
 def upgrade() -> None:
+    op.add_column("chat_input", sa.Column("origin", sa.String(), nullable=True))
     conn = op.get_bind()
 
     existing = conn.execute(
@@ -84,3 +88,4 @@ def downgrade() -> None:
         sa.text("DELETE FROM tool WHERE in_code_tool_id = :in_code_tool_id"),
         {"in_code_tool_id": in_code_tool_id},
     )
+    op.drop_column("chat_input", "origin")

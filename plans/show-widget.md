@@ -514,9 +514,12 @@ See **Tests** below.
    offers the tools from it, and the root agent's Mermaid line is the same
    value. A turn that the server starts carries the origin of the client that
    caused it: a resumed response the origin saved in its checkpoint, a
-   scheduled run `webapp`. A queued message saves no origin, so its turn gets
-   neither.
-6. **Migration:** seed the row and attach it to persona 0. Keep one migration
+   scheduled run `webapp`, and a queued or interrupting message the origin
+   that its request sent (`PendingChatMessageRequest.origin`, saved in
+   `chat_input.origin`; null runs as `unset`). The web composer sends the
+   same origin for a queued message as for a send.
+6. **Migration:** seed the row, attach it to persona 0, and add the nullable
+   `chat_input.origin` column. Keep one migration
    for this change.
 7. **Packets:** add `StreamingType.SHOW_WIDGET_START` and `ShowWidgetStart
    {title, widget_code, complete}`, and `StreamingType.WIDGET_GUIDE_START` and
@@ -665,8 +668,9 @@ See **Tests** below.
 - Integration: construction offers both tools, and the prompt has the Mermaid
   line, on `webapp` and `chrome_extension` turns of the default agent. A turn
   gets neither on `unset` (a raw API caller), `unknown`, `api`, `slackbot`,
-  `mobile` or `desktop` turns, nor on a queued turn. A resumed response gets
-  them as its first turn did. Construction offers neither on a custom agent
+  `mobile` or `desktop` turns. A queued turn gets them when the web queued it,
+  and not when mobile or a request without an origin did. A resumed response
+  gets them as its first turn did. Construction offers neither on a custom agent
   without the row, nor when `tool_options` excludes the row, nor when
   `Tool.enabled` is false.
 - Each regression test must fail without its fix: revert, see it fail,

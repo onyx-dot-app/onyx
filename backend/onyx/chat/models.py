@@ -130,6 +130,7 @@ class PendingChatMessage(BaseModel):
     deep_research: bool = False
     llm_override: LLMOverride | None = None
     mentions: Mentions
+    origin: MessageOrigin = MessageOrigin.UNSET
 
 
 class AgentStreamPointer(BaseModel):

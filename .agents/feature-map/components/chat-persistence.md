@@ -238,8 +238,9 @@ before the model step that consumed them. This preserves their display order.
 Human input needs no invoking tool call or source response. Main Chat accepts
 text without attachments or request headers. A queued or interrupting message
 keeps its Deep Research choice (`chat_input.deep_research`), the model the
-picker showed (`chat_input.llm_override`) and what the user tagged with `/`
-(`chat_input.mentions`); its turn accepts the picks when it accepts the
+picker showed (`chat_input.llm_override`), what the user tagged with `/`
+(`chat_input.mentions`) and the client that sent it (`chat_input.origin`,
+a `MessageOrigin` value; null runs as `unset`); its turn accepts the picks when it accepts the
 message, and stores their records in `chat_message.mentions` and their
 `<skill>` messages in the deferred `chat_message.skill_messages` column
 ([[skills]]). Only `db/chat.py:load_message_branch`, the branch load for

@@ -375,6 +375,14 @@ class PendingChatMessageRequest(BaseModel):
             "the user cannot use are ignored."
         ),
     )
+    origin: MessageOrigin = Field(
+        default=MessageOrigin.UNSET,
+        description=(
+            "The client that sends the message. A queued or interrupting "
+            "message's turn runs as a turn of that client. A send into a "
+            "running response ignores it."
+        ),
+    )
 
     @field_validator("message")
     @classmethod

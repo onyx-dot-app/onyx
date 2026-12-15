@@ -183,11 +183,24 @@ mentions none.
 `backend/onyx/chat/README.md` has worked examples of the fixed
 preamble and growing history.
 
+**The turn's origin.** `SendMessageRequest.origin` names the client of a
+turn. `ChatTurnSetup.renders_rich_answers` is computed once from it
+(`RICH_ANSWER_ORIGINS`): the root agent's Mermaid line and the widget tools
+([[tools-framework]]) follow that one value; subagents get neither. A raw API
+caller sends no origin (`unset`) and gets neither. A turn that the server
+starts carries the origin of the client that caused it: a queued or
+interrupting message runs with the origin saved on its `chat_input` row
+(`PendingChatMessageRequest.origin`; null is `unset`), a resumed response
+with the origin saved in its checkpoint (`ResponseCheckpoint.origin`, read by
+`db/chat_checkpoint.py:parked_response_settings`), and a scheduled run as
+`webapp`, because its chat opens on the web
+(`scheduled_tasks/executor.py`). An agent-results turn runs as `unset`.
+
 **System prompt.** `chat/prompt_utils.py:build_system_prompt` resolves the
 `{{CURRENT_DATETIME}}`, `{{CITATION_GUIDANCE}}`, `{{REMINDER_TAG_DESCRIPTION}}`
 and `{{DIAGRAM_GUIDANCE}}` tags (the last has text only when the turn's
 client renders Mermaid diagrams, `backend/onyx/server/query_and_chat/models.py:RICH_ANSWER_ORIGINS`,
-and in token estimates), adds the shared user-information framing and company context, then adds
+and in token estimates; see the origin note below), adds the shared user-information framing and company context, then adds
 a `# Tools` section with the guidance that spans tools: the search guidance,
 open a URL after a web search, the sandbox tools and code mode. With sandbox
 tools, a `# Environment` section with the VM's facts ends the prompt; it is the
