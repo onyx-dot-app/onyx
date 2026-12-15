@@ -9,6 +9,7 @@ import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import ChatHistoryLoader from "@/sections/chat/ChatHistoryLoader";
+import { useOpenedSharedChats } from "@/lib/chat/sharedChat";
 import SharedAppPage from "@/views/SharedAppPage";
 
 // The id comes from the URL's query and goes into a request path: anything
@@ -50,11 +51,20 @@ function sharedChatAgent(name: string, id: number): Agent {
  */
 export default function SharedAppPageLoader() {
   const chatId = useAppPosition().sharedChat();
+  const gone = useOpenedSharedChats(
+    (state) => chatId !== null && state.gone.includes(chatId)
+  );
+  const restore = useOpenedSharedChats((state) => state.restore);
   const valid = chatId !== null && CHAT_ID_PATTERN.test(chatId);
   const { data, error, isLoading } = useSWR<BackendChatSession>(
     valid ? SWR_KEYS.sharedChatSession(chatId) : null,
     errorHandlingFetcher,
-    { revalidateOnFocus: false, shouldRetryOnError: false }
+    {
+      revalidateOnFocus: false,
+      shouldRetryOnError: false,
+      // A chat that loads is shared, also one a status read had found gone
+      onSuccess: () => chatId !== null && restore(chatId),
+    }
   );
   if (chatId === null) return null;
   if (valid && isLoading)
@@ -67,7 +77,10 @@ export default function SharedAppPageLoader() {
     );
   // A chat that is not shared, or not any more, shows the page's not-found
   // state, as a chat that never was: the page does not say which.
-  const notShared = error instanceof FetchError && error.status === 404;
+  // A status read that found the chat gone settles it: the page does not
+  // wait for this read to fail the same way, which a server error would not.
+  const notShared =
+    gone || (error instanceof FetchError && error.status === 404);
   const chatSession = notShared ? null : (data ?? null);
   return (
     <SharedAppPage

@@ -47,8 +47,13 @@ interface OpenedSharedChatsState {
     chat: Omit<OpenedSharedChat, "unread" | "latestMessageId">
   ) => void;
   setUnread: (id: string, unread: boolean) => void;
-  /** Drops a chat that is no longer shared: its row goes. */
+  /** The chats a status read found no longer shared, until one loads again. */
+  gone: string[];
+  /** Drops a chat that is no longer shared: its row goes, and its page
+   *  shows as not found whatever its next read answers. */
   forget: (id: string) => void;
+  /** The chat loaded again: it is shared once more. */
+  restore: (id: string) => void;
   /**
    * Takes a read of the chat's status. A chat that is not `open` (shown now)
    * becomes unread when it got a message or its answer ended since the last
@@ -128,10 +133,16 @@ export const useOpenedSharedChats = create<OpenedSharedChatsState>((set) => ({
         chats: state.chats.map((chat) => (chat.id === id ? next : chat)),
       };
     }),
+  gone: [],
   forget: (id) =>
+    set((state) => ({
+      chats: state.chats.filter((chat) => chat.id !== id),
+      gone: state.gone.includes(id) ? state.gone : [...state.gone, id],
+    })),
+  restore: (id) =>
     set((state) =>
-      state.chats.some((chat) => chat.id === id)
-        ? { chats: state.chats.filter((chat) => chat.id !== id) }
+      state.gone.includes(id)
+        ? { gone: state.gone.filter((other) => other !== id) }
         : state
     ),
   setUnread: (id, unread) =>

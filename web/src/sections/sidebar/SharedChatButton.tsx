@@ -72,6 +72,11 @@ export default function SharedChatButton({ chat }: SharedChatButtonProps) {
   useEffect(() => {
     if (!gone) return;
     forget(chat.id);
+    // A row of this chat that mounts later, once it is shared again, reads
+    // its status anew: this answer must not drop it too.
+    void mutate(SWR_KEYS.sharedChatStatus(chat.id), undefined, {
+      revalidate: false,
+    });
     void mutate(SWR_KEYS.sharedChatSession(chat.id));
   }, [gone, chat.id, forget, mutate]);
   const { exportMenuItem } = useChatExportMenu(
