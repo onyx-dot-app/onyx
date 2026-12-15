@@ -11948,17 +11948,6 @@
         "noModels": {
           "askAdminTooltip": "O chat ainda não está pronto. Peça ao seu administrador para conectar um modelo de IA e você poderá começar."
         },
-        "stopHint": {
-          "label": "Parar"
-        },
-        "historyHint": {
-          "previous": {
-            "label": "Anterior"
-          },
-          "next": {
-            "label": "Próxima"
-          }
-        },
         "readOnly": {
           "tooltip": "O playground é só de leitura: a avaliação terminou."
         }

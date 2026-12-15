@@ -11948,17 +11948,6 @@
         "noModels": {
           "askAdminTooltip": "Chat isn't ready yet. Ask your admin to connect an AI model, and you're good to go."
         },
-        "stopHint": {
-          "label": "Stop"
-        },
-        "historyHint": {
-          "previous": {
-            "label": "Previous"
-          },
-          "next": {
-            "label": "Next"
-          }
-        },
         "readOnly": {
           "tooltip": "The playground is read-only: its trial has ended."
         }

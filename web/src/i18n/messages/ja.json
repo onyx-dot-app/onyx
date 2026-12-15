@@ -11948,17 +11948,6 @@
         "noModels": {
           "askAdminTooltip": "チャットはまだ準備ができていません。管理者に AI モデルの接続を依頼すれば、すぐに使い始められます。"
         },
-        "stopHint": {
-          "label": "停止"
-        },
-        "historyHint": {
-          "previous": {
-            "label": "前へ"
-          },
-          "next": {
-            "label": "次へ"
-          }
-        },
         "readOnly": {
           "tooltip": "プレイグラウンドは読み取り専用です。トライアルは終了しました。"
         }

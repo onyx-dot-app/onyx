@@ -78,7 +78,6 @@ import {
   isFilePending,
 } from "@/lib/projects/utils";
 import FilePickerPopover from "@/refresh-components/popovers/FilePickerPopover";
-import { useHeldValue } from "@opal/hooks";
 import ChatApprovalModeMenu from "@/sections/approvals/ChatApprovalModeMenu";
 import { ToolsPopover } from "@/lib/tools/components";
 import IntegrationConnectPrompt from "@/sections/plugins/IntegrationConnectPrompt";
@@ -96,7 +95,6 @@ import {
 import {
   Button,
   Keycap,
-  KeyHints,
   MessageCard,
   Presence,
   SelectButton,
@@ -1144,17 +1142,6 @@ const AppInputBar = React.memo(function AppInputBar({
     return currentMessageFiles.length > 1;
   }, [currentMessageFiles]);
 
-  // An uncached chat has no history until its details load: the hints keep
-  // their last state through the gap, so a chat switch does not flash them.
-  const chatLoading = !toolConfiguration.optionsLoaded;
-  const hasPrevious = useHeldValue(composerHistory.hasPrevious, chatLoading);
-  const hasNext = useHeldValue(composerHistory.hasNext, chatLoading);
-  const showHistoryHints =
-    !disabled &&
-    !editing &&
-    !(queuedMessages.length > 0 && !message) &&
-    (hasPrevious || hasNext);
-
   const chatControls = (
     <div
       {...(isSearchMode ? { inert: true } : {})}
@@ -1347,38 +1334,6 @@ const AppInputBar = React.memo(function AppInputBar({
       )}
 
       <div className="flex flex-row items-center gap-1 min-w-0">
-        {/* Escape stops a running response: its hint shows only while it
-            can. Up and Down recall sent questions, also while the user
-            types. Not while a sent question is edited, nor when an empty
-            input's Up goes to the queued messages. */}
-        {((canStopGeneration && !disabled) || showHistoryHints) && (
-          // The hints give way on a narrow composer: they clip, so the
-          // controls after them stay in view. Only across: the keycaps'
-          // shadows reach below the row.
-          <div className="pe-2 min-w-0 shrink overflow-x-clip">
-            <KeyHints
-              hints={[
-                ...(canStopGeneration && !disabled
-                  ? [{ keys: ["Esc"], label: t("appInputBar.stopHint.label") }]
-                  : []),
-                ...(showHistoryHints
-                  ? [
-                      {
-                        keys: ["↑"],
-                        label: t("appInputBar.historyHint.previous.label"),
-                        disabled: !hasPrevious,
-                      },
-                      {
-                        keys: ["↓"],
-                        label: t("appInputBar.historyHint.next.label"),
-                        disabled: !hasNext,
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-          </div>
-        )}
         {/* No gap: the approvals menu sits against the voice button. */}
         <div className="flex flex-row items-center">
           {activeAgent && !controlsLoading && (
