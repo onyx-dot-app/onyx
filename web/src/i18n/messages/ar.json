@@ -12283,8 +12283,8 @@
           "tooltip": "تعديل"
         },
         "foldButton": {
-          "collapseLabel": "عرض أقل",
-          "expandLabel": "إظهار الرسالة كاملة"
+          "collapseLabel": "طي",
+          "expandLabel": "توسيع"
         }
       },
       "imageTool": {

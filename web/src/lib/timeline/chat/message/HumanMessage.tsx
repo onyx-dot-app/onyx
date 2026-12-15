@@ -6,7 +6,7 @@ import type { MinimalOnyxDocument } from "@/lib/search/types";
 import "katex/dist/katex.min.css";
 import MessageSwitcher from "@/lib/timeline/chat/message/MessageSwitcher";
 import { cn, richNodes } from "@opal/utils";
-import { Badge, Button, CopyButton, Text } from "@opal/components";
+import { Badge, Button, CopyButton, Fold, Text } from "@opal/components";
 import {
   SvgChevronDown,
   SvgChevronUp,
@@ -15,7 +15,6 @@ import {
   SvgSparkle,
 } from "@opal/icons";
 import { Section } from "@opal/layouts";
-import { useOverflow } from "@opal/hooks";
 import MessageNavigation from "./MessageNavigation";
 import FileDisplay from "./FileDisplay";
 import { Hoverable } from "@opal/core";
@@ -43,6 +42,9 @@ interface HumanMessageBubbleProps {
   findKey?: string;
 }
 
+/** The height of a folded question, as a spacing step: 18rem. */
+const FOLD_PEEK = 72;
+
 /** A run of the question with its marks, styled as in the composer
  * (`app/css/content-editable.css`). */
 function StyledRun({ run }: { run: StyledText }) {
@@ -67,16 +69,33 @@ export function HumanMessageBubble({
   findKey,
 }: HumanMessageBubbleProps) {
   const t = useTranslations("chat.messages.humanMessage");
+  const [foldElement, setFoldElement] = useState<HTMLDivElement | null>(null);
   const [textElement, setTextElement] = useState<HTMLDivElement | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const clipped = useOverflow(textElement);
+  // Whether the text is taller than a folded bubble. It reads the text and
+  // not the fold's box, so it holds while the fold opens and closes.
+  const [foldable, setFoldable] = useState(false);
   useEffect(() => {
     if (!textElement) return;
-    const unfold = () => setExpanded(true);
-    textElement.addEventListener(CHAT_FIND_UNFOLD_EVENT, unfold);
-    return () =>
-      textElement.removeEventListener(CHAT_FIND_UNFOLD_EVENT, unfold);
+    const measure = () => {
+      const rem = parseFloat(
+        getComputedStyle(document.documentElement).fontSize
+      );
+      setFoldable(textElement.offsetHeight > (FOLD_PEEK / 4) * rem + 1);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(textElement);
+    measure();
+    return () => observer.disconnect();
   }, [textElement]);
+  const clipped = foldable && !expanded;
+  useEffect(() => {
+    if (!foldElement) return;
+    const unfold = () => setExpanded(true);
+    foldElement.addEventListener(CHAT_FIND_UNFOLD_EVENT, unfold);
+    return () =>
+      foldElement.removeEventListener(CHAT_FIND_UNFOLD_EVENT, unfold);
+  }, [foldElement]);
   const parts = useMemo(
     () => userMessageParts(content, mentions),
     [content, mentions]
@@ -144,26 +163,29 @@ export function HumanMessageBubble({
       }}
     >
       <div
-        ref={setTextElement}
-        data-chat-find-fold={clipped && !expanded ? "closed" : undefined}
+        ref={setFoldElement}
+        data-chat-find-fold={clipped ? "closed" : undefined}
         className={cn(
-          !expanded && "max-h-72 overflow-hidden",
           clipped &&
             "[mask-image:linear-gradient(to_bottom,black_calc(100%-3rem),transparent)]"
         )}
       >
-        <Section
-          alignItems="stretch"
-          justifyContent="start"
-          height="fit"
-          gap={2}
-          className="min-w-0"
-          data-chat-find-text={findKey}
-        >
-          {body}
-        </Section>
+        <Fold open={expanded} peek={FOLD_PEEK}>
+          <div ref={setTextElement}>
+            <Section
+              alignItems="stretch"
+              justifyContent="start"
+              height="fit"
+              gap={2}
+              className="min-w-0"
+              data-chat-find-text={findKey}
+            >
+              {body}
+            </Section>
+          </div>
+        </Fold>
       </div>
-      {(clipped || expanded) && (
+      {foldable && (
         // The button's own padding would set its label in from the text.
         <div className="-ms-2 mt-1">
           <Button

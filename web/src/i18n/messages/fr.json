@@ -12283,8 +12283,8 @@
           "tooltip": "Modifier"
         },
         "foldButton": {
-          "collapseLabel": "Afficher moins",
-          "expandLabel": "Afficher le message complet"
+          "collapseLabel": "Réduire",
+          "expandLabel": "Développer"
         }
       },
       "imageTool": {
