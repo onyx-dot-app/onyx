@@ -703,11 +703,12 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       var keepOut = boxes.slice();
       edges.forEach(function (edge) {
         for (var i = 1; i < edge.points.length; i++) segments.push({ p: edge.points[i - 1], q: edge.points[i], edge: edge });
+        // An arrowhead reaches about 5 units from its point.
         var end = edge.points[edge.points.length - 1];
-        keepOut.push({ x: end.x - 6, y: end.y - 6, r: end.x + 6, b: end.y + 6 });
+        keepOut.push(grow({ x: end.x, y: end.y, r: end.x, b: end.y }, 5));
         if (markerOf(edge.element, "marker-start")) {
           var start = edge.points[0];
-          keepOut.push({ x: start.x - 6, y: start.y - 6, r: start.x + 6, b: start.y + 6 });
+          keepOut.push(grow({ x: start.x, y: start.y, r: start.x, b: start.y }, 5));
         }
       });
       var gapTo = function (edge, center) {
@@ -784,8 +785,9 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       // "own" is how a candidate may meet its own edge: "beside" it, a little
       // apart, or "on" it, over a halo.
       var free = function (box, edge, own) {
-        // On its line, over the halo, a label may come within a unit.
-        var clear = grow(box, own === "on" ? 1 : LABEL_CLEARANCE);
+        // On its line, over the halo, a label may touch its own line; it
+        // keeps 2 units from boxes, arrowheads and other edges.
+        var clear = grow(box, own === "on" ? 2 : LABEL_CLEARANCE);
         var near = grow(box, 2);
         return (
           !keepOut.some(function (k) { return overlaps(clear, k); }) &&
@@ -850,7 +852,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
           });
           if (found) return found;
           // On the line: along each segment, longest first, from its middle
-          // out a unit at a time. On a curve, the steps nearest the middle of
+          // out half a unit at a time. On a curve, the steps nearest the middle of
           // the edge come first.
           var pieces = [];
           for (var n = 1; n < points.length; n++) pieces.push([points[n - 1], points[n], Math.abs(lengths[n - 1] + lengths[n] - lengths[lengths.length - 1])]);
@@ -861,7 +863,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
           });
           pieces.some(function (piece) {
             var length = Math.hypot(piece[1].x - piece[0].x, piece[1].y - piece[0].y);
-            for (var step = 0; step <= length / 2 && !found; step++) {
+            for (var step = 0; step <= length / 2 && !found; step += 0.5) {
               [0.5 + step / length, 0.5 - step / length].some(function (t) {
                 var box = at(piece[0].x + t * (piece[1].x - piece[0].x), piece[0].y + t * (piece[1].y - piece[0].y), size);
                 if (free(box, label.edge, "on")) found = box;

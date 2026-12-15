@@ -392,6 +392,23 @@ const DIAGRAMS: Array<[string, number]> = [
       14,
     ]
   ),
+  // The same diagrams in the wider text of a fallback font, as on a
+  // platform without the interface font.
+  ...(
+    [
+      ["panel-request-flow", 60],
+      ["named-request-flow", 14],
+    ] as const
+  ).map(([name, reach]): [string, number] => [
+    readFileSync(
+      path.join(__dirname, `../../../src/lib/widgets/__fixtures__/${name}.svg`),
+      "utf8"
+    ).replace(
+      /font-family="var\(--font-sans\)"/,
+      `font-family="Arial, 'Liberation Sans', 'DejaVu Sans', sans-serif"`
+    ),
+    reach,
+  ]),
   [GUIDE_DIAGRAM, 14],
   // The same diagram inside a moved and scaled group.
   [
@@ -950,10 +967,14 @@ visualTest(
   "a click in a visual sends its message once; nothing else sends",
   async ({ chatPage, page, sessionId }) => {
     const sends: string[] = [];
+    // A message sends at once, or waits in the queue while the answer
+    // before it still streams.
     page.on("request", (request) => {
       if (
         request.method() === "POST" &&
-        request.url().includes("/api/chat/send-chat-message")
+        /\/api\/chat\/(send-chat-message|chat-session\/[^/]+\/pending-messages)/.test(
+          request.url()
+        )
       )
         sends.push(request.url());
     });
