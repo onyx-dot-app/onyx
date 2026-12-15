@@ -797,7 +797,6 @@ def preview(
     skill_store = "onyx.tools.tool_implementations.skills.skill_tools"
     with (
         patch(f"{skill_store}.get_session_with_current_tenant"),
-        patch(f"{skill_store}.list_chat_skills", return_value=skills),
         patch(f"{skill_store}.unavailable_need_names", return_value=[]),
     ):
         chat = ChatFeature(
@@ -810,6 +809,7 @@ def preview(
             user_memory_context=memory,
             llm=llm,
             code_mode=pick("Code mode") == "On",
+            chat_skills=skills,
             is_subagent=role in ("Delegated", "Delegated at depth limit"),
             create_subagent=Mock() if role != "Root" else None,
             can_spawn=role != "Delegated at depth limit",
