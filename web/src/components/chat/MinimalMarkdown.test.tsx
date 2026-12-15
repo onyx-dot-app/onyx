@@ -1,5 +1,9 @@
-import { screen, waitFor } from "@testing-library/react";
-import { render } from "@tests/setup/test-utils";
+import {
+  render,
+  screen,
+  waitFor,
+  waitForHighlightedCode,
+} from "@tests/setup/test-utils";
 import "@testing-library/jest-dom";
 import MinimalMarkdown from "./MinimalMarkdown";
 
@@ -36,6 +40,7 @@ describe("MinimalMarkdown", () => {
 
     const block = screen.getByTestId("answer-code-block");
     expect(block).toHaveTextContent("src/a.ts");
+    await waitForHighlightedCode("ts");
     await waitFor(() =>
       expect(block.querySelector('span[style*="--shiki"]')).not.toBeNull()
     );
