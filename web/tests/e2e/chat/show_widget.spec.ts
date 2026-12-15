@@ -1021,6 +1021,83 @@ visualTest(
   }
 );
 
+// A narrow column, as in the extension's side panel: a slider row, a table
+// wider than the column, and a chart of twelve months with its table view.
+const NARROW_WIDGET = `<label class="slider-row"><span>Loan amount</span><input id="amount" type="range"><output>$400,000</output></label>
+<table id="wide"><tr><th>Region</th><th>Q1 revenue</th><th>Q2 revenue</th><th>Q3 revenue</th><th>Q4 revenue</th><th>Year total</th></tr>
+<tr><td>North America</td><td>$1,240,000</td><td>$1,310,000</td><td>$1,405,000</td><td>$1,520,000</td><td>$5,475,000</td></tr></table>
+<div class="card"><h3>Monthly signups</h3><div class="chart"><canvas id="c"></canvas></div></div>
+<script src="/widget-libs/chart.js"></script>
+<script>
+  onyx.applyChartTheme(Chart);
+  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  new Chart(document.getElementById("c"), { type: "line", data: { labels: months, datasets: [{ label: "Signups", data: months.map((_, i) => 40 + i) }] } });
+</script>`;
+
+visualTest(
+  "a visual in a narrow column keeps a readable size and scrolls sideways",
+  async ({ chatPage, page, sessionId }) => {
+    await page.setViewportSize({ width: 400, height: 900 });
+    await chatPage.goto(sessionId);
+    await askForVisual(
+      chatPage,
+      "narrow_diagram",
+      '<svg viewBox="0 0 680 120"><g class="node" id="a"><rect x="20" y="30" width="160" height="56"/><text id="name">Browser</text></g><g class="node" id="b"><rect x="500" y="30" width="160" height="56"/><text>API</text></g></svg>'
+    );
+    const diagram = new ChatVisual(chatPage.aiMessage(0));
+    await expect(diagram.iframe).toHaveAttribute("data-ready", "true");
+    expect((await diagram.iframe.boundingBox())!.width).toBeLessThan(480);
+    // The 14px name at the drawing's shown scale stays at least 11px, and
+    // the drawing scrolls sideways.
+    await expect
+      .poll(() =>
+        diagram.drawing.evaluate((svg) => {
+          const scale =
+            svg.getBoundingClientRect().width /
+            (svg as SVGSVGElement).viewBox.baseVal.width;
+          const name = svg.querySelector("#name")!;
+          return {
+            readable: parseFloat(getComputedStyle(name).fontSize) * scale >= 11,
+            scrolls: document.body.scrollWidth > document.body.clientWidth,
+          };
+        })
+      )
+      .toEqual({ readable: true, scrolls: true });
+
+    await askForVisual(chatPage, "narrow_tools", NARROW_WIDGET);
+    const visual = new ChatVisual(
+      chatPage.messageRows.filter({
+        has: page.locator('iframe[title="narrow_tools"]'),
+      })
+    );
+    await expect(visual.iframe).toHaveAttribute("data-ready", "true");
+    const track = await visual
+      .frameText("#amount")
+      .evaluate((input) => input.getBoundingClientRect().width);
+    expect(track).toBeGreaterThanOrEqual(200);
+    await expect
+      .poll(() =>
+        visual.frameText("#wide").evaluate((table) => ({
+          scrolls: table.scrollWidth > table.clientWidth,
+          overflow: getComputedStyle(table).overflowX,
+        }))
+      )
+      .toEqual({ scrolls: true, overflow: "auto" });
+    // The table view of twelve months shows at least ten of them.
+    await visual.frame.getByRole("button", { name: "Table" }).click();
+    await expect
+      .poll(() =>
+        visual.frameText(".onyx-chart-table").evaluate((view) => {
+          const bottom = view.getBoundingClientRect().bottom;
+          return Array.from(view.querySelectorAll("tbody tr")).filter(
+            (row) => row.getBoundingClientRect().bottom <= bottom + 1
+          ).length;
+        })
+      )
+      .toBeGreaterThanOrEqual(10);
+  }
+);
+
 visualTest(
   "a chart that loads Chart.js from a public CDN draws with the frame's copy",
   async ({ chatPage, sessionId }) => {

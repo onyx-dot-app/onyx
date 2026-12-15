@@ -499,7 +499,6 @@ test("a chart in a card switches to a table of its values", () => {
           },
         },
       }),
-      legend: { top: 200, options: { display: true, position: "bottom" } },
     };
   };
   const outside = chart("out");
@@ -520,7 +519,8 @@ test("a chart in a card switches to a table of its values", () => {
   tableButton!.click();
   expect(tableButton).toHaveAttribute("aria-pressed", "true");
   expect(view.hidden).toBe(false);
-  expect(view.style.height).toBe("200px");
+  // The table takes its rows' height in place of the chart and its legend.
+  expect(view.parentElement).toHaveClass("onyx-table-view");
   expect(
     Array.from(view.querySelectorAll("tr"), (row) =>
       Array.from(row.children, (cell) => cell.textContent)
@@ -545,5 +545,6 @@ test("a chart in a card switches to a table of its values", () => {
 
   chartButton!.click();
   expect(view.hidden).toBe(true);
+  expect(view.parentElement).not.toHaveClass("onyx-table-view");
   document.body.innerHTML = "";
 });

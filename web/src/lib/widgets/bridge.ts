@@ -104,9 +104,28 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   function post(message) {
     parentWindow.postMessage(message, "*");
   }
+  // In a narrow column, content keeps a readable size and scrolls sideways:
+  // a table wider than its column, and a drawing that would shrink below the
+  // scale at which a 680-unit diagram's text stays readable.
+  var MIN_DRAWING_SCALE = 560 / 680;
+  function layoutWidths() {
+    document.body.querySelectorAll("table").forEach(function (table) {
+      var parent = table.parentElement;
+      if (!parent || table.closest(".onyx-chart-table")) return;
+      table.classList.remove("onyx-wide");
+      if (table.scrollWidth > parent.clientWidth + 1) table.classList.add("onyx-wide");
+    });
+    var svg = document.body.querySelector(":scope > svg:only-child");
+    var box = svg && svg.viewBox && svg.viewBox.baseVal;
+    if (!box || !(box.width > 0)) return;
+    var least = Math.round(box.width * MIN_DRAWING_SCALE);
+    svg.style.minWidth = least + "px";
+    svg.classList.toggle("onyx-scrolls", document.body.clientWidth < least);
+  }
   function size() {
     var body = document.body;
     if (!body) return;
+    layoutWidths();
     var height = Math.ceil(
       Math.max(body.scrollHeight, body.getBoundingClientRect().height)
     );
@@ -1198,11 +1217,6 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       });
     });
     view.table.replaceChildren(table);
-    var legend = chart.legend;
-    view.table.style.height =
-      legend && legend.options.display && legend.options.position === "bottom"
-        ? legend.top + "px"
-        : "100%";
   }
   function removeTableView(chart) {
     var view = tables.get(chart);
@@ -1247,6 +1261,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       toggle.firstChild.setAttribute("aria-pressed", String(!showTable));
       toggle.lastChild.setAttribute("aria-pressed", String(showTable));
       table.hidden = !showTable;
+      box.classList.toggle("onyx-table-view", showTable);
       cardViews.set(card, showTable ? "table" : "chart");
     };
     show(showsTable);

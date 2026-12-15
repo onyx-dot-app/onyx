@@ -300,6 +300,23 @@ ${svgDefaults([`:where(${RAMP_CLASSES}) > :where(text.ts, text ~ text)`], { fill
 .onyx-view-toggle button { display: grid; place-items: center; width: 28px; height: 24px; padding: 0; border: 0; border-radius: 6px; color: var(--color-text-muted); background: transparent; }
 .onyx-view-toggle button[aria-pressed="true"] { color: var(--color-text); background: var(--color-background); box-shadow: 0 0 0 1px var(--color-border); }
 .onyx-chart-table { position: absolute; top: 0; inset-inline: 0; overflow: auto; background: var(--color-background); }
+/* The table view takes its rows' height, up to a limit, instead of the
+   chart's; the chart and its legend hide. */
+.onyx-table-view { height: auto !important; }
+.onyx-table-view > canvas { display: none !important; }
+.onyx-table-view > .onyx-chart-table { position: static; max-height: 480px; }
+/* A table wider than its column scrolls sideways on its own. */
+table.onyx-wide { display: block; overflow-x: auto; }
+table.onyx-wide :is(th, td) { white-space: nowrap; }
+/* A drawing that keeps its readable size in a narrow column scrolls
+   sideways. */
+:where(body:has(> svg.onyx-scrolls)) { overflow-x: auto; }
+/* In a narrow column, a slider row puts the track under its label and
+   value, at the full width. */
+@media (max-width: 480px) {
+  :where(.slider-row) { grid-template-columns: 1fr auto; row-gap: 4px; }
+  :where(.slider-row > :nth-child(2)) { grid-column: 1 / -1; grid-row: 2; }
+}
 .onyx-chart-table th, .onyx-chart-table td { padding: 8px 0; }
 .onyx-chart-table :is(th, td) + :is(th, td) { text-align: end; }
 `;
