@@ -30,14 +30,12 @@ class ShowWidgetArguments(BaseModel):
     title: str = Field(
         description=(
             "A snake_case ID, such as sales_by_region, of at most "
-            f"{MAX_WIDGET_TITLE_CHARS} characters. It is also the download "
-            "file name."
+            f"{MAX_WIDGET_TITLE_CHARS} characters."
         ),
     )
     widget_code: str = Field(
         description=(
-            "SVG markup that starts with <svg, or an HTML fragment: the "
-            "content of a page body."
+            "One <svg> root element, or an HTML fragment: the content of a page body."
         ),
     )
 

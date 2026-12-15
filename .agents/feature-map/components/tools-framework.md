@@ -334,9 +334,10 @@ two tools: the widget guide (`WidgetGuideTool`) and `show_widget`
 (`ShowWidgetTool`), both in `tools/tool_implementations/widgets/widget_tools.py`.
 A migration attaches the row to the default agent; custom agents opt in. The
 `_construct_tools_impl` branch adds both tools only when
-`ChatTurnSetup.widget_tools` is set: `chat/process_message.py` sets it for the
-`webapp`, `chrome_extension`, `unset` and `unknown` origins, the clients that
-render a sandboxed iframe. Both tools are `CodeModeExposure.DIRECT` and
+`ChatTurnSetup.renders_rich_answers` is set: `chat/process_message.py` sets it
+when the turn's origin is in `RICH_ANSWER_ORIGINS`
+(`server/query_and_chat/models.py`, {`WEBAPP`, `CHROME_EXTENSION`}), the
+clients that render a sandboxed iframe. Both tools are `CodeModeExposure.DIRECT` and
 root-only ([[#root-agent-only]]). The guide joins Markdown files from
 `tools/tool_implementations/widgets/guidance/` (core, then the requested modules); the
 files name `show_widget` and never the guide, so the guide's output is the

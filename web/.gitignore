@@ -49,5 +49,5 @@ next-env.d.ts
 # Generated from the installed PDF.js package before dev and production builds.
 /public/pdfjs/
 
-# Generated from the installed chart.js and d3 packages before dev and production builds.
+# Generated from the installed chart.js, d3 and morphdom packages before dev and production builds.
 /public/widget-libs/

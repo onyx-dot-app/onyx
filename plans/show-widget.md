@@ -4,9 +4,10 @@
 
 The chat model can draw a visual (a chart, a diagram, a UI mockup, a small
 interactive tool, a piece of art, or a form that collects input) inside its
-reply. The visual stays with the chat, so a reload shows it again. The user can
-download it as `<title>.svg` or `<title>.html`. It fills the width of the chat
-column, and its height follows its content.
+reply. The visual stays with the chat, so a reload shows it again. It sits in
+the answer on the page background, at the width of the text column, with no
+card chrome, and it draws in as the model writes it. Its height follows its
+content.
 
 The model gets two tools:
 
@@ -23,9 +24,9 @@ The model gets two tools:
   | All other families | `read_widget_guide` | `show_widget` |
 
 - `show_widget({title, widget_code})` shows the visual. `title` is a snake_case
-  ID and the download file name. A `widget_code` that starts with `<svg` is
-  SVG mode. Any other `widget_code` is an HTML fragment, with no doctype,
-  `html`, `head` or `body`.
+  ID. A `widget_code` that is one `<svg>` root element is SVG mode. Any other
+  `widget_code` is an HTML fragment, with no doctype, `html`, `head` or
+  `body`.
 
 **Product decision: one shape for every model family.** Every model family sees
 the same arguments and behavior, for compatibility with Claude models. Only the
@@ -246,51 +247,50 @@ One sandboxed iframe serves both modes.
   SVG `<style>` styles the whole chat page, and `href`, `<use>`, `<image>` and
   CSS `url()` need their own rules when inlined. In the iframe, the CSP covers
   them, and the theme variables reach SVG in the same way as HTML.
-- **The widget never sends a message by itself.** A message reaches the chat
-  only when the user clicks Send in Onyx's own confirm row, outside the iframe
-  (decision 3). The row shows the full text, with invisible characters
-  removed, so the text that the user reads is the text that is sent and hidden
-  text cannot get through.
+- **A message needs a user action.** `window.onyx.sendPrompt(text)` sends the
+  text as the user's next message only while the frame has focus (a click or
+  a Tab into it), at most once a second. After each accepted send, the card
+  takes the focus back, so the next send needs a new action. Invisible and
+  control characters are removed and blank runs collapsed, so no text hides
+  below the fold. Views without a composer (shared chats) send nothing.
 - **Residual channels**, and what limits them:
-  - The iframe can navigate itself (`location = …`, a meta refresh). No CSP
-    directive blocks this. The parent counts the iframe's `load` events. A
-    second load replaces the iframe with the error state and the source view.
-    The first request is already out. This channel is no wider than the
-    markdown image channel that the chat already has.
+  - The iframe can navigate itself (`location = …`, a meta refresh). The
+    bridge holds a per-frame secret, set by the parent, in its closure and
+    removes its own element; the parent accepts only messages that carry the
+    secret, so a page the frame navigates to cannot speak for the visual. The
+    bridge reports `leaving` on `pagehide`/`beforeunload` (capture listeners
+    added first) and says `alive` each second; `leaving`, or 5 s of silence on
+    a visible page, removes the frame with a quiet notice. Where supported,
+    the iframe's `csp` attribute holds any navigated page to the same policy.
   - WebRTC is outside `connect-src`. The bridge script deletes
     `RTCPeerConnection`, `webkitRTCPeerConnection` and `RTCDataChannel` before
     widget code runs, and `frame-src 'none'` stops the widget from getting fresh
     globals from a child frame.
-  - Phishing inside the frame: forms and network are blocked, and the card has
-    an Onyx-drawn frame and header that show that the model made it.
-- **Clickjacking:** the iframe stays inside its card. Onyx draws the card
-  border, header, actions and confirm row outside the iframe, so the widget
-  cannot cover Onyx controls. `frame-ancestors` (`proxy.ts:70`) still protects
-  Onyx itself.
+  - Phishing inside the frame: forms and network are blocked, and the frame
+    goes away when its document does.
+- **Clickjacking:** the iframe stays in its slot in the answer and cannot cover
+  Onyx controls. `frame-ancestors` (`proxy.ts:70`) still protects Onyx itself.
 - **postMessage protocol.** The parent accepts a message only when
-  `event.source === iframe.contentWindow` and `event.origin === "null"`, and
-  only when the payload matches a typed schema with a size limit. The parent
-  posts to that one `contentWindow` with target `"*"`, which an opaque origin
-  requires, and sends only the theme. Messages:
-  - widget to parent: `ready`, `size {height}`, `error {message}`,
-    `prompt {text}`;
-  - parent to widget: `theme {mode, variables}`.
-  A bridge script in the prologue sends `ready`, sends the size from a
-  `ResizeObserver`, reports `error` and `unhandledrejection` events, applies
-  `theme` messages, and exposes `window.onyx` (`theme`,
-  `onThemeChange(callback)`, `sendPrompt(text)`).
+  `event.source === iframe.contentWindow`, `event.origin === "null"`, the
+  payload carries the frame's secret, and it matches a typed schema with a
+  size limit. The parent posts to that one `contentWindow` with target `"*"`;
+  the bridge accepts only messages from the window that was its parent when it
+  ran. Messages:
+  - widget to parent: `ready`, `size {height}`, `alive`, `leaving`, `error`
+    (no text, so widget text never shows in Onyx's UI), `prompt {text}`;
+  - parent to widget: `theme {mode, variables}`, `render {code, final}`.
+  The bridge exposes `window.onyx` (`theme`, `onThemeChange(callback)`,
+  `applyChartTheme(Chart)`, `sendPrompt(text)`).
 - **Resource abuse:**
-  - The iframe mounts only when the call's arguments are complete and the card
-    is near the viewport (the Mermaid `IntersectionObserver` pattern). After it
-    mounts, it stays mounted and keeps its state.
-  - Watchdog: with no `ready` within 5 s, the card shows "This visual did not
-    load", removes the iframe and shows the source. Chromium can run sandboxed
-    frames in another process. Other browsers run them on the page's thread,
-    where an endless loop can still freeze the tab. This is rare and ends with
-    a reload; more machinery is not worth it.
+  - A visual that streams when its card first renders mounts at once; other
+    visuals mount when the card is near the viewport. After it mounts, it stays
+    mounted and keeps its state.
+  - Watchdog: with no `ready` within 5 s, the card tries one new document,
+    then shows a quiet notice. Other browsers than Chromium run sandboxed
+    frames on the page's thread, where an endless loop can still freeze the
+    tab. This is rare and ends with a reload; more machinery is not worth it.
   - Height is limited to 80–1600 px. Taller content scrolls inside the frame.
-- **Downloads keep the policy.** A downloaded `.html` file has the same
-  prologue, so opening it locally does not open the network.
+- **No downloads, copy or code view.** The visual is part of the answer.
 
 ### 2. Libraries
 
@@ -309,49 +309,22 @@ One sandboxed iframe serves both modes.
   `--font-interface`) with absolute URLs under `<origin>/fonts/`, with the system
   font stack as fallback.
 
-### 3. Elicitation: send after a confirm
+### 3. Elicitation: the widget's button sends
 
-A widget calls `window.onyx.sendPrompt(text)`. The card shows the exact text in
-a confirm row below the visual, with **Send** and **Cancel**. Only the user's
-click on Send sends it, as a user message of the chat.
+A widget calls `window.onyx.sendPrompt(text)` from its own send button. The
+text goes at once as the user's next message, through the one entry that
+the composer also uses (`useSubmitUserText`): the answer to a waiting question,
+a new message when the chat is idle, or the chat's queue while a response
+runs. The composer's draft and files stay untouched. A refused send shows a
+quiet notice near the visual with Retry, and the text is kept.
 
-- **Checks before the row shows** (otherwise the request is dropped):
-  - the iframe has focus (`document.activeElement` is the iframe). The iframe
-    gets focus only from a click or a Tab into it. A widget cannot prove a
-    gesture from inside the frame;
-  - the text is plain text of 1–4,000 characters after the parent removes
-    invisible and direction-control characters (zero-width characters, bidi
-    overrides and isolates, Unicode tag characters);
-  - at most one request per second per widget;
-  - the view has a composer. Shared chats and other read-only views show no
-    confirm row.
-- **A long text:** the row shows the whole text, wrapped, in a scroll area of
-  at most about 12 lines. Nothing is cut or hidden behind "more". The row
-  states the character count.
-- **A second request while one is pending: replace.** The newest request
-  replaces the pending text. The user acted in the widget again (for example,
-  changed a setting and clicked again), so the newest text is the one they
-  mean; a queue would make the user confirm or cancel stale messages. To stop a
-  widget from swapping the text just before a click, Send is disabled for 1 s
-  after the text changes, and the row shows the change.
-- **A response that is still running:** Send uses the composer's queue
-  (`onQueueMessage`), so the message goes after the running response, as a
-  message typed during a response does. When the queue is full, Send is
-  disabled and says why. When no response runs, Send uses the composer's
-  normal send path.
-- **Other rules:** Cancel and Send both close the row. A sent message is a
-  normal user message, so the turn's tool approvals apply. One confirm row
-  shows per widget. `show_widget` does not wait for input: the model's turn
-  ends as usual.
-- `AppPage.tsx` provides the send and queue paths through a context, in the
-  same way as `PublishedFilesPanelContext`. The card reads it. Without the
-  context (shared chats), `sendPrompt` does nothing.
+- **Checks** (otherwise the request is dropped): the frame has focus, the text
+  is 1–4,000 characters once cleaned, at most one send a second, one send per
+  user action, and the view has a composer.
 - **The `elicitation` guidance** says: a widget collects input that multiple
-  choice cannot express well (ranges, several fields, a configuration, a
-  priority order). It ends with a clear button that calls
-  `window.onyx.sendPrompt` with a complete, readable message that states the
-  values. The user confirms the message before it is sent.
-  `ask_user_question` suits one to four multiple-choice questions.
+  choice cannot express well. Its button is the send action and its label says
+  so ("Send", "Submit choices"). The message states every value with its
+  label. `ask_user_question` suits one to four multiple-choice questions.
 
 ### 4. Theme
 
@@ -372,29 +345,33 @@ click on Send sends it, as a user message of the chat.
   widget. The bridge sets the variables on `:root`, sets `data-theme`, and calls
   the `onThemeChange` callbacks. Script code that copied colors (Chart.js)
   redraws in its callback; the guidance shows this.
-- The bridge sets a transparent `body` background, so the card background
-  shows through.
+- The frame's body is transparent, so the page background shows through, and
+  `--color-background` is that page background. A base style sheet in
+  `:where()` makes plain HTML read as Onyx (font, headings, buttons, fields,
+  sliders, tables, and the `card`, `label`, `stat` and `grid` classes).
+- Diagrams and visuals share one palette (`web/src/lib/appearance/answerPalette.ts`):
+  role tokens and category colours that hold 3:1 against the page in both
+  modes.
 
 ### 5. Streaming UX
 
 - With code mode on or off, `show_widget` is a direct tool call, so its
-  arguments stream in both cases. While `widget_code` streams, the card shows
-  its title, a loader with the amount written ("Drawing · 12 KB"), and a "Show
-  code" toggle with the code as it streams (the Mermaid `CodeBlockBody` frame).
-  The iframe mounts once, when the arguments are complete. A live preview of
-  partial HTML would run partial scripts again on each update and flicker.
-- The timeline step stays, as for every tool: "Drawing {title}", then
-  "Drew {title}", with no body. The card follows its step, as generated images
-  do.
-- **Error states**, each with the source view kept:
-  - argument validation fails (size, title): the step shows the tool error;
-  - the widget throws: a notice row above the visual, with the first line of
-    the message, and the visual stays;
-  - no `ready` in 5 s, or the frame navigated: the visual is replaced by the
-    notice;
-  - the user stopped the run during the call: "Stopped", with the partial
-    source. An interrupted call never mounts.
-- **Card actions:** show or hide the code, copy the code, download.
+  arguments stream in both cases. The frame mounts at the first streamed
+  `widget_code` with an empty live document. The card posts the markup written
+  so far, without scripts, inline event handlers or an unclosed last tag; the
+  bridge morphs the body with morphdom, so shown elements stay and new ones
+  fade in. On completion it morphs to the final code and runs the scripts once,
+  in order. A replayed visual mounts with its final code directly.
+- `show_widget` has no timeline step, live or on replay. The guide call stays a
+  one-line step. Visuals interleave with the text that introduces them.
+- **Error states**, each a quiet note under the visual:
+  - argument validation fails (size, title): the generic tool step shows the
+    error and no visual, live and on replay;
+  - the widget throws: "This visual has an error", and the visual stays;
+  - no `ready` after a retry, the frame navigated, or the bridge went silent:
+    the frame goes away with "This visual could not be shown";
+  - the user stopped the run during the call: the partial markup stays,
+    without scripts, with "Stopped".
 
 ### 6. Persistence, size limits and token cost
 
@@ -565,8 +542,8 @@ See **Tests** below.
 8. **Mermaid line:** change `DEFAULT_SYSTEM_PROMPT` as in decision 7.
 9. **Docs and maps:** the Mermaid line in
    `documentation/admins/managing_features/chat.mdx`; a visuals section in
-   `documentation/overview/core_features/` (what users can do, download, the
-   confirm row, the admin and per-message toggles); the feature map documents
+   `documentation/overview/core_features/` (what users can do, the direct send,
+   the admin and per-message toggles); the feature map documents
    `tools-framework.md` (built-in list, one-shape note, root-only
    attribute), `streaming-protocol.md`, `chat-frontend.md` and
    `mobile-app.md`.
@@ -582,28 +559,27 @@ See **Tests** below.
    keyed by placement. `buildSectionSegments` places each
    output after its step. The `images` segment becomes an `outputs` segment
    that renders `GeneratedImageGrid` or a widget card for each item.
-3. **Step renderers** in `web/src/lib/timeline/chat/renderers/`, added to
-   `findRenderer`: `ShowWidgetToolRenderer` for the one-line widget step, and a
-   one-line guide step ("Read the visuals guide", with the modules) from
-   `WIDGET_GUIDE_START`. The web dispatches on packet types only, so it knows
-   no model-facing name of the guidance tool.
-4. **Widget card** in `web/src/sections/chat/`: the `CodeBlockBody` frame with
-   `controls`, `notice` and `view` from the Mermaid branch, the lazy mount, the
-   watchdog, the load counter, the height clamp, the actions, and the confirm
-   row.
+3. **Steps:** the processor records each direct `show_widget` group
+   (`widgetGroupKeys`) and the timeline leaves it out; a generic refusal start
+   at a widget's placement drops the visual and returns the step. A one-line
+   guide step ("Read the visuals guide", with the modules) comes from
+   `WIDGET_GUIDE_START`. The web dispatches on packet types only.
+4. **Widget card** in `web/src/sections/chat/`: no header or actions, the live
+   or near-view mount, the retry and watchdogs, the height clamp, the quiet
+   notices, and the direct send.
 5. **Widget document** in `web/src/lib/widgets/`: pure functions that build the
-   `srcdoc` and the downloaded file from `(code, mode, theme variables,
-   origin)`. One builder serves both: the prologue (doctype, CSP, theme style,
-   font faces, bridge script), then the body. An SVG download puts the resolved
-   variables in a `<style>` as the first child of the root `<svg>`. The mode
-   rule (`code.trimStart().startsWith("<svg")`) is in one place.
+   `srcdoc` (doctype, CSP, theme and base style, font faces, bridge script,
+   then the body) and the partial markup.
 6. **Bridge and protocol:** the bridge script as a static string module, and
-   one typed message parser (with the size limits and the invisible-character
+   one typed message parser (secret, size limits, invisible-character
    removal) that the card uses.
-7. **Send context:** `AppPage.tsx` provides the composer's send path, its queue
-   path and whether a response runs. Shared chats do not provide it.
-8. **Libraries:** pin `chart.js` and `d3` in `web/package.json`, and add a build
-   step that copies their UMD files to `web/public/widget-libs/`. Make sure the
+7. **Send context:** `AppPage.tsx` provides a stable send over
+   `useSubmitUserText`, with `OnSubmitProps.returnTo` so the composer stays as
+   it is. Shared chats do not provide it.
+8. **Libraries:** pin `chart.js`, `d3` and `morphdom` in `web/package.json`, and
+   add a build step that copies their UMD files to `web/public/widget-libs/`.
+   `next.config.js` serves the font files with `Access-Control-Allow-Origin: *`
+   for the opaque-origin frame. Make sure the
    `proxy.ts` matcher serves the path without sign-in, like other static files.
 9. **Theme tokens:** the shared token reader from the Mermaid branch and the
    widget variable map.
@@ -640,8 +616,8 @@ See **Tests** below.
   widget policy.
 - **Base URL.** A `srcdoc` document resolves relative URLs against the page,
   so `/widget-libs/…` works. The CSP lists the absolute origin.
-- **Shared chats** (`SharedChatDisplay.tsx`) render widgets with the same card
-  and no confirm row. Another user's browser runs the code there, so the
+- **Shared chats** (`SharedChatDisplay.tsx`) render widgets the same way, and
+  their widgets send nothing. Another user's browser runs the code there, so the
   sandbox matters there too.
 - **Multi-model turns:** each model's response places its own widgets.
 - **Hot path:** a long chat mounts only widgets near the viewport. The `srcdoc`
@@ -699,29 +675,26 @@ See **Tests** below.
 ### Web (Jest)
 
 - The document builder: the CSP meta comes before any widget content, even
-  when the code has its own `<head>`, `<meta>`, `<base>` or doctype. SVG mode
-  and HTML mode. Theme variables. The downloaded SVG has the resolved
-  variables, and the downloaded HTML has the policy.
-- The message parser: refuses another `source`, an unknown type, a wrong shape
-  and a payload that is too large. Height is limited.
-- The confirm row:
-  - no row without focus, over 4,000 characters, faster than once a second, or
-    without the send context;
-  - invisible and direction-control characters are removed, and the sent text
-    equals the shown text;
-  - a long text shows whole in the scroll area;
-  - a second request replaces the text and disables Send for 1 s;
-  - Send while a response runs queues the message; Send with a full queue is
-    disabled; Send when idle sends; Cancel sends nothing;
-  - nothing is sent without a click on Send.
-- The card: placeholder and progress while the code streams, mount on
-  completion, watchdog error, navigation error, runtime error notice,
-  stopped state, show-code toggle, download file names, and a theme change
-  posts a message and does not change `srcdoc`.
-- Placement: a widget follows its step, as images do.
+  when the code has its own `<head>`, `<meta>`, `<base>` or doctype. Live and
+  complete documents. Partial markup drops scripts, inline handlers and an
+  unclosed last tag. Theme variables.
+- The message parser: refuses another `source`, a missing or wrong secret, an
+  unknown type, a wrong shape and a payload that is too large. Height is
+  limited. Prompts lose invisible characters and blank runs.
+- The bridge: secret on every message and out of reach of setters, `alive` and
+  `leaving` (before the widget's own listeners), partial morphs then one run
+  of the scripts in order, the chart theme, and an error when the morph library
+  is missing.
+- The card: live mount and renders, stopped state, retry then notice, leave
+  and silence remove the frame, a navigated page cannot speak, runtime error
+  notice, theme message, one send per user action, no send without focus or
+  context, Retry after a refused send.
+- The submit entry: routes, and outside text leaves the composer alone.
+- Placement: no step for a visual, between its introduction and the answer; a
+  refused call shows the error step and no visual.
 - A Jest test reads the backend guidance files and checks that each widget
   variable that they name is in the web variable map, and the reverse, and
-  that the library paths match.
+  that the library paths match, with the frame's morph library.
 
 ### Playwright (mock LLM)
 
@@ -729,10 +702,9 @@ Copy the harness of `web/tests/e2e/chat/mermaid_diagram.spec.ts`. Run against
 a scratch stack or CI, never against the user's stack.
 
 - An SVG widget and an HTML Chart.js widget render, fit the column, and the
-  height follows content. Reload shows them again. Download gives
-  `<title>.svg` and `<title>.html`.
-- With code mode on, the streaming placeholder shows, then the widget, which
-  survives a reload.
+  height follows content. Reload shows them again.
+- A visual draws in while the model writes it, then runs its scripts without a
+  reload, and survives a reload.
 - A light/dark switch re-themes a widget without a reload: a counter in the
   widget keeps its value.
 - Security probes inside a widget, with route interception that records every
@@ -740,12 +712,11 @@ a scratch stack or CI, never against the user's stack.
   `fetch`, XHR, `sendBeacon`, WebSocket, `<img>`, CSS `url()`, `@font-face`,
   `<link rel=prefetch>`, a form post, `window.open` and `top.location`.
   `document.cookie`, `localStorage` and `window.parent.document` throw.
-  `RTCPeerConnection` is undefined. A self-navigation shows the error state.
-  A forged `prompt` message from the page or from another frame shows no row.
-- Elicitation: a click in the widget shows the confirm row with the exact
-  text; no chat request is made until Send; Send makes one user message;
-  `sendPrompt` without a click in the widget shows nothing; a shared chat shows
-  no row.
+  `RTCPeerConnection` is undefined. A page the frame navigates to, which forges
+  the bridge's messages and holds a request open, is removed and sends nothing.
+- Elicitation: a click in the widget sends exactly one user message and keeps
+  the composer draft; `sendPrompt` without focus and forged prompts send
+  nothing; a shared chat sends nothing.
 - Run the security probes once with `WEB_STRICT_CSP_ENABLED=true`, with
   Chart.js loading.
 
@@ -760,7 +731,7 @@ a scratch stack or CI, never against the user's stack.
   variables used instead of literal colors.
 - Manual QA: desktop app main window; Chrome extension side panel; a shared
   chat link; mobile shows the "open on the web" row; Safari and Firefox
-  rendering, theme switch and confirm row; a long chat with 20 widgets scrolls
+  rendering, theme switch and the direct send; a long chat with 20 widgets scrolls
   smoothly; a stack with no internet access loads Chart.js and D3.
 
 ## Open questions

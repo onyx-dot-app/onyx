@@ -24,11 +24,11 @@ accessibility, and a part for each module that you request:
 - elicitation: forms that collect the user's input as their next message."""
 
 SHOW_WIDGET_DESCRIPTION: Final = """\
-Shows a visual inline in the chat: a chart, a diagram, a mockup, an \
+Shows a visual inline in the answer: a chart, a diagram, a mockup, an \
 interactive tool, art, or a form that collects input. The visual fills the \
-width of the chat column, its height follows its content, and the user can \
-download it. Code that starts with <svg is an SVG image; other code is an \
-HTML fragment with its own styles and scripts.
+width of the chat column, its height follows its content, and it draws in as \
+you write it. Code that is one <svg> root element is an SVG drawing; other \
+code is an HTML fragment with its own styles and scripts.
 Call {guide} first, with the modules that you use.
 A mermaid code block is the quickest way to draw a flowchart, a sequence, a \
 timeline or a state diagram, and the reader can copy and edit its source. \
