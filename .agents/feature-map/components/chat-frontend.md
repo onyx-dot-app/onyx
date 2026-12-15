@@ -599,7 +599,13 @@
   drop targets. When the owner makes the chat private, the status read
   answers `SESSION_NOT_FOUND`: the row goes and the open page reads again
   and shows its not-found state. The shared read answers a private, deleted
-  or missing chat with the same 404, so a reader cannot tell which. The app chrome's header
+  or missing chat with the same 404, so a reader cannot tell which. A reader
+  also sees the chat's background agents: the header's activity card lists
+  them (no requests, files, Chrome or Stop, which are the owner's), and one
+  opens in the page as `SubagentView` (`?subagent=`). The agents list, an
+  agent's history and its stream take `is_shared` like `get-chat-session`,
+  with the same redaction and the stream's access recheck; the hooks add it
+  when the URL's shared chat is the session they read. The app chrome's header
   shows `Shared / {chat title}`, then "Shared on {date} by {owner}" on a wide
   screen, and at its end the owner's share menu for a reader: Copy Link and the
   exports, read from the shared copy. The page portals `TitleCrumbs`

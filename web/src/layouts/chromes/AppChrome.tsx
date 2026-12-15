@@ -464,6 +464,17 @@ function Header({ titleSlotRef }: HeaderProps) {
                     </Dropdown>
                   </FrostedDiv>
                 )}
+              {sharedChatId !== null &&
+                sharedChatTitle !== undefined && (
+                  // A reader sees the shared chat's agents, and opens each
+                  <FrostedDiv className="flex shrink flex-row items-center">
+                    <ChatActivity
+                      key={sharedChatId}
+                      sessionId={sharedChatId}
+                      shared
+                    />
+                  </FrostedDiv>
+                )}
               {appPosition.isChat() &&
                 storeSessionId !== null &&
                 storeSessionId === appPosition.chat() &&
