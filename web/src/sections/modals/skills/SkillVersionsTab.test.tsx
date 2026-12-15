@@ -120,7 +120,7 @@ describe("SkillVersionsTab", () => {
     expect(screen.queryByText("v12")).not.toBeInTheDocument();
   });
 
-  it("a version's menu shows its files, and an older version compares with the current one", async () => {
+  it("a version's menu offers View files and Download ZIP, and an older version compares with the current one", async () => {
     const user = setupUser();
     mockFetch.mockImplementation(async (url: string) => {
       const answers: Record<string, unknown> = {
@@ -135,6 +135,14 @@ describe("SkillVersionsTab", () => {
           [{ path: "notes.md", status: "modified", size: 12 }],
         "/api/plugins/skill-1/versions/version-2/file?path=SKILL.md": {
           text: "Older instructions.",
+          published_text: null,
+        },
+        "/api/plugins/skill-1/versions/version-2/file?path=notes.md": {
+          text: "Older note.\n",
+          published_text: null,
+        },
+        "/api/plugins/skill-1/versions/version-3/file?path=notes.md": {
+          text: "Current note.\n",
           published_text: null,
         },
       };
@@ -164,9 +172,11 @@ describe("SkillVersionsTab", () => {
     expect(dialog).toHaveAccessibleName(/^v2 compared with v3 \(current\)/);
     expect(await within(dialog).findByText("notes.md")).toBeVisible();
     expect(within(dialog).getByText("Modified")).toBeVisible();
-    expect(mockFetch).toHaveBeenCalledWith(
-      "/api/plugins/skill-1/versions/version-2/changes?base_version_id=version-3"
-    );
+
+    // A modified file shows its diff from the same file in the current version.
+    await user.click(within(dialog).getByRole("button", { name: /notes\.md/ }));
+    expect(await within(dialog).findByText("Older note.")).toBeVisible();
+    expect(within(dialog).getByText("Current note.")).toBeVisible();
 
     await user.click(within(dialog).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

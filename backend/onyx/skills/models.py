@@ -152,7 +152,7 @@ class PluginFileEntry(BaseModel):
 class FileChange(BaseModel):
     path: str
     status: Literal["added", "removed", "modified"]
-    # The newer size, or the older one for a removed file.
+    # The size in the version, or in the base for a removed file.
     size: int
 
 

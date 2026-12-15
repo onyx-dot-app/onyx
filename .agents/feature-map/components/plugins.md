@@ -272,8 +272,9 @@ Group or user restriction needs EE.
   (Upload New Version through `sections/plugins/UploadPluginFlow.tsx`,
   Delete Plugin) and Install or Uninstall in its header. An owner or editor
   also gets a Files tab (the current version, through
-  `sections/skills/VersionFiles.tsx`) and a Versions tab. Its chat names show
-  with the chat trigger (`lib/chat/mentions.ts:MENTION_TRIGGER`). When its current
+  `sections/skills/VersionFiles.tsx`) and a Versions tab. The page shows each
+  skill's chat name with the chat trigger
+  (`lib/chat/mentions.ts:MENTION_TRIGGER`). When its current
   version has errors (`is_valid` false) or the user cannot install it,
   Overview's first fact, Problem, says
   why (`lib/skills/hooks.ts:useSkillProblemFact`, shared with the skill

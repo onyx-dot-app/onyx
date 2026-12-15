@@ -36,7 +36,7 @@ interface VersionFilesOptions {
 interface VersionFiles {
   /** The files loaded, so an action that needs them can turn on. */
   ready: boolean;
-  /** The file list beside the chosen file, or the load state. */
+  /** The file list beside the chosen file, or the loading or error state. */
   node: ReactNode;
 }
 
@@ -120,7 +120,7 @@ export function useVersionFiles({
           path={shown}
           url={SWR_KEYS.pluginVersionFile(pluginId, versionId, shown)}
           compare={compare}
-          // A file that the version adds has no text in the base version.
+          // Only a modified file has a different text in the base version.
           baseUrl={
             baseVersionId !== null && status.get(shown) === "modified"
               ? SWR_KEYS.pluginVersionFile(pluginId, baseVersionId, shown)
@@ -141,7 +141,8 @@ interface FileViewProps {
   path: string;
   url: string;
   compare: VersionCompare | null;
-  /** The same file in the version compared with, when it has one. */
+  /** The same file in the base version, for a modified file of a version
+   * compare. */
   baseUrl: string | null;
 }
 

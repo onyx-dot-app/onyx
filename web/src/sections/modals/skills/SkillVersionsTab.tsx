@@ -37,8 +37,9 @@ interface SkillVersionsTabProps {
 
 interface ShownFiles {
   version: SkillVersion;
-  /** Shows what the version changes from the current one. */
-  compare: boolean;
+  /** The version that was current at the click, to show what `version`
+   * changes from it. A later save does not move an open comparison. */
+  compareWith?: SkillVersion;
 }
 
 /** A plugin's versions: Restore an older one, or publish the current one.
@@ -127,7 +128,7 @@ export default function SkillVersionsTab({
                 id: "files",
                 icon: SvgFileText,
                 title: t("menu.viewFiles"),
-                onSelect: () => setShownFiles({ version, compare: false }),
+                onSelect: () => setShownFiles({ version }),
               },
               ...(current && !actions.isCurrent(version)
                 ? [
@@ -136,7 +137,8 @@ export default function SkillVersionsTab({
                       id: "compare",
                       icon: SvgArrowExchange,
                       title: t("menu.compare"),
-                      onSelect: () => setShownFiles({ version, compare: true }),
+                      onSelect: () =>
+                        setShownFiles({ version, compareWith: current }),
                     },
                   ]
                 : []),
@@ -198,7 +200,7 @@ export default function SkillVersionsTab({
           pluginId={skill.id}
           name={skill.name}
           version={shownFiles.version}
-          compareWith={shownFiles.compare ? current : undefined}
+          compareWith={shownFiles.compareWith}
           onClose={() => setShownFiles(null)}
         />
       )}

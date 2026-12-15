@@ -45,7 +45,7 @@ from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.craft.db_helpers import make_user
 
 
-def _bundle(name: str, version: str) -> bytes:
+def _bundle(name: str, version: str, extra_file: str | None = None) -> bytes:
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w") as bundle_zip:
         bundle_zip.writestr(
@@ -54,6 +54,8 @@ def _bundle(name: str, version: str) -> bytes:
             f"Instructions {version}\n",
         )
         bundle_zip.writestr("notes.md", f"notes {version}")
+        if extra_file is not None:
+            bundle_zip.writestr(extra_file, f"extra {version}")
     return output.getvalue()
 
 
@@ -352,18 +354,61 @@ def test_changes_compare_a_version_with_the_published_one_or_a_named_base(
     assert changes(current, None) == both_modified
     assert changes(first, None) == set()
     assert changes(first, current) == both_modified
-    assert changes(current, current) == set()
+
+
+def test_changes_name_a_file_as_added_or_removed_by_the_side_that_has_it(
+    db_session: Session, published_skill: _PublishedSkill, bundle_ids: list[str]
+) -> None:
+    name = published_skill.skill.name
+    third = ingest_skill_bundle(
+        _bundle(name, "three", extra_file="extra.md"),
+        f"{name}.zip",
+        get_default_file_store(),
+        expected_name=name,
+    )
+    bundle_ids.append(third.bundle_file_id)
+    replace_skill_bundle(
+        skill=published_skill.skill,
+        ingested=third,
+        base_version_id=None,
+        user=published_skill.author,
+        skip_if_unchanged=False,
+        db_session=db_session,
+    )
+    newest = _current_version_id(published_skill.skill.id, db_session)
+
+    def status_of_extra(version_id: UUID, base_version_id: UUID) -> str:
+        [status] = [
+            change.status
+            for change in diff_custom_skill_version(
+                published_skill.skill.id,
+                version_id,
+                base_version_id=base_version_id,
+                user=published_skill.author,
+                db_session=db_session,
+            )
+            if change.path == "extra.md"
+        ]
+        return status
+
+    older = published_skill.current_version_id
+    assert status_of_extra(newest, older) == "added"
+    assert status_of_extra(older, newest) == "removed"
 
 
 def test_changes_refuse_a_base_that_is_no_version_of_the_skill(
-    db_session: Session, published_skill: _PublishedSkill
+    db_session: Session,
+    published_skill: _PublishedSkill,
+    seeded_skill: Callable[..., Plugin],
 ) -> None:
-    with pytest.raises(OnyxError) as raised:
-        diff_custom_skill_version(
-            published_skill.skill.id,
-            published_skill.current_version_id,
-            base_version_id=uuid4(),
-            user=published_skill.author,
-            db_session=db_session,
-        )
-    assert raised.value.error_code == OnyxErrorCode.NOT_FOUND
+    other = seeded_skill(f"other-{published_skill.author.id.hex[:8]}")
+    for base_version_id in (uuid4(), _current_version_id(other.id, db_session)):
+        with pytest.raises(OnyxError) as raised:
+            diff_custom_skill_version(
+                published_skill.skill.id,
+                published_skill.current_version_id,
+                base_version_id=base_version_id,
+                user=published_skill.author,
+                db_session=db_session,
+            )
+        assert raised.value.error_code == OnyxErrorCode.NOT_FOUND

@@ -453,18 +453,21 @@ export default function MemberPluginDetailPage({
               },
             ]
           : []),
-        ...(skill && canEdit && isCustomSkill(skill) && skill.current_version_id
+        ...(skill &&
+        canEdit &&
+        isCustomSkill(skill) &&
+        skill.current_version_id !== null &&
+        skill.current_version_number !== null
           ? [
               {
                 value: "files" as const,
                 label: t("tabs.files"),
                 content: (
                   <FilesTab
-                    key={skill.current_version_id}
                     pluginId={skill.id}
                     name={skill.name}
                     versionId={skill.current_version_id}
-                    versionNumber={skill.current_version_number ?? 1}
+                    versionNumber={skill.current_version_number}
                   />
                 ),
               },

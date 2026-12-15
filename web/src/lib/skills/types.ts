@@ -203,7 +203,7 @@ export interface SkillVersionPreview {
 export interface SkillFileChange {
   path: string;
   status: "added" | "removed" | "modified";
-  /** The newer size, or the older one for a removed file. */
+  /** The size in the version, or in the base for a removed file. */
   size: number;
 }
 

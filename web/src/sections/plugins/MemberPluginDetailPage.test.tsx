@@ -448,6 +448,76 @@ test("the owner shares, uploads a new version and deletes the plugin from its pa
   ).toBe(true);
 });
 
+function versionedPlugin(permission: "OWNER" | "VIEWER") {
+  return customFixture({
+    id: PLUGIN_ID,
+    name: "review-kit",
+    kind: "plugin",
+    user_permission: permission,
+    current_version_id: "version-2",
+    current_version_number: 2,
+    plugin: {
+      manifest: null,
+      skills: [
+        { path: "skills/review", name: "review", description: "Review." },
+      ],
+      needs: [],
+      hooks: [],
+    },
+  });
+}
+
+test("the Files tab shows an owner the files of the current version", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    `/app/customize/plugins/${PLUGIN_ID}?tab=files`
+  );
+  const plugin = versionedPlugin("OWNER");
+  const manifestPath = ".claude-plugin/plugin.json";
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [plugin] },
+    [`/api/plugins/${PLUGIN_ID}`]: plugin,
+    [`/api/plugins/${PLUGIN_ID}/versions/version-2`]: {
+      description: "Review kit",
+      instructions_markdown: "",
+      files: [
+        { path: manifestPath, size: 22 },
+        { path: "skills/review/SKILL.md", size: 40 },
+      ],
+      plugin: plugin.plugin,
+    },
+    [`/api/plugins/${PLUGIN_ID}/versions/version-2/file?path=${encodeURIComponent(manifestPath)}`]:
+      { text: '{"name": "review-kit"}', published_text: null },
+  });
+  render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+
+  expect(await screen.findByRole("tab", { name: "Files" })).toBeVisible();
+  expect(
+    await screen.findByRole("button", { name: /skills\/review\/SKILL\.md/ })
+  ).toBeVisible();
+  // A plugin lists exactly its own files, so the first one opens.
+  expect(await screen.findByText(/"review-kit"/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Download ZIP" })).toBeVisible();
+});
+
+test("a user who cannot edit the plugin gets no Files tab", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    `/app/customize/plugins/${PLUGIN_ID}?tab=files`
+  );
+  const plugin = versionedPlugin("VIEWER");
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [plugin] },
+    [`/api/plugins/${PLUGIN_ID}`]: plugin,
+  });
+  render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+
+  expect(await screen.findByRole("tab", { name: /Skills/ })).toBeVisible();
+  expect(screen.queryByRole("tab", { name: "Files" })).not.toBeInTheDocument();
+});
+
 test("a skill from the Skills tab opens with the skill page's Overview and Contents", async () => {
   window.history.replaceState(
     null,

@@ -238,7 +238,6 @@ function SkillReviewModal({
   onClose,
 }: SkillReviewModalProps) {
   const t = useTranslations("skills.reviewRequests");
-  const versionCopy = useTranslations("skills.modals.versions");
   const versionLabel = useVersionLabel();
   // The deny step asks for an optional reason before the denial.
   const [denying, setDenying] = useState(false);
@@ -251,7 +250,6 @@ function SkillReviewModal({
     versionId,
     compare: isUpdate ? { kind: "published" } : null,
   });
-  const { ready } = files;
   const close = busy ? undefined : onClose;
 
   const leaveDeny = busy ? undefined : () => setDenying(false);
@@ -349,7 +347,7 @@ function SkillReviewModal({
             submit={
               <Button
                 icon={SvgCheck}
-                disabled={busy || !ready}
+                disabled={busy || !files.ready}
                 onClick={() => onDecide("approve")}
               >
                 {t("approve.label")}

@@ -16854,7 +16854,7 @@
       "files": {
         "loadError": "No se pudo cargar este archivo.",
         "notText": "Este archivo no es de texto o supera 1 MB. Descarga el ZIP para verlo.",
-        "removedNote": "Esta versión elimina este archivo.",
+        "removedNote": "Este archivo no está en esta versión.",
         "truncated": "Se muestran las primeras {count, number} líneas. Descarga el ZIP para ver el archivo completo."
       },
       "changes": {

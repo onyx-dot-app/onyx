@@ -142,7 +142,7 @@ describe("SkillReviewRequests", () => {
     expect(await within(dialog).findByText("plot()")).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: /old\.csv/ }));
     expect(
-      within(dialog).getByText("This version removes this file.")
+      within(dialog).getByText("This file is not in this version.")
     ).toBeVisible();
     expect(
       within(dialog).getByRole("button", { name: "Download ZIP" })

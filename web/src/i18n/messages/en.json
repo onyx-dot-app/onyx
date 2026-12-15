@@ -16854,7 +16854,7 @@
       "files": {
         "loadError": "Couldn't load this file.",
         "notText": "This file isn't text, or it's larger than 1 MB. Download the ZIP to see it.",
-        "removedNote": "This version removes this file.",
+        "removedNote": "This file is not in this version.",
         "truncated": "Showing the first {count, number} lines. Download the ZIP to see the whole file."
       },
       "changes": {
