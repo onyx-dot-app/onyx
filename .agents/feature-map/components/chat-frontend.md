@@ -875,9 +875,11 @@ wrap those in `ShownOnly` or read `useKeptPageShown`, as `AppPage`,
 In that frame, `useChatSessionController` makes a chat the store has loaded the
 current one (`subscribeUrl`). For another chat, a sidebar row requests its page
 when the pointer rests on it or presses it (`lib/chat/prefetch.ts`), and the
-open takes that request. A
-document load of `/app` preloads the requests the chat waits for
-(`lib/chat/preload.ts`). A rule with `:has()` on a page container and `*` as
+open takes that request. Only a document request for `/app` preloads chat data
+(`lib/chat/preload.ts`). Next hides the RSC header from page code, so the
+page checks `Sec-Fetch-Dest`. A preload during navigation can return an empty
+chat when the client refreshes history after a tool asks a question.
+A rule with `:has()` on a page container and `*` as
 its target, or Tailwind's `group-has-*`, makes each DOM or focus change compute
 the style of the whole page again; name the target (`data-activity-room`,
 Opal `Hoverable`'s `.hoverable-item`). Every message's toolbar is a
@@ -1303,6 +1305,9 @@ its tests mirror the web cases. Mobile processes all packets again on each
 flush, so it does not reuse call or step objects.
 
 **Resume.** `web/src/hooks/useChatSessionController.ts` loads the session.
+A new chat stores the first turn before navigation. The session's `historyLoad`
+controller identifies the only request that can apply history. A send or a
+newer load cancels it. The loading indicator follows that controller.
 When the response has `current_stream`, Stop can target that stream at
 once. `current_stream` is a `ChatStream`: the stream ID and the
 `response_ids` of the rows it writes, in model-index order. The stream ID is
@@ -1377,7 +1382,7 @@ and `followChatSession` attaches to it. An incognito chat loads no history: it
 follows a next stream whose answers it has, such as an approved answer's
 continuation, with `followChatStream`, and waits through other turns. `refreshChatSession` runs only when no reader owns the session: when
 settlement finds a next stream, or when a status read shows an idle chat a
-running turn or a latest response it does not have. Readiness polls write each
+running turn or a latest response outside its selected branch. Readiness polls write each
 status into the SWR status cache, so `lib/chat/hooks.ts:useChatSessionQueue`
 sees every status read; a changed `latest_response_id` also reloads the
 pending list.
@@ -1408,9 +1413,8 @@ Resume).
 
 **Pending input.** `lib/chat/hooks.ts:useChatSessionQueue` holds the pending
 list and session status in SWR. `useChatSessionController` mounts it once per
-chat page and passes it to `AppInputBar`, which only renders it. The hook
-and `useChatSessionStatus` subscribe to primitives: the status hook reads the
-message tree only to know whether a shown request waits
+chat page and passes it to `AppInputBar`, which only renders it. The status
+hook checks the idle tree for a suspended reply and waiting requests
 (`readWaitingToolRequests`). The result is memoized, so streamed frames do not
 re-render the memoized `AppInputBar`; submit reads its target response from
 the store when it runs. Incognito chats and anonymous users get a disabled
@@ -1426,10 +1430,13 @@ reader, with no request. Saved replay emits the same packets from each step's
 human inputs, so both paths render user bubbles between response sections.
 Every status reader loads it through `lib/chat/hooks.ts:useChatSessionStatus`,
 which polls every 2 seconds while a reply streams, while the chat shows a
-waiting approval or question, or while `has_startable_input` or
+waiting approval, question or suspended reply, or while `has_startable_input` or
 `has_active_subagents` is true. Another tab or client can decide that request
 and continue the response there; the poll sees `is_processing`, a new
 `latest_response_id` or a new `approvals_version` and refreshes the chat.
+If a suspended reply finishes between polls, only `latest_response_status`
+may change. The queue reloads when the server reports a terminal status
+for that same reply.
 The header's activity button (`sections/chat/ChatActivity.tsx`) shows once a
 chat has a waiting request, a background agent or a published file. It sits
 after the share menu. The extension page (`app/nrf/NRFPage.tsx`) has no app
@@ -1672,12 +1679,10 @@ Opening or deleting the chat clears its record. Signing out clears all records.
    nothing, or as a generic step, and nothing logs an error
    (`RendererComponent` returns an empty block).
 3. `background-keeps-current-session` **Only the active view may move
-   `currentSessionId`.** `updateSessionAndMessageTree` in
-   `web/src/app/app/stores/useChatSessionStore.ts` sets `currentSessionId`.
-   Code that runs in the background, such as a resume tail, must check that
-   its session is still current or use `updateSessionMessageTree`. Otherwise
-   it takes over the chat the user moved to, and their next send goes to the
-   wrong session.
+   `currentSessionId`.** Navigation selects the chat. A load of the latest page publishes
+   the tree and approvals version together with `applyLoadedSession`.
+   A stream updates its own chat with `updateSessionMessageTree`. Neither
+   operation changes the chat the user has open.
 4. `stop-does-not-abort-fetch` **Stop does not abort a dispatched fetch.**
    `web/src/lib/chat/stopChatSession.ts:stopChatSession` sets `cancelling`,
    waits for `sendAcknowledged`, posts `stop-chat-session` with that stream ID

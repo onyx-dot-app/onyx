@@ -252,29 +252,8 @@ export default function useChatController({
     }
   };
 
-  const updateStatesWithNewSessionId = (
-    newSessionId: string,
-    incognito = false,
-    select = true
-  ) => {
-    const existingSession = sessions.get(newSessionId);
-    if (!existingSession) {
-      // Pinned here so vote suppression holds even before any backend
-      // session fetch stores the flag.
-      createSession(newSessionId, { incognito });
-    }
-
-    if (select) setCurrentSession(newSessionId);
-  };
-
   const handleNewSessionNavigation = (chatSessionId: string) => {
-    const newUrl = buildChatUrl(
-      searchParams,
-      chatSessionId,
-      null,
-      false,
-      true // skipReload
-    );
+    const newUrl = buildChatUrl(searchParams, chatSessionId, null);
 
     // Navigate immediately if still on chat page
     // For NRF pages (/chat/nrf, /chat/nrf/side-panel), don't navigate immediately
@@ -573,23 +552,24 @@ export default function useChatController({
         )
       );
 
-      updateStatesWithNewSessionId(
-        currChatSessionId,
-        incognito,
-        stillOnComposer()
-      );
-
-      // Navigate immediately for new sessions (before streaming starts)
-      if (isNewSession && stillOnComposer()) {
-        handleNewSessionNavigation(currChatSessionId);
+      // Publish the first send as a live session before the URL or the
+      // composer can observe it. There is no earlier history to load.
+      if (isNewSession) {
+        createSession(currChatSessionId, {
+          incognito,
+          isLoaded: true,
+          abortController: controller,
+          chatState: "loading",
+        });
+      } else if (submissionSessionId !== currChatSessionId) {
+        setAbortController(currChatSessionId, controller);
       }
+      if (stillOnComposer()) setCurrentSession(currChatSessionId);
 
       const shouldAutoNameChatSessionAfterResponse =
         !searchParamBasedChatSessionName &&
         !hadAnyUserMessagesBeforeSubmit &&
         !sessions.get(currChatSessionId)?.description;
-
-      setAbortController(currChatSessionId, controller);
 
       const messageToResend =
         messageIdToResend === undefined
@@ -638,7 +618,7 @@ export default function useChatController({
           originalFiles.get(file.id) ?? projectsFileToFileDescriptor(file)
       );
 
-      updateChatStateAction(frozenSessionId, "loading");
+      if (!isNewSession) updateChatStateAction(frozenSessionId, "loading");
 
       const currMessageHistory =
         messageToResendIndex !== null
@@ -791,6 +771,9 @@ export default function useChatController({
         completeMessageTreeOverride: currentMessageTreeLocal,
         chatSessionId: frozenSessionId,
       });
+      if (isNewSession && stillOnComposer()) {
+        handleNewSessionNavigation(currChatSessionId);
+      }
       if (stillOnComposer() && !messageToResend && !returnTo) resetInputBar();
       // The server saved nothing for this turn: drop its nodes, restore the
       // links of the node they hung from, and give the text back for a retry.

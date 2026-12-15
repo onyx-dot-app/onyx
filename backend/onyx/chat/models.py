@@ -605,6 +605,7 @@ class ChatInbox(BaseModel):
 
     branch: ChatBranch
     selected_response_id: int | None
+    selected_response_status: RunStatus | None = None
     # The running selected response and running background agents. Each can
     # have lost its owner; parked runs have none and are not listed.
     running_response_ids: list[int] = Field(default_factory=list)

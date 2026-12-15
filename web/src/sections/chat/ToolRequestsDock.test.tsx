@@ -479,7 +479,9 @@ test.each([
 ])(
   "the requests that an uncached chat's load brings %s are not announced",
   (_, together) => {
-    useChatSessionStore.getState().setIsFetchingChatMessages("s", true);
+    useChatSessionStore
+      .getState()
+      .updateSessionData("s", { historyLoad: new AbortController() });
     renderDock();
     const live = () =>
       screen
@@ -492,11 +494,15 @@ test.each([
     act(() => {
       showChat(loaded);
       if (together)
-        useChatSessionStore.getState().setIsFetchingChatMessages("s", false);
+        useChatSessionStore
+          .getState()
+          .updateSessionData("s", { historyLoad: null });
     });
     if (!together)
       act(() =>
-        useChatSessionStore.getState().setIsFetchingChatMessages("s", false)
+        useChatSessionStore
+          .getState()
+          .updateSessionData("s", { historyLoad: null })
       );
     expect(live()).toHaveTextContent("");
 

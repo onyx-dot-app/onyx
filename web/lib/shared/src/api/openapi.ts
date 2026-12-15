@@ -14743,6 +14743,7 @@ export interface components {
             has_startable_input: boolean;
             /** Latest Response Id */
             latest_response_id?: number | null;
+            latest_response_status?: components["schemas"]["RunStatus"] | null;
             current_stream?: components["schemas"]["CurrentStreamInfo"] | null;
             /**
              * Approvals Version

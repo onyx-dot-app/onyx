@@ -173,6 +173,19 @@ def response(
     cache.delete(owner_key)
 
 
+def test_status_tracks_a_continuation_on_the_same_response(
+    db_session: Session, chat: ChatSession, owner: User, response: ChatMessage
+) -> None:
+    for outcome in (RunStatus.SUSPENDED, RunStatus.COMPLETE):
+        response.response_status = outcome
+        db_session.commit()
+        status = chat_backend.get_chat_session_processing_status(
+            chat.id, BackgroundTasks(), _NO_HEADERS, owner
+        )
+        assert status.latest_response_id == response.id
+        assert status.latest_response_status == outcome
+
+
 @pytest.fixture
 def app(db_session: Session, owner: User) -> FastAPI:
     app = FastAPI()
