@@ -10,10 +10,11 @@ column, and its height follows its content.
 
 The model gets two tools:
 
-- The **guidance tool** (`{modules?, platform?}`) returns Onyx's guidance for
-  the requested modules (`diagram`, `mockup`, `interactive`, `data_viz`, `art`,
-  `chart`, `elicitation`) and platform (`mobile`, `desktop`, `unknown`). The
-  model reads it before it calls `show_widget`. Its name depends on the model's
+- The **guidance tool** (`{modules?}`) returns Onyx's guidance for the
+  requested modules (`diagram`, `mockup`, `interactive`, `data_viz`, `art`,
+  `chart`, `elicitation`). It takes no device: a visual is reopened on other
+  devices and in a wide chat, so it fits any width. The model reads it before
+  it calls `show_widget`. Its name depends on the model's
   tool family:
 
   | Family | Guidance tool | Render tool |
@@ -99,9 +100,10 @@ branch's code-block frame and theme-token reader.
   `OPEN_URL_AFTER_WEB_SEARCH_GUIDANCE` with `OPEN_URL_SHAPES[family].name`
   (`chat/prompt_utils.py:611`).
 - **A family switch in one chat:** `_SHAPED_TOOL_NAMES` lists the name set of
-  each shaped tool (`chat/agent.py:170-179`). An agent maps a call of another
-  family's name in its history to its own family's name (`_own_names`,
-  `chat/agent.py:452-456`).
+  each shaped tool (`chat/agent.py:170-179`). History keeps each call under
+  the name that its model called. `_own_names` (`chat/agent.py:452-456`)
+  serves only the unknown-tool hint: a new call of another family's name gets
+  a result that names the agent's own tool.
 - `ToolRank` (`backend/onyx/tools/ordering.py`) fixes the order of tools.
 - Gates (`tools-framework.md:691`): `is_available` (deployment), persona
   attachment (admin, per agent), `Tool.enabled` (admin, all agents),
@@ -429,12 +431,12 @@ The tools work like the other built-in tools.
 - The admin can turn the row off for all agents (`Tool.enabled`). The user can
   turn it off per message in the chat's tool toggles.
 - `is_available` is always true: the tools need no provider.
-- **Origins:** offered on `WEBAPP`, `CHROME_EXTENSION`, and `UNSET` /
-  `UNKNOWN` turns (which include scheduled tasks, whose chats open on the web).
-  Not offered on `SLACKBOT`, `DISCORDBOT`, `WIDGET`, `DESKTOP` (the launcher),
-  `MOBILE` and `API` turns. This follows the sandbox origin gate in
-  `process_message.py:654-663`. Update the `MessageOrigin` docstring, which
-  says that origins are for telemetry and the sandbox gate.
+- **Origins:** offered on the origins of `RICH_ANSWER_ORIGINS`, `WEBAPP` and
+  `CHROME_EXTENSION`, the same set that gets the Mermaid line. Not offered on
+  `UNSET` (raw API callers), `UNKNOWN`, `SLACKBOT`, `DISCORDBOT`, `WIDGET`,
+  `DESKTOP` (the launcher), `MOBILE` and `API` turns. A scheduled run sends
+  `WEBAPP`, because its chat opens on the web. Update the `MessageOrigin`
+  docstring, which says that origins are for telemetry and the sandbox gate.
 - **Root agent only.** Subagents do not get the tools. A tool class declares
   that it is for the root agent only (one class attribute on `Tool`), and
   `ChatFeature.__init__` drops such tools for a subagent, next to the
@@ -469,8 +471,7 @@ See **Tests** below.
 ### Backend
 
 1. **Package** `backend/onyx/tools/tool_implementations/widgets/`:
-   - `models.py`: the `WidgetModule` and `WidgetPlatform` string enums (they
-     produce the `Literal` values of the schema), `WidgetGuideArguments`,
+   - `models.py`: the `WidgetModule` string enum (it produces the `Literal` values of the schema), `WidgetGuideArguments`,
      `ShowWidgetArguments` (title pattern, `widget_code` byte limit) and the
      limits.
    - `shapes.py`, as the URL reading tool does: `WidgetShape(guide_name,
@@ -489,11 +490,10 @@ See **Tests** below.
      `WIDGET_GUIDE` and `SHOW_WIDGET` after `IMAGE_GENERATION` in `ToolRank`.
      The module docstring states the product decision.
    - `guidance/`: `core.md`, one file per module (`diagram.md`, `mockup.md`,
-     `interactive.md`, `data_viz.md`, `art.md`, `chart.md`, `elicitation.md`)
-     and one per platform (`desktop.md`, `mobile.md`, `unknown.md`). Load them
-     once at import into an immutable mapping, as the built-in skills load
-     from `BUILTIN_SKILLS_PATH`. `WidgetGuideTool._run` joins core, the platform
-     part and the requested modules in enum order, each module once. With no
+     `interactive.md`, `data_viz.md`, `art.md`, `chart.md`, `elicitation.md`).
+     Load them once at import into an immutable mapping, as the built-in
+     skills load from `BUILTIN_SKILLS_PATH`. `WidgetGuideTool._run` joins core
+     and the requested modules in enum order, each module once. With no
      modules, it gives core and a short list of the modules. The guidance
      files name `show_widget` but never the guidance tool, so its output is
      the same for every family.
@@ -501,7 +501,7 @@ See **Tests** below.
    - core: the iframe environment (no network, no storage, plain inline
      scripts), the widget variables, light and dark behavior and
      `window.onyx.onThemeChange`, sizing (full column width, height follows
-     content, the column width per platform), accessibility (a `<title>` and
+     content, relative widths that fit any column), accessibility (a `<title>` and
      `role="img"` for SVG, labels, contrast from the variables, keyboard
      reachable controls, text in addition to color), plain SVG, HTML and
      JavaScript first, the libraries and their exact `<script>` tags, and the
@@ -530,10 +530,15 @@ See **Tests** below.
    `WIDGET_SHAPES[llm.config.tool_family]`, as the `OpenURLTool` branch does,
    and appends both tools with the row's ID when the turn shows widgets. Add
    `WIDGET_GUIDE_TOOL_NAMES` to `_SHAPED_TOOL_NAMES` (`chat/agent.py:170`), so
-   an agent maps a guidance call of the other family in its history to its own
-   name. `process_message.py`
-   finds that value from the origin, next to `owned_turn`, and it reaches
-   `construct_tools` through the turn setup that `chat/execution.py:1194` reads.
+   a call of the other family's guide name gets a hint that names the agent's
+   own guide. `process_message.py` sets `ChatTurnSetup.renders_rich_answers`
+   once, from the origin and `RICH_ANSWER_ORIGINS`
+   (`server/query_and_chat/models.py`, beside `MessageOrigin`). Construction
+   offers the tools from it, and the root agent's Mermaid line is the same
+   value. A turn that the server starts carries the origin of the client that
+   caused it: a resumed response the origin saved in its checkpoint, a
+   scheduled run `webapp`. A queued message saves no origin, so its turn gets
+   neither.
 6. **Migration:** seed the row and attach it to persona 0. Keep one migration
    for this change.
 7. **Packets:** add `StreamingType.SHOW_WIDGET_START` and `ShowWidgetStart
@@ -543,13 +548,17 @@ See **Tests** below.
    never a model-facing name. Add the `ToolRenderer._start_objects` branches:
    the guidance branch matches any name in `WIDGET_GUIDE_TOOL_NAMES`, as the URL
    reading branch matches `OPEN_URL_TOOL_NAMES`; the `show_widget` branch sets
-   `complete` from `call.arguments_complete`, so an interrupted call replays as
-   stopped.
+   `complete` only for a call whose arguments are complete and that recorded
+   a result or still runs. A call whose run stopped before its result
+   (`ToolRenderer.ended_without_result`) shows as stopped, live and on
+   replay. A refused call uses the generic step, which shows the failure and
+   the start of each long argument (`MAX_DISPLAYED_ARGUMENT_CHARS`), for every
+   tool.
    - **Persistence:** the saved assistant message and `tool_call` row keep the
      name that the model called, because the model's history must show its
      own calls. The tool row (`tool_id`) is the same for both families. Every
-     reader (renderer, replay, the agent's history mapping) resolves the saved
-     name through `WIDGET_GUIDE_TOOL_NAMES`, never through one literal name. Add
+     reader (renderer, replay, the unknown-tool hint) resolves the saved name
+     through `WIDGET_GUIDE_TOOL_NAMES`, never through one literal name. Add
    `show_widget` to the set that streams string arguments
    (`PROMPT_ARGUMENT_TOOLS`), and rename that set to describe what it does,
    because it is no longer only prompts. No `details` type.
@@ -604,7 +613,8 @@ See **Tests** below.
 
 - **Mobile:** ignore `WidgetGuideStart` (an unknown type is dropped with no
   error). Add `ShowWidgetStart` to the packet sets and a small renderer
-  that shows the title and "Open this chat on the web to see this visual"
+  that shows the title, with no verb, and "Open this chat on the web to see
+  this visual", also for a stopped call
   (`mobile/src/components/chat/renderers/findRenderer.ts`, `mobile/src/chat/tools.ts`).
   No WebView. Mobile turns do not offer the tools; the row is for chats that
   were started on the web.
@@ -646,10 +656,9 @@ See **Tests** below.
 
 - Unit: `ShowWidgetArguments` accepts a valid title and code, and refuses a
   bad title, an empty code and a code over the limit with the model-facing
-  message. `WidgetGuideTool` output: core always, the platform part, requested
-  modules in enum order with no duplicates, and the module list when none is
-  given. Every `WidgetModule` and `WidgetPlatform` value has a guidance file,
-  and every file has an enum value.
+  message. `WidgetGuideTool` output: core always, requested modules in enum
+  order with no duplicates, and the module list when none is given. Every
+  `WidgetModule` value has a guidance file, and every file has an enum value.
 - Unit, names per family: for each `ToolFamily`, the two tool definitions
   (names, descriptions and schemas) contain that family's guide name and
   never the other family's: Claude sees `read_me` and no `read_widget_guide`,
@@ -673,15 +682,17 @@ See **Tests** below.
   `show_widget`); turn 2 runs a model of another family in the same chat, which
   is offered `read_widget_guide` and calls it, then `show_widget`. Reloading
   the session replays a `WidgetGuideStart` and a `ShowWidgetStart` for each
-  turn. Turn 2's model history maps turn 1's `read_me` call to
-  `read_widget_guide`. Also the reverse order. Fails without the name set in
+  turn. Turn 2's model history keeps turn 1's `read_me` call under that name,
+  and turn 2's model is offered only `read_widget_guide`. Also the reverse
+  order. Fails without the name set in
   the renderer or in `_SHAPED_TOOL_NAMES`.
-- Integration: construction offers both tools on a `webapp` turn of the
-  default agent. It offers neither on `slackbot`, `mobile` or `api` turns, nor
-  on a custom agent without the row, nor when `tool_options` excludes the row,
-  nor when `Tool.enabled` is false.
-- Unit: the Mermaid line in `DEFAULT_SYSTEM_PROMPT` names state diagrams and no
-  charts.
+- Integration: construction offers both tools, and the prompt has the Mermaid
+  line, on `webapp` and `chrome_extension` turns of the default agent. A turn
+  gets neither on `unset` (a raw API caller), `unknown`, `api`, `slackbot`,
+  `mobile` or `desktop` turns, nor on a queued turn. A resumed response gets
+  them as its first turn did. Construction offers neither on a custom agent
+  without the row, nor when `tool_options` excludes the row, nor when
+  `Tool.enabled` is false.
 - Each regression test must fail without its fix: revert, see it fail,
   restore.
 
