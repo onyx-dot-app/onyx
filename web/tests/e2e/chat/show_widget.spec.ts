@@ -366,8 +366,7 @@ const DIAGRAMS: Array<[string, number]> = [
  * their ends, labels that touch a box, an edge, an arrowhead or another
  * label, and the empty share of each side of the view.
  */
-function diagramProblems(reach: number) {
-  const svg = document.querySelector<SVGSVGElement>("body > svg")!;
+function diagramProblems(svg: SVGSVGElement, reach: number) {
   const view = svg.viewBox.baseVal;
   const root = svg.getCTM()!.inverse();
   type Box = { x: number; y: number; r: number; b: number };
@@ -523,14 +522,15 @@ visualTest(
       await askForVisual(chatPage, `diagram_${index}`, code);
       const visual = new ChatVisual(chatPage.aiMessage(index));
       await expect(visual.iframe).toHaveAttribute("data-ready", "true");
-      const frame =
-        (await (await visual.iframe.elementHandle())!.contentFrame())!;
       await expect
-        .poll(() => frame.evaluate(diagramProblems, reach))
-        .toEqual({ crossings: [], overlaps: [], empty: expect.any(Number) });
-      expect((await frame.evaluate(diagramProblems, reach)).empty).toBeLessThan(
-        0.15
-      );
+        .poll(async () => {
+          const { crossings, overlaps, empty } = await visual.drawing.evaluate(
+            diagramProblems,
+            reach
+          );
+          return { crossings, overlaps, fitsViewBox: empty < 0.15 };
+        })
+        .toEqual({ crossings: [], overlaps: [], fitsViewBox: true });
     }
   }
 );

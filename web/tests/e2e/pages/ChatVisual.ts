@@ -61,6 +61,11 @@ export class ChatVisual {
     await this.frameButton(name).click();
   }
 
+  /** A visual that is one SVG drawing: its root element. */
+  get drawing(): Locator {
+    return this.frame.locator("body > svg");
+  }
+
   /** The chart and table switch that the frame adds to a chart's card. */
   get viewToggle(): Locator {
     return this.frame.locator(".onyx-view-toggle");
