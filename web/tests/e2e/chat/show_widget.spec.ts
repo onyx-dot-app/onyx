@@ -333,6 +333,16 @@ visualTest(
 // edges whose plain-text labels sat on boxes; and the guide's example. Each
 // with how far a label may sit from its edge: in the curves, the gap between
 // App server A and the DB is narrower than "queries", so it sits just above.
+const GUIDE_DIAGRAM = /```svg\n([\s\S]*?)```/.exec(
+  readFileSync(
+    path.join(
+      __dirname,
+      "../../../../backend/onyx/tools/tool_implementations/widgets/guidance/diagram.md"
+    ),
+    "utf8"
+  )
+)![1]!;
+
 const DIAGRAMS: Array<[string, number]> = [
   [
     readFileSync(
@@ -354,16 +364,21 @@ const DIAGRAMS: Array<[string, number]> = [
     ),
     32,
   ],
+  [GUIDE_DIAGRAM, 14],
+  // The same diagram inside a moved and scaled group.
   [
-    /```svg\n([\s\S]*?)```/.exec(
-      readFileSync(
-        path.join(
-          __dirname,
-          "../../../../backend/onyx/tools/tool_implementations/widgets/guidance/diagram.md"
-        ),
-        "utf8"
-      )
-    )![1]!,
+    GUIDE_DIAGRAM.replace(
+      "</title>",
+      '</title><g transform="translate(40 30) scale(0.9)">'
+    ).replace("</svg>", "</g></svg>"),
+    14,
+  ],
+  // The same diagram with a link from a box back to itself.
+  [
+    GUIDE_DIAGRAM.replace(
+      "</svg>",
+      '<path class="edge" data-from="worker" data-to="worker" data-label="retry"/></svg>'
+    ),
     14,
   ],
 ];
@@ -434,6 +449,23 @@ function diagramProblems(svg: SVGSVGElement, reach: number) {
         element.getPointAtLength((length * i) / 159).matrixTransform(matrix)
       );
     });
+  // A named edge starts and ends on the borders of its two boxes.
+  const onBorder = (box: Box, p: DOMPoint) =>
+    holds(grow(box, 2), p) && !holds(grow(box, -2), p);
+  const detached = Array.from(
+    svg.querySelectorAll<SVGPathElement>("path[data-from][data-to]")
+  ).flatMap((edge) => {
+    const matrix = root.multiply(edge.getCTM()!);
+    const ends = [0, edge.getTotalLength()].map((at) =>
+      edge.getPointAtLength(at).matrixTransform(matrix)
+    );
+    return [edge.dataset.from, edge.dataset.to].flatMap((id, i) => {
+      const rect = svg.querySelector<SVGRectElement>(`[id="${id}"] > rect`);
+      return rect && !onBorder(boxOf(rect), ends[i]!)
+        ? [`${edge.dataset.from} to ${edge.dataset.to} misses ${id}`]
+        : [];
+    });
+  });
   const crossings = edges.flatMap((points, index) => {
     const ends = [points[0]!, points.at(-1)!];
     return boxes
@@ -518,7 +550,12 @@ function diagramProblems(svg: SVGSVGElement, reach: number) {
     (content.y - view.y) / view.height,
     (view.y + view.height - content.b) / view.height
   );
-  return { crossings, overlaps, empty: Math.round(empty * 100) / 100 };
+  return {
+    crossings,
+    detached,
+    overlaps,
+    empty: Math.round(empty * 100) / 100,
+  };
 }
 
 visualTest(
@@ -531,13 +568,18 @@ visualTest(
       await expect(visual.iframe).toHaveAttribute("data-ready", "true");
       await expect
         .poll(async () => {
-          const { crossings, overlaps, empty } = await visual.drawing.evaluate(
+          const { empty, ...problems } = await visual.drawing.evaluate(
             diagramProblems,
             reach
           );
-          return { crossings, overlaps, fitsViewBox: empty < 0.15 };
+          return { ...problems, fitsViewBox: empty < 0.15 };
         })
-        .toEqual({ crossings: [], overlaps: [], fitsViewBox: true });
+        .toEqual({
+          crossings: [],
+          detached: [],
+          overlaps: [],
+          fitsViewBox: true,
+        });
     }
   }
 );

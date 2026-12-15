@@ -167,6 +167,17 @@ test("a hand-drawn edge that runs clear of the boxes keeps its path", () => {
   );
 });
 
+test("a named edge from a box back to itself loops out of its side", () => {
+  draw(
+    `<svg viewBox="0 0 680 120">${node("a", 20, 30)}` +
+      '<path class="edge" data-from="a" data-to="a" data-label="retry"/></svg>'
+  );
+  expect(document.querySelector(".edge")!.getAttribute("d")).toBe(
+    "M140 44 H164 V72 H140"
+  );
+  expect(document.querySelector(".edge-label")!.textContent).toBe("retry");
+});
+
 test("while the model writes, an edge waits for both of its boxes", () => {
   draw(
     `<svg viewBox="0 0 680 120">${node("a", 20, 30)}${node("c", 280, 30)}` +

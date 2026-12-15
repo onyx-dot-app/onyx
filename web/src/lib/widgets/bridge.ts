@@ -164,6 +164,15 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       return null;
     }
   }
+  // A point in the SVG's units, in an element's own units.
+  function toElementSpace(element, svg, p) {
+    var matrix = toSvgSpace(element, svg);
+    try {
+      return matrix ? mapPoint(matrix.inverse(), p.x, p.y) : p;
+    } catch (error) {
+      return p;
+    }
+  }
   function mapPoint(matrix, x, y) {
     return matrix
       ? { x: matrix.a * x + matrix.c * y + matrix.e, y: matrix.b * x + matrix.d * y + matrix.f }
@@ -526,10 +535,19 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         if (named) {
           var a = nodes[element.getAttribute("data-from")], b = nodes[element.getAttribute("data-to")];
           // While the model writes, an edge waits for both of its boxes.
-          if (!a || !b || a === b) return;
-          routes.push({ edge: edge, from: a, to: b });
+          if (!a || !b) return;
+          if (a === b) {
+            // A link from a box back to itself loops out of its right side.
+            var cy = (a.y + a.b) / 2, rise = (a.b - a.y) / 4, out = a.r + 24;
+            edge.points = [{ x: a.r, y: cy - rise }, { x: out, y: cy - rise }, { x: out, y: cy + rise }, { x: a.r, y: cy + rise }];
+            element.setAttribute("d", pathData(edge.points.map(function (p) { return toElementSpace(element, svg, p); })));
+            for (var m = 1; m < edge.points.length; m++) taken.push([edge.points[m - 1], edge.points[m]]);
+          } else {
+            routes.push({ edge: edge, from: a, to: b });
+          }
         } else {
-          var points = outline(element);
+          var drawn = toSvgSpace(element, svg);
+          var points = outline(element).map(function (p) { return mapPoint(drawn, p.x, p.y); });
           if (points.length < 2) return;
           var first = points[0], last = points[points.length - 1];
           var through = false;
@@ -560,7 +578,10 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         .forEach(function (entry) {
           var item = entry.item;
           var points = route(item.from, item.to, boxes.concat(legends), taken, item.first, item.last);
-          item.edge.element.setAttribute("d", pathData(points));
+          item.edge.element.setAttribute(
+            "d",
+            pathData(points.map(function (p) { return toElementSpace(item.edge.element, svg, p); }))
+          );
           item.edge.points = points;
           for (var n = 1; n < points.length; n++) taken.push([points[n - 1], points[n]]);
         });
@@ -761,8 +782,9 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         }
         var box = choice || label.box;
         if (choice || label.generated) {
-          label.text.setAttribute("x", String(Math.round(((box.x + box.r) / 2) * 10) / 10));
-          label.text.setAttribute("y", String(Math.round(((box.y + box.b) / 2) * 10) / 10));
+          var center = toElementSpace(label.text, svg, { x: (box.x + box.r) / 2, y: (box.y + box.b) / 2 });
+          label.text.setAttribute("x", String(Math.round(center.x * 10) / 10));
+          label.text.setAttribute("y", String(Math.round(center.y * 10) / 10));
           label.text.setAttribute("text-anchor", "middle");
           label.text.setAttribute("dominant-baseline", "central");
         }
