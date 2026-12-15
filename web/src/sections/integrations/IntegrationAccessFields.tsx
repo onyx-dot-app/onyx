@@ -49,7 +49,7 @@ export function availabilityAfterAdd(
 interface IntegrationAccessFieldsProps {
   name: string;
   policy: IntegrationAvailability;
-  /** Changes the organization setting; without it the select is hidden. */
+  /** Changes the organization setting; without it the select is read-only. */
   onPolicyChange?: (policy: IntegrationAvailability) => void;
   /** On create, the sign-in that Add saves with the access. Required is
    * off while that sign-in leaves the setup pending. */
@@ -108,38 +108,33 @@ export default function IntegrationAccessFields({
 
   return (
     <Section gap={4} alignItems="stretch" height="auto">
-      {onPolicyChange && (
-        <ContentAction
-          font="main-ui-action"
-          title={t("everyone")}
-          description={t("description")}
-          padding={0}
-          rightChildren={
-            <Section width={15} height="auto">
-              <InputSingleSelect
-                placeholder={name ? t("select", { name }) : t("title")}
-                value={shownPolicy}
-                disabled={disabled}
-                options={policyOptions.map((option) => {
-                  const blocked =
-                    requiredBlocked && option.value === "required";
-                  return {
-                    ...option,
-                    disabled: blocked,
-                    tooltip: blocked ? t("requiredAfterSetup") : undefined,
-                  };
-                })}
-                onValueChange={(picked) => {
-                  const next = AVAILABILITIES.find(
-                    (option) => option === picked
-                  );
-                  if (next) onPolicyChange(next);
-                }}
-              />
-            </Section>
-          }
-        />
-      )}
+      <ContentAction
+        font="main-ui-action"
+        title={t("everyone")}
+        description={t("description")}
+        padding={0}
+        rightChildren={
+          <Section width={15} height="auto">
+            <InputSingleSelect
+              placeholder={name ? t("select", { name }) : t("title")}
+              value={shownPolicy}
+              disabled={disabled || !onPolicyChange}
+              options={policyOptions.map((option) => {
+                const blocked = requiredBlocked && option.value === "required";
+                return {
+                  ...option,
+                  disabled: blocked,
+                  tooltip: blocked ? t("requiredAfterSetup") : undefined,
+                };
+              })}
+              onValueChange={(picked) => {
+                const next = AVAILABILITIES.find((option) => option === picked);
+                if (next) onPolicyChange?.(next);
+              }}
+            />
+          </Section>
+        }
+      />
       {showGroups && (
         <>
           <Divider paddingParallel={0} paddingPerpendicular={0} />

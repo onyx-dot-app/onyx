@@ -212,7 +212,7 @@ test("Configuration holds who gets the integration, and Save stores it in one re
   ).not.toBeInTheDocument();
 });
 
-test("a scoped manager changes only the groups and users in scope, with no access for everyone", async () => {
+test("a scoped manager changes only the groups and users in scope, and reads the access for everyone", async () => {
   const fetchMock = mockFetch({
     [URL_DETAIL]: makeDetail({
       state: "off",
@@ -238,8 +238,8 @@ test("a scoped manager changes only the groups and users in scope, with no acces
     `Sales${messages.chat.modals.share.addPeople.groupSuggestion.description}`,
   ]);
   expect(
-    view.queryByRole("combobox", { name: "Access of Linear" })
-  ).not.toBeInTheDocument();
+    view.getByRole("combobox", { name: "Access of Linear" })
+  ).toBeDisabled();
   await u.click(screen.getByRole("option", { name: /^Sales/ }));
   await u.click(view.getByRole("button", { name: /^Sales · / }));
   await u.click(screen.getByRole("option", { name: /^Available/ }));
@@ -922,6 +922,18 @@ test("a user who cannot change the access reads the groups and users on Configur
   expect(
     fetchMock.mock.calls.some(([url]) => String(url).startsWith("/api/users"))
   ).toBe(false);
+});
+
+test("a user who cannot change the access reads the access for everyone on Configuration", async () => {
+  mockFetch({ [URL_DETAIL]: makeDetail({ can_manage: false }) });
+  open("configuration");
+  const view = await inPanel();
+  const access = await view.findByRole("region", { name: copy.access.title });
+  const select = within(access).getByRole("combobox", {
+    name: "Access of Linear",
+  });
+  expect(select).toHaveValue("Available");
+  expect(select).toBeDisabled();
 });
 
 test("the header test button reads Test Connection", async () => {
