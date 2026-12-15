@@ -97,6 +97,9 @@ function crossings(): string[] {
 const node = (id: string, x: number, y: number) =>
   `<g class="node" id="${id}"><rect x="${x}" y="${y}" width="120" height="56"/><text>${id}</text></g>`;
 
+// The document's fonts, whose loads the test reports.
+const fonts = new EventTarget();
+
 beforeAll(() => {
   jest.spyOn(window, "postMessage").mockImplementation(() => {});
   Object.assign(window, {
@@ -106,6 +109,10 @@ beforeAll(() => {
       observe() {}
       disconnect() {}
     },
+  });
+  Object.defineProperty(document, "fonts", {
+    configurable: true,
+    value: fonts,
   });
   new Function(`return (${WIDGET_BRIDGE_SCRIPT})`)()({
     secret: "frame-secret",
@@ -307,4 +314,18 @@ test("edges that meet one side of a box each get their own port", () => {
   // The straight edges between aligned boxes stay straight.
   expect(routes[0]).toHaveLength(2);
   expect(routes[2]).toHaveLength(2);
+});
+
+test("a font that loads after the layout lays the drawing out again", () => {
+  document.dispatchEvent(new Event("DOMContentLoaded"));
+  draw(
+    `<svg viewBox="0 0 680 120">${node("a", 20, 30)}${node("b", 400, 30)}` +
+      '<path class="edge" data-from="a" data-to="b"/></svg>'
+  );
+  // The drawing changed after its layout, as text does when its font loads.
+  document.getElementById("b")!.querySelector("rect")!.setAttribute("x", "500");
+  fonts.dispatchEvent(new Event("loadingdone"));
+  expect(document.querySelector(".edge")!.getAttribute("d")).toBe(
+    "M140 58 H500"
+  );
 });

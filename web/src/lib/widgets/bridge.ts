@@ -502,7 +502,10 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       })
     };
   }
+  // Whether the last layout was of the final code, for a layout again.
+  var layoutFinal = false;
   function layoutDiagrams(final) {
+    layoutFinal = final;
     document.body.querySelectorAll("svg").forEach(function (svg) {
       if (!svg.querySelector(".node, .edge, [marker-end], path, line")) return;
       var viewBox = (svg.getAttribute("viewBox") || "").split(/[\\s,]+/).map(Number);
@@ -1532,4 +1535,13 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     size();
     new ResizeObserver(size).observe(document.body);
   });
+  // A font that arrives after a layout changes the size of its text, so
+  // the drawings lay out again.
+  if (document.fonts)
+    document.fonts.addEventListener("loadingdone", function () {
+      if (!loaded) return;
+      layoutNodes();
+      layoutDiagrams(layoutFinal);
+      size();
+    });
 }`;
