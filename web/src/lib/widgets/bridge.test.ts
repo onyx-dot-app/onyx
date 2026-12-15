@@ -134,6 +134,39 @@ test("a prompt needs a user action: events that a script makes do not count", ()
   );
 });
 
+test("a web link asks the chat to open it, and the frame stays", () => {
+  document.body.innerHTML =
+    '<a id="web" href="https://example.com/docs">Docs</a>' +
+    '<a id="script" href="javascript:void(0)">Run</a>' +
+    '<a id="here" href="#part">Part</a>';
+  const click = (id: string) => {
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+    document.getElementById(id)!.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(click("web")).toBe(true);
+  expect(posted).toHaveBeenLastCalledWith(
+    { secret: SECRET, type: "link", url: "https://example.com/docs" },
+    "*"
+  );
+  posted.mockClear();
+  // Another scheme stays in the frame and asks for nothing.
+  expect(click("script")).toBe(true);
+  expect(posted).not.toHaveBeenCalled();
+  expect(click("here")).toBe(false);
+  (window as unknown as { openLink(url: string): void }).openLink(
+    "https://example.com/x"
+  );
+  expect(posted).toHaveBeenLastCalledWith(
+    { secret: SECRET, type: "link", url: "https://example.com/x" },
+    "*"
+  );
+  expect((window as unknown as { openLink: unknown }).openLink).toBe(
+    (onyx() as unknown as { openLink: unknown }).openLink
+  );
+  document.body.innerHTML = "";
+});
+
 test("the visual's code cannot read the secret through a setter", () => {
   const seen: unknown[] = [];
   Object.defineProperty(Object.prototype, "secret", {

@@ -21,7 +21,11 @@ export type WidgetMessage =
   | { type: "alive" }
   | { type: "leaving" }
   | { type: "error" }
-  | { type: "prompt"; text: string };
+  | { type: "prompt"; text: string }
+  | { type: "link"; url: string };
+
+/** The longest link a visual can ask to open. */
+const MAX_LINK_CHARACTERS = 2048;
 
 /**
  * The message that `event` carries from the bridge of the visual in `frame`,
@@ -89,6 +93,25 @@ export function parseWidgetMessage(
       if (cleaned.length === 0 || cleaned.length > WIDGET_PROMPT_MAX_CHARACTERS)
         return null;
       return { type: "prompt", text: cleaned };
+    }
+    case "link": {
+      const { url } = fields;
+      if (
+        !hasKeys("type", "url") ||
+        typeof url !== "string" ||
+        url.length > MAX_LINK_CHARACTERS
+      )
+        return null;
+      let parsed: URL;
+      try {
+        parsed = new URL(url.replace(INVISIBLE, "").trim());
+      } catch {
+        return null;
+      }
+      // Web pages only: no script, data or other schemes.
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:")
+        return null;
+      return { type: "link", url: parsed.href };
     }
     default:
       return null;

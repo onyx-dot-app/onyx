@@ -12373,7 +12373,12 @@
           "runtimeError": "This visual has an error"
         },
         "sendFailed": "Could not send the visual's message",
-        "retry": "Retry"
+        "retry": "Retry",
+        "link": {
+          "title": "Open this link?",
+          "open": "Open link",
+          "cancel": "Cancel"
+        }
       },
       "messageSwitcher": {
         "disabledWhileStreaming": {

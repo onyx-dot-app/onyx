@@ -12373,7 +12373,12 @@
           "runtimeError": "Diese Visualisierung hat einen Fehler"
         },
         "sendFailed": "Die Nachricht der Visualisierung konnte nicht gesendet werden",
-        "retry": "Erneut versuchen"
+        "retry": "Erneut versuchen",
+        "link": {
+          "title": "Diesen Link öffnen?",
+          "open": "Link öffnen",
+          "cancel": "Abbrechen"
+        }
       },
       "messageSwitcher": {
         "disabledWhileStreaming": {

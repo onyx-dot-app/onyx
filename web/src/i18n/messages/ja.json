@@ -12373,7 +12373,12 @@
           "runtimeError": "このビジュアルにエラーがあります"
         },
         "sendFailed": "ビジュアルのメッセージを送信できませんでした",
-        "retry": "再試行"
+        "retry": "再試行",
+        "link": {
+          "title": "このリンクを開きますか？",
+          "open": "リンクを開く",
+          "cancel": "キャンセル"
+        }
       },
       "messageSwitcher": {
         "disabledWhileStreaming": {

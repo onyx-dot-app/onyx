@@ -500,6 +500,31 @@ pre[class*="language-"] {
   border-radius: var(--radius-08);
 }
 
+/* A link the visual asks to open, in full, until the user confirms it. */
+.answer-widget-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-01);
+  border-radius: var(--radius-08);
+}
+
+.answer-widget-link-url {
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
+  color: var(--text-05);
+  font-size: 0.8125rem;
+}
+
+.answer-widget-link-actions {
+  display: flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
 .answer-widget-notice {
   display: flex;
   align-items: center;

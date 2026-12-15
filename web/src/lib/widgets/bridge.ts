@@ -1313,6 +1313,19 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   document.addEventListener("submit", function (event) {
     if (event.target.closest && event.target.closest(".elicit")) event.preventDefault();
   }, true);
+  // A link opens only after the user confirms it in the chat. A click on a
+  // web link asks for that; any other link stays in the frame.
+  function openLink(url) {
+    post({ secret: secret, type: "link", url: String(url) });
+  }
+  document.addEventListener("click", function (event) {
+    var anchor = event.target && event.target.closest && event.target.closest("a[href]");
+    if (!anchor || event.defaultPrevented) return;
+    var href = anchor.getAttribute("href") || "";
+    if (href.charAt(0) === "#") return;
+    event.preventDefault();
+    if (/^https?:$/.test(anchor.protocol)) openLink(anchor.href);
+  });
   function sendPrompt(text) {
     if (!userActed) return;
     userActed = false;
@@ -1327,11 +1340,13 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         if (typeof callback === "function") callbacks.push(callback);
       },
       applyChartTheme: applyChartTheme,
-      sendPrompt: sendPrompt
+      sendPrompt: sendPrompt,
+      openLink: openLink
     })
   });
-  // The plain global, for compatibility with Claude models.
+  // The plain globals, for compatibility with Claude models.
   Object.defineProperty(window, "sendPrompt", { value: sendPrompt });
+  Object.defineProperty(window, "openLink", { value: openLink });
   setInterval(function () {
     post({ secret: secret, type: "alive" });
   }, 1000);

@@ -156,4 +156,25 @@ describe("parseWidgetMessage", () => {
       })
     ).not.toBeNull();
   });
+
+  test("reads a web link and refuses other schemes", () => {
+    expect(
+      fromFrame({ type: "link", url: " https://example.com/a?b=1\u200B " })
+    ).toEqual({
+      type: "link",
+      url: "https://example.com/a?b=1",
+    });
+    expect(fromFrame({ type: "link", url: "http://example.com" })).toEqual({
+      type: "link",
+      url: "http://example.com/",
+    });
+    for (const url of [
+      "javascript:alert(1)",
+      "data:text/html,<p>x</p>",
+      "file:///etc/passwd",
+      "not a url",
+      `https://example.com/${"a".repeat(3000)}`,
+    ])
+      expect(fromFrame({ type: "link", url })).toBeNull();
+  });
 });

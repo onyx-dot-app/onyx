@@ -400,4 +400,38 @@ describe("a message from the visual", () => {
     expect(send.mock.calls).toEqual([["Next step"], ["Next step"]]);
     expect(screen.queryByRole("status")).toBeNull();
   });
+
+  test("a link opens only after the user confirms it", () => {
+    const open = jest.spyOn(window, "open").mockImplementation(() => null);
+    renderCard({ code: HTML, send: null });
+    act(() => frame()!.focus());
+    fromBridge({ type: "link", url: "javascript:alert(1)" });
+    expect(screen.queryByTestId("widget-link")).toBeNull();
+    advance(1000);
+    act(() => frame()!.focus());
+    fromBridge({ type: "link", url: "https://example.com/docs" });
+    expect(screen.getByTestId("widget-link")).toHaveTextContent(
+      "https://example.com/docs"
+    );
+    expect(open).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Open link" }));
+    expect(open).toHaveBeenCalledWith(
+      "https://example.com/docs",
+      "_blank",
+      "noopener,noreferrer"
+    );
+    expect(screen.queryByTestId("widget-link")).toBeNull();
+    open.mockRestore();
+  });
+
+  test("Cancel closes the link and opens nothing", () => {
+    const open = jest.spyOn(window, "open").mockImplementation(() => null);
+    renderCard({ code: HTML });
+    act(() => frame()!.focus());
+    fromBridge({ type: "link", url: "https://example.com" });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByTestId("widget-link")).toBeNull();
+    expect(open).not.toHaveBeenCalled();
+    open.mockRestore();
+  });
 });

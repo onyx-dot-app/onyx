@@ -90,11 +90,13 @@ export const WidgetCard = memo(function WidgetCard({
   const [runtimeError, setRuntimeError] = useState(false);
   const [height, setHeight] = useState(WIDGET_MIN_HEIGHT);
   const [unsent, setUnsent] = useState<string | null>(null);
+  const [link, setLink] = useState<string | null>(null);
   // The theme mode the frame last got, in its document or a message.
   const frameMode = useRef<WidgetThemeMode | null>(null);
   const lastAlive = useRef(0);
   const shownHeight = useRef(WIDGET_MIN_HEIGHT);
   const lastPromptAt = useRef(-Infinity);
+  const lastLinkAt = useRef(-Infinity);
   // What the live document last got, and whether that was the final code.
   const rendered = useRef<{ markup: string; final: boolean } | null>(null);
 
@@ -214,6 +216,17 @@ export const WidgetCard = memo(function WidgetCard({
           });
           return;
         }
+        case "link": {
+          // A link opens only after the user confirms it here, also in a
+          // shared chat; the same user action gate as a message applies.
+          if (document.activeElement !== frame) return;
+          const now = Date.now();
+          if (now - lastLinkAt.current < WIDGET_PROMPT_INTERVAL_MS) return;
+          lastLinkAt.current = now;
+          frame.parentElement?.focus({ preventScroll: true });
+          setLink(message.url);
+          return;
+        }
       }
     };
     window.addEventListener("message", onMessage);
@@ -321,6 +334,37 @@ export const WidgetCard = memo(function WidgetCard({
           <Text font="secondary-body" color="text-03">
             {notice}
           </Text>
+        </div>
+      )}
+      {link !== null && (
+        <div
+          role="group"
+          aria-label={t("link.title")}
+          data-testid="widget-link"
+          className="answer-widget-link"
+        >
+          <Text font="secondary-body" color="text-03">
+            {t("link.title")}
+          </Text>
+          <span className="answer-widget-link-url">{link}</span>
+          <div className="answer-widget-link-actions">
+            <Button
+              size="2xs"
+              prominence="tertiary"
+              onClick={() => setLink(null)}
+            >
+              {t("link.cancel")}
+            </Button>
+            <Button
+              size="2xs"
+              onClick={() => {
+                window.open(link, "_blank", "noopener,noreferrer");
+                setLink(null);
+              }}
+            >
+              {t("link.open")}
+            </Button>
+          </div>
         </div>
       )}
       {unsent !== null && send && (

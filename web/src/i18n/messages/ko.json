@@ -12373,7 +12373,12 @@
           "runtimeError": "이 시각 자료에 오류가 있습니다"
         },
         "sendFailed": "시각 자료의 메시지를 보낼 수 없습니다",
-        "retry": "다시 시도"
+        "retry": "다시 시도",
+        "link": {
+          "title": "이 링크를 여시겠습니까?",
+          "open": "링크 열기",
+          "cancel": "취소"
+        }
       },
       "messageSwitcher": {
         "disabledWhileStreaming": {
