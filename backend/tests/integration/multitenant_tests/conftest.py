@@ -14,7 +14,6 @@ import pytest
 
 _LOG_DIR = Path(__file__).resolve().parents[3] / "log"
 _THREAD_DUMP_INTERVAL_S = 120
-# Every onyx module logs through this one logger.
 _ONYX_LOGGER = "onyx.utils.logger"
 
 

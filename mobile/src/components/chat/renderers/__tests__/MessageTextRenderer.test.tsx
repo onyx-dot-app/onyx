@@ -55,7 +55,6 @@ describe("MessageTextRenderer", () => {
         {renderResults}
       </MessageTextRenderer>,
     );
-    // animate=false snaps the typewriter to full immediately.
     expect(mockMarkdownProps?.content).toBe("Hello world");
     expect(mockMarkdownProps?.isStreaming).toBe(false);
   });

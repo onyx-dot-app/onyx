@@ -295,7 +295,6 @@ def find_matching_standard_answers(
                 matching_standard_answers.append((standard_answer, match_group))
 
         else:
-            # Remove punctuation and split the keyword into individual words
             keyword_words = set(
                 "".join(
                     char
@@ -304,12 +303,10 @@ def find_matching_standard_answers(
                 ).split()
             )
 
-            # Remove punctuation and split the query into individual words
             query_words = "".join(
                 char for char in query.lower() if char not in string.punctuation
             ).split()
 
-            # Check if all of the keyword words are in the query words
             if standard_answer.match_any_keywords:
                 for word in query_words:
                     if word in keyword_words:

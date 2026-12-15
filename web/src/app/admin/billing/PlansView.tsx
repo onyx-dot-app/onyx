@@ -24,12 +24,7 @@ import "@/app/admin/billing/billing.css";
 import type { IconProps } from "@opal/types";
 import Card from "@/refresh-components/cards/Card";
 import { Button, Text } from "@opal/components";
-
-const SALES_URL = "https://www.onyx.app/contact-sales";
-
-// ----------------------------------------------------------------------------
-// Types
-// ----------------------------------------------------------------------------
+import { CONTACT_SALES_URL } from "@/lib/constants";
 
 interface PlanFeature {
   icon: React.FunctionComponent<IconProps>;
@@ -50,10 +45,6 @@ interface PlanConfig {
   featuresPrefix: string;
   isCurrentPlan?: boolean;
 }
-
-// ----------------------------------------------------------------------------
-// PlanCard (inlined)
-// ----------------------------------------------------------------------------
 
 function PlanCard({
   icon: Icon,
@@ -85,7 +76,6 @@ function PlanCard({
         padding={4}
         height="fit"
       >
-        {/* Title */}
         <Section flexDirection="column" alignItems="start" gap={1} width="full">
           <Icon size={24} />
           <Text font="heading-section" color="text-04">
@@ -93,7 +83,6 @@ function PlanCard({
           </Text>
         </Section>
 
-        {/* Pricing */}
         <Section
           flexDirection="row"
           justifyContent="start"
@@ -117,7 +106,6 @@ function PlanCard({
           </div>
         </Section>
 
-        {/* Button */}
         <div className="plan-card-button">
           {isCurrentPlan ? (
             // Not a button: it states which plan you are on. It only ever
@@ -154,7 +142,6 @@ function PlanCard({
         </div>
       </Section>
 
-      {/* Features */}
       <div
         className="plan-card-features-container"
         data-hidden={hideFeatures ? "true" : "false"}
@@ -199,10 +186,6 @@ function PlanCard({
     </Card>
   );
 }
-
-// ----------------------------------------------------------------------------
-// PlansView
-// ----------------------------------------------------------------------------
 
 interface PlansViewProps {
   hasSubscription?: boolean;
@@ -268,7 +251,7 @@ export default function PlansView({
       description: t("plans.enterprise.description"),
       buttonLabel: t("plans.enterprise.button.label"),
       buttonVariant: "secondary",
-      href: SALES_URL,
+      href: CONTACT_SALES_URL,
       features: enterpriseFeatures,
       featuresPrefix: t("plans.enterprise.featuresPrefix"),
       isCurrentPlan: !!hasLicense && !hasSubscription,

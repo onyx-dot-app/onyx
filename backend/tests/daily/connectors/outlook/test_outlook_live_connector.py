@@ -250,8 +250,6 @@ def test_calendar_walk_yields_the_meeting_under_the_calendar_node(
     for attendee in EVENT_ATTENDEES:
         assert attendee in text, text
 
-    # The meeting request the organizer sent shares the event's subject, and
-    # replies fold into it and turn an attendee into a sender.
     invitation = _conversation_sent_by_mailbox(result.documents, EVENT_SUBJECT)
     on_thread = _emails(invitation.primary_owners) | _emails(
         invitation.secondary_owners

@@ -87,9 +87,9 @@ describe("useLanguageModels", () => {
   test("useVisionLanguageModels keeps only visible image-input models", () => {
     const model = (
       name: string,
-      is_visible: boolean,
+      is_enabled: boolean,
       supports_image_input: boolean
-    ) => ({ name, is_visible, supports_image_input });
+    ) => ({ name, is_enabled, supports_image_input });
     const providers = [
       {
         name: "Mixed",

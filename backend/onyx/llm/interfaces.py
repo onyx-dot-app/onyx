@@ -6,6 +6,13 @@ from collections.abc import Generator
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.custom_config_mapping import map_custom_config_to_model_kwargs
+from onyx.llm.model_capabilities import (
+    ToolFamily,
+    is_claude_model,
+    model_identity_names,
+    tool_results_take_images,
+)
 from onyx.llm.models import (
     AssistantMessage,
     GenerationEvent,
@@ -54,6 +61,8 @@ class LLMConfig(BaseModel):
     api_base: str | None = None
     api_version: str | None = None
     deployment_name: str | None = None
+    # The model behind an aliased deployment; its identity when set.
+    base_model: str | None = None
     custom_config: dict[str, str] | None = None
     max_input_tokens: int
     supports_images: bool | None = None
@@ -61,13 +70,51 @@ class LLMConfig(BaseModel):
     reasoning_effort_default: ReasoningEffort | None = None
     reasoning_effort_user_default: ReasoningEffort | None = None
     reasoning_effort_max: ReasoningEffort | None = None
-    # Admin-configured flag, for models the catalog does not know.
     supports_reasoning: bool = False
-    # The saved model configuration this LLM runs, when there is one. Admin
-    # cost overrides are keyed on it.
     model_configuration_id: int | None = None
-    # This disables the "model_" protected namespace for pydantic
     model_config = ConfigDict(protected_namespaces=())
+
+    @property
+    def endpoint(self) -> str | None:
+        """The API base that requests go to: `api_base`, or the one that
+        `custom_config` sets when it is unset, as at dispatch."""
+        if self.api_base:
+            return self.api_base
+        endpoint = map_custom_config_to_model_kwargs(
+            self.model_provider, self.custom_config, self.api_key, None
+        ).model_kwargs.get("api_base")
+        return endpoint if isinstance(endpoint, str) else None
+
+    @property
+    def catalog_model(self) -> str:
+        """The name the model catalog prices this model by: the model behind
+        an aliased deployment, else the model name (model_identity_names)."""
+        return model_identity_names(
+            self.model_name, self.deployment_name, self.base_model
+        )[0]
+
+    @property
+    def tool_family(self) -> ToolFamily:
+        """The tool shapes that this model gets."""
+        return (
+            ToolFamily.CLAUDE
+            if is_claude_model(
+                model_identity_names(
+                    self.model_name, self.deployment_name, self.base_model
+                )
+            )
+            else ToolFamily.OPENAI
+        )
+
+    @property
+    def tool_results_take_images(self) -> bool:
+        """Whether the request route takes images inside a tool result."""
+        return tool_results_take_images(
+            self.model_provider,
+            self.model_name,
+            self.deployment_name,
+            self.custom_config,
+        )
 
 
 class LLM(abc.ABC):

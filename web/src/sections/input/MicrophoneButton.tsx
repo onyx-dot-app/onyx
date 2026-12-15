@@ -4,7 +4,8 @@ import { IconLoader } from "@opal/loaders";
 import { useCallback, useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
-import { SvgMicrophone } from "@opal/icons";
+import { SvgMicrophone, SvgStop } from "@opal/icons";
+import type { IconProps } from "@opal/types";
 import { useVoiceRecorder } from "@/hooks/useVoiceRecorder";
 import { useVoiceMode } from "@/providers/VoiceModeProvider";
 import { toast } from "@opal/layouts";
@@ -35,14 +36,21 @@ interface MicrophoneButtonProps {
   onRecordingStart?: () => void;
   /** Existing message text to prepend to transcription (append mode) */
   currentMessage?: string;
-  /** Called when mute state changes */
-  onMuteChange?: (isMuted: boolean) => void;
-  /** Ref to expose setMuted function to parent */
-  setMutedRef?: React.MutableRefObject<((muted: boolean) => void) | null>;
   /** Called with current microphone audio level (0-1) for waveform visualization */
   onAudioLevel?: (level: number) => void;
   /** Whether current chat is a new session (used to reset auto-listen arming) */
   isNewSession?: boolean;
+}
+
+/** Stop, in the recording waveform's orange: the button's own icon color
+ *  is a class, so an inline color wins. */
+function SvgStopRecording(props: IconProps) {
+  return (
+    <SvgStop
+      {...props}
+      style={{ ...props.style, color: "var(--theme-orange-05)" }}
+    />
+  );
 }
 
 function MicrophoneButton({
@@ -56,8 +64,6 @@ function MicrophoneButton({
   stopRecordingRef,
   onRecordingStart,
   currentMessage = "",
-  onMuteChange,
-  setMutedRef,
   onAudioLevel,
   isNewSession = false,
 }: MicrophoneButtonProps) {
@@ -69,8 +75,6 @@ function MicrophoneButton({
     manualStopCount,
   } = useVoiceMode();
 
-  // Refs for tracking state across renders
-  // Track whether TTS was actually playing audio (not just loading)
   const wasTTSActuallyPlayingRef = useRef(false);
   const manualStopRequestedRef = useRef(false);
   const lastHandledManualStopCountRef = useRef(manualStopCount);
@@ -78,7 +82,6 @@ function MicrophoneButton({
   const hasManualRecordStartRef = useRef(false);
   // Prevent late transcript events from repopulating input after auto-send.
   const suppressTranscriptUpdatesRef = useRef(false);
-  // Snapshot of existing message text when recording starts (for append mode)
   const messagePrefixRef = useRef("");
   const currentMessageRef = useRef(currentMessage);
 
@@ -86,15 +89,12 @@ function MicrophoneButton({
     currentMessageRef.current = currentMessage;
   }, [currentMessage]);
 
-  // Helper to combine prefix with new transcript
   const withPrefix = useCallback((text: string) => {
     const prefix = messagePrefixRef.current;
     if (!prefix) return text;
     return prefix + (prefix.endsWith(" ") ? "" : " ") + text;
   }, []);
 
-  // Handler for VAD (Voice Activity Detection) triggered auto-send.
-  // VAD runs server-side in the STT provider and detects when the user stops speaking.
   const handleFinalTranscript = useCallback(
     (text: string) => {
       const combined = withPrefix(text);
@@ -117,13 +117,11 @@ function MicrophoneButton({
     isRecording,
     isStarting,
     isProcessing,
-    isMuted,
     error,
     liveTranscript,
     audioLevel,
     startRecording,
     stopRecording,
-    setMuted,
   } = useVoiceRecorder({
     onFinalTranscript: handleFinalTranscript,
     autoStopOnSilence: autoSend,
@@ -136,29 +134,14 @@ function MicrophoneButton({
     }
   }, [stopRecording, stopRecordingRef]);
 
-  // Expose setMuted to parent
-  useEffect(() => {
-    if (setMutedRef) {
-      setMutedRef.current = setMuted;
-    }
-  }, [setMuted, setMutedRef]);
-
-  // Notify parent when mute state changes
-  useEffect(() => {
-    onMuteChange?.(isMuted);
-  }, [isMuted, onMuteChange]);
-
-  // Forward audio level to parent for waveform visualization
   useEffect(() => {
     onAudioLevel?.(audioLevel);
   }, [audioLevel, onAudioLevel]);
 
-  // Notify parent when recording state changes
   useEffect(() => {
     onRecordingChange?.(isRecording);
   }, [isRecording, onRecordingChange]);
 
-  // Update input with live transcript as user speaks (appending to existing text)
   useEffect(() => {
     if (
       isRecording &&
@@ -171,7 +154,6 @@ function MicrophoneButton({
 
   const handleClick = useCallback(async () => {
     if (isRecording) {
-      // When recording, clicking the mic button stops recording
       manualStopRequestedRef.current = true;
       try {
         const finalTranscript = await stopRecording();
@@ -273,7 +255,6 @@ function MicrophoneButton({
     if (isTTSPlaying) {
       wasTTSActuallyPlayingRef.current = true;
     } else if (!isTTSPlaying && !isTTSLoading && !isAwaitingAutoPlaybackStart) {
-      // Reset when TTS is completely done
       wasTTSActuallyPlayingRef.current = false;
     }
   }, [
@@ -318,7 +299,12 @@ function MicrophoneButton({
     }
   }, [error]);
 
-  const icon = isStarting || isProcessing ? IconLoader : SvgMicrophone;
+  const icon =
+    isStarting || isProcessing
+      ? IconLoader
+      : isRecording
+        ? SvgStopRecording
+        : SvgMicrophone;
 
   // Disable when processing or TTS is playing (don't want to pick up TTS audio)
   const isDisabled =
@@ -329,8 +315,11 @@ function MicrophoneButton({
     isTTSLoading ||
     isAwaitingAutoPlaybackStart;
 
-  // Recording = darkened (primary), not recording = light (tertiary)
-  const prominence = isRecording ? "primary" : "tertiary";
+  const label = isStarting
+    ? t("microphoneButton.startingRecording.ariaLabel")
+    : isRecording
+      ? t("microphoneButton.stopRecording.ariaLabel")
+      : t("microphoneButton.startRecording.ariaLabel");
 
   return (
     <Button
@@ -338,14 +327,9 @@ function MicrophoneButton({
       icon={icon}
       onClick={handleClick}
       aria-busy={isStarting}
-      aria-label={
-        isStarting
-          ? t("microphoneButton.startingRecording.ariaLabel")
-          : isRecording
-            ? t("microphoneButton.stopRecording.ariaLabel")
-            : t("microphoneButton.startRecording.ariaLabel")
-      }
-      prominence={prominence}
+      aria-label={label}
+      tooltip={label}
+      prominence="tertiary"
     />
   );
 }

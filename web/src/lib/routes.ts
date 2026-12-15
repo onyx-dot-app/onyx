@@ -18,3 +18,12 @@ export function routeWithQuery<P extends string>(
   }
   return `${pathname as P}?${searchParams.toString()}`;
 }
+
+/** Formats a path and query so that equal locations give equal keys. */
+export function locationKey(
+  pathname: string,
+  search: string | URLSearchParams
+): string {
+  const query = new URLSearchParams(search).toString();
+  return query ? `${pathname}?${query}` : pathname;
+}

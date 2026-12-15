@@ -1,4 +1,4 @@
-import { test, expect, Page } from "@playwright/test";
+import { test, expect, Page } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { AdminConnectorDetailPage } from "@tests/e2e/pages/AdminConnectorDetailPage";
@@ -114,7 +114,6 @@ test.describe("InlineFileManagement", () => {
     await page.waitForLoadState("networkidle");
 
     await new AdminConnectorDetailPage(page).openFilesEditor();
-    await page.waitForTimeout(500);
     await uploadTestFile(
       page,
       "test-document.txt",
@@ -130,7 +129,6 @@ test.describe("InlineFileManagement", () => {
     await page.waitForLoadState("networkidle");
 
     await new AdminConnectorDetailPage(page).openFilesEditor();
-    await page.waitForTimeout(500);
     await uploadTestFile(
       page,
       "file-to-remove.txt",
@@ -146,7 +144,6 @@ test.describe("InlineFileManagement", () => {
     await page.waitForLoadState("networkidle");
 
     await new AdminConnectorDetailPage(page).openFilesEditor();
-    await page.waitForTimeout(500);
     await uploadTestFile(
       page,
       "confirm-test.txt",
@@ -175,7 +172,6 @@ test.describe("InlineFileManagement", () => {
     await page.waitForLoadState("networkidle");
 
     await new AdminConnectorDetailPage(page).openFilesEditor();
-    await page.waitForTimeout(500);
     await uploadTestFile(
       page,
       "discard-test.txt",

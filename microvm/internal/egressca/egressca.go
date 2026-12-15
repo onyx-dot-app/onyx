@@ -1,5 +1,5 @@
 // Package egressca reads and checks the deployment egress CA: the public
-// certificate of the sandbox-proxy CA that VMs must trust (ENG-4648).
+// certificate of the sandbox-proxy CA that VMs must trust.
 //
 // The root drive has no CA. The agent reads the CA at each Create and sends
 // it to the guest daemon with SetKey; the daemon installs it at Init.
@@ -211,7 +211,6 @@ func (c *Cached) Get(ctx context.Context) (ca *CA, refreshErr error, err error) 
 		}
 		failed := c.lastErr != nil && now.Sub(c.failedAt) < orDefault(c.RetryAfter, DefaultRetryAfter)
 		if started || (failed && c.reading == nil) {
-			// This caller's read is done, or a read failed a short time ago.
 			lastErr := c.lastErr
 			c.mu.Unlock()
 			if usable != nil {
@@ -241,8 +240,6 @@ func (c *Cached) Get(ctx context.Context) (ca *CA, refreshErr error, err error) 
 	}
 }
 
-// read reads Src once and closes done. It does not use the caller's
-// cancellation: the result serves every caller.
 func (c *Cached) read(ctx context.Context, done chan struct{}) {
 	rctx, cancel := context.WithTimeout(ctx, orDefault(c.ReadTimeout, DefaultReadTimeout))
 	fresh, err := c.Src.CA(rctx)

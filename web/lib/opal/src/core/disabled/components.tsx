@@ -3,10 +3,10 @@ import React from "react";
 import { Tooltip, type TooltipAlign, type TooltipSide } from "@opal/components";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import type { RichStr, WithoutStyles } from "@opal/types";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import {
+  AncestorDimsContext,
+  useAncestorDims,
+} from "@opal/core/disabled/context";
 
 interface DisabledProps extends WithoutStyles<
   React.HTMLAttributes<HTMLDivElement>
@@ -42,12 +42,15 @@ interface DisabledProps extends WithoutStyles<
   /** Where the tooltip sits along its side. See `Tooltip`'s `align`. @default "center" */
   tooltipAlign?: TooltipAlign;
 
+  /**
+   * Hides the tooltip while it stays mounted, for a region whose reason holds
+   * only in some of its disabled states. Prefer it to dropping `tooltip`,
+   * which would remount the children.
+   */
+  tooltipHidden?: boolean;
+
   children?: React.ReactNode;
 }
-
-// ---------------------------------------------------------------------------
-// Disabled
-// ---------------------------------------------------------------------------
 
 /**
  * Wrapper component that applies baseline disabled CSS (opacity, cursor,
@@ -76,11 +79,13 @@ function Disabled({
   tooltip,
   tooltipSide = "end",
   tooltipAlign = "center",
+  tooltipHidden = false,
   ref,
   children,
   ...rest
 }: DisabledProps) {
-  const showTooltip = disabled && tooltip;
+  const ancestorDims = useAncestorDims();
+  const showTooltip = disabled && tooltip && !tooltipHidden;
   const enableClick = allowClick || showTooltip;
   // The CSS only blocks the pointer. A disabled fieldset also takes the form
   // controls inside out of the tab order and stops keyboard input. It is
@@ -107,10 +112,13 @@ function Disabled({
         aria-live="polite"
         aria-atomic="true"
       >
-        {disabled && tooltip ? toPlainString(tooltip) : ""}
+        {showTooltip ? toPlainString(tooltip) : ""}
       </span>
       <fieldset disabled={blockKeyboard} className="contents">
-        {children}
+        {/* Always rendered, so toggling `disabled` does not remount. */}
+        <AncestorDimsContext.Provider value={ancestorDims || Boolean(disabled)}>
+          {children}
+        </AncestorDimsContext.Provider>
       </fieldset>
     </div>
   );
@@ -132,4 +140,4 @@ function Disabled({
   );
 }
 
-export { Disabled, type DisabledProps };
+export { Disabled, useAncestorDims, type DisabledProps };

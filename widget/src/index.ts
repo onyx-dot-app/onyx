@@ -5,7 +5,6 @@
 
 import { OnyxChatWidget } from "./widget";
 
-// Define the custom element
 if (
   typeof customElements !== "undefined" &&
   !customElements.get("onyx-chat-widget")

@@ -35,7 +35,6 @@ export function GroupsMultiSelect<T extends GroupsMultiSelectFormType>({
   } = useUserGroups();
   const businessTier = useTierAtLeast(Tier.BUSINESS);
 
-  // Show loading state while checking enterprise features or loading groups
   if (userGroupsIsLoading || businessTier === undefined) {
     return (
       <div className="mb-4">

@@ -18,8 +18,6 @@ def test_corpus_is_large_and_unique() -> None:
 
 
 def test_corpus_varies_in_length() -> None:
-    # A corpus of same-shaped questions clusters in the embedding space and
-    # under-samples real query traffic.
     lengths = [len(m) for m in corpus.DEFAULT_MESSAGES]
     assert min(lengths) <= 40, "no short keyword-style queries"
     assert max(lengths) >= 120, "no long multi-clause queries"

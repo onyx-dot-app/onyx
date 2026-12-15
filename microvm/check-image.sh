@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Checks a built host agent image (ENG-4607).
+# Checks a built host agent image.
 # Usage: check-image.sh <image ref>
 #
 # - host-agent runs (--help).
 # - nsenter is on PATH.
-# - mkfs.ext4 is on PATH and supports -d (managed drive images, ENG-4614).
+# - mkfs.ext4 is on PATH and supports -d (managed drive images).
+# - mkfs.xfs is on PATH and makes reflink file systems (the loop store).
+# - python3 is not in the image, and the xfsprogs dpkg record is (for scanners).
 # - /opt/craft-fc passes deployment/craft-fc/check-artifacts.sh.
 # - firecracker and jailer match the SHA256 pins that the agent checks at start
 #   (internal/binaries/binaries.go), so the agent does not refuse them.
@@ -24,7 +26,6 @@ fail() {
 
 run() { docker run --rm --platform linux/amd64 --entrypoint "$1" "${image}" "${@:2}"; }
 
-# The Go flag package prints the usage and exits 0 on --help.
 if help="$(run /usr/local/bin/host-agent --help 2>&1)" && grep -q -- '-data-dir' <<<"${help}"; then
   pass "host-agent --help"
 else
@@ -37,11 +38,28 @@ else
   fail "nsenter is not on PATH"
 fi
 
-# Builds a small image from a directory, as the managed drive build does.
 if run sh -c 'mkdir -p /tmp/d && echo ok >/tmp/d/f && mkfs.ext4 -q -F -d /tmp/d /tmp/i.ext4 4M' >/dev/null; then
   pass "mkfs.ext4 -d"
 else
   fail "mkfs.ext4 -d does not work (e2fsprogs)"
+fi
+
+if run sh -c 'truncate -s 1G /tmp/s.img && mkfs.xfs -q -K -s size=4096 -m reflink=1 -L craft-fc /tmp/s.img' >/dev/null; then
+  pass "mkfs.xfs -m reflink=1"
+else
+  fail "mkfs.xfs -m reflink=1 does not work (xfsprogs)"
+fi
+
+if run sh -c 'command -v python3 || ls -d /usr/bin/python3* /usr/lib/python3* 2>/dev/null | grep -q .' >/dev/null 2>&1; then
+  fail "python3 is in the image"
+else
+  pass "no python3"
+fi
+
+if run test -s /var/lib/dpkg/status.d/xfsprogs; then
+  pass "xfsprogs dpkg record"
+else
+  fail "/var/lib/dpkg/status.d/xfsprogs is missing: scanners do not see mkfs.xfs"
 fi
 
 export_dir="$(mktemp -d)"

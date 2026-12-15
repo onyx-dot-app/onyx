@@ -12,10 +12,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// auditBinary is the standalone auditor installed by the `audit` extra.
 const auditBinary = "ods-audit"
 
-// installHint tells the user how to get the auditor.
 const installHint = `The auditor ships separately because its scanner is most of the download.
 
 Install it with the "audit" extra:
@@ -48,8 +46,6 @@ Run "` + auditBinary + ` --help" for the full reference.`,
 	}
 }
 
-// runAudit returns the process exit code: the auditor's own, or 1 when it is
-// not installed.
 func runAudit(cmd *cobra.Command, args []string) int {
 	bin, err := resolveAuditBinary()
 	if err != nil {
@@ -65,7 +61,6 @@ func runAudit(cmd *cobra.Command, args []string) int {
 	c := exec.Command(bin, args...)
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := c.Run(); err != nil {
-		// Pass the exit code through: `ods audit` gates deploys on it.
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
 			// A signal kill has no exit code, and ExitCode() reports -1 for it.
@@ -79,7 +74,6 @@ func runAudit(cmd *cobra.Command, args []string) int {
 	return 0
 }
 
-// resolveAuditBinary finds the auditor next to this binary, then on PATH.
 func resolveAuditBinary() (string, error) {
 	exeDir := ""
 	if exe, err := os.Executable(); err == nil {

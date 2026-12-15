@@ -5,8 +5,8 @@
 > stream, the support log export and query history.
 
 **Verified against:** `6bac4e012f` (2026-10-29)
-**Edition:** CE for metrics, tracing, usage accounting and audit logging. EE
-for the usage report, log export, query history and workspace analytics.
+**Edition:** CE for metrics, tracing and usage accounting. EE for audit
+logging, the usage report, log export, query history and workspace analytics.
 
 ---
 
@@ -28,7 +28,10 @@ for the usage report, log export, query history and workspace analytics.
 - **A user** sees their own token and cost usage, and their budget, in
   Settings > Usage. **An admin** sees usage per user and for system work such
   as contextual RAG, resets a user's usage, and sets per-model prices. On EE,
-  an admin downloads a usage report ZIP with CSVs and a PDF.
+  an admin downloads a usage report ZIP with CSVs and a PDF. Pending and
+  failed manual report jobs remain visible after a reload. The hourly export
+  cleanup fails lost or stalled jobs and keeps failures for 24 hours. An admin
+  starts a new report to retry.
 - **A security team** reads audit events (logins, permission changes,
   credential access, denied scoped writes) as JSON lines on the `onyx.audit`
   logger and ships them to a SIEM. Onyx has no page or API to read them
@@ -38,8 +41,10 @@ for the usage report, log export, query history and workspace analytics.
   the stdout and events of every pod. A second start during an export gets a
   429.
 - **An EE admin with query-history permission** reads and exports chat
-  sessions. The `query_history_type` setting can hide user emails or turn the
-  feature off.
+  sessions. Each answer lists the messages its response accepted while it
+  ran, such as mid-response user messages and background agent results, in
+  model order. The `query_history_type` setting can hide user emails or turn
+  the feature off.
 - **An EE admin** sees workspace analytics: query, active-user, Slack bot and
   per-agent counts. A user with agent-analytics permission sees the stats of
   an agent.
@@ -59,8 +64,9 @@ log export, query history and the EE workspace analytics.
 
 Neighbours own:
 - [[rate-and-usage-limits]]: budgets that read the `user_usage` ledger, and
-  the cloud `tenant_usage` counters. Both tables say "usage". They are
-  unrelated: this component writes `user_usage`, and limits own `tenant_usage`.
+  the cloud `tenant_usage_counter` counters. Both tables say "usage". They are
+  unrelated: this component writes `user_usage`, and limits own
+  `tenant_usage_counter`.
 - [[fleet-telemetry]]: events sent to the Onyx fleet service. Cloud PostHog
   product analytics (`mt_cloud_telemetry`) stay with this component. They
   run only under `MULTI_TENANT`.
@@ -113,6 +119,13 @@ function span per tool call, with `ToolInvocation.trace_metadata` as the span's
 `code_mode_cell` span, the parent of its nested tool spans
 ([[code-execution]]).
 
+**Indexing attribution.** An enrichment batch opens a metadata-only root after prepare selects documents
+for indexing and there is no active trace. Retries share that batch root. Filter batch roots by `tenant_id` and `attempt_id`
+to follow a connector indexing attempt across workers. `batch_num` identifies
+the batch and `request_id` distinguishes executions. Other indexing paths may
+have no connector attempt. Braintrust generation spans carry their own
+`metadata.flow` at start, including when a worker never reports completion.
+
 **Usage and cost.** `UserUsageTracingProcessor` takes each generation span with
 token usage, and each image generation span. It prices the span with `llm/cost.py:compute_cost_cents`, and upserts additive
 rows in `user_usage` from a background drain thread. A span with
@@ -143,10 +156,33 @@ counters of the use of that capacity carry `tenant_id`.
 `tools/tool_implementations/code_mode/sandbox.py` and
 `tools/tool_implementations/code_mode/cells.py` update them where they own the state ([[code-execution]]).
 
-**Audit.** `utils/audit.py:emit_audit_event` writes one JSON line to the child
-logger `onyx.audit.<ocsf_class>`. The module owns its stdout handler, set at
-import, because root-logger propagation drops the events under uvicorn.
+**Audit.** Call sites use `backend/onyx/utils/audit.py:emit_audit_event`, which
+does nothing unless EE is loaded. The EE `backend/ee/onyx/utils/audit.py:emit_audit_event`
+writes one JSON line to the child logger `onyx.audit.<ocsf_class>`, but only for a tenant on
+the Enterprise tier (`backend/ee/onyx/utils/audit.py:audit_enabled_for_tenant`, cached per
+process for 60 s, fails open). The credential-access line uses the same gate. The EE module
+owns its stdout handler, set at import, because root-logger propagation drops
+the events under uvicorn.
 High-volume actions pass a `dedup_key`, which a Redis `SET NX` checks.
+`backend/onyx/utils/audit.py:actor_from_user` adds the request's credential
+(`credential_type`, `credential_id`, `oauth_client_id`) when the user is the requester. Build
+the actor in the request: a streamed response body can run after the request contextvars end.
+Each action maps to an `AuditEventCategory` (`backend/ee/onyx/utils/audit.py:_CATEGORY_BY_ACTION`,
+guarded at import). An admin picks categories in security settings (`audit_event_categories`,
+Enterprise only); user activity (`chat`, `search`, `llm_gateway`, `file_download`) is off by
+default, and `settings.security_settings_change` is always written. Activity events: chat in
+`backend/onyx/chat/execution.py:ChatTurnExecution._emit_message_audit` (one per finished
+response, none for a parked run), search in `backend/onyx/server/features/search/api.py:_run_search`
+(which MCP calls over HTTP) and `backend/ee/onyx/search/process_search_query.py:stream_search_query`,
+the gateway in the tracing processor `backend/ee/onyx/tracing/audit_processor.py`, and chat file
+downloads. Query text reaches an event only through `query_text=`, and only when
+`audit_include_query_text` is on and query history is `normal`.
+Each written event also counts in `backend/ee/onyx/utils/audit_stats.py`: a bounded queue and one
+writer thread per process keep the cache write off the caller (hourly buckets, last event time at
+most once a minute per process; a full queue drops counts), which
+`GET /admin/security/audit-status` (`backend/ee/onyx/server/security/api.py`) reports.
+`web/src/views/admin/AuditLogsSection.tsx` on the Security & Hardening page shows that status,
+the category switches and the docs link (Enterprise, self-hosted only).
 
 **Log export.** `ee/onyx/server/log_export/api.py:start_log_export` sends a
 collect task to the queue of each worker type, collects its own logs inline,
@@ -163,15 +199,11 @@ and starts the Kubernetes collection in a thread. Each piece has 90 s.
    budgets do not count it. A new Celery task or endpoint that calls an LLM
    must wrap its work in `tracing/framework/create.py:trace` or
    `tracing/framework/create.py:ensure_trace`.
-   **Trap: the chat root trace ends at the first suspension.**
-   `chat/execution.py:ChatTurnExecution._run_response` wraps only
-   `chat_agent.start(background=False)` in `trace`. The call returns when the
-   run suspends on a `ChildRunWait` (deep research, coding agent). Steps that
-   resume after the children finish run in a thread with the copied context
-   of the ended trace (`agents/runtime.py:Run._wake_execution`). Langfuse then
-   makes orphan spans, and the per-trace incognito drop no longer applies. A
-   root trace must stay open until the run is terminal, or each processor must
-   handle spans after trace end.
+   `chat/execution.py:ChatTurnExecution.run` owns one trace for the turn's
+   models and child agents. It stays open through suspension and until all
+   locally owned child work drains, including background agents after the
+   browser stream closes. Ending the trace earlier loses provider parent
+   links and per-trace content controls for later spans.
 2. `tag-llm-flow` **Tag each new LLM, embedding, rerank, image or voice call
    with an `LLMFlow`.** Set `GenerationContext.flow` on `invoke` or `stream`,
    or use `tracing/llm_utils.py:llm_generation_span` or
@@ -182,8 +214,10 @@ and starts the Kubernetes collection in a thread. Each piece has 90 s.
    processor must mask and must drop incognito traces.** Braintrust masks
    through `tracing/dynamic_processor.py:_build_braintrust_processor`, which
    calls `braintrust.set_masking_function`. Langfuse masks in
-   `tracing/langfuse_tracing_processor.py:LangfuseTracingProcessor._mask_if_enabled`,
-   on by default. At trace start each processor calls
+   `tracing/langfuse_tracing_processor.py:LangfuseTracingProcessor._bound_and_mask`,
+   always. Both use `tracing/masking.py:bound_trace_data`, which masks each
+   whole string before it cuts it to `MASKING_LENGTH`. At trace start each
+   processor calls
    `tracing/incognito.py:suppresses_external_traces`. When it is true, the
    processor drops the whole trace, spans included. Only a `USAGE_ONLY`
    incognito turn makes it true. A new destination must do both.
@@ -203,15 +237,20 @@ and starts the Kubernetes collection in a thread. Each piece has 90 s.
    metric needs a `tenant_id` label or a single-tenant guard
    (`server/metrics/per_tenant.py`, `server/metrics/connector_state_metrics.py`).
    Never label a per-task series with a user string such as a connector name.
+   Tenant-keyed series must stay bounded as tenants churn:
+   `server/metrics/postgres_connection_pool.py:HeldConnectionsCollector`
+   exports only connections held now, and `server/metrics/per_tenant.py`
+   counts new requests of gated tenants under `tenant_id="gated"` (series
+   that a tenant made before it was gated stay until the process ends).
    A scrape-time collector must bound its read
    (`server/metrics/indexing_pipeline.py:_CachedCollector`). The metrics README
    gives the detail.
-7. `audit-actions-append-only` **The audit `utils/audit.py:AuditAction`
+7. `audit-actions-append-only` **The audit `backend/onyx/utils/audit.py:AuditAction`
    values are append-only.** SIEM rules match the exact string. Moving an action to
    another OCSF class changes its logger name, which also breaks a shipper
    filter. Update `audit_logs.mdx` with any schema change.
 8. `audit-never-raises` **Audit emission never raises and never logs a
-   secret.** `utils/audit.py:emit_audit_event` catches every exception, and dedup emits when
+   secret.** `backend/ee/onyx/utils/audit.py:emit_audit_event` catches every exception, and dedup emits when
    Redis is down. Do not put a secret in `extra`.
    `auth/scoped_permissions.py:_emit_denial` passes no dedup key, so each
    denied attempt emits its own event.
@@ -237,7 +276,9 @@ and starts the Kubernetes collection in a thread. Each piece has 90 s.
 12. `redact-span-errors` **Redact a span error first.**
     `llm/multi_llm.py:LitellmLLM.invoke` and `stream` pass the error through
     `redact_error` before `span.set_error`, so no provider credential reaches a
-    trace backend. Do the same in a new span.
+    trace backend. Do the same in a new span. On exceptional exit,
+    `SpanImpl.__exit__` records the exception type before ending the span if
+    the caller has not set an error. It does not record the exception text.
 
 ---
 
@@ -292,11 +333,12 @@ and starts the Kubernetes collection in a thread. Each piece has 90 s.
   [[llm-gateway#trace-inside-stream-worker]].
 - `add-trace-destination` **Add a trace destination.** Copy `tracing/langfuse_tracing_processor.py`.
   Add a builder to `tracing/dynamic_processor.py:build_delegates`, a row parser
-  to `tracing/provider_config.py`, and the checks in
+  and a case in `env_tracing_configured` to `tracing/provider_config.py` (the
+  admin page reads it to choose reconnect and delete), and the checks in
   [[#external-processor-mask-and-drop-incognito]].
-- `add-audit-action` **Add an audit action.** Append to `utils/audit.py:AuditAction`, map it to an
-  OCSF class in `utils/audit.py:_OCSF_CLASS_BY_ACTION`, and document it in
-  `audit_logs.mdx`. The module raises at import when an action has no class. Copy the
+- `add-audit-action` **Add an audit action.** Append to `backend/onyx/utils/audit.py:AuditAction`, map it to an
+  OCSF class in `backend/ee/onyx/utils/audit.py:_OCSF_CLASS_BY_ACTION`, and document it in
+  `audit_logs.mdx`. The EE module raises at import when an action has no class. Copy the
   `PERMISSION_DENIED` emit in `auth/scoped_permissions.py:_emit_denial`. List
   the emit sites with `git grep -l emit_audit_event backend`.
 - `investigate-missing-usage` **Investigate a call that is missing from usage

@@ -107,9 +107,251 @@ task keeps the pool full
 (`ee/onyx/background/celery/tasks/tenant_provisioning/tasks.py:check_available_tenants`).
 `ee/onyx/server/tenants/schema_management.py:build_tenant_schema` clones a
 stored SQL dump of the shard's template schema at the code's Alembic head
-(`ee/onyx/db/tenant_snapshot.py:apply_snapshot`). It runs the migration chain
+(`ee/onyx/db/tenant_snapshot.py:apply_snapshot`). The dump carries the
+template's ciphertext, so key rotation re-stores it
+(`ee/onyx/db/tenant_snapshot.py:refresh_template_snapshot`) after every clean
+execute pass over the template, whether or not a row changed. It runs the migration chain
 instead when no snapshot exists at that head, or when the schema already has
-tables from a failed build.
+tables from a failed build. On the playground (`IS_PLAYGROUND`),
+`ee/onyx/server/tenants/provisioning.py:check_playground_sign_up` refuses with a
+`PLAYGROUND_*` code. It first checks the address itself, without the control
+plane: a free-mail domain (gmail, proton and the like) gets
+`PLAYGROUND_FREE_MAIL`
+(`onyx/auth/free_mail_email_validator.py:is_free_mail_email`). The list is a
+curated set in the code plus HubSpot's free-mail provider list, downloaded
+through `onyx/auth/domain_blocklist.py:RemoteDomainBlocklist` (the same cache
+the disposable-domain check in `onyx/auth/disposable_email_validator.py` uses:
+hourly refresh in a background thread, conditional requests, SSRF-guarded fetch
+with a 5 MB cap). The curated set answers while the first download runs. Then
+it asks the control plane (`POST /sign-up-domain`) and refuses when the address
+or its domain has used its access, or when a team from the domain has a running
+trial and the person did not choose "start a new team" (`start_new_team`, a
+value in the signed OAuth state; the playground has no password form). The web
+shows one page per code on `/auth/error`
+(`web/src/app/auth/error/AuthErrorContent.tsx`). A control plane that does not
+answer refuses too (`PLAYGROUND_CHECK_FAILED`): no tenant without the rules.
+
+**Playground daily cap.** After the rules, a new playground tenant takes one of
+the day's slots (`ee/onyx/server/tenants/signup_cap.py:playground_signup_slot`):
+an atomic increment of a per-UTC-day counter in the shared cache, taken before
+the pool step so a tenant still being built counts. Past
+`PLAYGROUND_DAILY_SIGNUP_CAP` the sign-up is refused with
+`PLAYGROUND_SIGNUP_FULL`. A sign-up that fails after taking a slot gives it
+back. The API server does not start on the playground without a positive cap
+(`onyx/main.py:validate_playground_settings`). A cache that does not answer lets
+the sign-up in. When the pool is empty the tenant is built inside the request,
+and the build is logged when it passes 120 s.
+
+**Sign-up codes.** When `CLOUD_SIGNUP_CODES` holds codes, a new tenant needs
+one. `ee/onyx/server/tenants/provisioning.py:check_cloud_signup_code` refuses
+with `CLOUD_SIGNUP_CODE_REQUIRED`, which has a page on `/auth/error`. It runs in
+`get_or_provision_tenant` after the mapping lookup, so a member or an invited
+user never needs a code, and a caller that passes no code can only resolve an
+existing tenant. A sign-up link carries the code as `?signup_code=`. The proxy
+(`web/src/proxy.ts:proxy`) stores it in a cookie
+(`backend/onyx/configs/constants.py:SIGNUP_CODE_COOKIE_NAME`), because a sign-up
+can leave the page for an IdP or an emailed link. Password sign-up and the OAuth
+callback read the cookie (`onyx/auth/users.py:signup_code_from_request`), which
+is `SameSite=Lax` so that it comes back with the IdP redirect. The magic link
+copies it to its record when the link is requested, since the link can open in
+another browser. `GET /auth/type` reports `signup_code_required` for the notice
+on the sign-up page (`web/src/lib/auth/utils.ts:showsSignupCodeNotice`); the
+check above is the only enforcement.
+
+**Control plane registration.** After the schema and the `user_tenant_mapping`
+row exist, `register_tenant_with_control_plane` calls `POST /tenants/create`
+(skipped in `DEV_MODE`). A tenant with a mapping and no control plane row runs
+with no billing, trial gating or decommission. So on any failure, signup calls
+`rollback_tenant_provisioning`. It drops the schema (a pool tenant is dropped,
+not put back), the mappings, any `available_tenant` row and the shard
+placement, so a retry provisions a new tenant. A control plane 409 (the email
+already owns a Cloud tenant) becomes `CONFLICT`; any other failure becomes
+`INTERNAL_ERROR`. Each failure logs at ERROR with the stable text in
+`CONTROL_PLANE_REGISTRATION_FAILED_LOG`, which alerts match.
+
+**Decommission (Cloud).** The control plane selects idle gated tenants and
+calls `POST /tenants/decommission` (`control_plane_decommission_dep`, JWT scope
+`tenant:decommission`). `ee/onyx/server/tenants/decommission.py:check_decommission_eligibility`
+refuses a tenant with no schema, a tenant not in the `gated_tenants` set (read
+from the cache primary, not the replica), or a tenant with a user chat message
+or Craft session in the last `TENANT_DECOMMISSION_IDLE_DAYS`. Connectors do not
+block deletion. `dry_run` only reports and does not touch the search index.
+Otherwise
+`ee/onyx/background/celery/tasks/tenant_decommission/tasks.py:decommission_tenant`
+runs on the monitoring queue. It checks again, and checks gating again before
+each destructive step. First it deletes the tenant's chunks from every index
+its `search_settings` rows name (`delete_tenant_index_data`, which calls
+`onyx/document_index/opensearch/index_reclaim.py:reclaim_index_data` with a
+multitenant `TenantState`, for 60 s per run). While chunks remain, the schema
+stays and the task runs again in 30 s, for 1000 runs or 3 days at most. Then it
+drops the schema on every shard (with a lock timeout), which removes the
+connector and document rows without the per-document deletion path. It deletes
+the `user_tenant_mapping` and `tenant_shard` rows, and calls the control plane
+`DELETE /tenants/delete`. A failed step runs the task again in 10 minutes, for
+3 days at most; a run after the schema drop continues from the catalog rows.
+The tenant's cache keys and file store objects stay. A restored tenant must
+index its connectors again. Chat retention can delete old messages, so a tenant that once used the
+product can look never-used. This is accepted because a gated tenant cannot
+make new activity. The manual scripts in `backend/scripts/tenant_cleanup` use
+the same functions.
+
+**Playground tenant delete.** Once a playground trial is over, the control plane
+calls `POST /tenants/data-delete`
+(`ee/onyx/server/tenants/control_plane_api.py:report_and_queue_tenant_delete`)
+every hour until the report says `deleted`.
+`ee/onyx/server/tenants/tenant_delete.py:count_tenant_data` counts what the
+tenant still has: its chunks in every `danswer_chunk*` index
+(`onyx/document_index/opensearch/tenant_chunks.py`), its objects under
+`{S3_FILE_STORE_PREFIX}/{tenant_id}/`, its cache keys, the shards whose database
+still has its schema (`db/engine/tenant_utils.py:get_shards_holding_schema`,
+read from each database, not from `tenant_shard`) and its rows in the catalog
+tables (`ee/onyx/db/tenant_catalog.py`).
+
+When something is left, the route queues the `delete_tenant_data` task on the
+`tenant_delete` queue (light worker,
+`ee/onyx/background/celery/tasks/tenant_delete/tasks.py`), unless a queued
+marker says one is already queued. The route and the task refuse (`refused`,
+with a reason) outside the playground, a tenant that is not gated, and a tenant
+with an unfinished index attempt updated within the last hour
+(`ee/onyx/server/tenants/tenant_delete.py:check_delete_allowed`). The template
+schemas and `tenant_dev` are rejected as ids
+(`ee/onyx/server/tenants/tenant_delete.py:is_deletable_tenant_id`).
+
+Before the first store is touched, the task adds the tenant to the deleting
+set (`ee/onyx/server/tenants/deleting_tenants.py`), which the cloud beat
+fan-out skips; the tenant leaves it once its schema is gone. The task deletes
+chunks and objects (each within a time budget), cache keys, and its members of
+the shared non-paying sandbox set
+(`onyx/server/features/sandbox/fair_use.py:remove_tenant_from_non_paying`).
+Reconcile unindexes its node placements. Only when no chunk is left, and after
+the guard passes again, it drops the schema on every shard and deletes the
+catalog rows under one global lock, so one drop runs at a time. Its locks and
+the markers live in the `cloud` cache namespace, because the task empties the
+tenant's own.
+
+Cloud removes tenants through the decommission above, a separate path.
+ENG-4890 tracks merging the two once the playground is live and Cloud is scaled
+down.
+
+**Magic link on the playground.** The playground has no password form, so it
+signs people in with Google or with a link sent by email. The link itself is in
+[[auth-and-identity]] (`onyx/server/auth/magic_link_api.py`). Two playground
+rules ride along through EE hooks in `ee/onyx/server/tenants/provisioning.py`.
+`check_playground_address` refuses a free-mail address before any email goes
+out, since that is a fact about the domain, not about anyone's account. For
+every other eligible address the answer does not show whether it has an account;
+the sign-up rules above run when the link is redeemed, through
+`get_or_provision_tenant`. `is_team_choice_refusal` names the one refusal with a
+question, a running trial from the domain: the redeem route answers
+`team_choice` with a fresh token that carries "start a new team", so the
+question costs no second email.
+
+**Playground trial.** The control plane owns each playground tenant's trial
+dates and sends `trial_start`, `trial_end` and `delete_at` (the end of the
+read-only week) in its per-tenant feed
+(`GET /tenants/{id}/usage-limit-overrides`), cached by
+`ee/onyx/server/tenants/usage_limit_cache.py`; the start is kept in memory,
+the end and the delete date are read from the shared entry each time because a
+sales extension moves them. `/settings` reports both to every user (None while
+the control plane cannot be read) and which "Talk to sales" choices the deployment offers
+(`PLAYGROUND_SALES_CAL_LINK`, `PLAYGROUND_SALES_EMAIL`), both from
+`onyx/server/features/playground_trial/trial_settings.py`. An admin's "Talk to
+sales" lead (`POST /playground/trial/talk-to-sales`, `onyx/server/features/playground_trial/api.py`,
+five an hour per admin) is emailed to `PLAYGROUND_SALES_EMAIL` with the message,
+the onboarding answers, the days left and the workspace's usage
+(`onyx/server/features/playground_trial/lead.py`); replies go to the admin.
+On the web, `usePlaygroundTrial` (`web/src/lib/playground-trial/`) turns the end
+into days left and a phase (urgent from three days left), and
+`web/src/layouts/chromes/ChromeHeaderEnd.tsx` shows it at the end of the page
+header (`web/src/sections/playground-trial/`); both chromes render the header on
+every page while it has items. For an admin it also holds Talk to sales, which
+opens the app-wide panel (`SalesPanelProvider` in `web/src/providers/AppProvider.tsx`,
+an end-side Opal `Modal`); `?talk-to-sales=<source>` opens it from a link.
+The panel offers a call on the cal.com booking page (`PLAYGROUND_SALES_CAL_LINK`,
+loaded by `web/src/lib/calcom/embed.ts`; the strict CSP in `web/src/proxy.ts`
+allows `app.cal.com`) and a question by email (`PLAYGROUND_SALES_EMAIL`); a booked
+call also sends a lead when sales email is set.
+`useSalesHandoff` (`web/src/lib/playground-sales/`) is how any surface hands off to
+sales: an admin opens the panel when the deployment offers a call or email, a
+member reads "Contact your admin.", and off the playground, or with neither
+choice set up for an admin, there is no handoff. The server's playground sentences state the
+fact only; the web adds the handoff. A surface with room for a control (the caps
+notice, a restricted feature's notice, the chat limit banner, a refusal toast,
+the invite modal)
+gives an admin the Talk to sales button and a member the sentence; a tooltip
+ends with the sentence. `usePlaygroundRefusalToast` shows a refused request
+(`policy: "playground"` or `PLAYGROUND_RESTRICTED`) that way. A new surface
+calls the hook with its own `SALES_SOURCES` entry, which the lead email shows as
+"Opened from".
+
+**Read-only week.** For the seven days between the end of a playground trial
+and the deletion of its data, the control plane sends `READ_ONLY`
+(`application_status`, `POST /tenants/product-gating`); the data plane keeps
+such tenants in the `read_only_tenants` Redis set beside `gated_tenants`
+(`ee/onyx/server/tenants/product_gating.py`; a tenant is in at most one).
+`tenant_id_middleware` lets a read-only tenant's `GET`, `HEAD` and `OPTIONS`
+through and refuses every other method with `TRIAL_READ_ONLY` (403,
+`policy: "playground"`), except the paths in `READ_ONLY_ALLOWED_WRITES`
+(`ee/onyx/configs/multi_tenant_gating_config.py`: sign-in, health, Talk to
+sales, the admin document explorer). GET routes that write, the OAuth
+callbacks, are refused too (`READ_ONLY_REFUSED_READS`). The rule is by method,
+so a route added later is covered; reads do no lookup. Nothing runs for the
+tenant in the background: the cloud beat fan-out skips `get_paused_tenants()`
+(gated or read-only) except for the cleanup entries with `skip_gated: False`,
+the Discord bot drops the tenant, and the Slack bot answers with a read-only
+notice. On the web, `usePlaygroundReadOnly` (`web/src/lib/playground-trial/`)
+reads `application_status`; both chromes put the page in
+`PlaygroundReadOnlyRegion` (`web/src/sections/playground-trial/`), an Opal
+`ReadOnlyRegion` in its `readable` mode: Opal input fields turn off (search
+stays on); text, links, buttons, tabs and scrolling work, and the server
+refuses any change a button sends. Chats, new sessions, agents' chats and
+projects are exempt, and the composer locks itself with the reason. A refused
+change shows the refusal toast with the way to sales. At day 21 the control
+plane gates the tenant before the delete.
+
+**Playground onboarding.** The workspace creator's answers live in one KV record
+per tenant (`onyx/server/features/playground_onboarding/`, key
+`playground_onboarding`), not on the user, since the use case is the company's.
+`on_after_register` seeds it for the first user of a playground tenant, so a
+tenant made before the feature has no record and no onboarding; a failed seed
+is logged and does not fail the sign-up. Admin routes under
+`/playground/onboarding` read it (GET never writes); only the creator
+(`owner_user_id`) sets answers and the step (PATCH) and looks up the company
+once (`POST /company-lookup`). The EE hook `fetch_company_info` asks the control
+plane's `/company-info` with a 5 s timeout and returns None on any failure, so
+the web asks for the industry instead. Writers and GET hold a lock and read
+Postgres, so an unlocked cache refill cannot bring back an older record; the
+lookup has its own lock, so it runs once without blocking answers. The web asks role,
+team size, use case and industry in a full-screen dialog over `/app`
+(`web/src/sections/playground-onboarding/PlaygroundOnboardingGate.tsx`), only
+for the creator. The source step uploads files in place, with `submitFiles`
+as the File add page does, and offers the tools that fit the use case; those
+send the creator to the admin add pages with `?return_to=/app`; the catalog passes `return_to` on, and the add page
+goes back there once the connector is added (the federated setup too; the Google sign-in keeps it in a `connector_return_to_<route>` cookie, which the callback route passes on). A
+connector, indexed or federated, then moves the step to `indexing`, once by
+itself and again with "Continue". Without one, "I'll do this later" ends
+onboarding with `source_skipped`. The `indexing` step polls the connector
+list while connector pairs exist and none has a successful run yet; a federated
+source has no pair, so the step shows no indexing line and nothing polls; "Go to chat" sets the step to `done` at any
+time, which ends onboarding. It starts the
+company lookup when it opens, so the industry step can ask "Is this your
+company?"; with no company, or a failed lookup, it shows the industry list. `use_case_for` in
+`onyx/server/features/suggested_questions/store.py` reads the record.
+Once onboarding is done, the creator's Chats panel shows a getting-started card
+(`web/src/sections/playground-onboarding/GettingStartedCard.tsx`, mounted in
+`web/src/sections/sidebar/AppSidebar.tsx`). `GET /playground/onboarding/checklist`
+(creator only) computes each step from what exists now.
+`backend/onyx/server/features/playground_onboarding/checklist.py` assembles it
+from `backend/onyx/db/playground_checklist.py` and the connector, federated
+source, agent and invite lookups. The steps: a connector or federated source, a sent question, a
+published file, a custom agent, a scheduled task, and an invite or a second
+active user. Deleted evidence un-ticks its step. Nothing is stored. The file step
+shows only while `sandbox_tools_available()` is true. Before the first question,
+while an added connector that can run waits for its first index and none has
+finished one, the status says `still_indexing`
+and the card offers the agent.
+Once all steps are done, "Hide" sets `checklist_hidden` on the record, and the card
+never shows again, whatever is deleted later.
 
 **Two Alembic trees.** `backend/alembic/` migrates the tenant tables
 (`db/models.py:Base`) once per tenant schema. `backend/alembic_tenants/`
@@ -128,8 +370,9 @@ migrates only the catalog tables (`PublicBase`) in `public`.
    tables only.
 2. `tenant-from-auth-only` **The request's tenant comes from authenticated
    context, never from client input.** Some routes take a tenant id in the
-   body, such as the control-plane routes behind `control_plane_dep` and the
-   request to join a workspace (`ee/onyx/server/tenants/user_invitations_api.py`).
+   body, such as the control-plane routes behind `control_plane_dep`
+   (`ee/onyx/server/tenants/control_plane_api.py`) and the request to join a
+   workspace (`ee/onyx/server/tenants/user_invitations_api.py`).
    They name a target and never set the request's own tenant from it.
    `db/engine/sql_engine.py:is_valid_schema_name` and
    `db/engine/tenant_utils.py:TENANT_ID_PATTERN` check every tenant id before
@@ -166,8 +409,7 @@ migrates only the catalog tables (`PublicBase`) in `public`.
    tenant; a cross-tenant key uses the shared client.**
    `redis/redis_pool.py:get_redis_client` returns a `TenantRedisClient` that
    prefixes every key (`redis/tenant_redis_client.py:_prefix_key`).
-   `redis/redis_pool.py:get_shared_redis_client` and
-   `cache/factory.py:get_shared_cache_backend` are cross-tenant;
+   `cache/factory.py:get_shared_cache_backend` is cross-tenant;
    use them only for data or coordination that spans tenants, such as the
    locks in `cache/locks.py`. A module-level
    `lru_cache` or dict that holds tenant data must include the tenant in its
@@ -189,7 +431,7 @@ migrates only the catalog tables (`PublicBase`) in `public`.
    and rows, not the migration chain. A migration whose effect is outside its
    own schema, such as Redis keys, files or catalog rows, does not reach
    tenants built from a snapshot. Rows a migration inserts must be the same on
-   every schema (`backend/AGENTS.md`).
+   every schema.
    `ee/onyx/db/tenant_snapshot.py:check_snapshot_parity` compares a snapshot
    with a migrated schema.
 10. `shard-routing-fails-closed` **Shard routing fails closed.**

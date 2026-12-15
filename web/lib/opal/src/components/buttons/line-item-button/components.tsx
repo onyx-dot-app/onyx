@@ -3,10 +3,11 @@ import { Interactive, type InteractiveStatefulProps } from "@opal/core";
 import type {
   ExtremaSizeVariants,
   IconFunctionComponent,
+  RichNodes,
   RichStr,
   Rounding,
 } from "@opal/types";
-import { Tooltip, type TooltipSide } from "@opal/components";
+import { Tooltip, type TooltipAlign, type TooltipSide } from "@opal/components";
 import type { BadgeProps } from "@opal/components/badge/components";
 import { ContentAction } from "@opal/layouts";
 import type {
@@ -20,10 +21,6 @@ import {
   handleRowKeyDown,
   handleRowKeyUp,
 } from "@opal/components/buttons/row-interaction";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 /**
  * The `ContentAction` props a row actually uses. Listed rather than spread, so
@@ -44,13 +41,12 @@ type RowContentProps = {
   icon?: IconFunctionComponent;
 
   /** Secondary line under the title. */
-  description?: string | RichStr;
+  description?: string | RichStr | RichNodes;
 
   /** Muted text beside the title, like "(Default)". */
   suffix?: string;
 
-  /** Badge beside the title, like a plan badge. */
-  badge?: BadgeProps;
+  badge?: BadgeProps | BadgeProps[];
 
   /**
    * Cap the description at N lines and truncate the rest. Unset wraps without
@@ -132,6 +128,9 @@ type LineItemButtonOwnProps = Pick<
 
     /** Which side the tooltip appears on. @default "top" */
     tooltipSide?: TooltipSide;
+
+    /** Where the tooltip sits along that side; `"follow"` tracks the pointer. */
+    tooltipAlign?: TooltipAlign;
   };
 
 /**
@@ -144,12 +143,7 @@ type LineItemButtonProps = LineItemButtonOwnProps &
   RowContentProps &
   Omit<React.HTMLAttributes<HTMLDivElement>, "title" | "color" | "children">;
 
-// ---------------------------------------------------------------------------
-// LineItemButton
-// ---------------------------------------------------------------------------
-
 function LineItemButton({
-  // Interactive surface
   selectVariant = "select-light",
   state,
   interaction,
@@ -160,14 +154,13 @@ function LineItemButton({
   ref,
   disabled,
 
-  // Sizing
   rounding = 3,
   width = "full",
   tooltip,
   tooltipSide = "top",
+  tooltipAlign,
   presentational,
 
-  // Content
   title,
   titleMaxLines,
   icon,
@@ -261,6 +254,8 @@ function LineItemButton({
             suffix={suffix}
             badge={badge}
             rightChildren={rightChildren}
+            // Without a description, the right side centers on the title
+            center={!description}
             font={font}
             strikethrough={strikethrough}
             color={color}
@@ -273,7 +268,7 @@ function LineItemButton({
   );
 
   return (
-    <Tooltip tooltip={tooltip} side={tooltipSide}>
+    <Tooltip tooltip={tooltip} side={tooltipSide} align={tooltipAlign}>
       {item}
     </Tooltip>
   );

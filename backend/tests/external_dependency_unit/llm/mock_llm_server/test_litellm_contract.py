@@ -1,6 +1,7 @@
 """Drives the mock LLM server with a real openai_compatible LitellmLLM, the way
 the api_server calls it in integration tests."""
 
+import base64
 import json
 from typing import Any
 from unittest.mock import patch
@@ -9,9 +10,13 @@ from uuid import uuid4
 import httpx
 import pytest
 
-from onyx.agents.models import PreparedStep
+from onyx.agents.models import PreparedStep, RunHooks
 from onyx.agents.runtime import Agent
 from onyx.agents.tools import AgentTool, ToolInvocation
+from onyx.image_gen.factory import get_image_generation_provider
+from onyx.image_gen.generation import generate_images_with_provider
+from onyx.image_gen.interfaces import ImageGenerationProviderCredentials, ImageShape
+from onyx.llm.constants import LlmProviderNames
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.model_request import ChatCompletionMessage, SystemMessage, UserMessage
 from onyx.llm.model_response import ModelResponseStream
@@ -33,7 +38,11 @@ from onyx.llm.models import (
 from onyx.llm.multi_llm import LitellmLLM
 from onyx.tracing.flows import LLMFlow
 from tests.external_dependency_unit.llm.mock_llm_server.conftest import make_llm
-from tests.integration.common_utils.managers.mock_llm import MockLLMScript
+from tests.integration.common_utils.managers.mock_llm import (
+    MOCK_IMAGE_MODEL_NAME,
+    MOCK_LLM_API_KEY,
+    MockLLMScript,
+)
 from tests.integration.mock_services.mock_llm_server.models import (
     Reply,
     RequestConditions,
@@ -180,6 +189,23 @@ def test_text_reply_finishes_with_stop(script: MockLLMScript, llm: LitellmLLM) -
 
     assert result["content"] == "All done."
     assert result["finish_reasons"] == ["stop"]
+
+
+def test_error_after_text_fails_the_stream_after_its_text(
+    script: MockLLMScript, llm: LitellmLLM
+) -> None:
+    script.conversation(
+        "main",
+        Reply(text="Partial answer", error_after_text="Provider failed"),
+        conditions=TOOL_FREE,
+    )
+    content = ""
+    with pytest.raises(Exception, match="Provider failed"):
+        for chunk in llm.stream_raw(prompt=PROMPT):
+            content += chunk.choice.delta.content or ""
+
+    assert content == "Partial answer"
+    script.verify()
 
 
 def test_stream_usage_follows_include_usage(
@@ -471,17 +497,19 @@ def test_recovered_forbidden_call_returns_error_without_execution(
             )
             for tool in [*TOOLS, _tool("other")]
         ],
-        prepare_step=lambda _: PreparedStep(
-            allowed_tool_names=frozenset({"internal_search", "other"})
-            if mode == "required_many"
-            else frozenset({"internal_search"}),
-            options=GenerationOptions(
-                tool_choice=ToolChoiceOptions.REQUIRED
-                if mode != "auto"
-                else ToolChoiceOptions.AUTO
+        feature=RunHooks(
+            prepare_step=lambda _: PreparedStep(
+                allowed_tool_names=frozenset({"internal_search", "other"})
+                if mode == "required_many"
+                else frozenset({"internal_search"}),
+                options=GenerationOptions(
+                    tool_choice=ToolChoiceOptions.REQUIRED
+                    if mode != "auto"
+                    else ToolChoiceOptions.AUTO
+                ),
             ),
+            before_tool_call=lambda context: approved.append(context.call.name),
         ),
-        before_tool_call=lambda context: approved.append(context.call.name),
     )
     run = agent.start(messages=[AppUserMessage(content="Search")], max_steps=2)
     try:
@@ -495,3 +523,22 @@ def test_recovered_forbidden_call_returns_error_without_execution(
     finally:
         run.cancel()
         assert run.wait_for_idle(10)
+
+
+def test_image_generation_returns_one_image_for_each_request(
+    script: MockLLMScript,
+) -> None:
+    credentials = ImageGenerationProviderCredentials(
+        api_key=MOCK_LLM_API_KEY, api_base=script.api_base
+    )
+    provider = get_image_generation_provider(
+        LlmProviderNames.OPENAI_COMPATIBLE, credentials
+    )
+
+    images = generate_images_with_provider(
+        provider, MOCK_IMAGE_MODEL_NAME, credentials, "A boat", ImageShape.SQUARE
+    )
+
+    assert len(images) == 1
+    assert base64.b64decode(images[0].b64_data).startswith(b"\x89PNG")
+    assert images[0].revised_prompt == "A boat"

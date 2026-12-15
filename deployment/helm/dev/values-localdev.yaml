@@ -21,7 +21,6 @@ postgresql:
       cpu: 100m
       memory: 128Mi
     limits:
-      cpu: "1"
       memory: 512Mi
   cluster:
     resources:
@@ -29,7 +28,6 @@ postgresql:
         cpu: 500m
         memory: 512Mi
       limits:
-        cpu: "2"
         memory: 2Gi
     storage:
       size: 2Gi
@@ -43,9 +41,8 @@ opensearch:
       cpu: 1
       memory: 2Gi
     limits:
-      cpu: 2
       memory: 4Gi
-  opensearchJavaOpts: "-Xmx1g -Xms1g"
+  opensearchJavaOpts: "-Xmx1g -Xms1g -XX:ActiveProcessorCount=2"
 
 minio:
   persistence:
@@ -57,7 +54,6 @@ minio:
       cpu: 250m
       memory: 256Mi
     limits:
-      cpu: 1
       memory: 1Gi
 
 objectStore:
@@ -66,7 +62,6 @@ objectStore:
       cpu: 250m
       memory: 256Mi
     limits:
-      cpu: "1"
       memory: 2Gi
 
 # ---- Networking (port-forward instead of ingress) ----
@@ -80,10 +75,8 @@ letsencrypt:
 nginx:
   controller:
     service:
-      # kind has no LoadBalancer provider.
       type: ClusterIP
 
-# ---- Monitoring ----
 
 monitoring:
   grafana:
@@ -92,19 +85,9 @@ monitoring:
   serviceMonitors:
     enabled: false
 
-# ---- Code interpreter ----
-
-codeInterpreter:
-  enabled: false
-
-# ---- Craft / Sandbox ----
 
 configMap:
-  ENABLE_CRAFT: "true"
-  # Code mode: the model calls tools from a Python program in the Monty sandbox.
   CODE_MODE_ENABLED: "true"
-  SANDBOX_CONTAINER_IMAGE: "onyxdotapp/sandbox:dev"
-  SANDBOX_IMAGE_PULL_POLICY: "IfNotPresent"
   # Allow the local API to start without USER_AUTH_SECRET.
   DEV_MODE: "true"
 
@@ -118,13 +101,6 @@ sandboxProxy:
       cpu: 2
       memory: 1Gi
 
-# The sandbox image is `kind load`ed with pullPolicy IfNotPresent, so there is
-# no registry pull to front-run — and without the local image overrides the
-# prepuller would eagerly pull the ~3.3 GB :edge image from Docker Hub.
-sandboxImagePrepull:
-  enabled: false
-
-# ---- Secrets ----
 
 auth:
   objectstorage:
@@ -133,10 +109,6 @@ auth:
       s3_aws_secret_access_key: "minioadmin"
       rootUser: "minioadmin"
       rootPassword: "minioadmin"
-  sandboxPushSecret:
-    enabled: true
-    values:
-      private_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
   # Must match ENCRYPTION_KEY_SECRET in .vscode/.env.k8s
   encryptionKey:
     enabled: true
@@ -145,17 +117,6 @@ auth:
       ENCRYPTION_KEY_SECRET: encryption_key_secret
     values:
       encryption_key_secret: "6767676767676767"
-
-# ---- Sandbox push NetworkPolicy ----
-#
-# Allow telepresence's traffic-manager (in the `ambassador` namespace) as a
-# permitted ingress source for the per-sandbox push daemon. When an api_server
-# is intercepted, outbound traffic from a developer's laptop enters the cluster
-# as the traffic-manager pod, not the api_server pod, so the prod-strict
-# policy (api_server-only) blocks skills + user-library hydration. Local-dev
-# clusters opt in here; prod overlays leave this off.
-sandboxPushPolicy:
-  allowTelepresenceAmbassador: true
 
 # ---- App pods ----
 #
@@ -168,7 +129,6 @@ api:
       cpu: 100m
       memory: 256Mi
     limits:
-      cpu: 500m
       memory: 1Gi
 
 webserver:
@@ -201,7 +161,6 @@ celery_worker_scheduled_tasks:
 celery_worker_monitoring:
   replicaCount: 0
 
-# slackbot / discordbot / mcpServer use .enabled (not replicaCount).
 slackbot:
   enabled: false
 
@@ -213,22 +172,22 @@ mcpServer:
 
 inferenceCapability:
   replicaCount: 1
+  numThreads: 2
   resources:
     requests:
       cpu: 1
       memory: 1Gi
     limits:
-      cpu: 2
       memory: 2Gi
 
 indexCapability:
   replicaCount: 1
+  numThreads: 2
   resources:
     requests:
       cpu: 1
       memory: 1Gi
     limits:
-      cpu: 2
       memory: 2Gi
 
 redis:
@@ -239,5 +198,4 @@ redis:
         memory: 128Mi
       # The chart sets Redis maxmemory to 400 MB; leave room for process overhead.
       limits:
-        cpu: "1"
         memory: 512Mi

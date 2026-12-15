@@ -1,9 +1,7 @@
-// Always require withSentryConfig
-const { withSentryConfig } = require("@sentry/nextjs");
+const { withSentryConfig } = require("@sentry/nextjs/config");
 const { PHASE_DEVELOPMENT_SERVER } = require("next/constants");
 const createNextIntlPlugin = require("next-intl/plugin");
 
-// Points next-intl at the request-scoped locale/message resolution.
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 /** @type {import('next').NextConfig} */
@@ -18,6 +16,10 @@ const nextConfig = {
     // TypeScript 7 has no classic JS API, so `next build` must type-check
     // through the `tsc` CLI.
     useTypeScriptCli: true,
+    // Next truncates larger bodies before they reach the API catch-all. This
+    // applies when requests reach Next directly (local dev); nginx and the Helm
+    // ingress send /api to the backend. Skill uploads allow a 25 MiB ZIP.
+    proxyClientMaxBodySize: "32mb",
   },
   transpilePackages: ["@onyx-ai/opal", "@onyx-ai/shared"],
   typedRoutes: true,
@@ -33,7 +35,6 @@ const nextConfig = {
     root: __dirname,
   },
   images: {
-    // Used to fetch favicons
     remotePatterns: [
       {
         protocol: "https",
@@ -72,12 +73,19 @@ const nextConfig = {
   },
   async rewrites() {
     return [
+      // The chat browser's websocket: in dev the page's
+      // origin passes the upgrade and the auth cookie on to the backend
       {
-        source:
-          "/api/build/sessions/:sessionId/webapp/_next/:hmrEndpoint(hmr|webpack-hmr)",
+        source: "/api/chat/sessions/:sessionId/browser/ws",
         destination: `${
           process.env.INTERNAL_URL || "http://localhost:8080"
-        }/build/sessions/:sessionId/webapp/_next/:hmrEndpoint`,
+        }/chat/sessions/:sessionId/browser/ws`,
+      },
+      {
+        source: "/api/chat/browser/extension/ws",
+        destination: `${
+          process.env.INTERNAL_URL || "http://localhost:8080"
+        }/chat/browser/extension/ws`,
       },
       {
         source: "/ph_ingest/static/:path*",
@@ -111,13 +119,25 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      // Scheduled tasks are now automations. Notifications and saved links
+      // still use the old pages; an automation keeps its id.
+      {
+        source: "/app/scheduled-tasks/:path*",
+        destination: "/app/automations/:path*",
+        permanent: false,
+      },
+      // A shared chat opens in the chat's page. Share links sent before the
+      // change keep working; the query (a file link's artifact) carries over.
+      {
+        source: "/app/shared/:chatId",
+        destination: "/app?sharedChatId=:chatId",
+        permanent: false,
+      },
       {
         source: "/chat",
         destination: "/app",
         permanent: true,
       },
-      // NRF routes: Redirect to /nrf which doesn't require auth
-      // (NRFPage handles unauthenticated users gracefully with a login modal)
       {
         source: "/app/nrf/side-panel",
         destination: "/nrf/side-panel",
@@ -133,6 +153,16 @@ const nextConfig = {
         destination: "/app/:path*",
         permanent: true,
       },
+      {
+        source: "/app/settings/general",
+        destination: "/app/settings/account",
+        permanent: true,
+      },
+      {
+        source: "/app/settings/accounts-access",
+        destination: "/app/settings/third-party-access",
+        permanent: true,
+      },
       // Legacy /assistants → /agents redirects (added in PR #8869).
       // Preserves backward compatibility for bookmarks, shared links, and
       // hardcoded URLs that still reference the old /assistants paths.
@@ -143,9 +173,123 @@ const nextConfig = {
         permanent: true,
       },
       {
-        source: "/admin/craft/instructions",
-        destination: "/admin/craft/preferences",
+        source: "/admin/mcp-actions/:path*",
+        destination: "/admin/integrations",
+        permanent: false,
+      },
+      {
+        source: "/admin/openapi-actions",
+        destination: "/admin/integrations",
+        permanent: false,
+      },
+      {
+        source: "/admin/craft/apps",
+        destination: "/admin/integrations",
+        permanent: false,
+      },
+      {
+        source: "/admin/plugins/mcp/:id",
+        destination: "/admin/integrations",
+        permanent: false,
+      },
+      {
+        source: "/admin/plugins/openapi/:id",
+        destination: "/admin/integrations",
+        permanent: false,
+      },
+      {
+        source: "/admin/plugins/external-app/:id",
+        destination: "/admin/integrations",
+        permanent: false,
+      },
+      {
+        source: "/app/customize/plugins/marketplaces",
+        destination: "/app/customize/plugins#marketplaces",
         permanent: true,
+      },
+      {
+        source: "/app/plugins",
+        destination: "/app/customize/plugins",
+        permanent: false,
+      },
+      {
+        source: "/app/plugins/:pluginId",
+        destination: "/app/customize/plugins/:pluginId",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/skills",
+        destination: "/app/customize/skills",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/skills/new",
+        destination: "/app/customize/skills/new",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/skills/edit/:id",
+        destination: "/app/customize/skills/:id?edit=1",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/plugins",
+        destination: "/app/customize/integrations",
+        permanent: false,
+      },
+      // Craft was removed. Its task pages go to Automations (a task keeps
+      // its id), its skill and plugin pages to Customize, its app pages to
+      // Integrations, its admin pages to Chat Preferences, and the rest to
+      // chat.
+      {
+        source: "/craft/v1/tasks",
+        destination: "/app/automations",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/tasks/new",
+        destination: "/app/automations/new",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/tasks/:taskId",
+        destination: "/app/automations/:taskId",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/tasks/:taskId/edit",
+        destination: "/app/automations/:taskId/edit",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/apps",
+        destination: "/app/customize/integrations",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/apps/:page(admin|manage)",
+        destination: "/admin/integrations",
+        permanent: false,
+      },
+      {
+        source: "/craft",
+        destination: "/app",
+        permanent: false,
+      },
+      {
+        source: "/craft/:path*",
+        destination: "/app",
+        permanent: false,
+      },
+      {
+        source: "/admin/craft/:path*",
+        destination: "/admin/chat-preferences",
+        permanent: false,
+      },
+      {
+        source: "/admin/configuration/craft",
+        destination: "/admin/chat-preferences",
+        permanent: false,
       },
       {
         source: "/admin/assistants/:path*",
@@ -166,7 +310,7 @@ const nextConfig = {
       },
       {
         source: "/admin/configuration/llm",
-        destination: "/admin/language-models",
+        destination: "/admin/default-models",
         permanent: true,
       },
       // Legacy /admin/configuration/* → /admin/* redirects. The segment provided no additional value.
@@ -177,7 +321,12 @@ const nextConfig = {
       },
       {
         source: "/admin/configuration/code-interpreter",
-        destination: "/admin/code-interpreter",
+        destination: "/admin/chat-preferences",
+        permanent: true,
+      },
+      {
+        source: "/admin/code-interpreter",
+        destination: "/admin/chat-preferences",
         permanent: true,
       },
       {
@@ -185,9 +334,36 @@ const nextConfig = {
         destination: "/admin/document-processing",
         permanent: true,
       },
+      // Language Models and Image Generation merged into Default Models; Decision Models
+      // only set up providers, which AI Providers now does.
+      {
+        source: "/admin/chat-image-models",
+        destination: "/admin/default-models",
+        permanent: true,
+      },
+      {
+        source: "/admin/decision-models",
+        destination: "/admin/ai-providers",
+        permanent: true,
+      },
+      {
+        source: "/admin/ai-models",
+        destination: "/admin/ai-providers",
+        permanent: true,
+      },
+      {
+        source: "/admin/language-models",
+        destination: "/admin/default-models",
+        permanent: true,
+      },
       {
         source: "/admin/configuration/image-generation",
-        destination: "/admin/image-generation",
+        destination: "/admin/default-models",
+        permanent: true,
+      },
+      {
+        source: "/admin/image-generation",
+        destination: "/admin/default-models",
         permanent: true,
       },
       {
@@ -197,12 +373,19 @@ const nextConfig = {
       },
       {
         source: "/admin/configuration/language-models",
-        destination: "/admin/language-models",
+        destination: "/admin/default-models",
         permanent: true,
       },
       {
         source: "/admin/configuration/voice",
-        destination: "/admin/voice",
+        destination: "/admin/ai-providers",
+        permanent: true,
+      },
+      // Voice providers are set up on AI Providers; the defaults are on
+      // Default Models.
+      {
+        source: "/admin/voice",
+        destination: "/admin/ai-providers",
         permanent: true,
       },
       {
@@ -210,8 +393,6 @@ const nextConfig = {
         destination: "/admin/web-search",
         permanent: true,
       },
-      // The connector catalog moved from /admin/add-connector to
-      // /admin/connectors, beside the per-source wizard at /admin/connectors/:source.
       {
         source: "/admin/add-connector",
         destination: "/admin/connectors",
@@ -222,13 +403,6 @@ const nextConfig = {
       {
         source: "/admin/indexing/status",
         destination: "/admin/indexing-status",
-        permanent: true,
-      },
-      // Replaces the redirect page that used to live at
-      // /admin/configuration/craft, kept for /admin/craft/access bookmarks.
-      {
-        source: "/admin/configuration/craft",
-        destination: "/admin/craft/access",
         permanent: true,
       },
       // Legacy /admin/actions/* → /admin/*. Only `mcp` and `open-api` held a
@@ -272,12 +446,10 @@ const nextConfig = {
 // - Without SENTRY_AUTH_TOKEN and NEXT_PUBLIC_SENTRY_DSN: Sentry is completely disabled
 // - With both configured: Capture errors and limited performance data
 
-// Determine if Sentry should be enabled
 const sentryEnabled = Boolean(
   process.env.SENTRY_AUTH_TOKEN && process.env.NEXT_PUBLIC_SENTRY_DSN
 );
 
-// Sentry webpack plugin options
 const sentryWebpackPluginOptions = {
   org: process.env.SENTRY_ORG || "onyx-vl",
   project: process.env.SENTRY_PROJECT || "onyx-web",

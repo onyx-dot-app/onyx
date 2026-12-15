@@ -67,7 +67,6 @@ def test_partial_overrides_only_overrides_specified_fields() -> None:
     env = _build_env_defaults()
 
     assert effective.user_directory_admin_only is True
-    # All other fields fall back to env.
     assert effective.track_external_idp_expiry == env.track_external_idp_expiry
     assert effective.mask_credential_prefix == env.mask_credential_prefix
     assert effective.valid_email_domains == env.valid_email_domains

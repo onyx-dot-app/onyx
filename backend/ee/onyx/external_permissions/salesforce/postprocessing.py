@@ -14,19 +14,16 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 
-# Types
 ChunkKey = tuple[str, int]  # (doc_id, chunk_id)
 ContentRange = tuple[int, int | None]  # (start_index, end_index) None means to the end
 
 
-# NOTE: Used for testing timing
 def _get_dummy_object_access_map(
     object_ids: set[str],
     user_email: str,  # noqa: ARG001
     chunks: list[InferenceChunk],  # noqa: ARG001
 ) -> dict[str, bool]:
     time.sleep(0.15)
-    # return {object_id: True for object_id in object_ids}
     import random
 
     return {object_id: random.choice([True, False]) for object_id in object_ids}
@@ -125,35 +122,29 @@ def _update_censored_chunk(
     """
     start_index, end_index = content_range
 
-    # Update the content of the filtered chunk
     permitted_content = uncensored_chunk.content[start_index:end_index]
     permitted_section_start_index = len(censored_chunk.content)
     censored_chunk.content = permitted_content + censored_chunk.content
 
-    # Update the source links of the filtered chunk
     if uncensored_chunk.source_links is not None:
         if censored_chunk.source_links is None:
             censored_chunk.source_links = {}
         link_content = uncensored_chunk.source_links[start_index]
         censored_chunk.source_links[permitted_section_start_index] = link_content
 
-    # Update the blurb of the filtered chunk
     censored_chunk.blurb = censored_chunk.content[:BLURB_SIZE]
 
     return censored_chunk
 
 
-# TODO: Generalize this to other sources
 def censor_salesforce_chunks(
     chunks: list[InferenceChunk],
     user_email: str,
     # This is so we can provide a mock access map for testing
     access_map: dict[str, bool] | None = None,
 ) -> list[InferenceChunk]:
-    # object_id -> list[((doc_id, chunk_id), (start_index, end_index))]
     object_to_content_map: dict[str, list[tuple[ChunkKey, ContentRange]]] = {}
 
-    # (doc_id, chunk_id) -> chunk
     uncensored_chunks: dict[ChunkKey, InferenceChunk] = {}
 
     # keep track of all object ids that we have seen to make it easier to get
@@ -162,11 +153,8 @@ def censor_salesforce_chunks(
 
     for chunk in chunks:
         chunk_key = (chunk.document_id, chunk.chunk_id)
-        # create a dictionary to quickly look up the unfiltered chunk
         uncensored_chunks[chunk_key] = chunk
 
-        # for each chunk, get a dictionary of object ids and the content ranges
-        # for that object id in the current chunk
         object_ranges_for_chunk = _get_object_ranges_for_chunk(chunk)
         for object_id, ranges in object_ranges_for_chunk.items():
             object_ids.add(object_id)
@@ -216,7 +204,6 @@ def censor_salesforce_chunks(
     return list(censored_chunks.values())
 
 
-# NOTE: This is not used anywhere.
 def _get_objects_access_for_user_email(
     object_ids: set[str], user_email: str
 ) -> dict[str, bool]:
@@ -224,7 +211,6 @@ def _get_objects_access_for_user_email(
         external_groups = fetch_external_groups_for_user_email_and_group_ids(
             db_session=db_session,
             user_email=user_email,
-            # Maybe make a function that adds a salesforce prefix to the group ids
             group_ids=list(object_ids),
         )
         external_group_ids = {group.external_user_group_id for group in external_groups}

@@ -52,7 +52,6 @@ const SPAN: SliceRange = {
   until: "2026-11-02T11:00:00.000Z",
 };
 
-// A button beside the real chart stands in for a drag across the bars.
 jest.mock(
   "@/views/admin/connectors/ConnectorDetailPage/ThroughputChart",
   () => {
@@ -114,8 +113,6 @@ const MENU = {
   delete: "admin.connector.manageMenu.delete.label",
   deleteDescription: "admin.connector.manageMenu.delete.description",
 };
-
-// ── Fixtures ────────────────────────────────────────────────────────────────
 
 function isoAgo(ms: number): string {
   return new Date(NOW - ms).toISOString();
@@ -265,8 +262,6 @@ function throughput(withData: boolean): CCPairThroughputResponse {
   };
 }
 
-// ── API stub ────────────────────────────────────────────────────────────────
-
 interface Setup {
   pair?: CCPairFullInfo | null;
   /** Runs inside the picked window. */
@@ -344,7 +339,6 @@ async function renderPage(setup: Setup = {}) {
       <ConnectorDetailPage params={params} />
     </Suspense>
   );
-  // The page reads its params with `use`, which suspends once.
   let view: ReturnType<typeof render> | undefined;
   await act(async () => {
     view = render(page);
@@ -389,8 +383,6 @@ async function settle() {
   }
 }
 
-// ── Tabs ────────────────────────────────────────────────────────────────────
-
 describe("connector page tabs", () => {
   it("opens on Connector Configurations, which holds the Account, Index Configurations, Sharing and Schedule sections", async () => {
     await renderPage();
@@ -411,7 +403,6 @@ describe("connector page tabs", () => {
     ]) {
       expect(within(panel).getAllByText(title).length).toBeGreaterThan(0);
     }
-    // The Indexing tab's cards are not part of this tab.
     expect(within(panel).queryByText(copy(RUNS_HEADING))).toBeNull();
     expect(within(panel).queryByTestId("connector-runs")).toBeNull();
   });
@@ -548,8 +539,6 @@ describe("connector page tabs", () => {
   });
 });
 
-// ── Indexing tab content ────────────────────────────────────────────────────
-
 describe("connector page Indexing tab", () => {
   // The chart fetches once its width is measured, which jsdom never lays out.
   beforeEach(() => installChartLayout(600));
@@ -661,12 +650,9 @@ describe("connector page Indexing tab", () => {
     expect(svg.getAttribute("stroke-width")).toBe(
       reference.getAttribute("stroke-width")
     );
-    // The illustration sits over the title.
     expect(follows(svg, title)).toBe(true);
   });
 });
-
-// ── Manage Index menu ───────────────────────────────────────────────────────
 
 /** Opens Manage Index and returns its items in order, by their titles. */
 async function openMenu(): Promise<HTMLElement[]> {
@@ -825,8 +811,6 @@ describe("Manage Index menu by state", () => {
   });
 });
 
-// ── Layout ──────────────────────────────────────────────────────────────────
-
 /** `@max-[51rem]:flex-col` and the like: a container query that stacks below roughly 816 px. */
 const STACK_BELOW_816 = /^@max-\[([\d.]+)(rem|px)\](\/[\w-]+)?:flex-col$/;
 
@@ -850,7 +834,6 @@ describe("connector page layout", () => {
     while (row !== null && !row.contains(panel)) row = row.parentElement;
     expect(row).not.toBeNull();
 
-    // The row holding both, or an ancestor of it, stacks below about 816 px of its container.
     let stacking: { element: HTMLElement; name: string | undefined } | null =
       null;
     for (
@@ -873,7 +856,6 @@ describe("connector page layout", () => {
       element: HTMLElement;
       name: string | undefined;
     };
-    // The content width decides, not the viewport.
     expect(element.className).not.toMatch(/max-lg:flex-col/);
 
     const containerClass =
@@ -888,8 +870,6 @@ describe("connector page layout", () => {
     expect(container).not.toBeNull();
   });
 });
-
-// ── Layout edges ────────────────────────────────────────────────────────────
 
 describe("connector page layout edges", () => {
   const CC_PAIR_ID = 7;
@@ -1277,8 +1257,6 @@ describe("connector page layout edges", () => {
   });
 });
 
-// ── Status cards ────────────────────────────────────────────────────────────
-
 function pruneRun(id: number): CCPairRun {
   return {
     kind: "pruning",
@@ -1434,6 +1412,41 @@ describe("connector page status cards", () => {
         name: copy("admin.connector.stageDetails.close"),
       })
     ).toBeInTheDocument();
+  });
+
+  it("shrinks the header and back link to the column width when the Activities panel is hidden", async () => {
+    const user = setupUser();
+    await renderPage();
+    await loaded();
+    await settle();
+
+    const hide = copy("admin.connector.statusCard.actions.hideActivities");
+    const show = copy("admin.connector.statusCard.actions.showActivities");
+    const header = screen
+      .getByLabelText("admin-page-title")
+      .closest('[class~="z-settings-header"]');
+    expect(header).not.toBeNull();
+    const backLink = screen.getByRole("link", { name: /All Connectors/ });
+    const columnCap = "@min-[53rem]/settings-page:max-w-(--app-container-sm)";
+
+    expect(header).not.toHaveClass(columnCap);
+    expect(backLink.closest(`[class~="${columnCap}"]`)).toBeNull();
+
+    const [indexingCard] = await screen.findAllByTestId("status-card");
+    await user.click(within(indexingCard!).getByRole("button", { name: hide }));
+
+    await waitFor(() => expect(header).toHaveClass(columnCap));
+    expect(header).toHaveClass("mx-auto");
+    expect(backLink.closest(`[class~="${columnCap}"]`)).not.toBeNull();
+
+    await user.click(
+      within(screen.getAllByTestId("status-card")[0]!).getByRole("button", {
+        name: show,
+      })
+    );
+
+    await waitFor(() => expect(header).not.toHaveClass(columnCap));
+    expect(backLink.closest(`[class~="${columnCap}"]`)).toBeNull();
   });
 
   it("Back to the plain address returns to the default tab with no run open", async () => {

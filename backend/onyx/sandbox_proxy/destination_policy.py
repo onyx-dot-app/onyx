@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import SplitResult, urlsplit
 
 from onyx.sandbox_proxy.models import DestinationPolicyConfig, IPNetwork
-from onyx.sandbox_proxy.resolvers.mcp_server import MCPServerResolver
+from onyx.sandbox_proxy.resolvers.integration import IntegrationResolver
 from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox
 from onyx.sandbox_proxy.sandbox_identity.resolution import (
     PeerAddress,
@@ -47,8 +47,10 @@ def _embedded_address(address: IPAddress) -> IPAddress:
 
 
 def parse_destination_policy(
-    api_url: str, internal_cidrs: Iterable[str] = ()
+    api_url: str, internal_cidrs: Iterable[str] = (), onyx_urls: Iterable[str] = ()
 ) -> DestinationPolicyConfig:
+    """`onyx_urls`: public Onyx URLs, blocked on every port so a sandbox
+    browser cannot sign in to Onyx as the user."""
     networks: tuple[IPNetwork, ...] = tuple(
         ipaddress.ip_network(cidr.strip(), strict=True) for cidr in internal_cidrs
     )
@@ -61,8 +63,30 @@ def parse_destination_policy(
             else (443 if parsed.scheme == "https" else 80)
         )
     return DestinationPolicyConfig(
-        api_host=parsed.hostname, api_port=api_port, internal_networks=networks
+        api_host=parsed.hostname,
+        api_port=api_port,
+        internal_networks=networks,
+        onyx_hosts=frozenset(filter(None, map(_hostname, onyx_urls))),
     )
+
+
+def _hostname(value: str) -> str | None:
+    """The host of a URL, Host header or bare host, as a client sends it: a
+    canonical IP address or an ASCII (IDNA) name."""
+    try:
+        return str(ipaddress.ip_address(value))
+    except ValueError:
+        pass
+    try:
+        host = urlsplit(value if "//" in value else f"//{value}").hostname
+        if not host:
+            return None
+        try:
+            return str(ipaddress.ip_address(host))
+        except ValueError:
+            return host.rstrip(".").encode("idna").decode()
+    except ValueError:
+        return None
 
 
 def is_internal(config: DestinationPolicyConfig, address: IPAddress) -> bool:
@@ -77,6 +101,28 @@ def is_internal(config: DestinationPolicyConfig, address: IPAddress) -> bool:
     )
 
 
+_NODE_ONLY_PATH_SEGMENT = "microvm"
+
+
+def is_node_only_api_path(
+    config: DestinationPolicyConfig,
+    host: str,
+    port: int,
+    path_components: Iterable[str],
+) -> bool:
+    """True for a request to the api host's host-agent routes (`/microvm/...`).
+
+    Only host agents call these routes; sandboxes never need them.
+    """
+    if config.api_host is None or host.lower() != config.api_host:
+        return False
+    if port != config.api_port:
+        return False
+    # Components are percent-decoded, so an encoded "/" can hide a segment.
+    segments = "/".join(path_components).split("/")
+    return any(segment.lower() == _NODE_ONLY_PATH_SEGMENT for segment in segments)
+
+
 def resolve_destination(
     config: DestinationPolicyConfig,
     host: str,
@@ -85,9 +131,10 @@ def resolve_destination(
     scheme: str = "",
     peer: PeerAddress | None = None,
     identity: SandboxIdentityResolver | None = None,
-    mcp_resolver: MCPServerResolver | None = None,
+    integration_resolver: IntegrationResolver | None = None,
     upstream_addresses: tuple[str, ...] = (),
     sandbox: ResolvedSandbox | None = None,
+    host_header: str | None = None,
 ) -> tuple[str, ...] | None:
     """Validate existing upstream addresses, or resolve DNS once for a new connection.
 
@@ -98,6 +145,9 @@ def resolve_destination(
     """
     host = host.strip().lower()
     if not host or not 1 <= port <= 65535:
+        return None
+    # A shared ingress or CDN routes by the Host header, not the target.
+    if {_hostname(host), _hostname(host_header or "")} & config.onyx_hosts:
         return None
     addresses: list[IPAddress]
     if upstream_addresses:
@@ -134,7 +184,7 @@ def resolve_destination(
     if is_api or not any(is_internal(config, address) for address in addresses):
         return resolved
 
-    if mcp_resolver is None or scheme not in {"http", "https"}:
+    if integration_resolver is None or scheme not in {"http", "https"}:
         return None
     if sandbox is None and identity is None:
         return None
@@ -144,7 +194,7 @@ def resolve_destination(
             if src_ip is None:
                 return None
             sandbox = identity.resolve_sandbox(src_ip)
-        if sandbox is None or not mcp_resolver.allows_destination(
+        if sandbox is None or not integration_resolver.allows_destination(
             sandbox, scheme, host, port
         ):
             return None
@@ -161,7 +211,6 @@ def resolve_destination(
 
     if not params.allow_private_network:
         return None
-    # Validate the same answers that will be pinned, including embedded IPv4.
     for target in (host, *(str(_embedded_address(ip)) for ip in addresses)):
         authority = f"[{target}]" if ":" in target else target
         try:

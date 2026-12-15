@@ -60,7 +60,7 @@ _GENERATING_ROUTES: list[tuple[Callable[..., Any], Callable[[], Any], list[str]]
 def _provider(api_key: str) -> tuple[LLMProviderView, ModelConfigurationView]:
     model = ModelConfigurationView(
         name="test",
-        is_visible=True,
+        is_enabled=True,
         supports_image_input=False,
         supports_reasoning=False,
     )

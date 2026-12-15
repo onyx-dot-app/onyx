@@ -1,4 +1,3 @@
-// Self-clears: the `/api/me` query refetches on app focus / reconnect once the instance is reachable.
 import { router } from "expo-router";
 import { View } from "react-native";
 

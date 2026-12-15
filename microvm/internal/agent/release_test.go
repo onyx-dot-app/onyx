@@ -40,8 +40,6 @@ func (o *orderEgress) Detach(id string) {
 	o.fakeEgress.Detach(id)
 }
 
-// orderProc records Kill (which frees the vsock socket with the chroot) and
-// whether the jailer UID was still held at that moment.
 type orderProc struct {
 	fakeProc
 	s    *steps
@@ -80,7 +78,7 @@ func newOrderFixture(t *testing.T) (*fixture, *steps, *orderLauncher, *orderEgre
 
 // TestStopReleasesIdentityBeforeCIDAndUID: Stop removes the relay identity
 // and the daemon connection before it kills the VM (freeing its vsock
-// socket) and frees the jailer UID (ENG-4606).
+// socket) and frees the jailer UID.
 func TestStopReleasesIdentityBeforeCIDAndUID(t *testing.T) {
 	f, s, l, _ := newOrderFixture(t)
 	ctx := context.Background()

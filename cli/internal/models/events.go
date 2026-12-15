@@ -26,6 +26,13 @@ const (
 	EventResearchAgentStart   = "research_agent_start"
 	EventIntermediateReport   = "intermediate_report_start"
 	EventIntermediateReportDt = "intermediate_report_delta"
+	EventToolApprovalRequest  = "tool_approval_request"
+	EventToolApprovalResolved = "tool_approval_resolved"
+	EventToolQuestionRequest  = "tool_question_request"
+	EventToolQuestionResolved = "tool_question_resolved"
+	EventStreamCursor         = "stream_cursor"
+	EventStreamUnavailable    = "stream_unavailable"
+	EventReplayEnd            = "replay_end"
 	EventUnknown              = "unknown"
 )
 
@@ -44,6 +51,11 @@ type MessageIDEvent struct {
 
 func (e MessageIDEvent) EventType() string { return EventMessageIDInfo }
 
+// StopReasonAwaitingUser ends the stream of a response that waits for the
+// user: tool approval decisions, or answers to the agent's questions. The
+// response continues on a new stream after them.
+const StopReasonAwaitingUser = "awaiting_user"
+
 // StopEvent signals the end of a stream.
 type StopEvent struct {
 	Placement  *Placement `json:"placement,omitempty"`
@@ -52,13 +64,20 @@ type StopEvent struct {
 
 func (e StopEvent) EventType() string { return EventStop }
 
+// AwaitingUser reports a stream that stopped while its response waits for the
+// user.
+func (e StopEvent) AwaitingUser() bool {
+	return e.StopReason != nil && *e.StopReason == StopReasonAwaitingUser
+}
+
 // ErrorEvent signals an error.
 type ErrorEvent struct {
 	Placement   *Placement `json:"placement,omitempty"`
 	Error       string     `json:"error"`
 	StackTrace  *string    `json:"stack_trace,omitempty"`
 	IsRetryable bool       `json:"is_retryable"`
-	StatusCode  int        `json:"-"` // HTTP status for client-side errors; zero for server-pushed stream errors
+	StatusCode  int        `json:"-"`                    // HTTP status for client-side errors; zero for server-pushed stream errors
+	ErrorCode   string     `json:"error_code,omitempty"` // Onyx error code of a rejected request, e.g. APPROVAL_PENDING
 }
 
 func (e ErrorEvent) EventType() string { return EventError }
@@ -180,6 +199,162 @@ type IntermediateReportDeltaEvent struct {
 }
 
 func (e IntermediateReportDeltaEvent) EventType() string { return EventIntermediateReportDt }
+
+// ToolApprovalRequestEvent asks the user to approve one tool call. The tool
+// call waits until the user decides or stops the response. Arguments come
+// from the model and are untrusted.
+type ToolApprovalRequestEvent struct {
+	Placement   *Placement     `json:"placement,omitempty"`
+	ApprovalID  string         `json:"approval_id"`
+	ToolCallID  string         `json:"tool_call_id"`
+	ToolName    string         `json:"tool_name"`
+	DisplayName string         `json:"display_name"`
+	Arguments   map[string]any `json:"arguments"`
+	// AgentName names the background agent that asks; empty for the chat's
+	// own agent. An agent's request never blocks the chat.
+	AgentName string `json:"agent_name,omitempty"`
+	// CanApproveForChat is false when the action asks each time, so no chat
+	// grant is offered. Absent means true.
+	CanApproveForChat *bool `json:"can_approve_for_chat,omitempty"`
+	// CanApproveForCommand marks a VM command's request: the wider approval
+	// covers the rest of the command.
+	CanApproveForCommand bool `json:"can_approve_for_command,omitempty"`
+	// AppName is the app that a VM command's request calls.
+	AppName string `json:"app_name,omitempty"`
+	// ExpiresAt is when the request stops waiting, as an ISO 8601 time.
+	ExpiresAt string `json:"expires_at,omitempty"`
+}
+
+func (e ToolApprovalRequestEvent) EventType() string { return EventToolApprovalRequest }
+
+// Outcomes of a tool approval request.
+const (
+	ApprovalOutcomeApproved = "approved"
+	// ApprovalOutcomeApprovedForChat: a grant for the session's later calls of
+	// the tool approved the request.
+	ApprovalOutcomeApprovedForChat = "approved_for_chat"
+	// ApprovalOutcomeApprovedForCommand: a grant for the rest of a VM
+	// command approved the command's app request.
+	ApprovalOutcomeApprovedForCommand = "approved_for_command"
+	ApprovalOutcomeRejected           = "rejected"
+	ApprovalOutcomeDisabled           = "disabled"
+	ApprovalOutcomeCancelled          = "cancelled"
+)
+
+// ToolApprovalResolvedEvent reports how an approval request ended.
+type ToolApprovalResolvedEvent struct {
+	Placement  *Placement `json:"placement,omitempty"`
+	ApprovalID string     `json:"approval_id"`
+	Outcome    string     `json:"outcome"`
+}
+
+func (e ToolApprovalResolvedEvent) EventType() string { return EventToolApprovalResolved }
+
+// ToolQuestionOption is one choice of a question.
+type ToolQuestionOption struct {
+	Label       string `json:"label"`
+	Description string `json:"description"`
+}
+
+// ToolQuestion is one question that the agent asks the user.
+type ToolQuestion struct {
+	ID       string               `json:"id"`
+	Header   string               `json:"header"`
+	Question string               `json:"question"`
+	Options  []ToolQuestionOption `json:"options"`
+	// MultiSelect lets the user choose several options; otherwise one.
+	MultiSelect bool `json:"multi_select,omitempty"`
+	// Input is set on a typed field of an MCP server's form; its text is
+	// the answer's Value.
+	Input    *ToolQuestionInput `json:"input,omitempty"`
+	Optional bool               `json:"optional,omitempty"`
+	// Defaults are the option labels, or the one text of Input, that the
+	// question starts with.
+	Defaults []string `json:"defaults,omitempty"`
+	// Description is a form field's description, when it says more than its
+	// title (Question).
+	Description *string `json:"description,omitempty"`
+}
+
+// ToolQuestionInput is the type of a form field: string, number or integer,
+// and the format of a string: email, uri, date or date-time.
+type ToolQuestionInput struct {
+	Type   string `json:"type"`
+	Format string `json:"format,omitempty"`
+}
+
+// ElicitationPrompt names the MCP server that asks with its form, and the
+// form's Markdown message. It comes from the server and is untrusted.
+type ElicitationPrompt struct {
+	ServerName string `json:"server_name"`
+	Message    string `json:"message"`
+}
+
+// ToolQuestionRequestEvent asks the user the agent's questions. The response
+// waits until the user answers or stops it. The questions come from the model
+// and are untrusted.
+type ToolQuestionRequestEvent struct {
+	Placement         *Placement     `json:"placement,omitempty"`
+	QuestionRequestID string         `json:"question_request_id"`
+	ToolCallID        string         `json:"tool_call_id"`
+	Questions         []ToolQuestion `json:"questions"`
+	// AgentName names the background agent that asks; empty for the chat's
+	// own agent.
+	AgentName string `json:"agent_name,omitempty"`
+	// Elicitation is set on the form of an MCP server, which can be
+	// declined.
+	Elicitation *ElicitationPrompt `json:"elicitation,omitempty"`
+}
+
+func (e ToolQuestionRequestEvent) EventType() string { return EventToolQuestionRequest }
+
+// Outcomes of a question request, and how the user answered.
+const (
+	QuestionOutcomeAnswered = "answered"
+	// QuestionOutcomeCancelled: the response stopped before the answer.
+	QuestionOutcomeCancelled = "cancelled"
+	// QuestionOutcomeDeclined: the user declined an MCP server's form.
+	QuestionOutcomeDeclined    = "declined"
+	QuestionAnsweredViaCard    = "card"
+	QuestionAnsweredViaMessage = "message"
+)
+
+// ToolQuestionResolvedEvent reports how a question request ended: answered
+// on its card (Answers) or by a message that the user typed (Message), or
+// cancelled.
+type ToolQuestionResolvedEvent struct {
+	Placement         *Placement           `json:"placement,omitempty"`
+	QuestionRequestID string               `json:"question_request_id"`
+	Outcome           string               `json:"outcome"`
+	AnsweredVia       string               `json:"answered_via,omitempty"`
+	Answers           []ToolQuestionAnswer `json:"answers,omitempty"`
+	Message           string               `json:"message,omitempty"`
+}
+
+func (e ToolQuestionResolvedEvent) EventType() string { return EventToolQuestionResolved }
+
+// StreamCursorEvent ends a complete batch of a replayed response. A request
+// for the same stream from NextCursor continues after the batch.
+type StreamCursorEvent struct {
+	StreamID       int  `json:"stream_id"`
+	NextCursor     int  `json:"next_cursor"`
+	ReplayComplete bool `json:"replay_complete"`
+}
+
+func (e StreamCursorEvent) EventType() string { return EventStreamCursor }
+
+// StreamUnavailableEvent reports that the server has nothing to serve at the
+// requested cursor of a resumed response: no running response, another
+// response, or no buffer. Requesting the same response again does not help.
+type StreamUnavailableEvent struct{}
+
+func (e StreamUnavailableEvent) EventType() string { return EventStreamUnavailable }
+
+// ReplayEndEvent ends the replayed prefix of a stream that continues a
+// response. The events after it are new.
+type ReplayEndEvent struct{}
+
+func (e ReplayEndEvent) EventType() string { return EventReplayEnd }
 
 // UnknownEvent is a catch-all for unrecognized stream data.
 type UnknownEvent struct {

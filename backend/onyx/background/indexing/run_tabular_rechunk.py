@@ -19,7 +19,6 @@ from collections.abc import Callable, Generator
 from typing import NamedTuple
 
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import (
     INDEX_BATCH_SIZE,
@@ -64,6 +63,7 @@ from onyx.indexing.adapters.document_indexing_adapter import (
 )
 from onyx.indexing.embedder import DefaultIndexingEmbedder, IndexingEmbedder
 from onyx.indexing.indexing_pipeline import run_indexing_pipeline
+from onyx.indexing.models import BatchTransactionOpener
 from onyx.utils.logger import setup_logger
 from onyx.utils.middleware import make_randomized_onyx_request_id
 
@@ -122,7 +122,8 @@ def _rebuild_document(
             file=raw,
             file_name=_tabular_file_name(db_doc.semantic_id, file_type),
             stage=stage,
-            link=db_doc.link or "",
+            # A document stored with no link came from a file with no address.
+            link=db_doc.link or None,
         )
 
     return Document(
@@ -134,12 +135,9 @@ def _rebuild_document(
         title=head.title if head.title is not None else "",
         metadata=head.metadata,
         sections=sections,
-        # post_index writes these two back.
         doc_updated_at=db_doc.doc_updated_at,
         doc_created_at=db_doc.doc_created_at,
-        # Chunk enrichment resolves the document's ancestors from this.
         parent_hierarchy_node_id=db_doc.parent_hierarchy_node_id,
-        # The chunk writer reads owners off the document, not off the row.
         primary_owners=experts_from_stores_representations(db_doc.primary_owners),
         secondary_owners=experts_from_stores_representations(db_doc.secondary_owners),
     )
@@ -212,20 +210,27 @@ class _RechunkAdapter(DocumentIndexingBatchAdapter):
         }
 
     @contextlib.contextmanager
-    def lock_context(self, documents: list[Document]) -> Generator[Session, None, None]:
-        with super().lock_context(documents) as db_session:
-            # The scan checks this once a page; a batch embeds for minutes.
-            if get_current_search_settings(db_session).index_name != self.index_name:
-                raise IndexSwappedError(
-                    f"the live index left {self.index_name} while this batch embedded"
-                )
-            live = {
-                db_doc.id: _DocumentVersion.from_row(db_doc)
-                for db_doc in get_documents_by_ids(
-                    db_session=db_session,
-                    document_ids=[document.id for document in documents],
-                )
-            }
+    def lock_context(
+        self, documents: list[Document]
+    ) -> Generator[BatchTransactionOpener, None, None]:
+        with super().lock_context(documents) as open_transaction:
+            # A read: as a step of its own it would count as part of the write.
+            with get_session_with_current_tenant() as db_session:
+                # The scan checks this once a page; a batch embeds for minutes.
+                if (
+                    get_current_search_settings(db_session).index_name
+                    != self.index_name
+                ):
+                    raise IndexSwappedError(
+                        f"the live index left {self.index_name} while this batch embedded"
+                    )
+                live = {
+                    db_doc.id: _DocumentVersion.from_row(db_doc)
+                    for db_doc in get_documents_by_ids(
+                        db_session=db_session,
+                        document_ids=[document.id for document in documents],
+                    )
+                }
             rewritten = [
                 document.id
                 for document in documents
@@ -235,7 +240,7 @@ class _RechunkAdapter(DocumentIndexingBatchAdapter):
                 # The pipeline retries a raising batch one document at a time,
                 # so the rest are still re-chunked.
                 raise DocumentChangedError(f"a crawl rewrote {rewritten}")
-            yield db_session
+            yield open_transaction
 
 
 def _rechunk_batch(
@@ -252,7 +257,6 @@ def _rechunk_batch(
     """Re-chunks one cc-pair's worth of documents. Returns (indexed, failed)."""
     heads = _chunk_heads(document_index, [target.document.id for target in targets])
 
-    # No index attempt here for the standard staging reapers to key on.
     stage, staged_csv_ids = build_tracking_raw_file_callback(
         metadata={"connector_id": str(connector_id), "tenant_id": tenant_id}
     )
@@ -299,7 +303,6 @@ def _rechunk_batch(
             skip_document_row_writes=True,
             tenant_id=tenant_id,
             document_batch=documents,
-            request_id=metadata.request_id,
             adapter=_RechunkAdapter(
                 connector_id=connector_id,
                 credential_id=credential_id,
@@ -371,7 +374,6 @@ def run_tabular_rechunk(
         # A short page means no further matches before the end of the table.
         finished = len(targets) < INDEX_BATCH_SIZE
 
-        # The pipeline adapter is per connector + credential.
         grouped: dict[tuple[int, int], list[TabularRechunkTarget]] = defaultdict(list)
         for target in targets:
             grouped[(target.connector_id, target.credential_id)].append(target)

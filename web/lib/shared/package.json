@@ -22,9 +22,14 @@
       "types": "./dist/types/index.d.ts",
       "import": "./dist/types/index.js"
     },
+    "./api": {
+      "types": "./dist/api/openapi.d.ts",
+      "import": "./dist/api/openapi.js"
+    },
     "./utils": {
       "types": "./dist/utils/index.d.ts",
-      "import": "./dist/utils/index.js"
+      "import": "./dist/utils/index.js",
+      "default": "./dist/utils/index.js"
     },
     "./tokens.css": "./dist/tokens.css",
     "./typography.css": "./dist/typography.css",

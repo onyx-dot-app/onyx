@@ -41,7 +41,10 @@ from onyx.connectors.exceptions import (
     NothingToCheckError,
     ValidationError,
 )
-from onyx.connectors.factory import identify_connector_class, instantiate_connector
+from onyx.connectors.factory import (
+    identify_connector_class,
+    instantiate_connector_isolated,
+)
 from onyx.connectors.interfaces import BaseConnector
 from onyx.connectors.models import CheckRowText, InputType
 from onyx.connectors.registry import CONNECTOR_CLASS_MAP
@@ -49,8 +52,6 @@ from onyx.connectors.source_operations import (
     SourceOperations,
     get_source_operations_class,
 )
-from onyx.db.credentials import fetch_credential_by_id
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccessType, CapabilityCheckTrigger
 from onyx.db.models import Credential
 from onyx.utils.credential_audit import emit_credential_access
@@ -519,8 +520,6 @@ _NOT_RUN_LINE_BY_REASON: dict[CheckNotRunReason, str] = {
     CheckNotRunReason.DEPENDENCY_INCOMPLETE: "Not run: {name} incomplete",
     CheckNotRunReason.DEPENDENCY_SKIPPED: "Not run: {name} did not run",
 }
-# The line of a check whose dependency did not run for a reason of its own
-# (not a gate of the run). The reason stays the dependency's.
 _DEPENDENCY_NOT_RUN_LINE_BY_REASON: dict[CheckNotRunReason, str] = {
     CheckNotRunReason.NOTHING_IN_SCOPE: "Not run: {name} found nothing to test",
     CheckNotRunReason.SKIPPED_BY_USER: "Not run: {name} skipped",
@@ -551,7 +550,6 @@ def _stop_outcome(dependency: CapabilityCheckResult) -> CheckOutcome | None:
             blocked_by=dependency.blocked_by,
         )
     reason = _NOT_RUN_REASON_BY_DEPENDENCY_STATUS.get(dependency.status)
-    # A partial result lets its dependents run on what it found.
     if reason is None or dependency.partial:
         return None
     line = _NOT_RUN_LINE_BY_REASON[reason].format(name=dependency.display_name)
@@ -692,16 +690,18 @@ def run_capability_checks(
     seen_capability_ids: set[tuple[str, CredentialCapability]] = set()
     for check in checks:
         capability_id = (check.check_id, check.capability)
-        assert capability_id not in seen_capability_ids, (
-            f"Duplicate check_id {check.check_id!r} within capability "
-            f"{check.capability.value}."
-        )
+        if capability_id in seen_capability_ids:
+            raise RuntimeError(
+                f"Duplicate check_id {check.check_id!r} within capability "
+                f"{check.capability.value}."
+            )
         seen_capability_ids.add(capability_id)
         check_class = check_class_by_id.setdefault(check.check_id, type(check))
-        assert check_class is type(check), (
-            f"check_id {check.check_id!r} is shared by {check_class.__name__} "
-            f"and {type(check).__name__}; mirrored checks must be one class."
-        )
+        if check_class is not type(check):
+            raise RuntimeError(
+                f"check_id {check.check_id!r} is shared by {check_class.__name__} "
+                f"and {type(check).__name__}; mirrored checks must be one class."
+            )
     return _CheckRun(
         checks,
         context,
@@ -737,7 +737,6 @@ class _CheckRun:
         self._checks_by_id: dict[str, list[CapabilityCheck]] = {}
         for check in self._ordered:
             self._checks_by_id.setdefault(check.check_id, []).append(check)
-        # The checks whose failure skips the discovery checks.
         self._required_validation_ids: set[str] = {
             check.check_id
             for check in self._ordered
@@ -898,8 +897,6 @@ class _CheckRun:
             self._settled_ids.add(checks[0].check_id)
 
     def _record(self, check: CapabilityCheck, outcome: CheckOutcome) -> None:
-        # Read per result: a run can take minutes, and the setting can be
-        # turned off meanwhile.
         if outcome.findings and not check_findings_enabled():
             outcome = outcome.model_copy(update={"findings": []})
         result = _build_result(check, outcome)
@@ -1014,48 +1011,6 @@ def _unrunnable_outcome(
             )
 
 
-def _instantiate_connector_isolated(
-    *,
-    source: DocumentSource,
-    input_type: InputType | None,
-    connector_specific_config: dict[str, Any],
-    credential_id: int,
-) -> tuple[BaseConnector, dict[str, Any]]:
-    """Instantiates the connector on a session owned by the calling thread.
-
-    ``run_with_timeout`` abandons its thread on timeout while the thread keeps
-    executing, and instantiation can write: ``load_credentials`` may return
-    refreshed tokens, which ``backend_update_credential_json`` persists with a
-    commit. Owning the session and the credential instance here keeps an
-    abandoned thread from committing through state the caller still uses.
-    Returns the connector and the credential material as loaded after
-    instantiation, so a refreshed token reaches checks instead of the caller's
-    pre-refresh copy.
-    """
-    with get_session_with_current_tenant() as db_session:
-        credential = fetch_credential_by_id(credential_id, db_session)
-        if credential is None:
-            raise RuntimeError(
-                f"Credential {credential_id} was deleted while the run was in flight."
-            )
-        connector = instantiate_connector(
-            db_session=db_session,
-            source=source,
-            input_type=input_type,
-            connector_specific_config=connector_specific_config,
-            credential=credential,
-        )
-        credential_json = to_source_credential_json(
-            source,
-            (
-                credential.credential_json.get_value(apply_mask=False)
-                if credential.credential_json
-                else {}
-            ),
-        )
-        return connector, credential_json
-
-
 def generate_capability_report(
     credential: Credential,
     source: DocumentSource | None = None,
@@ -1079,9 +1034,8 @@ def generate_capability_report(
     config; when construction raises, instance-requiring checks are SKIPPED.
     When a supplied config fails to instantiate, the failure is surfaced on
     instance-requiring checks instead (see ``_missing_instance_outcome``).
-    Unlike ``validate_ccpair_for_user``, no source is exempted: MOCK_CONNECTOR
-    must run so integration tests can exercise the full pipeline. ``credential``
-    may be a detached instance; only loaded columns are read. ``source`` picks
+    No source is exempted, so integration tests exercise the full pipeline with
+    the mock connector. ``credential`` may be a detached instance; only loaded columns are read. ``source`` picks
     the checks: the connector's source for a connector-scoped run, which for a
     family credential may not be the credential's own source. It defaults to the
     credential's source. ``on_result`` is forwarded to ``run_capability_checks``
@@ -1102,8 +1056,6 @@ def generate_capability_report(
     checks = run_order(get_capability_checks(source), first_check_id)
     if check_ids is not None:
         checks = [check for check in checks if check.check_id in check_ids]
-    # Fail loudly for programmer errors (a source with no connector class)
-    # rather than degrading them to skips in the guarded instantiation below.
     identify_connector_class(source, input_type)
 
     # Config-less runs attempt instantiation with an empty config: some
@@ -1126,7 +1078,7 @@ def generate_capability_report(
             # own, and the stale-run sweep trusts the lease.
             connector, fresh_credential_json = run_with_timeout(
                 _capped(CAPABILITY_CHECK_TIMEOUT_SECONDS, timeout_cap_seconds),
-                _instantiate_connector_isolated,
+                instantiate_connector_isolated,
                 source=source,
                 input_type=input_type,
                 connector_specific_config=instantiation_config,

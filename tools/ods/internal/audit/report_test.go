@@ -46,6 +46,28 @@ func TestRenderSARIF(t *testing.T) {
 		t.Errorf("driver name = %v", driver["name"])
 	}
 
+	rules := map[string]map[string]any{}
+	for _, r := range driver["rules"].([]any) {
+		rm := r.(map[string]any)
+		rules[rm["id"].(string)] = rm
+	}
+	for id, want := range map[string]struct{ desc, score string }{
+		"GHSA-crit": {"crit", "9.0"},
+		"GHSA-mod":  {"mod", "4.0"},
+		"GHSA-low":  {"low", "1.0"},
+	} {
+		rule := rules[id]
+		if rule == nil {
+			t.Fatalf("missing rule %s in %v", id, driver["rules"])
+		}
+		if got := rule["shortDescription"].(map[string]any)["text"]; got != want.desc {
+			t.Errorf("%s description = %v, want %q", id, got, want.desc)
+		}
+		if got := rule["properties"].(map[string]any)["security-severity"]; got != want.score {
+			t.Errorf("%s security-severity = %v, want %q", id, got, want.score)
+		}
+	}
+
 	results := run["results"].([]any)
 	if len(results) != 3 {
 		t.Fatalf("want 3 results, got %d", len(results))
@@ -67,7 +89,6 @@ func TestRenderSARIF(t *testing.T) {
 		t.Errorf("low level = %q, want note", levels["GHSA-low"])
 	}
 
-	// Location present when manifest is set.
 	for _, r := range results {
 		rm := r.(map[string]any)
 		if rm["ruleId"] == "GHSA-crit" {
@@ -98,23 +119,24 @@ func TestRenderText(t *testing.T) {
 }
 
 func TestRenderTextNoFindings(t *testing.T) {
-	var buf bytes.Buffer
-	if err := renderText(&buf, &Result{}); err != nil {
-		t.Fatalf("renderText: %v", err)
+	cases := []struct {
+		name string
+		res  *Result
+		want string
+	}{
+		{"nothing suppressed", &Result{}, "No dependency vulnerabilities found.\n"},
+		{"suppressions reported", &Result{Ignored: []Finding{{ID: "a"}, {ID: "b"}}}, "No dependency vulnerabilities found.\n(2 suppressed by allowlist)\n"},
 	}
-	if !strings.Contains(buf.String(), "No dependency vulnerabilities found") {
-		t.Errorf("unexpected empty output: %q", buf.String())
-	}
-}
-
-func TestRenderTextNoFindingsReportsSuppressions(t *testing.T) {
-	var buf bytes.Buffer
-	if err := renderText(&buf, &Result{Ignored: []Finding{{ID: "a"}, {ID: "b"}}}); err != nil {
-		t.Fatalf("renderText: %v", err)
-	}
-	want := "No dependency vulnerabilities found.\n(2 suppressed by allowlist)\n"
-	if buf.String() != want {
-		t.Errorf("expected %q, got %q", want, buf.String())
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			if err := renderText(&buf, tc.res); err != nil {
+				t.Fatalf("renderText: %v", err)
+			}
+			if buf.String() != tc.want {
+				t.Errorf("expected %q, got %q", tc.want, buf.String())
+			}
+		})
 	}
 }
 
@@ -126,13 +148,6 @@ func TestRenderReportReturnsWriteErrors(t *testing.T) {
 	err := renderReport(failingWriter{}, &bytes.Buffer{}, "json", sampleResult())
 	if err == nil || err.Error() != "disk full" {
 		t.Errorf("expected the write error, got %v", err)
-	}
-}
-
-func TestRenderUnknownFormat(t *testing.T) {
-	var buf bytes.Buffer
-	if err := render(&buf, "xml", sampleResult()); err == nil {
-		t.Error("render should reject unknown format")
 	}
 }
 
@@ -162,7 +177,6 @@ func TestRenderReportRouting(t *testing.T) {
 		t.Fatalf("renderReport: %v", err)
 	}
 
-	// stdout is pure SARIF.
 	var doc map[string]any
 	if err := json.Unmarshal(stdout.Bytes(), &doc); err != nil {
 		t.Fatalf("stdout is not valid SARIF JSON: %v\n%s", err, stdout.String())
@@ -216,8 +230,6 @@ func TestRenderReportRejectsUnknownFormat(t *testing.T) {
 }
 
 func TestRunbookShownOnlyWhenBlocking(t *testing.T) {
-	// A realistic blocking finding carries an ecosystem (blockingFindings copies
-	// the full finding), which the runbook threads into the example command.
 	blocking := Finding{ID: "GHSA-crit", Ecosystem: "npm", Package: "a", Version: "1.0.0", Severity: SeverityCritical}
 	res := &Result{Findings: []Finding{blocking}, Blocking: []Finding{blocking}}
 
@@ -236,7 +248,6 @@ func TestRunbookShownOnlyWhenBlocking(t *testing.T) {
 		t.Errorf("runbook header missing:\n%s", out)
 	}
 
-	// No blocking findings -> no runbook.
 	nonBlocking := &Result{Findings: []Finding{{ID: "GHSA-low", Severity: SeverityLow, Ecosystem: "npm", Package: "c"}}}
 	var buf bytes.Buffer
 	if err := renderText(&buf, nonBlocking); err != nil {

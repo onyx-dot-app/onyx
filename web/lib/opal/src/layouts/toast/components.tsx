@@ -132,16 +132,26 @@ function ToastCard({
               {...shared}
               rightChildren={
                 <Section flexDirection="row" gap={0}>
-                  {action && (
-                    <Button
-                      icon={action.icon}
-                      prominence="internal"
-                      size="md"
-                      tooltip={action.label}
-                      aria-label={action.label}
-                      onClick={action.onClick}
-                    />
-                  )}
+                  {action &&
+                    (action.showLabel ? (
+                      <Button
+                        icon={action.icon}
+                        prominence="tertiary"
+                        size="md"
+                        onClick={action.onClick}
+                      >
+                        {action.label}
+                      </Button>
+                    ) : (
+                      <Button
+                        icon={action.icon}
+                        prominence="internal"
+                        size="md"
+                        tooltip={action.label}
+                        aria-label={action.label}
+                        onClick={action.onClick}
+                      />
+                    ))}
                   {truncated && (
                     <Button
                       icon={ToastChevronIcon}
@@ -206,7 +216,6 @@ function ToastContainer({ errorAppendix }: ToastContainerProps) {
   );
   const DEEP = MAX_PILE_DEPTH_SHOWN + 1;
 
-  // A gone toast leaves no expanded state behind for a later one with its id.
   useEffect(() => {
     setExpandedIds((prev) => {
       const live = new Set(allToasts.map((t) => t.id));
@@ -226,20 +235,19 @@ function ToastContainer({ errorAppendix }: ToastContainerProps) {
       else next.add(t.id);
       return next;
     });
-    // Restart auto-dismiss with reading time for the full message. Persistent
-    // toasts stay persistent.
     if (t.duration !== Infinity) {
       toast.setAutoDismiss(t.id, EXPANDED_DURATION_MS);
     }
   }, []);
-  if (allToasts.length === 0) return null;
 
+  // Stays mounted while empty: a screen reader announces only changes to a
+  // live region that already exists.
   return (
     <div
       data-testid="toast-container"
       className="opal-toast-viewport fixed inset-x-4 top-2 z-(--z-toast) mx-auto flex max-w-(--toast-width) flex-col items-center"
     >
-      <div className="opal-toast-stack">
+      <div className="opal-toast-stack" aria-live="polite">
         {[...allToasts].reverse().map((t, index) => (
           <ToastCard
             key={t.id}
@@ -261,15 +269,18 @@ function ToastContainer({ errorAppendix }: ToastContainerProps) {
           />
         ))}
       </div>
-      {/* A count, not a control: the pile does not expand (see the README's
-          design decisions). */}
       {pileCount > 0 && (
         <div className="opal-toast-pile-count">
-          <Badge
-            title={strings.toastMoreCount(pileCount)}
-            color="default"
-            size={6}
-          />
+          <Section flexDirection="row" gap={0.5}>
+            <Badge
+              title={strings.toastMoreCount(pileCount)}
+              color="default"
+              size={6}
+            />
+            <Button prominence="secondary" size="sm" onClick={toast.closeAll}>
+              {strings.toastCloseAll}
+            </Button>
+          </Section>
         </div>
       )}
     </div>

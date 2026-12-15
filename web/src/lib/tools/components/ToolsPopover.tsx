@@ -3,13 +3,7 @@
 import { useState, useCallback, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { useFocusOnMount } from "@opal/hooks";
-import {
-  InputTypeIn,
-  Button,
-  Popover,
-  PopoverMenu,
-  useCreateModal,
-} from "@opal/components";
+import { InputTypeIn, Button, Popover, PopoverMenu } from "@opal/components";
 import { SvgSliders } from "@opal/icons";
 import type { MinimalAgent } from "@/lib/agents/types";
 import useCCPairs from "@/hooks/useCCPairs";
@@ -22,41 +16,33 @@ import {
   type ToolConfigurationHandle,
 } from "@/lib/tools/hooks";
 import { ToolsPopoverProvider } from "@/lib/tools/providers";
-import SourcesView from "@/lib/tools/components/SourcesView";
 import ToolLineItem from "@/lib/tools/components/ToolLineItem";
 import { Permission } from "@/lib/types";
 import { useUser } from "@/providers/UserProvider";
-import ChatPluginsPopover from "@/sections/plugins/ChatPluginsPopover";
-import MemberPluginConnectionDialog from "@/sections/plugins/MemberPluginConnectionDialog";
-import {
-  useMemberPlugins,
-  memberPluginReference,
-  type MemberPlugin,
-} from "@/lib/plugins/member";
-import { chatPluginsForAgent, setChatPluginEnabled } from "@/lib/plugins/chat";
+import ChatIntegrationsPopover from "@/sections/plugins/ChatIntegrationsPopover";
+import ChromeSwitchLineItem from "@/sections/chat/browser/ChromeSwitchLineItem";
+import { useAgentChatIntegrations } from "@/lib/integrations/hooks";
+import type { MemberIntegration } from "@/lib/integrations/types";
 
 export interface ToolsPopoverProps {
   agent: MinimalAgent;
   toolConfiguration: ToolConfigurationHandle;
   disabled?: boolean;
+  /** Mentions a connected integration in the message. */
+  onPickIntegration: (integration: MemberIntegration) => void;
 }
 
 export default function ToolsPopover({
   agent,
   toolConfiguration,
   disabled = false,
+  onPickIntegration,
 }: ToolsPopoverProps) {
   const t = useTranslations("actions");
   const builtInToolNames = useBuiltInToolNames();
   const [open, setOpen] = useState(false);
-  const [showSources, setShowSources] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
-  const catalog = useMemberPlugins({ surface: "chat", agentId: agent.id });
-  const [connection, setConnection] = useState<{
-    agentId: number;
-    plugin: MemberPlugin;
-  } | null>(null);
-  const connectionModal = useCreateModal();
+  const catalog = useAgentChatIntegrations(agent.id);
   const focusOnMount = useFocusOnMount<HTMLInputElement>();
   const { permissions } = useUser();
   const { vectorDbEnabled } = useSettings();
@@ -64,14 +50,10 @@ export default function ToolsPopover({
   const { currentProjectId, allCurrentProjectFiles } = useProjectsContext();
   const hasNoConnectors = ccPairs.length === 0;
   const close = useCallback(() => setOpen(false), []);
-  const openSources = useCallback(() => setShowSources(true), []);
 
   useEffect(() => {
     setOpen(false);
-    setShowSources(false);
     setSearchTerm("");
-    connectionModal.toggle(false);
-    setConnection(null);
   }, [agent.id]);
 
   const displayTools = agent.tools.filter((tool) => {
@@ -117,7 +99,6 @@ export default function ToolsPopover({
     <ToolsPopoverProvider
       agent={agent}
       toolConfiguration={toolConfiguration}
-      openSources={openSources}
       close={close}
     >
       <Popover
@@ -125,7 +106,6 @@ export default function ToolsPopover({
         onOpenChange={(next) => {
           setOpen(next);
           if (next) {
-            setShowSources(false);
             setSearchTerm("");
           }
         }}
@@ -144,68 +124,38 @@ export default function ToolsPopover({
         </Popover.Trigger>
         <Popover.Content side="bottom" align="start" width={60}>
           <div data-testid="tool-options">
-            {showSources ? (
-              <SourcesView onBack={() => setShowSources(false)} />
-            ) : (
-              <PopoverMenu>
-                {[
-                  <InputTypeIn
-                    key="search"
-                    placeholder={t("toolsPopover.search.placeholder")}
-                    icon="search"
-                    value={searchTerm}
-                    onChange={(event) => setSearchTerm(event.target.value)}
-                    ref={focusOnMount}
-                    variant="internal"
-                  />,
-                  ...filteredTools.map((tool) => (
-                    <ToolLineItem key={tool.id} tool={tool} />
-                  )),
-                  <ChatPluginsPopover
-                    key="plugins"
-                    agent={agent}
-                    toolConfiguration={toolConfiguration}
-                    catalog={catalog}
-                    disabled={disabled}
-                    onConnect={(plugin) => {
-                      setConnection({ agentId: agent.id, plugin });
-                      connectionModal.toggle(true);
-                      close();
-                    }}
-                    onBrowse={close}
-                  />,
-                ]}
-              </PopoverMenu>
-            )}
+            <PopoverMenu>
+              {[
+                <InputTypeIn
+                  key="search"
+                  placeholder={t("toolsPopover.search.placeholder")}
+                  icon="search"
+                  value={searchTerm}
+                  onChange={(event) => setSearchTerm(event.target.value)}
+                  ref={focusOnMount}
+                  variant="internal"
+                />,
+                ...filteredTools.map((tool) => (
+                  <ToolLineItem key={tool.id} tool={tool} />
+                )),
+                <ChromeSwitchLineItem key="chrome" />,
+                <ChatIntegrationsPopover
+                  key="integrations"
+                  agentId={agent.id}
+                  toolConfiguration={toolConfiguration}
+                  catalog={catalog}
+                  disabled={disabled}
+                  onBrowse={close}
+                  onPick={(integration) => {
+                    close();
+                    onPickIntegration(integration);
+                  }}
+                />,
+              ]}
+            </PopoverMenu>
           </div>
         </Popover.Content>
       </Popover>
-      <connectionModal.Provider>
-        {connection && connection.agentId === agent.id && (
-          <MemberPluginConnectionDialog
-            plugin={connection.plugin}
-            agentId={agent.id}
-            surface="chat"
-            open
-            onClose={() => connectionModal.toggle(false)}
-            onConnected={() => {
-              const reference = memberPluginReference(connection.plugin);
-              const group = chatPluginsForAgent(catalog.plugins, agent).find(
-                ({ plugin }) => {
-                  const candidate = memberPluginReference(plugin);
-                  return (
-                    candidate.kind === reference.kind &&
-                    candidate.id === reference.id
-                  );
-                }
-              );
-              if (group) setChatPluginEnabled(group, true, toolConfiguration);
-              connectionModal.toggle(false);
-              void catalog.refresh();
-            }}
-          />
-        )}
-      </connectionModal.Provider>
     </ToolsPopoverProvider>
   );
 }

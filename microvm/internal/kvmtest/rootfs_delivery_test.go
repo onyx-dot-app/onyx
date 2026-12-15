@@ -5,6 +5,7 @@ package kvmtest
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -21,15 +22,18 @@ import (
 	sdpb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
-// Guest checks through the egress relay (HTTPS_PROXY=127.0.0.1:3128 from guest.env).
 const (
 	rdCurl = `curl -sS --max-time 30 https://example.com/ 2>&1; echo "rc=$?"`
 	rdPy   = `for p in /opt/onyx/python/bin/python3 /usr/local/bin/python3 /usr/bin/python3; do [ -x $p ] && exec $p -c 'import urllib.request; print(urllib.request.urlopen("https://pypi.org/", timeout=30).read().decode().strip())' 2>&1; done; echo no python`
 	rdNode = `node -e 'fetch("https://registry.npmjs.org/").then(r=>r.text()).then(t=>console.log(t.trim())).catch(e=>{console.log(String(e.cause||e));process.exit(1)})' 2>&1; echo "rc=$?"`
-	rdNSS  = `runuser -u sandbox -- certutil -L -d sql:/home/sandbox/.pki/nssdb 2>&1 | grep -c craft-egress-ca; stat -c 'owner=%U' /home/sandbox/.pki/nssdb/cert9.db`
+	rdNSS  = `certutil -L -d sql:/home/sandbox/.pki/nssdb 2>&1 | grep -c craft-egress-ca; stat -c 'owner=%U' /home/sandbox/.pki/nssdb/cert9.db`
+	rdUser = `echo "uid=$(id -u) gid=$(id -g) home=$HOME user=$USER"; touch ws-probe && echo ws-ok; touch /tmp/probe && echo tmp-ok; touch /usr/local/share/ca-certificates/probe 2>/dev/null || echo ca-store-denied; pwd
+grep ' /tmp ' /proc/mounts | cut -d' ' -f3
+stat -c '%u:%g %a' /tmp/onyx /tmp/onyx/tool-results /tmp/onyx/artifacts | sort | uniq -c | sed 's/^ *//'
+for d in tool-results artifacts; do touch /tmp/onyx/$d/p && rm /tmp/onyx/$d/p && echo $d-ok; done`
 )
 
-// TestRootfsDeliveryKVM checks ENG-4648 through the agent binary: the root
+// TestRootfsDeliveryKVM checks rootfs delivery through the agent binary: the root
 // drive image installs into --rootfs-dir like the Helm init container, the
 // agent builds a template from that CA-free drive, and each VM trusts the
 // deployment CA that the agent sends with SetKey, and no other. A second
@@ -66,7 +70,6 @@ func TestRootfsDeliveryKVM(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 1. The init container step: copy, then nothing on a second run.
 	install := func() string {
 		out, err := exec.Command("docker", "run", "--rm", "-v", e.DataDir+":"+e.DataDir, image, rootfsDir).CombinedOutput()
 		if err != nil {
@@ -92,7 +95,6 @@ func TestRootfsDeliveryKVM(t *testing.T) {
 	}
 	t.Logf("root drive: source %s, sha256 %s", rf.Manifest.SourceImage.Pinned, rf.Manifest.Output.SHA256[:16])
 
-	// 2. A TLS-intercepting proxy, like sandbox-proxy, as the agent's --egress-proxy.
 	ca1, err := testcerts.NewCA("deployment-one")
 	if err != nil {
 		t.Fatal(err)
@@ -178,8 +180,17 @@ func TestRootfsDeliveryKVM(t *testing.T) {
 	expect(v1, "node, CA 1", rdNode, "mitm-ok deployment-one registry.npmjs.org", true)
 	expect(v1, "NSS database", rdNSS, "1\nowner=sandbox", true)
 	expect(v1, "curl again", rdCurl, "mitm-ok deployment-one", true)
-	expect(v1, "update-ca-certificates", "update-ca-certificates 2>&1 | tail -3; grep -c BEGIN /etc/ssl/certs/ca-certificates.crt", "done", true)
-	expect(v1, "after update-ca-certificates", rdCurl, "mitm-ok deployment-one", true)
+	sessionID := newUUID()
+	r, err := sd.Run(vmCtx(ctx, v1.id, v1.key), &sdpb.RunRequest{Command: &sdpb.Command{Argv: []string{"bash", "-c", rdUser}, SessionId: sessionID}})
+	if err != nil {
+		t.Fatalf("command user: %v", err)
+	}
+	ur, err := ptCollect(r)
+	want := fmt.Sprintf("uid=1000 gid=1000 home=/home/sandbox user=sandbox\nws-ok\ntmp-ok\nca-store-denied\n/home/onyx/workspaces/%s\n"+
+		"tmpfs\n3 1000:1000 755\ntool-results-ok\nartifacts-ok\n", sessionID)
+	if err != nil || ur.stdout != want {
+		t.Errorf("command user: got %q %v, want %q (stderr %q)", ur.stdout, err, want, ur.stderr)
+	}
 	mitm.SetCA(ca2)
 	expect(v1, "VM 1 refuses CA 2", rdCurl, "mitm-ok", false)
 	mitm.SetCA(ca1)

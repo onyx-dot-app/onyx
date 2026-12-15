@@ -1,4 +1,4 @@
-"""Placement and admission against Redis and fake host agents (ENG-4577)."""
+"""Placement and admission against Redis and fake host agents."""
 
 import base64
 import random
@@ -12,13 +12,13 @@ from uuid import UUID, uuid4
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from onyx.cache.interface import TTL_NO_EXPIRY, CacheBackend, CacheLock
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.microvm import admission, configs, placement, registry
-from onyx.microvm.agent_client import HostAgentErrorReason
+from onyx.microvm import configs, placement, registry
+from onyx.microvm.agent_client import HostAgentErrorReason, new_sandboxd_key
 from onyx.microvm.models import PlacedVm, RegisteredNode, VmRequest
 from onyx.microvm.placement import place_sandbox_vm
 from onyx.microvm.registry import (
@@ -29,11 +29,11 @@ from onyx.microvm.registry import (
     list_registered_nodes,
     reserve_sandbox,
 )
-from onyx.server.features.build.sandbox.models import SandboxProvisionContentionError
 from onyx.server.features.microvm.api import (
     SandboxNodeSigningKeyRegistration,
     register_sandbox_node_signing_key,
 )
+from onyx.server.features.sandbox.models import SandboxProvisionContentionError
 from tests.external_dependency_unit.microvm.conftest import (
     TENANT_ID,
     AddNode,
@@ -76,8 +76,8 @@ def test_picks_most_free_memory_and_writes_record(
     assert placed.created
     assert big.agent.create_calls == 1
     assert small.agent.create_calls == mid.agent.create_calls == 0
-    # mem_mib and vcpus come from the node's template.
     assert placed.vm.mem_mib == 2048 and placed.vm.vcpus == 2
+    assert placed.vm.scratch_gib == 32
     record = get_sandbox_placement(tenant_cache, sandbox_id)
     assert record is not None
     assert (record.node_id, record.attempt, record.generation) == (
@@ -88,8 +88,6 @@ def test_picks_most_free_memory_and_writes_record(
     assert [p.sandbox_id for p in list_indexed_placements(shared_cache, big_id)] == [
         sandbox_id
     ]
-    # Durable: the record and the daemon key have no TTL, and the
-    # reservation ended with the Create.
     assert (
         tenant_cache.ttl(registry._PLACEMENT_PREFIX + str(sandbox_id)) == TTL_NO_EXPIRY
     )
@@ -122,6 +120,134 @@ def test_refusal_moves_to_next_node(
 
     assert refusing.agent.create_calls == 1
     assert placed.node.node_id == second_id
+
+
+def test_node_at_its_vm_cap_is_skipped(
+    shared_cache: CacheBackend,
+    tenant_cache: CacheBackend,
+    client_factory: InsecureClientFactory,
+    add_node: AddNode,
+    new_sandbox_id: NewSandboxId,
+) -> None:
+    full_id = _node("capped")
+    full = add_node(full_id, FakeHostAgent(mem_available_mib=32_768))
+    full.agent.max_vms = 2
+    full.agent.add_vm(sandbox_id=str(uuid4()), tenant_id=TENANT_ID, attempt=1)
+    full.agent.other_slots = 1
+    other_id = _node("other")
+    add_node(other_id, FakeHostAgent(mem_available_mib=8192))
+
+    placed = place_sandbox_vm(
+        shared_cache, tenant_cache, client_factory, _request(new_sandbox_id())
+    )
+
+    assert placed.node.node_id == other_id
+    assert full.agent.create_calls == 0
+
+
+def test_refused_placement_deletes_its_daemon_key(
+    shared_cache: CacheBackend,
+    tenant_cache: CacheBackend,
+    client_factory: InsecureClientFactory,
+    add_node: AddNode,
+    new_sandbox_id: NewSandboxId,
+) -> None:
+    node_id = _node("full")
+    add_node(node_id).agent.refuse_create = HostAgentErrorReason.CAPACITY_VM_SLOTS
+    sandbox_id = new_sandbox_id()
+
+    with pytest.raises(OnyxError) as exc:
+        place_sandbox_vm(
+            shared_cache, tenant_cache, client_factory, _request(sandbox_id)
+        )
+
+    assert exc.value.extra == {
+        "reason": "CAPACITY_VM_SLOTS",
+        "nodes": {node_id: "CAPACITY_VM_SLOTS"},
+    }
+    assert tenant_cache.get(registry._DAEMON_KEY_PREFIX + str(sandbox_id)) is None
+    assert get_sandbox_reservation(tenant_cache, sandbox_id) is None
+
+
+def test_refused_placement_keeps_the_key_when_the_pinned_node_was_skipped(
+    shared_cache: CacheBackend,
+    tenant_cache: CacheBackend,
+    client_factory: InsecureClientFactory,
+    add_node: AddNode,
+    new_sandbox_id: NewSandboxId,
+) -> None:
+    # The pinned node may run this attempt's VM (a Create with no known
+    # outcome), but it no longer lists the requested template.
+    pinned_id = _node("pinned")
+    add_node(pinned_id, FakeHostAgent(template="tpl-old"))
+    add_node(_node("full")).agent.refuse_create = HostAgentErrorReason.CAPACITY_MEMORY
+    sandbox_id = new_sandbox_id()
+    reserve_sandbox(
+        tenant_cache,
+        sandbox_id,
+        SandboxReservation(attempt=1, node_id=pinned_id, owner="crashed"),
+        replaces=None,
+    )
+    key = new_sandboxd_key()
+    registry.set_sandbox_daemon_key(tenant_cache, sandbox_id, attempt=1, key=key)
+
+    with pytest.raises(OnyxError):
+        place_sandbox_vm(
+            shared_cache, tenant_cache, client_factory, _request(sandbox_id)
+        )
+
+    kept = registry.get_sandbox_daemon_key(tenant_cache, sandbox_id, attempt=1)
+    assert kept is not None and kept.get_secret_value() == key.get_secret_value()
+
+
+def test_refused_placement_keeps_the_key_of_a_placement_that_took_over(
+    shared_cache: CacheBackend,
+    tenant_cache: CacheBackend,
+    client_factory: InsecureClientFactory,
+    add_node: AddNode,
+    new_sandbox_id: NewSandboxId,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    add_node(_node("full")).agent.refuse_create = HostAgentErrorReason.CAPACITY_MEMORY
+    sandbox_id = new_sandbox_id()
+    real_place_new = placement._place_new
+    taken: list[tuple[bytes, SecretStr]] = []
+
+    def refused_then_taken_over(*args: Any, **kwargs: Any) -> PlacedVm | None:
+        placed = real_place_new(*args, **kwargs)
+        # After a lock lease expired, another placement resumed the same
+        # attempt: it stores the same key under its own owner, then sends it.
+        found = get_sandbox_reservation(tenant_cache, sandbox_id)
+        assert found is not None
+        raw = reserve_sandbox(
+            tenant_cache,
+            sandbox_id,
+            found[0].model_copy(update={"owner": "other"}),
+            replaces=found[1],
+        )
+        claimed = registry.claim_sandbox_daemon_key(
+            tenant_cache,
+            sandbox_id,
+            attempt=found[0].attempt,
+            owner="other",
+            new_key=new_sandboxd_key(),
+        )
+        assert raw is not None and claimed is not None
+        taken.append((raw, claimed[0]))
+        return placed
+
+    monkeypatch.setattr(placement, "_place_new", refused_then_taken_over)
+
+    with pytest.raises(OnyxError):
+        place_sandbox_vm(
+            shared_cache, tenant_cache, client_factory, _request(sandbox_id)
+        )
+
+    raw, key = taken[0]
+    kept = registry.get_sandbox_daemon_key(tenant_cache, sandbox_id, attempt=1)
+    assert kept is not None and kept.get_secret_value() == key.get_secret_value()
+    found = get_sandbox_reservation(tenant_cache, sandbox_id)
+    assert found is not None and found[1] == raw
 
 
 def test_one_vm_per_sandbox(
@@ -169,8 +295,8 @@ def test_capacity_error_has_real_reason(
     assert exc.value.extra == {"reason": "NO_NODES", "nodes": {}}
 
     full_a, full_b = _node("full"), _node("full")
-    add_node(full_a, FakeHostAgent(mem_available_mib=1024))
-    add_node(full_b, FakeHostAgent(mem_available_mib=512))
+    agent_a = add_node(full_a, FakeHostAgent(mem_available_mib=1024)).agent
+    agent_b = add_node(full_b, FakeHostAgent(mem_available_mib=512)).agent
     gone_id = _node("gone")
     add_node(gone_id).stop()
 
@@ -192,6 +318,7 @@ def test_capacity_error_has_real_reason(
             gone_id: "NODE_UNREACHABLE",
         },
     }
+    assert agent_a.create_calls == agent_b.create_calls == 1
 
 
 def test_refusal_reason_from_agent(
@@ -297,7 +424,6 @@ def test_reserved_node_refusal_moves_to_next_node(
     other_id = _node("other")
     add_node(other_id, FakeHostAgent(mem_available_mib=8192))
     sandbox_id = new_sandbox_id()
-    # A leftover reservation, as a Create with no known outcome leaves it.
     reserve_sandbox(
         tenant_cache,
         sandbox_id,
@@ -449,17 +575,6 @@ def test_bad_number_settings_use_the_default(monkeypatch: pytest.MonkeyPatch) ->
     assert configs._fc_env_float("SANDBOX_FC_TEST_NUMBER", 10.0, minimum=1.0) == 1.0
     monkeypatch.delenv("SANDBOX_FC_TEST_NUMBER")
     assert configs._fc_env_int("SANDBOX_FC_TEST_NUMBER", 5) == 5
-
-
-def test_scheduled_run_jitter_only_with_firecracker() -> None:
-    rng = random.Random(1)
-    assert admission.scheduled_run_jitter_seconds(rng) == 0.0
-    with patch.object(admission, "FIRECRACKER_ENABLED", True):
-        delays = [admission.scheduled_run_jitter_seconds(rng) for _ in range(20)]
-    assert all(
-        0 <= d <= admission.SANDBOX_FC_SCHEDULED_RUN_JITTER_SECONDS for d in delays
-    )
-    assert len(set(delays)) > 1
 
 
 def test_registration_with_agent_address_makes_node_placeable(

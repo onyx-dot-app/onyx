@@ -9,6 +9,7 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -107,8 +108,8 @@ type Finding struct {
 	// Manifest is the repo-relative lockfile/manifest the finding came from,
 	// used for SARIF locations. May be empty.
 	Manifest string `json:"manifest,omitempty"`
-	// image is the scanned image an alert sync read the finding from.
-	image string
+	// Image identifies the source when one report covers multiple images.
+	Image string `json:"image,omitempty"`
 }
 
 // Options configures an audit run.
@@ -133,11 +134,19 @@ type Options struct {
 	Stderr io.Writer
 }
 
+// ScannedPackage identifies a package checked even when no vulnerability matched.
+type ScannedPackage struct {
+	Ecosystem string `json:"ecosystem"`
+	Package   string `json:"package"`
+}
+
 // Result is the outcome of an audit run.
 type Result struct {
-	Findings []Finding `json:"findings"` // kept findings, after allowlist filtering
-	Ignored  []Finding `json:"ignored"`  // findings suppressed by the allowlist
-	Blocking []Finding `json:"blocking"` // kept findings at or above FailOn
+	ScannedPackages []ScannedPackage `json:"scanned_packages,omitempty"`
+	Updates         []UpdateStatus   `json:"updates,omitempty"`
+	Findings        []Finding        `json:"findings"` // kept findings, after allowlist filtering
+	Ignored         []Finding        `json:"ignored"`  // findings suppressed by the allowlist
+	Blocking        []Finding        `json:"blocking"` // kept findings at or above FailOn
 }
 
 // Run executes the selected audit backends, applies the allowlist, renders a
@@ -194,7 +203,6 @@ func Run(opts Options) (*Result, error) {
 		}
 	}
 
-	// Make manifest paths repo-relative for clean SARIF locations (best effort).
 	if root, err := paths.GitRoot(); err == nil {
 		for i := range findings {
 			findings[i].Manifest = relManifest(root, findings[i].Manifest)
@@ -314,8 +322,6 @@ func relManifest(root, p string) string {
 	return filepath.ToSlash(filepath.Clean(p))
 }
 
-// blockingFindings returns the findings at or above failOn, i.e. those that
-// fail the audit and gate a deploy.
 func blockingFindings(findings []Finding, failOn Severity) []Finding {
 	var blocking []Finding
 	for _, f := range findings {
@@ -330,21 +336,26 @@ func blockingFindings(findings []Finding, failOn Severity) []Finding {
 // and version. The same advisory can surface from more than one lockfile (e.g.
 // the root and web bun.lock) or from both osv-scanner and Dependabot.
 func dedupeFindings(findings []Finding) []Finding {
-	seen := make(map[string]bool, len(findings))
+	seen := make(map[string]int, len(findings))
 	out := findings[:0]
 	for _, f := range findings {
 		key := strings.ToLower(f.ID) + "\x00" + strings.ToLower(f.Ecosystem) + "\x00" + f.Package + "\x00" + f.Version
-		if seen[key] {
+		if index, ok := seen[key]; ok {
+			aliases := append(slices.Clone(out[index].Aliases), f.Aliases...)
+			slices.Sort(aliases)
+			aliases = slices.Compact(aliases)
+			if f.Severity.rank() > out[index].Severity.rank() {
+				out[index] = f
+			}
+			out[index].Aliases = aliases
 			continue
 		}
-		seen[key] = true
+		seen[key] = len(out)
 		out = append(out, f)
 	}
 	return out
 }
 
-// sortFindings orders findings by descending severity, then ecosystem, package,
-// and id for stable, scannable output.
 func sortFindings(findings []Finding) {
 	sort.SliceStable(findings, func(i, j int) bool {
 		a, b := findings[i], findings[j]

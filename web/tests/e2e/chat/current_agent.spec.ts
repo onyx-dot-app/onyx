@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import { dragElementAbove, dragElementBelow } from "@tests/e2e/utils/dragUtils";
 import { loginAsRandomUser } from "@tests/e2e/utils/auth";
 import { createAgent, pinAgentByName } from "@tests/e2e/utils/agentUtils";
@@ -8,7 +8,6 @@ test.skip("Assistant Drag and Drop", async ({ page }) => {
   await page.context().clearCookies();
   await loginAsRandomUser(page);
 
-  // Navigate to the chat page
   await page.goto("/app");
 
   // Ensure at least two assistants exist for drag-and-drop
@@ -75,7 +74,6 @@ test.skip("Assistant Drag and Drop", async ({ page }) => {
   expect(orderAfterDragUp[0]).toBe(initialOrder[1]);
   expect(orderAfterDragUp[1]).toBe(initialOrder[0]);
 
-  // Drag last assistant to second position
   const assistants = page.locator('[data-testid^="assistant-["]');
   const lastIndex = (await assistants.count()) - 1;
   const lastAssistant = assistants.nth(lastIndex);

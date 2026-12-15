@@ -1,4 +1,4 @@
-// Package guestd serves the Sandboxd gRPC API of the guest daemon (ENG-4571).
+// Package guestd serves the Sandboxd gRPC API of the guest daemon.
 package guestd
 
 import (
@@ -12,18 +12,20 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/browser"
 	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/execs"
 	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/files"
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
 // System holds the guest system calls of Init. Tests replace them. A nil
-// Attach, ResetRelay or InstallCA is skipped.
+// call is skipped; a container daemon has no SetClock or AddEntropy.
 type System struct {
 	SetClock   func(time.Time) error
 	AddEntropy func([]byte) (credited bool, err error)
@@ -52,12 +54,21 @@ type Config struct {
 	BaseEnv map[string]string
 	// Managed configures ManagedStatus and MountManaged. Nil: they fail.
 	Managed *ManagedConfig
+	// Browser serves BrowserStart and BrowserStop. Nil: they return
+	// UNIMPLEMENTED.
+	Browser *browser.Browser
+	// BrowserRelay is true when vsock port browser.RelayPort relays to the
+	// browser service.
+	BrowserRelay bool
 	// Reclaimer drops the guest page cache when the VM is idle. Nil: off.
 	Reclaimer *Reclaimer
 	// Files serves the file calls and session saves. Nil means a store
 	// with the defaults (files.Config{}).
 	Files *files.Store
-	Log   *slog.Logger
+	// Key is the key set at start (--key-file). SetKey with another key
+	// then fails with KEY_ALREADY_SET. Empty: SetKey sets the first key.
+	Key string
+	Log *slog.Logger
 }
 
 // DefaultBaseEnv is the command env before Init adds to it.
@@ -65,6 +76,19 @@ var DefaultBaseEnv = map[string]string{
 	"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
 	"HOME": "/root",
 	"LANG": "C.UTF-8",
+}
+
+// CommandEnvDefaults go over BaseEnv (the daemon's own env has TERM=linux)
+// and under the Init and command env: plain, non-interactive output for a
+// caller that is not a terminal.
+var CommandEnvDefaults = map[string]string{
+	"NO_COLOR":  "1",
+	"TERM":      "dumb",
+	"PAGER":     "cat",
+	"GIT_PAGER": "cat",
+	"GH_PAGER":  "cat",
+	"LANG":      "C.UTF-8",
+	"LC_ALL":    "C.UTF-8",
 }
 
 type initState struct {
@@ -120,6 +144,15 @@ func NewServer(cfg Config, sys System, m *execs.Manager) (*Server, error) {
 		case !os.IsNotExist(err):
 			return nil, err
 		}
+	}
+	if cfg.Key != "" {
+		if err := validateKey(cfg.Key); err != nil {
+			return nil, fmt.Errorf("key file: %w", err)
+		}
+		if s.state.Key != "" && s.state.Key != cfg.Key {
+			return nil, fmt.Errorf("%s holds another key than the key file", cfg.StateFile)
+		}
+		s.state.Key = cfg.Key
 	}
 	return s, nil
 }
@@ -184,15 +217,21 @@ func (s *Server) Init(_ context.Context, r *pb.InitRequest) (*pb.InitResponse, e
 	s.initMu.Lock()
 	defer s.initMu.Unlock()
 
-	host := r.GetHostTime().AsTime()
-	before := time.Now()
-	if err := s.sys.SetClock(host); err != nil {
-		return nil, apiError(pb.ErrorReason_INIT_FAILED, "set clock: %v", err)
+	var step time.Duration
+	if s.sys.SetClock != nil {
+		host := r.GetHostTime().AsTime()
+		before := time.Now()
+		if err := s.sys.SetClock(host); err != nil {
+			return nil, apiError(pb.ErrorReason_INIT_FAILED, "set clock: %v", err)
+		}
+		step = host.Sub(before)
 	}
-	step := host.Sub(before)
-	credited, err := s.sys.AddEntropy(r.GetEntropy())
-	if err != nil {
-		return nil, apiError(pb.ErrorReason_INIT_FAILED, "add entropy: %v", err)
+	var credited bool
+	if s.sys.AddEntropy != nil {
+		var err error
+		if credited, err = s.sys.AddEntropy(r.GetEntropy()); err != nil {
+			return nil, apiError(pb.ErrorReason_INIT_FAILED, "add entropy: %v", err)
+		}
 	}
 	resp := &pb.InitResponse{ClockStep: durationpb.New(step), EntropyCredited: credited, Version: s.cfg.Version}
 	if s.sys.Attach != nil {
@@ -276,15 +315,7 @@ func (s *Server) spec(c *pb.Command) (execs.Spec, error) {
 	if err := validateEnv(c.GetEnv()); err != nil {
 		return execs.Spec{}, apiError(pb.ErrorReason_INVALID_ARGUMENT, "%v", err)
 	}
-	env := maps.Clone(s.cfg.BaseEnv)
-	s.mu.Lock()
-	maps.Copy(env, s.state.Env)
-	s.mu.Unlock()
-	maps.Copy(env, c.GetEnv())
-	list := make([]string, 0, len(env))
-	for _, k := range slices.Sorted(maps.Keys(env)) {
-		list = append(list, k+"="+env[k])
-	}
+	list := s.commandEnv(c.GetEnv())
 	var deadline time.Duration
 	if d := c.GetDeadline(); d != nil {
 		if err := d.CheckValid(); err != nil {
@@ -292,10 +323,42 @@ func (s *Server) spec(c *pb.Command) (execs.Spec, error) {
 		}
 		deadline = d.AsDuration()
 	}
+	dir, err := s.commandDir(c.GetSessionId(), c.GetCwd())
+	if err != nil {
+		return execs.Spec{}, err
+	}
 	return execs.Spec{
-		Argv: c.GetArgv(), Dir: c.GetCwd(), Env: list, Stdin: c.GetStdin(),
+		Argv: c.GetArgv(), Dir: dir, Env: list, Stdin: c.GetStdin(),
 		Deadline: deadline, Labels: c.GetLabels(),
 	}, nil
+}
+
+func (s *Server) commandEnv(extra map[string]string) []string {
+	env := maps.Clone(s.cfg.BaseEnv)
+	maps.Copy(env, CommandEnvDefaults)
+	s.mu.Lock()
+	maps.Copy(env, s.state.Env)
+	s.mu.Unlock()
+	maps.Copy(env, extra)
+	list := make([]string, 0, len(env))
+	for _, k := range slices.Sorted(maps.Keys(env)) {
+		list = append(list, k+"="+env[k])
+	}
+	return list
+}
+
+func (s *Server) commandDir(sessionID, cwd string) (string, error) {
+	if sessionID == "" {
+		return cwd, nil
+	}
+	dir, err := s.files.SessionDir(sessionID)
+	if err != nil {
+		return "", fileError(err)
+	}
+	if filepath.IsAbs(cwd) {
+		return cwd, nil
+	}
+	return filepath.Join(dir, cwd), nil
 }
 
 func (s *Server) start(c *pb.Command) (*execs.Execution, error) {
@@ -408,6 +471,26 @@ func (s *Server) Interact(_ context.Context, r *pb.InteractRequest) (*pb.Interac
 
 // Cancel implements pb.SandboxdServer.
 func (s *Server) Cancel(ctx context.Context, r *pb.CancelRequest) (*pb.CancelResponse, error) {
+	var sig syscall.Signal
+	switch r.GetSignal() {
+	case pb.CancelSignal_CANCEL_SIGNAL_UNSPECIFIED, pb.CancelSignal_CANCEL_SIGNAL_SIGKILL:
+	case pb.CancelSignal_CANCEL_SIGNAL_SIGINT:
+		sig = syscall.SIGINT
+	case pb.CancelSignal_CANCEL_SIGNAL_SIGTERM:
+		sig = syscall.SIGTERM
+	default:
+		return nil, apiError(pb.ErrorReason_INVALID_ARGUMENT, "unknown signal %d", r.GetSignal())
+	}
+	if sig != 0 {
+		res, already, err := s.m.Signal(r.GetExecutionId(), sig)
+		if err != nil {
+			return nil, execError(err)
+		}
+		if already {
+			return &pb.CancelResponse{Result: toResult(res), AlreadyEnded: true}, nil
+		}
+		return &pb.CancelResponse{Signaled: true}, nil
+	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	res, already, err := s.m.Cancel(ctx, r.GetExecutionId())

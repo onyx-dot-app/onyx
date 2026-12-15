@@ -220,7 +220,7 @@ module "s3_upload" {
   additional_policy_documents = var.s3_upload_additional_policy_documents
 }
 
-# Craft sandbox session archives. Not added to s3_bucket_names and given no
+# chat sandbox session archives. Not added to s3_bucket_names and given no
 # VPC endpoint grant: no node or pod role can reach it. The api_server will
 # hand out presigned URLs instead.
 # The archive's expiry rules must never land on the file store or upload bucket.
@@ -301,12 +301,19 @@ module "eks" {
   craft_sandbox_node_disk_throughput = var.craft_sandbox_node_disk_throughput
   craft_sandbox_runtime              = var.craft_sandbox_runtime
 
+  enable_craft_pod_sandbox_node_group   = var.enable_craft_pod_sandbox_node_group
+  craft_pod_sandbox_node_instance_types = var.craft_pod_sandbox_node_instance_types
+  craft_pod_sandbox_node_min_size       = var.craft_pod_sandbox_node_min_size
+  craft_pod_sandbox_node_max_size       = var.craft_pod_sandbox_node_max_size
+  craft_pod_sandbox_node_desired_size   = var.craft_pod_sandbox_node_desired_size
+
   # Control plane logging
   cluster_enabled_log_types              = var.eks_cluster_enabled_log_types
   cloudwatch_log_group_retention_in_days = var.eks_cloudwatch_log_group_retention_in_days
 
   # NetworkPolicy enforcement (opt-in per cluster; default off)
   enable_network_policy = var.enable_network_policy
+  manage_core_addons    = var.manage_core_addons
   vpc_cni_addon_version = var.vpc_cni_addon_version
 }
 

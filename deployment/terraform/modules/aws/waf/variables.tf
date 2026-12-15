@@ -17,7 +17,7 @@ variable "allowed_ip_cidrs" {
 
 variable "common_rule_set_count_rules" {
   type        = list(string)
-  description = "Subrules within AWSManagedRulesCommonRuleSet to override to COUNT instead of BLOCK."
+  description = "Subrules within AWSManagedRulesCommonRuleSet to override to COUNT instead of BLOCK. SizeRestrictions_QUERYSTRING here counts long query strings on every path."
   default     = []
 }
 

@@ -10,6 +10,7 @@ import {
   PendingRoute,
   useNavigation,
   usePathname,
+  useRenderedPathname,
   useRouteRendering,
 } from "@opal/navigation";
 import { useUser } from "@/providers/UserProvider";
@@ -25,10 +26,16 @@ import {
   hasAnyAdminPermission,
   hasPermission,
 } from "@/lib/permissions/utils";
-import { OpenSearchResourceBanner } from "@/sections/banners/OpenSearchResourceWarning";
 import LiteModeIndexingNotice from "@/sections/admin/LiteModeIndexingNotice";
+import PlaygroundRestrictedPage from "@/sections/admin/PlaygroundRestrictedPage";
+import { useRefreshPlaygroundTrial } from "@/lib/playground-trial/hooks";
+import ChromeHeaderEnd, {
+  useHasChromeHeaderEnd,
+} from "@/layouts/chromes/ChromeHeaderEnd";
 import { useTranslations } from "next-intl";
 import { AdminTopBarSlotContext } from "@/layouts/chromes/AdminTopBarSlot";
+import PlaygroundReadOnlyRegion from "@/sections/playground-trial/PlaygroundReadOnlyRegion";
+import ReadOnlyExplainer from "@/sections/playground-trial/ReadOnlyExplainer";
 
 export interface AdminChromeProps {
   children: React.ReactNode;
@@ -48,7 +55,10 @@ export default function AdminChrome({
   // /ee/admin/… keeps that URL.
   const base = pathname.startsWith("/ee/admin") ? "/ee/admin" : "/admin";
   const routeRendering = useRouteRendering(base);
+  const renderedPathname = useRenderedPathname(base);
   const { vectorDbEnabled, isLoading, application_status } = useSettings();
+  useRefreshPlaygroundTrial();
+  const hasHeaderEnd = useHasChromeHeaderEnd();
   useAdminDocumentTitle();
   const navigation = useNavigation();
   const { adminCapabilities: liveAdminCapabilities, isUserLoading } = useUser();
@@ -62,25 +72,37 @@ export default function AdminChrome({
   // Match-only per-page gate: if this page is a known admin route the user lacks the
   // permission for (a group manager landing on a full-admin page), send them to their
   // first permitted admin page. Unlisted detail sub-pages are left to the backend gate.
-  const matched = matchAdminRoute(pathname);
+  // The route table holds /admin/... paths; a direct /ee/admin/... visit is
+  // the same page.
+  const matched = matchAdminRoute(
+    base === "/ee/admin" ? pathname.slice("/ee".length) : pathname
+  );
   const denied =
     matched !== undefined &&
     !hasPermission(adminCapabilities, matched.requiredPermission);
+
+  // The restriction belongs to the page on screen. While the next page
+  // renders, the page being left keeps its own wrapper, so a navigation
+  // that is canceled does not remount it and lose its state.
+  const rendered = matchAdminRoute(
+    base === "/ee/admin"
+      ? renderedPathname.slice("/ee".length)
+      : renderedPathname
+  );
 
   useEffect(() => {
     if (!denied) return;
     // Some reach left → first permitted page; fully revoked → /app (else they'd bounce to an
     // admin page they still can't open).
     navigation.go(
-      (hasAnyAdminPermission(adminCapabilities)
+      hasAnyAdminPermission(adminCapabilities)
         ? getFirstPermittedAdminRoute(adminCapabilities)
-        : "/app") as Route,
+        : "/app",
       { replace: true }
     );
   }, [denied, navigation, adminCapabilities]);
 
   let content = children;
-  // While the URL's page renders, the page being left stays as it is.
   if (!routeRendering && isVectorDbRequiredRoute(pathname)) {
     if (isLoading) {
       content = (
@@ -113,36 +135,44 @@ export default function AdminChrome({
       <AdminSidebar />
 
       <RootLayout.App data-main-container>
-        {/* On mobile every sidebar is an off-screen overlay, so the main
-              column always needs a control to bring it back. */}
-        {isMobile && (
+        {(isMobile || hasHeaderEnd) && (
           <RootLayout.Header>
             <Section
               flexDirection="row"
               justifyContent="start"
               gap={1}
-              padding={2}
               width="auto"
-              className="mx-2"
+              padding={[2, 4]}
             >
-              <Button
-                prominence="internal"
-                icon={SvgSidebar}
-                aria-label={t("adminChrome.openSidebar.ariaLabel")}
-                onClick={() => setFolded(false)}
-              />
-              <div ref={setTopBarSlot} className="contents" />
+              {isMobile && (
+                <>
+                  <Button
+                    prominence="internal"
+                    icon={SvgSidebar}
+                    aria-label={t("adminChrome.openSidebar.ariaLabel")}
+                    onClick={() => setFolded(false)}
+                  />
+                  <div ref={setTopBarSlot} className="contents" />
+                </>
+              )}
+              <div className="ms-auto">
+                <ChromeHeaderEnd />
+              </div>
             </Section>
           </RootLayout.Header>
         )}
-        <OpenSearchResourceBanner />
         <AdminTopBarSlotContext.Provider value={isMobile ? topBarSlot : null}>
           <RootLayout.MainContent>
             <PendingRoute base={base} loader={<PageLoader />}>
-              {content}
+              <PlaygroundReadOnlyRegion>
+                <PlaygroundRestrictedPage featureKey={rendered?.featureKey}>
+                  {content}
+                </PlaygroundRestrictedPage>
+              </PlaygroundReadOnlyRegion>
             </PendingRoute>
           </RootLayout.MainContent>
         </AdminTopBarSlotContext.Provider>
+        <ReadOnlyExplainer />
       </RootLayout.App>
     </RootLayout.Root>
   );

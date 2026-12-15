@@ -37,9 +37,6 @@ from onyx.llm.well_known_providers.constants import (
     VERTEX_PROJECT_KWARG,
 )
 
-# Shared by BEDROCK and BEDROCK_CONVERSE: both authenticate through LiteLLM's
-# BaseAWSLLM, which accepts these params and prefers `api_key` as the Bedrock
-# bearer token over the AWS_BEARER_TOKEN_BEDROCK env var.
 _BEDROCK_CUSTOM_CONFIG_KWARGS: dict[str, str] = {
     AWS_REGION_NAME_KWARG: AWS_REGION_NAME_KWARG,
     AWS_REGION_NAME_KWARG_ENV_VAR_FORMAT: AWS_REGION_NAME_KWARG,
@@ -156,11 +153,12 @@ def map_custom_config_to_model_kwargs(
         key_normalized = _normalize_key(key)
         if key_normalized == f"{provider_normalized}APIKEY":
             consumed.add(key)
-            if not api_key and "api_key" not in kwargs:
+            # A blank alias is unset, as saving drops it, so a later alias applies.
+            if value and not api_key and "api_key" not in kwargs:
                 kwargs["api_key"] = value
         elif key_normalized == f"{provider_normalized}APIBASE":
             consumed.add(key)
-            if not api_base and "api_base" not in kwargs:
+            if value and not api_base and "api_base" not in kwargs:
                 kwargs["api_base"] = value
 
     return CustomConfigMapping(model_kwargs=kwargs, consumed_keys=frozenset(consumed))

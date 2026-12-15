@@ -33,6 +33,10 @@ func TestDrainTaints(t *testing.T) {
 	if got := DrainTaints(Node{Taints: n.Taints[:1]}, DefaultTaintKeys); got != nil {
 		t.Errorf("no drain taint: %v", got)
 	}
+	ca := Node{Taints: []Taint{{Key: "ToBeDeletedByClusterAutoscaler", Value: "1731542400", Effect: "NoSchedule"}}}
+	if got := DrainTaints(ca, DefaultTaintKeys); !slices.Equal(got, []string{"ToBeDeletedByClusterAutoscaler=1731542400:NoSchedule"}) {
+		t.Errorf("autoscaler taint: %v", got)
+	}
 }
 
 type fakeSource struct {
@@ -100,7 +104,7 @@ func TestInClusterNode(t *testing.T) {
 			http.Error(w, `{"reason":"Forbidden"}`, http.StatusForbidden)
 			return
 		}
-		_, _ = w.Write([]byte(`{"kind":"Node","spec":{"unschedulable":true,"taints":[
+		_, _ = w.Write([]byte(`{"kind":"Node","metadata":{"annotations":{"onyx.app/craft-fc-scale-down-guard":"true"}},"spec":{"unschedulable":true,"taints":[
 			{"key":"node.kubernetes.io/unschedulable","effect":"NoSchedule","timeAdded":"2026-11-09T00:00:00Z"},
 			{"key":"workload","value":"sandbox","effect":"NoSchedule"}]}}`))
 	}))
@@ -118,13 +122,15 @@ func TestInClusterNode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if n.Annotations[GuardOwnerKey] != "true" {
+		t.Errorf("annotations %v", n.Annotations)
+	}
 	if gotAuth != "Bearer tok-1" || gotPath != "/api/v1/nodes/ip-10-0-0-1.us-west-1.compute.internal" {
 		t.Errorf("auth %q path %q", gotAuth, gotPath)
 	}
 	if got := DrainTaints(n, DefaultTaintKeys); !slices.Equal(got, []string{"node.kubernetes.io/unschedulable=:NoSchedule"}) {
 		t.Errorf("taints %v", got)
 	}
-	// A rotated token is read again on the next call.
 	if err := os.WriteFile(tok, []byte("tok-2"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +141,6 @@ func TestInClusterNode(t *testing.T) {
 	if _, err := c.Node(context.Background()); err == nil || !strings.Contains(err.Error(), "HTTP 403") {
 		t.Errorf("forbidden: %v", err)
 	}
-	// Another CA: the TLS handshake fails.
 	other := httptest.NewTLSServer(http.NotFoundHandler())
 	defer other.Close()
 	c2, _ := NewWithCA(other.URL, "n", tok, caPEM)

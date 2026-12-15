@@ -29,6 +29,7 @@ def _user(user_id: str) -> ConfluenceUser:
 def _run_confluence_group_sync(
     user_groups: dict[str, list[str] | Exception],
     reported: list[ExternalUserGroup | SyncEntityFailure] | None = None,
+    is_cloud: bool = True,
 ) -> list[ExternalUserGroup | SyncEntityFailure]:
     """Runs the sync. ``reported`` collects each yielded item as it arrives, so
     a test can read what was yielded before the sync raised."""
@@ -48,7 +49,7 @@ def _run_confluence_group_sync(
     source_operations.list_users.return_value = [_user(uid) for uid in user_groups]
     source_operations.list_user_groups.side_effect = _list_user_groups
     cc_pair = MagicMock()
-    cc_pair.connector.connector_specific_config = {"is_cloud": True}
+    cc_pair.connector.connector_specific_config = {"is_cloud": is_cloud}
     with (
         patch.object(group_sync, "OnyxDBCredentialsProvider"),
         patch.object(
@@ -90,6 +91,21 @@ def test_failing_user_is_skipped_whole_and_reported() -> None:
     }
 
 
+def test_server_yields_the_all_users_group() -> None:
+    """Server/DC spaces with anonymous read grant the all-users group too, so
+    group sync must store its members there as well."""
+    items = _run_confluence_group_sync(
+        {"alice": ["engineering"], "carol": ["sales"]}, is_cloud=False
+    )
+
+    groups = {
+        item.id: set(item.user_emails)
+        for item in items
+        if isinstance(item, ExternalUserGroup)
+    }
+    assert groups[ALL_CONF_EMAILS_GROUP_NAME] == {"alice@a.com", "carol@a.com"}
+
+
 def test_too_many_failed_users_fail_the_sync_after_reporting_them() -> None:
     reported: list[ExternalUserGroup | SyncEntityFailure] = []
     with pytest.raises(RuntimeError, match="Too many failed user group fetches"):
@@ -119,10 +135,10 @@ def test_onyx_users_variant_skips_and_reports_a_failing_user() -> None:
         "userKey": f"key-{username}"
     }
     source_operations.list_user_groups.side_effect = _list_user_groups
-    onyx_users = [MagicMock(email="alice@a.com"), MagicMock(email="bob@a.com")]
+    onyx_user_emails = ["alice@a.com", "bob@a.com"]
     with (
         patch.object(group_sync, "get_session_with_current_tenant"),
-        patch.object(group_sync, "get_all_users", return_value=onyx_users),
+        patch.object(group_sync, "get_all_user_emails", return_value=onyx_user_emails),
     ):
         failures: list[SyncEntityFailure] = []
         group_member_emails = group_sync._build_group_member_email_map_from_onyx_users(
@@ -199,10 +215,10 @@ def test_onyx_users_fallback_recovers_users_the_listing_could_not_read() -> None
         "userKey": f"key-{username}"
     }
     source_operations.list_user_groups.return_value = [{"name": "engineering"}]
-    onyx_users = [MagicMock(email="alice@a.com"), MagicMock(email="bob@a.com")]
+    onyx_user_emails = ["alice@a.com", "bob@a.com"]
     with (
         patch.object(group_sync, "get_session_with_current_tenant"),
-        patch.object(group_sync, "get_all_users", return_value=onyx_users),
+        patch.object(group_sync, "get_all_user_emails", return_value=onyx_user_emails),
     ):
         failures: list[SyncEntityFailure] = []
         group_member_emails = group_sync._build_final_group_to_member_email_map(

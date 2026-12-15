@@ -1,8 +1,9 @@
-"""VM lifecycle against Redis and fake host agents (ENG-4576): wake is an
+"""VM lifecycle against Redis and fake host agents: wake is an
 idempotent ensure, idle eviction only when nothing runs, and stop only after
 a saved checkpoint and a fresh liveness check."""
 
 import time
+from collections.abc import Callable
 from uuid import UUID, uuid4
 
 import pytest
@@ -42,10 +43,16 @@ ACTIVE = NOW - SANDBOX_FC_IDLE_TIMEOUT_SECONDS + 60
 class SavedCheckpoint(SandboxCheckpointer):
     def __init__(self, on_save: FakeHostAgent | None = None) -> None:
         self.saved: list[int] = []
-        # Simulates the VM exiting while the checkpoint runs.
         self.drop_vm_from = on_save
 
-    def save_checkpoint(self, *, tenant_id: str, sandbox_id: UUID, vm: AgentVm) -> bool:  # noqa: ARG002
+    def save_checkpoint(
+        self,
+        *,
+        tenant_id: str,  # noqa: ARG002
+        sandbox_id: UUID,
+        vm: AgentVm,
+        renew_lease: Callable[[], None],  # noqa: ARG002
+    ) -> bool:
         self.saved.append(vm.generation)
         if self.drop_vm_from is not None:
             self.drop_vm_from.vms.pop(str(sandbox_id))
@@ -127,7 +134,6 @@ def test_wake_starts_vm_only_on_first_call(
     assert _wake(shared_cache, tenant_cache, client_factory, sandbox_id) == generation
     assert node.agent.create_calls == 1
 
-    # The VM is gone: the next tool call starts the next attempt.
     node.agent.vms.pop(str(sandbox_id))
     placed = _wake_vm(shared_cache, tenant_cache, client_factory, sandbox_id)
     assert placed.vm.generation != generation and placed.vm.attempt == 2
@@ -241,7 +247,6 @@ def test_wake_on_a_node_whose_reports_stopped_starts_the_next_attempt_elsewhere(
     first = _wake_vm(shared_cache, tenant_cache, client_factory, sandbox_id)
     assert first.node.node_id == silent_id
     live = add_node(live_id)
-    # Still registered and answering, but its last report is too old.
     registry.record_node_report(
         shared_cache,
         silent_id,
@@ -343,9 +348,8 @@ def test_idle_sleep_rules(
 
     # P4: not idle for the timeout yet.
     assert sleep(saver, False, ACTIVE) is VmStopOutcome.NOT_IDLE
-    # P7: idle, but something runs.
     assert sleep(saver, True, IDLE) is VmStopOutcome.KEPT_BUSY
-    # Idle, but no checkpoint support (until ENG-4580): decide and keep.
+    # Idle, but no checkpoint support (until session saves): decide and keep.
     assert sleep(NoCheckpointSupport(), False, IDLE) is VmStopOutcome.KEPT_NO_CHECKPOINT
     assert node.agent.stop_calls == []
     assert saver.saved == []

@@ -95,7 +95,6 @@ class TestOrphanTagCleanup:
             total_deleted = delete_orphan_tags_batched(db_session, batch_size=10)
 
         assert total_deleted == 25
-        # 10 + 10 + 5 + terminating 0-row batch
         assert batch_spy.call_count == 4
 
         assert _fetch_existing_tag_ids(orphan_ids) == set()

@@ -1,12 +1,13 @@
-name: Run Jest Tests
+name: Frontend unit tests
 concurrency:
-  group: Run-Jest-Tests-${{ github.workflow }}-${{ github.head_ref || github.event.workflow_run.head_branch || github.run_id }}
+  group: Run-Jest-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.event.workflow_run.head_branch || github.run_id }}
   cancel-in-progress: true
 
 on:
   merge_group:
   pull_request:
   push:
+    branches: [main]
     tags:
       - "v*.*.*"
 
@@ -14,52 +15,173 @@ permissions:
   contents: read
 
 jobs:
-  jest-tests:
-    name: Jest Tests
+  cancel-superseded:
+    # Keeps only the newest run for a same-repo PR (see the called workflow).
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
+
+  changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
+    outputs:
+      web: ${{ startsWith(github.ref, 'refs/tags/') || (github.event_name != 'push' && steps.filter.outputs.web == 'true') }}
+      widget: ${{ startsWith(github.ref, 'refs/tags/') || steps.filter.outputs.widget == 'true' }}
+      mobile: ${{ startsWith(github.ref, 'refs/tags/') || steps.filter.outputs.mobile == 'true' }}
+    steps:
+      - name: Checkout code
+        if: github.event_name == 'merge_group' || github.ref == 'refs/heads/main'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Detect frontend test inputs
+        id: filter
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: dorny/paths-filter@7b450fff21473bca461d4b92ce414b9d0420d706
+        with:
+          filters: |
+            web:
+              - 'web/**'
+              - 'backend/tests/unit/onyx/tools/sandbox/artifact_links.json'
+              - '.github/workflows/pr-jest-tests.yml'
+            widget:
+              - 'widget/**'
+              - 'package.json'
+              - 'bun.lock'
+              - 'examples/widget/package.json'
+              - 'bunfig.toml'
+              - '.npmrc'
+              - '.github/workflows/pr-jest-tests.yml'
+            mobile:
+              - 'mobile/**'
+              - 'web/lib/shared/**'
+              - 'web/package.json'
+              - 'web/bun.lock'
+              - '.github/workflows/pr-jest-tests.yml'
+
+  web-tests:
+    name: Web Jest tests
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    # 8 CPUs for 4 workers: coverage and the Jest parent process need the rest,
+    # and a full CPU makes the first test of a large suite exceed its timeout.
+    runs-on:
+      [
+        runs-on,
+        runner=8cpu-linux-x64,
+        "run-id=${{ github.run_id }}-web-jest-tests",
+      ]
+    timeout-minutes: 10
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Setup bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # ratchet:oven-sh/setup-bun@v2 # zizmor: ignore[cache-poisoning] test-only workflow; no deploy artifacts
+        with:
+          bun-version: "1.3.14"
+
+      # An install sometimes hangs until the job timeout cancels it. Stop each
+      # attempt after 2 minutes and retry, so a hang does not use up the job.
+      - name: Install node dependencies
+        working-directory: ./web
+        run: |
+          for attempt in 1 2 3; do
+            if timeout --kill-after=10s 120s bun install --frozen-lockfile; then
+              exit 0
+            fi
+            echo "::warning::bun install attempt ${attempt} failed or timed out"
+          done
+          echo "::error::bun install failed after 3 attempts"
+          exit 1
+
+      - name: Run Jest tests
+        working-directory: ./web
+        run: bun run test -- --ci --coverage
+
+      - name: Upload coverage reports
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: jest-coverage-${{ github.run_id }}
+          path: ./web/coverage
+          retention-days: 7
+
+  widget-tests:
+    name: Widget unit tests
+    needs: changes
+    if: needs.changes.outputs.widget == 'true'
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
           persist-credentials: false
-
-      # Jest Tests is a required check, so it must still report when nothing in
-      # web/ changed; skip the work instead of the job. Every Jest input lives
-      # under web/, including the vendored packages in web/lib/.
-      - name: Detect web changes
-        id: filter
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
-        uses: dorny/paths-filter@7b450fff21473bca461d4b92ce414b9d0420d706
-        with:
-          filters: |
-            code:
-              - 'web/**'
-              - '.github/workflows/pr-jest-tests.yml'
-
       - name: Setup bun
-        if: steps.filter.outputs.code != 'false'
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # ratchet:oven-sh/setup-bun@v2 # zizmor: ignore[cache-poisoning] test-only workflow; no deploy artifacts
         with:
-          bun-version: "1.3.13"
+          bun-version: "1.3.14"
+      - name: Install root workspace dependencies
+        run: bun install --frozen-lockfile
+      - name: Run widget tests
+        working-directory: ./widget
+        run: bun run test
 
-      - name: Install node dependencies
-        if: steps.filter.outputs.code != 'false'
-        working-directory: ./web
+  mobile-checks:
+    name: Mobile checks
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Setup bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # ratchet:oven-sh/setup-bun@v2 # zizmor: ignore[cache-poisoning] test-only workflow; no deploy artifacts
+        with:
+          bun-version: "1.3.14"
+
+      - name: Install mobile dependencies
+        working-directory: ./mobile
         run: bun install --frozen-lockfile
 
-      - name: Run Jest tests
-        if: steps.filter.outputs.code != 'false'
-        working-directory: ./web
-        run: bun run test -- --ci --coverage --maxWorkers=50%
+      # Offline, the check compares against the locked expo package, not the
+      # current online list, so the result depends only on the PR.
+      - name: Check Expo SDK versions
+        working-directory: ./mobile
+        env:
+          EXPO_OFFLINE: "1"
+        run: bunx expo install --check
 
-      - name: Upload coverage reports
-        if: always() && steps.filter.outputs.code != 'false'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: jest-coverage-${{ github.run_id }}
-          path: ./web/coverage
-          retention-days: 7
+      - name: Type check
+        working-directory: ./mobile
+        run: bun run typecheck
+      - name: Lint
+        working-directory: ./mobile
+        run: bun run lint
+      - name: Run Jest tests
+        working-directory: ./mobile
+        run: bun run test -- --ci
+
+  required:
+    # Branch protection requires this check name.
+    name: Jest Tests
+    needs: [changes, web-tests, widget-tests, mobile-checks]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check suite results
+        env:
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: test "$FAILED" = false

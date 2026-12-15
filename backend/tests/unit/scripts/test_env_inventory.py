@@ -43,7 +43,6 @@ def test_is_sensitive_true(name: str) -> None:
 @pytest.mark.parametrize(
     "name",
     [
-        # token / key *counts* and policy, not credentials
         "AGENT_MAX_TOKENS_VALIDATION",
         "GEN_AI_INPUT_TOKEN_SAFETY_MARGIN",
         "PASSWORD_MIN_LENGTH",
@@ -76,11 +75,9 @@ def test_classify_category_axis() -> None:
         )[0]
         == "connector"
     )
-    # dev/test/eval -> internal (high precision)
     assert classify_var("DEV_MODE", set())[0] == "internal"
     assert classify_var("MOCK_CONNECTOR_FILE_PATH", set())[0] == "internal"
     assert classify_var("ONYX_EVAL_API_KEY", set())[0] == "internal"
-    # operator-facing knob -> tunable
     assert classify_var("AGENT_MAX_QUERY_RETRIEVAL_RESULTS", set())[0] == "tunable"
 
 
@@ -91,7 +88,6 @@ def test_classify_retrieval_not_misread_as_eval() -> None:
 
 
 def test_classify_sensitive_orthogonal_to_category() -> None:
-    # a connector credential is both connector AND sensitive
     cat, sensitive = classify_var(
         "JIRA_API_TOKEN", {"backend/onyx/connectors/jira/connector.py"}
     )
@@ -142,9 +138,6 @@ def test_visitor_ignores_non_uppercase_and_non_literal_keys() -> None:
     assert _names(src) == set()
 
 
-# --- drift baseline (CI gate) -------------------------------------------------
-
-
 def test_baseline_roundtrip_ignores_comments_and_blanks(tmp_path: Path) -> None:
     names = ["ZULIP_KEY", "ALPHA_FLAG", "ALPHA_FLAG"]  # unsorted + duplicate
     path = tmp_path / "baseline.txt"
@@ -167,7 +160,6 @@ def test_diff_baseline_clean_when_equal() -> None:
 
 
 def test_diff_baseline_flags_new_drift() -> None:
-    # code reads NEW that the baseline doesn't list -> gate should fail on it
     new_drift, resolved = diff_baseline({"A", "B", "NEW"}, {"A", "B"})
     assert new_drift == ["NEW"]
     assert resolved == []

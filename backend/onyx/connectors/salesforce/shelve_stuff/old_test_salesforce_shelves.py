@@ -134,13 +134,11 @@ def create_csv_file(
     if not records:
         return
 
-    # Get all unique fields from records
     fields: set[str] = set()
     for record in records:
         fields.update(record.keys())
     sorted_fields = sorted(fields)  # Sort for a consistent column order
 
-    # Create CSV file
     csv_path = os.path.join(get_object_type_path(object_type), filename)
     with open(csv_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=sorted_fields)
@@ -148,7 +146,6 @@ def create_csv_file(
         for record in records:
             writer.writerow(record)
 
-    # Update the database with the CSV
     update_sf_db_with_csv(object_type, csv_path)
 
 
@@ -340,7 +337,6 @@ def create_csv_with_example_data() -> None:
         ],
     }
 
-    # Create CSV files for each object type
     for object_type, records in example_data.items():
         create_csv_file(object_type, records)
 
@@ -351,7 +347,6 @@ def test_query() -> None:
     1. All expected Account IDs are found
     2. Each Account's data matches what was inserted
     """
-    # Expected test data for verification
     expected_accounts: dict[str, dict[str, str | int]] = {
         _VALID_SALESFORCE_IDS[0]: {
             "Name": "Acme Inc.",
@@ -400,10 +395,8 @@ def test_query() -> None:
         },
     }
 
-    # Get all Account IDs
     account_ids = find_ids_by_type("Account")
 
-    # Verify we found all expected accounts
     assert len(account_ids) == len(expected_accounts), (
         f"Expected {len(expected_accounts)} accounts, found {len(account_ids)}"
     )
@@ -411,7 +404,6 @@ def test_query() -> None:
         "Found account IDs don't match expected IDs"
     )
 
-    # Verify each account's data
     for acc_id in account_ids:
         combined = get_record(acc_id)
         assert combined is not None, f"Could not find account {acc_id}"
@@ -435,7 +427,6 @@ def test_upsert() -> None:
     2. Creating a new account
     3. Verifying both operations were successful
     """
-    # Create CSV for updating an existing account and adding a new one
     update_data: list[dict[str, str | int]] = [
         {
             "Id": _VALID_SALESFORCE_IDS[0],
@@ -455,7 +446,6 @@ def test_upsert() -> None:
 
     create_csv_file("Account", update_data, "update_data.csv")
 
-    # Verify the update worked
     updated_record = get_record(_VALID_SALESFORCE_IDS[0])
     assert updated_record is not None, "Updated record not found"
     assert updated_record.data["Name"] == "Acme Inc. Updated", "Name not updated"
@@ -463,7 +453,6 @@ def test_upsert() -> None:
         "Description not added"
     )
 
-    # Verify the new record was created
     new_record = get_record(_VALID_SALESFORCE_IDS[2])
     assert new_record is not None, "New record not found"
     assert new_record.data["Name"] == "New Company Inc.", "New record name incorrect"
@@ -479,7 +468,6 @@ def test_relationships() -> None:
     2. Verifying the relationships are correctly stored
     3. Testing relationship queries
     """
-    # Create test data for each object type
     test_data: dict[str, list[dict[str, str | int]]] = {
         "Case": [
             {
@@ -511,12 +499,9 @@ def test_relationships() -> None:
         ],
     }
 
-    # Create and update CSV files for each object type
     for object_type, records in test_data.items():
         create_csv_file(object_type, records, "relationship_test.csv")
 
-    # Test relationship queries
-    # All these objects should be children of Acme Inc.
     child_ids = get_child_ids(_VALID_SALESFORCE_IDS[0])
     assert len(child_ids) == 4, f"Expected 4 child objects, found {len(child_ids)}"
     assert _VALID_SALESFORCE_IDS[13] in child_ids, "Case 1 not found in relationship"
@@ -547,27 +532,22 @@ def test_account_with_children() -> None:
     account_ids = find_ids_by_type("Account")
     assert len(account_ids) > 0, "No accounts found"
 
-    # For each account, get its children and verify the data
     for account_id in account_ids:
         account = get_record(account_id)
         assert account is not None, f"Could not find account {account_id}"
 
-        # Get all child objects
         child_ids = get_child_ids(account_id)
 
-        # For Acme Inc., verify specific relationships
         if account_id == _VALID_SALESFORCE_IDS[0]:  # Acme Inc.
             assert len(child_ids) == 4, (
                 f"Expected 4 children for Acme Inc., found {len(child_ids)}"
             )
 
-            # Get all child records
             child_records = []
             for child_id in child_ids:
                 child_record = get_record(child_id)
                 if child_record is not None:
                     child_records.append(child_record)
-            # Verify Cases
             cases = [r for r in child_records if r.type == "Case"]
             assert len(cases) == 2, (
                 f"Expected 2 cases for Acme Inc., found {len(cases)}"
@@ -576,7 +556,6 @@ def test_account_with_children() -> None:
             assert "Test Case 1" in case_subjects, "Test Case 1 not found"
             assert "Test Case 2" in case_subjects, "Test Case 2 not found"
 
-            # Verify Contacts
             contacts = [r for r in child_records if r.type == "Contact"]
             assert len(contacts) == 1, (
                 f"Expected 1 contact for Acme Inc., found {len(contacts)}"
@@ -585,7 +564,6 @@ def test_account_with_children() -> None:
             assert contact.data["FirstName"] == "Test", "Contact first name mismatch"
             assert contact.data["LastName"] == "Contact", "Contact last name mismatch"
 
-            # Verify Opportunities
             opportunities = [r for r in child_records if r.type == "Opportunity"]
             assert len(opportunities) == 1, (
                 f"Expected 1 opportunity for Acme Inc., found {len(opportunities)}"
@@ -607,7 +585,6 @@ def test_relationship_updates() -> None:
     2. When parent reference is updated, old relationship is removed
     3. New relationship is created correctly
     """
-    # Create initial test data - Contact linked to Acme Inc.
     initial_contact = [
         {
             "Id": _VALID_SALESFORCE_IDS[40],
@@ -618,7 +595,6 @@ def test_relationship_updates() -> None:
     ]
     create_csv_file("Contact", initial_contact, "initial_contact.csv")
 
-    # Verify initial relationship
     acme_children = get_child_ids(_VALID_SALESFORCE_IDS[0])
     assert _VALID_SALESFORCE_IDS[40] in acme_children, (
         "Initial relationship not created"
@@ -635,13 +611,11 @@ def test_relationship_updates() -> None:
     ]
     create_csv_file("Contact", updated_contact, "updated_contact.csv")
 
-    # Verify old relationship is removed
     acme_children = get_child_ids(_VALID_SALESFORCE_IDS[0])
     assert _VALID_SALESFORCE_IDS[40] not in acme_children, (
         "Old relationship not removed"
     )
 
-    # Verify new relationship is created
     globex_children = get_child_ids(_VALID_SALESFORCE_IDS[1])
     assert _VALID_SALESFORCE_IDS[40] in globex_children, "New relationship not created"
 
@@ -655,7 +629,6 @@ def test_get_affected_parent_ids() -> None:
     2. IDs that have children in the updated_ids list are included
     3. IDs that are neither of the above are not included
     """
-    # Create test data with relationships
     test_data = {
         "Account": [
             {
@@ -681,17 +654,14 @@ def test_get_affected_parent_ids() -> None:
         ],
     }
 
-    # Create and update CSV files for test data
     for object_type, records in test_data.items():
         create_csv_file(object_type, records)
 
-    # Test Case 1: Account directly in updated_ids and parent_types
     updated_ids = {_VALID_SALESFORCE_IDS[1]}  # Parent Account 2
     parent_types = ["Account"]
     affected_ids = get_affected_parent_ids_by_type(updated_ids, parent_types)
     assert _VALID_SALESFORCE_IDS[1] in affected_ids, "Direct parent ID not included"
 
-    # Test Case 2: Account with child in updated_ids
     updated_ids = {_VALID_SALESFORCE_IDS[40]}  # Child Contact
     parent_types = ["Account"]
     affected_ids = get_affected_parent_ids_by_type(updated_ids, parent_types)
@@ -699,7 +669,6 @@ def test_get_affected_parent_ids() -> None:
         "Parent of updated child not included"
     )
 
-    # Test Case 3: Both direct and indirect affects
     updated_ids = {_VALID_SALESFORCE_IDS[1], _VALID_SALESFORCE_IDS[40]}  # Both cases
     parent_types = ["Account"]
     affected_ids = get_affected_parent_ids_by_type(updated_ids, parent_types)

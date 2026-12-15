@@ -204,7 +204,6 @@ def test_dry_run_uses_the_proposed_state_and_the_pairs_connector(
         _TOKEN: DraftCheckStateKind.PASSED,
         _CHANNELS: DraftCheckStateKind.PASSED,
     }
-    # A dry run writes no report row.
     db_session.expire_all()
     assert (
         get_capability_report_row(
@@ -221,7 +220,6 @@ def test_dry_run_of_an_all_default_config_runs_the_config_checks(
     harness: _Harness,
     slack_pair: ConnectorCredentialPair,
 ) -> None:
-    # {} is a complete Slack config: every field takes its default.
     user_id = admin.id
     started = _dry_run(db_session, slack_pair, admin, config={})
     assert _states(started) == {
@@ -247,7 +245,6 @@ def test_dry_run_results_are_cached_apart_from_create_forms_and_other_pairs(
     slack_pair: ConnectorCredentialPair,
     other_slack_pair: ConnectorCredentialPair,
 ) -> None:
-    # A create-form draft run with the same credential, access type and form.
     start_draft_capability_check_run(
         db_session,
         user=admin,
@@ -261,19 +258,16 @@ def test_dry_run_results_are_cached_apart_from_create_forms_and_other_pairs(
     harness.run_last_task()
     assert harness.runs == [_TOKEN, _CHANNELS]
 
-    # The pair's dry run does not reuse the create-form results.
     harness.send_task.reset_mock()
     _dry_run(db_session, slack_pair, admin)
     harness.run_last_task()
     assert harness.runs == [_TOKEN, _CHANNELS] * 2
 
-    # Another pair with the same proposed credential does not reuse them.
     harness.send_task.reset_mock()
     _dry_run(db_session, other_slack_pair, admin, credential=slack_pair.credential)
     harness.run_last_task()
     assert harness.runs == [_TOKEN, _CHANNELS] * 3
 
-    # The same pair and proposed state reuses its own results.
     harness.send_task.reset_mock()
     cached = _dry_run(db_session, slack_pair, admin)
     assert cached.status == DraftRunStatus.COMPLETED
@@ -331,8 +325,6 @@ def test_edit_validations_read_the_pairs_dry_run_results(
         _CHANNELS: CapabilityCheckStatus.FAILED,
     }
 
-    # The plan's validation reuses the passed result and runs the failed check
-    # again.
     del harness.errors[_CHANNELS]
     validation = validate_proposed_pairing(
         db_session,

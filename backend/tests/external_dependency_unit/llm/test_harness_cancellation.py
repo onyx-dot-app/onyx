@@ -386,7 +386,6 @@ def test_cancellable_model_completes_normally(
             model_name="harness-model",
             max_input_tokens=4096,
             api_base=None if from_environment else url,
-            # The factory sends LM Studio credentials as an explicit header.
             extra_headers={"Authorization": "Bearer local-test-key"}
             if provider == "lm_studio" and not from_environment
             else None,
@@ -476,7 +475,7 @@ def test_agent_reuse_waits_for_cancelled_provider_read(
             with pytest.raises(TimeoutError):
                 old.result(timeout=0.05)
             assert not old.wait_for_idle(timeout=0)
-            assert coordinator.active_run(agent.id) is old
+            assert coordinator.newest_run(agent.id) is old
             with pytest.raises(RuntimeError, match="already running or draining"):
                 agent.start(
                     messages=[UserMessage(content="Second")],

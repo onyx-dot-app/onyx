@@ -7,7 +7,6 @@ import { StepContainer } from "./StepContainer";
 
 export interface TimelineStepComposerProps {
   results: TimelineRendererResult[];
-  // Drive the rail connectors.
   isLastStep: boolean;
   isFirstStep: boolean;
   // A lone step hides its header, so the body reads as the timeline's only content.

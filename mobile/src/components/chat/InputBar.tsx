@@ -39,6 +39,10 @@ interface InputBarProps {
   onStop: () => void;
   chatState: ChatState;
   attachments: UseComposerDraft;
+  answersQuestions?: boolean;
+  toolsReady: boolean;
+  toolsFailed?: boolean;
+  onRetryTools?: () => void;
 }
 
 export function InputBar({
@@ -48,6 +52,10 @@ export function InputBar({
   onStop,
   chatState,
   attachments,
+  answersQuestions = false,
+  toolsReady,
+  toolsFailed = false,
+  onRetryTools,
 }: InputBarProps) {
   const insets = useSafeAreaInsets();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -56,7 +64,10 @@ export function InputBar({
   const hasFiles = attachments.files.length > 0;
 
   const canSend =
-    value.trim().length > 0 && !isBusy && !attachments.hasBlockingFiles;
+    value.trim().length > 0 &&
+    !isBusy &&
+    !attachments.hasBlockingFiles &&
+    toolsReady;
 
   const { data: recentFiles = [], isLoading: isLoadingRecent } =
     useRecentFiles(pickerOpen);
@@ -72,15 +83,11 @@ export function InputBar({
       className="bg-background-neutral-00 px-12 pt-8"
       style={{ paddingBottom: insets.bottom }}
     >
-      {/* Web leaves this borderless, but in dark mode the card and the page behind it are both
-          near-black and the shadow disappears, so mobile adds a hairline border to keep the
-          card visible. */}
       <View
         className="rounded-16 border border-border-01 bg-background-neutral-00"
         style={SHADOW_BOX_01}
       >
         {hasFiles ? (
-          // Wider than web's 4px gap — mobile file chips are sized as larger touch targets.
           <View className="flex-row flex-wrap gap-8 px-12 pt-12">
             {attachments.files.map((file) => (
               <FileCard
@@ -95,7 +102,7 @@ export function InputBar({
         <ComposerInput
           value={value}
           onChangeText={onChangeText}
-          placeholder="Message Onyx…"
+          placeholder={answersQuestions ? "Type your answer…" : "Message Onyx…"}
           placeholderClassName="text-text-02"
           multiline
           className="px-12 pb-8 pt-12 text-text-04"
@@ -109,8 +116,6 @@ export function InputBar({
           ]}
         />
 
-        {/* Only a failed attachment needs this hint — an in-progress one already shows a spinner
-            on its own chip. */}
         {hasFailed ? (
           <Text
             font="secondary-body"
@@ -121,9 +126,22 @@ export function InputBar({
           </Text>
         ) : null}
 
+        {toolsFailed ? (
+          <View className="flex-row items-center justify-between gap-8 px-12 pb-4">
+            <Text
+              font="secondary-body"
+              color="status-error-05"
+              className="shrink"
+            >
+              Your action settings did not load.
+            </Text>
+            <Button prominence="tertiary" size="sm" onPress={onRetryTools}>
+              Retry
+            </Button>
+          </View>
+        ) : null}
+
         <View className="min-h-40 flex-row items-center justify-between p-4">
-          {/* RN elements don't shrink by default, so a long preferred-tool pill would push the send
-              button past the card's right edge without this. */}
           <View className="min-w-0 shrink flex-row items-center gap-8">
             <Button
               prominence="tertiary"

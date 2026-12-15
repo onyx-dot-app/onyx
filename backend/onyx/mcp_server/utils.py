@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
 import httpx
 from fastmcp.server.auth.auth import AccessToken
 from fastmcp.server.dependencies import get_access_token
@@ -36,7 +38,20 @@ class AgentEntry(BaseModel):
 
 logger = setup_logger()
 
-# Shared HTTP client reused across requests
+DOCUMENT_URI_PREFIX = "onyx://documents/"
+
+
+def api_url(route: str) -> str:
+    """The API server URL of a route, such as `/search`."""
+    return f"{build_api_server_url_for_http_requests(respect_env_override_if_set=True)}{route}"
+
+
+def document_uri(document_id: str) -> str:
+    """The `document` resource URI. Document ids often hold "/", so the id is
+    percent-encoded as RFC 6570 simple expansion does."""
+    return DOCUMENT_URI_PREFIX + quote(document_id, safe="")
+
+
 _http_client: httpx.AsyncClient | None = None
 
 
@@ -86,8 +101,9 @@ async def get_indexed_sources(
     headers = {"Authorization": f"Bearer {access_token.token}"}
     try:
         response = await get_http_client().get(
-            f"{build_api_server_url_for_http_requests(respect_env_override_if_set=True)}/manage/indexed-sources",
+            api_url("/manage/indexed-sources"),
             headers=headers,
+            params={"include_ingestion_api": "true"},
         )
         response.raise_for_status()
         payload = response.json()
@@ -96,14 +112,12 @@ async def get_indexed_sources(
             raise ValueError("Unexpected response shape for indexed sources")
         return [str(source) for source in sources]
     except (httpx.HTTPStatusError, httpx.RequestError, ValueError):
-        # Re-raise known exception types (httpx errors and validation errors)
         logger.error(
             "Onyx MCP Server: Failed to fetch indexed sources",
             exc_info=True,
         )
         raise
     except Exception as exc:
-        # Wrap unexpected exceptions
         logger.error(
             "Onyx MCP Server: Unexpected error fetching indexed sources",
             exc_info=True,
@@ -121,7 +135,7 @@ async def get_accessible_document_sets(
     headers = {"Authorization": f"Bearer {access_token.token}"}
     try:
         response = await get_http_client().get(
-            f"{build_api_server_url_for_http_requests(respect_env_override_if_set=True)}/manage/document-set",
+            api_url("/manage/document-set"),
             params={"searchable_only": "true"},
             headers=headers,
         )
@@ -151,7 +165,7 @@ async def get_accessible_agents(
     headers = {"Authorization": f"Bearer {access_token.token}"}
     try:
         response = await get_http_client().get(
-            f"{build_api_server_url_for_http_requests(respect_env_override_if_set=True)}/persona",
+            api_url("/persona"),
             headers=headers,
         )
         response.raise_for_status()

@@ -3,10 +3,10 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"text/tabwriter"
@@ -30,9 +30,12 @@ Docker, the project owner records, the stack state files and the port
 leases. It takes no locks and changes nothing.
 
 Statuses:
-  orphaned     no worktree owns the stack any more: stop it with
-               'ods stack down --project NAME' or 'ods stack prune'
-  active       application processes run
+  orphaned     no worktree owns the stack any more, or no running stack
+               uses the shared model server: stop it with
+               'ods stack down --project NAME' or 'ods stack prune', or
+               delete the volumes it left with 'ods stack prune --volumes'
+  active       application processes run, or stacks use the shared
+               model server
   app-stopped  infrastructure runs, 'ods stack stop' stopped the app
   infra-only   infrastructure runs, no application process does
   stopped      nothing runs (shown with --all)
@@ -84,33 +87,99 @@ source could be read.`,
 
 func newStackPruneCommand() *cobra.Command {
 	var yes, volumes bool
-	var stopTimeout, lockWait time.Duration
+	var stopTimeout, lockWait, idle time.Duration
 	cmd := &cobra.Command{
 		Use:   "prune",
-		Short: "Run 'down --project' for every orphaned stack (volumes are kept)",
-		Args:  cobra.NoArgs,
+		Short: "Run 'down --project' for every orphaned stack, and with --idle every idle one (volumes are kept)",
+		Long: `Run 'down --project' for every orphaned stack. Volumes are kept, and so is
+the owner record that links a removed worktree to its volumes.
+
+With --volumes, prune also deletes the Docker volumes of each orphan,
+including a removed stack that left only its volumes. Idle stacks always
+keep their volumes.
+
+With --idle DURATION, prune also stops each isolated stack whose worktree had
+no activity for DURATION. Activity is the stack start, a Git operation in the
+worktree (commit, checkout, add, rebase), a change to a modified or untracked
+file, or a running coding agent (claude, codex, opencode, cursor-agent) whose
+working directory is in the worktree. prune checks the activity again after
+it holds the stack lock, and skips a stack that had activity. Shared stacks
+serve several worktrees and are never stopped as idle. Run 'ods stack up' in the worktree to start a
+pruned stack again.`,
+		Example: `  ods stack prune
+  ods stack prune --idle 6h --yes
+  ods stack prune --volumes`,
+		Args: cobra.NoArgs,
 		Run: func(cmd *cobra.Command, args []string) {
+			if idle < 0 {
+				log.Fatal("--idle must not be negative")
+			}
 			inv := discoverStacks()
 			for _, warning := range inv.Warnings {
 				log.Warn(warning)
 			}
-			rows := filterStackRows(inv.Rows, true, true)
+			now := time.Now()
+			agents := []string{}
+			if idle > 0 {
+				var err error
+				if agents, err = devstack.AgentDirs(); err != nil {
+					log.Fatalf("--idle needs the running coding agents: %v", err)
+				}
+			}
+			rows := pruneRows(inv.Rows, idle, volumes, now, func(row devstack.StackRow) time.Time {
+				last, err := devstack.LastActivity(row, agents, now)
+				if err != nil {
+					log.Warnf("%s: not stopped as idle: %v", stackRowName(row), err)
+					return now
+				}
+				return last
+			})
+			if !volumes {
+				left := 0
+				for _, row := range inv.Rows {
+					if row.Status == devstack.StatusOrphaned && row.OnlyVolumes() {
+						left++
+					}
+				}
+				if left > 0 {
+					log.Infof("%d removed stack(s) left only Docker volumes; 'ods stack prune --volumes' deletes them", left)
+				}
+			}
 			if len(rows) == 0 {
-				log.Info("No orphaned stacks")
+				if idle > 0 {
+					log.Infof("No orphaned stacks and no stacks idle for %s", idle)
+				} else {
+					log.Info("No orphaned stacks")
+				}
 				return
 			}
 			printStackRows(os.Stdout, rows, time.Now())
-			if !yes && !prompt.Confirm(fmt.Sprintf("Stop %d orphaned stack(s) and their containers? Volumes are kept. (yes/no): ", len(rows))) {
+			if !yes && !prompt.Confirm(fmt.Sprintf("Stop %d orphaned or idle stack(s) and their containers? Volumes are kept. (yes/no): ", len(rows))) {
 				log.Fatal("Aborted")
 			}
-			if volumes && !prompt.Confirm(fmt.Sprintf("Also DELETE the Docker volumes (database, index, files) of %s? (yes/no): ", stackRowNames(rows))) {
+			var orphans []devstack.StackRow
+			for _, row := range rows {
+				if row.Status == devstack.StatusOrphaned {
+					orphans = append(orphans, row)
+				}
+			}
+			if volumes && len(orphans) > 0 && !prompt.Confirm(fmt.Sprintf("Also DELETE the Docker volumes (database, index, files) of %s? (yes/no): ", stackRowNames(orphans))) {
 				log.Fatal("Aborted")
 			}
 			registry := runtimeRegistry()
 			failed := 0
 			for _, row := range rows {
-				result, err := devstack.CleanupRow(context.Background(), registry, row, composeDownProject,
-					devstack.ProjectOptions{StopTimeout: stopTimeout, LockWait: lockWait, Volumes: volumes})
+				// An idle stack still has its worktree, so it needs Force and keeps its volumes.
+				orphan := row.Status == devstack.StatusOrphaned
+				opts := devstack.ProjectOptions{StopTimeout: stopTimeout, LockWait: lockWait, Volumes: volumes && orphan, Force: !orphan}
+				if !orphan {
+					opts.IdleCutoff = now.Add(-idle)
+				}
+				result, err := devstack.CleanupRow(context.Background(), registry, row, devstack.ComposeDownProject, opts)
+				if errors.Is(err, devstack.ErrNotIdle) {
+					log.Infof("%s: skipped, it had activity after it was listed", stackRowName(row))
+					continue
+				}
 				if err != nil {
 					log.Errorf("%s: %v", stackRowName(row), err)
 					failed++
@@ -124,10 +193,25 @@ func newStackPruneCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "Do not ask for confirmation (the --volumes confirmation is still asked)")
-	cmd.Flags().BoolVar(&volumes, "volumes", false, "Also delete the Docker volumes of the orphaned stacks")
+	cmd.Flags().BoolVar(&volumes, "volumes", false, "Also delete the Docker volumes of the orphaned stacks (idle stacks keep theirs)")
+	cmd.Flags().DurationVar(&idle, "idle", 0, "Also stop isolated stacks whose worktree had no activity for this long, such as 6h")
 	cmd.Flags().DurationVar(&stopTimeout, "timeout", 20*time.Second, "Grace period before a service is killed")
 	cmd.Flags().DurationVar(&lockWait, "lock-wait", 10*time.Minute, "How long to wait for another lifecycle command on a stack")
 	return cmd
+}
+
+// pruneRows selects the orphaned stacks and, when idle is set, the stacks
+// with no activity since now minus idle. An orphan with only volumes left has
+// nothing to stop, so it is selected only when its volumes are deleted.
+func pruneRows(rows []devstack.StackRow, idle time.Duration, volumes bool, now time.Time, activity func(devstack.StackRow) time.Time) []devstack.StackRow {
+	kept := []devstack.StackRow{}
+	for _, row := range rows {
+		orphan := row.Status == devstack.StatusOrphaned && (volumes || !row.OnlyVolumes())
+		if orphan || (idle > 0 && devstack.Idle(row, now.Add(-idle), activity)) {
+			kept = append(kept, row)
+		}
+	}
+	return kept
 }
 
 func discoverStacks() devstack.Inventory {
@@ -147,7 +231,7 @@ func filterStackRows(rows []devstack.StackRow, all, orphaned bool) []devstack.St
 				continue
 			}
 		case !all:
-			if !row.Running() {
+			if !row.Running() && (row.Status != devstack.StatusOrphaned || !row.OnlyVolumes()) {
 				continue
 			}
 		}
@@ -156,14 +240,12 @@ func filterStackRows(rows []devstack.StackRow, all, orphaned bool) []devstack.St
 	return kept
 }
 
-// runProjectLifecycle stops (or downs) a stack selected by project from any
-// directory, for a stack whose checkout is gone or is elsewhere.
 func runProjectLifecycle(name, project string, opts devstack.ProjectOptions) {
 	registry := runtimeRegistry()
 	var result *devstack.ProjectResult
 	var err error
 	if name == "down" {
-		result, err = devstack.DownProject(context.Background(), registry, project, composeDownProject, opts)
+		result, err = devstack.DownProject(context.Background(), registry, project, devstack.ComposeDownProject, opts)
 	} else {
 		result, err = devstack.StopProject(context.Background(), registry, project, opts)
 	}
@@ -199,7 +281,10 @@ func projectInCheckout(project string) bool {
 
 func logProjectResult(result *devstack.ProjectResult) {
 	parts := []string{fmt.Sprintf("%d service(s) stopped", result.StoppedServices)}
-	if result.ComposeDown {
+	switch {
+	case result.RemovedVolumes:
+		parts = append(parts, "containers and volumes removed")
+	case result.ComposeDown:
 		parts = append(parts, "containers removed")
 	}
 	if result.ReleasedLeases > 0 {
@@ -209,23 +294,6 @@ func logProjectResult(result *devstack.ProjectResult) {
 		parts = append(parts, "owner record removed")
 	}
 	log.Infof("%s: %s", stackRowName(result.Row), strings.Join(parts, ", "))
-}
-
-// composeDownProject runs Compose down by project name alone, so it works
-// when the checkout that started the project is gone.
-func composeDownProject(ctx context.Context, project string, volumes bool) error {
-	args := []string{"compose", "-p", project, "down"}
-	if volumes {
-		args = append(args, "--volumes")
-	}
-	cmd := exec.CommandContext(ctx, "docker", args...)
-	// A neutral directory keeps Compose from loading an unrelated compose file.
-	cmd.Dir = os.TempDir()
-	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("docker %s: %w", strings.Join(args, " "), err)
-	}
-	return nil
 }
 
 func printJSON(value any) {
@@ -262,6 +330,9 @@ func printStackRows(out io.Writer, rows []devstack.StackRow, now time.Time) {
 		for _, e := range row.Errors {
 			_, _ = fmt.Fprintf(w, "  error: %s\t\t\t\t\t\t\n", e)
 		}
+		if len(row.Users) > 0 {
+			_, _ = fmt.Fprintf(w, "  used by: %s\t\t\t\t\t\t\n", strings.Join(row.Users, ", "))
+		}
 	}
 	_ = w.Flush()
 	for _, row := range rows {
@@ -279,8 +350,11 @@ func stackRowName(row devstack.StackRow) string {
 	if name == "" {
 		name = "-"
 	}
-	if row.Mode == devstack.Frontend {
+	switch row.Mode {
+	case devstack.Frontend:
 		name += " (frontend)"
+	case devstack.SharedModelServer:
+		name += " (shared model server)"
 	}
 	return name
 }

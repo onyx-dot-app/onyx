@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/onyx-dot-app/onyx/microvm/internal/apierr"
@@ -65,6 +66,11 @@ type Launcher interface {
 type HostStats interface {
 	MemInfo() (totalMiB, availableMiB uint64, err error)
 	DiskFreeBytes() (uint64, error)
+	// SliceRoomMiB is the memory that the VM slice can still take before its
+	// memory.max; limited is false when the slice has no limit.
+	SliceRoomMiB() (roomMiB uint64, limited bool, err error)
+	// SliceOOMKills counts the OOM kills in the VM slice.
+	SliceOOMKills() (uint64, error)
 }
 
 // Versions are the static versions of the node, for NodeInfo and the
@@ -95,12 +101,18 @@ func (v Versions) NodeKey() template.NodeKey {
 
 // Config holds the node limits.
 type Config struct {
-	// MinFreeMemMiB is the memory reserve: Create needs MemAvailable >=
-	// (guest memory of the starting VMs) + mem_mib + MinFreeMemMiB.
+	// MinFreeMemMiB is the memory reserve: Create needs available memory >=
+	// (charge of the starting VMs) + (charge of the new VM) + MinFreeMemMiB.
 	MinFreeMemMiB uint64
+	// StartingMemDivisor divides the guest memory of a starting VM into its
+	// admission charge (see memChargeMiB). 0 counts as 1.
+	StartingMemDivisor uint32
 	// MinFreeDiskBytes: Create needs this much free space on the data disk.
 	MinFreeDiskBytes uint64
 	MaxScratchGiB    uint32
+	// MaxVMs caps the Firecracker processes of the node: VMs that are not
+	// exited, template build VMs and processes in doubt. 0 is no cap.
+	MaxVMs int
 	// StartTimeout bounds one VM start (jailer, restore).
 	StartTimeout time.Duration
 	// StopTimeout bounds one VM stop.
@@ -127,7 +139,11 @@ type VM struct {
 	UID        uint32
 	StartedAt  time.Time
 	TenantID   string
-	Managed    ManagedState
+	// Managed is the skills mount.
+	Managed ManagedState
+	// Mounts are the other managed mounts of the template (layout 5), by
+	// name. Never changed in place: VM copies share the map.
+	Mounts map[string]ManagedState
 }
 
 // Egress connects the VMs to the egress relay. The real one is
@@ -146,16 +162,12 @@ var tenantIDRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,63}$`)
 type entry struct {
 	vm   VM
 	proc Process
-	// busy is closed when the current Create, Stop or exit cleanup ends.
-	// It is nil when no operation runs.
 	busy chan struct{}
 	// swap is closed when the current managed drive swap ends. Create and
 	// Stop wait for it; the VM stays usable during a swap.
 	swap chan struct{}
 	// createErr is set when Create failed; the entry is then removed.
-	createErr error
-	// cleanupErr is set when the cleanup of an exited VM failed. Stop
-	// retries it.
+	createErr  error
 	cleanupErr error
 }
 
@@ -179,30 +191,27 @@ type Manager struct {
 	egress    Egress
 	// releases run when a VM stops or exits, after the egress detach and
 	// before the VM's vsock socket and jailer UID are freed.
-	releases []func(VM)
-	// adopter rescans the processes for the doubt rules (doubt.go).
-	adopter Adopter
-	scanMu  sync.Mutex
+	releases  []func(VM)
+	admits    []func()
+	adopter   Adopter
+	scanMu    sync.Mutex
+	guardScan atomic.Bool
 
 	mu      sync.Mutex
 	vms     map[string]*entry
 	tombs   map[string]tombstone
 	lastGen uint64
-	// ended holds the instances that ended within cfg.EndedRetention.
-	ended map[endedKey]EndedVM
+	ended   map[endedKey]EndedVM
 	// doubt holds the sandboxes whose Firecracker the agent keeps running
 	// but could not verify. needScan: the UIDs of such processes are not
 	// known, so Create waits for a scan that works.
 	doubt    map[string]*doubt
 	needScan bool
-	// building maps the jailer IDs of template build VMs (BuildSlot) to
-	// their guest memory in MiB.
 	building map[string]uint32
 
 	managedGuest ManagedGuest
 	swapTimeout  time.Duration
 
-	// drain is the drain state (drain.go), under mu.
 	drain drainState
 }
 
@@ -229,11 +238,22 @@ func (m *Manager) UseEgress(e Egress) { m.egress = e }
 // fails to start. Call it before Recover and before the API serves.
 func (m *Manager) OnRelease(f func(VM)) { m.releases = append(m.releases, f) }
 
+// OnAdmit adds f to the functions that run when a Create admits a new VM
+// or a template build takes a slot. f must not block or call the Manager.
+// Call it before Recover and before the API serves.
+func (m *Manager) OnAdmit(f func()) { m.admits = append(m.admits, f) }
+
+func (m *Manager) admitted() {
+	for _, f := range m.admits {
+		f()
+	}
+}
+
 // release removes everything that names the VM: first its relay identity
 // and relay connections, then the OnRelease users (the daemon pass-through).
 // Callers kill the process (which frees the vsock socket) and free the UID
 // only after release returns, so a reused UID or socket path never carries
-// the old identity (ENG-4606).
+// the old identity.
 func (m *Manager) release(vm VM) {
 	if m.egress != nil {
 		m.egress.Detach(vm.SandboxID)
@@ -254,7 +274,7 @@ func (m *Manager) record(e *entry, state journal.State, info ProcInfo) journal.R
 		PID: info.PID, PIDStart: info.PIDStart, UID: e.vm.UID,
 		Chroot: info.Chroot, APISock: info.APISock, VsockUDS: info.VsockUDS,
 		Template: e.vm.Template, VCPUs: e.vm.VCPUs, MemMiB: e.vm.MemMiB, ScratchGiB: e.vm.ScratchGiB,
-		StartedAt: e.vm.StartedAt, TenantID: e.vm.TenantID, Managed: e.vm.Managed.record(),
+		StartedAt: e.vm.StartedAt, TenantID: e.vm.TenantID, Managed: e.vm.Managed.record(), Mounts: mountsRecord(e.vm.Mounts),
 	}
 }
 
@@ -307,6 +327,8 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (VM, bool, erro
 	if !tenantIDRE.MatchString(req.TenantID) {
 		return VM{}, false, apierr.New(pb.ErrorReason_INVALID_ARGUMENT, "tenant_id %q must match [A-Za-z0-9_-]{1,63}", req.TenantID)
 	}
+	// Before checkDoubt: the scan can put this sandbox in doubt.
+	m.rescanAtCap()
 	if err := m.checkDoubt(ctx, req.SandboxID, true); err != nil {
 		return VM{}, false, err
 	}
@@ -352,7 +374,6 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (VM, bool, erro
 				return VM{}, false, apierr.New(pb.ErrorReason_VMM_FAILED,
 					"cleanup of exited attempt %d failed (%v); Stop it to retry", vm.Attempt, e.cleanupErr)
 			}
-			// A newer attempt replaces an exited VM. Its files are already removed.
 			if err := m.removeLocked(e); err != nil {
 				m.mu.Unlock()
 				return VM{}, false, err
@@ -362,9 +383,13 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (VM, bool, erro
 			m.mu.Unlock()
 			return VM{}, false, err
 		}
-		// Refuse early, before the template hash check. The check under
-		// the lock below is the one that counts.
+		// Refuse early, before the template hash check. The checks under
+		// the lock below are the ones that count.
 		if err := m.drainErrLocked(); err != nil {
+			m.mu.Unlock()
+			return VM{}, false, err
+		}
+		if err := m.admitSlotLocked(); err != nil {
 			m.mu.Unlock()
 			return VM{}, false, err
 		}
@@ -391,9 +416,18 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (VM, bool, erro
 		m.mu.Unlock()
 		return VM{}, false, err
 	}
+	// A process scan during admission may have put the sandbox in doubt.
+	if m.doubt[req.SandboxID] != nil {
+		m.mu.Unlock()
+		return VM{}, false, m.doubtError(req.SandboxID)
+	}
 	// Drain and memory are checked under the lock, so two Creates never
 	// count the same free memory.
 	if err := m.drainErrLocked(); err != nil {
+		m.mu.Unlock()
+		return VM{}, false, err
+	}
+	if err := m.admitSlotLocked(); err != nil {
 		m.mu.Unlock()
 		return VM{}, false, err
 	}
@@ -412,7 +446,8 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (VM, bool, erro
 			SandboxID: req.SandboxID, Attempt: req.Attempt, Generation: m.nextGeneration(),
 			Template: tpl.Version, VCPUs: req.VCPUs, MemMiB: req.MemMiB, ScratchGiB: req.ScratchGiB,
 			State: pb.VMState_VM_STATE_STARTING, UID: uid, StartedAt: m.now(), TenantID: req.TenantID,
-			Managed: ManagedState{Slots: tpl.ManagedSlots(), Active: pb.ManagedSlot_MANAGED_SLOT_A},
+			Managed: ManagedState{Slots: template.ManagedSlots, Active: pb.ManagedSlot_MANAGED_SLOT_A},
+			Mounts:  newMounts(tpl.ManagedMounts()),
 		},
 		busy: make(chan struct{}),
 	}
@@ -422,6 +457,7 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (VM, bool, erro
 		starting.Prev = t.record()
 	}
 	m.mu.Unlock()
+	m.admitted()
 
 	// The start must finish or clean up even if the caller goes away.
 	startCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), m.cfg.StartTimeout)
@@ -475,7 +511,6 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (VM, bool, erro
 		} else {
 			m.uids.Put(uid)
 		}
-		// Put the stopped attempt back over the starting record.
 		if t, ok := m.tombs[req.SandboxID]; ok {
 			if err := m.writeTombstone(req.SandboxID, t); err != nil {
 				m.log.Error("write journal tombstone", "sandbox_id", req.SandboxID, "err", err)
@@ -495,7 +530,6 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (VM, bool, erro
 	return e.vm, true, nil
 }
 
-// staleLocked rejects an attempt that is not newer than the stopped one.
 func (m *Manager) staleLocked(req CreateRequest) error {
 	m.pruneTombstonesLocked()
 	if t, ok := m.tombs[req.SandboxID]; ok && req.Attempt <= t.attempt {
@@ -538,49 +572,170 @@ func (m *Manager) admit(req CreateRequest) (*template.Template, error) {
 	return tpl, nil
 }
 
+// memChargeMiB is what a starting VM of memMiB guest memory counts in
+// admission: memMiB / divisor, rounded up. Firecracker maps guest memory
+// lazily, and a restored VM touches only part of it, so a VM rarely uses
+// its full size soon after it starts. Divisor 0 counts as 1.
+func memChargeMiB(memMiB, divisor uint32) uint64 {
+	d := uint64(max(divisor, 1))
+	return (uint64(memMiB) + d - 1) / d
+}
+
 // admitMemoryLocked admits a VM of memMiB on measured memory: the node's
-// MemAvailable must hold the guest memory of the VMs that are starting
-// (their pages are not in use yet), the full guest memory of the new VM and
-// the reserve. The balloon's free page reporting (layout 4) returns the
-// memory that guests free, so MemAvailable is the real use, not the sum of
-// guest sizes.
+// MemAvailable must hold the charge of the VMs that are starting (their
+// pages are not in use yet), the charge of the new VM and the reserve (see
+// memChargeMiB). The balloon's free page reporting returns the memory that
+// guests free, so MemAvailable is the real use, not the sum of guest sizes.
+// With a memory.max on the VM slice, the available memory is at most the
+// slice's room below it, so a start does not push the slice into an OOM
+// kill while the node still has memory.
 func (m *Manager) admitMemoryLocked(memMiB uint32) error {
 	total, avail, err := m.stats.MemInfo()
 	if err != nil {
 		// An unreadable statistic is a refusal: no VM started, another node may accept.
 		return apierr.New(pb.ErrorReason_CAPACITY_MEMORY, "read memory info: %v", err)
 	}
+	room, limited, err := m.stats.SliceRoomMiB()
+	if err != nil {
+		return apierr.New(pb.ErrorReason_CAPACITY_MEMORY, "read VM slice memory: %v", err)
+	}
+	usable := avail
+	if limited {
+		usable = min(avail, room)
+	}
 	starting := m.startingMiBLocked()
-	need := starting + uint64(memMiB) + m.cfg.MinFreeMemMiB
-	if avail >= need {
+	charge := memChargeMiB(memMiB, m.cfg.StartingMemDivisor)
+	need := starting + charge + m.cfg.MinFreeMemMiB
+	if usable >= need {
 		return nil
 	}
 	e := apierr.New(pb.ErrorReason_CAPACITY_MEMORY,
-		"node has %d MiB available of %d MiB; it needs %d MiB: %d MiB for the VM, %d MiB for %d starting VMs and a %d MiB reserve",
-		avail, total, need, memMiB, starting, m.startingCountLocked(), m.cfg.MinFreeMemMiB)
+		"node has %d MiB available of %d MiB (VM slice: %s); it needs %d MiB: %d MiB for the VM (%d MiB guest memory), %d MiB for %d starting VMs and a %d MiB reserve",
+		avail, total, sliceRoomText(room, limited), need, charge, memMiB, starting, m.startingCountLocked(), m.cfg.MinFreeMemMiB)
 	e.Metadata = map[string]string{
 		"mem_total_mib":     fmt.Sprint(total),
 		"mem_available_mib": fmt.Sprint(avail),
 		"mem_needed_mib":    fmt.Sprint(need),
 		"vm_mem_mib":        fmt.Sprint(memMiB),
+		"vm_mem_charge_mib": fmt.Sprint(charge),
 		"mem_starting_mib":  fmt.Sprint(starting),
 		"mem_reserve_mib":   fmt.Sprint(m.cfg.MinFreeMemMiB),
 	}
-	m.log.Warn("create refused: memory", "mem_available_mib", avail, "mem_needed_mib", need,
-		"mem_starting_mib", starting, "mem_reserve_mib", m.cfg.MinFreeMemMiB)
+	if limited {
+		e.Metadata["slice_room_mib"] = fmt.Sprint(room)
+	}
+	m.log.Warn("create refused: memory", "mem_available_mib", avail, "slice_room_mib", room, "slice_limited", limited,
+		"mem_needed_mib", need, "mem_starting_mib", starting, "mem_reserve_mib", m.cfg.MinFreeMemMiB)
 	return e
 }
 
-// startingMiBLocked is the guest memory of the VMs that are starting and of
-// the template build VMs.
+func sliceRoomText(room uint64, limited bool) string {
+	if !limited {
+		return "no limit"
+	}
+	return fmt.Sprintf("%d MiB below its limit", room)
+}
+
+// MaxVMs is the VM cap; 0 is no cap.
+func (m *Manager) MaxVMs() int { return m.cfg.MaxVMs }
+
+// vmSlotsUsedLocked counts the Firecracker processes that MaxVMs caps. A
+// doubt counts one per jailer UID it holds (each process has its own), and
+// at least one.
+func (m *Manager) vmSlotsUsedLocked() int {
+	n := m.liveVMsLocked() + len(m.building)
+	for _, d := range m.doubt {
+		n += max(1, len(d.uids))
+	}
+	return n
+}
+
+// scaleDownScanWait bounds how long ScaleDownHolds waits for a process scan.
+var scaleDownScanWait = 5 * time.Second
+
+// ScaleDownHolds counts what keeps the node from scale-down: the VM slots in
+// use (starting and running VMs, template build VMs and processes in
+// doubt), plus one while no process scan has worked. With processes in
+// doubt or no scan that worked, it scans the processes first, so a doubt
+// whose process exited stops holding the node. A scan that does not end
+// within scaleDownScanWait goes on in the background, and the count has one
+// more hold.
+func (m *Manager) ScaleDownHolds() int {
+	m.mu.Lock()
+	need := len(m.doubt) > 0 || m.needScan
+	m.mu.Unlock()
+	extra := 0
+	if need && m.adopter != nil && m.guardScan.CompareAndSwap(false, true) {
+		done := make(chan struct{})
+		go func() {
+			// Clear the flag first, so a caller that wakes on done can scan.
+			defer close(done)
+			defer m.guardScan.Store(false)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if err := m.rescan(ctx); err != nil {
+				m.log.Error("process scan for the scale-down guard failed", "err", err)
+			}
+		}()
+		select {
+		case <-done:
+		case <-time.After(scaleDownScanWait):
+			extra = 1
+		}
+	} else if need && m.adopter != nil {
+		extra = 1 // an earlier scan still runs
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := m.vmSlotsUsedLocked() + extra
+	if m.needScan {
+		n++
+	}
+	return n
+}
+
+// rescanAtCap scans the processes again when processes in doubt hold slots
+// of a node at its cap, so a doubt whose process exited frees its slot.
+func (m *Manager) rescanAtCap() {
+	m.mu.Lock()
+	need := m.cfg.MaxVMs > 0 && len(m.doubt) > 0 && m.vmSlotsUsedLocked() >= m.cfg.MaxVMs
+	m.mu.Unlock()
+	if !need || m.adopter == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := m.rescan(ctx); err != nil {
+		m.log.Error("process scan at the VM cap failed", "err", err)
+	}
+}
+
+// admitSlotLocked refuses a new VM when the node runs MaxVMs. On nested
+// virtualization the L0 hypervisor fails random running VMs above a fixed
+// count (KVM_EXIT_FAIL_ENTRY), long before memory runs out.
+func (m *Manager) admitSlotLocked() error {
+	if m.cfg.MaxVMs <= 0 {
+		return nil
+	}
+	used := m.vmSlotsUsedLocked()
+	if used < m.cfg.MaxVMs {
+		return nil
+	}
+	e := apierr.New(pb.ErrorReason_CAPACITY_VM_SLOTS,
+		"node runs %d VMs (starting, running, template builds and processes in doubt); --max-vms is %d", used, m.cfg.MaxVMs)
+	e.Metadata = map[string]string{"vm_count": fmt.Sprint(used), "max_vms": fmt.Sprint(m.cfg.MaxVMs)}
+	m.log.Warn("create refused: VM slots", "vm_count", used, "max_vms", m.cfg.MaxVMs)
+	return e
+}
+
 func (m *Manager) startingMiBLocked() uint64 {
 	var n uint64
 	for _, mib := range m.building {
-		n += uint64(mib)
+		n += memChargeMiB(mib, m.cfg.StartingMemDivisor)
 	}
 	for _, e := range m.vms {
 		if e.vm.State == pb.VMState_VM_STATE_STARTING {
-			n += uint64(e.vm.MemMiB)
+			n += memChargeMiB(e.vm.MemMiB, m.cfg.StartingMemDivisor)
 		}
 	}
 	return n
@@ -674,7 +829,6 @@ func (m *Manager) Stop(ctx context.Context, sandboxID string, attempt, generatio
 		return StopResult{}, apierr.New(pb.ErrorReason_VMM_FAILED, "stop VM: %v", killErr)
 	}
 	if err := m.removeLocked(e); err != nil {
-		// The process is gone. A retried Stop saves the tombstone.
 		e.vm.State = pb.VMState_VM_STATE_EXITED
 		m.log.Error("stop: save the stopped state", "sandbox_id", sandboxID, "err", err)
 		return StopResult{}, err
@@ -793,7 +947,6 @@ func (m *Manager) watch(sandboxID string, e *entry) {
 	<-e.proc.Done()
 	m.mu.Lock()
 	if m.vms[sandboxID] != e || e.busy != nil || e.vm.State != pb.VMState_VM_STATE_RUNNING {
-		// Stop is running or has removed the entry.
 		m.mu.Unlock()
 		return
 	}
@@ -854,6 +1007,7 @@ func (m *Manager) TemplatesInUse() map[string]bool {
 // with its UID, for a VM that may still run, and a later scan frees the UID
 // once it is gone.
 func (m *Manager) BuildSlot(id string, memMiB uint32) (uint32, func(left bool), error) {
+	m.rescanAtCap()
 	if err := m.checkDoubt(context.Background(), id, true); err != nil {
 		return 0, nil, err
 	}
@@ -865,6 +1019,9 @@ func (m *Manager) BuildSlot(id string, memMiB uint32) (uint32, func(left bool), 
 	if err := m.drainErrLocked(); err != nil {
 		return 0, nil, err
 	}
+	if err := m.admitSlotLocked(); err != nil {
+		return 0, nil, err
+	}
 	if err := m.admitMemoryLocked(memMiB); err != nil {
 		return 0, nil, err
 	}
@@ -873,6 +1030,7 @@ func (m *Manager) BuildSlot(id string, memMiB uint32) (uint32, func(left bool), 
 		return 0, nil, apierr.New(pb.ErrorReason_CAPACITY_VM_SLOTS, "no free jailer UID for the template build")
 	}
 	m.building[id] = memMiB
+	m.admitted()
 	done := func(left bool) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -895,11 +1053,15 @@ type NodeInfo struct {
 	VMCount         int
 	Templates       []*template.Template
 	Versions        Versions
-	// MemReserveMiB is the memory reserve; MemStartingMiB is the guest
-	// memory of the starting VMs (see admitMemoryLocked).
+	// MemReserveMiB is the memory reserve; MemStartingMiB is the admission
+	// charge of the starting VMs (see admitMemoryLocked).
 	MemReserveMiB  uint64
 	MemStartingMiB uint64
 	Drain          DrainStatus
+	// MaxVMs is the VM cap (--max-vms); 0 is no cap. VMSlotsUsed is what
+	// the cap counts.
+	MaxVMs      int
+	VMSlotsUsed int
 }
 
 // NodeInfo returns the node capacity, versions and templates.
@@ -917,8 +1079,10 @@ func (m *Manager) NodeInfo() (NodeInfo, error) {
 		return NodeInfo{}, err
 	}
 	m.rescanForDrain()
+	m.rescanAtCap()
 	m.mu.Lock()
 	n := m.liveVMsLocked()
+	slots := m.vmSlotsUsedLocked()
 	starting := m.startingMiBLocked()
 	drain := m.drainStatusLocked()
 	m.mu.Unlock()
@@ -926,6 +1090,7 @@ func (m *Manager) NodeInfo() (NodeInfo, error) {
 		MemTotalMiB: total, MemAvailableMiB: avail, DiskFreeMiB: free >> 20,
 		VMCount: n, Templates: tpls, Versions: m.versions,
 		MemReserveMiB: m.cfg.MinFreeMemMiB, MemStartingMiB: starting, Drain: drain,
+		MaxVMs: m.cfg.MaxVMs, VMSlotsUsed: slots,
 	}, nil
 }
 

@@ -21,7 +21,6 @@ iptables -P FORWARD ACCEPT
 iptables -F
 iptables -X
 
-# Create ipset for allowed destinations
 ipset create allowed-domains hash:net || true
 ipset flush allowed-domains
 
@@ -33,7 +32,6 @@ for ip in $GITHUB_IPS; do
     fi
 done
 
-# Resolve allowed domains
 ALLOWED_DOMAINS=(
     "github.com"
     "registry.npmjs.org"
@@ -90,25 +88,19 @@ iptables -P FORWARD DROP
 iptables -P INPUT DROP
 iptables -P OUTPUT DROP
 
-# Allow established connections
 iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 iptables -A OUTPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 
-# Allow loopback
 iptables -A INPUT -i lo -j ACCEPT
 iptables -A OUTPUT -o lo -j ACCEPT
 
-# Allow DNS
 iptables -A OUTPUT -p udp --dport 53 -j ACCEPT
 iptables -A OUTPUT -p tcp --dport 53 -j ACCEPT
 
-# Allow outbound to allowed destinations
 iptables -A OUTPUT -m set --match-set allowed-domains dst -j ACCEPT
 
-# Reject unauthorized outbound
 iptables -A OUTPUT -j REJECT --reject-with icmp-host-unreachable
 
-# Validate firewall configuration
 echo "Validating firewall configuration..."
 
 BLOCKED_SITES=("example.com" "google.com" "facebook.com")
@@ -122,10 +114,6 @@ if ! timeout 5 curl -s https://api.github.com/meta > /dev/null; then
     echo "Warning: GitHub API is not accessible"
 fi
 
-# Start dnsmasq and point the container resolver at it.  dnsmasq's ipset=
-# directives add every resolved A record for allowlisted domains into the
-# `allowed-domains` ipset at resolve time, keeping the firewall in step with
-# CDN IP rotation.
 pkill -x dnsmasq 2>/dev/null || true
 dnsmasq -C /workspace/.devcontainer/dnsmasq.conf
 

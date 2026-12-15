@@ -14,8 +14,7 @@ import { useReportWebVitals } from "next/web-vitals";
 import { useCustomAnalyticsScript } from "@/lib/analytics/hooks";
 import { useSettings } from "@/lib/settings/hooks";
 import { initPostHog } from "@/app/providers";
-
-// ─── PostHogRuntimeInitializer ──────────────────────────────────────────────
+import { redactUrl } from "@/lib/analytics/redact";
 
 /**
  * Initializes PostHog from the runtime key in `/api/settings`, for deployments
@@ -34,8 +33,6 @@ export function PostHogRuntimeInitializer(): null {
   return null;
 }
 
-// ─── WebVitals ─────────────────────────────────────────────────────────────
-
 /**
  * Captures Core Web Vitals (LCP, FID, CLS, INP, TTFB) as PostHog events.
  * Self-guards on PostHog being initialized, so it's safe to mount always.
@@ -49,8 +46,6 @@ export function WebVitals(): null {
   });
   return null;
 }
-
-// ─── PostHogPageTracker ───────────────────────────────────────────────────────────
 
 /**
  * Fires a PostHog `$pageview` event on every client-side route change.
@@ -76,7 +71,7 @@ function PostHogPageTrackerInner(): null {
         url = url + `?${searchParams.toString()}`;
       }
       posthog.capture("$pageview", {
-        $current_url: url,
+        $current_url: redactUrl(url),
       });
     }
   }, [pathname, searchParams, posthog]);
@@ -91,8 +86,6 @@ export function PostHogPageTracker(): ReactElement {
     </Suspense>
   );
 }
-
-// ─── CustomAnalyticsScript ─────────────────────────────────────────────────
 
 /**
  * Injects an admin-configured JS analytics snippet into `document.head`.

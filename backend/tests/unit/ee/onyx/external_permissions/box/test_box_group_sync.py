@@ -42,9 +42,6 @@ def _run_group_sync(fake: FakeBoxClient) -> dict[str, list[str]]:
 
 
 def test_group_sync_paginates_groups_members_and_enterprise_users() -> None:
-    # 3 groups and 3 members per group, with a fake page size of 2, force the
-    # offset loops (groups + memberships) and the marker loop (users) to run
-    # more than once each.
     groups = [GroupFull(id=f"g{i}", name=f"Group {i}") for i in range(1, 4)]
     members_by_group = {
         "g1": [UserMini(id=str(i), login=f"g1u{i}@x.com") for i in range(3)],
@@ -63,7 +60,6 @@ def test_group_sync_paginates_groups_members_and_enterprise_users() -> None:
 
     result = _run_group_sync(fake)
 
-    # every real group surfaced despite spanning multiple offset pages
     assert box_group_id("g1") in result
     assert box_group_id("g2") in result
     assert box_group_id("g3") in result
@@ -73,8 +69,6 @@ def test_group_sync_paginates_groups_members_and_enterprise_users() -> None:
     # a group with no members yields an empty list, not a missing entry
     assert result[box_group_id("g3")] == []
 
-    # the synthetic enterprise-all-users group collected every user across the
-    # marker-paginated /users listing
     enterprise = result[box_all_enterprise_users_group_id(_ENTERPRISE_ID)]
     assert enterprise == sorted(all_users)
 

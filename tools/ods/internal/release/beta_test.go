@@ -52,7 +52,6 @@ func TestComputeBetaTag_freshBranchFirstBeta(t *testing.T) {
 	// Under test: empty ref defaults to the branch tip.
 	tag, sha, err := ComputeBetaTag("", "")
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -65,14 +64,11 @@ func TestComputeBetaTag_freshBranchFirstBeta(t *testing.T) {
 }
 
 func TestComputeBetaTag_counterContinues(t *testing.T) {
-	// Precondition: beta.0 already exists at the branch tip.
 	repo := gittest.SetupReleaseBranchRepo(t)
 	gittest.Git(t, repo.Work, "tag", "v4.5.0-beta.0", repo.CutSHA)
 
-	// Under test.
 	tag, _, err := ComputeBetaTag("", "")
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -86,10 +82,8 @@ func TestComputeBetaTag_baseBumpsPastStablePatch(t *testing.T) {
 	repo := gittest.SetupReleaseBranchRepo(t)
 	gittest.Git(t, repo.Work, "tag", "v4.5.0", repo.CutSHA)
 
-	// Under test.
 	tag, _, err := ComputeBetaTag("", "")
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -108,10 +102,8 @@ func TestComputeBetaTag_fetchesRemoteOnlyStableTags(t *testing.T) {
 	gittest.Git(t, repo.Work, "push", "--quiet", "origin", "v4.5.0")
 	gittest.Git(t, repo.Work, "tag", "-d", "v4.5.0")
 
-	// Under test.
 	tag, _, err := ComputeBetaTag("", "")
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -121,14 +113,10 @@ func TestComputeBetaTag_fetchesRemoteOnlyStableTags(t *testing.T) {
 }
 
 func TestComputeBetaTag_versionOverride(t *testing.T) {
-	// Precondition.
 	repo := gittest.SetupReleaseBranchRepo(t)
 
-	// Under test: the override skips patch detection but still anchors to the
-	// override's release branch.
 	tag, sha, err := ComputeBetaTag("", "4.5.9")
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -141,13 +129,10 @@ func TestComputeBetaTag_versionOverride(t *testing.T) {
 }
 
 func TestComputeBetaTag_releasedBaseErrors(t *testing.T) {
-	// Precondition: the fixture's v4.4.2 stable tag has already shipped.
 	gittest.SetupReleaseBranchRepo(t)
 
-	// Under test.
 	_, _, err := ComputeBetaTag("", "4.4.2")
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "already been released") {
 		t.Errorf("expected an already-released error, got %v", err)
 	}
@@ -157,10 +142,8 @@ func TestComputeBetaTag_refNotOnBranchErrors(t *testing.T) {
 	// Precondition: the post-cut commit is on main only, not release/v4.5.
 	repo := gittest.SetupReleaseBranchRepo(t)
 
-	// Under test.
 	_, _, err := ComputeBetaTag(repo.PostCutSHA, "")
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "not on origin/release/v4.5") {
 		t.Errorf("expected a not-on-branch error, got %v", err)
 	}
@@ -173,10 +156,8 @@ func TestComputeBetaTag_noReleaseBranchesErrors(t *testing.T) {
 	gittest.PublishMain(t, work)
 	t.Chdir(work)
 
-	// Under test.
 	_, _, err := ComputeBetaTag("", "")
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "no release/vX.Y branches") {
 		t.Errorf("expected no-release-branches error, got %v", err)
 	}
@@ -186,14 +167,12 @@ func TestComputeBetaTag_noReleaseBranchesErrors(t *testing.T) {
 }
 
 func TestComputeBetaTag_shallowCloneErrors(t *testing.T) {
-	// Precondition.
 	gittest.SetupShallowClone(t)
 
 	// Under test: the override skips branch detection, so this pins
 	// ComputeBetaTag's own shallow guard.
 	_, _, err := ComputeBetaTag("", "4.5.0")
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "shallow clone") {
 		t.Errorf("expected shallow-clone error, got %v", err)
 	}
@@ -205,10 +184,8 @@ func TestComputeBetaTag_predecessorNotAncestorErrors(t *testing.T) {
 	repo := gittest.SetupReleaseBranchRepo(t)
 	gittest.Git(t, repo.Work, "tag", "v4.5.0-beta.0", repo.CutSHA)
 
-	// Under test.
 	_, _, err := ComputeBetaTag(repo.PreCutSHA, "")
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "not an ancestor") {
 		t.Errorf("expected a predecessor-not-ancestor error, got %v", err)
 	}
@@ -221,24 +198,19 @@ func TestComputeBetaTag_fetchFailureErrors(t *testing.T) {
 	repo := gittest.SetupReleaseBranchRepo(t)
 	gittest.Git(t, repo.Work, "remote", "set-url", "origin", t.TempDir())
 
-	// Under test: the override skips branch detection, pinning the fetches.
 	_, _, err := ComputeBetaTag("", "4.5.0")
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "failed to fetch") {
 		t.Errorf("expected a fetch failure error, got %v", err)
 	}
 }
 
 func TestComputeNewBetaBranch_cutsNextMinorFromMain(t *testing.T) {
-	// Precondition: the newest branch is release/v4.5 and main's tip is
-	// PostCutSHA, which no release branch contains.
 	repo := gittest.SetupReleaseBranchRepo(t)
 
 	// Under test: an empty ref defaults to the main tip.
 	branch, tag, sha, err := ComputeNewBetaBranch("")
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -260,10 +232,8 @@ func TestComputeNewBetaBranch_refNotOnMainErrors(t *testing.T) {
 	sideSHA := gittest.Commit(t, repo.Work, "side.txt")
 	gittest.Git(t, repo.Work, "checkout", "--quiet", "main")
 
-	// Under test.
 	_, _, _, err := ComputeNewBetaBranch(sideSHA)
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "not on origin/main") {
 		t.Errorf("expected a not-on-main error, got %v", err)
 	}
@@ -275,7 +245,6 @@ func TestComputeNewBetaBranch_followsTheNewestBranch(t *testing.T) {
 	repo := gittest.SetupReleaseBranchRepo(t)
 	gittest.PublishReleaseBranch(t, repo.Work, "release/v4.6", repo.PostCutSHA)
 
-	// Under test.
 	branch, _, _, err := ComputeNewBetaBranch("")
 
 	// Postcondition: the newest branch moved on, so v4.7 is cut instead.
@@ -295,49 +264,38 @@ func TestComputeNewBetaBranch_releasedBaseErrors(t *testing.T) {
 	gittest.Git(t, repo.Work, "push", "--quiet", "origin", "v4.6.0")
 	gittest.Git(t, repo.Work, "tag", "-d", "v4.6.0")
 
-	// Under test.
 	_, _, _, err := ComputeNewBetaBranch("")
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "already been released") {
 		t.Errorf("expected an already-released error, got %v", err)
 	}
 }
 
 func TestComputeNewBetaBranch_shallowCloneErrors(t *testing.T) {
-	// Precondition.
 	gittest.SetupShallowClone(t)
 
-	// Under test.
 	_, _, _, err := ComputeNewBetaBranch("")
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "shallow clone") {
 		t.Errorf("expected shallow-clone error, got %v", err)
 	}
 }
 
 func TestComputeBetaTag_malformedOverrideErrors(t *testing.T) {
-	// Precondition.
 	gittest.SetupReleaseBranchRepo(t)
 
-	// Under test: the override carries a leading v.
 	_, _, err := ComputeBetaTag("", "v4.5.0")
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "must be X.Y.Z") {
 		t.Errorf("expected a malformed-override error, got %v", err)
 	}
 }
 
 func TestComputeBetaTag_unknownRefErrors(t *testing.T) {
-	// Precondition.
 	gittest.SetupReleaseBranchRepo(t)
 
-	// Under test.
 	_, _, err := ComputeBetaTag("no-such-ref", "")
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "failed to resolve") {
 		t.Errorf("expected a resolve error, got %v", err)
 	}
@@ -348,10 +306,8 @@ func TestComputeBetaTag_detectionFailureErrors(t *testing.T) {
 	repo := gittest.SetupReleaseBranchRepo(t)
 	gittest.Git(t, repo.Work, "remote", "set-url", "origin", t.TempDir())
 
-	// Under test.
 	_, _, err := ComputeBetaTag("", "")
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "failed to detect the target release branch") {
 		t.Errorf("expected a detection error, got %v", err)
 	}
@@ -367,50 +323,40 @@ func TestComputeNewBetaBranch_noReleaseBranchesErrors(t *testing.T) {
 	gittest.PublishMain(t, work)
 	t.Chdir(work)
 
-	// Under test.
 	_, _, _, err := ComputeNewBetaBranch("")
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "no release/vX.Y branches") {
 		t.Errorf("expected no-release-branches error, got %v", err)
 	}
 }
 
 func TestComputeNewBetaBranch_listFailureErrors(t *testing.T) {
-	// Precondition: an unreachable origin.
 	repo := gittest.SetupReleaseBranchRepo(t)
 	gittest.Git(t, repo.Work, "remote", "set-url", "origin", t.TempDir())
 
-	// Under test.
 	_, _, _, err := ComputeNewBetaBranch("")
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "git ls-remote failed") {
 		t.Errorf("expected an ls-remote error, got %v", err)
 	}
 }
 
 func TestComputeNewBetaBranch_unknownRefErrors(t *testing.T) {
-	// Precondition.
 	gittest.SetupReleaseBranchRepo(t)
 
-	// Under test.
 	_, _, _, err := ComputeNewBetaBranch("no-such-ref")
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "failed to resolve") {
 		t.Errorf("expected a resolve error, got %v", err)
 	}
 }
 
 func TestComputeNewBetaBranch_orphanBetasErrors(t *testing.T) {
-	// Precondition: v4.6.0-beta.0 is on origin, but release/v4.6 is not.
 	repo := gittest.SetupReleaseBranchRepo(t)
 	gittest.Git(t, repo.Work, "tag", "v4.6.0-beta.0", repo.PostCutSHA)
 	gittest.Git(t, repo.Work, "push", "--quiet", "origin", "v4.6.0-beta.0")
 	gittest.Git(t, repo.Work, "tag", "-d", "v4.6.0-beta.0")
 
-	// Under test.
 	_, _, _, err := ComputeNewBetaBranch("")
 
 	// Postcondition: the fetched beta blocks the cut instead of a beta.1.

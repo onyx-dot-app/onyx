@@ -61,7 +61,6 @@ _ZOOM_CREDS = {
     "zoom_client_secret": "secret",
 }
 
-# The id every recording builder defaults to.
 _NUMBER = "6840331990"
 
 # What the access stub's default share settings resolve to: the owner, and
@@ -226,7 +225,6 @@ class TestTheWalkIgnoresThePollWindow:
         # Re-asking per host would run a minute into a half-hour walk, so the
         # catch-up pass has to come after every host.
         connector, client = _connector(group_id="group-1")
-        # Distinct emails, or the walk merges them into one host.
         client.list_group_members.return_value = _user_page(
             user(id="u1", email="u1@example.com"), user(id="u2", email="u2@example.com")
         )
@@ -282,7 +280,6 @@ class TestSlimFailuresNeverDeleteAnything:
         )
 
         assert _ids(connector) == {"ZOOM_MEETING_uuid-1"}
-        # Asked about once, then left out of the walk.
         asked = [
             call.kwargs["user_id"]
             for call in client.list_user_recordings.call_args_list
@@ -326,7 +323,6 @@ class TestSlimFailuresNeverDeleteAnything:
             list(connector.retrieve_all_slim_docs())
 
     def test_a_group_member_zoom_just_named_but_cannot_list_raises(self) -> None:
-        # A 404 on an id Zoom handed us in the same breath is not absence.
         connector, client = _connector(group_id="group-1")
         client.list_group_members.return_value = _user_page(user(id="u1"))
         client.list_user_recordings.side_effect = http_error(404, 1001)
@@ -369,7 +365,6 @@ class TestSessionTypeComesFromTheConfiguredField:
                 set(),
                 id="a portal upload is skipped",
             ),
-            # Documented sharp edge: narrowing the configuration prunes.
             pytest.param(
                 {"host_emails": ["jill@example.com"], "include_webinars": False},
                 "6",
@@ -503,8 +498,6 @@ class TestTheIdAllowlistFindsItsHost:
     @pytest.mark.parametrize(
         "listing",
         [
-            # The listing can leave out a recording Zoom still holds, such as
-            # one recorded on-premise.
             _recording_page(),
             # Zoom no longer has the host it named. Raising would block the
             # prune for the whole connector until somebody edited the config.
@@ -537,7 +530,6 @@ class TestOneHostIsListedOnce:
         # The id list keeps its own number whatever the checkboxes say. The
         # Group keeps webinars only, because meetings were unticked.
         assert _ids(connector) == {"ZOOM_MEETING_uuid-1", "ZOOM_WEBINAR_uuid-webinar"}
-        # One walk and one trailing pass, however many mechanisms name the host.
         assert _walked(client).count("u1") == _windows_per_host() + 1
 
     def test_a_host_named_by_email_and_by_group_is_walked_once(self) -> None:

@@ -48,13 +48,11 @@ type RecoverReport struct {
 	Adopted, Unresponsive, Exited, Abandoned, Unverified, Unreadable, Tombstones, Orphans, Leftovers int
 }
 
-// What Recover does with the processes and chroots of one sandbox ID.
 type action int
 
 const (
 	// No journal entry: an orphan. Kill it and remove its files.
 	actOrphan action = iota
-	// Leave everything alone (adopted, or in doubt).
 	actKeep
 	// The VM is gone: remove a leftover chroot, keep the record.
 	actFilesOnly
@@ -138,8 +136,6 @@ func (m *Manager) Recover(ctx context.Context, a Adopter) (RecoverReport, error)
 			m.mu.Unlock()
 			continue
 		case act == actFilesOnly && c.PID != 0:
-			// A live Firecracker for a sandbox whose journaled VM is gone or
-			// stopped: in doubt, leave it.
 			m.log.Error("unexpected Firecracker for a stopped or gone VM; leaving it alone", "sandbox_id", c.ID, "pid", c.PID)
 			m.mu.Lock()
 			d := m.doubt[c.ID]
@@ -188,7 +184,7 @@ func (m *Manager) adoptLocked(ctx context.Context, a Adopter, r journal.Record, 
 	e := &entry{vm: VM{
 		SandboxID: r.SandboxID, Attempt: r.Attempt, Generation: r.Generation, Template: r.Template,
 		VCPUs: r.VCPUs, MemMiB: r.MemMiB, ScratchGiB: r.ScratchGiB, PID: r.PID, UID: r.UID, StartedAt: r.StartedAt, TenantID: r.TenantID,
-		State: pb.VMState_VM_STATE_RUNNING, Managed: managedFromRecord(r.Managed),
+		State: pb.VMState_VM_STATE_RUNNING, Managed: managedFromRecord(r.Managed), Mounts: mountsFromRecord(r.Mounts),
 	}}
 	proc, err := a.Adopt(ctx, r)
 	switch {

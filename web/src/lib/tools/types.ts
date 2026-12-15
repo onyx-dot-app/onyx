@@ -1,9 +1,16 @@
-import type { Tag } from "@/lib/types";
+import type {
+  ActionPreference as GeneratedActionPreference,
+  CapabilityEntry,
+  IntegrationEntry,
+} from "@onyx-ai/shared/api";
+import type { ActionPolicy } from "@/lib/integrations/registry";
 import type { PermissionsOf } from "@/lib/permissions/resource-actions";
+import type {
+  SearchFiltersRequest,
+  TagSelection,
+} from "@/lib/searchFilters/types";
 
 export interface MethodSpec {
-  /* Defines a single method that is part of a custom tool. Each method maps to a single
-  action that the LLM can choose to take. */
   name: string;
   summary: string;
   path: string;
@@ -28,82 +35,26 @@ export interface ToolSnapshot {
   // only specified for Custom Tools. ID of the tool in the codebase.
   in_code_tool_id: string | null;
 
-  // whether to pass through the user's OAuth token as Authorization header
   passthrough_auth: boolean;
 
-  // OAuth configuration for this tool
   oauth_config_id?: number | null;
   oauth_config_name?: string | null;
 
-  // If this is an MCP tool, which server it belongs to
   mcp_server_id?: number | null;
   user_id?: string | null;
+  // The integration of an OpenAPI or MCP tool; chat tool options name it.
+  // Only the tool list sets it.
+  integration_id?: number | null;
 
-  // Whether the tool is enabled
   enabled: boolean;
 
-  // Visibility settings from backend TOOL_VISIBILITY_CONFIG
   chat_selectable: boolean;
   agent_creation_selectable: boolean;
   default_enabled: boolean;
-  default_chat_enabled?: boolean | null;
-  user_enabled_in_chat?: boolean;
+  default_action_policy?: ActionPolicy | null;
 
   // Server-stamped affordance map; fail-closed (absent = denied).
   permissions?: PermissionsOf<"Action">;
-}
-
-export interface ToolUserPreferencesRequest {
-  enabled_in_chat: boolean;
-}
-
-export type ToolUserPreferencesResponse = ToolUserPreferencesRequest;
-
-export interface ApiResponse<T> {
-  data: T | null;
-  error: string | null;
-}
-
-export interface OAuthConfig {
-  id: number;
-  name: string;
-  authorization_url: string;
-  token_url: string;
-  scopes: string[] | null;
-  supports_pkce: boolean;
-  has_client_credentials: boolean;
-  tool_count: number;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface OAuthConfigCreate {
-  name: string;
-  authorization_url: string;
-  token_url: string;
-  client_id: string;
-  client_secret: string;
-  scopes?: string[];
-  additional_params?: Record<string, any>;
-  supports_pkce?: boolean;
-}
-
-export interface OAuthConfigUpdate {
-  name?: string;
-  authorization_url?: string;
-  token_url?: string;
-  client_id?: string;
-  client_secret?: string;
-  scopes?: string[];
-  additional_params?: Record<string, any>;
-  supports_pkce?: boolean;
-}
-
-export interface OAuthTokenStatus {
-  oauth_config_id: number;
-  expires_at: number | null;
-  is_expired: boolean;
-  can_refresh?: boolean;
 }
 
 /**
@@ -129,7 +80,42 @@ export interface ChatSearchFilters {
   /** `uniqueKey`s of the sources switched on; `null` means untouched (all on). */
   selectedSources: readonly string[] | null;
   documentSets: readonly string[];
-  tags: readonly Tag[];
-  /** ISO datetime strings, kept serializable rather than as `Date`s. */
-  timeRange: { from: string; to: string } | null;
+  tags: readonly TagSelection[];
+  /** An ISO datetime string, kept serializable rather than as a `Date`. */
+  timeRange: { from: string } | null;
+}
+
+/** A built-in tool by its id, or an integration with the ids of the actions
+ * to keep. */
+export type ToolOptionsEntry = CapabilityEntry | IntegrationEntry;
+
+/** A built-in tool, or one integration action by its id. The web always
+ * sends the integration with the id and never the deprecated name. */
+export type ToolPreference =
+  | CapabilityEntry
+  | (GeneratedActionPreference & { integration_id: number; action_id: number });
+
+/** A preferred integration action. The web keeps it but has no control for
+ * it. */
+export type ActionPreference = Extract<ToolPreference, { type: "action" }>;
+
+/**
+ * How a chat decides the actions that need approval: each action follows its
+ * policy (`default`), or the Auto Approve Model decides each action that would
+ * ask (`auto`).
+ */
+export type ChatApprovalMode = "default" | "auto";
+
+/**
+ * The tools, integrations and search filters of a chat. A send carries them, and
+ * the server saves them on an existing chat: the chat-session detail returns
+ * them, and the tool-options PATCH is their only writer. Turns the server
+ * starts use them. `allowed` null means every tool and integration of the agent.
+ */
+export interface ChatToolOptions {
+  allowed: ToolOptionsEntry[] | null;
+  preferred: ToolPreference | null;
+  internal_search_filters: SearchFiltersRequest | null;
+  /** Null is `default`. */
+  approval_mode?: ChatApprovalMode | null;
 }

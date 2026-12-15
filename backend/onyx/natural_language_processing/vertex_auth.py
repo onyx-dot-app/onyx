@@ -52,7 +52,6 @@ def resolve_vertex_embedding_credentials(
     scopes = ["https://www.googleapis.com/auth/cloud-platform"]
     location = config.location.strip() if config and config.location else None
     if config and config.auth_method == "workload_identity":
-        # Use the configured target project, which can differ from the pod's project.
         if config.project_id is None:
             raise ValueError("GCP Project ID is required for Workload Identity.")
         credentials, _ = google.auth.default(scopes=scopes)

@@ -25,10 +25,6 @@ import type {
   RowGroup,
 } from "@opal/components/dropdown/types";
 
-// =============================================================================
-// HOOK: useFoldedGroups
-// =============================================================================
-
 interface UseFoldedGroupsProps {
   isOpen: boolean;
   /** Post-filter groups in render order. */
@@ -113,10 +109,6 @@ export function useFoldedGroups({
 
   return { foldedGroups, toggleGroup };
 }
-
-// =============================================================================
-// HOOK: useDropdownKeyboard
-// =============================================================================
 
 /**
  * What `Dropdown.Data` registers for the keyboard: the stops in render
@@ -215,7 +207,6 @@ export function useDropdownKeyboard({
   const typeAheadRef = useRef("");
   const typeAheadTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(typeAheadTimer.current), []);
-  // The letters go with the list: a reopen starts a fresh prefix.
   useEffect(() => {
     if (isOpen) return;
     window.clearTimeout(typeAheadTimer.current);
@@ -236,15 +227,12 @@ export function useDropdownKeyboard({
       if (listRef.current.back()) return;
       setIsOpen(false);
       setIsKeyboardNav(false);
-      // Focus in the list (its search field, a control in a row) has
-      // nowhere to go once the list leaves: back to the trigger.
       if (floatingRef.current?.contains(document.activeElement)) focusTrigger();
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [isOpen, listRef, floatingRef, focusTrigger, setIsOpen, setIsKeyboardNav]);
 
-  // A disabled row is not a stop: the walk passes over it.
   const isStop = useCallback(
     (index: number) => {
       const item = listRef.current.items[index];
@@ -423,10 +411,6 @@ export function useDropdownKeyboard({
   return { handleKeyDown };
 }
 
-// =============================================================================
-// HOOK: useDropdownOverlay
-// =============================================================================
-
 /** A rectangle to position against, like a text caret: no element needed. */
 export interface DropdownVirtualAnchor {
   getBoundingClientRect: () => DOMRect;
@@ -504,8 +488,6 @@ export function useDropdownOverlay({
   const labelRef = useRef<HTMLElement | null>(null);
   const floatingRef = useRef<HTMLDivElement | null>(null);
 
-  // Reset highlight and keyboard nav when the list closes, including when
-  // disabling closes it under a parent that still holds `open`.
   useEffect(() => {
     if (!isOpen || disabled) {
       setHighlightedIndex(-1);
@@ -513,7 +495,6 @@ export function useDropdownOverlay({
     }
   }, [isOpen, disabled]);
 
-  const widthRef = useRef(width);
   const { refs, floatingStyles, isPositioned, placement, update } =
     useFloating<ReferenceType>({
       open: isOpen,
@@ -536,40 +517,40 @@ export function useDropdownOverlay({
         }),
         flip(),
         shift({ padding: 8 }),
-        size({
-          padding: 8,
-          apply({ rects, elements, availableWidth, availableHeight }) {
-            // Read through a ref: floating-ui compares middleware by source
-            // text, so a closure over `width` would never be seen to change.
-            // Inline, so a fixed width also beats the stylesheet's floor.
-            // A fixed width never exceeds the space beside the anchor, so a
-            // wide step still fits a narrow window.
-            const fixed =
-              widthRef.current === undefined
-                ? undefined
-                : `min(${contextualMenuWidthToCss(widthRef.current)}, ${availableWidth}px)`;
-            elements.floating.style.setProperty(
-              "--opal-dropdown-available-height",
-              `${Math.max(0, availableHeight)}px`
-            );
-            Object.assign(
-              elements.floating.style,
-              fixed !== undefined
-                ? { width: fixed, minWidth: fixed }
-                : {
-                    width: `${rects.reference.width + 2 * PUNCH_OUT_PX}px`,
-                    // Back from a fixed width: the stylesheet's floor again.
-                    minWidth: "",
-                  }
-            );
+        size(
+          {
+            padding: 8,
+            apply({ rects, elements, availableWidth, availableHeight }) {
+              // floating-ui compares middleware by source text, so `width` is
+              // in the deps below for a change to be seen.
+              // Inline, so a fixed width also beats the stylesheet's floor.
+              // A fixed width never exceeds the space beside the anchor, so a
+              // wide step still fits a narrow window.
+              const fixed =
+                width === undefined
+                  ? undefined
+                  : `min(${contextualMenuWidthToCss(width)}, ${availableWidth}px)`;
+              elements.floating.style.setProperty(
+                "--opal-dropdown-available-height",
+                `${Math.max(0, availableHeight)}px`
+              );
+              Object.assign(
+                elements.floating.style,
+                fixed !== undefined
+                  ? { width: fixed, minWidth: fixed }
+                  : {
+                      width: `${rects.reference.width + 2 * PUNCH_OUT_PX}px`,
+                      minWidth: "",
+                    }
+              );
+            },
           },
-        }),
+          [width]
+        ),
       ],
       whileElementsMounted: autoUpdate,
     });
-  // A view can change the width while the list is open: measure again.
   useLayoutEffect(() => {
-    widthRef.current = width;
     update();
   }, [width, update]);
 

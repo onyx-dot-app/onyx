@@ -1,10 +1,12 @@
 import { BroadcastChannel as NativeBroadcastChannel } from "node:worker_threads";
+import { FetchError } from "@/lib/fetcher";
 import { isDesktopOAuthCallback } from "@/lib/oauth/desktopCallback";
 import {
   desktopOAuthReturnUrl,
   launchOAuth,
   notifyOAuthComplete,
   oauthFailureDetail,
+  oauthFailureMessage,
   reportOAuthCallback,
   stripDesktopOAuthState,
 } from "@/lib/oauth/launch";
@@ -87,6 +89,62 @@ test("opens a new tab and resolves on the matching same-origin message", async (
   emit(window.location.origin, popupWindow, "abc_123");
   await promise;
   expect(popup.close).toHaveBeenCalledTimes(1);
+});
+
+test("cancels when the user is back and the sign-in tab is closed", async () => {
+  jest.useFakeTimers();
+  const hasFocus = jest.spyOn(document, "hasFocus").mockReturnValue(true);
+  const { popup } = openPopup();
+  const state = popup as unknown as { closed: boolean };
+  state.closed = false;
+  const promise = launchOAuth(async () => authUrl);
+  await flush();
+  window.dispatchEvent(new Event("focus"));
+  jest.advanceTimersByTime(5000);
+  state.closed = true;
+  window.dispatchEvent(new Event("focus"));
+  jest.advanceTimersByTime(999);
+  notifyOAuthComplete("abc_123");
+  await expect(promise).resolves.toEqual({});
+
+  const second = openPopup().popup as unknown as { closed: boolean };
+  second.closed = false;
+  const cancelled = launchOAuth(async () => authUrl);
+  await flush();
+  second.closed = true;
+  window.dispatchEvent(new Event("focus"));
+  jest.advanceTimersByTime(1000);
+  await expect(cancelled).rejects.toMatchObject({ reason: "cancelled" });
+
+  hasFocus.mockReturnValue(false);
+  const third = openPopup().popup as unknown as { closed: boolean };
+  third.closed = false;
+  const waiting = launchOAuth(async () => authUrl);
+  let settled = false;
+  waiting.catch(() => {}).finally(() => (settled = true));
+  await flush();
+  third.closed = true;
+  jest.advanceTimersByTime(5000);
+  await flush();
+  expect(settled).toBe(false);
+  hasFocus.mockReturnValue(true);
+  jest.advanceTimersByTime(2000);
+  await expect(waiting).rejects.toMatchObject({ reason: "cancelled" });
+
+  const fourth = openPopup().popup as unknown as { closed: boolean };
+  fourth.closed = false;
+  const left = launchOAuth(async () => authUrl);
+  let leftSettled = false;
+  left.catch(() => {}).finally(() => (leftSettled = true));
+  await flush();
+  fourth.closed = true;
+  window.dispatchEvent(new Event("focus"));
+  hasFocus.mockReturnValue(false);
+  jest.advanceTimersByTime(1500);
+  await flush();
+  expect(leftSettled).toBe(false);
+  notifyOAuthComplete("abc_123");
+  await expect(left).resolves.toEqual({});
 });
 
 test("resolves from a BroadcastChannel completion and rejects a failed one", async () => {
@@ -225,9 +283,7 @@ test("older desktop builds without the flag keep the in-app tab", async () => {
 });
 
 test("desktop callbacks are recognised only on allowlisted paths", () => {
-  expect(
-    isDesktopOAuthCallback("/craft/v1/apps/oauth/callback", "s.desktop")
-  ).toBe(true);
+  expect(isDesktopOAuthCallback("/mcp/oauth/callback", "s.desktop")).toBe(true);
   expect(
     isDesktopOAuthCallback(
       "/admin/connectors/google_drive/oauth/callback",
@@ -237,12 +293,8 @@ test("desktop callbacks are recognised only on allowlisted paths", () => {
   expect(
     isDesktopOAuthCallback("/connector/oauth/callback/slack", "s.desktop")
   ).toBe(true);
-  expect(isDesktopOAuthCallback("/craft/v1/apps/oauth/callback", "s")).toBe(
-    false
-  );
-  expect(isDesktopOAuthCallback("/craft/v1/apps/oauth/callback", null)).toBe(
-    false
-  );
+  expect(isDesktopOAuthCallback("/mcp/oauth/callback", "s")).toBe(false);
+  expect(isDesktopOAuthCallback("/mcp/oauth/callback", null)).toBe(false);
   expect(isDesktopOAuthCallback("/admin/users", "s.desktop")).toBe(false);
   expect(
     isDesktopOAuthCallback("/admin/connectors/../oauth/callback", "s.desktop")
@@ -274,5 +326,23 @@ test("desktop state helpers", () => {
   expect(returnUrl.searchParams.get("origin")).toBe("https://onyx.example");
   expect(returnUrl.searchParams.get("path")).toBe(
     "/mcp/oauth/callback?code=x&state=abc.desktop"
+  );
+});
+
+test("a failed sign-in request shows the server's detail, never the raw error", () => {
+  expect(
+    oauthFailureMessage(
+      new FetchError("Failed to fetch", 400, { detail: "No client." }),
+      "Could not connect."
+    )
+  ).toBe("No client.");
+  expect(
+    oauthFailureMessage(
+      new FetchError("Bad Request", 500, null),
+      "Could not connect."
+    )
+  ).toBe("Could not connect.");
+  expect(oauthFailureMessage(new Error("boom"), "Could not connect.")).toBe(
+    "Could not connect."
   );
 });

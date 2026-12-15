@@ -8,7 +8,6 @@ from onyx.db.enums import IndexingStatus
 
 
 def _is_aware(value: datetime) -> bool:
-    # A tzinfo whose utcoffset() returns None still makes a naive datetime.
     return value.tzinfo is not None and value.utcoffset() is not None
 
 
@@ -37,9 +36,7 @@ class PendingBackfill(BaseModel):
     # DB time of the request. A full re-index created after it covers it.
     requested_at: datetime
     backfill: BackfillSpec
-    # The attempt the indexing beat created for it. None while it waits.
     attempt_id: int | None = None
-    # Failed attempts in a row. A restart is not a failure.
     failure_count: int = 0
     # DB time before which the beat does not retry it after a failure.
     retry_after: datetime | None = None
@@ -48,14 +45,11 @@ class PendingBackfill(BaseModel):
 class FailedBackfillAttempt(BaseModel):
     # The released request, with its new failure count and retry time.
     pending: PendingBackfill
-    # None when the attempt no longer exists.
     status: IndexingStatus | None
 
 
 class BackfillAttemptResolution(BaseModel):
-    # An attempt of a pending backfill is still active.
     attempt_active: bool = False
     succeeded: list[PendingBackfill] = []
     failed: list[FailedBackfillAttempt] = []
-    # Released with no failure.
     interrupted: list[PendingBackfill] = []

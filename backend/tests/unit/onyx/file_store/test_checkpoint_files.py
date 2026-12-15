@@ -70,7 +70,6 @@ def test_context_images_keep_metadata_and_lazy_storage_references(
         file_metadata=[],
         uncapped_token_count=15,
     )
-    # Binary descriptors are represented by references, not copied into snapshots.
     with patch.object(
         ChatLoadedFile, "__deepcopy__", side_effect=AssertionError("image copied")
     ):

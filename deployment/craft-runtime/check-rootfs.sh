@@ -37,7 +37,7 @@ trap cleanup EXIT
   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -buildvcs=false -trimpath -o "$work/egress-relay" ./cmd/egress-relay
 )
 # No --ca: the published root drive has no egress CA. The guest daemon
-# installs the deployment CA at Init (ENG-4648).
+# installs the deployment CA at Init.
 # The production builder requires a pulled image digest. Keep this check local.
 registry="$(docker run --rm -d -p 127.0.0.1::5000 \
   "${BASE_IMAGE_REGISTRY:-docker.io}/library/registry:2")"
@@ -53,10 +53,12 @@ done
 local_ref="${address}/craft-runtime:check"
 docker tag "$checked_id" "$local_ref"
 docker push "$local_ref" >/dev/null
+daemon_cmd=()
+[ -z "${ROOTFS_DAEMON_CMD:-}" ] || daemon_cmd=(--daemon-cmd "$ROOTFS_DAEMON_CMD")
 bash "$repo/deployment/craft-fc/rootfs/build-rootfs.sh" \
   --image "$local_ref" \
   --daemon-bin "$work/guest-daemon" --relay-bin "$work/egress-relay" \
-  --out "$work/rootfs"
+  "${daemon_cmd[@]}" --out "$work/rootfs"
 
 pinned="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["source_image"]["pinned"])' "$work/rootfs/manifest.json")"
 if [ "$(docker image inspect --format '{{.Id}}' "$pinned")" != "$checked_id" ]; then
@@ -74,7 +76,11 @@ for item in usr/sbin/craft-init craft-fc/lib/attach craft-fc/etc/init.conf craft
 done
 cmp "$repo/deployment/craft-fc/rootfs/craft-init" "$work/craft-init.extracted"
 cmp "$repo/deployment/craft-fc/rootfs/attach.sh" "$work/attach.extracted"
-cmp "$repo/deployment/craft-fc/rootfs/init.conf" "$work/init.conf.extracted"
+{
+  cat "$repo/deployment/craft-fc/rootfs/init.conf"
+  [ -z "${ROOTFS_DAEMON_CMD:-}" ] || printf '\n# Set by build-rootfs.sh --daemon-cmd.\nDAEMON_CMD="%s"\n' "$ROOTFS_DAEMON_CMD"
+} >"$work/init.conf.expected"
+cmp "$work/init.conf.expected" "$work/init.conf.extracted"
 
 docker image inspect --format '{{json .Config.Env}}' "$checked_id" > "$work/source-env.json"
 python3 - "$work/rootfs" "$local_ref" "$work/guest.env.extracted" "$work/source-env.json" <<'PY'
@@ -125,9 +131,14 @@ assert guest["egress"]["ca_install"] == "runtime"
 assert guest["drives"] == [
     {"drive_id": "rootfs", "guest_dev": "/dev/vda", "is_root_device": True, "is_read_only": True},
     {"drive_id": "scratch", "guest_dev": "/dev/vdb", "is_read_only": False, "fs": "ext4", "mount": "/mnt/scratch"},
-    {"drive_id": "managed", "guest_dev": "/dev/vdc", "is_read_only": True, "fs": "ext4", "mount": "/workspace/managed"},
+    {"drive_id": "managed", "guest_dev": "/dev/vdc", "is_read_only": True, "fs": "ext4"},
 ]
 assert guest["managed_slots"] == {"a": "/dev/vdc", "b": "/dev/vdf"}
+assert guest["managed_mounts"] == [
+    {"name": "user-uploads", "mount": "/mnt/user-uploads", "a": "/dev/vdg", "b": "/dev/vdh"},
+    {"name": "spaces", "mount": "/mnt/spaces", "a": "/dev/vdi", "b": "/dev/vdj"},
+]
+assert guest["sessions_root"] == "/home/onyx/workspaces"
 print("Rootfs integration check passed:", source["pinned"], digest.hexdigest())
 PY
 

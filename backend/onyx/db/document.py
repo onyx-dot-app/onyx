@@ -1,9 +1,9 @@
 import contextlib
 import time
 from collections import defaultdict
-from collections.abc import Collection, Generator, Iterable, Sequence
-from datetime import datetime, timezone
-from typing import Any, NamedTuple
+from collections.abc import Collection, Iterable, Sequence
+from datetime import datetime, timedelta, timezone
+from typing import Any, NamedTuple, TypeVar
 from uuid import UUID
 
 from psycopg2.errors import QueryCanceled
@@ -11,6 +11,8 @@ from sqlalchemy import (
     BigInteger,
     CompoundSelect,
     Integer,
+    Result,
+    ScalarResult,
     Select,
     String,
     and_,
@@ -29,12 +31,14 @@ from sqlalchemy import (
     values,
 )
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.engine.util import TransactionalContext
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.expression import null
 
+from onyx.access.models import ExternalAccess
+from onyx.access.utils import build_ext_group_names_for_storage
+from onyx.configs.app_configs import DB_YIELD_PER_DEFAULT
 from onyx.configs.constants import DEFAULT_BOOST, DocumentSource
 from onyx.db.chunk import delete_chunk_stats_by_connector_credential_pair__no_commit
 from onyx.db.connector_credential_pair import get_connector_credential_pair_from_id
@@ -45,8 +49,6 @@ from onyx.db.entities import (
 )
 from onyx.db.enums import AccessType, ConnectorCredentialPairStatus
 from onyx.db.feedback import delete_document_feedback_for_documents__no_commit
-from onyx.db.index_attempt_metrics import safe_record_single_event_if_set
-from onyx.db.index_attempt_metrics_models import IndexAttemptStage
 from onyx.db.models import (
     Connector,
     ConnectorCredentialPair,
@@ -73,6 +75,7 @@ from onyx.server.documents.models import (
     ConnectorCredentialPairIdentifier,
     DocumentTypeCount,
 )
+from onyx.utils.batching import batch_generator
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -84,6 +87,11 @@ def check_docs_exist(db_session: Session) -> bool:
     stmt = select(exists(DbDocument))
     result = db_session.execute(stmt)
     return result.scalar() or False
+
+
+def count_documents(db_session: Session) -> int:
+    """How many documents the workspace has indexed."""
+    return db_session.scalar(select(func.count(DbDocument.id))) or 0
 
 
 def count_documents_by_needs_sync(session: Session) -> int:
@@ -185,18 +193,12 @@ def count_documents_by_needs_sync_or_secondary_pending(session: Session) -> int:
     The document index sync producer gates on this so a deferred-only backlog still
     generates drain tasks — a deferred doc has its needs_sync already cleared, so
     count_documents_by_needs_sync alone would miss it.
+
+    Counts the two-leg union so each leg uses its partial index. A single
+    three-way OR matches neither index and scans the whole table.
     """
-    return session.execute(
-        select(func.count())
-        .select_from(DbDocument)
-        .where(
-            or_(
-                DbDocument.last_modified > DbDocument.last_synced,
-                DbDocument.last_synced.is_(None),
-                DbDocument.secondary_only_sync_pending.is_(True),
-            )
-        )
-    ).scalar_one()
+    docs = construct_document_id_select_by_needs_sync_or_secondary_pending().subquery()
+    return session.execute(select(func.count()).select_from(docs)).scalar_one()
 
 
 def construct_document_id_select_by_needs_sync_or_secondary_pending() -> CompoundSelect:
@@ -224,6 +226,31 @@ def construct_document_id_select_by_needs_sync_or_secondary_pending() -> Compoun
         ~needs_sync_predicate,
     )
     return needs_sync.union_all(deferred_only)
+
+
+# Row type of a single-column select; untyped builders leave it unknown.
+T = TypeVar("T")
+
+
+def stream_document_ids(
+    db_session: Session,
+    stmt: Select[tuple[T]],
+    yield_per: int = DB_YIELD_PER_DEFAULT,
+) -> ScalarResult[T]:
+    """Runs a `construct_document_id_select_*` statement and streams the ids in
+    batches of `yield_per`. Returns the live result, so the rows load lazily while
+    the caller iterates on `db_session`."""
+    return db_session.scalars(stmt).yield_per(yield_per)
+
+
+def stream_document_ids_with_secondary_pending(
+    db_session: Session,
+    stmt: CompoundSelect,
+    yield_per: int = DB_YIELD_PER_DEFAULT,
+) -> Result[tuple[str, bool]]:
+    """Same as `stream_document_ids`, for the two-column statement of
+    `construct_document_id_select_by_needs_sync_or_secondary_pending`."""
+    return db_session.execute(stmt).yield_per(yield_per)
 
 
 def construct_document_id_select_for_connector_credential_pair(
@@ -323,8 +350,6 @@ class TabularRechunkTarget(NamedTuple):
     document: DbDocument
     connector_id: int
     credential_id: int
-    # MIME type of the stored raw file. Names the format when the document's
-    # own name carries no extension, as Drive-sourced spreadsheets often do.
     file_type: str | None
 
 
@@ -385,7 +410,6 @@ def get_oversized_tabular_documents(
         )
         .select_from(DbDocument)
         .outerjoin(FileRecord, FileRecord.file_id == DbDocument.file_id)
-        # Inner: a document whose cc-pairs are all DELETING yields no row.
         .join(cc_pair, true())
         .where(
             DbDocument.chunk_count > chunk_count_above,
@@ -579,48 +603,23 @@ def get_documents_by_ids(
     return list(documents)
 
 
-def get_documents_by_source(
+def get_external_user_emails_by_document_id(
     db_session: Session,
-    source: DocumentSource,
-    creator_id: UUID | None = None,
-) -> list[DbDocument]:
-    """Get all documents associated with a specific source type.
-
-    This queries through the connector relationship to find all documents
-    that were indexed by connectors of the given source type.
-
-    Args:
-        db_session: Database session
-        source: The document source type to filter by
-        creator_id: If provided, only return documents from connectors
-                    created by this user. Filters via ConnectorCredentialPair.
-    """
-    stmt = (
-        select(DbDocument)
-        .join(
-            DocumentByConnectorCredentialPair,
-            DbDocument.id == DocumentByConnectorCredentialPair.id,
+    document_ids: Sequence[str],
+) -> dict[str, list[str]]:
+    """The synced external user emails of each stored document. Documents
+    with none are left out. A row with them can exist for a document that
+    never finished indexing: the pipeline writes it before chunking, and
+    permission sync writes one for each document it lists."""
+    if not document_ids:
+        return {}
+    rows = db_session.execute(
+        select(DbDocument.id, DbDocument.external_user_emails).where(
+            DbDocument.id.in_(document_ids),
+            DbDocument.external_user_emails.is_not(None),
         )
-        .join(
-            ConnectorCredentialPair,
-            and_(
-                DocumentByConnectorCredentialPair.connector_id
-                == ConnectorCredentialPair.connector_id,
-                DocumentByConnectorCredentialPair.credential_id
-                == ConnectorCredentialPair.credential_id,
-            ),
-        )
-        .join(
-            Connector,
-            ConnectorCredentialPair.connector_id == Connector.id,
-        )
-        .where(Connector.source == source)
-    )
-    if creator_id is not None:
-        stmt = stmt.where(ConnectorCredentialPair.creator_id == creator_id)
-    stmt = stmt.distinct()
-    documents = db_session.execute(stmt).scalars().all()
-    return list(documents)
+    ).all()
+    return {document_id: list(emails) for document_id, emails in rows if emails}
 
 
 def _apply_last_updated_cursor_filter(
@@ -639,7 +638,6 @@ def _apply_last_updated_cursor_filter(
     if not cursor_last_modified or not cursor_document_id:
         return stmt
 
-    # Pick comparison operators based on sort direction
     if is_ascending:
         modified_cmp = DbDocument.last_modified > cursor_last_modified
         synced_cmp = DbDocument.last_synced > cursor_last_synced
@@ -738,13 +736,10 @@ def get_accessible_documents_for_hierarchy_node_paginated(
     external_group_ids: list[str],
     user_id: UUID | None,
     limit: int,
-    # Sort options
     sort_by_name: bool = False,
     sort_ascending: bool = False,
-    # Cursor fields for last_updated sorting
     cursor_last_modified: datetime | None = None,
     cursor_last_synced: datetime | None = None,
-    # Cursor field for name sorting
     cursor_name: str | None = None,
     # Document ID for tie-breaking (used by both sort types)
     cursor_document_id: str | None = None,
@@ -756,7 +751,6 @@ def get_accessible_documents_for_hierarchy_node_paginated(
         db_session, stmt, user_email, external_group_ids, user_id=user_id
     )
 
-    # Apply cursor filter based on sort type and direction
     if sort_by_name:
         if sort_ascending:
             stmt = _apply_name_cursor_filter_asc(stmt, cursor_name, cursor_document_id)
@@ -765,7 +759,6 @@ def get_accessible_documents_for_hierarchy_node_paginated(
             stmt = _apply_name_cursor_filter_desc(stmt, cursor_name, cursor_document_id)
             stmt = stmt.order_by(DbDocument.semantic_id.desc(), DbDocument.id.desc())
     else:
-        # Sort by last_updated
         if sort_ascending:
             stmt = _apply_last_updated_cursor_filter(
                 stmt,
@@ -857,31 +850,6 @@ def get_document_source_types(
     }
 
 
-def get_document_source_types_after_cc_pair_removal(
-    db_session: Session,
-    document_id: str,
-    connector_id: int,
-    credential_id: int,
-) -> tuple[DocumentSource, ...]:
-    sources = db_session.execute(
-        select(Connector.source)
-        .select_from(DocumentByConnectorCredentialPair)
-        .join(
-            Connector,
-            DocumentByConnectorCredentialPair.connector_id == Connector.id,
-        )
-        .where(
-            DocumentByConnectorCredentialPair.id == document_id,
-            ~and_(
-                DocumentByConnectorCredentialPair.connector_id == connector_id,
-                DocumentByConnectorCredentialPair.credential_id == credential_id,
-            ),
-        )
-        .distinct()
-    ).scalars()
-    return tuple(sorted(set(sources), key=lambda source: source.value))
-
-
 def get_document_connector_count(
     db_session: Session,
     document_id: str,
@@ -908,6 +876,27 @@ def get_document_connector_counts(
     return db_session.execute(stmt).all()  # ty: ignore[invalid-return-type]
 
 
+def get_document_ids_linked_to_other_cc_pairs(
+    db_session: Session,
+    document_ids: list[str],
+    connector_id: int,
+    credential_id: int,
+) -> set[str]:
+    """The given documents that some cc-pair other than this one still links."""
+    stmt = (
+        select(DocumentByConnectorCredentialPair.id)
+        .where(
+            DocumentByConnectorCredentialPair.id.in_(document_ids),
+            ~and_(
+                DocumentByConnectorCredentialPair.connector_id == connector_id,
+                DocumentByConnectorCredentialPair.credential_id == credential_id,
+            ),
+        )
+        .distinct()
+    )
+    return set(db_session.scalars(stmt))
+
+
 def get_document_counts_for_cc_pairs(
     db_session: Session, cc_pairs: list[ConnectorCredentialPairIdentifier]
 ) -> Sequence[tuple[int, int, int]]:
@@ -916,7 +905,6 @@ def get_document_counts_for_cc_pairs(
     if not cc_pairs:
         return []
 
-    # Prepare a list of (connector_id, credential_id) tuples
     cc_ids = [(x.connector_id, x.credential_id) for x in cc_pairs]
 
     # Batch to avoid generating extremely large IN clauses that can blow Postgres stack depth
@@ -950,7 +938,6 @@ def get_document_counts_for_cc_pairs(
         for connector_id, credential_id, cnt in db_session.execute(stmt).all():
             aggregated_counts[(connector_id, credential_id)] = cnt
 
-    # Convert aggregated results back to the expected sequence of tuples
     return [
         (connector_id, credential_id, cnt)
         for (connector_id, credential_id), cnt in aggregated_counts.items()
@@ -1051,31 +1038,6 @@ def count_documents_by_cc_pair_ids(
     return dict(db_session.execute(stmt).tuples().all())
 
 
-def count_documents_for_cc_pair_up_to(
-    db_session: Session, cc_pair_id: int, up_to_doc_id: str
-) -> int:
-    """Number of documents of the cc-pair whose ID is <= up_to_doc_id: the
-    documents a cursor scan in ID order has passed."""
-    stmt = (
-        select(func.count())
-        .select_from(DocumentByConnectorCredentialPair)
-        .join(
-            ConnectorCredentialPair,
-            and_(
-                DocumentByConnectorCredentialPair.connector_id
-                == ConnectorCredentialPair.connector_id,
-                DocumentByConnectorCredentialPair.credential_id
-                == ConnectorCredentialPair.credential_id,
-            ),
-        )
-        .where(
-            ConnectorCredentialPair.id == cc_pair_id,
-            DocumentByConnectorCredentialPair.id <= up_to_doc_id,
-        )
-    )
-    return db_session.scalar(stmt) or 0
-
-
 def get_document_counts_for_all_cc_pairs(
     db_session: Session,
 ) -> Sequence[tuple[int, int, int]]:
@@ -1158,8 +1120,6 @@ def get_access_info_for_documents(
         .outerjoin(
             User,
             and_(
-                # A PERSONAL pair on an ownerless credential (a source with no
-                # credential form) is read by its creator.
                 case(
                     (
                         ConnectorCredentialPair.access_type == AccessType.PERSONAL,
@@ -1234,6 +1194,43 @@ def get_last_modified_for_documents(
     return dict(db_session.execute(stmt).tuples().all())
 
 
+def get_onedrive_permission_owned_doc_ids(
+    db_session: Session, doc_ids: list[str]
+) -> set[str]:
+    """IDs of documents whose permissions an indexed, perm-synced OneDrive pair owns.
+
+    Kept as a separate query: a correlated subquery in the ON CONFLICT SET clause
+    renders its FROM tables without the tenant schema and does not correlate.
+
+    Not serialized with OneDrive marking its relationship indexed, so an overlapping
+    SharePoint write can land on a OneDrive-owned row. OneDrive's next permission
+    sync takes ownership back.
+    """
+    stmt = (
+        select(DocumentByConnectorCredentialPair.id)
+        .join(
+            Connector,
+            Connector.id == DocumentByConnectorCredentialPair.connector_id,
+        )
+        .join(
+            ConnectorCredentialPair,
+            and_(
+                ConnectorCredentialPair.connector_id
+                == DocumentByConnectorCredentialPair.connector_id,
+                ConnectorCredentialPair.credential_id
+                == DocumentByConnectorCredentialPair.credential_id,
+            ),
+        )
+        .where(
+            DocumentByConnectorCredentialPair.id.in_(doc_ids),
+            DocumentByConnectorCredentialPair.has_been_indexed.is_(True),
+            Connector.source == DocumentSource.ONEDRIVE,
+            ConnectorCredentialPair.access_type.in_(AccessType.perm_synced_types()),
+        )
+    )
+    return set(db_session.scalars(stmt))
+
+
 def upsert_documents(
     db_session: Session,
     document_metadata_batch: list[DocumentMetadata],
@@ -1254,6 +1251,13 @@ def upsert_documents(
         return
 
     includes_permissions = any(doc.external_access for doc in seen_documents.values())
+
+    def stored_group_ids(access: ExternalAccess) -> list[str]:
+        if source is None:
+            raise ValueError("Cannot store external access without a source.")
+        return list(
+            build_ext_group_names_for_storage(access.external_user_group_ids, source)
+        )
 
     insert_stmt = insert(DbDocument).values(
         [
@@ -1279,8 +1283,8 @@ def upsert_documents(
                             "external_user_emails": list(
                                 doc.external_access.external_user_emails
                             ),
-                            "external_user_group_ids": list(
-                                doc.external_access.external_user_group_ids
+                            "external_user_group_ids": stored_group_ids(
+                                doc.external_access
                             ),
                             "is_public": doc.external_access.is_public,
                         }
@@ -1312,30 +1316,6 @@ def upsert_documents(
         # index write, so a failed write is retried on the next sync.
     }
     if includes_permissions:
-        preserve_onedrive_permissions = exists(
-            select(DocumentByConnectorCredentialPair.id)
-            .join(
-                Connector,
-                Connector.id == DocumentByConnectorCredentialPair.connector_id,
-            )
-            .join(
-                ConnectorCredentialPair,
-                and_(
-                    ConnectorCredentialPair.connector_id
-                    == DocumentByConnectorCredentialPair.connector_id,
-                    ConnectorCredentialPair.credential_id
-                    == DocumentByConnectorCredentialPair.credential_id,
-                ),
-            )
-            .where(
-                DocumentByConnectorCredentialPair.id == DbDocument.id,
-                DocumentByConnectorCredentialPair.has_been_indexed.is_(True),
-                Connector.source == DocumentSource.ONEDRIVE,
-                ConnectorCredentialPair.access_type.in_(AccessType.perm_synced_types()),
-            )
-            .correlate(DbDocument)
-        )
-
         # Use COALESCE to preserve existing permissions when new values are NULL.
         # This prevents subsequent indexing runs (which don't fetch permissions)
         # from overwriting permissions set by permission sync jobs.
@@ -1351,7 +1331,15 @@ def upsert_documents(
             insert_stmt.excluded.is_public,
             DbDocument.is_public,
         )
-        if source == DocumentSource.SHAREPOINT:
+        onedrive_owned_doc_ids = (
+            get_onedrive_permission_owned_doc_ids(
+                db_session, list(seen_documents.keys())
+            )
+            if source == DocumentSource.SHAREPOINT
+            else set()
+        )
+        if onedrive_owned_doc_ids:
+            preserve_onedrive_permissions = DbDocument.id.in_(onedrive_owned_doc_ids)
             external_user_emails = case(
                 (preserve_onedrive_permissions, DbDocument.external_user_emails),
                 else_=external_user_emails,
@@ -1408,14 +1396,13 @@ def upsert_document_by_connector_credential_pair(
     )
     inserted_document_ids = list(db_session.scalars(on_conflict_stmt))
     if inserted_document_ids:
-        # Relationship changes use metadata sync for chunks that already exist.
         db_session.execute(
             update(DbDocument)
             .where(
                 DbDocument.id.in_(inserted_document_ids),
                 DbDocument.chunk_count.is_not(None),
             )
-            .values(last_modified=datetime.now(timezone.utc))
+            .values(last_modified=later_last_modified())
         )
     db_session.commit()
 
@@ -1438,6 +1425,45 @@ def mark_document_as_indexed_for_cc_pair__no_commit(
         )
         .values(has_been_indexed=True)
     )
+
+
+def get_unchanged_document_ids(
+    db_session: Session,
+    connector_id: int,
+    credential_id: int,
+    listed: dict[str, tuple[datetime, int | None]],
+) -> set[str]:
+    """Returns the ids in `listed` (document id to source modified time and
+    size) whose stored document is the same version: this cc_pair indexed it,
+    with the same modified time and the same size. `doc_updated_at` is written
+    only after a document is written to the index, so a match means that
+    version is in the index. A document with no stored size matches only a
+    listing with no size. A document with no content hash never matches: a
+    reindex swap clears the hash of what the new index may lack, so the next
+    run writes it again.
+    """
+    if not listed:
+        return set()
+    rows = db_session.execute(
+        select(DbDocument.id, DbDocument.doc_updated_at, DbDocument.source_size_bytes)
+        .join(
+            DocumentByConnectorCredentialPair,
+            DocumentByConnectorCredentialPair.id == DbDocument.id,
+        )
+        .where(
+            DbDocument.id.in_(list(listed)),
+            DbDocument.doc_updated_at.is_not(None),
+            DbDocument.content_hash.is_not(None),
+            DocumentByConnectorCredentialPair.connector_id == connector_id,
+            DocumentByConnectorCredentialPair.credential_id == credential_id,
+            DocumentByConnectorCredentialPair.has_been_indexed.is_(True),
+        )
+    ).all()
+    return {
+        doc_id
+        for doc_id, stored_updated_at, stored_size in rows
+        if (stored_updated_at, stored_size) == listed[doc_id]
+    }
 
 
 def update_docs_updated_at__no_commit(
@@ -1466,6 +1492,9 @@ def update_docs_created_at__no_commit(
         document.doc_created_at = ids_to_new_created_at[document.id]
 
 
+_CREATED_AT_BACKFILL_BATCH_SIZE = 1000
+
+
 def backfill_docs_created_at__no_commit(
     ids_to_created_at: dict[str, datetime],
     db_session: Session,
@@ -1479,20 +1508,27 @@ def backfill_docs_created_at__no_commit(
     if not ids_to_created_at:
         return
 
-    documents_to_update = (
-        db_session.query(DbDocument)
-        .filter(DbDocument.id.in_(list(ids_to_created_at.keys())))
-        .all()
-    )
+    # Columns only, in batches: a prune passes every document of the connector,
+    # and full rows for 1M documents do not fit in a worker.
     now = datetime.now(timezone.utc)
-    for document in documents_to_update:
-        if document.chunk_count is None:
-            continue
-        new_created_at = ids_to_created_at[document.id]
-        if document.doc_created_at == new_created_at:
-            continue
-        document.doc_created_at = new_created_at
-        document.last_modified = now
+    for batch in batch_generator(ids_to_created_at, _CREATED_AT_BACKFILL_BATCH_SIZE):
+        rows = db_session.execute(
+            select(DbDocument.id, DbDocument.doc_created_at).where(
+                DbDocument.id.in_(batch),
+                DbDocument.chunk_count.is_not(None),
+            )
+        ).all()
+        changes = [
+            {
+                "id": doc_id,
+                "doc_created_at": ids_to_created_at[doc_id],
+                "last_modified": now,
+            }
+            for doc_id, current_created_at in rows
+            if current_created_at != ids_to_created_at[doc_id]
+        ]
+        if changes:
+            db_session.execute(update(DbDocument), changes)
 
 
 def update_docs_last_modified__no_commit(
@@ -1506,6 +1542,19 @@ def update_docs_last_modified__no_commit(
     now = datetime.now(timezone.utc)
     for doc in documents_to_update:
         doc.last_modified = now
+
+
+def later_last_modified() -> ColumnElement[datetime]:
+    """A last_modified value for a bulk UPDATE that marks documents for sync.
+
+    Postgres reads clock_timestamp() for each row after the row lock, and the
+    value always moves past the stored one. A timestamp taken before the
+    UPDATE can be older than a change that commits while the UPDATE waits for
+    a lock, and would replace it, so metadata sync would skip that change."""
+    return func.greatest(
+        func.clock_timestamp(),
+        DbDocument.last_modified + timedelta(microseconds=1),
+    )
 
 
 def mark_cc_pair_documents_for_sync__no_commit(
@@ -1534,7 +1583,7 @@ def mark_cc_pair_documents_for_sync__no_commit(
             DbDocument.id.in_(cc_pair_document_ids),
             DbDocument.chunk_count.is_not(None),
         )
-        .values(last_modified=datetime.now(timezone.utc))
+        .values(last_modified=later_last_modified())
     )
 
 
@@ -1720,6 +1769,21 @@ def mark_document_as_modified__no_commit(
     return modified_at
 
 
+def mark_documents_as_modified__no_commit(
+    document_ids: list[str],
+    db_session: Session,
+) -> datetime:
+    """Stamps one last_modified on every given document that exists and
+    returns it."""
+    modified_at = datetime.now(timezone.utc)
+    db_session.execute(
+        update(DbDocument)
+        .where(DbDocument.id.in_(document_ids))
+        .values(last_modified=modified_at)
+    )
+    return modified_at
+
+
 def mark_document_as_modified(
     document_id: str,
     db_session: Session,
@@ -1741,13 +1805,26 @@ def mark_document_as_synced(
     if doc is None:
         raise ValueError(f"No document with ID: {document_id}")
 
-    # update last_synced
     doc.last_synced = (
         synced_as_of if synced_as_of is not None else datetime.now(timezone.utc)
     )
     # reaching here means every index synced, so clear any deferred FUTURE write
     doc.secondary_only_sync_pending = False
     db_session.commit()
+
+
+def mark_documents_as_synced__no_commit(
+    document_ids: list[str],
+    db_session: Session,
+    synced_as_of: datetime,
+) -> None:
+    """Batch form of mark_document_as_synced. ``synced_as_of`` is the
+    watermark captured when the synced state was read."""
+    db_session.execute(
+        update(DbDocument)
+        .where(DbDocument.id.in_(document_ids))
+        .values(last_synced=synced_as_of, secondary_only_sync_pending=False)
+    )
 
 
 def mark_document_synced_secondary_pending(
@@ -1770,25 +1847,6 @@ def mark_document_synced_secondary_pending(
     )
     doc.secondary_only_sync_pending = True
     db_session.commit()
-
-
-def delete_document_by_connector_credential_pair__no_commit(
-    db_session: Session,
-    document_id: str,
-    connector_credential_pair_identifier: (
-        ConnectorCredentialPairIdentifier | None
-    ) = None,
-) -> None:
-    """Deletes a single document by cc pair relationship entry.
-    Foreign key rows are left in place.
-    The implicit assumption is that the document itself still has other cc_pair
-    references and needs to continue existing.
-    """
-    delete_documents_by_connector_credential_pair__no_commit(
-        db_session=db_session,
-        document_ids=[document_id],
-        connector_credential_pair_identifier=connector_credential_pair_identifier,
-    )
 
 
 def delete_documents_by_connector_credential_pair__no_commit(
@@ -1848,7 +1906,8 @@ def get_file_ids_for_document_ids(
     db_session: Session,
     document_ids: list[str],
 ) -> list[str]:
-    """Return the non-null `file_id` values attached to the given documents."""
+    """Return the files that the given documents own: their non-null
+    `file_id` values, without files that a connector owns."""
     if not document_ids:
         return []
     rows = (
@@ -1857,7 +1916,31 @@ def get_file_ids_for_document_ids(
         .filter(DbDocument.file_id.isnot(None))
         .all()
     )
-    return [row.file_id for row in rows if row.file_id is not None]
+    return without_connector_owned_files(
+        db_session, [row.file_id for row in rows if row.file_id is not None]
+    )
+
+
+def without_connector_owned_files(
+    db_session: Session, file_ids: list[str]
+) -> list[str]:
+    """Drop the files that a connector's `file_locations` lists. A File
+    connector owns its uploads, so a document that stops using one must not
+    delete it while the connector still reads it."""
+    if not file_ids:
+        return []
+    listed = func.jsonb_array_elements_text(
+        Connector.connector_specific_config["file_locations"]
+    ).table_valued("value")
+    owned = set(
+        db_session.scalars(
+            select(listed.c.value)
+            .select_from(Connector)
+            .join(listed, true())
+            .where(listed.c.value.in_(file_ids))
+        )
+    )
+    return [file_id for file_id in file_ids if file_id not in owned]
 
 
 def get_document_id_to_file_id_map(
@@ -1881,8 +1964,6 @@ def delete_documents_complete__no_commit(
 ) -> None:
     """This completely deletes the documents from the db, including all foreign key relationships"""
 
-    # Start with the kg references
-
     delete_from_kg_relationships__no_commit(
         db_session=db_session,
         document_ids=document_ids,
@@ -1903,7 +1984,6 @@ def delete_documents_complete__no_commit(
         document_ids=document_ids,
     )
 
-    # Continue with deleting the chunk stats for the documents
     delete_chunk_stats_by_connector_credential_pair__no_commit(
         db_session=db_session,
         document_ids=document_ids,
@@ -1940,14 +2020,15 @@ def delete_documents_complete(
     delete_files_best_effort(file_ids_to_delete)
 
 
-def delete_all_documents_for_connector_credential_pair(
+def delete_all_documents_for_connector_credential_pair__no_commit(
     db_session: Session,
     connector_id: int,
     credential_id: int,
     timeout: int = ONE_HOUR_IN_SECONDS,
-) -> None:
-    """Delete all documents for a given connector credential pair.
-    This will delete all documents and their associated data (chunks, feedback, tags, etc.)
+) -> list[str]:
+    """Delete all documents for a given connector credential pair, with their
+    associated data (chunks, feedback, tags, etc.). Returns the ids of their
+    attached files; the caller deletes those after its commit.
 
     NOTE: a bit inefficient, but it's not a big deal since this is done rarely - only during
     an index swap. If we wanted to make this more efficient, we could use a single delete
@@ -1955,9 +2036,9 @@ def delete_all_documents_for_connector_credential_pair(
     """
     batch_size = 1000
     start_time = time.monotonic()
+    file_ids: list[str] = []
 
     while True:
-        # Get document IDs in batches
         stmt = (
             select(DocumentByConnectorCredentialPair.id)
             .where(
@@ -1966,116 +2047,27 @@ def delete_all_documents_for_connector_credential_pair(
             )
             .limit(batch_size)
         )
-        document_ids = db_session.scalars(stmt).all()
+        document_ids = list(db_session.scalars(stmt).all())
 
         if not document_ids:
-            break
+            return file_ids
 
-        delete_documents_complete(
-            db_session=db_session, document_ids=list(document_ids)
+        file_ids.extend(
+            get_file_ids_for_document_ids(
+                db_session=db_session, document_ids=document_ids
+            )
+        )
+        delete_documents_complete__no_commit(
+            db_session=db_session, document_ids=document_ids
         )
 
         if time.monotonic() - start_time > timeout:
             raise RuntimeError("Timeout reached while deleting documents")
 
 
-def acquire_document_locks(db_session: Session, document_ids: list[str]) -> bool:
-    """Acquire locks for the specified documents. Ideally this shouldn't be
-    called with large list of document_ids (an exception could be made if the
-    length of holding the lock is very short).
-
-    Will simply raise an exception if any of the documents are already locked.
-    This prevents deadlocks (assuming that the caller passes in all required
-    document IDs in a single call).
-    """
-    stmt = (
-        select(DbDocument.id)
-        .where(DbDocument.id.in_(document_ids))
-        .with_for_update(nowait=True)
-    )
-    # will raise exception if any of the documents are already locked
-    documents = db_session.scalars(stmt).all()
-
-    # make sure we found every document
-    if len(documents) != len(set(document_ids)):
-        logger.warning("Didn't find row for all specified document IDs. Aborting.")
-        return False
-
-    return True
-
-
-_NUM_LOCK_ATTEMPTS = 10
-_LOCK_RETRY_DELAY = 10
-
-
-@contextlib.contextmanager
-def prepare_to_modify_documents(
-    db_session: Session,
-    document_ids: list[str],
-    retry_delay: int = _LOCK_RETRY_DELAY,
-    index_attempt_id: int | None = None,
-) -> Generator[TransactionalContext, None, None]:
-    """Try and acquire locks for the documents to prevent other jobs from
-    modifying them at the same time (e.g. avoid race conditions). This should be
-    called ahead of any modification to the document index. Locks should be released by the
-    caller as soon as updates are complete by finishing the transaction.
-
-    NOTE: only one commit is allowed within the context manager returned by this function.
-    Multiple commits will result in a sqlalchemy.exc.InvalidRequestError.
-    NOTE: this function will commit any existing transaction.
-    """
-
-    db_session.commit()  # ensure that we're not in a transaction
-
-    # Time only the lock acquisition (incl. retry sleeps), not the held body.
-    acquire_start = time.monotonic()
-    lock_acquired = False
-    for i in range(_NUM_LOCK_ATTEMPTS):
-        yielded = False
-        try:
-            with db_session.begin() as transaction:
-                lock_acquired = acquire_document_locks(
-                    db_session=db_session, document_ids=document_ids
-                )
-                if lock_acquired:
-                    # Capture now (excludes held body); record after release (below).
-                    acquire_ms = max(0, int((time.monotonic() - acquire_start) * 1000))
-                    yielded = True
-                    yield transaction
-                    safe_record_single_event_if_set(
-                        IndexAttemptStage.DOC_LOCK_ACQUIRE_WAIT,
-                        index_attempt_id,
-                        acquire_ms,
-                    )
-                    return
-        except Exception as e:
-            if yielded:
-                # Exception came from the caller's body (after yield), not from
-                # lock acquisition. Re-raise regardless of type so the generator
-                # terminates — looping would cause a second yield and
-                # "RuntimeError: generator didn't stop after throw()".
-                raise
-            if not isinstance(e, OperationalError):
-                raise
-            logger.warning(
-                "Failed to acquire locks for documents on attempt %s, retrying. Error: %s",
-                i,
-                e,
-            )
-
-        if i < _NUM_LOCK_ATTEMPTS - 1:
-            time.sleep(retry_delay)
-
-    if not lock_acquired:
-        raise RuntimeError(
-            f"Failed to acquire locks after {_NUM_LOCK_ATTEMPTS} attempts for documents: {document_ids}"
-        )
-
-
 def get_ingestion_documents(
     db_session: Session,
 ) -> list[DbDocument]:
-    # TODO add the option to filter by DocumentSource
     stmt = select(DbDocument).where(DbDocument.from_ingestion_api.is_(True))
     documents = db_session.execute(stmt).scalars().all()
     return list(documents)
@@ -2114,12 +2106,44 @@ def get_document(
     return doc
 
 
-def get_document_for_update(
-    document_id: str,
+def get_documents_for_update(
+    document_ids: list[str],
     db_session: Session,
-) -> DbDocument | None:
-    stmt = select(DbDocument).where(DbDocument.id == document_id).with_for_update()
-    return db_session.scalar(stmt)
+) -> list[DbDocument]:
+    """Locks the existing documents among the given ids. Rows are locked in id
+    order so two batches that share documents cannot deadlock."""
+    stmt = (
+        select(DbDocument)
+        .where(DbDocument.id.in_(document_ids))
+        .order_by(DbDocument.id)
+        .with_for_update()
+    )
+    return list(db_session.scalars(stmt))
+
+
+def get_linked_cc_pair_ids_for_documents(
+    db_session: Session,
+    document_ids: list[str],
+) -> dict[str, list[int]]:
+    """Maps each document to every cc-pair that links it, DELETING ones
+    included (unlike get_cc_pair_ids_for_documents)."""
+    stmt = (
+        select(DocumentByConnectorCredentialPair.id, ConnectorCredentialPair.id)
+        .join(
+            ConnectorCredentialPair,
+            and_(
+                DocumentByConnectorCredentialPair.connector_id
+                == ConnectorCredentialPair.connector_id,
+                DocumentByConnectorCredentialPair.credential_id
+                == ConnectorCredentialPair.credential_id,
+            ),
+        )
+        .where(DocumentByConnectorCredentialPair.id.in_(document_ids))
+    )
+    doc_id_to_cc_pair_ids: dict[str, list[int]] = defaultdict(list)
+    for document_id, cc_pair_id in db_session.execute(stmt):
+        doc_id_to_cc_pair_ids[document_id].append(cc_pair_id)
+    return dict(doc_id_to_cc_pair_ids)
 
 
 def get_cc_pairs_for_document(
@@ -2219,12 +2243,8 @@ def fetch_chunk_counts_for_documents(
 
     results = db_session.execute(stmt).all()
 
-    # Create a dictionary of document_id to chunk_count
     chunk_counts = {str(row.id): row.chunk_count or 0 for row in results}
 
-    # Return a list of tuples, preserving `None` for documents not found or with
-    # an unknown chunk count. Callers should handle the `None` case and fall
-    # back to an existence check against the vector DB if necessary.
     return [(doc_id, chunk_counts.get(doc_id, 0)) for doc_id in document_ids]
 
 
@@ -2239,14 +2259,6 @@ def fetch_known_chunk_counts_for_documents(
     )
     chunk_counts = {str(row.id): row.chunk_count for row in db_session.execute(stmt)}
     return [(doc_id, chunk_counts.get(doc_id)) for doc_id in document_ids]
-
-
-def fetch_chunk_count_for_document(
-    document_id: str,
-    db_session: Session,
-) -> int | None:
-    stmt = select(DbDocument.chunk_count).where(DbDocument.id == document_id)
-    return db_session.execute(stmt).scalar_one_or_none()
 
 
 def reset_all_document_kg_stages(db_session: Session) -> int:
@@ -2265,50 +2277,11 @@ def reset_all_document_kg_stages(db_session: Session) -> int:
     )
     result = db_session.execute(stmt)
 
-    # The hasattr check is needed for type checking, even though rowcount
-    # is guaranteed to exist at runtime for UPDATE operations
     return (
         result.rowcount  # ty: ignore[invalid-return-type]
         if hasattr(result, "rowcount")
         else 0
     )
-
-
-def update_document_metadata__no_commit(
-    db_session: Session,
-    document_id: str,
-    doc_metadata: dict[str, Any],
-) -> None:
-    """Update the doc_metadata field for a document.
-
-    Note: Does not commit. Caller is responsible for committing.
-
-    Args:
-        db_session: Database session
-        document_id: The ID of the document to update
-        doc_metadata: The new metadata dictionary to set
-    """
-    stmt = (
-        update(DbDocument)
-        .where(DbDocument.id == document_id)
-        .values(doc_metadata=doc_metadata)
-    )
-    db_session.execute(stmt)
-
-
-def delete_document_by_id__no_commit(
-    db_session: Session,
-    document_id: str,
-) -> None:
-    """Delete a single document and its connector credential pair relationships.
-
-    Note: Does not commit. Caller is responsible for committing.
-
-    This uses delete_documents_complete__no_commit which handles
-    all foreign key relationships (KG entities, relationships, chunk stats,
-    cc pair associations, feedback, tags).
-    """
-    delete_documents_complete__no_commit(db_session, [document_id])
 
 
 def get_indexed_documents_for_cc_pair_with_id_containing(

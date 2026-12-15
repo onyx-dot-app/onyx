@@ -14,23 +14,28 @@ from sqlalchemy import (
     exists,
     func,
     literal,
+    or_,
     select,
     true,
     union_all,
+    update,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
+from onyx.access.utils import build_ext_group_names_for_storage
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import HierarchyNode as PydanticHierarchyNode
-from onyx.db.enums import HierarchyNodeType
+from onyx.db.enums import HierarchyNodeType, IndexingStatus
 from onyx.db.models import (
+    ConnectorCredentialPair,
     Document,
     DocumentByConnectorCredentialPair,
     HierarchyNode,
     HierarchyNodeByConnectorCredentialPair,
+    IndexAttempt,
 )
 from onyx.utils.batching import batch_generator
 from onyx.utils.logger import setup_logger
@@ -39,18 +44,29 @@ from onyx.utils.variable_functionality import fetch_versioned_implementation
 logger = setup_logger()
 
 _ANCESTOR_SEED_BATCH_SIZE = 1000
+_PARENT_UPDATE_BATCH_SIZE = 1000
 
-# Sources where hierarchy nodes can also be documents.
-# For these sources, pages/items can be both a hierarchy node (with children)
-# AND a document with indexed content. For example:
-# - Notion: Pages with child pages are hierarchy nodes, but also documents
-# - Confluence: Pages can have child pages and also contain content
-# Other sources like Google Drive have folders as hierarchy nodes, but folders
-# are not documents themselves.
 SOURCES_WITH_HIERARCHY_NODE_DOCUMENTS: set[DocumentSource] = {
     DocumentSource.NOTION,
     DocumentSource.CONFLUENCE,
 }
+
+
+def hierarchy_node_own_document_id() -> ColumnElement[str | None]:
+    """The document that a hierarchy node is, such as a Confluence page, or
+    NULL. The indexing links a node to its document only when both are in one
+    batch. A page that gains its node later (its first child) keeps
+    `document_id` NULL, so the raw id, which equals the document id for these
+    sources, finds the document too."""
+    return func.coalesce(
+        HierarchyNode.document_id,
+        case(
+            (
+                HierarchyNode.source.in_(SOURCES_WITH_HIERARCHY_NODE_DOCUMENTS),
+                HierarchyNode.raw_node_id,
+            ),
+        ),
+    )
 
 
 def _get_source_display_name(source: DocumentSource) -> str:
@@ -114,9 +130,7 @@ def ensure_source_node_exists(
     # Try to get existing SOURCE node first
     existing_node = get_source_hierarchy_node(db_session, source)
     if existing_node:
-        if (
-            not existing_node.is_public
-        ):  # fix for earlier bug where SOURCE nodes were not public
+        if not existing_node.is_public:
             existing_node.is_public = True
             if commit:
                 db_session.commit()
@@ -124,17 +138,16 @@ def ensure_source_node_exists(
                 db_session.flush()
         return existing_node
 
-    # Create the SOURCE node
     display_name = _get_source_display_name(source)
 
     source_node = HierarchyNode(
-        raw_node_id=source.value,  # Use source name as raw_node_id
+        raw_node_id=source.value,
         display_name=display_name,
         link=None,
         source=source,
         node_type=HierarchyNodeType.SOURCE,
         document_id=None,
-        parent_id=None,  # SOURCE nodes have no parent
+        parent_id=None,
         is_public=True,
     )
 
@@ -149,7 +162,6 @@ def ensure_source_node_exists(
         existing_node = get_source_hierarchy_node(db_session, source)
         if existing_node:
             return existing_node
-        # If still not found, re-raise the original exception
         raise
 
     if commit:
@@ -231,8 +243,6 @@ def upsert_parents(
         ):
             break
         if parent_raw_id in visiting:
-            # Cycle in the parent chain (e.g. A -> B -> A or A -> A). Stop
-            # walking.
             logger.warning(
                 "Cycle detected in hierarchy parent chain for source=%s "
                 "at raw_node_id=%s (raw_parent_id=%s); falling back to SOURCE "
@@ -326,7 +336,11 @@ def upsert_hierarchy_node(
             else None
         )
         external_user_group_ids = (
-            list(node.external_access.external_user_group_ids)
+            list(
+                build_ext_group_names_for_storage(
+                    node.external_access.external_user_group_ids, source
+                )
+            )
             if node.external_access.external_user_group_ids
             else None
         )
@@ -335,11 +349,9 @@ def upsert_hierarchy_node(
         external_user_emails = None
         external_user_group_ids = None
 
-    # Check if node already exists
     existing_node = get_hierarchy_node_by_raw_id(db_session, node.raw_node_id, source)
 
     if existing_node:
-        # Update existing node
         existing_node.display_name = node.display_name
         existing_node.link = node.link
         existing_node.node_type = node.node_type
@@ -350,7 +362,6 @@ def upsert_hierarchy_node(
             existing_node.external_user_group_ids = external_user_group_ids
         hierarchy_node = existing_node
     else:
-        # Create new node
         hierarchy_node = HierarchyNode(
             raw_node_id=node.raw_node_id,
             display_name=node.display_name,
@@ -476,11 +487,10 @@ def link_hierarchy_nodes_to_documents(
     stmt = select(HierarchyNode).where(
         HierarchyNode.source == source,
         HierarchyNode.raw_node_id.in_(document_ids),
-        HierarchyNode.document_id.is_(None),  # Only update if not already linked
+        HierarchyNode.document_id.is_(None),
     )
     nodes_to_update = list(db_session.execute(stmt).scalars().all())
 
-    # Update document_id for each matching node
     for node in nodes_to_update:
         node.document_id = node.raw_node_id
 
@@ -687,6 +697,21 @@ def filter_accessible_hierarchy_node_ids(
     )
 
 
+def get_accessible_hierarchy_node(
+    db_session: Session,
+    node_id: int,
+    user_email: str,
+    external_group_ids: list[str],
+    user_id: UUID | None = None,
+) -> HierarchyNode | None:
+    """The node, or None when it does not exist or the user cannot access it."""
+    if not filter_accessible_hierarchy_node_ids(
+        db_session, [node_id], user_email, external_group_ids, user_id=user_id
+    ):
+        return None
+    return get_hierarchy_node_by_id(db_session, node_id)
+
+
 def get_document_parent_hierarchy_node_ids(
     db_session: Session,
     document_ids: list[str],
@@ -734,23 +759,25 @@ def update_document_parent_hierarchy_nodes(
     if not doc_parent_map:
         return 0
 
-    doc_ids = list(doc_parent_map.keys())
-    existing = get_document_parent_hierarchy_node_ids(db_session, doc_ids)
-
-    by_parent: dict[int | None, list[str]] = defaultdict(list)
-    for doc_id, desired_parent_id in doc_parent_map.items():
-        current = existing.get(doc_id)
-        if current == desired_parent_id or doc_id not in existing:
-            continue
-        by_parent[desired_parent_id].append(doc_id)
-
     updated = 0
-    for desired_parent_id, ids in by_parent.items():
-        db_session.query(Document).filter(Document.id.in_(ids)).update(
-            {Document.parent_hierarchy_node_id: desired_parent_id},
-            synchronize_session=False,
-        )
-        updated += len(ids)
+    # A prune passes every document of the connector; one IN over 1M ids
+    # costs the worker far more memory than batches do.
+    for doc_ids in batch_generator(doc_parent_map, _PARENT_UPDATE_BATCH_SIZE):
+        existing = get_document_parent_hierarchy_node_ids(db_session, doc_ids)
+
+        by_parent: dict[int | None, list[str]] = defaultdict(list)
+        for doc_id in doc_ids:
+            desired_parent_id = doc_parent_map[doc_id]
+            if doc_id not in existing or existing[doc_id] == desired_parent_id:
+                continue
+            by_parent[desired_parent_id].append(doc_id)
+
+        for desired_parent_id, ids in by_parent.items():
+            db_session.query(Document).filter(Document.id.in_(ids)).update(
+                {Document.parent_hierarchy_node_id: desired_parent_id},
+                synchronize_session=False,
+            )
+            updated += len(ids)
 
     if commit:
         db_session.commit()
@@ -799,7 +826,11 @@ def update_hierarchy_node_permissions(
 
     existing_node.is_public = is_public
     existing_node.external_user_emails = external_user_emails
-    existing_node.external_user_group_ids = external_user_group_ids
+    existing_node.external_user_group_ids = (
+        list(build_ext_group_names_for_storage(external_user_group_ids, source))
+        if external_user_group_ids
+        else None
+    )
 
     if commit:
         db_session.commit()
@@ -879,6 +910,253 @@ def persist_hierarchy_nodes_for_cc_pair(
     if commit:
         db_session.commit()
     return upserted
+
+
+def persist_stub_hierarchy_nodes_for_cc_pair(
+    db_session: Session,
+    raw_node_ids: list[str],
+    source: DocumentSource,
+    source_node_id: int,
+    connector_id: int,
+    credential_id: int,
+) -> list[HierarchyNode]:
+    """The nodes for these raw ids, with a STUB for each one that is not
+    stored yet. A document whose parent arrives later points at the STUB, and
+    the STUB becomes the real node when the parent is upserted. One insert
+    for the missing STUBs, one read, and one insert for the cc_pair links,
+    committed together. A node that a concurrent cleanup removes before the
+    read gets a second insert and read."""
+    raw_ids = sorted(set(raw_node_ids))
+    if not raw_ids:
+        return []
+    nodes_by_raw_id: dict[str, HierarchyNode] = {}
+    missing = raw_ids
+    # The insert does not lock a node that is already stored. A concurrent
+    # STUB cleanup can delete that node before the read below, so the read
+    # does not find it. Insert and read the missing ids again until each one
+    # maps, or the document would fall back to the source root.
+    while missing:
+        # Sorted, so concurrent workers insert in the same order. A node that
+        # another worker inserted first is kept as it is.
+        db_session.execute(
+            pg_insert(HierarchyNode)
+            .values(
+                [
+                    {
+                        "raw_node_id": raw_id,
+                        "display_name": "__stub__",
+                        "link": None,
+                        "source": source,
+                        "node_type": HierarchyNodeType.STUB,
+                        "parent_id": source_node_id,
+                        "is_public": False,
+                    }
+                    for raw_id in missing
+                ]
+            )
+            .on_conflict_do_nothing(index_elements=["raw_node_id", "source"])
+        )
+        # The key-share lock makes a concurrent STUB cleanup wait for this
+        # commit, so it cannot delete a node between this read and the link
+        # insert.
+        for node in db_session.execute(
+            select(HierarchyNode)
+            .where(
+                HierarchyNode.source == source,
+                HierarchyNode.raw_node_id.in_(missing),
+            )
+            .order_by(HierarchyNode.id)
+            .with_for_update(read=True, key_share=True)
+        ).scalars():
+            nodes_by_raw_id[node.raw_node_id] = node
+        missing = [raw_id for raw_id in missing if raw_id not in nodes_by_raw_id]
+        if missing:
+            logger.info(
+                "A STUB cleanup removed %s hierarchy nodes during their read; "
+                "inserting them again",
+                len(missing),
+            )
+    nodes = sorted(nodes_by_raw_id.values(), key=lambda node: node.id)
+    upsert_hierarchy_node_cc_pair_entries(
+        db_session=db_session,
+        hierarchy_node_ids=[node.id for node in nodes],
+        connector_id=connector_id,
+        credential_id=credential_id,
+        commit=False,
+    )
+    db_session.commit()
+    return nodes
+
+
+def link_cached_stub_nodes_for_cc_pair(
+    db_session: Session,
+    node_ids: list[int],
+    connector_id: int,
+    credential_id: int,
+) -> set[int]:
+    """Links the cc_pair to each STUB among ``node_ids``, which came from the
+    hierarchy cache. Without the link, another pair's STUB cleanup would
+    remove a STUB that this pair's documents use. The key-share lock makes a
+    concurrent cleanup wait for this commit, or this read wait for its
+    delete. Returns the ids that no longer exist."""
+    if not node_ids:
+        return set()
+    rows = db_session.execute(
+        select(HierarchyNode.id, HierarchyNode.node_type)
+        .where(HierarchyNode.id.in_(node_ids))
+        .order_by(HierarchyNode.id)
+        .with_for_update(read=True, key_share=True)
+    ).all()
+    upsert_hierarchy_node_cc_pair_entries(
+        db_session=db_session,
+        hierarchy_node_ids=[
+            node_id
+            for node_id, node_type in rows
+            if node_type == HierarchyNodeType.STUB
+        ],
+        connector_id=connector_id,
+        credential_id=credential_id,
+        commit=False,
+    )
+    db_session.commit()
+    return set(node_ids) - {node_id for node_id, _ in rows}
+
+
+_STUB_CLEANUP_BATCH_SIZE = 1000
+
+
+def remove_unfilled_stub_hierarchy_nodes_for_cc_pair(
+    db_session: Session,
+    source: DocumentSource,
+    connector_id: int,
+    credential_id: int,
+) -> list[str]:
+    """Removes the cc_pair's STUB nodes that no parent filled. Call it when an
+    index attempt finishes with success: the parents that did not arrive in
+    this attempt are not in the source, or the connector cannot see them.
+
+    The documents and nodes under each STUB move to the source root, so they
+    stay in the tree. A STUB that another cc_pair also links to stays: that
+    pair's attempt can still fill it. This pair's link to it is removed, so
+    the STUB goes when the last pair that waits for it succeeds. Each batch
+    locks its STUBs and then checks them again in a new statement, so a STUB
+    that a concurrent attempt fills or links keeps its children. Commits in
+    batches. Returns the raw ids of the removed STUBs, for the hierarchy
+    cache.
+
+    Attempts of one cc_pair for different search settings can run at the
+    same time, and they share the pair's STUBs and links. While another
+    attempt of the pair is not finished, the cleanup stops: that attempt can
+    still give a document a STUB parent and fill it. The next attempt that
+    completes its listing removes the STUBs that stay."""
+    source_node = get_source_hierarchy_node(db_session, source)
+    if source_node is None:
+        return []
+    other_attempt_runs = exists().where(
+        IndexAttempt.connector_credential_pair_id == ConnectorCredentialPair.id,
+        ConnectorCredentialPair.connector_id == connector_id,
+        ConnectorCredentialPair.credential_id == credential_id,
+        IndexAttempt.status.in_(
+            [IndexingStatus.NOT_STARTED, IndexingStatus.IN_PROGRESS]
+        ),
+    )
+    link = HierarchyNodeByConnectorCredentialPair
+    other_link = aliased(HierarchyNodeByConnectorCredentialPair)
+    only_this_pair = ~exists().where(
+        other_link.hierarchy_node_id == HierarchyNode.id,
+        or_(
+            other_link.connector_id != connector_id,
+            other_link.credential_id != credential_id,
+        ),
+    )
+    candidate_ids = (
+        db_session.execute(
+            select(HierarchyNode.id)
+            .join(link, link.hierarchy_node_id == HierarchyNode.id)
+            .where(
+                link.connector_id == connector_id,
+                link.credential_id == credential_id,
+                HierarchyNode.source == source,
+                HierarchyNode.node_type == HierarchyNodeType.STUB,
+            )
+            .order_by(HierarchyNode.id)
+        )
+        .scalars()
+        .all()
+    )
+    removed: list[str] = []
+    for batch in batch_generator(candidate_ids, _STUB_CLEANUP_BATCH_SIZE):
+        # Lock first. The check below is a new statement, so it sees every
+        # link that committed before the locks were granted. A check in the
+        # locking statement would use the snapshot from before the wait.
+        locked_ids = list(
+            db_session.execute(
+                select(HierarchyNode.id)
+                .where(HierarchyNode.id.in_(batch))
+                .order_by(HierarchyNode.id)
+                .with_for_update(of=HierarchyNode)
+            ).scalars()
+        )
+        # Checked after the locks: an attempt that starts later must wait for
+        # this commit to link one of these STUBs. It then finds the STUB gone
+        # and makes a new one.
+        if db_session.execute(select(other_attempt_runs)).scalar():
+            logger.info(
+                "Another index attempt of cc_pair %s/%s is not finished; "
+                "keeping its unfilled STUB hierarchy nodes",
+                connector_id,
+                credential_id,
+            )
+            db_session.commit()
+            break
+        still_stub_ids = list(
+            db_session.execute(
+                select(HierarchyNode.id).where(
+                    HierarchyNode.id.in_(locked_ids),
+                    HierarchyNode.node_type == HierarchyNodeType.STUB,
+                )
+            ).scalars()
+        )
+        stub_ids = list(
+            db_session.execute(
+                select(HierarchyNode.id).where(
+                    HierarchyNode.id.in_(still_stub_ids), only_this_pair
+                )
+            ).scalars()
+        )
+        # Another pair still waits for these. This pair's attempt succeeded
+        # without the parent, so it waits no more: drop its link. The STUB
+        # and what is under it go when the last pair lets go.
+        shared_ids = sorted(set(still_stub_ids) - set(stub_ids))
+        if shared_ids:
+            db_session.execute(
+                delete(link).where(
+                    link.hierarchy_node_id.in_(shared_ids),
+                    link.connector_id == connector_id,
+                    link.credential_id == credential_id,
+                )
+            )
+        if not stub_ids:
+            db_session.commit()
+            continue
+        db_session.execute(
+            update(Document)
+            .where(Document.parent_hierarchy_node_id.in_(stub_ids))
+            .values(parent_hierarchy_node_id=source_node.id)
+        )
+        db_session.execute(
+            update(HierarchyNode)
+            .where(HierarchyNode.parent_id.in_(stub_ids))
+            .values(parent_id=source_node.id)
+        )
+        deleted = db_session.execute(
+            delete(HierarchyNode)
+            .where(HierarchyNode.id.in_(stub_ids))
+            .returning(HierarchyNode.raw_node_id)
+        ).scalars()
+        removed.extend(deleted)
+        db_session.commit()
+    return removed
 
 
 def remove_stale_hierarchy_node_cc_pair_entries(
@@ -987,7 +1265,6 @@ def get_hierarchy_node_ids_with_ancestors(
                 HierarchyNode.raw_node_id.in_(raw_batch),
             ),
         )
-    # A node already found has its ancestors in the result too.
     for id_batch in batch_generator(
         sorted(node_ids - result), _ANCESTOR_SEED_BATCH_SIZE
     ):
@@ -1129,11 +1406,7 @@ def get_hierarchy_nodes_for_cc_pair(
 
 
 class SubtreeDocumentCounts(BaseModel):
-    # Root node id -> the cc-pair's indexed documents in its subtree. A root
-    # with no such document is left out.
     by_root: dict[int, int]
-    # The cc-pair's indexed documents in no root's subtree, and not one of the
-    # standalone documents.
     other: int
 
 
@@ -1186,7 +1459,6 @@ def get_subtree_document_counts_for_cc_pair(
         .offset(0)
         .lateral("breakdown_children")
     )
-    # UNION (not UNION ALL) ends the walk at a parent cycle.
     subtree = subtree.union(
         select(subtree.c.root_id, children.c.id).select_from(
             subtree.join(children, true())
@@ -1198,19 +1470,7 @@ def get_subtree_document_counts_for_cc_pair(
         .join(Document, Document.parent_hierarchy_node_id == subtree.c.node_id)
         .join(pair_document, and_(pair_document.id == Document.id, indexed_for_pair))
     )
-    # The indexing links a node to its document only when both are in one
-    # batch. A page that gains its node later (its first child) keeps
-    # document_id NULL, so the raw id, which equals the document id for these
-    # sources, finds the document too.
-    root_own_document_id = func.coalesce(
-        HierarchyNode.document_id,
-        case(
-            (
-                HierarchyNode.source.in_(SOURCES_WITH_HIERARCHY_NODE_DOCUMENTS),
-                HierarchyNode.raw_node_id,
-            ),
-        ),
-    )
+    root_own_document_id = hierarchy_node_own_document_id()
     root_documents = (
         select(HierarchyNode.id.label("root_id"))
         .join(

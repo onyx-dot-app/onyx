@@ -6,7 +6,9 @@ import { LOGOUT_DISABLED } from "@/lib/constants";
 import { preload } from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import {
+  buildUserProfileImageUrl,
   checkUserIsNoAuthUser,
+  getUserAddressedName,
   getUserDisplayName,
   getUserEmail,
   logout,
@@ -109,7 +111,6 @@ function useSettingsItems({
                 ? t("profileUnavailable.title")
                 : getUserEmail(user)
             }
-            // 4px around the 28px button: concentric in the 36px row.
             rightChildren={
               <Section width="fit" height="fit" padding={1}>
                 <AboutButton />
@@ -264,28 +265,20 @@ function useAboutView(): DropdownView {
   };
 }
 
-interface NotificationsPageProps {
-  onShowBuildIntro?: () => void;
-}
-
 /** The notifications page, one row holding the panel; back pops, a pick closes. */
-function NotificationsPage({ onShowBuildIntro }: NotificationsPageProps) {
+function NotificationsPage() {
   const views = useDropdownViews();
   return (
     <NotificationsPopover
       onClose={() => views.pop()}
       onNavigate={() => views.close()}
-      onShowBuildIntro={onShowBuildIntro}
     />
   );
 }
 
-export interface SettingsProps {
-  onShowBuildIntro?: () => void;
-}
-
-export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
+export default function AccountPopover() {
   const t = useTranslations("accountPopover");
+  const tSidebar = useTranslations("sidebar");
   const folded = useSidebarFolded();
   const [menuOpen, setMenuOpen] = useState(false);
   const { user, userResolution } = useUser();
@@ -302,7 +295,6 @@ export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
 
   const handlePopoverOpen = (state: boolean) => {
     if (state) {
-      // Prefetch user settings data when popover opens for instant modal display
       preload("/api/user/pats", errorHandlingFetcher);
       preload("/api/federated/oauth-status", errorHandlingFetcher);
       if (vectorDbEnabled) {
@@ -332,7 +324,7 @@ export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
         onSecondary: focusNotificationsPage,
         render: ({ props }) => (
           <div {...props} ref={notificationsPageRef}>
-            <NotificationsPage onShowBuildIntro={onShowBuildIntro} />
+            <NotificationsPage />
           </div>
         ),
       },
@@ -345,8 +337,6 @@ export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
   return (
     <Dropdown
       width={60}
-      // On a phone the sidebar is the whole screen: the menu opens above
-      // the tab rather than beside it.
       side={isMobile ? "top" : "right"}
       align={isMobile ? "start" : "end"}
       tabKey="walk"
@@ -357,9 +347,28 @@ export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
         <div id="onyx-user-dropdown">
           <SidebarTab
             icon={(props) => (
-              <div className="w-[16px] flex flex-col justify-center items-center">
-                <UserAvatar user={user} {...props} size={props.size} />
-              </div>
+              <Section width={1} height="auto" className="relative">
+                <UserAvatar
+                  {...props}
+                  name={getUserAddressedName(user)}
+                  email={getUserEmail(user)}
+                  imageUrl={buildUserProfileImageUrl(user)}
+                  size={props.size}
+                />
+                {folded && undismissedCount > 0 && (
+                  <Section
+                    width="auto"
+                    height="auto"
+                    className="absolute -top-0.5 -end-0.5"
+                    role="img"
+                    aria-label={tSidebar("notifications.unreadCount.label", {
+                      count: undismissedCount,
+                    })}
+                  >
+                    <SvgNotificationBubble size={6} />
+                  </Section>
+                )}
+              </Section>
             )}
             rightChildren={
               undismissedCount ? (

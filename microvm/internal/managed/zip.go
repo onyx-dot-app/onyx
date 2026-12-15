@@ -1,5 +1,5 @@
-// Package managed builds the read-only managed drive images of a node
-// (ENG-4614): a bundle zip becomes an ext4 image that the agent puts behind
+// Package managed builds the read-only managed drive images of a node:
+// a bundle zip becomes an ext4 image that the agent puts behind
 // a VM's idle managed slot.
 package managed
 
@@ -197,6 +197,5 @@ func writeEntry(f *zip.File, dst string, perm os.FileMode, left int64) (int64, e
 	if n > left {
 		return 0, bundleErr("the files are larger than the limit")
 	}
-	// The umask can clear bits that OpenFile set.
 	return n, os.Chmod(dst, perm)
 }

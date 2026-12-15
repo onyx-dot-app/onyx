@@ -8,7 +8,7 @@ import pytest
 
 _SCRIPT = (
     Path(__file__).resolve().parents[7]
-    / "onyx/server/features/build/sandbox/image/seed-opencode-dependencies.sh"
+    / "onyx/server/features/sandbox/image/seed-opencode-dependencies.sh"
 )
 
 

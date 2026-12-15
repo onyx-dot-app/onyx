@@ -79,7 +79,6 @@ def _usage(token_count: int) -> list[TokenUsageBucket]:
 
 class TestIsRateLimitedUnit:
     def test_budget_is_in_thousands(self) -> None:
-        # token_budget=12 means 12,000 tokens (the Onyx thousands convention).
         limit = _make_limit(token_budget=12)
         assert _is_rate_limited([limit], _usage(11_999)) is False
         assert _is_rate_limited([limit], _usage(12_000)) is True

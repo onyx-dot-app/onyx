@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -39,7 +40,6 @@ func oneVM() []VM {
 	}}
 }
 
-// decode checks the token signature and returns its header and claims.
 func decode(s *relay.Signer, token string) (tokenHeader, map[string]any, bool) {
 	var h tokenHeader
 	var c map[string]any
@@ -363,5 +363,87 @@ func TestSendReportsHTTPErrors(t *testing.T) {
 	}
 	if err := r.Send(t.Context()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRunObservesEachResult(t *testing.T) {
+	rec := &recorder{got: make(chan struct{}, 64), signer: newSigner(t), fail: 1}
+	ready := make(chan struct{})
+	close(ready)
+	r, _ := newReporter(t, rec, ready)
+	results := make(chan error, 64)
+	r.Observe = func(err error) {
+		// Never block Run: only the first results are checked.
+		select {
+		case results <- err:
+		default:
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { r.Run(ctx); close(done) }()
+	var got []error
+	for len(got) < 2 {
+		select {
+		case err := <-results:
+			got = append(got, err)
+		case <-time.After(5 * time.Second):
+			t.Fatalf("result %d did not arrive", len(got)+1)
+		}
+	}
+	cancel()
+	<-done
+	var h *relay.HTTPStatusError
+	if !errors.As(got[0], &h) || h.HTTPStatus() != http.StatusServiceUnavailable {
+		t.Fatalf("first result %v", got[0])
+	}
+	if got[1] != nil {
+		t.Fatalf("second result %v", got[1])
+	}
+}
+
+func TestDeregisterSendsASignedRequest(t *testing.T) {
+	s := newSigner(t)
+	var got map[string]any
+	var path, body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		path, body = r.URL.Path, string(raw)
+		_, got = verify(t, s, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		_, _ = w.Write([]byte(`{"deregistered": true}`))
+	}))
+	defer srv.Close()
+
+	ok, err := Deregister(context.Background(), nil, srv.URL+"/", s)
+	if err != nil || !ok {
+		t.Fatalf("Deregister = %v, %v", ok, err)
+	}
+	sum := sha256.Sum256([]byte(body))
+	if path != DeregisterPath || body != `{"node_id":"node-a"}` {
+		t.Fatalf("request %s %s", path, body)
+	}
+	if got["aud"] != DeregisterAudience || got["aud"] == Audience || got["node"] != "node-a" ||
+		got["body_sha256"] != hex.EncodeToString(sum[:]) {
+		t.Fatalf("claims %v", got)
+	}
+}
+
+func TestDeregisterReportsFalseAndHTTPErrors(t *testing.T) {
+	s := newSigner(t)
+	status := http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"deregistered": false}`))
+	}))
+	defer srv.Close()
+
+	if ok, err := Deregister(context.Background(), nil, srv.URL, s); err != nil || ok {
+		t.Fatalf("Deregister = %v, %v", ok, err)
+	}
+	status = http.StatusUnauthorized
+	_, err := Deregister(context.Background(), nil, srv.URL, s)
+	var he *relay.HTTPStatusError
+	if !errors.As(err, &he) || he.Status != http.StatusUnauthorized {
+		t.Fatalf("err = %v", err)
 	}
 }

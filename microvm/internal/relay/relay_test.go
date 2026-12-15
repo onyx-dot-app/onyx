@@ -53,7 +53,6 @@ func loadVectors(t *testing.T) vectorFile {
 	backend := filepath.Join("..", "..", "..", "backend", "tests", "unit", "sandbox_proxy", "signed_identity_vectors.json")
 	switch other, err := os.ReadFile(backend); {
 	case errors.Is(err, os.ErrNotExist):
-		// The proxy file is not in this tree yet.
 	case err != nil:
 		t.Fatalf("read %s: %v", backend, err)
 	case !bytes.Equal(other, raw):
@@ -329,7 +328,7 @@ func newRelay(t *testing.T, up *upstream, opts ...func(*Relay)) (*Relay, string,
 	for _, o := range opts {
 		o(r)
 	}
-	sock := filepath.Join("/tmp", "relay-"+filepath.Base(t.TempDir())+".sock")
+	sock := shortSock(t, "relay")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)
@@ -422,7 +421,6 @@ func TestCloseAll(t *testing.T) {
 		}
 		_ = c.Close()
 	}
-	// The listener stays: a new connection works.
 	c, err := net.Dial("unix", sock)
 	if err != nil {
 		t.Fatal(err)
@@ -473,7 +471,6 @@ func TestFDsFlatAfterManyConnections(t *testing.T) {
 			}
 			_, _ = io.Copy(io.Discard, resp.Body)
 		} else {
-			// A client that sends a CONNECT and goes away.
 			_, _ = io.WriteString(c, "CONNECT x:443 HTTP/1.1\r\n\r\n")
 		}
 		_ = c.Close()
@@ -563,7 +560,6 @@ func TestRegistrar(t *testing.T) {
 	}
 }
 
-// connect opens a CONNECT tunnel through the relay.
 func connect(t *testing.T, sock string) net.Conn {
 	t.Helper()
 	c, err := net.Dial("unix", sock)
@@ -577,7 +573,6 @@ func connect(t *testing.T, sock string) net.Conn {
 	return c
 }
 
-// closeConn records whether Close was called.
 type closeConn struct {
 	net.Conn
 	closed chan struct{}
@@ -655,6 +650,50 @@ func TestConnectionCap(t *testing.T) {
 	})
 }
 
+// TestNodeConnectionCap checks the cap of all VMs together: a VM under its
+// own cap is refused while other VMs hold the node's connections.
+func TestNodeConnectionCap(t *testing.T) {
+	up := newUpstream(t)
+	r, sock, vm := newRelay(t, up, func(r *Relay) { r.MaxConns = 10; r.MaxConnsNode = 2 })
+	sock2 := shortSock(t, "relay-2")
+	ln, err := net.Listen("unix", sock2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vm2 := VM{SandboxID: "2b5f8a52-6a4e-4f63-9a8f-3f1d2c4b5a69", Subject: "s2", Generation: 1}
+	r.Start(ln, vm2)
+	t.Cleanup(func() { r.Detach(vm2.SandboxID) })
+
+	a := connect(t, sock)
+	defer func() { _ = a.Close() }()
+	b := connect(t, sock2)
+	over, err := net.Dial("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = over.Close() }()
+	_ = over.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := over.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+		t.Fatalf("connection over the node cap: %v, want EOF", err)
+	}
+	if got := r.Live(vm.SandboxID); got != 1 {
+		t.Fatalf("live connections of the first VM = %d, want 1", got)
+	}
+	_ = b.Close()
+	waitFor(t, func() bool { return r.Live(vm2.SandboxID) == 0 })
+	waitFor(t, func() bool {
+		c, err := net.Dial("unix", sock)
+		if err != nil {
+			return false
+		}
+		defer func() { _ = c.Close() }()
+		_ = c.SetDeadline(time.Now().Add(time.Second))
+		_, _ = io.WriteString(c, "GET http://x/ HTTP/1.1\r\nHost: x\r\n\r\n")
+		_, err = http.ReadResponse(bufio.NewReader(c), nil)
+		return err == nil
+	})
+}
+
 // flakyListener fails its first Accept calls with a passing error.
 type flakyListener struct {
 	net.Listener
@@ -672,7 +711,7 @@ func (l *flakyListener) Accept() (net.Conn, error) {
 func TestAcceptErrorsDoNotStopTheRelay(t *testing.T) {
 	up := newUpstream(t)
 	r, _, _ := newRelay(t, up)
-	sock := filepath.Join("/tmp", "relay-flaky-"+filepath.Base(t.TempDir())+".sock")
+	sock := shortSock(t, "relay-flaky")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)
@@ -816,5 +855,51 @@ func TestRegistrarRegisteredClosesAfterFirstSuccess(t *testing.T) {
 	}
 	if g.Registered() != ready {
 		t.Fatal("Registered returned another channel")
+	}
+}
+
+func TestRegistrarRunObservesEachResult(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) == 1 {
+			http.Error(w, "bad secret", http.StatusUnauthorized)
+		}
+	}))
+	defer srv.Close()
+	_, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error, 8)
+	g := &Registrar{
+		BaseURL: srv.URL, Secret: "s", Signer: NewSigner("node-a", "node-a-1", key),
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Millisecond, Retry: time.Millisecond,
+		Observe: func(err error) {
+			// Never block Run: only the first results are checked.
+			select {
+			case results <- err:
+			default:
+			}
+		},
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { g.Run(ctx); close(done) }()
+	var first, second error
+	for i, dst := range []*error{&first, &second} {
+		select {
+		case *dst = <-results:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("result %d did not arrive", i+1)
+		}
+	}
+	cancel()
+	<-done
+	var h *HTTPStatusError
+	if !errors.As(first, &h) || h.HTTPStatus() != http.StatusUnauthorized || !strings.Contains(first.Error(), "HTTP 401: bad secret") {
+		t.Fatalf("first result %v", first)
+	}
+	if second != nil {
+		t.Fatalf("second result %v", second)
 	}
 }

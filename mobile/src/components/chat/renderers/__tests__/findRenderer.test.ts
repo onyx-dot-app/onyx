@@ -65,17 +65,12 @@ describe("findRenderer", () => {
         "custom tool",
         makePacket({ type: "custom_tool_start", tool_name: "t" }),
       ],
-      // The fetch tool's wire type is "open_url_start", not "fetch_tool_start".
       ["fetch", makePacket({ type: "open_url_start" })],
       ["memory", makePacket({ type: "memory_tool_start" })],
       ["deep research plan", makePacket({ type: "deep_research_plan_start" })],
       [
         "research agent",
         makePacket({ type: "research_agent_start", research_task: "dig" }),
-      ],
-      [
-        "coding agent",
-        makePacket({ type: "coding_agent_start", query: "fix", repo: null }),
       ],
     ];
 

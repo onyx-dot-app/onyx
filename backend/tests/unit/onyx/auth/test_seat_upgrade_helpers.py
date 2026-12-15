@@ -66,7 +66,6 @@ class TestUserCurrentlyCountsTowardSeats:
         )
 
     def test_active_bot_user_counts(self) -> None:
-        # BOT account_type is included in the seat count by design.
         assert _user_currently_counts_toward_seats(_user(account_type=AccountType.BOT))
 
     def test_inactive_user_does_not_count(self) -> None:
@@ -159,7 +158,6 @@ class TestCEDelegationFallback:
     default ``False``."""
 
     def test_ce_returns_false(self) -> None:
-        # Simulate CE: noop returns the default supplied by users.py (False).
         with patch(
             "onyx.auth.users.fetch_ee_implementation_or_noop",
             side_effect=lambda _m, _n, default: lambda *_a, **_kw: default,

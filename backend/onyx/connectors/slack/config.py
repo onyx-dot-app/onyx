@@ -18,7 +18,6 @@ _INCLUDE_BOT_MESSAGES = "include_bot_messages"
 
 
 class SlackConnectorConfig(ConnectorConfig):
-    # A pattern list in regex mode still widens when a pattern is added.
     channels: Annotated[
         list[str] | None,
         FieldPolicy(

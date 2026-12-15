@@ -2,7 +2,6 @@
 # Azure subscription. Run with `terraform test` from the module directory.
 
 mock_provider "azurerm" {
-  # Key Vault access policies validate these as UUIDs.
   override_data {
     target = module.storage_sandbox_archive[0].data.azurerm_client_config.current
     values = {
@@ -26,8 +25,6 @@ variables {
   location          = "eastus"
   postgres_password = "not-a-real-password"
 
-  # The composition now refuses a public API server that no range restricts, so
-  # every case below has to say what it wants.
   api_server_authorized_ip_ranges = ["203.0.113.0/24"]
 }
 
@@ -436,6 +433,35 @@ run "managed_redis_can_still_be_asked_for" {
   }
 }
 
+run "the_pod_sandbox_pool_reaches_the_aks_module" {
+  command = plan
+
+  variables {
+    enable_sandbox_node_pool           = true
+    craft_sandbox_runtime              = "firecracker"
+    enable_craft_pod_sandbox_node_pool = true
+  }
+
+  assert {
+    condition     = contains(module.aks.node_pool_names, "sandboxpod") && contains(module.aks.node_pool_names, "sandbox")
+    error_message = "The composition should pass the pod sandbox pool flag to the aks module."
+  }
+}
+
+run "the_default_sandbox_pool_is_firecracker" {
+  command = plan
+
+  assert {
+    condition     = contains(module.aks.node_pool_names, "sandbox") && output.craft_sandbox_runtime == "firecracker"
+    error_message = "The composition must make the Firecracker sandbox pool by default."
+  }
+
+  assert {
+    condition     = yamldecode(output.sandbox_helm_values).craft.sandboxRuntime == "auto"
+    error_message = "The composition must pass the Helm values through from the aks module."
+  }
+}
+
 run "no_sandbox_archive_storage_by_default" {
   command = plan
 
@@ -453,7 +479,6 @@ run "the_sandbox_archive_storage_is_created_on_request" {
     enable_sandbox_archive_storage = true
   }
 
-  # Key, lifecycle and access behavior is covered by the storage module tests.
   assert {
     condition     = length(module.storage_sandbox_archive) == 1
     error_message = "enable_sandbox_archive_storage should create the archive account."

@@ -13,6 +13,10 @@ import { parseOauthAppCredentialJson } from "@/lib/credentials/utils";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import { ValidSources } from "@/lib/connectors/types/source";
+import {
+  keepConnectorReturnForSignIn,
+  useConnectorReturn,
+} from "@/lib/connectors/returnTo";
 
 interface GoogleOAuthSetupProps {
   source: ValidSources.GoogleDrive | ValidSources.Gmail;
@@ -27,6 +31,7 @@ interface GoogleOAuthSetupProps {
 export function GoogleOAuthSetup({ source }: GoogleOAuthSetupProps) {
   const t = useTranslations("admin.connectorsList");
   const navigation = useNavigation();
+  const returnTo = useConnectorReturn();
   const { isGlobalHolder } = usePermissionAuthority(
     Permission.MANAGE_CONNECTORS
   );
@@ -80,6 +85,10 @@ export function GoogleOAuthSetup({ source }: GoogleOAuthSetupProps) {
             appCredential: oauthAppCredential,
           });
       if (authUrl) {
+        keepConnectorReturnForSignIn(
+          isGmail ? "gmail" : "google-drive",
+          returnTo
+        );
         navigation.load(authUrl);
       } else {
         toast.error(errorMsg);

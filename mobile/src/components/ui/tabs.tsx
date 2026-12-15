@@ -26,8 +26,6 @@ import { cn } from "@/lib/utils";
 
 // Off the token scale, so it can't be a class.
 const LIST_BOTTOM_PADDING = 5;
-// No top padding to match: Opal's `pt-1` is on its no-scroll-arrows branch, and both call sites here
-// use the scrollable one.
 const TRIGGER_GAP = 8;
 const INDICATOR_HEIGHT = 2;
 const TRIGGER_ICON_SIZE = 14;
@@ -65,7 +63,6 @@ export interface TabsProps {
 }
 
 function TabsRoot({ value, onValueChange, children }: TabsProps) {
-  // Held here, not in the Triggers that measure them: the List's indicator is what consumes them.
   const [layouts, setLayouts] = useState<Record<string, TriggerLayout>>({});
 
   const setTriggerLayout = useCallback(
@@ -106,8 +103,6 @@ function TabsList({ children, rightChildren }: TabsListProps) {
   const layouts = useContext(LayoutsContext);
   const active = layouts[value];
 
-  // useMemo, not useRef: these are read during render to build the style, and the refs lint forbids
-  // reading a ref there. Same shape `Spinner` uses.
   const left = useMemo(() => new Animated.Value(0), []);
   const width = useMemo(() => new Animated.Value(0), []);
   const hasAnimated = useRef(false);
@@ -138,8 +133,6 @@ function TabsList({ children, rightChildren }: TabsListProps) {
   return (
     <View className="w-full flex-row items-center overflow-hidden bg-background-tint-00">
       <View className="min-w-0 flex-1">
-        {/* Declared before the strip so the indicator paints over it; RN has no z-index, which is
-            how Opal orders these two. */}
         <View className="absolute bottom-0 left-0 right-0 h-[1px] bg-border-02" />
         <ScrollView
           horizontal

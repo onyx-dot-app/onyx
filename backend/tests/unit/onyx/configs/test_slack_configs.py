@@ -61,8 +61,6 @@ def test_govslack_derives_every_host(raw: str, reload_with: Reload) -> None:
     assert cfg.SLACK_API_URL == "https://slack-gov.com/api/"
     assert cfg.SLACK_OAUTH_AUTHORIZE_URL == "https://slack-gov.com/oauth/v2/authorize"
     assert cfg.SLACK_OAUTH_ACCESS_URL == "https://slack-gov.com/api/oauth.v2.access"
-    assert cfg.SLACK_FILES_HOST == "files.slack-gov.com"
-    assert cfg.SLACK_APPS_URL == "https://api.slack-gov.com/apps"
 
 
 @pytest.mark.parametrize(
@@ -73,7 +71,6 @@ def test_govslack_derives_every_host(raw: str, reload_with: Reload) -> None:
         "https://slack-gov.com.evil.example.com/api/",
         "https://notslack-gov.com/api/",
         "slack-gov.com/api/",
-        # urlparse raises ValueError on an unclosed IPv6 bracket.
         "https://[slack-gov.com/api/",
     ],
 )
@@ -106,12 +103,3 @@ def test_is_slack_host_matches_the_configured_cloud(
 ) -> None:
     cfg = reload_with("https://slack-gov.com/api/")
     assert cfg.is_slack_host(netloc) is expected
-
-
-def test_egress_patterns_escape_the_domain(reload_with: Reload) -> None:
-    cfg = reload_with("https://slack-gov.com/api/")
-    assert cfg.slack_url_pattern("/api/.*") == "https://slack\\-gov\\.com/api/.*"
-    assert (
-        cfg.slack_files_url_pattern("/upload/v1/.*")
-        == "https://files\\.slack\\-gov\\.com/upload/v1/.*"
-    )

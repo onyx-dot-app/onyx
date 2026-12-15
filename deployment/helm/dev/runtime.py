@@ -13,11 +13,10 @@ import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from urllib.parse import urlsplit, urlunsplit
 
 API_SELECTOR = "app=api-server,app.kubernetes.io/instance=onyx"
-# Time a new traffic agent gets to register with the traffic manager.
 AGENT_REGISTRATION_GRACE = timedelta(seconds=30)
 
 
@@ -27,11 +26,28 @@ class Cluster:
     name: str = "onyx-dev"
     namespace: str = "onyx"
     sandbox_namespace: str = "onyx-sandboxes"
+    env_file_name: ClassVar[str] = ".vscode/.env.k8s"
 
     @property
     def context(self) -> str:
         """Return the explicit kubectl context for this kind cluster."""
         return f"kind-{self.name}"
+
+    @property
+    def kubectl(self) -> tuple[str, ...]:
+        """Return kubectl with the pinned context; never the current context."""
+        return ("kubectl", "--context", self.context)
+
+    def pinned_environment(
+        self,
+        settings: dict[str, str],  # noqa: ARG002 - subclasses pin deployed values
+    ) -> dict[str, str]:
+        """Return settings that personal env files cannot override."""
+        return {
+            "K8S_CONTEXT": self.context,
+            "SANDBOX_BACKEND": "kubernetes",
+            "SANDBOX_NAMESPACE": self.sandbox_namespace,
+        }
 
     def command(self, *args: str, capture: bool = True, timeout: float = 30) -> str:
         """Run a bounded command, keeping captured configuration and secrets out of terminal output."""
@@ -59,9 +75,7 @@ class Cluster:
     ) -> str:
         """Run kubectl with an explicit context, namespace, and request timeout."""
         return self.command(
-            "kubectl",
-            "--context",
-            self.context,
+            *self.kubectl,
             "--request-timeout=10s",
             "-n",
             namespace or self.namespace,
@@ -141,7 +155,6 @@ class Cluster:
             name = entry["name"]
             if "value" in entry:
                 value = str(entry["value"])
-                # Kubernetes expands earlier bindings, retaining unknown references.
                 env[name] = re.sub(
                     r"\$\((\w+)\)",
                     lambda m: env.get(m[1], m[0]),
@@ -188,7 +201,7 @@ class Cluster:
         settings = dict(self.deployment_env() if settings is None else settings)
         result = dict(os.environ)
         result.update(settings)
-        path = env_file or self.root / ".vscode/.env.k8s"
+        path = env_file or self.root / self.env_file_name
         if path.is_file():
             result.update(
                 {
@@ -224,11 +237,7 @@ class Cluster:
                             + (f":{url.port}" if url.port else "")
                         )
                     )
-        result.update(
-            K8S_CONTEXT=self.context,
-            SANDBOX_BACKEND="kubernetes",
-            SANDBOX_NAMESPACE=self.sandbox_namespace,
-        )
+        result.update(self.pinned_environment(settings))
         return result
 
     def database_environment(self, env_file: Path | None = None) -> dict[str, str]:
@@ -364,7 +373,6 @@ class Cluster:
         ):
             return False
         workloads = self.telepresence_workloads()
-        # Telepresence's InterceptDispositionType.ACTIVE is protobuf enum value 1.
         for workload in workloads:
             if workload.get("name") != name:
                 continue

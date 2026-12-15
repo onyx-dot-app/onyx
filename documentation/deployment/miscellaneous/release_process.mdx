@@ -8,33 +8,31 @@ icon: "rocket"
 
 ### GitHub
 
-Our [GitHub Releases](https://github.com/onyx-dot-app/onyx/releases) publish images to Docker Hub.
-Onyx has two types of releases:
+Our [GitHub Releases](https://github.com/onyx-dot-app/onyx/releases) publish images to Docker Hub. Onyx has two types of releases:
+
 - **Latest stable version** - Production-ready releases
 - **Pre-release version** - Beta releases for testing
 
 The `main` branch of the [Onyx repository](https://github.com/onyx-dot-app/onyx) is our development branch.
 
 <Warning>
-  Although we try to keep `main` stable through CI/CD tests and code reviews,
-  we do not recommend using `main` in production environments.
+  Although we try to keep `main` stable through CI/CD tests and code reviews, we do not recommend using `main` in production environments.
 </Warning>
 
 ### Docker Hub
 
-[Docker Hub](https://hub.docker.com/r/onyxdotapp/onyx) hosts the actual container images.
-New images are published every night from the `main` branch and when a new release is cut.
+[Docker Hub](https://hub.docker.com/r/onyxdotapp/onyx) hosts the actual container images. New images are published every night from the `main` branch and when a new release is cut.
 
 To identify the latest images programmatically, use our API endpoint:
 
-```
+```text
 https://cloud.onyx.app/api/versions
 ```
 
 This endpoint returns the current latest stable and beta versions available on Docker Hub.
 
 <Tip>
-  If you don't specify a version when deploying Onyx, you will get the latest nightly builds.
+  If you do not set a version, Onyx uses the `latest` tag. It points to the latest stable release.
 </Tip>
 
 ## Versioning Scheme
@@ -43,17 +41,18 @@ Onyx follows [Semantic Versioning (SemVer)](https://semver.org/).
 
 **Standard Version Format:**
 
-```
+```text
 major.minor.hotfix
 ```
 
 **Pre-release Version Format:**
 
-```
+```text
 major.minor.hotfix-beta.betahotfix
 ```
 
 **Examples:**
+
 - Stable release: `1.2.3`
 - Pre-release: `5.1.0-beta.1`
 - Beta hotfix: `5.1.0-beta.2`
@@ -64,19 +63,21 @@ major.minor.hotfix-beta.betahotfix
   - **Hotfix version** - Incremented only when backporting bugfixes to releases
 </Note>
 
-### Docker Files and Helm Charts
+### Docker Images and Helm Charts
 
-Changes to Docker files and Helm charts increment the version numbers in their respective files.
+Docker images are tagged with the Onyx version of the release. The Helm chart has its own version, `version` in `Chart.yaml`. Each change to the chart increments it.
 
 ## Release Schedule
 
 Onyx ships a new minor release every two weeks. Each release has a two-week cycle:
 
 **Week 1 (pre-release):**
+
 - `main` is frozen into a new `release/vX.Y` branch
 - Only `vX.Y.0-beta.N` pre-releases are cut from this branch
 
 **Week 2 (stable):**
+
 - Only stable `vX.Y.N` releases are cut from the previous week's release branch
 - No new release branch is created
 
@@ -90,13 +91,11 @@ The next cycle starts the following week with `release/vX.(Y+1)`.
 
 ## Update Best Practices
 
-To maintain a stable deployment, we recommend staying on the latest stable release.
-These are tagged with a version number like `v5.0.0`.
+To maintain a stable deployment, we recommend staying on the latest stable release. These are tagged with a version number like `v5.0.0`.
 
 <Steps>
   <Step title="Check Versions API for Stable Version Tag">
-    Compare your current version with the version tag of the latest stable release.
-    The versions endpoint is public and does not require authentication.
+    Compare your current version with the version tag of the latest stable release. The versions endpoint is public and does not require authentication.
 
     ```bash
     curl -X GET "https://cloud.onyx.app/api/versions"
@@ -109,25 +108,24 @@ These are tagged with a version number like `v5.0.0`.
       "stable":{
         "onyx":"v5.0.0",
         "relational_db":"postgres:15.2-alpine",
-        "index":"opensearchproject/opensearch:3.6.0",
-        "nginx":"nginx:1.25.5-alpine"},
+        "index":"opensearchproject/opensearch:3.10.1",
+        "nginx":"nginx:1.30.7-alpine"},
         "dev":{
           "onyx":"v5.1.0-beta.0",
           "relational_db":"postgres:15.2-alpine",
-          "index":"opensearchproject/opensearch:3.6.0",
-          "nginx":"nginx:1.25.5-alpine"
+          "index":"opensearchproject/opensearch:3.10.1",
+          "nginx":"nginx:1.30.7-alpine"
         },
         "migration":{
           "onyx":"airgapped-intfloat-nomic-migration",
           "relational_db":"postgres:15.2-alpine",
-          "index":"opensearchproject/opensearch:3.6.0",
-          "nginx":"nginx:1.25.5-alpine"
+          "index":"opensearchproject/opensearch:3.10.1",
+          "nginx":"nginx:1.30.7-alpine"
         }
       }
     }
     ```
   </Step>
-
   <Step title="Launch Onyx with the Version Tag">
     <Note>
       Don't forget the `v` prefix! I.e. `v5.0.0` is correct, `5.0.0` is incorrect.
@@ -135,14 +133,12 @@ These are tagged with a version number like `v5.0.0`.
 
     <AccordionGroup>
       <Accordion title="Docker Pull Images">
-        Check out the Compose files of the same version, then specify the version tag in the environment.
-        New images need the services that their own Compose files define.
-        See [Upgrading](/deployment/local/docker#upgrading) to keep local edits to the Compose files.
+        Check out the Compose files of the same version, then specify the version tag in the environment. New images need the services that their own Compose files define. See [Upgrading](/deployment/local/docker#upgrading) to keep local edits to the Compose files and to back up OpenSearch before a release that ships a newer OpenSearch.
 
         ```bash
         git fetch origin tag v<MAJOR>.<MINOR>.<HOTFIX>
         git switch --detach v<MAJOR>.<MINOR>.<HOTFIX>
-
+        
         IMAGE_TAG=v<MAJOR>.<MINOR>.<HOTFIX> docker compose -f docker-compose.prod.yml up -d --pull always --force-recreate
         ```
       </Accordion>
@@ -151,22 +147,21 @@ These are tagged with a version number like `v5.0.0`.
     <Accordion title="Docker Build Images">
       Pull the release branch from GitHub or just the tagged version and build the images.
 
-      The release branch is where the latest stable version is published.
-      Release branches are named `release/v<MAJOR>.<MINOR>`.
+      The release branch is where the latest stable version is published. Release branches are named `release/v<MAJOR>.<MINOR>`.
 
       In the Onyx repo:
 
       ```bash From Release Branch
       git fetch origin release/v5.0
       git switch release/v5.0
-
+      
       docker compose -f docker-compose.prod.yml up -d --build --force-recreate
       ```
 
       ```bash From Tagged Version
       git fetch origin tag v5.0.0
       git switch --detach v5.0.0
-
+      
       docker compose -f docker-compose.prod.yml up -d --build --force-recreate
       ```
     </Accordion>
@@ -184,8 +179,7 @@ These are tagged with a version number like `v5.0.0`.
 
 ### First upgrade to the shared agent runtime
 
-The shared agent runtime changes how servers track active chat responses.
-Old and new servers cannot coordinate concurrent writes to the same conversation.
+The shared agent runtime changes how servers track active chat responses. Old and new servers cannot coordinate concurrent writes to the same conversation.
 
 Before starting servers with the shared runtime:
 
@@ -195,5 +189,4 @@ Before starting servers with the shared runtime:
 
 Closing browser connections does not stop active responses. A disconnected response can continue running on its server.
 
-Update the backend before updating clients that check chat readiness.
-Those clients keep input blocked until the backend confirms completion.
+Update the backend before updating clients that check chat readiness. Those clients keep input blocked until the backend confirms completion.

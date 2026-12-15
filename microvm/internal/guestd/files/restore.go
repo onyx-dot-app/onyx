@@ -41,7 +41,6 @@ type RestoreSummary struct {
 	Roots         []string
 }
 
-// hashReader counts and hashes what it reads, and fails past max.
 type hashReader struct {
 	r   io.Reader
 	h   hash.Hash
@@ -62,21 +61,48 @@ func (h *hashReader) Read(p []byte) (int, error) {
 // Restore extracts a capture archive from r into the session. Nothing in
 // the session changes unless the whole archive is valid and matches the
 // size and SHA-256 of spec.
+// checkArchive checks the header of an archive stream: its SHA-256 (hex,
+// returned in lower case), its size, and the limits of the call.
+func (s *Store) checkArchive(sha string, size int64, req Limits) (string, Limits, error) {
+	lim, err := s.limits(req)
+	if err != nil {
+		return "", lim, err
+	}
+	want := strings.ToLower(sha)
+	if !hexSHA256.MatchString(want) {
+		return "", lim, fmt.Errorf("%w: sha256 must be 64 hex characters", ErrInvalid)
+	}
+	if size <= 0 {
+		return "", lim, fmt.Errorf("%w: size_bytes must be positive", ErrInvalid)
+	}
+	if size > lim.StoredBytes {
+		return "", lim, fmt.Errorf("%w: archive of %d bytes is over %d", ErrLimit, size, lim.StoredBytes)
+	}
+	return want, lim, nil
+}
+
+// verifyArchive reads what is left of the stream after the tar end, still
+// inside the decoded budget of br, and checks the whole stream against the
+// header.
+func verifyArchive(br io.Reader, hr *hashReader, size int64, want string) error {
+	if _, err := io.Copy(io.Discard, br); err != nil {
+		return archiveErr(err)
+	}
+	if _, err := io.Copy(io.Discard, hr); err != nil {
+		return archiveErr(err)
+	}
+	if got := hex.EncodeToString(hr.h.Sum(nil)); hr.n != size || got != want {
+		return fmt.Errorf("%w: got %d bytes with sha256 %s, the header says %d bytes with %s",
+			ErrArchive, hr.n, got, size, want)
+	}
+	return nil
+}
+
 func (s *Store) Restore(ctx context.Context, spec RestoreSpec, r io.Reader) (RestoreSummary, error) {
 	var sum RestoreSummary
-	lim, err := s.limits(spec.Limits)
+	want, lim, err := s.checkArchive(spec.SHA256, spec.Size, spec.Limits)
 	if err != nil {
 		return sum, err
-	}
-	want := strings.ToLower(spec.SHA256)
-	if !hexSHA256.MatchString(want) {
-		return sum, fmt.Errorf("%w: sha256 must be 64 hex characters", ErrInvalid)
-	}
-	if spec.Size <= 0 {
-		return sum, fmt.Errorf("%w: size_bytes must be positive", ErrInvalid)
-	}
-	if spec.Size > lim.StoredBytes {
-		return sum, fmt.Errorf("%w: archive of %d bytes is over %d", ErrLimit, spec.Size, lim.StoredBytes)
 	}
 	roots, err := s.roots(spec.Roots)
 	if err != nil {
@@ -116,36 +142,75 @@ func (s *Store) Restore(ctx context.Context, spec RestoreSpec, r io.Reader) (Res
 	defer zr.Close()
 	br := &budgetReader{r: zr}
 	x := &extractor{root: st, lim: lim, allowed: setOf(roots), sum: &sum, present: map[string]bool{},
-		buf: make([]byte, 1<<20), budget: br}
+		made: map[string]bool{}, buf: make([]byte, 1<<20), budget: br,
+		own: func(name string) error { return s.own(st, name) }}
 	if err := x.run(ctx, tar.NewReader(br)); err != nil {
 		return sum, err
 	}
-	// The hash covers the whole stream: read what is left after the tar end,
-	// still inside the decoded budget.
-	if _, err := io.Copy(io.Discard, br); err != nil {
-		return sum, archiveErr(err)
+	if err := verifyArchive(br, hr, spec.Size, want); err != nil {
+		return sum, err
 	}
-	if _, err := io.Copy(io.Discard, hr); err != nil {
-		return sum, archiveErr(err)
-	}
-	got := hex.EncodeToString(hr.h.Sum(nil))
-	if hr.n != spec.Size || got != want {
-		return sum, fmt.Errorf("%w: got %d bytes with sha256 %s, the header says %d bytes with %s",
-			ErrArchive, hr.n, got, spec.Size, want)
+	swap, err := x.liftTopFiles(roots)
+	if err != nil {
+		return sum, err
 	}
 	if err := x.finish(); err != nil {
 		return sum, err
 	}
 
-	if err := swapRoots(root, staging, roots, x.present); err != nil {
+	if err := swapRoots(root, staging, swap, x.present); err != nil {
 		return sum, err
 	}
+	if x.liftedTop {
+		// The files are at the top level now. An empty TopFilesRoot that a
+		// daemon without TopFilesRoot restored is left over.
+		if fi, err := root.Lstat(TopFilesRoot); err == nil && fi.IsDir() {
+			_ = root.Remove(TopFilesRoot)
+		}
+	}
 	for _, r := range roots {
-		if x.present[r] {
+		if x.present[r] || (r == TopFilesRoot && len(x.topFiles) > 0) {
 			sum.Roots = append(sum.Roots, r)
 		}
 	}
 	return sum, nil
+}
+
+// liftTopFiles moves the files under TopFilesRoot to the top of the staging
+// directory, so that the swap puts each one in place as its own root. It
+// returns the names to swap.
+func (x *extractor) liftTopFiles(roots []string) ([]string, error) {
+	swap := make([]string, 0, len(roots)+len(x.topFiles))
+	inSwap := make(map[string]bool, len(roots)+len(x.topFiles))
+	for _, r := range roots {
+		if r != TopFilesRoot && !inSwap[r] {
+			swap = append(swap, r)
+			inSwap[r] = true
+		}
+	}
+	if !x.present[TopFilesRoot] {
+		return swap, nil
+	}
+	for _, f := range x.topFiles {
+		if x.present[f] {
+			return nil, fmt.Errorf("%w: %s/%s: the archive also has a root %q", ErrArchive, TopFilesRoot, f, f)
+		}
+		if err := x.root.Rename(TopFilesRoot+"/"+f, f); err != nil {
+			return nil, err
+		}
+		x.present[f] = true
+		// A caller may also name the file as a root; swap it once.
+		if !inSwap[f] {
+			swap = append(swap, f)
+			inSwap[f] = true
+		}
+	}
+	delete(x.present, TopFilesRoot)
+	x.liftedTop = true
+	if err := x.root.Remove(TopFilesRoot); err != nil {
+		return nil, err
+	}
+	return swap, nil
 }
 
 // rename is root.Rename; tests replace it to inject failures.
@@ -320,9 +385,58 @@ type extractor struct {
 	allowed map[string]bool
 	sum     *RestoreSummary
 	present map[string]bool
-	dirs    []dirMode
-	buf     []byte
-	budget  *budgetReader
+	// made holds the directories created so far.
+	made      map[string]bool
+	entries   int64
+	dirs      []dirMode
+	buf       []byte
+	budget    *budgetReader
+	own       func(name string) error
+	topFiles  []string
+	liftedTop bool
+}
+
+// entry counts one member, or one parent directory that a member needs.
+func (x *extractor) entry() error {
+	x.entries++
+	if x.entries > x.lim.Entries {
+		return fmt.Errorf("%w: more than %d entries", ErrLimit, x.lim.Entries)
+	}
+	return nil
+}
+
+// mkdir creates dir if it is missing. The parents of dir must exist.
+func (x *extractor) mkdir(dir string) error {
+	if x.made[dir] {
+		return nil
+	}
+	if err := x.root.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return archiveErr(err)
+	}
+	if fi, err := x.root.Lstat(dir); err != nil || !fi.IsDir() {
+		return fmt.Errorf("%w: %q is not a directory", ErrArchive, dir)
+	}
+	if err := x.own(dir); err != nil {
+		return err
+	}
+	x.made[dir] = true
+	x.sum.Directories++
+	return nil
+}
+
+func (x *extractor) mkdirParents(name string) error {
+	for i := range len(name) {
+		if name[i] != '/' || x.made[name[:i]] {
+			continue
+		}
+		if err := x.entry(); err != nil {
+			return err
+		}
+		if err := x.mkdir(name[:i]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // allow sets the decoded budget for entries members so far.
@@ -366,6 +480,15 @@ func (x *extractor) memberName(h *tar.Header) (string, error) {
 	if len(parts) == 1 && h.Typeflag != tar.TypeDir {
 		return "", bad("a capture root must be a directory")
 	}
+	if parts[0] == TopFilesRoot && len(parts) > 1 {
+		f := parts[1]
+		switch {
+		case len(parts) > 2 || h.Typeflag != tar.TypeReg:
+			return "", bad("only regular files go in " + TopFilesRoot)
+		case f == TopFilesRoot || strings.HasPrefix(f, ".craft-"):
+			return "", bad("reserved file name")
+		}
+	}
 	return n, nil
 }
 
@@ -384,25 +507,25 @@ func (x *extractor) run(ctx context.Context, tr *tar.Reader) error {
 			return archiveErr(err)
 		}
 		entries++
-		if entries > x.lim.Entries {
-			return fmt.Errorf("%w: more than %d entries", ErrLimit, x.lim.Entries)
+		if err := x.entry(); err != nil {
+			return err
 		}
 		name, err := x.memberName(h)
 		if err != nil {
 			return err
 		}
+		if err := x.mkdirParents(name); err != nil {
+			return err
+		}
 		mode := fs.FileMode(h.Mode) & fs.ModePerm
 		switch h.Typeflag {
 		case tar.TypeDir:
-			if err := x.root.MkdirAll(name, 0o700); err != nil {
-				return archiveErr(err)
+			if err := x.mkdir(name); err != nil {
+				return err
 			}
-			fi, err := x.root.Lstat(name)
-			if err != nil || !fi.IsDir() {
-				return fmt.Errorf("%w: member %q: not a directory", ErrArchive, h.Name)
+			if name != TopFilesRoot {
+				x.dirs = append(x.dirs, dirMode{name: name, mode: mode, hdr: h})
 			}
-			x.dirs = append(x.dirs, dirMode{name: name, mode: mode, hdr: h})
-			x.sum.Directories++
 		case tar.TypeReg:
 			if h.Size < 0 {
 				return fmt.Errorf("%w: member %q: negative size", ErrArchive, h.Name)
@@ -416,8 +539,10 @@ func (x *extractor) run(ctx context.Context, tr *tar.Reader) error {
 				return err
 			}
 			x.sum.Files++
+			if top, f, ok := strings.Cut(name, "/"); ok && top == TopFilesRoot {
+				x.topFiles = append(x.topFiles, f)
+			}
 		default:
-			// Links, devices, FIFOs, sparse and other members.
 			return fmt.Errorf("%w: member %q: type %q is not allowed", ErrArchive, h.Name, h.Typeflag)
 		}
 		x.present[strings.SplitN(name, "/", 2)[0]] = true
@@ -425,11 +550,6 @@ func (x *extractor) run(ctx context.Context, tr *tar.Reader) error {
 }
 
 func (x *extractor) file(name string, mode fs.FileMode, h *tar.Header, tr *tar.Reader) error {
-	if d := parentOf(name); d != "." {
-		if err := x.root.MkdirAll(d, 0o700); err != nil {
-			return archiveErr(err)
-		}
-	}
 	f, err := x.root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		if errors.Is(err, fs.ErrExist) {
@@ -449,6 +569,9 @@ func (x *extractor) file(name string, mode fs.FileMode, h *tar.Header, tr *tar.R
 	}
 	if err != nil {
 		return archiveErr(err)
+	}
+	if err := x.own(name); err != nil {
+		return err
 	}
 	_ = x.root.Chtimes(name, h.ModTime, h.ModTime)
 	return nil

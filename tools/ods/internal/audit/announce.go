@@ -95,7 +95,9 @@ func PlanAnnouncement(opts AnnounceOptions) AnnouncePlan {
 	repeats := map[string][]string{}
 	retried := map[string][]string{}
 	announced := map[int]bool{}
+	policyCount := 0
 	count := 0
+	severities := map[Severity]int{}
 	for _, a := range opts.Failing {
 		var fresh []Advisory
 		firstTS := ""
@@ -119,8 +121,14 @@ func PlanAnnouncement(opts AnnounceOptions) AnnouncePlan {
 			}
 			continue
 		}
-		count += len(fresh)
+
 		for _, adv := range fresh {
+			if adv.ReleasePolicy {
+				policyCount++
+			} else {
+				count++
+				severities[cmp.Or(adv.Severity, SeverityCritical)]++
+			}
 			lines = append(lines, fmt.Sprintf("• %s in *%s*: %s (%s) %s%s", advisoryLink(adv), imageLabel(adv.Images),
 				a.Package, a.Ecosystem, versionLabel(a.Versions), issueLink(a)))
 		}
@@ -137,12 +145,15 @@ func PlanAnnouncement(opts AnnounceOptions) AnnouncePlan {
 		}
 	}
 
-	if count > 0 {
-		noun := "critical CVEs"
-		if count == 1 {
-			noun = "critical CVE"
+	if count+policyCount > 0 {
+		var counts []string
+		if count > 0 {
+			counts = append(counts, cveCount(count, severities))
 		}
-		text := []string{fmt.Sprintf("*🚨 Audit failed on %s: %d %s* %s", opts.Branch, count, noun, opts.Owner)}
+		if policyCount > 0 {
+			counts = append(counts, fmt.Sprintf("security release requirements: %d", policyCount))
+		}
+		text := []string{fmt.Sprintf("*🚨 Audit failed on %s: %s* %s", opts.Branch, strings.Join(counts, ", "), opts.Owner)}
 		if opts.AuditURL != "" {
 			text = append(text, fmt.Sprintf("*Audit:* <%s|failed run>", opts.AuditURL))
 		}
@@ -167,6 +178,27 @@ func PlanAnnouncement(opts AnnounceOptions) AnnouncePlan {
 	}
 	sort.Ints(plan.Issues)
 	return plan
+}
+
+func cveCount(count int, severities map[Severity]int) string {
+	noun := "CVEs"
+	if count == 1 {
+		noun = "CVE"
+	}
+	var present []Severity
+	for _, sev := range []Severity{SeverityCritical, SeverityHigh, SeverityModerate, SeverityLow, SeverityUnknown} {
+		if severities[sev] > 0 {
+			present = append(present, sev)
+		}
+	}
+	if len(present) == 1 {
+		return fmt.Sprintf("%d %s %s", count, present[0], noun)
+	}
+	parts := make([]string, len(present))
+	for i, sev := range present {
+		parts[i] = fmt.Sprintf("%d %s", severities[sev], sev)
+	}
+	return fmt.Sprintf("%d %s (%s)", count, noun, strings.Join(parts, ", "))
 }
 
 func threadOf(adv Advisory, threads map[string]string) string {
@@ -232,7 +264,6 @@ func commandBlocks(intro string, cmds []string) []string {
 	}
 	size := 0
 	for _, cmd := range cmds {
-		// The fences and the intro take the rest of the budget.
 		if size+runeLen(cmd)+1 > slackMessageLimit-runeLen(intro)-10 {
 			flush()
 			size = 0

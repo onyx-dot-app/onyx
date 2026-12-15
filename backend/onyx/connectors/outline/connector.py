@@ -99,7 +99,6 @@ class OutlineConnector(LoadConnector, PollConnector):
             doc_updated_at=(
                 time_str_to_utc(updated_at_str) if updated_at_str is not None else None
             ),
-            # NOTE: doc_created_at population not yet verified against live data
             doc_created_at=(
                 time_str_to_utc(created_at_str) if created_at_str is not None else None
             ),
@@ -134,7 +133,6 @@ class OutlineConnector(LoadConnector, PollConnector):
             doc_updated_at=(
                 time_str_to_utc(updated_at_str) if updated_at_str is not None else None
             ),
-            # NOTE: doc_created_at population not yet verified against live data
             doc_created_at=(
                 time_str_to_utc(created_at_str) if created_at_str is not None else None
             ),
@@ -191,7 +189,6 @@ class OutlineConnector(LoadConnector, PollConnector):
                     start_ind=start_ind,
                 )
 
-                # Apply time filtering if specified
                 filtered_batch: list[Document | HierarchyNode] = [
                     doc for doc in doc_batch if time_filter is None or time_filter(doc)
                 ]
@@ -214,11 +211,9 @@ class OutlineConnector(LoadConnector, PollConnector):
             raise ConnectorMissingCredentialError("Outline")
 
         try:
-            # Use auth.info endpoint for validation
             _ = self.outline_client.post("auth.info", data={})
 
         except OutlineClientRequestFailedError as e:
-            # Check for HTTP status codes
             if e.status_code == 401:
                 raise CredentialExpiredError(
                     "Your Outline credentials appear to be invalid or expired (HTTP 401)."

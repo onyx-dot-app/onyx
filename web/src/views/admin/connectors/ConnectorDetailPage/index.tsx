@@ -32,7 +32,7 @@ import {
   toast,
 } from "@opal/layouts";
 import { CardLoader, IconLoader } from "@opal/loaders";
-import { markdown } from "@opal/utils";
+import { cn, markdown, prefersReducedMotion } from "@opal/utils";
 import { SvgPlugBroken } from "@opal/illustrations";
 import {
   SvgArrowLeft,
@@ -145,14 +145,13 @@ function Main({ ccPairId }: { ccPairId: number }) {
     canResolveRuns: false,
   });
   const panelRef = useRef<HTMLDivElement>(null);
-  // Counts View Errors clicks with no index run to focus, each of which resets the panel's filters and scrolls it into view.
   const [errorsRequest, setErrorsRequest] = useState(0);
   // Stacked under the column, the panel is out of view, so it scrolls there.
   useEffect(() => {
     if (errorsRequest > 0) {
       panelRef.current?.scrollIntoView({
         block: "nearest",
-        behavior: "smooth",
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
       });
     }
   }, [errorsRequest]);
@@ -181,12 +180,9 @@ function Main({ ccPairId }: { ccPairId: number }) {
   } = useStatusChange(ccPair || null);
 
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
-  // A Manage menu action in flight: the Manage button spins meanwhile.
   const [busy, setBusy] = useState(false);
   const deleteConnectorModal = useCreateModal();
-  // Counts the status card's asks to open the checks card.
   const [checksExpandRequest, setChecksExpandRequest] = useState(0);
-  // One window drives the Indexing tab's chart and run list.
   const [timeWindow, setTimeWindow] = useState<PickedWindow>(() =>
     pickWindow(DEFAULT_PAIR_WINDOW)
   );
@@ -208,7 +204,6 @@ function Main({ ccPairId }: { ccPairId: number }) {
       setOpenRun(null);
       return;
     }
-    // The address also echoes the page's own picks, which already hold this run.
     setOpenRun((current) =>
       current?.id === linkedRunId && current.kind === linkedRunKind
         ? current
@@ -370,7 +365,7 @@ function Main({ ccPairId }: { ccPairId: number }) {
   if (isLoadingCCPair) {
     return (
       <SettingsLayouts.Root width="xl" narrowGutters>
-        <BackToConnectors />
+        <BackToConnectors narrow />
         <PanelPageBody>
           <ConnectorTabs
             value="configurations"
@@ -415,10 +410,8 @@ function Main({ ccPairId }: { ccPairId: number }) {
     navigation.go(`/admin/connectors/${source}/edit/${ccPair.id}`);
   const onEdit = canOpenEditForm ? openEditForm : null;
   const canManageInlineFiles = source === "file" && can(ccPair, "edit");
-  // A credential-less source's pair holds a placeholder credential with no account or checks.
   const takesCredential = getCredentialSpec(source) !== null;
 
-  // Unlike `paused`, this excludes INVALID, whose menu still offers the re-index rows, disabled with a reason, once it has indexed.
   const strictlyPaused = ccPair.status === ConnectorCredentialPairStatus.PAUSED;
   const held = ccPair.indexing_hold;
   const runStarted = hasStartedARun(
@@ -429,7 +422,6 @@ function Main({ ccPairId }: { ccPairId: number }) {
   const tab = runStarted ? pickedTab : "configurations";
   // While held, the menu offers Start Indexing in place of the re-index rows; a check run in flight releases the hold itself.
   const canStartIndexing = held !== null && held.reason !== "checks_running";
-  // The reason a row is disabled is its tooltip.
   const reIndexBlocked = ccPair.indexing
     ? t("manageMenu.reIndex.tooltip.indexing")
     : ccPair.status === ConnectorCredentialPairStatus.INVALID
@@ -469,7 +461,6 @@ function Main({ ccPairId }: { ccPairId: number }) {
           },
         ]
       : [];
-  // The route refuses a second sync while one is queued or running.
   const syncOpen =
     ccPair.permission_syncing ||
     ccPair.last_permission_sync_attempt_status ===
@@ -564,8 +555,9 @@ function Main({ ccPairId }: { ccPairId: number }) {
         />
       </deleteConnectorModal.Provider>
 
-      <BackToConnectors />
+      <BackToConnectors narrow={!activityPanel.open} />
       <SettingsLayouts.Header
+        width={activityPanel.open ? undefined : "sm"}
         icon={getSourceMetadata(source).icon}
         title={ccPair.name}
         editable={canOperate}
@@ -596,7 +588,6 @@ function Main({ ccPairId }: { ccPairId: number }) {
                       {t("manageMenu.trigger.label")}
                     </Button>
                   </Dropdown.Trigger>
-                  {/* The mock sizes the menu to its rows. */}
                   <Dropdown.Data
                     label={t("manageMenu.trigger.label")}
                     items={manageItems}
@@ -758,7 +749,7 @@ function ConnectorTabs({
 }
 
 /** The back link, in the admin top bar beside the sidebar button while there is one. */
-function BackToConnectors() {
+function BackToConnectors({ narrow = false }: { narrow?: boolean }) {
   const t = useTranslations("admin.connector");
   const navigation = useNavigation();
   const topBar = useAdminTopBar();
@@ -774,15 +765,22 @@ function BackToConnectors() {
   );
   if (topBar !== null) return createPortal(link, topBar);
   return (
-    // Section's padding is inline, so the narrow gutter comes off the margin: 16 px, then 8 below 816 px of page.
     <Section
       alignItems="start"
-      width="auto"
+      width="full"
       height="fit"
-      padding={2}
-      className="m-2 @max-[51rem]/settings-page:mx-0"
+      className={cn(narrow && BESIDE.columnBand)}
     >
-      {link}
+      {/* Section's padding is inline, so the narrow gutter comes off the margin: 16 px, then 8 below 816 px of page. */}
+      <Section
+        alignItems="start"
+        width="auto"
+        height="fit"
+        padding={2}
+        className="m-2 @max-[51rem]/settings-page:mx-0"
+      >
+        {link}
+      </Section>
     </Section>
   );
 }

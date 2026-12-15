@@ -3,6 +3,7 @@ import traceback
 from onyx.agents.models import RunFailure
 from onyx.agents.runtime import RunFailed
 from onyx.configs.app_configs import DEV_MODE
+from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.exceptions import ClassifiedLLMError, litellm_exception_to_safe_error
@@ -71,9 +72,6 @@ def build_empty_llm_response_error(
     model = llm.config.model_name
     finish_reason = message.stop_reason
 
-    # A refusal/content-filter stop is a deliberate model decision (HTTP 200
-    # with no content), not a transport failure — retrying the same request
-    # against the same model will not help.
     if finish_reason in _REFUSAL_FINISH_REASONS:
         model_suggestion = (
             " (e.g. Claude Opus 4.8)" if provider == LlmProviderNames.ANTHROPIC else ""
@@ -188,10 +186,26 @@ def chat_error(
         )
     elif info.finish_reason is not None:
         details["finish_reason"] = info.finish_reason
-    return StreamingError(
+    packet = StreamingError(
         error=info.message,
         stack_trace=stack,
         error_code=info.error_code,
         is_retryable=info.is_retryable,
         details=details,
+    )
+    packet._from_llm = True
+    return packet
+
+
+def unhandled_stream_error(error: Exception) -> StreamingError:
+    """Client payload for an exception that escapes the chat stream handlers.
+
+    Only OnyxError detail is client-safe; other exception text stays in server logs.
+    """
+    if isinstance(error, OnyxError):
+        return chat_error(error)
+    return StreamingError(
+        error="An unexpected error occurred. Please try again.",
+        error_code=OnyxErrorCode.INTERNAL_ERROR.code,
+        is_retryable=True,
     )

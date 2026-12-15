@@ -23,7 +23,6 @@ func newTestCA(t *testing.T, name string) *testcerts.CA {
 	return ca
 }
 
-// certs returns the CommonNames of the certificates in a PEM bundle.
 func certs(t *testing.T, path string) []string {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -65,8 +64,6 @@ func TestInstallEgressCA(t *testing.T) {
 	if got := strings.Join(certs(t, p.Anchor), ","); got != "egress one" {
 		t.Fatalf("anchor %s", got)
 	}
-	// A new CA replaces the old one (a CA rotation, or a saved disk whose
-	// overlay holds the old bundle).
 	if err := InstallEgressCA(p, ca2.PEM); err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +80,6 @@ func TestInstallEgressCA(t *testing.T) {
 	if st, _ := os.Stat(p.Bundle); st.Mode().Perm() != 0o644 {
 		t.Fatalf("bundle mode %v", st.Mode())
 	}
-	// A link at the bundle path is replaced, not followed.
 	target := filepath.Join(dir, "elsewhere.crt")
 	if err := os.WriteFile(target, pub1.PEM, 0o644); err != nil {
 		t.Fatal(err)
@@ -146,14 +142,12 @@ func TestInstallEgressCANSS(t *testing.T) {
 	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("certutil calls:\n%s\nwant:\n%s", raw, strings.Join(want, "\n"))
 	}
-	// A failing certutil does not fail the install (the system store is set).
 	if err := os.WriteFile(tool, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := InstallEgressCA(p, newTestCA(t, "egress two").PEM); err != nil {
 		t.Fatal(err)
 	}
-	// No database: skipped.
 	p.NSSDB = filepath.Join(dir, "none")
 	if err := InstallEgressCA(p, newTestCA(t, "egress three").PEM); err != nil {
 		t.Fatal(err)
@@ -237,7 +231,6 @@ func TestInstallEgressCAFailedRestore(t *testing.T) {
 	if err := InstallEgressCA(p, ca1.PEM); err == nil || !strings.Contains(err.Error(), "inconsistent") {
 		t.Fatalf("failed restore: %v", err)
 	}
-	// The bundle holds a CA that no anchor names: later installs refuse.
 	writeFile = writeFileAtomic
 	if err := InstallEgressCA(p, ca2.PEM); err == nil || !strings.Contains(err.Error(), "inconsistent") {
 		t.Fatalf("install after a failed restore: %v", err)

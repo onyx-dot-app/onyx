@@ -57,7 +57,6 @@ export function useConnectorSources(): ConnectorSources {
     queryFn: ({ signal }) => getConnectorSources(signal),
   });
 
-  // Not gated on the vector DB — a federated connector is queried live, indexed or not.
   const federated = useQuery({
     queryKey: QUERY_KEYS.federatedSources(serverUrl),
     enabled: serverUrl !== null,

@@ -3,6 +3,8 @@ from typing import Any
 
 import pytest
 
+from tests.utils.secret_names import TestSecret
+
 
 @pytest.fixture
 def confluence_connector_config() -> dict[str, Any]:
@@ -22,14 +24,14 @@ def confluence_connector_config() -> dict[str, Any]:
 
 
 @pytest.fixture
-def confluence_credential_json() -> dict[str, Any]:
+def confluence_credential_json(
+    test_secrets: dict[TestSecret, str],
+) -> dict[str, Any]:
     username = os.environ.get("CONFLUENCE_USER_NAME")
-    access_token = os.environ.get("CONFLUENCE_ACCESS_TOKEN")
 
-    assert username, "CONFLUENCE_USERNAME environment variable is required"
-    assert access_token, "CONFLUENCE_ACCESS_TOKEN environment variable is required"
+    assert username, "CONFLUENCE_USER_NAME environment variable is required"
 
     return {
         "confluence_username": username,
-        "confluence_access_token": access_token,
+        "confluence_access_token": test_secrets[TestSecret.CONFLUENCE_ACCESS_TOKEN],
     }

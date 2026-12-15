@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 
 from ee.onyx.db.user_tenant_mapping import (
     accept_user_invite,
     approve_user_invite,
     deny_user_invite,
+    has_tenant_mapping,
 )
 from ee.onyx.server.tenants.models import (
     ApproveUserRequest,
@@ -21,10 +22,13 @@ from onyx.auth.invited_users import (
 )
 from onyx.auth.permissions import require_permission
 from onyx.auth.users import User
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import Permission
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.server.usage_limits import check_team_invites, team_admission
 from onyx.utils.logger import setup_logger
+from shared_configs.configs import IS_PLAYGROUND
 from shared_configs.contextvars import (
     CURRENT_TENANT_ID_CONTEXTVAR,
     get_current_tenant_id,
@@ -36,7 +40,6 @@ router = APIRouter(prefix="/tenants")
 
 
 def invite_self_to_tenant(email: str, tenant_id: str) -> None:
-    # The pending list lives in the target tenant's KV store, not the caller's.
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
     try:
         pending_users = get_pending_users()
@@ -87,9 +90,9 @@ def list_pending_users(
 
 
 @router.post("/users/invite/approve")
-async def approve_user(
+def approve_user(
     approve_user_request: ApproveUserRequest,
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
 ) -> None:
     # Approving rewrites the catalog row for this email in every tenant, so only
     # act on an address that asked to join this one.
@@ -100,29 +103,55 @@ async def approve_user(
         )
 
     tenant_id = get_current_tenant_id()
-    approve_user_invite(email, tenant_id)
+    with team_admission(tenant_id):
+        with get_session_with_current_tenant() as db_session:
+            check_team_invites(db_session, tenant_id, user.email, [email])
+        approve_user_invite(email, tenant_id)
+
+
+def _check_team_place(email: str, tenant_id: str) -> None:
+    """Check that the team the user is joining has room for them.
+
+    Runs in the team's tenant, because that is where its users and invites
+    are stored."""
+    token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
+    try:
+        with get_session_with_current_tenant() as db_session:
+            check_team_invites(db_session, tenant_id, email, [email])
+    finally:
+        CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
 
 @router.post("/users/invite/accept")
-async def accept_invite(
+def accept_invite(
     invite_request: RequestInviteRequest,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
 ) -> None:
     """
     Accept an invitation to join a tenant.
     """
-    try:
-        accept_user_invite(
-            user.email,
-            invite_request.tenant_id,
-            [
-                (account.oauth_name, account.account_id)
-                for account in user.oauth_accounts
-            ],
+    tenant_id = invite_request.tenant_id
+    # On the playground, refuse a user who is not invited, before looking at
+    # the team. Otherwise anyone could find out whether a team is full.
+    if IS_PLAYGROUND and not has_tenant_mapping(user.email, tenant_id):
+        raise OnyxError(
+            OnyxErrorCode.NOT_FOUND, "No invitation to this team was found."
         )
-    except Exception as e:
-        logger.exception("Failed to accept invite: %s", str(e))
-        raise HTTPException(status_code=500, detail="Failed to accept invitation")
+    with team_admission(tenant_id):
+        if IS_PLAYGROUND:
+            _check_team_place(user.email, tenant_id)
+        try:
+            accept_user_invite(
+                user.email,
+                tenant_id,
+                [
+                    (account.oauth_name, account.account_id)
+                    for account in user.oauth_accounts
+                ],
+            )
+        except Exception as e:
+            logger.exception("Failed to accept invite: %s", str(e))
+            raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, "Failed to accept invitation")
 
 
 @router.post("/users/invite/deny")
@@ -137,4 +166,4 @@ async def deny_invite(
         deny_user_invite(user.email, invite_request.tenant_id)
     except Exception as e:
         logger.exception("Failed to deny invite: %s", str(e))
-        raise HTTPException(status_code=500, detail="Failed to deny invitation")
+        raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, "Failed to deny invitation")

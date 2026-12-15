@@ -1,5 +1,4 @@
 // `packets` align to assistant messages by ordinal — one list per assistant turn, in order.
-
 import { BackendMessage, Message, MessageType } from "./interfaces";
 import { MessageTreeState } from "./messageTree";
 import { Packet } from "./streamingModels";
@@ -14,8 +13,12 @@ export function processRawChatHistory(
   let agentMessageInd = 0;
 
   rawMessages.forEach((messageInfo) => {
-    const packetsForMessage = packets[agentMessageInd];
-    if (messageInfo.message_type === "assistant") {
+    // Only assistant messages own a packet list.
+    const isAssistant = messageInfo.message_type === "assistant";
+    const packetsForMessage = isAssistant
+      ? packets[agentMessageInd]
+      : undefined;
+    if (isAssistant) {
       agentMessageInd++;
     }
 

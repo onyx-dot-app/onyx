@@ -1,0 +1,166 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import {
+  Button,
+  MessageCard,
+  Text,
+  type SearchableTableSearch,
+  type TableColumn,
+} from "@opal/components";
+import { IllustrationContent, Section } from "@opal/layouts";
+import { SvgPlus } from "@opal/icons";
+import MoreMenu from "@/sections/customize/MoreMenu";
+import { SvgUnPlugged } from "@opal/illustrations";
+import { useNavigation } from "@opal/navigation";
+import {
+  newIntegrationHref,
+  setUpCatalogEntryHref,
+} from "@/lib/customize/paths";
+import { useRequestedIntegrations } from "@/lib/integrations/hooks";
+import type { RequestedServer } from "@/lib/integrations/types";
+import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { needTransport } from "@/lib/plugins/needs";
+import { Permission } from "@/lib/types";
+import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
+import { integrationLogo } from "@/sections/integrations/integrationLogo";
+
+interface RequestedServers {
+  /** The servers that match the search. */
+  servers: RequestedServer[];
+  /** All the servers, for the pill. */
+  total: number;
+  /** The list failed to load, so an empty list says nothing. */
+  failed: boolean;
+  retry: () => void;
+}
+
+/** The MCP servers the organization's plugins need and no integration
+ * serves, matching the page search. */
+export function useRequestedServers(search: string): RequestedServers {
+  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
+  const { data, error, mutate } = useRequestedIntegrations(isGlobalHolder);
+  return {
+    servers: (data ?? []).filter((server) =>
+      `${server.name} ${server.url}`.toLocaleLowerCase().includes(search)
+    ),
+    total: data?.length ?? 0,
+    failed: error !== undefined,
+    retry: () => void mutate(),
+  };
+}
+
+interface RequestedIntegrationsProps {
+  requested: RequestedServers;
+  /** The page's search bar, shared with the integrations table. */
+  search: SearchableTableSearch;
+}
+
+/** The Requested pill of the admin Integrations page: each needed server in
+ * the same table as the integrations. A row, or its menu, opens the setup page
+ * of the server's catalog entry, or else the add form filled in for the
+ * server. */
+export default function RequestedIntegrations({
+  requested,
+  search,
+}: RequestedIntegrationsProps) {
+  const t = useTranslations("admin.integrations.requested");
+  const columnCopy = useTranslations("admin.integrations.columns");
+  const setUpCopy = useTranslations("admin.integrations.catalog");
+  const menuCopy = useTranslations("skills.adminTable");
+  const navigation = useNavigation();
+
+  function setUp(server: RequestedServer) {
+    navigation.go(
+      server.catalog_key
+        ? setUpCatalogEntryHref(server.catalog_key)
+        : newIntegrationHref({
+            name: server.name,
+            serverUrl: server.url,
+            transport: needTransport(server),
+          })
+    );
+  }
+
+  const columns: TableColumn<RequestedServer>[] = [
+    {
+      kind: "data",
+      field: "name",
+      title: columnCopy("name"),
+      weight: 60,
+      truncate: true,
+      cell: (name, server) => (
+        <AdminNameCell
+          icon={integrationLogo({
+            name,
+            shape: "mcp_server",
+            server_url: server.url,
+          })}
+          title={name}
+          description={server.url}
+        />
+      ),
+    },
+    {
+      kind: "display",
+      id: "usedBy",
+      title: t("usedBy"),
+      width: { weight: 30 },
+      cell: (server) => (
+        <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
+          {t("plugins", {
+            name: server.plugins[0]?.name ?? "",
+            others: server.plugins.length - 1,
+          })}
+        </Text>
+      ),
+    },
+    {
+      kind: "actions",
+      showColumnVisibility: false,
+      showSorting: false,
+      cell: (server) => (
+        <MoreMenu
+          label={menuCopy("menu", { name: server.name })}
+          items={[
+            {
+              kind: "action",
+              id: "add",
+              icon: SvgPlus,
+              title: setUpCopy("setUp"),
+              onSelect: () => setUp(server),
+            },
+          ]}
+        />
+      ),
+    },
+  ];
+
+  return (
+    <AdminTable
+      label={t("title")}
+      items={requested.servers}
+      columns={columns}
+      getRowId={(server) => server.url}
+      onRowClick={setUp}
+      getRowLabel={(server) => setUpCopy("setUpLabel", { name: server.name })}
+      search={search}
+      emptyState={
+        requested.failed ? (
+          <Section gap={2} height="auto">
+            <MessageCard variant="error" title={t("loadFailed")} />
+            <Button prominence="secondary" onClick={requested.retry}>
+              {t("retry")}
+            </Button>
+          </Section>
+        ) : (
+          <IllustrationContent
+            illustration={SvgUnPlugged}
+            title={t("title")}
+            description={t("description")}
+          />
+        )
+      }
+    />
+  );
+}

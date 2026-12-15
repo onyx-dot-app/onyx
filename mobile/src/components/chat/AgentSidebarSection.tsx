@@ -8,7 +8,6 @@ import { buildAgentRail, MinimalAgent } from "@/chat/agents";
 import { useSelectAgent } from "@/hooks/useLiveAgent";
 import SvgOnyxOctagon from "@/icons/onyx-octagon";
 
-// Sidebar "Agents" rail: pinned agents + the active agent, then a gallery link. Tap = new chat.
 export function AgentSidebarSection() {
   const { setFolded } = useSidebar();
   const { agents } = useAgents();

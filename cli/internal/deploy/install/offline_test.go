@@ -10,8 +10,6 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/deploy/dockercmd"
 )
 
-// offlineDockerHandler answers like a healthy host that already holds images
-// for two releases (and a floating tag, which names nothing reproducible).
 func offlineDockerHandler(c dockercmd.Command) (dockercmd.Result, error) {
 	if strings.Contains(argv(c), "images --format") {
 		return dockercmd.Result{Stdout: "edge\nv4.4.6\nv4.2.0\n"}, nil
@@ -93,7 +91,7 @@ func TestOfflineInstallNeverReachesTheRegistry(t *testing.T) {
 	shimDockerOnPath(t)
 	runner := &fakeRunner{handler: func(c dockercmd.Command) (dockercmd.Result, error) {
 		if strings.Contains(argv(c), "config --images") {
-			return dockercmd.Result{Stdout: "onyxdotapp/onyx-backend:v4.4.6\nonyxdotapp/code-interpreter:latest\n"}, nil
+			return dockercmd.Result{Stdout: "onyxdotapp/onyx-backend:v4.4.6\nopensearchproject/opensearch:3.6.0\n"}, nil
 		}
 		return offlineDockerHandler(c)
 	}}
@@ -133,7 +131,7 @@ func TestOfflineInstallNeverReachesTheRegistry(t *testing.T) {
 func TestOfflineInstallNamesTheMissingImage(t *testing.T) {
 	isolateEnv(t)
 	shimDockerOnPath(t)
-	const missing = "onyxdotapp/code-interpreter:latest"
+	const missing = "opensearchproject/opensearch:3.6.0"
 	runner := &fakeRunner{handler: func(c dockercmd.Command) (dockercmd.Result, error) {
 		a := argv(c)
 		switch {

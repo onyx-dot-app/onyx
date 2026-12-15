@@ -243,7 +243,6 @@ def test_runs_of_every_pair_merge_newest_first_and_name_their_pair(
     ]
     assert response.items[0].cc_pair.name == second.name
     assert response.items[0].cc_pair.source == DocumentSource.GOOGLE_DRIVE
-    # An admin operates every pair, and Google Drive resolves documents.
     assert response.items[0].cc_pair.can_resolve is True
     assert response.total_items == 3
 
@@ -277,7 +276,6 @@ def test_a_shared_group_sync_logged_on_an_unreadable_pair_names_a_readable_one(
 ) -> None:
     reader = create_test_user(db_session, "monitor_runs_reader")
     mark = _mark()
-    # Confluence runs one group sync for all its pairs and logs it on one of them.
     readable = _create_cc_pair(
         db_session, "Monitor Runs Confluence Public", source=DocumentSource.CONFLUENCE
     )
@@ -323,7 +321,6 @@ def test_a_shared_group_sync_on_a_sibling_pair_supersedes_a_failure(
     )
     old = _group_sync(db_session, first, far, PermissionSyncStatus.FAILED, mark)
     new = _group_sync(db_session, second, far + 1, PermissionSyncStatus.FAILED, mark)
-    # A sibling's sync still in progress settles nothing yet.
     running = _group_sync(
         db_session, first, far + 2, PermissionSyncStatus.IN_PROGRESS, mark
     )
@@ -358,7 +355,6 @@ def test_a_creator_reads_their_private_pair_but_cannot_resolve_it(
     drive = _create_cc_pair(
         db_session, "Monitor Runs Own Drive", AccessType.PRIVATE, creator=creator
     )
-    # The web connector does not resolve single documents.
     web = _create_cc_pair(
         db_session,
         "Monitor Runs Own Web",

@@ -121,6 +121,12 @@ connector_external_group_sync_generator_task -> _timed_perform_external_group_sy
   remove_stale_external_groups                rows this cycle did not confirm
 ```
 
+Google Drive group sync lists users' folders, Google groups' members and
+shared drives' members `CRAWL_WORKERS` (16) at a time
+(`ee/onyx/external_permissions/google_drive/group_sync.py`). The source API
+limiter still paces the calls. When the folder phase fails, the other running
+crawls stop at their next folder.
+
 Google Drive (per user and per Google group) and Confluence (per user) skip a
 user or group they cannot read and yield a `SyncEntityFailure` for it. Users
 and groups are skipped whole, never yielded with part of their membership. A
@@ -159,7 +165,7 @@ group with the same raw ID and the domain roster.
 
 **The lease.** The open attempt row is the per-pair lock. Partial unique indexes
 allow one `NOT_STARTED` or `IN_PROGRESS` row per cc-pair for each sync kind.
-`background/celery/tasks/shared/lease_heartbeat.py:LeaseHeartbeat` renews
+`utils/lease_heartbeat.py:LeaseHeartbeat` renews
 `heartbeat_at` and the progress counts while the row is `IN_PROGRESS`. The beat
 reaper fails a row whose lease expired, and a doc sync row with no progress for
 `PERMISSION_SYNC_STALL_TIMEOUT`. A worker whose renewal finds no row, or that
@@ -196,11 +202,14 @@ runs.
    prefix, so "Engineering" in Confluence and in Jira stay apart, and it
    lowercases. An ID built by hand differs only in case or prefix. The match
    then fails closed: the user loses access, and the sync looks healthy. The
-   doc sync and group sync writes apply it for you. The indexing write
-   (`onyx/db/document.py:upsert_documents`) stores group IDs as the connector
-   gives them, so a connector that sets `external_access` during indexing must
-   namespace its group IDs itself (see `add_prefix` in
-   `ee/onyx/external_permissions/google_drive/doc_sync.py`). A change to the
+   Connectors yield bare IDs on every path, and storage always applies it: the
+   doc sync and group sync writes, the indexing write
+   (`onyx/db/document.py:upsert_documents`) and the hierarchy node writes
+   (`onyx/access/utils.py:build_ext_group_names_for_storage`). A connector or
+   access builder that applies it too stores the prefix twice. Only code that
+   reads stored IDs builds the namespaced form:
+   `backend/tests/unit/onyx/access/test_group_id_prefix_fence.py` lists that
+   code. A change to the
    namespacing needs a full doc sync and group sync, not a reindex, because the
    Postgres rows hold the old IDs.
 3. `never-widen-first` **Never clear or widen access before the new value is
@@ -316,7 +325,10 @@ runs.
   widens the run feed to the whole source.
 - **Two clocks.** Doc sync, group sync and the metadata sync run on separate
   schedules. A document's group ID and that group's members can update at
-  different times.
+  different times. A group's public flag is part of each document's index
+  access, so when group sync adds or removes a public group, it marks the
+  pair's indexed documents that carry the group for metadata sync
+  (`ee/onyx/db/external_perm.py`).
 - **Group sync errors go to `BackgroundError`**, which no API reads
   ([[background-jobs]]).
 

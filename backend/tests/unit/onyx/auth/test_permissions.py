@@ -12,9 +12,12 @@ from fastapi import Request
 from onyx.auth.permissions import (
     ALL_PERMISSIONS,
     CE_UNGATED_PERMISSIONS,
+    DEFAULT_GROUP_TOGGLEABLE_PERMISSIONS,
     IMPLIED_PERMISSIONS,
     NON_TOGGLEABLE_PERMISSIONS,
+    PERMISSION_REGISTRY,
     get_effective_permissions,
+    has_explicit_permission,
     has_global_permission,
     has_permission,
     require_permission,
@@ -22,6 +25,8 @@ from onyx.auth.permissions import (
 )
 from onyx.auth.users import get_anonymous_user
 from onyx.db.enums import Permission, PermissionAuthority
+from onyx.db.permissions import parse_permission_values
+from onyx.db.plugin import assert_can_create_plugins
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.variable_functionality import global_version
@@ -37,11 +42,6 @@ def _request(token_scopes: list[Permission] | None = None) -> Request:
     if token_scopes is not None:
         state.token_scopes = token_scopes
     return cast(Request, SimpleNamespace(state=state))
-
-
-# ---------------------------------------------------------------------------
-# resolve_effective_permissions
-# ---------------------------------------------------------------------------
 
 
 class TestResolveEffectivePermissions:
@@ -193,11 +193,6 @@ class TestResolveEffectivePermissions:
         assert "basic" not in result
 
 
-# ---------------------------------------------------------------------------
-# get_effective_permissions (expands implied at read time)
-# ---------------------------------------------------------------------------
-
-
 class TestGetEffectivePermissions:
     def setup_method(self) -> None:
         """Ensure EE mode is set so CE ungating does not interfere."""
@@ -288,10 +283,16 @@ class TestCEUngatedPermissions:
     def test_ce_ungated_set_contains_add_agents(self) -> None:
         assert Permission.ADD_AGENTS in CE_UNGATED_PERMISSIONS
 
-
-# ---------------------------------------------------------------------------
-# require_permission (FastAPI dependency)
-# ---------------------------------------------------------------------------
+    def test_create_tokens_ce_ungated_implied_and_toggleable(self) -> None:
+        user = MagicMock()
+        user.effective_permissions = ["basic"]
+        tokens = {Permission.CREATE_INTEGRATIONS, Permission.CREATE_PLUGINS}
+        assert tokens <= get_effective_permissions(user)
+        assert tokens <= DEFAULT_GROUP_TOGGLEABLE_PERMISSIONS
+        assert tokens <= {p for e in PERMISSION_REGISTRY for p in e.permissions}
+        assert {p.value for p in tokens} <= resolve_effective_permissions(
+            {Permission.MANAGE_ACTIONS.value, Permission.MANAGE_PLUGINS.value}
+        )
 
 
 class TestRequirePermission:
@@ -369,6 +370,25 @@ class TestRequirePermission:
         with pytest.raises(OnyxError) as exc_info:
             await dep(request=_request([Permission.READ_SEARCH]), user=user)
         assert exc_info.value.error_code == OnyxErrorCode.INSUFFICIENT_PERMISSIONS
+
+    @pytest.mark.asyncio
+    async def test_pat_scope_caps_plugin_creation_past_the_route(self) -> None:
+        """Plugin creation checks create:plugins below the route gate, so the
+        token cap must reach it there too."""
+        user = MagicMock()
+        user.effective_permissions = ["basic", "create:plugins"]
+        user.is_group_manager = False
+
+        dep = require_permission(Permission.READ_SEARCH)
+        await dep(request=_request([Permission.READ_SEARCH]), user=user)
+        with pytest.raises(OnyxError, match="permission to add plugins"):
+            assert_can_create_plugins(user)
+
+        scopes = [Permission.READ_SEARCH, Permission.CREATE_PLUGINS]
+        await dep(request=_request(scopes), user=user)
+        assert_can_create_plugins(user)
+        await dep(request=_request(None), user=user)
+        assert_can_create_plugins(user)
 
     @pytest.mark.asyncio
     async def test_pat_scope_caps_admin(self) -> None:
@@ -558,7 +578,6 @@ class TestHasPermissionAuthority:
         )
 
     def test_global_outranks_scoped(self) -> None:
-        # holds the token globally AND is a manager → GLOBAL wins
         user = self._user(["manage:document_sets"], is_manager=True)
         assert (
             has_permission(user, Permission.MANAGE_DOCUMENT_SETS)
@@ -568,10 +587,8 @@ class TestHasPermissionAuthority:
     def test_has_global_permission_true_only_for_global(self) -> None:
         holder = self._user(["manage:document_sets"])
         assert has_global_permission(holder, Permission.MANAGE_DOCUMENT_SETS) is True
-        # SCOPED manager → not global
         manager = self._user(["basic"], is_manager=True)
         assert has_global_permission(manager, Permission.MANAGE_DOCUMENT_SETS) is False
-        # NONE → not global
         plain = self._user(["basic"])
         assert has_global_permission(plain, Permission.MANAGE_DOCUMENT_SETS) is False
 
@@ -579,6 +596,27 @@ class TestHasPermissionAuthority:
 # ---------------------------------------------------------------------------
 # API-surface scope registration (pins the spec, not the impl)
 # ---------------------------------------------------------------------------
+
+
+class TestHasExplicitPermission:
+    """has_explicit_permission counts a grant of the permission itself, never
+    admin rights."""
+
+    def _user(self, perms: list[str]) -> MagicMock:
+        user = MagicMock()
+        user.effective_permissions = perms
+        return user
+
+    def test_true_when_granted(self) -> None:
+        user = self._user(["basic", "read:mcp_chat_files"])
+        assert has_explicit_permission(user, Permission.READ_MCP_CHAT_FILES)
+
+    @pytest.mark.parametrize("perms", [["admin"], ["basic"], []])
+    def test_false_without_the_grant_even_for_admin(self, perms: list[str]) -> None:
+        user = self._user(perms)
+        assert not has_explicit_permission(user, Permission.READ_MCP_CHAT_FILES)
+        if perms == ["admin"]:
+            assert has_global_permission(user, Permission.READ_MCP_CHAT_FILES)
 
 
 class TestApiSurfaceScopeRegistration:
@@ -602,10 +640,11 @@ class TestApiSurfaceScopeRegistration:
     def test_implied_set_matches_spec(self) -> None:
         assert {p.value for p in Permission.IMPLIED} == self.EXPECTED_IMPLIED
 
-    def test_non_toggleable_is_implied_plus_basic_admin_craft_and_skills(self) -> None:
-        # manage:skills is the curator role — resolved, never granted.
+    def test_non_toggleable_is_implied_plus_basic_admin_craft_and_plugins(self) -> None:
+        # manage:plugins is the curator role — resolved, never granted.
         assert {p.value for p in NON_TOGGLEABLE_PERMISSIONS} == (
-            self.EXPECTED_IMPLIED | {"basic", "admin", "craft_sandbox", "manage:skills"}
+            self.EXPECTED_IMPLIED
+            | {"basic", "admin", "craft_sandbox", "manage:plugins"}
         )
 
     def test_implication_edges_match_spec(self) -> None:
@@ -624,3 +663,43 @@ class TestApiSurfaceScopeRegistration:
             "generate:image",
             "use:llm_gateway",
         }
+
+
+@pytest.mark.usefixtures("enable_ee")
+class TestLegacyManageSkillsAlias:
+    """manage:skills reads as manage:plugins for one release."""
+
+    def test_old_value_parses_to_manage_plugins(self) -> None:
+        assert Permission("manage:skills") is Permission.MANAGE_PLUGINS
+        assert parse_permission_values(["manage:skills"]) == [Permission.MANAGE_PLUGINS]
+
+    def test_request_body_accepts_old_value(self) -> None:
+        from ee.onyx.server.user_group.models import BulkSetPermissionsRequest
+
+        request = BulkSetPermissionsRequest.model_validate_json(
+            '{"permissions": ["manage:skills"]}'
+        )
+        assert request.permissions == [Permission.MANAGE_PLUGINS]
+        assert Permission.MANAGE_PLUGINS in NON_TOGGLEABLE_PERMISSIONS
+
+    def test_user_with_old_value_keeps_access(self) -> None:
+        user = MagicMock()
+        user.effective_permissions = ["basic", "manage:skills"]
+        user.is_group_manager = False
+        assert (
+            has_permission(user, Permission.MANAGE_PLUGINS)
+            is PermissionAuthority.GLOBAL
+        )
+
+    @pytest.mark.asyncio
+    async def test_token_with_old_scope_keeps_access(self) -> None:
+        user = MagicMock()
+        user.effective_permissions = ["admin"]
+        token_scopes = parse_permission_values(["manage:skills"])
+
+        dep = require_permission(Permission.MANAGE_PLUGINS)
+        assert await dep(request=_request(token_scopes), user=user) is user
+        with pytest.raises(OnyxError):
+            await require_permission(Permission.MANAGE_AGENTS)(
+                request=_request(token_scopes), user=user
+            )

@@ -11,7 +11,6 @@ import {
   isSearchToolPacket,
 } from "./packetUtils";
 
-// Helper to create a mock packet with a specific type
 function createPacket(
   type: PacketType,
   placement?: Partial<Placement>
@@ -146,17 +145,13 @@ describe("packetUtils", () => {
       expect(isActualToolCallPacket(packet)).toBe(false);
     });
 
-    // Test that isActualToolCallPacket is consistent with isToolPacket
-    // (i.e., it's a subset of tool packets minus reasoning)
     test("isActualToolCallPacket is isToolPacket minus reasoning packets", () => {
-      // All actual tool call types should also be tool packets
       actualToolCallTypes.forEach((packetType) => {
         const packet = createPacket(packetType);
         expect(isToolPacket(packet, false)).toBe(true);
         expect(isActualToolCallPacket(packet)).toBe(true);
       });
 
-      // Reasoning packets should be tool packets but NOT actual tool calls
       const reasoningPacket1 = createPacket(PacketType.REASONING_START);
       const reasoningPacket2 = createPacket(PacketType.REASONING_DELTA);
 

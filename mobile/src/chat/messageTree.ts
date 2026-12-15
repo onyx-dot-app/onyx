@@ -111,7 +111,6 @@ export function upsertMessages(
     }
   });
 
-  // force the batch's last message as latest, overriding the loop above
   if (makeLatestChildMessage && messagesToAddClones.length > 0) {
     const lastMessage = messagesToAddClones[messagesToAddClones.length - 1];
     if (!lastMessage) {
@@ -190,7 +189,6 @@ export function getLatestMessageChain(messages: MessageTreeState): Message[] {
   }
 
   let currentMessage: Message | undefined = root;
-  // system root isn't part of the visible chain
   if (root.nodeId !== SYSTEM_NODE_ID && root.type !== "system") {
     chain.push(root);
   }
@@ -215,41 +213,6 @@ export function getLatestMessageChain(messages: MessageTreeState): Message[] {
   return chain;
 }
 
-export function getLastSuccessfulMessageId(
-  messages: MessageTreeState,
-  chain?: Message[],
-): number | null {
-  const messageChain = chain || getLatestMessageChain(messages);
-  for (let i = messageChain.length - 1; i >= 0; i--) {
-    const message = messageChain[i];
-    if (!message) {
-      console.error(`Message ${i} not found in the message chain.`);
-      continue;
-    }
-
-    if (message.type !== "error" && message.messageId !== undefined) {
-      return message.messageId ?? null;
-    }
-  }
-
-  // chain all errors/empty → fall back to the system node
-  const systemMessage = messages.get(SYSTEM_NODE_ID);
-  if (systemMessage) {
-    const childNodeId = systemMessage.latestChildNodeId;
-    if (childNodeId !== null && childNodeId !== undefined) {
-      const firstRealMessage = messages.get(childNodeId);
-      if (firstRealMessage && firstRealMessage.type !== "error") {
-        return firstRealMessage.messageId ?? null;
-      }
-    }
-    // -3 (synthetic root) here is intentional; the send caller maps it to null
-    // (PR3, mirroring web's useChatController) — matches web.
-    return systemMessage.messageId ?? null;
-  }
-
-  return null;
-}
-
 interface BuildEmptyMessageParams {
   messageType: "user" | "assistant";
   parentNodeId: number;
@@ -259,7 +222,6 @@ interface BuildEmptyMessageParams {
 }
 
 export function buildEmptyMessage(params: BuildEmptyMessageParams): Message {
-  // negative temp id avoids colliding with backend messageIds
   const tempNodeId = -1 * Date.now() - (params.nodeIdOffset || 0);
   return {
     nodeId: tempNodeId,

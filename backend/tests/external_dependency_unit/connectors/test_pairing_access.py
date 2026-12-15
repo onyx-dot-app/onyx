@@ -17,7 +17,6 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from tests.external_dependency_unit.conftest import create_test_user
 
-# Any id works: an admin sees every group, and a basic user sees none.
 _GROUP_ID = 1
 
 
@@ -143,7 +142,6 @@ def test_restricted_needs_the_cc_pair_ids_backfill(
         )
         is OnyxErrorCode.FEATURE_NOT_AVAILABLE
     )
-    # A pair that is already restricted can still change its groups.
     _validate(
         db_session,
         admin,

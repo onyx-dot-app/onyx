@@ -117,7 +117,6 @@ func Compare(baselinePath, currentPath string, threshold float64) (*Result, erro
 				cr, cg, cb, ca = current.At(currentBounds.Min.X+x, currentBounds.Min.Y+y).RGBA()
 			}
 
-			// Convert from 16-bit to 8-bit
 			br8 := float64(br >> 8)
 			bg8 := float64(bg >> 8)
 			bb8 := float64(bb >> 8)
@@ -127,7 +126,6 @@ func Compare(baselinePath, currentPath string, threshold float64) (*Result, erro
 			cb8 := float64(cb >> 8)
 			ca8 := float64(ca >> 8)
 
-			// Check if channels differ beyond threshold
 			isDiff := math.Abs(br8-cr8) > thresholdValue ||
 				math.Abs(bg8-cg8) > thresholdValue ||
 				math.Abs(bb8-cb8) > thresholdValue ||
@@ -135,10 +133,8 @@ func Compare(baselinePath, currentPath string, threshold float64) (*Result, erro
 
 			if isDiff {
 				diffPixels++
-				// Highlight in magenta for diff overlay
 				diffImage.Set(x, y, color.RGBA{R: 255, G: 0, B: 255, A: 255})
 			} else {
-				// Dim the unchanged pixel (30% opacity of the current image)
 				diffImage.Set(x, y, color.RGBA{
 					R: uint8(cr8 * 0.3),
 					G: uint8(cg8 * 0.3),
@@ -182,7 +178,6 @@ func CompareDirectories(baselineDir, currentDir string, threshold float64) ([]Re
 		return nil, fmt.Errorf("failed to list current directory: %w", err)
 	}
 
-	// Build maps for lookup
 	baselineMap := make(map[string]string, len(baselineFiles))
 	for _, f := range baselineFiles {
 		baselineMap[filepath.Base(f)] = f
@@ -193,7 +188,6 @@ func CompareDirectories(baselineDir, currentDir string, threshold float64) ([]Re
 		currentMap[filepath.Base(f)] = f
 	}
 
-	// Collect all unique names
 	allNames := make(map[string]struct{})
 	for name := range baselineMap {
 		allNames[name] = struct{}{}
@@ -265,7 +259,6 @@ func SaveDiffImage(img image.Image, path string) error {
 	return nil
 }
 
-// decodePNG reads and decodes a PNG file.
 func decodePNG(path string) (image.Image, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -281,7 +274,6 @@ func decodePNG(path string) (image.Image, error) {
 	return img, nil
 }
 
-// listPNGs returns all .png files in a directory (non-recursive).
 func listPNGs(dir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -304,7 +296,6 @@ func listPNGs(dir string) ([]string, error) {
 	return pngs, nil
 }
 
-// statusOrder returns a sort priority for each status.
 func statusOrder(s Status) int {
 	switch s {
 	case StatusChanged:

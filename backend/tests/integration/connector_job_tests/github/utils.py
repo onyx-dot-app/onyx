@@ -49,7 +49,6 @@ class GitHubManager:
         try:
             repo = self.github_client.get_repo(f"{repo_owner}/{repo_name}")
 
-            # Check if we have admin permissions
             if not repo.permissions.admin:
                 logger.error(
                     "No admin permissions for repository %s/%s", repo_owner, repo_name
@@ -104,10 +103,8 @@ class GitHubManager:
             org = self.github_client.get_organization(repo_owner)
             team = org.get_team_by_slug(team_slug)
 
-            # Add team to repository
             team.add_to_repos(repo)
 
-            # Set team permissions on the repository
             team.set_repo_permission(repo, permission)
 
             logger.info(
@@ -145,7 +142,6 @@ class GitHubManager:
             org = self.github_client.get_organization(repo_owner)
             team = org.get_team_by_slug(team_slug)
 
-            # Remove team from repository
             team.remove_from_repos(repo)
 
             logger.info(
@@ -179,7 +175,6 @@ class GitHubManager:
             if hasattr(repo, "visibility"):
                 return repo.visibility
             else:
-                # Fallback for older GitHub API versions
                 return "private" if repo.private else "public"
 
         except GithubException as e:

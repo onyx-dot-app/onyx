@@ -13,7 +13,7 @@ root="${1:?usage: check-artifacts.sh <export dir>}/craft-fc"
 fc_version="$(sed -n 's/^ARG FC_VERSION=//p' "${here}/Dockerfile.artifacts")"
 fc_tarball_sha256="$(sed -n 's/^ARG FC_TARBALL_SHA256=//p' "${here}/Dockerfile.artifacts")"
 kernel_tag="$(sed -n 's/^ARG KERNEL_TAG=//p' "${here}/Dockerfile.artifacts")"
-kernel_release="${kernel_tag#microvm-kernel-}"
+kernel_release="$(sed -E 's/^(microvm-)?kernel[0-9.]*-//' <<<"${kernel_tag}")"
 kernel_release="${kernel_release%%-*}"
 fragment="${here}/kernel/config-fragment"
 failed=0
@@ -33,7 +33,6 @@ for f in vmlinux vmlinux.config firecracker jailer SOURCE.md \
   if [ -s "${root}/${f}" ]; then pass "${f} exists"; else fail "${f} is missing or empty"; fi
 done
 
-# ELF magic, ELFCLASS64 and e_machine EM_X86_64 (0x3e).
 header="$(od -An -tx1 -N20 "${root}/vmlinux" | tr -d ' \n')"
 if [ "${header:0:10}" = "7f454c4602" ] && [ "${header:36:4}" = "3e00" ]; then
   pass "vmlinux is an x86_64 ELF file"
@@ -41,7 +40,6 @@ else
   fail "vmlinux is not an x86_64 ELF file (header ${header})"
 fi
 
-# The banner has the release, then " (" and the build user.
 if LC_ALL=C grep -aqF "Linux version ${kernel_release} (" "${root}/vmlinux"; then
   pass "vmlinux is kernel release ${kernel_release}"
 else

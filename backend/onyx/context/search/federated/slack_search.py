@@ -1,7 +1,7 @@
 import json
 import re
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, cast
 
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -9,6 +9,7 @@ from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
 from sqlalchemy.orm import Session
 
+from onyx.cache.factory import get_cache_backend
 from onyx.configs.app_configs import (
     ENABLE_CONTEXTUAL_RAG,
     MAX_SLACK_THREAD_CONTEXT_MESSAGES,
@@ -43,7 +44,6 @@ from onyx.indexing.models import DocAwareChunk
 from onyx.llm.factory import get_default_llm
 from onyx.llm.interfaces import LLM
 from onyx.onyxbot.slack.models import ChannelType, SlackContext
-from onyx.redis.redis_pool import get_redis_client
 from onyx.server.federated.models import FederatedConnectorDetail
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
@@ -72,13 +72,12 @@ def fetch_and_cache_channel_metadata(
     Note: We ALWAYS fetch all channel types (including private) and cache them together.
     This ensures a single cache entry per team, avoiding duplicate API calls.
     """
-    # Use tenant-specific Redis client
-    redis_client = get_redis_client()
-    # (tenant_id prefix is added automatically by TenantRedis)
+    # The cache backend adds the tenant prefix.
+    cache = get_cache_backend()
     cache_key = f"slack_federated_search:{team_id}:channels:metadata"
 
     try:
-        cached = redis_client.get(cache_key)
+        cached = cache.get(cache_key)
         if cached:
             logger.debug("Channel metadata cache HIT for team %s", team_id)
             cached_str: str = (
@@ -112,7 +111,6 @@ def fetch_and_cache_channel_metadata(
             # Use available channel types (may be reduced if scopes are missing)
             channel_types = ",".join(available_channel_types)
 
-            # Fetch all channels in one call
             cursor = None
             channel_count = 0
             while True:
@@ -124,7 +122,6 @@ def fetch_and_cache_channel_metadata(
                 )
                 response.validate()
 
-                # Cast response.data to dict for type checking
                 response_data: dict[str, Any] = (  # ty: ignore[invalid-assignment]
                     response.data
                 )
@@ -133,7 +130,6 @@ def fetch_and_cache_channel_metadata(
                     if not channel_id:
                         continue
 
-                    # Determine channel type
                     channel_type_enum = get_channel_type(channel_info=ch)
                     channel_type = ChannelType(channel_type_enum.value)
 
@@ -153,7 +149,7 @@ def fetch_and_cache_channel_metadata(
 
             # Cache the results
             try:
-                redis_client.set(
+                cache.set(
                     cache_key,
                     json.dumps(channel_metadata),
                     ex=CHANNEL_METADATA_CACHE_TTL,
@@ -173,7 +169,6 @@ def fetch_and_cache_channel_metadata(
         except SlackApiError as e:
             last_exception = e
 
-            # Extract all needed fields from response upfront
             if e.response:
                 error_response = e.response.get("error", "")
                 needed_scope = e.response.get("needed", "")
@@ -181,7 +176,6 @@ def fetch_and_cache_channel_metadata(
                 error_response = ""
                 needed_scope = ""
 
-            # Check if this is a missing_scope error
             if error_response == "missing_scope":
                 # Get the channel type that requires this scope
                 missing_channel_type = get_channel_type_for_missing_scope(needed_scope)
@@ -263,12 +257,12 @@ def get_cached_user_profile(
     Uses Redis caching to avoid repeated API calls and rate limiting.
     Returns the user's real_name or email, or None if not found.
     """
-    redis_client = get_redis_client()
+    cache = get_cache_backend()
     cache_key = f"slack_federated_search:{team_id}:user:{user_id}"
 
     # Check cache first
     try:
-        cached = redis_client.get(cache_key)
+        cached = cache.get(cache_key)
         if cached is not None:
             cached_str = (
                 cached.decode("utf-8") if isinstance(cached, bytes) else str(cached)
@@ -288,7 +282,7 @@ def get_cached_user_profile(
 
         # Cache the result (empty string for not found)
         try:
-            redis_client.set(
+            cache.set(
                 cache_key,
                 name or "",
                 ex=USER_PROFILE_CACHE_TTL,
@@ -314,7 +308,7 @@ def get_cached_user_profile(
 
         # Cache negative result to avoid repeated lookups for missing users
         try:
-            redis_client.set(cache_key, "", ex=USER_PROFILE_CACHE_TTL)
+            cache.set(cache_key, "", ex=USER_PROFILE_CACHE_TTL)
         except Exception:
             pass
 
@@ -359,7 +353,6 @@ def _extract_channel_data_from_entities(
         parsed_entities = SlackEntities(**entities)
         # Only extract if we have exclusions or channel filters
         if parsed_entities.exclude_channels or parsed_entities.channels:
-            # Extract channel names from metadata dict
             return [
                 meta["name"]
                 for meta in channel_metadata_dict.values()
@@ -471,7 +464,6 @@ def _fetch_thread_from_url(
         )
         return SlackQueryResult(messages=[], filtered_channels=[])
 
-    # Build thread text from all messages
     thread_text = _build_thread_text(messages, access_token, None, slack_client)
 
     # Get channel name from metadata cache or API
@@ -487,7 +479,6 @@ def _fetch_thread_from_url(
         except SlackApiError:
             pass
 
-    # Build the SlackMessage
     parent_msg = messages[0]
     message_ts = parent_msg.get("ts", thread_ts)
     username = parent_msg.get("user", "unknown_user")
@@ -496,9 +487,11 @@ def _fetch_thread_from_url(
         parent_text[:50].rstrip() + "..." if len(parent_text) > 50 else parent_text
     ).replace("\n", " ")
 
-    doc_time = datetime.fromtimestamp(float(message_ts))
+    doc_time = datetime.fromtimestamp(float(message_ts), tz=UTC)
     decay_factor = DOC_TIME_DECAY
-    doc_age_years = (datetime.now() - doc_time).total_seconds() / (365 * 24 * 60 * 60)
+    doc_age_years = (datetime.now(UTC) - doc_time).total_seconds() / (
+        365 * 24 * 60 * 60
+    )
     recency_bias = max(1 / (1 + decay_factor * doc_age_years), 0.75)
 
     permalink = (
@@ -544,26 +537,21 @@ def query_slack(
     available_channels: list[str] | None = None,
     channel_metadata_dict: dict[str, ChannelMetadata] | None = None,
 ) -> SlackQueryResult:
-    # Check if query has channel override (user specified channels in query)
     has_channel_override = query_string.startswith("__CHANNEL_OVERRIDE__")
 
     if has_channel_override:
-        # Remove the marker and use the query as-is (already has channel filters)
         final_query = query_string.replace("__CHANNEL_OVERRIDE__", "").strip()
     else:
-        # Normal flow: build channel filters from entity config
         channel_filter = ""
         if entities:
             channel_filter = build_channel_query_filter(entities, available_channels)
 
         final_query = query_string
         if channel_filter:
-            # Add channel filter to query
             final_query = f"{query_string} {channel_filter}"
 
     logger.info("Final query to slack: %s", final_query)
 
-    # Detect if query asks for most recent results
     sort_by_time = is_recency_query(query_string)
 
     slack_client = WebClient(token=access_token, base_url=SLACK_API_URL)
@@ -594,7 +582,6 @@ def query_slack(
             slack_error.response.get("error"),
         )
         if "not_allowed_token_type" in str(slack_error):
-            # Log token type prefix
             token_prefix = access_token[:4] if len(access_token) >= 4 else "unknown"
             logger.error("TOKEN TYPE ERROR: access_token type: %s...", token_prefix)
         return SlackQueryResult(messages=[], filtered_channels=[])
@@ -610,7 +597,6 @@ def query_slack(
         channel_name: str | None = match.get("channel", {}).get("name")
         username: str | None = match.get("username")
         if not username:
-            # Fallback: try to get from user field if username is missing
             user_info = match.get("user", "")
             if isinstance(user_info, str) and user_info:
                 username = user_info  # Use user ID as fallback
@@ -627,7 +613,6 @@ def query_slack(
         ):
             continue
 
-        # Apply channel filtering if needed
         if _should_skip_channel(
             channel_id,
             allowed_private_channel,
@@ -639,15 +624,14 @@ def query_slack(
             filtered_channels.append(f"{channel_name}({channel_id})")
             continue
 
-        # generate thread id and document id
         thread_id = (
             permalink.split("?thread_ts=", 1)[1] if "?thread_ts=" in permalink else None
         )
         document_id = f"{channel_id}_{message_id}"
 
         decay_factor = DOC_TIME_DECAY
-        doc_time = datetime.fromtimestamp(float(message_id))
-        doc_age_years = (datetime.now() - doc_time).total_seconds() / (
+        doc_time = datetime.fromtimestamp(float(message_id), tz=UTC)
+        doc_age_years = (datetime.now(UTC) - doc_time).total_seconds() / (
             365 * 24 * 60 * 60
         )
         recency_bias = max(1 / (1 + decay_factor * doc_age_years), 0.75)
@@ -656,7 +640,6 @@ def query_slack(
             "time": doc_time.isoformat(),
         }
 
-        # extract out the highlighted texts
         highlighted_texts = set(
             re.findall(
                 rf"{re.escape(HIGHLIGHT_START_CHAR)}(.*?){re.escape(HIGHLIGHT_END_CHAR)}",
@@ -667,7 +650,6 @@ def query_slack(
             HIGHLIGHT_END_CHAR, ""
         )
 
-        # get the semantic identifier
         snippet = (
             cleaned_text[:50].rstrip() + "..." if len(cleaned_text) > 50 else text
         ).replace("\n", " ")
@@ -708,12 +690,10 @@ def merge_slack_messages(
     all_filtered_channels: set[str] = set()
 
     for result in query_results:
-        # Collect filtered channels from all queries
         all_filtered_channels.update(result.filtered_channels)
 
         for message in result.messages:
             if message.document_id in docid_to_message:
-                # update the score and highlighted texts, rest should be identical
                 docid_to_message[message.document_id].slack_score = max(
                     docid_to_message[message.document_id].slack_score,
                     message.slack_score,
@@ -723,11 +703,9 @@ def merge_slack_messages(
                 )
                 continue
 
-            # add the message to the list
             docid_to_message[message.document_id] = message
             merged_messages.append(message)
 
-    # re-sort by score
     merged_messages.sort(key=lambda x: x.slack_score, reverse=True)
 
     return merged_messages, docid_to_message, all_filtered_channels
@@ -776,7 +754,6 @@ def _fetch_thread_context(
     channel_id = message.channel_id
     thread_id = message.thread_id
 
-    # If not a thread, return original text as success
     if thread_id is None:
         return ThreadContextResult.success(message.text)
 
@@ -797,11 +774,9 @@ def _fetch_thread_context(
                 thread_id,
             )
             return ThreadContextResult.rate_limited(message.text)
-        # For other Slack errors, log and return original text
         logger.error("Slack API error in thread context fetch: %s", e)
         return ThreadContextResult.error(message.text)
     except Exception as e:
-        # Network errors, timeouts, etc - treat as recoverable error
         logger.error("Unexpected error in thread context fetch: %s", e)
         return ThreadContextResult.error(message.text)
 
@@ -809,7 +784,6 @@ def _fetch_thread_context(
     if len(messages) <= 1:
         return ThreadContextResult.success(message.text)
 
-    # Build thread text from thread starter + all replies
     thread_text = _build_thread_text(messages, access_token, team_id, slack_client)
     return ThreadContextResult.success(thread_text)
 
@@ -919,12 +893,10 @@ def fetch_thread_contexts_with_rate_limit_handling(
     total_batches = (len(messages_for_context) + batch_size - 1) // batch_size
     rate_limit_batch = 0
 
-    # Process in batches
     for i in range(0, len(messages_for_context), batch_size):
         current_batch = i // batch_size + 1
 
         if rate_limited:
-            # Skip remaining batches, use original message text
             remaining = messages_for_context[i:]
             skipped_batches = total_batches - rate_limit_batch
             logger.warning(
@@ -955,10 +927,8 @@ def fetch_thread_contexts_with_rate_limit_handling(
             )
         )
 
-        # Process results - ThreadContextResult tells us exactly what happened
         for j, result in enumerate(batch_results):
             if result is None:
-                # Unexpected exception (shouldn't happen) - use original text, stop
                 logger.error("Unexpected None result for message %s in batch", j)
                 results.append(batch[j].text)
                 rate_limited = True
@@ -969,7 +939,6 @@ def fetch_thread_contexts_with_rate_limit_handling(
                 rate_limited = True
                 rate_limit_batch = current_batch
             else:
-                # Success or recoverable error - use the text (enriched or original)
                 results.append(result.text)
 
         if rate_limited:
@@ -979,7 +948,6 @@ def fetch_thread_contexts_with_rate_limit_handling(
                 total_batches,
             )
 
-    # Add original text for messages we didn't fetch context for
     results.extend([msg.text for msg in messages_without_context])
 
     return results
@@ -1005,7 +973,6 @@ def slack_retrieval(
     slack_event_context: SlackContext | None = None,
     bot_token: str | None = None,  # Add bot token parameter
     team_id: str | None = None,
-    # Pre-fetched data — when provided, avoids DB query (no session needed)
     search_settings: SearchSettings | None = None,
     llm: LLM | None = None,
 ) -> list[InferenceChunk]:
@@ -1032,7 +999,6 @@ def slack_retrieval(
     Returns:
         List of InferenceChunk objects
     """
-    # Use connector-level config
     entities = entities or {}
 
     if not entities:
@@ -1067,7 +1033,6 @@ def slack_retrieval(
             access_token, team_id, include_private=True
         )
 
-        # Extract available channels list if needed for pattern matching
         available_channels = _extract_channel_data_from_entities(
             entities, channel_metadata_dict
         )
@@ -1078,7 +1043,6 @@ def slack_retrieval(
     llm = llm or get_default_llm()
     query_items = build_slack_queries(query, llm, entities, available_channels)
 
-    # Partition into direct thread fetches and search query strings
     direct_fetches: list[DirectThreadFetch] = []
     query_strings: list[str] = []
     for item in query_items:
@@ -1087,11 +1051,9 @@ def slack_retrieval(
         else:
             query_strings.append(item)
 
-    # Determine filtering based on entities OR context (bot)
     include_dm = False
     allowed_private_channel = None
 
-    # Bot context overrides (if entities not specified)
     if slack_event_context and not entities:
         channel_type = slack_event_context.channel_type
         if channel_type == ChannelType.IM:  # DM with user
@@ -1103,7 +1065,6 @@ def slack_retrieval(
                 allowed_private_channel,
             )
 
-    # Build search tasks — direct thread fetches + keyword searches
     search_tasks: list[tuple] = [
         (
             _fetch_thread_from_url,
@@ -1171,13 +1132,10 @@ def slack_retrieval(
             for query_string in query_strings
         )
 
-    # Execute searches in parallel
     results = run_functions_tuples_in_parallel(search_tasks)
 
-    # Calculate stats for consolidated logging
     total_raw_messages = sum(len(r.messages) for r in results)
 
-    # Merge and post-filter results
     slack_messages, docid_to_message, query_filtered_channels = merge_slack_messages(
         results
     )
@@ -1203,7 +1161,6 @@ def slack_retrieval(
             if should_include_message(channel_type, entities):
                 filtered_messages.append(msg)
             else:
-                # Track unique channel name for summary
                 channel_name = msg.metadata.get("channel", msg.channel_id)
                 filtered_out_channels.add(f"{channel_name}({msg.channel_id})")
 
@@ -1211,7 +1168,6 @@ def slack_retrieval(
 
     slack_messages = slack_messages[: limit or len(slack_messages)]
 
-    # Log consolidated summary with request ID for correlation
     request_id = (
         slack_event_context.message_ts[:10]
         if slack_event_context and slack_event_context.message_ts
@@ -1241,7 +1197,6 @@ def slack_retrieval(
     for slack_message, thread_text in zip(slack_messages, thread_texts, strict=True):
         slack_message.text = thread_text
 
-    # get the highlighted texts from shortest to longest
     highlighted_texts: set[str] = set()
     for slack_message in slack_messages:
         highlighted_texts.update(slack_message.highlighted_texts)
@@ -1250,7 +1205,6 @@ def slack_retrieval(
     # For queries without highlights (e.g., empty recency queries), we should keep all chunks
     has_highlights = len(sorted_highlighted_texts) > 0
 
-    # convert slack messages to index documents
     index_docs: list[IndexingDocument] = []
     for slack_message in slack_messages:
         section: TextSection = TextSection(
@@ -1269,8 +1223,6 @@ def slack_retrieval(
             )
         )
 
-    # chunk index docs into doc aware chunks
-    # a single index doc can get split into multiple chunks
     if search_settings is None:
         if db_session is None:
             raise ValueError("Either db_session or search_settings must be provided")
@@ -1312,7 +1264,6 @@ def slack_retrieval(
                     highlight, f"<hi>{highlight}</hi>"
                 )
 
-            # if nothing got replaced, the chunk is irrelevant
             if len(match_highlight) == len(chunk.content):
                 continue
 
@@ -1322,7 +1273,6 @@ def slack_retrieval(
             if limit and len(relevant_chunks) >= limit:
                 break
 
-    # convert to inference chunks
     top_chunks: list[InferenceChunk] = []
     for chunk in relevant_chunks:
         document_id = chunk.source_document.id

@@ -30,7 +30,6 @@ var (
 	_ resource.ResourceWithValidateConfig = (*ccPairResource)(nil)
 )
 
-// Access types whose readers come from data-access groups.
 var ccPairDataAccessTypes = map[string]bool{"private": true, "sync_restricted": true}
 
 // defaultCCPairDeleteTimeout bounds the wait for Celery to remove a pair and

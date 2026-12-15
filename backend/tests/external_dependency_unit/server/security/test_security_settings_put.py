@@ -40,6 +40,8 @@ from onyx.server.security.store import (
     _install_cache_for_test,
     invalidate_security_cache,
 )
+from onyx.server.settings.models import Tier
+from onyx.utils.audit import DEFAULT_AUDIT_EVENT_CATEGORIES, AuditEventCategory
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
@@ -118,11 +120,6 @@ def _clean_db_and_cache(
     invalidate_security_cache(POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE)
 
 
-# -----------------------------------------------------------------------------
-# Single-tenant PUT semantics
-# -----------------------------------------------------------------------------
-
-
 def test_put_writes_only_explicit_fields() -> None:
     """Absent fields must not appear as non-null columns in the row."""
     _put({"user_directory_admin_only": True})
@@ -199,11 +196,6 @@ def test_put_rejects_max_length_below_floor() -> None:
     assert _load_row_as_dict() is None
 
 
-# -----------------------------------------------------------------------------
-# Multi-tenant operator-locked rejection
-# -----------------------------------------------------------------------------
-
-
 def test_put_multi_tenant_rejects_operator_locked_field(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -254,11 +246,6 @@ def test_put_single_tenant_changes_llm_env_injection() -> None:
 
     result = _put({"llm_custom_config_env_injection": True})
     assert result.llm_custom_config_env_injection is True
-
-
-# -----------------------------------------------------------------------------
-# Concurrency: lock serializes writers, both disjoint writes land
-# -----------------------------------------------------------------------------
 
 
 def _put_in_thread(body: dict[str, Any], errors: list[BaseException]) -> None:
@@ -336,11 +323,6 @@ def test_concurrent_puts_under_invariant_pressure_never_corrupt(
     effective_min = stored.get("password_min_length", env.password_min_length)
     effective_max = stored.get("password_max_length", env.password_max_length)
     assert effective_min <= effective_max
-
-
-# -----------------------------------------------------------------------------
-# Storage-layer belt-and-braces (defense-in-depth)
-# -----------------------------------------------------------------------------
 
 
 def test_apply_patch_strips_operator_locked_in_multi_tenant(
@@ -517,3 +499,54 @@ def test_pinned_fields_endpoint_reflects_env(
     monkeypatch.setattr(security_store._cfg, "JWT_EXPECTED_ISSUER", None)
     monkeypatch.setattr(security_store._cfg, "JWT_PUBLIC_KEY_URL", None)
     assert get_pinned_fields_endpoint(_PLACEHOLDER_USER) == ["jwt_expected_audience"]
+
+
+# -----------------------------------------------------------------------------
+# Audit settings (Enterprise only)
+# -----------------------------------------------------------------------------
+
+
+def test_put_audit_settings_round_trip_on_enterprise(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(security_api, "get_current_tier", lambda: Tier.ENTERPRISE)
+
+    effective = _put(
+        {
+            "audit_event_categories": ["authentication", "chat", "chat"],
+            "audit_include_query_text": True,
+        }
+    )
+
+    assert effective.audit_event_categories == (
+        AuditEventCategory.AUTHENTICATION,
+        AuditEventCategory.CHAT,
+    )
+    assert effective.audit_include_query_text is True
+    assert _load_row_as_dict() == {
+        "audit_event_categories": [
+            AuditEventCategory.AUTHENTICATION,
+            AuditEventCategory.CHAT,
+        ],
+        "audit_include_query_text": True,
+    }
+
+
+def test_audit_settings_default_to_the_categories_written_before() -> None:
+    effective = security_store.get_security_settings()
+
+    assert effective.audit_event_categories == DEFAULT_AUDIT_EVENT_CATEGORIES
+    assert effective.audit_include_query_text is False
+
+
+@pytest.mark.parametrize("tier", [Tier.BUSINESS, Tier.COMMUNITY])
+def test_put_rejects_audit_settings_below_enterprise(
+    monkeypatch: pytest.MonkeyPatch, tier: Tier
+) -> None:
+    monkeypatch.setattr(security_api, "get_current_tier", lambda: tier)
+
+    with pytest.raises(OnyxError) as exc_info:
+        _put({"audit_include_query_text": True})
+
+    assert exc_info.value.error_code == OnyxErrorCode.FEATURE_NOT_AVAILABLE
+    assert _load_row_as_dict() is None

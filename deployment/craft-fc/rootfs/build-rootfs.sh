@@ -13,7 +13,7 @@
 #   --ca          Optional. PEM certificate of the egress proxy CA (public
 #                 certificate only). It goes into the trust stores. Without
 #                 it, the drive has no CA and fits every deployment: the guest
-#                 daemon installs the deployment CA at Init (ENG-4648).
+#                 daemon installs the deployment CA at Init.
 #   --daemon-bin  Static guest daemon, installed at the --daemon-cmd program
 #                 path. Required.
 #   --daemon-cmd  Command line that craft-init supervises. Default:
@@ -86,7 +86,6 @@ require_static() {
   esac
 }
 require_static "${daemon_bin}"
-# init.conf is sourced by bash and busybox sh: no quoting or expansion characters.
 case "${daemon_cmd}" in
   *[\"\$\`\\\']* | *$'\n'*)
     echo "--daemon-cmd must not contain quotes, \$, \`, \\ or a newline" >&2
@@ -232,10 +231,12 @@ RUN chown -R root:root /craft-fc \\
  && chmod 0644 /craft-fc/etc/init.conf /craft-fc/etc/guest.env \\
  && printf 'Acquire::http::Proxy "${proxy}";\nAcquire::https::Proxy "${proxy}";\n' >/etc/apt/apt.conf.d/80craft-egress-proxy \\
  && printf 'while IFS= read -r l; do case "\$l" in ""|"#"*) ;; *=*) export "\$l" ;; esac; done < /craft-fc/etc/guest.env\n' >/etc/profile.d/craft-guest-env.sh \\
- && install -d -m 0755 -o root -g root /workspace/managed /mnt/scratch \\
+ && install -d -m 0755 -o root -g root /mnt/scratch /mnt/user-uploads /mnt/spaces /var/lib/onyx /var/lib/onyx/skills \\
+ && install -d -m 0755 -o sandbox -g sandbox /home/onyx /home/onyx/workspaces \\
  && dpkg-query -W libreoffice-writer zstd xvfb \\
  && for p in iptables gosu; do if dpkg -s "\$p" >/dev/null 2>&1; then echo "\$p is still installed"; exit 1; fi; done \\
- && [ ! -e /workspace/firewall-init.sh ] && [ ! -e /workspace/sidecar-entrypoint.sh ]
+ && [ ! -e /workspace/firewall-init.sh ] && [ ! -e /workspace/sidecar-entrypoint.sh ] \\
+ && [ "\$(stat -c %U:%G /home/onyx /home/onyx/workspaces | sort -u)" = sandbox:sandbox ]
 EOF
 
 log "convert"
@@ -269,7 +270,6 @@ for applet in nsenter setpriv env mv cp sleep stat mount blockdev cat grep rm mk
   }
 done
 
-# Docker fills these at run time. The VM has no DNS: all traffic goes through the proxy.
 rm -f "${tree}/.dockerenv"
 printf '127.0.0.1\tlocalhost sandbox\n::1\tlocalhost ip6-localhost ip6-loopback\n' >"${tree}/etc/hosts"
 echo sandbox >"${tree}/etc/hostname"
@@ -404,11 +404,17 @@ manifest = {
         "drives": [
             {"drive_id": "rootfs", "guest_dev": "/dev/vda", "is_root_device": True, "is_read_only": True},
             {"drive_id": "scratch", "guest_dev": "/dev/vdb", "is_read_only": False, "fs": "ext4", "mount": "/mnt/scratch"},
-            {"drive_id": "managed", "guest_dev": "/dev/vdc", "is_read_only": True, "fs": "ext4", "mount": "/workspace/managed"},
+            {"drive_id": "managed", "guest_dev": "/dev/vdc", "is_read_only": True, "fs": "ext4"},
         ],
-        # attach mounts slot A. B is optional, the last drive, and stays
-        # unmounted until a skills update (MANAGED_DEV_B in init.conf).
+        # The managed drives the agent attaches. No managed mount uses them.
         "managed_slots": {"a": "/dev/vdc", "b": "/dev/vdf"},
+        # Every managed mount (MANAGED_MOUNTS in init.conf), read-only and
+        # noexec. Devices that a template lacks get an empty tmpfs.
+        "managed_mounts": [
+            {"name": "user-uploads", "mount": "/mnt/user-uploads", "a": "/dev/vdg", "b": "/dev/vdh"},
+            {"name": "spaces", "mount": "/mnt/spaces", "a": "/dev/vdi", "b": "/dev/vdj"},
+        ],
+        "sessions_root": "/home/onyx/workspaces",
         "overlay_dirs": ["/etc", "/home", "/root", "/opt", "/srv", "/usr", "/var", "/workspace"],
         "scratch_layout_version": 1,
     },

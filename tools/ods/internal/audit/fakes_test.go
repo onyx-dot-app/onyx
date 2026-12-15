@@ -56,8 +56,6 @@ func writeFakeCommand(t *testing.T, dir, name, body string) func() [][]string {
 	}
 }
 
-// writeFixture writes content to a file in dir and returns its path, for fake
-// commands to cat.
 func writeFixture(t *testing.T, dir, name, content string) string {
 	t.Helper()
 	path := filepath.Join(dir, name)
@@ -70,8 +68,6 @@ func writeFixture(t *testing.T, dir, name, content string) string {
 	return path
 }
 
-// chdirNewRepo makes a fresh git repository the working directory and returns
-// its root as git reports it.
 func chdirNewRepo(t *testing.T) string {
 	t.Helper()
 	gittest.IsolateConfig(t)
@@ -81,8 +77,6 @@ func chdirNewRepo(t *testing.T) string {
 	return gittest.Git(t, dir, "rev-parse", "--show-toplevel")
 }
 
-// chdirOutsideRepo makes a directory that is not inside any git repository the
-// working directory.
 func chdirOutsideRepo(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()

@@ -24,7 +24,7 @@ def _prepare(
     prefix: list[ChatCompletionMessage],
     suffix: list[ChatCompletionMessage] | None = None,
 ) -> list[ChatCompletionMessage]:
-    prepared, _ = process_with_prompt_cache(
+    prepared = process_with_prompt_cache(
         LLMConfig(
             model_provider="anthropic",
             model_name="claude-haiku-4-5",
@@ -33,7 +33,6 @@ def _prepare(
         ),
         prefix,
         suffix or [],
-        with_metadata=False,
     )
     return prepared
 
@@ -198,7 +197,7 @@ def test_continuation_preserves_prefix_and_suffix_markers_on_wire(
         )
     ]
     original = deepcopy((prefix, suffix))
-    prepared, _ = process_with_prompt_cache(
+    prepared = process_with_prompt_cache(
         LLMConfig(
             model_provider="anthropic",
             model_name="claude-haiku-4-5",
@@ -208,7 +207,6 @@ def test_continuation_preserves_prefix_and_suffix_markers_on_wire(
         prefix,
         suffix,
         continuation=True,
-        with_metadata=False,
     )
     assert len(prepared) == 1
     body: dict[str, Any] = AnthropicConfig().transform_request(
@@ -224,3 +222,43 @@ def test_continuation_preserves_prefix_and_suffix_markers_on_wire(
     assert blocks[-1]["cache_control"] == {"type": "ephemeral"}
     assert sum("cache_control" in block for block in blocks) == 2
     assert (prefix, suffix) == original
+
+
+@pytest.mark.parametrize("one_hour_in_suffix", [False, True])
+def test_added_markers_follow_caller_one_hour_markers_on_wire(
+    one_hour_in_suffix: bool,
+) -> None:
+    from litellm.llms.anthropic.chat.transformation import AnthropicConfig
+
+    one_hour = {"type": "ephemeral", "ttl": "1h"}
+    prefix: list[ChatCompletionMessage] = [
+        SystemMessage(content="Instructions"),
+        UserMessage(content="Shared project documents"),
+        AssistantMessage(content="Read them"),
+        UserMessage(
+            content="Question", cache_control=None if one_hour_in_suffix else one_hour
+        ),
+        AssistantMessage(content="Checking a tool"),
+    ]
+    suffix: list[ChatCompletionMessage] = (
+        [UserMessage(content="Follow-up", cache_control=one_hour)]
+        if one_hour_in_suffix
+        else []
+    )
+    prepared = _prepare(prefix, suffix)
+    body: dict[str, Any] = AnthropicConfig().transform_request(
+        model="claude-haiku-4-5",
+        messages=[message.model_dump(exclude_none=True) for message in prepared],
+        optional_params={"max_tokens": 32},
+        litellm_params={},
+        headers={},
+    )
+    ttls = [
+        block["cache_control"].get("ttl", "5m")
+        for block in [
+            *body.get("system", []),
+            *(block for message in body["messages"] for block in message["content"]),
+        ]
+        if block.get("cache_control") is not None
+    ]
+    assert ttls == (["1h"] if one_hour_in_suffix else ["1h", "5m"])

@@ -27,6 +27,9 @@ from onyx.document_index.opensearch.constants import (
     EF_CONSTRUCTION,
     EF_SEARCH,
     LUCENE_SCALAR_QUANTIZATION,
+    STORE_PRELOAD_BASE_EXTENSIONS,
+    STORE_PRELOAD_VECTOR_EXTENSION_QUANTIZED,
+    STORE_PRELOAD_VECTOR_EXTENSION_UNQUANTIZED,
     M,
 )
 from onyx.document_index.opensearch.string_filtering import (
@@ -71,7 +74,6 @@ CHUNK_CONTEXT_FIELD_NAME = "chunk_context"
 METADATA_SUFFIX_FIELD_NAME = "metadata_suffix"
 PRIMARY_OWNERS_FIELD_NAME = "primary_owners"
 SECONDARY_OWNERS_FIELD_NAME = "secondary_owners"
-# Hierarchy filtering - list of ancestor hierarchy node IDs
 ANCESTOR_HIERARCHY_NODE_IDS_FIELD_NAME = "ancestor_hierarchy_node_ids"
 
 
@@ -156,25 +158,15 @@ class DocumentChunkWithoutVectors(BaseModel):
 
     document_id: str
     chunk_index: int
-    # The maximum number of tokens this chunk's content can hold. Previously
-    # there was a concept of large chunks, this is a generic concept of that. We
-    # can choose to have any size of chunks in the index and they should be
-    # distinct from one another.
     max_chunk_size: int = DEFAULT_MAX_CHUNK_SIZE
 
-    # Either both should be None or both should be non-None.
     title: str | None = None
     content: str
 
     source_type: str
     source_types: tuple[str, ...] = Field(default_factory=tuple, exclude=True)
-    # A list of key-value pairs separated by INDEX_SEPARATOR. See
-    # convert_metadata_dict_to_list_of_strings.
     metadata_list: list[str] | None = None
-    # If it exists, time zone should always be UTC.
     last_updated: datetime | None = None
-    # Time the document was created at the source. If it exists, time zone should
-    # always be UTC.
     created_at: datetime | None = None
 
     public: bool
@@ -183,7 +175,6 @@ class DocumentChunkWithoutVectors(BaseModel):
     # access to the doc. None (field absent) for chunks with no cc-pair, e.g.
     # user files. OpenSearch treats an empty list the same as an absent field.
     cc_pair_ids: list[int] | None = None
-    # Defaults to False, currently gets written during update not index.
     hidden: bool = False
     # None on all normal writes (omitted via exclude_none, so old indices whose mapping
     # lacks the field are never sent it). Only the reindex port sets it True, and only on
@@ -194,8 +185,6 @@ class DocumentChunkWithoutVectors(BaseModel):
 
     semantic_identifier: str
     image_file_id: str | None = None
-    # Contains a string representation of a dict which maps offset into the raw
-    # chunk text to the link corresponding to that point.
     source_links: str | None = None
     blurb: str
     # doc_summary, chunk_context, and metadata_suffix are all stored simply to
@@ -212,9 +201,6 @@ class DocumentChunkWithoutVectors(BaseModel):
     primary_owners: list[str] | None = None
     secondary_owners: list[str] | None = None
 
-    # List of ancestor hierarchy node IDs for hierarchy-based filtering.
-    # None means no hierarchy info (document will be excluded from
-    # hierarchy-filtered searches).
     ancestor_hierarchy_node_ids: list[int] | None = None
 
     tenant_id: TenantState = Field(
@@ -469,10 +455,6 @@ class DocumentSchema:
                 determined by OpenSearch documentation.
         """
         schema: dict[str, Any] = {
-            # By default OpenSearch allows dynamically adding new properties
-            # based on indexed documents. This is awful and we disable it here.
-            # An exception will be raised if you try to index a new doc which
-            # contains unexpected fields.
             "dynamic": "strict",
             "properties": {
                 TITLE_FIELD_NAME: {
@@ -517,7 +499,6 @@ class DocumentSchema:
                     # would make sense to sort by date.
                     "doc_values": True,
                 },
-                # Source creation time.
                 CREATED_AT_FIELD_NAME: {
                     "type": "date",
                     "format": "epoch_second",
@@ -611,16 +592,13 @@ class DocumentSchema:
                     "doc_values": False,
                     "store": False,
                 },
-                # Product-specific fields.
                 DOCUMENT_SETS_FIELD_NAME: {"type": "keyword"},
                 USER_PROJECTS_FIELD_NAME: {"type": "integer"},
                 PERSONAS_FIELD_NAME: {"type": "integer"},
                 PRIMARY_OWNERS_FIELD_NAME: {"type": "keyword"},
                 SECONDARY_OWNERS_FIELD_NAME: {"type": "keyword"},
-                # OpenSearch metadata fields.
                 DOCUMENT_ID_FIELD_NAME: {"type": "keyword"},
                 CHUNK_INDEX_FIELD_NAME: {"type": "integer"},
-                # The maximum number of tokens this chunk's content can hold.
                 MAX_CHUNK_SIZE_FIELD_NAME: {"type": "integer"},
                 # Hierarchy filtering - list of ancestor hierarchy node IDs.
                 # Used for scoped search within folder/space hierarchies.
@@ -637,7 +615,9 @@ class DocumentSchema:
         return schema
 
     @staticmethod
-    def get_index_settings_based_on_environment() -> dict[str, Any]:
+    def get_index_settings_based_on_environment(
+        vector_quantization: VectorQuantization = VectorQuantization.NONE,
+    ) -> dict[str, Any]:
         """
         Returns the index settings based on the environment.
         """
@@ -659,12 +639,22 @@ class DocumentSchema:
         if OPENSEARCH_INDEX_NUM_REPLICAS is not None:
             number_of_replicas = OPENSEARCH_INDEX_NUM_REPLICAS
 
-        return {
-            "index": {
-                "number_of_shards": number_of_shards,
-                "number_of_replicas": number_of_replicas,
-                # Required for vector search.
-                "knn": True,
-                "knn.algo_param.ef_search": EF_SEARCH,
-            }
+        index_settings: dict[str, Any] = {
+            "number_of_shards": number_of_shards,
+            "number_of_replicas": number_of_replicas,
+            "knn": True,
+            "knn.algo_param.ef_search": EF_SEARCH,
         }
+        # Self-hosted only: AWS managed domains are multi-shard and sized by AWS,
+        # and the multi-tenant index is far larger than node memory.
+        if not USING_AWS_MANAGED_OPENSEARCH:
+            vector_extension = (
+                STORE_PRELOAD_VECTOR_EXTENSION_UNQUANTIZED
+                if vector_quantization == VectorQuantization.NONE
+                else STORE_PRELOAD_VECTOR_EXTENSION_QUANTIZED
+            )
+            index_settings["store.preload"] = [
+                vector_extension,
+                *STORE_PRELOAD_BASE_EXTENSIONS,
+            ]
+        return {"index": index_settings}

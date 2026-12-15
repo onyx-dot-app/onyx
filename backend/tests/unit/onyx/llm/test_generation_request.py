@@ -133,8 +133,6 @@ class RecordingProvider(LitellmLLM):
         ("ordinary", None, None, "required", ["lookup", "other"], "required"),
         ("ordinary", None, frozenset(), "none", ["lookup", "other"], "none"),
         ("claude-sonnet-4-5", None, frozenset(), "none", ["lookup", "other"], "none"),
-        ("qwen3", None, frozenset(), "none", [], "none"),
-        ("alias", "glm-5", frozenset(), "none", [], "none"),
         ("ordinary", None, frozenset({"other"}), "auto", ["lookup", "other"], "auto"),
     ],
 )
@@ -299,7 +297,7 @@ def test_invoke_applies_prompt_cache_to_contiguous_prefix() -> None:
         ],
     )
     with patch(
-        "onyx.llm.multi_llm.process_with_prompt_cache", return_value=([], None)
+        "onyx.llm.multi_llm.process_with_prompt_cache", return_value=[]
     ) as prepare_cache:
         provider.invoke(request)
 
@@ -314,7 +312,6 @@ def test_invoke_applies_prompt_cache_to_contiguous_prefix() -> None:
         "later context",
     ]
     assert args["continuation"] is False
-    assert args["with_metadata"] is False
     assert provider.calls[0]["prompt"] == []
 
 

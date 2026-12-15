@@ -3,20 +3,25 @@
 import "@opal/components/inputs/shared.css";
 import type React from "react";
 import { IconContainer } from "@opal/components/icon-container/components";
-import type { IconFunctionComponent, InputVariants } from "@opal/types";
+import type {
+  ContainerSizeVariants,
+  IconFunctionComponent,
+  InputVariants,
+} from "@opal/types";
 import { cn } from "@opal/utils";
 
-// ---------------------------------------------------------------------------
-// InputContainer
-// ---------------------------------------------------------------------------
+/** An input's height, on the `Interactive.Container` size scale: `"lg"` is
+ * the 36px field; `"md"` is a 28px line with `secondary-body` text and a
+ * 12px icon at the line's start, for a field that stands in for a section
+ * label. */
+type InputSizeVariants = Extract<ContainerSizeVariants, "lg" | "md">;
 
-interface InputContainerProps extends Omit<
-  React.HTMLAttributes<HTMLDivElement>,
-  "onBlur"
-> {
+type InputContainerProps = React.HTMLAttributes<HTMLDivElement> & {
   ref?: React.Ref<HTMLDivElement>;
   /** Visual state; see `shared.css`. */
   variant?: InputVariants;
+  /** Height and text size; see {@link InputSizeVariants}. */
+  size?: InputSizeVariants;
   /** The list the input opens is open: keeps the focused border. */
   open?: boolean;
   /** Grows with its content (rows, chips) from the 36px single line. */
@@ -28,22 +33,24 @@ interface InputContainerProps extends Omit<
   focusTarget?: (root: HTMLDivElement) => HTMLElement | null | undefined;
   /** Focus left the whole input, not a move between its parts. */
   onFieldBlur?: (event: React.FocusEvent<HTMLDivElement>) => void;
-}
+};
 
 /**
  * The input chrome every Opal input shares (`.opal-input`): 36px with the
  * border, 6px inside the outer edge, 2px between its title line and its
- * trailing controls.
+ * trailing controls. Size `"md"` is 28px with 2px inside the outer edge.
  */
 function InputContainer({
   ref,
   variant = "primary",
+  size = "lg",
   open = false,
   grows = false,
   focusTarget,
   onFieldBlur,
   className,
   onClick,
+  onBlur,
   children,
   ...rest
 }: InputContainerProps) {
@@ -54,6 +61,7 @@ function InputContainer({
       {...rest}
       className={cn("opal-input", className)}
       data-variant={variant}
+      data-size={size}
       data-open={open || undefined}
       data-grows={grows || undefined}
       onClick={(event) => {
@@ -67,29 +75,27 @@ function InputContainer({
         }
         focusTarget(event.currentTarget)?.focus();
       }}
-      onBlur={
-        onFieldBlur &&
-        ((event) => {
-          if (event.currentTarget.contains(event.relatedTarget as Node | null))
-            return;
-          onFieldBlur(event);
-        })
-      }
+      // `onBlur` stays a plain handler, so a wrapping `Tooltip` still closes.
+      onBlur={(event) => {
+        onBlur?.(event);
+        if (!onFieldBlur) return;
+        if (event.currentTarget.contains(event.relatedTarget as Node | null))
+          return;
+        onFieldBlur(event);
+      }}
     >
       {children}
     </div>
   );
 }
 
-// ---------------------------------------------------------------------------
-// InputTitleLine
-// ---------------------------------------------------------------------------
-
 interface InputTitleLineProps {
   /** Leading icon, in a 20px icon container. */
   icon?: IconFunctionComponent;
   /** `text-02` instead of the icon container's `text-03` (the search icon). */
   iconMuted?: boolean;
+  /** Icon slot size; see {@link InputSizeVariants}. */
+  size?: InputSizeVariants;
   /** Grows with wrapped content (chip rows), aligned to the top. */
   grows?: boolean;
   className?: string;
@@ -104,6 +110,7 @@ interface InputTitleLineProps {
 function InputTitleLine({
   icon,
   iconMuted = false,
+  size = "lg",
   grows = false,
   className,
   children,
@@ -118,7 +125,10 @@ function InputTitleLine({
           className="opal-input-leading-icon"
           data-muted={iconMuted || undefined}
         >
-          <IconContainer size="main-ui" icon={icon} />
+          <IconContainer
+            size={size === "md" ? "secondary" : "main-ui"}
+            icon={icon}
+          />
         </div>
       )}
       {children}
@@ -130,5 +140,6 @@ export {
   InputContainer,
   InputTitleLine,
   type InputContainerProps,
+  type InputSizeVariants,
   type InputTitleLineProps,
 };

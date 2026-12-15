@@ -76,8 +76,6 @@ func fillTemplate(template, root string) string {
 	return strings.Join(out, "\n")
 }
 
-// localizeSymlink replaces a symlink at path with a regular file holding the
-// target's content. A dangling symlink is removed.
 func localizeSymlink(path string) (bool, error) {
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {

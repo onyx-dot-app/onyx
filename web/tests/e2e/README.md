@@ -2,7 +2,7 @@
 
 Hard rules for tests under `web/tests/e2e/`. Read before adding or modifying a spec.
 
-For the broader Onyx testing strategy and where Playwright fits among unit / external-dependency / integration tests, see `backend/AGENTS.md` ("Testing Strategy") and `backend/tests/README.md`. For Jest + React Testing Library guidance for component tests, see `web/tests/README.md`.
+For the broader Onyx testing strategy and where Playwright fits among unit / external-dependency / integration tests, see `backend/AGENTS.md` ("Tests") and `backend/tests/README.md`. For Jest + React Testing Library guidance for component tests, see `web/tests/README.md`.
 
 ## 1. Use the Page Object Model
 
@@ -109,6 +109,17 @@ cd deployment/docker_compose
 docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.mock-llm-test.yml up -d
 ```
 
+The integration catalog spec also needs the mock MCP vendor. Run it in one of two ways:
+
+- In Compose: add `-f docker-compose.mock-mcp-vendor-test.yml -f docker-compose.mock-vendor-catalog-test.yml` and
+  `--wait`, and set `MOCK_MCP_VENDOR_URL=http://host.docker.internal:8096` when you run the spec.
+- On the host: add only `-f docker-compose.mock-vendor-catalog-test.yml`, and leave `MOCK_MCP_VENDOR_URL` unset. The
+  spec starts the vendor on the host at port 8096 on all addresses, so do not set `MCP_TEST_SERVER_BIND_HOST` to a
+  loopback address.
+
+In both ways, the browser opens the vendor's sign-in at `host.docker.internal`. If that name does not resolve on your
+machine (as on Linux), add `127.0.0.1 host.docker.internal` to `/etc/hosts`, as CI does.
+
 You can also run it on the host with
 `cd backend && MOCK_LLM_SERVER_PORT=8095 python -m tests.integration.mock_services.mock_llm_server.server`.
 The runner reaches the server at `MOCK_LLM_SERVER_URL` (default `http://localhost:8095`), and the backend reaches it
@@ -119,6 +130,11 @@ For interruption tests, set `pause_after_first_chunk` on a scripted reply to a
 unique gate ID. Wait for the first text in the browser, perform the interruption,
 then call `releaseMockLlmGate(gateId)`. Release the gate in `finally` too. This
 holds the provider response without mocking the chat API or using fixed sleeps.
+Set `heartbeat_while_paused: true` to keep emitting whitespace while the answer
+is held. This tests cancellation during streaming; leave it off to test a blocked read.
+
+To fail a turn after some streamed text, set `error_after_text` on a scripted reply.
+The stream sends the reply text, then ends with that provider error.
 
 `chat/stream_recovery.spec.ts` covers real chat streaming, saved history, reloads,
 network loss, and stopping. Keep packet fixtures in rendering tests: they test
@@ -130,3 +146,45 @@ default mode captures images without checking them.
 Incognito currently ends its ephemeral context on `pagehide`, including reloads,
 and its history endpoint reads redacted database rows;
 live reload recovery is not a supported contract for usage-only incognito chats.
+
+## 4. Code mode
+
+CI runs the specs tagged `@code-mode` a second time, in the `code-mode` project, against a backend with
+`CODE_MODE_ENABLED=true`. The model then calls most tools from `execute_code` programs, so a scripted native tool call
+does not match. Tag a spec when its backend flow or rendering differs in code mode. Script tool calls with
+`mockLlmToolCallReply`, which picks the call shape for the mode, or branch on `CODE_MODE_ENABLED`. Both are in
+`tests/e2e/utils/mockLlm.ts` and read the variable that CI also sets for the runner. Set it the same way locally.
+
+## Flaky tests
+
+Do not add sleeps, skips, or retries to make a flaky test pass. Find and fix
+the root cause. If you delete the test, write down why and tell the user.
+After three failed fix rounds, stop and ask a human for help.
+
+oxlint enforces this. It rejects `waitForTimeout`, frame waits, `networkidle`, raised
+timeouts and retries, and skips without a reason. Wait with a locator assertion, a specific
+response, or `expect.poll`. Give a conditional `test.skip` a reason as its second argument. Put
+`// Skip: <reason> <issue URL>` directly above a disabled test.
+
+Start a response or request wait before the action that sends the request. A wait that
+starts after the action can miss a fast response. oxlint rejects an awaited
+`waitForResponse` or `waitForRequest`.
+
+```typescript
+const saved = page.waitForResponse("**/api/admin/settings");
+await saveButton.click();
+expect((await saved).ok()).toBe(true);
+```
+
+## Shared fixtures and shared state
+
+Import `test` from `@tests/e2e/fixtures/base`, not from `@playwright/test`. oxlint enforces
+this. When a test ends, the base `test` removes the routes of the test's own context and its
+pages, so a route callback that is still running cannot fail the test. A context or page that
+a spec opens with `browser.newContext()` or `browser.newPage()` does not get this cleanup.
+Remove its routes before you close it.
+
+The `admin` project runs specs in parallel. A test that changes workspace-wide state (workspace
+settings, the default group, the default agent, the default LLM or web search provider) or the
+state of a user that other specs share (such as the admin user) puts `@exclusive` in its title.
+The `exclusive` project runs these tests one at a time.

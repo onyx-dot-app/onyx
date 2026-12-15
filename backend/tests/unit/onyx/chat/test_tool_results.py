@@ -1,13 +1,13 @@
 import json
 
 from onyx.chat.prompt_utils import prepare_prompt
+from onyx.chat.research_models import ResearchAgentCallResult
 from onyx.chat.tool_results import (
     restored_result_details,
     saved_result_details,
     tool_result_sources,
 )
 from onyx.context.search.models import SearchDocsResponse
-from onyx.deep_research.models import ResearchAgentCallResult
 from onyx.llm.models import (
     AssistantMessage,
     TextContent,
@@ -102,7 +102,6 @@ def test_saved_program_results_restore_the_documents_their_searches_showed() -> 
     restored = restored_result_details(
         saved, {doc.document_id: doc for doc in (DOC_A, DOC_B, DOC_C)}
     )
-    # A search that selected nothing showed all its documents, cited or not.
     assert [
         call.details.displayed_docs
         for call in restored.calls
@@ -155,12 +154,13 @@ def test_later_prompts_replay_program_observations_with_their_images() -> None:
         heading=observation_heading(details),
         status=details.status,
         cell_id=details.cell_id,
+        wait_name="wait",
         cell_calls=details.calls,
-        max_tokens=1_000,
+        max_chars=4_000,
         end=None,
         discarded=None,
         elided_chars=0,
-    )
+    ).text
     references = [{"file_id": "image-1", "revised_prompt": "a red fox"}]
     assert content.endswith(f"Generated images: {json.dumps(references)}")
     program = ToolResultMessage(
@@ -182,6 +182,7 @@ def test_later_prompts_replay_program_observations_with_their_images() -> None:
         reminder_message=None,
         context_files=None,
         token_counter=len,
+        search_passage_cache={},
     )
     [replayed] = [m for m in prompt if isinstance(m, ToolResultMessage)]
     assert replayed.text == content

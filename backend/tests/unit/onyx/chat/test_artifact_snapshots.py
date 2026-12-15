@@ -8,7 +8,7 @@ import pytest
 from onyx.agents.agent_coordination import AgentCoordinator
 from onyx.agents.events import AgentEvent
 from onyx.agents.runtime import Agent, Run
-from onyx.agents.tools import AgentTool, ToolInvocation
+from onyx.agents.tools import AgentTool, ChildRunWait, ToolInvocation
 from onyx.chat.emitter import Emitter
 from onyx.chat.presentation import ResponsePresenter, project_response
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
@@ -26,6 +26,7 @@ def test_stop_preserves_accepted_file_and_unfinished_parent(
     child_run: bool, render: bool
 ) -> None:
     accepted = Event()
+    waiting = Event()
     release = Event()
     generated = PythonExecutionFile(
         filename="result.csv", file_link="/files/result.csv"
@@ -44,6 +45,7 @@ def test_stop_preserves_accepted_file_and_unfinished_parent(
         )
 
     def wait(invocation: ToolInvocation) -> ToolResult:
+        waiting.set()
         assert release.wait(5)
         invocation.cancellation.check()
         return ToolResult(content="Finished waiting")
@@ -76,7 +78,7 @@ def test_stop_preserves_accepted_file_and_unfinished_parent(
 
     if child_run:
 
-        def research(invocation: ToolInvocation) -> ToolResult:
+        def research(invocation: ToolInvocation) -> ChildRunWait:
             submission = invocation.agents.spawn_agent(
                 worker,
                 name="research",
@@ -84,9 +86,7 @@ def test_stop_preserves_accepted_file_and_unfinished_parent(
                 max_steps=1,
                 messages=[],
             )
-            result = invocation.agents.wait_run(submission.run_id)
-            assert result is not None
-            return ToolResult(content=result.output.text)
+            return ChildRunWait(run_ids=[submission.run_id])
 
         agent = Agent(
             FakeModelClient(
@@ -101,6 +101,9 @@ def test_stop_preserves_accepted_file_and_unfinished_parent(
                         name="research", description="", parameters={}
                     ),
                     execute=research,
+                    result_from_children=lambda _invocation, children: ToolResult(
+                        content=children[0].messages[-1].text
+                    ),
                 )
             ],
         )
@@ -122,7 +125,9 @@ def test_stop_preserves_accepted_file_and_unfinished_parent(
             max_steps=2, cancellation=signal, coordinator=coordinator, on_event=observe
         )
         try:
-            assert accepted.wait(5)
+            # The parallel wait call must be running, or Stop skips it and the
+            # run has nothing left to finish.
+            assert accepted.wait(5) and waiting.wait(5)
             signal.cancel()
             with pytest.raises(AgentCancelled):
                 run.result(timeout=2)

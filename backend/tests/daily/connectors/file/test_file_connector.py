@@ -26,9 +26,9 @@ def mock_filestore_record() -> MagicMock:
     record = MagicMock()
     record.file_id = uuid4()
     record.display_name = "test.txt"
-    # Real columns: Document validates the MIME type and size read from them.
     record.file_type = "text/plain"
     record.file_size = 20
+    record.created_at = datetime(2020, 1, 1, tzinfo=timezone.utc)
     return record
 
 
@@ -102,12 +102,14 @@ def test_two_text_files_with_zip_metadata(
             display_name="file1.txt",
             file_type="text/plain",
             file_size=20,
+            created_at=datetime(2020, 1, 1, tzinfo=timezone.utc),
         ),
         MagicMock(
             file_id=str(uuid4()),
             display_name="file2.txt",
             file_type="text/plain",
             file_size=20,
+            created_at=datetime(2020, 1, 1, tzinfo=timezone.utc),
         ),
     ]
     mock_file_store.read_file.side_effect = [file1_content, file2_content]
@@ -184,9 +186,7 @@ def test_tabular_file_sets_file_id_on_document(
     mock_file_store: MagicMock,
 ) -> None:
     """Tabular files (CSV / XLSX) carry the original uploaded file_id on
-    the Document so the code-interpreter staging path can fetch the raw
-    bytes for pandas/analysis (see `build_python_chat_files_from_search_docs`).
-    """
+    the Document, so a sandbox chat can copy the raw bytes into its VM."""
     csv_content = io.BytesIO(b"name,value\nAlice,1\nBob,2\n")
     file_id = str(uuid4())
     mock_file_store.read_file_record.return_value = MagicMock(
@@ -218,15 +218,13 @@ def test_tabular_file_sets_file_id_on_document(
 @patch(
     "onyx.file_processing.extract_file_text.get_unstructured_api_key", return_value=None
 )
-def test_non_tabular_file_leaves_file_id_none(
+def test_non_tabular_file_records_its_file_id(
     mock_get_unstructured_api_key: MagicMock,  # noqa: ARG001
     mock_get_filestore: MagicMock,  # noqa: ARG001
     mock_file_store: MagicMock,
 ) -> None:
-    """Non-tabular files don't carry file_id — the extracted text already
-    fully represents the Document, so the code-interpreter staging path
-    has no reason to hand the LLM the raw blob.
-    """
+    """A non-tabular file's document names its uploaded file, so a preview
+    can load it."""
     txt_content = io.BytesIO(b"Some plain text content for the LLM.")
     file_id = str(uuid4())
     mock_file_store.read_file_record.return_value = MagicMock(
@@ -250,22 +248,20 @@ def test_non_tabular_file_leaves_file_id_none(
     assert len(docs) == 1
     doc = docs[0]
     assert not isinstance(doc, HierarchyNode)
-    assert doc.file_id is None
+    assert doc.file_id == file_id
 
 
 @patch("onyx.connectors.file.connector.get_default_file_store")
 @patch(
     "onyx.file_processing.extract_file_text.get_unstructured_api_key", return_value=None
 )
-def test_mixed_batch_only_tabular_gets_file_id(
+def test_mixed_batch_each_document_gets_its_file_id(
     mock_get_unstructured_api_key: MagicMock,  # noqa: ARG001
     mock_get_filestore: MagicMock,  # noqa: ARG001
     mock_file_store: MagicMock,
 ) -> None:
-    """When a batch mixes tabular and non-tabular files, file_id is set
-    per-document — only the CSV doc carries its file_id; the .txt doc
-    stays None. Confirms the check happens per-file, not once per batch.
-    """
+    """When a batch mixes tabular and non-tabular files, each document
+    carries its own file's id."""
     csv_id = str(uuid4())
     txt_id = str(uuid4())
     csv_content = io.BytesIO(b"col,val\nfoo,1\nbar,2\n")
@@ -294,4 +290,4 @@ def test_mixed_batch_only_tabular_gets_file_id(
     assert not isinstance(csv_doc, HierarchyNode)
     assert not isinstance(txt_doc, HierarchyNode)
     assert csv_doc.file_id == csv_id
-    assert txt_doc.file_id is None
+    assert txt_doc.file_id == txt_id

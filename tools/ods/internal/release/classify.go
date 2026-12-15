@@ -15,6 +15,7 @@ type Classification struct {
 	BuildBackend     bool
 	BuildModelServer bool
 	BuildSandbox     bool
+	PublishCraftFC   bool
 	IsCloudTag       bool
 	IsBeta           bool
 	IsBetaStandalone bool
@@ -35,10 +36,8 @@ var (
 	// classifyVersionRe matches any tag that starts with a version, including
 	// pre-release forms such as vX.Y.Z-beta.1 and vX.Y.Z-cloud.2.
 	classifyVersionRe = regexp.MustCompile(`^v\d+\.\d+\.\d+`)
-	// classifyStableRe matches a version tag with no pre-release suffix.
-	classifyStableRe = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
-	// classifyBetaRe matches a beta tag with or without a counter.
-	classifyBetaRe = regexp.MustCompile(`^v\d+\.\d+\.\d+-beta(\.\d+)?$`)
+	classifyStableRe  = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
+	classifyBetaRe    = regexp.MustCompile(`^v\d+\.\d+\.\d+-beta(\.\d+)?$`)
 )
 
 // DevBuildTagPrefix marks an ad-hoc build of an unreleased commit. The
@@ -67,7 +66,6 @@ func Classify(ref, sha, event string) (Classification, error) {
 	isBeta := classifyBetaRe.MatchString(ref)
 
 	c := Classification{
-		// The backend and model server ship for every tag.
 		BuildBackend:     true,
 		BuildModelServer: true,
 		IsCloudTag:       isCloud,
@@ -76,14 +74,18 @@ func Classify(ref, sha, event string) (Classification, error) {
 		// not also a cloud tag.
 		IsBetaStandalone: isBeta && !isCloud,
 		IsStable:         isStable,
-		// A workflow_dispatch on a non-production ref exercises the pipeline
-		// without publishing a release.
-		IsTestRun:    event == "workflow_dispatch" && !isVersion && !isNightly,
-		SanitizedTag: strings.ReplaceAll(ref, "/", "-"),
-		ShortSHA:     shortSHA(sha),
+		IsTestRun:        event == "workflow_dispatch" && !isVersion && !isNightly,
+		SanitizedTag:     strings.ReplaceAll(ref, "/", "-"),
+		ShortSHA:         shortSHA(sha),
 	}
 
 	c.BuildSandbox = c.IsTestRun || isStable || isBeta || isCloud || isWholeStack
+
+	// The Craft Firecracker images publish under the tag itself, so only a
+	// tag a deployment pins gets them: stable, beta, nightly-latest and a
+	// well-formed cloud tag (not the loose cloud substring above).
+	c.PublishCraftFC = !c.IsTestRun &&
+		(isStable || isBeta || hasPrefixFold(ref, "nightly-latest-") || IsCloudTag(ref))
 
 	if isCloud {
 		c.BuildWebCloud = true
@@ -106,12 +108,10 @@ func Classify(ref, sha, event string) (Classification, error) {
 	return c, nil
 }
 
-// hasPrefixFold reports whether s begins with prefix, ignoring case.
 func hasPrefixFold(s, prefix string) bool {
 	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
 }
 
-// shortSHA truncates a commit SHA to the 7 characters used in image tags.
 func shortSHA(sha string) string {
 	if len(sha) > 7 {
 		return sha[:7]
@@ -133,6 +133,7 @@ func (c Classification) GitHubOutput() string {
 		{"build-backend", boolOutput(c.BuildBackend)},
 		{"build-model-server", boolOutput(c.BuildModelServer)},
 		{"build-sandbox", boolOutput(c.BuildSandbox)},
+		{"publish-craft-fc", boolOutput(c.PublishCraftFC)},
 		{"is-cloud-tag", boolOutput(c.IsCloudTag)},
 		{"is-beta", boolOutput(c.IsBeta)},
 		{"is-beta-standalone", boolOutput(c.IsBetaStandalone)},
@@ -150,8 +151,6 @@ func (c Classification) GitHubOutput() string {
 	return b.String()
 }
 
-// boolOutput renders a flag the way the workflow's `== 'true'` comparisons
-// expect.
 func boolOutput(v bool) string {
 	if v {
 		return "true"

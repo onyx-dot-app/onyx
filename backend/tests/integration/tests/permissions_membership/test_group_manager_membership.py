@@ -28,7 +28,6 @@ from onyx.db.models import (
     User__UserGroup,
     UserGroup__ConnectorCredentialPair,
 )
-from onyx.db.permissions import recompute_user_permissions__no_commit
 from tests.integration.common_utils.constants import ADMIN_USER_NAME, API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
@@ -48,7 +47,6 @@ pytestmark = pytest.mark.skipif(
 _GROUP_LIST_PATH = "/manage/admin/user-group"
 _RENAME_PATH = "/manage/admin/user-group/rename"
 _ME_PERMISSIONS_PATH = "/me/permissions"
-# Exactly what the Edit Group page's member picker requests.
 _USERS_PATH = "/manage/users?include_api_keys=true"
 
 
@@ -62,7 +60,7 @@ class _ScopedEnv(NamedTuple):
 
 
 def _promote_to_manager(user_id: str, group_id: int) -> None:
-    """Flip is_manager on the (user, group) edge and recompute the cached flag."""
+    """Flip is_manager on the (user, group) edge."""
     with get_session_with_current_tenant() as db_session:
         updated = (
             db_session.query(User__UserGroup)
@@ -77,8 +75,6 @@ def _promote_to_manager(user_id: str, group_id: int) -> None:
         assert updated == 1, (
             f"no User__UserGroup edge for user {user_id} in group {group_id}"
         )
-        db_session.flush()
-        recompute_user_permissions__no_commit(user_id, db_session)
         db_session.commit()
 
 
@@ -231,7 +227,6 @@ def _insert_stale_cc_pair_junction(group_id: int, cc_pair_id: int) -> None:
         db_session.commit()
 
 
-# Manager-assignment endpoint — GATE 2 = admin or manager-of-that-group.
 def test_admin_assigns_manager(isolated_env: _ScopedEnv) -> None:
     path = _manager_path(isolated_env.managed_group.id)
     resp = call_endpoint(
@@ -445,7 +440,6 @@ def test_manager_cannot_patch_unmanaged_group(env: _ScopedEnv) -> None:
     assert_response(resp, "PATCH", path, "manager", "denied")
 
 
-# Group-side connector attach — the junction-rewrite escalation vector.
 def test_manager_cannot_attach_public_cc_pair(env: _ScopedEnv) -> None:
     public_cc_pair = CCPairManager.create_from_scratch(
         user_performing_action=env.admin, access_type=AccessType.PUBLIC, groups=[]
@@ -476,7 +470,6 @@ def test_manager_cannot_attach_public_cc_pair(env: _ScopedEnv) -> None:
 
 
 def test_manager_cannot_attach_unmanaged_cc_pair(isolated_env: _ScopedEnv) -> None:
-    # Admin owns a PRIVATE cc_pair in a group the manager does not manage.
     unmanaged_cc_pair = CCPairManager.create_from_scratch(
         user_performing_action=isolated_env.admin,
         access_type=AccessType.PRIVATE,

@@ -12,8 +12,22 @@
   @apply cursor-not-allowed;
 }
 
-/* A wrapping label is part of a switch's hit area, so hovering anywhere on
-   the row paints the switch's hover state. */
+.opal-input-sub-description {
+  @apply flex flex-col items-start;
+}
+
+.opal-input-layout[data-disabled] > .opal-content,
+.opal-input-layout[data-disabled]
+  > *
+  > :is(
+    .opal-content-action-content,
+    .opal-content-action-responsive-title,
+    .opal-content-action-responsive-description
+  ),
+.opal-input-layout[data-disabled] > .opal-input-sub-description {
+  @apply opacity-50;
+}
+
 .opal-input-label:not([data-disabled]):hover .switch-normal {
   background-color: var(--background-tint-04);
 }

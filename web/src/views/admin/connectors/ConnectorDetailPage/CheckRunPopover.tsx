@@ -61,7 +61,6 @@ function CheckRunDetails({ run, onClose }: CheckRunDetailsProps) {
   const summary = format.list(labels, { type: "unit" });
   const stateCounts = { ...NO_CHECKS };
   for (const result of results) stateCounts[result.status] += 1;
-  // The checks card's header icon, for a stored run.
   const { icon: Ring } = useConnectorChecksProgress(
     stateCounts,
     RUN_STATUS[run.status],

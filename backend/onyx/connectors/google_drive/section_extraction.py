@@ -32,7 +32,6 @@ def _extract_text_from_paragraph(paragraph: dict[str, Any]) -> str:
         if "textRun" in element:
             text_elements.append(element["textRun"].get("content", ""))
 
-        # Handle links
         if "textStyle" in element and "link" in element["textStyle"]:
             text_elements.append(f"({element['textStyle']['link'].get('url', '')})")
 
@@ -114,9 +113,7 @@ def _add_finished_section(
     """
     if not (current_section or current_heading.text):
         return
-    # If we were building a previous section, add it to sections list
 
-    # this is unlikely to ever matter, but helps if the doc contains weird headings
     header_text = current_heading.text.replace(HEADING_DELIMITER, "")
     section_text = f"{header_text}{HEADING_DELIMITER}" + "\n".join(current_section)
     sections.append(
@@ -139,7 +136,6 @@ def get_tab_sections(tab: dict[str, Any], doc_id: str) -> list[TextSection]:
         if "paragraph" in element:
             paragraph = element["paragraph"]
 
-            # If this is not a heading, add content to current section
             if not _is_heading(paragraph):
                 text = _extract_text_from_paragraph(paragraph)
                 if text.strip():
@@ -152,7 +148,6 @@ def get_tab_sections(tab: dict[str, Any], doc_id: str) -> list[TextSection]:
 
             current_section = []
 
-            # Start new heading
             heading_id = _extract_id_from_heading(paragraph)
             heading_text = _extract_text_from_paragraph(paragraph)
             current_heading = CurrentHeading(

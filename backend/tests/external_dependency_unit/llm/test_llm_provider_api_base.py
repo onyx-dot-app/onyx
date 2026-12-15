@@ -53,7 +53,7 @@ def _create_test_provider(
             api_base=api_base,
             custom_config=custom_config,
             model_configurations=[
-                ModelConfigurationUpsertRequest(name=CI_OPENAI_MODEL, is_visible=True)
+                ModelConfigurationUpsertRequest(name=CI_OPENAI_MODEL, is_enabled=True)
             ],
         ),
         db_session=db_session,
@@ -551,7 +551,7 @@ def test_upload_with_custom_config_then_change(
                     custom_config=custom_config,
                     model_configurations=[
                         ModelConfigurationUpsertRequest(
-                            name=default_model_name, is_visible=True
+                            name=default_model_name, is_enabled=True
                         )
                     ],
                     api_key_changed=False,
@@ -583,10 +583,10 @@ def test_upload_with_custom_config_then_change(
                     provider=provider_name,
                     model_configurations=[
                         ModelConfigurationUpsertRequest(
-                            name=default_model_name, is_visible=True
+                            name=default_model_name, is_enabled=True
                         ),
                         ModelConfigurationUpsertRequest(
-                            name=CI_OPENAI_MODEL, is_visible=True
+                            name=CI_OPENAI_MODEL, is_enabled=True
                         ),
                     ],
                     api_key_changed=False,
@@ -639,7 +639,7 @@ def test_preserves_masked_sensitive_custom_config_on_provider_update(
                 custom_config=original_custom_config,
                 model_configurations=[
                     ModelConfigurationUpsertRequest(
-                        name=default_model_name, is_visible=True
+                        name=default_model_name, is_enabled=True
                     )
                 ],
                 api_key_changed=False,
@@ -665,7 +665,7 @@ def test_preserves_masked_sensitive_custom_config_on_provider_update(
                     },
                     model_configurations=[
                         ModelConfigurationUpsertRequest(
-                            name=default_model_name, is_visible=True
+                            name=default_model_name, is_enabled=True
                         )
                     ],
                     api_key_changed=False,
@@ -715,7 +715,7 @@ def test_preserves_masked_sensitive_custom_config_on_test_request(
                 custom_config=original_custom_config,
                 model_configurations=[
                     ModelConfigurationUpsertRequest(
-                        name=default_model_name, is_visible=True
+                        name=default_model_name, is_enabled=True
                     )
                 ],
                 api_key_changed=False,
@@ -786,7 +786,7 @@ def test_vertex_workload_identity_provider_create(
                 },
                 model_configurations=[
                     ModelConfigurationUpsertRequest(
-                        name=default_model_name, is_visible=True
+                        name=default_model_name, is_enabled=True
                     )
                 ],
                 api_key_changed=False,
@@ -852,7 +852,7 @@ def test_vertex_workload_identity_rejects_missing_project(
                     },
                     model_configurations=[
                         ModelConfigurationUpsertRequest(
-                            name=default_model_name, is_visible=True
+                            name=default_model_name, is_enabled=True
                         )
                     ],
                     api_key_changed=False,
@@ -895,7 +895,7 @@ def test_vertex_service_account_backwards_compat_routes_credentials(
                 custom_config=original_custom_config,
                 model_configurations=[
                     ModelConfigurationUpsertRequest(
-                        name=default_model_name, is_visible=True
+                        name=default_model_name, is_enabled=True
                     )
                 ],
                 api_key_changed=False,

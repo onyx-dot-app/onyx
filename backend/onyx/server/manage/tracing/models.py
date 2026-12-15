@@ -13,6 +13,7 @@ class TracingProviderView(BaseModel):
     enabled: bool
     config: dict[str, str] = Field(default_factory=dict)
     masked_api_key: str | None = None
+    env_configured: bool = False
 
 
 class TracingProviderUpsertRequest(BaseModel):

@@ -10,7 +10,15 @@ import {
   StopReason,
 } from "@/chat/streamingModels";
 import { isDisplayPacket, isToolPacket } from "@/chat/timeline/packetUtils";
+import { customToolLabel } from "@/chat/timeline/toolDisplay";
 import { TurnGroup } from "@/chat/timeline/transformers";
+
+export type AwaitingUser = "approval" | "answer";
+
+const AWAITING_HEADER: Record<AwaitingUser, string> = {
+  approval: "Waiting for your approval",
+  answer: "Waiting for your answer",
+};
 
 export interface TimelineHeaderResult {
   headerText: string;
@@ -22,10 +30,19 @@ export function useTimelineHeader(
   turnGroups: TurnGroup[],
   stopReason?: StopReason,
   codeModeWorking = false,
+  awaitingUser: AwaitingUser | null = null,
 ): TimelineHeaderResult {
   return useMemo(() => {
     const hasPackets = turnGroups.length > 0;
     const userStopped = stopReason === StopReason.USER_CANCELLED;
+
+    if (awaitingUser !== null) {
+      return {
+        headerText: AWAITING_HEADER[awaitingUser],
+        hasPackets,
+        userStopped,
+      };
+    }
 
     if (codeModeWorking) {
       return { headerText: "Working", hasPackets, userStopped };
@@ -76,7 +93,7 @@ export function useTimelineHeader(
     }
 
     if (packetType === PacketType.CUSTOM_TOOL_START) {
-      const toolName = (firstPacket.obj as CustomToolStart).tool_name;
+      const toolName = customToolLabel(firstPacket.obj as CustomToolStart);
       return {
         headerText: toolName ? `Executing ${toolName}` : "Executing tool",
         hasPackets,
@@ -104,5 +121,5 @@ export function useTimelineHeader(
     }
 
     return { headerText: "Thinking...", hasPackets, userStopped };
-  }, [turnGroups, stopReason, codeModeWorking]);
+  }, [turnGroups, stopReason, codeModeWorking, awaitingUser]);
 }

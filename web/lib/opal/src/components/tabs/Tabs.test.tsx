@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -31,15 +32,13 @@ it("allocates grid columns only for visible tabs as conditional tabs change", as
     gridTemplateColumns: "repeat(1, 1fr)",
   });
   expect(screen.getAllByRole("tab")).toHaveLength(1);
-  rerender(<ConditionalTabs showPermissions />);
+  await act(async () => rerender(<ConditionalTabs showPermissions />));
   expect(screen.getByRole("tablist")).toHaveStyle({
     gridTemplateColumns: "repeat(2, 1fr)",
   });
   await user.click(screen.getByRole("tab", { name: "Permissions" }));
   expect(screen.getByRole("tabpanel")).toHaveTextContent("Tool permissions");
 });
-
-// ── Keyboard ─────────────────────────────────────────────────────────────────
 
 function FilterTabs({ dir }: { dir?: "ltr" | "rtl" }) {
   return (
@@ -90,7 +89,6 @@ describe("keyboard", () => {
     expect(mcp).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(mcp).toHaveAttribute("aria-selected", "true");
-    // Tab leaves the tab list, and Shift+Tab comes back to the selected tab.
     await user.tab();
     await user.tab({ shift: true });
     expect(mcp).toHaveFocus();
@@ -106,7 +104,6 @@ describe("keyboard", () => {
     expect(mcp).toHaveFocus();
     expect(mcp).toHaveAttribute("aria-selected", "true");
     expect(list).not.toHaveAttribute("data-focus-ring");
-    // The ring waits for focus to land on the next tab.
     fireEvent.keyDown(mcp, { key: "ArrowRight" });
     expect(list).not.toHaveAttribute("data-focus-ring");
     await waitFor(() =>

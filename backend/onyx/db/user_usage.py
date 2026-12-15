@@ -278,8 +278,6 @@ def _get_usage_export_query(
             func.sum(UserUsage.cache_creation_tokens),
             func.sum(UserUsage.cost_cents),
         )
-        # UserUsage.user_id on the left: User.id comes from the fastapi-users
-        # base, which ty resolves as a plain value rather than a column.
         .outerjoin(User, UserUsage.user_id == User.id)
         .where(
             UserUsage.actor_kind == UsageActorKind.USER,

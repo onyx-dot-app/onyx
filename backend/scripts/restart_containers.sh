@@ -9,8 +9,8 @@ COMPOSE_FILE="$SCRIPT_DIR/../../deployment/docker_compose/docker-compose.yml"
 COMPOSE_DEV_FILE="$SCRIPT_DIR/../../deployment/docker_compose/docker-compose.dev.yml"
 
 stop_and_remove_containers() {
-  # onyx_vespa was started by older versions of this script; remove it if it
-  # is still around.
+  # onyx_vespa and onyx_code_interpreter were started by older versions of
+  # this script; remove them if they are still around.
   docker stop onyx_postgres onyx_vespa onyx_redis onyx_minio onyx_code_interpreter 2>/dev/null || true
   docker rm onyx_postgres onyx_vespa onyx_redis onyx_minio onyx_code_interpreter 2>/dev/null || true
   docker compose -f "$COMPOSE_FILE" -f "$COMPOSE_DEV_FILE" --profile opensearch-enabled stop opensearch 2>/dev/null || true
@@ -22,7 +22,6 @@ cleanup() {
   stop_and_remove_containers
 }
 
-# Trap errors and output a message, then cleanup
 trap 'echo "Error occurred on line $LINENO. Exiting script." >&2; cleanup' ERR
 
 # Usage of the script with optional volume arguments
@@ -51,11 +50,9 @@ POSTGRES_VOLUME=${POSITIONAL_ARGS[0]:-""}
 REDIS_VOLUME=${POSITIONAL_ARGS[1]:-""}
 MINIO_VOLUME=${POSITIONAL_ARGS[2]:-""}
 
-# Stop and remove the existing containers
 echo "Stopping and removing existing containers..."
 stop_and_remove_containers
 
-# Start the PostgreSQL container with optional volume
 echo "Starting PostgreSQL container..."
 if [[ -n "$POSTGRES_VOLUME" ]]; then
     docker run -p 5432:5432 --name onyx_postgres -e POSTGRES_PASSWORD=password -d -v "$POSTGRES_VOLUME":/var/lib/postgresql/data postgres -c max_connections=250
@@ -86,7 +83,6 @@ fi
 echo "Starting OpenSearch container..."
 docker compose -f "$COMPOSE_FILE" -f "$COMPOSE_DEV_FILE" --profile opensearch-enabled up --force-recreate -d opensearch
 
-# Start the Redis container with optional volume
 echo "Starting Redis container..."
 if [[ -n "$REDIS_VOLUME" ]]; then
     docker run --detach --name onyx_redis --publish 6379:6379 -v "$REDIS_VOLUME":/data redis
@@ -104,18 +100,12 @@ else
     docker run --detach --name onyx_minio --publish 9004:9000 --publish 9005:9001 -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin "$MINIO_IMAGE" server /data --console-address ":9001"
 fi
 
-# Start the Code Interpreter container
-echo "Starting Code Interpreter container..."
-docker run --detach --name onyx_code_interpreter --publish 8000:8000 --user root -v /var/run/docker.sock:/var/run/docker.sock onyxdotapp/code-interpreter:latest bash ./entrypoint.sh code-interpreter-api
-
 # Ensure alembic runs in the correct directory (backend/)
 PARENT_DIR="$(dirname "$SCRIPT_DIR")"
 cd "$PARENT_DIR"
 
-# Give Postgres a second to start
 sleep 1
 
-# Alembic should be configured in the virtualenv for this repo
 if [[ -f "../.venv/bin/activate" ]]; then
     # shellcheck source=/dev/null
     source ../.venv/bin/activate
@@ -123,7 +113,6 @@ else
     echo "Warning: Python virtual environment not found at .venv/bin/activate; alembic may not work."
 fi
 
-# Run Alembic upgrade
 echo "Running Alembic migration..."
 alembic upgrade head
 

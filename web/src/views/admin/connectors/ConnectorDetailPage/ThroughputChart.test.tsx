@@ -1,8 +1,8 @@
 /** The throughput chart: local-time labels, a bin count from its width, a y floor of 100, three status lines per bar from each slice's runs, and a brush that narrows the activity feed. */
 import { useState } from "react";
 import { createFormatter } from "next-intl";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { render, setupUser } from "@tests/setup/test-utils";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, render, setupUser } from "@tests/setup/test-utils";
 import type { CCPairThroughputResponse } from "@/lib/connectors/types/ccPair";
 import ThroughputChart, {
   ThroughputBars,
@@ -33,7 +33,6 @@ afterEach(() => {
 });
 
 const LOCAL_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
-// next-intl formats in the server's zone. Any zone far from the local one shows a missing override.
 const SERVER_ZONE =
   LOCAL_ZONE === "Pacific/Kiritimati" ? "Etc/GMT+12" : "Pacific/Kiritimati";
 const serverFormat = createFormatter({ locale: "en", timeZone: SERVER_ZONE });
@@ -328,7 +327,6 @@ function expectRange(
   expect(Date.parse(range!.until)).toBe(to);
 }
 
-// One 10 px slot per bin at 600 px and 60 bins.
 function slotCenter(index: number): number {
   return index * 10 + 5;
 }
@@ -418,7 +416,6 @@ describe("AC-5: brush time filter", () => {
 
     rerender(<ThroughputBars data={data} range="24h" selection={selection} />);
 
-    // A selection fades the bars outside it and still draws every bin.
     const drawn = bars(container);
     expect(drawn).toHaveLength(FIXTURE_BINS);
     expect(container.innerHTML).toContain(BRUSH_TOKEN);
@@ -641,7 +638,7 @@ describe("tooltips and keyboard", () => {
     );
     expect(failed).toBeDefined();
 
-    failed!.focus();
+    act(() => failed!.focus());
 
     await waitFor(() =>
       expect(document.body.textContent).toContain("2 failures, 3 errors")

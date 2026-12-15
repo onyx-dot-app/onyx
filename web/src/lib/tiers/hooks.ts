@@ -58,8 +58,7 @@ export function usePlans(): Record<Tier, PlanMetadata> {
 }
 
 /**
- * The tag every beta feature carries, for a `tag` slot. Use `BetaTag` to
- * render it on its own.
+ * The tag every beta feature carries, for a `tag` slot.
  */
 export function useBetaTag(): BadgeProps {
   return useLifecycleBadge("beta");

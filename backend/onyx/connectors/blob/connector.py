@@ -1,6 +1,6 @@
 import os
 import time
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from datetime import datetime, timezone
 from numbers import Integral
 from typing import TYPE_CHECKING, Any, Optional
@@ -28,18 +28,22 @@ from onyx.connectors.exceptions import (
 )
 from onyx.connectors.interfaces import (
     GenerateDocumentsOutput,
+    GenerateSlimDocumentOutput,
     LoadConnector,
     PollConnector,
     SecondsSinceUnixEpoch,
+    SlimConnector,
 )
 from onyx.connectors.models import (
     ConnectorMissingCredentialError,
     Document,
     HierarchyNode,
+    SlimDocument,
     TextSection,
 )
 from onyx.file_processing.extract_file_text import get_file_ext
 from onyx.file_processing.file_types import OnyxFileExtensions
+from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
 
 if TYPE_CHECKING:
@@ -52,7 +56,7 @@ DOWNLOAD_CHUNK_SIZE = 1024 * 1024
 SIZE_THRESHOLD_BUFFER = 64
 
 
-class BlobStorageConnector(LoadConnector, PollConnector):
+class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
     def __init__(
         self,
         bucket_type: str,
@@ -95,7 +99,6 @@ class BlobStorageConnector(LoadConnector, PollConnector):
 
         try:
             response = self.s3_client.head_bucket(Bucket=self.bucket_name)
-            # The region is in the response headers as 'x-amz-bucket-region'
             self.bucket_region = response.get("BucketRegion") or response.get(
                 "ResponseMetadata", {}
             ).get("HTTPHeaders", {}).get("x-amz-bucket-region")
@@ -135,7 +138,6 @@ class BlobStorageConnector(LoadConnector, PollConnector):
             ):
                 raise ConnectorMissingCredentialError("Cloudflare R2")
 
-            # Use EU endpoint if european_residency is enabled
             subdomain = "eu." if self.european_residency else ""
             endpoint_url = f"https://{credentials['account_id']}.{subdomain}r2.cloudflarestorage.com"
 
@@ -149,7 +151,6 @@ class BlobStorageConnector(LoadConnector, PollConnector):
             )
 
         elif self.bucket_type == BlobType.S3:
-            # For S3, we can use either access keys or IAM roles.
             authentication_method = credentials.get(
                 "authentication_method", "access_key"
             )
@@ -172,7 +173,6 @@ class BlobStorageConnector(LoadConnector, PollConnector):
             elif authentication_method == "iam_role":
                 # If using IAM roles, we assume the role and let boto3 handle the credentials.
                 role_arn = credentials.get("aws_role_arn")
-                # create session name using timestamp
                 if not role_arn:
                     raise ConnectorMissingCredentialError(
                         "Amazon S3 IAM role ARN is required for assuming role."
@@ -296,13 +296,6 @@ class BlobStorageConnector(LoadConnector, PollConnector):
     #     if self.s3_client is None:
     #         raise ConnectorMissingCredentialError("Blog storage")
 
-    #     url = self.s3_client.generate_presigned_url(
-    #         "get_object",
-    #         Params={"Bucket": self.bucket_name, "Key": key},
-    #         ExpiresIn=self.presign_length,
-    #     )
-    #     return url
-
     def _get_blob_link(self, key: str) -> str:
         # NOTE: We store the object dashboard URL instead of the actual object URL
         # This is because the actual object URL requires S3 client authentication
@@ -323,7 +316,6 @@ class BlobStorageConnector(LoadConnector, PollConnector):
 
         elif self.bucket_type == BlobType.S3:
             region = self.bucket_region or self.s3_client.meta.region_name
-            # GovCloud has its own console domain
             if region and region.startswith("us-gov-"):
                 return f"https://console.amazonaws-us-gov.com/s3/object/{self.bucket_name}?region={region}&prefix={encoded_key}"
             return f"https://s3.console.aws.amazon.com/s3/object/{self.bucket_name}?region={region}&prefix={encoded_key}"
@@ -385,59 +377,70 @@ class BlobStorageConnector(LoadConnector, PollConnector):
 
         return None
 
+    def _document_id(self, key: str) -> str:
+        return f"{self.bucket_type}:{self.bucket_name}:{key}"
+
+    def _iter_object_pages(self) -> Iterator[list[Mapping[str, Any]]]:
+        """Each listing page of file objects under the prefix."""
+        if self.s3_client is None:
+            raise ConnectorMissingCredentialError("Blob storage")
+
+        paginator = self.s3_client.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=self.bucket_name, Prefix=self.prefix):
+            yield [
+                obj for obj in page.get("Contents", []) if not obj["Key"].endswith("/")
+            ]
+
+    def _is_indexable_object(self, obj: Mapping[str, Any]) -> bool:
+        """The skips that need only listing metadata, shared by indexing and
+        pruning so both see the same set of objects."""
+        key: str = obj["Key"]
+        file_name = os.path.basename(key)
+
+        size_bytes = self._extract_size_bytes(obj)
+        if (
+            self.size_threshold is not None
+            and isinstance(size_bytes, int)
+            and size_bytes > self.size_threshold
+        ):
+            logger.warning(
+                "%s exceeds size threshold of %s. Skipping.",
+                file_name,
+                self.size_threshold,
+            )
+            return False
+
+        if (
+            get_file_ext(file_name) in OnyxFileExtensions.IMAGE_EXTENSIONS
+            and not self._allow_images
+        ):
+            logger.debug(
+                "Skipping image file: %s (image processing not enabled)",
+                key,
+            )
+            return False
+
+        return True
+
     def _yield_blob_objects(
         self,
         start: datetime,
         end: datetime,
     ) -> GenerateDocumentsOutput:
-        if self.s3_client is None:
-            raise ConnectorMissingCredentialError("Blob storage")
-
-        paginator = self.s3_client.get_paginator("list_objects_v2")
-        pages = paginator.paginate(Bucket=self.bucket_name, Prefix=self.prefix)
-
         batch: list[Document | HierarchyNode] = []
-        for page in pages:
-            if "Contents" not in page:
-                continue
-
-            for obj in page["Contents"]:
-                if obj["Key"].endswith("/"):
-                    continue
-
+        for objects in self._iter_object_pages():
+            for obj in objects:
                 last_modified = obj["LastModified"].replace(tzinfo=timezone.utc)
 
                 if not start <= last_modified <= end:
                     continue
 
-                file_name = os.path.basename(obj["Key"])
-                file_ext = get_file_ext(file_name)
+                if not self._is_indexable_object(obj):
+                    continue
+
                 key = obj["Key"]
+                file_name = os.path.basename(key)
                 link = self._get_blob_link(key)
-
-                size_bytes = self._extract_size_bytes(obj)
-                if (
-                    self.size_threshold is not None
-                    and isinstance(size_bytes, int)
-                    and self.size_threshold is not None
-                    and size_bytes > self.size_threshold
-                ):
-                    logger.warning(
-                        "%s exceeds size threshold of %s. Skipping.",
-                        file_name,
-                        self.size_threshold,
-                    )
-                    continue
-
-                if (
-                    file_ext in OnyxFileExtensions.IMAGE_EXTENSIONS
-                    and not self._allow_images
-                ):
-                    logger.debug(
-                        "Skipping image file: %s (image processing not enabled)",
-                        key,
-                    )
-                    continue
 
                 try:
                     downloaded_file = self._download_object(key)
@@ -446,7 +449,7 @@ class BlobStorageConnector(LoadConnector, PollConnector):
                     document = build_storage_file_document(
                         file_bytes=downloaded_file,
                         file_name=file_name,
-                        document_id=f"{self.bucket_type}:{self.bucket_name}:{key}",
+                        document_id=self._document_id(key),
                         source=DocumentSource(self.bucket_type.value),
                         link=link,
                         last_modified=last_modified,
@@ -487,6 +490,29 @@ class BlobStorageConnector(LoadConnector, PollConnector):
             yield batch
 
         return None
+
+    def retrieve_all_slim_docs(
+        self,
+        start: SecondsSinceUnixEpoch | None = None,  # noqa: ARG002
+        end: SecondsSinceUnixEpoch | None = None,  # noqa: ARG002
+        callback: IndexingHeartbeatInterface | None = None,
+    ) -> GenerateSlimDocumentOutput:
+        """Every indexable object under the prefix, from the key listing only.
+
+        Ignores the window: a prune deletes each indexed document this does not
+        list. Objects that fail to download stay listed, so they are kept.
+        """
+        for objects in self._iter_object_pages():
+            # A partial listing would read as deleted objects, so stopping raises.
+            if callback is not None and callback.should_stop():
+                raise RuntimeError("Blob storage slim listing: stop signal detected")
+            batch: list[SlimDocument | HierarchyNode] = [
+                SlimDocument(id=self._document_id(obj["Key"]))
+                for obj in objects
+                if self._is_indexable_object(obj)
+            ]
+            if batch:
+                yield batch
 
     def validate_connector_settings(self) -> None:
         if self.s3_client is None:
@@ -529,7 +555,6 @@ class BlobStorageConnector(LoadConnector, PollConnector):
                     "the bucket's partition (e.g. us-gov-west-1 for GovCloud buckets)."
                 )
 
-            # Most common S3 error cases
             if error_code in [
                 "AccessDenied",
                 "SignatureDoesNotMatch",
@@ -572,7 +597,6 @@ if __name__ == "__main__":
         "aws_secret_access_key": os.environ.get("AWS_SECRET_ACCESS_KEY"),
     }
 
-    # Initialize the connector
     connector = BlobStorageConnector(
         bucket_type=os.environ.get("BUCKET_TYPE") or "s3",
         bucket_name=os.environ.get("BUCKET_NAME") or "test",

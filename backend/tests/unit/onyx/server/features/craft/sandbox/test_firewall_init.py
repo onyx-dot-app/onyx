@@ -11,7 +11,7 @@ import pytest
 
 _SCRIPT: Path = (
     Path(__file__).resolve().parents[7]
-    / "onyx/server/features/build/sandbox/image/firewall-init.sh"
+    / "onyx/server/features/sandbox/image/firewall-init.sh"
 )
 
 # This command substitute stores installed rules. A dropped rule therefore

@@ -3,7 +3,6 @@ every member full owner rights, leveled group shares gate edit access, group
 ownership transfers, and group deletion orphans or deletes owned personas."""
 
 import pytest
-from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.persona import transfer_persona_ownership as ee_transfer
@@ -20,6 +19,7 @@ from onyx.db.persona_sharing import (
     derive_persona_sharing_status,
     get_persona_access_level,
 )
+from onyx.error_handling.exceptions import OnyxError
 from tests.external_dependency_unit.conftest import create_test_user
 from tests.external_dependency_unit.db.agent_sharing_helpers import (
     create_test_persona,
@@ -36,7 +36,7 @@ def _can_edit(db_session: Session, persona_id: int, user: User) -> bool:
             db_session=db_session, persona_id=persona_id, user=user, get_editable=True
         )
         return True
-    except HTTPException:
+    except OnyxError:
         return False
 
 
@@ -53,7 +53,6 @@ def test_owner_group_members_get_owner_access(db_session: Session) -> None:
         get_persona_access_level(persona, member, {group.id})
         == PersonaAccessLevel.OWNER
     )
-    # Group-owned but unshared still reads as SHARED, not PRIVATE (ENG-4175)
     assert derive_persona_sharing_status(persona) == PersonaSharingStatus.SHARED
 
 

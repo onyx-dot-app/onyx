@@ -5,7 +5,8 @@ from threading import Event, current_thread
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete, event
+from sqlalchemy import delete, event, text
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from ee.onyx.background.celery.tasks.doc_permission_syncing.tasks import (
@@ -15,10 +16,9 @@ from onyx.access.models import DocExternalAccess, ExternalAccess
 from onyx.access.utils import build_ext_group_name_for_onyx
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import Document as ConnectorDocument
-from onyx.connectors.models import IndexAttemptMetadata, InputType
+from onyx.connectors.models import IndexAttemptMetadata, InputType, TextSection
 from onyx.db.document import (
     get_document_source_types,
-    get_document_source_types_after_cc_pair_removal,
     upsert_document_by_connector_credential_pair,
 )
 from onyx.db.enums import AccessType, ConnectorCredentialPairStatus
@@ -35,7 +35,10 @@ from onyx.db.permission_sync_attempt import (
     get_open_doc_permission_sync_attempt,
     mark_doc_permission_sync_attempt_in_progress,
 )
-from onyx.indexing.indexing_pipeline import _upsert_documents_in_db
+from onyx.indexing.indexing_pipeline import (
+    _upsert_documents_in_db,
+    index_doc_batch_prepare,
+)
 from onyx.kg.models import KGStage
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 
@@ -307,15 +310,6 @@ def test_document_sources_follow_relationship_rows_and_add_marks_stale(
                 DocumentSource.WEB,
             )
         }
-        assert get_document_source_types_after_cc_pair_removal(
-            db_session,
-            document_id,
-            cc_pairs[0].connector_id,
-            cc_pairs[0].credential_id,
-        ) == (
-            DocumentSource.GOOGLE_DRIVE,
-            DocumentSource.SHAREPOINT,
-        )
 
         upsert_document_by_connector_credential_pair(
             db_session,
@@ -588,8 +582,187 @@ def test_sharepoint_indexing_writes_acls_without_owned_onedrive_permissions(
         document = db_session.get(Document, document_id)
         assert document is not None
         assert document.external_user_emails == ["sharepoint@example.com"]
-        assert document.external_user_group_ids == ["sharepoint"]
+        assert document.external_user_group_ids == [
+            build_ext_group_name_for_onyx("sharepoint", DocumentSource.SHAREPOINT)
+        ]
         assert document.is_public is True
+    finally:
+        _delete_test_data(db_session, [document_id], [sharepoint, onedrive])
+
+
+def test_unchanged_sharepoint_document_with_onedrive_permissions_is_skipped(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+) -> None:
+    """SharePoint's access never replaces OneDrive's on a row OneDrive owns, so
+    it must not count as a change, or the document re-indexes every run."""
+    unique = uuid4().hex
+    document_id = f"reindex-loop-{unique}"
+    sharepoint = _add_cc_pair(
+        db_session,
+        DocumentSource.SHAREPOINT,
+        ConnectorCredentialPairStatus.ACTIVE,
+        unique,
+        AccessType.SYNC,
+    )
+    onedrive = _add_cc_pair(
+        db_session,
+        DocumentSource.ONEDRIVE,
+        ConnectorCredentialPairStatus.ACTIVE,
+        unique,
+        AccessType.SYNC,
+    )
+    db_session.commit()
+    sharepoint_document = ConnectorDocument(
+        id=document_id,
+        source=DocumentSource.SHAREPOINT,
+        sections=[TextSection(text="unchanged content")],
+        semantic_identifier=document_id,
+        metadata={},
+        external_access=ExternalAccess(
+            external_user_emails={"sharepoint@example.com"},
+            external_user_group_ids={"sharepoint"},
+            is_public=False,
+        ),
+    )
+
+    try:
+        _add_document_with_onedrive_acl(
+            db_session, onedrive, document_id, has_been_indexed=True
+        )
+        stored = db_session.get(Document, document_id)
+        assert stored is not None
+        stored.content_hash = sharepoint_document.content_hash()
+        db_session.commit()
+
+        context = index_doc_batch_prepare(
+            [sharepoint_document],
+            IndexAttemptMetadata(
+                connector_id=sharepoint.connector_id,
+                credential_id=sharepoint.credential_id,
+            ),
+            db_session,
+        )
+
+        assert context is None
+    finally:
+        _delete_test_data(db_session, [document_id], [sharepoint, onedrive])
+
+
+def test_onedrive_owned_document_does_not_suppress_other_sharepoint_documents(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+) -> None:
+    unique = uuid4().hex
+    onedrive_document_id = f"onedrive-owned-{unique}"
+    sharepoint_document_id = f"sharepoint-only-{unique}"
+    sharepoint = _add_cc_pair(
+        db_session,
+        DocumentSource.SHAREPOINT,
+        ConnectorCredentialPairStatus.ACTIVE,
+        unique,
+        AccessType.SYNC,
+    )
+    onedrive = _add_cc_pair(
+        db_session,
+        DocumentSource.ONEDRIVE,
+        ConnectorCredentialPairStatus.ACTIVE,
+        unique,
+        AccessType.SYNC,
+    )
+    db_session.commit()
+
+    try:
+        _add_document_with_onedrive_acl(
+            db_session,
+            onedrive,
+            onedrive_document_id,
+            has_been_indexed=True,
+        )
+        _index_sharepoint_document(
+            db_session,
+            sharepoint,
+            sharepoint_document_id,
+            "sharepoint-initial",
+            "sharepoint-initial",
+        )
+
+        _index_sharepoint_document(
+            db_session,
+            sharepoint,
+            sharepoint_document_id,
+            "sharepoint-later",
+            "sharepoint-later",
+        )
+
+        db_session.expire_all()
+        document = db_session.get(Document, sharepoint_document_id)
+        assert document is not None
+        assert document.external_user_group_ids == [
+            build_ext_group_name_for_onyx("sharepoint-later", DocumentSource.SHAREPOINT)
+        ]
+    finally:
+        _delete_test_data(
+            db_session,
+            [onedrive_document_id, sharepoint_document_id],
+            [sharepoint, onedrive],
+        )
+
+
+def test_sharepoint_indexing_preserves_onedrive_permissions_in_tenant_schema(
+    db_session: Session,
+    isolated_engine: Engine,
+    tenant_context: None,  # noqa: ARG001
+) -> None:
+    """Multi-tenant sessions address tables only through `schema_translate_map`.
+    An empty search_path makes any table name without a schema fail."""
+    unique = uuid4().hex
+    document_id = f"tenant-schema-owner-{unique}"
+    sharepoint = _add_cc_pair(
+        db_session,
+        DocumentSource.SHAREPOINT,
+        ConnectorCredentialPairStatus.ACTIVE,
+        unique,
+        AccessType.SYNC,
+    )
+    onedrive = _add_cc_pair(
+        db_session,
+        DocumentSource.ONEDRIVE,
+        ConnectorCredentialPairStatus.ACTIVE,
+        unique,
+        AccessType.SYNC,
+    )
+    db_session.commit()
+
+    try:
+        _add_document_with_onedrive_acl(
+            db_session,
+            onedrive,
+            document_id,
+            has_been_indexed=True,
+        )
+
+        with isolated_engine.connect().execution_options(
+            schema_translate_map={None: POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE}
+        ) as connection:
+            connection.execute(text("SET search_path TO pg_catalog"))
+            connection.commit()
+            with Session(bind=connection, expire_on_commit=False) as tenant_session:
+                _index_sharepoint_document(
+                    tenant_session,
+                    sharepoint,
+                    document_id,
+                    "updated-by-sharepoint",
+                    "sharepoint",
+                )
+
+        db_session.expire_all()
+        document = db_session.get(Document, document_id)
+        assert document is not None
+        assert document.semantic_id == "updated-by-sharepoint"
+        assert document.external_user_group_ids == [
+            build_ext_group_name_for_onyx("onedrive", DocumentSource.ONEDRIVE)
+        ]
     finally:
         _delete_test_data(db_session, [document_id], [sharepoint, onedrive])
 

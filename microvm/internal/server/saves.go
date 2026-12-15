@@ -35,11 +35,9 @@ const (
 	DefaultCaptureTTL = 15 * time.Minute
 	// DefaultCaptureMaxBytes caps one spooled archive (A6: 1 GiB stored).
 	DefaultCaptureMaxBytes = int64(1) << 30
-	// daemonKeyHeader is guestd.KeyHeader.
-	daemonKeyHeader = "x-sandboxd-key"
-	// restoreChunk is the data size of one RestoreSession message.
-	restoreChunk = 1 << 20
-	partSuffix   = ".part"
+	daemonKeyHeader        = "x-sandboxd-key"
+	restoreChunk           = 1 << 20
+	partSuffix             = ".part"
 )
 
 var (
@@ -73,6 +71,7 @@ type Saves struct {
 
 type spooled struct {
 	id, path, sandboxID string
+	vm                  CaptureVM
 	size                int64
 	sha                 string
 	expires             time.Time
@@ -143,8 +142,6 @@ func transferErr(err error) error {
 	}
 }
 
-// daemon returns a client for the guest daemon of the named VM instance,
-// and a context that carries the key.
 func (s *Saves) daemon(ctx context.Context, id string, attempt, gen uint64, key string) (sdpb.SandboxdClient, *upstream, context.Context, error) {
 	if key == "" {
 		return nil, nil, nil, apierr.New(pb.ErrorReason_INVALID_ARGUMENT, "sandboxd_key is required")
@@ -196,7 +193,6 @@ func newCaptureID() string {
 	return hex.EncodeToString(b[:])
 }
 
-// hashWriter counts and hashes what goes to the spool file.
 type hashWriter struct {
 	w   io.Writer
 	h   hash.Hash
@@ -228,6 +224,7 @@ func (s *Saves) Capture(ctx context.Context, r *pb.CaptureSessionRequest) (*pb.C
 	if err != nil {
 		return nil, err
 	}
+	vm := CaptureVM{SandboxID: r.GetSandboxId(), TenantID: s.M.Tenant(r.GetSandboxId()), Attempt: r.GetAttempt(), Generation: r.GetGeneration()}
 	if err := s.reserve(maxBytes); err != nil {
 		return nil, err
 	}
@@ -296,7 +293,7 @@ func (s *Saves) Capture(ctx context.Context, r *pb.CaptureSessionRequest) (*pb.C
 		return nil, apierr.New(pb.ErrorReason_INTERNAL, "spool: %v", err)
 	}
 	ok = true
-	sp := &spooled{id: id, path: final, sandboxID: r.GetSandboxId(), size: hw.n, sha: got, expires: time.Now().Add(s.TTL)}
+	sp := &spooled{id: id, path: final, sandboxID: r.GetSandboxId(), vm: vm, size: hw.n, sha: got, expires: time.Now().Add(s.TTL)}
 	s.mu.Lock()
 	s.caps[id] = sp
 	sp.timer = time.AfterFunc(s.TTL, func() { s.expire(id) })
@@ -339,6 +336,23 @@ func (s *Saves) drop(sp *spooled) {
 		sp.timer.Stop()
 	}
 	_ = os.Remove(sp.path)
+}
+
+// CaptureVM is the VM instance a spooled capture came from.
+type CaptureVM struct {
+	SandboxID, TenantID string
+	Attempt, Generation uint64
+}
+
+// CaptureVM returns the VM of a spooled capture, for the audit line.
+func (s *Saves) CaptureVM(captureID string) (CaptureVM, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sp := s.caps[captureID]
+	if sp == nil {
+		return CaptureVM{}, false
+	}
+	return sp.vm, true
 }
 
 // Upload runs UploadCapture.
@@ -399,7 +413,6 @@ func (s *Saves) Discard(r *pb.DiscardCaptureRequest) (*pb.DiscardCaptureResponse
 		return &pb.DiscardCaptureResponse{}, nil
 	}
 	if sp.busy {
-		// The running upload deletes it when it ends.
 		sp.expired = true
 		s.mu.Unlock()
 		return &pb.DiscardCaptureResponse{Discarded: true}, nil

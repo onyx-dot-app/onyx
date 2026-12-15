@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"crypto/x509"
+	"errors"
 	"log/slog"
 	"strings"
 	"time"
@@ -36,6 +37,9 @@ type Observer struct {
 	// Tenant returns the tenant of a sandbox on this node, or "". Nil skips
 	// the lookup.
 	Tenant func(sandboxID string) string
+	// Capture returns the VM of a spooled capture (UploadCaptureRequest and
+	// DiscardCaptureRequest name only the capture). Nil skips the lookup.
+	Capture func(captureID string) (CaptureVM, bool)
 }
 
 // ServerOptions returns the interceptors.
@@ -46,7 +50,6 @@ func (o *Observer) ServerOptions() []grpc.ServerOption {
 	}
 }
 
-// call is what one audit line reports.
 type call struct {
 	method      string
 	passthrough bool
@@ -58,6 +61,7 @@ type call struct {
 }
 
 type sandboxMsg interface{ GetSandboxId() string }
+type captureMsg interface{ GetCaptureId() string }
 type tenantMsg interface{ GetTenantId() string }
 type attemptMsg interface{ GetAttempt() uint64 }
 type generationMsg interface{ GetGeneration() uint64 }
@@ -66,6 +70,7 @@ func (o *Observer) unary(ctx context.Context, req any, info *grpc.UnaryServerInf
 	t0 := time.Now()
 	c := &call{method: hostAgentMethod(info.FullMethod), caller: callerOf(ctx)}
 	c.fromMsg(req, o.Tenant)
+	c.fromCapture(req, o.Capture)
 	admitted := func() bool { return false }
 	if c.method == "Create" {
 		ctx, admitted = agent.WithAdmission(ctx)
@@ -128,7 +133,6 @@ func (o *Observer) finish(c *call, err error, d time.Duration) {
 	o.Log.LogAttrs(context.Background(), slog.LevelInfo, "rpc", attrs...)
 }
 
-// fromMsg reads the identifying fields of a request. It reads no other field.
 func (c *call) fromMsg(msg any, tenant func(string) string) {
 	if m, ok := msg.(sandboxMsg); ok && c.sandboxID == "" {
 		c.sandboxID = clip(m.GetSandboxId())
@@ -143,6 +147,21 @@ func (c *call) fromMsg(msg any, tenant func(string) string) {
 		c.tenantID = clip(m.GetTenantId())
 	}
 	c.lookupTenant(tenant)
+}
+
+// fromCapture names the VM of a request that names only a spooled capture.
+// It runs before the call, which may delete the spool.
+func (c *call) fromCapture(msg any, capture func(string) (CaptureVM, bool)) {
+	m, ok := msg.(captureMsg)
+	if !ok || capture == nil || c.sandboxID != "" {
+		return
+	}
+	vm, ok := capture(m.GetCaptureId())
+	if !ok {
+		return
+	}
+	c.sandboxID, c.tenantID = clip(vm.SandboxID), clip(vm.TenantID)
+	c.attempt, c.generation = vm.Attempt, vm.Generation
 }
 
 func (c *call) lookupTenant(tenant func(string) string) {
@@ -225,8 +244,6 @@ func knownMethod(known map[string]bool, name string) string {
 	return "unknown"
 }
 
-// hostAgentMethod returns the method name of "/<HostAgent service>/Method",
-// or "unknown".
 func hostAgentMethod(full string) string {
 	name, ok := strings.CutPrefix(full, "/"+pb.HostAgent_ServiceDesc.ServiceName+"/")
 	if !ok {
@@ -235,7 +252,6 @@ func hostAgentMethod(full string) string {
 	return knownMethod(hostAgentMethods, name)
 }
 
-// reasonOf returns the ErrorReason name of an agent error, or "".
 func reasonOf(err error) string {
 	if err == nil {
 		return ""
@@ -255,6 +271,9 @@ func createResult(resp any, err error, admitted bool) string {
 			return metrics.CreateCreated
 		}
 		return metrics.CreateExisting
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return metrics.CreateCanceled
 	}
 	if admitted {
 		return metrics.CreateFailed

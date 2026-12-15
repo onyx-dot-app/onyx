@@ -72,7 +72,6 @@ class CheckpointOutputWrapper(Generic[CT]):
         None,
         None,
     ]:
-        # grabs the final return value and stores it in the `next_checkpoint` variable
         def _inner_wrapper(
             checkpoint_connector_generator: CheckpointOutput[CT],
         ) -> CheckpointOutput[CT]:
@@ -171,7 +170,6 @@ class ConnectorRunner(Generic[CT]):
                     checkpoint=checkpoint,  # ty: ignore[invalid-argument-type]
                 )
                 next_checkpoint: CT | None = None
-                # this is guaranteed to always run at least once with next_checkpoint being non-None
                 for (
                     document,
                     hierarchy_node,
@@ -212,7 +210,6 @@ class ConnectorRunner(Generic[CT]):
                     yield None, self.hierarchy_node_batch, None, None
                     self.hierarchy_node_batch = []
 
-                # yield remaining documents
                 if len(self.doc_batch) > 0:
                     yield self.doc_batch, None, None, None
                     self.doc_batch = []

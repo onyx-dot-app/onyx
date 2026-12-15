@@ -8,12 +8,7 @@ export type IndexSettingsTranslator = ReturnType<
 >;
 export type IndexSettingsMessageKey = Parameters<IndexSettingsTranslator>[0];
 
-// ---------------------------------------------------------------------------
-// Enums
-// ---------------------------------------------------------------------------
-
 export enum EmbeddingProviderName {
-  // Cloud-based
   OPENAI = "openai",
   COHERE = "cohere",
   VOYAGE = "voyage",
@@ -93,7 +88,6 @@ export interface EmbeddingModel {
   normalize: boolean;
   queryPrefix?: string | null;
   passagePrefix?: string | null;
-  // Absent for custom models, which have no registry description.
   descriptionKey?: IndexSettingsMessageKey;
   /**
    * Kept only so existing deployments still display and re-index correctly.
@@ -252,31 +246,6 @@ export interface ReindexProgress {
   reembeds: boolean;
 }
 
-/** Mirrors backend `CCPairAccessMode`. */
-export type CCPairAccessMode = "off" | "shadow" | "enforce";
-
-/**
- * Mirrors backend `CCPairIdsBackfillStatus`. Counts are null when the backfill
- * has not started or is complete; totals are also null for progress stored
- * before the backend kept a snapshot.
- */
-export interface CCPairIdsBackfillStatus {
-  index_name: string;
-  started: boolean;
-  completed: boolean;
-  total_cc_pairs: number | null;
-  pending_cc_pairs: number | null;
-  total_documents: number | null;
-  completed_documents: number | null;
-  remaining_documents: number | null;
-  current_cc_pair_name: string | null;
-  access_mode: CCPairAccessMode;
-  filter_enabled: boolean;
-  enforce_requested: boolean;
-  /** False in multi-tenant deployments, where operators own the mode. */
-  mode_editable: boolean;
-}
-
 /** Mirrors backend `ReindexErrorRow`; exactly one of cc_pair_id / user_id set. */
 export interface ReindexErrorRow {
   scope: "connector" | "user_file";
@@ -286,6 +255,3 @@ export interface ReindexErrorRow {
   error_msg: string | null;
   paused: boolean;
 }
-
-// ---------------------------------------------------------------------------
-// Image processing

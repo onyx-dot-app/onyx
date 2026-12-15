@@ -18,7 +18,7 @@ Interactive.Stateless          <- variant, prominence, interaction, disabled, hr
 - **Colors are not in the Button.** `Interactive.Stateless` sets `background-color`, `--interactive-foreground`, and `--interactive-foreground-icon` per variant/prominence/state. Descendants opt in via the `.interactive-foreground` and `.interactive-foreground-icon` utility classes.
 - **Icon-only buttons render as squares** because `Interactive.Container` enforces `min-width >= height`.
 - **Border is automatic for `prominence="secondary"`.** The Container receives `border={prominence === "secondary"}` internally.
-- **A label change animates.** When the label text changes, the old text fades out, the width adjusts to the new text, then the new text fades in (150ms each). Clicks are ignored until the new text starts to fade in, so the button never runs an action its label does not show yet. Labels that never change cost nothing. With reduced motion, or without layout (a hidden button, tests), the text changes at once.
+- **A label change animates.** When the label text changes, the old text fades out, the width adjusts to the new text, then the new text fades in (150ms each). Until the new text starts to fade in, the button is `aria-disabled` and ignores clicks, so it never runs an action its label does not show yet. Assistive tech announces the button as unavailable, and Playwright's actionability checks wait until it is enabled. Labels that never change cost nothing. With reduced motion, or without layout (a hidden button, tests), the text changes at once.
 
 ## Props
 
@@ -38,7 +38,8 @@ Interactive.Stateless          <- variant, prominence, interaction, disabled, hr
 | `tooltip`            | `string`                                               | —           | Tooltip text                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `tooltipSide`        | `TooltipSide`                                          | `"top"`     | Tooltip placement                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `disabled`           | `boolean`                                              | `false`     | Disables the button                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `href`               | `string`                                               | —           | URL; renders as a link                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `href`               | `string`                                               | —           | URL; renders as a link. Disabled, it renders a disabled `<button>` with no URL                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `download`           | `string \| true`                                       | —           | Requires `href`. Saves the target as a file: a file name, or `true` for the server's name. Renders a plain `<a download>` that the router never prefetches                                                                                                                                                                                                                                                                                                                                     |
 
 ## Usage
 
@@ -59,6 +60,9 @@ import { SvgPlus, SvgArrowRight } from "@opal/icons";
 <Popover.Trigger asChild>
   <Button icon={SvgFilter} prominence="tertiary" />
 </Popover.Trigger>
+
+// Download link: one <a download> with the button's look (no wrapping <a>)
+<Button href={fileUrl} download={fileName} icon={SvgDownload} prominence="tertiary" aria-label="Download" />
 
 // Interaction override
 <Button icon={SvgFilter} prominence="tertiary" interaction={isOpen ? "hover" : "rest"} />

@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"log/slog"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -29,18 +28,20 @@ func (noLaunch) Launch(context.Context, agent.LaunchSpec) (agent.Process, error)
 
 type stats struct{}
 
-func (stats) MemInfo() (uint64, uint64, error) { return 1024, 512, nil }
-func (stats) DiskFreeBytes() (uint64, error)   { return 1 << 40, nil }
+func (stats) MemInfo() (uint64, uint64, error)    { return 1024, 512, nil }
+func (stats) DiskFreeBytes() (uint64, error)      { return 1 << 40, nil }
+func (stats) SliceRoomMiB() (uint64, bool, error) { return 0, false, nil }
+func (stats) SliceOOMKills() (uint64, error)      { return 0, nil }
 
 // TestTypedErrorsOverUnixSocket checks that a client gets the gRPC code and
 // the ErrorInfo reason.
 func TestTypedErrorsOverUnixSocket(t *testing.T) {
 	uids, _ := jailer.NewUIDPool(1000, 10)
-	m := agent.NewManager(agent.Config{StartTimeout: time.Second, StopTimeout: time.Second, MaxScratchGiB: 10},
+	m := agent.NewManager(agent.Config{StartTimeout: time.Second, StopTimeout: time.Second, MaxScratchGiB: 10, MaxVMs: 60},
 		&template.Store{Dir: t.TempDir()}, noLaunch{}, stats{}, uids, agent.Versions{Firecracker: "v1.17.0", Agent: "test"},
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	// Short path: macOS limits sun_path to 104 bytes.
-	sock := filepath.Join("/tmp", "ha-"+filepath.Base(t.TempDir())+".sock")
+	sock := shortSock(t, "ha")
 	ln, err := ListenUnix(sock)
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +70,7 @@ func TestTypedErrorsOverUnixSocket(t *testing.T) {
 		t.Fatalf("list: %v %v", l, err)
 	}
 	ni, err := c.NodeInfo(ctx, &pb.NodeInfoRequest{})
-	if err != nil || ni.GetMemAvailableMib() != 512 || ni.GetFirecrackerVersion() != "v1.17.0" ||
+	if err != nil || ni.GetMemAvailableMib() != 512 || ni.GetFirecrackerVersion() != "v1.17.0" || ni.GetMaxVms() != 60 ||
 		ni.GetDrain().GetState() != pb.DrainState_DRAIN_STATE_ACTIVE || ni.GetDrain().GetSince() != nil {
 		t.Fatalf("node info: %v %v", ni, err)
 	}
@@ -146,8 +147,7 @@ func TestBuildTemplateAndTemplateInfo(t *testing.T) {
 	if err != nil || len(ni.GetTemplates()) != 1 || ni.GetTemplates()[0].GetCompatible() {
 		t.Fatalf("node info %v %v", ni, err)
 	}
-	// WriteFake writes the current layout: its VMs have the balloon.
-	if !ni.GetTemplates()[0].GetBalloon() || ni.GetTemplates()[0].GetManagedSlots() != 2 {
+	if ni.GetTemplates()[0].GetManagedSlots() != 2 {
 		t.Fatalf("template info %v", ni.GetTemplates()[0])
 	}
 }

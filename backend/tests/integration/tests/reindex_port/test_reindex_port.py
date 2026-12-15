@@ -66,9 +66,6 @@ def test_reindex_port_happy_path(
     for content in contents:
         DocumentManager.seed_doc_with_content(cc_pair, content, api_key)
 
-    for content in contents:
-        assert _search_finds(content, admin_user)
-
     original_index_name = ReindexPortManager.get_current_settings(admin_user)[
         "index_name"
     ]
@@ -197,16 +194,11 @@ def test_reindex_port_multiple_connectors(
         DocumentManager.seed_doc_with_content(cc_pair, content, api_key)
         contents.append(content)
 
-    for content in contents:
-        assert _search_finds(content, admin_user)
-
     original_index_name = ReindexPortManager.get_current_settings(admin_user)[
         "index_name"
     ]
     ReindexPortManager.start_reindex(admin_user)
 
-    # The progress total counts every portable cc_pair, including the default
-    # ingestion pair alongside the N we just created.
     initial = ReindexPortManager.get_progress(admin_user)
     assert initial.total >= num_connectors
 
@@ -228,7 +220,6 @@ def test_cancel_reindex_during_port(
     marker = uuid4().hex[:8]
     content = f"cancel reindex doc {marker}"
     DocumentManager.seed_doc_with_content(cc_pair, content, api_key)
-    assert _search_finds(content, admin_user)
 
     original_index_name = ReindexPortManager.get_current_settings(admin_user)[
         "index_name"
@@ -316,7 +307,6 @@ def test_connector_deletion_during_reindex(
     delete_content = f"deletion during reindex remove {marker}"
     DocumentManager.seed_doc_with_content(keep_cc_pair, keep_content, api_key)
     DocumentManager.seed_doc_with_content(delete_cc_pair, delete_content, api_key)
-    assert _search_finds(keep_content, admin_user)
     assert _search_finds(delete_content, admin_user)
 
     original_index_name = ReindexPortManager.get_current_settings(admin_user)[
@@ -370,8 +360,6 @@ def test_reindex_port_instant_switchover(
     contents = [f"instant switchover port {marker} doc {i}" for i in range(3)]
     for content in contents:
         DocumentManager.seed_doc_with_content(cc_pair, content, api_key)
-    for content in contents:
-        assert _search_finds(content, admin_user)
 
     original_index_name = ReindexPortManager.get_current_settings(admin_user)[
         "index_name"

@@ -171,7 +171,6 @@ def test_ac3_ac5_each_slice_names_its_runs_and_an_empty_slice_is_empty(
     assert runs[20] == {superseded_failure.id: (IndexingStatus.FAILED, True)}
     assert runs[30] == {succeeded.id: (IndexingStatus.SUCCESS, False)}
     assert runs[35] == {open_failure.id: (IndexingStatus.FAILED, False)}
-    # A running run is in every slice from its start to the slice holding now.
     assert running.id not in runs[39]
     for index in range(40, 48):
         assert runs[index] == {running.id: (IndexingStatus.IN_PROGRESS, False)}

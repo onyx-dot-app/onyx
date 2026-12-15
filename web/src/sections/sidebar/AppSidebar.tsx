@@ -1,37 +1,47 @@
 "use client";
 
-import { useNavigation } from "@opal/navigation";
+import {
+  CurrentUrl,
+  KeptPage,
+  useNavigation,
+  usePathname,
+} from "@opal/navigation";
 import {
   useCallback,
-  useMemo,
   useState,
   useEffect,
   useLayoutEffect,
   useRef,
 } from "react";
-import useNotifications from "@/hooks/useNotifications";
 import type { Route } from "next";
 import { useTranslations } from "next-intl";
-import { useSettings } from "@/lib/settings/hooks";
-import { MinimalAgent } from "@/lib/agents/types";
 import ChatButton from "@/sections/sidebar/ChatButton";
-import { AgentButton } from "@/lib/agents/components";
-import { DragEndEvent } from "@dnd-kit/core";
+import { useTrackChatRuns } from "@/lib/chat/hooks";
+import type { DragEndEvent } from "@dnd-kit/core";
 import {
   DndContext,
-  closestCenter,
+  DragOverlay,
+  MeasuringStrategy,
   KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
-  pointerWithin,
 } from "@dnd-kit/core";
 import {
-  arrayMove,
   SortableContext,
   sortableKeyboardCoordinates,
-  verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
+import { createPortal } from "react-dom";
+import {
+  ChatDragProvider,
+  projectIdOfChatList,
+  useChatDrag,
+  chatCollisionDetection,
+  chatListSortingStrategy,
+  useChatListHighlighted,
+  useChatList,
+  withLeavingSlot,
+} from "@/lib/sidebar/chatDrag";
 import { useDroppable } from "@dnd-kit/core";
 import {
   restrictToFirstScrollableAncestor,
@@ -39,27 +49,19 @@ import {
 } from "@dnd-kit/modifiers";
 import useChatSessions from "@/hooks/useChatSessions";
 import { useProjects } from "@/lib/projects/hooks";
-import { useAgents, useActiveAgent, usePinnedAgents } from "@/lib/agents/hooks";
-import {
-  FoldedProjectsPopover,
-  ProjectFolderButton,
-} from "@/lib/projects/components";
+import { ProjectFolderButton } from "@/lib/projects/components";
 import { CreateProjectModal } from "@/lib/projects/components";
 import { MoveCustomAgentChatModal } from "@/lib/agents/components";
 import { useProjectsContext } from "@/lib/projects/providers";
 import { removeChatSessionFromProject } from "@/lib/projects/svc";
 import type { Project } from "@/lib/projects/types";
 import { SidebarLoader } from "@opal/loaders";
-import { SidebarLayouts, useSidebarState, Section } from "@opal/layouts";
+import { SidebarLayouts } from "@opal/layouts";
 import BrandedSidebarHeader from "@/sections/sidebar/BrandedSidebarHeader";
-import { Button as OpalButton, Text } from "@opal/components";
+import GettingStartedFooter from "@/sections/playground-onboarding/GettingStartedFooter";
+import { Text } from "@opal/components";
 import { cn } from "@opal/utils";
-import { Disabled } from "@opal/core";
-import { usePlans, useTierAtLeast } from "@/lib/tiers/hooks";
-import { BetaTag, PlanTag } from "@/lib/tiers/components";
-import { Tier } from "@/lib/tiers/types";
 import { DRAG_TYPES, LOCAL_STORAGE_KEYS } from "@/lib/sidebar/constants";
-import { PHFeatureFlag, usePHFeatureFlag } from "@/lib/analytics/hooks";
 import {
   shouldShowMoveModal,
   showErrorNotification,
@@ -67,54 +69,27 @@ import {
 import { handleMoveOperation } from "@/lib/sidebar/svc";
 import { SidebarTab } from "@opal/components";
 import { ChatSession } from "@/app/app/types";
-import { useUser } from "@/providers/UserProvider";
-import { getFirstPermittedAdminRoute } from "@/lib/permissions/utils";
 import { useAppPosition } from "@/lib/navigation/hooks";
+import { useOpenedSharedChats } from "@/lib/chat/sharedChat";
+import SharedChatButton from "@/sections/sidebar/SharedChatButton";
 import { useCreateModal } from "@opal/components";
-import { useModalContext } from "@/components/context/ModalContext";
-import {
-  SvgDevKit,
-  SvgPlug,
-  SvgEditBig,
-  SvgFolderPlus,
-  SvgMoreHorizontal,
-  SvgOnyxOctagon,
-  SvgSearchMenu,
-  SvgSettings,
-} from "@opal/icons";
-import BuildModeIntroBackground from "@/app/craft/components/IntroBackground";
-import BuildModeIntroContent from "@/app/craft/components/IntroContent";
-import { CRAFT_PATH } from "@/app/craft/v1/constants";
-import UnseenMarker from "@/app/craft/components/UnseenMarker";
-import { useUnviewedScheduledTaskCount } from "@/lib/scheduledTasks/hooks";
-import { track, AnalyticsEvent } from "@/lib/analytics/utils";
-import { motion, AnimatePresence } from "motion/react";
-import { NotificationType } from "@/lib/notifications/interfaces";
-import { dismissNotification } from "@/lib/notifications/api";
-import { AccountPopover } from "@/lib/app/components";
-import ChatSearchCommandMenu from "@/sections/sidebar/ChatSearchCommandMenu";
-import { useQueryController } from "@/providers/QueryControllerProvider";
-import { DEFAULT_AGENT_ID } from "@/lib/constants";
-
-// Visible-agents = pinned-agents + current-agent (if current-agent not in pinned-agents)
-// OR Visible-agents = pinned-agents (if current-agent in pinned-agents)
-function buildVisibleAgents(
-  pinnedAgents: MinimalAgent[],
-  activeAgent: MinimalAgent | undefined
-): [MinimalAgent[], boolean] {
-  /* NOTE: The unified agent (id = 0) is not visible in the sidebar,
-  so we filter it out. */
-  if (!activeAgent)
-    return [pinnedAgents.filter((agent) => agent.id !== 0), false];
-  const currentAgentIsPinned = pinnedAgents.some(
-    (pinnedAgent) => pinnedAgent.id === activeAgent.id
-  );
-  const visibleAgents = (
-    currentAgentIsPinned ? pinnedAgents : [...pinnedAgents, activeAgent]
-  ).filter((agent) => agent.id !== 0);
-
-  return [visibleAgents, currentAgentIsPinned];
-}
+import { SvgEditBig, SvgFolderPlus, SvgSearchMenu } from "@opal/icons";
+import ScheduledTasksSidebarContent from "@/sections/scheduledTasks/ScheduledTasksSidebarContent";
+import ChatSearchCommandMenu, {
+  ChatSearchTrigger,
+} from "@/sections/sidebar/ChatSearchCommandMenu";
+import ChatShortcuts, {
+  useChatJumpHint,
+} from "@/sections/sidebar/ChatShortcuts";
+import { JUMP_TO_CHAT_SHORTCUTS } from "@/lib/shortcuts/constants";
+import { formatHotkey } from "@/lib/shortcuts/utils";
+import { useSidebarWindow, useWindowHomes } from "@/lib/sidebar/hooks";
+import AppRail from "@/sections/sidebar/AppRail";
+import AgentsSidebarContent from "@/sections/sidebar/AgentsSidebarContent";
+import CustomizeSidebarContent from "@/sections/customize/CustomizeSidebarContent";
+import SettingsSidebarContent from "@/sections/settings/SettingsSidebarContent";
+import ReadOnlyCard from "@/sections/playground-trial/ReadOnlyCard";
+import { usePlaygroundDeletion } from "@/lib/playground-trial/hooks";
 
 interface RecentsSectionProps {
   chatSessions: ChatSession[];
@@ -132,14 +107,27 @@ function RecentsSection({
   onLoadMore,
 }: RecentsSectionProps) {
   const t = useTranslations("sidebar");
-  const { setNodeRef, isOver } = useDroppable({
+  const {
+    chats: shownChats,
+    ids: shownChatIds,
+    leaving: leavingSlot,
+  } = useChatList(DRAG_TYPES.RECENTS, chatSessions);
+  const { modifier: jumpHintModifier, isMac } = useChatJumpHint();
+  const appPosition = useAppPosition();
+  const currentChatId = appPosition.isChat() ? appPosition.chat() : null;
+  const keyNames = {
+    ctrl: t("chatSearch.keys.ctrl"),
+    alt: t("chatSearch.keys.alt"),
+    shift: t("chatSearch.keys.shift"),
+  };
+  const highlighted = useChatListHighlighted(DRAG_TYPES.RECENTS);
+  const { setNodeRef } = useDroppable({
     id: DRAG_TYPES.RECENTS,
     data: {
       type: DRAG_TYPES.RECENTS,
     },
   });
 
-  // Sentinel ref for IntersectionObserver-based infinite scroll
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const onLoadMoreRef = useRef(onLoadMore);
 
@@ -173,31 +161,53 @@ function RecentsSection({
       ref={setNodeRef}
       className={cn(
         "transition-colors duration-200 rounded-08 h-full",
-        isOver && "bg-background-tint-03"
+        highlighted && "bg-background-tint-03"
       )}
     >
       <SidebarLayouts.Section title={t("appSidebar.recents.title")}>
         {isLoading ? (
           <SidebarLoader count={5} />
-        ) : chatSessions.length === 0 ? (
+        ) : shownChats.length === 0 ? (
           <div className="px-3">
             <Text as="p" color="text-01">
               {t("appSidebar.recents.empty.text")}
             </Text>
           </div>
         ) : (
-          <>
-            {chatSessions.map((chatSession) => (
-              <ChatButton
-                key={chatSession.id}
-                chatSession={chatSession}
-                draggable
-              />
-            ))}
+          <SortableContext
+            id={DRAG_TYPES.RECENTS}
+            items={shownChatIds}
+            strategy={chatListSortingStrategy}
+          >
+            {withLeavingSlot(
+              shownChats.map((chatSession, index) => (
+                <CurrentUrl
+                  key={chatSession.id}
+                  current={chatSession.id === currentChatId}
+                >
+                  <ChatButton
+                    chatSession={chatSession}
+                    draggable
+                    jumpShortcut={
+                      jumpHintModifier && index < JUMP_TO_CHAT_SHORTCUTS.length
+                        ? {
+                            label: formatHotkey(
+                              `${jumpHintModifier}+${index + 1}`,
+                              isMac,
+                              keyNames
+                            ),
+                            width: isMac ? "2.5rem" : "4.5rem",
+                          }
+                        : undefined
+                    }
+                  />
+                </CurrentUrl>
+              )),
+              leavingSlot
+            )}
             {hasMore && (
               <div
                 ref={sentinelRef}
-                // Waiting to scroll into view, nothing is loading yet.
                 aria-hidden={!isLoadingMore}
                 className={cn(
                   "transition-opacity duration-300",
@@ -207,24 +217,38 @@ function RecentsSection({
                 <SidebarLoader count={3} />
               </div>
             )}
-          </>
+          </SortableContext>
         )}
       </SidebarLayouts.Section>
     </div>
   );
 }
 
+/**
+ * The shared chats the viewer opened in this page load, so they can move
+ * between them and their own chats. It shows only when there is one.
+ */
+function SharedSection() {
+  const t = useTranslations("sidebar");
+  const chats = useOpenedSharedChats((state) => state.chats);
+  if (chats.length === 0) return null;
+  return (
+    <SidebarLayouts.Section title={t("appSidebar.shared.title")}>
+      {chats.map((chat) => (
+        <SharedChatButton key={chat.id} chat={chat} />
+      ))}
+    </SidebarLayouts.Section>
+  );
+}
+
 export default function AppSidebar() {
   const t = useTranslations("sidebar");
-  const tCraftUpgrade = useTranslations("craft.upgrade");
   const moveChatErrorMessage = t("appSidebar.moveChatError.message");
-  const { folded } = useSidebarState();
   const navigation = useNavigation();
-  const combinedSettingsData = useSettings();
-  const { newTenantInfo, invitationInfo } = useModalContext();
-  const { setAppMode, reset } = useQueryController();
+  const homes = useWindowHomes();
+  const deletion = usePlaygroundDeletion();
+  useTrackChatRuns();
 
-  // Use SWR hooks for data fetching
   const {
     chatSessions,
     refreshChatSessions,
@@ -238,108 +262,18 @@ export default function AppSidebar() {
     refreshProjects,
     isLoading: isLoadingProjects,
   } = useProjects();
-  const { isLoading: isLoadingAgents } = useAgents();
-  const activeAgent = useActiveAgent();
-  const {
-    pinnedAgents,
-    updatePinnedAgents,
-    isLoading: isLoadingPinnedAgents,
-  } = usePinnedAgents();
-
-  // Each section shows its own skeleton until its own data loads.
-  const isLoadingAgentList = isLoadingAgents || isLoadingPinnedAgents;
-
   // Still need some context for stateful operations
   const { refreshCurrentProjectDetails, currentProjectId } =
     useProjectsContext();
 
-  // State for custom agent modal
-  const [pendingMoveChatSession, setPendingMoveChatSession] =
-    useState<ChatSession | null>(null);
-  const [pendingMoveProjectId, setPendingMoveProjectId] = useState<
-    number | null
-  >(null);
+  // A dropped custom-agent chat that waits for the user to confirm its move.
+  const [pendingDrop, setPendingDrop] = useState<{
+    chat: ChatSession;
+    from: string;
+    to: string;
+    targetProjectId: number;
+  } | null>(null);
   const moveCustomAgentModal = useCreateModal();
-
-  // Check if Onyx Craft is enabled via settings (backed by PostHog feature flag)
-  // Only explicit true enables the feature; false or undefined = disabled
-  const isOnyxCraftEnabled = combinedSettingsData?.onyx_craft_enabled === true;
-  const isOnyxCraftUpsell =
-    !isOnyxCraftEnabled &&
-    combinedSettingsData?.onyx_craft_requires_upgrade === true;
-  // Gated like a Business admin page: below that tier the tab is disabled.
-  const hasCraftTier = useTierAtLeast(Tier.BUSINESS);
-  const tTasks = useTranslations("craft.tasks");
-  const unviewedTaskCount = useUnviewedScheduledTaskCount(
-    isOnyxCraftEnabled && hasCraftTier
-  );
-  const plans = usePlans();
-
-  // Fetch notifications for build mode intro
-  const { notifications, refresh: mutateNotifications } = useNotifications({
-    enabled: isOnyxCraftEnabled,
-  });
-
-  // Find build_mode feature announcement notification (only if Onyx Craft is enabled)
-  const buildModeNotification = isOnyxCraftEnabled
-    ? notifications?.find(
-        (n) =>
-          n.notif_type === NotificationType.FEATURE_ANNOUNCEMENT &&
-          n.additional_data?.feature === "build_mode" &&
-          !n.dismissed
-      )
-    : undefined;
-
-  // State for intro animation overlay
-  const [showIntroAnimation, setShowIntroAnimation] = useState(false);
-  // Track if auto-trigger has fired (prevents race condition during dismiss)
-  const hasAutoTriggeredRef = useRef(false);
-
-  // Auto-show intro once when there's an undismissed notification
-  // Don't show if tenant/invitation modal is open (e.g., "join existing team" modal)
-  // Gated by PostHog feature flag: if `craft-animation-disabled` is true (or
-  // PostHog is unavailable), skip the auto-show entirely.
-  const isCraftAnimationDisabled = usePHFeatureFlag(
-    PHFeatureFlag.CRAFT_ANIMATION_DISABLED
-  );
-  const hasTenantModal = !!(newTenantInfo || invitationInfo);
-  useEffect(() => {
-    if (
-      isOnyxCraftEnabled &&
-      buildModeNotification &&
-      !hasAutoTriggeredRef.current &&
-      !hasTenantModal &&
-      !isCraftAnimationDisabled
-    ) {
-      hasAutoTriggeredRef.current = true;
-      setShowIntroAnimation(true);
-    }
-  }, [
-    buildModeNotification,
-    isOnyxCraftEnabled,
-    hasTenantModal,
-    isCraftAnimationDisabled,
-  ]);
-
-  // Dismiss the build mode notification
-  const dismissBuildModeNotification = useCallback(async () => {
-    if (!buildModeNotification) return;
-    try {
-      await dismissNotification(buildModeNotification.id);
-      mutateNotifications();
-    } catch (error) {
-      console.error("Error dismissing notification:", error);
-    }
-  }, [buildModeNotification, mutateNotifications]);
-
-  const [visibleAgents, currentAgentIsPinned] = useMemo(
-    () => buildVisibleAgents(pinnedAgents, activeAgent),
-    [pinnedAgents, activeAgent]
-  );
-  const visibleAgentIds = useMemo(
-    () => visibleAgents.map((agent) => agent.id),
-    [visibleAgents]
-  );
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -352,61 +286,6 @@ export default function AppSidebar() {
     })
   );
 
-  // Handle agent drag and drop
-  const handleAgentDragEnd = useCallback(
-    (event: DragEndEvent) => {
-      const { active, over } = event;
-      if (!over) return;
-      if (active.id === over.id) return;
-
-      const activeIndex = visibleAgentIds.findIndex(
-        (agentId) => agentId === active.id
-      );
-      const overIndex = visibleAgentIds.findIndex(
-        (agentId) => agentId === over.id
-      );
-
-      let newPinnedAgents: MinimalAgent[];
-
-      // The Assistant is excluded: it is the active agent in plain chat but is
-      // never in `visibleAgents`, so pinning it here would persist an agent the
-      // sidebar cannot show.
-      if (
-        activeAgent &&
-        activeAgent.id !== DEFAULT_AGENT_ID &&
-        !currentAgentIsPinned
-      ) {
-        // This is the case in which the user is dragging the UNPINNED agent and moving it to somewhere else in the list.
-        // This is an indication that we WANT to pin this agent!
-        if (activeIndex === visibleAgentIds.length - 1) {
-          const pinnedWithCurrent = [...pinnedAgents, activeAgent];
-          newPinnedAgents = arrayMove(
-            pinnedWithCurrent,
-            activeIndex,
-            overIndex
-          );
-        } else {
-          // Use visibleAgents to ensure the indices match with `visibleAgentIds`
-          newPinnedAgents = arrayMove(visibleAgents, activeIndex, overIndex);
-        }
-      } else {
-        // Use visibleAgents to ensure the indices match with `visibleAgentIds`
-        newPinnedAgents = arrayMove(visibleAgents, activeIndex, overIndex);
-      }
-
-      updatePinnedAgents(newPinnedAgents);
-    },
-    [
-      visibleAgentIds,
-      visibleAgents,
-      pinnedAgents,
-      updatePinnedAgents,
-      activeAgent,
-      currentAgentIsPinned,
-    ]
-  );
-
-  // Perform the actual move
   async function performChatMove(
     targetProjectId: number,
     chatSession: ChatSession
@@ -430,70 +309,64 @@ export default function AppSidebar() {
     }
   }
 
-  // Handle chat to project drag and drop
-  const handleChatProjectDragEnd = useCallback(
+  const chatDrag = useChatDrag({ recents: chatSessions, projects });
+  const { takeDrop, startMove, endMove } = chatDrag;
+  const activeDrag = chatDrag.state.drag;
+  // The project of the list the dragged chat shows in, so its copy keeps that
+  // list's indent.
+  const dragShownListId = activeDrag
+    ? (activeDrag.to ?? activeDrag.from)
+    : null;
+  const dragShownProject =
+    dragShownListId === null
+      ? undefined
+      : projects.find(
+          (project) => project.id === projectIdOfChatList(dragShownListId)
+        );
+
+  // The drop moves the chat to the list it was let go over. The lists order
+  // chats by recency, so the place inside the list is not kept.
+  const handleChatDragEnd = useCallback(
     async (event: DragEndEvent) => {
-      const { active, over } = event;
-      if (!over) return;
+      const drop = takeDrop(event);
+      if (!drop) return;
+      const { chat, from, to } = drop;
+      if (to === null || to === from) return;
 
-      const activeData = active.data.current;
-      const overData = over.data.current;
-
-      if (!activeData || !overData) {
+      const targetProjectId = projectIdOfChatList(to);
+      if (targetProjectId === null) {
+        const moveId = startMove(chat, from, to);
+        try {
+          await removeChatSessionFromProject(chat.id);
+          const projectRefreshPromise = currentProjectId
+            ? refreshCurrentProjectDetails()
+            : refreshProjects();
+          await Promise.all([refreshChatSessions(), projectRefreshPromise]);
+        } catch (error) {
+          endMove(moveId);
+          console.error("Failed to remove chat from project:", error);
+        }
         return;
       }
 
-      // Check if we're dragging a chat onto a project
-      if (
-        activeData?.type === DRAG_TYPES.CHAT &&
-        overData?.type === DRAG_TYPES.PROJECT
-      ) {
-        const chatSession = activeData.chatSession as ChatSession;
-        const targetProject = overData.project as Project;
-        const sourceProjectId = activeData.projectId;
-
-        // Don't do anything if dropping on the same project
-        if (sourceProjectId === targetProject.id) {
-          return;
-        }
-
-        if (shouldShowMoveModal(chatSession)) {
-          setPendingMoveChatSession(chatSession);
-          setPendingMoveProjectId(targetProject.id);
-          moveCustomAgentModal.toggle(true);
-          return;
-        }
-
-        try {
-          await performChatMove(targetProject.id, chatSession);
-        } catch (error) {
-          showErrorNotification(moveChatErrorMessage);
-        }
+      if (shouldShowMoveModal(chat)) {
+        setPendingDrop({ chat, from, to, targetProjectId });
+        moveCustomAgentModal.toggle(true);
+        return;
       }
 
-      // Check if we're dragging a chat from a project to the Recents section
-      if (
-        activeData?.type === DRAG_TYPES.CHAT &&
-        overData?.type === DRAG_TYPES.RECENTS
-      ) {
-        const chatSession = activeData.chatSession as ChatSession;
-        const sourceProjectId = activeData.projectId;
-
-        // Only remove from project if it was in a project
-        if (sourceProjectId) {
-          try {
-            await removeChatSessionFromProject(chatSession.id);
-            const projectRefreshPromise = currentProjectId
-              ? refreshCurrentProjectDetails()
-              : refreshProjects();
-            await Promise.all([refreshChatSessions(), projectRefreshPromise]);
-          } catch (error) {
-            console.error("Failed to remove chat from project:", error);
-          }
-        }
+      const moveId = startMove(chat, from, to);
+      try {
+        await performChatMove(targetProjectId, chat);
+      } catch (error) {
+        endMove(moveId);
+        showErrorNotification(moveChatErrorMessage);
       }
     },
     [
+      takeDrop,
+      startMove,
+      endMove,
       currentProjectId,
       refreshChatSessions,
       refreshCurrentProjectDetails,
@@ -503,35 +376,16 @@ export default function AppSidebar() {
     ]
   );
 
-  const { hasAdminAccess, adminCapabilities, user, isAdmin } = useUser();
-  const activeSidebarTab = useAppPosition();
-  const craftLink = navigation.linkTo(CRAFT_PATH, { scroll: false });
-  const createProjectModal = useCreateModal();
-  const defaultAppMode =
-    (user?.preferences?.default_app_mode?.toLowerCase() as "chat" | "search") ??
-    "chat";
-
-  const moreAgentsButton = (
-    <div data-testid="AppSidebar/more-agents">
-      <SidebarTab
-        icon={
-          folded || visibleAgents.length === 0
-            ? SvgOnyxOctagon
-            : SvgMoreHorizontal
-        }
-        {...navigation.linkTo("/app/agents", { scroll: false })}
-        selected={activeSidebarTab.isMoreAgents()}
-        variant={folded ? "sidebar-heavy" : "sidebar-light"}
-      >
-        {visibleAgents.length === 0
-          ? t("appSidebar.exploreAgents.label")
-          : t("appSidebar.moreAgents.label")}
-      </SidebarTab>
-    </div>
+  const pathname = usePathname();
+  const activeWindow = useSidebarWindow();
+  const [peekWindow, setPeekWindow] = useState<string | null>(null);
+  const shownWindow = peekWindow ?? activeWindow;
+  const chatShown = !["agents", "scheduled", "customize", "settings"].includes(
+    shownWindow
   );
+  const activeSidebarTab = useAppPosition();
+  const createProjectModal = useCreateModal();
 
-  // Only the unfolded empty state uses this — folded, the sidebar shows
-  // `FoldedProjectsPopover` instead.
   const newProjectButton = (
     <SidebarTab
       icon={SvgFolderPlus}
@@ -543,251 +397,176 @@ export default function AppSidebar() {
     </SidebarTab>
   );
 
-  const handleShowBuildIntro = useCallback(() => {
-    setShowIntroAnimation(true);
-  }, []);
-
   return (
-    <>
-      <createProjectModal.Provider>
-        <CreateProjectModal />
-      </createProjectModal.Provider>
+    // The chat shortcuts also read the drag state: they jump to the chats as
+    // Recents shows them.
+    <ChatDragProvider value={chatDrag.state}>
+      {/* One menu for every window, so a peek docking or a window switch keeps
+        an open search; the Chat sidebar shows its trigger. */}
+      <ChatSearchCommandMenu>
+        <ChatShortcuts />
+        <createProjectModal.Provider>
+          <CreateProjectModal />
+        </createProjectModal.Provider>
 
-      <moveCustomAgentModal.Provider>
-        <MoveCustomAgentChatModal
-          onCancel={() => {
-            moveCustomAgentModal.toggle(false);
-            setPendingMoveChatSession(null);
-            setPendingMoveProjectId(null);
-          }}
-          onConfirm={async (doNotShowAgain: boolean) => {
-            if (doNotShowAgain && typeof window !== "undefined") {
-              window.localStorage.setItem(
-                LOCAL_STORAGE_KEYS.HIDE_MOVE_CUSTOM_AGENT_MODAL,
-                "true"
-              );
-            }
-            const chat = pendingMoveChatSession;
-            const target = pendingMoveProjectId;
-            moveCustomAgentModal.toggle(false);
-            setPendingMoveChatSession(null);
-            setPendingMoveProjectId(null);
-            if (chat && target != null) {
-              try {
-                await performChatMove(target, chat);
-              } catch (error) {
-                showErrorNotification(moveChatErrorMessage);
+        <moveCustomAgentModal.Provider>
+          <MoveCustomAgentChatModal
+            onCancel={() => {
+              moveCustomAgentModal.toggle(false);
+              setPendingDrop(null);
+            }}
+            onConfirm={async (doNotShowAgain: boolean) => {
+              if (doNotShowAgain && typeof window !== "undefined") {
+                window.localStorage.setItem(
+                  LOCAL_STORAGE_KEYS.HIDE_MOVE_CUSTOM_AGENT_MODAL,
+                  "true"
+                );
               }
-            }
-          }}
-        />
-      </moveCustomAgentModal.Provider>
-
-      {/* Intro animation overlay */}
-      <AnimatePresence>
-        {showIntroAnimation && (
-          <motion.div
-            className="fixed inset-0 z-9999"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.5 }}
-          >
-            <BuildModeIntroBackground />
-            <BuildModeIntroContent
-              onClose={() => {
-                setShowIntroAnimation(false);
-                dismissBuildModeNotification();
-              }}
-              onTryBuildMode={() => {
-                setShowIntroAnimation(false);
-                dismissBuildModeNotification();
-                navigation.go(CRAFT_PATH);
-              }}
-            />
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <SidebarLayouts.Root foldable>
-        <BrandedSidebarHeader>
-          <div data-testid="AppSidebar/new-session">
-            <SidebarTab
-              icon={SvgEditBig}
-              href={activeSidebarTab.linkToNewSession().href}
-              selected={activeSidebarTab.isNewSession()}
-              onClick={(event) => {
-                // Already on a new session: start it over instead.
-                if (activeSidebarTab.isNewSession()) {
-                  setAppMode(defaultAppMode);
-                  reset();
-                  return;
+              const drop = pendingDrop;
+              moveCustomAgentModal.toggle(false);
+              setPendingDrop(null);
+              if (drop) {
+                const moveId = startMove(drop.chat, drop.from, drop.to);
+                try {
+                  await performChatMove(drop.targetProjectId, drop.chat);
+                } catch (error) {
+                  endMove(moveId);
+                  showErrorNotification(moveChatErrorMessage);
                 }
-                activeSidebarTab.linkToNewSession().onClick(event);
-              }}
-            >
-              {t("appSidebar.newSession.label")}
-            </SidebarTab>
-          </div>
-          <ChatSearchCommandMenu
-            trigger={(open, isOpen) => (
-              <SidebarTab icon={SvgSearchMenu} selected={isOpen} onClick={open}>
-                {t("appSidebar.searchChats.label")}
-              </SidebarTab>
-            )}
+              }
+            }}
           />
-          {(isOnyxCraftEnabled || isOnyxCraftUpsell) && (
-            <div data-testid="AppSidebar/build">
-              <Disabled
-                disabled={!hasCraftTier}
-                // Only admins can open billing, so others are told to ask one.
-                tooltip={
-                  isAdmin
-                    ? plans[Tier.BUSINESS].tooltip
-                    : tCraftUpgrade("userDescription")
-                }
-              >
+        </moveCustomAgentModal.Provider>
+
+        <SidebarLayouts.Root
+          peek={peekWindow}
+          onPeekChange={setPeekWindow}
+          rail={<AppRail />}
+        >
+          {shownWindow === "agents" ? (
+            <>
+              <BrandedSidebarHeader railWindow="agents" />
+              <AgentsSidebarContent sensors={sensors} />
+            </>
+          ) : shownWindow === "scheduled" ? (
+            <>
+              <BrandedSidebarHeader railWindow="scheduled" />
+              <ScheduledTasksSidebarContent />
+            </>
+          ) : shownWindow === "customize" ? (
+            <>
+              <BrandedSidebarHeader railWindow="customize" />
+              <CustomizeSidebarContent />
+            </>
+          ) : shownWindow === "settings" ? (
+            <>
+              <BrandedSidebarHeader railWindow="settings" />
+              <SettingsSidebarContent />
+            </>
+          ) : null}
+          <KeptPage shown={chatShown}>
+            <BrandedSidebarHeader railWindow="chat">
+              <div data-testid="AppSidebar/new-session">
                 <SidebarTab
-                  icon={SvgDevKit}
-                  href={hasCraftTier ? craftLink.href : undefined}
-                  onClick={
-                    hasCraftTier
-                      ? (event) => {
-                          track(AnalyticsEvent.CLICKED_CRAFT_IN_SIDEBAR);
-                          craftLink.onClick(event);
-                        }
-                      : undefined
-                  }
-                  rightChildren={
-                    isOnyxCraftUpsell ? (
-                      <PlanTag plan={Tier.BUSINESS} />
-                    ) : (
-                      <Section
-                        flexDirection="row"
-                        gap={1.5}
-                        width="fit"
-                        height="fit"
-                      >
-                        {unviewedTaskCount > 0 && (
-                          <UnseenMarker label={tTasks("unviewedResults")} />
-                        )}
-                        <BetaTag />
-                      </Section>
-                    )
-                  }
+                  icon={SvgEditBig}
+                  {...homes.chat}
+                  selected={activeSidebarTab.isNewSession()}
                 >
-                  {t("appSidebar.craft.label")}
+                  {t("appSidebar.newSession.label")}
                 </SidebarTab>
-              </Disabled>
-            </div>
-          )}
-          <SidebarTab
-            icon={SvgPlug}
-            {...navigation.linkTo("/app/plugins", { scroll: false })}
-            selected={activeSidebarTab.isPlugins()}
-          >
-            {t("appSidebar.plugins.label")}
-          </SidebarTab>
-          {/* Folded, the body's sections collapse into the header, in the
-              unfolded order: Agents, then Projects. */}
-          {folded && moreAgentsButton}
-          {folded && <FoldedProjectsPopover />}
-        </BrandedSidebarHeader>
+              </div>
+              <ChatSearchTrigger>
+                {(open, isOpen) => (
+                  <SidebarTab
+                    icon={SvgSearchMenu}
+                    selected={isOpen}
+                    onClick={open}
+                  >
+                    {t("appSidebar.searchChats.label")}
+                  </SidebarTab>
+                )}
+              </ChatSearchTrigger>
+            </BrandedSidebarHeader>
 
-        <SidebarLayouts.Body scrollKey="app-sidebar">
-          <>
-            {/* Agents */}
-            <DndContext
-              sensors={sensors}
-              collisionDetection={closestCenter}
-              onDragEnd={handleAgentDragEnd}
-            >
-              <SidebarLayouts.Section title={t("appSidebar.agents.title")}>
-                <SortableContext
-                  items={visibleAgentIds}
-                  strategy={verticalListSortingStrategy}
+            <SidebarLayouts.Body scrollKey="app-sidebar">
+              <>
+                <DndContext
+                  sensors={sensors}
+                  collisionDetection={chatCollisionDetection}
+                  // Rows grow and shrink as the dragged chat joins and leaves a
+                  // list, so the drop targets are measured on every frame.
+                  measuring={{
+                    droppable: { strategy: MeasuringStrategy.Always },
+                  }}
+                  modifiers={[
+                    restrictToFirstScrollableAncestor,
+                    restrictToVerticalAxis,
+                  ]}
+                  onDragStart={chatDrag.onDragStart}
+                  onDragOver={chatDrag.onDragOver}
+                  onDragEnd={handleChatDragEnd}
+                  onDragCancel={chatDrag.cancel}
                 >
-                  {isLoadingAgentList ? (
-                    <SidebarLoader count={3} />
-                  ) : (
-                    visibleAgents.map((visibleAgent) => (
-                      <AgentButton key={visibleAgent.id} agent={visibleAgent} />
-                    ))
-                  )}
-                </SortableContext>
-                {!isLoadingAgentList && moreAgentsButton}
-              </SidebarLayouts.Section>
-            </DndContext>
+                  <SidebarLayouts.Section
+                    title={t("appSidebar.projects.title")}
+                    action={{
+                      icon: SvgFolderPlus,
+                      "aria-label": t("appSidebar.newProject.tooltip"),
+                      onClick: () => createProjectModal.toggle(true),
+                    }}
+                  >
+                    {isLoadingProjects ? (
+                      <SidebarLoader count={2} />
+                    ) : (
+                      <>
+                        {projects.map((project) => (
+                          <ProjectFolderButton
+                            key={project.id}
+                            project={project}
+                          />
+                        ))}
+                        {projects.length === 0 && newProjectButton}
+                      </>
+                    )}
+                  </SidebarLayouts.Section>
 
-            {/* Wrap Projects and Recents in a shared DndContext for chat-to-project drag */}
-            <DndContext
-              sensors={sensors}
-              collisionDetection={pointerWithin}
-              modifiers={[
-                restrictToFirstScrollableAncestor,
-                restrictToVerticalAxis,
-              ]}
-              onDragEnd={handleChatProjectDragEnd}
-            >
-              {/* Projects */}
-              <SidebarLayouts.Section
-                title={t("appSidebar.projects.title")}
-                action={
-                  <OpalButton
-                    icon={SvgFolderPlus}
-                    prominence="tertiary"
-                    size="md"
-                    tooltip={t("appSidebar.newProject.tooltip")}
-                    onClick={() => createProjectModal.toggle(true)}
+                  <SharedSection />
+
+                  <RecentsSection
+                    chatSessions={chatSessions}
+                    isLoading={isLoadingChatSessions}
+                    hasMore={hasMore}
+                    isLoadingMore={isLoadingMore}
+                    onLoadMore={loadMore}
                   />
-                }
-              >
-                {isLoadingProjects ? (
-                  <SidebarLoader count={2} />
-                ) : (
-                  <>
-                    {projects.map((project) => (
-                      <ProjectFolderButton key={project.id} project={project} />
-                    ))}
-                    {projects.length === 0 && newProjectButton}
-                  </>
-                )}
-              </SidebarLayouts.Section>
-
-              {/* Recents */}
-              <RecentsSection
-                chatSessions={chatSessions}
-                isLoading={isLoadingChatSessions}
-                hasMore={hasMore}
-                isLoadingMore={isLoadingMore}
-                onLoadMore={loadMore}
-              />
-            </DndContext>
-          </>
-        </SidebarLayouts.Body>
-
-        <SidebarLayouts.Footer>
-          <div>
-            {hasAdminAccess && (
-              <SidebarTab
-                {...navigation.linkTo(
-                  // SAFETY: the first permitted admin route is a page of this app.
-                  getFirstPermittedAdminRoute(adminCapabilities) as Route,
-                  { scroll: false }
-                )}
-                icon={SvgSettings}
-              >
-                {t("appSidebar.adminPanel.label")}
-              </SidebarTab>
+                  {/* The copy that follows the pointer; after a drop it glides
+                    to the chat's row. The floating shadow tells it apart from
+                    a list whose drop highlight shares its fill. */}
+                  {typeof document !== "undefined" &&
+                    createPortal(
+                      <DragOverlay className="rounded-08 shadow-box-01">
+                        {activeDrag ? (
+                          <ChatButton
+                            chatSession={activeDrag.chat}
+                            project={dragShownProject}
+                            dragPreview
+                          />
+                        ) : null}
+                      </DragOverlay>,
+                      document.body
+                    )}
+                </DndContext>
+              </>
+            </SidebarLayouts.Body>
+            <GettingStartedFooter />
+            {deletion && (
+              <SidebarLayouts.Footer>
+                <ReadOnlyCard />
+              </SidebarLayouts.Footer>
             )}
-            <AccountPopover
-              onShowBuildIntro={
-                isOnyxCraftEnabled ? handleShowBuildIntro : undefined
-              }
-            />
-          </div>
-        </SidebarLayouts.Footer>
-      </SidebarLayouts.Root>
-    </>
+          </KeptPage>
+        </SidebarLayouts.Root>
+      </ChatSearchCommandMenu>
+    </ChatDragProvider>
   );
 }

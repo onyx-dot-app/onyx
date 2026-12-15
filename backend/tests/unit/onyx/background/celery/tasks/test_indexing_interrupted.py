@@ -68,8 +68,6 @@ def test_interrupted_breaks_the_failed_streak(mock_recent: MagicMock) -> None:
 
 
 def test_mark_attempt_interrupted_skips_already_terminal() -> None:
-    # TOCTOU guard: if the locked row is already terminal (e.g. the subprocess
-    # finished SUCCESS just as shutdown began), the mark is a no-op, not a clobber.
     attempt = MagicMock()
     attempt.status = IndexingStatus.SUCCESS
     db_session = MagicMock()

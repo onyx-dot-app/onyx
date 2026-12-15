@@ -20,8 +20,6 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 
-# The SharePoint permission reads raise MicrosoftGraphError, the rest of the
-# connector the SDK's or the raw request's exception.
 Refusal = requests.RequestException | MicrosoftGraphError
 REFUSALS = (requests.HTTPError, ClientRequestException, MicrosoftGraphError)
 
@@ -39,8 +37,6 @@ def is_permanent(error: Refusal) -> bool:
     return is_permanent_refusal(error)
 
 
-# Graph meters the export API for some tenants and refuses it to them with
-# 402.
 _PAYMENT_REQUIRED = 402
 
 
@@ -56,7 +52,6 @@ class ExportProbe(Enum):
     ANSWERS = "answers"
     # 403 or 402: every probe of this tenant would say the same.
     REFUSED_TO_APP = "refused_to_app"
-    # 404 or 423: the probed team or user is gone or locked, nothing more.
     REFUSED_FOR_ITEM = "refused_for_item"
 
 
@@ -95,7 +90,6 @@ def channel_refusal(channel: ChannelRef, call: str, error: Refusal) -> str:
     )
 
 
-# The calls whose grant this connector already names to the admin.
 GRANT_BY_CALL = {
     "files folder": "Files.Read.All or Sites.Read.All",
     "files": "Files.Read.All or Sites.Read.All",

@@ -41,14 +41,12 @@ def test_manager_cannot_modify_unscoped_group(reset: None) -> None:  # noqa: ARG
     manager: DATestUser = UserManager.create(name="manager")
     other_user: DATestUser = UserManager.create(name="other_user")
 
-    # Group A: the manager is a member and will be made its manager.
     group_a = UserGroupManager.create(
         name="group_a",
         user_ids=[manager.id],
         cc_pair_ids=[],
         user_performing_action=admin_user,
     )
-    # Group B: the manager has no relationship to this group.
     group_b = UserGroupManager.create(
         name="group_b",
         user_ids=[],
@@ -89,7 +87,6 @@ def test_manager_cannot_modify_unscoped_group(reset: None) -> None:  # noqa: ARG
     group_b_view = next(group for group in admin_view if group.id == group_b.id)
     assert manager.id not in {str(user.id) for user in group_b_view.users}
 
-    # --- Positive: manager can still PATCH the group they manage ---
     patch_own_resp = client.patch(
         f"{API_SERVER_URL}/manage/admin/user-group/{group_a.id}",
         json={"user_ids": [manager.id], "cc_pair_ids": []},
@@ -97,7 +94,6 @@ def test_manager_cannot_modify_unscoped_group(reset: None) -> None:  # noqa: ARG
     )
     assert patch_own_resp.status_code == 200
 
-    # --- Positive: manager can still add users to the group they manage ---
     UserGroupManager.add_users(
         user_group=group_a,
         user_ids=[other_user.id],
@@ -109,7 +105,6 @@ def test_manager_cannot_modify_unscoped_group(reset: None) -> None:  # noqa: ARG
     group_a_view = next(group for group in admin_view if group.id == group_a.id)
     assert other_user.id in {str(user.id) for user in group_a_view.users}
 
-    # --- Admin is unaffected: can modify any group ---
     admin_add_resp = client.post(
         f"{API_SERVER_URL}/manage/admin/user-group/{group_b.id}/add-users",
         json={"user_ids": [other_user.id]},

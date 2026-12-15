@@ -31,7 +31,7 @@ def _supported_levels(support: VectorQuantizationSupport) -> dict[str, bool]:
 
 
 def test_live_cluster_reports_its_version_and_supports_every_level() -> None:
-    """The local test cluster runs OpenSearch 3.6, so every level is supported."""
+    """The local test cluster runs OpenSearch 3.6 or later, so every level is supported."""
     if not wait_for_opensearch_with_timeout():
         pytest.fail("OpenSearch is not available.")
 

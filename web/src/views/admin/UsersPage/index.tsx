@@ -15,10 +15,7 @@ import type { StatusFilter } from "./types";
 import UsersSummary from "./UsersSummary";
 import UsersTable from "./UsersTable";
 import InviteUsersModal from "./InviteUsersModal";
-
-// ---------------------------------------------------------------------------
-// Users page content
-// ---------------------------------------------------------------------------
+import { useClosePrivateSkillsToastOnLeave } from "./UserActionModals";
 
 function UsersContent() {
   const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
@@ -66,13 +63,10 @@ function UsersContent() {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Page
-// ---------------------------------------------------------------------------
-
 export default function UsersPage() {
   const t = useTranslations("admin.users");
   const [inviteOpen, setInviteOpen] = useState(false);
+  useClosePrivateSkillsToastOnLeave();
 
   return (
     <SettingsLayouts.Root width="lg">

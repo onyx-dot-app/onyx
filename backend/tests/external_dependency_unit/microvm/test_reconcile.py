@@ -1,17 +1,20 @@
-"""Per-node reconcile against Redis and fake host agents (ENG-4576).
+"""Per-node reconcile against Redis and fake host agents.
 
 Each pass gets the state that the node would report: its `List` and its
 ended list. State model: microvm/README.md, "Sandbox state model".
 """
 
 import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 import grpc
+import grpc.aio
 import pytest
 
-from onyx.cache.interface import CacheBackend
+from onyx.cache.interface import CacheBackend, CacheLock
 from onyx.microvm import reconcile
 from onyx.microvm.agent_client import (
     HostAgentClient,
@@ -49,6 +52,7 @@ from onyx.microvm.registry import (
     get_sandbox_placement,
     get_sandbox_reservation,
     list_indexed_placements,
+    release_sandbox_reservation,
     reserve_sandbox,
     set_sandbox_daemon_key,
     write_sandbox_placement,
@@ -67,7 +71,14 @@ NOW = int(time.time())
 
 
 class AlwaysSaved(SandboxCheckpointer):
-    def save_checkpoint(self, *, tenant_id: str, sandbox_id: UUID, vm: AgentVm) -> bool:  # noqa: ARG002
+    def save_checkpoint(
+        self,
+        *,
+        tenant_id: str,  # noqa: ARG002
+        sandbox_id: UUID,  # noqa: ARG002
+        vm: AgentVm,  # noqa: ARG002
+        renew_lease: Callable[[], None],  # noqa: ARG002
+    ) -> bool:
         return True
 
 
@@ -177,7 +188,6 @@ def test_record_without_vm_is_cleared_and_an_exited_vm_is_stopped(
     assert get_sandbox_placement(tenant_cache, gone_id) is None
     assert get_sandbox_placement(tenant_cache, exited_id) is None
     assert list_indexed_placements(shared_cache, node_id) == []
-    # The exited VM's own record named it: stop it to free the node.
     assert node.agent.stop_calls == [(str(exited_id), 1, exited.generation)]
 
 
@@ -204,7 +214,6 @@ def test_ended_list_clears_the_record_without_a_second_list(
             reason=EndedReason.STOPPED,
             ended_at=datetime.now(timezone.utc),
         ),
-        # An older instance of the same sandbox changes nothing.
         ReportedEndedVm(
             sandbox_id=str(kept_id),
             tenant_id=TENANT_ID,
@@ -222,7 +231,6 @@ def test_ended_list_clears_the_record_without_a_second_list(
     kept = get_sandbox_placement(tenant_cache, kept_id)
     assert kept is not None and kept.generation == 50
 
-    # The next report lists the same ended VM again: nothing changes.
     again = _report(shared_cache, client_factory, node_id, vms=[], ended=ended)
     assert again.cleared == []
 
@@ -259,9 +267,59 @@ def test_vm_named_by_its_reservation_is_adopted(
     record = get_sandbox_placement(tenant_cache, sandbox_id)
     assert record is not None and record.names(node_id, 2, vm.generation)
     assert get_sandbox_reservation(tenant_cache, sandbox_id) is None
-    # One repeat Create checks that the guest holds this key.
     assert node.agent.stop_calls == [] and node.agent.create_calls == 1
     assert _report(shared_cache, client_factory, node_id).adopted == []
+
+
+def test_placement_that_ends_during_the_pass_is_not_adopted(
+    shared_cache: CacheBackend,
+    tenant_cache: CacheBackend,
+    client_factory: InsecureClientFactory,
+    add_node: AddNode,
+    new_sandbox_id: NewSandboxId,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    node_id = _node("inflight")
+    node = add_node(node_id)
+    sandbox_id = new_sandbox_id()
+    raw = reserve_sandbox(
+        tenant_cache,
+        sandbox_id,
+        SandboxReservation(attempt=1, node_id=node_id, owner="placing"),
+        replaces=None,
+    )
+    assert raw is not None
+    key = new_sandboxd_key()
+    set_sandbox_daemon_key(tenant_cache, sandbox_id, attempt=1, key=key)
+    vm = node.agent.add_vm(
+        sandbox_id=str(sandbox_id),
+        tenant_id=TENANT_ID,
+        attempt=1,
+        daemon_key=key.get_secret_value(),
+    )
+    real_lock = reconcile.sandbox_placement_lock
+
+    @contextmanager
+    def placed_first(
+        cache: CacheBackend, sid: UUID, blocking: bool
+    ) -> Iterator[CacheLock | None]:
+        # The placement writes its record and releases its reservation
+        # after the report read them.
+        _place(
+            shared_cache, tenant_cache, sandbox_id, node_id, generation=vm.generation
+        )
+        release_sandbox_reservation(tenant_cache, sandbox_id, raw)
+        with real_lock(cache, sid, blocking=blocking) as lock:
+            yield lock
+
+    monkeypatch.setattr(reconcile, "sandbox_placement_lock", placed_first)
+
+    report = _report(shared_cache, client_factory, node_id)
+
+    assert report.adopted == []
+    assert node.agent.create_calls == 0
+    record = get_sandbox_placement(tenant_cache, sandbox_id)
+    assert record is not None and record.names(node_id, 1, vm.generation)
 
 
 def test_adoption_installs_the_key_that_the_daemon_did_not_take(
@@ -335,10 +393,8 @@ def test_vm_without_its_daemon_key_is_not_adopted(
 
     assert report.adopted == []
     assert get_sandbox_placement(tenant_cache, sandbox_id) is None
-    # Inside the grace period: not stopped yet.
     assert node.agent.stop_calls == []
 
-    # Nothing can use it, though its reservation names it.
     later = _report(
         shared_cache,
         client_factory,
@@ -373,7 +429,6 @@ def test_vm_whose_key_is_saved_before_its_stop_is_kept(
     def wake_saves_key_first(
         self: reconcile._Pass, stop: reconcile._OrphanStop
     ) -> None:
-        # A wake saves the key between the VM step and the stop.
         set_sandbox_daemon_key(
             tenant_cache, sandbox_id, attempt=1, key=new_sandboxd_key()
         )
@@ -464,7 +519,10 @@ def test_vm_whose_guest_never_answers_is_stopped_in_the_end(
     _report(shared_cache, client_factory, node_id, now=give_up + grace + 1)
     assert node.agent.create_calls == tries + 1
 
-    def no_answer(self: SandboxDaemonClient) -> None:  # noqa: ARG001
+    def no_answer(
+        self: SandboxDaemonClient,  # noqa: ARG001
+        timeout: float | None = None,  # noqa: ARG001
+    ) -> None:
         raise SandboxDaemonError(
             grpc.StatusCode.UNAVAILABLE,
             "no answer",
@@ -526,6 +584,164 @@ def test_pending_key_install_does_not_hold_up_orphan_stops(
     assert node.agent.create_calls == 0
 
 
+def test_key_install_ends_by_the_pass_deadline(
+    shared_cache: CacheBackend,
+    tenant_cache: CacheBackend,
+    client_factory: InsecureClientFactory,
+    add_node: AddNode,
+    new_sandbox_id: NewSandboxId,
+) -> None:
+    node_id = _node("deadline")
+    node = add_node(node_id)
+    slow, ready = new_sandbox_id(), new_sandbox_id()
+    vms: dict[UUID, hostagent_pb2.VM] = {}
+    for sandbox_id in (slow, ready):
+        reserve_sandbox(
+            tenant_cache,
+            sandbox_id,
+            SandboxReservation(attempt=1, node_id=node_id, owner="timed-out"),
+            replaces=None,
+        )
+        set_sandbox_daemon_key(
+            tenant_cache, sandbox_id, attempt=1, key=new_sandboxd_key()
+        )
+        vms[sandbox_id] = _vm(node, sandbox_id)
+    registered = _registered(shared_cache, node_id)
+    listed = {
+        vm.sandbox_id: vm for vm in client_factory.client(registered.address).list_vms()
+    }
+    # The slow adoption runs first.
+    ordered = [listed[str(slow)], listed[str(ready)]]
+    # Slower than the time left in the pass, faster than the Create timeout.
+    node.agent.create_delay_seconds = 4.0
+
+    started = time.monotonic()
+    with pytest.raises(TimeoutError):
+        reconcile_node(
+            shared_cache,
+            client_factory,
+            NoCheckpointSupport(),
+            UnknownActivity(),
+            node=registered,
+            vms=ordered,
+            now=NOW,
+            deadline=started + 2.0,
+        )
+
+    assert time.monotonic() - started < 3.5
+    assert get_sandbox_placement(tenant_cache, slow) is None
+    assert get_sandbox_reservation(tenant_cache, slow) is not None
+    node.agent.create_delay_seconds = 0.0
+    # The cut adoption waits, so the next pass adopts the other VM.
+    second = _report(shared_cache, client_factory, node_id, vms=ordered)
+    assert second.adopted == [str(ready)]
+    third = _report(
+        shared_cache,
+        client_factory,
+        node_id,
+        vms=ordered,
+        now=NOW + reconcile._ADOPT_GIVE_UP_SECONDS,
+    )
+    assert third.adopted == [str(slow)] and third.orphans_marked == []
+    record = get_sandbox_placement(tenant_cache, slow)
+    assert record is not None and record.names(node_id, 1, vms[slow].generation)
+
+
+def test_orphan_stop_ends_by_the_pass_deadline(
+    shared_cache: CacheBackend,
+    tenant_cache: CacheBackend,
+    client_factory: InsecureClientFactory,
+    add_node: AddNode,
+    new_sandbox_id: NewSandboxId,
+) -> None:
+    node_id = _node("stopcut")
+    node = add_node(node_id)
+    stale = new_sandbox_id()
+    _vm(node, stale)
+    _elsewhere(tenant_cache, stale, attempt=2)
+    # Slower than the time left in the pass, faster than the Stop timeout.
+    node.agent.stop_delay_seconds = 4.0
+    registered = _registered(shared_cache, node_id)
+
+    started = time.monotonic()
+    with pytest.raises(TimeoutError):
+        reconcile_node(
+            shared_cache,
+            client_factory,
+            NoCheckpointSupport(),
+            UnknownActivity(),
+            node=registered,
+            vms=client_factory.client(registered.address).list_vms(),
+            now=NOW,
+            deadline=started + 2.0,
+        )
+    assert time.monotonic() - started < 3.5
+
+    # Too little time left: the pass ends before the Stop call.
+    with pytest.raises(TimeoutError):
+        reconcile_node(
+            shared_cache,
+            client_factory,
+            NoCheckpointSupport(),
+            UnknownActivity(),
+            node=registered,
+            vms=client_factory.client(registered.address).list_vms(),
+            now=NOW,
+            deadline=time.monotonic() + 0.5,
+        )
+    calls = len(node.agent.stop_calls)
+
+    # The next report stops the orphan.
+    node.agent.stop_delay_seconds = 0.0
+    report = _report(shared_cache, client_factory, node_id)
+    assert report.orphans_stopped == [str(stale)]
+    assert len(node.agent.stop_calls) == calls + 1
+
+
+def test_least_recently_tried_adoption_runs_first(
+    shared_cache: CacheBackend,
+    tenant_cache: CacheBackend,
+    client_factory: InsecureClientFactory,
+    add_node: AddNode,
+    new_sandbox_id: NewSandboxId,
+) -> None:
+    node_id = _node("rotate")
+    node = add_node(node_id)
+    recent, older = new_sandbox_id(), new_sandbox_id()
+    for sandbox_id, last_try in ((recent, NOW - 60), (older, NOW - 120)):
+        reserve_sandbox(
+            tenant_cache,
+            sandbox_id,
+            SandboxReservation(attempt=1, node_id=node_id, owner="timed-out"),
+            replaces=None,
+        )
+        set_sandbox_daemon_key(
+            tenant_cache, sandbox_id, attempt=1, key=new_sandboxd_key()
+        )
+        vm = _vm(node, sandbox_id)
+        shared_cache.set(
+            f"{reconcile._ADOPT_WAIT_PREFIX}{node_id}:{sandbox_id}:{vm.generation}",
+            f"{last_try}:{last_try}",
+            ex=60,
+        )
+    listed = {
+        vm.sandbox_id: vm
+        for vm in client_factory.client(
+            _registered(shared_cache, node_id).address
+        ).list_vms()
+    }
+
+    report = _report(
+        shared_cache,
+        client_factory,
+        node_id,
+        vms=[listed[str(recent)], listed[str(older)]],
+    )
+
+    assert report.adopted == [str(older), str(recent)]
+    assert [r[0] for r in node.agent.create_requests] == [str(older), str(recent)]
+
+
 def test_stale_write_never_replaces_a_newer_record(
     tenant_cache: CacheBackend, new_sandbox_id: NewSandboxId
 ) -> None:
@@ -561,7 +777,6 @@ def test_stale_report_cannot_adopt_over_a_newer_record(
     sandbox_id = new_sandbox_id()
     stale = _vm(old, sandbox_id, attempt=2)
     set_sandbox_daemon_key(tenant_cache, sandbox_id, attempt=2, key=new_sandboxd_key())
-    # A leftover reservation names the old VM, but attempt 3 runs elsewhere.
     reserve_sandbox(
         tenant_cache,
         sandbox_id,
@@ -759,7 +974,7 @@ def test_idle_evictor_decides_but_keeps_the_vm_without_checkpoints(
     )
     _place(shared_cache, tenant_cache, active_id, node_id, generation=active.generation)
 
-    # Until ENG-4580: the decision is made, the VM stays.
+    # Until session saves: the decision is made, the VM stays.
     report = _report(shared_cache, client_factory, node_id)
     assert report.idle == [str(idle_id)] and report.slept == []
     assert node.agent.stop_calls == []
@@ -855,6 +1070,9 @@ class _NoMtlsFactory(HostAgentClientFactory):
 
     def client(self, address: str) -> HostAgentClient:  # noqa: ARG002
         self.calls += 1
+        raise HostAgentConfigError("SANDBOX_FC_AGENT_CLIENT_CERT_PATH must be set")
+
+    def aio_channel(self, address: str) -> grpc.aio.Channel:  # noqa: ARG002
         raise HostAgentConfigError("SANDBOX_FC_AGENT_CLIENT_CERT_PATH must be set")
 
 

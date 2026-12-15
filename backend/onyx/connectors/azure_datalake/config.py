@@ -62,9 +62,7 @@ class AzureDataLakeCredentialBinding(CredentialBinding):
 
 
 class AzureDataLakeConnectorConfig(AzureDataLakeCredentialBinding, ConnectorConfig):
-    # Document ids contain the container name.
     container_name: Annotated[str, FieldPolicy(FieldClass.IDENTITY)]
-    # A path prefix, not a list: a longer prefix narrows and a shorter one widens.
     path_prefix: Annotated[str, FieldPolicy(FieldClass.SCOPE, scope=ScopeOpaque())] = ""
 
     @field_validator("container_name", mode="before")
@@ -82,7 +80,6 @@ class AzureDataLakeConnectorConfig(AzureDataLakeCredentialBinding, ConnectorConf
             )
         return value
 
-    # Listing paths have no leading or trailing slash.
     @field_validator("path_prefix", mode="before")
     @classmethod
     def _strip_slashes(cls, value: Any) -> Any:

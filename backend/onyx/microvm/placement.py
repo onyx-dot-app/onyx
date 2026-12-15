@@ -1,7 +1,8 @@
-"""Placement and admission of Firecracker sandbox VMs (ENG-4577).
+"""Placement and admission of Firecracker sandbox VMs.
 
 Admission (D7): one VM per sandbox, and a sandbox is one per user; per node,
-the agent admits on memory, disk and VM slots. There is no per-tenant cap.
+the agent admits on memory, disk and VM slots. Per-tenant caps are the
+fair-use limits, checked before placement (`server/features/sandbox/fair_use.py`).
 
 Placement samples K registered nodes, ranks them by free memory from
 `NodeInfo`, and calls `Create` on the best one. A node that refuses for a
@@ -40,7 +41,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, SecretStr
+from pydantic import SecretStr
 
 from onyx.cache.interface import CacheBackend, CacheLock
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -61,6 +62,7 @@ from onyx.microvm.configs import (
 )
 from onyx.microvm.models import (
     AgentVm,
+    HarnessBackend,
     NodeInfo,
     NodeRefusal,
     PlacedVm,
@@ -70,7 +72,9 @@ from onyx.microvm.models import (
 from onyx.microvm.registry import (
     SandboxPlacement,
     SandboxReservation,
+    claim_sandbox_daemon_key,
     clear_sandbox_daemon_key,
+    clear_sandbox_daemon_key_if,
     clear_sandbox_placement_if,
     get_live_node,
     get_sandbox_daemon_key,
@@ -80,21 +84,20 @@ from onyx.microvm.registry import (
     list_live_nodes,
     release_sandbox_reservation,
     reserve_sandbox,
-    set_sandbox_daemon_key,
     touch_sandbox_placement,
     unindex_sandbox_placement,
     write_sandbox_placement,
 )
-from onyx.server.features.build.sandbox.models import SandboxProvisionContentionError
+from onyx.server.features.sandbox.models import SandboxProvisionContentionError
+from onyx.server.features.sandbox.tenant_mode import check_new_sandbox_start
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
 _PLACEMENT_LOCK_PREFIX = "sandbox_fc:place_lock:"
-_LOCK_WAIT_SECONDS = SANDBOX_FC_AGENT_CREATE_TIMEOUT_SECONDS + 15
+PLACEMENT_LOCK_WAIT_SECONDS = SANDBOX_FC_AGENT_CREATE_TIMEOUT_SECONDS + 15
 _LOCK_LEASE_SECONDS = SANDBOX_FC_AGENT_CREATE_TIMEOUT_SECONDS + 30
 
-# Capacity reasons that are not agent ErrorReasons.
 REASON_NO_NODES = "NO_NODES"
 REASON_NODE_UNREACHABLE = "NODE_UNREACHABLE"
 # Create returned a VM that is not running (the agent keeps exited VMs).
@@ -112,19 +115,12 @@ _NEXT_NODE_REASONS: frozenset[HostAgentErrorReason] = frozenset(
         HostAgentErrorReason.CAPACITY_VM_SLOTS,
         HostAgentErrorReason.VMM_FAILED,
         HostAgentErrorReason.NODE_DRAINING,
-        # The VM stopped or exited during Create.
         HostAgentErrorReason.VM_NOT_RUNNING,
     }
 )
 # Attempts per placement call: the first, and one after an unusable VM.
 _MAX_ATTEMPTS = 2
-
-
-class _LiveVm(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    node: RegisteredNode
-    vm: AgentVm
+_KEY_CLAIM_TRIES = 8
 
 
 class _Unusable(Exception):
@@ -187,7 +183,7 @@ def sandbox_placement_lock(
         _PLACEMENT_LOCK_PREFIX + str(sandbox_id), timeout=_LOCK_LEASE_SECONDS
     )
     acquired = (
-        lock.acquire(blocking_timeout=_LOCK_WAIT_SECONDS)
+        lock.acquire(blocking_timeout=PLACEMENT_LOCK_WAIT_SECONDS)
         if blocking
         else lock.acquire(blocking=False)
     )
@@ -457,7 +453,9 @@ def _rank(
     infos: list[tuple[RegisteredNode, NodeInfo]],
     refusals: list[NodeRefusal],
 ) -> list[tuple[RegisteredNode, NodeInfo]]:
-    """Nodes that can hold the VM, most free memory first."""
+    """Nodes that can hold the VM, most free memory first. The host agent
+    owns memory admission: a node without room refuses Create with
+    CAPACITY_MEMORY, and placement tries the next node."""
     eligible: list[tuple[RegisteredNode, NodeInfo]] = []
     for node, info in infos:
         template = info.template(request.template)
@@ -469,15 +467,12 @@ def _rank(
                     detail=f"template {request.template} is not on the node",
                 )
             )
-        elif info.mem_available_mib < template.mem_mib:
+        elif info.max_vms and info.vm_slots_used >= info.max_vms:
             refusals.append(
                 NodeRefusal(
                     node_id=node.node_id,
-                    reason=HostAgentErrorReason.CAPACITY_MEMORY.value,
-                    detail=(
-                        f"{info.mem_available_mib} MiB free, "
-                        f"the VM needs {template.mem_mib} MiB"
-                    ),
+                    reason=HostAgentErrorReason.CAPACITY_VM_SLOTS.value,
+                    detail=f"{info.vm_slots_used} VMs, the node cap is {info.max_vms}",
                 )
             )
         else:
@@ -592,7 +587,6 @@ def _try_node(
                 request.sandbox_id, node.node_id, e.reason.value
             ) from e
         if e.reason not in _NEXT_NODE_REASONS:
-            # Not a known refusal: the outcome is unknown.
             raise capacity_unavailable_error(
                 [*refusals, _refusal(node.node_id, e)]
             ) from e
@@ -674,17 +668,49 @@ def _place_new(
     return None
 
 
-def _key_for_attempt(tenant_cache: CacheBackend, request: VmRequest) -> SecretStr:
-    """The attempt's stored key, or a new one, stored before Create sends it."""
-    key = get_sandbox_daemon_key(
-        tenant_cache, request.sandbox_id, attempt=request.attempt
-    )
-    if key is None:
-        key = new_sandboxd_key()
-        set_sandbox_daemon_key(
-            tenant_cache, request.sandbox_id, attempt=request.attempt, key=key
+def _key_for_attempt(
+    tenant_cache: CacheBackend, request: VmRequest, reservation: _Reservation
+) -> tuple[SecretStr, bytes]:
+    """The attempt's stored key, or a new one, stored under this placement's
+    reservation owner before Create sends it. Returns the stored value."""
+    for _ in range(_KEY_CLAIM_TRIES):
+        claimed = claim_sandbox_daemon_key(
+            tenant_cache,
+            request.sandbox_id,
+            attempt=request.attempt,
+            owner=reservation.current.owner,
+            new_key=new_sandboxd_key(),
         )
-    return key
+        if claimed is not None:
+            return claimed
+        found = get_sandbox_reservation(tenant_cache, request.sandbox_id)
+        if found is None or found[1] != reservation.raw:
+            break
+    raise SandboxProvisionContentionError(
+        f"Sandbox {request.sandbox_id} daemon key changed during placement"
+    )
+
+
+def _release_refused(
+    tenant_cache: CacheBackend,
+    request: VmRequest,
+    reservation: _Reservation,
+    key_raw: bytes,
+    refusals: list[NodeRefusal],
+    pinned: RegisteredNode | None,
+) -> None:
+    """Every node refused. Delete the attempt's key, then the reservation. A
+    placement that took over the reservation stored the key again under its
+    own owner first, so this delete misses it. The key stays when the pinned
+    node was skipped without a Create: its VM of this attempt may run."""
+    skipped_pinned = pinned is not None and any(
+        r.node_id == pinned.node_id
+        and r.reason == HostAgentErrorReason.TEMPLATE_MISSING.value
+        for r in refusals
+    )
+    if not skipped_pinned:
+        clear_sandbox_daemon_key_if(tenant_cache, request.sandbox_id, key_raw)
+    reservation.release(tenant_cache)
 
 
 def discard_unusable_vm(
@@ -794,6 +820,9 @@ def place_sandbox_vm(
         )
         if existing is not None:
             return existing
+        check_new_sandbox_start(
+            request.tenant_id, request.sandbox_id, HarnessBackend.FIRECRACKER
+        )
 
         reservation, pinned = _take_reservation(
             shared_cache, tenant_cache, request.sandbox_id, attempt
@@ -815,7 +844,7 @@ def place_sandbox_vm(
         request = request.model_copy(update={"attempt": reservation.current.attempt})
         refusals: list[NodeRefusal] = []
         for _ in range(_MAX_ATTEMPTS):
-            key = _key_for_attempt(tenant_cache, request)
+            key, key_raw = _key_for_attempt(tenant_cache, request, reservation)
             try:
                 placed = _place_new(
                     tenant_cache,
@@ -845,7 +874,9 @@ def place_sandbox_vm(
                 pinned = None
                 continue
             if placed is None:
-                reservation.release(tenant_cache)
+                _release_refused(
+                    tenant_cache, request, reservation, key_raw, refusals, pinned
+                )
                 raise capacity_unavailable_error(refusals)
             if not record_placement(
                 shared_cache,

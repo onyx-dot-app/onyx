@@ -1,7 +1,10 @@
 from onyx.configs.constants import DocumentSource
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
 from tests.integration.common_utils.managers.chat import ChatSessionManager
-from tests.integration.common_utils.managers.mock_llm import MockLLMScript
+from tests.integration.common_utils.managers.mock_llm import (
+    MockLLMScript,
+    requires_code_mode,
+)
 from tests.integration.common_utils.test_models import DATestUser, ToolName
 from tests.integration.mock_services.mock_llm_server.models import (
     Reply,
@@ -13,6 +16,7 @@ SEARCH_CALL_ID = "call_search_1"
 ANSWER = "The PTO policy grants twenty days a year."
 
 
+@requires_code_mode(False)
 def test_scripted_turn_runs_native_internal_search_then_answers(
     admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
@@ -48,7 +52,6 @@ def test_scripted_turn_runs_native_internal_search_then_answers(
         user_performing_action=admin_user,
     )
 
-    # The tool ran, and the scripted answer is the final message.
     assert response.error is None, f"Unexpected stream error: {response.error}"
     assert [(d.tool_name, d.tool_args) for d in response.tool_call_debug] == [
         ("internal_search", {"queries": ["pto policy"]})
@@ -59,7 +62,6 @@ def test_scripted_turn_runs_native_internal_search_then_answers(
     assert response.full_message == ANSWER
     assert response.packets, "expected placed packets in the stream"
 
-    # The second request carries the call and its result back to the model.
     first, second = mock_llm.requests_in("chat")
     assert first.reply_index == 0 and second.reply_index == 1
     assert "internal_search" in first.tools
@@ -72,5 +74,4 @@ def test_scripted_turn_runs_native_internal_search_then_answers(
     ]
     assert assistant_calls == [SEARCH_CALL_ID]
 
-    # The search's own secondary calls got the default reply.
     assert any(r.used_default_reply for r in mock_llm.requests)

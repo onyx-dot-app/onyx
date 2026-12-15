@@ -78,18 +78,6 @@ OPEN_URL_TOOL = {
     },
 }
 
-THINK_TOOL = {
-    "type": "function",
-    "function": {
-        "name": "think_tool",
-        "parameters": {
-            "type": "object",
-            "properties": {"reasoning": {"type": "string"}},
-            "required": ["reasoning"],
-        },
-    },
-}
-
 
 def complete(
     model: str = "mock-ttft0-itl0-len20",
@@ -281,8 +269,6 @@ def test_chat_auto_with_tools_knob_emits_internal_search_with_queries_array() ->
 
 
 def test_multi_tool_knob_emits_parallel_retrieval_calls() -> None:
-    # mock-tools3 + three retrieval tools offered → all three called in
-    # parallel in one assistant message (multi-tool chat turn).
     choice = complete(
         model="mock-tools3-ttft0-itl0",
         tools=[INTERNAL_SEARCH_TOOL, WEB_SEARCH_TOOL, OPEN_URL_TOOL],
@@ -307,7 +293,6 @@ def test_multi_tool_knob_caps_at_offered_retrieval_tools() -> None:
 
 
 def test_tools_knob_count_is_honored() -> None:
-    # mock-tools2 picks exactly two of three offered retrieval tools.
     choice = complete(
         model="mock-tools2-ttft0-itl0",
         tools=[INTERNAL_SEARCH_TOOL, WEB_SEARCH_TOOL, OPEN_URL_TOOL],
@@ -353,7 +338,7 @@ def test_dr_plan_call_is_plain_text() -> None:
 def test_dr_orchestrator_first_cycle_spawns_research_agents() -> None:
     choice = complete(
         model="mock-agents2-ttft0-itl0",
-        tools=[RESEARCH_AGENT_TOOL, GENERATE_REPORT_TOOL, THINK_TOOL],
+        tools=[RESEARCH_AGENT_TOOL, GENERATE_REPORT_TOOL],
         tool_choice="required",
     )
     assert choice["finish_reason"] == "tool_calls"
@@ -376,7 +361,7 @@ def test_dr_orchestrator_second_cycle_generates_report() -> None:
     ]
     choice = complete(
         messages=messages,
-        tools=[RESEARCH_AGENT_TOOL, GENERATE_REPORT_TOOL, THINK_TOOL],
+        tools=[RESEARCH_AGENT_TOOL, GENERATE_REPORT_TOOL],
         tool_choice="required",
     )
     assert choice["finish_reason"] == "tool_calls"
@@ -384,7 +369,7 @@ def test_dr_orchestrator_second_cycle_generates_report() -> None:
 
 
 def test_dr_research_agent_searches_then_reports() -> None:
-    agent_tools = [INTERNAL_SEARCH_TOOL, GENERATE_REPORT_TOOL, THINK_TOOL]
+    agent_tools = [INTERNAL_SEARCH_TOOL, GENERATE_REPORT_TOOL]
     first = complete(tools=agent_tools, tool_choice="required")
     assert first["message"]["tool_calls"][0]["function"]["name"] == "internal_search"
 
@@ -508,6 +493,7 @@ def test_search_helper_responses_match_across_transports() -> None:
             previous_cycles="",
             valid_sources="file\nslack",
             last_user_query="Which launch decisions changed?",
+            searched_sources="none",
         ),
         _production_prompt("TIME_SCOPE_DECISION_PROMPT", "filter_extration.py").format(
             conversation_history="",

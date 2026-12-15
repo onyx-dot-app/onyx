@@ -19,7 +19,7 @@ import (
 // Kubernetes pod has its own cgroup namespace, so the same VM reads
 // "0::/../../<slice>/fcvm-<id>.scope" there: the number of ".." steps
 // depends on where the pod's cgroup is. In that case the agent confirms the
-// match in the host's cgroup tree (ENG-4610).
+// match in the host's cgroup tree.
 type CgroupView struct {
 	// Private is true when the agent's cgroup namespace is not the host's.
 	Private bool
@@ -69,7 +69,6 @@ func (v CgroupView) scopeID(body, slice string) (string, bool) {
 			up++
 		}
 		if up == 0 {
-			// Inside the pod's own cgroup: not a host VM scope.
 			return "", false
 		}
 	}
@@ -84,8 +83,6 @@ func (v CgroupView) scopeID(body, slice string) (string, bool) {
 	return id, true
 }
 
-// inHostScope reports whether pid is listed in the host's VM scope of id.
-// A missing scope means the process has exited (os.ErrNotExist).
 func (v CgroupView) inHostScope(slice, id string, pid int) (bool, error) {
 	f, err := os.Open(filepath.Join(v.HostCgroupFS, slice, jailer.ScopeUnit(id), "cgroup.procs"))
 	if err != nil {

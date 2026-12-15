@@ -2,12 +2,14 @@ package execs
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"os/exec"
 	"slices"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -73,7 +75,6 @@ var (
 
 const stdinWriteTimeout = 30 * time.Second
 
-// kill reasons
 const (
 	killNone int32 = iota
 	killCancel
@@ -91,13 +92,17 @@ type Execution struct {
 	StartedAt  time.Time
 	DeadlineAt time.Time
 
-	ready  bool // guarded by Manager.mu: started, visible to Get
-	cmd    *exec.Cmd
-	group  Group
-	reason atomic.Int32
-	done   chan struct{}
-	// acct reports changes of the output memory to the Manager.
-	acct func(delta int64)
+	ready    bool // guarded by Manager.mu: started, visible to Get
+	evicting bool
+	cmd      *exec.Cmd
+	group    Group
+	reason   atomic.Int32
+	// softSignals has bit 1<<sig set for each SIGINT or SIGTERM that Signal
+	// sent.
+	softSignals atomic.Uint32
+	lastUsed    atomic.Int64
+	done        chan struct{}
+	acct        func(delta int64)
 
 	stdinMu sync.Mutex
 	stdin   *os.File
@@ -196,6 +201,13 @@ func (e *Execution) WriteStdin(data []byte, closeStdin bool) (int, error) {
 	}
 	_ = e.stdin.SetWriteDeadline(time.Now().Add(stdinWriteTimeout))
 	n, err := e.stdin.Write(data)
+	if errors.Is(err, syscall.EPIPE) {
+		// The command closed its stdin, so it reads no more input. A write
+		// timeout stays a separate error.
+		_ = e.stdin.Close()
+		e.stdin = nil
+		return n, fmt.Errorf("%w: %v", ErrStdinNotOpen, err)
+	}
 	if err != nil {
 		return n, err
 	}
@@ -204,6 +216,18 @@ func (e *Execution) WriteStdin(data []byte, closeStdin bool) (int, error) {
 		e.stdin = nil
 	}
 	return n, err
+}
+
+func (e *Execution) touch() { e.lastUsed.Store(time.Now().UnixNano()) }
+
+// signal sends sig to the process group of the main process. It does
+// nothing after the main process exited.
+func (e *Execution) signal(sig syscall.Signal) error {
+	if e.reason.Load() == killExited {
+		return nil
+	}
+	e.softSignals.Or(1 << uint(sig))
+	return e.group.Signal(sig)
 }
 
 // kill stops every process of the execution. The first reason wins. It does

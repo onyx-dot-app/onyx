@@ -8,7 +8,6 @@ from onyx.llm.model_capabilities import model_is_reasoning_model
 def test_model_is_reasoning_model() -> None:
     """Test that reasoning models are correctly identified and non-reasoning models are not"""
 
-    # Models that should be identified as reasoning models
     reasoning_models = [
         ("o3", "openai"),
         ("o3-mini", "openai"),
@@ -18,19 +17,16 @@ def test_model_is_reasoning_model() -> None:
         ("claude-sonnet-4-5", "anthropic"),
     ]
 
-    # Models that should NOT be identified as reasoning models
     non_reasoning_models = [
         ("gpt-4o", "openai"),
         ("claude-3-5-sonnet-20240620", "anthropic"),
     ]
 
-    # Test reasoning models
     for model_name, provider in reasoning_models:
         assert model_is_reasoning_model(model_name, provider) is True, (
             f"Expected {provider}/{model_name} to be identified as a reasoning model"
         )
 
-    # Test non-reasoning models
     for model_name, provider in non_reasoning_models:
         assert model_is_reasoning_model(model_name, provider) is False, (
             f"Expected {provider}/{model_name} to NOT be identified as a reasoning model"
@@ -79,7 +75,6 @@ def test_probe_fallback_failure_cached_with_ttl(
     assert model_is_reasoning_model("unreachable-model", "fakeprov") is False
     assert len(calls) == 1
 
-    # past the TTL, a recovered host is re-probed and the result is permanent
     fake_now += model_capabilities._REASONING_PROBE_FAILURE_TTL_SECONDS + 1
     should_raise = False
     assert model_is_reasoning_model("unreachable-model", "fakeprov") is True

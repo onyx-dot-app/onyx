@@ -27,9 +27,15 @@ module.exports = {
           "0%": { opacity: "0", transform: "translateY(10px)" },
           "100%": { opacity: "1", transform: "translateY(0)" },
         },
+        shake: {
+          "0%, 100%": { transform: "translateX(0)" },
+          "20%, 60%": { transform: "translateX(-6px)" },
+          "40%, 80%": { transform: "translateX(6px)" },
+        },
       },
       animation: {
         "fade-in-up": "fade-in-up 0.5s ease-out",
+        shake: "shake 0.4s ease-in-out",
       },
       gradientColorStops: {
         "neutral-10": "var(--neutral-10) 5%",
@@ -60,7 +66,6 @@ module.exports = {
         "searchbar-max": "800px",
       },
       colors: {
-        // Code syntax highlighting — not part of the Opal design-token palette
         "code-code": "var(--code-code)",
         "code-comment": "var(--code-comment)",
         "code-keyword": "var(--code-keyword)",
@@ -76,7 +81,6 @@ module.exports = {
         "token-italic": "italic",
       },
       calendar: {
-        // Light mode
         "bg-selected": "var(--calendar-bg-selected)",
         "bg-outside-selected": "var(--calendar-bg-outside-selected)",
         "text-muted": "var(--calendar-text-muted)",
@@ -86,7 +90,6 @@ module.exports = {
         "range-end": "var(--calendar-range-end)",
         "text-in-range": "var(--calendar-text-in-range)",
 
-        // Dark mode
         "bg-selected-dark": "var(--calendar-bg-selected-dark)",
         "bg-outside-selected-dark": "var(--calendar-bg-outside-selected-dark)",
         "text-muted-dark": "var(--calendar-text-muted-dark)",
@@ -96,13 +99,11 @@ module.exports = {
         "range-end-dark": "var(--calendar-range-end-dark)",
         "text-in-range-dark": "var(--calendar-text-in-range-dark)",
 
-        // Hover effects
         "hover-bg": "var(--calendar-hover-bg)",
         "hover-bg-dark": "var(--calendar-hover-bg-dark)",
         "hover-text": "var(--calendar-hover-text)",
         "hover-text-dark": "var(--calendar-hover-text-dark)",
 
-        // Today's date
         "today-bg": "var(--calendar-today-bg)",
         "today-bg-dark": "var(--calendar-today-bg-dark)",
         "today-text": "var(--calendar-today-text)",

@@ -46,7 +46,6 @@ func hexSum(b []byte) string {
 func TestFileCallsGRPC(t *testing.T) {
 	c, sessions := fileHarness(t)
 	ctx := keyed(context.Background())
-	// 3 MiB in 1 MiB messages.
 	data := bytes.Repeat([]byte("0123456789abcdef"), 3<<16)
 
 	ws, err := c.WriteFile(ctx)
@@ -94,7 +93,6 @@ func TestFileCallsGRPC(t *testing.T) {
 		t.Fatal("read data differs")
 	}
 
-	// Errors carry their reason.
 	_, err = c.ListFiles(ctx, &pb.ListFilesRequest{SessionId: fileSession, Path: "nope"})
 	if reason(err) != "FILE_NOT_FOUND" || status.Code(err) != codes.NotFound {
 		t.Fatalf("list missing: %v", err)
@@ -120,7 +118,6 @@ func TestFileCallsGRPC(t *testing.T) {
 	if err != nil || ur.GetInfo().GetPath() != "attachments/data.bin" {
 		t.Fatalf("upload = %v %v", ur, err)
 	}
-	// A second header in the data fails.
 	us, _ = c.UploadFile(ctx)
 	_ = us.Send(&pb.UploadFileRequest{Part: &pb.UploadFileRequest_Header{Header: &pb.UploadFileHeader{SessionId: fileSession, FileName: "x", Size: 3}}})
 	_ = us.Send(&pb.UploadFileRequest{Part: &pb.UploadFileRequest_Header{Header: &pb.UploadFileHeader{}}})
@@ -156,7 +153,6 @@ func TestFileCallsGRPC(t *testing.T) {
 		t.Fatalf("zip summary %v, %d bytes", summary, zipBytes)
 	}
 
-	// Capture, then restore into another session.
 	cs, err := c.CaptureSession(ctx, &pb.CaptureSessionRequest{SessionId: fileSession})
 	if err != nil {
 		t.Fatal(err)
@@ -198,7 +194,6 @@ func TestFileCallsGRPC(t *testing.T) {
 		t.Fatal("restored data differs")
 	}
 
-	// A restore with a wrong hash fails and changes nothing.
 	rr, _ = c.RestoreSession(ctx)
 	_ = rr.Send(&pb.RestoreSessionRequest{Part: &pb.RestoreSessionRequest_Header{Header: &pb.RestoreSessionHeader{
 		SessionId: other, SizeBytes: int64(len(archive)), Sha256: hexSum([]byte("x")),
@@ -279,5 +274,47 @@ func TestListFilesSkipsInvalidUTF8(t *testing.T) {
 	}
 	if strings.Join(names, ",") != "good.txt,link" {
 		t.Fatalf("names = %v", names)
+	}
+}
+
+func TestStatFilesGRPC(t *testing.T) {
+	c, sessions := fileHarness(t)
+	ctx := keyed(context.Background())
+	base := filepath.Join(sessions, fileSession)
+	if err := os.MkdirAll(base, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(base, "a.txt"), []byte("a"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	for name, target := range map[string]string{"l": "a.txt", "loop": "loop", "out": "/etc/hostname"} {
+		if err := os.Symlink(target, filepath.Join(base, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := c.StatFiles(ctx, &pb.StatFilesRequest{SessionId: fileSession, Paths: []string{"a.txt", "l", "loop", "out", "missing"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, l, loop, out, missing := res.GetStats()[0], res.GetStats()[1], res.GetStats()[2], res.GetStats()[3], res.GetStats()[4]
+	if l.GetType() != pb.FileType_FILE_TYPE_SYMLINK || l.GetLinkTarget() != "a.txt" ||
+		l.GetTargetType() != pb.FileType_FILE_TYPE_REGULAR || l.GetTargetMode() != 0o640 ||
+		l.GetInode() == 0 || l.GetInode() != a.GetInode() || l.GetDevice() != a.GetDevice() {
+		t.Fatalf("link = %v, file = %v", l, a)
+	}
+	if loop.GetTargetError() != pb.StatError_STAT_ERROR_LOOP {
+		t.Fatalf("loop = %v", loop)
+	}
+	if out.GetTargetError() != pb.StatError_STAT_ERROR_ESCAPES || out.GetLinkTarget() != "/etc/hostname" {
+		t.Fatalf("outside = %v", out)
+	}
+	if missing.GetExists() || missing.GetTargetError() != pb.StatError_STAT_ERROR_MISSING {
+		t.Fatalf("missing = %v", missing)
+	}
+	if _, err := c.StatFiles(ctx, &pb.StatFilesRequest{Paths: []string{"a.txt"}}); reason(err) != "INVALID_ARGUMENT" {
+		t.Fatalf("no session: %v", err)
+	}
+	if _, err := c.StatFiles(ctx, &pb.StatFilesRequest{SessionId: fileSession, Paths: make([]string, 1001)}); reason(err) != "LIMIT_EXCEEDED" {
+		t.Fatalf("too many: %v", err)
 	}
 }

@@ -49,7 +49,6 @@ def test_nonexistent_project_error_during_indexing(
     with pytest.raises(ConnectorValidationError) as excinfo:
         _load(jira_connector_with_invalid_project)
 
-    # Verify the error message is user-friendly
     error_message = str(excinfo.value)
     assert "does not exist" in error_message or "don't have access" in error_message
     assert "INVALID_PROJECT" in error_message or "project" in error_message.lower()
@@ -69,7 +68,6 @@ def test_invalid_jql_error_during_indexing(
     with pytest.raises(ConnectorValidationError) as excinfo:
         _load(jira_connector_with_invalid_project)
 
-    # Verify the error message mentions invalid JQL
     error_message = str(excinfo.value)
     assert "Invalid JQL" in error_message or "JQL" in error_message
 
@@ -86,7 +84,6 @@ def test_credential_expired_error_during_indexing(
     with pytest.raises(CredentialExpiredError) as excinfo:
         _load(jira_connector_with_invalid_project)
 
-    # Verify the error message mentions credentials
     error_message = str(excinfo.value)
     assert "credential" in error_message.lower() or "401" in error_message
 
@@ -103,7 +100,6 @@ def test_insufficient_permissions_error_during_indexing(
     with pytest.raises(InsufficientPermissionsError) as excinfo:
         _load(jira_connector_with_invalid_project)
 
-    # Verify the error message mentions permissions
     error_message = str(excinfo.value)
     assert "permission" in error_message.lower() or "403" in error_message
 
@@ -121,7 +117,6 @@ def test_cloud_nonexistent_project_error_during_indexing(
     with pytest.raises(ConnectorValidationError) as excinfo:
         _load(jira_connector_with_invalid_project)
 
-    # Verify the error message is user-friendly
     error_message = str(excinfo.value)
     assert "does not exist" in error_message or "don't have access" in error_message
     mock_source_operations.search_issues.assert_not_called()

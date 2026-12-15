@@ -32,9 +32,6 @@ func ComputeCloudTag(commitSHA, overrideVersion string) (string, error) {
 	return nextSequencedTag(base+"-cloud.", "")
 }
 
-// computeCloudBase returns the cloud base version (e.g. "v4.6.0") for
-// commitSHA: "v" + overrideVersion when given, else one minor past the newest
-// release branch on origin that does not contain the commit.
 func computeCloudBase(commitSHA, overrideVersion string) (string, error) {
 	// The ancestry checks below cannot be answered truthfully in a shallow
 	// clone; fail loudly instead.

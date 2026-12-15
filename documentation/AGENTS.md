@@ -1,15 +1,13 @@
 # Onyx docs
 
-`documentation/` is the Onyx customer documentation (Mintlify, published at https://docs.onyx.app).
+`documentation/` is the customer documentation (Mintlify, https://docs.onyx.app).
 
-- Before you write or edit a page, read and follow `.agents/skills/docs-writing/SKILL.md` (repo root).
-  It covers the reader, the sources of truth in this repo, the prose rules (ASD-STE100), the Mintlify patterns,
-  screenshots, and the checks to run.
-- Do not commit logos, icons, or `developers/api_reference/openapi.json`. `scripts/generate.sh` builds them from
-  `web/lib/opal` and the backend. To add a logo or icon, add it to opal and map it in `scripts/generated_assets.json`.
-- Run `python3 scripts/format_docs.py --write` before you commit. The `format-docs`
-  pre-commit hook runs the `--check` form.
-- Production docs follow the latest stable release, not `main`. A docs fix for the current release must also land
-  on its `release/vX.Y` branch.
-- Write for customers who self-host or use Onyx Cloud. Do not document multi-tenant operations (tenant provisioning,
-  the control plane, `MULTI_TENANT`-only code). Customers cannot use them.
+- Before you write or edit a page, read `.agents/skills/docs-writing/SKILL.md` and follow it.
+- Write for customers who self-host or use Onyx Cloud. Do not document multi-tenant operations
+  (tenant provisioning, the control plane, `MULTI_TENANT`-only code).
+- Behavior a reader can see (freshness, deletion, permissions, limits, failure handling) is not
+  internal. Do not rename editions or plans.
+- `ods docs generate` builds logos, icons and the OpenAPI reference. To add a logo or icon, add
+  it to Opal and map it in `scripts/generated_assets.json`.
+- Production docs show each minor release since v5.0, with the latest stable release at the site
+  root. A fix for a release also lands on its `release/vX.Y` branch.

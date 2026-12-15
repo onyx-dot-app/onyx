@@ -3,7 +3,6 @@ groups included, the tenant-everyone group that stands for the ACL ``other``
 class, and the exclusion groups the cc-pair's stored access names. Group ids
 are bare: the source prefix is added when the groups are stored."""
 
-import time
 from collections.abc import Callable, Generator
 
 from ee.onyx.db.external_perm import (
@@ -21,12 +20,15 @@ from ee.onyx.external_permissions.azure_datalake.directory import (
 )
 from ee.onyx.external_permissions.azure_datalake.exclusion_groups import (
     EXCLUSION_GROUP_PREFIX,
-    exclusion_group_members,
+    exclusion_group_emails,
     parse_exclusion_group_id,
 )
-from ee.onyx.external_permissions.azure_datalake.principals import user_emails
+from ee.onyx.external_permissions.microsoft_utils.principal_sets import user_emails
+from ee.onyx.external_permissions.microsoft_utils.sync_deadline import (
+    check_deadline,
+    sync_deadline,
+)
 from onyx.access.utils import build_ext_group_name_for_onyx
-from onyx.configs.app_configs import PERMISSION_SYNC_TIMEOUT
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.azure_datalake.connector import AzureDataLakeConnector
 from onyx.connectors.azure_datalake.source_operations import (
@@ -40,25 +42,21 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 
-def _group(
-    group_id: str, directory: GraphDirectory, members: Callable[[], frozenset[str]]
-) -> ExternalUserGroup:
+_SYNC_NAME = "Azure Data Lake group sync"
+
+
+def _group(group_id: str, emails: Callable[[], set[str]]) -> ExternalUserGroup:
     try:
-        member_ids: frozenset[str] = members()
+        addresses: set[str] = emails()
     except GroupMembersUnreadableError as e:
         # Unreadable members: sync the group empty so it grants nothing.
         logger.warning("%s", e)
-        member_ids = frozenset()
-    return ExternalUserGroup(
-        id=group_id, user_emails=sorted(user_emails(directory, member_ids))
-    )
+        addresses = set()
+    return ExternalUserGroup(id=group_id, user_emails=sorted(addresses))
 
 
 def _check_deadline(deadline: float) -> None:
-    if time.monotonic() > deadline:
-        raise RuntimeError(
-            f"Azure Data Lake group sync passed its {PERMISSION_SYNC_TIMEOUT}s timeout"
-        )
+    check_deadline(deadline, _SYNC_NAME)
 
 
 def _exclusion_groups(
@@ -75,9 +73,7 @@ def _exclusion_groups(
             logger.warning("Azure Data Lake exclusion group %s is unknown", group_id)
             continue
         yield _group(
-            group_id,
-            directory,
-            lambda term=term: exclusion_group_members(term, directory),
+            group_id, lambda term=term: exclusion_group_emails(term, directory)
         )
 
 
@@ -87,7 +83,7 @@ def tenant_groups(
 ) -> Generator[ExternalUserGroup, None, None]:
     # The caller checks its deadline only per yielded group, and one large
     # group's member pages can take long, so the walk checks it too.
-    deadline: float = time.monotonic() + PERMISSION_SYNC_TIMEOUT
+    deadline: float = sync_deadline()
     directory = GraphDirectory(ops)
     yield from _exclusion_groups(ops, directory, exclusion_group_ids, deadline)
     _check_deadline(deadline)
@@ -102,8 +98,9 @@ def tenant_groups(
         _check_deadline(deadline)
         yield _group(
             group.id,
-            directory,
-            lambda group_id=group.id: directory.group_members(group_id),
+            lambda group_id=group.id: user_emails(
+                directory, directory.group_members(group_id)
+            ),
         )
 
 

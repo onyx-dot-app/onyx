@@ -61,15 +61,16 @@ Neighbours own the rest:
 
 ```
 prepare_chat_turn                        chat/process_message.py
-  resolve_context_user_files             project files + custom agent files, deduped by UserFile.id
+  resolve_context_user_files             project files and custom agent files, apart
+                                         (ContextUserFiles); a file in both is the agent's
   capture_user_file_metadata             db/user_file.py: copies rows before the DB session closes
-  custom prompt                          project + agent instructions, built inline
+  custom prompt                          prompt_utils.combine_chat_instructions
   calculate_reserved_tokens
   extract_context_files                  all-or-nothing fit check, after the session closes
      fits    -> file_texts, image_files  -> project message (context-assembly)
      too big -> use_as_search_filter     -> no file text in the prompt
   determine_search_params                project_id_filter, persona_id_filter, search usage
-create_chat_agent                        chat/execution.py: rejects deep research in a project
+prepare_chat_turn                        chat/process_message.py: refuses the deep_research option in a project
 ```
 
 **The fit check.** `extract_context_files` sums `token_count` for every file
@@ -95,12 +96,15 @@ leaves it out. A project-only search (`project_id_filter` set,
 
 **Files are indexed at upload, not on overflow.** Each project file is indexed
 when it is uploaded, whatever the project size. Upload marks a spreadsheet
-over the token limit `SKIPPED`, and it is not indexed. A project that grows
+over the token limit `SKIPPED`, and it is not indexed. Upload also marks every
+code file (`OnyxFileExtensions.SANDBOX_ONLY_EXTENSIONS`) `SKIPPED`. Search cannot
+find `SKIPPED` files, so on overflow they are listed for tools with the
+metadata-only files, marked `FileToolMetadata.indexed` false. A project that grows
 past the limit, or a switch to a model with a smaller context, needs no new
 indexing. Chunks carry the ids of the projects that hold the file. When
 `DISABLE_VECTOR_DB` is set, overflow files are listed for `FileReaderTool`
-instead. With the vector DB on, only the metadata-only overflow files get tool
-metadata.
+instead. With the vector DB on, only the metadata-only and `SKIPPED` overflow files
+get tool metadata.
 
 **Link and unlink.** `link_user_file_to_project` and
 `unlink_user_file_from_project` change the join row, set
@@ -113,10 +117,14 @@ metadata.
 
 1. `one-file-selection` **Choose context files in one place.**
    `chat/process_message.py:prepare_chat_turn` calls
-   `chat/files.py:resolve_context_user_files` once, and the result
-   feeds prompt loading, the `read_file` id list and the Python tool's file
-   staging. A path that collects project or agent files on its own can drop a
-   source or count a file twice.
+   `chat/files.py:resolve_context_user_files` once. It returns the
+   project's files and the custom agent's files apart (a file in both is the
+   agent's), and the result feeds prompt loading, the `read_file` id list,
+   and, in a turn with the sandbox, the
+   background copy into the chat's VM (`chat/files.py:place_chat_files`:
+   the chat's attachments/project/ and attachments/agent/, [[code-execution]]). A
+   path that collects project or agent files on its own can drop a source or
+   count a file twice.
 2. `never-truncated` **Project files are never dropped by truncation.** Below
    the limit they stay in context for every turn ([[context-assembly]]). A
    change that lets them compete with chat history for space breaks the
@@ -159,8 +167,8 @@ metadata.
   a conflict. When the agent replaces the base system prompt, only
   the project instructions go in this message, so the agent text is not sent
   twice.
-- **No deep research in projects.** `chat/execution.py:create_chat_agent`
-  raises for a project session, and `web/src/views/AppPage.tsx` turns it off when a project
+- **No deep research in projects.** `chat/process_message.py:prepare_chat_turn`
+  refuses the `deep_research` option for a project session, and `web/src/views/AppPage.tsx` turns it off when a project
   is active.
 
 ---
@@ -192,8 +200,8 @@ metadata.
 ## Recipes
 
 - `add-context-file-source` **Add a new source of context files**, such as
-  files from another container. Extend `resolve_context_user_files`, which combines project files
-  with custom agent files, so that every consumer gets the new source
+  files from another container. Extend `resolve_context_user_files`, which returns project files
+  and custom agent files, so that every consumer gets the new source
   ([[#one-file-selection]]). If the files must be searchable on overflow,
   extend `determine_search_params` and the filter in [[internal-search]].
 - `investigate-project-file-answer` **Investigate "the answer ignored (or used) a project file".** Find which

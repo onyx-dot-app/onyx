@@ -12,6 +12,7 @@ import type {
   ConnectorAccessFormValues,
   ConnectorGroupRestrictionFormValues,
 } from "@/lib/connectors/accessType";
+import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { connectorConfigs } from "@/lib/connectors/connectors";
 import credentialBoundFields from "@/lib/connectors/credentialBoundFields.json";
@@ -26,10 +27,6 @@ import type {
   ConnectionConfiguration,
   GmailConfig,
 } from "@/lib/connectors/types";
-
-// ---------------------------------------------------------------------------
-// Connector configuration
-// ---------------------------------------------------------------------------
 
 export function isLoadState(connector_name: string): boolean {
   // TODO: centralize connector metadata like this somewhere instead of hardcoding it here
@@ -276,7 +273,7 @@ const buildInitialValuesForFields = (
         buildInitialValuesForFields(field.tabs.flatMap((tab) => tab.fields))
       );
     } else if (field.type === "select") {
-      acc[field.name] = null;
+      acc[field.name] = field.default ?? null;
     } else if (field.type === "list") {
       acc[field.name] = field.default || [];
     } else if (field.type === "multiselect") {
@@ -339,7 +336,6 @@ export function createConnectorValidationSchema(
   connector: ConfigurableSources,
   requireGroups: boolean = false,
   messages: ConnectorValidationMessages = {},
-  // The translated config, so "required" messages name translated labels.
   configuration: ConnectionConfiguration = connectorConfigs[connector]
 ): Yup.ObjectSchema<Record<string, any>> {
   const fields = [...configuration.values, ...configuration.advanced_values];
@@ -429,9 +425,7 @@ export function createConnectorValidationSchema(
             : schema
       ),
     ...fieldSchemas,
-    // These are advanced settings
     indexingStart: Yup.string().nullable(),
-    // Their ranges are checked by the fields themselves (InputNumberField).
     pruneFreq: requiredIf(Yup.number(), messages.scheduleRequired?.pruneFreq),
     refreshFreq: requiredIf(
       Yup.number(),
@@ -441,10 +435,6 @@ export function createConnectorValidationSchema(
 
   return object;
 }
-
-// ---------------------------------------------------------------------------
-// Typed file uploads
-// ---------------------------------------------------------------------------
 
 export function createTypedFile(
   file: File,
@@ -458,10 +448,6 @@ export function createTypedFile(
 
   return new TypedFile(file, typeDefinition, fieldKey);
 }
-
-// ---------------------------------------------------------------------------
-// Connector-credential pairs
-// ---------------------------------------------------------------------------
 
 /** The cc-pair detail key; also the key `mutate` callers invalidate. */
 export function buildCCPairInfoUrl(ccPairId: string | number) {
@@ -501,16 +487,8 @@ export function statusIsNotCurrentlyActive(
   );
 }
 
-// ---------------------------------------------------------------------------
-// Gmail
-// ---------------------------------------------------------------------------
-
 export const gmailConnectorNameBuilder = (values: GmailConfig) =>
   "GmailConnector";
-
-// ---------------------------------------------------------------------------
-// Source metadata
-// ---------------------------------------------------------------------------
 
 function fillSourceMetadata(
   partialMetadata: PartialSourceMetadata,
@@ -523,10 +501,22 @@ function fillSourceMetadata(
   };
 }
 
+/** Whether a catalog search term matches the source's name, category or aliases. */
+export function sourceMatchesSearch(
+  source: SourceMetadata,
+  searchTerm: string
+): boolean {
+  const term = searchTerm.toLowerCase();
+  return [
+    source.displayName,
+    source.category,
+    ...(source.searchAliases ?? []),
+  ].some((value) => value.toLowerCase().includes(term));
+}
+
 export function getSourceMetadata(sourceType: ValidSources): SourceMetadata {
   const partialMetadata = SOURCE_METADATA_MAP[sourceType];
 
-  // Fallback to not_applicable if sourceType not found in map
   if (!partialMetadata) {
     return fillSourceMetadata(
       SOURCE_METADATA_MAP[ValidSources.NotApplicable],
@@ -537,21 +527,32 @@ export function getSourceMetadata(sourceType: ValidSources): SourceMetadata {
   return fillSourceMetadata(partialMetadata, sourceType);
 }
 
+/** False on Onyx Cloud for a source that only a self-hosted Onyx offers. */
+export function isSourceAvailable(sourceType: ValidSources): boolean {
+  return isMetadataAvailable(SOURCE_METADATA_MAP[sourceType]);
+}
+
+function isMetadataAvailable(
+  metadata: { selfHostedOnly?: boolean } | undefined
+): boolean {
+  return !(NEXT_PUBLIC_CLOUD_ENABLED && metadata?.selfHostedOnly === true);
+}
+
 export function listSourceMetadata(): SourceMetadata[] {
   /* This gives back all the viewable / common sources, primarily for
   display in the Add Connector page */
   const entries = Object.entries(SOURCE_METADATA_MAP)
     .filter(
-      ([source, _]) =>
+      ([source, metadata]) =>
         source !== "not_applicable" &&
         source !== "ingestion_api" &&
         source !== "mock_connector" &&
-        // use the "regular" slack connector when listing
         source !== "federated_slack" &&
-        // user_file is for internal use (projects), not the Add Connector page
         source !== "user_file" &&
-        // craft_file backs the Craft user library, which has its own upload UI
-        source !== "craft_file"
+        source !== "chat_artifact" &&
+        // craft_file holds files of the former user library; nothing adds more
+        source !== "craft_file" &&
+        isMetadataAvailable(metadata)
     )
     .map(([source, metadata]) => {
       return fillSourceMetadata(metadata, source as ValidSources);

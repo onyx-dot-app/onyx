@@ -1,7 +1,11 @@
 // Package files serves the file calls and the session saves of the guest
-// daemon. Every path is relative to the session directory
+// daemon. With a session ID, every path is relative to the session directory
 // <SessionsRoot>/<session_id>, which is opened as an os.Root: a path that
-// leaves it (with "..", an absolute path or a symlink) fails.
+// leaves it (with ".." or a symlink) fails. With no session ID, the read,
+// write, list, delete and zip calls take an absolute path anywhere in the VM
+// except DeniedVMPaths. A path in OnyxRoot is confined like a session path:
+// the daemon opens OnyxRoot as an os.Root, so no link redirects a call out
+// of it.
 package files
 
 import (
@@ -14,6 +18,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -33,20 +38,27 @@ var (
 
 const (
 	// DefaultSessionsRoot holds one directory per session.
-	DefaultSessionsRoot = "/workspace/sessions"
+	DefaultSessionsRoot = "/home/onyx/workspaces"
+	// DefaultOnyxRoot holds the files that Onyx writes outside every session.
+	DefaultOnyxRoot = "/tmp/onyx"
 	// GiB is 1 << 30 bytes.
 	GiB = int64(1) << 30
 	// ChunkBytes is the size of a data message the daemon sends.
 	ChunkBytes = 64 << 10
 	// maxPathBytes and maxNameBytes are the Linux limits.
-	maxPathBytes = 4096
-	maxNameBytes = 255
-	// Names that the daemon makes in a session directory or in a target
-	// directory. Capture skips them.
+	maxPathBytes  = 4096
+	maxNameBytes  = 255
 	stagingPrefix = ".craft-restore-"
 	oldPrefix     = ".craft-old-"
 	writePrefix   = ".craft-write-"
 )
+
+// TopFilesRoot is the archive directory that holds the session's top-level
+// regular files. Restore moves its files back to the top level. A daemon
+// without this rule restores it as a normal directory, so its restore does
+// not fail. A capture with a TopFilesRoot root takes the files of that
+// session directory back into the archive.
+const TopFilesRoot = ".onyx-top-level"
 
 // DefaultCaptureRoots are the session directories that a save holds.
 var DefaultCaptureRoots = []string{"attachments"}
@@ -75,15 +87,25 @@ var DefaultLimits = Limits{StoredBytes: GiB, ExpandedBytes: 4 * GiB, Entries: 50
 // Config configures a Store. Zero values take the defaults.
 type Config struct {
 	SessionsRoot string
+	// OnyxRoot: calls with no session ID open paths in it through an
+	// os.Root and follow no link out of it.
+	OnyxRoot string
+	// SkillsRoot: InstallSkill puts each skill in a folder here, as root.
+	// The daemon refuses one that is a link or that another user owns; the
+	// image makes its parents root's.
+	SkillsRoot string
 	// ReadLinkRoots: a top-level link of a session (for example
 	// user_library) that points into one of these directories can be
 	// followed by Read, List and Zip.
 	ReadLinkRoots []string
+	// DeniedVMPaths: nil means DefaultDeniedVMPaths.
+	DeniedVMPaths []string
 	// MaxFileBytes caps one Read, Write or Upload. Default 1 GiB.
 	MaxFileBytes int64
 	// MaxZipBytes caps the input of one Zip. Default 1 GiB.
 	MaxZipBytes int64
-	// MaxZipEntries caps the files of one Zip. Default 100,000.
+	// MaxZipEntries caps the files plus directories of one Zip. Default
+	// 100,000.
 	MaxZipEntries int
 	CaptureRoots  []string
 	// CaptureExclude: nil means DefaultCaptureExclude.
@@ -94,11 +116,40 @@ type Config struct {
 	// ZstdLevel of a capture. 0 means zstd.SpeedFastest (about zstd -1): on
 	// 2 vCPUs it is ~9x faster than SpeedDefault and only a few percent larger.
 	ZstdLevel zstd.EncoderLevel
+	// Owner gets the files and directories that Write, Upload and Restore
+	// make, the session directories and OnyxRoot. Nil: they keep the
+	// daemon's user.
+	Owner *Owner
+}
+
+// Owner is a numeric user and group.
+type Owner struct {
+	UID, GID int
+}
+
+// DefaultOwner is the sandbox user of the Craft runtime image.
+const DefaultOwner = "1000:1000"
+
+// ParseOwner reads "uid:gid". Empty means no owner change (nil).
+func ParseOwner(s string) (*Owner, error) {
+	if s == "" {
+		return nil, nil
+	}
+	u, g, ok := strings.Cut(s, ":")
+	uid, uerr := strconv.ParseUint(u, 10, 31)
+	gid, gerr := strconv.ParseUint(g, 10, 31)
+	if !ok || uerr != nil || gerr != nil {
+		return nil, fmt.Errorf("owner %q is not uid:gid", s)
+	}
+	return &Owner{UID: int(uid), GID: int(gid)}, nil
 }
 
 // Store runs the file calls.
 type Store struct {
 	cfg Config
+	// chown changes the owner of an open file; name is its path in its
+	// root, for errors. Tests replace it.
+	chown func(f *os.File, name string, uid, gid int) error
 
 	mu    sync.Mutex
 	locks map[string]chan struct{}
@@ -109,12 +160,35 @@ func New(cfg Config) (*Store, error) {
 	if cfg.SessionsRoot == "" {
 		cfg.SessionsRoot = DefaultSessionsRoot
 	}
-	if !filepath.IsAbs(cfg.SessionsRoot) {
-		return nil, fmt.Errorf("sessions root %q is not absolute", cfg.SessionsRoot)
+	cfg.SessionsRoot = path.Clean(cfg.SessionsRoot)
+	if !filepath.IsAbs(cfg.SessionsRoot) || cfg.SessionsRoot == "/" {
+		return nil, fmt.Errorf("sessions root %q is not an absolute directory below /", cfg.SessionsRoot)
+	}
+	if cfg.OnyxRoot == "" {
+		cfg.OnyxRoot = DefaultOnyxRoot
+	}
+	cfg.OnyxRoot = path.Clean(cfg.OnyxRoot)
+	if !filepath.IsAbs(cfg.OnyxRoot) || cfg.OnyxRoot == "/" {
+		return nil, fmt.Errorf("onyx root %q is not an absolute directory below /", cfg.OnyxRoot)
+	}
+	if cfg.SkillsRoot == "" {
+		cfg.SkillsRoot = DefaultSkillsRoot
+	}
+	cfg.SkillsRoot = path.Clean(cfg.SkillsRoot)
+	if !filepath.IsAbs(cfg.SkillsRoot) || cfg.SkillsRoot == "/" {
+		return nil, fmt.Errorf("skills root %q is not an absolute directory below /", cfg.SkillsRoot)
 	}
 	for _, r := range cfg.ReadLinkRoots {
 		if !filepath.IsAbs(r) {
 			return nil, fmt.Errorf("read link root %q is not absolute", r)
+		}
+	}
+	if cfg.DeniedVMPaths == nil {
+		cfg.DeniedVMPaths = DefaultDeniedVMPaths
+	}
+	for _, d := range cfg.DeniedVMPaths {
+		if !filepath.IsAbs(d) {
+			return nil, fmt.Errorf("denied VM path %q is not absolute", d)
 		}
 	}
 	if cfg.MaxFileBytes == 0 {
@@ -154,7 +228,72 @@ func New(cfg Config) (*Store, error) {
 		cfg.Limits.StoredBytes < 0 || cfg.Limits.ExpandedBytes < 0 || cfg.Limits.Entries < 0 {
 		return nil, errors.New("limits must not be negative")
 	}
-	return &Store{cfg: cfg, locks: map[string]chan struct{}{}}, nil
+	if o := cfg.Owner; o != nil && (o.UID < 0 || o.GID < 0) {
+		return nil, errors.New("owner uid and gid must not be negative")
+	}
+	st := &Store{cfg: cfg, chown: chownFile, locks: map[string]chan struct{}{}}
+	if err := st.checkVMPath(cfg.OnyxRoot); err != nil {
+		return nil, fmt.Errorf("onyx root: %w", err)
+	}
+	return st, nil
+}
+
+func chownFile(f *os.File, _ string, uid, gid int) error { return f.Chown(uid, gid) }
+
+// own gives name in root to the configured owner. It changes the entry
+// through an open handle, never a link's target.
+func (s *Store) own(root *os.Root, name string) error {
+	if s.cfg.Owner == nil {
+		return nil
+	}
+	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return fmt.Errorf("set the owner of %s: %w", name, err)
+	}
+	defer func() { _ = f.Close() }()
+	return s.ownFile(f, name)
+}
+
+func (s *Store) ownFile(f *os.File, name string) error {
+	if s.cfg.Owner == nil {
+		return nil
+	}
+	if err := s.chown(f, name, s.cfg.Owner.UID, s.cfg.Owner.GID); err != nil {
+		return fmt.Errorf("set the owner of %s: %w", name, err)
+	}
+	return nil
+}
+
+// mkdirAll makes dir and its missing parents in root (mode 0755), each owned
+// by the configured owner. Directories that exist keep their owner.
+func (s *Store) mkdirAll(root *os.Root, dir string) error {
+	if dir == "." {
+		return nil
+	}
+	parts := strings.Split(dir, "/")
+	for i := range parts {
+		p := strings.Join(parts[:i+1], "/")
+		err := root.Mkdir(p, 0o755)
+		if err == nil {
+			if err := s.own(root, p); err != nil {
+				// A retry must not find it as an existing directory.
+				_ = root.Remove(p)
+				return err
+			}
+			continue
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return fsErr(err)
+		}
+		fi, err := root.Stat(p)
+		if err != nil {
+			return fsErr(err)
+		}
+		if !fi.IsDir() {
+			return fmt.Errorf("%w: %s is not a directory", ErrInvalid, p)
+		}
+	}
+	return nil
 }
 
 // Config returns the effective configuration.
@@ -184,6 +323,239 @@ func (s *Store) limits(req Limits) (Limits, error) {
 		return out, err
 	}
 	return out, nil
+}
+
+// DefaultDeniedVMPaths are the VM paths that a call with no session ID
+// refuses: kernel interfaces and the daemon's own state (its key and Init
+// state). This guards the file API callers against mistakes; the commands
+// run as the sandbox user, not root.
+var DefaultDeniedVMPaths = []string{"/proc", "/sys", "/dev", "/run/craft-fc"}
+
+// SessionDir returns the absolute directory of a session and makes it if it
+// is missing.
+func (s *Store) SessionDir(id string) (string, error) {
+	r, err := s.openSession(id, true)
+	if err != nil {
+		return "", err
+	}
+	_ = r.Close()
+	return filepath.Join(s.cfg.SessionsRoot, id), nil
+}
+
+func vmPath(p string) (string, error) {
+	if strings.ContainsRune(p, 0) || !utf8.ValidString(p) || len(p) > maxPathBytes {
+		return "", fmt.Errorf("%w: bad path %q", ErrInvalid, p)
+	}
+	if !strings.HasPrefix(p, "/") {
+		return "", fmt.Errorf("%w: with no session_id the path must be absolute, got %q", ErrInvalid, p)
+	}
+	return path.Clean(p), nil
+}
+
+func (s *Store) checkVMPath(p string) error {
+	for _, d := range s.cfg.DeniedVMPaths {
+		if p == d || strings.HasPrefix(p, strings.TrimSuffix(d, "/")+"/") {
+			return fmt.Errorf("%w: %s is not reachable through the file calls", ErrInvalid, p)
+		}
+	}
+	return nil
+}
+
+func (s *Store) resolveVM(abs string) (string, error) {
+	if err := s.checkVMPath(abs); err != nil {
+		return "", err
+	}
+	real, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return "", fsErr(err)
+	}
+	if err := s.checkVMPath(real); err != nil {
+		return "", err
+	}
+	return real, nil
+}
+
+func (s *Store) openVMRead(p string) (readTarget, error) {
+	abs, err := vmPath(p)
+	if err != nil {
+		return readTarget{}, err
+	}
+	if rel, ok := s.onyxRel(abs); ok {
+		r, err := s.openOnyx(false)
+		if err != nil {
+			return readTarget{}, err
+		}
+		return readTarget{root: r, rel: rel, display: s.cfg.OnyxRoot}, nil
+	}
+	real, err := s.resolveVM(abs)
+	if err != nil {
+		return readTarget{}, err
+	}
+	fi, err := os.Stat(real)
+	if err != nil {
+		return readTarget{}, fsErr(err)
+	}
+	if fi.IsDir() {
+		r, err := os.OpenRoot(real)
+		if err != nil {
+			return readTarget{}, fsErr(err)
+		}
+		return readTarget{root: r, rel: ".", absTop: abs, vmReal: real, deny: s.checkVMPath}, nil
+	}
+	r, err := os.OpenRoot(filepath.Dir(real))
+	if err != nil {
+		return readTarget{}, fsErr(err)
+	}
+	return readTarget{root: r, rel: filepath.Base(real), absTop: abs, absFile: true}, nil
+}
+
+// vmEntry is a write or delete target of a call with no session: a root on
+// the resolved parent, the name in it, the requested path and the resolved
+// path.
+type vmEntry struct {
+	root            *os.Root
+	name, abs, real string
+}
+
+// openVMEntry opens the parent of an absolute path for a write or delete.
+// mkParents makes missing parents first. followLink resolves a symlink in
+// the last part to its existing target (a write); a delete removes the link.
+// A path in OnyxRoot opens as an os.Root on OnyxRoot and its path in it,
+// with no link followed out of it: the call makes the missing parents.
+func (s *Store) openVMEntry(p string, mkParents, followLink bool) (vmEntry, error) {
+	abs, err := vmPath(p)
+	if err != nil {
+		return vmEntry{}, err
+	}
+	if abs == "/" {
+		return vmEntry{}, fmt.Errorf("%w: path is the VM root", ErrInvalid)
+	}
+	if rel, ok := s.onyxRel(abs); ok {
+		if rel == "." {
+			return vmEntry{}, fmt.Errorf("%w: path is the onyx root", ErrInvalid)
+		}
+		r, err := s.openOnyx(mkParents)
+		return vmEntry{root: r, name: rel, abs: abs}, err
+	}
+	if err := s.checkVMPath(abs); err != nil {
+		return vmEntry{}, err
+	}
+	target := abs
+	if fi, err := os.Lstat(abs); followLink && err == nil && fi.Mode()&fs.ModeSymlink != 0 {
+		if real, err := filepath.EvalSymlinks(abs); err == nil {
+			target = real
+		}
+	}
+	parent, name := path.Dir(target), path.Base(target)
+	if mkParents {
+		if err := s.mkdirVM(parent); err != nil {
+			return vmEntry{}, err
+		}
+	}
+	real, err := s.resolveVM(parent)
+	if err != nil {
+		return vmEntry{}, err
+	}
+	full := path.Join(real, name)
+	if err := s.checkVMPath(full); err != nil {
+		return vmEntry{}, err
+	}
+	r, err := os.OpenRoot(real)
+	if err != nil {
+		return vmEntry{}, fsErr(err)
+	}
+	return vmEntry{root: r, name: name, abs: abs, real: full}, nil
+}
+
+// checkVMTree refuses a directory that holds a denied path (a recursive
+// delete of it would remove that path).
+func (s *Store) checkVMTree(dir string) error {
+	for _, d := range s.cfg.DeniedVMPaths {
+		if d == dir || dir == "/" || strings.HasPrefix(d, strings.TrimSuffix(dir, "/")+"/") {
+			return fmt.Errorf("%w: %s holds %s, which is not reachable through the file calls", ErrInvalid, dir, d)
+		}
+	}
+	return nil
+}
+
+// mkdirVM makes dir and its missing parents. It checks the deepest existing
+// parent first, so a link into a denied path gets no new directories.
+func (s *Store) mkdirVM(dir string) error {
+	existing := dir
+	for existing != "/" {
+		if _, err := os.Lstat(existing); err == nil {
+			break
+		}
+		existing = path.Dir(existing)
+	}
+	real, err := s.resolveVM(existing)
+	if err != nil {
+		return err
+	}
+	if err := s.checkVMPath(path.Join(real, strings.TrimPrefix(dir, existing))); err != nil {
+		return err
+	}
+	return fsErr(os.MkdirAll(dir, 0o755))
+}
+
+func (s *Store) onyxRel(abs string) (string, bool) {
+	if abs == s.cfg.OnyxRoot {
+		return ".", true
+	}
+	rel, ok := strings.CutPrefix(abs, s.cfg.OnyxRoot+"/")
+	return rel, ok
+}
+
+func (s *Store) openOnyx(create bool) (*os.Root, error) {
+	return s.openOwnedDir(path.Dir(s.cfg.OnyxRoot), path.Base(s.cfg.OnyxRoot), create)
+}
+
+// openOwnedDir opens the directory name in parent as an os.Root; see
+// openChildDir.
+func (s *Store) openOwnedDir(parent, name string, create bool) (*os.Root, error) {
+	base, err := os.OpenRoot(parent)
+	if err != nil {
+		return nil, fsErr(err)
+	}
+	defer func() { _ = base.Close() }()
+	return s.openChildDir(base, name, create)
+}
+
+// openChildDir opens the directory name in base as an os.Root. With create,
+// a missing one is made (mode 0755) and given to the owner. It must be a
+// directory, not a link, also when a command swaps it meanwhile.
+func (s *Store) openChildDir(base *os.Root, name string, create bool) (*os.Root, error) {
+	fi, err := base.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) && create {
+		mkErr := base.Mkdir(name, 0o755)
+		if mkErr == nil {
+			if mkErr = s.own(base, name); mkErr != nil {
+				_ = base.Remove(name)
+			}
+		} else if errors.Is(mkErr, fs.ErrExist) {
+			mkErr = nil
+		}
+		if mkErr != nil {
+			return nil, mkErr
+		}
+		fi, err = base.Lstat(name)
+	}
+	if err != nil {
+		return nil, fsErr(err)
+	}
+	if !fi.IsDir() {
+		return nil, fmt.Errorf("%w: %s is not a directory", ErrInvalid, path.Join(base.Name(), name))
+	}
+	r, err := base.OpenRoot(name)
+	if err != nil {
+		return nil, fsErr(err)
+	}
+	opened, err := r.Stat(".")
+	if err != nil || !os.SameFile(fi, opened) {
+		_ = r.Close()
+		return nil, fmt.Errorf("%w: %s changed while it was opened", ErrInvalid, path.Join(base.Name(), name))
+	}
+	return r, nil
 }
 
 // ValidSessionID applies the Init rules for a session ID.
@@ -243,53 +615,49 @@ func cleanPath(p string) (string, error) {
 	return strings.Join(parts, "/"), nil
 }
 
-// openSession opens the session directory. With create, a missing one is
-// made (mode 0755). The session directory must not be a symlink.
+// openSession opens the session directory. With create, a missing sessions
+// root (in an existing parent) and session directory are made (mode 0755).
+// Neither may be a symlink.
 func (s *Store) openSession(id string, create bool) (*os.Root, error) {
 	if err := ValidSessionID(id); err != nil {
 		return nil, err
 	}
-	if create {
-		if err := os.MkdirAll(s.cfg.SessionsRoot, 0o755); err != nil {
-			return nil, err
-		}
-	}
-	base, err := os.OpenRoot(s.cfg.SessionsRoot)
+	// The sandbox user owns the sessions root and its parent: it must not be
+	// a link either.
+	sessions, err := s.openOwnedDir(path.Dir(s.cfg.SessionsRoot), path.Base(s.cfg.SessionsRoot), create)
 	if err != nil {
-		return nil, fsErr(err)
+		return nil, err
 	}
-	defer func() { _ = base.Close() }()
-	fi, err := base.Lstat(id)
-	if errors.Is(err, fs.ErrNotExist) && create {
-		if err := base.Mkdir(id, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
-			return nil, err
-		}
-		fi, err = base.Lstat(id)
-	}
-	if err != nil {
-		return nil, fsErr(err)
-	}
-	if !fi.IsDir() {
-		return nil, fmt.Errorf("%w: session %s is not a directory", ErrInvalid, id)
-	}
-	r, err := base.OpenRoot(id)
-	if err != nil {
-		return nil, fsErr(err)
-	}
-	return r, nil
+	defer func() { _ = sessions.Close() }()
+	return s.openChildDir(sessions, id, create)
 }
 
 // readTarget is where a read call looks: a root and a path in it. display
-// is the session-relative path of the root's top.
+// is the session-relative path of the root's top. absTop is the requested
+// absolute path of a call with no session; absFile means rel is that file.
+// vmReal is the resolved directory of the root; deny refuses denied paths
+// below it in recursive calls.
 type readTarget struct {
 	root    *os.Root
 	rel     string
 	display string
+	absTop  string
+	absFile bool
+	vmReal  string
+	deny    func(string) error
+}
+
+func (t readTarget) denied(rel string) bool {
+	return t.deny != nil && t.deny(path.Join(t.vmReal, rel)) != nil
 }
 
 // openRead opens the session for a read call. A path whose first part is a
-// link into a ReadLinkRoots directory resolves in that directory.
+// link into a ReadLinkRoots directory resolves in that directory. With no
+// session ID, p is an absolute VM path.
 func (s *Store) openRead(id, p string) (readTarget, error) {
+	if id == "" {
+		return s.openVMRead(p)
+	}
 	rel, err := cleanPath(p)
 	if err != nil {
 		return readTarget{}, err
@@ -347,6 +715,10 @@ func (s *Store) linkRoot(sr *os.Root, name string) *os.Root {
 
 func (t readTarget) join(rel string) string {
 	switch {
+	case t.absTop != "" && (t.absFile || rel == "."):
+		return t.absTop
+	case t.absTop != "":
+		return strings.TrimSuffix(t.absTop, "/") + "/" + rel
 	case t.display == "":
 		return rel
 	case rel == ".":
@@ -356,7 +728,6 @@ func (t readTarget) join(rel string) string {
 	}
 }
 
-// fsErr maps an os error to this package's errors.
 func fsErr(err error) error {
 	switch {
 	case err == nil:
@@ -372,7 +743,6 @@ func fsErr(err error) error {
 	}
 }
 
-// lock serializes capture and restore of one session.
 func (s *Store) lock(ctx context.Context, id string) (func(), error) {
 	s.mu.Lock()
 	ch := s.locks[id]

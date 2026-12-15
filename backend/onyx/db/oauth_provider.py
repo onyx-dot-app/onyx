@@ -14,11 +14,11 @@ from onyx.auth.constants import (
     OAUTH_PROVIDER_ACCESS_LIFETIME,
     OAUTH_PROVIDER_CLIENT_IDLE_LIFETIME,
     OAUTH_PROVIDER_GRANT_LIFETIME,
-    OAUTH_PROVIDER_SCOPE,
 )
 from onyx.auth.oauth_provider import (
     OAuthProviderTokenKind,
     generate_oauth_provider_token,
+    is_valid_oauth_provider_grant_scope,
     parse_oauth_provider_token,
 )
 from onyx.auth.pat import hash_pat
@@ -150,11 +150,15 @@ def create_oauth_provider_grant__no_commit(
     client_id: str,
     client_name: str,
     resource: str,
+    scopes: list[str],
     issue_refresh: bool,
 ) -> OAuthProviderTokenPair | None:
+    """`scopes` are the ones the user approved. A consent page opened before
+    read:chat was added approved read:search only."""
     user = session.get(User, user_id, populate_existing=True)
     if (
-        user is None
+        not is_valid_oauth_provider_grant_scope(scopes)
+        or user is None
         or not user.is_active
         or user.account_type != AccountType.STANDARD
         or not has_global_permission(user, Permission.READ_SEARCH)
@@ -167,7 +171,7 @@ def create_oauth_provider_grant__no_commit(
         client_id=client_id,
         client_name=client_name,
         resource=resource,
-        scopes=[OAUTH_PROVIDER_SCOPE],
+        scopes=scopes,
         created_at=now,
         expires_at=now
         + (
@@ -317,14 +321,18 @@ async def resolve_oauth_provider_access_token(
 
 def revoke_oauth_provider_token__no_commit(
     session: Session, raw_token: str, *, client_id: str, resource: str
-) -> None:
+) -> OAuthProviderGrant | None:
+    """Revoke the token's grant. Returns the grant when this call revoked it."""
     locked = _lock_token_grant(
         session, raw_token, client_id=client_id, resource=resource
     )
-    if locked is not None:
-        grant, _ = locked
-        if grant.revoked_at is None:
-            grant.revoked_at = datetime.now(timezone.utc)
+    if locked is None:
+        return None
+    grant, _ = locked
+    if grant.revoked_at is not None:
+        return None
+    grant.revoked_at = datetime.now(timezone.utc)
+    return grant
 
 
 def list_oauth_provider_grants(
@@ -477,7 +485,6 @@ def get_oauth_provider_token_owner(
 def delete_expired_oauth_provider_grants__no_commit(
     session: Session, *, now: datetime
 ) -> int:
-    # Token rows cascade with their grant.
     result = session.execute(
         delete(OAuthProviderGrant).where(OAuthProviderGrant.expires_at <= now)
     )

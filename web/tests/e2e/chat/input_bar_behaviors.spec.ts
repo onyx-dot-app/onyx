@@ -5,6 +5,18 @@ import {
   resetTurnCounter,
 } from "@tests/e2e/utils/chatMock";
 import { expectElementScreenshot } from "@tests/e2e/utils/visualRegression";
+import {
+  createSkill,
+  deleteSkill,
+  skillMessage,
+  uniqueSkillName,
+} from "@tests/e2e/utils/skills";
+import { pluginZip, uploadPlugin } from "@tests/e2e/utils/plugins";
+import {
+  addMockLlmConversation,
+  MOCK_LLM_DEFAULT_RESPONSE,
+  mockLlmNonce,
+} from "@tests/e2e/utils/mockLlm";
 
 const LARGE_TEXT = "line 1\nline 2\nline 3\nline 4";
 const LARGE_TEXT_B = "alpha\nbeta\ngamma\ndelta";
@@ -194,14 +206,14 @@ test.describe("Auto-Resize", () => {
   });
 
   test("grows taller when multiple lines are pasted", async ({ chatPage }) => {
-    await chatPage.inputBar.paste(LARGE_TEXT);
+    await chatPage.inputBar.pastePlain(LARGE_TEXT);
     await chatPage.inputBar.expectHeightGreaterThan(44);
   });
 
   test("shrinks back to baseline when content is deleted", async ({
     chatPage,
   }) => {
-    await chatPage.inputBar.paste(LARGE_TEXT);
+    await chatPage.inputBar.pastePlain(LARGE_TEXT);
     await chatPage.inputBar.expectHeightGreaterThan(44);
     await chatPage.inputBar.clear();
     await chatPage.inputBar.expectHeightAtMost(50);
@@ -212,7 +224,7 @@ test.describe("Auto-Resize", () => {
       { length: 60 },
       (_, i) => `line ${i + 1}`
     ).join("\n");
-    await chatPage.inputBar.paste(manyLines);
+    await chatPage.inputBar.pastePlain(manyLines);
     await chatPage.inputBar.expectHeightAtMost(200);
   });
 
@@ -223,7 +235,7 @@ test.describe("Auto-Resize", () => {
       { length: 60 },
       (_, i) => `line ${i + 1}`
     ).join("\n");
-    await chatPage.inputBar.paste(manyLines);
+    await chatPage.inputBar.pastePlain(manyLines);
     await chatPage.inputBar.expectScrollable();
   });
 });
@@ -299,24 +311,6 @@ test.describe("Focus Management", () => {
   });
 });
 
-test.describe("Prompt Shortcuts", () => {
-  test.beforeEach(async ({ chatPage }) => {
-    resetTurnCounter();
-    await chatPage.goto();
-  });
-
-  test("typing / triggers shortcut UI", async ({ chatPage }) => {
-    await chatPage.inputBar.focus();
-    await chatPage.page.keyboard.type("/");
-    await chatPage.page.waitForTimeout(300);
-    const popover = chatPage.page.locator(
-      "[data-radix-popper-content-wrapper]"
-    );
-    const popoverCount = await popover.count();
-    expect(popoverCount).toBeGreaterThanOrEqual(0);
-  });
-});
-
 test.describe("Keyboard Edge Cases", () => {
   test.beforeEach(async ({ chatPage }) => {
     resetTurnCounter();
@@ -370,10 +364,6 @@ test.describe("Paste Tiles", () => {
       timeout: 10000,
     });
     await mockChatEndpoint(chatPage.page, buildMockStream("Mock response"));
-  });
-
-  test.afterEach(async ({ api }) => {
-    await api.setPasteTileSetting(false);
   });
 
   test("pasting large text creates a tile instead of inline text", async ({
@@ -684,24 +674,24 @@ test.describe("Paste Tiles: User Setting", () => {
   });
 
   test.afterEach(async ({ api }) => {
-    await api.setPasteTileSetting(false);
+    await api.setPasteTileSetting(true);
   });
 
-  test("paste tiles are disabled by default (paste_as_tile = false)", async ({
+  test("paste tiles are enabled by default (paste_as_tile = true)", async ({
     chatPage,
   }) => {
     await chatPage.goto();
     await chatPage.inputBar.paste(LARGE_TEXT);
-    await chatPage.inputBar.expectTileCount(0);
-    await chatPage.inputBar.expectText("line 1");
+    await chatPage.inputBar.expectTileCount(1);
+    await chatPage.inputBar.expectTileData(LARGE_TEXT);
   });
 
-  test("paste tiles are created when user enables paste_as_tile", async ({
+  test("large pastes stay inline when user disables paste_as_tile", async ({
     chatPage,
     api,
   }) => {
     await chatPage.goto();
-    await api.setPasteTileSetting(true);
+    await api.setPasteTileSetting(false);
 
     await chatPage.page.reload();
     await chatPage.page.waitForLoadState("networkidle");
@@ -711,8 +701,189 @@ test.describe("Paste Tiles: User Setting", () => {
     });
 
     await chatPage.inputBar.paste(LARGE_TEXT);
-    await chatPage.inputBar.expectTileCount(1);
-    await chatPage.inputBar.expectTileData(LARGE_TEXT);
+    await chatPage.inputBar.expectTileCount(0);
+    await chatPage.inputBar.expectText("line 1");
+  });
+});
+
+test.describe("Skill Mentions", () => {
+  test("`/` mentions chat skills; their chips show and the model gets their SKILL.md, while typed mention text mentions nothing", async ({
+    chatPage,
+  }) => {
+    const nonce = mockLlmNonce();
+    const first = uniqueSkillName("mention-a");
+    const second = uniqueSkillName("mention-b");
+    const instructions = `Answer in one line. ${nonce}`;
+    const skills = [
+      await createSkill(chatPage.page.request, first, instructions),
+      await createSkill(chatPage.page.request, second, instructions),
+    ];
+    try {
+      // The skill text stays in later turns' history, so only the first turn
+      // takes this reply; the second gets the default one.
+      await addMockLlmConversation({
+        name: nonce,
+        conditions: {
+          prompt_contains: [first, second].map((name) =>
+            skillMessage(name, instructions)
+          ),
+        },
+        replies: [{ text: `Answered with the skills. ${nonce}` }],
+      });
+      await chatPage.goto(undefined, { skills: true });
+
+      await chatPage.inputBar.typeText(`use /${first.slice(0, -1)}`);
+      await chatPage.inputBar.pickSkill(first, "click");
+      // Enter picks the highlighted skill without sending.
+      await chatPage.inputBar.typeText(`and /${second.slice(0, -1)}`);
+      await chatPage.inputBar.pickSkill(second, "Enter");
+      await chatPage.inputBar.typeText("for $5");
+      await expect(chatPage.inputBar.skillPicker).toBeHidden();
+      await expect(chatPage.inputBar.tile).toHaveCount(2);
+      await chatPage.inputBar.send();
+      await chatPage.expectAnswerParagraph(
+        `Answered with the skills. ${nonce}`
+      );
+      await chatPage.inputBar.expectIdle();
+
+      await chatPage.inputBar.typeText(`now /${first} for $5`);
+      await expect(chatPage.inputBar.skillPicker).toBeHidden();
+      await expect(chatPage.inputBar.tile).toHaveCount(0);
+      await chatPage.inputBar.send();
+      await chatPage.expectAnswerParagraph(MOCK_LLM_DEFAULT_RESPONSE);
+
+      for (const view of ["live", "reloaded"]) {
+        if (view === "reloaded") await chatPage.reload();
+        await chatPage.expectHumanMessage(`use ${first} and ${second} for $5`);
+        await expect(chatPage.skillMentionChips(0)).toHaveText([
+          `${first}`,
+          `${second}`,
+        ]);
+        await chatPage.expectHumanMessage(`now /${first} for $5`, 1);
+        await expect(chatPage.skillMentionChips(1)).toHaveCount(0);
+      }
+    } finally {
+      for (const skill of skills) {
+        await deleteSkill(chatPage.page.request, skill.id);
+      }
+    }
+  });
+
+  test("`/` finds a plugin's skill by its last name part and sends it as `/plugin:skill`", async ({
+    chatPage,
+  }) => {
+    const plugin = uniqueSkillName("pw-ns");
+    const skill = uniqueSkillName("ns-review");
+    const name = `${plugin}:${skill}`;
+    const pluginId = await uploadPlugin(
+      chatPage.page.request,
+      await pluginZip({ name: plugin, skills: [skill] })
+    );
+    try {
+      await chatPage.goto(undefined, { skills: true });
+
+      await chatPage.inputBar.typeText(`use /${skill.slice(0, -1)}`);
+      await chatPage.inputBar.pickSkill(name, "Enter");
+      await expect(chatPage.inputBar.tile).toHaveCount(1);
+      await chatPage.inputBar.send();
+      await chatPage.expectAnswerParagraph(MOCK_LLM_DEFAULT_RESPONSE);
+
+      await chatPage.expectHumanMessage(`use ${name}`);
+      await expect(chatPage.skillMentionChips(0)).toHaveText([name]);
+    } finally {
+      await deleteSkill(chatPage.page.request, pluginId);
+    }
+  });
+
+  test("a pick next to other text keeps its tile through a reload and invokes its skill", async ({
+    chatPage,
+  }) => {
+    const nonce = mockLlmNonce();
+    const name = uniqueSkillName("mention-glued");
+    const instructions = `Answer in one line. ${nonce}`;
+    const skill = await createSkill(chatPage.page.request, name, instructions);
+    try {
+      await addMockLlmConversation({
+        name: nonce,
+        conditions: {
+          prompt_contains: [skillMessage(name, instructions)],
+        },
+        replies: [{ text: `Answered with the skill. ${nonce}` }],
+      });
+      await chatPage.goto(undefined, { skills: true });
+
+      await chatPage.inputBar.typeText(`use /${name.slice(0, -1)}`);
+      await chatPage.inputBar.pickSkill(name, "Enter");
+      // A word typed against the tile, without the space the pick added.
+      await chatPage.inputBar.press("Backspace");
+      await chatPage.inputBar.typeText("now)");
+      await chatPage.inputBar.clickAtTextOffset("use".length);
+      await chatPage.inputBar.press("ArrowRight");
+      await chatPage.inputBar.typeText("(");
+      await expect(chatPage.inputBar.textbox).toHaveText(`use (${name}now)`);
+      await expect(chatPage.inputBar.tile).toHaveCount(1);
+
+      await chatPage.reload();
+      await expect(chatPage.inputBar.textbox).toHaveText(`use (${name}now)`);
+      await expect(chatPage.inputBar.tile).toHaveCount(1);
+
+      await chatPage.inputBar.send();
+      await chatPage.expectAnswerParagraph(`Answered with the skill. ${nonce}`);
+      await chatPage.expectHumanMessage(`use (${name}now)`);
+      await expect(chatPage.skillMentionChips(0)).toHaveText([name]);
+    } finally {
+      await deleteSkill(chatPage.page.request, skill.id);
+    }
+  });
+
+  test("the picker searches the whole word, and a click inside a word does not open it", async ({
+    chatPage,
+  }) => {
+    const name = uniqueSkillName("mention-word");
+    const skill = await createSkill(chatPage.page.request, name, "Unused.");
+    try {
+      await chatPage.goto(undefined, { skills: true });
+      await chatPage.inputBar.typeText(`/${name}xyz`);
+      await expect(chatPage.inputBar.skillPicker).toBeHidden();
+
+      // The caret sits after the skill name, but the word is still `<name>xyz`.
+      await chatPage.inputBar.clickAtTextOffset(`/${name}`.length);
+      await expect(chatPage.inputBar.skillPicker).toBeHidden();
+      await chatPage.inputBar.press("Backspace");
+      await expect(chatPage.inputBar.skillPicker).toBeHidden();
+
+      await chatPage.inputBar.clear();
+      await chatPage.inputBar.typeText(`/${name.charAt(0)}${name.slice(2)}`);
+      await expect(chatPage.inputBar.skillPicker).toBeHidden();
+      await chatPage.inputBar.clickAtTextOffset(2);
+      await chatPage.inputBar.typeText(name.charAt(1));
+      await chatPage.inputBar.pickSkill(name, "Enter");
+      await expect(chatPage.inputBar.tile).toHaveCount(1);
+      await expect(chatPage.inputBar.textbox).toHaveText(name);
+    } finally {
+      await deleteSkill(chatPage.page.request, skill.id);
+    }
+  });
+
+  test("a click in the word closes the open picker, and input in the word opens it again", async ({
+    chatPage,
+  }) => {
+    const name = uniqueSkillName("mention-click");
+    const skill = await createSkill(chatPage.page.request, name, "Unused.");
+    try {
+      await chatPage.goto(undefined, { skills: true });
+      const typed = `/${name.slice(0, 6)}`;
+      await chatPage.inputBar.typeText(typed);
+      await expect(chatPage.inputBar.skillPicker).toBeVisible();
+
+      await chatPage.inputBar.clickAtTextOffset(typed.length - 1);
+      await expect(chatPage.inputBar.skillPicker).toBeHidden();
+      await chatPage.inputBar.press("Delete");
+      await expect(chatPage.inputBar.skillPicker).toBeVisible();
+      await expect(chatPage.inputBar.textbox).toHaveText(typed.slice(0, -1));
+    } finally {
+      await deleteSkill(chatPage.page.request, skill.id);
+    }
   });
 });
 

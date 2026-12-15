@@ -99,8 +99,20 @@ Status checked against LiteLLM v1.100.4 (2026-10-27):
      AmazonConverseConfig._transform_request_helper, and keeps thinking under
      additionalModelRequestFields rather than at the top level, so both transforms
      are wrapped
+   - AnthropicConfig.transform_request also drops output_config (the effort) for a
+     model name it does not know, such as an aliased Azure deployment. Onyx sends
+     it only for a model whose identity takes an effort, so the patch keeps it
+   - AnthropicConfig.map_openai_params rewrites adaptive thinking to a fixed budget
+     for a model name it does not know. Onyx picks the thinking shape from the
+     model's identity, so the patch keeps the requested thinking
+   - The Anthropic param mapping (get_optional_params) and transform_request set
+     defaults and check params (max_tokens, native structured output, effort) by
+     the model name they receive, and ignore base_model. An aliased deployment
+     sends base_model, and the patches judge that model, so the alias gets the
+     same request as the model's own name, except for the model it names
    STATUS: STILL NEEDED - v1.100.4 gates on presence, not on the thinking type, in both
-           transforms.
+           transforms, and on the routed name, not base_model, for the Anthropic
+           params.
 
 9. OpenRouter Routed Model Lost In Streams (_patch_openrouter_routed_model):
    - OpenRouter stream chunks carry the model a router (openrouter/auto) actually
@@ -414,8 +426,11 @@ def _patch_responses_reasoning_summary_newlines() -> None:
 
 def _patch_openai_responses_transform_response() -> None:
     """
-    Patches LiteLLMResponsesTransformationHandler.transform_response to properly
-    concatenate multiple reasoning summary parts with newlines in non-streaming responses.
+    Patches LiteLLMResponsesTransformationHandler.transform_response so a
+    non-streaming reply carries the summaries of every reasoning item before
+    it, joined with blank lines. Upstream keeps only the last reasoning item's
+    summary, joined with spaces, so a reply whose last reasoning item has an
+    empty summary loses all of its reasoning text.
     """
     original_transform_response = (
         LiteLLMResponsesTransformationHandler.transform_response
@@ -446,6 +461,8 @@ def _patch_openai_responses_transform_response() -> None:
         json_mode: Optional[bool] = None,
     ) -> Any:
         from litellm.types.llms.openai import ResponsesAPIResponse
+        from litellm.types.utils import Choices, ModelResponse
+        from openai.types.responses import ResponseOutputMessage
         from openai.types.responses.response_reasoning_item import ResponseReasoningItem
 
         result = original_transform_response(
@@ -463,32 +480,40 @@ def _patch_openai_responses_transform_response() -> None:
             json_mode,
         )
 
-        combined_text: str | None = None
-        if isinstance(raw_response, ResponsesAPIResponse) and raw_response.output:
-            for item in raw_response.output:
-                if not isinstance(item, ResponseReasoningItem) or not item.summary:
-                    continue
+        if (
+            not isinstance(raw_response, ResponsesAPIResponse)
+            or not raw_response.output
+        ):
+            return result
 
-                summary_texts = [
-                    text
+        # Upstream makes one choice per message content part, then one choice
+        # for all tool calls. Each takes the reasoning since the previous choice.
+        message_segments: list[list[str]] = []
+        pending: list[str] = []
+        for item in raw_response.output:
+            if isinstance(item, ResponseReasoningItem):
+                pending.extend(
+                    summary_item.text
                     for summary_item in item.summary
-                    if (
-                        text := getattr(  # ods: ignore[getattr]
-                            summary_item, "text", ""
-                        )
-                    )
-                ]
-                if len(summary_texts) > 1:
-                    combined_text = "\n\n".join(summary_texts)
-                break
+                    if summary_item.text
+                )
+            elif isinstance(item, ResponseOutputMessage):
+                for _ in item.content:
+                    message_segments.append(pending)
+                    pending = []
 
-        if combined_text and hasattr(result, "choices"):
-            for choice in result.choices:
-                message = getattr(choice, "message", None)  # ods: ignore[getattr]
-                if message is not None and getattr(  # ods: ignore[getattr]
-                    message, "reasoning_content", None
-                ):
-                    message.reasoning_content = combined_text
+        if not isinstance(result, ModelResponse):
+            return result
+        for choice in result.choices:
+            if not isinstance(choice, Choices):
+                continue
+            message = choice.message
+            if message.tool_calls or not message_segments:
+                texts = pending
+            else:
+                texts = message_segments.pop(0)
+            if texts:
+                message.reasoning_content = "\n\n".join(texts)
 
         return result
 
@@ -795,8 +820,74 @@ def _patch_anthropic_keeps_requested_thinking() -> None:
     under additionalModelRequestFields rather than at the top level, so it
     needs its own wrapper.
     """
+    import litellm.main as litellm_main
     from litellm.llms.anthropic.chat.transformation import AnthropicConfig
     from litellm.llms.bedrock.chat.converse_transformation import AmazonConverseConfig
+
+    if (
+        getattr(  # ods: ignore[getattr]
+            litellm_main.get_optional_params, "__name__", ""
+        )
+        != "_patched_get_optional_params"
+    ):
+        original_get_optional_params = litellm_main.get_optional_params
+
+        def _patched_get_optional_params(**kwargs: Any) -> dict:
+            # Upstream maps an Anthropic request's params by the model name it
+            # receives, and ignores base_model there. An aliased deployment
+            # names the model behind it as base_model, so the params follow
+            # that model.
+            base_model = kwargs.get("base_model")
+            if (
+                kwargs.get("custom_llm_provider") == "anthropic"
+                and isinstance(base_model, str)
+                and base_model
+            ):
+                kwargs["model"] = base_model
+            return original_get_optional_params(**kwargs)
+
+        _patched_get_optional_params.__name__ = "_patched_get_optional_params"
+        litellm_main.get_optional_params = (  # ty: ignore[invalid-assignment]
+            _patched_get_optional_params
+        )
+
+    if (
+        AnthropicConfig.map_openai_params.__name__
+        != "_patched_anthropic_map_openai_params"
+    ):
+        original_map_openai_params = AnthropicConfig.map_openai_params
+
+        def _patched_anthropic_map_openai_params(
+            self: Any,
+            non_default_params: dict,
+            optional_params: dict,
+            model: str,
+            drop_params: bool,
+        ) -> dict:
+            # Upstream rewrites adaptive thinking to a fixed budget for a model
+            # name it does not know, such as an aliased deployment. Onyx picks
+            # the thinking shape from the model behind the name.
+            mapped = original_map_openai_params(
+                self, non_default_params, optional_params, model, drop_params
+            )
+            thinking = _requested_thinking(non_default_params)
+            if thinking is not None and mapped.get("thinking") != thinking:
+                mapped["thinking"] = thinking
+                # The rewrite also sized max_tokens for its budget.
+                if (
+                    "max_tokens" not in non_default_params
+                    and "max_completion_tokens" not in non_default_params
+                ):
+                    mapped.pop("max_tokens", None)
+                    self.update_optional_params_with_thinking_tokens(
+                        non_default_params, mapped
+                    )
+            return mapped
+
+        _patched_anthropic_map_openai_params.__name__ = (
+            "_patched_anthropic_map_openai_params"
+        )
+        AnthropicConfig.map_openai_params = _patched_anthropic_map_openai_params
 
     if (
         AnthropicConfig.transform_request.__name__
@@ -813,11 +904,29 @@ def _patch_anthropic_keeps_requested_thinking() -> None:
             headers: dict,
         ) -> dict:
             thinking = _requested_thinking(optional_params)
+            # Upstream also drops output_config for a model name it does not
+            # know, such as an aliased deployment. Onyx sends it only for a
+            # model whose identity takes an effort.
+            output_config = optional_params.get("output_config")
+            # Upstream sets defaults (max_tokens) and checks params by the
+            # model name it receives. An aliased deployment names the model
+            # behind it as base_model, so those follow that model, and the
+            # request still names the deployment.
+            base_model = litellm_params.get("base_model")
             body = original_transform_request(
-                self, model, messages, optional_params, litellm_params, headers
+                self,
+                base_model if isinstance(base_model, str) and base_model else model,
+                messages,
+                optional_params,
+                litellm_params,
+                headers,
             )
+            if "model" in body:
+                body["model"] = model
             if thinking is not None and "thinking" not in body:
                 body["thinking"] = thinking
+            if isinstance(output_config, dict) and "output_config" not in body:
+                body["output_config"] = output_config
             return body
 
         _patched_anthropic_transform_request.__name__ = (
@@ -1044,7 +1153,8 @@ def apply_monkey_patches() -> None:
     - Patching ResponsesAPIResponse.model_construct to fix usage format in all code paths
     - Patching Logging._get_assembled_streaming_response to avoid mutating original response
     - Patching responses_api_bridge_check to always honor an explicit responses/ prefix
-    - Patching AnthropicConfig.transform_request to keep requested thinking on tool turns
+    - Patching the Anthropic param mapping and transform to keep requested thinking
+      and to judge an aliased deployment by its base_model
     - Patching OpenRouterChatCompletionStreamingHandler.chunk_parser to keep the served model
     - Patching VertexGeminiConfig for Gemini 4+ thinking and content-less candidates
     - Patching the responses bridge to keep cache breakpoints on user text parts

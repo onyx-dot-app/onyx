@@ -1,5 +1,6 @@
 import {
   buildTargetUri,
+  isAzureSpeechEndpoint,
   isValidAzureTargetUri,
   parseAzureTargetUri,
 } from "@/lib/azureTargetUri";
@@ -21,6 +22,103 @@ const baseProvider: LLMProviderView = {
   model_configurations: [],
 };
 
+/** What the Azure form saves for an endpoint, as a provider row. */
+const saved = (uri: string): LLMProviderView => {
+  const { url, apiVersion, deploymentName } = parseAzureTargetUri(uri);
+  return {
+    ...baseProvider,
+    api_base: url.origin,
+    api_version: apiVersion,
+    deployment_name: deploymentName || null,
+  };
+};
+
+const HOSTS = [
+  "https://my-resource.services.ai.azure.com",
+  "https://my-resource.openai.azure.com",
+  "https://my-resource.cognitiveservices.azure.com",
+  "https://my-resource.openai.azure.us",
+  "https://llm-gateway.example.com",
+];
+
+describe("v1 endpoints", () => {
+  const paths = [
+    "",
+    "/",
+    "/models",
+    "/models/",
+    "/models/chat/completions?api-version=2024-05-01-preview",
+    "/anthropic",
+    "/anthropic/v1/messages",
+    "/openai/v1/",
+    "/openai/v1/chat/completions",
+  ];
+
+  it.each(HOSTS.flatMap((host) => paths.map((path) => [host, path])))(
+    "accepts %s%s, saves the origin with api_version v1, and reopens as the origin",
+    (host, path) => {
+      const uri = `${host}${path}`;
+      expect(isValidAzureTargetUri(uri)).toBe(true);
+      expect(isAzureSpeechEndpoint(uri)).toBe(false);
+
+      const provider = saved(uri);
+      expect(provider.api_base).toBe(host);
+      expect(provider.api_version).toBe("v1");
+      expect(provider.deployment_name).toBeNull();
+      expect(buildTargetUri(provider)).toBe(host);
+      expect(saved(buildTargetUri(provider))).toEqual(provider);
+    }
+  );
+
+  it("keeps an explicit api-version of a v1 endpoint", () => {
+    const provider = saved(
+      "https://my-resource.openai.azure.com/openai/v1/?api-version=preview"
+    );
+    expect(provider.api_base).toBe("https://my-resource.openai.azure.com");
+    expect(provider.api_version).toBe("preview");
+    expect(saved(buildTargetUri(provider))).toEqual(provider);
+  });
+
+  it.each([
+    "https://my-resource-eastus2.services.ai.azure.com",
+    "https://my-resource-eastus2.openai.azure.com",
+    "https://my-resource-eastus2.cognitiveservices.azure.com",
+  ])("accepts the Claude Target URI on %s", (host) => {
+    const provider = saved(`${host}/anthropic/v1/messages`);
+
+    expect(provider.api_base).toBe(host);
+    expect(provider.api_version).toBe("v1");
+    expect(provider.deployment_name).toBeNull();
+    expect(buildTargetUri(provider)).toBe(host);
+  });
+});
+
+describe("dated Target URIs", () => {
+  it.each(HOSTS)(
+    "keeps the deployment and api-version of a deployment Target URI on %s",
+    (host) => {
+      const uri = `${host}/openai/deployments/GPT-6-Sol/chat/completions?api-version=2025-01-01-preview`;
+      expect(isValidAzureTargetUri(uri)).toBe(true);
+
+      const provider = saved(uri);
+      expect(provider.api_base).toBe(host);
+      expect(provider.api_version).toBe("2025-01-01-preview");
+      expect(provider.deployment_name).toBe("gpt-6-sol");
+      expect(saved(buildTargetUri(provider))).toEqual(provider);
+    }
+  );
+
+  it("keeps the api-version of a responses URL without a deployment", () => {
+    const provider = saved(
+      "https://my-resource.openai.azure.com/openai/responses?api-version=2025-04-01-preview"
+    );
+
+    expect(provider.api_version).toBe("2025-04-01-preview");
+    expect(provider.deployment_name).toBeNull();
+    expect(saved(buildTargetUri(provider))).toEqual(provider);
+  });
+});
+
 describe("buildTargetUri", () => {
   it("returns an empty string when api_base or api_version is missing", () => {
     expect(buildTargetUri(undefined)).toBe("");
@@ -28,80 +126,42 @@ describe("buildTargetUri", () => {
     expect(buildTargetUri({ ...baseProvider, api_version: null })).toBe("");
   });
 
-  it("does not fabricate a deployment for per-model-routing providers (#13590)", () => {
-    // A provider created with deployment_name === null routes each model to a
-    // deployment named after the model. Editing it must NOT invent a
-    // provider-level deployment, which previously produced the placeholder
-    // "your-deployment" and broke every model with Azure DeploymentNotFound.
-    const uri = buildTargetUri(baseProvider);
+  it.each(["2025-01-01-preview", "preview"])(
+    "reopens a per-model provider with api_version %s unchanged and without a fabricated deployment (#13590)",
+    (apiVersion) => {
+      const provider = { ...baseProvider, api_version: apiVersion };
+      const uri = buildTargetUri(provider);
 
-    expect(uri).not.toContain("your-deployment");
-    expect(uri).not.toContain("/openai/deployments/");
-    expect(isValidAzureTargetUri(uri)).toBe(true);
-
-    // The reconstructed URI round-trips back to an empty deployment, so on save
-    // `processValues` keeps deployment_name null rather than fabricating one.
-    const parsed = parseAzureTargetUri(uri);
-    expect(parsed.deploymentName).toBe("");
-    expect(parsed.apiVersion).toBe("2025-01-01-preview");
-    expect(parsed.url.origin).toBe("https://my-resource.openai.azure.com");
-  });
-
-  it("round-trips a provider that has an explicit deployment_name", () => {
-    const provider: LLMProviderView = {
-      ...baseProvider,
-      deployment_name: "gpt-6-sol",
-    };
-    const uri = buildTargetUri(provider);
-
-    expect(uri).toContain("/openai/deployments/gpt-6-sol/chat/completions");
-    expect(isValidAzureTargetUri(uri)).toBe(true);
-
-    const parsed = parseAzureTargetUri(uri);
-    expect(parsed.deploymentName).toBe("gpt-6-sol");
-    expect(parsed.apiVersion).toBe("2025-01-01-preview");
-    expect(parsed.url.origin).toBe("https://my-resource.openai.azure.com");
-  });
+      expect(uri).not.toContain("/openai/deployments/");
+      expect(saved(uri)).toEqual(provider);
+    }
+  );
 });
 
-describe("Azure v1 target URIs", () => {
-  it.each([
-    "https://my-resource.openai.azure.com/openai/v1/",
-    "https://my-resource.openai.azure.com/openai/v1",
-    "https://my-resource.openai.azure.com/openai/v1/chat/completions",
-  ])("accepts %s and defaults api_version to v1", (uri) => {
-    expect(isValidAzureTargetUri(uri)).toBe(true);
+describe("endpoint validation", () => {
+  it.each(["not a url", "ftp://my-resource.openai.azure.com"])(
+    "rejects %s",
+    (uri) => {
+      expect(isValidAzureTargetUri(uri)).toBe(false);
+    }
+  );
 
-    const parsed = parseAzureTargetUri(uri);
-    expect(parsed.apiVersion).toBe("v1");
-    expect(parsed.deploymentName).toBe("");
-    expect(parsed.url.origin).toBe("https://my-resource.openai.azure.com");
-  });
-
-  it("keeps an explicit api-version on a v1 URL", () => {
-    const parsed = parseAzureTargetUri(
-      "https://my-resource.openai.azure.com/openai/v1/?api-version=preview"
+  it("accepts an http gateway endpoint", () => {
+    expect(isValidAzureTargetUri("http://llm-gateway.internal:8080")).toBe(
+      true
     );
-    expect(parsed.apiVersion).toBe("preview");
   });
 
-  it("still rejects other paths without an api-version", () => {
-    expect(
-      isValidAzureTargetUri("https://my-resource.openai.azure.com/openai/v10/")
-    ).toBe(false);
-    expect(
-      isValidAzureTargetUri(
-        "https://my-resource.openai.azure.com/openai/responses"
-      )
-    ).toBe(false);
+  it.each([
+    "https://westus.stt.speech.microsoft.com/",
+    "https://westus.tts.speech.microsoft.com/cognitiveservices/v1",
+  ])("flags the Azure Speech endpoint %s", (uri) => {
+    expect(isAzureSpeechEndpoint(uri)).toBe(true);
   });
 
-  it("round-trips a provider saved with api_version v1", () => {
-    const uri = buildTargetUri({ ...baseProvider, api_version: "v1" });
-
-    expect(uri).toBe("https://my-resource.openai.azure.com/openai/v1/");
-    const parsed = parseAzureTargetUri(uri);
-    expect(parsed.apiVersion).toBe("v1");
-    expect(parsed.deploymentName).toBe("");
+  it("leaves other Azure AI services endpoints to the Azure form", () => {
+    expect(
+      isAzureSpeechEndpoint("https://westus.api.cognitive.microsoft.com/")
+    ).toBe(false);
   });
 });

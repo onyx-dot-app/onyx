@@ -1,4 +1,17 @@
+import zoneinfo
 from datetime import datetime, timedelta, timezone
+from functools import cache
+
+
+@cache
+def _known_timezones() -> frozenset[str]:
+    # The first call reads the time zone database.
+    return frozenset(zoneinfo.available_timezones())
+
+
+def is_known_timezone(name: str) -> bool:
+    """Whether the server knows the IANA time zone name."""
+    return name in _known_timezones()
 
 
 def datetime_to_utc(dt: datetime) -> datetime:

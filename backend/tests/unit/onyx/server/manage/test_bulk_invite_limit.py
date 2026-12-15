@@ -44,7 +44,7 @@ def _make_shared_session_mock(next_total: int) -> MagicMock:
 @patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=True)
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
 @patch("onyx.server.manage.users.get_invited_users", return_value=[])
-@patch("onyx.server.manage.users.get_all_users", return_value=[])
+@patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
 @patch("onyx.server.manage.users.enforce_seat_limit_locked")
 @patch("onyx.server.manage.users.NUM_FREE_TRIAL_USER_INVITES", 5)
 def test_trial_tenant_cannot_exceed_invite_limit(*_mocks: None) -> None:
@@ -63,14 +63,14 @@ def test_trial_tenant_cannot_exceed_invite_limit(*_mocks: None) -> None:
     new_callable=lambda: _make_shared_session_mock(next_total=3),
 )
 @patch("onyx.server.manage.users.enforce_invite_rate_limit")
-@patch("onyx.server.manage.users.get_redis_client")
+@patch("onyx.server.manage.users.get_cache_backend")
 @patch("onyx.server.manage.users.MULTI_TENANT", True)
 @patch("onyx.server.manage.users.DEV_MODE", True)
 @patch("onyx.server.manage.users.ENABLE_EMAIL_INVITES", False)
 @patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=True)
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
 @patch("onyx.server.manage.users.get_invited_users", return_value=[])
-@patch("onyx.server.manage.users.get_all_users", return_value=[])
+@patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
 @patch("onyx.server.manage.users.write_invited_users", return_value=3)
 @patch("onyx.server.manage.users.enforce_seat_limit_locked")
 @patch("onyx.server.manage.users.NUM_FREE_TRIAL_USER_INVITES", 5)
@@ -96,7 +96,7 @@ def test_trial_tenant_can_invite_within_limit(*_mocks: None) -> None:
 @patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=False)
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
 @patch("onyx.server.manage.users.get_invited_users", return_value=[])
-@patch("onyx.server.manage.users.get_all_users", return_value=[])
+@patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
 @patch("onyx.server.manage.users.write_invited_users", return_value=3)
 @patch("onyx.server.manage.users.enforce_seat_limit_locked")
 @patch(
@@ -107,7 +107,7 @@ def test_paid_tenant_bypasses_invite_counter(
     _ee_fetch: MagicMock,
     _seat_limit: MagicMock,
     _write_invited: MagicMock,
-    _get_all_users: MagicMock,
+    _get_all_user_emails: MagicMock,
     _get_invited_users: MagicMock,
     _get_tenant_id: MagicMock,
     _is_trial: MagicMock,
@@ -123,13 +123,11 @@ def test_paid_tenant_bypasses_invite_counter(
     assert result.invited_count == 3
 
 
-# --- email_invite_status tests ---
-
 _COMMON_PATCHES = [
     patch("onyx.server.manage.users.MULTI_TENANT", False),
     patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant"),
     patch("onyx.server.manage.users.get_invited_users", return_value=[]),
-    patch("onyx.server.manage.users.get_all_users", return_value=[]),
+    patch("onyx.server.manage.users.get_all_user_emails", return_value=[]),
     patch("onyx.server.manage.users.write_invited_users", return_value=1),
     patch("onyx.server.manage.users.enforce_seat_limit_locked"),
     patch("onyx.server.manage.users.enforce_invite_rate_limit"),
@@ -142,13 +140,14 @@ def _with_common_patches(fn: object) -> object:
     return fn
 
 
+@pytest.mark.usefixtures("enterprise_audit")
 @_with_common_patches
 @patch("onyx.server.manage.users.ENABLE_EMAIL_INVITES", False)
 def test_bulk_invite_emits_user_create(
     _rate_limit: MagicMock,
     _seat_limit: MagicMock,
     _write_invited: MagicMock,
-    _get_all_users: MagicMock,
+    _get_all_user_emails: MagicMock,
     _get_invited_users: MagicMock,
     _get_tenant_id: MagicMock,
     caplog: pytest.LogCaptureFixture,
@@ -166,6 +165,7 @@ def test_bulk_invite_emits_user_create(
     assert events[0]["extra"]["invited_emails"] == ["new@example.com"]
 
 
+@pytest.mark.usefixtures("enterprise_audit")
 # Explicit patches (not _with_common_patches): this case needs
 # get_invited_users to report the email as already-invited, which the helper
 # hardcodes to [] and re-patching from inside the stack doesn't override.
@@ -173,7 +173,7 @@ def test_bulk_invite_emits_user_create(
 @patch("onyx.server.manage.users.ENABLE_EMAIL_INVITES", False)
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
 @patch("onyx.server.manage.users.get_invited_users", return_value=["known@example.com"])
-@patch("onyx.server.manage.users.get_all_users", return_value=[])
+@patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
 @patch("onyx.server.manage.users.write_invited_users", return_value=1)
 @patch("onyx.server.manage.users.enforce_seat_limit_locked")
 @patch("onyx.server.manage.users.enforce_invite_rate_limit")
@@ -181,12 +181,11 @@ def test_bulk_invite_reinvite_emits_nothing(
     _rate_limit: MagicMock,
     _seat_limit: MagicMock,
     _write_invited: MagicMock,
-    _get_all_users: MagicMock,
+    _get_all_user_emails: MagicMock,
     _get_invited_users: MagicMock,
     _get_tenant_id: MagicMock,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    # Re-inviting an already-invited email provisions no new access -> no event.
     with caplog.at_level(logging.INFO, logger="onyx.audit"):
         bulk_invite_users(emails=["known@example.com"], current_user=MagicMock())
 
@@ -270,7 +269,7 @@ def test_paid_tenant_bypasses_remove_invited_rate_limit(
 
 @patch("onyx.server.manage.users.enforce_remove_invited_rate_limit")
 @patch("onyx.server.manage.users.remove_user_from_invited_users", return_value=0)
-@patch("onyx.server.manage.users.get_redis_client")
+@patch("onyx.server.manage.users.get_cache_backend")
 @patch("onyx.server.manage.users.MULTI_TENANT", True)
 @patch("onyx.server.manage.users.DEV_MODE", True)
 @patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=True)
@@ -305,7 +304,7 @@ def test_trial_tenant_hits_remove_invited_rate_limit(
 @patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=False)
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
 @patch("onyx.server.manage.users.get_invited_users", return_value=[])
-@patch("onyx.server.manage.users.get_all_users", return_value=[])
+@patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
 @patch("onyx.server.manage.users.write_invited_users", return_value=1)
 @patch(
     "onyx.server.manage.users.fetch_ee_implementation_or_noop",
@@ -326,7 +325,7 @@ def test_cloud_invite_skips_request_session_seat_lock(
 @patch("onyx.server.manage.users.ENABLE_EMAIL_INVITES", False)
 @patch("onyx.server.manage.users.MULTI_TENANT", False)
 @patch("onyx.server.manage.users.get_invited_users", return_value=[])
-@patch("onyx.server.manage.users.get_all_users", return_value=[])
+@patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
 @patch("onyx.server.manage.users.write_invited_users", return_value=1)
 @patch("onyx.server.manage.users.enforce_seat_limit_locked")
 def test_self_hosted_invite_still_enforces_seat_limit(
@@ -342,7 +341,7 @@ def test_self_hosted_invite_still_enforces_seat_limit(
 @patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=False)
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
 @patch("onyx.server.manage.users.get_invited_users", return_value=[])
-@patch("onyx.server.manage.users.get_all_users", return_value=[])
+@patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
 @patch("onyx.server.manage.users.enforce_seat_limit_locked")
 def test_cloud_seat_decline_propagates_from_add_users(*_mocks: MagicMock) -> None:
     """A seat/billing decline raised inside add_users_to_tenant must reach

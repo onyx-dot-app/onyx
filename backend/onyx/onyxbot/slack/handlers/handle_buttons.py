@@ -60,7 +60,6 @@ def _convert_document_ids_to_citation_info(
     citation_dict: dict[int, str], top_documents: list[SavedSearchDoc]
 ) -> list[CitationInfo]:
     citation_list_with_document_id = []
-    # Build a set of valid document_ids from top_documents for validation
     valid_document_ids = {doc.document_id for doc in top_documents}
 
     for citation_num, document_id in citation_dict.items():
@@ -143,17 +142,12 @@ def handle_generate_answer_button(
         thread=thread_ts,
         client=client.web_client,
     )
-    # remove all assistant messages till we get to the last user message
-    # we want the new answer to be generated off of the last "question" in
-    # the thread
     for i in range(len(thread_messages) - 1, -1, -1):
         if thread_messages[i].role == MessageType.USER:
             break
         if thread_messages[i].role == MessageType.ASSISTANT:
             thread_messages.pop(i)
 
-    # tell the user that we're working on it
-    # Send an ephemeral message to the user that we're generating the answer
     respond_in_thread_or_channel(
         client=client.web_client,
         channel=channel_id,
@@ -169,26 +163,25 @@ def handle_generate_answer_button(
             channel_name=channel_name,
         )
 
-        handle_regular_answer(
-            message_info=SlackMessageInfo(
-                thread_messages=thread_messages,
-                channel_to_respond=channel_id,
-                msg_to_respond=cast(str, message_ts or thread_ts),
-                thread_to_respond=cast(str, thread_ts or message_ts),
-                sender_id=user_id or None,
-                email=email or None,
-                bypass_filters=True,
-                is_slash_command=False,
-                is_bot_dm=False,
-            ),
-            slack_channel_config=slack_channel_config,
-            receiver_ids=None,
-            client=client.web_client,
-            channel=channel_id,
-            logger=logger,
-            db_session=db_session,
-            feedback_reminder_id=None,
-        )
+    handle_regular_answer(
+        message_info=SlackMessageInfo(
+            thread_messages=thread_messages,
+            channel_to_respond=channel_id,
+            msg_to_respond=cast(str, message_ts or thread_ts),
+            thread_to_respond=cast(str, thread_ts or message_ts),
+            sender_id=user_id or None,
+            email=email or None,
+            bypass_filters=True,
+            is_slash_command=False,
+            is_bot_dm=False,
+        ),
+        slack_channel_config=slack_channel_config,
+        receiver_ids=None,
+        client=client.web_client,
+        channel=channel_id,
+        logger=logger,
+        feedback_reminder_id=None,
+    )
 
 
 def handle_publish_ephemeral_message_button(
@@ -207,9 +200,6 @@ def handle_publish_ephemeral_message_button(
     response_url = req.payload["response_url"]
     webhook = WebhookClient(url=response_url)
 
-    # The additional data required that was added to buttons.
-    # Specifically, this contains the message_info, channel_conf information
-    # and some additional attributes.
     value_dict = json.loads(req.payload["actions"][0]["value"])
 
     original_question_ts = value_dict.get("original_question_ts")
@@ -227,7 +217,6 @@ def handle_publish_ephemeral_message_button(
 
     chat_message_id = value_dict.get("chat_message_id")
 
-    # Obtain onyx_user and chat_message information
     if not chat_message_id:
         raise ValueError("Missing chat_message_id in the payload")
 
@@ -270,7 +259,6 @@ def handle_publish_ephemeral_message_button(
 
     # Note: we need to use the webhook and the respond_url to update/delete ephemeral messages
     if action_id == SHOW_EVERYONE_ACTION_ID:
-        # Convert to non-ephemeral message in thread
         try:
             webhook.send(
                 response_type="ephemeral",
@@ -293,7 +281,6 @@ def handle_publish_ephemeral_message_button(
             skip_restated_question=True,
         )
         try:
-            # Post in thread as non-ephemeral message
             respond_in_thread_or_channel(
                 client=client.web_client,
                 channel=channel_id,
@@ -348,7 +335,6 @@ def handle_publish_ephemeral_message_button(
                     send_as_ephemeral=True,
                 )
             else:
-                # This works fine if the ephemeral message is in the channel
                 webhook.send(
                     response_type="ephemeral",
                     text="Your personal response, sent as an ephemeral message.",
@@ -371,15 +357,15 @@ def handle_slack_feedback(
 ) -> None:
     message_id, doc_id, doc_rank = decompose_action_id(feedback_id)
 
-    # Get Onyx user from Slack ID
     expert_info = expert_info_from_slack_id(
         user_id_to_post_confirmation, bot_user_info_fetcher(client), user_cache={}
     )
     email = expert_info.email if expert_info else None
 
+    is_vote = feedback_type in [LIKE_BLOCK_ACTION_ID, DISLIKE_BLOCK_ACTION_ID]
     with get_session_with_current_tenant() as db_session:
         onyx_user = get_user_by_email(email, db_session) if email else None
-        if feedback_type in [LIKE_BLOCK_ACTION_ID, DISLIKE_BLOCK_ACTION_ID]:
+        if is_vote:
             create_chat_message_feedback(
                 is_positive=feedback_type == LIKE_BLOCK_ACTION_ID,
                 feedback_text="",
@@ -387,11 +373,6 @@ def handle_slack_feedback(
                 user_id=onyx_user.id if onyx_user else None,
                 db_session=db_session,
                 origin=MessageOrigin.SLACKBOT,
-            )
-            remove_scheduled_feedback_reminder(
-                client=client,
-                channel=user_id_to_post_confirmation,
-                msg_id=feedback_msg_reminder,
             )
         elif feedback_type in [
             SearchFeedbackType.ENDORSE.value,
@@ -419,10 +400,14 @@ def handle_slack_feedback(
         else:
             logger.error("Feedback type '%s' not supported", feedback_type)
 
-    if get_feedback_visibility() == FeedbackVisibility.PRIVATE or feedback_type not in [
-        LIKE_BLOCK_ACTION_ID,
-        DISLIKE_BLOCK_ACTION_ID,
-    ]:
+    if is_vote:
+        remove_scheduled_feedback_reminder(
+            client=client,
+            channel=user_id_to_post_confirmation,
+            msg_id=feedback_msg_reminder,
+        )
+
+    if get_feedback_visibility() == FeedbackVisibility.PRIVATE or not is_vote:
         client.chat_postEphemeral(
             channel=channel_id_to_post_confirmation,
             user=user_id_to_post_confirmation,
@@ -470,24 +455,24 @@ def handle_followup_button(
 
     tag_ids: list[str] = []
     group_ids: list[str] = []
+    channel_name, is_dm = get_channel_name_from_id(
+        client=client.web_client, channel_id=channel_id
+    )
     with get_session_with_current_tenant() as db_session:
-        channel_name, is_dm = get_channel_name_from_id(
-            client=client.web_client, channel_id=channel_id
-        )
         slack_channel_config = get_slack_channel_config_for_bot_and_channel(
             db_session=db_session,
             slack_bot_id=client.slack_bot_id,
             channel_name=channel_name,
         )
-        if slack_channel_config:
-            tag_names = slack_channel_config.channel_config.get("follow_up_tags")
-            remaining = None
-            if tag_names:
-                tag_ids, remaining = fetch_slack_user_ids_from_emails(
-                    tag_names, client.web_client
-                )
-            if remaining:
-                group_ids, _ = fetch_group_ids_from_names(remaining, client.web_client)
+    if slack_channel_config:
+        tag_names = slack_channel_config.channel_config.get("follow_up_tags")
+        remaining = None
+        if tag_names:
+            tag_ids, remaining = fetch_slack_user_ids_from_emails(
+                tag_names, client.web_client
+            )
+        if remaining:
+            group_ids, _ = fetch_group_ids_from_names(remaining, client.web_client)
 
     blocks = build_follow_up_resolved_blocks(tag_ids=tag_ids, group_ids=group_ids)
 
@@ -503,14 +488,15 @@ def handle_followup_button(
     if action_id is not None:
         message_id, _, _ = decompose_action_id(action_id)
 
-        create_chat_message_feedback(
-            is_positive=None,
-            feedback_text="",
-            chat_message_id=message_id,
-            user_id=None,  # no "user" for Slack bot for now
-            db_session=db_session,
-            required_followup=True,
-        )
+        with get_session_with_current_tenant() as db_session:
+            create_chat_message_feedback(
+                is_positive=None,
+                feedback_text="",
+                chat_message_id=message_id,
+                user_id=None,  # no "user" for Slack bot for now
+                db_session=db_session,
+                required_followup=True,
+            )
 
 
 def get_clicker_name(

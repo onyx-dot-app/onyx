@@ -8,23 +8,18 @@ from sqlalchemy.orm import Session, joinedload
 
 from onyx.auth.api_key import build_displayable_api_key, generate_api_key, hash_api_key
 from onyx.configs.constants import DISCORD_SERVICE_API_KEY_NAME
-from onyx.db.api_key import insert_api_key
+from onyx.db.api_key import insert_api_key, remove_api_key
 from onyx.db.models import (
     ApiKey,
     DiscordBotConfig,
     DiscordChannelConfig,
     DiscordGuildConfig,
-    User,
 )
-from onyx.db.users import delete_user_from_db__no_commit
 from onyx.db.utils import DiscordChannelView
 from onyx.server.api_key.models import APIKeyArgs
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
-
-
-# === DiscordBotConfig ===
 
 
 def get_discord_bot_config(db_session: Session) -> DiscordBotConfig | None:
@@ -62,9 +57,6 @@ def delete_discord_bot_config(db_session: Session) -> bool:
     return result.rowcount > 0  # ty: ignore[unresolved-attribute]
 
 
-# === Discord Service API Key ===
-
-
 def get_discord_service_api_key(db_session: Session) -> ApiKey | None:
     """Get the Discord service API key if it exists."""
     return db_session.scalar(
@@ -91,7 +83,6 @@ def get_or_create_discord_service_api_key(
     Raises:
         RuntimeError: If API key creation fails.
     """
-    # Check for existing key
     existing = get_discord_service_api_key(db_session)
     if existing:
         # Database only stores the hash, so we must regenerate to get the raw key.
@@ -106,7 +97,6 @@ def get_or_create_discord_service_api_key(
         db_session.flush()
         return new_api_key
 
-    # Create new API key
     logger.info("Creating Discord service API key for tenant %s", tenant_id)
     api_key_args = APIKeyArgs(
         name=DISCORD_SERVICE_API_KEY_NAME,
@@ -126,7 +116,8 @@ def get_or_create_discord_service_api_key(
 
 
 def delete_discord_service_api_key(db_session: Session) -> bool:
-    """Delete the Discord service API key for a tenant.
+    """Delete the Discord service API key and its service user, and commit
+    the session with the caller's pending changes.
 
     Called when:
     - Bot config is deleted (self-hosted)
@@ -142,22 +133,9 @@ def delete_discord_service_api_key(db_session: Session) -> bool:
     if not existing_key:
         return False
 
-    # Also delete the associated user
-    api_key_user = db_session.scalar(
-        select(User).where(
-            User.id == existing_key.user_id  # ty: ignore[invalid-argument-type]
-        )
-    )
-
-    db_session.delete(existing_key)
-    if api_key_user:
-        delete_user_from_db__no_commit(api_key_user, db_session)
-    db_session.flush()
+    remove_api_key(db_session, existing_key.id)
     logger.info("Deleted Discord service API key")
     return True
-
-
-# === DiscordGuildConfig ===
 
 
 def get_guild_configs(
@@ -251,9 +229,6 @@ def delete_guild_config(
     )
     db_session.flush()
     return result.rowcount > 0  # ty: ignore[unresolved-attribute]
-
-
-# === DiscordChannelConfig ===
 
 
 def get_channel_configs(
@@ -359,7 +334,6 @@ def bulk_create_channel_configs(
     channels: list[DiscordChannelView],
 ) -> list[DiscordChannelConfig]:
     """Create multiple channel configs at once. Skips existing channels."""
-    # Get existing channel IDs for this guild
     existing_channel_ids = set(
         db_session.scalars(
             select(DiscordChannelConfig.channel_id).where(
@@ -404,29 +378,24 @@ def sync_channel_configs(
     }
     current_channel_ids = set(current_channel_map.keys())
 
-    # Get existing configs
     existing_configs = get_channel_configs(db_session, guild_config_id)
     existing_channel_ids = {c.channel_id for c in existing_configs}
 
-    # Find channels to add, remove, and potentially update
     to_add = current_channel_ids - existing_channel_ids
     to_remove = existing_channel_ids - current_channel_ids
 
-    # Add new channels
     added_count = 0
     for channel_id in to_add:
         channel_view = current_channel_map[channel_id]
         create_channel_config(db_session, guild_config_id, channel_view)
         added_count += 1
 
-    # Remove deleted channels
     removed_count = 0
     for config in existing_configs:
         if config.channel_id in to_remove:
             db_session.delete(config)
             removed_count += 1
 
-    # Update names, types, and privacy for existing channels if changed
     updated_count = 0
     for config in existing_configs:
         if config.channel_id in current_channel_ids:

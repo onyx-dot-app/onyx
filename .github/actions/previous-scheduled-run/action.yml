@@ -1,0 +1,35 @@
+name: "Previous Scheduled Run"
+description: >-
+  Outputs the conclusion (success, failure, or none) of the last completed
+  scheduled run of this workflow on this branch. Scheduled alerts use it to post
+  only when the result changes. Needs the actions: read permission.
+inputs:
+  github-token:
+    description: "Token that can read this repository's workflow runs"
+    required: true
+outputs:
+  conclusion:
+    description: "success, failure, or none when no earlier run is found"
+    value: ${{ steps.previous.outputs.conclusion }}
+runs:
+  using: "composite"
+  steps:
+    - name: Find the previous scheduled run
+      id: previous
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
+        RUN_ID: ${{ github.run_id }}
+        BRANCH: ${{ github.ref_name }}
+      run: |
+        set -uo pipefail
+        # Cancelled and skipped runs do not change the state.
+        conclusion=none
+        if workflow_id="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}" --jq '.workflow_id')" \
+          && found="$(gh api "repos/${REPO}/actions/workflows/${workflow_id}/runs?event=schedule&branch=${BRANCH}&status=completed&per_page=20" \
+            --jq "[.workflow_runs[] | select(.id != ${RUN_ID}) | select(.conclusion == \"success\" or .conclusion == \"failure\")][0].conclusion // \"none\"")"; then
+          conclusion="${found}"
+        fi
+        echo "Previous scheduled run: ${conclusion}"
+        echo "conclusion=${conclusion}" >> "$GITHUB_OUTPUT"

@@ -5,9 +5,11 @@ from typing import List
 
 import requests
 
-from onyx.configs.app_configs import INDEX_BATCH_SIZE
+from onyx.configs.app_configs import INDEX_BATCH_SIZE, REQUEST_TIMEOUT_SECONDS
 from onyx.configs.constants import DocumentSource
-from onyx.connectors.cross_connector_utils.rate_limit_wrapper import rl_requests
+from onyx.connectors.cross_connector_utils.rate_limit_wrapper import (
+    wrap_request_to_handle_ratelimiting,
+)
 from onyx.connectors.interfaces import (
     GenerateDocumentsOutput,
     LoadConnector,
@@ -20,6 +22,7 @@ from onyx.connectors.models import (
     HierarchyNode,
     TextSection,
 )
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.file_processing.html_utils import parse_html_page_basic
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
@@ -85,9 +88,11 @@ _STATUS_NUMBER_TYPE_MAP: dict[int, str] = {
 # TODO: unify this with other generic rate limited requests with retries (e.g. Axero, Notion?)
 @retry_builder(tries=3, delay=1, backoff=2)
 def _rate_limited_freshdesk_get(
-    url: str, auth: tuple, params: dict
+    session: requests.Session, url: str, auth: tuple, params: dict
 ) -> requests.Response:
-    return rl_requests.get(url, auth=auth, params=params)
+    return wrap_request_to_handle_ratelimiting(session.get)(
+        url, auth=auth, params=params, timeout=REQUEST_TIMEOUT_SECONDS
+    )
 
 
 def _parse_freshdesk_datetime(raw: str | None) -> datetime | None:
@@ -110,7 +115,6 @@ def _create_metadata_from_ticket(ticket: dict) -> dict:
     email_data: set[str] = set()
 
     for key, value in ticket.items():
-        # Skip fields that aren't useful for embedding
         if key not in _TICKET_FIELDS_TO_INCLUDE:
             continue
 
@@ -118,7 +122,6 @@ def _create_metadata_from_ticket(ticket: dict) -> dict:
         if not value or value == "[]":
             continue
 
-        # Convert strings or lists to strings
         stringified_value: str | list[str]
         if isinstance(value, list):
             stringified_value = [str(item) for item in value]
@@ -136,19 +139,16 @@ def _create_metadata_from_ticket(ticket: dict) -> dict:
     if email_data:
         metadata["emails"] = list(email_data)
 
-    # Convert source numbers to human-parsable string
     if source_number := ticket.get("source"):
         metadata["source"] = _SOURCE_NUMBER_TYPE_MAP.get(
             source_number, "Unknown Source Type"
         )
 
-    # Convert priority numbers to human-parsable string
     if priority_number := ticket.get("priority"):
         metadata["priority"] = _PRIORITY_NUMBER_TYPE_MAP.get(
             priority_number, "Unknown Priority"
         )
 
-    # Convert status to human-parsable string
     if status_number := ticket.get("status"):
         metadata["status"] = _STATUS_NUMBER_TYPE_MAP.get(
             status_number, "Unknown Status"
@@ -162,7 +162,6 @@ def _create_metadata_from_ticket(ticket: dict) -> dict:
 
 
 def _create_doc_from_ticket(ticket: dict, domain: str) -> Document:
-    # Use the ticket description as the text
     text = f"Ticket description: {parse_html_page_basic(ticket.get('description_text', ''))}"
     metadata = _create_metadata_from_ticket(ticket)
 
@@ -181,7 +180,6 @@ def _create_doc_from_ticket(ticket: dict, domain: str) -> Document:
         semantic_identifier=ticket["subject"],
         metadata=metadata,
         doc_updated_at=_parse_freshdesk_datetime(ticket.get("updated_at")),
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at=_parse_freshdesk_datetime(ticket.get("created_at")),
     )
 
@@ -203,14 +201,12 @@ class FreshdeskConnector(PollConnector, LoadConnector):
         # Clean and normalize the domain URL
         domain = str(domain).strip().lower()
 
-        # Remove any trailing slashes
         domain = domain.rstrip("/")
 
         # Remove protocol if present
         if domain.startswith(("http://", "https://")):
             domain = domain.replace("http://", "").replace("https://", "")
 
-        # Remove .freshdesk.com suffix and any API paths if present
         if ".freshdesk.com" in domain:
             domain = domain.split(".freshdesk.com")[0]
 
@@ -219,6 +215,7 @@ class FreshdeskConnector(PollConnector, LoadConnector):
 
         self.api_key = str(api_key)
         self.domain = domain
+        self._session = connector_http_session()
 
     def _fetch_tickets(
         self,
@@ -253,8 +250,8 @@ class FreshdeskConnector(PollConnector, LoadConnector):
             params["updated_since"] = start.isoformat()
 
         while True:
-            # Freshdesk API uses API key as the username and any value as the password.
             response = _rate_limited_freshdesk_get(
+                self._session,
                 base_url,
                 auth=(self.api_key, "CanYouBelieveFreshdeskDoesThis"),
                 params=params,

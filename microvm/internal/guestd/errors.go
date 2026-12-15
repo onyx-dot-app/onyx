@@ -30,14 +30,13 @@ func code(r pb.ErrorReason) codes.Code {
 		return codes.NotFound
 	case pb.ErrorReason_FILE_EXISTS:
 		return codes.AlreadyExists
-	case pb.ErrorReason_TOO_MANY_EXECUTIONS, pb.ErrorReason_LIMIT_EXCEEDED:
+	case pb.ErrorReason_TOO_MANY_EXECUTIONS, pb.ErrorReason_LIMIT_EXCEEDED, pb.ErrorReason_EXECUTION_CAP_REACHED:
 		return codes.ResourceExhausted
 	default:
 		return codes.Internal
 	}
 }
 
-// apiError returns a gRPC status with an ErrorInfo detail.
 func apiError(r pb.ErrorReason, format string, args ...any) error {
 	st := status.New(code(r), r.String()+": "+fmt.Sprintf(format, args...))
 	if d, err := st.WithDetails(&errdetails.ErrorInfo{Reason: r.String(), Domain: ErrorDomain}); err == nil {
@@ -46,7 +45,6 @@ func apiError(r pb.ErrorReason, format string, args ...any) error {
 	return st.Err()
 }
 
-// execError maps an execs error to a gRPC status.
 func execError(err error) error {
 	var se *execs.StartError
 	switch {
@@ -56,6 +54,8 @@ func execError(err error) error {
 		return apiError(pb.ErrorReason_INVALID_ARGUMENT, "%v", err)
 	case errors.Is(err, execs.ErrTooMany):
 		return apiError(pb.ErrorReason_TOO_MANY_EXECUTIONS, "%v", err)
+	case errors.Is(err, execs.ErrCapReached):
+		return apiError(pb.ErrorReason_EXECUTION_CAP_REACHED, "%v", err)
 	case errors.Is(err, execs.ErrStdinNotOpen):
 		return apiError(pb.ErrorReason_STDIN_NOT_OPEN, "%v", err)
 	case errors.Is(err, execs.ErrEnded):

@@ -29,8 +29,6 @@ const (
 	saveSession2 = "5e551011-0000-4000-8000-000000000002"
 )
 
-// fakeStore is an object store that checks the signed headers of a PUT
-// like S3 does (length and SHA-256).
 type fakeStore struct {
 	mu      sync.Mutex
 	objects map[string][]byte
@@ -121,7 +119,6 @@ func (e *saveEnv) captureReq(session string) *pb.CaptureSessionRequest {
 		SandboxdKey: vmKey, SessionId: session}
 }
 
-// presignPut is what FileStore.presign_upload returns for S3.
 func (e *saveEnv) presignPut(key string, size int64, sha string) *pb.PresignedRequest {
 	raw, _ := hex.DecodeString(sha)
 	return &pb.PresignedRequest{
@@ -166,6 +163,11 @@ func TestSaveCaptureUploadRestore(t *testing.T) {
 	if s := sha256.Sum256(spool); hex.EncodeToString(s[:]) != cr.GetSha256() || int64(len(spool)) != cr.GetSizeBytes() {
 		t.Fatal("spool does not match the returned size and sha256")
 	}
+	vm := e.a.vms[sandbox2]
+	if got, ok := e.a.saves.CaptureVM(cr.GetCaptureId()); !ok || got != (CaptureVM{SandboxID: sandbox2, TenantID: "public",
+		Attempt: vm.Attempt, Generation: vm.Generation}) {
+		t.Fatalf("CaptureVM = %+v %v", got, ok)
+	}
 
 	// A wrong signed length is refused before any byte is sent; the spool stays.
 	bad := e.presignPut("s1", cr.GetSizeBytes()+1, cr.GetSha256())
@@ -188,6 +190,9 @@ func TestSaveCaptureUploadRestore(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(e.a.saves.Dir, cr.GetCaptureId())); !os.IsNotExist(err) {
 		t.Fatal("spool kept after a good upload")
 	}
+	if _, ok := e.a.saves.CaptureVM(cr.GetCaptureId()); ok {
+		t.Fatal("CaptureVM names an uploaded capture")
+	}
 	_, err = c.UploadCapture(ctx, &pb.UploadCaptureRequest{CaptureId: cr.GetCaptureId(),
 		Request: e.presignPut("s1", cr.GetSizeBytes(), cr.GetSha256())})
 	if _, r := errInfo(err); r != "CAPTURE_NOT_FOUND" || status.Code(err) != codes.NotFound {
@@ -207,7 +212,6 @@ func TestSaveCaptureUploadRestore(t *testing.T) {
 		t.Fatal("stale file kept")
 	}
 
-	// A wrong expected hash or size changes nothing.
 	e.put(t, saveSession2, "attachments/marker", "keep")
 	other := strings.Repeat("0", 64)
 	_, err = c.RestoreSession(ctx, e.restoreReq(saveSession2, "s1", cr.GetSizeBytes(), other))
@@ -244,13 +248,11 @@ func TestSaveErrors(t *testing.T) {
 	if _, err := c.CaptureSession(ctx, req); func() string { _, r := errInfo(err); return r }() != "INVALID_ARGUMENT" {
 		t.Fatalf("no key: %v", err)
 	}
-	// A wrong key is the daemon's error, in its own domain.
 	req.SandboxdKey = strings.Repeat("x", 32)
 	_, err := c.CaptureSession(ctx, req)
 	if d, r := errInfo(err); d != "sandboxd.craft.onyx.app" || r != "UNAUTHENTICATED" {
 		t.Fatalf("wrong key: %v", err)
 	}
-	// The daemon's own errors pass through.
 	_, err = c.CaptureSession(ctx, e.captureReq("not-there"))
 	if d, r := errInfo(err); d != "sandboxd.craft.onyx.app" || r != "FILE_NOT_FOUND" {
 		t.Fatalf("missing session: %v", err)
@@ -267,7 +269,6 @@ func TestSaveErrors(t *testing.T) {
 	}
 	e.a.saves.MaxBytes = DefaultCaptureMaxBytes
 
-	// Expiry and discard.
 	cr, err := c.CaptureSession(ctx, e.captureReq(saveSession))
 	if err != nil {
 		t.Fatal(err)
@@ -324,7 +325,6 @@ func TestSaveDiskReservation(t *testing.T) {
 	if err := s.reserve(100); err != nil {
 		t.Fatal(err)
 	}
-	// 260 - 200 - 100 < 50.
 	if err := s.reserve(100); err == nil || !strings.Contains(err.Error(), "CAPACITY_DISK") {
 		t.Fatalf("third reservation: %v", err)
 	}
@@ -338,7 +338,6 @@ func TestSaveBigArchive(t *testing.T) {
 	e := newSaveEnv(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	// 24 MiB that does not compress, in many messages.
 	data := make([]byte, 24<<20)
 	x := uint64(88172645463325252)
 	for i := range data {

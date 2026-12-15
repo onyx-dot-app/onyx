@@ -25,7 +25,6 @@ def get_form_text(form: dict[str, Any]) -> str:
         group: dict[str, Any] = item.get("questionGroupItem", {})
         for q in [question] if question else group.get("questions", []):
             lines.extend(_question_lines(q))
-        # A grid group's columns are the choices for each of its rows.
         if columns := group.get("grid", {}).get("columns"):
             lines.extend(_question_lines({"choiceQuestion": columns}))
         lines.append(item.get("videoItem", {}).get("caption"))

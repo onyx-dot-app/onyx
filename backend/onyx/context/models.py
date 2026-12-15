@@ -7,17 +7,11 @@ from onyx.db.enums import SupportedLanguage
 
 class UserInfo(BaseModel):
     name: str | None = None
+    full_name: str | None = None
     role: str | None = None
     email: str | None = None
-    # Directory profile from the IdP login snapshot (country, department, ...)
-    # as ordered {label: value} pairs. Fork feature: lets the model give
-    # location/role-aware answers (e.g. country-specific HR policies).
     organization_profile: dict[str, str] = Field(default_factory=dict)
-    # Same directory profile plus basic identity, keyed by snake_case
-    # `{{user.<key>}}` placeholder key (e.g. department/job_title/city/email),
-    # for author-controlled placeholder substitution in agent prompts.
     placeholder_values: dict[str, str] = Field(default_factory=dict)
-    # UI language. Drives the reply-language hint in the system prompt.
     language: SupportedLanguage | None = None
 
 
@@ -27,7 +21,12 @@ class UserMemoryContext(BaseModel):
     user_id: UUID | None = None
     user_info: UserInfo
     user_preferences: str | None = None
-    memories: tuple[str, ...] = ()
+    # MEMORY.md ("" when empty; None when memories are off), and the paths of
+    # the user's other memory files.
+    memory_index: str | None = None
+    # A hash of MEMORY.md as loaded; None when it does not exist.
+    memory_index_hash: str | None = None
+    memory_files: tuple[str, ...] = ()
 
     def without_memories(self) -> "UserMemoryContext":
         """Return a copy with memories cleared but user info/preferences intact."""
@@ -35,7 +34,6 @@ class UserMemoryContext(BaseModel):
             user_id=self.user_id,
             user_info=self.user_info,
             user_preferences=self.user_preferences,
-            memories=(),
         )
 
     def as_formatted_list(self) -> list[str]:
@@ -43,6 +41,8 @@ class UserMemoryContext(BaseModel):
         result = []
         if self.user_info.name:
             result.append(f"User's name: {self.user_info.name}")
+        if self.user_info.full_name and self.user_info.full_name != self.user_info.name:
+            result.append(f"User's full name: {self.user_info.full_name}")
         if self.user_info.role:
             result.append(f"User's role: {self.user_info.role}")
         if self.user_info.email:
@@ -51,5 +51,10 @@ class UserMemoryContext(BaseModel):
             result.append(f"User's {label.lower()}: {value}")
         if self.user_preferences:
             result.append(f"User preferences: {self.user_preferences}")
-        result.extend(self.memories)
+        if self.memory_index:
+            result.extend(
+                line.removeprefix("- ")
+                for line in self.memory_index.splitlines()
+                if line.startswith("- ")
+            )
         return result

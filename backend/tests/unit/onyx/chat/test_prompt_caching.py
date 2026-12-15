@@ -6,6 +6,7 @@ from onyx.chat.models import PersonaPromptConfig, PromptMetadata
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.chat.prompt_utils import build_chat_prompt, prepare_prompt
 from onyx.file_store.models import ExtractedContextFiles, FileToolMetadata
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import (
     AssistantMessage,
     Message,
@@ -58,6 +59,7 @@ def test_stable_prefix_precedes_file_notices(with_history: bool) -> None:
         token_counter=len,
         all_injected_file_metadata={"old": forgotten},
         available_tool_names={"read_file"},
+        search_passage_cache={},
     )
     assert all(prompt_metadata(message).should_cache for message in prepared[:-3])
     assert all(not prompt_metadata(message).should_cache for message in prepared[-3:])
@@ -173,6 +175,7 @@ def test_followup_preserves_complete_prefix_with_project_text_and_images() -> No
             reminder_message=None,
             token_counter=len,
             llm_config=config,
+            search_passage_cache={},
         )
 
     first = assemble(history, "First request context")
@@ -194,3 +197,105 @@ def test_followup_preserves_complete_prefix_with_project_text_and_images() -> No
     assert sum(isinstance(part, ImageContentPart) for part in project.content) == 1
     assert any(message.text == "Original evidence" for message in followup)
     assert prompt_metadata(history[0]).image_files is None
+
+
+@pytest.mark.parametrize(
+    "model_name, family",
+    [("claude-haiku-4-5", ToolFamily.CLAUDE), ("gpt-6-luna", ToolFamily.OPENAI)],
+)
+def test_memory_section_stays_out_of_the_users_turn(
+    model_name: str, family: ToolFamily, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The user details and MEMORY.md are a system message for every model.
+    Anthropic joins consecutive user messages into one turn, so a memory user
+    message joined the user's first question and Claude read the question as
+    a line of the memory. The memory stays in the cacheable prefix, and the
+    head breakpoint still caches the base prompt across users."""
+    from litellm.llms.anthropic.chat.transformation import AnthropicConfig
+
+    from onyx.context.models import UserInfo, UserMemoryContext
+    from onyx.llm.interfaces import LLMConfig
+    from onyx.llm.model_request import SystemMessage as ProviderSystemMessage
+    from onyx.llm.model_request import UserMessage as ProviderUserMessage
+    from onyx.llm.models import GenerationRequest
+    from onyx.llm.multi_llm import prepare_request_messages
+
+    monkeypatch.setattr("onyx.chat.prompt_utils.get_company_context", lambda: None)
+    config = LLMConfig(
+        model_provider="anthropic" if family is ToolFamily.CLAUDE else "openai",
+        model_name=model_name,
+        temperature=0,
+        max_input_tokens=200_000,
+    )
+    assert config.tool_family is family
+    prompt = build_chat_prompt(
+        tools=[],
+        persona=None,
+        custom_prompt=None,
+        base_prompt="Base instructions.",
+        files=ExtractedContextFiles(
+            file_texts=[],
+            image_files=[],
+            use_as_search_filter=False,
+            total_token_count=0,
+            file_metadata=[],
+            uncapped_token_count=None,
+        ),
+        memory=UserMemoryContext(
+            user_info=UserInfo(name="Ada"), memory_index="- Keeps bees"
+        ),
+        inject_memories=True,
+        reminders_enabled=False,
+        results=[],
+        previous_results=[],
+        is_last_step=False,
+    )
+    user_info = prompt.user_info_prompt
+    assert isinstance(user_info, SystemMessage) and "- Keeps bees" in user_info.text
+
+    prepared = prepare_prompt(
+        [UserMessage(content="Question")],
+        system_prompt=prompt.system_prompt,
+        user_info_prompt=user_info,
+        skills_catalog_message=SystemMessage(content="Skills catalog"),
+        custom_agent_prompt=None,
+        agent_instructions="Agent role",
+        reminder_message=None,
+        context_files=None,
+        token_counter=len,
+        search_passage_cache={},
+        llm_config=config,
+    )
+    assert [message.text for message in prepared[1:4]] == [
+        user_info.text,
+        "Skills catalog",
+        "Agent role",
+    ]
+    assert all(message.cacheable for message in prepared)
+
+    messages, _stats = prepare_request_messages(
+        GenerationRequest(messages=prepared), config
+    )
+    if family is ToolFamily.OPENAI:
+        assert [type(message) for message in messages] == [
+            ProviderSystemMessage,
+            ProviderUserMessage,
+        ]
+        assert "- Keeps bees" in str(messages[0].content)
+        return
+
+    assert "- Keeps bees" not in str(messages[0].content)
+    assert messages[0].cache_control == {"type": "ephemeral"}
+    request = AnthropicConfig().transform_request(
+        model=model_name,
+        messages=[
+            message.model_dump(mode="json", exclude_none=True) for message in messages
+        ],
+        optional_params={"max_tokens": 1},
+        litellm_params={},
+        headers={},
+    )
+    turns = request["messages"]
+    assert [turn["role"] for turn in turns] == ["user"]
+    assert [block["text"] for block in turns[0]["content"]] == ["Question"]
+    assert any("- Keeps bees" in block["text"] for block in request["system"])

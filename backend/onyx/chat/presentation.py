@@ -1,12 +1,15 @@
 """Attach chat metadata to agent output and build saved response summaries."""
 
 from collections.abc import Mapping, Sequence
+from types import MappingProxyType
 
 from pydantic import BaseModel
 
 from onyx.agents.events import (
     AgentEndEvent,
     AgentEvent,
+    InputEndedEvent,
+    InputRequiredEvent,
     MessageEndEvent,
     MessageStartEvent,
     MessageUpdateEvent,
@@ -18,10 +21,13 @@ from onyx.agents.events import (
 from onyx.agents.models import (
     AgentInfo,
     ExecutionStatus,
+    InputMessageMetadata,
+    InputSource,
     RunFailure,
     RunFailureKind,
     RunState,
     RunStatus,
+    ToolExecutionRecord,
 )
 from onyx.chat.citation_processor import CitationMapping, DynamicCitationProcessor
 from onyx.chat.emitter import Emitter
@@ -32,39 +38,70 @@ from onyx.chat.models import (
     MessageRendering,
     PresentationMode,
     ResponseRecord,
+    ResponseReplayData,
+    RunDocuments,
+    SavedToolApproval,
+    SavedToolQuestion,
     ToolHistorySnapshot,
     ToolReplayData,
+    recorded_mentions,
 )
 from onyx.chat.renderer import (
     HIDDEN_TOOLS,
     MessageRenderer,
     ResponseLayout,
     ToolRenderer,
+    approval_outcome,
+    question_resolved,
     tool_renderer,
 )
+from onyx.chat.research_models import ResearchMessageMetadata, ResearchPhase
 from onyx.chat.response import response_record, tool_arguments_for_display
+from onyx.chat.tool_approvals import ended_answer
+from onyx.chat.tool_questions import question_answer
 from onyx.chat.tool_results import (
     restored_result_details,
     tool_result_parts,
     tool_result_sources,
 )
-from onyx.coding_agent.tool_definitions import CODING_AGENT_TOOL_NAME
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
-from onyx.deep_research.models import ResearchMessageMetadata, ResearchPhase
-from onyx.deep_research.tool_definitions import THINK_TOOL_NAME
-from onyx.llm.models import AssistantMessage, ToolCall, ToolResultMessage
+from onyx.db.enums import ApprovalDecidedVia
+from onyx.integrations.policy import always_asks
+from onyx.llm.models import AssistantMessage, ToolCall, ToolResultMessage, UserMessage
 from onyx.server.query_and_chat.placement import Placement
-from onyx.server.query_and_chat.streaming_models import OverallStop, Packet
+from onyx.server.query_and_chat.streaming_models import (
+    APPROVAL_EXPIRED,
+    AWAITING_USER,
+    OverallStop,
+    Packet,
+    ReplayEnd,
+    ToolApprovalRequest,
+    ToolQuestionRequest,
+    UserMessagePacket,
+)
 from onyx.tools.models import (
     CustomToolCallSummary,
-    CustomToolUserFileSnapshot,
     LlmPythonExecutionResult,
     ToolCallInfo,
 )
+from onyx.tools.tool_implementations.code_mode.models import (
+    CodeModeExecutionResult,
+    nested_call_index,
+)
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
+from onyx.tools.tool_implementations.question.models import ElicitationPrompt
+from onyx.tools.tool_implementations.sandbox.models import PublishedFiles
+from onyx.tools.tool_implementations.subagents.shapes import (
+    AGENT_START_TOOL_NAMES,
+)
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
+
+_NO_APPROVALS: Mapping[tuple[str, str], Sequence[SavedToolApproval]] = MappingProxyType(
+    {}
+)
+_NO_QUESTIONS: Mapping[tuple[str, str], list[SavedToolQuestion]] = MappingProxyType({})
 
 
 def _message_identity(message: AssistantMessage) -> str:
@@ -77,6 +114,8 @@ def _collect_tool_history(
     snapshot: RunState,
     tool_ids: Mapping[str, int | None],
     initial_citations: CitationMapping | None = None,
+    *,
+    include_parent: bool = False,
 ) -> ToolHistorySnapshot:
     """Project completed and interrupted operations from one execution tree.
 
@@ -104,10 +143,11 @@ def _collect_tool_history(
                     tool_ids[call.name],
                     message,
                     result,
-                    call,
+                    executed_call(call, execution),
                     snapshot,
                     step_index,
                     index,
+                    include_parent=include_parent,
                 )
             )
             sources = tool_result_sources(result.details) if result else None
@@ -117,13 +157,27 @@ def _collect_tool_history(
                 documents.setdefault(document.document_id, document)
             citations.update_citation_mapping(sources.citations)
     for child in snapshot.child_runs:
-        child_history = _collect_tool_history(child, tool_ids)
+        child_history = _collect_tool_history(child, tool_ids, include_parent=True)
         records.extend(child_history.tool_calls)
         documents.update(child_history.all_search_docs)
     return ToolHistorySnapshot(
         tool_calls=records,
         all_search_docs=documents,
         citation_to_doc=citations.citation_to_doc,
+    )
+
+
+def executed_call(call: ToolCall, execution: ToolExecutionRecord | None) -> ToolCall:
+    """The call as it ran, for the user's display: with the arguments after a
+    plugin hook changed them. The model's history keeps ``call``."""
+    if execution is None or execution.executed_arguments is None:
+        return call
+    return call.model_copy(
+        update={
+            "arguments": execution.executed_arguments,
+            "raw_arguments": None,
+            "arguments_complete": True,
+        }
     )
 
 
@@ -135,10 +189,11 @@ def _tool_record(
     snapshot: RunState,
     turn: int,
     index: int,
+    *,
+    include_parent: bool,
 ) -> ToolCallInfo:
     data = tool_response.details if tool_response else None
     sources = tool_result_sources(data)
-    # Artifacts of nested calls belong to the call that made them.
     parts = (
         [part.details for part in tool_result_parts(tool_response)]
         if tool_response
@@ -156,19 +211,23 @@ def _tool_record(
         if isinstance(part, LlmPythonExecutionResult)
         for file in part.generated_files
     ] or None
-    # Custom tools save image/CSV blobs and return their ids.
-    generated_file_ids = [
-        file_id
+    tool_files = [
+        file
         for part in parts
         if isinstance(part, CustomToolCallSummary)
-        and isinstance(part.tool_result, CustomToolUserFileSnapshot)
-        for file_id in part.tool_result.file_ids
+        for file in part.files or []
+    ] or None
+    published_files = [
+        file
+        for part in parts
+        if isinstance(part, PublishedFiles)
+        for file in part.files
     ] or None
 
     return ToolCallInfo(
         message_id=_message_identity(output),
-        parent_message_id=snapshot.parent_message_id,
-        parent_tool_call_id=snapshot.parent_tool_call_id,
+        parent_message_id=snapshot.parent_message_id if include_parent else None,
+        parent_tool_call_id=snapshot.parent_tool_call_id if include_parent else None,
         turn_index=turn,
         tab_index=index,
         tool_name=tool_call.name,
@@ -180,26 +239,16 @@ def _tool_record(
         search_docs=sources.displayed if sources is not None else None,
         generated_images=generated_images,
         generated_files=generated_files,
-        generated_file_ids=generated_file_ids,
+        tool_files=tool_files,
+        published_files=published_files,
     )
 
 
-def message_presentation(
-    metadata: BaseModel | None,
-    *,
-    parent_tool_name: str | None = None,
-) -> MessageRendering:
+def message_presentation(metadata: BaseModel | None) -> MessageRendering:
     """Resolve feature metadata into display settings retained for history replay."""
     if isinstance(metadata, MessageRendering):
         return metadata.model_copy(deep=True)
-    presentation = MessageRendering(
-        mode=PresentationMode.CODING_THINKING
-        if parent_tool_name == CODING_AGENT_TOOL_NAME
-        else PresentationMode.ANSWER,
-        think_tool=THINK_TOOL_NAME
-        if parent_tool_name == CODING_AGENT_TOOL_NAME
-        else None,
-    )
+    presentation = MessageRendering()
     if isinstance(metadata, ChatMessageMetadata):
         presentation.citation_mode = (
             CitationMode.HYPERLINK
@@ -217,10 +266,7 @@ def message_presentation(
         if metadata.phase == ResearchPhase.PLANNING:
             presentation.mode = PresentationMode.PLAN
         elif metadata.phase == ResearchPhase.RESEARCH:
-            presentation.text_as_thinking = True
-            presentation.think_tool = (
-                THINK_TOOL_NAME if not metadata.is_reasoning_model else None
-            )
+            presentation.mode = PresentationMode.RESEARCH
         elif metadata.phase == ResearchPhase.REPORT:
             presentation.mode = (
                 PresentationMode.REPORT
@@ -242,6 +288,8 @@ def message_presentation(
 
 
 def message_documents(metadata: BaseModel | None) -> dict[str, SearchDoc]:
+    """The documents of one step's metadata by ID: the sources and documents
+    that it adds to its run (see RunDocuments)."""
     if isinstance(metadata, ChatMessageMetadata):
         return {
             doc.document_id: doc
@@ -309,28 +357,26 @@ def _project_response_display(
     record = response.response
     if record is None:
         raise ValueError("Saved response content is required for display projection")
-    pending: list[tuple[RunState, str | None]] = [(snapshot, None)]
+    pending = [snapshot]
     while pending:
-        node, parent_tool_name = pending.pop()
-        call_names: dict[tuple[str, str], str] = {}
+        node = pending.pop()
+        run_documents = RunDocuments()
         for step_index, step in enumerate(node.steps):
             message = step.message
             message_id = _message_identity(message)
-            call_names.update(
-                {(message_id, call.id): call.name for call in message.tool_calls}
-            )
-            setting = message_presentation(
-                message.metadata,
-                parent_tool_name=parent_tool_name,
-            )
+            setting = message_presentation(message.metadata)
             presentation[message_id] = setting
-            if node is not snapshot or setting.mode != PresentationMode.ANSWER:
+            if node is not snapshot:
                 continue
-            renderer = MessageRenderer(
-                setting,
-                message_documents(message.metadata),
-                ResponseLayout(),
+            run_documents = run_documents.add_steps(
+                [(setting, message_documents(message.metadata))]
             )
+            if setting.mode not in (
+                PresentationMode.ANSWER,
+                PresentationMode.RESEARCH,
+            ):
+                continue
+            renderer = MessageRenderer(setting, run_documents, ResponseLayout())
             is_answer = step_index == node.answer_step_index
             renderer.complete(message)
             if not is_answer and snapshot.status == RunStatus.COMPLETE:
@@ -349,16 +395,35 @@ def _project_response_display(
                     and not message.tool_calls,
                 }
             )
-        pending.extend(
-            (
-                child,
-                call_names.get(
-                    (child.parent_message_id or "", child.parent_tool_call_id or "")
+        pending.extend(node.child_runs)
+    return response.model_copy(update={"presentation": presentation})
+
+
+def user_message_packets(
+    messages: Sequence[UserMessage],
+    layout: ResponseLayout,
+    parent: Placement | None,
+) -> list[Packet]:
+    packets: list[Packet] = []
+    for message in messages:
+        if (
+            not isinstance(message.metadata, InputMessageMetadata)
+            or message.metadata.source != InputSource.HUMAN
+        ):
+            continue
+        if message.id is None:
+            raise ValueError("Accepted user message has no identity")
+        packets.append(
+            Packet(
+                placement=layout.next_section(parent),
+                obj=UserMessagePacket(
+                    id=message.id,
+                    message=message.text,
+                    mentions=recorded_mentions(message),
                 ),
             )
-            for child in node.child_runs
         )
-    return response.model_copy(update={"presentation": presentation})
+    return packets
 
 
 class ResponsePresenter:
@@ -375,6 +440,31 @@ class ResponsePresenter:
         self.layout = ResponseLayout()
         self.renderers: dict[str, MessageRenderer] = {}
         self.tools: dict[tuple[str, str, str], ToolRenderer] = {}
+        # By run ID, the documents of the run's steps so far.
+        self.run_documents: dict[str, RunDocuments] = {}
+
+    def replay(
+        self,
+        response: ResponseRecord,
+        replay: ResponseReplayData,
+        settings: dict[str, MessageRendering],
+    ) -> None:
+        """Send the saved output of a suspended response that this stream
+        continues, then `ReplayEnd`; the live events of its calls reuse their
+        cards, and its calls that wait stay open."""
+        for packet in replay_response(
+            response,
+            replay.tools,
+            settings,
+            replay.documents,
+            self.layout,
+            approvals=replay.approvals,
+            questions=replay.questions,
+            open_calls=self.tools,
+            run_documents=self.run_documents,
+        ):
+            self.emitter.emit(packet)
+        self.emitter.emit(Packet(placement=Placement(turn_index=0), obj=ReplayEnd()))
 
     def consume(self, event: AgentEvent) -> None:
         output: list[Packet] = []
@@ -386,16 +476,21 @@ class ResponsePresenter:
             )
         )
         if isinstance(event, MessageStartEvent):
+            output = user_message_packets(
+                event.input_messages, self.layout, parent.placement if parent else None
+            )
             if event.parent_run_id is None:
                 self.emitter.llm_step_started()
             if parent is not None:
                 parent.has_child_output = True
+            setting = message_presentation(event.metadata)
+            documents = self.run_documents.get(event.run_id, RunDocuments()).add_steps(
+                [(setting, message_documents(event.metadata))]
+            )
+            self.run_documents[event.run_id] = documents
             self.renderers[event.run_id] = MessageRenderer(
-                message_presentation(
-                    event.metadata,
-                    parent_tool_name=parent.call.name if parent else None,
-                ),
-                message_documents(event.metadata),
+                setting,
+                documents,
                 self.layout,
                 parent.placement if parent else None,
             )
@@ -407,33 +502,29 @@ class ResponsePresenter:
             calls = [
                 call
                 for call in event.message.tool_calls
-                if call.name != renderer.settings.think_tool
-                and call.name not in HIDDEN_TOOLS
+                if call.name not in HIDDEN_TOOLS
             ]
             for call in calls:
                 tool_placement = renderer.tool_placement(call.id)
                 self.tools[(event.run_id, event.message_id, call.id)] = tool_renderer(
-                    call, tool_placement, self.tool_ids.get(call.name)
+                    call,
+                    tool_placement,
+                    self.tool_ids.get(call.name),
                 )
         elif isinstance(event, (ToolStartEvent, ToolUpdateEvent, ToolEndEvent)):
             tool = self.tools.get((event.run_id, event.message_id, event.tool_call.id))
             if tool is None:
                 return
-            if isinstance(event, ToolStartEvent):
-                output = tool.start()
-            elif isinstance(event, ToolUpdateEvent):
-                output = tool.update(event.progress.details, event.progress.content)
-            else:
-                output = tool.complete(event.result)
-        elif isinstance(event, ToolResultAmendedEvent):
+            output = tool.consume(event)
+        elif isinstance(
+            event, (InputRequiredEvent, InputEndedEvent, ToolResultAmendedEvent)
+        ):
             if event.tool_call.name in HIDDEN_TOOLS:
                 return
             key = (event.run_id, event.message_id, event.tool_call.id)
             tool = self.tools.get(key)
+            amended = isinstance(event, ToolResultAmendedEvent)
             if tool is None:
-                # A call recorded before a restore has no card in this stream;
-                # the amended result renders in a new card, which later
-                # amendments reuse.
                 renderer = self.renderers.get(event.run_id)
                 tool = self.tools[key] = tool_renderer(
                     event.tool_call,
@@ -441,10 +532,10 @@ class ResponsePresenter:
                     if renderer is not None
                     else self.layout.next_section(parent.placement if parent else None),
                     self.tool_ids.get(event.tool_call.name),
+                    event.display_name if amended else None,
                 )
-            output = tool.amend(event.result)
+            output = tool.amend(event.result) if amended else tool.consume(event)
         elif isinstance(event, AgentEndEvent):
-            # The response owner reports classified failures separately.
             for key in tuple(self.tools):
                 if key[0] == event.run_id:
                     output.extend(self.tools.pop(key).complete(None))
@@ -462,12 +553,76 @@ class ResponsePresenter:
 
 
 def overall_stop(status: RunStatus, failure: RunFailure | None) -> OverallStop:
-    """How a top-level response ended: the one mapping for live, replay and Stop."""
+    """How a top-level response ended: the one mapping for live, replay and Stop.
+    A suspended response waits for the user's approval decisions or answers."""
+    if status == RunStatus.SUSPENDED:
+        return OverallStop(stop_reason=AWAITING_USER)
     if status != RunStatus.CANCELLED:
         return OverallStop(stop_reason="finished")
     if failure is not None and failure.kind == RunFailureKind.DEADLINE:
         return OverallStop(stop_reason="timed_out")
+    if failure is not None and failure.kind == RunFailureKind.APPROVAL_EXPIRED:
+        return OverallStop(stop_reason=APPROVAL_EXPIRED)
     return OverallStop(stop_reason="user_cancelled")
+
+
+def _program_calls_by_request(response: ResponseRecord) -> dict[str, int]:
+    """The index of each code mode program call that asked for approval or
+    asked a question, by its request's ID. A program that a wait call
+    continued reports its later calls in the wait call's result, while their
+    requests can belong to the call that started the program, so every
+    observation of the response counts."""
+    asking: dict[str, int] = {}
+    for step in response.steps:
+        for execution in step.tools.values():
+            result = execution.result
+            details = result.details if result is not None else None
+            if not isinstance(details, CodeModeExecutionResult):
+                continue
+            closing = details.closing.calls if details.closing is not None else []
+            for program_call in (*details.calls, *closing):
+                for request_id in (
+                    *([program_call.approval_id] if program_call.approval_id else []),
+                    *program_call.question_request_ids,
+                ):
+                    asking[request_id] = program_call.index
+    return asking
+
+
+def _request_placement(
+    request: SavedToolApproval | SavedToolQuestion,
+    tool_placement: Placement,
+    asking_calls: Mapping[str, int],
+    started_calls: set[int],
+) -> tuple[Placement, list[Packet]]:
+    """Where a saved approval request or question of a call shows: on the
+    program call that asked, as the live stream showed it. A parked program
+    has saved no result that names its waiting call, so that call starts here
+    once (`started_calls`). A background agent's request shows on the call
+    that started the agent."""
+    request_id = str(request.id)
+    waiting = request.waiting_call if request.agent_name is None else None
+    call_index = (
+        None
+        if request.agent_name is not None
+        else asking_calls[request_id]
+        if request_id in asking_calls
+        else nested_call_index(waiting.id)
+        if waiting is not None
+        else None
+    )
+    if call_index is None:
+        return tool_placement, []
+    placement = tool_placement.model_copy(update={"sub_turn_index": call_index})
+    if waiting is None or request_id in asking_calls or call_index in started_calls:
+        return placement, []
+    started_calls.add(call_index)
+    return placement, ToolRenderer(
+        ToolCall(id=waiting.id, name=waiting.tool_name, arguments=waiting.arguments),
+        placement,
+        waiting.tool_id,
+        waiting.display_name,
+    ).start()
 
 
 def replay_response(
@@ -477,26 +632,44 @@ def replay_response(
     documents: Mapping[str, SearchDoc],
     layout: ResponseLayout | None = None,
     parent: Placement | None = None,
-    default_mode: PresentationMode = PresentationMode.ANSWER,
+    *,
+    approvals: Mapping[tuple[str, str], Sequence[SavedToolApproval]] = _NO_APPROVALS,
+    questions: Mapping[tuple[str, str], list[SavedToolQuestion]] = _NO_QUESTIONS,
+    open_calls: dict[tuple[str, str, str], ToolRenderer] | None = None,
+    run_documents: dict[str, RunDocuments] | None = None,
 ) -> list[Packet]:
     """Render saved accepted steps using detached tool records and source documents.
 
-    The session response carries the saved message error separately. Stop packets
-    close rendering; they do not classify execution success or failure.
+    `approvals` holds the response's approval requests by run ID and tool call
+    ID; each shows in its call's card, with its decision once it has one. A
+    background agent's request shows in the card of the call that started the
+    agent, with the agent's name. `questions` holds the response's questions
+    by run ID and the call that asked, which show the same way. The
+    calls of a suspended response that have no result stay open, as its stream
+    left them. With `open_calls`, the replay starts a stream that continues the
+    response: it collects the renderer of each call it draws, ended or open
+    and in child runs too, by run, message and call ID, so that the call's
+    live events reuse its card, and sends no stop; `run_documents` then
+    collects, by run ID, the documents of each replayed run, which its live
+    messages add to. The session response carries the saved message error separately.
+    Stop packets close rendering; they do not classify execution success or
+    failure.
     """
     layout = layout or ResponseLayout()
     packets: list[Packet] = []
+    documents_so_far = RunDocuments()
+    asking_calls = _program_calls_by_request(response)
     for step in response.steps:
+        packets.extend(user_message_packets(step.input_messages, layout, parent))
         message = step.message
         message_id = _message_identity(message)
-        setting = settings.get(message_id, MessageRendering(mode=default_mode))
-        renderer = MessageRenderer(setting, documents, layout, parent)
+        setting = settings.get(message_id) or MessageRendering()
+        documents_so_far = documents_so_far.add_steps([(setting, documents)])
+        if run_documents is not None:
+            run_documents[response.run_id] = documents_so_far
+        renderer = MessageRenderer(setting, documents_so_far, layout, parent)
         packets.extend(renderer.complete(message))
-        calls = [
-            call
-            for call in message.tool_calls
-            if call.name not in HIDDEN_TOOLS and call.name != setting.think_tool
-        ]
+        calls = [call for call in message.tool_calls if call.name not in HIDDEN_TOOLS]
         if not calls:
             continue
         for call in calls:
@@ -510,7 +683,6 @@ def replay_response(
                 and isinstance(details, SearchDocsResponse)
                 and record is not None
             ):
-                # Saved document IDs support citation and source-card links.
                 search = details.model_copy(update={"search_docs": record.search_docs})
                 result = result.model_copy(update={"details": search})
             elif result is not None and details is not None:
@@ -525,22 +697,118 @@ def replay_response(
                     },
                 )
                 result = result.model_copy(update={"details": restored})
+            details = result.details if result is not None else None
+            if (
+                result is not None
+                and isinstance(details, CustomToolCallSummary)
+                and details.integration_kind is None
+                and record is not None
+                and record.integration_kind is not None
+            ):
+                result = result.model_copy(
+                    update={
+                        "details": details.model_copy(
+                            update={"integration_kind": record.integration_kind}
+                        )
+                    }
+                )
             renderer_of_call = tool_renderer(
-                call, tool_placement, record.tool_id if record is not None else None
+                executed_call(call, execution),
+                tool_placement,
+                record.tool_id if record is not None else None,
+                execution.display_name if execution is not None else None,
             )
             packets.extend(renderer_of_call.start())
+            waits = result is None and response.status == RunStatus.SUSPENDED
+            # A parked program has saved no result that names its waiting
+            # call: the call shows as the live stream started it.
+            started_calls: set[int] = set()
+            for approval in approvals.get((response.run_id, call.id), ()):
+                approval_id = str(approval.id)
+                approval_placement, waiting_start = _request_placement(
+                    approval, tool_placement, asking_calls, started_calls
+                )
+                packets.extend(waiting_start)
+                packets.append(
+                    Packet(
+                        placement=approval_placement,
+                        obj=ToolApprovalRequest(
+                            approval_id=approval_id,
+                            tool_call_id=call.id,
+                            tool_name=approval.tool_name,
+                            display_name=approval.display_name,
+                            arguments=approval.arguments,
+                            # A hook's ask is for this call only.
+                            # A request whose action is gone takes no grant.
+                            can_approve_for_chat=approval.reason is None
+                            and (key := approval.builtin_action or approval.action_key)
+                            is not None
+                            and not always_asks(approval.integration_kind, key),
+                            agent_name=approval.agent_name,
+                            app_name=approval.app_name,
+                            reason=approval.reason,
+                        ),
+                    )
+                )
+                if approval.decision is None:
+                    continue
+                packets.append(
+                    Packet(
+                        placement=approval_placement,
+                        obj=(
+                            renderer_of_call.approval_resolved(
+                                approval_id,
+                                "approved",
+                                auto_approved=True,
+                                auto_reason=approval.decision_reason,
+                            )
+                            if approval.decided_via == ApprovalDecidedVia.AUTO_MODEL
+                            else renderer_of_call.approval_resolved(
+                                approval_id, approval_outcome(ended_answer(approval))
+                            )
+                        ),
+                    )
+                )
+            for question in questions.get((response.run_id, call.id), []):
+                question_placement, waiting_start = _request_placement(
+                    question, tool_placement, asking_calls, started_calls
+                )
+                packets.extend(waiting_start)
+                packets.append(
+                    Packet(
+                        placement=question_placement,
+                        obj=ToolQuestionRequest(
+                            question_request_id=str(question.id),
+                            tool_call_id=call.id,
+                            questions=question.questions,
+                            agent_name=question.agent_name,
+                            elicitation=ElicitationPrompt(
+                                server_name=question.elicitation.server_name,
+                                message=question.elicitation.message,
+                            )
+                            if question.elicitation is not None
+                            else None,
+                        ),
+                    )
+                )
+                if question.outcome is not None:
+                    packets.append(
+                        Packet(
+                            placement=question_placement,
+                            obj=question_resolved(
+                                str(question.id),
+                                question_answer(question.id, question),
+                            ),
+                        )
+                    )
             for child in response.child_runs:
                 if (
-                    child.parent_message_id != message_id
+                    call.name in AGENT_START_TOOL_NAMES
+                    or child.parent_message_id != message_id
                     or child.parent_tool_call_id != call.id
                 ):
                     continue
                 renderer_of_call.has_child_output = True
-                child_mode = (
-                    PresentationMode.CODING_THINKING
-                    if call.name == CODING_AGENT_TOOL_NAME
-                    else PresentationMode.ANSWER
-                )
                 packets.extend(
                     replay_response(
                         child,
@@ -549,11 +817,17 @@ def replay_response(
                         documents,
                         layout,
                         tool_placement,
-                        child_mode,
+                        approvals=approvals,
+                        questions=questions,
+                        open_calls=open_calls,
+                        run_documents=run_documents,
                     )
                 )
-            packets.extend(renderer_of_call.complete(result))
-    if response.parent_run_id is None:
+            if open_calls is not None:
+                open_calls[(response.run_id, message_id, call.id)] = renderer_of_call
+            if not waits:
+                packets.extend(renderer_of_call.complete(result))
+    if response.parent_run_id is None and open_calls is None:
         packets.append(
             Packet(
                 placement=Placement(turn_index=0),

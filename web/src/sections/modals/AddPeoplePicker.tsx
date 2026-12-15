@@ -40,11 +40,48 @@ export interface AddPeoplePickerProps {
   onAddUser: (user: MinimalUserSnapshot) => void;
   onRemoveGroup: (groupId: number) => void;
   onRemoveUser: (userId: string) => void;
-  onStagedPermissionChange: (permission: ShareAccessPermission) => void;
+  /** Left out with `stagedPermission`, the picker shows no permission menu:
+   * the share gives one fixed right. */
+  onStagedPermissionChange?: (permission: ShareAccessPermission) => void;
   stagedGroups: MinimalUserGroupSnapshot[];
-  stagedPermission: ShareAccessPermission;
+  stagedPermission?: ShareAccessPermission;
   stagedUsers: MinimalUserSnapshot[];
   users: MinimalUserSnapshot[];
+  /** False when the dialog lists the picked people itself, so they do not
+   * show twice. @default true */
+  showStaged?: boolean;
+  /** The field's text, when the picker offers fewer than users, groups and
+   * accounts. */
+  placeholder?: string;
+}
+
+/** The people staged in the add field, and the picker props that edit them. */
+export function useStagedPeople() {
+  const [stagedUsers, setStagedUsers] = useState<MinimalUserSnapshot[]>([]);
+  const [stagedGroups, setStagedGroups] = useState<MinimalUserGroupSnapshot[]>(
+    []
+  );
+  const pickerProps = {
+    stagedUsers,
+    stagedGroups,
+    onAddUser: (user: MinimalUserSnapshot) =>
+      setStagedUsers((staged) => [...staged, user]),
+    onAddGroup: (group: MinimalUserGroupSnapshot) =>
+      setStagedGroups((staged) => [...staged, group]),
+    onRemoveUser: (userId: string) =>
+      setStagedUsers((staged) => staged.filter((user) => user.id !== userId)),
+    onRemoveGroup: (groupId: number) =>
+      setStagedGroups((staged) =>
+        staged.filter((group) => group.id !== groupId)
+      ),
+  } satisfies Partial<AddPeoplePickerProps>;
+  return {
+    stagedUsers,
+    stagedGroups,
+    setStagedUsers,
+    setStagedGroups,
+    pickerProps,
+  };
 }
 
 export function AddPeoplePicker({
@@ -61,8 +98,11 @@ export function AddPeoplePicker({
   stagedPermission,
   stagedUsers,
   users,
+  showStaged = true,
+  placeholder,
 }: AddPeoplePickerProps) {
   const t = useTranslations("chat.modals.share");
+  const fieldLabel = placeholder ?? t("addPeople.searchInput.placeholder");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
 
@@ -77,9 +117,6 @@ export function AddPeoplePicker({
 
   const suggestions = useMemo((): Suggestion[] => {
     const trimmedQuery = query.trim().toLowerCase();
-    if (!trimmedQuery) {
-      return [];
-    }
 
     const userSuggestions = users
       .filter((user) => user.email.toLowerCase().includes(trimmedQuery))
@@ -101,7 +138,12 @@ export function AddPeoplePicker({
         type: "group" as const,
       }));
 
-    return [...userSuggestions, ...groupSuggestions].slice(0, 8);
+    // An empty field suggests the groups first, so they show on open.
+    return (
+      trimmedQuery
+        ? [...userSuggestions, ...groupSuggestions]
+        : [...groupSuggestions, ...userSuggestions]
+    ).slice(0, 8);
   }, [
     existingGroupIds,
     existingUserIds,
@@ -129,7 +171,8 @@ export function AddPeoplePicker({
     })
   );
 
-  const hasStagedItems = stagedUsers.length > 0 || stagedGroups.length > 0;
+  const hasStagedItems =
+    showStaged && (stagedUsers.length > 0 || stagedGroups.length > 0);
   const permissionOptions = useSharePermissionOptions();
 
   function handleSelectSuggestion(suggestion: Suggestion) {
@@ -208,14 +251,14 @@ export function AddPeoplePicker({
                   setQuery(event.target.value);
                   setOpen(true);
                 }}
-                placeholder={t("addPeople.searchInput.placeholder")}
-                aria-label={t("addPeople.searchInput.placeholder")}
+                placeholder={fieldLabel}
+                aria-label={fieldLabel}
                 value={query}
                 variant={disabled ? "disabled" : "primary"}
               />
             </Dropdown.Trigger>
             <Dropdown.Data
-              label={t("addPeople.searchInput.placeholder")}
+              label={fieldLabel}
               values={NO_SELECTION}
               closeOnSelect
               onSelect={(option) => {
@@ -229,7 +272,9 @@ export function AddPeoplePicker({
           </Dropdown>
         </div>
 
-        {hasStagedItems ? (
+        {hasStagedItems &&
+        onStagedPermissionChange &&
+        stagedPermission !== undefined ? (
           <div className="w-40 shrink-0">
             <SharePermissionMenu
               ariaLabel={t("addPeople.permissionMenu.ariaLabel")}

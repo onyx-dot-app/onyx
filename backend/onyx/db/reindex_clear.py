@@ -43,7 +43,6 @@ class PairClearBounds(BaseModel):
     """Which of one cc_pair's documents the swap clears. Times are DB time (UTC)."""
 
     cc_pair_id: int
-    # Ingestion API pair: it writes both indexes itself, nothing to clear.
     push_based: bool
     # When the reindex began for this pair: its seed's creation, else its first port
     # attempt's creation. PRESENT writes before it are in the port copy.

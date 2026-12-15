@@ -32,6 +32,7 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/execs"
 	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/files"
 	"github.com/onyx-dot-app/onyx/microvm/internal/jailer"
+	"github.com/onyx-dot-app/onyx/microvm/internal/metrics"
 	"github.com/onyx-dot-app/onyx/microvm/internal/template"
 	"github.com/onyx-dot-app/onyx/microvm/internal/testcerts"
 	"github.com/onyx-dot-app/onyx/microvm/internal/transfer"
@@ -44,7 +45,6 @@ const (
 	vmKey    = "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
 )
 
-// chanListener hands accepted vsock streams to a gRPC server.
 type chanListener struct {
 	ch     chan net.Conn
 	done   chan struct{}
@@ -69,13 +69,11 @@ type readConn struct {
 
 func (c *readConn) Read(p []byte) (int, error) { return c.r.Read(p) }
 
-// fakeVM is a Firecracker vsock UDS with a real guest daemon behind port 52.
 type fakeVM struct {
 	uds      string
 	connects atomic.Int32
-	// cas are the egress CAs that Init installed.
-	casMu sync.Mutex
-	cas   [][]byte
+	casMu    sync.Mutex
+	cas      [][]byte
 }
 
 func startFakeVM(t *testing.T) *fakeVM {
@@ -83,7 +81,6 @@ func startFakeVM(t *testing.T) *fakeVM {
 	return startFakeVMWith(t, guestd.Config{Version: "test"})
 }
 
-// startFakeVMFiles starts a fake VM whose daemon serves fs (nil: defaults).
 func startFakeVMFiles(t *testing.T, fs *files.Store) *fakeVM {
 	t.Helper()
 	return startFakeVMWith(t, guestd.Config{Version: "test", Files: fs})
@@ -91,7 +88,7 @@ func startFakeVMFiles(t *testing.T, fs *files.Store) *fakeVM {
 
 func startFakeVMWith(t *testing.T, cfg guestd.Config) *fakeVM {
 	t.Helper()
-	sock := filepath.Join("/tmp", "pt-"+filepath.Base(t.TempDir())+".sock")
+	sock := shortSock(t, "pt")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)
@@ -136,7 +133,6 @@ func startFakeVMWith(t *testing.T, cfg guestd.Config) *fakeVM {
 				br := bufio.NewReader(c)
 				line, err := br.ReadString('\n')
 				if err != nil || strings.TrimSpace(line) != "CONNECT 52" {
-					// Firecracker closes the connection when nothing listens.
 					_ = c.Close()
 					return
 				}
@@ -153,8 +149,6 @@ func startFakeVMWith(t *testing.T, cfg guestd.Config) *fakeVM {
 	return vm
 }
 
-// ptAgent is a node agent with a pass-through and one running VM per
-// sandbox in uds.
 type ptAgent struct {
 	m     *agent.Manager
 	l     *mapLauncher
@@ -168,8 +162,7 @@ type mapLauncher struct {
 	uds   map[string]string
 	mu    sync.Mutex
 	procs map[string]*guestProc
-	// fail, if set, fails every launch.
-	fail error
+	fail  error
 }
 
 func (l *mapLauncher) Launch(_ context.Context, s agent.LaunchSpec) (agent.Process, error) {
@@ -237,7 +230,7 @@ func newPTAgent(t *testing.T, mtls bool, uds map[string]string, opts ...func(*Se
 		target = ln.Addr().String()
 		clientCreds = credentials.NewTLS(clientTLS(t, certs, certs.GoodCert, certs.GoodKey))
 	} else {
-		sock := filepath.Join("/tmp", "ha-"+filepath.Base(t.TempDir())+".sock")
+		sock := shortSock(t, "ha")
 		var err error
 		if ln, err = ListenUnix(sock); err != nil {
 			t.Fatal(err)
@@ -270,8 +263,6 @@ func to(ctx context.Context, id string) context.Context {
 	return metadata.AppendToOutgoingContext(ctx, SandboxIDHeader, id, guestd.KeyHeader, vmKey)
 }
 
-// initVM installs the key as Create does, then runs Init through the
-// pass-through.
 func initVM(t *testing.T, a *ptAgent, id string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -335,7 +326,6 @@ func TestPassthroughOverMTLS(t *testing.T) {
 	if _, err := c.Health(metadata.AppendToOutgoingContext(ctx, SandboxIDHeader, sandbox), &sdpb.HealthRequest{}); err != nil {
 		t.Fatalf("health: %v", err)
 	}
-	// A daemon error passes through unchanged (daemon domain and reason).
 	rs, err := c.Run(to(ctx, sandbox), &sdpb.RunRequest{Command: &sdpb.Command{Argv: []string{"true"}}})
 	if err == nil {
 		_, err = collect(rs)
@@ -345,7 +335,6 @@ func TestPassthroughOverMTLS(t *testing.T) {
 	}
 	initVM(t, a, sandbox)
 
-	// Run streams stdout and the result.
 	s, err := c.Run(to(ctx, sandbox), &sdpb.RunRequest{Command: &sdpb.Command{Argv: []string{"sh", "-c", "echo hi; echo err >&2; exit 3"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -355,7 +344,6 @@ func TestPassthroughOverMTLS(t *testing.T) {
 		t.Fatalf("run: %+v %v", out, err)
 	}
 
-	// Start + Interact (stdin) + Stream.
 	st, err := c.Start(to(ctx, sandbox), &sdpb.StartRequest{Command: &sdpb.Command{Argv: []string{"cat"}, Stdin: true}})
 	if err != nil {
 		t.Fatal(err)
@@ -373,13 +361,11 @@ func TestPassthroughOverMTLS(t *testing.T) {
 		t.Fatalf("stream: %+v %v", out, err)
 	}
 
-	// The daemon key goes through: a wrong one is the daemon's UNAUTHENTICATED.
 	bad := metadata.AppendToOutgoingContext(ctx, SandboxIDHeader, sandbox, guestd.KeyHeader, strings.Repeat("x", 32))
 	if _, err := c.Inspect(bad, &sdpb.InspectRequest{ExecutionId: id}); status.Code(err) != codes.Unauthenticated {
 		t.Fatalf("wrong key: %v", err)
 	}
 
-	// The typed HostAgent service still works on the same server.
 	l, err := pb.NewHostAgentClient(a.conn).List(ctx, &pb.ListRequest{})
 	if err != nil || len(l.GetVms()) != 1 {
 		t.Fatalf("list: %v %v", l, err)
@@ -391,8 +377,7 @@ func TestPassthroughOverMTLS(t *testing.T) {
 
 func TestPassthroughTypedErrors(t *testing.T) {
 	vm := startFakeVM(t)
-	// sandbox2's VM has nothing on port 52: its socket refuses CONNECT.
-	refuse := filepath.Join("/tmp", "pr-"+filepath.Base(t.TempDir())+".sock")
+	refuse := shortSock(t, "pr")
 	rln, err := net.Listen("unix", refuse)
 	if err != nil {
 		t.Fatal(err)
@@ -429,7 +414,6 @@ func TestPassthroughTypedErrors(t *testing.T) {
 	check("daemon not listening", health(metadata.AppendToOutgoingContext(ctx, SandboxIDHeader, sandbox2)),
 		codes.Unavailable, pb.ErrorReason_GUEST_UNREACHABLE)
 
-	// Other services get UNIMPLEMENTED, also with a sandbox ID.
 	err = a.conn.Invoke(metadata.AppendToOutgoingContext(ctx, SandboxIDHeader, sandbox),
 		"/grpc.health.v1.Health/Check", &emptypb.Empty{}, &emptypb.Empty{})
 	if status.Code(err) != codes.Unimplemented {
@@ -595,8 +579,7 @@ func TestPassthroughStaleCallKeepsNewerConnection(t *testing.T) {
 // cannot install a key through the pass-through.
 func TestCreateInstallsKey(t *testing.T) {
 	vm := startFakeVM(t)
-	// sandbox2's VM has no daemon: its socket refuses CONNECT.
-	refuse := filepath.Join("/tmp", "pk-"+filepath.Base(t.TempDir())+".sock")
+	refuse := shortSock(t, "pk")
 	rln, err := net.Listen("unix", refuse)
 	if err != nil {
 		t.Fatal(err)
@@ -695,5 +678,31 @@ func TestCreateSendsEgressCA(t *testing.T) {
 	defer vm.casMu.Unlock()
 	if len(vm.cas) != 1 || string(vm.cas[0]) != string(ca.PEM) {
 		t.Fatalf("installed %d CAs", len(vm.cas))
+	}
+}
+
+// A caller that gives up during the key install is not a guest key fault:
+// the Create shows as canceled, not as GUEST_KEY_REJECTED.
+func TestInstallKeyCallerGivesUp(t *testing.T) {
+	vm := startFakeVM(t)
+	a := newPTAgent(t, false, map[string]string{sandbox: vm.uds})
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	expired, cancel2 := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel2()
+	for name, tc := range map[string]struct {
+		ctx  context.Context
+		want error
+	}{
+		"canceled": {canceled, context.Canceled},
+		"deadline": {expired, context.DeadlineExceeded},
+	} {
+		err := a.pt.InstallKey(tc.ctx, a.vms[sandbox], vmKey, nil)
+		if !errors.Is(err, tc.want) || reasonOf(err) != "" {
+			t.Errorf("%s: %v (reason %q), want %v", name, err, reasonOf(err), tc.want)
+		}
+		if got := createResult(nil, toStatus(err), true); got != metrics.CreateCanceled {
+			t.Errorf("%s: create result %s, want canceled", name, got)
+		}
 	}
 }

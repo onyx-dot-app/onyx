@@ -22,8 +22,6 @@ import (
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/hostagent/v1"
 )
 
-// fakeVMM copies the files into a chroot like the real launcher, and
-// "snapshots" by writing vmstate and mem there.
 type fakeVMM struct {
 	mu      sync.Mutex
 	root    string
@@ -144,7 +142,6 @@ func newRig(t *testing.T) *rig {
 	return &rig{b: b, vmm: vmm, slots: slots, data: data}
 }
 
-// writeRootfs writes a build-rootfs.sh style output with drive content data.
 func writeRootfs(t *testing.T, dir, data, ca string) *Rootfs {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -170,7 +167,10 @@ func writeRootfs(t *testing.T, dir, data, ca string) *Rootfs {
 				{"drive_id": "managed", "is_read_only": true},
 			},
 			"managed_slots": map[string]any{"a": "/dev/vdc", "b": "/dev/vdf"},
-			"daemon":        map[string]any{"vsock_port": 52},
+			"managed_mounts": []map[string]any{
+				{"name": "user-uploads", "mount": "/mnt/user-uploads", "a": "/dev/vdg", "b": "/dev/vdh"},
+			},
+			"daemon": map[string]any{"vsock_port": 52},
 		},
 		"output": map[string]any{"file": RootfsImageFile, "sha256": hex.EncodeToString(sum[:]), "size_bytes": len(data)},
 	}
@@ -185,7 +185,6 @@ func writeRootfs(t *testing.T, dir, data, ca string) *Rootfs {
 	return r
 }
 
-// The CA as openssl prints it (upper case, colons).
 var opensslCA = strings.ToUpper(strings.TrimSuffix(strings.Repeat("ab:", 32), ":"))
 
 func nlink(t *testing.T, path string) uint64 {
@@ -237,23 +236,29 @@ func TestBuildWritesAVerifiedTemplate(t *testing.T) {
 	for _, d := range cfg.Drives {
 		ids = append(ids, d.ID)
 	}
-	if strings.Join(ids, ",") != "rootfs,scratch,managed,upload_a,upload_b,managed_b" || !cfg.Drives[2].ReadOnly || !cfg.Drives[3].ReadOnly ||
-		!cfg.Drives[4].ReadOnly || !cfg.Drives[5].ReadOnly || cfg.Drives[1].ReadOnly || !cfg.Drives[0].ReadOnly {
+	if strings.Join(ids, ",") != "rootfs,scratch,managed,upload_a,upload_b,managed_b,user_uploads_a,user_uploads_b,spaces_a,spaces_b" {
 		t.Fatalf("drives %+v", cfg.Drives)
+	}
+	for i, d := range cfg.Drives {
+		if d.ReadOnly != (i != 1) {
+			t.Fatalf("drive %s read-only %v", d.ID, d.ReadOnly)
+		}
 	}
 	// The balloon is set at boot (Firecracker accepts it only then), so
 	// every restore of the template has it.
 	if b := cfg.Balloon; b == nil || !b.FreePageReporting || b.FreePageHinting || b.AmountMiB != 0 || b.StatsIntervalS <= 0 {
 		t.Fatalf("balloon %+v", cfg.Balloon)
 	}
-	if !tpl.HasBalloon() || tpl.LayoutVersion != template.BalloonLayout {
-		t.Fatalf("template layout %d, balloon %v", tpl.LayoutVersion, tpl.HasBalloon())
+	// The fixture root drive serves user-uploads only.
+	if got := strings.Join(tpl.ManagedMounts(), ","); got != "user-uploads" {
+		t.Fatalf("template mounts %s", got)
+	}
+	if tpl.LayoutVersion != template.LayoutVersion {
+		t.Fatalf("template layout %d", tpl.LayoutVersion)
 	}
 	if r.vmm.killed != 1 || r.slots.freed != 1 || len(r.slots.held) != 0 {
 		t.Fatalf("killed %d freed %d held %v", r.vmm.killed, r.slots.freed, r.slots.held)
 	}
-	// No hard links: not between the input and the template, not in the
-	// template, and the stage is gone.
 	for _, f := range template.Files {
 		if n := nlink(t, tpl.Path(f)); n != 1 {
 			t.Errorf("%s has %d links", f, n)
@@ -269,7 +274,6 @@ func TestBuildWritesAVerifiedTemplate(t *testing.T) {
 		t.Errorf("staging left: %v", ents)
 	}
 
-	// Same input again: no build.
 	res2, err := r.b.Build(context.Background(), in)
 	if err != nil || res2.Built || res2.Template.Version != tpl.Version || r.vmm.boots != 1 {
 		t.Fatalf("second build: %+v %v (boots %d)", res2, err, r.vmm.boots)
@@ -279,7 +283,6 @@ func TestBuildWritesAVerifiedTemplate(t *testing.T) {
 func TestBuildRefusesBadInput(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
-	// The drive does not match its manifest hash.
 	in := writeRootfs(t, filepath.Join(r.data, "in"), "root drive", opensslCA)
 	if err := os.WriteFile(in.Path, []byte("other drive"), 0o644); err != nil {
 		t.Fatal(err)
@@ -327,7 +330,6 @@ func TestBuildRootfsWithoutCA(t *testing.T) {
 	if err != nil || res2.Built || res2.Template.Version != res.Template.Version {
 		t.Fatalf("node with another CA: %+v %v", res2, err)
 	}
-	// An agent with no CA source does not use a root drive with no CA.
 	other.CAFingerprint, other.RootfsCARequired = "", true
 	r.b.Node = other
 	if _, err := r.b.Build(context.Background(), in); apierr.ReasonOf(err) != pb.ErrorReason_TEMPLATE_INCOMPATIBLE {
@@ -363,7 +365,6 @@ func TestTamperedTemplateIsBuiltAgain(t *testing.T) {
 	if err := os.WriteFile(mem, []byte("MEM"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// While a VM uses it, the agent does not replace it.
 	r.slots.inUse = map[string]bool{res.Template.Version: true}
 	if _, err := r.b.Build(ctx, in); err == nil {
 		t.Fatal("rebuilt a template that a VM uses")
@@ -485,10 +486,13 @@ func TestLoadRootfsChecksTheDriveOrder(t *testing.T) {
 		from, to string
 		ok       bool
 	}{
-		"slot b moved": {`"b":"/dev/vdf"`, `"b":"/dev/vde"`, false},
-		"slot a moved": {`"a":"/dev/vdc"`, `"a":"/dev/vdd"`, false},
-		"no slot b":    {`,"b":"/dev/vdf"`, ``, false},
-		"no slots":     {`"managed_slots":{"a":"/dev/vdc","b":"/dev/vdf"},`, ``, true},
+		"slot b moved":  {`"b":"/dev/vdf"`, `"b":"/dev/vde"`, false},
+		"slot a moved":  {`"a":"/dev/vdc"`, `"a":"/dev/vdd"`, false},
+		"no slot b":     {`,"b":"/dev/vdf"`, ``, false},
+		"no slots":      {`"managed_slots":{"a":"/dev/vdc","b":"/dev/vdf"},`, ``, true},
+		"no mounts":     {`"managed_mounts":[{"a":"/dev/vdg","b":"/dev/vdh","mount":"/mnt/user-uploads","name":"user-uploads"}],`, ``, true},
+		"mount moved":   {`"a":"/dev/vdg"`, `"a":"/dev/vdi"`, false},
+		"mount unknown": {`"name":"user-uploads"`, `"name":"photos"`, false},
 	} {
 		d := t.TempDir()
 		writeRootfs(t, d, "x", opensslCA)

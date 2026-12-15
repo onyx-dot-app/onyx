@@ -43,7 +43,6 @@ func Clone(src, dst string, mode os.FileMode, uid, gid int) (err error) {
 	return out.Chmod(mode)
 }
 
-// checkNotLinked fails if out is the same inode as in, or has another name.
 func checkNotLinked(in, out *os.File) error {
 	si, err := in.Stat()
 	if err != nil {

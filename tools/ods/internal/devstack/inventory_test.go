@@ -36,7 +36,6 @@ func (m *fakeMachine) input() inventoryInput {
 	}
 }
 
-// worktree adds an existing checkout with its Compose directory.
 func (m *fakeMachine) worktree(root, branch string) {
 	if m.existing == nil {
 		m.existing, m.worktrees = map[string]bool{}, map[string]string{}
@@ -228,12 +227,6 @@ func TestInventorySortsOrphansFirstThenOldest(t *testing.T) {
 	}
 	if len(got) != 3 || got[0] != "gone-1" || got[1] != "old-1" || got[2] != "new-1" {
 		t.Fatalf("order = %v", got)
-	}
-}
-
-func TestComposeRootStripsComposeDirectory(t *testing.T) {
-	if got := composeRoot("/a/b/deployment/docker_compose"); got != "/a/b" {
-		t.Fatalf("composeRoot = %s", got)
 	}
 }
 

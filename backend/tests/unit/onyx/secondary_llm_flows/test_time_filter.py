@@ -47,9 +47,6 @@ def _run_decision(
     return tf, captured.get("prompt", [])
 
 
-# ---- _parse_time_decision (pure parsing, no LLM) ----
-
-
 def test_no_bounds_pair_is_no_filter() -> None:
     assert _parse_time_decision("updated (None, None)") is None
 
@@ -155,9 +152,6 @@ def test_today_window_keeps_its_start() -> None:
     assert tf.end is None
 
 
-# ---- TimeFilter.apply_to (intersection with explicit filters) ----
-
-
 def test_apply_to_sets_range_on_empty_filters() -> None:
     tf = _parse_time_decision("created (2025-01-01, 2025-01-31)")
     assert tf is not None
@@ -204,9 +198,6 @@ def test_apply_to_narrows_an_explicit_range() -> None:
     assert filters.updated_at_range is not None
     assert filters.updated_at_range.start == datetime(2025, 3, 1, tzinfo=timezone.utc)
     assert filters.updated_at_range.end is not None
-
-
-# ---- decide_time_filter (prompt construction + LLM stub) ----
 
 
 def test_prompt_is_single_user_message_and_excludes_assistant_turns() -> None:

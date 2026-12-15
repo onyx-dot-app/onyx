@@ -1,5 +1,3 @@
-// Default chat background images
-
 import { ThemePreference } from "@/lib/types";
 
 export const CHAT_BACKGROUND_NONE = "none";
@@ -12,7 +10,6 @@ export interface ChatBackgroundOption {
   theme?: ThemePreference;
 }
 
-// Curated collection of scenic backgrounds that work well as chat backgrounds
 export const CHAT_BACKGROUND_OPTIONS: ChatBackgroundOption[] = [
   {
     id: "none",

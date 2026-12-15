@@ -3,7 +3,6 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from pydantic import JsonValue
-from sqlalchemy import select
 
 from onyx.configs.app_configs import (
     MAX_TOKENS_FOR_FULL_INCLUSION,
@@ -13,12 +12,16 @@ from onyx.configs.app_configs import (
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import LLMModelFlowType
-from onyx.db.models import LLMProvider, ModelConfiguration
+from onyx.db.model_configuration import (
+    fetch_model_configuration_by_id,
+    fetch_model_configuration_by_name_and_provider,
+)
+from onyx.llm.api_surfaces import resolve_serving_provider
 from onyx.llm.exceptions import litellm_exception_to_safe_error
 from onyx.llm.interfaces import LLM, GenerationContext, LLMUserIdentity
 from onyx.llm.model_capabilities import (
     catalog_model_supports_image_input,
-    get_max_input_tokens,
+    configured_model_max_input_tokens,
     model_identity_names,
 )
 from onyx.llm.models import (
@@ -40,7 +43,6 @@ if TYPE_CHECKING:
 
 logger = setup_logger()
 
-# An admin watches a spinner while this runs, and test_llm makes two attempts.
 LLM_PROBE_TIMEOUT_S = 10
 
 MAX_CONTEXT_TOKENS = 100
@@ -111,10 +113,6 @@ def check_number_of_tokens(
     return len(encode_fn(text))
 
 
-# Substrings that mark a `custom_config` key as containing credential material.
-# Source of truth shared by:
-#   - response masking in `onyx.server.manage.llm.api`
-#   - error-message scrubbing in `scrub_sensitive_values`
 SENSITIVE_CUSTOM_CONFIG_KEY_FRAGMENTS: frozenset[str] = frozenset(
     {
         "vertex_credentials",
@@ -199,7 +197,6 @@ def get_llm_contextual_cost(
     which do not get contextualized.
     """
 
-    # calculate input costs
     num_tokens = ONE_MILLION
     num_input_chunks = num_tokens // DOC_EMBEDDING_CONTEXT_SIZE
 
@@ -214,11 +211,6 @@ def get_llm_contextual_cost(
         return 0
 
     if USE_CHUNK_SUMMARY:
-        # Each per-chunk prompt includes:
-        # - The prompt tokens
-        # - the document tokens
-        # - the chunk tokens
-
         # for each chunk, we prompt the LLM with the contextual RAG prompt
         # and the full document content (or the doc summary, so this is an overestimate)
         num_input_tokens += num_input_chunks * (
@@ -229,7 +221,6 @@ def get_llm_contextual_cost(
         # so the full input size is covered
         num_input_tokens += num_tokens
 
-        # A single MAX_CONTEXT_TOKENS worth of output is generated per chunk
         num_output_tokens += num_input_chunks * MAX_CONTEXT_TOKENS
 
     # going over each doc once means all the tokens, plus the prompt tokens for
@@ -247,6 +238,7 @@ def get_llm_contextual_cost(
             llm.config.model_provider,
             num_input_tokens,
             num_output_tokens,
+            served_model=llm.config.catalog_model,
         )
     except Exception:
         logger.exception(
@@ -276,13 +268,17 @@ def get_max_input_tokens_from_llm_provider(
     or use BEDROCK_MODEL_TOKEN_LIMITS mapping. The 32000 fallback is only hit for
     unknown models not in any of these sources.
     """
-    max_input_tokens = None
-    for model_configuration in llm_provider.model_configurations:
-        if model_configuration.name == model_name:
-            max_input_tokens = model_configuration.max_input_tokens
-    return max_input_tokens or get_max_input_tokens(
-        model_provider=llm_provider.provider,
-        model_name=model_name,
+    model_configuration = next(
+        (mc for mc in llm_provider.model_configurations if mc.name == model_name),
+        None,
+    )
+    if model_configuration and model_configuration.max_input_tokens:
+        return model_configuration.max_input_tokens
+    return configured_model_max_input_tokens(
+        llm_provider.provider,
+        model_name,
+        llm_provider.deployment_name,
+        model_configuration.base_model if model_configuration else None,
     )
 
 
@@ -290,20 +286,20 @@ def model_supports_image_input(
     model_name: str,
     model_provider: str,
     deployment_name: str | None = None,
+    base_model: str | None = None,
+    model_configuration_id: int | None = None,
 ) -> bool:
-    # First, try to read an explicit configuration from the model_configuration
-    # table, keyed by the admin's configured row name (not the deployment alias).
+    """Whether a model takes image input: the admin's VISION flag on its saved
+    configuration, else the model catalog for its identity. The saved
+    configuration is found by id when known, since `model_provider` can be
+    the provider that serves the model rather than the row's own."""
     try:
         with get_session_with_current_tenant() as db_session:
-            model_config = db_session.scalar(
-                select(ModelConfiguration)
-                .join(
-                    LLMProvider,
-                    ModelConfiguration.llm_provider_id == LLMProvider.id,
-                )
-                .where(
-                    ModelConfiguration.name == model_name,
-                    LLMProvider.provider == model_provider,
+            model_config = (
+                fetch_model_configuration_by_id(db_session, model_configuration_id)
+                if model_configuration_id is not None
+                else fetch_model_configuration_by_name_and_provider(
+                    db_session, model_name, model_provider
                 )
             )
             if (
@@ -319,10 +315,12 @@ def model_supports_image_input(
             e,
         )
 
-    # Fallback to looking up the model in the model catalog. A
-    # custom provider (e.g. Azure AI Foundry) may carry the real model
+    # A custom provider (e.g. Azure AI Foundry) may carry the real model
     # identity only in the deployment alias.
+    serving_provider = resolve_serving_provider(
+        model_provider, model_name, deployment_name, base_model
+    )
     return any(
-        catalog_model_supports_image_input(name, model_provider)
-        for name in model_identity_names(model_name, deployment_name)
+        catalog_model_supports_image_input(name, serving_provider)
+        for name in model_identity_names(model_name, deployment_name, base_model)
     )

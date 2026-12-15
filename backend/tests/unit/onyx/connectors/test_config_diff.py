@@ -42,7 +42,6 @@ class _Config(ConnectorConfig):
         str | None,
         FieldPolicy(FieldClass.SCOPE, scope=ScopeInclude(empty_means_all=False)),
     ] = None
-    # None (or a blank string) fetches every kind, [] fetches none.
     kinds: Annotated[
         str | list[str] | None,
         FieldPolicy(
@@ -105,7 +104,6 @@ def _only_change(
         (["a"], ["a", "b"], ScopeDirection.WIDEN, ["b"], []),
         (["a", "b"], ["a"], ScopeDirection.NARROW, [], ["b"]),
         (["a"], ["b"], ScopeDirection.BOTH, ["b"], ["a"]),
-        # empty_means_all
         (None, ["a"], ScopeDirection.NARROW, ["a"], []),
         ([], ["a"], ScopeDirection.NARROW, ["a"], []),
         (["a"], None, ScopeDirection.WIDEN, [], ["a"]),
@@ -154,7 +152,6 @@ def test_include_comma_separated_string(
         ("", "a", ScopeDirection.NARROW),
         ([], None, ScopeDirection.WIDEN),
         (["a"], None, ScopeDirection.WIDEN),
-        # [] fetches nothing.
         ([], ["a"], ScopeDirection.WIDEN),
         (["a"], [], ScopeDirection.NARROW),
         (["a"], ["a", "b"], ScopeDirection.WIDEN),
@@ -378,18 +375,13 @@ def test_scoped_backfill_is_none_when_two_include_fields_widen() -> None:
         # No change, or only a cosmetic change.
         ({}, {}),
         ({}, {"batch_size": 20}),
-        # Narrowing or both.
         ({"spaces": ["a", "b"]}, {"spaces": ["a"]}),
         ({"spaces": ["a"]}, {"spaces": ["b"]}),
-        # empty_means_all: widening to everything has no delta.
         ({"spaces": ["a"]}, {"spaces": None}),
-        # A widening that is not a ScopeInclude field.
         ({"skipped": ["s"]}, {"skipped": None}),
         ({}, {"include_archived": True}),
-        # Opaque, or a changed dependency.
         ({"query": "a"}, {"query": "b"}),
         ({"spaces": ["a"]}, {"spaces": ["a", "b"], "regex_mode": True}),
-        # Identity or behavior next to a widening.
         ({"spaces": ["a"]}, {"spaces": ["a", "b"], "owner": "other"}),
         ({"spaces": ["a"]}, {"spaces": ["a", "b"], "parse_tables": True}),
         ({"spaces": ["a"]}, {"spaces": ["a", "b"], "unclassified": 1}),

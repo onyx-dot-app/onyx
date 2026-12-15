@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
-import PluginsPage from "@/sections/plugins/PluginsPage";
+import CustomizePluginsPage from "@/sections/customize/CustomizePluginsPage";
 
-export default function PluginsLayout({ children }: { children: ReactNode }) {
+// The page renders the list or one subpage from the path. It stays mounted,
+// so its search and data stay across subpages.
+export default function Layout({ children }: { children: ReactNode }) {
   return (
     <>
-      <PluginsPage />
       {children}
+      <CustomizePluginsPage />
     </>
   );
 }

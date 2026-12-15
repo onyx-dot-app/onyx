@@ -167,9 +167,7 @@ func (s *Store) checkData(size int64, sum string) (string, error) {
 	return sum, nil
 }
 
-// spool writes exactly size bytes of r to a new temporary file in dir and
-// checks the SHA-256. It returns the temp name and the hex SHA-256.
-func spool(ctx context.Context, root *os.Root, dir string, size int64, want string, mode fs.FileMode, r io.Reader) (string, string, error) {
+func (s *Store) spool(ctx context.Context, root *os.Root, dir string, size int64, want string, mode fs.FileMode, r io.Reader) (string, string, error) {
 	tmp := path.Join(dir, randName(writePrefix))
 	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
@@ -195,6 +193,9 @@ func spool(ctx context.Context, root *os.Root, dir string, size int64, want stri
 		return "", "", fmt.Errorf("%w: sha256 of the data is %s, the header says %s", ErrInvalid, got, want)
 	}
 	if err := f.Chmod(mode); err != nil {
+		return "", "", err
+	}
+	if err := s.ownFile(f, tmp); err != nil {
 		return "", "", err
 	}
 	if err := f.Close(); err != nil {
@@ -223,24 +224,17 @@ func (s *Store) Write(ctx context.Context, sessionID string, spec WriteSpec, r i
 	if err != nil {
 		return Info{}, "", err
 	}
-	rel, err := cleanPath(spec.Path)
-	if err != nil {
-		return Info{}, "", err
-	}
-	if rel == "." {
-		return Info{}, "", fmt.Errorf("%w: path is required", ErrInvalid)
-	}
 	mode := fs.FileMode(spec.Mode) & fs.ModePerm
 	if mode == 0 {
 		mode = 0o644
 	}
-	root, err := s.openSession(sessionID, true)
+	root, rel, shown, err := s.openWrite(sessionID, spec.Path, spec.MakeParents)
 	if err != nil {
 		return Info{}, "", err
 	}
 	defer func() { _ = root.Close() }()
 	dir := parentOf(rel)
-	if err := ensureDir(root, dir, spec.MakeParents); err != nil {
+	if err := s.ensureDir(root, dir, spec.MakeParents); err != nil {
 		return Info{}, "", err
 	}
 	if fi, err := root.Lstat(rel); err == nil {
@@ -251,7 +245,7 @@ func (s *Store) Write(ctx context.Context, sessionID string, spec WriteSpec, r i
 			return Info{}, "", fmt.Errorf("%w: %s is a directory", ErrInvalid, rel)
 		}
 	}
-	tmp, sum, err := spool(ctx, root, dir, spec.Size, want, mode, r)
+	tmp, sum, err := s.spool(ctx, root, dir, spec.Size, want, mode, r)
 	if err != nil {
 		return Info{}, "", err
 	}
@@ -268,7 +262,26 @@ func (s *Store) Write(ctx context.Context, sessionID string, spec WriteSpec, r i
 	if err != nil {
 		return Info{}, "", err
 	}
-	return infoOf(rel, fi), sum, nil
+	return infoOf(shown, fi), sum, nil
+}
+
+func (s *Store) openWrite(sessionID, p string, mkParents bool) (*os.Root, string, string, error) {
+	if sessionID == "" {
+		e, err := s.openVMEntry(p, mkParents, true)
+		return e.root, e.name, e.abs, err
+	}
+	rel, err := cleanPath(p)
+	if err != nil {
+		return nil, "", "", err
+	}
+	if rel == "." {
+		return nil, "", "", fmt.Errorf("%w: path is required", ErrInvalid)
+	}
+	root, err := s.openSession(sessionID, true)
+	if err != nil {
+		return nil, "", "", err
+	}
+	return root, rel, rel, nil
 }
 
 // linkNoReplace moves tmp to name unless name exists.
@@ -279,12 +292,12 @@ func linkNoReplace(root *os.Root, tmp, name string) error {
 	return root.Remove(tmp)
 }
 
-func ensureDir(root *os.Root, dir string, create bool) error {
+func (s *Store) ensureDir(root *os.Root, dir string, create bool) error {
 	if dir == "." {
 		return nil
 	}
 	if create {
-		return fsErr(root.MkdirAll(dir, 0o755))
+		return s.mkdirAll(root, dir)
 	}
 	fi, err := root.Stat(dir)
 	if err != nil {
@@ -340,10 +353,10 @@ func (s *Store) Upload(ctx context.Context, sessionID string, spec UploadSpec, r
 		return Info{}, "", err
 	}
 	defer func() { _ = root.Close() }()
-	if err := ensureDir(root, dir, true); err != nil {
+	if err := s.ensureDir(root, dir, true); err != nil {
 		return Info{}, "", err
 	}
-	tmp, sum, err := spool(ctx, root, dir, spec.Size, want, 0o644, r)
+	tmp, sum, err := s.spool(ctx, root, dir, spec.Size, want, 0o644, r)
 	if err != nil {
 		return Info{}, "", err
 	}
@@ -456,6 +469,9 @@ func (l *lister) dir(ctx context.Context, rel string, depth int) error {
 		if rel != "." {
 			child = rel + "/" + name
 		}
+		if l.t.denied(child) {
+			continue
+		}
 		fi, err := e.Info()
 		if err != nil {
 			continue
@@ -542,14 +558,16 @@ func setOf(names []string) map[string]bool {
 // Delete removes a file or a link, or a directory with recursive. It
 // reports false if the path did not exist.
 func (s *Store) Delete(sessionID, p string, recursive bool) (bool, error) {
-	rel, err := cleanPath(p)
-	if err != nil {
-		return false, err
+	var root *os.Root
+	var rel, vmReal string
+	var err error
+	if sessionID == "" {
+		var e vmEntry
+		e, err = s.openVMEntry(p, false, false)
+		root, rel, vmReal = e.root, e.name, e.real
+	} else {
+		root, rel, err = s.openDelete(sessionID, p)
 	}
-	if rel == "." {
-		return false, fmt.Errorf("%w: cannot delete the session directory", ErrInvalid)
-	}
-	root, err := s.openSession(sessionID, false)
 	if errors.Is(err, ErrNotFound) {
 		return false, nil
 	}
@@ -568,7 +586,167 @@ func (s *Store) Delete(sessionID, p string, recursive bool) (bool, error) {
 		if !recursive {
 			return false, fmt.Errorf("%w: %s is a directory; set recursive", ErrInvalid, rel)
 		}
+		if vmReal != "" {
+			if err := s.checkVMTree(vmReal); err != nil {
+				return false, err
+			}
+		}
 		return true, fsErr(root.RemoveAll(rel))
 	}
 	return true, fsErr(root.Remove(rel))
+}
+
+func (s *Store) openDelete(sessionID, p string) (*os.Root, string, error) {
+	rel, err := cleanPath(p)
+	if err != nil {
+		return nil, "", err
+	}
+	if rel == "." {
+		return nil, "", fmt.Errorf("%w: cannot delete the session directory", ErrInvalid)
+	}
+	root, err := s.openSession(sessionID, false)
+	return root, rel, err
+}
+
+// Stat limits: paths per call, and their bytes in all, so the request fits
+// the daemon's gRPC message limit (4 MiB) and the answer, with a link
+// target of at most 4,096 bytes per path, the 16 MiB pass-through limit.
+const (
+	MaxStatPaths     = 1000
+	MaxStatPathBytes = 1 << 20
+)
+
+// StatErr is why a path's target has no facts.
+type StatErr int
+
+// Stat target errors.
+const (
+	StatOK StatErr = iota
+	// StatMissing: the path or a link on it leads to nothing.
+	StatMissing
+	// StatEscapes: a link on the path leads out of the session directory.
+	StatEscapes
+	// StatLoop: the links on the path loop.
+	StatLoop
+	// StatOther: another error, such as a file used as a directory.
+	StatOther
+)
+
+// PathStat is what Stat reports for one path: its own entry (Lstat) and,
+// through its links inside the session directory, its target (Stat).
+type PathStat struct {
+	Path string
+	// The entry itself (a broken link exists).
+	Exists bool
+	Type   Type
+	Mode   uint32
+	// LinkTarget is the stored target of a link; bytes that are not valid
+	// UTF-8 become U+FFFD.
+	LinkTarget string
+	// The target, set when TargetErr is StatOK.
+	TargetErr  StatErr
+	TargetType Type
+	TargetMode uint32
+	// Device and Inode identify the target: two paths with the same
+	// identity name one file.
+	Device, Inode uint64
+}
+
+// Stat reports what os.Root knows of session paths, one at a time. It reads
+// no content and fails only for the whole request (a bad path, a limit, a
+// cancel); a missing path or a link that leaves the session is a per-path
+// answer. A session that has no directory yet has only missing paths.
+func (s *Store) Stat(ctx context.Context, sessionID string, paths []string) ([]PathStat, error) {
+	if sessionID == "" {
+		return nil, fmt.Errorf("%w: StatFiles needs a session_id", ErrInvalid)
+	}
+	if len(paths) > MaxStatPaths {
+		return nil, fmt.Errorf("%w: %d paths; at most %d per call", ErrLimit, len(paths), MaxStatPaths)
+	}
+	size := 0
+	for _, p := range paths {
+		size += len(p)
+	}
+	if size > MaxStatPathBytes {
+		return nil, fmt.Errorf("%w: %d bytes of paths; at most %d per call", ErrLimit, size, MaxStatPathBytes)
+	}
+	rels := make([]string, len(paths))
+	for i, p := range paths {
+		rel, err := cleanPath(p)
+		if err != nil {
+			return nil, err
+		}
+		rels[i] = rel
+	}
+	out := make([]PathStat, len(rels))
+	sr, err := s.openSession(sessionID, false)
+	if errors.Is(err, ErrNotFound) {
+		for i, rel := range rels {
+			out[i] = PathStat{Path: rel, TargetErr: StatMissing}
+		}
+		return out, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = sr.Close() }()
+	for i, rel := range rels {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		out[i] = statPath(sr, rel)
+	}
+	return out, nil
+}
+
+func statPath(root *os.Root, rel string) PathStat {
+	st := PathStat{Path: rel}
+	if fi, err := root.Lstat(rel); err == nil {
+		st.Exists = true
+		st.Type = typeOf(fi.Mode())
+		st.Mode = uint32(fi.Mode().Perm())
+		if st.Type == TypeSymlink {
+			if target, err := root.Readlink(rel); err == nil {
+				st.LinkTarget = strings.ToValidUTF8(target, "\uFFFD")
+			}
+		}
+	}
+	fi, err := root.Stat(rel)
+	if err != nil {
+		st.TargetErr = statErr(err)
+		return st
+	}
+	st.TargetType = typeOf(fi.Mode())
+	st.TargetMode = uint32(fi.Mode().Perm())
+	if sys, ok := fi.Sys().(*syscall.Stat_t); ok {
+		st.Device, st.Inode = uint64(sys.Dev), uint64(sys.Ino) //nolint:unconvert // Dev is int32 on darwin
+	}
+	return st
+}
+
+var errPathEscapes = func() error {
+	root, err := os.OpenRoot("/")
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = root.Close() }()
+	_, err = root.Lstat("..")
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) {
+		return pathErr.Err
+	}
+	return nil
+}()
+
+func statErr(err error) StatErr {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return StatMissing
+	case errors.Is(err, syscall.ELOOP):
+		return StatLoop
+	case errPathEscapes != nil && errors.Is(err, errPathEscapes):
+		return StatEscapes
+	default:
+		return StatOther
+	}
 }

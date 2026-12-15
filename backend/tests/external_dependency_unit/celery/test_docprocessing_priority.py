@@ -141,7 +141,6 @@ class TestDocprocessingPriorityInDocumentExtraction:
         [
             # First-time indexing (no last_successful_index_time) should get HIGH priority
             (False, OnyxCeleryPriority.HIGH),
-            # Re-indexing (has last_successful_index_time) should get MEDIUM priority
             (True, OnyxCeleryPriority.MEDIUM),
         ],
     )
@@ -163,12 +162,12 @@ class TestDocprocessingPriorityInDocumentExtraction:
     @patch("onyx.background.indexing.run_docfetching.get_redis_client")
     @patch("onyx.background.indexing.run_docfetching.ensure_source_node_exists")
     @patch("onyx.background.indexing.run_docfetching.get_source_node_id_from_cache")
-    @patch("onyx.background.indexing.run_docfetching.get_node_id_from_raw_id")
+    @patch("onyx.background.indexing.run_docfetching.resolve_parent_node_ids")
     @patch("onyx.background.indexing.run_docfetching.cache_hierarchy_nodes_batch")
     def test_docprocessing_priority_based_on_last_successful_index_time(
         self,
         mock_cache_hierarchy_nodes_batch: MagicMock,  # noqa: ARG002
-        mock_get_node_id_from_raw_id: MagicMock,
+        mock_resolve_parent_node_ids: MagicMock,
         mock_get_source_node_id_from_cache: MagicMock,
         mock_ensure_source_node_exists: MagicMock,
         mock_get_redis_client: MagicMock,
@@ -196,12 +195,10 @@ class TestDocprocessingPriorityInDocumentExtraction:
         """
         unique_suffix = uuid4().hex[:8]
 
-        # Determine last_successful_index_time based on the test case
         last_successful_index_time = (
             datetime.now(timezone.utc) if has_successful_index else None
         )
 
-        # Create real database objects
         connector = _create_test_connector(
             db_session, f"test_connector_docproc_{has_successful_index}_{unique_suffix}"
         )
@@ -222,7 +219,6 @@ class TestDocprocessingPriorityInDocumentExtraction:
         )
 
         try:
-            # Setup mocks
             mock_batch_storage = MagicMock()
             mock_get_batch_storage.return_value = mock_batch_storage
 
@@ -240,33 +236,22 @@ class TestDocprocessingPriorityInDocumentExtraction:
             mock_redis_client.expire.return_value = True
             mock_get_redis_client.return_value = mock_redis_client
 
-            # Mock hierarchy/cache functions
-            mock_ensure_source_node_exists.return_value = 1  # Return a valid node ID
-            mock_get_source_node_id_from_cache.return_value = (
-                1  # Return a valid source node ID
-            )
-            mock_get_node_id_from_raw_id.return_value = (
-                None,
-                False,
-            )  # (node_id, found)
+            mock_ensure_source_node_exists.return_value = 1
+            mock_get_source_node_id_from_cache.return_value = 1
+            mock_resolve_parent_node_ids.return_value = {}
             # cache_hierarchy_nodes_batch doesn't need a return value (returns None)
 
-            # Create checkpoint mocks - initial checkpoint has_more=True, final has_more=False
             mock_initial_checkpoint = MagicMock(has_more=True)
             mock_final_checkpoint = MagicMock(has_more=False)
 
-            # get_latest_valid_checkpoint returns (checkpoint, resuming_from_checkpoint)
             mock_get_latest_valid_checkpoint.return_value = (
                 mock_initial_checkpoint,
                 False,
             )
 
-            # Create a mock connector runner that yields one document batch
             mock_connector = MagicMock()
             mock_connector_runner = MagicMock()
             mock_connector_runner.connector = mock_connector
-            # The connector runner yields (document_batch, hierarchy_nodes, failure, next_checkpoint)
-            # We provide one batch of documents to trigger a send_task call
             mock_doc = MagicMock()
             mock_doc.to_short_descriptor.return_value = "test_doc"
             mock_doc.sections = []
@@ -281,11 +266,9 @@ class TestDocprocessingPriorityInDocumentExtraction:
             mock_get_recent_completed_attempts.return_value = iter([])
             mock_get_last_successful_attempt_poll_range_end.return_value = 0
 
-            # Mock celery app to capture task submission
             mock_celery_app = MagicMock()
             mock_celery_app.send_task.return_value = MagicMock()
 
-            # Call the function
             connector_document_extraction(
                 app=mock_celery_app,
                 index_attempt_id=index_attempt.id,
@@ -295,7 +278,6 @@ class TestDocprocessingPriorityInDocumentExtraction:
                 callback=None,
             )
 
-            # Verify send_task was called with the expected priority for docprocessing
             assert mock_celery_app.send_task.called, "send_task should have been called"
             call_kwargs = mock_celery_app.send_task.call_args
             actual_priority = call_kwargs.kwargs["priority"]
@@ -346,11 +328,11 @@ class TestDocprocessingPriorityInDocumentExtraction:
 @patch("onyx.background.indexing.run_docfetching.get_redis_client")
 @patch("onyx.background.indexing.run_docfetching.ensure_source_node_exists")
 @patch("onyx.background.indexing.run_docfetching.get_source_node_id_from_cache")
-@patch("onyx.background.indexing.run_docfetching.get_node_id_from_raw_id")
+@patch("onyx.background.indexing.run_docfetching.resolve_parent_node_ids")
 @patch("onyx.background.indexing.run_docfetching.cache_hierarchy_nodes_batch")
 def test_running_future_attempt_gets_boost_when_reindex_finalizes(
     mock_cache_hierarchy_nodes_batch: MagicMock,  # noqa: ARG001
-    mock_get_node_id_from_raw_id: MagicMock,
+    mock_resolve_parent_node_ids: MagicMock,
     mock_get_source_node_id_from_cache: MagicMock,
     mock_ensure_source_node_exists: MagicMock,
     mock_get_redis_client: MagicMock,
@@ -398,7 +380,7 @@ def test_running_future_attempt_gets_boost_when_reindex_finalizes(
         mock_get_redis_client.return_value = mock_redis_client
         mock_ensure_source_node_exists.return_value = 1
         mock_get_source_node_id_from_cache.return_value = 1
-        mock_get_node_id_from_raw_id.return_value = (None, False)
+        mock_resolve_parent_node_ids.return_value = {}
         mock_get_latest_valid_checkpoint.return_value = (
             MagicMock(has_more=True),
             False,

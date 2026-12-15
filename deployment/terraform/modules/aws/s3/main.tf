@@ -166,7 +166,6 @@ data "aws_iam_policy_document" "anonymous_read" {
     }
   }
 
-  # Allow anonymous GetObject from allowed IPs
   dynamic "statement" {
     for_each = var.allow_anonymous_read && length(var.allowed_source_ips) > 0 ? [1] : []
     content {
@@ -210,7 +209,6 @@ data "aws_iam_policy_document" "anonymous_read" {
     }
   }
 
-  # Allow GetObject + ListBucket via a specific S3 gateway VPC endpoint
   dynamic "statement" {
     for_each = length(var.s3_vpc_endpoint_id) > 0 ? [1] : []
     content {

@@ -28,8 +28,8 @@ test("a new account gets the realm, and the connector config does not", () => {
     content_type: "articles",
     [NEW_ACCOUNT_FIELD]: {
       ...initialNewAccountValues(spec),
-      zendesk_email: "admin@acme.com",
-      zendesk_token: "token",
+      zendesk_client_id: "onyx_indexer",
+      zendesk_client_secret: "secret",
     },
   };
 
@@ -40,8 +40,9 @@ test("a new account gets the realm, and the connector config does not", () => {
   );
 
   expect(draft?.credential_json).toEqual({
-    zendesk_email: "admin@acme.com",
-    zendesk_token: "token",
+    authentication_method: "oauth_client",
+    zendesk_client_id: "onyx_indexer",
+    zendesk_client_secret: "secret",
     zendesk_subdomain: "acme",
   });
   expect(
@@ -98,4 +99,62 @@ test("a Microsoft certificate account is not ready without its file", () => {
   });
 
   expect(draft).toBeNull();
+});
+
+test("a file share account saves without the permission sync fields", () => {
+  const source = ValidSources.Smb;
+  const spec = typedAccountSpec(source);
+  if (spec === null) throw new Error("A file share takes a typed account");
+  const schema = newAccountSchema(spec, MESSAGES);
+  const signIn = { smb_username: "svc-onyx", smb_password: "secret" };
+
+  expect(
+    typedDraft(source, schema, {
+      [NEW_ACCOUNT_FIELD]: { ...initialNewAccountValues(spec), ...signIn },
+    })?.credential_json
+  ).toEqual({ authentication_method: "ntlm", ...signIn });
+
+  const directory = {
+    ldap_host: "dc01.corp.example.com",
+    ldap_tls: "starttls",
+    ldap_port: "389",
+    ldap_ca_cert:
+      "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----",
+  };
+  expect(
+    typedDraft(source, schema, {
+      [NEW_ACCOUNT_FIELD]: {
+        ...initialNewAccountValues(spec),
+        ...signIn,
+        ...directory,
+      },
+    })?.credential_json
+  ).toEqual({ authentication_method: "ntlm", ...signIn, ...directory });
+});
+
+test("a file share account with Kerberos needs its realm", () => {
+  const source = ValidSources.Smb;
+  const spec = typedAccountSpec(source);
+  if (spec === null) throw new Error("A file share takes a typed account");
+  const schema = newAccountSchema(spec, MESSAGES);
+  const account = {
+    ...initialNewAccountValues(spec),
+    authentication_method: "kerberos",
+    smb_username: "svc-onyx",
+    smb_password: "secret",
+  };
+
+  expect(
+    typedDraft(source, schema, { [NEW_ACCOUNT_FIELD]: account })
+  ).toBeNull();
+  expect(
+    typedDraft(source, schema, {
+      [NEW_ACCOUNT_FIELD]: { ...account, kerberos_realm: "CORP.EXAMPLE.COM" },
+    })?.credential_json
+  ).toEqual({
+    authentication_method: "kerberos",
+    smb_username: "svc-onyx",
+    smb_password: "secret",
+    kerberos_realm: "CORP.EXAMPLE.COM",
+  });
 });

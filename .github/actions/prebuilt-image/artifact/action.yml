@@ -1,0 +1,72 @@
+name: Image digest artifact
+description: Save or restore an immutable image reference from a verified workflow run.
+inputs:
+  prefix:
+    description: Artifact name prefix for the image or layer manifest.
+    required: true
+  repository:
+    description: Registry repository that holds the manifest. Required for lookups.
+    required: false
+  lookup-pr:
+    description: Look for a digest from the same PR before checking main.
+    default: "true"
+  digest:
+    description: Manifest digest to save. Leave empty to restore.
+    required: false
+outputs:
+  digest:
+    description: Verified digest from a previous run.
+    value: ${{ steps.restore.outputs.digest }}
+runs:
+  using: composite
+  steps:
+    - name: Find a digest from this PR or main
+      id: restore
+      if: inputs.digest == ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ inputs.lookup-pr == 'true' && github.event.pull_request.head.repo.id == github.event.repository.id && github.event.pull_request.number || '' }}
+        HEAD_BRANCH: ${{ github.head_ref }}
+        ARTIFACT_PREFIX: ${{ inputs.prefix }}
+        IMAGE_REPO: ${{ inputs.repository }}
+      run: |
+        : "${IMAGE_REPO:?The repository input is required to restore a digest}"
+        scopes=(main)
+        if [[ -n "$PR_NUMBER" ]]; then
+          scopes=("pr-$PR_NUMBER" main)
+        fi
+        for scope in "${scopes[@]}"; do
+          status=0
+          timeout 15 bash "$GITHUB_ACTION_PATH/restore.sh" "$scope" || status=$?
+          case $status in
+            0) exit 0 ;;
+            3) echo "No reusable image digest found for $scope." ;;
+            *) echo "::warning::Could not look up the image digest for $scope (exit $status)." ;;
+          esac
+        done
+
+    - name: Prepare the digest for upload
+      id: write
+      if: >-
+        inputs.digest != '' &&
+        ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.repository.id))
+      shell: bash
+      env:
+        DIGEST: ${{ inputs.digest }}
+      run: |
+        [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+        dir=$(mktemp -d "$RUNNER_TEMP/image-digest.XXXXXXXX")
+        printf '%s\n' "$DIGEST" > "$dir/digest"
+        echo "path=$dir/digest" >> "$GITHUB_OUTPUT"
+
+    - name: Save the digest artifact
+      if: steps.write.outputs.path != ''
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      continue-on-error: true
+      with:
+        name: ${{ inputs.prefix }}${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }}
+        path: ${{ steps.write.outputs.path }}
+        retention-days: 7
+        overwrite: true

@@ -1,4 +1,3 @@
-// Serve PDF.js support files from the same origin, pinned to the renderer version.
 const { cpSync, mkdirSync } = require("node:fs");
 const path = require("node:path");
 const pdfjsRoot = path.dirname(require.resolve("pdfjs-dist/package.json"));

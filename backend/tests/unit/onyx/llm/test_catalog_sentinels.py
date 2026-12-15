@@ -147,13 +147,27 @@ def test_uncataloged_name_falls_back_to_chat(
 
 def test_image_generation_models_skip_pruned_and_dated_snapshots() -> None:
     models = model_catalog.iter_image_generation_models(LlmProviderNames.OPENAI)
-    assert "gpt-image-2" in models
+    assert "gpt-image-2.5-flare" in models
+    assert "gpt-image-2" not in models  # deprecated upstream
     assert "gpt-image-1" not in models
     assert "dall-e-3" not in models
     assert "gpt-image-2-2026-04-21" not in models
     assert "gpt-image-1.5" not in models
     assert "gpt-image-1.5-2025-12-16" not in models
     assert all("/" not in model for model in models)
+
+
+def test_image_generation_models_skip_bedrock_end_of_life_models() -> None:
+    """Bedrock returns 404 for these models; the feed still lists them."""
+    models = model_catalog.iter_image_generation_models(LlmProviderNames.BEDROCK)
+    assert "stability.stable-image-core-v1:1" in models
+    for retired in (
+        "amazon.titan-image-generator-v1",
+        "stability.sd3-large-v1:0",
+        "stability.stable-image-core-v1:0",
+        "stability.stable-image-ultra-v1:0",
+    ):
+        assert retired not in models
 
 
 def test_is_recommended_image_model_follows_the_listing_provider() -> None:
@@ -204,3 +218,28 @@ def test_supplement_status_only_entry_is_not_added_as_model(
         assert "img-a" not in model_catalog._catalog()["openai"]["models"]
     finally:
         model_catalog._catalog.cache_clear()
+
+
+def test_azure_offers_no_catalog_image_models() -> None:
+    """Azure image models are deployments the admin names; the deployments
+    listing reports them, not the catalog."""
+    assert (
+        model_catalog.iter_image_generation_models(
+            LlmProviderNames.AZURE, recommended_only=False
+        )
+        == []
+    )
+    assert model_catalog.iter_image_generation_models(LlmProviderNames.OPENAI)
+
+
+def test_azure_lists_image_models_for_classification_but_recommends_none() -> None:
+    """The Azure form tells a typed image deployment from a chat one with the
+    mode lookup the deployments listing uses; Azure still recommends no
+    catalog image model."""
+    names = model_catalog.image_generation_model_names()
+
+    assert {"gpt-image-1", "dall-e-3"} <= set(names)
+    assert "gpt-4o" not in names
+    assert not model_catalog.is_recommended_image_model(
+        LlmProviderNames.AZURE, "gpt-image-1"
+    )

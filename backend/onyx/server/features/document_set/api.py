@@ -9,6 +9,7 @@ from onyx.auth.permissions import (
 from onyx.auth.scoped_permissions import (
     assert_within_scope,
 )
+from onyx.background.celery.tasks.beat_schedule import BEAT_EXPIRES_DEFAULT
 from onyx.background.celery.versioned_apps.client import app as client_app
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.configs.constants import OnyxCeleryPriority, OnyxCeleryTask
@@ -40,9 +41,38 @@ from onyx.server.features.document_set.models import (
     DocumentSetSummary,
     DocumentSetUpdateRequest,
 )
+from onyx.utils.audit import (
+    AuditAction,
+    AuditOutcome,
+    actor_from_user,
+    emit_audit_event,
+)
 from shared_configs.contextvars import get_current_tenant_id
 
 router = APIRouter(prefix="/manage")
+
+
+def _emit_document_set_event(
+    action: AuditAction,
+    user: User,
+    document_set_id: int,
+    request: DocumentSetCreationRequest | DocumentSetUpdateRequest | None = None,
+) -> None:
+    emit_audit_event(
+        action,
+        AuditOutcome.SUCCESS,
+        actor=actor_from_user(user),
+        resource_type="document_set",
+        resource_id=document_set_id,
+        extra=(
+            request.model_dump(
+                mode="json",
+                include={"name", "is_public", "cc_pair_ids", "users", "groups"},
+            )
+            if request is not None
+            else None
+        ),
+    )
 
 
 @router.post("/admin/document-set")
@@ -54,7 +84,6 @@ def create_document_set(
     db_session: Session = Depends(get_session),
     tenant_id: str = Depends(get_current_tenant_id),
 ) -> int:
-    # GATE 2 write authorization (see assert_within_scope).
     assert_within_scope(
         user,
         db_session,
@@ -71,12 +100,19 @@ def create_document_set(
         )
     except Exception as e:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e))
+    _emit_document_set_event(
+        AuditAction.DOCUMENT_SET_CREATE,
+        user,
+        document_set_db_model.id,
+        document_set_creation_request,
+    )
 
     if not DISABLE_VECTOR_DB:
         client_app.send_task(
             OnyxCeleryTask.CHECK_FOR_VESPA_SYNC_TASK,
             kwargs={"tenant_id": tenant_id},
             priority=OnyxCeleryPriority.HIGH,
+            expires=BEAT_EXPIRES_DEFAULT,
         )
 
     return document_set_db_model.id
@@ -170,12 +206,19 @@ def patch_document_set(
         )
     except Exception as e:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e))
+    _emit_document_set_event(
+        AuditAction.DOCUMENT_SET_UPDATE,
+        user,
+        document_set_update_request.id,
+        document_set_update_request,
+    )
 
     if not DISABLE_VECTOR_DB:
         client_app.send_task(
             OnyxCeleryTask.CHECK_FOR_VESPA_SYNC_TASK,
             kwargs={"tenant_id": tenant_id},
             priority=OnyxCeleryPriority.HIGH,
+            expires=BEAT_EXPIRES_DEFAULT,
         )
 
 
@@ -216,6 +259,7 @@ def delete_document_set(
         )
     except Exception as e:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e))
+    _emit_document_set_event(AuditAction.DOCUMENT_SET_DELETE, user, document_set_id)
 
     if DISABLE_VECTOR_DB:
         db_session.refresh(document_set)
@@ -225,6 +269,7 @@ def delete_document_set(
             OnyxCeleryTask.CHECK_FOR_VESPA_SYNC_TASK,
             kwargs={"tenant_id": tenant_id},
             priority=OnyxCeleryPriority.HIGH,
+            expires=BEAT_EXPIRES_DEFAULT,
         )
 
 

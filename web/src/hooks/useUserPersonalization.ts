@@ -1,14 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { MemoryItem, User, UserPersonalization } from "@/lib/types";
+import { User, UserPersonalization } from "@/lib/types";
 
 const DEFAULT_PERSONALIZATION: UserPersonalization = {
   name: "",
+  preferred_name: "",
   role: "",
   memories: [],
   use_memories: true,
   enable_memory_tool: true,
+  search_past_chats: true,
   user_preferences: "",
 };
 
@@ -19,6 +21,7 @@ function derivePersonalizationFromUser(user: User | null): UserPersonalization {
 
   return {
     name: user.personalization.name ?? "",
+    preferred_name: user.personalization.preferred_name ?? "",
     role: user.personalization.role ?? "",
     memories: [...(user.personalization.memories ?? [])],
     use_memories:
@@ -26,12 +29,15 @@ function derivePersonalizationFromUser(user: User | null): UserPersonalization {
     enable_memory_tool:
       user.personalization.enable_memory_tool ??
       DEFAULT_PERSONALIZATION.enable_memory_tool,
+    search_past_chats:
+      user.personalization.search_past_chats ??
+      DEFAULT_PERSONALIZATION.search_past_chats,
     user_preferences: user.personalization.user_preferences ?? "",
   };
 }
 
 interface UseUserPersonalizationOptions {
-  onSuccess?: (personalization: UserPersonalization) => void;
+  onSuccess?: (saved: Partial<UserPersonalization>) => void;
   onError?: (error: unknown) => void;
 }
 
@@ -43,7 +49,7 @@ interface UseUserPersonalizationOptions {
  * optimistic updates and error handling.
  *
  * @param user - The current user object containing personalization data
- * @param persistPersonalization - Async function to persist personalization changes to the server
+ * @param persistPersonalization - Async function to persist a personalization patch to the server
  * @param options - Optional callbacks for success and error handling
  * @param options.onSuccess - Callback invoked when personalization is successfully saved
  * @param options.onError - Callback invoked when personalization save fails
@@ -54,14 +60,12 @@ interface UseUserPersonalizationOptions {
  * import useUserPersonalization from "@/hooks/useUserPersonalization";
  * import { useUser } from "@/providers/UserProvider";
  *
- * function PersonalizationSettings() {
+ * function ExampleForm() {
  *   const { user, updateUserPersonalization } = useUser();
  *   const {
  *     personalizationValues,
  *     updatePersonalizationField,
  *     toggleUseMemories,
- *     updateMemoryAtIndex,
- *     addMemory,
  *     handleSavePersonalization,
  *     isSavingPersonalization
  *   } = useUserPersonalization(user, updateUserPersonalization, {
@@ -76,7 +80,9 @@ interface UseUserPersonalizationOptions {
  *         onChange={(e) => updatePersonalizationField("name", e.target.value)}
  *       />
  *       <button
- *         onClick={handleSavePersonalization}
+ *         onClick={() =>
+ *           handleSavePersonalization({ name: personalizationValues.name })
+ *         }
  *         disabled={isSavingPersonalization}
  *       >
  *         Save
@@ -89,13 +95,14 @@ interface UseUserPersonalizationOptions {
  * @remarks
  * - Changes are optimistic - UI updates immediately before server persistence
  * - On error, state reverts to the last known good value from the user object
+ * - A save sends only the fields it is given
  * - Memories are automatically trimmed and filtered (empty strings removed) on save
  * - The hook synchronizes with user prop changes to stay in sync with external updates
  */
 export default function useUserPersonalization(
   user: User | null,
   persistPersonalization: (
-    personalization: UserPersonalization
+    patch: Partial<UserPersonalization>
   ) => Promise<void>,
   options?: UseUserPersonalizationOptions
 ) {
@@ -116,7 +123,7 @@ export default function useUserPersonalization(
   }, [basePersonalization]);
 
   const updatePersonalizationField = useCallback(
-    (field: "name" | "role", value: string) => {
+    (field: "name" | "preferred_name" | "role", value: string) => {
       setPersonalizationValues((prev) => ({
         ...prev,
         [field]: value,
@@ -139,6 +146,13 @@ export default function useUserPersonalization(
     }));
   }, []);
 
+  const toggleSearchPastChats = useCallback((enabled: boolean) => {
+    setPersonalizationValues((prev) => ({
+      ...prev,
+      search_past_chats: enabled,
+    }));
+  }, []);
+
   const updateUserPreferences = useCallback((value: string) => {
     setPersonalizationValues((prev) => ({
       ...prev,
@@ -146,55 +160,22 @@ export default function useUserPersonalization(
     }));
   }, []);
 
-  const updateMemoryAtIndex = useCallback((index: number, value: string) => {
-    setPersonalizationValues((prev) => {
-      const updatedMemories = [...prev.memories];
-      const existing = updatedMemories[index];
-      if (existing) {
-        updatedMemories[index] = { ...existing, content: value };
-      }
-      return {
-        ...prev,
-        memories: updatedMemories,
-      };
-    });
-  }, []);
-
-  const addMemory = useCallback(() => {
-    setPersonalizationValues((prev) => ({
-      ...prev,
-      memories: [...prev.memories, { id: null, content: "" }],
-    }));
-  }, []);
-
-  const setMemories = useCallback((memories: MemoryItem[]) => {
-    setPersonalizationValues((prev) => ({
-      ...prev,
-      memories,
-    }));
-  }, []);
-
+  // Sends only `patch`, so a save never overwrites fields the caller does not
+  // show, e.g. memories the memory tool added in another tab.
   const handleSavePersonalization = useCallback(
-    async (overrides?: Partial<UserPersonalization>, silent?: boolean) => {
+    async (patch: Partial<UserPersonalization>, silent?: boolean) => {
       setIsSavingPersonalization(true);
 
-      const valuesToSave = { ...personalizationValues, ...overrides };
-      const trimmedMemories = valuesToSave.memories
-        .map((memory) => ({ ...memory, content: memory.content.trim() }))
-        .filter((memory) => memory.content.length > 0);
-
-      const updatedPersonalization: UserPersonalization = {
-        ...valuesToSave,
-        memories: trimmedMemories,
-      };
-
       try {
-        await persistPersonalization(updatedPersonalization);
-        setPersonalizationValues(updatedPersonalization);
+        await persistPersonalization(patch);
+        setPersonalizationValues((previous) => ({
+          ...previous,
+          ...patch,
+        }));
         if (!silent) {
-          onSuccess?.(updatedPersonalization);
+          onSuccess?.(patch);
         }
-        return updatedPersonalization;
+        return patch;
       } catch (error) {
         setPersonalizationValues(basePersonalization);
         if (!silent) {
@@ -205,13 +186,7 @@ export default function useUserPersonalization(
         setIsSavingPersonalization(false);
       }
     },
-    [
-      basePersonalization,
-      onError,
-      onSuccess,
-      persistPersonalization,
-      personalizationValues,
-    ]
+    [basePersonalization, onError, onSuccess, persistPersonalization]
   );
 
   return {
@@ -219,10 +194,8 @@ export default function useUserPersonalization(
     updatePersonalizationField,
     toggleUseMemories,
     toggleEnableMemoryTool,
+    toggleSearchPastChats,
     updateUserPreferences,
-    updateMemoryAtIndex,
-    addMemory,
-    setMemories,
     handleSavePersonalization,
     isSavingPersonalization,
   };

@@ -1,13 +1,13 @@
 # microvm
 
-Go module that runs Onyx Craft micro-VMs on Firecracker. Linear project P-ENG-224.
+Go module that runs Onyx Craft micro-VMs on Firecracker.
 
 - `cmd/host-agent/`: the host agent. One process per Craft node. It runs the Firecracker VMs.
 - `proto/hostagent/v1/`: the gRPC API of the host agent, with the generated Go code.
 - `internal/`: the agent packages.
 - `cmd/guest-daemon/`: the guest daemon (runs inside each VM; see its README). `cmd/egress-relay/`: the in-guest egress relay.
 
-Nothing deploys the agent yet. The Helm DaemonSet (ENG-4583) adds it behind `SANDBOX_RUNTIME=firecracker`.
+Nothing deploys the agent yet. The Helm DaemonSet adds it behind `SANDBOX_RUNTIME=firecracker`.
 
 ## Host agent
 
@@ -42,13 +42,15 @@ Rules for the Create parameters:
 
 - `vcpus` and `mem_mib` must equal the template's. A snapshot restore keeps the template's shape
   (`TEMPLATE_SHAPE_MISMATCH`).
+- Onyx requests a 32 GiB scratch disk by default and keeps larger template disks. The template stays
+  small (1 GiB by default); per-VM growth is sparse. Existing VMs keep their size until recreated.
 - `scratch_gib` must be at least the template's scratch size, and at most `--max-scratch-gib`. The scratch
   disk can only grow. The agent extends the disk and tells Firecracker the new size. The guest daemon must
   then grow the file system in `Init` with the `EXT4_IOC_RESIZE_FS` ioctl on the mount point (the online
   grow that `resize2fs` uses; the sandbox image has no e2fsprogs).
 - `generation` is unique on the node and increases with each new VM instance. It starts from the wall
-  clock, so it also increases across agent restarts. It is the host-side boot ID of a VM instance
-  (ENG-4606): every Create that makes a new VM (a snapshot restore) gets a new one. A repeated, idempotent
+  clock, so it also increases across agent restarts. It is the host-side boot ID of a VM instance:
+  every Create that makes a new VM (a snapshot restore) gets a new one. A repeated, idempotent
   Create returns the existing VM and its generation, so it is not a new boot. The guest's own
   `/proc/sys/kernel/random/boot_id` is the same in every clone of a template, so it is not an identity.
   The api_server passes the generation to the daemon's `Init` after each restore.
@@ -56,7 +58,7 @@ Rules for the Create parameters:
 The agent serves the API on a Unix socket (`<data-dir>/run/host-agent.sock`, mode 0600, root only) and,
 with `--listen`, on an mTLS TCP listener for the api_server (D2):
 
-- `--tls-cert`, `--tls-key`: the agent's certificate and key (PEM files; Helm mounts them, ENG-4583).
+- `--tls-cert`, `--tls-key`: the agent's certificate and key (PEM files; Helm mounts them).
 - `--client-ca`: the api_server CA. The listener needs a client certificate that chains to it (TLS 1.3).
   A client with no certificate, or with one from another CA, fails the handshake.
 - `--client-allowed-sans`: optional comma-separated DNS or URI SANs. If set, the client certificate must
@@ -74,7 +76,8 @@ with `--listen`, on an mTLS TCP listener for the api_server (D2):
 - Both listeners serve the same API.
 
 `Dial(sandbox_id, guest_port, generation)` is a bidirectional stream of byte frames to a vsock port of a
-running VM, for example the app preview (3010). Only the ports in `--dial-ports` (default `3010`) are
+running VM: the app preview (3010) or the browser service relay of the guest daemon (3011, see
+`cmd/guest-daemon/README.md`). Only the ports in `--dial-ports` (default `3010,3011`) are
 allowed (`PORT_NOT_ALLOWED`). Dial always refuses the guest daemon port (`--daemon-port`) with
 `PORT_NOT_ALLOWED`, also if `--dial-ports` names it: use the pass-through. The agent does not start with
 an empty `--dial-ports`. If nothing in the VM accepts the connection, the call fails with
@@ -83,7 +86,8 @@ an empty `--dial-ports`. If nothing in the VM accepts the connection, the call f
 have at most `--dial-max-streams` open Dial streams (default 64); more fail with `DIAL_LIMIT`
 (`RESOURCE_EXHAUSTED`). A failed write to the guest also ends the call with `GUEST_UNREACHABLE`. When the
 client ends its send side, the agent keeps reading until the guest closes, because Firecracker turns a
-host half-close into a full close.
+host half-close into a full close. Dial has no idle timeout: a browser viewer stream can be quiet for
+minutes.
 
 ### Guest daemon pass-through
 
@@ -141,7 +145,10 @@ a URL (`internal/server/saves.go`, `internal/transfer`).
   extracts into a staging directory and replaces the session's capture roots only after the size and
   SHA-256 match. A mismatch is `ARCHIVE_MISMATCH` (agent) or `ARCHIVE_INVALID` (daemon); the session
   does not change.
-- URLs and redirect targets must be `https`, unless `--transfer-allow-http` (a test object store).
+- URLs and redirect targets must be `https`, unless `--transfer-allow-http`. The flag then allows
+  `http` to any host: the agent does not check the destination. Use it only for an object store
+  inside the cluster or a test store. The chart sets it only for the bundled in-cluster object
+  store (cluster-internal HTTP).
   `--transfer-timeout` (default 10 min) bounds one upload or one single-GET restore. A ranged restore
   uses one timeout for the whole download (all parts, queued parts included), so set it for the
   longest expected restore. Errors and logs show the URL without its query string.
@@ -170,7 +177,8 @@ process. VMs and their programs keep running; callers retry.
    Each VM gets its own cgroup (the scope) in the host slice, outside the agent's container cgroup, so it
    survives an agent restart. The scope has `memory.max` = guest memory + `--vm-mem-overhead-mib` and
    `cpu.max` = one CPU per vCPU (see Memory, admission and drain). The jailer gives it its own UID/GID (from `--uid-base`, `--uid-count`), a
-   chroot and a PID namespace.
+   chroot and a PID namespace. The agent starts the command in a new, empty network namespace (loopback
+   only), so Firecracker cannot reach the pod network. The VM has no NIC; vsock uses Unix sockets.
 4. The agent checks the PID (`comm` is `firecracker`, the cgroup is the VM scope), restores the snapshot
    and resumes the VM.
 
@@ -178,7 +186,7 @@ Stop first removes everything that names the VM: its relay listener and identity
 connections and its daemon pass-through connection. Only then does it send SIGKILL through a pidfd,
 wait for the exit, stop the scope and remove the chroot (with the vsock socket), and then free the
 jailer UID. A VM exit and a failed start use the same order. So a reused UID or socket path never
-carries the old identity (ENG-4606). The api_server saves the session before it calls Stop. A VM that exits by itself shows as `EXITED`; its
+carries the old identity. The api_server saves the session before it calls Stop. A VM that exits by itself shows as `EXITED`; its
 files are removed at once.
 
 If a cleanup fails, the VM shows as `EXITED` once its process is gone, and a repeat Stop retries the
@@ -202,7 +210,7 @@ temporary file, which is synced and renamed over the record; then the directory 
 
 A `running` record also has `managed`: the number of managed slots, the active slot (`a` or `b`), the
 image behind each slot, and `pending` while a swap runs (see Managed drive). A record without `managed`
-(written before ENG-4614) means one slot.
+(written before managed drive swaps) means one slot.
 
 - A Firecracker process or chroot in the agent's layout with no record is an orphan. The agent kills it.
 - If a record cannot be read, the agent logs it and leaves that VM alone. If the process scan fails, the
@@ -228,6 +236,13 @@ A VM has no network card. Its egress goes guest → vsock port 3128 → the agen
 (`<chroot>/root/v.sock_3128`) → sandbox-proxy (`--egress-proxy`). Design: `plans/craft-fc-d1-egress-identity.md`
 (D1-A). The proxy side is PR #17174 (`backend/onyx/sandbox_proxy/sandbox_identity/signed.py`).
 
+- With `--egress-proxy-tls-ca`, `--egress-proxy-tls-cert` and `--egress-proxy-tls-key`, every proxy
+  connection uses mTLS (TLS 1.3): the relay checks the proxy certificate against the CA and
+  `--egress-proxy-tls-server-name` (default: the `--egress-proxy` host), and shows its client certificate.
+  A failed handshake gets a 502, and so does a proxy alert, close or reset before the proxy's first byte
+  (TLS 1.3 refuses a client certificate after the client handshake ends); the relay never falls back to plain TCP. A partial or unloadable setup
+  stops the agent at start. The relay reads the files again on the next connection after they change.
+  The Helm chart turns this on with Firecracker (`craft.hostAgent.relayTls`, proxy port 8443).
 - The relay reads one request head per connection, with strict parsing (no bare LF, no obs-fold, at most
   64 KiB). A bad head gets a 400 and never reaches the proxy.
 - It removes every `Proxy-Authorization` and `X-Onyx-Session-Hint` from the VM, then adds
@@ -239,7 +254,10 @@ A VM has no network card. Its egress goes guest → vsock port 3128 → the agen
   (Firecracker vsock does not carry a half-close). The idle timeout is `--relay-idle-timeout` (default
   15 min; a value under 180 s becomes 180 s). Every VM connection gets its own proxy connection.
 - One VM can have at most `--relay-max-conns` open relay connections (default 256). The relay closes a
-  new connection over the cap at once, so one VM cannot use up the agent's memory or file descriptors.
+  new connection over the cap at once, so one VM cannot use up the agent's file descriptors. All VMs
+  together can have at most `--relay-max-conns-node` (default 2048), the same way. One connection uses up
+  to about 100 KiB of agent memory (the 64 KiB head buffer, or two 16 KiB copy buffers plus TLS buffers),
+  so the node cap bounds relay memory.
   An accept error (for example `EMFILE`) does not stop the relay: it waits (5 ms, doubling up to 1 s)
   and accepts again.
 - The token is an EdDSA JWT: header `{"alg":"EdDSA","typ":"JWT","kid"}`, claims `sub`
@@ -252,6 +270,14 @@ A VM has no network card. Its egress goes guest → vsock port 3128 → the agen
   TTL is 1 h) and retries every 10 s after a failure. The body is `node_id`, `key_id`, `public_key` and,
   with an advertise address, `agent_address`. The api_server keeps the address as long as the key. A
   registration without `agent_address` clears the address the node registered before.
+- When the agent stops (SIGTERM) on a node with a drain taint (`--watch-node-drain`; it reads the node
+  once more first), it ends the node's registration with `POST <--api-server-url>/microvm/node/deregister`
+  (body `node_id`, a token like the state report's with `aud` `onyx-api-server-node-deregister`), so
+  placement and the node list drop the node at once. The api_server ends it only while the node's
+  address came from the registration of that key, so a later agent on the node keeps its registration;
+  a repeat is a no-op. The keys
+  expire on their own. Without a drain taint, or if the call fails (5 s limit), the registration expires
+  after its TTL (1 h).
 - `CloseConnections(sandbox_id, attempt, generation)` closes every relay connection of the VM (T5 in
   `results/prebuild.md`); new connections still work. Stop and VM exit also close them. After an agent
   restart, the agent attaches the relay to each adopted VM again.
@@ -293,7 +319,8 @@ Placement does not depend on reports: it asks the agent with `List`.
   more Health), is stopped after the grace period.
 - The api_server records the time of each accepted report. A node counts as dead when its registration
   expired, or when it reported before but not within `SANDBOX_FC_NODE_REPORT_TIMEOUT_SECONDS` (default
-  60 s, three intervals; `0` turns this off). Wake then starts the next attempt on a live node.
+  180 s, nine intervals and more than the 2 min report backoff; `0` turns this off). Wake then starts the
+  next attempt on a live node.
 
 ### Sandbox state model
 
@@ -308,7 +335,7 @@ The agent runs the VMs; the api_server makes sure that each sandbox has at most 
 | Node state push | The agent pushes its list every 20 s (Node state report), because Onyx has no scheduler inside the api_server to poll nodes. |
 | Ended list | The agent lists each exited or stopped VM for `--ended-retention` (10 min). |
 | Orphan stops | The api_server stops a VM of an older attempt at once, and an unknown VM after `SANDBOX_FC_ORPHAN_GRACE_SECONDS` (40 s), at most 8 per report, with no checkpoint. |
-| API-side idle evictor | Idle evictor on the record's last activity (`SANDBOX_FC_IDLE_TIMEOUT_SECONDS`). The stop waits for session saves (ENG-4580). |
+| API-side idle evictor | Idle evictor on the record's last activity (`SANDBOX_FC_IDLE_TIMEOUT_SECONDS`, 15 min). It stops a VM only when it is not busy and every session on it is saved; it is on only for harness sandboxes with a presignable file store. |
 | Dead node | Dead node (registration expired, or no report within `SANDBOX_FC_NODE_REPORT_TIMEOUT_SECONDS`): records stay; wake starts the next attempt on a live node, and the old VM is an orphan if it reports again. |
 
 Keys without a TTL need a Redis eviction policy that never evicts them (`volatile-*` or `noeviction`), or the
@@ -320,7 +347,7 @@ Postgres cache backend. The chart's bundled Redis uses `allkeys-lru`.
 - In a container: privileged and `hostPID`, with cgroup v2 mounted at `/sys/fs/cgroup` (the agent
   checks it). In a private cgroup namespace that mount shows the pod's own tree; the agent reads the
   host tree through `/proc/1/root/sys/fs/cgroup`.
-- The agent works in the host cgroup namespace or in a pod's own one (ENG-4610). It compares its cgroup
+- The agent works in the host cgroup namespace or in a pod's own one. It compares its cgroup
   namespace with the one of PID 1 at start-up. In its own namespace, `/proc/<pid>/cgroup` of a VM reads
   `0::/../../fcvms.slice/fcvm-<id>.scope` (the number of `..` steps depends on the pod's cgroup). The
   agent then accepts a VM scope only if the host's `fcvms.slice/fcvm-<id>.scope/cgroup.procs`, read
@@ -328,44 +355,91 @@ Postgres cache backend. The chart's bundled Redis uses `allkeys-lru`.
   not kill on doubt. If the host cgroup tree cannot be read, the agent does not start. An `nsenter
   --cgroup` wrapper is not needed. The agent does not `setns` itself: a cgroup namespace switch applies
   to one thread only, and Go runs on many threads.
-- The data dir must be on XFS with reflink (the agent checks this at start-up). It must be mounted at
-  the same path in the container and on the host, because the jailer runs in the host mount namespace.
+- The data dir needs reflink copies. It must be mounted at the same path in the container and on the
+  host, because the jailer runs in the host mount namespace (the agent compares the two at start-up).
   The path must be short enough for Unix socket paths (the agent checks this too).
+- Loop store (`--loop-store`, default `auto`, or `$CRAFT_FC_LOOP_STORE`): if the data dir has no
+  reflink (ext4 roots on GKE COS and AKS Ubuntu), the agent makes a sparse image
+  `<data-dir>/.craft-fc-store.img` with `mkfs.xfs -m reflink=1`, attaches it to a loop device (direct
+  I/O, auto-clear) and mounts it at the data dir, in the host mount namespace and in its own one (the
+  default hostPath propagation does not show a later host mount in the container). All paths
+  (journal, templates, jail) stay the same. After an agent restart the mount is still there (if the
+  host lost it, the agent mounts it again). After a node reboot the agent attaches and mounts the same
+  image again; it never formats an existing image. A root drive that the init container put in
+  `--rootfs-dir` on the node disk is copied into the store through a private mount before the data
+  dir mount (the node copy stays, so the init container finds it current after a reboot).
+  - Size of a new image: `--loop-store-gib` (or `$CRAFT_FC_LOOP_STORE_GIB`); 0 (default) is the free
+    space less 1/5 of the disk, 20 GiB to 4 TiB. An existing image keeps its size.
+  - The image is sparse. At start and every hour the agent trims the store (FITRIM), so deleted files give their
+    blocks back to the node disk. The free space for `--min-free-disk-gib` and the capture spool is
+    the smaller of the store's free space and the node disk's free space above 10% of its size (the
+    kubelet hard eviction threshold).
+  - Needs `/dev/loop-control` (loop driver), XFS in the node kernel, `mount` on the host, and
+    `mkfs.xfs` (xfsprogs) in the agent image. Without one of them the agent does not start and names
+    the missing part.
+  - An XFS disk with reflink mounted at the data dir needs no store and stays the faster option (one
+    file system layer less). `--loop-store=off` refuses to start without reflink.
 - `--artifacts-dir` has `firecracker` and `jailer` v1.17.0 and the guest kernel `vmlinux` (the
   `onyxdotapp/craft-fc-artifacts` layout). The agent checks the binaries' SHA256 against `internal/binaries`
   and copies them to `<data-dir>/bin/<version>/`.
 - `mkfs.ext4` (e2fsprogs) in the agent's container, for the template's empty drives and the managed
-  images (`mkfs.ext4 -d`). The agent image (ENG-4607) must install e2fsprogs.
+  images (`mkfs.ext4 -d`). The agent image must install e2fsprogs.
 - Privileged enough to mount a tmpfs in its own mount namespace (the managed bundle stage).
 
 ### Metrics, guest logs and audit
 
-- **Metrics (ENG-4570).** `--metrics-listen` (for example `:9464`, default off) serves Prometheus
+- **Metrics.** `--metrics-listen` (for example `:9464`, default off) serves Prometheus
   `/metrics` over plain HTTP. Auth is the same as the api_server `/metrics`
   (`backend/onyx/server/metrics/metrics_auth.py`): scrapers send `Authorization: Bearer <token>`, where
   `--metrics-token-file` holds the Onyx `METRICS_AUTH_TOKEN`. The agent reads the file on each scrape,
   so a rotated Secret applies without a restart. With no token (no flag, or a missing or empty file)
   every scrape gets 401. `--metrics-auth-disabled` (like `DISABLE_METRICS_AUTH=true`) removes auth. The VM table, node memory, allocated memory, open relay
-  connections and open Dial streams are read at scrape time, in one pass, like the observable gauges of
-  E2B's orchestrator (`e2b-dev/infra`, Apache-2.0). No metric has a sandbox or tenant label.
+  connections and open Dial streams are read at scrape time, in one pass (observable gauges). No metric
+  has a sandbox or tenant label.
 
   | Metric | Type | Labels |
   |---|---|---|
-  | `craft_fc_host_agent_create_duration_seconds` | histogram | `result`: created, existing, refused, failed |
+  | `craft_fc_host_agent_create_duration_seconds` | histogram | `result`: created, existing, refused, failed, canceled (caller cancel or deadline) |
   | `craft_fc_host_agent_admissions_total` | counter | `result`: admitted, refused (stopped before admission passed), failed (the start failed after admission); `reason`: ErrorReason |
   | `craft_fc_host_agent_vms` | gauge | `state`: starting, running, exited |
   | `craft_fc_host_agent_vm_memory_allocated_bytes`, `_vm_vcpus_allocated` | gauge | |
   | `craft_fc_host_agent_node_memory_total_bytes`, `_node_memory_available_bytes`, `_node_disk_free_bytes` | gauge | |
-  | `craft_fc_host_agent_node_stats_errors` | gauge | `stat`: memory, disk |
+  | `craft_fc_host_agent_vm_memory_private_bytes` | gauge | |
+  | `craft_fc_host_agent_vm_slice_oom_kills_total` | counter | |
+  | `craft_fc_host_agent_node_stats_errors` | gauge | `stat`: memory, disk, vm_memory, slice_oom |
   | `craft_fc_host_agent_rpc_requests_total` | counter | `method` (HostAgent method, else `unknown`), `code` (gRPC) |
   | `craft_fc_host_agent_rpc_duration_seconds` | histogram | `method` |
+  | `craft_fc_host_agent_transfer_duration_seconds` | histogram (0.5 s to 600 s) | `method`: CaptureSession, UploadCapture, RestoreSession |
   | `craft_fc_host_agent_passthrough_calls_total` | counter | `method` (daemon method, else `unknown`), `code` |
   | `craft_fc_host_agent_relay_open_connections` | gauge | |
   | `craft_fc_host_agent_relay_connections_total` | counter | `result`: accepted, over_cap, upstream_failed |
   | `craft_fc_host_agent_dial_open_streams` | gauge | |
   | `craft_fc_host_agent_guest_log_bytes_total`, `_guest_log_dropped_bytes_total` | counter | `stream`: console, firecracker |
+  | `craft_fc_host_agent_node_reports_total`, `_key_registrations_total` | counter | `result`: success, rejected (HTTP 4xx), server_error (other HTTP), failed (no reply; for reports also over the caps) |
+  | `craft_fc_host_agent_node_report_last_success_timestamp_seconds`, `_key_registration_last_success_timestamp_seconds` | gauge | |
+  | `craft_fc_host_agent_template_builds_total` | counter | `result`: built, existing, failed |
+  | `craft_fc_host_agent_template_build_duration_seconds` | histogram | `result` |
+  | `craft_fc_host_agent_template_ready` | gauge | |
+  | `craft_fc_host_agent_image_gc_removed_total` | counter | `kind`: managed, template |
+
+  `vm_memory_private_bytes` is the sum of `Anonymous` in `/proc/<pid>/smaps_rollup` of the Firecracker
+  processes: the guest pages that each VM wrote (copy-on-write) plus the VMM's own heap. Guest pages
+  that a VM only read come from its copy of the snapshot memory file. They are page cache, which the
+  kernel can drop, and they are not in this sum. Balloon free page reporting and the guest daemon's idle reclaim (`--reclaim-idle`) lower the sum, so
+  its drop shows the reclaim. Compare it with `vm_memory_allocated_bytes` to see how much of the guest
+  memory the VMs wrote. If a read fails (other than for a VM that exits during the scrape), the gauge is left out of that
+  scrape and `node_stats_errors{stat="vm_memory"}` is 1. `vm_slice_oom_kills_total` counts the increases of
+  `oom_kill` in the VM slice's `memory.events` (hierarchical: the slice and its VM scopes, for a scope
+  limit, the slice limit or a node-wide OOM) since the agent started; a recreated slice cgroup keeps the
+  count going. Each kill stops a VM. `RUNBOOKS.md` (CraftFcVMOOMKills) says how to tell the limits apart. A failed read sets `node_stats_errors{stat="slice_oom"}`. `rpc_duration_seconds` keeps the default buckets (up to 10 s); use
+  `transfer_duration_seconds` for session saves and restores. The template metrics count the start-up
+  build and each `BuildTemplate` call from `--rootfs-dir`; `template_ready` is 0 before the first build
+  and after a failed one.
 
   The Go runtime and process collectors are on the same registry.
+- **Dashboard, alerts and runbooks.** The chart ships a Grafana dashboard
+  (`monitoring.grafana.dashboards.enabled`) and a PrometheusRule (`monitoring.prometheusRules.enabled`,
+  thresholds in `craft.hostAgent.alerts`), both off by default. Runbooks: `RUNBOOKS.md`.
 - **Guest logs.** The agent tails each VM's serial console (`console.log`, Firecracker's stdout and
   stderr) and Firecracker log (`fc.log`) and writes one JSON line per log line to its **stdout**:
   `kind=guest_log`, `stream`, `sandbox_id`, `generation`, `tenant_id`, `line`. The agent's own log and
@@ -389,14 +463,15 @@ Postgres cache backend. The chart's bundled Redis uses `allkeys-lru`.
 - **Audit.** One `rpc` line (`kind=audit`) on stderr for every HostAgent call and every daemon
   pass-through call: `method`, `passthrough`, `caller` (the URI and DNS SANs of the verified client
   certificate, or `unix` for the root-only socket), `sandbox_id`, `tenant_id` (from the request or the VM
-  table), `attempt` and `generation` when the request has them, `result` (gRPC code), `reason`
+  table; for `UploadCapture` and `DiscardCapture` from the VM of the spooled capture), `attempt` and
+  `generation` when the request or the capture has them, `result` (gRPC code), `reason`
   (ErrorReason) and `ms`. A gRPC interceptor writes it. It never reads request or response bodies past
   the IDs, and never logs metadata, so `sandboxd_key` and `x-sandboxd-key` never reach the log.
 
 ### Templates
 
-A template is `<data-dir>/templates/<version>/`. The agent builds it on the node from a root drive
-(ENG-4566). Package `internal/template` reads and checks templates; `internal/tplbuild` builds them.
+A template is `<data-dir>/templates/<version>/`. The agent builds it on the node from a root drive.
+Package `internal/template` reads and checks templates; `internal/tplbuild` builds them.
 
 | File | Drive (guest device) | Content |
 |---|---|---|
@@ -404,7 +479,7 @@ A template is `<data-dir>/templates/<version>/`. The agent builds it on the node
 | `scratch.ext4` | `scratch` (`/dev/vdb`) | empty ext4, `--template-scratch-gib`; never mounted in the template |
 | `managed.ext4` | `managed` (`/dev/vdc`, read-only) | empty ext4 (8 MiB); the managed drive slot |
 | `upload-a.ext4`, `upload-b.ext4` | `upload_a`, `upload_b` (`/dev/vdd`, `/dev/vde`, read-only) | 1 MiB placeholders for the later upload bundles; never mounted |
-| `managed-b.ext4` | `managed_b` (`/dev/vdf`, read-only; layout 3) | 1 MiB placeholder: managed slot B, the spare for a swap; never mounted in the template |
+| `managed-b.ext4` | `managed_b` (`/dev/vdf`, read-only) | 1 MiB placeholder: managed slot B, the spare for a swap; never mounted in the template |
 | `vmstate`, `mem` | | full snapshot |
 | `manifest.json` | | see below |
 
@@ -416,7 +491,7 @@ Every file is root-owned, mode 0644, with one link.
 The agent takes the build output as files: `--rootfs-dir` is a directory with `rootfs.ext4` and
 `manifest.json`. Put it on the data dir file system, so the copy into the template is a reflink.
 
-Delivery (ENG-4648, `deployment/craft-fc/rootfs/README.md`):
+Delivery (`deployment/craft-fc/rootfs/README.md`):
 
 - CI converts `onyxdotapp/craft-runtime:<tag>` with no egress CA and publishes the output as
   `onyxdotapp/craft-fc-artifacts:rootfs-<version>` (files only). An init container of the agent DaemonSet
@@ -441,15 +516,16 @@ At start-up (after recovery, while the API serves) and on `BuildTemplate`, the a
 
 1. Reads `--rootfs-dir`. It checks that the root drive expects the drives `rootfs`, `scratch` (writable)
    and `managed` (read-only) in this order, that its `managed_slots` (if any) are `a=/dev/vdc` and
-   `b=/dev/vdf`, and that its CA (if it has one) fits the deployment CA.
+   `b=/dev/vdf`, that each of its `managed_mounts` (if any) is a mount the agent knows on the agent's
+   devices, and that its CA (if it has one) fits the deployment CA.
 2. Computes the key and the template name: `<image tag>-<first 12 hex of the key hash>`, for example
    `v5.1.0-3fa91c0e7d22`. If a valid template with this name is there, it stops (and runs GC).
 3. Copies the root drive into a staging directory (`<templates>/.build-<name>`) and checks its SHA256
-   against the root drive manifest. It makes the empty scratch and managed drives (`mkfs.ext4`), the
-   upload slots and managed slot B.
+   against the root drive manifest. It makes the empty scratch drive and slot A of each managed mount
+   (`mkfs.ext4`), and sparse files for the upload slots and each slot B.
 4. Boots a VM in a jailer chroot (ID `tpl-<key hash[:12]>`, a UID from the pool) with the guest kernel,
    the boot args of the root drive manifest plus `craft.scratch=defer` (init does not mount scratch or
-   managed), the six drives in the order above and the vsock (guest CID 3, `/v.sock`).
+   managed), the ten drives of the layout in order and the vsock (guest CID 3, `/v.sock`).
 5. Waits until the guest daemon answers `Health` on vsock `--daemon-port`, pauses the VM and takes a full
    snapshot. It moves `vmstate` and `mem` into the staging directory and stops the VM.
 6. Hashes the files, writes `manifest.json` and renames the staging directory to its name.
@@ -460,13 +536,21 @@ At start-up (after recovery, while the API serves) and on `BuildTemplate`, the a
 One build runs at a time; a `BuildTemplate` call during a build waits for it. A template that fails its
 check is built again, unless a VM uses it.
 
-Flags: `--rootfs-dir`, `--egress-ca` or `--egress-ca-configmap`, `--template-vcpus` (2), `--template-mem-mib` (4096),
+Image GC: every `--image-gc-interval` (default 15 min, `0` turns it off) the agent also removes each
+template that is not the current one (the last build from `--rootfs-dir`) and that no VM used for
+`--image-gc-grace` (default 6 h). It does the same for managed images (see Managed drive). The grace
+counts from the last pass that saw the image in use, or from the first pass after the agent started.
+A pinned template or image, or one that a VM took since, stays. Each removal is logged
+(`image GC removed unused images`) and counted in `image_gc_removed_total`. Without `--rootfs-dir`
+templates are not swept.
+
+Flags: `--rootfs-dir`, `--egress-ca` or `--egress-ca-configmap`, `--template-vcpus` (2), `--template-mem-mib` (8192),
 `--template-scratch-gib` (1), `--template-keep` (2), `--template-build-timeout` (5 min). The guest kernel
 is `<artifacts-dir>/vmlinux`; the agent copies it to `<data-dir>/kernel/vmlinux-<sha256[:16]>`.
 
 #### Manifest and checks
 
-`manifest.json` (schema = layout version, 4 for new builds):
+`manifest.json` (schema = layout version, 5 for new builds):
 
 - `key`: `image_ref`, `image_digest`, `rootfs_sha256`, `rootfs_manifest_sha256`, `guest_kernel` (release),
   `guest_kernel_sha256`, `firecracker_version`, `cpu_model`, `host_kernel`, `ca_fingerprint`,
@@ -484,30 +568,31 @@ Before every restore, Create checks:
 2. The key against the node: layout version, Firecracker version, CPU model, host kernel release, guest
    kernel SHA256 and (for a template whose root drive has a CA) the CA. One mismatch is `TEMPLATE_INCOMPATIBLE` with the fields.
 3. The files against `files`. The first check of a template after an agent start hashes every file (about
-   8 GiB for a 4 GiB VM). The agent then keeps each file's fingerprint (inode, size, mtime, ctime). Later
+   12 GiB for an 8 GiB VM). The agent then keeps each file's fingerprint (inode, size, mtime, ctime). Later
    checks compare the fingerprints and hash again only if one changed. A changed file is
    `TEMPLATE_INCOMPATIBLE`.
 
-Layouts: the agent builds layout 4 and still restores layouts 2 and 3.
+Layouts: the agent builds layout 5 and restores layouts 4 and 5. It refuses older layouts
+(`TEMPLATE_INCOMPATIBLE`) because their VMs have no balloon, and builds a new template.
 
-- Layout 4 (ENG-4569): the drives of layout 3, plus the balloon device (see Memory, admission and drain).
-  Firecracker accepts a balloon only before boot, and a restore keeps it, so the template VM has it.
-  `TemplateInfo.balloon` is true.
-- Layout 3: six drives, managed slot B last, so the older drives keep their guest devices. No balloon: its
-  VMs never give free memory back to the node.
-- Layout 2: five drives. Its VMs cannot swap the managed drive (`MANAGED_SWAP_UNSUPPORTED`).
-  `TemplateInfo.managed_slots` says which one a template is.
+- Layout 5: the drives of layout 4, plus slots A and B of the `user-uploads` and `spaces` managed mounts
+  (`/dev/vdg` to `/dev/vdj`, see Managed drive). `TemplateInfo.managed_mounts` lists all three mounts.
+- Layout 4: six drives, managed slot B last (`/dev/vdf`), and the balloon device (see Memory, admission
+  and drain). Firecracker accepts a balloon only before boot, and a restore keeps it, so the template VM
+  has it. `TemplateInfo.managed_slots` is 2.
 
 `internal/kvmtest/helpers_test.go` (`buildTemplate`) uses the same pipeline for the older KVM tests.
 
-### Memory, admission and drain (ENG-4569)
+### Memory, admission and drain
 
 Results: `plans/craft-sandbox-bench/results/mem.md` (decision test) and `results/mem-admission.md`.
 
 **Balloon.** Layout 4 templates boot with the Firecracker balloon: `amount_mib` 0, `deflate_on_oom`,
 statistics every 5 s, free page reporting on, free page hinting off (a developer preview with a memory
 corruption race). The balloon never inflates: a guest that works against an inflated balloon is many
-times slower. Free page reporting gives the pages that the guest frees back to the node.
+times slower. Free page reporting gives the pages that the guest frees back to the node. The agent restores
+no template without the balloon (layout 4 and later). `TestCoreKVM` (PR smoke lane) checks the balloon of a
+restored VM, its statistics, and the guest's balloon driver and `CONFIG_PAGE_REPORTING`.
 
 **Guest side** (guest daemon flags, `cmd/guest-daemon/README.md`):
 
@@ -527,17 +612,49 @@ guest OOM killer acts. Keep the default overhead unless a test of the VM shape s
 safe. A Firecracker that grows past the limit is OOM-killed; the kernel kills that VM only, and the agent
 shows it as `EXITED` and cleans it up. `io.max` is not set.
 
-**Admission.** Create needs `MemAvailable` (measured, `/proc/meminfo`) >= guest memory of the VMs that are
-starting + `mem_mib` + `--min-free-mem-mib` (default 2048). Starting VMs count at their full size because
-their memory is not in use yet; running VMs count at what they use, because the balloon returns what the
-guests free. The check runs under the agent lock, so two Creates never take the same memory. A refusal is
-`CAPACITY_MEMORY` with the numbers in the message and in `ErrorInfo.metadata`: `mem_total_mib`,
-`mem_available_mib`, `mem_needed_mib`, `vm_mem_mib`, `mem_starting_mib`, `mem_reserve_mib`. `NodeInfo`
-returns `mem_reserve_mib` and `mem_starting_mib`.
+At start the agent sets `MemoryMax` of the slice (`systemctl set-property --runtime <slice>`) to
+`--slice-memory-percent` of `MemTotal` (default 85; 0 sets `MemoryMax=infinity` and only logs a failure). Admission counts what
+running guests use, and idle guests give memory back, so the VMs can together ask for more memory than the
+node has. With the cap the kernel OOM killer acts inside the slice and kills a VM, not kubelet or
+containerd. kubelet does not see VM memory, so it cannot evict anything for it.
+
+**Admission.** Create needs available memory >= the charge of the VMs that are starting + the charge of
+the new VM + `--min-free-mem-mib` (default 2048). Available memory is `MemAvailable` (measured,
+`/proc/meminfo`), and at most the room of the VM slice below its `MemoryMax`: `memory.max` less the
+slice's `memory.current` without its file page cache (`active_file` + `inactive_file`), read from the host
+cgroup tree (`/proc/1/root/sys/fs/cgroup/<slice>`). Without the slice cap, a start could push the slice
+into an OOM kill while the node still has memory. The charge of a VM is its guest memory divided by
+`--starting-mem-divisor` (default 2, 1 to 16), rounded up: 4096 MiB for the default 8 GiB VM. Starting
+VMs count at their charge because their memory is not in use yet; running VMs count at what they use,
+because the balloon returns what the guests free. The check runs under the agent lock, so two Creates
+never take the same memory. A refusal is `CAPACITY_MEMORY` with the numbers in the message and in
+`ErrorInfo.metadata`: `mem_total_mib`, `mem_available_mib` (`MemAvailable`), `slice_room_mib` (with a
+slice cap), `mem_needed_mib`, `vm_mem_mib` (guest memory), `vm_mem_charge_mib`, `mem_starting_mib`,
+`mem_reserve_mib`. `NodeInfo` returns `mem_reserve_mib` and `mem_starting_mib` (the charge of the
+starting VMs). The agent owns admission: the api_server ranks nodes by `mem_available_mib` and tries the
+next node when one refuses.
+
+**Starting memory divisor.** Firecracker maps guest memory lazily, and a VM restored from a template
+snapshot touches only part of it. So the node can admit more 8 GiB VMs than its memory holds. The cgroup
+limit of each VM stays at its full guest memory + overhead, so one VM can still use all of its memory.
+The risk: if many VMs use most of their memory at the same time, the slice reaches its `MemoryMax` and
+the kernel OOM killer stops a VM (the agent shows it as `EXITED`). `vm_slice_oom_kills_total` counts
+these kills and the `CraftFcVMOOMKills` alert fires on them. Tune the divisor with the measured use: set
+`--starting-mem-divisor 1` (Helm `craft.hostAgent.startingMemDivisor`) to count each starting VM at its
+full size, or raise it when VMs use little memory.
+
+**VM cap.** `--max-vms` (default 0, no cap) caps the Firecracker processes of the node: VMs that are not
+exited (starting VMs too), template build VMs and processes in doubt. Over it, Create and template builds
+fail with `CAPACITY_VM_SLOTS` (metadata `vm_count`, `max_vms`), and placement tries the next node. A repeat
+Create of a VM on the node is never refused. On nested virtualization (m8i.4xlarge), more than 64 VMs of
+2 vCPU make random running VMs exit with `KVM_EXIT_FAIL_ENTRY`, while memory and CPU are far from their
+limits. The Helm chart sets 60 (`craft.hostAgent.maxVms`); raise it or set 0 on bare metal. `NodeInfo`
+returns `max_vms` and `vm_slots_used` (what the cap counts), and placement skips a node at its cap.
 
 **Drain.** The node drains while the manual flag is set (`SetDrain`, kept in `<data-dir>/drain.json`
 across restarts) or while its Node has a taint from `--drain-taints` (default
-`node.kubernetes.io/unschedulable`, which `kubectl cordon` and `kubectl drain` set). With
+`node.kubernetes.io/unschedulable`, which `kubectl cordon` and `kubectl drain` set, and
+`ToBeDeletedByClusterAutoscaler`). With
 `--watch-node-drain`, the agent reads its own Node (`--node-id`, from `$NODE_NAME`) every
 `--drain-poll-interval` (default 10 s) with the pod's ServiceAccount (RBAC: `get` on nodes). The first read
 runs before the API serves. If a read fails, the agent keeps the last taints and shows the error in
@@ -549,22 +666,59 @@ manual flag (`SetDrain`) before a planned drain to close this gap.
   (`FAILED_PRECONDITION`); create the VM on another node. A repeat Create of a VM that runs here still
   returns it. It also refuses a template build that must boot a template VM (`BuildTemplate` and the
   start-up build) with `NODE_DRAINING`; a template that is already on the node is still returned.
-- Running VMs keep running. Automatic evacuation by the api_server is planned (ENG-4580), not built.
-  Until then, save the data you need, `Stop` each VM from `List`, and wait for `NodeInfo.drain.state`
-  `DRAINED` before you take the node down.
+- Running VMs keep running. The api_server saves the session of each VM on a draining node, then
+  stops the VM. Wait for `NodeInfo.drain.state` `DRAINED` before you take the node down.
 - `NodeInfo.drain`: `state` (`ACTIVE`, `DRAINING` while VMs are starting or running, while the agent
   keeps Firecracker processes in doubt or runs a template build VM, and while no process scan worked;
   `DRAINED` when none of these is left), `manual`, `taints`, `since`, `watch_error`. While draining,
   `NodeInfo` scans the processes again, so a doubt whose process exited clears. Clearing the manual flag does not end a drain that a
   taint causes.
 
-### Managed drive (ENG-4614)
+**Cluster autoscaler.** VMs are not pods, so the cluster autoscaler (GKE, AKS, the EKS
+cluster-autoscaler) sees a KVM node with VMs as empty and can remove it. With `--scale-down-guard`,
+the agent sets the Node annotation `cluster-autoscaler.kubernetes.io/scale-down-disabled=true` while
+the node runs VMs (starting, running, template builds and processes in doubt) and while no process
+scan has worked since the agent started; with processes in doubt, each check scans the processes
+again, so a doubt whose process exited stops holding the node. It checks when a Create
+or a template build takes a slot, and every 10 s from the first check after recovery; while VMs run,
+each check reads the Node and sets the annotation again if someone removed it. It removes the
+annotation when the node has had no VMs for `--scale-down-guard-grace` (default 10 m; after an agent
+restart the grace starts again). It patches only its own Node (RBAC: `get` and `patch` on nodes) and
+marks its value with `onyx.app/craft-fc-scale-down-guard=true`. It leaves a `true` value without this
+mark, and never removes it; it replaces any other value without the mark while VMs run. A failed
+patch is logged once per failure streak and tried again; it never blocks VM work. The default
+`--drain-taints` also has `ToBeDeletedByClusterAutoscaler`, the taint the autoscaler sets (without a
+cordon) before it removes a node. This is a second guard only: the autoscaler removes a node with only
+DaemonSet pods seconds after the taint. Karpenter does not read this annotation.
 
-`/workspace/managed` in each VM is a read-only ext4 drive with the managed files (the skills). The agent
-changes it in running VMs, with no restart. Firecracker cannot add a drive after boot, so every VM has two
-managed slots: A (drive `managed`, `/dev/vdc`, the image's `MANAGED_DEV`) and B (drive `managed_b`,
-`/dev/vdf`, `MANAGED_DEV_B`, the last drive). At Create, slot A has the template's empty placeholder and
-attach mounts it; slot B is never mounted by attach.
+The guard only keeps nodes. To add nodes for VM demand, the chart value `craft.hostAgent.nodeDemand`
+runs a Deployment of pause pods on the KVM nodes (one per node, required pod anti-affinity, priority
+-1). Every 30 s the heavy worker (`backend/onyx/microvm/node_demand.py`) sets its replicas to
+`clamp(ceil((slots used + headroom) / max_vms), min, max)` over the live nodes that accept new VMs,
+never below the nodes that run VMs, plus one for each pause pod on a node that takes no new VM (stale, or draining with VMs; the worker lists the pause pods). A pending pause pod makes the autoscaler add a node. While a
+registered node's reports stopped, the replicas only go up. The node group maximum is the real cap.
+
+### Managed drive
+
+Each VM has three managed mounts, each a read-only, noexec ext4 drive: `skills` (`/mnt/skills`),
+`user-uploads` (`/mnt/user-uploads`) and `spaces` (`/mnt/spaces`). The agent changes them in running VMs,
+with no restart. Firecracker cannot add a drive after boot, so every mount has two slots:
+
+| Mount | Slot A | Slot B | Layout |
+|---|---|---|---|
+| `skills` | drive `managed`, `/dev/vdc` | drive `managed_b`, `/dev/vdf` | 3 and later |
+| `user-uploads` | `user_uploads_a`, `/dev/vdg` | `user_uploads_b`, `/dev/vdh` | 5 and later |
+| `spaces` | `spaces_a`, `/dev/vdi` | `spaces_b`, `/dev/vdj` | 5 and later |
+
+New drives go after the old ones, so older guest devices do not move. At Create, slot A of each mount
+has the template's empty ext4 placeholder and attach mounts it; slot B is never mounted by attach. A VM
+has only the mounts of its layout that its root drive's guest daemon serves (rootfs manifest
+`managed_mounts`, kept in the template manifest as `guest_mounts`; `TemplateInfo.managed_mounts`). A root
+drive that lists no managed mounts serves `skills` only. The current root drive serves `user-uploads` and
+`spaces`: skills go to the guest daemon's skills folder (`InstallSkill`), and the `skills` drives stay
+unmounted. Attach puts an empty read-only tmpfs on a mount with no drive. A swap of another
+mount fails with `MANAGED_SWAP_UNSUPPORTED`. An image is not tied to a mount: `SwapManaged` names the mount
+(`mount`, default `skills`).
 
 **Images.** `PutManagedImage` streams a zip (first message: SHA256 and size; then data, at most 4 MiB per
 message). The image ID is the zip's SHA256. The agent:
@@ -589,22 +743,27 @@ per build.
 
 GC (after each upload and swap) keeps the `--managed-keep` (default 3) newest images, every image that
 a VM has behind a slot, and the image of a swap that runs. It does not touch an image while its upload
-runs. Each VM chroot has its own reflink copy, so GC never changes a running VM.
+runs. Each VM chroot has its own reflink copy, so GC never changes a running VM. The image GC (see
+Templates) also removes an image that no VM has had behind a slot for `--image-gc-grace`, also one of
+the newest; a later `SwapManaged` of it gets `MANAGED_IMAGE_MISSING` and the caller uploads it again.
 
 **Swap.** `SwapManaged` takes an image ID and the target VMs, each with its attempt, generation and
 `sandboxd_key` (the agent does not keep the key, so the caller sends it). It swaps one VM at a time, in
 order; one failure does not stop the others. For each VM:
 
-1. Daemon `ManagedStatus` (vsock, with the key): which slot is on `/workspace/managed`, and whether each
+1. Daemon `ManagedStatus(mount)` (vsock, with the key): which slot is on the mount point, and whether each
    slot device is in use. The guest is the truth, so a swap that an agent restart cut short is seen here.
    If the active slot already has the image's UUID, the call only fixes the journal (`changed` false).
+   A daemon that answers for another mount (an older root drive knows only `skills`) fails the VM with
+   `MANAGED_SWAP_UNSUPPORTED`.
 2. The idle slot is the other one. If the guest still uses it (a detached mount from the last swap with
    open files), the VM gets `MANAGED_SLOT_BUSY` and nothing changes. If the busy slot already has the
    image's UUID, a swap stopped after its guest mount: the agent skips step 3, and `MountManaged`
    detaches the old top mount.
-3. The journal records the pending swap. The agent puts a reflink copy of the image at
-   `/managed.ext4` or `/managed-b.ext4` in the chroot and calls Firecracker `PATCH /drives/<id>`.
-4. Daemon `MountManaged(slot, size, uuid)`: wait until the device has the new size (Firecracker sends a
+3. The journal records the pending swap. The agent puts a reflink copy of the image at the slot's file
+   (for example `/managed-b.ext4` or `/spaces-a.ext4`) in the chroot and calls Firecracker
+   `PATCH /drives/<id>`.
+4. Daemon `MountManaged(mount, slot, size, uuid)`: wait until the device has the new size (Firecracker sends a
    virtio config change), drop the guest's cached blocks (`BLKFLSBUF`), check the ext4 UUID, mount the
    device `ro,noload,nodev,nosuid,noexec` with private propagation beneath the current mount
    (`fsmount` + `move_mount(MOVE_MOUNT_BENEATH)`, Linux 6.5+), then detach the old top mount
@@ -624,8 +783,8 @@ the device fails with `EBUSY` while any mount holds it) gives that.
 Flags: `--managed-keep` (3), `--managed-max-zip-mib` (256), `--managed-max-mib` (512),
 `--managed-max-files` (50000), `--managed-max-builds` (1), `--managed-swap-timeout` (30 s per VM).
 
-Errors: `MANAGED_IMAGE_MISSING`, `MANAGED_BUNDLE_INVALID`, `MANAGED_SWAP_UNSUPPORTED` (layout 2 template,
-or a daemon without `MountManaged`), `MANAGED_SLOT_BUSY`, `MANAGED_MOUNT_FAILED` (the old drive stays
+Errors: `MANAGED_IMAGE_MISSING`, `MANAGED_BUNDLE_INVALID`, `MANAGED_SWAP_UNSUPPORTED` (a VM
+with one managed slot that the agent adopted from its journal, or a daemon without `MountManaged`), `MANAGED_SLOT_BUSY`, `MANAGED_MOUNT_FAILED` (the old drive stays
 mounted), `GUEST_KEY_REJECTED` (wrong `sandboxd_key`), `GUEST_UNREACHABLE`.
 
 ## Generated code
@@ -659,9 +818,14 @@ go mod tidy
 ## Tests
 
 - Unit tests: `go test -race ./...`. They use a fake VMM and run in CI.
-- KVM tests: build tag `kvm`, on a KVM host (not in CI yet; ENG-4561). They use the kit rootfs
-  (`onyxdotapp/sandbox` + `fc-init` + the prototype guest agent `fc-agent.py`) and guest kernel 6.18.25.
-  Host setup: `plans/craft-sandbox-bench/work-host-agent/` (AL2023 with kernel 6.18, `m8i.4xlarge`).
+- KVM tests: build tag `kvm`, on a KVM host. The older tests use the kit rootfs (`onyxdotapp/sandbox`
+  + `internal/kvmtest/testdata/kit`: `fc-init` and the prototype guest agent `fc-agent.py`) and the
+  pinned guest kernel. The egress and pass-through tests use the proxy harness in
+  `internal/kvmtest/testdata/harness`.
+- `check-kvm.sh smoke|full ARTIFACTS_DIR SOURCE_IMAGE` (as root) prepares a host and runs them: the data
+  dir, the root drives, the agent image, then one test at a time. CI
+  (`.github/workflows/craft-fc-host-agent-kvm.yml`, nested KVM `m8i.2xlarge`) runs the smoke lane on pull
+  requests and the full lane nightly and on release tags. `TestSavesKVM` skips there (no S3 bucket).
 
 ```bash
 GOOS=linux GOARCH=amd64 go test -c -tags kvm -o hostagent-kvm.test ./internal/kvmtest
@@ -671,9 +835,9 @@ GOOS=linux GOARCH=amd64 go test -c -tags kvm -o hostagent-kvm.test ./internal/kv
 # Agent restart: runs the agent binary (KVM_AGENT_BIN, default /opt/agent/host-agent) in a privileged
 # --pid=host --cgroupns=host container (KVM_AGENT_IMAGE, default debian:trixie-slim) and restarts it.
 ./hostagent-kvm.test -test.v -test.run TestRestartKVM
-# Egress: needs the proxy harness from plans/craft-sandbox-bench/work-host-agent/ (KVM_HARNESS_DIR,
-# default /opt/harness), the PR #17174 backend (KVM_PR_BACKEND, default /opt/pr/backend), its Python env
-# (KVM_PYTHON) and Docker for Redis.
+# Egress: needs the proxy harness internal/kvmtest/testdata/harness (KVM_HARNESS_DIR, default
+# /opt/harness), the backend directory (KVM_PR_BACKEND, default /opt/pr/backend), a Python with
+# backend/requirements/default.txt (KVM_PYTHON) and Docker for Redis.
 ./hostagent-kvm.test -test.v -test.run TestEgressKVM
 # mTLS listener and Dial (test CAs from internal/testcerts).
 ./hostagent-kvm.test -test.v -test.run TestDialKVM
@@ -681,19 +845,20 @@ GOOS=linux GOARCH=amd64 go test -c -tags kvm -o hostagent-kvm.test ./internal/kv
 # a template from the deployment/craft-fc/rootfs root drive (KVM_IMG_DIR) booted with craft.scratch=defer,
 # Init/Run/Start/Stream/Cancel over mTLS, egress through the proxy harness, agent restart, Stop order.
 KVM_IMG_DIR=/opt/craft-fc-test/img3 ./hostagent-kvm.test -test.v -test.run TestPassthroughKVM
-# Template pipeline (ENG-4566): the agent binary (KVM_AGENT_IMAGE needs e2fsprogs) builds from a
+# Template pipeline: the agent binary (KVM_AGENT_IMAGE needs e2fsprogs) builds from a
 # build-rootfs.sh output (KVM_TB_ROOTFS) with --egress-ca (KVM_TB_CA); 20 restores with Init + Run, a
 # tampered and a mismatched template, GC, agent restart.
 KVM_TB_ROOTFS=/opt/tb/rootfs-out KVM_TB_CA=/opt/tb/ca/ca.crt ./hostagent-kvm.test -test.v -test.run TestTemplateBuildKVM
-# Rootfs delivery (ENG-4648): the root drive image (deployment/craft-fc/rootfs/Dockerfile.image, from a
+# Rootfs delivery: the root drive image (deployment/craft-fc/rootfs/Dockerfile.image, from a
 # build without --ca) installs into <data-dir>/rootfs, the agent builds a template, and VMs trust only the
 # --egress-ca of their agent (a MITM proxy as --egress-proxy). A second CA keeps the same template.
 KVM_RD_IMAGE=craft-fc-rootfs:dev KVM_RD_DIR=/opt/rd/work ./hostagent-kvm.test -test.v -test.run TestRootfsDeliveryKVM
-# Managed drive swap (ENG-4614): same inputs; KVM_VMS running VMs, a reader in each VM holding files on the
+# Managed drive swap: same inputs; KVM_VMS running VMs, a reader in each VM holding files on the
 # managed drive, swaps of every VM, guest checks (content, old reader, noexec, no rw remount, no restart).
+# The checks need root commands: root drive built with --daemon-cmd "/craft-fc/bin/guest-daemon --command-user=".
 KVM_TB_ROOTFS=/opt/tb/rootfs-out KVM_TB_CA=/opt/tb/ca/ca.crt ./hostagent-kvm.test -test.v -test.run TestManagedSwapKVM
-# Memory, admission and drain (ENG-4569): same inputs, root drive built with
-# --daemon-cmd "/craft-fc/bin/guest-daemon --reclaim-idle=1m"; balloon on restores, reclaim on KVM_VMS
+# Memory, admission and drain: same inputs, root drive built with
+# --daemon-cmd "/craft-fc/bin/guest-daemon --reclaim-idle=1m --command-user="; balloon on restores, reclaim on KVM_VMS
 # idle VMs, scope limits and a guest memory hog, fill the node to CAPACITY_MEMORY, manual drain.
 KVM_TB_ROOTFS=/opt/tb/rootfs-out KVM_TB_CA=/opt/tb/ca/ca.crt ./hostagent-kvm.test -test.v -test.run TestMemAdmissionKVM
 # Files and session saves through the agent over mTLS: file calls through the pass-through,

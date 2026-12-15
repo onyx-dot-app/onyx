@@ -4,10 +4,16 @@ No schema change. State model: microvm/README.md, "Sandbox state model".
 - Signing keys (shared cache, TTL): the host agent re-registers well inside
   `NODE_SIGNING_KEY_TTL_SECONDS`, so a dead node's keys expire on their own.
 - Agent addresses (shared cache, same TTL): the registration carries the
-  agent's mTLS listener. A node without a live address counts as dead.
+  agent's mTLS listener. A node without a live address counts as dead. An
+  agent that stops on a draining node deletes its address at once.
 - Last report time (shared cache, NO TTL): set on each accepted node state
   report, and deleted when the node's registration ends or starts again. Placement counts a node as dead when its last report is older than
   `SANDBOX_FC_NODE_REPORT_TIMEOUT_SECONDS`.
+- Node info (shared cache, key TTL): the agent's `NodeInfo` as a report pass
+  read it, for the sandbox tools check and the admin status. Deleted with the
+  last report time. A pass writes it only while the registration it started
+  under is still the node's (the registration id, set when a node registers
+  without a live address).
 - Placement record (tenant cache, NO TTL): the VM instance of a sandbox
   (node, attempt, generation) and its last activity. Only Stop, a discard,
   or a reconcile that confirms the VM is gone removes it. Writes from a
@@ -28,11 +34,12 @@ Keys without a TTL need a Redis eviction policy that never evicts them
 
 import base64
 import json
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, SecretStr
+from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError
 
 from onyx.cache.interface import (
     TTL_NO_EXPIRY,
@@ -41,7 +48,7 @@ from onyx.cache.interface import (
     CacheLockAcquisitionError,
 )
 from onyx.microvm.configs import SANDBOX_FC_NODE_REPORT_TIMEOUT_SECONDS
-from onyx.microvm.models import IndexedPlacement, RegisteredNode
+from onyx.microvm.models import IndexedPlacement, NodeInfo, RegisteredNode
 from onyx.utils.encryption import decrypt_bytes_to_string, encrypt_string_to_bytes
 from onyx.utils.logger import setup_logger
 
@@ -53,11 +60,14 @@ _NODE_KIDS_PREFIX = "sandbox_fc:node_kids:"
 _NODE_LOCK_PREFIX = "sandbox_fc:node_lock:"
 _PLACEMENT_PREFIX = "sandbox_fc:placement:"
 _NODE_ADDRESS_PREFIX = "sandbox_fc:node_address:"
+_NODE_ADDRESS_KEY_PREFIX = "sandbox_fc:node_address_key:"
 _NODES_KEY = "sandbox_fc:nodes"
 _NODE_PLACEMENTS_PREFIX = "sandbox_fc:node_placements:"
 _DAEMON_KEY_PREFIX = "sandbox_fc:daemon_key:"
 _RESERVATION_PREFIX = "sandbox_fc:reservation:"
 _NODE_LAST_REPORT_PREFIX = "sandbox_fc:node_last_report:"
+_NODE_INFO_PREFIX = "sandbox_fc:node_info:"
+_NODE_REGISTRATION_PREFIX = "sandbox_fc:node_registration:"
 _MAX_NODES = 10_000
 _MAX_NODE_PLACEMENTS = 100_000
 _LOCK_WAIT_SECONDS = 10.0
@@ -354,17 +364,40 @@ def clear_sandbox_reservation(tenant_cache: CacheBackend, sandbox_id: UUID) -> N
 
 
 def set_node_agent_address(
-    shared_cache: CacheBackend, *, node_id: str, address: str
+    shared_cache: CacheBackend,
+    *,
+    node_id: str,
+    address: str,
+    key_id: str | None = None,
 ) -> None:
-    """Record the agent listener of a node. Expires with the node's keys."""
+    """Record the agent listener of a node, and the key id of the registration
+    that sent it (`deregister_node` checks it). Expires with the node's keys."""
     with _node_lock(shared_cache, node_id):
         if not shared_cache.exists(_NODE_ADDRESS_PREFIX + node_id):
             # A node that comes back starts without the report time of its
             # earlier life.
             shared_cache.delete(_NODE_LAST_REPORT_PREFIX + node_id)
+            shared_cache.delete(_NODE_INFO_PREFIX + node_id)
+            registration = uuid.uuid4().hex
+        else:
+            raw = shared_cache.get(_NODE_REGISTRATION_PREFIX + node_id)
+            registration = raw.decode() if raw is not None else uuid.uuid4().hex
+        shared_cache.set(
+            _NODE_REGISTRATION_PREFIX + node_id,
+            registration,
+            ex=NODE_SIGNING_KEY_TTL_SECONDS,
+        )
         shared_cache.set(
             _NODE_ADDRESS_PREFIX + node_id, address, ex=NODE_SIGNING_KEY_TTL_SECONDS
         )
+        if key_id is None:
+            shared_cache.delete(_NODE_ADDRESS_KEY_PREFIX + node_id)
+        else:
+            shared_cache.set(
+                _NODE_ADDRESS_KEY_PREFIX + node_id,
+                key_id,
+                ex=NODE_SIGNING_KEY_TTL_SECONDS,
+            )
         shared_cache.set_add(_NODES_KEY, node_id)
 
 
@@ -372,8 +405,31 @@ def clear_node_agent_address(shared_cache: CacheBackend, *, node_id: str) -> Non
     """Forget the agent listener of a node that registered without one."""
     with _node_lock(shared_cache, node_id):
         shared_cache.delete(_NODE_ADDRESS_PREFIX + node_id)
+        shared_cache.delete(_NODE_ADDRESS_KEY_PREFIX + node_id)
         shared_cache.delete(_NODE_LAST_REPORT_PREFIX + node_id)
+        shared_cache.delete(_NODE_INFO_PREFIX + node_id)
+        shared_cache.delete(_NODE_REGISTRATION_PREFIX + node_id)
         shared_cache.set_remove(_NODES_KEY, node_id)
+
+
+def deregister_node(shared_cache: CacheBackend, *, node_id: str, key_id: str) -> bool:
+    """End the node's registration now, for an agent that leaves a draining node.
+
+    Only while the node's address came from the registration of `key_id`: a
+    later agent on the same node keeps its registration. The keys expire on
+    their own. Returns False when nothing changed.
+    """
+    with _node_lock(shared_cache, node_id):
+        owner = shared_cache.get(_NODE_ADDRESS_KEY_PREFIX + node_id)
+        if owner is None or owner.decode() != key_id:
+            return False
+        shared_cache.delete(_NODE_ADDRESS_PREFIX + node_id)
+        shared_cache.delete(_NODE_ADDRESS_KEY_PREFIX + node_id)
+        shared_cache.delete(_NODE_LAST_REPORT_PREFIX + node_id)
+        shared_cache.delete(_NODE_INFO_PREFIX + node_id)
+        shared_cache.delete(_NODE_REGISTRATION_PREFIX + node_id)
+        shared_cache.set_remove(_NODES_KEY, node_id)
+        return True
 
 
 def get_registered_node(
@@ -403,20 +459,78 @@ def record_node_report(shared_cache: CacheBackend, node_id: str, now: int) -> No
     shared_cache.set(_NODE_LAST_REPORT_PREFIX + node_id, str(now))
 
 
+def get_node_last_report(shared_cache: CacheBackend, node_id: str) -> int | None:
+    """The time of the node's last accepted state report, if any."""
+    raw = shared_cache.get(_NODE_LAST_REPORT_PREFIX + node_id)
+    if raw is None:
+        return None
+    try:
+        return int(raw)
+    except ValueError:
+        logger.error("sandbox_fc_bad_node_report_time node=%s value=%r", node_id, raw)
+        return None
+
+
 def node_reports_stopped(shared_cache: CacheBackend, node_id: str, now: int) -> bool:
     """True when the node reported before, but not within
     `SANDBOX_FC_NODE_REPORT_TIMEOUT_SECONDS`."""
     if SANDBOX_FC_NODE_REPORT_TIMEOUT_SECONDS <= 0:
         return False
-    raw = shared_cache.get(_NODE_LAST_REPORT_PREFIX + node_id)
-    if raw is None:
-        return False
-    try:
-        last = int(raw)
-    except ValueError:
-        logger.error("sandbox_fc_bad_node_report_time node=%s value=%r", node_id, raw)
+    last = get_node_last_report(shared_cache, node_id)
+    if last is None:
         return False
     return now - last > SANDBOX_FC_NODE_REPORT_TIMEOUT_SECONDS
+
+
+def get_node_registration(shared_cache: CacheBackend, node_id: str) -> str | None:
+    """The id of the node's current registration, if any."""
+    raw = shared_cache.get(_NODE_REGISTRATION_PREFIX + node_id)
+    return raw.decode() if raw is not None else None
+
+
+def record_node_info(
+    shared_cache: CacheBackend,
+    node_id: str,
+    info: NodeInfo,
+    *,
+    registration: str | None,
+) -> bool:
+    """Keep the node's `NodeInfo` from its last report pass, while
+    `registration` (read before the agent call) is still the node's. Expires
+    with the node's keys. False when the node registered again meanwhile."""
+    with _node_lock(shared_cache, node_id):
+        if not shared_cache.exists(
+            _NODE_ADDRESS_PREFIX + node_id
+        ) or registration != get_node_registration(shared_cache, node_id):
+            return False
+        shared_cache.set(
+            _NODE_INFO_PREFIX + node_id,
+            info.model_dump_json(),
+            ex=NODE_SIGNING_KEY_TTL_SECONDS,
+        )
+        return True
+
+
+def clear_node_info(
+    shared_cache: CacheBackend, node_id: str, *, registration: str | None
+) -> None:
+    """Drop the node's `NodeInfo` after a failed read, so an old success
+    does not keep the sandbox tools on. Keeps a newer registration's record."""
+    with _node_lock(shared_cache, node_id):
+        if registration == get_node_registration(shared_cache, node_id):
+            shared_cache.delete(_NODE_INFO_PREFIX + node_id)
+
+
+def get_node_info(shared_cache: CacheBackend, node_id: str) -> NodeInfo | None:
+    """The `NodeInfo` of the node's last report pass that read it, if any."""
+    raw = shared_cache.get(_NODE_INFO_PREFIX + node_id)
+    if raw is None:
+        return None
+    try:
+        return NodeInfo.model_validate_json(raw)
+    except ValidationError:
+        logger.error("sandbox_fc_bad_node_info node=%s", node_id)
+        return None
 
 
 def get_live_node(
@@ -439,12 +553,31 @@ def list_live_nodes(shared_cache: CacheBackend, now: int) -> list[RegisteredNode
     ]
 
 
+_NODE_DRAINING_PREFIX = "sandbox_fc:node_draining:"
+_NODE_DRAINING_TTL_SECONDS = 60
+
+
+def set_node_draining(shared_cache: CacheBackend, node_id: str, draining: bool) -> None:
+    """Record the drain state that the node's agent reported last."""
+    key = _NODE_DRAINING_PREFIX + node_id
+    if draining:
+        shared_cache.set(key, "1", ex=_NODE_DRAINING_TTL_SECONDS)
+    else:
+        shared_cache.delete(key)
+
+
+def is_node_draining(shared_cache: CacheBackend, node_id: str) -> bool:
+    return shared_cache.get(_NODE_DRAINING_PREFIX + node_id) is not None
+
+
 def _prune_node(shared_cache: CacheBackend, node_id: str) -> None:
     """Drop an expired node from the set, unless it registered again meanwhile."""
     try:
         with _node_lock(shared_cache, node_id):
             if not shared_cache.exists(_NODE_ADDRESS_PREFIX + node_id):
                 shared_cache.delete(_NODE_LAST_REPORT_PREFIX + node_id)
+                shared_cache.delete(_NODE_INFO_PREFIX + node_id)
+                shared_cache.delete(_NODE_REGISTRATION_PREFIX + node_id)
                 shared_cache.set_remove(_NODES_KEY, node_id)
     except CacheLockAcquisitionError:
         # A registration holds the lock; the next list prunes if still expired.
@@ -452,7 +585,6 @@ def _prune_node(shared_cache: CacheBackend, node_id: str) -> None:
 
 
 def _placement_member(tenant_id: str, sandbox_id: UUID) -> str:
-    # Tenant ids match ^[A-Za-z0-9_-]+$ (the agent checks it), so "/" separates.
     return f"{tenant_id}/{sandbox_id}"
 
 
@@ -501,6 +633,40 @@ def set_sandbox_daemon_key(
     )
 
 
+def claim_sandbox_daemon_key(
+    tenant_cache: CacheBackend,
+    sandbox_id: UUID,
+    *,
+    attempt: int,
+    owner: str,
+    new_key: SecretStr,
+) -> tuple[SecretStr, bytes] | None:
+    """The attempt's key, stored under `owner` (a reservation owner), and its
+    stored value. Keeps the attempt's existing key, or stores `new_key`; any
+    other attempt's key is replaced. The write is a compare-and-set, so a
+    `clear_sandbox_daemon_key_if` with an older owner's value cannot delete
+    it. None when another caller changed the key meanwhile. No TTL."""
+    redis_key = _DAEMON_KEY_PREFIX + str(sandbox_id)
+    raw = tenant_cache.get(redis_key)
+    key = new_key
+    if raw is not None:
+        record = json.loads(raw)
+        if record["attempt"] == attempt:
+            key = SecretStr(decrypt_bytes_to_string(base64.b64decode(record["key"])))
+            if record.get("owner") == owner:
+                return key, raw
+    sealed = encrypt_string_to_bytes(key.get_secret_value())
+    value = json.dumps(
+        {"attempt": attempt, "key": base64.b64encode(sealed).decode(), "owner": owner}
+    )
+    taken = (
+        tenant_cache.set_if_absent(redis_key, value)
+        if raw is None
+        else tenant_cache.replace_if_value(redis_key, raw, value)
+    )
+    return (key, value.encode()) if taken else None
+
+
 def get_sandbox_daemon_key(
     tenant_cache: CacheBackend, sandbox_id: UUID, *, attempt: int
 ) -> SecretStr | None:
@@ -525,6 +691,50 @@ def clear_sandbox_daemon_key(
     raw = tenant_cache.get(key)
     if raw is not None and json.loads(raw)["attempt"] == attempt:
         tenant_cache.delete_if_value(key, raw)
+
+
+def clear_sandbox_daemon_key_if(
+    tenant_cache: CacheBackend, sandbox_id: UUID, held: bytes
+) -> bool:
+    """Delete the key only while its stored value is still `held`."""
+    return tenant_cache.delete_if_value(_DAEMON_KEY_PREFIX + str(sandbox_id), held)
+
+
+class StoredDaemonKey(BaseModel):
+    """A daemon key as the cache holds it: the whole record, for compare-and-set,
+    and the ciphertext of the key inside it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    record: bytes
+    ciphertext: bytes
+
+
+def read_sandbox_daemon_key_ciphertext(
+    tenant_cache: CacheBackend, sandbox_id: UUID
+) -> StoredDaemonKey | None:
+    raw = tenant_cache.get(_DAEMON_KEY_PREFIX + str(sandbox_id))
+    if raw is None:
+        return None
+    return StoredDaemonKey(
+        record=raw, ciphertext=base64.b64decode(json.loads(raw)["key"])
+    )
+
+
+def replace_sandbox_daemon_key_ciphertext(
+    tenant_cache: CacheBackend,
+    sandbox_id: UUID,
+    stored: StoredDaemonKey,
+    ciphertext: bytes,
+) -> bool:
+    """Swap the key's ciphertext while the record is still `stored`. Key rotation
+    uses this; the attempt and owner stay as they are. False when the record
+    changed meanwhile."""
+    record = json.loads(stored.record)
+    record["key"] = base64.b64encode(ciphertext).decode()
+    return tenant_cache.replace_if_value(
+        _DAEMON_KEY_PREFIX + str(sandbox_id), stored.record, json.dumps(record)
+    )
 
 
 _NODE_REPORT_LEASE_PREFIX = "sandbox_fc:node_report_lease:"

@@ -59,7 +59,6 @@ it("does not count skipped checks as successful, and leaves out not-applicable o
 
 it("asks for the spinner while a run starts", () => {
   expect(checksProgress(counts({}), "running", false).ring).toBeNull();
-  // Checks not finished are all gap, which the ring itself shows as the spinner.
   expect(
     checksProgress(
       counts({ running: 1, pending: 2, waiting: 1 }),
@@ -75,7 +74,6 @@ it("asks for the spinner while a run starts", () => {
 });
 
 it("passes an empty ring for a finished run with nothing to check", () => {
-  // The ring itself shows every count at 0 as a full green ring.
   expect(
     checksProgress(counts({ not_applicable: 2 }), "passed", false)
   ).toEqual({
@@ -102,7 +100,6 @@ it("ends on a check when every check succeeded", () => {
   expect(checksProgress(counts({ passed: 5 }), "passed", false).end).toBe(
     "succeeded"
   );
-  // Not while the run still goes, even with every listed check done.
   expect(
     checksProgress(counts({ passed: 5 }), "running", false).end
   ).toBeNull();
@@ -120,7 +117,6 @@ it("ends on a stop sign when a required check failed", () => {
   expect(
     checksProgress(counts({ passed: 3, failed: 1 }), "passed", false).end
   ).toBeNull();
-  // A required failure waits for the other checks to finish.
   expect(
     checksProgress(counts({ failed: 1, running: 1 }), "failed", true).end
   ).toBeNull();

@@ -48,7 +48,6 @@ func NewCgroups(root string) (*Cgroups, error) {
 			continue
 		}
 		g := &cgroup{dir: filepath.Join(root, e.Name()), fd: -1}
-		// cgroup.kill also kills the processes in child cgroups.
 		if err := g.Kill(); err != nil {
 			errs = append(errs, fmt.Errorf("kill leftover %s: %w", g.dir, err))
 			continue
@@ -80,14 +79,18 @@ func (c *Cgroups) NewGroup(id string) (Group, error) {
 type cgroup struct {
 	dir string
 	fd  int
+	pid int
 }
 
 func (g *cgroup) Prepare(cmd *exec.Cmd) {
-	// clone3(CLONE_INTO_CGROUP): the process starts inside the cgroup.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, UseCgroupFD: true, CgroupFD: g.fd}
 }
 
-func (g *cgroup) Started(int) {}
+// Started records the main process. Setsid makes it the leader of its own
+// process group.
+func (g *cgroup) Started(pid int) { g.pid = pid }
+
+func (g *cgroup) Signal(sig syscall.Signal) error { return signalGroup(g.pid, sig) }
 
 func (g *cgroup) Kill() error {
 	err := os.WriteFile(filepath.Join(g.dir, "cgroup.kill"), []byte("1"), 0)

@@ -1,13 +1,10 @@
 import type { useTranslations } from "next-intl";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 
-// Registry text (content subtitles, config fields) lives in "admin.webSearch".
 export type WebSearchTranslate = ReturnType<
   typeof useTranslations<"admin.webSearch">
 >;
 export type WebSearchMessageKey = Parameters<WebSearchTranslate>[0];
-
-// ── Provider type literals ────────────────────────────────────────────────────
 
 export type WebSearchProviderType =
   | "google_pse"
@@ -16,7 +13,8 @@ export type WebSearchProviderType =
   | "searxng"
   | "brave"
   | "tavily"
-  | "firecrawl";
+  | "firecrawl"
+  | "parallel";
 
 export type WebContentProviderType =
   | "firecrawl"
@@ -27,8 +25,6 @@ export type WebContentProviderType =
 
 /** Which web-search provider category we are configuring. */
 export type WebProviderCategory = "search" | "content";
-
-// ── Provider config shapes ────────────────────────────────────────────────────
 
 export type SearchProviderConfig = Record<string, string> | null | undefined;
 
@@ -43,8 +39,6 @@ export type ContentProviderLike =
   | { masked_api_key: string | null; config: ContentProviderConfig }
   | null
   | undefined;
-
-// ── API view shapes ───────────────────────────────────────────────────────────
 
 export interface WebSearchProviderView {
   id: number;
@@ -64,16 +58,12 @@ export interface WebContentProviderView {
   masked_api_key: string | null;
 }
 
-// ── UI state ──────────────────────────────────────────────────────────────────
-
 export interface DisconnectTargetState {
   id: number;
   label: string;
   category: "search" | "content";
   providerType: string;
 }
-
-// ── connectProviderFlow wire types ────────────────────────────────────────────
 
 export type ProviderTestPayload = {
   provider_type: string;
@@ -101,11 +91,8 @@ export interface ConfigFieldSpec {
   defaultValue?: string;
 }
 
-// ── Provider detail registry types ───────────────────────────────────────────
-
 export interface SearchProviderDetail {
   label: string;
-  // Brand or product name, not translated.
   subtitle: string;
   logo?: IconFunctionComponent;
   apiKeyUrl?: string;

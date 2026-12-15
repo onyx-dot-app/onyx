@@ -49,11 +49,8 @@ class TestSanitizeLlmOutput:
 
     def test_removes_surrogates(self) -> None:
         """Test that UTF-16 surrogates are removed from strings."""
-        # Low surrogate
         assert sanitize_string("hello\ud800world") == "helloworld"
-        # High surrogate
         assert sanitize_string("hello\udfffworld") == "helloworld"
-        # Middle of surrogate range
         assert sanitize_string("test\uda00value") == "testvalue"
 
     def test_removes_mixed_bad_characters(self) -> None:
@@ -62,11 +59,8 @@ class TestSanitizeLlmOutput:
 
     def test_preserves_valid_unicode(self) -> None:
         """Test that valid Unicode characters are preserved."""
-        # Emojis
         assert sanitize_string("hello 👋 world") == "hello 👋 world"
-        # Chinese characters
         assert sanitize_string("你好世界") == "你好世界"
-        # Mixed scripts
         assert sanitize_string("Hello мир 世界") == "Hello мир 世界"
 
     def test_empty_string(self) -> None:
@@ -708,10 +702,16 @@ def test_resolved_image_capability_avoids_lookup(
 def test_unknown_image_capability_uses_existing_lookup(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    looked_up: list[tuple[str, str, str | None]] = []
+    looked_up: list[tuple[str, str, str | None, str | None, int | None]] = []
 
-    def lookup(name: str, provider: str, deployment: str | None) -> bool:
-        looked_up.append((name, provider, deployment))
+    def lookup(
+        name: str,
+        provider: str,
+        deployment: str | None,
+        base_model: str | None,
+        config_id: int | None,
+    ) -> bool:
+        looked_up.append((name, provider, deployment, base_model, config_id))
         return True
 
     monkeypatch.setattr(conversion_module, "model_supports_image_input", lookup)
@@ -728,7 +728,13 @@ def test_unknown_image_capability_uses_existing_lookup(
     assert isinstance(prepared, UserMessage) and isinstance(prepared.content, list)
     assert any(isinstance(part, ImageContentPart) for part in prepared.content)
     assert looked_up == [
-        (model.model_name, model.model_provider, model.deployment_name)
+        (
+            model.model_name,
+            model.model_provider,
+            model.deployment_name,
+            model.base_model,
+            model.model_configuration_id,
+        )
     ]
 
 
@@ -774,9 +780,9 @@ def test_model_formatting_drops_application_payloads_without_copying_them(
     assert isinstance(prepared_assistant, CanonicalAssistantMessage)
     assert isinstance(prepared_result, ToolResultMessage)
     assert prepared_result.details is None
-    prepared_assistant.tool_calls[0].arguments["query"] = "changed"
+    assert prepared_assistant is not assistant
+    assert prepared_assistant.tool_calls[0] is assistant.tool_calls[0]
     prepared_result.content = "Changed evidence"
-    assert assistant.tool_calls[0].arguments == {"query": "original"}
     assert result.content == "Evidence"
     assert result.details is details
     assert result.metadata is metadata

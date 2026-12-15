@@ -16,12 +16,10 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/types/known/durationpb"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
-// countSleeps counts the test's "sleep 4242" processes in the guest.
 const countSleeps = `n=0; for f in /proc/[0-9]*/cmdline; do [ "$(tr '\0' ' ' <$f 2>/dev/null)" = "sleep 4242 " ] && n=$((n+1)); done; echo $n`
 
 // TestDaemonKVM boots KVM_VMS VMs, runs Init → Run(echo) in each, and checks
@@ -56,7 +54,6 @@ func TestDaemonKVM(t *testing.T) {
 	t.Logf("BENCH boot_to_health_ms n=%d p50=%.0f p95=%.0f max=%.0f (all %d started at once)",
 		e.VMs, pct(readyMS, 0.5), pct(readyMS, 0.95), pct(readyMS, 1), e.VMs)
 
-	// Init → Run(echo) in each VM, one VM at a time.
 	var initMS, runMS, totalMS, offBefore, offAfter []float64
 	keys := make([]string, e.VMs)
 	for i, v := range vms {
@@ -328,7 +325,6 @@ func TestRestoreKVM(t *testing.T) {
 		key := randHex(32)
 		req := initRequest(fmt.Sprintf("clone-%d", i))
 		s = time.Now()
-		req.HostTime = timestamppb.New(s)
 		ir, err := keyInit(ctx, c, key, req)
 		if err != nil {
 			t.Fatal(err)
@@ -341,7 +337,7 @@ func TestRestoreKVM(t *testing.T) {
 		if !ir.GetAttached() || !ir.GetRelayReset() {
 			t.Errorf("clone %d init: attached=%v relay_reset=%v, want both true", i, ir.GetAttached(), ir.GetRelayReset())
 		}
-		if r, err := run(keyed(ctx, key), c, sh("grep -c ' overlay ' /proc/mounts; grep ' /workspace/managed ' /proc/mounts | cut -d' ' -f4 | cut -c1-2")); err == nil {
+		if r, err := run(keyed(ctx, key), c, sh("grep -c ' overlay ' /proc/mounts; grep ' /mnt/user-uploads ' /proc/mounts | cut -d' ' -f4 | cut -c1-2")); err == nil {
 			t.Logf("clone %d after Init: overlay mounts / managed mount: %q", i, r.stdout)
 		}
 		s = time.Now()
@@ -370,9 +366,6 @@ func TestRestoreKVM(t *testing.T) {
 	}
 }
 
-// testEgressRelay copies the egress-relay binary into the VM through
-// Interact, runs it on 127.0.0.1:13128 and checks a guest client against a
-// host echo server on the VM's vsock port 3128, then SIGHUP.
 func testEgressRelay(kctx context.Context, t *testing.T, v *vm, c pb.SandboxdClient, bin string) {
 	t.Helper()
 	ln, err := net.Listen("unix", v.vsock()+"_3128")
@@ -423,6 +416,21 @@ func testEgressRelay(kctx context.Context, t *testing.T, v *vm, c pb.SandboxdCli
 	}
 	relayID, relayPID := rs.GetStarted().GetExecutionId(), rs.GetStarted().GetPid()
 	defer func() { _, _ = c.Cancel(kctx, &pb.CancelRequest{ExecutionId: relayID}) }()
+	// relayLog stops the relay and returns its log, or why it has none.
+	relayLog := func() string {
+		lctx, cancel := context.WithTimeout(kctx, 10*time.Second)
+		defer cancel()
+		_, _ = c.Cancel(lctx, &pb.CancelRequest{ExecutionId: relayID})
+		s, err := c.Stream(lctx, &pb.StreamRequest{ExecutionId: relayID})
+		if err != nil {
+			return fmt.Sprintf("(no relay log: %v)", err)
+		}
+		lr, err := collect(s)
+		if err != nil {
+			return fmt.Sprintf("%s (relay log incomplete: %v)", strings.TrimSpace(lr.stderr), err)
+		}
+		return strings.TrimSpace(lr.stderr)
+	}
 
 	script := fmt.Sprintf(`import os, signal, socket, time
 for i in range(200):
@@ -444,15 +452,12 @@ c2 = socket.create_connection(("127.0.0.1", 13128)); c2.sendall(b"again"); print
 		t.Fatal(err)
 	}
 	if r.stdout != "ping-relay\nafter-hup: reset\nagain\n" {
-		t.Fatalf("relay client: %q %q", r.stdout, r.stderr)
+		t.Fatalf("relay client: %q %q\nrelay log: %s", r.stdout, r.stderr, relayLog())
 	}
 	select {
 	case <-upEnded:
 	case <-time.After(5 * time.Second):
 		t.Fatal("host side of the reset connection stayed open")
 	}
-	_, _ = c.Cancel(kctx, &pb.CancelRequest{ExecutionId: relayID})
-	s2, _ := c.Stream(kctx, &pb.StreamRequest{ExecutionId: relayID})
-	lr, _ := collect(s2)
-	t.Logf("relay log: %s", strings.TrimSpace(lr.stderr))
+	t.Logf("relay log: %s", relayLog())
 }

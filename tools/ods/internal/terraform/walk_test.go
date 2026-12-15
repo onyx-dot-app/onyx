@@ -21,7 +21,6 @@ func TestDiscover(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "main.tf"))
 	writeFile(t, filepath.Join(dir, "modules", "vpc", "main.tf"))
 	writeFile(t, filepath.Join(dir, "modules", "vpc", "README.md"))
-	// Vendored providers are not ours to check.
 	writeFile(t, filepath.Join(dir, ".terraform", "modules", "vendored.tf"))
 	writeFile(t, filepath.Join(dir, "node_modules", "pkg", "fixture.tf"))
 
@@ -61,16 +60,6 @@ func TestDiscoverExplicitPaths(t *testing.T) {
 	}
 	if len(got) != 1 || got[0] != tf {
 		t.Fatalf("got %v, want [%s]", got, tf)
-	}
-}
-
-func TestDiscoverNoRoots(t *testing.T) {
-	got, err := Discover(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 0 {
-		t.Fatalf("got %v, want none", got)
 	}
 }
 

@@ -53,3 +53,34 @@ it("keeps the search type when a caller passes type with the search icon", () =>
     "search"
   );
 });
+
+it.each([
+  ["lg", "main-ui"],
+  ["md", "secondary"],
+] as const)(
+  "size %s sets the field's size and a %s icon slot",
+  (size, iconSize) => {
+    render(<InputTypeIn size={size} icon="search" aria-label="Search" />);
+    const field = screen.getByRole("searchbox", { name: "Search" });
+    expect(field.closest(".opal-input")).toHaveAttribute("data-size", size);
+    expect(
+      field.closest(".opal-input")?.querySelector(".opal-icon-container")
+    ).toHaveAttribute("data-size", iconSize);
+  }
+);
+
+it("a monospace field marks its value for the monospace font", () => {
+  render(
+    <>
+      <InputTypeIn variant="readOnly" monospace aria-label="URI" value="x" />
+      <InputTypeIn variant="readOnly" aria-label="Name" value="y" />
+    </>
+  );
+  expect(screen.getByRole("textbox", { name: "URI" })).toHaveAttribute(
+    "data-font",
+    "mono"
+  );
+  expect(screen.getByRole("textbox", { name: "Name" })).not.toHaveAttribute(
+    "data-font"
+  );
+});

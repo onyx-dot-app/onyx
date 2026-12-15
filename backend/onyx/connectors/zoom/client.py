@@ -53,7 +53,6 @@ _ZOOM_HOST = "zoom.us"
 
 _TOKEN_REFRESH_MARGIN_SECONDS = 60
 
-# Zoom's date-scoped query parameters are whole UTC days.
 _ZOOM_DATE_FORMAT = "%Y-%m-%d"
 
 # Zoom caps page_size at 300 on every listing this client pages through.
@@ -108,7 +107,6 @@ def _not_entitled_message(response: requests.Response) -> str | None:
     return str(body.get("message") or "no permission")
 
 
-# Zoom words the same answer differently for a session and for its recording.
 _REGISTRATION_OFF_MESSAGES = (
     "registration has not been enabled",
     "has not registration required",

@@ -17,9 +17,9 @@ def test_returns_session_id_when_present() -> None:
 
 def test_raises_without_config() -> None:
     with pytest.raises(ValueError, match="chat_session_id"):
-        _require_chat_session_id(None, "PythonTool")
+        _require_chat_session_id(None, "ImageGenerationTool")
 
 
 def test_raises_when_config_has_no_session() -> None:
     with pytest.raises(ValueError, match="chat_session_id"):
-        _require_chat_session_id(CustomToolConfig(), "PythonTool")
+        _require_chat_session_id(CustomToolConfig(), "ImageGenerationTool")

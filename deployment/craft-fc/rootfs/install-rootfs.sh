@@ -1,7 +1,7 @@
 #!/craft-fc-rootfs/busybox sh
 # Copies the root drive of the rootfs image (Dockerfile.image) into DIR, the
 # host agent's --rootfs-dir. The Helm chart runs it as an init container of
-# the agent DaemonSet (ENG-4648). It does nothing when DIR already has this
+# the agent DaemonSet. It does nothing when DIR already has this
 # build (same manifest.json).
 #
 # Usage: install-rootfs.sh DIR
@@ -22,7 +22,6 @@ tmp="${dst}.new"
 "${bb}" rm -rf "${tmp}" "${dst}.old"
 "${bb}" mkdir -m 0755 "${tmp}"
 "${bb}" cp "${src}/rootfs.ext4" "${tmp}/rootfs.ext4"
-# The output SHA256 is the last "sha256" in the manifest (the "output" object).
 want=$("${bb}" grep -o '"sha256": "[0-9a-f]*"' "${src}/manifest.json" | "${bb}" tail -n 1 | "${bb}" cut -d'"' -f4)
 got=$("${bb}" sha256sum "${tmp}/rootfs.ext4" | "${bb}" cut -d' ' -f1)
 if [ -z "${want}" ] || [ "${want}" != "${got}" ]; then

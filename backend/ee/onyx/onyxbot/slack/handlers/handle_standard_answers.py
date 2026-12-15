@@ -15,6 +15,7 @@ from onyx.db.chat import (
     get_chat_sessions_by_slack_thread_id,
     get_or_create_root_message,
 )
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import SlackChannelConfig
 from onyx.db.models import StandardAnswer as StandardAnswerModel
 from onyx.onyxbot.slack.blocks import get_restate_blocks
@@ -80,7 +81,6 @@ def _handle_standard_answers(
     slack_channel_config: SlackChannelConfig,
     logger: OnyxLoggingAdapter,
     client: WebClient,
-    db_session: Session,
 ) -> bool:
     """
     Potentially respond to the user message depending on whether the user's message matches
@@ -92,133 +92,141 @@ def _handle_standard_answers(
     """
 
     slack_thread_id = message_info.thread_to_respond
-    configured_standard_answer_categories = (
-        slack_channel_config.standard_answer_categories
-    )
-    configured_standard_answers = {
-        standard_answer
-        for standard_answer_category in configured_standard_answer_categories
-        for standard_answer in standard_answer_category.standard_answers
-    }
     query_msg = message_info.thread_messages[-1]
 
-    if slack_thread_id is None:
-        used_standard_answer_ids = set()
-    else:
-        chat_sessions = get_chat_sessions_by_slack_thread_id(
-            slack_thread_id=slack_thread_id,
-            user_id=None,
-            db_session=db_session,
-        )
-        chat_messages = get_chat_messages_by_sessions(
-            chat_session_ids=[chat_session.id for chat_session in chat_sessions],
-            user_id=None,
-            db_session=db_session,
-            skip_permission_check=True,
-        )
-        used_standard_answer_ids = {
-            standard_answer.id
-            for chat_message in chat_messages
-            for standard_answer in chat_message.standard_answers
+    # The session closes before the Slack calls below.
+    answer_message: str | None = None
+    with get_session_with_current_tenant() as db_session:
+        # The caller's row is detached; attach it here so its relationships load.
+        # db-ops-outside-db: allow attaches the caller's row with no query
+        channel_config_row = db_session.merge(slack_channel_config, load=False)
+        configured_standard_answers = {
+            standard_answer
+            for standard_answer_category in channel_config_row.standard_answer_categories
+            for standard_answer in standard_answer_category.standard_answers
         }
 
-    usable_standard_answers = configured_standard_answers.difference(
-        used_standard_answer_ids
+        if slack_thread_id is None:
+            used_standard_answer_ids = set()
+        else:
+            chat_sessions = get_chat_sessions_by_slack_thread_id(
+                slack_thread_id=slack_thread_id,
+                user_id=None,
+                db_session=db_session,
+            )
+            chat_messages = get_chat_messages_by_sessions(
+                chat_session_ids=[chat_session.id for chat_session in chat_sessions],
+                user_id=None,
+                db_session=db_session,
+                skip_permission_check=True,
+            )
+            used_standard_answer_ids = {
+                standard_answer.id
+                for chat_message in chat_messages
+                for standard_answer in chat_message.standard_answers
+            }
+
+        usable_standard_answers = configured_standard_answers.difference(
+            used_standard_answer_ids
+        )
+
+        matching_standard_answers: list[tuple[StandardAnswerModel, str]] = []
+        if usable_standard_answers:
+            matching_standard_answers = find_matching_standard_answers(
+                query=query_msg.message,
+                id_in=[
+                    standard_answer.id for standard_answer in usable_standard_answers
+                ],
+                db_session=db_session,
+            )
+
+        if matching_standard_answers:
+            chat_session = create_chat_session(
+                db_session=db_session,
+                description="",
+                user_id=None,
+                persona_id=(
+                    channel_config_row.persona.id if channel_config_row.persona else 0
+                ),
+                onyxbot_flow=True,
+                slack_thread_id=slack_thread_id,
+            )
+
+            root_message = get_or_create_root_message(
+                chat_session_id=chat_session.id, db_session=db_session
+            )
+
+            new_user_message = create_new_chat_message(
+                chat_session_id=chat_session.id,
+                parent_message=root_message,
+                message=query_msg.message,
+                token_count=0,
+                message_type=MessageType.USER,
+                db_session=db_session,
+                commit=True,
+            )
+
+            formatted_answers = []
+            for standard_answer, match_str in matching_standard_answers:
+                since_you_mentioned_pretext = (
+                    f'Since your question contains "_{match_str}_"'
+                )
+                block_quotified_answer = ">" + standard_answer.answer.replace(
+                    "\n", "\n> "
+                )
+                formatted_answer = f"{since_you_mentioned_pretext}, I thought this might be useful: \n\n{block_quotified_answer}"
+                formatted_answers.append(formatted_answer)
+            answer_message = "\n\n".join(formatted_answers)
+
+            chat_message = create_new_chat_message(
+                chat_session_id=chat_session.id,
+                parent_message=new_user_message,
+                message=answer_message,
+                token_count=0,
+                message_type=MessageType.ASSISTANT,
+                error=None,
+                db_session=db_session,
+                commit=False,
+            )
+            chat_message.standard_answers = [
+                standard_answer for standard_answer, _ in matching_standard_answers
+            ]
+            db_session.commit()
+
+    if answer_message is None:
+        return False
+
+    update_emote_react(
+        emoji=ONYX_BOT_REACT_EMOJI,
+        channel=message_info.channel_to_respond,
+        message_ts=message_info.msg_to_respond,
+        remove=True,
+        client=client,
     )
 
-    matching_standard_answers: list[tuple[StandardAnswerModel, str]] = []
-    if usable_standard_answers:
-        matching_standard_answers = find_matching_standard_answers(
-            query=query_msg.message,
-            id_in=[standard_answer.id for standard_answer in usable_standard_answers],
-            db_session=db_session,
-        )
+    restate_question_blocks = get_restate_blocks(
+        msg=query_msg.message,
+        is_slash_command=message_info.is_slash_command,
+    )
 
-    if matching_standard_answers:
-        chat_session = create_chat_session(
-            db_session=db_session,
-            description="",
-            user_id=None,
-            persona_id=(
-                slack_channel_config.persona.id if slack_channel_config.persona else 0
-            ),
-            onyxbot_flow=True,
-            slack_thread_id=slack_thread_id,
-        )
+    answer_blocks = build_standard_answer_blocks(
+        answer_message=answer_message,
+    )
 
-        root_message = get_or_create_root_message(
-            chat_session_id=chat_session.id, db_session=db_session
-        )
+    all_blocks = restate_question_blocks + answer_blocks
 
-        new_user_message = create_new_chat_message(
-            chat_session_id=chat_session.id,
-            parent_message=root_message,
-            message=query_msg.message,
-            token_count=0,
-            message_type=MessageType.USER,
-            db_session=db_session,
-            commit=True,
-        )
-
-        formatted_answers = []
-        for standard_answer, match_str in matching_standard_answers:
-            since_you_mentioned_pretext = (
-                f'Since your question contains "_{match_str}_"'
-            )
-            block_quotified_answer = ">" + standard_answer.answer.replace("\n", "\n> ")
-            formatted_answer = f"{since_you_mentioned_pretext}, I thought this might be useful: \n\n{block_quotified_answer}"
-            formatted_answers.append(formatted_answer)
-        answer_message = "\n\n".join(formatted_answers)
-
-        chat_message = create_new_chat_message(
-            chat_session_id=chat_session.id,
-            parent_message=new_user_message,
-            message=answer_message,
-            token_count=0,
-            message_type=MessageType.ASSISTANT,
-            error=None,
-            db_session=db_session,
-            commit=False,
-        )
-        # attach the standard answers to the chat message
-        chat_message.standard_answers = [
-            standard_answer for standard_answer, _ in matching_standard_answers
-        ]
-        db_session.commit()
-
-        update_emote_react(
-            emoji=ONYX_BOT_REACT_EMOJI,
-            channel=message_info.channel_to_respond,
-            message_ts=message_info.msg_to_respond,
-            remove=True,
+    try:
+        respond_in_thread_or_channel(
             client=client,
+            channel=message_info.channel_to_respond,
+            receiver_ids=receiver_ids,
+            text="Hello! Onyx has some results for you!",
+            blocks=all_blocks,
+            thread_ts=message_info.msg_to_respond,
+            unfurl=False,
         )
 
-        restate_question_blocks = get_restate_blocks(
-            msg=query_msg.message,
-            is_slash_command=message_info.is_slash_command,
-        )
-
-        answer_blocks = build_standard_answer_blocks(
-            answer_message=answer_message,
-        )
-
-        all_blocks = restate_question_blocks + answer_blocks
-
-        try:
-            respond_in_thread_or_channel(
-                client=client,
-                channel=message_info.channel_to_respond,
-                receiver_ids=receiver_ids,
-                text="Hello! Onyx has some results for you!",
-                blocks=all_blocks,
-                thread_ts=message_info.msg_to_respond,
-                unfurl=False,
-            )
-
-            return True
-        except Exception as e:
-            logger.exception("Unable to send standard answer message: %s", e)
-            return False
-    else:
+        return True
+    except Exception as e:
+        logger.exception("Unable to send standard answer message: %s", e)
         return False

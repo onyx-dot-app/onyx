@@ -48,10 +48,6 @@ from onyx.redis.redis_pool import get_redis_client
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import create_test_user
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 _PATCH_QUEUE_LEN = (
     "onyx.background.celery.tasks.user_file_processing.tasks.celery_get_queue_length"
 )
@@ -100,11 +96,6 @@ def _patch_task_app(task: Any, mock_app: MagicMock) -> Generator[None, None, Non
         ),
     ):
         yield
-
-
-# ---------------------------------------------------------------------------
-# Test classes
-# ---------------------------------------------------------------------------
 
 
 class TestDeleteQueueDepthBackpressure:
@@ -236,7 +227,6 @@ class TestDeleteTaskExpiry:
                     tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE  # ty: ignore[invalid-argument-type]
                 )
 
-            # At least one task should have been submitted (for our file)
             assert mock_app.send_task.call_count >= 1, (
                 "Expected at least one task to be submitted"
             )
@@ -273,7 +263,6 @@ class TestDeleteWorkerClearsGuardKey:
         )
         guard_key = _user_file_delete_queued_key(user_file_id)
 
-        # Simulate the guard key set when the beat enqueued the task
         redis_client.setex(guard_key, CELERY_USER_FILE_DELETE_TASK_EXPIRES, 1)
         assert redis_client.exists(guard_key), "Guard key must exist before pickup"
 

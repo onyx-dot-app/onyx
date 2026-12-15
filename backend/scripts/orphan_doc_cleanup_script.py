@@ -2,10 +2,9 @@ import concurrent.futures
 import os
 import sys
 
-from sqlalchemy import text
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-# makes it so `PYTHONPATH=.` is not required when running this script
 parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(parent_dir)
 
@@ -14,6 +13,7 @@ from onyx.db.document import (  # noqa: E402
     get_document,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant  # noqa: E402
+from onyx.db.models import Document, DocumentByConnectorCredentialPair  # noqa: E402
 from onyx.db.search_settings import get_active_search_settings  # noqa: E402
 from onyx.db.tag import delete_orphan_tags_batched  # noqa: E402
 from onyx.document_index.factory import get_default_document_index  # noqa: E402
@@ -24,14 +24,17 @@ BATCH_SIZE = 100
 
 def _get_orphaned_document_ids(db_session: Session, limit: int) -> list[str]:
     """Get document IDs that don't have any entries in document_by_connector_credential_pair"""
-    query = text("""
-        SELECT d.id
-        FROM document d
-        LEFT JOIN document_by_connector_credential_pair dbcc ON d.id = dbcc.id
-        WHERE dbcc.id IS NULL
-        LIMIT :limit
-    """)
-    orphaned_ids = [doc_id[0] for doc_id in db_session.execute(query, {"limit": limit})]
+    orphaned_ids = list(
+        db_session.scalars(
+            select(Document.id)
+            .outerjoin(
+                DocumentByConnectorCredentialPair,
+                Document.id == DocumentByConnectorCredentialPair.id,
+            )
+            .where(DocumentByConnectorCredentialPair.id.is_(None))
+            .limit(limit)
+        )
+    )
     print(f"Found {len(orphaned_ids)} orphaned documents in this batch")
     return orphaned_ids
 
@@ -61,7 +64,6 @@ def main() -> None:
             # Delete chunks from the document index first
             print("Deleting orphaned document chunks from the document index")
             successfully_index_deleted_doc_ids: list[str] = []
-            # Process documents in parallel using ThreadPoolExecutor
             with concurrent.futures.ThreadPoolExecutor(max_workers=100) as executor:
 
                 def process_doc(
@@ -90,7 +92,6 @@ def main() -> None:
                         )
                         return None
 
-                # Submit all tasks and gather results
                 futures = [
                     executor.submit(process_doc, doc_id) for doc_id in orphaned_ids
                 ]

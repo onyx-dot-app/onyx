@@ -138,21 +138,6 @@ func TestGetMCPServerReadsTheAdminPath(t *testing.T) {
 	}
 }
 
-func TestPatchMCPServerCarriesCraftAvailability(t *testing.T) {
-	c, captured := newTestServer(t, http.StatusOK, mcpServerResponse)
-	available := true
-	if _, err := c.PatchMCPServer(context.Background(), 3, MCPServerPatch{AvailableInCraft: &available}); err != nil {
-		t.Fatal(err)
-	}
-	if captured.Method != http.MethodPatch || captured.Path != "/admin/mcp/server/3" {
-		t.Errorf("%s %s", captured.Method, captured.Path)
-	}
-	body := bodyAsMap(t, captured.Body)
-	if body["available_in_craft"] != true {
-		t.Errorf("want available_in_craft true, got %v", body["available_in_craft"])
-	}
-}
-
 func TestDeleteMCPServer(t *testing.T) {
 	c, captured := newTestServer(t, http.StatusOK, `{"success": true}`)
 	if err := c.DeleteMCPServer(context.Background(), 3); err != nil {
