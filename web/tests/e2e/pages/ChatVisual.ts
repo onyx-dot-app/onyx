@@ -52,8 +52,57 @@ export class ChatVisual {
     return this.frame.locator(selector);
   }
 
+  /** A button that the visual drew. */
+  frameButton(name: string): Locator {
+    return this.frame.getByRole("button", { name });
+  }
+
   async clickInFrame(name: string): Promise<void> {
-    await this.frame.getByRole("button", { name }).click();
+    await this.frameButton(name).click();
+  }
+
+  /** The chart and table switch that the frame adds to a chart's card. */
+  get viewToggle(): Locator {
+    return this.frame.locator(".onyx-view-toggle");
+  }
+
+  /** The table view of a chart's values. */
+  get chartTable(): Locator {
+    return this.frame.locator(".onyx-chart-table");
+  }
+
+  /** The table view's rows of values. */
+  get chartTableRows(): Locator {
+    return this.chartTable.locator("tbody tr");
+  }
+
+  async showTable(): Promise<void> {
+    await this.viewToggle.getByRole("button", { name: "Table" }).click();
+  }
+
+  async showChart(): Promise<void> {
+    await this.viewToggle.getByRole("button", { name: "Chart" }).click();
+  }
+
+  /** The diagram node's texts, as one block, sit centered inside its box. */
+  async expectNodeTextCentered(): Promise<void> {
+    await expect
+      .poll(() =>
+        this.frame.locator(".node").evaluate((node) => {
+          const box = node.querySelector("rect")!.getBoundingClientRect();
+          const texts = Array.from(node.querySelectorAll("text"), (text) =>
+            text.getBoundingClientRect()
+          );
+          const top = Math.min(...texts.map((text) => text.top));
+          const bottom = Math.max(...texts.map((text) => text.bottom));
+          return (
+            top >= box.top &&
+            bottom <= box.bottom &&
+            Math.abs((top + bottom) / 2 - (box.top + box.bottom) / 2) < 3
+          );
+        })
+      )
+      .toBe(true);
   }
 
   /** The frame is gone and a quiet notice says so. */

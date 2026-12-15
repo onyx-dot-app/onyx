@@ -74,7 +74,7 @@ body { color: var(--color-text); font: 400 14px/1.5 var(--font-sans); overflow-w
 :where(.chart) { position: relative; height: 260px; margin-top: 16px; }
 :where(.slider-row) { display: grid; grid-template-columns: minmax(96px, 140px) 1fr 132px; align-items: center; gap: 16px; min-height: 36px; }
 :where(.slider-row > :first-child) { color: var(--color-text-muted); }
-:where(.slider-row > :last-child) { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
+:where(.slider-row > :last-child) { text-align: end; font-weight: 500; font-variant-numeric: tabular-nums; }
 :where(.tone-1) { --tone: var(--color-series-1); } :where(.tone-2) { --tone: var(--color-series-2); }
 :where(.tone-3) { --tone: var(--color-series-3); } :where(.tone-4) { --tone: var(--color-series-4); }
 :where(.tone-5) { --tone: var(--color-series-5); } :where(.tone-6) { --tone: var(--color-series-6); }
@@ -126,15 +126,15 @@ body { color: var(--color-text); font: 400 14px/1.5 var(--font-sans); overflow-w
 :where(.option small) { display: block; }
 :where(.actions) { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; border-top: 1px solid var(--color-border); }
 :where(table) { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-:where(th) { font-size: 13px; font-weight: 500; color: var(--color-text-muted); text-align: left; }
+:where(th) { font-size: 13px; font-weight: 500; color: var(--color-text-muted); text-align: start; }
 :where(th, td) { padding: 8px 12px; border-bottom: 1px solid var(--color-border); }
 :where(code) { font-family: var(--font-mono); font-size: 13px; }
-.onyx-view-toggle { position: absolute; top: 12px; right: 16px; z-index: 1; display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--color-surface); }
+.onyx-view-toggle { position: absolute; top: 12px; inset-inline-end: 16px; z-index: 1; display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--color-surface); }
 .onyx-view-toggle button { display: grid; place-items: center; width: 28px; height: 24px; padding: 0; border: 0; border-radius: 6px; color: var(--color-text-muted); background: transparent; }
 .onyx-view-toggle button[aria-pressed="true"] { color: var(--color-text); background: var(--color-background); box-shadow: 0 0 0 1px var(--color-border); }
-.onyx-chart-table { position: absolute; top: 0; left: 0; right: 0; overflow: auto; background: var(--color-background); }
+.onyx-chart-table { position: absolute; top: 0; inset-inline: 0; overflow: auto; background: var(--color-background); }
 .onyx-chart-table th, .onyx-chart-table td { padding: 8px 0; }
-.onyx-chart-table :is(th, td) + :is(th, td) { text-align: right; }
+.onyx-chart-table :is(th, td) + :is(th, td) { text-align: end; }
 `;
 
 interface WidgetDocumentOptions {

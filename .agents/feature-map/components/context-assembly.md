@@ -187,7 +187,11 @@ preamble and growing history.
 turn. `ChatTurnSetup.renders_rich_answers` is computed once from it
 (`RICH_ANSWER_ORIGINS`): the root agent's Mermaid line and the widget tools
 ([[tools-framework]]) follow that one value; subagents get neither. A raw API
-caller sends no origin (`unset`) and gets neither. A turn that the server
+caller sends no origin (`unset`) and gets neither. A request that an API key
+or a PAT authenticates always runs as `api` (or `discordbot` for the Discord
+bot's key), whatever origin it names; this holds for sends and for queued
+messages (`_request_origin` in
+`backend/onyx/server/query_and_chat/chat_backend.py`). A turn that the server
 starts carries the origin of the client that caused it: a queued or
 interrupting message runs with the origin saved on its `chat_input` row
 (`PendingChatMessageRequest.origin`; null is `unset`), a resumed response

@@ -4,6 +4,7 @@ import time
 
 import pytest
 
+from onyx.llm.interfaces import GenerationContext
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import (
     GenerationOptions,
@@ -17,6 +18,7 @@ from onyx.llm.models import (
 from onyx.llm.multi_llm import LitellmLLM
 from onyx.tools.tool_implementations.widgets.shapes import WIDGET_SHAPES
 from onyx.tools.tool_implementations.widgets.widget_tools import ShowWidgetTool
+from onyx.tracing.flows import LLMFlow
 from tests.utils.secret_names import TestSecret
 
 
@@ -55,7 +57,7 @@ def test_claude_streams_the_code_of_a_visual_while_it_writes_it(
     # once after the model wrote it, split into small deltas.
     code_arrivals: list[float] = []
     ends: list[ToolCallEndEvent] = []
-    for event in llm.stream(request):
+    for event in llm.stream(request, GenerationContext(flow=LLMFlow.CHAT_RESPONSE)):
         if isinstance(event, ToolCallDeltaEvent):
             if '"widget_code"' in written:
                 code_arrivals.append(time.monotonic())

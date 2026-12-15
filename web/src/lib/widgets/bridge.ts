@@ -217,7 +217,8 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     }
   }
   var chartLibraries = [];
-  var seriesDatasets = new WeakSet();
+  // The colours that the bridge gave each dataset, until the visual sets its own.
+  var seriesColors = new WeakMap();
   var tables = new WeakMap();
   // The view each card shows, so a chart that the visual rebuilds keeps it.
   var cardViews = new WeakMap();
@@ -243,7 +244,6 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   function fillTable(chart) {
     var view = tables.get(chart);
     var labels = chart.data.labels || [];
-    var scale = chart.scales[chart.getDatasetMeta(0).vAxisID];
     var cell = function (tag, text) {
       var element = document.createElement(tag);
       element.textContent = text;
@@ -260,10 +260,15 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     labels.forEach(function (label, row) {
       var line = body.appendChild(document.createElement("tr"));
       line.appendChild(cell("td", String(label)));
-      chart.data.datasets.forEach(function (dataset) {
-        var value = dataset.data[row];
+      chart.data.datasets.forEach(function (dataset, index) {
+        // The tooltip's text for the point, for every data shape.
         line.appendChild(
-          cell("td", typeof value === "number" && scale ? scale.getLabelForValue(value) : String(value == null ? "" : value))
+          cell(
+            "td",
+            dataset.data[row] == null
+              ? ""
+              : chart.getDatasetMeta(index).controller.getLabelAndValue(row).value
+          )
         );
       });
     });
@@ -409,13 +414,17 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       beforeUpdate: function (chart) {
         var slices = /^(pie|doughnut|polarArea)$/.test(chart.config.type);
         chart.data.datasets.forEach(function (dataset, index) {
+          var given = seriesColors.get(dataset);
           if (
-            !seriesDatasets.has(dataset) &&
-            (dataset.backgroundColor || dataset.borderColor)
-          )
+            given
+              ? dataset.backgroundColor !== given.background ||
+                dataset.borderColor !== given.border
+              : dataset.backgroundColor || dataset.borderColor
+          ) {
+            seriesColors.delete(dataset);
             return;
-          seriesDatasets.add(dataset);
-          dataset.backgroundColor = /^(line|radar)$/.test(
+          }
+          var background = /^(line|radar)$/.test(
             dataset.type || chart.config.type
           )
             ? "color-mix(in srgb, " + seriesColor(index) + " 14%, transparent)"
@@ -424,9 +433,10 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
                   return seriesColor(slice);
                 })
               : seriesColor(index);
-          dataset.borderColor = slices
-            ? "var(--color-background)"
-            : seriesColor(index);
+          var border = slices ? "var(--color-background)" : seriesColor(index);
+          dataset.backgroundColor = background;
+          dataset.borderColor = border;
+          seriesColors.set(dataset, { background: background, border: border });
         });
       }
     });

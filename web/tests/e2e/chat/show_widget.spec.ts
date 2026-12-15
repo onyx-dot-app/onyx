@@ -1,5 +1,4 @@
 import { test, expect } from "@tests/e2e/chat/fixtures";
-import type { Frame } from "@playwright/test";
 import { ChatVisual } from "@tests/e2e/pages/ChatVisual";
 import {
   addMockLlmConversation,
@@ -183,25 +182,6 @@ const visualTest = test.extend<{ sessionId: string }>({
   },
 });
 
-/** The node's texts, as one block, sit centered inside its box. */
-async function expectNodeTextCentered(frame: Frame): Promise<void> {
-  const layout = await frame.evaluate(() => {
-    const node = document.querySelector(".node")!;
-    const box = node.querySelector("rect")!.getBoundingClientRect();
-    const texts = Array.from(node.querySelectorAll("text"), (text) =>
-      text.getBoundingClientRect()
-    );
-    const top = Math.min(...texts.map((text) => text.top));
-    const bottom = Math.max(...texts.map((text) => text.bottom));
-    return {
-      inside: top >= box.top && bottom <= box.bottom,
-      offset: Math.abs((top + bottom) / 2 - (box.top + box.bottom) / 2),
-    };
-  });
-  expect(layout.inside).toBe(true);
-  expect(layout.offset).toBeLessThan(3);
-}
-
 /** Scripts a turn that draws one visual, then sends the question for it. */
 async function askForVisual(
   chatPage: {
@@ -243,7 +223,7 @@ visualTest(
     await askForVisual(chatPage, "revenue_bars", SVG_WIDGET);
     const svg = new ChatVisual(chatPage.aiMessage(0));
     await expect(svg.iframe).toBeVisible();
-    await expect(svg.frame.locator("svg title")).toHaveText("Revenue bars");
+    await expect(svg.frameText("svg title")).toHaveText("Revenue bars");
     // A 2:1 drawing across the column.
     await svg.expectSize([200, 600]);
 
@@ -254,7 +234,7 @@ visualTest(
     await chart.expectSize([240, 340]);
 
     await page.reload();
-    await expect(svg.frame.locator("svg title")).toHaveText("Revenue bars");
+    await expect(svg.frameText("svg title")).toHaveText("Revenue bars");
     await expect(chart.frameText("#library")).toHaveText(/^Chart\.js 4\./);
   }
 );
@@ -274,26 +254,21 @@ visualTest(
       await expect(visual.frameText("#ran")).toHaveCount(0);
       // A mark on the drawn element: the same element after the code is
       // complete means the document was morphed, not reloaded.
-      const frame = page
-        .frames()
-        .find((candidate) => candidate.url() === "about:srcdoc");
-      await frame!.evaluate(() => {
-        (document.getElementById("first") as unknown as { mark: number }).mark =
-          1;
+      const first = visual.frameText("#first");
+      await first.evaluate((element) => {
+        (element as unknown as { mark: number }).mark = 1;
       });
-      await expectNodeTextCentered(frame!);
+      await visual.expectNodeTextCentered();
 
       await releaseMockLlmGate(gate);
       await expect(visual.frameText("#ran")).toHaveText("ran");
-      await expectNodeTextCentered(frame!);
+      await visual.expectNodeTextCentered();
       // The arrowhead that diagrams use outlives every render of the body.
-      await expect(visual.frame.locator("#onyx-arrow")).toHaveCount(1);
+      await expect(visual.frameText("#onyx-arrow")).toHaveCount(1);
       await expect(visual.card).toHaveAttribute("data-state", "complete");
       expect(
-        await frame!.evaluate(
-          () =>
-            (document.getElementById("first") as unknown as { mark?: number })
-              .mark
+        await first.evaluate(
+          (element) => (element as unknown as { mark?: number }).mark
         )
       ).toBe(1);
 
@@ -316,11 +291,16 @@ visualTest(
     await askForVisual(chatPage, "colours", CHART_COLOUR_WIDGET);
     const visual = new ChatVisual(chatPage.aiMessage(0));
     const result = visual.frameText("#result");
-    await expect(result).not.toBeEmpty();
-    const light = JSON.parse((await result.textContent())!);
+    const sampled = async () =>
+      JSON.parse((await result.textContent()) || "null");
     // The bar is green, not the black of an unknown canvas colour.
-    expect(light.bar.slice(0, 3)).not.toEqual([0, 0, 0]);
-    expect(light.bar[1]).toBeGreaterThan(light.bar[0] + 60);
+    await expect
+      .poll(async () => {
+        const bar: number[] | undefined = (await sampled())?.bar;
+        return !!bar && bar[1]! > bar[0]! + 60;
+      })
+      .toBe(true);
+    const light = await sampled();
 
     await page.emulateMedia({ colorScheme: "dark" });
     await expect
@@ -328,19 +308,15 @@ visualTest(
       .not.toEqual(light.grid);
 
     // Only the chart that keeps the table view has the switch.
-    const toggle = visual.frame.locator(".onyx-view-toggle");
-    await expect(toggle).toHaveCount(1);
-    await expect(visual.frame.locator("#plain .onyx-view-toggle")).toHaveCount(
-      0
-    );
-    await toggle.getByRole("button", { name: "Table" }).click();
-    const table = visual.frame.locator(".onyx-chart-table");
-    await expect(table).toBeVisible();
-    await expect(table.locator("tbody tr")).toHaveText([/^A\s*4$/, /^B\s*8$/]);
+    await expect(visual.viewToggle).toHaveCount(1);
+    await expect(visual.frameText("#plain .onyx-view-toggle")).toHaveCount(0);
+    await visual.showTable();
+    await expect(visual.chartTable).toBeVisible();
+    await expect(visual.chartTableRows).toHaveText([/^A\s*4$/, /^B\s*8$/]);
     await page.emulateMedia({ colorScheme: "light" });
-    await expect(table).toBeVisible();
-    await toggle.getByRole("button", { name: "Chart" }).click();
-    await expect(table).toBeHidden();
+    await expect(visual.chartTable).toBeVisible();
+    await visual.showChart();
+    await expect(visual.chartTable).toBeHidden();
   }
 );
 
@@ -455,9 +431,7 @@ visualTest(
     await chatPage.goto(sessionId);
     await askForVisual(chatPage, "trip_planner", PROMPT_WIDGET);
     const visual = new ChatVisual(chatPage.aiMessage(0));
-    await expect(
-      visual.frame.getByRole("button", { name: "Plan it" })
-    ).toBeVisible();
+    await expect(visual.frameButton("Plan it")).toBeVisible();
     const sentBefore = sends.length;
 
     // The visual's own request at load, without a click, sent nothing;
@@ -477,9 +451,7 @@ visualTest(
 
     await chatPage.openSharedView();
     const shared = new ChatVisual(page.locator("body"));
-    await expect(
-      shared.frame.getByRole("button", { name: "Plan it" })
-    ).toBeVisible();
+    await expect(shared.frameButton("Plan it")).toBeVisible();
     const sharedBefore = sends.length;
     await shared.clickInFrame("Plan it");
     await expect(shared.card).toBeVisible();

@@ -29,6 +29,7 @@ from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.mock_llm import MockLLMScript
+from tests.integration.common_utils.managers.pat import PATManager
 from tests.integration.common_utils.managers.persona import PersonaManager
 from tests.integration.common_utils.managers.tool import ToolManager
 from tests.integration.common_utils.test_models import DATestLLMProvider, DATestUser
@@ -396,15 +397,22 @@ def test_a_resumed_response_keeps_the_client_of_its_turn(
     assert _rich_answers(resumed) == rich
 
 
-# A queued message without an origin runs as an UNSET turn.
+# A queued message without an origin runs as an UNSET turn. A message that
+# a personal access token queues runs as an API turn, whatever origin it names.
 @pytest.mark.parametrize(
-    ("origin", "rich"),
-    [(MessageOrigin.WEBAPP, True), (MessageOrigin.MOBILE, False), (None, False)],
+    ("origin", "through_token", "rich"),
+    [
+        (MessageOrigin.WEBAPP, False, True),
+        (MessageOrigin.MOBILE, False, False),
+        (None, False, False),
+        (MessageOrigin.WEBAPP, True, False),
+    ],
 )
 def test_a_queued_turn_runs_as_a_turn_of_the_client_that_queued_it(
     admin_user: DATestUser,
     mock_llm: MockLLMScript,
     origin: MessageOrigin | None,
+    through_token: bool,
     rich: bool,
 ) -> None:
     nonce = uuid4().hex
@@ -415,6 +423,11 @@ def test_a_queued_turn_runs_as_a_turn_of_the_client_that_queued_it(
         conditions=RequestConditions(prompt_contains=[nonce]),
     )
     queued = PendingChatMessageRequest(message="Queued", delivery=MessageDelivery.QUEUE)
+    headers = admin_user.headers
+    token = None
+    if through_token:
+        token = PATManager.create(f"queue-{nonce}", None, admin_user)
+        headers = {**headers, **PATManager.get_auth_headers(token.token or "")}
     session = ChatSessionManager.create(user_performing_action=admin_user)
     try:
         sent = ChatSessionManager.send_message(
@@ -426,13 +439,15 @@ def test_a_queued_turn_runs_as_a_turn_of_the_client_that_queued_it(
             json=queued.model_dump(mode="json", exclude={"origin"})
             if origin is None
             else queued.model_copy(update={"origin": origin}).model_dump(mode="json"),
-            headers=admin_user.headers,
+            headers=headers,
         ).raise_for_status()
         mock_llm.wait_for_requests(
             nonce, 2, timeout=60, failure_message="the queued turn did not start"
         )
     finally:
         ChatSessionManager.delete(session, admin_user)
+        if token is not None:
+            PATManager.revoke(token.id, admin_user)
     first, queued_turn = mock_llm.requests_in(nonce)
     assert _rich_answers(first)
     assert _rich_answers(queued_turn) == rich

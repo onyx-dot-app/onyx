@@ -348,6 +348,14 @@ test("applies the Onyx chart theme as CSS colours and colours datasets without c
     backgroundColor: "var(--color-series-2)",
     borderColor: "var(--color-series-2)",
   });
+  // A colour that the visual sets later, such as a highlight, stays.
+  const highlight = ["var(--color-series-2)", "var(--color-series-5)"];
+  (bars as Record<string, unknown>).backgroundColor = highlight;
+  series.beforeUpdate!({
+    config: { type: "bar" },
+    data: { datasets: [own, bars] },
+  });
+  expect(bars).toMatchObject({ backgroundColor: highlight });
   const line = { data: [1, 2] };
   series.beforeUpdate!({
     config: { type: "line" },
@@ -382,8 +390,11 @@ test("a chart that the visual rebuilds keeps a live table view", () => {
   const chart = (values: number[]) => ({
     canvas: document.getElementById("c")!,
     data: { labels: ["Q1"], datasets: [{ label: "Revenue", data: values }] },
-    getDatasetMeta: () => ({ vAxisID: "y" }),
-    scales: { y: { getLabelForValue: (value: number) => String(value) } },
+    getDatasetMeta: () => ({
+      controller: {
+        getLabelAndValue: (row: number) => ({ value: String(values[row]) }),
+      },
+    }),
     legend: { top: 200, options: { display: false } },
   });
   const cells = () =>
@@ -419,16 +430,31 @@ test("a chart in a card switches to a table of its values", () => {
   document.body.innerHTML =
     '<div class="card"><h3>Revenue</h3><div class="chart"><canvas id="in"></canvas></div></div>' +
     '<div class="chart"><canvas id="out"></canvas></div>';
-  const chart = (id: string) => ({
-    canvas: document.getElementById(id)!,
-    data: {
+  const chart = (id: string) => {
+    const data: {
+      labels: string[];
+      datasets: Array<{ label: string; data: unknown[] }>;
+    } = {
       labels: ["Q1", "Q2"],
       datasets: [{ label: "Revenue", data: [120, 150] }],
-    },
-    getDatasetMeta: () => ({ vAxisID: "y" }),
-    scales: { y: { getLabelForValue: (value: number) => `${value}k` } },
-    legend: { top: 200, options: { display: true, position: "bottom" } },
-  });
+    };
+    return {
+      canvas: document.getElementById(id)!,
+      data,
+      // Chart.js's text for a point: the value of a number or an object.
+      getDatasetMeta: (index: number) => ({
+        controller: {
+          getLabelAndValue: (row: number) => {
+            const point = data.datasets[index]!.data[row];
+            const value =
+              typeof point === "number" ? point : (point as { y: number }).y;
+            return { value: `${value}k` };
+          },
+        },
+      }),
+      legend: { top: 200, options: { display: true, position: "bottom" } },
+    };
+  };
   const outside = chart("out");
   table.afterInit!(outside);
   expect(document.querySelectorAll(".onyx-view-toggle")).toHaveLength(0);
@@ -462,6 +488,13 @@ test("a chart in a card switches to a table of its values", () => {
   inCard.data.datasets[0]!.data = [1, 2];
   table.afterUpdate!(inCard);
   expect(view.querySelector("tbody td + td")?.textContent).toBe("1k");
+
+  // Points as objects, and a missing point.
+  inCard.data.datasets[0]!.data = [{ x: "Q1", y: 7 }];
+  table.afterUpdate!(inCard);
+  expect(
+    Array.from(view.querySelectorAll("tbody td + td"), (td) => td.textContent)
+  ).toEqual(["7k", ""]);
 
   chartButton!.click();
   expect(view.hidden).toBe(true);

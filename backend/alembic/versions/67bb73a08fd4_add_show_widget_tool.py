@@ -12,6 +12,8 @@ Create Date: 2026-12-14 16:34:33.971999
 from alembic import op
 import sqlalchemy as sa
 
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
+
 # revision identifiers, used by Alembic.
 revision = "67bb73a08fd4"
 down_revision = "9d79084d7586"
@@ -31,8 +33,14 @@ SHOW_WIDGET_TOOL = {
 
 
 def upgrade() -> None:
-    op.add_column("chat_input", sa.Column("origin", sa.String(), nullable=True))
     conn = op.get_bind()
+    with_bounded_lock_wait(
+        conn,
+        lambda: op.add_column(
+            "chat_input", sa.Column("origin", sa.String(), nullable=True)
+        ),
+        "Adding chat_input.origin",
+    )
 
     existing = conn.execute(
         sa.text("SELECT id FROM tool WHERE in_code_tool_id = :in_code_tool_id"),
@@ -52,7 +60,10 @@ def upgrade() -> None:
         )
         tool_id = existing[0]
     else:
-        tool_id = conn.execute(
+        # The same chain gives the same sequence value on the template and on
+        # a fresh build. A fixed id can collide with a tool that a deployment
+        # created.
+        tool_id = conn.execute(  # migration-determinism: allow
             sa.text("""
                 INSERT INTO tool (name, display_name, description, in_code_tool_id, enabled)
                 VALUES (:name, :display_name, :description, :in_code_tool_id, :enabled)
@@ -61,7 +72,7 @@ def upgrade() -> None:
             SHOW_WIDGET_TOOL,
         ).scalar_one()
 
-    conn.execute(
+    conn.execute(  # migration-determinism: allow - the tool's id, as above
         sa.text("""
             INSERT INTO persona__tool (persona_id, tool_id)
             VALUES (0, :tool_id)
@@ -88,4 +99,8 @@ def downgrade() -> None:
         sa.text("DELETE FROM tool WHERE in_code_tool_id = :in_code_tool_id"),
         {"in_code_tool_id": in_code_tool_id},
     )
-    op.drop_column("chat_input", "origin")
+    with_bounded_lock_wait(
+        conn,
+        lambda: op.drop_column("chat_input", "origin"),
+        "Dropping chat_input.origin",
+    )

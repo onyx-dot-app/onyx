@@ -60,8 +60,11 @@ test.each(MODES)(
       value(vars, paletteTokenName(ANSWER_ROLE_TOKENS[role], mode));
     const page = name("page");
     const accent = over(name("accent"), page);
+    const accentHex = `#${accent
+      .map((channel) => Math.round(channel).toString(16).padStart(2, "0"))
+      .join("")}`;
     expect(
-      contrast(over(name("onAccent"), page), accent)
+      contrast(over(name("onAccent"), accentHex), accent)
     ).toBeGreaterThanOrEqual(4.5);
     for (const role of ["text", "mutedText"] as const)
       expect(
