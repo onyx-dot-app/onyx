@@ -195,7 +195,7 @@ The Tabler outline icon font loads when the visual first uses its classes: `<i c
 
 - Every control has a visible label. Fields and sliders start with sensible defaults, so the first view already shows a result.
 - Check the input in the handler before you act on it: required fields are filled, numbers are in range, dates are in order. For invalid input, show a 13px message in `--color-negative` next to the control, set `aria-invalid="true"` on the control, and stop. Clear the message when the user edits the field.
-- A `textarea` has a `maxlength` of about 1,000.
+- A text input has a `maxlength` of about 200, and a `textarea` about 1,000, so a message built from them stays under the 4,000-character limit.
 - Write text that the user typed or pasted with `textContent`, so it shows as text.
 
 ## Talking to the chat

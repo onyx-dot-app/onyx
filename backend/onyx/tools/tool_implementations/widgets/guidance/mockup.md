@@ -34,7 +34,7 @@ A mockup shows how a screen, a component or a bounded object looks and is laid o
 
 **Lists.** Rows with `display: grid; grid-template-columns: auto minmax(0, 1fr) auto`, 12px vertical padding, and a 1px `--color-border` line between rows. A row holds a leading icon or avatar, a two-line text block (name, then a 13px muted line) and a trailing value or badge.
 
-**Navigation.** A top bar with the title on the left and the actions on the right, over a 1px bottom border. Tabs are buttons in a row; the current one has weight 500, `--color-text`, and a 2px bottom border in `--color-text`.
+**Navigation.** A top bar with the title on the left and the actions on the right, over a 1px bottom border. Tabs are buttons with `aria-pressed` in a row; the current one has weight 500, `--color-text`, and a 2px bottom border in `--color-text`.
 
 **Fields.** Native inputs, selects and textareas already look like Onyx: a filled background, a 1px border and an 8px radius. Put a 13px label above each field.
 
@@ -145,7 +145,7 @@ For a contact, an order, a ticket or a receipt:
   .bar h1 { margin: 0; }
   .tabs { display: flex; gap: 16px; padding: 0 20px; border-bottom: 1px solid var(--color-border); }
   .tabs button { border: 0; border-radius: 0; padding: 8px 0; color: var(--color-text-muted); font-weight: 400; background: none; }
-  .tabs button[aria-selected="true"] { color: var(--color-text); font-weight: 500; box-shadow: inset 0 -2px 0 var(--color-text); }
+  .tabs button[aria-pressed="true"] { color: var(--color-text); font-weight: 500; box-shadow: inset 0 -2px 0 var(--color-text); }
   .row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 20px; }
   .row + .row { border-top: 1px solid var(--color-border); }
   .avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 500; background: var(--tone-fill); color: var(--tone-text); }
@@ -155,9 +155,9 @@ For a contact, an order, a ticket or a receipt:
 <div class="stage">
   <div class="card phone">
     <div class="bar"><h1>Inbox</h1><button type="button" class="quiet" aria-label="Search"><i class="ti ti-search" aria-hidden="true"></i></button></div>
-    <div class="tabs" role="tablist">
-      <button type="button" role="tab" aria-selected="true" data-tab="open">Open</button>
-      <button type="button" role="tab" aria-selected="false" data-tab="done">Done</button>
+    <div class="tabs" role="group" aria-label="Inbox view">
+      <button type="button" aria-pressed="true" data-tab="open">Open</button>
+      <button type="button" aria-pressed="false" data-tab="done">Done</button>
     </div>
     <div data-panel="open">
       <div class="row"><span class="avatar tone-2">MR</span><span><strong>Maya Rodriguez</strong><span class="label">Contract renewal for Q3</span></span><span class="pill tone-4">Due today</span></div>
@@ -172,7 +172,7 @@ For a contact, an order, a ticket or a receipt:
 <script>
   const tabs = document.querySelectorAll("[data-tab]");
   tabs.forEach((tab) => tab.addEventListener("click", () => {
-    tabs.forEach((t) => t.setAttribute("aria-selected", String(t === tab)));
+    tabs.forEach((t) => t.setAttribute("aria-pressed", String(t === tab)));
     document.querySelectorAll("[data-panel]").forEach((panel) => (panel.hidden = panel.dataset.panel !== tab.dataset.tab));
   }));
 </script>

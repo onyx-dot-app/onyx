@@ -59,10 +59,10 @@ The theme gives every chart the Onyx look:
 
 ### Legend
 
-- A single series has no legend: `plugins: { legend: { display: false } }`. The title and the label line name it.
+- A bar or line chart with a single series has no legend: `plugins: { legend: { display: false } }`. The title and the label line name it.
 - Two or more series keep the default legend at the bottom left. Its keys match the series colors.
 - A target or average line is one more legend entry, with its value in its label.
-- For a doughnut, put each slice's share in its label, such as "Search 42%", so the legend states the values.
+- A doughnut keeps its legend, which matches each slice color to its label. Put each slice's share in its label, such as "Search 42%", so the legend states the values.
 
 ### Axes and numbers
 
@@ -85,7 +85,7 @@ The theme gives every chart the Onyx look:
 
 - **Horizontal bars.** `indexAxis: "y"`, and `scales: { x: { beginAtZero: true } }`. Sort the data before you pass it in.
 - **Stacked bars.** `scales: { x: { stacked: true }, y: { stacked: true } }`. Put the largest part at the base.
-- **Time series.** Category labels such as "Jan" or "W14" suit regular steps. For dates at uneven steps, use the time scale: load `<script src="/widget-libs/chartjs-adapter-date-fns.js"></script>` after the Chart.js tag, then give data points `{ x: "2026-03-01", y: 4 }` and `scales: { x: { type: "time", time: { unit: "month" } } }`. For long series, set `ticks: { maxTicksLimit: 8 }` on the x axis.
+- **Time series.** Category labels such as "Jan" or "W14" suit regular steps. For dates at uneven steps, use the time scale: load `<script src="/widget-libs/chartjs-adapter-date-fns.js"></script>` after the Chart.js tag, then give data points `{ x: "2026-03-01", y: 4 }` and `scales: { x: { type: "time", time: { unit: "month" } } }`. A time-scale chart has no category labels, so it has no table view. For long series, set `ticks: { maxTicksLimit: 8 }` on the x axis.
 - **Area.** One series with `fill: true`. For several series, use lines; stacked areas hide the lower series.
 - **Scatter and bubble.** Pad both scales, so points at the edge stay whole: `grace: "10%"` on each linear scale. A scatter chart has no category labels, so it has no table view.
 - **Target or average line.** A line dataset with the same value at each label: `borderDash: [6, 4]`, `borderColor: "var(--color-text-muted)"`, `borderWidth: 1.5`, `pointRadius: 0`, `fill: false`, and a label with the value, such as "Target 55".

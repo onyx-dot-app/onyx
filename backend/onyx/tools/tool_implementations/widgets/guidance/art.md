@@ -124,11 +124,13 @@ Build the palette from the theme, so the piece fits Onyx in both modes:
 
 ```html
 <canvas id="art" style="width: 100%; height: 300px; display: block; border-radius: var(--radius)" role="img" aria-label="Rings of dots in the theme colors, slowly turning"></canvas>
+<div style="margin-top: 8px"><button type="button" id="play" hidden>Pause</button></div>
 <script>
   const canvas = document.getElementById("art");
   const colors = [1, 2, 6, 7].map((i) => `var(--color-series-${i})`);
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let turn = 0, ctx, w, h;
+  const play = document.getElementById("play");
+  let turn = 0, id = 0, ctx, w, h;
   function size() {
     const dpr = devicePixelRatio || 1;
     w = canvas.clientWidth; h = canvas.clientHeight;
@@ -154,10 +156,19 @@ Build the palette from the theme, so the piece fits Onyx in both modes:
   function frame() {
     turn += 0.002;
     draw();
-    requestAnimationFrame(frame);
+    id = requestAnimationFrame(frame);
   }
+  function run(on) {
+    cancelAnimationFrame(id);
+    id = on ? requestAnimationFrame(frame) : 0;
+    play.textContent = on ? "Pause" : "Play";
+  }
+  play.addEventListener("click", () => run(!id));
   size();
-  if (!still) requestAnimationFrame(frame);
+  if (!still) {
+    play.hidden = false;
+    run(true);
+  }
   window.onyx.onThemeChange(draw);
   new ResizeObserver(size).observe(canvas);
 </script>

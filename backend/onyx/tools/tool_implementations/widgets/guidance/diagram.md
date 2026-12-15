@@ -197,7 +197,7 @@ Boxes 140 × 56. The browser and the legend form the left column at x = 20; the 
 ```svg
 <svg viewBox="0 0 680 304" role="img">
   <title>Request path through the private network</title>
-  <desc>A browser calls the API through a load balancer; the API reads Postgres and queues jobs for a worker.</desc>
+  <desc>A browser calls the API; the API reads Postgres and queues jobs for a worker.</desc>
   <rect x="250" y="20" width="410" height="264" rx="12" fill="none" stroke="var(--color-series-muted)" stroke-dasharray="4 4"/>
   <text class="ts" x="266" y="42">Private network</text>
   <g class="tone-2"><rect class="swatch" x="20" y="236" width="10" height="10"/><text x="38" y="245">Services</text></g>

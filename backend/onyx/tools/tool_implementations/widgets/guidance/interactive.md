@@ -71,12 +71,12 @@ A stepper explains a process with stages: a request lifecycle, a build pipeline,
 
 ### Expanded view
 
-When the user asks for a full-screen or larger view, add an "Expand" button that toggles one class on the visual's outer element. The class sets explicit larger heights (`.expanded .chart { height: 480px; }`) on the same elements; the handler changes the button text to "Collapse" in the same step. The frame grows with the content.
+The visual stays in the chat, and it can grow taller. When the user asks for a full-screen or larger view, add an "Expand" button that toggles one class on the visual's outer element. The class sets explicit larger heights (`.expanded .chart { height: 480px; }`) on the same elements; the handler changes the button text to "Collapse" in the same step. The frame grows with the content.
 
 ### Follow-ups
 
 - A button can hand the current state to the chat: `sendPrompt("Explain why the total interest is $463,353 for a $400,000 loan at 6.0% over 30 years")`. The message states every value, so it reads well in the chat history.
-- Label it with what it asks, and end it with the `ti-arrow-up-right` icon: "Explain this result". After the send, it reads "Sent" and is disabled.
+- Label it with what it asks, and end it with the `ti-arrow-up-right` icon: "Explain this result". After the send, it reads "Sent" and is disabled. A change to any input restores it, so the user can ask about the new result.
 
 ### Example: loan calculator
 
@@ -103,6 +103,8 @@ When the user asks for a full-screen or larger view, add an "Expand" button that
   const state = { amount: 400000, rate: 6, years: 30 };
   const money = (v) => v.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
   const show = (id, text) => (document.getElementById(id).textContent = text);
+  const ask = document.getElementById("ask");
+  const askLabel = ask.innerHTML;
   function totals() {
     const r = state.rate / 100 / 12, n = state.years * 12;
     const pay = (state.amount * r) / (1 - Math.pow(1 + r, -n));
@@ -124,13 +126,15 @@ When the user asks for a full-screen or larger view, add an "Expand" button that
     document.getElementById(key).addEventListener("input", (e) => {
       state[key] = Number(e.target.value);
       render();
+      ask.innerHTML = askLabel;
+      ask.disabled = false;
     });
   }
-  document.getElementById("ask").addEventListener("click", (e) => {
+  ask.addEventListener("click", () => {
     const { pay, interest } = totals();
     sendPrompt(`Explain why a ${money(state.amount)} loan at ${state.rate.toFixed(1)}% over ${state.years} years costs ${money(pay)} a month and ${money(interest)} in total interest.`);
-    e.currentTarget.textContent = "Sent";
-    e.currentTarget.disabled = true;
+    ask.textContent = "Sent";
+    ask.disabled = true;
   });
   render();
 </script>

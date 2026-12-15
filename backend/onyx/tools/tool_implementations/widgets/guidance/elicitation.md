@@ -10,7 +10,7 @@ Before you draw a form, read the conversation and any attached files. Ask only f
 
 ### Files
 
-A form has no file field. When you need a document, a spreadsheet or an image, ask the user in your reply to attach it to their next message; the form collects the rest.
+A form has no file field, and a form message carries no attachments. When you need a document, a spreadsheet or an image, ask the user in your reply to attach it in the chat box and send it as its own message; the form collects the rest.
 
 ### Questions
 
@@ -89,7 +89,7 @@ When a form has three or more choice questions, vary the formats: at least one u
 - The message starts with what the form is about, then states every answer with its question in a few words: "Trip details: pace: relaxed; interests: food, museums; dates: 2026-05-02 to 2026-05-09; budget: $2,500 per person."
 - Values are readable: names, not codes; dates and amounts formatted; several selections joined with commas. The chat history then makes sense on its own.
 - Skip sends a fixed text that you write: "Skip the trip details and choose sensible defaults."
-- The text is plain text of up to 4,000 characters; a longer message is dropped, so each textarea has `maxlength="1000"`.
+- The text is plain text of up to 4,000 characters; a longer message is dropped. Give each text input `maxlength="200"` and each textarea `maxlength="1000"`, and keep the form small enough that all its fields together stay under 4,000 characters. Every message then sends.
 - After the send, the send button reads "Sent" and is disabled, and so is Skip.
 
 ### After the call
@@ -119,7 +119,7 @@ When a form has three or more choice questions, vary the formats: at least one u
       <label class="option"><input type="checkbox" name="interest" value="nature"><i class="ti ti-trees" style="font-size: 24px" aria-hidden="true"></i>Nature</label>
       <label class="option"><input type="checkbox" name="interest" value="Other"><i class="ti ti-dots" style="font-size: 24px" aria-hidden="true"></i>Other</label>
     </div>
-    <input class="other" id="otherInterest" type="text" placeholder="e.g. live music" aria-label="Other interest"></section>
+    <input class="other" id="otherInterest" type="text" maxlength="200" placeholder="e.g. live music" aria-label="Other interest"></section>
   <section class="question"><h4>Where should you stay?</h4>
     <div class="options">
       <label class="option"><input type="radio" name="stay" value="city center" checked><i class="ti ti-building-skyscraper" style="font-size: 24px" aria-hidden="true"></i><span><strong>City center</strong><small class="label">Walk everywhere</small></span></label>
