@@ -223,7 +223,7 @@ The Tabler outline icon font loads when the visual first uses its classes: `<i c
 - A canvas has `role="img"` and an `aria-label` that states the key values.
 - Controls are native elements with visible labels. A region that updates from controls has `aria-live="polite"`.
 - Meaning comes from a label, an icon, a shape or a dash pattern together with color.
-- Motion runs only when the user allows it: wrap animations in `@media (prefers-reduced-motion: no-preference) { … }`, or check `matchMedia("(prefers-reduced-motion: reduce)")` in a script.
+- Motion follows the user's reduced-motion setting, from the system or from Onyx. The frame then holds CSS transitions and animations at their end state. A script animation checks `onyx.theme.reducedMotion` at the start and again in `onyx.onThemeChange`, because the user can change the setting while the visual shows.
 
 ## When nothing fits
 

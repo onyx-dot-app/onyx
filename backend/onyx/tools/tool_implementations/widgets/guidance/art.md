@@ -68,8 +68,8 @@ Build the palette from the theme, so the piece fits Onyx in both modes:
 ### Motion
 
 - Motion is slow and smooth: a drift, a pulse, a rotation over several seconds. It shows how a thing behaves, or adds life to a scene.
-- In SVG and HTML, animate `transform` and `opacity` with CSS `@keyframes`, inside `@media (prefers-reduced-motion: no-preference) { … }`. Users who turn motion off then see a still image.
-- On a canvas, check `matchMedia("(prefers-reduced-motion: reduce)").matches` in the script: draw one still frame when it is true, and animate with `requestAnimationFrame` when it is false.
+- In SVG and HTML, animate `transform` and `opacity` with CSS `@keyframes`. Users who turn motion off see the end state as a still image: the frame holds CSS animations still.
+- On a canvas, check `onyx.theme.reducedMotion` in the script: draw one still frame when it is true, and animate with `requestAnimationFrame` when it is false. Check it again in `onyx.onThemeChange`, so the canvas stops or starts when the user changes the setting.
 - A long animation gets a Pause button.
 
 ### Example: a still scene in SVG
@@ -128,7 +128,6 @@ Build the palette from the theme, so the piece fits Onyx in both modes:
 <script>
   const canvas = document.getElementById("art");
   const colors = [1, 2, 6, 7].map((i) => `var(--color-series-${i})`);
-  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const play = document.getElementById("play");
   let turn = 0, id = 0, ctx, w, h;
   function size() {
@@ -163,13 +162,22 @@ Build the palette from the theme, so the piece fits Onyx in both modes:
     id = on ? requestAnimationFrame(frame) : 0;
     play.textContent = on ? "Pause" : "Play";
   }
+  function follow() {
+    if (onyx.theme.reducedMotion) {
+      run(false);
+      play.hidden = true;
+    } else if (play.hidden) {
+      play.hidden = false;
+      run(true);
+    }
+  }
   play.addEventListener("click", () => run(!id));
   size();
-  if (!still) {
-    play.hidden = false;
-    run(true);
-  }
-  window.onyx.onThemeChange(draw);
+  follow();
+  window.onyx.onThemeChange(() => {
+    draw();
+    follow();
+  });
   new ResizeObserver(size).observe(canvas);
 </script>
 ```

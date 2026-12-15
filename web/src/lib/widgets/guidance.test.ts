@@ -182,13 +182,16 @@ test("the guidance names exactly the frame's window.onyx functions", () => {
     WIDGET_BRIDGE_SCRIPT.indexOf('Object.defineProperty(window, "onyx"')
   );
   const api = declaration.slice(declaration.indexOf("Object.freeze({"));
+  // Members sit at the object's own indent; a getter's body sits deeper.
+  const found = Array.from(
+    api
+      .slice(0, api.indexOf("})"))
+      .matchAll(/^(\s+)(?:get )?([a-zA-Z]+)(?:\(\)|:)/gm),
+    ([, indent, name]) => ({ depth: indent!.length, name: name! })
+  );
+  const depth = Math.min(...found.map((member) => member.depth));
   const members = new Set(
-    Array.from(
-      api
-        .slice(0, api.indexOf("})"))
-        .matchAll(/^\s+(?:get )?([a-zA-Z]+)(?:\(\)|:)/gm),
-      ([, name]) => name!
-    )
+    found.filter((m) => m.depth === depth).map((m) => m.name)
   );
   const named = new Set(
     Array.from(guidanceText().matchAll(/\bonyx\.([a-zA-Z]+)/g), ([, n]) => n!)

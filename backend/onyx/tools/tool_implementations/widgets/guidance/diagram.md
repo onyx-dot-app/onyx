@@ -69,7 +69,7 @@ Every streamed element is final. To change the layout, call `show_widget` again 
 - The first text is the name, in the tone's text color. The second is the note: 12px, muted.
 - A box with a name only is 44 high; a box with a name and a note is 56 high. All boxes of one diagram have one width, and boxes of one kind have one height.
 - The frame draws the box: a 10px corner radius, a 1px line and the fill. Set its color with a `tone-N` class on the group. A `node` without a tone is neutral: the background fill with a `--color-series-muted` line. A `fill`, `stroke` or `rx` attribute that you set on the rect wins over these defaults.
-- A node with `onclick="sendPrompt('Explain the API layer')"` shows a pointer and dims on hover. Make the main nodes clickable when the user can learn more about each one.
+- A node with `onclick="sendPrompt('Explain the API layer')"` shows a pointer and dims on hover. The frame makes it a button for the keyboard: Tab reaches it, and Enter or Space clicks it. Make the main nodes clickable when the user can learn more about each one.
 
 ### Edges
 

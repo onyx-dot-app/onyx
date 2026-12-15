@@ -66,7 +66,7 @@ A stepper explains a process with stages: a request lifecycle, a build pipeline,
 
 - Animate with `requestAnimationFrame`, with a Play and Pause button. Start paused when the motion is not the point; start playing when it is.
 - Move only what changes, and keep loops slow and smooth.
-- When `matchMedia("(prefers-reduced-motion: reduce)").matches` is true, show the final state, and let the user step through it with a button.
+- When `onyx.theme.reducedMotion` is true, show the final state, and let the user step through it with a button. Check it again in `onyx.onThemeChange`.
 - A canvas sizes itself to its container with `devicePixelRatio`, so it stays sharp, and redraws in `onyx.onThemeChange`.
 
 ### Expanded view
