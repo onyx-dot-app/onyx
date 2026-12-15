@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback, useRef, useState } from "react";
 import useSWR from "swr";
 import { Section } from "@opal/layouts";
 import type { BackendChatSession } from "@/app/app/types";
@@ -56,9 +57,39 @@ export default function SharedAppPageLoader() {
   );
   const restore = useOpenedSharedChats((state) => state.restore);
   const valid = chatId !== null && CHAT_ID_PATTERN.test(chatId);
-  const { data, error, isLoading } = useSWR<BackendChatSession>(
+  // The newest read that answered, and whether it found no chat. SWR drops
+  // a success that an earlier-started read returns late, but keeps such an
+  // error: an old 404 would hide a chat that a newer read loaded.
+  const started = useRef(0);
+  const [answered, setAnswered] = useState<{
+    chatId: string;
+    read: number;
+    notFound: boolean;
+  } | null>(null);
+  const readSession = useCallback(
+    async (url: string) => {
+      const read = ++started.current;
+      const answer = (notFound: boolean) =>
+        chatId !== null &&
+        setAnswered((latest) =>
+          latest && latest.chatId === chatId && latest.read > read
+            ? latest
+            : { chatId, read, notFound }
+        );
+      try {
+        const session = await errorHandlingFetcher<BackendChatSession>(url);
+        answer(false);
+        return session;
+      } catch (error) {
+        if (error instanceof FetchError) answer(error.status === 404);
+        throw error;
+      }
+    },
+    [chatId]
+  );
+  const { data, isLoading } = useSWR<BackendChatSession>(
     valid ? SWR_KEYS.sharedChatSession(chatId) : null,
-    errorHandlingFetcher,
+    readSession,
     {
       revalidateOnFocus: false,
       shouldRetryOnError: false,
@@ -79,8 +110,7 @@ export default function SharedAppPageLoader() {
   // state, as a chat that never was: the page does not say which.
   // A status read that found the chat gone settles it: the page does not
   // wait for this read to fail the same way, which a server error would not.
-  const notShared =
-    gone || (error instanceof FetchError && error.status === 404);
+  const notShared = gone || (answered?.chatId === chatId && answered.notFound);
   const chatSession = notShared ? null : (data ?? null);
   return (
     <SharedAppPage
