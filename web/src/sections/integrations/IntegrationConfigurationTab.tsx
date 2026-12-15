@@ -47,6 +47,7 @@ import { integrationDetailHref } from "@/lib/integrations/utils";
 import IntegrationSignInCard from "@/sections/integrations/IntegrationSignInFields";
 import CatalogClientFields, {
   ownClientRequired,
+  showsCatalogSetup,
   productAllowed,
 } from "@/sections/integrations/CatalogClientFields";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
@@ -671,7 +672,7 @@ export default function IntegrationConfigurationTab({
           disabled={disabled}
           requiresSignIn={catalogSignIn}
           oauthClient={
-            !catalogSignIn ? undefined : entry?.needs_oauth_client ? (
+            !catalogSignIn ? undefined : entry && showsCatalogSetup(entry) ? (
               <CatalogClientFields
                 entry={entry}
                 ownClient={ownClient}
@@ -699,6 +700,7 @@ export default function IntegrationConfigurationTab({
                 disabled={disabled}
                 missingClientId={showErrors && missingClientId}
                 hasClientSecret={signIn.hasClientSecret}
+                selectedProducts={selectedProducts}
               />
             ) : null
           }

@@ -131,6 +131,7 @@ from onyx.integrations.connections import (
     integration_statuses,
     mark_sign_in_settings_changed,
     mcp_catalog_entries,
+    mcp_sign_in_scopes,
     oauth_client_configured,
     render_headers,
     sign_in_host,
@@ -480,12 +481,43 @@ def check_can_set_up_catalog_entry_personally(user: User, key: str) -> None:
         )
 
 
+def _can_set_up(user: User, entry: CatalogIntegration) -> bool:
+    """An action manager sets up the entry for the organization; a creator
+    sets it up for their own use when it needs no client of the
+    organization."""
+    return has_permission(user, Permission.MANAGE_ACTIONS) is not (
+        PermissionAuthority.NONE
+    ) or _can_set_up_personally(user, entry)
+
+
+def catalog_sign_in_scopes(
+    user: User, key: str, product_keys: Sequence[str]
+) -> list[str]:
+    """The scopes that a sign-in with the organization's own client asks
+    for, for these products of a catalog entry. The servers publish them, so
+    this asks the servers, as the sign-in does (`mcp_sign_in_scopes`). An
+    admin copies the list, so a server that cannot be read fails it. Only a
+    user who can set up the entry reads it."""
+    entry = _catalog_entry(key)
+    if not _can_set_up(user, entry):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            f"You cannot set up {entry.name}.",
+        )
+    urls = {product.key: product.url for product in entry.products}
+    chosen = list(dict.fromkeys(product_keys))
+    unknown = sorted(set(chosen) - urls.keys())
+    if unknown:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"{entry.name} has no product {', '.join(unknown)}.",
+        )
+    return mcp_sign_in_scopes([urls[product] for product in chosen], None, strict=True)
+
+
 def catalog_views(user: User) -> list[CatalogIntegrationView]:
     """The entries of the Onyx integration catalog. An action manager sets up
     each entry for the organization, as many times as needed."""
-    manages = has_permission(user, Permission.MANAGE_ACTIONS) is not (
-        PermissionAuthority.NONE
-    )
     views: list[CatalogIntegrationView] = []
     for entry in sorted(CATALOG.values(), key=lambda entry: entry.name):
         onyx = onyx_client(entry) is not None
@@ -498,7 +530,7 @@ def catalog_views(user: User) -> list[CatalogIntegrationView]:
                 category=entry.category,
                 needs_oauth_client=entry.needs_oauth_client,
                 onyx_client_available=onyx,
-                can_set_up=manages or personal,
+                can_set_up=_can_set_up(user, entry),
                 can_set_up_personally=personal,
                 redirect_uri=mcp_oauth_redirect_uri(),
                 console_url=entry.setup.console_url,

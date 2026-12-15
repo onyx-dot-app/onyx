@@ -887,7 +887,7 @@ test("a personal setup of an app with more than one app adds only the chosen app
         products: [
           product("gmail", "Gmail", true),
           product("docs", "Docs", true),
-          product("chat", "Chat", false),
+          product("drive", "Drive", false),
         ],
       },
     ],
@@ -900,8 +900,8 @@ test("a personal setup of an app with more than one app adds only the chosen app
   const u = user();
 
   await u.click(await screen.findByRole("button", { name: /2 apps/ }));
-  const chat = await screen.findByRole("checkbox", { name: "Chat" });
-  expect(chat).toHaveAttribute("aria-disabled", "true");
+  const drive = await screen.findByRole("checkbox", { name: "Drive" });
+  expect(drive).toHaveAttribute("aria-disabled", "true");
   expect(
     screen.getByText(setupCopy.products.needsAdminClient)
   ).toBeInTheDocument();
@@ -922,7 +922,7 @@ test("a personal setup of an app with more than one app adds only the chosen app
         products: [
           { key: "gmail", enabled: true },
           { key: "docs", enabled: false },
-          { key: "chat", enabled: false },
+          { key: "drive", enabled: false },
         ],
       },
     })

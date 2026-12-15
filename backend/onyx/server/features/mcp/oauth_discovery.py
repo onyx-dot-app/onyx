@@ -57,19 +57,29 @@ async def discover_oauth_capabilities(
         return MCPOAuthDiscoveryResponse(status="unreachable")
 
 
-async def discover_servers_scopes(server_urls: Sequence[str]) -> list[str]:
+async def discover_servers_scopes(
+    server_urls: Sequence[str], *, strict: bool = False
+) -> list[str]:
     """The scopes that one sign-in asks for to use all of ``server_urls``,
     discovered in parallel. For each server, the SDK's scope selection of the
     MCP spec: the scope of its WWW-Authenticate challenge, else the
     scopes_supported of its protected resource metadata, else those of its
-    authorization server. A server that cannot be reached adds none."""
+    authorization server. A server that cannot be reached adds none, or,
+    with ``strict``, fails the read: a list to show must be complete."""
     discovered = await asyncio.gather(
         *(_discover_server_scopes(server_url) for server_url in server_urls)
     )
-    return list(dict.fromkeys(scope for scopes in discovered for scope in scopes))
+    if strict and any(scopes is None for scopes in discovered):
+        raise OnyxError(
+            OnyxErrorCode.BAD_GATEWAY,
+            "Could not read the scopes of each server. Try again.",
+        )
+    return list(dict.fromkeys(scope for scopes in discovered for scope in scopes or ()))
 
 
-async def _discover_server_scopes(server_url: str) -> list[str]:
+async def _discover_server_scopes(server_url: str) -> list[str] | None:
+    """None: the server could not be reached, or it answered with a server
+    error and no scope source could be read."""
     try:
         async with (
             asyncio.timeout(15),
@@ -78,12 +88,19 @@ async def _discover_server_scopes(server_url: str) -> list[str]:
             metadata = await _discover_metadata(client, server_url, None)
     except (httpx2.HTTPError, TimeoutError, ValueError, SSRFException):
         logger.warning("Could not discover the scopes of an MCP server")
-        return []
+        return None
     scope = get_client_metadata_scopes(
         metadata.challenge_scope,
         metadata.resource_metadata,
         metadata.authorization_server,
     )
+    if metadata.saw_server_error and not (
+        metadata.challenge_scope
+        or metadata.resource_metadata
+        or metadata.authorization_server
+    ):
+        logger.warning("An MCP server answered its scope metadata with an error")
+        return None
     return scope.split() if scope else []
 
 

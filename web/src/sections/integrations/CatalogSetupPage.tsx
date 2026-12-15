@@ -45,6 +45,7 @@ import CustomizePanel, {
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 import CatalogClientFields, {
   ownClientRequired,
+  showsCatalogSetup,
   productAllowed,
 } from "@/sections/integrations/CatalogClientFields";
 import CatalogProductPicker, {
@@ -355,7 +356,7 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
             disabled={busy}
             requiresSignIn
             oauthClient={
-              entry.needs_oauth_client ? (
+              showsCatalogSetup(entry) ? (
                 <CatalogClientFields
                   entry={entry}
                   ownClient={ownClient}
@@ -367,6 +368,7 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
                   }}
                   disabled={busy}
                   missingClientId={showErrors && missingClient}
+                  selectedProducts={selectedProducts}
                 />
               ) : null
             }

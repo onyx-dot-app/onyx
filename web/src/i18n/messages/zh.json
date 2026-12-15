@@ -10391,7 +10391,13 @@
           "redirectUri": "重定向 URI",
           "copyRedirectUri": "复制重定向 URI",
           "enableCommand": "启用 API 的命令",
-          "copyEnableCommand": "复制命令"
+          "copyEnableCommand": "复制命令",
+          "beforeConnectTitle": "在用户连接之前",
+          "beforeConnectDescription": "如果您的 {name} 工作区只允许已批准的应用，工作区管理员或所有者需要批准 Onyx。",
+          "scopes": "Onyx 将请求的范围",
+          "copyScopes": "复制范围",
+          "scopesLoading": "正在从供应商读取范围...",
+          "scopesFailed": "无法从供应商读取范围。请重新加载页面后重试。"
         },
         "client": {
           "id": "客户端 ID",

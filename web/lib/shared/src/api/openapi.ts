@@ -7966,6 +7966,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/integrations/catalog/{key}/scopes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Catalog Sign In Scopes
+         * @description The scopes that a sign-in with the organization's own OAuth client
+         *     asks for, for these products of the catalog entry, so an admin can add
+         *     them to the client in the vendor's console. Only a user who can set up
+         *     the entry reads them.
+         */
+        get: operations["get_catalog_sign_in_scopes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/integrations/agent-catalog": {
         parameters: {
             query?: never;
@@ -14238,6 +14261,8 @@ export interface components {
             text: string;
             /** Url */
             url?: string | null;
+            /** Shows */
+            shows?: ("redirect_uri" | "scopes" | "enable_command") | null;
         };
         /** CategorizedFilesSnapshot */
         CategorizedFilesSnapshot: {
@@ -44970,6 +44995,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogIntegrationView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_catalog_sign_in_scopes: {
+        parameters: {
+            query?: {
+                products?: string[];
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
                 };
             };
             /** @description Validation Error */

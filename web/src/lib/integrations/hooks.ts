@@ -428,6 +428,25 @@ export function useIntegrationCatalog(enabled = true) {
   );
 }
 
+/** The scopes that a sign-in with the organization's own client asks for,
+ * for these products of a catalog entry. The server reads them from the
+ * vendor's servers, as the sign-in does. */
+export function useCatalogSignInScopes(
+  catalogKey: string,
+  productKeys: readonly string[],
+  enabled: boolean
+) {
+  return useSWR<string[], Error>(
+    enabled && productKeys.length > 0
+      ? SWR_KEYS.catalogSignInScopes(catalogKey, productKeys)
+      : null,
+    errorHandlingFetcher,
+    // Each read calls the vendor's servers, and the scopes do not change
+    // while the admin switches to the vendor's console and back.
+    { onErrorRetry: skipRetryOnAuthError, revalidateOnFocus: false }
+  );
+}
+
 export interface AgentChatIntegrations {
   /** Every integration of the agent, null until it loads. Tool options name
    * these. */

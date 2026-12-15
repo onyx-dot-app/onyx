@@ -68,3 +68,19 @@ it.each([
     ).toHaveAttribute("data-size", iconSize);
   }
 );
+
+it("a monospace field marks its value for the monospace font", () => {
+  render(
+    <>
+      <InputTypeIn variant="readOnly" monospace aria-label="URI" value="x" />
+      <InputTypeIn variant="readOnly" aria-label="Name" value="y" />
+    </>
+  );
+  expect(screen.getByRole("textbox", { name: "URI" })).toHaveAttribute(
+    "data-font",
+    "mono"
+  );
+  expect(screen.getByRole("textbox", { name: "Name" })).not.toHaveAttribute(
+    "data-font"
+  );
+});

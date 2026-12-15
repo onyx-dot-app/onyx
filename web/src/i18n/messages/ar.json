@@ -10391,7 +10391,13 @@
           "redirectUri": "عنوان URI لإعادة التوجيه",
           "copyRedirectUri": "نسخ عنوان URI لإعادة التوجيه",
           "enableCommand": "أمر تفعيل واجهات API",
-          "copyEnableCommand": "نسخ الأمر"
+          "copyEnableCommand": "نسخ الأمر",
+          "beforeConnectTitle": "قبل أن يتصل المستخدمون",
+          "beforeConnectDescription": "إذا كانت مساحة عمل {name} لديك تسمح بالتطبيقات المعتمدة فقط، فإن مسؤول مساحة العمل أو مالكها يعتمد Onyx.",
+          "scopes": "النطاقات التي سيطلبها Onyx",
+          "copyScopes": "نسخ النطاقات",
+          "scopesLoading": "جارٍ قراءة النطاقات من المورّد...",
+          "scopesFailed": "تعذّرت قراءة النطاقات من المورّد. أعد تحميل الصفحة للمحاولة مرة أخرى."
         },
         "client": {
           "id": "معرّف العميل",

@@ -2974,8 +2974,9 @@ describe("Review screen", () => {
       await screen.findByRole("radio", { name: "OAuth, each user signs in" })
     );
     expect(
-      screen.getByLabelText(copy.catalog.steps.redirectUri)
-    ).toHaveTextContent("/oauth-config/callback");
+      screen.getByLabelText<HTMLInputElement>(copy.catalog.steps.redirectUri)
+        .value
+    ).toContain("/oauth-config/callback");
     for (const label of ["authorizationUrl", "tokenUrl", "clientId"] as const)
       expect(screen.getByLabelText(copy.signIn.oauth[label])).toBeVisible();
   });

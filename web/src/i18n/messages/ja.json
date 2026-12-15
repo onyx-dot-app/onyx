@@ -10391,7 +10391,13 @@
           "redirectUri": "リダイレクト URI",
           "copyRedirectUri": "リダイレクト URI をコピー",
           "enableCommand": "API を有効にするコマンド",
-          "copyEnableCommand": "コマンドをコピー"
+          "copyEnableCommand": "コマンドをコピー",
+          "beforeConnectTitle": "ユーザーが接続する前に",
+          "beforeConnectDescription": "{name} のワークスペースで承認済みのアプリのみが許可されている場合は、ワークスペースの管理者またはオーナーが Onyx を承認します。",
+          "scopes": "Onyx が要求するスコープ",
+          "copyScopes": "スコープをコピー",
+          "scopesLoading": "ベンダーからスコープを読み込んでいます...",
+          "scopesFailed": "ベンダーからスコープを読み込めませんでした。ページを再読み込みしてもう一度お試しください。"
         },
         "client": {
           "id": "クライアント ID",

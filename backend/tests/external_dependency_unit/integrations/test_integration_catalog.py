@@ -464,7 +464,6 @@ def test_catalog_marks_what_onyx_client_cannot_serve(
         "slides",
         "calendar",
         "tasks",
-        "chat",
     ]
     assert all(p.allowed for p in own.products) and not own.onyx_client_available
     assert own.redirect_uri.endswith("/mcp/oauth/callback")
@@ -653,26 +652,26 @@ def test_a_catalog_product_has_no_server_until_it_comes_on(
     db_session: Session, admin: User
 ) -> None:
     integration = _create(db_session, admin, None)
-    chat = _server_id(db_session, integration, "chat")
+    tasks = _server_id(db_session, integration, "tasks")
     db_session.delete(
-        next(s for s in list_mcp_servers(integration.id, db_session) if s.id == chat)
+        next(s for s in list_mcp_servers(integration.id, db_session) if s.id == tasks)
     )
     db_session.commit()
 
     _set_products(db_session, admin, integration, CatalogProductInput(key="gmail"))
 
-    assert "chat" not in _product_keys(list_mcp_servers(integration.id, db_session))
+    assert "tasks" not in _product_keys(list_mcp_servers(integration.id, db_session))
     config = admin_detail(admin, integration, db_session).config
     assert isinstance(config, McpServerConfigView)
-    assert {p.key: p.enabled for p in config.products}["chat"] is False
+    assert {p.key: p.enabled for p in config.products}["tasks"] is False
 
-    _set_products(db_session, admin, integration, CatalogProductInput(key="chat"))
-    chat = next(
+    _set_products(db_session, admin, integration, CatalogProductInput(key="tasks"))
+    tasks_server = next(
         s
         for s in list_mcp_servers(integration.id, db_session)
-        if s.id == _server_id(db_session, integration, "chat")
+        if s.id == _server_id(db_session, integration, "tasks")
     )
-    assert (chat.enabled, chat.name) == (True, "Chat")
+    assert (tasks_server.enabled, tasks_server.name) == (True, "Tasks")
 
 
 def test_a_catalog_integration_that_needs_a_client_and_has_none_needs_setup(
@@ -1680,7 +1679,11 @@ def test_actions_and_products_name_their_mcp_server(
     config = admin_detail(admin, integration, db_session).config
     assert isinstance(config, McpServerConfigView)
     servers = {product.key: product.mcp_server_id for product in config.products}
-    assert (servers["gmail"], servers["drive"], servers["chat"]) == (gmail, drive, None)
+    assert (servers["gmail"], servers["drive"], servers["tasks"]) == (
+        gmail,
+        drive,
+        None,
+    )
 
 
 def test_a_server_rename_changes_its_tool_names_and_no_reference(
