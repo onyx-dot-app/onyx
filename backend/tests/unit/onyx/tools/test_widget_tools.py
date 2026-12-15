@@ -7,14 +7,24 @@ from unittest.mock import Mock
 import pytest
 from pydantic import JsonValue
 
+from onyx.agents.events import (
+    AgentEndEvent,
+    MessageEndEvent,
+    MessageStartEvent,
+    MessageUpdateEvent,
+)
+from onyx.agents.models import ExecutionStatus, RunStatus, StepRecord
 from onyx.agents.tools import ToolInvocation
 from onyx.chat.agent import ChatFeature
+from onyx.chat.emitter import Emitter
 from onyx.chat.models import (
     ChatTurnSetup,
     MessageRendering,
+    ResponseRecord,
     RunDocuments,
     SavedAgentContext,
 )
+from onyx.chat.presentation import ResponsePresenter, replay_response
 from onyx.chat.renderer import (
     MAX_DISPLAYED_ARGUMENT_CHARS,
     MessageRenderer,
@@ -40,6 +50,7 @@ from onyx.server.query_and_chat.streaming_models import (
     CustomToolArgs,
     CustomToolDelta,
     CustomToolStart,
+    Packet,
     SectionEnd,
     ShowWidgetStart,
     ToolCallArgumentDelta,
@@ -287,6 +298,61 @@ def test_a_refused_call_shows_its_error_and_only_the_start_of_its_code() -> None
     assert shown.startswith("<div>x") and len(shown) < 2 * MAX_DISPLAYED_ARGUMENT_CHARS
     [delta] = [obj for obj in objects if isinstance(obj, CustomToolDelta)]
     assert delta.response_type == "error"
+
+
+def test_a_call_whose_run_stopped_before_its_result_shows_stopped_live_and_on_reload() -> (
+    None
+):
+    """The model finished the arguments, then the user stopped the run before
+    the call ran: live and a reload both show the visual as stopped."""
+    output: list[Packet] = []
+    presenter = ResponsePresenter(Emitter(output.append))
+    raw = json.dumps({"title": "dot", "widget_code": SVG})
+    call = ToolCall(
+        id="w",
+        name="show_widget",
+        arguments={"title": "dot", "widget_code": SVG},
+        raw_arguments=raw,
+    )
+    message = AssistantMessage(id="m", content=[call])
+    presenter.consume(MessageStartEvent(run_id="r", message_id="m", step_index=0))
+    for update in (
+        ToolCallStartEvent(content_index=0, tool_call_id="w", tool_name="show_widget"),
+        ToolCallDeltaEvent(content_index=0, arguments_delta=raw),
+        ToolCallEndEvent(content_index=0, tool_call=call),
+    ):
+        presenter.consume(
+            MessageUpdateEvent(
+                run_id="r", message_id="m", step_index=0, generation_event=update
+            )
+        )
+    presenter.consume(
+        MessageEndEvent(
+            run_id="r",
+            message_id="m",
+            step_index=0,
+            message=message,
+            status=ExecutionStatus.CANCELLED,
+        )
+    )
+    presenter.consume(AgentEndEvent(run_id="r", outcome=RunStatus.CANCELLED))
+    replayed = replay_response(
+        ResponseRecord(
+            run_id="r",
+            status=RunStatus.CANCELLED,
+            steps=[
+                StepRecord(message=message, generation_status=ExecutionStatus.CANCELLED)
+            ],
+        ),
+        {},
+        {},
+        {},
+    )
+    stopped = ShowWidgetStart(title="dot", widget_code=SVG, complete=False)
+    for packets in (output, replayed):
+        assert [
+            packet.obj for packet in packets if isinstance(packet.obj, ShowWidgetStart)
+        ] == [stopped]
 
 
 def test_widget_code_streams_while_the_model_writes_it() -> None:

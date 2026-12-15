@@ -792,6 +792,9 @@ class ToolRenderer:
         # error result is that decision, not a failure.
         self._not_approved = False
         self._open_command_approvals: dict[str, None] = {}
+        # The call's run ended before the call recorded a result. Set before
+        # the start packets, so a stopped visual replays as its stop showed it.
+        self.ended_without_result = False
 
     def consume(
         self,
@@ -1042,9 +1045,10 @@ class ToolRenderer:
             objects = [packets.WidgetGuideStart(modules=list(guide.modules))]
         elif name == SHOW_WIDGET_TOOL_NAME:
             # A complete call shows only valid arguments, so a visual that
-            # the tool refused does not mount; a stopped call shows its
-            # partial code.
-            if self.call.arguments_complete:
+            # the tool refused does not mount; a call whose run stopped
+            # before its result shows its code as stopped.
+            complete = self.call.arguments_complete and not self.ended_without_result
+            if complete:
                 widget = parse_tool_arguments(ShowWidgetArguments, args)
                 title, widget_code = widget.title, widget.widget_code
             else:
@@ -1054,9 +1058,7 @@ class ToolRenderer:
                 )
             objects = [
                 packets.ShowWidgetStart(
-                    title=title,
-                    widget_code=widget_code,
-                    complete=self.call.arguments_complete,
+                    title=title, widget_code=widget_code, complete=complete
                 )
             ]
         elif name == RESEARCH_AGENT_TOOL_NAME:
@@ -1343,6 +1345,8 @@ class ToolRenderer:
         """
         if self._finished:
             return []
+        if result is None:
+            self.ended_without_result = True
         output = self.start()
         output.extend(self._result_packets(result))
         self._finished = True
