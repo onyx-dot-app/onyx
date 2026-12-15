@@ -517,8 +517,14 @@ func TestOwnDataProjectOfALongCheckoutNameIsValid(t *testing.T) {
 
 func TestStacksCannotTakeTheNameOfASharedProject(t *testing.T) {
 	root := newTestStack(t, t.TempDir()).Root
+	shared := []string{ServersProject, ModelServerProject("image")}
 	for _, mode := range []Mode{Shared, Isolated, OwnData} {
-		for _, project := range []string{ServersProject, ModelServerProject("image")} {
+		projects := shared
+		if mode == OwnData {
+			// Own-data mode turns '_' into '-'.
+			projects = append(projects, "ods_servers", strings.ReplaceAll(shared[1], "-", "_"))
+		}
+		for _, project := range projects {
 			if _, err := Open(root, project, mode); err == nil {
 				t.Errorf("%s stack accepted the shared project %s", mode, project)
 			}
