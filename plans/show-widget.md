@@ -1,4 +1,4 @@
-# Inline visuals in chat: `read_me` and `show_widget`
+# Inline visuals in chat: the widget guide and `show_widget`
 
 ## Goal
 
@@ -10,20 +10,33 @@ column, and its height follows its content.
 
 The model gets two tools:
 
-- `read_me({modules?, platform?})` returns Onyx's guidance for the requested
-  modules (`diagram`, `mockup`, `interactive`, `data_viz`, `art`, `chart`,
-  `elicitation`) and platform (`mobile`, `desktop`, `unknown`). The model reads
-  it before it calls `show_widget`.
+- The **guidance tool** (`{modules?, platform?}`) returns Onyx's guidance for
+  the requested modules (`diagram`, `mockup`, `interactive`, `data_viz`, `art`,
+  `chart`, `elicitation`) and platform (`mobile`, `desktop`, `unknown`). The
+  model reads it before it calls `show_widget`. Its name depends on the model's
+  tool family:
+
+  | Family | Guidance tool | Render tool |
+  |---|---|---|
+  | Claude | `read_me` | `show_widget` |
+  | All other families | `read_widget_guide` | `show_widget` |
+
 - `show_widget({title, widget_code})` shows the visual. `title` is a snake_case
   ID and the download file name. A `widget_code` that starts with `<svg` is
   SVG mode. Any other `widget_code` is an HTML fragment, with no doctype,
   `html`, `head` or `body`.
 
-**Product decision: one shape for every model family.** Anthropic, OpenAI,
-Gemini and all other models see the same names and arguments. Elsewhere, Onyx
-gives each tool family its own shape (`tools/tool_implementations/*/shapes.py`).
-These two tools keep one shape for compatibility with Claude models. The module
-docstring of the new tools states this decision.
+**Product decision: one shape for every model family.** Every model family sees
+the same arguments and behavior, for compatibility with Claude models. Only the
+guidance tool's name changes: outside the Claude family, where no model was
+trained on `read_me`, it gets the clearer name `read_widget_guide`. The name
+comes from the existing per-family shape machinery
+(`llm.config.tool_family`, chosen once per turn). The module docstring of the
+new tools states this decision.
+
+Inside Onyx, the guidance tool has one stable identity, the widget guide.
+Packets, the renderer, the web and mobile code identify it by that identity,
+never by the name a model sees.
 
 This PR is stacked on `feat/mermaid-diagrams` with `gh stack`. It reuses that
 branch's code-block frame and theme-token reader.
@@ -71,7 +84,24 @@ branch's code-block frame and theme-token reader.
   `MEMORY_SHAPES`, `SANDBOX_TOOLS`, `OPEN_URL_SHAPES`), looked up by
   `llm.config.tool_family` in `chat/execution.py:1245-1272` and
   `chat/agent.py:244-412`. `ListFilesTool` and `PostgresTool` use a plain
-  `name`. **One shape for all families needs no new pattern.**
+  `name`.
+- **The pattern for a name that differs by family, with the same arguments:**
+  the URL reading tool. `OpenURLShape` holds only a `name`, `OPEN_URL_SHAPES`
+  maps `ToolFamily.CLAUDE` to `web_fetch` and `ToolFamily.OPENAI` to
+  `open_url`, and `OPEN_URL_TOOL_NAMES` is the set of both
+  (`tools/tool_implementations/open_url/open_url_tool.py:377-388`). One class
+  takes its family's shape (`tool_constructor.py:352`); its tool row keeps one
+  name, whatever the model calls it (`tools/constants.py:6`). The renderer
+  dispatches on the name set (`chat/renderer.py:932, 1033`), not on one name.
+- **Description text that names another tool by its family's name:**
+  `QUESTION_SHAPES` formats each family's description once at import
+  (`question/shapes.py`), and `build_system_prompt` formats
+  `OPEN_URL_AFTER_WEB_SEARCH_GUIDANCE` with `OPEN_URL_SHAPES[family].name`
+  (`chat/prompt_utils.py:611`).
+- **A family switch in one chat:** `_SHAPED_TOOL_NAMES` lists the name set of
+  each shaped tool (`chat/agent.py:170-179`). An agent maps a call of another
+  family's name in its history to its own family's name (`_own_names`,
+  `chat/agent.py:452-456`).
 - `ToolRank` (`backend/onyx/tools/ordering.py`) fixes the order of tools.
 - Gates (`tools-framework.md:691`): `is_available` (deployment), persona
   attachment (admin, per agent), `Tool.enabled` (admin, all agents),
@@ -380,9 +410,9 @@ click on Send sends it, as a user message of the chat.
 - **Definitions in every request:** as direct tools, both definitions go
   with every request of a turn that offers them, also in code mode. So both
   descriptions stay short (what the tool does, the two modes, the Mermaid rule,
-  "read `read_me` first"), and all guidance lives in `read_me` results, which
-  the model asks for only when it draws.
-- **`read_me` cost:** each module is at most about 1,500 tokens. The core part
+  "read the guide first"), and all guidance lives in the guidance tool's
+  results, which the model asks for only when it draws.
+- **Guidance cost:** each module is at most about 1,500 tokens. The core part
   is about 1,000 tokens and comes with every call.
 
 ### 7. Enablement
@@ -391,7 +421,7 @@ The tools work like the other built-in tools.
 
 - One row in the tool catalog, display name "Visuals"
   (`in_code_tool_id="ShowWidgetTool"`). The row gives both model tools, so
-  `read_me` never comes without `show_widget`.
+  the guidance tool never comes without `show_widget`.
 - A migration seeds the row and attaches it to the default agent (persona 0),
   modeled on `d3fd499c829c_add_file_reader_tool.py`.
 - Custom agents opt in through the agent editor, which starts optional tools
@@ -410,7 +440,7 @@ The tools work like the other built-in tools.
   `ChatFeature.__init__` drops such tools for a subagent, next to the
   `definition.offers` filter. This also covers restored subagents, which pass
   through the same constructor.
-- **Code mode exposure: `DIRECT`.** In code mode, `read_me` and
+- **Code mode exposure: `DIRECT`.** In code mode, the guidance tool and
   `show_widget` are offered beside the code runner, as `ask_user_question` and
   the memory tool are. Reasons: the model passes the widget code as a plain
   tool argument, as it was trained to, instead of escaping up to 64 KB of HTML
@@ -440,21 +470,33 @@ See **Tests** below.
 
 1. **Package** `backend/onyx/tools/tool_implementations/widgets/`:
    - `models.py`: the `WidgetModule` and `WidgetPlatform` string enums (they
-     produce the `Literal` values of the schema), `ReadMeArguments`,
+     produce the `Literal` values of the schema), `WidgetGuideArguments`,
      `ShowWidgetArguments` (title pattern, `widget_code` byte limit) and the
      limits.
-   - `widget_tools.py`: `ReadMeTool` and `ShowWidgetTool`. Each has a plain
-     `name`, `CodeModeExposure.DIRECT`, `strict=True` definitions, the
-     root-only attribute, and new ranks `WIDGET_GUIDE` and `SHOW_WIDGET` after
-     `IMAGE_GENERATION` in `ToolRank`. The module docstring states the
-     one-shape product decision.
+   - `shapes.py`, as the URL reading tool does: `WidgetShape(guide_name,
+     show_description)`, a `NamedTuple`, and `WIDGET_SHAPES` maps
+     `ToolFamily.CLAUDE` to `read_me` and `ToolFamily.OPENAI` to
+     `read_widget_guide`. Each shape's `show_description` is the
+     `show_widget` description template formatted once at import with that
+     shape's `guide_name`, as `QUESTION_SHAPES` formats its descriptions.
+     `WIDGET_GUIDE_TOOL_NAMES` is the set of both guide names. Add the
+     constants to `tools/constants.py`.
+   - `widget_tools.py`: `WidgetGuideTool` and `ShowWidgetTool`. Both take the
+     family's `WidgetShape`. `WidgetGuideTool.name` is the shape's
+     `guide_name`; `ShowWidgetTool.name` is `show_widget` and its description
+     is the shape's `show_description`. Both have `CodeModeExposure.DIRECT`,
+     `strict=True` definitions, the root-only attribute, and new ranks
+     `WIDGET_GUIDE` and `SHOW_WIDGET` after `IMAGE_GENERATION` in `ToolRank`.
+     The module docstring states the product decision.
    - `guidance/`: `core.md`, one file per module (`diagram.md`, `mockup.md`,
      `interactive.md`, `data_viz.md`, `art.md`, `chart.md`, `elicitation.md`)
      and one per platform (`desktop.md`, `mobile.md`, `unknown.md`). Load them
      once at import into an immutable mapping, as the built-in skills load
-     from `BUILTIN_SKILLS_PATH`. `ReadMeTool._run` joins core, the platform
+     from `BUILTIN_SKILLS_PATH`. `WidgetGuideTool._run` joins core, the platform
      part and the requested modules in enum order, each module once. With no
-     modules, it gives core and a short list of the modules.
+     modules, it gives core and a short list of the modules. The guidance
+     files name `show_widget` but never the guidance tool, so its output is
+     the same for every family.
 2. **Guidance content** (positive style: facts and benefits, no "don't" rules):
    - core: the iframe environment (no network, no storage, plain inline
      scripts), the widget variables, light and dark behavior and
@@ -472,25 +514,42 @@ See **Tests** below.
    - `mockup`, `interactive`, `art`: layout from the variables, state in
      JavaScript memory, animation that respects `prefers-reduced-motion`;
    - `elicitation`: decision 3.
-3. **Descriptions** (short: they go with every request). `read_me`: one line
-   per module, and that it gives the theme variables and libraries that
-   `show_widget` uses. `show_widget`: what it shows, the two modes, the Mermaid
-   rule, and "read `read_me` first for the modules you use". Add both
-   descriptions to `calculate_reserved_tokens`.
+3. **Descriptions** (short: they go with every request). The guidance tool:
+   one line per module, and that it gives the theme variables and libraries
+   that `show_widget` uses; it names no tool. `show_widget`: what it shows, the
+   two modes, the Mermaid rule, and "call `{guide}` first for the modules you
+   use", where `{guide}` is filled from the family's shape (item 1). No other
+   text names the guidance tool, so no family sees the other family's name.
+   `calculate_reserved_tokens` counts `WIDGET_SHAPES[tool_family]`'s
+   descriptions.
 4. **Root-only filter:** one class attribute on `Tool` (`tools/interface.py`),
    false by default, and in `chat/agent.py` a subagent drops root-only tools,
    next to the `definition.offers` filter. No code mode machinery changes.
 5. **Registry and construction:** add `ShowWidgetTool` to `BUILT_IN_TOOL_TYPES`
-   and `BUILT_IN_TOOL_MAP`. In `_construct_tools_impl`, its branch appends both
-   tools with the row's ID when the turn shows widgets. `process_message.py`
+   and `BUILT_IN_TOOL_MAP`. In `_construct_tools_impl`, its branch takes
+   `WIDGET_SHAPES[llm.config.tool_family]`, as the `OpenURLTool` branch does,
+   and appends both tools with the row's ID when the turn shows widgets. Add
+   `WIDGET_GUIDE_TOOL_NAMES` to `_SHAPED_TOOL_NAMES` (`chat/agent.py:170`), so
+   an agent maps a guidance call of the other family in its history to its own
+   name. `process_message.py`
    finds that value from the origin, next to `owned_turn`, and it reaches
    `construct_tools` through the turn setup that `chat/execution.py:1194` reads.
 6. **Migration:** seed the row and attach it to persona 0. Keep one migration
    for this change.
 7. **Packets:** add `StreamingType.SHOW_WIDGET_START` and `ShowWidgetStart
-   {title, widget_code, complete}` to `server/query_and_chat/streaming_models.py`
-   and `PacketObj`. Add the `ToolRenderer._start_objects` branch: `complete` is
-   `call.arguments_complete`, so an interrupted call replays as stopped. Add
+   {title, widget_code, complete}`, and `StreamingType.WIDGET_GUIDE_START` and
+   `WidgetGuideStart {modules}`, to `server/query_and_chat/streaming_models.py`
+   and `PacketObj`. The packets carry the stable identity in their type and
+   never a model-facing name. Add the `ToolRenderer._start_objects` branches:
+   the guidance branch matches any name in `WIDGET_GUIDE_TOOL_NAMES`, as the URL
+   reading branch matches `OPEN_URL_TOOL_NAMES`; the `show_widget` branch sets
+   `complete` from `call.arguments_complete`, so an interrupted call replays as
+   stopped.
+   - **Persistence:** the saved assistant message and `tool_call` row keep the
+     name that the model called, because the model's history must show its
+     own calls. The tool row (`tool_id`) is the same for both families. Every
+     reader (renderer, replay, the agent's history mapping) resolves the saved
+     name through `WIDGET_GUIDE_TOOL_NAMES`, never through one literal name. Add
    `show_widget` to the set that streams string arguments
    (`PROMPT_ARGUMENT_TOOLS`), and rename that set to describe what it does,
    because it is no longer only prompts. No `details` type.
@@ -514,9 +573,11 @@ See **Tests** below.
    keyed by placement. `buildSectionSegments` places each
    output after its step. The `images` segment becomes an `outputs` segment
    that renders `GeneratedImageGrid` or a widget card for each item.
-3. **Step renderer:** `ShowWidgetToolRenderer` in
-   `web/src/lib/timeline/chat/renderers/` for the one-line step, added to
-   `findRenderer`.
+3. **Step renderers** in `web/src/lib/timeline/chat/renderers/`, added to
+   `findRenderer`: `ShowWidgetToolRenderer` for the one-line widget step, and a
+   one-line guide step ("Read the visuals guide", with the modules) from
+   `WIDGET_GUIDE_START`. The web dispatches on packet types only, so it knows
+   no model-facing name of the guidance tool.
 4. **Widget card** in `web/src/sections/chat/`: the `CodeBlockBody` frame with
    `controls`, `notice` and `view` from the Mermaid branch, the lazy mount, the
    watchdog, the load counter, the height clamp, the actions, and the confirm
@@ -541,7 +602,8 @@ See **Tests** below.
 
 ### Mobile and other clients
 
-- **Mobile:** add `ShowWidgetStart` to the packet sets and a small renderer
+- **Mobile:** ignore `WidgetGuideStart` (an unknown type is dropped with no
+  error). Add `ShowWidgetStart` to the packet sets and a small renderer
   that shows the title and "Open this chat on the web to see this visual"
   (`mobile/src/components/chat/renderers/findRenderer.ts`, `mobile/src/chat/tools.ts`).
   No WebView. Mobile turns do not offer the tools; the row is for chats that
@@ -584,23 +646,36 @@ See **Tests** below.
 
 - Unit: `ShowWidgetArguments` accepts a valid title and code, and refuses a
   bad title, an empty code and a code over the limit with the model-facing
-  message. `ReadMeTool` output: core always, the platform part, requested
+  message. `WidgetGuideTool` output: core always, the platform part, requested
   modules in enum order with no duplicates, and the module list when none is
   given. Every `WidgetModule` and `WidgetPlatform` value has a guidance file,
   and every file has an enum value.
-- Unit: the tool definitions are identical for every `ToolFamily`. With code
-  mode on, both tools stay in the direct tool list beside the run tool and are
-  not program functions.
-- Unit, renderer: a complete direct call gives `ShowWidgetStart` with
-  `complete=True`. An interrupted call gives `complete=False` with the partial
+- Unit, names per family: for each `ToolFamily`, the two tool definitions
+  (names, descriptions and schemas) contain that family's guide name and
+  never the other family's: Claude sees `read_me` and no `read_widget_guide`,
+  every other family the reverse. The guidance output names no guide tool.
+  The arguments schemas are identical across families. Fails if the
+  `show_widget` description hard-codes a guide name.
+- Unit: with code mode on, both tools stay in the direct tool list beside the
+  run tool and are not program functions.
+- Unit, renderer: a call named `read_me` and a call named `read_widget_guide`
+  give the same `WidgetGuideStart`. A complete direct call gives
+  `ShowWidgetStart` with `complete=True`. An interrupted call gives `complete=False` with the partial
   code. A direct call streams `ToolCallArgumentDelta` packets for
   `widget_code`, with code mode on and off.
-- Unit, agent: a subagent's tools do not include `read_me` or `show_widget`; a
-  restored subagent neither. The root's tools do. Fails without the filter.
-- Integration (mock LLM, real database): a chat turn that calls `read_me` and
-  then `show_widget`, with code mode on and off. Reloading the session
+- Unit, agent: a subagent's tools do not include the guidance tool or
+  `show_widget`; a restored subagent neither. The root's tools do. Fails without the filter.
+- Integration (mock LLM, real database): a chat turn that calls the guidance
+  tool and then `show_widget`, with code mode on and off. Reloading the session
   replays `ShowWidgetStart` with the whole code. The tool result is the short
   line.
+- Integration, family switch: turn 1 runs a Claude model (`read_me`, then
+  `show_widget`); turn 2 runs a model of another family in the same chat, which
+  is offered `read_widget_guide` and calls it, then `show_widget`. Reloading
+  the session replays a `WidgetGuideStart` and a `ShowWidgetStart` for each
+  turn. Turn 2's model history maps turn 1's `read_me` call to
+  `read_widget_guide`. Also the reverse order. Fails without the name set in
+  the renderer or in `_SHAPED_TOOL_NAMES`.
 - Integration: construction offers both tools on a `webapp` turn of the
   default agent. It offers neither on `slackbot`, `mobile` or `api` turns, nor
   on a custom agent without the row, nor when `tool_options` excludes the row,
@@ -669,7 +744,7 @@ a scratch stack or CI, never against the user's stack.
   fixed set of prompts ("chart this table", "draw our architecture", "a
   mortgage calculator", "a flowchart of this process", "let me pick the
   settings"). Record: tool choice (Mermaid, `show_widget`, a table,
-  `ask_user_question`), a `read_me` call before the first `show_widget`, the
+  `ask_user_question`), a guidance call (by the family's name) before the first `show_widget`, the
   modules requested, code within the limit, no runtime error, and the
   variables used instead of literal colors.
 - Manual QA: desktop app main window; Chrome extension side panel; a shared
