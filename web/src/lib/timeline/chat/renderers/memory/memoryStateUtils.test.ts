@@ -5,6 +5,7 @@ import {
 } from "@/app/app/services/streamingModels";
 import {
   constructCurrentMemoryState,
+  isMemoryRead,
   isMemoryWrite,
 } from "@/lib/timeline/chat/renderers/memory/memoryStateUtils";
 
@@ -61,6 +62,15 @@ describe("constructCurrentMemoryState", () => {
     expect(state.isComplete).toBe(true);
     expect(state.change).toBeNull();
   });
+
+  it.each(["list", "read", "write", "append", "delete", "remember"] as const)(
+    "counts %s as a read only when it reads",
+    (command) => {
+      const reads = command === "list" || command === "read";
+      expect(isMemoryRead(command)).toBe(reads);
+      expect(isMemoryWrite({ command, path: null, query: null })).toBe(!reads);
+    }
+  );
 
   it.each(["view", "search_chats"] as const)(
     "does not count %s as a write",

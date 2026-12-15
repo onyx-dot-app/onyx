@@ -3,10 +3,11 @@ to their memory files. As in Devin, it adds the lasting facts the chats
 missed, updates entries that time or a newer chat made wrong, merges
 duplicates and removes stale or transient entries, so memory does not only
 grow. Removals here need no approval, unlike in a chat. Each change goes
-through the memory tool's own write path, so the size limits, path rules and
-other checks apply."""
+through the memory functions' own write path, so the size limits, path rules
+and other checks apply."""
 
 import re
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from functools import cache
 from typing import TYPE_CHECKING
@@ -185,11 +186,12 @@ def _without_added_notes(command: DreamCommand) -> DreamCommand:
     )
 
 
-def _memory_text(
-    files: list[Memory], added: dict[str, dict[str, datetime]], max_chars: int
+def memory_prompt_text(
+    files: Sequence[Memory], added: dict[str, dict[str, datetime]], max_chars: int
 ) -> str:
-    """The memory files the dream reads, within `max_chars`, each entry
-    with the day it was saved."""
+    """The memory files that a planner reads, within `max_chars`: MEMORY.md,
+    then the most recently updated files, each entry with the day it was
+    saved when `added` has it. The rest are listed by path."""
     ordered = sorted(
         files,
         key=lambda f: (f.path != MEMORY_INDEX_PATH, -f.updated_at.timestamp()),
@@ -216,7 +218,7 @@ def _memory_text(
 
 def _without_duplicate_entries(text: str) -> str:
     """`text` with each repeat of an exact bullet line in one list removed.
-    The memory tool cannot remove one copy of a line that appears twice. The
+    A str_replace cannot remove one copy of a line that appears twice. The
     same line in another list, under a heading or a label such as
     "Project B:", means something else."""
     seen: set[str] = set()
@@ -264,7 +266,7 @@ def _apply(
         if _entries(command.content) is None:
             return "an append must add whole `- ` entries"
         try:
-            apply_memory_command(command.request(), edit)
+            apply_memory_command(command.request(), edit.files, edit.replacements)
         except MemoryToolError as error:
             return str(error)
         return None
@@ -300,7 +302,7 @@ def _apply(
 
 
 def _replace_line(edit: MemoryEdit, path: str, line: str, new: str) -> None:
-    """Replace the whole entry `line` through the memory tool. When its text
+    """Replace the whole entry `line` as a memory function does. When its text
     also appears inside a longer line, the change names the whole file,
     which matches once, since line breaks cannot mark the file's end."""
     text = edit.files.get(path) or ""
@@ -312,7 +314,8 @@ def _replace_line(edit: MemoryEdit, path: str, line: str, new: str) -> None:
         old, new = text, "\n".join([*lines[:index], *replacement, *lines[index + 1 :]])
     apply_memory_command(
         MemoryRequest(command="str_replace", path=path, old_str=old, new_str=new),
-        edit,
+        edit.files,
+        edit.replacements,
     )
 
 
@@ -340,7 +343,7 @@ def dream_user_memory(
             for path, sources in list_memory_line_sources(user_id, db_session).items()
         }
         room = _room_tokens(llm)
-        memory = _memory_text(
+        memory = memory_prompt_text(
             memory_files,
             added,
             min(MAX_MEMORY_CHARS, room * APPROX_CHARS_PER_TOKEN // 2),

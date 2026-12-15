@@ -1,11 +1,14 @@
-"""The memory tool's commands and past-chat search against real Postgres."""
+"""The memory operations and past-chat search against real Postgres."""
 
+import json
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 import pytest
+from pydantic import JsonValue
 from sqlalchemy.orm import Session
 
+from onyx.agents.tools import ToolInvocation
 from onyx.configs.constants import MessageType
 from onyx.db.chat_search import recent_chat_messages
 from onyx.db.enums import IncognitoRecordMode, ScheduledTaskTriggerSource
@@ -16,14 +19,20 @@ from onyx.db.memory import (
     MEMORY_INDEX_PATH,
     get_memories,
     list_memory_files,
+    memory_version,
     write_memory_file,
 )
 from onyx.db.models import ChatSession, ScheduledTask, ScheduledTaskRun, User
 from onyx.db.user_preferences import fetch_user_preferences
-from onyx.tools.models import MemoryCommand, MemoryRequest, MemoryResult
+from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.models import ToolResult
+from onyx.tools.models import MemoryCommand, MemoryRequest, MemorySaved, ToolContext
 from onyx.tools.tool_implementations.memory.memory_tool import (
+    MemoryListTool,
+    MemoryReadTool,
+    MemoryTool,
     MemoryToolError,
-    run_memory_command,
+    change_memory,
 )
 from onyx.tools.tool_implementations.memory.search_chats_tool import search_chats
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -40,30 +49,35 @@ def _run(
     content: str | None = None,
     old_str: str | None = None,
     new_str: str | None = None,
-    insert_line: int | None = None,
-    new_path: str | None = None,
-    view_range: tuple[int, int] | None = None,
-    line_numbers: bool = False,
-) -> tuple[str, MemoryResult]:
-    """The text and the details, without the file hash (which later turns
-    read; see test_memory_writers)."""
-    text, details = run_memory_command(
+) -> MemorySaved:
+    """A change without a version check, as the daily memory pass makes."""
+    return change_memory(
         MemoryRequest(
             command=command,
             path=path,
             content=content,
             old_str=old_str,
             new_str=new_str,
-            insert_line=insert_line,
-            new_path=new_path,
-            view_range=view_range,
-            line_numbers=line_numbers,
         ),
         user_id,
         None,
-        seen=None,
+        can_read=True,
+        may_remove=True,
     )
-    return text, details.model_copy(update={"hash": None})
+
+
+def _call(tool: type[MemoryTool], user_id: UUID, **arguments: JsonValue) -> ToolResult:
+    result = tool(1, user_id, None, "ask", True).run(
+        ToolInvocation(
+            call_id="memory",
+            arguments=arguments,
+            cancellation=CancellationSignal(),
+            update=lambda _progress: None,
+        ),
+        ToolContext(),
+    )
+    assert isinstance(result, ToolResult)
+    return result
 
 
 def _memory_index(user: User, db_session: Session) -> str | None:
@@ -72,38 +86,111 @@ def _memory_index(user: User, db_session: Session) -> str | None:
     ).memory_index
 
 
-def test_view_lists_files(user: User) -> None:
-    assert _run(user.id, "view")[0] == "The user has no memory files yet."
-
+def test_list_filters_by_directory_and_pages(user: User) -> None:
+    assert json.loads(_call(MemoryListTool, user.id).text) == {"files": []}
     _run(user.id, "create", "MEMORY.md", "- Keeps bees")
     _run(user.id, "create", "projects/onyx.md", "Ships on Fridays")
+    _run(user.id, "create", "projectsx.md", "- Not a project")
+    _run(user.id, "create", "projects/z.md", '---\ndescription: "Z notes"\n---\n- z')
 
-    listing, details = _run(user.id, "view")
-    lines = listing.splitlines()
-    assert [line.split(" ")[0] for line in lines] == ["MEMORY.md", "projects/onyx.md"]
-    assert lines[0].startswith("MEMORY.md (12 chars, updated ")
-    assert details == MemoryResult(command="view", path=None)
-    assert _run(user.id, "view", "projects/onyx.md")[0] == "Ships on Fridays"
-    with pytest.raises(MemoryToolError, match="does not exist"):
-        _run(user.id, "view", "missing.md")
+    listing = json.loads(_call(MemoryListTool, user.id).text)
+    assert [f["path"] for f in listing["files"]] == [
+        "MEMORY.md",
+        "projects/onyx.md",
+        "projects/z.md",
+        "projectsx.md",
+    ]
+    assert listing["files"][0]["size"] == 12
+    assert "preview" not in listing["files"][0]
+    for prefix in ("/projects", "/projects/", "projects"):
+        listed = json.loads(_call(MemoryListTool, user.id, path_prefix=prefix).text)
+        assert [f["path"] for f in listed["files"]] == [
+            "projects/onyx.md",
+            "projects/z.md",
+        ]
+    # A file path is no directory.
+    assert json.loads(
+        _call(MemoryListTool, user.id, path_prefix="/projects/onyx.md").text
+    ) == {"files": []}
+    after = json.loads(_call(MemoryListTool, user.id, cursor="/projects/onyx.md").text)
+    assert [f["path"] for f in after["files"]] == ["projects/z.md", "projectsx.md"]
+    previews = json.loads(
+        _call(
+            MemoryListTool, user.id, path_prefix="projects", include_preview=True
+        ).text
+    )
+    assert [f["preview"] for f in previews["files"]] == ["Ships on Fridays", "Z notes"]
+
+
+def test_list_pages_with_the_cursor_of_a_full_page(
+    user: User, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.memory.memory_tool.MAX_MEMORY_LIST_ENTRIES", 2
+    )
+    for name in ("a", "b", "c"):
+        write_memory_file(user.id, f"{name}.md", "- x", None, db_session)
+    first = json.loads(_call(MemoryListTool, user.id).text)
+    assert [f["path"] for f in first["files"]] == ["a.md", "b.md"]
+    assert first["next_cursor"] == "b.md"
+    second = json.loads(
+        _call(MemoryListTool, user.id, cursor=first["next_cursor"]).text
+    )
+    assert [f["path"] for f in second["files"]] == ["c.md"]
+    assert "next_cursor" not in second
+
+
+def test_read_returns_content_and_version(user: User) -> None:
+    _run(user.id, "create", "MEMORY.md", "- Keeps bees")
     _run(user.id, "create", "empty.md", "")
-    assert _run(user.id, "view", "empty.md")[0] == "(empty file)"
+    one = _call(MemoryReadTool, user.id, path="/MEMORY.md")
+    [file] = json.loads(one.text)["files"]
+    assert file["content"] == "- Keeps bees"
+    assert file["version"] == memory_version("- Keeps bees")
+    assert len(file["version"]) == 12
+    assert file["updated_at"]
+    several = json.loads(
+        _call(
+            MemoryReadTool,
+            user.id,
+            path=["MEMORY.md", "missing.md", "../x.md", "empty.md"],
+        ).text
+    )["files"]
+    assert [f["path"] for f in several] == [
+        "MEMORY.md",
+        "missing.md",
+        "../x.md",
+        "empty.md",
+    ]
+    assert "does not exist" in several[1]["error"]
+    assert "not a valid memory path" in several[2]["error"]
+    assert several[3]["content"] == ""
+    assert _call(MemoryReadTool, user.id, path=[]).is_error
+    assert _call(MemoryReadTool, user.id, path=[f"{i}.md" for i in range(21)]).is_error
 
 
 def test_create_and_append(user: User, db_session: Session) -> None:
-    text, details = _run(user.id, "create", "notes.md", "first\n")
-    assert text == "Saved notes.md."
-    assert details == MemoryResult(command="create", path="notes.md")
+    saved = _run(user.id, "create", "notes.md", "first\n")
+    assert saved == MemorySaved(path="notes.md", version=memory_version("first"))
     with pytest.raises(MemoryToolError, match="already exists"):
         _run(user.id, "create", "notes.md", "again")
     assert memory_content(user.id, "notes.md", db_session) == "first"
 
     _run(user.id, "append", "MEMORY.md", "- Keeps bees")
-    _, details = _run(user.id, "append", "MEMORY.md", "- Likes tea\n")
-    assert details == MemoryResult(command="append", path="MEMORY.md")
+    _run(user.id, "append", "MEMORY.md", "- Likes tea\n")
     assert memory_content(user.id, "MEMORY.md", db_session) == (
         "- Keeps bees\n- Likes tea"
     )
+
+
+def test_write_replaces_the_whole_file(user: User, db_session: Session) -> None:
+    _run(user.id, "write", "notes.md", "- a\n- b")
+    saved = _run(user.id, "write", "notes.md", "- c\n")
+    assert saved == MemorySaved(path="notes.md", version=memory_version("- c"))
+    assert memory_content(user.id, "notes.md", db_session) == "- c"
+    with pytest.raises(MemoryToolError, match="empty content"):
+        _run(user.id, "write", "notes.md", "  \n")
+    assert memory_content(user.id, "notes.md", db_session) == "- c"
 
 
 @pytest.mark.parametrize("blank", ["", "\n\n", "   "])
@@ -115,15 +202,13 @@ def test_blank_append_is_rejected(user: User, blank: str) -> None:
 def test_str_replace(user: User, db_session: Session) -> None:
     _run(user.id, "create", "MEMORY.md", "- Keeps bees\n- Likes tea\n- Likes tea too")
 
-    _, details = _run(user.id, "str_replace", "MEMORY.md", None, "bees", "wasps")
-    assert details == MemoryResult(command="str_replace", path="MEMORY.md")
+    _run(user.id, "str_replace", "MEMORY.md", None, "bees", "wasps")
     with pytest.raises(MemoryToolError, match="appears 0 times"):
         _run(user.id, "str_replace", "MEMORY.md", None, "coffee", "x")
     with pytest.raises(MemoryToolError, match="appears 2 times"):
         _run(user.id, "str_replace", "MEMORY.md", None, "Likes tea", "x")
 
-    _, details = _run(user.id, "str_replace", "MEMORY.md", None, "- Keeps wasps", "")
-    assert details == MemoryResult(command="str_replace", path="MEMORY.md")
+    _run(user.id, "str_replace", "MEMORY.md", None, "- Keeps wasps", "")
     assert memory_content(user.id, "MEMORY.md", db_session) == (
         "- Likes tea\n- Likes tea too"
     )
@@ -166,9 +251,7 @@ def test_str_replace_is_literal(
 
 def test_delete(user: User, db_session: Session) -> None:
     _run(user.id, "create", "old.md", "stale")
-    text, details = _run(user.id, "delete", "old.md")
-    assert text == "Deleted old.md."
-    assert details == MemoryResult(command="delete", path="old.md")
+    assert _run(user.id, "delete", "old.md") == MemorySaved(path="old.md", version=None)
     assert memory_content(user.id, "old.md", db_session) is None
     with pytest.raises(MemoryToolError, match="does not exist"):
         _run(user.id, "delete", "old.md")
@@ -251,9 +334,10 @@ def test_invalid_paths_are_rejected(user: User, path: str) -> None:
         _run(user.id, "create", path, "x")
 
 
-def test_memories_prefix_is_normalized(user: User, db_session: Session) -> None:
-    _, details = _run(user.id, "create", "/memories/MEMORY.md", "- Keeps bees")
-    assert details.path == MEMORY_INDEX_PATH
+def test_a_leading_slash_is_normalized(user: User, db_session: Session) -> None:
+    assert _run(user.id, "create", "/MEMORY.md", "- Keeps bees").path == (
+        MEMORY_INDEX_PATH
+    )
     assert memory_content(user.id, MEMORY_INDEX_PATH, db_session) == "- Keeps bees"
 
 
@@ -264,9 +348,9 @@ def test_users_never_see_each_others_files(
     other = make_test_user("memory_other")
     _run(owner.id, "create", "MEMORY.md", "- Owner secret")
 
-    assert _run(other.id, "view")[0] == "The user has no memory files yet."
-    with pytest.raises(MemoryToolError, match="does not exist"):
-        _run(other.id, "view", "MEMORY.md")
+    assert json.loads(_call(MemoryListTool, other.id).text) == {"files": []}
+    [file] = json.loads(_call(MemoryReadTool, other.id, path="MEMORY.md").text)["files"]
+    assert "does not exist" in file["error"]
     _run(other.id, "create", "MEMORY.md", "- Other note")
     assert memory_content(owner.id, "MEMORY.md", db_session) == "- Owner secret"
 
@@ -412,98 +496,6 @@ def test_long_message_is_excerpted(user: User, db_session: Session) -> None:
     text = search_chats("pineapple", user.id, None, 8)
     assert "pineapple" in text
     assert len(text) < 800
-
-
-def test_view_of_the_memory_folder_lists_files(user: User) -> None:
-    _run(user.id, "create", "MEMORY.md", "- Keeps bees")
-    for root in ("/memories", "/memories/", "memories"):
-        listing, details = _run(user.id, "view", root)
-        assert listing.startswith("MEMORY.md (12 chars, updated ")
-        assert details == MemoryResult(command="view", path=None)
-
-
-def test_view_range_and_line_numbers(user: User) -> None:
-    _run(user.id, "create", "notes.md", "- a\n- b\n- c")
-    assert _run(user.id, "view", "/memories/notes.md", line_numbers=True)[0] == (
-        "     1\t- a\n     2\t- b\n     3\t- c"
-    )
-    assert (
-        _run(user.id, "view", "notes.md", view_range=(2, -1), line_numbers=True)[0]
-        == "     2\t- b\n     3\t- c"
-    )
-    assert _run(user.id, "view", "notes.md", view_range=(1, 2))[0] == "- a\n- b"
-    with pytest.raises(MemoryToolError, match="has 3 lines"):
-        _run(user.id, "view", "notes.md", view_range=(4, -1))
-
-
-def test_insert(user: User, db_session: Session) -> None:
-    _run(user.id, "create", "notes.md", "- b\n- d")
-    _run(user.id, "insert", "notes.md", "- a", insert_line=0)
-    _run(user.id, "insert", "notes.md", "- c", insert_line=2)
-    text, details = _run(
-        user.id, "insert", "/memories/notes.md", "- e\n", insert_line=4
-    )
-    assert text == "Saved notes.md."
-    assert details == MemoryResult(command="insert", path="notes.md")
-    assert memory_content(user.id, "notes.md", db_session) == "- a\n- b\n- c\n- d\n- e"
-
-    with pytest.raises(MemoryToolError, match="has 5 lines"):
-        _run(user.id, "insert", "notes.md", "- f", insert_line=6)
-    with pytest.raises(MemoryToolError, match="has 5 lines"):
-        _run(user.id, "insert", "notes.md", "- f")
-    with pytest.raises(MemoryToolError, match="insert_text"):
-        _run(user.id, "insert", "notes.md", "  ", insert_line=0)
-    with pytest.raises(MemoryToolError, match="does not exist"):
-        _run(user.id, "insert", "missing.md", "- f", insert_line=0)
-    assert memory_content(user.id, "notes.md", db_session) == "- a\n- b\n- c\n- d\n- e"
-
-
-def test_insert_keeps_the_size_limit(user: User, db_session: Session) -> None:
-    _run(user.id, "create", "MEMORY.md", "x" * (MAX_MEMORY_INDEX_CHARS - 3))
-    with pytest.raises(MemoryToolError, match="limit"):
-        _run(user.id, "insert", "MEMORY.md", "- a b", insert_line=1)
-    assert memory_content(user.id, "MEMORY.md", db_session) == "x" * (
-        MAX_MEMORY_INDEX_CHARS - 3
-    )
-
-
-def test_rename(user: User, db_session: Session) -> None:
-    _run(user.id, "create", "travel.md", "- Visited Rome")
-    text, details = _run(
-        user.id, "rename", "/memories/travel.md", new_path="/memories/trips/italy.md"
-    )
-    assert text == "Renamed travel.md to trips/italy.md."
-    assert details == MemoryResult(command="rename", path="trips/italy.md")
-    db_session.expire_all()
-    assert [f.path for f in list_memory_files(user.id, db_session)] == [
-        "trips/italy.md"
-    ]
-    assert memory_content(user.id, "trips/italy.md", db_session) == "- Visited Rome"
-
-    _run(user.id, "create", "other.md", "- Other")
-    with pytest.raises(MemoryToolError, match="already exists"):
-        _run(user.id, "rename", "other.md", new_path="trips/italy.md")
-    with pytest.raises(MemoryToolError, match="does not exist"):
-        _run(user.id, "rename", "travel.md", new_path="new.md")
-    with pytest.raises(MemoryToolError, match="new_path"):
-        _run(user.id, "rename", "other.md")
-    with pytest.raises(MemoryToolError, match="not a valid memory path"):
-        _run(user.id, "rename", "other.md", new_path="../x.md")
-    db_session.expire_all()
-    assert sorted(f.path for f in list_memory_files(user.id, db_session)) == [
-        "other.md",
-        "trips/italy.md",
-    ]
-
-
-def test_rename_to_the_index_keeps_its_size_limit(
-    user: User, db_session: Session
-) -> None:
-    _run(user.id, "create", "big.md", "x" * (MAX_MEMORY_INDEX_CHARS + 1))
-    with pytest.raises(MemoryToolError, match="limit"):
-        _run(user.id, "rename", "big.md", new_path=MEMORY_INDEX_PATH)
-    db_session.expire_all()
-    assert [f.path for f in list_memory_files(user.id, db_session)] == ["big.md"]
 
 
 def test_past_chat_search_finds_scheduled_task_runs_but_dreams_do_not(

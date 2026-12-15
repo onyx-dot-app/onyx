@@ -1203,6 +1203,7 @@ def construct_chat_tools(
             user=user,
             llm=llm,
             enable_memory_tool=setup.enable_memory_tool,
+            read_memories=setup.use_memories,
             selection_llm_factory=partial(
                 get_search_selection_llm,
                 fallback=llm,

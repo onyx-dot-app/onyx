@@ -298,6 +298,8 @@ class Tool(abc.ABC):
     # The arguments that the agent sets for this tool; the model does not
     # see them. See onyx/tools/argument_overrides.py.
     argument_overrides: ResolvedArgumentOverrides | None = None
+    # The tool overrides `complete_arguments`.
+    completes_arguments: ClassVar[bool] = False
     # The tool's slot in the order that the model reads the tools
     # (onyx/tools/ordering.py). Every concrete tool class sets it.
     rank: ClassVar[ToolRank]
@@ -424,10 +426,24 @@ class Tool(abc.ABC):
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolOutcome:
         raise NotImplementedError
 
+    def complete_arguments(
+        self, arguments: dict[str, JsonValue]
+    ) -> dict[str, JsonValue]:
+        """The arguments that the call runs with, with what a tool that
+        `completes_arguments` works out once per call before the approval
+        step, such as a plan that the approval card shows. A call that waited
+        for approval runs with these arguments and does not complete them
+        again. Raises ToolCallException when the call cannot run."""
+        return arguments
+
     @property
     def prepares_arguments(self) -> bool:
         """Whether a step changes the model's arguments before a call."""
-        return self.argument_overrides is not None or self.pre_tool_use is not None
+        return (
+            self.argument_overrides is not None
+            or self.pre_tool_use is not None
+            or self.completes_arguments
+        )
 
     @final
     def prepare_arguments(
@@ -440,18 +456,21 @@ class Tool(abc.ABC):
     ) -> dict[str, JsonValue]:
         """The arguments that the call ``call_id`` of the run ``run_id`` runs
         with, for the model's ``arguments``: the preset argument values, then
-        the PreToolUse plugin hooks' result, with the preset values kept. This
-        runs before the user's approval, so the approval shows these
-        arguments. `run_id` is None for a call that no approval step follows.
-        Raises ToolCallException when a preset value is not available or a
-        hook refuses the call."""
+        the PreToolUse plugin hooks' result, with the preset values kept, then
+        the tool's `complete_arguments`. This runs before the user's approval,
+        so the approval shows these arguments. `run_id` is None for a call
+        that no approval step follows. Raises ToolCallException when a preset
+        value is not available, a hook refuses the call or the tool cannot
+        complete it."""
         arguments = self._with_argument_overrides(arguments)
-        if self.pre_tool_use is None:
-            return arguments
         with cancellation_scope(cancellation):
-            hooked = self.pre_tool_use(arguments, run_id=run_id, call_id=call_id)
-        # A hook cannot change a preset argument.
-        return self._with_argument_overrides(hooked)
+            if self.pre_tool_use is not None:
+                hooked = self.pre_tool_use(arguments, run_id=run_id, call_id=call_id)
+                # A hook cannot change a preset argument.
+                arguments = self._with_argument_overrides(hooked)
+            if self.completes_arguments:
+                arguments = self.complete_arguments(arguments)
+        return arguments
 
     def _prepared(self, invocation: ToolInvocation) -> ToolInvocation:
         """The invocation with the arguments that the call runs with. The

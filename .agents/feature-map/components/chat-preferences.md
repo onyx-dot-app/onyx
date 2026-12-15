@@ -31,8 +31,9 @@ chat retention needs Enterprise. The settings API enforces these tiers.
   a chat when it decides to. The step says only "Updating memory" or
   "Checking memory", with no file name or diff, and a button that opens the
   memory window at the file it touched. A call
-  that removes entries (a file delete, or an edit that leaves fewer entries)
-  waits for the user's approval ([[#memory-removals-need-approval]]).
+  that removes entries (a file delete, or a change that leaves fewer entries
+  than it replaces) waits for the user's approval, also inside a code mode
+  program ([[#memory-removals-need-approval]]).
   Settings > Chat Preferences shows the files read-only, each with its last
   update time; the memory window lists them in the Opal `FileTree` that the
   skill Contents tab also uses (`MEMORY.md` first, then folders, then files by
@@ -207,29 +208,36 @@ every system message of an Anthropic request into its system block. The head
 cache breakpoint ends after the base prompt, so the base prompt caches across
 users and a memory change does not invalidate it.
 
-The tool's arguments differ by model family
-(`tools/tool_implementations/memory/shapes.py:MEMORY_SHAPES`); both shapes
-name it `memory`. OpenAI models get `MemoryArguments` (`view | create |
-str_replace | append | delete`). Claude models get the arguments of
-Anthropic's memory tool (`view` with `view_range`, `create` with `file_text`,
-`str_replace`, `insert`, `delete`, `rename` with `old_path` and `new_path`,
-paths under `/memories/`). Each shape's `request()` gives one `MemoryRequest`,
-which the tool and the dream run.
+The memory functions differ by model family
+(`tools/tool_implementations/memory/`). Claude models get one function per
+operation, with the names and arguments they are trained on
+(`tools/tool_implementations/memory/memory_tool.py:CLAUDE_MEMORY_TOOLS`): `memory_list`, `memory_read`,
+`memory_write`, `memory_str_replace` and `memory_append` are immediate code
+mode functions, and `memory_delete` is deferred in the `memory` namespace.
+Paths may start with `/`. OpenAI models get `bio(new_information)`
+(`tools/tool_implementations/memory/bio_tool.py:BioTool`): one call of the chat's model
+(`secondary_llm_flows/memory_remember.py`, `LLMFlow.MEMORY_REMEMBER`) plans
+the changes in the daily dream's plan shape (`MemoryArguments`). The plan is
+made once per call in `BioTool.complete_arguments`, before the approval step,
+so the card shows the exact entries it removes and an approved call runs the
+saved plan. Every change runs through `tools/tool_implementations/memory/memory_tool.py:apply_memory_command`.
 
 ```
-tool_constructor.py: enable_memory_tool (ChatTurnSetup) -> MemoryTool in every turn
-MemoryTool._run                              tools/tool_implementations/memory/memory_tool.py
-  write in incognito?   -> error result to the model, nothing saved
-  run_memory_command    -> view | create | str_replace | append | insert | delete | rename
-    bad path, missing match, over a limit -> MemoryToolError, nothing saved
-  MemoryResult details  -> live packet (MemoryToolDelta: command, path)
+tool_constructor.py: enable_memory_tool, use_memories (ChatTurnSetup) -> memory functions of the family
+MemoryChangeTool._run                        tools/tool_implementations/memory/memory_tool.py
+  change in incognito?  -> error result to the model, nothing saved
+  change_memory         -> under edit_memory's lock: check_memory_change, apply_memory_command
+    stale version, "new" on an existing file, failed match -> MemoryConflict: current text + version
+    bad path, over a limit -> MemoryToolError, nothing saved
+  result: path + new version; MemoryResult details -> live packet (MemoryToolDelta: command, path)
+BioTool.complete_arguments -> plan + versions it read + entries it removes
+BioTool._run               -> refused when a planned file changed; else applies the plan
 ```
-`rename` fails when the new path exists, and `MemoryEdit.rename` moves the
-file's `memory_line_source` rows with it. Replay rebuilds the step from the
-saved call arguments of either shape
-(`tools/tool_implementations/memory/memory_tool.py:memory_step`, used by
-`server/query_and_chat/session_loading.py:_saved_memory_delta` and the live
-`chat/renderer.py` start packet).
+Replay rebuilds the step from the function name and the saved arguments
+(`tools/tool_implementations/memory/memory_tool.py:memory_step`, used by `chat/renderer.py`), also for the
+single `memory` tool of saved chats in either of its shapes, whose `view`,
+`insert` and `rename` steps still render
+(`server/query_and_chat/session_loading.py:_saved_memory_delta`).
 
 **Two memory switches.** `use_memories` is a read switch.
 `chat/process_message.py:prepare_chat_turn` passes the full context to the
@@ -238,7 +246,9 @@ run, so the memory tool can still change memories, and uses
 `chat/execution.py:create_chat_agent` passes `ChatTurnSetup.use_memories` as
 `inject_memories_in_prompt`; `chat/prompt_utils.py:build_chat_prompt` and
 `tools/tool_implementations/search/search_tool.py:SearchTool._run` strip
-memories when it is false, and the memory tool refuses `view`.
+memories when it is false. `construct_tools` passes it to the memory
+functions as `read_memories`: `memory_list` and `memory_read` are refused,
+and `bio`'s planner sees no file and only adds.
 `enable_memory_tool` is the write switch.
 
 **Prompt shortcuts are gone.** Skills ([[skills]]) replace them. No code
@@ -275,25 +285,27 @@ paths read it; find them with `git grep -n load_settings backend`.
    choices.** A user who turns off every tool for one message still has the
    memory tool while `enable_memory_tool` is on
    (`tools/tool_constructor.py:construct_tools`, [[tools-framework]]).
-3. `memory-edit-by-text` **Memory edits match text, and need the latest
-   version.** `str_replace` needs `old_str` exactly once in the file's current
-   text. The memory tool refuses a write to a file whose text changed after
-   its model saw it (MEMORY.md in the prompt, a view, or its own write),
-   compared by `db/memory.py:memory_hash`, and returns the latest text, so one
-   retry succeeds. Writers for one user also take an advisory lock in
-   `edit_memory`, so two racing writers that saw the same text land one write
-   and refuse the other. With reading off
-   it allows only appends. Each agent keeps what its model saw in
-   `chat/agent.py:ChatFeature.memory_seen`, passed in `ToolContext`; the tool
-   object is shared by child and restored agents, so it must hold none.
-   The MEMORY.md in the prompt can be older than the file: each turn reads
+3. `memory-edit-by-text` **Memory edits match text, and name the version
+   they were made against.** `str_replace` needs `old_str` exactly once in
+   the file's current text. Each Claude change passes `if_version`: the first
+   12 hex characters of `db/memory.py:memory_hash` (`memory_version`) from the
+   model's last read or write, or `new` for a file that must not exist.
+   `tools/tool_implementations/memory/memory_tool.py:check_memory_change` refuses any other version, and the
+   result shows the current version and text (past 9,000 characters, only the
+   version and an instruction to read again), so one retry succeeds. Writers
+   for one user also take an advisory lock in `edit_memory`, so two racing
+   writers with the same version land one change and refuse the other. With
+   reading off a change can only add: append to a file, or make one; a
+   refusal then shows no text. `bio` and the dream pass no version: `bio`
+   checks that each file its plan names is still at the version the planner
+   read. The MEMORY.md in the prompt can be older than the file: each turn reads
    the current memory, and while a chat's prompt cache lives the chat
    context snapshot keeps the prompt's MEMORY.md and tells of the new text
    in a reminder (`chat/context_snapshot.py`, [[context-assembly]]). Do not
    put memory into the prompt prefix around it.
 4. `no-memory-write-in-incognito` **Never write a memory in incognito.** The
-   check in `tools/tool_implementations/memory/memory_tool.py:MemoryTool._run`
-   must run before `run_memory_command` writes. It reads the
+   checks in `tools/tool_implementations/memory/memory_tool.py:MemoryChangeTool._run`
+   and `tools/tool_implementations/memory/bio_tool.py:BioTool.complete_arguments` must run before a change. It reads the
    record mode from a context variable that `chat/execution.py:start_chat_turn`
    sets, so it works only in threads that copy the turn's context. A new memory
    writer needs the same check and the explicit error result, so the model
@@ -305,12 +317,16 @@ paths read it; find them with `git grep -n load_settings backend`.
    changes with `tools/tool_implementations/memory/memory_tool.py:apply_memory_command`, so limits and path
    rules hold.
 6. `memory-removals-need-approval` **Removing memory waits for the user.**
-   `MemoryTool.approval_details` gates a call that `removes_entries` (a delete,
-   or a `str_replace` whose new text has fewer non-empty lines; `insert` and
-   `rename` remove none). The turn's
+   `memory_write`, `memory_str_replace`, `memory_delete` and `bio` carry the
+   `onyx:memory.remove` approval scope. Their `approval_details` show a card
+   only for a change that leaves fewer entries than it replaces
+   (`tools/tool_implementations/memory/memory_tool.py:entry_changes`), with the exact entries; a Claude change
+   against another version than the file's asks nothing and fails when it
+   runs. Inside a code mode program the card is a nested request of the
+   program's call, and the program continues after the decision. The turn's
    approval mode picks `removals` in `tools/tool_constructor.py`: interactive
    asks, an eval run allows, and a run with nobody to ask (bots, anonymous)
-   refuses the call. Adds and one-for-one updates never ask. Daily dreams
+   refuses the change. Adds and one-for-one updates never ask. Daily dreams
    remove without asking; the user sees the result in Settings. A client that
    sends chat messages through the API must answer the approval, or the
    removal never runs.

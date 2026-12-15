@@ -142,6 +142,10 @@ test.each<{
     title: "Checked memory",
   },
   { command: "view", path: null, title: "Checked memory" },
+  { command: "list", path: null, title: "Checked memory" },
+  { command: "read", path: "projects/onyx.md", title: "Checked memory" },
+  { command: "write", path: "projects/onyx.md", title: "Updated memory" },
+  { command: "remember", path: "MEMORY.md", title: "Updated memory" },
   {
     command: "insert",
     path: "projects/onyx.md",

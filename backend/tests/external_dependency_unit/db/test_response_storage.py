@@ -210,7 +210,10 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    MemoryAppendTool,
+    MemoryTool,
+)
 from onyx.tools.tool_implementations.sandbox.models import PublishedFile, PublishedFiles
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     LibraryCreateLibraryFileTool,
@@ -2614,11 +2617,11 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
     else:
         call = ToolCall(
             id="call",
-            name=MemoryTool.NAME,
+            name=MemoryAppendTool.NAME,
             arguments={
-                "command": "append",
                 "path": "MEMORY.md",
                 "content": "- Prefers tea",
+                "if_version": "new",
             },
         )
         memory = MemoryResult(command="append", path="MEMORY.md")

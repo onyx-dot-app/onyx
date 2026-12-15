@@ -370,12 +370,16 @@ export interface FileReaderResult extends BaseObj {
 }
 // Memory Tool Packets
 export type MemoryCommand =
-  | "view"
+  | "list"
+  | "read"
+  | "write"
   | "create"
   | "str_replace"
   | "append"
-  | "insert"
   | "delete"
+  | "remember"
+  | "view"
+  | "insert"
   | "rename"
   | "search_chats";
 

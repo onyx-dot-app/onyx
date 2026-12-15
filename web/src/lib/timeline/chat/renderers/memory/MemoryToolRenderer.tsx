@@ -11,7 +11,11 @@ import { Button, Text, useCreateModal } from "@opal/components";
 import { SvgMaximize2 } from "@opal/icons";
 import MemoriesModal from "@/refresh-components/modals/MemoriesModal";
 import { Section } from "@opal/layouts";
-import { constructCurrentMemoryState, MemoryState } from "./memoryStateUtils";
+import {
+  constructCurrentMemoryState,
+  isMemoryRead,
+  MemoryState,
+} from "./memoryStateUtils";
 
 /** The step's status while running and once done. Memory steps do not name
  * files: users need not know how memory is stored. */
@@ -28,7 +32,7 @@ function useMemoryStatus(state: MemoryState) {
       doneStatus: t("searched.status", { query }),
     };
   }
-  if (state.command === "view") {
+  if (isMemoryRead(state.command)) {
     // A read that ended with no result read nothing.
     if (state.isComplete && !state.change) {
       const failed = t("checkFailed.status");

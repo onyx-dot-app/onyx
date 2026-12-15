@@ -24,8 +24,12 @@ export interface MemoryState {
   isComplete: boolean;
 }
 
+/** A command that reads memory files; saved chats can hold "view". */
+export const isMemoryRead = (command: MemoryCommand | null): boolean =>
+  command === "list" || command === "read" || command === "view";
+
 export const isMemoryWrite = (change: MemoryChange): boolean =>
-  change.command !== "view" && change.command !== "search_chats";
+  !isMemoryRead(change.command) && change.command !== "search_chats";
 
 /** Constructs the current memory state from memory tool packets. */
 export function constructCurrentMemoryState(

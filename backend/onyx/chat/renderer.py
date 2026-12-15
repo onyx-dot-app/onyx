@@ -88,7 +88,10 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool, memory_step
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    MEMORY_STEP_TOOL_NAMES,
+    memory_step,
+)
 from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
 from onyx.tools.tool_implementations.open_url.open_url_tool import OPEN_URL_TOOL_NAMES
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
@@ -1024,8 +1027,8 @@ class ToolRenderer:
             ]
         elif name == FileReaderTool.NAME:
             objects = [packets.FileReaderStart()]
-        elif name == MemoryTool.NAME:
-            command, path = memory_step(args) or (None, None)
+        elif name in MEMORY_STEP_TOOL_NAMES:
+            command, path = memory_step(name, args) or (None, None)
             objects = [packets.MemoryToolStart(command=command, path=path)]
         elif name == _LEGACY_MEMORY_TOOL_NAME:
             objects = [packets.MemoryToolStart(command="append", path="MEMORY.md")]
@@ -1280,7 +1283,7 @@ class ToolRenderer:
                 WebSearchTool.NAME,
                 *OPEN_URL_TOOL_NAMES,
                 ImageGenerationTool.NAME,
-                MemoryTool.NAME,
+                *MEMORY_STEP_TOOL_NAMES,
                 _LEGACY_MEMORY_TOOL_NAME,
                 SearchChatsTool.NAME,
                 PostgresTool.NAME,

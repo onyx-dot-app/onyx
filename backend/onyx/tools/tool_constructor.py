@@ -21,6 +21,7 @@ from onyx.image_gen.generation import resolve_image_model
 from onyx.integrations.chat_tools import build_integration_chat_tools
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.interfaces import LLM
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.onyxbot.slack.models import SlackContext
 from onyx.tools.built_in_tools import get_built_in_tool_by_id
 from onyx.tools.interface import Tool
@@ -36,7 +37,9 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
+from onyx.tools.tool_implementations.memory.bio_tool import BioTool
 from onyx.tools.tool_implementations.memory.memory_tool import (
+    CLAUDE_MEMORY_TOOLS,
     MemoryRemovals,
     MemoryTool,
 )
@@ -176,6 +179,7 @@ def construct_tools(
     user: User,
     llm: LLM,
     enable_memory_tool: bool,
+    read_memories: bool,
     db_session: Session | None = None,
     search_tool_config: SearchToolConfig | None = None,
     custom_tool_config: CustomToolConfig | None = None,
@@ -196,6 +200,7 @@ def construct_tools(
             user=user,
             llm=llm,
             enable_memory_tool=enable_memory_tool,
+            read_memories=read_memories,
             selection_llm_factory=selection_llm_factory,
             search_tool_config=search_tool_config,
             custom_tool_config=custom_tool_config,
@@ -212,6 +217,7 @@ def _construct_tools_impl(
     user: User,
     llm: LLM,
     enable_memory_tool: bool,
+    read_memories: bool,
     search_tool_config: SearchToolConfig | None = None,
     custom_tool_config: CustomToolConfig | None = None,
     file_reader_tool_config: FileReaderToolConfig | None = None,
@@ -377,25 +383,42 @@ def _construct_tools_impl(
 
         tools.append(_build_search_tool(search_tool_db_model.id, search_tool_config))
 
-    # Always inject MemoryTool when the user has the memory tool enabled,
-    # bypassing persona tool associations and the tool options
+    # The memory functions come whenever the user has the memory tool
+    # enabled, bypassing persona tool associations and the tool options.
     if enable_memory_tool:
         try:
-            memory_tool_db_model = get_builtin_tool(db_session, MemoryTool)
-            memory_tool = MemoryTool(
-                tool_id=memory_tool_db_model.id,
-                user_id=user.id,
-                chat_session_id=(
-                    custom_tool_config.chat_session_id if custom_tool_config else None
-                ),
-                removals=_MEMORY_REMOVALS[approval_mode],
-                tool_family=llm.config.tool_family,
-            )
-            tools.append(memory_tool)
+            memory_tool_id = get_builtin_tool(db_session, MemoryTool).id
         except RuntimeError:
             logger.warning(
                 "MemoryTool not found in the database. Run the latest alembic migration to seed it."
             )
+        else:
+            chat_session_id = (
+                custom_tool_config.chat_session_id if custom_tool_config else None
+            )
+            removals = _MEMORY_REMOVALS[approval_mode]
+            if llm.config.tool_family is ToolFamily.CLAUDE:
+                tools.extend(
+                    tool(
+                        memory_tool_id,
+                        user.id,
+                        chat_session_id,
+                        removals,
+                        read_memories,
+                    )
+                    for tool in CLAUDE_MEMORY_TOOLS
+                )
+            else:
+                tools.append(
+                    BioTool(
+                        memory_tool_id,
+                        user.id,
+                        chat_session_id,
+                        removals,
+                        read_memories,
+                        llm,
+                    )
+                )
 
     postgres_tool = postgres_query_tool_for_turn(
         tools, user, configuration, search_tool_config

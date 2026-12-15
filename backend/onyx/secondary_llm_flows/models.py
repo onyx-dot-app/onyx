@@ -10,7 +10,7 @@ class DreamCommand(MemoryArguments):
 
 
 class DreamPlan(BaseModel):
-    # Memory tool commands; a dream may only append and replace entries.
+    # Memory changes; a dream may only append and replace entries.
     commands: list[DreamCommand]
 
 
@@ -20,3 +20,18 @@ class DreamResult(BaseModel):
     skipped: list[str] = []
     input_tokens: int = 0
     output_tokens: int = 0
+
+
+class RememberPlan(BaseModel):
+    """The memory changes that the remember planner made for one `bio` call.
+    The call runs them only while each file it names is still at the version
+    the planner read."""
+
+    commands: list[MemoryArguments]
+    # The version token of each file that a command names, as the planner read
+    # it; None for a file that did not exist.
+    versions: dict[str, str | None] = {}
+    # The entries the plan removes and the entries that replace them, which
+    # the approval card shows; a plan with no removals asks nothing.
+    removes: list[str] = []
+    replaces_with: list[str] = []

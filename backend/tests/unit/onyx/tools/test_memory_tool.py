@@ -1,419 +1,320 @@
-"""MemoryTool approval cards, refusals, and outcomes that are final before
-serialization."""
+"""The memory functions of each tool family: names, exposure, schemas,
+approval gates and refusals that need no database."""
 
 from unittest.mock import MagicMock
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 from pydantic import JsonValue
 
-from onyx.agents.models import (
-    ExecutionStatus,
-    RunState,
-    RunStatus,
-    StepRecord,
-    ToolExecutionRecord,
-)
 from onyx.agents.tools import ToolInvocation, ToolResult
-from onyx.chat.presentation import project_response
+from onyx.db.enums import IncognitoRecordMode
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
-from onyx.llm.models import AssistantMessage, ToolCall, ToolResultMessage
-from onyx.tools.models import MemoryRequest, MemoryResult, ToolContext
+from onyx.secondary_llm_flows.models import RememberPlan
+from onyx.tools.interface import Tool
+from onyx.tools.models import (
+    CodeModeExposure,
+    MemoryArguments,
+    MemoryStepCommand,
+    ToolCallException,
+    ToolContext,
+)
+from onyx.tools.tool_implementations.code_mode.shapes import CODE_MODE_SHAPES
+from onyx.tools.tool_implementations.code_mode.stubs import build_tool_stubs
+from onyx.tools.tool_implementations.memory.bio_tool import BioTool
 from onyx.tools.tool_implementations.memory.memory_tool import (
+    CLAUDE_MEMORY_TOOLS,
     MEMORY_REMOVE_APPROVAL,
+    MemoryAppendTool,
+    MemoryDeleteTool,
+    MemoryListTool,
+    MemoryReadTool,
     MemoryRemovals,
+    MemoryStrReplaceTool,
     MemoryTool,
-    MemoryToolError,
+    MemoryWriteTool,
     memory_step,
 )
+from tests.unit.onyx.agents.fakes import FakeModelClient
 
-MODULE = "onyx.tools.tool_implementations.memory.memory_tool"
-
-KEEPS: list[dict[str, JsonValue]] = [
-    {"command": "create", "path": "MEMORY.md", "content": "- a"},
-    {"command": "append", "path": "MEMORY.md", "content": "- a"},
-    {"command": "view", "path": "MEMORY.md"},
-    # An update replaces one entry with one entry.
-    {
-        "command": "str_replace",
-        "path": "MEMORY.md",
-        "old_str": "- On payments",
-        "new_str": "- On growth",
-    },
-    # Unreadable arguments ask nothing.
-    {"command": "rename"},
-]
-REMOVES: list[tuple[dict[str, JsonValue], dict[str, JsonValue]]] = [
-    (
-        {"command": "delete", "path": "projects/billing.md"},
-        # The card lists the entries the delete removes.
-        {"delete file": "projects/billing.md", "remove": ["- Ships Fridays"]},
-    ),
-    (
-        {
-            "command": "str_replace",
-            "path": "MEMORY.md",
-            "old_str": "- a",
-            "new_str": "",
-        },
-        {"file": "MEMORY.md", "remove": ["- a"]},
-    ),
-    # Seven entries replaced by one, as a model did to make room.
-    (
-        {
-            "command": "str_replace",
-            "path": "MEMORY.md",
-            "old_str": "\n".join(f"- fact {i}" for i in range(7)),
-            "new_str": "- Prefers metric units",
-        },
-        {
-            "file": "MEMORY.md",
-            "remove": [f"- fact {i}" for i in range(7)],
-            "replace with": ["- Prefers metric units"],
-        },
-    ),
-]
+MODULE = "onyx.tools.tool_implementations.memory"
 
 
-def _tool(
-    removals: MemoryRemovals = "ask",
-    user_id: UUID | None = None,
-    chat_session_id: UUID | None = None,
-    tool_family: ToolFamily = ToolFamily.OPENAI,
-) -> MemoryTool:
-    return MemoryTool(
-        tool_id=1,
-        user_id=user_id or uuid4(),
-        chat_session_id=chat_session_id,
-        removals=removals,
-        tool_family=tool_family,
-    )
+def _claude_tools(
+    removals: MemoryRemovals = "ask", can_read: bool = True
+) -> list[Tool]:
+    user_id = uuid4()
+    return [tool(1, user_id, None, removals, can_read) for tool in CLAUDE_MEMORY_TOOLS]
 
 
-def _invoke(
-    tool: MemoryTool,
-    arguments: dict[str, JsonValue],
-    context: ToolContext | None = None,
-) -> ToolResult:
+def _bio(
+    removals: MemoryRemovals = "ask", llm: FakeModelClient | None = None
+) -> BioTool:
+    return BioTool(1, uuid4(), None, removals, True, llm or MagicMock())
+
+
+def _invoke(tool: Tool, arguments: dict[str, JsonValue]) -> ToolResult:
+    """Run a call whose arguments the approval step already prepared."""
     result = tool.run(
         invocation=ToolInvocation(
             call_id="memory",
             arguments=arguments,
+            arguments_prepared=True,
             cancellation=CancellationSignal(),
             update=lambda _progress: None,
         ),
-        context=context or ToolContext(),
+        context=ToolContext(),
     )
     assert isinstance(result, ToolResult)
     return result
 
 
-@pytest.fixture()
-def run_command(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
-    run_command = MagicMock()
-    monkeypatch.setattr(f"{MODULE}.run_memory_command", run_command)
-    return run_command
+def test_claude_models_get_one_function_per_memory_operation() -> None:
+    tools = _claude_tools()
+    assert {
+        tool.name: (tool.code_mode_exposure, tool.code_mode_function_name.qualified)
+        for tool in tools
+    } == {
+        "memory_list": (CodeModeExposure.IMMEDIATE, "memory_list"),
+        "memory_read": (CodeModeExposure.IMMEDIATE, "memory_read"),
+        "memory_write": (CodeModeExposure.IMMEDIATE, "memory_write"),
+        "memory_str_replace": (CodeModeExposure.IMMEDIATE, "memory_str_replace"),
+        "memory_append": (CodeModeExposure.IMMEDIATE, "memory_append"),
+        "memory_delete": (CodeModeExposure.DEFERRED, "memory_delete"),
+    }
+    stubs = build_tool_stubs(CODE_MODE_SHAPES[ToolFamily.CLAUDE], tools)
+    assert stubs.called_names["memory_delete"].endswith("memory_delete")
+    assert stubs.deferred_namespaces == {"memory": "Delete the user's memory files."}
+    for name in ("memory_list", "memory_read", "memory_append"):
+        assert f"def {name}(" in stubs.listed_text
+    assert "def memory_delete(" not in stubs.listed_text
+    assert "mcp__" not in stubs.listed_text
 
 
-@pytest.mark.parametrize("arguments", KEEPS)
-def test_adds_and_updates_need_no_approval(arguments: dict[str, JsonValue]) -> None:
-    assert _tool().approval_details(arguments) is None
+def test_openai_models_get_bio_only() -> None:
+    bio = _bio()
+    definition = bio.tool_definition()
+    assert (bio.name, bio.code_mode_exposure) == ("bio", CodeModeExposure.IMMEDIATE)
+    assert definition.strict
+    assert definition.parameters["required"] == ["new_information"]
+    stubs = build_tool_stubs(CODE_MODE_SHAPES[ToolFamily.OPENAI], [bio])
+    assert "bio(" in stubs.listed_text
+    assert stubs.deferred_namespaces == {}
 
 
-@pytest.mark.parametrize("arguments, payload", REMOVES)
-def test_removals_ask_for_approval(
+def test_claude_schemas_follow_the_trained_shapes() -> None:
+    parameters = {
+        tool.name: tool.tool_definition().parameters for tool in _claude_tools()
+    }
+    assert "required" not in parameters["memory_list"]
+    list_properties = parameters["memory_list"]["properties"]
+    assert isinstance(list_properties, dict)
+    assert set(list_properties) == {"path_prefix", "cursor", "include_preview"}
+    read_properties = parameters["memory_read"]["properties"]
+    assert isinstance(read_properties, dict)
+    path = read_properties["path"]
+    assert isinstance(path, dict)
+    assert parameters["memory_read"]["required"] == ["path"]
+    assert path["anyOf"] == [
+        {"type": "string"},
+        {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 20},
+    ]
+    assert parameters["memory_write"]["required"] == ["path", "content", "if_version"]
+    assert parameters["memory_str_replace"]["required"] == [
+        "path",
+        "old_str",
+        "new_str",
+        "if_version",
+    ]
+    assert parameters["memory_append"]["required"] == ["path", "content", "if_version"]
+    assert parameters["memory_delete"]["required"] == ["path", "if_version"]
+
+
+@pytest.mark.parametrize(
+    "removals, gated",
+    [
+        ("ask", {"memory_write", "memory_str_replace", "memory_delete"}),
+        ("allow", set()),
+        ("refuse", set()),
+    ],
+)
+def test_only_functions_that_can_remove_entries_wait_for_approval(
+    removals: MemoryRemovals, gated: set[str]
+) -> None:
+    tools = [*_claude_tools(removals), _bio(removals)]
+    assert {tool.name for tool in tools if tool.approval is not None} == (
+        gated | {"bio"} if gated else set()
+    )
+    assert all(tool.approval in (None, MEMORY_REMOVE_APPROVAL) for tool in tools)
+
+
+@pytest.mark.parametrize(
+    "tool, arguments",
+    [
+        (MemoryListTool, {}),
+        (MemoryReadTool, {"path": "MEMORY.md"}),
+    ],
+)
+def test_reading_is_refused_when_memories_are_not_read(
+    tool: type[MemoryTool], arguments: dict[str, JsonValue]
+) -> None:
+    result = _invoke(tool(1, uuid4(), None, "ask", False), arguments)
+    assert result.is_error
+    assert "turned off reading memories" in result.text
+
+
+@pytest.mark.parametrize(
+    "tool, arguments",
+    [
+        (MemoryWriteTool, {"path": "a.md", "content": "- a", "if_version": "new"}),
+        (
+            MemoryStrReplaceTool,
+            {"path": "a.md", "old_str": "- a", "new_str": "- b", "if_version": "x"},
+        ),
+        (MemoryAppendTool, {"path": "a.md", "content": "- a", "if_version": "new"}),
+        (MemoryDeleteTool, {"path": "a.md", "if_version": "x"}),
+    ],
+)
+def test_changes_are_refused_in_incognito(
+    tool: type[MemoryTool],
     arguments: dict[str, JsonValue],
-    payload: dict[str, JsonValue],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    change = MagicMock()
+    monkeypatch.setattr(f"{MODULE}.memory_tool.change_memory", change)
     monkeypatch.setattr(
-        MemoryTool, "_entries_of", lambda _self, _path: ["- Ships Fridays"]
+        f"{MODULE}.memory_tool.get_current_incognito_record_mode",
+        lambda: IncognitoRecordMode.USAGE_ONLY,
     )
-    tool = _tool()
-    assert tool.approval == MEMORY_REMOVE_APPROVAL
-    details = tool.approval_details(arguments)
-    assert details is not None
-    assert details.display_name == "Remove from memory"
-    assert details.payload == payload
-
-
-def test_turn_without_asking_runs_removals_without_a_gate() -> None:
-    assert _tool("allow").approval is None
-
-
-@pytest.mark.parametrize("arguments", [row[0] for row in REMOVES])
-def test_turn_with_nobody_to_ask_refuses_removals(
-    run_command: MagicMock, arguments: dict[str, JsonValue]
-) -> None:
-    tool = _tool("refuse")
-    assert tool.approval is None
-    assert _invoke(tool, arguments).is_error
-    run_command.assert_not_called()
-
-
-def test_view_is_refused_when_memories_are_not_read(run_command: MagicMock) -> None:
-    result = _invoke(
-        _tool("allow"),
-        {"command": "view", "path": "MEMORY.md"},
-        ToolContext(inject_memories_in_prompt=False),
-    )
+    result = _invoke(tool(1, uuid4(), None, "ask", True), arguments)
     assert result.is_error
-    run_command.assert_not_called()
+    assert "incognito" in result.text
+    change.assert_not_called()
 
 
-_SAVED = MemoryResult(command="append", path="MEMORY.md")
-_VIEWED = MemoryResult(command="view", path="MEMORY.md")
-
-
-@pytest.mark.parametrize(
-    "outcome", ["saved", "incognito", "incognito_view", "rejected", "failed"]
-)
-def test_memory_outcome_is_final_before_serialization(
-    outcome: str, run_command: MagicMock, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    view = outcome == "incognito_view"
-    run_command.return_value = (
-        ("- Prefers tea", _VIEWED) if view else ("Saved MEMORY.md.", _SAVED)
-    )
-    if outcome == "rejected":
-        run_command.side_effect = MemoryToolError("MEMORY.md is too long.")
-    elif outcome == "failed":
-        run_command.side_effect = RuntimeError("storage unavailable")
+def test_bio_in_incognito_plans_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    planner = MagicMock()
+    monkeypatch.setattr(f"{MODULE}.bio_tool.plan_memory_changes", planner)
     monkeypatch.setattr(
-        f"{MODULE}.get_current_incognito_record_mode",
-        lambda: "incognito" if outcome.startswith("incognito") else None,
+        f"{MODULE}.bio_tool.get_current_incognito_record_mode",
+        lambda: IncognitoRecordMode.USAGE_ONLY,
     )
-    user_id, chat_session_id = uuid4(), uuid4()
-    tool = _tool("allow", user_id, chat_session_id)
-    arguments: dict[str, JsonValue] = (
-        {"command": "view", "path": "MEMORY.md"}
-        if view
-        else {"command": "append", "path": "MEMORY.md", "content": "- Prefers tea"}
+    with pytest.raises(ToolCallException, match="incognito"):
+        _bio().complete_arguments({"new_information": "The user keeps bees"})
+    planner.assert_not_called()
+
+
+def _planned(plan: RememberPlan) -> dict[str, JsonValue]:
+    return {
+        "new_information": "Forget my old phone",
+        "plan": plan.model_dump(mode="json"),
+    }
+
+
+def test_bio_asks_only_for_a_plan_that_removes_entries() -> None:
+    bio = _bio()
+    adds = RememberPlan(
+        commands=[MemoryArguments(command="append", path="MEMORY.md", content="- a")]
     )
-    result = _invoke(tool, arguments)
-    # An incognito chat can still view memory.
-    assert result.is_error is (outcome not in ("saved", "incognito_view"))
-    if outcome == "saved":
-        assert result.details == _SAVED
-        args = run_command.call_args.args
-        assert args[0].command == "append"
-        assert args[1:3] == (user_id, chat_session_id)
-    elif view:
-        assert result.text == "- Prefers tea"
-    elif outcome == "failed":
-        assert result.text == "Tool failed with error: storage unavailable"
-    else:
-        assert result.text.startswith("Error:")
-    committed = ToolResultMessage(
-        tool_call_id="memory-1",
-        tool_name="memory",
-        content=result.content,
-        details=result.details,
-        is_error=result.is_error,
-    )
-    snapshot = RunState(
-        run_id="memory-run",
-        status=RunStatus.COMPLETE,
-        steps=[
-            StepRecord(
-                message=AssistantMessage(
-                    id="memory-run:0",
-                    content=[ToolCall(id="memory-1", name="memory", arguments={})],
-                ),
-                generation_status=ExecutionStatus.COMPLETE,
-                tools={
-                    "memory-1": ToolExecutionRecord(
-                        status=ExecutionStatus.ERROR
-                        if result.is_error
-                        else ExecutionStatus.COMPLETE,
-                        result=committed,
-                    )
-                },
+    assert bio.approval_details(_planned(adds)) is None
+    removes = RememberPlan(
+        commands=[
+            MemoryArguments(
+                command="str_replace",
+                path="MEMORY.md",
+                old_str="- Phone 555-0100",
+                new_str="",
             )
         ],
+        removes=["- Phone 555-0100"],
     )
-    projected = project_response(snapshot, tool_ids={"memory": 1})
-    assert projected.tool_calls[0].tool_call_response == result.text
-    assert projected.response is not None
-    saved_result = projected.response.steps[0].tools["memory-1"].result
-    assert saved_result is not None
-    assert saved_result.details == result.details
-    assert run_command.call_count == (0 if outcome == "incognito" else 1)
-
-
-def test_claude_models_get_anthropics_memory_tool_schema() -> None:
-    definition = _tool(tool_family=ToolFamily.CLAUDE).tool_definition()
-    assert definition.name == "memory"
-    assert not definition.strict
-    assert "/memories/MEMORY.md" in definition.description
-    parameters = definition.parameters
-    assert parameters["required"] == ["command"]
-    properties = parameters["properties"]
-    assert isinstance(properties, dict)
-    assert properties["command"] == {
-        "type": "string",
-        "enum": ["view", "create", "str_replace", "insert", "delete", "rename"],
-        "description": "The operation to run.",
+    details = bio.approval_details(_planned(removes))
+    assert details is not None
+    assert details.payload == {
+        "remember": "Forget my old phone",
+        "remove": ["- Phone 555-0100"],
     }
-    # Plain types, as in Anthropic's tool: no null and no defaults.
-    for name, kind in {
-        "path": "string",
-        "file_text": "string",
-        "old_str": "string",
-        "new_str": "string",
-        "insert_line": "integer",
-        "insert_text": "string",
-        "old_path": "string",
-        "new_path": "string",
-        "view_range": "array",
-    }.items():
-        field = properties[name]
-        assert isinstance(field, dict)
-        assert field["type"] == kind
-        assert "default" not in field and "anyOf" not in field
+    # Arguments without a plan, as the model sent them, ask nothing.
+    assert bio.approval_details({"new_information": "x"}) is None
 
 
-@pytest.mark.parametrize(
-    "tool_family, arguments, expected",
-    [
-        (
-            ToolFamily.OPENAI,
-            {"command": "create", "path": "MEMORY.md", "content": "- a"},
-            MemoryRequest(command="create", path="MEMORY.md", content="- a"),
+def test_bio_with_nobody_to_ask_refuses_a_plan_that_removes_entries() -> None:
+    result = _invoke(
+        _bio("refuse"),
+        _planned(
+            RememberPlan(
+                commands=[MemoryArguments(command="delete", path="projects/phone.md")],
+                removes=["- Phone 555-0100"],
+            )
         ),
-        (
-            ToolFamily.OPENAI,
-            {"command": "append", "path": "MEMORY.md", "content": "- a"},
-            MemoryRequest(command="append", path="MEMORY.md", content="- a"),
-        ),
-        (
-            ToolFamily.CLAUDE,
-            {"command": "view", "path": "/memories/MEMORY.md", "view_range": [2, -1]},
-            MemoryRequest(
-                command="view",
-                path="/memories/MEMORY.md",
-                view_range=(2, -1),
-                line_numbers=True,
-            ),
-        ),
-        (
-            ToolFamily.CLAUDE,
-            {"command": "create", "path": "/memories/a.md", "file_text": "- a"},
-            MemoryRequest(command="create", path="/memories/a.md", content="- a"),
-        ),
-        (
-            ToolFamily.CLAUDE,
-            {
-                "command": "str_replace",
-                "path": "/memories/a.md",
-                "old_str": "- a",
-                "new_str": "- b",
-            },
-            MemoryRequest(
-                command="str_replace",
-                path="/memories/a.md",
-                old_str="- a",
-                new_str="- b",
-            ),
-        ),
-        (
-            ToolFamily.CLAUDE,
-            {
-                "command": "insert",
-                "path": "/memories/a.md",
-                "insert_line": 0,
-                "insert_text": "- b",
-            },
-            MemoryRequest(
-                command="insert", path="/memories/a.md", insert_line=0, content="- b"
-            ),
-        ),
-        (
-            ToolFamily.CLAUDE,
-            {"command": "delete", "path": "/memories/a.md"},
-            MemoryRequest(command="delete", path="/memories/a.md"),
-        ),
-        (
-            ToolFamily.CLAUDE,
-            {
-                "command": "rename",
-                "old_path": "/memories/a.md",
-                "new_path": "/memories/b.md",
-            },
-            MemoryRequest(
-                command="rename", path="/memories/a.md", new_path="/memories/b.md"
-            ),
-        ),
-    ],
-)
-def test_each_shape_gives_one_request(
-    tool_family: ToolFamily,
-    arguments: dict[str, JsonValue],
-    expected: MemoryRequest,
-    run_command: MagicMock,
-) -> None:
-    run_command.return_value = ("Saved.", MemoryResult(command="view", path=None))
-    _invoke(_tool("allow", tool_family=tool_family), arguments)
-    assert run_command.call_args.args[0] == expected
-
-
-@pytest.mark.parametrize(
-    "arguments",
-    [
-        {
-            "command": "insert",
-            "path": "/memories/a.md",
-            "insert_line": 1,
-            "insert_text": "- b",
-        },
-        {
-            "command": "rename",
-            "old_path": "/memories/a.md",
-            "new_path": "/memories/b.md",
-        },
-        {"command": "create", "path": "/memories/a.md", "file_text": "- a"},
-    ],
-)
-def test_claude_inserts_and_renames_need_no_approval(
-    arguments: dict[str, JsonValue],
-) -> None:
-    assert _tool(tool_family=ToolFamily.CLAUDE).approval_details(arguments) is None
-
-
-def test_claude_removals_ask_for_approval(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        MemoryTool, "_entries_of", lambda _self, _path: ["- Ships Fridays"]
     )
-    tool = _tool(tool_family=ToolFamily.CLAUDE)
-    deleted = tool.approval_details({"command": "delete", "path": "/memories/a.md"})
-    assert deleted is not None
-    assert deleted.payload == {
-        "delete file": "/memories/a.md",
-        "remove": ["- Ships Fridays"],
-    }
-    # Claude leaves `new_str` out to delete the text.
-    replaced = tool.approval_details(
-        {"command": "str_replace", "path": "/memories/a.md", "old_str": "- a"}
-    )
-    assert replaced is not None
-    assert replaced.payload == {"file": "/memories/a.md", "remove": ["- a"]}
+    assert result.is_error
+    assert "Nobody can approve" in result.text
 
 
 @pytest.mark.parametrize(
-    "arguments, expected",
+    "name, arguments, step",
     [
-        ({"command": "create", "path": "a.md", "content": "- a"}, ("create", "a.md")),
-        ({"command": "create", "path": "/memories/a.md"}, ("create", "a.md")),
-        ({"command": "view", "path": "/memories"}, ("view", None)),
+        ("memory_list", {"path_prefix": "/projects"}, ("list", None)),
+        ("memory_read", {"path": "/projects/a.md"}, ("read", "projects/a.md")),
+        ("memory_read", {"path": ["a.md", "b.md"]}, ("read", None)),
+        ("memory_write", {"path": "/a.md"}, ("write", "a.md")),
+        ("memory_str_replace", {"path": "a.md"}, ("str_replace", "a.md")),
+        ("memory_append", {"path": "MEMORY.md"}, ("append", "MEMORY.md")),
+        ("memory_delete", {"path": "a.md"}, ("delete", "a.md")),
+        ("bio", {"new_information": "x"}, ("remember", None)),
+        # The single `memory` tool of saved chats, in either shape.
+        ("memory", {"command": "view", "path": None}, ("view", None)),
+        ("memory", {"command": "view", "path": "/memories"}, ("view", None)),
         (
-            {"command": "rename", "old_path": "/memories/a.md", "new_path": "b.md"},
+            "memory",
+            {"command": "insert", "path": "/memories/a.md"},
+            ("insert", "a.md"),
+        ),
+        (
+            "memory",
+            {"command": "rename", "old_path": "a.md", "new_path": "/memories/b.md"},
             ("rename", "b.md"),
         ),
-        ({"command": "move"}, None),
+        ("memory", {"command": "move"}, None),
+        ("search_web", {"path": "a.md"}, None),
     ],
 )
-def test_saved_calls_of_either_shape_name_their_step(
-    arguments: dict[str, JsonValue], expected: tuple[str, str | None] | None
+def test_calls_name_their_memory_step(
+    name: str,
+    arguments: dict[str, JsonValue],
+    step: tuple[MemoryStepCommand, str | None] | None,
 ) -> None:
-    assert memory_step(arguments) == expected
+    assert memory_step(name, arguments) == step
+
+
+def test_a_plan_is_made_once_per_call(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The arguments that the approval step sees carry the plan, and a call
+    that runs with them plans nothing again."""
+    planner = MagicMock(return_value=[])
+    monkeypatch.setattr(f"{MODULE}.bio_tool.plan_memory_changes", planner)
+    monkeypatch.setattr(f"{MODULE}.bio_tool.list_memory_files", lambda *_: [])
+    monkeypatch.setattr(
+        f"{MODULE}.bio_tool.get_session_with_current_tenant", MagicMock()
+    )
+    bio = _bio()
+    prepared = bio.prepare_arguments(
+        "call-1",
+        {"new_information": "The user keeps bees"},
+        CancellationSignal(),
+        run_id=None,
+    )
+    assert planner.call_count == 1
+    result = bio.run(
+        ToolInvocation(
+            call_id="call-1",
+            arguments=prepared,
+            arguments_prepared=True,
+            cancellation=CancellationSignal(),
+            update=lambda _progress: None,
+        ),
+        ToolContext(),
+    )
+    assert isinstance(result, ToolResult) and not result.is_error
+    assert planner.call_count == 1

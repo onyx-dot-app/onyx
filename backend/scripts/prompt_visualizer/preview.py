@@ -107,7 +107,11 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.memory.bio_tool import BioTool
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    CLAUDE_MEMORY_TOOLS,
+    MemoryTool,
+)
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
@@ -454,7 +458,13 @@ def sample_tools(
             )
         )
     if MemoryTool in selected:
-        tools.append(MemoryTool(5, UUID(int=1), session_id, "ask", family))
+        if family is ToolFamily.CLAUDE:
+            tools.extend(
+                tool(5, UUID(int=1), session_id, "ask", True)
+                for tool in CLAUDE_MEMORY_TOOLS
+            )
+        else:
+            tools.append(BioTool(5, UUID(int=1), session_id, "ask", True, llm))
     if ImageGenerationTool in selected:
         with patch(
             "onyx.tools.tool_implementations.images.image_generation_tool.get_image_generation_provider"

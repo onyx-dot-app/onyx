@@ -20,7 +20,7 @@ def _context(index: str | None, files: tuple[str, ...]) -> UserMemoryContext:
             [
                 "## Memory",
                 "- Keeps bees\n- Likes tea",
-                "read with the memory tool when a task needs them: "
+                "Other memory files, which hold more detail: "
                 "people/bo.md, projects/onyx.md\n",
             ],
             [],
