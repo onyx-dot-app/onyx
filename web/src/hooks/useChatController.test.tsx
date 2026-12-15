@@ -921,6 +921,99 @@ test("a send refused for a waiting approval restores the draft and points at the
   expect(refreshChatSession).not.toHaveBeenCalled();
 });
 
+test("text from outside the composer leaves the composer alone and comes back to its sender", async () => {
+  useToolRequestUi.setState({
+    localStatuses: new Map(),
+    localAnswers: new Map(),
+    nudge: null,
+  });
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  const store = useChatSessionStore.getState();
+  store.createSession("session");
+  const history = new Map<number, Message>([
+    [
+      1,
+      {
+        nodeId: 1,
+        messageId: 1,
+        type: "user",
+        message: "Question",
+        files: [],
+        packets: [],
+        toolCall: null,
+        parentNodeId: null,
+        latestChildNodeId: 2,
+        childrenNodeIds: [2],
+      },
+    ],
+    [
+      2,
+      {
+        nodeId: 2,
+        messageId: 2,
+        type: "assistant",
+        message: "",
+        files: [],
+        packets: [
+          {
+            placement: { turn_index: 1, tab_index: 0 },
+            obj: {
+              type: "tool_approval_request",
+              approval_id: "approval-1",
+              tool_call_id: "call-1",
+              tool_name: "mcp__github__create_issue",
+              display_name: "Create issue",
+              arguments: {},
+              agent_name: null,
+            },
+          },
+        ],
+        toolCall: null,
+        parentNodeId: 1,
+      },
+    ],
+  ]);
+  store.updateSessionMessageTree("session", history);
+  jest.mocked(sendMessage).mockImplementation(() => {
+    throw new ApprovalPendingError("A tool approval waits");
+  });
+  const resetInputBar = jest.fn();
+  const restoreInputBar = jest.fn();
+  const returnTo = jest.fn();
+  const { result } = renderHook(() =>
+    useChatController({
+      llmManager: createLlmManager(),
+      toolConfiguration,
+      activeAgent: undefined,
+      availableAgents: [],
+      existingChatSessionId: "session",
+      searchParams: new ReadonlyURLSearchParams(),
+      resetInputBar,
+      restoreInputBar,
+    })
+  );
+
+  await act(async () =>
+    result.current.onSubmit({
+      message: "From a visual",
+      mentions: [],
+      currentMessageFiles: [],
+      returnTo,
+    })
+  );
+
+  expect(returnTo).toHaveBeenCalledWith({
+    message: "From a visual",
+    mentions: [],
+    files: [],
+  });
+  expect(resetInputBar).not.toHaveBeenCalled();
+  expect(restoreInputBar).not.toHaveBeenCalled();
+});
+
 test("a send refused for an approval this chat does not show settles with the saved session", async () => {
   useToolRequestUi.setState({
     localStatuses: new Map(),

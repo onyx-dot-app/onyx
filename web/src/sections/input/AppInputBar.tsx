@@ -34,7 +34,7 @@ import type {
   PendingChatMessage,
   UnsentMessage,
 } from "@/lib/chat/types";
-import { composerTurnSettings } from "@/lib/chat/pendingTurn";
+import { useSubmitUserText } from "@/lib/chat/submitUserText";
 import { MAX_MENTIONS_PER_MESSAGE } from "@/lib/chat/types";
 import {
   useDraft,
@@ -116,11 +116,7 @@ import {
   useCurrentMessageTree,
   useCurrentResponseStopped,
 } from "@/app/app/stores/useChatSessionStore";
-import {
-  useAnswerWithMessage,
-  useComposerHistory,
-  useWaitingQuestionIds,
-} from "@/lib/chat/hooks";
+import { useComposerHistory, useWaitingQuestionIds } from "@/lib/chat/hooks";
 import { usePlaygroundReadOnly } from "@/lib/playground-trial/hooks";
 import { useSalesHandoff } from "@/lib/playground-sales/hooks";
 import { withSalesTail } from "@/lib/playground-sales/utils";
@@ -651,10 +647,14 @@ const AppInputBar = React.memo(function AppInputBar({
   // While the agent's questions wait, typed text answers them instead of
   // starting a turn, also while a foreground part of the response runs.
   // An answer takes no files, so the composer holds a message with files.
-  const waitingQuestionIds = useWaitingQuestionIds();
-  const answerWithMessage = useAnswerWithMessage();
-  const questionWaits = waitingQuestionIds.length > 0;
+  const questionWaits = useWaitingQuestionIds().length > 0;
   const questionRefusesFiles = questionWaits && currentMessageFiles.length > 0;
+  const userText = useSubmitUserText({
+    chatState,
+    queue,
+    isMultiModelActive: Boolean(isMultiModelActive),
+    llmManager,
+  });
 
   function beginEdit(
     messageId: number,
@@ -765,11 +765,17 @@ const AppInputBar = React.memo(function AppInputBar({
 
   function submitMessage(submitted: ComposedMessage) {
     if (!submitted.message.trim()) return;
-    if (questionWaits && !editing) {
-      if (!questionRefusesFiles) void answerQuestion(submitted);
+    // An edit resends its message, so it waits for the chat to be idle.
+    const route = editing
+      ? chatState === "input"
+        ? "send"
+        : null
+      : userText.route(currentMessageFiles.length > 0);
+    if (route === "answer") {
+      void answerQuestion(submitted);
       return;
     }
-    if (chatState !== "input") return;
+    if (route !== "send") return;
     if (!toolConfiguration.optionsLoaded) {
       setHeldSendKey(submitScope);
       return;
@@ -781,8 +787,13 @@ const AppInputBar = React.memo(function AppInputBar({
       endEdit(editing.stash);
       return;
     }
-    onSubmit(submitted);
-    clearChatDraft();
+    void userText.submit(submitted, {
+      send: async (composed) => {
+        onSubmit(composed);
+        clearChatDraft();
+        return true;
+      },
+    });
   }
 
   // Expose reset and focus methods to parent via ref
@@ -900,14 +911,7 @@ const AppInputBar = React.memo(function AppInputBar({
   const hasPendingInput =
     responding && Boolean(message.trim()) && !questionWaits && !editing;
   const canSubmitPending =
-    queue.enabled &&
-    !queue.busy &&
-    responding &&
-    !isSearchMode &&
-    !queue.needsResponseSelection &&
-    // A queued message keeps one model; a comparison has none to keep.
-    !isMultiModelActive &&
-    currentMessageFiles.length === 0;
+    !isSearchMode && userText.route(currentMessageFiles.length > 0) === "queue";
 
   const pendingMessageHint = t(
     incognitoEnabled
@@ -977,9 +981,7 @@ const AppInputBar = React.memo(function AppInputBar({
     clearMessage();
     clearChatDraft();
     try {
-      if (
-        !(await answerWithMessage(waitingQuestionIds, submitted.message.trim()))
-      )
+      if (!(await userText.submit(submitted, {})))
         returnText(sessionId, submitted);
     } finally {
       answeringRef.current = false;
@@ -997,10 +999,9 @@ const AppInputBar = React.memo(function AppInputBar({
     clearMessage();
     clearChatDraft();
     if (
-      await queue.submit(
+      await userText.submit(
         { ...composed, message: composed.message.trim() },
-        delivery,
-        composerTurnSettings(llmManager)
+        { delivery }
       )
     )
       return;
