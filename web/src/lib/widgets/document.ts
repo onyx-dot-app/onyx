@@ -236,6 +236,7 @@ ${svgDefaults([`:where(${RAMP_CLASSES}) > text`], { fill: "var(--tone-text)" })}
 ${svgDefaults([`:where(${RAMP_CLASSES}) > :where(text.ts, text ~ text)`], { fill: "color-mix(in srgb, var(--tone) 80%, var(--color-text))" })}
 :where(svg .node[onclick]) { cursor: pointer; transition: opacity 0.15s; }
 :where(svg .node[onclick]:hover) { opacity: 0.8; }
+:where(svg [onclick]:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 :where(.elicit) { display: block; margin: 0; border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; }
 :where(.elicit-header) { display: flex; align-items: center; gap: 8px; padding: 16px 20px 4px; font-weight: 500; }
 :where(.elicit-header[data-icon])::before { content: ""; width: 16px; height: 16px; flex: none; background: currentColor; -webkit-mask: ${FORM_ICON} center / contain no-repeat; mask: ${FORM_ICON} center / contain no-repeat; }

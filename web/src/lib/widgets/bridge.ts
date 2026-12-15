@@ -1079,6 +1079,22 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       });
     });
   }
+  // A clickable part of a drawing takes the keyboard's focus, and Enter or
+  // Space clicks it, as a button does.
+  var CLICKABLE = "svg [onclick]";
+  function markClickable() {
+    document.body.querySelectorAll(CLICKABLE).forEach(function (element) {
+      if (!element.hasAttribute("tabindex")) element.setAttribute("tabindex", "0");
+      if (!element.hasAttribute("role")) element.setAttribute("role", "button");
+    });
+  }
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    var target = event.target;
+    if (!target || !target.matches || !target.matches(CLICKABLE)) return;
+    event.preventDefault();
+    target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  });
   // The outline icon font loads when the visual first uses its classes.
   var iconsLoaded = false;
   function loadIcons() {
@@ -1117,6 +1133,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       layoutNodes();
       layoutDiagrams(true);
       loadIcons();
+      markClickable();
       size();
     })();
   }
@@ -1155,6 +1172,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     layoutNodes();
     layoutDiagrams(final);
     loadIcons();
+    markClickable();
     size();
     if (final) {
       rendered = true;
@@ -1624,6 +1642,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     layoutNodes();
     layoutDiagrams(true);
     loadIcons();
+    markClickable();
     size();
     new ResizeObserver(size).observe(document.body);
   });
