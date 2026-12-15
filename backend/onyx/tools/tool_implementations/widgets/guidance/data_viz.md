@@ -49,7 +49,7 @@ Load `<script src="/widget-libs/d3.js"></script>` for treemaps, sankeys built fr
   const root = d3.treemap().size([640, 260]).paddingInner(6)(
     d3.hierarchy(data).sum((d) => d.value).sort((a, b) => b.value - a.value));
   const cell = d3.select("#share").selectAll("g").data(root.leaves()).join("g")
-    .attr("class", (d, i) => `tone-${i + 1}`)
+    .attr("class", (d, i) => `tone-${(i % 8) + 1}`)
     .attr("transform", (d) => `translate(${d.x0},${d.y0})`);
   cell.append("rect").attr("rx", 8)
     .attr("width", (d) => d.x1 - d.x0).attr("height", (d) => d.y1 - d.y0)

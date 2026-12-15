@@ -45,6 +45,10 @@ export function partialWidgetMarkup(code: string): string {
   return lastTag > markup.lastIndexOf(">") ? markup.slice(0, lastTag) : markup;
 }
 
+// The tone classes, by name: a class that only contains "tone-" defines no
+// tone.
+const TONES = Array.from({ length: 8 }, (_, i) => `.tone-${i + 1}`).join(", ");
+
 /**
  * The frame's base styles, under the visual's own: every rule for the
  * visual's elements is in `:where()`, which adds no specificity. Plain HTML
@@ -75,15 +79,15 @@ body { color: var(--color-text); font: 400 14px/1.5 var(--font-sans); overflow-w
 :where(.tone-3) { --tone: var(--color-series-3); } :where(.tone-4) { --tone: var(--color-series-4); }
 :where(.tone-5) { --tone: var(--color-series-5); } :where(.tone-6) { --tone: var(--color-series-6); }
 :where(.tone-7) { --tone: var(--color-series-7); } :where(.tone-8) { --tone: var(--color-series-8); }
-:where([class*="tone-"]) { --tone-fill: color-mix(in srgb, var(--tone) 13%, var(--color-background)); --tone-line: color-mix(in srgb, var(--tone) 55%, var(--color-background)); --tone-text: color-mix(in srgb, var(--tone) 60%, var(--color-text)); }
+:where(${TONES}) { --tone-fill: color-mix(in srgb, var(--tone) 13%, var(--color-background)); --tone-line: color-mix(in srgb, var(--tone) 55%, var(--color-background)); --tone-text: color-mix(in srgb, var(--tone) 60%, var(--color-text)); }
 :where(.swatch) { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--tone, var(--color-text-muted)); }
 :where(svg .swatch) { fill: var(--tone-fill, var(--color-background)); stroke: var(--tone-line, var(--color-series-muted)); rx: 3px; }
 :where(.node > rect) { fill: var(--color-background); stroke: var(--color-series-muted); stroke-width: 1px; rx: 10px; }
 :where(.node > text) { text-anchor: middle; dominant-baseline: central; font-size: 14px; font-weight: 600; fill: var(--color-text); }
 :where(.node > text ~ text) { font-size: 12px; font-weight: 400; fill: var(--color-text-muted); }
-:where(.node[class*="tone-"] > rect) { fill: var(--tone-fill); stroke: var(--tone-line); }
-:where(.node[class*="tone-"] > text) { fill: var(--tone-text); }
-:where(.node[class*="tone-"] > text ~ text) { fill: color-mix(in srgb, var(--tone) 80%, var(--color-text)); }
+:where(.node:is(${TONES}) > rect) { fill: var(--tone-fill); stroke: var(--tone-line); }
+:where(.node:is(${TONES}) > text) { fill: var(--tone-text); }
+:where(.node:is(${TONES}) > text ~ text) { fill: color-mix(in srgb, var(--tone) 80%, var(--color-text)); }
 :where(.edge) { fill: none; stroke: color-mix(in srgb, var(--color-text) 45%, var(--color-background)); stroke-width: 1.25px; marker-end: url(#onyx-arrow); }
 :where(.edge.dashed) { stroke-dasharray: 4 4; }
 :where(.edge-label) { font-size: 12px; fill: var(--color-text-muted); paint-order: stroke; stroke: var(--color-background); stroke-width: 4px; stroke-linejoin: round; }

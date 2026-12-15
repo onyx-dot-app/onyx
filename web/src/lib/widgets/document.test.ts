@@ -185,3 +185,40 @@ describe("buildWidgetDocument", () => {
     ).toEqual([`${ORIGIN}/widget-libs/morphdom.js`, null]);
   });
 });
+
+describe("the base style sheet", () => {
+  test("gives tone colours only to the eight tone classes", () => {
+    const html = buildWidgetDocument({
+      ...FULL,
+      code: "",
+      theme: THEME,
+      origin: ORIGIN,
+    });
+    const style = document.createElement("style");
+    style.textContent = parse(html).head.querySelector("style")!.textContent;
+    document.head.appendChild(style);
+    // The rules that read a tone: a class that only contains "tone-"
+    // defines none, and its box would paint black.
+    const toneRules = Array.from(style.sheet!.cssRules).filter(
+      (rule): rule is CSSStyleRule =>
+        rule instanceof CSSStyleRule && rule.cssText.includes("var(--tone)")
+    );
+    expect(toneRules.length).toBeGreaterThan(0);
+    const node = (className: string) => {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.innerHTML = `<g class="node ${className}"><rect/><text/></g>`;
+      document.body.appendChild(svg);
+      return [svg.querySelector("g")!, svg.querySelector("rect")!];
+    };
+    const matched = (className: string) =>
+      node(className).some((element) =>
+        toneRules.some((rule) => element.matches(rule.selectorText))
+      );
+    expect(matched("tone-3")).toBe(true);
+    expect(matched("milestone-done")).toBe(false);
+    expect(matched("keystone-")).toBe(false);
+    expect(matched("tone-9")).toBe(false);
+    style.remove();
+    document.body.innerHTML = "";
+  });
+});
