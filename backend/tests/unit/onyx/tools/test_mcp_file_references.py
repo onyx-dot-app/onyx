@@ -3,7 +3,7 @@ move only between Onyx and the server."""
 
 import base64
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any, cast
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -19,7 +19,7 @@ from pydantic import JsonValue
 
 from onyx.agents.tools import ToolInvocation
 from onyx.integrations.models import McpToolFileFields
-from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.models import ToolResult
 from onyx.server.features.mcp.models import MCPCallResult
 from onyx.tools.models import CustomToolCallSummary, ToolContext, ToolResultFile
@@ -40,6 +40,11 @@ from onyx.tools.tool_implementations.mcp.results import (
     result_view,
 )
 from tests.unit.fakes import NO_CREDENTIALS
+from tests.unit.onyx.tools.code_mode.fakes import (
+    CHAT_SESSION_ID,
+    fake_saves,
+    read_vm_file,
+)
 
 MCP_TOOL_MODULE = "onyx.tools.tool_implementations.mcp.mcp_tool"
 RESULTS_MODULE = "onyx.tools.tool_implementations.mcp.results"
@@ -924,3 +929,54 @@ def test_only_the_item_texts_of_a_wrapped_list_get_references() -> None:
     assert "Done" in json.dumps(with_note.call_result)
     assert _b64(PDF) not in json.dumps(without_note.call_result)
     assert "1234" not in json.dumps(without_note.payload)
+
+
+def _image_file(
+    reference: str,
+    *,
+    reader: Callable[[str, int], bytes] | None = read_vm_file,
+    cancellation: CancellationSignal | None = None,
+) -> file_references.ImageFile:
+    return file_references.image_file(
+        reference,
+        1024,
+        chat_session_id=CHAT_SESSION_ID,
+        sandbox_read_file=reader,
+        cancellation=cancellation or CancellationSignal(),
+    )
+
+
+def test_an_image_path_without_a_vm_names_no_file() -> None:
+    with pytest.raises(FileReferenceError, match="this chat has no VM"):
+        _image_file("out/chart.png", reader=None)
+
+
+def test_an_image_of_the_vm_is_saved_once_it_is_read_and_checked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    saved = fake_saves(monkeypatch)
+
+    assert _image_file("out/chart.png") == file_references.ImageFile(
+        file_id="saved-1", mime_type="image/png", saved_from_vm=True
+    )
+    with pytest.raises(FileReferenceError, match="is not an image file"):
+        _image_file("out/notes.txt")
+    with pytest.raises(FileReferenceError, match="is larger than"):
+        _image_file("out/large.png")
+    with pytest.raises(FileReferenceError, match="No file of this chat or the VM"):
+        _image_file("out/missing.png")
+    assert [name for _content, name, _type in saved] == ["chart.png"]
+
+
+def test_a_stopped_read_saves_no_image(monkeypatch: pytest.MonkeyPatch) -> None:
+    saved = fake_saves(monkeypatch)
+    cancellation = CancellationSignal()
+
+    def read_then_stop(path: str, max_bytes: int) -> bytes:
+        content = read_vm_file(path, max_bytes)
+        cancellation.cancel()
+        return content
+
+    with pytest.raises(AgentCancelled):
+        _image_file("out/chart.png", reader=read_then_stop, cancellation=cancellation)
+    assert saved == []

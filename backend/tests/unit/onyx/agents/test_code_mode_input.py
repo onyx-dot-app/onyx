@@ -114,10 +114,10 @@ from onyx.tools.tool_implementations.question.models import (
 from onyx.tracing.flows import LLMFlow
 from tests.unit.onyx.agents.fakes import FakeModelClient
 from tests.unit.onyx.tools.code_mode.fakes import (
-    CHAT_CONTEXT,
+    CHAT_SESSION_ID,
     LIMITS,
     FakeTool,
-    patch_chat_files,
+    fake_image_files,
     until,
 )
 
@@ -246,7 +246,6 @@ class Agents:
         self.overrides: ResolvedArgumentOverrides | None = None
         # The integration action that `send` runs.
         self.send_action: IntegrationActionRef | None = None
-        self.context = ToolContext()
 
     def send(self, invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
         self.sent.append(invocation.arguments["value"])
@@ -270,7 +269,7 @@ class Agents:
         return ToolResult(content=json.dumps({"stuck": invocation.arguments["value"]}))
 
     def agent(self, state: AgentState | None = None) -> Agent:
-        cells = CodeCells(OPENAI_CODE_MODE)
+        cells = CodeCells(OPENAI_CODE_MODE, CHAT_SESSION_ID)
         send = FakeTool("send", self.send, parameters=self.parameters)
         send.argument_overrides = self.overrides
         send.integration_action = self.send_action
@@ -286,8 +285,8 @@ class Agents:
             agent_id="agent",
             state=state,
             tools=[
-                execute.bind(lambda: self.context),
-                WaitCodeTool(cells, execute.program).bind(lambda: self.context),
+                execute.bind(ToolContext),
+                WaitCodeTool(cells, execute.program).bind(ToolContext),
             ],
             feature=CellsFeature(
                 cells, before_tool_call=_ask_for_send, prepare_tool_result=self.prepare
@@ -361,20 +360,11 @@ def test_a_program_parks_and_another_agent_continues_it(approved: bool) -> None:
         assert "rejected" in output
 
 
-def test_an_image_shown_before_a_park_stays_with_its_observation(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    patch_chat_files(monkeypatch)
-    agents = Agents(
-        _execute(
-            "program",
-            "await image('red-id')\nr = await tools.send(value='x')\nprint(r)",
-        )
-    )
-    agents.context = CHAT_CONTEXT
+def _resumed_program(agents: Agents) -> CodeModeExecutionResult:
+    """Run the program to its approval, continue it in another process with
+    the approval, and return its observation."""
     run = agents.agent().start(max_steps=3, messages=[UserMessage(content="Go")])
     _suspended(run)
-
     checkpoint = _transferred(run)
     agent = agents.agent(checkpoint.agent_state)
     resumed = agent.resume(
@@ -382,14 +372,76 @@ def test_an_image_shown_before_a_park_stays_with_its_observation(
     )
     resumed.result(timeout=20)
     assert resumed.wait_for_idle(10)
-
     [details] = [
         message.details
         for message in agent.state.messages
         if isinstance(message, ToolResultMessage) and message.tool_call_id == "program"
     ]
     assert isinstance(details, CodeModeExecutionResult)
-    assert details.images == [ShownImage(file_id="red-id")]
+    return details
+
+
+def test_an_image_shown_before_a_park_stays_with_its_observation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_image_files(monkeypatch)
+    agents = Agents(
+        _execute(
+            "program",
+            "await image('img-red')\nr = await tools.send(value='x')\nprint(r)",
+        )
+    )
+
+    details = _resumed_program(agents)
+
+    assert details.images == [ShownImage(file_id="img-red-file")]
+
+
+def test_the_image_limit_holds_across_a_park(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_image_files(monkeypatch)
+    monkeypatch.setattr(cells_module, "MAX_SHOWN_IMAGES", 1)
+    agents = Agents(
+        _execute(
+            "program",
+            "await image('img-red')\nawait tools.send(value='x')\n"
+            "try:\n    await image('img-blue')\n"
+            "except ValueError as error:\n    print(error)\n",
+        )
+    )
+
+    details = _resumed_program(agents)
+
+    assert "A program can show at most 1 images." in details.stdout
+    assert details.images == [ShownImage(file_id="img-red-file")]
+
+
+def test_a_call_that_asks_while_an_image_is_read_gets_its_approval(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gate = threading.Event()
+    looked_up = fake_image_files(monkeypatch, gate)
+    agents = Agents(
+        _execute(
+            "program",
+            "a, b = await asyncio.gather(image('img-red'), tools.send(value='x'))\n"
+            "print(a, b)",
+        )
+    )
+    events: list[AgentEvent] = []
+    run = agents.agent().start(
+        max_steps=3, messages=[UserMessage(content="Go")], on_event=events.append
+    )
+    until(lambda: looked_up == ["img-red"])
+    # The request opens while the image is still read.
+    until(lambda: any(isinstance(event, InputRequiredEvent) for event in events))
+    gate.set()
+
+    saved = _suspended(run)
+
+    assert saved.progress is not None
+    assert isinstance(saved.progress.pending_tool_calls["program"], NestedInputWait)
+    run.cancel()
+    assert run.wait_for_idle(10)
 
 
 def test_parking_waits_for_a_running_call_of_the_program() -> None:
@@ -1302,6 +1354,29 @@ def test_a_restored_run_that_ends_before_its_answer_closes_the_saved_cell() -> N
     assert result is not None and result.is_error
     assert "before" in result.text and "[0] send: unfinished" in result.text
     assert agents.sent == []
+
+
+def test_a_restored_run_that_ends_before_its_answer_keeps_the_shown_images(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_image_files(monkeypatch)
+    agents = Agents(
+        _execute("program", "await image('img-red')\nr = await tools.send(value='x')")
+    )
+    run = agents.agent().start(max_steps=3, messages=[UserMessage(content="Go")])
+    _suspended(run)
+    checkpoint = _transferred(run)
+    resumed = agents.agent(checkpoint.agent_state).resume(
+        checkpoint.run_state, answers=[]
+    )
+    _suspended(resumed)
+
+    resumed.cancel()
+    assert resumed.wait_for_idle(10)
+
+    result = resumed.snapshot().steps[0].tools["program"].result
+    assert result is not None and isinstance(result.details, CodeModeExecutionResult)
+    assert result.details.images == [ShownImage(file_id="img-red-file")]
 
 
 def test_a_restored_cell_gives_the_hook_the_output_that_its_cut_leaves_out() -> None:

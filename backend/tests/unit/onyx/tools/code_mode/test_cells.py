@@ -5,6 +5,7 @@ import time
 from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
 from typing import Any
+from uuid import UUID
 
 import pytest
 from prometheus_client import REGISTRY
@@ -32,6 +33,7 @@ from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
     WaitCodeTool,
 )
 from onyx.tools.tool_implementations.code_mode.models import (
+    MAX_SHOWN_IMAGES,
     CodeModeCall,
     CodeModeCallFinished,
     CodeModeCallProgress,
@@ -52,13 +54,15 @@ from onyx.tools.tool_implementations.sandbox.models import CommandApprovalReques
 from onyx.utils.threadpool_concurrency import start_thread_future
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 from tests.unit.onyx.tools.code_mode.fakes import (
-    CHAT_CONTEXT,
+    CHAT_SESSION_ID,
     LIMITS,
+    VM_CONTEXT,
     VM_FILES,
     FakeTool,
     FakeWebSearchTool,
     echo,
-    patch_chat_files,
+    fake_image_files,
+    fake_saves,
     search,
     until,
 )
@@ -68,9 +72,12 @@ class Response:
     """The code mode tools of one response, and its run cancellation."""
 
     def __init__(
-        self, history: Sequence[Message] = (), limits: SandboxLimits = LIMITS
+        self,
+        history: Sequence[Message] = (),
+        limits: SandboxLimits = LIMITS,
+        chat_session_id: UUID | None = None,
     ) -> None:
-        self.cells = CodeCells(OPENAI_CODE_MODE)
+        self.cells = CodeCells(OPENAI_CODE_MODE, chat_session_id)
         self.gate = threading.Event()
 
         def gate(invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
@@ -1071,74 +1078,183 @@ def test_a_cell_that_ends_after_its_closing_record_commits_nothing(
 def test_image_shows_a_chat_image_with_the_observation_and_returns_its_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    saved_files = patch_chat_files(monkeypatch)
-    response = Response()
+    fake_image_files(monkeypatch)
+    response = Response(chat_session_id=CHAT_SESSION_ID)
 
-    details = _details(
-        response.run("print(await image('red-id'))\n", context=CHAT_CONTEXT)
-    )
+    details = _details(response.run("print(await image('img-red'))\n"))
 
-    assert details.stdout == "red-id\n"
-    assert details.images == [ShownImage(file_id="red-id")]
-    assert saved_files == []
+    assert details.stdout == "img-red-file\n"
+    assert details.images == [ShownImage(file_id="img-red-file")]
 
 
-def test_image_saves_an_image_of_the_vm_as_a_chat_file(
+def test_a_repeated_reference_is_looked_up_and_shown_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    saved_files = patch_chat_files(monkeypatch)
-    response = Response()
+    looked_up = fake_image_files(monkeypatch)
+    response = Response(chat_session_id=CHAT_SESSION_ID)
+
+    details = _details(
+        response.run("print(await image('img-red'))\nprint(await image(' img-red '))\n")
+    )
+
+    assert details.stdout == "img-red-file\nimg-red-file\n"
+    assert details.images == [ShownImage(file_id="img-red-file")]
+    assert looked_up == ["img-red"]
+
+
+def test_image_raises_for_a_reference_that_is_no_image(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_image_files(monkeypatch)
+    response = Response(chat_session_id=CHAT_SESSION_ID)
 
     details = _details(
         response.run(
-            "print(await image('chart.png'))\n"
-            "try:\n    await image('notes.txt')\n"
-            "except ValueError as error:\n    print(error)\n",
-            context=CHAT_CONTEXT,
+            "try:\n    await image('sales-id')\n"
+            "except ValueError as error:\n    print(error)\n"
         )
     )
 
-    assert details.stdout == "saved-1\n'notes.txt' is not an image.\n"
-    assert details.images == [ShownImage(file_id="saved-1", saved=True)]
-    assert saved_files == [(VM_FILES["chart.png"], "chart.png", "image/png")]
-
-
-def test_image_raises_for_a_file_that_is_not_an_image_of_the_chat(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    saved_files = patch_chat_files(monkeypatch)
-    response = Response()
-
-    details = _details(
-        response.run(
-            "for ref in ['sales-id', 'other-chat-id']:\n"
-            "    try:\n        await image(ref)\n"
-            "    except ValueError as error:\n        print(error)\n",
-            context=CHAT_CONTEXT,
-        )
-    )
-
-    first, second = details.stdout.splitlines()
-    assert first == "'sales-id' is not an image but a text/csv file."
-    assert second.startswith(
-        "No file of this chat or the VM has the reference 'other-chat-id'."
-    )
+    assert details.stdout == "'sales-id' is not an image.\n"
     assert details.images == []
-    assert saved_files == []
+
+
+def test_image_takes_a_reference_that_is_a_nonblank_str(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    looked_up = fake_image_files(monkeypatch)
+    response = Response(chat_session_id=CHAT_SESSION_ID)
+
+    details = _details(
+        response.run(
+            "for ref in [json.loads('3'), '  ']:\n"
+            "    try:\n        await image(ref)\n"
+            "    except TypeError as error:\n        print('TypeError', error)\n"
+        )
+    )
+
+    assert (
+        details.stdout.splitlines()
+        == [
+            "TypeError image() takes the ID of a file of this chat or the path of a "
+            "file in your VM, as a str."
+        ]
+        * 2
+    )
+    assert looked_up == []
+
+
+def test_a_program_shows_at_most_the_image_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_image_files(monkeypatch)
+    response = Response(chat_session_id=CHAT_SESSION_ID)
+
+    details = _details(
+        response.run(
+            f"for n in range({MAX_SHOWN_IMAGES + 1}):\n"
+            "    try:\n        await image(f'img-{n}')\n"
+            "    except ValueError as error:\n        print(n, error)\n"
+        )
+    )
+
+    assert details.stdout == (
+        f"{MAX_SHOWN_IMAGES} A program can show at most {MAX_SHOWN_IMAGES} images.\n"
+    )
+    assert len(details.images) == MAX_SHOWN_IMAGES
+
+
+def test_image_needs_a_chat_that_keeps_files(monkeypatch: pytest.MonkeyPatch) -> None:
+    looked_up = fake_image_files(monkeypatch)
+    response = Response()
+
+    details = _details(
+        response.run(
+            "try:\n    await image('img-red')\n"
+            "except ValueError as error:\n    print(error)\n"
+        )
+    )
+
+    assert details.stdout == "This chat keeps no files, so it shows no images.\n"
+    assert looked_up == []
+
+
+def test_stop_while_image_reads_ends_the_program_and_shows_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gate = threading.Event()
+    looked_up = fake_image_files(monkeypatch, gate)
+    response = Response(chat_session_id=CHAT_SESSION_ID)
+    first = response.run("await image('img-red')\n", yield_time_ms=100)
+    assert _details(first).status == "running"
+    until(lambda: looked_up == ["img-red"])
+
+    started = time.monotonic()
+    stopped = response.wait(1, terminate=True)
+
+    assert time.monotonic() - started < 5
+    assert _details(stopped).status == "terminated"
+    assert _details(stopped).images == []
+    gate.set()
+    until(lambda: response.cell(1)._reading_images == 0)
+    assert response.cell(1)._images == {}
+
+
+def test_image_saves_an_image_of_the_vm_once_as_a_chat_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    saved = fake_saves(monkeypatch)
+    response = Response(chat_session_id=CHAT_SESSION_ID)
+
+    details = _details(
+        response.run(
+            "print(await image('out/chart.png'))\n"
+            "print(await image('out/chart.png'))\n"
+            "try:\n    await image('out/notes.txt')\n"
+            "except ValueError as error:\n    print(error)\n",
+            context=VM_CONTEXT,
+        )
+    )
+
+    assert details.stdout == (
+        "saved-1\nsaved-1\n'out/notes.txt' is not an image file.\n"
+    )
+    assert details.images == [ShownImage(file_id="saved-1", saved=True)]
+    assert saved == [(VM_FILES["out/chart.png"], "chart.png", "image/png")]
+
+
+def test_an_image_of_the_vm_over_the_size_limit_raises_in_the_program(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    saved = fake_saves(monkeypatch)
+    monkeypatch.setattr(
+        cells_module, "MAX_MCP_IMAGE_BYTES", len(VM_FILES["out/large.png"]) - 1
+    )
+    response = Response(chat_session_id=CHAT_SESSION_ID)
+
+    details = _details(
+        response.run(
+            "try:\n    await image('out/large.png')\n"
+            "except ValueError as error:\n    print(error)\n",
+            context=VM_CONTEXT,
+        )
+    )
+
+    assert "'out/large.png' is larger than" in details.stdout
+    assert details.images == []
+    assert saved == []
 
 
 def test_an_image_shown_after_the_last_observation_goes_in_the_closing_record(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    patch_chat_files(monkeypatch)
-    response = Response()
-    first = response.run(
-        "yield_control()\nawait image('red-id')\n", context=CHAT_CONTEXT
-    )
+    fake_image_files(monkeypatch)
+    response = Response(chat_session_id=CHAT_SESSION_ID)
+    first = response.run("yield_control()\nawait image('img-red')\n")
     assert _details(first).images == []
     until(lambda: response.ended(1))
 
     closing = _details(response.finish()["call_1"]).closing
 
     assert closing is not None
-    assert closing.images == [ShownImage(file_id="red-id")]
+    assert closing.images == [ShownImage(file_id="img-red-file")]

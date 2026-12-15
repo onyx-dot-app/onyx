@@ -231,6 +231,27 @@ class ShownImage(BaseModel):
     saved: bool = False
 
 
+# The images that one program can show with image().
+MAX_SHOWN_IMAGES = 10
+
+
+class ProgramImage(BaseModel):
+    """An image that a program showed, as its cell keeps it: by the reference
+    that the program gave, so a repeated reference shows it once."""
+
+    model_config = ConfigDict(frozen=True)
+
+    reference: str
+    # The window whose observation shows it.
+    window: int
+    image: ShownImage
+
+
+def shown_in(images: Iterable[ProgramImage], window: int) -> list[ShownImage]:
+    """The images that `window` shows, in order."""
+    return [image.image for image in images if image.window == window]
+
+
 class CellWindow(BaseModel):
     """What a cell did in one time window."""
 
@@ -385,10 +406,14 @@ class ExternalCall(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # Order of the call within one execution, from 0.
+    # Order of the call within one execution, from 0; HOST_CALL_INDEX for a
+    # call of a blocking host function, which is no tool call.
     index: int
     function_name: str
     kwargs: dict[str, object]
+
+
+HOST_CALL_INDEX = -1
 
 
 class SandboxResult(BaseModel):
@@ -431,6 +456,9 @@ class PendingCall(BaseModel):
     # The handler returned AWAITS_INPUT: the call waits for the user's input,
     # without a thread, until the caller runs it again (`_Run.requeue_waiting`).
     awaits_input: bool = False
+    # A call of a blocking host function: its thread runs this, not the
+    # handler.
+    host: Callable[[], object] | None = None
 
 
 class ProgramWaiting(BaseModel):
@@ -658,7 +686,7 @@ class SavedCodeCell(BaseModel):
     requests: dict[int, NestedInputRequest]
     saved_chars: int
     stdout: str
-    images: list[ShownImage] = Field(default_factory=list)
+    images: list[ProgramImage] = Field(default_factory=list)
     lost_store_writes: LostStoreWrites | None
     # The store that the program started with, and its writes since.
     store: StoreSnapshot

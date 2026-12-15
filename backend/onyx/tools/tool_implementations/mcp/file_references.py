@@ -14,11 +14,14 @@ the chat keeps and copies into the VM's attachments/tools/."""
 
 import base64
 import copy
+import posixpath
 from collections import deque
 from collections.abc import Callable, Iterable
-from typing import Any
+from io import BytesIO
+from typing import Any, NamedTuple
 from uuid import UUID
 
+from PIL import Image
 from sqlalchemy.orm import Session
 
 from onyx.chat.files import chat_session_stored_file_ids
@@ -29,6 +32,8 @@ from onyx.db.file_record import get_filerecord_by_file_id_optional
 from onyx.db.models import FileRecord
 from onyx.db.user_file import get_file_id_by_user_file_id
 from onyx.file_store.file_store import get_default_file_store
+from onyx.file_store.utils import save_chat_output_file
+from onyx.llm.cancellation import CancellationSignal
 from onyx.server.features.sandbox.harness_base import (
     HarnessSandboxError,
     SandboxFileNotFoundError,
@@ -377,6 +382,34 @@ def _read_chat_file(
     return content
 
 
+def _read_vm_file(
+    reference: str,
+    max_bytes: int,
+    sandbox_read_file: Callable[[str, int], bytes],
+    over_limit: str,
+) -> bytes | None:
+    """The content of a file in the chat's VM; None when no file is at the
+    path. A file over `max_bytes` raises with `over_limit`."""
+    try:
+        return sandbox_read_file(reference, max_bytes)
+    except SandboxFileTooLargeError as e:
+        raise FileReferenceError(over_limit) from e
+    except (SandboxFileNotFoundError, SandboxPathError):
+        return None
+    except HarnessSandboxError as e:
+        raise FileReferenceError(
+            f"Onyx could not read {_shown(reference)!r} in the VM: {e}"
+        ) from e
+
+
+def _no_file(reference: str, has_vm: bool) -> FileReferenceError:
+    where = "this chat or the VM" if has_vm else "this chat"
+    return FileReferenceError(
+        f"No file of {where} has the reference {_shown(reference)!r}. Give the "
+        "ID of a file of this chat, or the path of a file in the VM."
+    )
+
+
 def read_file_reference(
     reference: str,
     max_bytes: int,
@@ -390,23 +423,83 @@ def read_file_reference(
         if chat_session_id is None
         else _read_chat_file(reference, chat_session_id, max_bytes)
     )
-    if content is not None:
-        return content
-    if sandbox_read_file is not None:
-        try:
-            return sandbox_read_file(reference, max_bytes)
-        except SandboxFileTooLargeError as e:
-            raise FileReferenceError(_OVER_LIMIT) from e
-        except (SandboxFileNotFoundError, SandboxPathError):
-            pass
-        except HarnessSandboxError as e:
-            raise FileReferenceError(
-                f"Onyx could not read {_shown(reference)!r} in the VM: {e}"
-            ) from e
-    where = "this chat or the VM" if sandbox_read_file is not None else "this chat"
-    raise FileReferenceError(
-        f"No file of {where} has the reference {_shown(reference)!r}. Give the "
-        "ID of a file of this chat, or the path of a file in the VM."
+    if content is None and sandbox_read_file is not None:
+        content = _read_vm_file(reference, max_bytes, sandbox_read_file, _OVER_LIMIT)
+    if content is None:
+        raise _no_file(reference, sandbox_read_file is not None)
+    return content
+
+
+class ImageFile(NamedTuple):
+    """An image that is a chat file."""
+
+    file_id: str
+    mime_type: str
+    # Onyx saved it from the VM as a chat file.
+    saved_from_vm: bool
+
+
+def image_file(
+    reference: str,
+    max_bytes: int,
+    *,
+    chat_session_id: UUID,
+    sandbox_read_file: Callable[[str, int], bytes] | None,
+    cancellation: CancellationSignal,
+) -> ImageFile:
+    """The image that `reference` names: a file of the chat, or an image file
+    in the chat's VM, which Onyx saves as a chat file. A reference with a `/`
+    is a VM path. Raises FileReferenceError for a missing file, a file that is
+    not an image, and a file over `max_bytes`, which no model gets. Stops with
+    `cancellation` before it saves."""
+    over_limit = (
+        f"{_shown(reference)!r} is larger than {max_bytes >> 20} MB, the largest "
+        "image that Onyx shows."
+    )
+    if "/" not in reference:
+        with get_session_with_current_tenant() as db_session:
+            record = chat_file_record(reference, chat_session_id, db_session)
+            found = (
+                None
+                if record is None
+                else (record.file_id, record.file_type, record.file_size)
+            )
+        if found is not None:
+            file_id, mime_type, size = found
+            if not mime_type.startswith("image/"):
+                raise FileReferenceError(
+                    f"{_shown(reference)!r} is a {mime_type} file, not an image."
+                )
+            if size is not None and size > max_bytes:
+                raise FileReferenceError(over_limit)
+            return ImageFile(file_id=file_id, mime_type=mime_type, saved_from_vm=False)
+    if sandbox_read_file is None:
+        raise FileReferenceError(
+            f"No file of this chat has the reference {_shown(reference)!r}, "
+            "and this chat has no VM to read a path in."
+        )
+    content = _read_vm_file(reference, max_bytes, sandbox_read_file, over_limit)
+    if content is None:
+        raise _no_file(reference, has_vm=True)
+    # PIL decodes the images that the model gets (chat/tool_images.py), also
+    # formats that it converts, such as BMP and TIFF.
+    try:
+        with Image.open(BytesIO(content)) as opened:
+            mime_type = Image.MIME.get(opened.format or "", "")
+    except OSError:
+        mime_type = ""
+    if not mime_type.startswith("image/"):
+        raise FileReferenceError(f"{_shown(reference)!r} is not an image file.")
+    cancellation.check()
+    return ImageFile(
+        file_id=save_chat_output_file(
+            content,
+            display_name=posixpath.basename(reference),
+            file_type=mime_type,
+            chat_session_id=chat_session_id,
+        ),
+        mime_type=mime_type,
+        saved_from_vm=True,
     )
 
 

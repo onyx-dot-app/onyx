@@ -224,9 +224,8 @@ run / wait tools (code mode; a cell per program, a store per chat)
                                         MAX_CONCURRENT_TOOL_CALLS per cell and
                                         an equal share of MAX_TOOL_CALL_THREADS per process
                                         at once (the rest queue); store()/load()/yield_control() answered at
-                                        once; image() (CodeCell._image) answers with a Future: it
-                                        reads and saves on its own thread, and the await waits
-                                        for it (at most MAX_MCP_IMAGES_PER_REQUEST per program);
+                                        once; image() (CodeCell._image) runs on a call thread
+                                        as a tool call does, not counted as one;
                                         a sleep is a deadline in the run, no thread
         FutureSnapshot                  no call or sleep finished: keep the worker and wait on
                                         an event (a call ends, a thread frees up, the cell's
@@ -1381,22 +1380,11 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     It leaves out the bytes of image, audio and blob content
     (`tools/tool_implementations/mcp/results.py:program_call_result`). In
     their place, each such block has the saved file's ID in `fileId`, or in
-    `note` why Onyx did not save the file. `image(ref)`
-    (`tools/tool_implementations/code_mode/cells.py:CodeCell._image`) checks
-    `ref` with `tools/tool_implementations/mcp/file_references.py:chat_file_record`,
-    the check of MCP file arguments, so a program names only files of its
-    chat (`ToolContext.chat_session_id`). Another ref is a VM path: it is read
-    through `ToolContext.sandbox_read_file` and saved as a chat output file.
-    A file that is not an image raises ValueError in the program. The window
-    keeps each shown image as a `ShownImage` (`CellWindow.images`, and
-    `SavedCodeCell.images` while the program parks). `chat/tool_images.py:tool_images`
-    gives them to the model with the observation, or with the message that
-    the closing record amends, with the cap, markers and placement of tool
-    images. The chat's delete deletes a file that image() saved from the VM
-    (`db/chat.py:_tool_result_file_ids`). `result_view` makes both, so
+    `note` why Onyx did not save the file. `result_view` makes both, so
     they agree. A program parked before a change to these values stops on
     resume (`tools/tool_implementations/code_mode/cells.py:PROGRAM_VERSION`, Monty version plus
-    `_HOST_INTERFACE_VERSION`); bump that number with such a change. The stub types an MCP function as `CallToolResult`,
+    `_HOST_INTERFACE_VERSION`); bump that number with such a change.
+    The stub types an MCP function as `CallToolResult`,
     or as its own copy whose `structuredContent` takes the type of the
     tool's output schema
     (`tools/tool_implementations/code_mode/stubs.py:_mcp_result_type`). `CodeModeResultSpec.output_schema` carries the tool's
@@ -1423,6 +1411,23 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     `chat/tool_results.py:tool_result_parts` expands a result into its nested
     calls, so `ChatFeature` folds their search context and reads their
     artifacts as for direct calls.
+    `image(ref)` (`tools/tool_implementations/code_mode/cells.py:CodeCell._image`)
+    is a blocking host function: the sandbox runs it on a call thread as it
+    runs a tool call, and a program parks only after it returns. It calls
+    `tools/tool_implementations/mcp/file_references.py:image_file`, which
+    checks a chat file ID with `chat_file_record`, the check of MCP file
+    arguments, so a program names only files of its chat (`CodeCells` gets
+    the chat ID when `ChatFeature` builds code mode). A ref with a `/` is a VM
+    path: it is read through `ToolContext.sandbox_read_file` and saved as a
+    chat output file. A missing file, a file that is not an image and one over
+    `MAX_MCP_IMAGE_BYTES` raise ValueError in the program. The cell keeps each
+    shown image by its ref (`ProgramImage`, also in `SavedCodeCell.images`),
+    so a repeated ref shows and saves once, and a program shows at most
+    `MAX_SHOWN_IMAGES`. Each observation and closing record lists the images
+    of its window (`CellWindow.images`); `chat/tool_images.py:tool_images`
+    gives them to the model with the cap, markers and placement of tool
+    images. The chat's delete deletes a file that image() saved from the VM
+    (`db/chat.py:_tool_result_file_ids`).
 15. `code-mode-citation-blocks` **Only citing calls take citation numbers.**
     `CitationAllocator` gives each in-flight search, web search or open URL
     call its own block of `CITATIONS_PER_TOOL_CALL` numbers, and compacts once

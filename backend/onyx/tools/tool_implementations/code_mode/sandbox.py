@@ -44,6 +44,7 @@ from pydantic_monty import (
 from onyx.llm.cancellation import CancellationSignal
 from onyx.server.metrics import code_mode as metrics
 from onyx.tools.tool_implementations.code_mode.models import (
+    HOST_CALL_INDEX,
     MAX_CPU_SECONDS,
     ExternalCall,
     ParkedProgram,
@@ -168,12 +169,12 @@ IMAGE_STUB = '''async def image(ref: str) -> str:
     tool's image or the `file_id` of a generated image, or the path of an
     image file in your VM."""
     ...'''
-# A host function of one program, answered at once on the driver thread: a plain
-# one such as store() returns its value, an async one returns it when
-# awaited. An async one that blocks, such as on file reads, returns a Future
-# instead, so the driver does not wait for it; the program's await does. Its
-# signature binds the program's arguments; TypeError and ValueError are raised
-# inside the program.
+# A host function of one program. A plain one such as store() returns its value
+# at once on the driver thread, and an async one returns it there when awaited.
+# A blocking one, such as image(), which reads files, runs on a call thread as
+# a tool call does, and returns its value when awaited. Its signature binds
+# the program's arguments; TypeError and ValueError are raised inside the
+# program.
 HostFunction = Callable[..., object]
 
 # Standard library modules that every program has imported, as it has `tools`;
@@ -443,17 +444,6 @@ def _sandbox_exception(error: BaseException) -> Exception:
     if type(error).__module__ == "builtins" and isinstance(error, Exception):
         return error
     return RuntimeError(str(error))
-
-
-def _settled(future: Future[object]) -> ExternalReturnValue | ExternalException:
-    """The result of an ended Future as the program gets it; a BaseException
-    that is not an Exception raises."""
-    error = future.exception()
-    if error is None:
-        return ExternalReturnValue(return_value=future.result())
-    if isinstance(error, Exception):
-        return ExternalException(exception=_sandbox_exception(error))
-    raise error
 
 
 def _sleep_seconds(call: FunctionSnapshot) -> float:
@@ -767,6 +757,7 @@ class _Run:
         function_names: Collection[str],
         plain_functions: Mapping[str, HostFunction],
         async_functions: Mapping[str, HostFunction],
+        blocking_functions: Mapping[str, HostFunction],
         handler: ExternalCallHandler,
         cancellation: CancellationSignal,
         on_print: Callable[[str], None],
@@ -795,10 +786,17 @@ class _Run:
             name: (function, inspect.signature(function))
             for name, function in async_functions.items()
         }
-        # Results of async host function calls, or the Futures of those that
-        # block, until the program awaits them.
-        self.host_results: dict[int, ExternalSettledResult | Future[object]] = {}
-        self.host_names = frozenset(functions) | frozenset(async_functions)
+        self.blocking_functions = {
+            name: (function, inspect.signature(function))
+            for name, function in blocking_functions.items()
+        }
+        # Results of async host function calls, until the program awaits them.
+        self.host_results: dict[int, ExternalSettledResult] = {}
+        self.host_names = (
+            frozenset(functions)
+            | frozenset(async_functions)
+            | frozenset(blocking_functions)
+        )
         # Globals that hold data, such as `ALL_TOOLS`.
         self.global_values = dict(global_values or {})
         # Every function a program can call, as the type checker names it; it
@@ -910,15 +908,26 @@ class _Run:
         if name in self.plain_functions:
             return _call_host(name, *self.plain_functions[name], call)
         if name in self.async_functions:
-            answer = _call_host(name, *self.async_functions[name], call)
-            value = answer.get("return_value")
-            if isinstance(value, Future):
-                value.add_done_callback(lambda _future: self.wake.set())
-                if self.on_call_started is not None:
-                    self.on_call_started(value)
-                self.host_results[call.call_id] = value
-            else:
-                self.host_results[call.call_id] = answer
+            self.host_results[call.call_id] = _call_host(
+                name, *self.async_functions[name], call
+            )
+            return ExternalFuture(future=...)
+        if name in self.blocking_functions:
+            function, signature = self.blocking_functions[name]
+            try:
+                signature.bind(*call.args, **call.kwargs)
+            except TypeError as error:
+                self.host_results[call.call_id] = ExternalException(
+                    exception=TypeError(f"{name}(): {error}")
+                )
+                return ExternalFuture(future=...)
+            self.calls[call.call_id] = PendingCall(
+                external=ExternalCall(
+                    index=HOST_CALL_INDEX, function_name=name, kwargs=dict(call.kwargs)
+                ),
+                host=partial(function, *call.args, **call.kwargs),
+            )
+            self.start_queued()
             return ExternalFuture(future=...)
         prefix, _, name = name.rpartition(".")
         if prefix != TOOLS_NAMESPACE or name not in self.function_names:
@@ -984,6 +993,8 @@ class _Run:
     def _call_thread(self, pending: PendingCall) -> object:
         external = pending.external
         try:
+            if pending.host is not None:
+                return pending.host()
             result = self.handler(external)
             # Before the future completes, so the driver sees it with the end.
             pending.awaits_input = result is AWAITS_INPUT
@@ -1013,8 +1024,7 @@ class _Run:
         if call_id in self.sleeps:
             return self.sleeps[call_id] <= time.monotonic()
         if call_id in self.host_results:
-            result = self.host_results[call_id]
-            return not isinstance(result, Future) or result.done()
+            return True
         pending = self.calls.get(call_id)
         return pending is None or (
             pending.future is not None
@@ -1130,14 +1140,20 @@ class _Run:
                 results[call_id] = ExternalReturnValue(return_value=None)
                 continue
             if call_id in self.host_results:
-                result = self.host_results.pop(call_id)
-                results[call_id] = (
-                    _settled(result) if isinstance(result, Future) else result
-                )
+                results[call_id] = self.host_results.pop(call_id)
                 continue
             future = self.calls.pop(call_id).future
-            if future is not None:
-                results[call_id] = _settled(future)
+            if future is None:
+                continue
+            error = future.exception()
+            if error is None:
+                results[call_id] = ExternalReturnValue(return_value=future.result())
+            elif isinstance(error, Exception):
+                results[call_id] = ExternalException(
+                    exception=_sandbox_exception(error)
+                )
+            else:
+                raise error
         return results
 
     def unawaited_calls(self) -> tuple[ExternalCall, ...]:
@@ -1145,7 +1161,8 @@ class _Run:
         return tuple(
             pending.external
             for pending in self.calls.values()
-            if pending.future is not None
+            if pending.host is None
+            and pending.future is not None
             and (not pending.future.done() or pending.awaits_input)
         )
 
@@ -1154,7 +1171,7 @@ class _Run:
         return tuple(
             pending.external
             for pending in self.calls.values()
-            if pending.future is None
+            if pending.host is None and pending.future is None
         )
 
     @property
@@ -1460,6 +1477,7 @@ def execute_program(
     function_names: Collection[str],
     plain_functions: Mapping[str, HostFunction],
     async_functions: Mapping[str, HostFunction],
+    blocking_functions: Mapping[str, HostFunction],
     handler: ExternalCallHandler,
     cancellation: CancellationSignal,
     limits: SandboxLimits,
@@ -1479,9 +1497,9 @@ def execute_program(
     declares.
     `cancellation` stops the program at once, also while it computes or waits.
     `on_print` receives the printed text and `on_yield` each yield_control() call,
-    both on the driver thread. `on_call_started` receives the future of each
-    tool call thread, on the driver thread, as the thread starts, and each
-    Future that an async host function returns. Nothing carries over from earlier programs; plain
+    both on the driver thread. `blocking_functions` run on call threads, as
+    tool calls do, and do not count as tool calls. `on_call_started` receives
+    the future of each call thread, on the driver thread, as the thread starts. Nothing carries over from earlier programs; plain
     functions such as load() give a program outside state.
     The program waits at each await on unfinished tool calls or sleeps, and at
     each synchronous sleep. It keeps its worker while it waits, until another
@@ -1506,6 +1524,7 @@ def execute_program(
         function_names=function_names,
         plain_functions=plain_functions,
         async_functions=async_functions,
+        blocking_functions=blocking_functions,
         handler=handler,
         cancellation=cancellation,
         on_print=on_print,

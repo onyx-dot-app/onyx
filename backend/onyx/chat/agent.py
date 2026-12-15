@@ -240,9 +240,8 @@ class ChatFeature(AgentFeature):
         typed agents the spawn tool can start. `definition`: the agent's own
         type, which bounds its tools and steps and gives its prompt. Its
         children are not bounded by it. `chat_session_id`: the chat whose
-        files the tools can use (`ToolContext.chat_session_id`)."""
+        files code mode programs show with image()."""
         self.llm = llm
-        self.chat_session_id = chat_session_id
         self.definition = definition
         if definition is not None:
             tools = [tool for tool in tools if definition.offers(_names(tool.name))]
@@ -281,7 +280,9 @@ class ChatFeature(AgentFeature):
         # Each agent instance has its own cells, so a restored run has none open;
         # a later run of this instance reopens them at its first step.
         self.application_tools, self.code_cells = (
-            with_code_mode(self.configured_tools, CODE_MODE_SHAPES[tool_family])
+            with_code_mode(
+                self.configured_tools, CODE_MODE_SHAPES[tool_family], chat_session_id
+            )
             if code_mode
             else (list(self.configured_tools), None)
         )
@@ -657,7 +658,6 @@ class ChatFeature(AgentFeature):
             sandbox_read_file=self.sandbox_turn.read_vm_file
             if self.sandbox_turn is not None
             else None,
-            chat_session_id=self.chat_session_id,
             shows_command_approvals=self.shows_command_approvals,
             ask_to_connect=self._ask_to_connect,
         )

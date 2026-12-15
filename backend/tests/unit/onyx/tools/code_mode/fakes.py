@@ -1,12 +1,11 @@
 """Fake tools for code mode tests."""
 
 import json
+import threading
 import time
 from collections.abc import Callable
-from contextlib import nullcontext
 from datetime import datetime
 from io import BytesIO
-from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
@@ -17,8 +16,12 @@ from pydantic import JsonValue
 from onyx.agents.tools import ToolExecutionMode, ToolInvocation, ToolOutcome
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
+from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolDefinition, ToolResult
-from onyx.server.features.sandbox.harness_base import SandboxFileNotFoundError
+from onyx.server.features.sandbox.harness_base import (
+    SandboxFileNotFoundError,
+    SandboxFileTooLargeError,
+)
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
     CodeModeExposure,
@@ -34,6 +37,11 @@ from onyx.tools.tool_implementations.code_mode.models import (
 )
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
+)
+from onyx.tools.tool_implementations.mcp import file_references
+from onyx.tools.tool_implementations.mcp.file_references import (
+    FileReferenceError,
+    ImageFile,
 )
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.question.models import SavedElicitation
@@ -286,8 +294,6 @@ def until(condition: Callable[[], bool], timeout: float = 10.0) -> None:
 
 
 CHAT_SESSION_ID = UUID(int=1)
-# The files of the chat for image(), by ID, with their MIME types.
-CHAT_FILE_TYPES = {"red-id": "image/png", "sales-id": "text/csv"}
 
 
 def _png() -> bytes:
@@ -296,31 +302,60 @@ def _png() -> bytes:
     return buffer.getvalue()
 
 
-VM_FILES = {"chart.png": _png(), "notes.txt": b"not an image"}
+# Files in the chat's VM, by path; the large one is over any test limit.
+VM_FILES = {
+    "out/chart.png": _png(),
+    "out/notes.txt": b"not an image",
+    "out/large.png": _png() + b"\0" * 1024,
+}
 
 
-def _read_vm_file(path: str, _max_bytes: int) -> bytes:
+def read_vm_file(path: str, max_bytes: int) -> bytes:
+    """Reads VM_FILES as a sandbox reads its VM."""
     if path not in VM_FILES:
         raise SandboxFileNotFoundError(path)
+    if len(VM_FILES[path]) > max_bytes:
+        raise SandboxFileTooLargeError(f"{path!r} is over {max_bytes} bytes")
     return VM_FILES[path]
 
 
-CHAT_CONTEXT = ToolContext(
-    chat_session_id=CHAT_SESSION_ID, sandbox_read_file=_read_vm_file
-)
+VM_CONTEXT = ToolContext(sandbox_read_file=read_vm_file)
 
 
-def patch_chat_files(monkeypatch: pytest.MonkeyPatch) -> list[tuple[bytes, str, str]]:
-    """Give image() the chat's files without a database; returns the
-    (content, name, MIME type) of each file that image() saves."""
+def fake_image_files(
+    monkeypatch: pytest.MonkeyPatch, gate: threading.Event | None = None
+) -> list[str]:
+    """Give image() the chat's images without a database: each reference that
+    starts with "img-" is one, any other is no image. Returns the references
+    that image() looked up, in order; with `gate`, each lookup waits for it."""
+    looked_up: list[str] = []
+
+    def image_file(
+        reference: str,
+        _max_bytes: int,
+        *,
+        chat_session_id: UUID,
+        sandbox_read_file: Callable[[str, int], bytes] | None,  # noqa: ARG001
+        cancellation: CancellationSignal,  # noqa: ARG001
+    ) -> ImageFile:
+        assert chat_session_id == CHAT_SESSION_ID
+        looked_up.append(reference)
+        if gate is not None:
+            assert gate.wait(10)
+        if not reference.startswith("img-"):
+            raise FileReferenceError(f"{reference!r} is not an image.")
+        return ImageFile(
+            file_id=f"{reference}-file", mime_type="image/png", saved_from_vm=False
+        )
+
+    monkeypatch.setattr(cells_module, "image_file", image_file)
+    return looked_up
+
+
+def fake_saves(monkeypatch: pytest.MonkeyPatch) -> list[tuple[bytes, str, str]]:
+    """Save chat files without a file store; returns the (content, name,
+    MIME type) of each saved file."""
     saved: list[tuple[bytes, str, str]] = []
-
-    def record(
-        reference: str, chat_session_id: UUID, _db_session: object
-    ) -> SimpleNamespace | None:
-        if chat_session_id != CHAT_SESSION_ID or reference not in CHAT_FILE_TYPES:
-            return None
-        return SimpleNamespace(file_id=reference, file_type=CHAT_FILE_TYPES[reference])
 
     def save(
         content: bytes, *, display_name: str, file_type: str, chat_session_id: UUID
@@ -329,7 +364,5 @@ def patch_chat_files(monkeypatch: pytest.MonkeyPatch) -> list[tuple[bytes, str, 
         saved.append((content, display_name, file_type))
         return f"saved-{len(saved)}"
 
-    monkeypatch.setattr(cells_module, "get_session_with_current_tenant", nullcontext)
-    monkeypatch.setattr(cells_module, "chat_file_record", record)
-    monkeypatch.setattr(cells_module, "save_chat_output_file", save)
+    monkeypatch.setattr(file_references, "save_chat_output_file", save)
     return saved

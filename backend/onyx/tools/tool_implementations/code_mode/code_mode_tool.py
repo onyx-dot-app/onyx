@@ -4,6 +4,7 @@ family gets its own shape of them (code_mode/shapes.py)."""
 
 from collections.abc import Callable
 from functools import partial
+from uuid import UUID
 
 from onyx.agents.tools import (
     NestedInputAnswer,
@@ -327,11 +328,12 @@ class WaitCodeTool(Tool):
 
 
 def with_code_mode(
-    tools: list[Tool], shape: CodeModeShape
+    tools: list[Tool], shape: CodeModeShape, chat_session_id: UUID | None = None
 ) -> tuple[list[Tool], CodeCells | None]:
     """Offer each tool as its `code_mode_exposure` declares: DIRECT tools stay
     direct, the others become Python functions inside programs of the shape's
-    run tool.
+    run tool. Programs show the images of the chat `chat_session_id` with
+    image().
 
     The run and wait tools share the returned cells of each run; None when no
     tool is a function. Raises ValueError for a tool that waits for child runs
@@ -351,7 +353,7 @@ def with_code_mode(
     ]
     if not inner:
         return tools, None
-    cells = CodeCells(shape)
+    cells = CodeCells(shape, chat_session_id)
     code_tool = CodeModeTool(inner, cells=cells, limits=SandboxLimits())
     return [
         *(tool for tool in tools if tool.code_mode_exposure is CodeModeExposure.DIRECT),

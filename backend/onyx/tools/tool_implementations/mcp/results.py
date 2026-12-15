@@ -64,10 +64,8 @@ MCP_IMAGE_EVICTION_STEP = 5
 FASTMCP_WRAP_RESULT_KEY = "x-fastmcp-wrap-result"
 _NAME_KEYS = ("filename", "fileName", "file_name", "name", "title")
 _MIME_KEYS = ("mimeType", "mime_type", "contentType", "content_type")
-# What the model reads about a saved image in the result of a direct call; a
-# program gets the file ID in `fileId` and shows the image with image(). It is
-# saved and replayed to any later model, so it does not say whether that model
-# sees the image.
+# What the model reads about a saved image. It is saved and replayed to any
+# later model, so it does not say whether that model sees the image.
 IMAGE_NOTE = (
     "The tool returned this image. Onyx saved it as a chat file, which the user "
     "can open. After the tool results comes the image, or a line that says why "

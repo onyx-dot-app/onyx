@@ -197,10 +197,17 @@ def test_shown_images_stay_after_the_chat_is_saved_and_restored() -> None:
     parts = _parts(messages, "program")
     assert _image_count(parts) == 2
     assert "shown-id" in _texts(parts) and "late-id" in _texts(parts)
-    # A result saved before programs showed images loads with none.
-    older = json.loads(stored.details.model_dump_json())
-    del older["images"], older["closing"]["images"]
-    assert CodeModeExecutionResult.model_validate(older).windows()[0].images == []
+
+
+def test_a_saved_program_without_shown_images_gives_no_images() -> None:
+    saved = json.loads(PROGRAM.model_dump_json())
+    del saved["images"], saved["closing"]["images"]
+    older = CodeModeExecutionResult.model_validate(saved)
+
+    messages = prepare_model_messages(_history(older), _config(images=True))
+
+    # Its call returned an image, which the program did not show.
+    assert _parts(messages, "program") == []
 
 
 def test_a_chat_delete_deletes_the_images_that_a_program_saved_from_the_vm() -> None:
