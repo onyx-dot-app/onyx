@@ -10166,6 +10166,12 @@
           "clientSecretPlaceholder": "クライアントシークレットを入力",
           "clientSecretSaved": "保存済みです。置き換えるには新しいシークレットを入力してください。",
           "clientSecretError": "クライアントシークレットを入力してください。",
+          "clientAuthentication": {
+            "title": "クライアント認証",
+            "description": "サーバーがクライアント ID とシークレットを Authorization ヘッダーで求める場合は、HTTP Basic を選択してください。",
+            "basic": "HTTP Basic",
+            "body": "リクエスト本文"
+          },
           "scopes": {
             "title": "スコープ",
             "description": "スコープはスペースで区切ります。",

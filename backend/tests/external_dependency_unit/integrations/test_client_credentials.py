@@ -2,6 +2,7 @@
 token itself, replaces it before it expires, and gets a new one when the
 settings change or the server rejects it."""
 
+import base64
 import threading
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
@@ -22,6 +23,7 @@ from onyx.db.enums import (
     IntegrationAuthMode,
     IntegrationConnectionStatus,
     IntegrationOAuthProviderMode,
+    OAuthTokenEndpointAuthMethod,
 )
 from onyx.db.integration import get_integration_by_id, list_integration_actions
 from onyx.db.integration_connection import get_connection
@@ -168,6 +170,51 @@ def test_create_gets_a_token_and_loads_the_actions(
     assert integration_status(integration, None, db_session).state is (
         ConnectionState.CONNECTED
     )
+
+
+def test_client_authentication_round_trips_and_sends_http_basic(
+    db_session: Session, admin: User, cc_token_endpoint: FakeTokenEndpoint
+) -> None:
+    client = _client_input().model_copy(
+        update={
+            "token_endpoint_auth_method": (
+                OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC
+            )
+        }
+    )
+    with patch(_DISCOVER, return_value=_listing()):
+        detail = admin_api.create_integration(
+            _create_request(oauth_client=client), admin, db_session
+        )
+
+    assert detail.oauth_client is not None
+    assert (
+        detail.oauth_client.token_endpoint_auth_method
+        is OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC
+    )
+    request = cc_token_endpoint.requests[-1]
+    assert request.headers["Authorization"] == (
+        "Basic " + base64.b64encode(b"client-1:secret-1").decode()
+    )
+    assert _form(cc_token_endpoint) == {
+        "grant_type": ["client_credentials"],
+        "client_id": ["client-1"],
+        "scope": ["mcp:tools mcp:resources"],
+    }
+
+    with patch(_DISCOVER, return_value=_listing()):
+        updated = admin_api.update_integration(
+            detail.id,
+            IntegrationUpdate(
+                oauth_client=client.model_copy(
+                    update={"token_endpoint_auth_method": None, "client_secret": None}
+                )
+            ),
+            admin,
+            db_session,
+        )
+    assert updated.oauth_client is not None
+    assert updated.oauth_client.token_endpoint_auth_method is None
 
 
 def test_create_saves_nothing_when_the_client_is_refused(

@@ -94,7 +94,7 @@ Under **OAuth Client**, select one of these options:
 | Option | Effect |
 | --- | --- |
 | **Register a client automatically** | Onyx registers an OAuth client with the server's published settings. Use this when the server supports dynamic client registration. At sign-in, Onyx asks for the scopes that the server publishes. If the check finds that the sign-in server does not register clients, or that it does not answer, you cannot select this option and Onyx shows the reason. |
-| **Enter the client details** | Enter the **Authorization URL**, the **Token URL**, and a **Client ID** from your provider. Both URLs must use HTTPS. Onyx fills them in from the check only when they use HTTPS. Add a **Client Secret** only if the provider requires it. Add **Scopes** if the provider needs them. |
+| **Enter the client details** | Enter the **Authorization URL**, the **Token URL**, and a **Client ID** from your provider. Both URLs must use HTTPS. Onyx fills them in from the check only when they use HTTPS. Add a **Client Secret** only if the provider requires it. Add **Scopes** if the provider needs them. See [Client authentication](#client-authentication). |
 
 If you create your own OAuth client, set its redirect URI to:
 
@@ -127,7 +127,8 @@ Enter these fields:
 | --- | --- |
 | **Token URL** | The token endpoint of the provider. It must use HTTPS. |
 | **Client ID** | The client ID from the provider. |
-| **Client Secret** | The client secret from the provider. Onyx sends the client ID and the secret in the body of the token request. |
+| **Client Secret** | The client secret from the provider. |
+| **Client Authentication** | How Onyx sends the client ID and the secret to the **Token URL**. See [Client authentication](#client-authentication). |
 | **Scopes** | The scopes that the provider requires, separated by spaces. Onyx sends them in the `scope` parameter. |
 
 When you click **Add** or **Save**, Onyx requests a token from the **Token URL**. If the provider refuses the client,
@@ -141,6 +142,20 @@ also when the provider gives no refresh token.
 - If the token endpoint is not available, Onyx keeps the old token until it expires, and then tries again on each call.
 - If the token endpoint later refuses the client ID, the secret, or the scopes, the **Organization Connection**
   shows **Needs reconnect** with the error. Correct the fields on the **Configuration** tab and click **Save**.
+
+### Client authentication
+
+When you enter the client details,
+**Client Authentication** sets how Onyx sends the client ID and the secret to the token endpoint:
+
+| Option | Effect |
+| --- | --- |
+| **Request body** | Onyx sends the client ID and the secret in the body of the token request. This is the default. |
+| **HTTP Basic** | Onyx sends the client ID and the secret in the `Authorization` header. |
+
+When the check finds the published settings of the sign-in server and they list only HTTP Basic,
+Onyx selects **HTTP Basic**. Select **HTTP Basic** if the provider requires it,
+or refuses a correct client ID and secret.
 
 ## Manage tools
 

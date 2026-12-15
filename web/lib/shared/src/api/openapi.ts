@@ -19656,6 +19656,7 @@ export interface components {
             authorization_endpoint?: string | null;
             /** Token Endpoint */
             token_endpoint?: string | null;
+            token_endpoint_auth_method?: components["schemas"]["OAuthTokenEndpointAuthMethod"] | null;
         };
         /** MCPServerAdminView */
         MCPServerAdminView: {
@@ -20839,6 +20840,7 @@ export interface components {
             } | null;
             /** Pkce */
             pkce?: boolean | null;
+            token_endpoint_auth_method?: components["schemas"]["OAuthTokenEndpointAuthMethod"] | null;
             /** Client Id */
             client_id?: string | null;
             /** Client Secret */
@@ -20859,6 +20861,7 @@ export interface components {
             } | null;
             /** Pkce */
             pkce: boolean | null;
+            token_endpoint_auth_method: components["schemas"]["OAuthTokenEndpointAuthMethod"] | null;
             /** Client Id */
             client_id: string | null;
             /** Has Client Secret */
@@ -20956,6 +20959,13 @@ export interface components {
              */
             grant_id: string;
         };
+        /**
+         * OAuthTokenEndpointAuthMethod
+         * @description How a confidential client authenticates at the token endpoint
+         *     (RFC 6749 2.3.1).
+         * @enum {string}
+         */
+        OAuthTokenEndpointAuthMethod: "client_secret_basic" | "client_secret_post";
         /** ObjectCreationIdResponse */
         ObjectCreationIdResponse: {
             /** Id */
@@ -28595,6 +28605,7 @@ export type OAuthConsentResult = components['schemas']['OAuthConsentResult'];
 export type OAuthDetails = components['schemas']['OAuthDetails'];
 export type OAuthProviderGrantInfo = components['schemas']['OAuthProviderGrantInfo'];
 export type OAuthProviderIntrospection = components['schemas']['OAuthProviderIntrospection'];
+export type OAuthTokenEndpointAuthMethod = components['schemas']['OAuthTokenEndpointAuthMethod'];
 export type ObjectCreationIdResponse = components['schemas']['ObjectCreationIdResponse'];
 export type OllamaFinalModelResponse = components['schemas']['OllamaFinalModelResponse'];
 export type OllamaModelsRequest = components['schemas']['OllamaModelsRequest'];

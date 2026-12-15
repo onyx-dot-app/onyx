@@ -10166,6 +10166,12 @@
           "clientSecretPlaceholder": "أدخل سر العميل",
           "clientSecretSaved": "تم الحفظ. أدخل سرًا جديدًا لاستبداله.",
           "clientSecretError": "أضف سرّ العميل.",
+          "clientAuthentication": {
+            "title": "مصادقة العميل",
+            "description": "اختر HTTP Basic إذا كان الخادم يتطلب معرّف العميل والسر في ترويسة Authorization.",
+            "basic": "HTTP Basic",
+            "body": "نص الطلب"
+          },
           "scopes": {
             "title": "النطاقات",
             "description": "افصل بين النطاقات بمسافات.",

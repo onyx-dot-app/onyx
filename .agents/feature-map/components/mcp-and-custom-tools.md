@@ -324,6 +324,35 @@ issuer_changed`); the provider stops before the SDK registers
 (`OnyxOAuthClientProvider._check_entered_client_kept`). The client fingerprint
 leaves out `issuer`.
 
+**Token client authentication.** A DCR or CIMD client whose registration
+names a `token_endpoint_auth_method` uses it. An admin-entered client uses the
+**Client Authentication** setting
+(`integration_oauth_client.token_endpoint_auth_method`). The select shows for
+manual OAuth clients and client credentials, with two options: Request body
+(`client_secret_post`, the default; a stored NULL shows as it) and HTTP Basic.
+A save from the select sends the explicit value. When the add form's probe
+finds the server metadata, `server/features/mcp/oauth_discovery.py:_discover_oauth_capabilities`
+returns `token_endpoint_auth_method`, and `web/src/sections/integrations/AddIntegrationForm.tsx:mcpSignIn`
+fills in the select from it. `integrations/service.py:_write_oauth_client`
+stores the setting only for a `MANUAL` client with a client ID, and NULL for
+every other client (Onyx's own client, catalog and discovery clients).
+`oauth/protocol.py:token_endpoint_auth_method_for` owns the automatic rule:
+HTTP Basic when the server metadata lists `client_secret_basic` and not
+`client_secret_post`, else `client_secret_post`. Discovery and
+`authenticate_token_request` both use it. `authenticate_token_request` owns the
+encoding for a client whose registration names no method: the setting, else
+the automatic rule. A client without a secret sends none. The MCP SDK path
+puts an explicit setting in the client info
+(`IntegrationTokenStorage._stored_client_information`), and the SDK encodes it
+as a registered method. For a client whose registration names no method (NULL,
+or a DCR registration without a method),
+`server/features/mcp/oauth.py:OnyxOAuthContext.prepare_token_auth` calls
+`authenticate_token_request` with the server metadata at each code exchange
+and refresh. The manual code exchange
+(`auth/oauth_token_manager.py:exchange_oauth_code_for_token`), the token URL
+refresh and the client credentials grant (`integrations/connections.py`) have
+no server metadata, so NULL sends the body.
+
 **Callback issuer check (RFC 9207).** For a `DISCOVERY` sign-in, the callback
 runs the SDK `validate_authorization_response_iss` against the metadata stored
 in the attempt (`integrations/oauth.py:_check_response_issuer`), before the

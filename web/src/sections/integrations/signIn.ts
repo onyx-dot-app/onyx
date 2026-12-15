@@ -7,6 +7,7 @@ import type {
   IntegrationShape,
   OAuthClientInput,
   IntegrationOAuthProviderMode,
+  OAuthTokenEndpointAuthMethod,
 } from "@/lib/integrations/types";
 
 export const SIGN_IN_METHODS: Record<
@@ -57,6 +58,7 @@ export interface SignInDraft {
   hasClientSecret: boolean;
   additionalParams: Record<string, string> | null;
   pkce: boolean | null;
+  tokenEndpointAuthMethod: OAuthTokenEndpointAuthMethod;
 }
 
 /** Each sign-in field, so a save replaces all of the stored ones. */
@@ -89,6 +91,7 @@ export const DEFAULT_SIGN_IN: SignInDraft = {
   hasClientSecret: false,
   additionalParams: null,
   pkce: null,
+  tokenEndpointAuthMethod: "client_secret_post",
 };
 
 export function signInDraftFromDetected(s: DetectedSignIn): SignInDraft {
@@ -199,6 +202,10 @@ export function signInPayload(draft: SignInDraft): SignInPayload {
             : null,
           additional_params: draft.additionalParams,
           pkce: draft.pkce,
+          // A client without the client fields follows the server's metadata.
+          token_endpoint_auth_method: usesClientFields(draft)
+            ? draft.tokenEndpointAuthMethod
+            : null,
           client_id: draft.clientId.trim() || null,
           client_secret: draft.clientSecret || null,
         }
@@ -241,5 +248,8 @@ export function signInDraftFromDetail(
     hasClientSecret: client?.has_client_secret ?? false,
     additionalParams: client?.additional_params ?? null,
     pkce: client?.pkce ?? null,
+    tokenEndpointAuthMethod:
+      client?.token_endpoint_auth_method ??
+      DEFAULT_SIGN_IN.tokenEndpointAuthMethod,
   };
 }

@@ -746,6 +746,7 @@ def _complete_manual(
                 token_url=token_url,
                 client_id=client_id,
                 client_secret=client_secret,
+                token_endpoint_auth_method=oauth_client.token_endpoint_auth_method,
                 scopes=oauth_client.scopes,
                 additional_params=oauth_client.additional_params,
             ),

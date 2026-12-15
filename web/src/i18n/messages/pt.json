@@ -10166,6 +10166,12 @@
           "clientSecretPlaceholder": "Adicione o segredo do cliente",
           "clientSecretSaved": "Salvo. Insira um novo segredo para substituí-lo.",
           "clientSecretError": "Adicione o segredo do cliente.",
+          "clientAuthentication": {
+            "title": "Autenticação do cliente",
+            "description": "Selecione HTTP Basic se o servidor precisar do ID e do segredo do cliente no cabeçalho Authorization.",
+            "basic": "HTTP Basic",
+            "body": "Corpo da solicitação"
+          },
           "scopes": {
             "title": "Escopos",
             "description": "Separe os escopos com espaços.",

@@ -199,6 +199,9 @@ export function mcpSignIn(probe: ReachedProbe): SignInDraft {
           : "manual",
         authorizationUrl: httpsOrBlank(discovery.authorization_endpoint),
         tokenUrl: httpsOrBlank(discovery.token_endpoint),
+        tokenEndpointAuthMethod:
+          discovery.token_endpoint_auth_method ??
+          DEFAULT_SIGN_IN.tokenEndpointAuthMethod,
       };
     }
     case "auth_unknown":

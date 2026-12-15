@@ -10166,6 +10166,12 @@
           "clientSecretPlaceholder": "添加客户端密钥",
           "clientSecretSaved": "已保存。输入新密钥可替换它。",
           "clientSecretError": "请添加客户端密钥。",
+          "clientAuthentication": {
+            "title": "客户端身份验证",
+            "description": "如果服务器要求在 Authorization 标头中提供客户端 ID 和密钥，请选择 HTTP Basic。",
+            "basic": "HTTP Basic",
+            "body": "请求正文"
+          },
           "scopes": {
             "title": "权限范围",
             "description": "用空格分隔各个权限范围。",
