@@ -8571,6 +8571,9 @@
           "label": "Hintergrundfarbe"
         },
         "enterpriseTooltip": "Designfarben sind eine Funktion des Enterprise-Plans.",
+        "picker": {
+          "tooltip": "Farbe auswählen"
+        },
         "primary": {
           "description": "Füllt Schaltflächen, Schieberegler und das Logo. Text darauf wird weiß oder schwarz, je nachdem, was besser lesbar ist.",
           "label": "Primärfarbe"

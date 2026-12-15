@@ -8571,6 +8571,9 @@
           "label": "Background Color"
         },
         "enterpriseTooltip": "Theme colors are an Enterprise Plan feature.",
+        "picker": {
+          "tooltip": "Pick a color"
+        },
         "primary": {
           "description": "Fills buttons, sliders and the logo. Text on it turns white or black, whichever reads better.",
           "label": "Primary Color"

@@ -8571,6 +8571,9 @@
           "label": "背景色"
         },
         "enterpriseTooltip": "テーマカラーは Enterprise プランの機能です。",
+        "picker": {
+          "tooltip": "色を選択"
+        },
         "primary": {
           "description": "ボタン、スライダー、ロゴを塗りつぶします。その上のテキストは、読みやすい方の白または黒になります。",
           "label": "プライマリカラー"

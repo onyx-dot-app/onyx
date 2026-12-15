@@ -8571,6 +8571,9 @@
           "label": "Color de fondo"
         },
         "enterpriseTooltip": "Los colores del tema son una función del plan Enterprise.",
+        "picker": {
+          "tooltip": "Elegir un color"
+        },
         "primary": {
           "description": "Rellena botones, controles deslizantes y el logotipo. El texto sobre él se vuelve blanco o negro, según cuál se lea mejor.",
           "label": "Color principal"

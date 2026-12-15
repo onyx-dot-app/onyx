@@ -11,6 +11,7 @@ import {
   InputSwitch,
   Tabs,
   Badge,
+  Popover,
 } from "@opal/components";
 import Preview from "@/app/ee/admin/theme/Preview";
 import CharacterCount from "@/refresh-components/CharacterCount";
@@ -33,6 +34,8 @@ import { PlanTag } from "@/lib/tiers/components";
 import { Section } from "@opal/layouts";
 import { ThemeColorsStyle } from "@/lib/settings/components";
 import { isHexColor } from "@/lib/settings/themeColors";
+import { HexColorPicker } from "react-colorful";
+import type { IconProps } from "@opal/types";
 
 interface AppearanceThemeSettingsProps {
   selectedLogo: File | null;
@@ -885,6 +888,22 @@ export const AppearanceThemeSettings = forwardRef<
   );
 });
 
+function SvgColorSwatch({ size, ...props }: IconProps) {
+  return (
+    <svg viewBox="0 0 16 16" width={size} height={size} {...props}>
+      <rect
+        x="1"
+        y="1"
+        width="14"
+        height="14"
+        rx="3"
+        fill="var(--swatch-color)"
+        stroke="var(--border-02)"
+      />
+    </svg>
+  );
+}
+
 type ThemeColorValues = Record<ThemeColorFieldProps["name"], string>;
 
 // Applies the unsaved colors to the whole page. The saved colors return when
@@ -929,6 +948,11 @@ function ThemeColorField({
     useFormikContext<ThemeColorValues>();
   const value = values[name];
   const error = errors[name];
+  // An empty field shows the stock color it falls back to.
+  const shownColor = isHexColor(value) ? value : placeholder;
+  const swatchStyle: React.CSSProperties & Record<"--swatch-color", string> = {
+    "--swatch-color": shownColor,
+  };
 
   return (
     <FormField state={error ? "error" : "idle"} className="flex-1">
@@ -946,11 +970,32 @@ function ThemeColorField({
           tooltip={enterpriseTier ? undefined : t("colors.enterpriseTooltip")}
           variant={!enterpriseTier ? "disabled" : error ? "error" : undefined}
           leftChildren={
-            <div
-              aria-hidden="true"
-              className="size-4 shrink-0 rounded-04 border border-border-02"
-              style={isHexColor(value) ? { backgroundColor: value } : undefined}
-            />
+            <div style={swatchStyle}>
+              <Popover>
+                <Popover.Trigger asChild>
+                  <Button
+                    icon={SvgColorSwatch}
+                    prominence="internal"
+                    size="sm"
+                    disabled={!enterpriseTier}
+                    tooltip={t("colors.picker.tooltip")}
+                    aria-label={t("colors.picker.tooltip")}
+                  />
+                </Popover.Trigger>
+                <Popover.Content
+                  align="start"
+                  padding={2}
+                  // A click here bubbles through the portal to the field, which
+                  // would take focus and close the picker mid-drag.
+                  onClick={(event) => event.preventDefault()}
+                >
+                  <HexColorPicker
+                    color={shownColor}
+                    onChange={(color) => setFieldValue(name, color)}
+                  />
+                </Popover.Content>
+              </Popover>
+            </div>
           }
           value={value}
           onChange={(e) => setFieldValue(name, e.target.value.trim())}

@@ -8571,6 +8571,9 @@
           "label": "Cor de fundo"
         },
         "enterpriseTooltip": "As cores do tema são um recurso do plano Enterprise.",
+        "picker": {
+          "tooltip": "Escolher uma cor"
+        },
         "primary": {
           "description": "Preenche botões, controles deslizantes e o logotipo. O texto sobre ela fica branco ou preto, o que for mais legível.",
           "label": "Cor principal"

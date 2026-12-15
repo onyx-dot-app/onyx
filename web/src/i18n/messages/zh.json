@@ -8571,6 +8571,9 @@
           "label": "背景色"
         },
         "enterpriseTooltip": "主题颜色是 Enterprise 方案的功能。",
+        "picker": {
+          "tooltip": "选择颜色"
+        },
         "primary": {
           "description": "填充按钮、滑块和徽标。其上的文字会变为白色或黑色，以更易读者为准。",
           "label": "主色"

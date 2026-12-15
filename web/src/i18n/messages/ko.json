@@ -8571,6 +8571,9 @@
           "label": "배경 색상"
         },
         "enterpriseTooltip": "테마 색상은 Enterprise 플랜 기능입니다.",
+        "picker": {
+          "tooltip": "색상 선택"
+        },
         "primary": {
           "description": "버튼, 슬라이더, 로고를 채웁니다. 그 위의 텍스트는 더 잘 읽히는 흰색 또는 검은색이 됩니다.",
           "label": "기본 색상"

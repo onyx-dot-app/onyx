@@ -8571,6 +8571,9 @@
           "label": "Couleur d'arrière-plan"
         },
         "enterpriseTooltip": "Les couleurs du thème sont une fonctionnalité du forfait Enterprise.",
+        "picker": {
+          "tooltip": "Choisir une couleur"
+        },
         "primary": {
           "description": "Remplit les boutons, les curseurs et le logo. Le texte dessus passe en blanc ou en noir, selon ce qui se lit le mieux.",
           "label": "Couleur principale"
