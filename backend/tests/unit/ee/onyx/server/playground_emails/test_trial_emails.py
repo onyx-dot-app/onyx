@@ -46,7 +46,7 @@ TRIAL = Period(
     end=datetime(2026, 1, 15, 9, tzinfo=timezone.utc),
 )
 DELETE_AT = datetime(2026, 1, 22, 9, tzinfo=timezone.utc)
-# The beat interval of the trial email job.
+# The tests run the job every 30 minutes, more often than it runs in cloud.
 STEP = timedelta(minutes=30)
 BY_KEY = {email.key: email for email in TRIAL_EMAILS.emails}
 
@@ -222,7 +222,7 @@ def in_memory(monkeypatch: pytest.MonkeyPatch) -> None:
 def _run_every_step(
     sequence: EmailSequence, trial: Period, start: datetime, end: datetime
 ) -> list[tuple[str, timedelta]]:
-    """Runs the engine as the job does, once a beat interval from ``start`` to
+    """Runs the engine as the job does, every ``STEP`` from ``start`` to
     ``end``; returns each email sent, with the time since the trial start."""
     fields = trial_email_fields(USER, trial.end, None)
     sent: list[tuple[str, timedelta]] = []
