@@ -66,9 +66,9 @@ export class MermaidDiagram {
     await this.expectCode(source);
   }
 
-  /** The diagram's SVG holds no script, handler, HTML or global CSS. */
-  async expectInert(): Promise<void> {
-    const svg = this.panel.locator("svg[aria-hidden]");
+  /** The diagram's SVG holds no script, handler or HTML. */
+  async expectInert(label: string): Promise<void> {
+    const svg = this.diagram(label).locator("svg");
     await expect(svg).toHaveCount(1);
     await expect(
       svg.locator(
@@ -81,6 +81,33 @@ export class MermaidDiagram {
       )
     );
     expect(handlers).toEqual([]);
+  }
+
+  /** Every style rule in the diagram's SVG applies only inside it. */
+  async expectScopedCss(label: string): Promise<void> {
+    const unscoped = await this.diagram(label)
+      .locator("svg")
+      .evaluate((element) =>
+        Array.from(element.querySelectorAll("style"))
+          .flatMap((style) => Array.from(style.sheet?.cssRules ?? []))
+          .flatMap((rule) =>
+            rule instanceof CSSGroupingRule ? Array.from(rule.cssRules) : [rule]
+          )
+          .filter(
+            (rule) =>
+              !(rule instanceof CSSKeyframesRule) &&
+              !(
+                rule instanceof CSSStyleRule &&
+                rule.selectorText
+                  .split(",")
+                  .every((selector) =>
+                    selector.trim().startsWith(`#${element.id}`)
+                  )
+              )
+          )
+          .map((rule) => rule.cssText)
+      );
+    expect(unscoped).toEqual([]);
   }
 
   /** Whether the page has a `@keyframes` rule of this name anywhere. */

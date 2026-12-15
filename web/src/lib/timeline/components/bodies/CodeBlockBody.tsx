@@ -31,7 +31,8 @@ interface CodeBlockBodyProps {
 /**
  * A fenced code block in answer text, as an Opal `CodePanel`, so it looks
  * like code in a tool card. Every block gets a title row with its file name
- * or language, a wrap toggle and a copy button.
+ * or language and a copy button; a block that shows code also gets a wrap
+ * toggle, and one that shows a `view` in place of its code does not.
  */
 export function CodeBlockBody({
   code,

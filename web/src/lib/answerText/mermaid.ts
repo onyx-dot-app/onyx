@@ -1,7 +1,9 @@
+import { mermaidThemeConfig } from "@/lib/answerText/mermaidTheme";
+
 export type MermaidTheme = "light" | "dark";
 
 export interface MermaidDiagram {
-  /** Sanitized SVG markup, sized to its view box, on the panel's colour. */
+  /** Sanitized, standalone SVG markup, sized to its view box, on the panel's colour. */
   svg: string;
   /** The source's `accTitle`. */
   title?: string;
@@ -16,197 +18,82 @@ export type MermaidRender =
   | { ok: true; diagram: MermaidDiagram }
   | { ok: false; message: string };
 
-/** The text size of every diagram, in pixels. */
-export const MERMAID_FONT_SIZE = 14;
-
-const HEX_COLOR = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-
-// Categorical fills for pie slices, mind map branches, timeline sections.
-const CATEGORY_HUES = [
-  "blue",
-  "purple",
-  "green",
-  "amber",
-  "orange",
-  "red",
-  "cyan",
-  "lime",
-  "yellow",
-];
-
-/**
- * Mermaid `base` theme variables built from Onyx design tokens: `token`
- * gives a token's value by name, without `--`. Diagrams use the app's
- * surfaces, borders, text colours and font.
- */
-export function mermaidThemeVariables(
-  token: (name: string) => string,
-  { dark, fontFamily }: { dark: boolean; fontFamily: string }
-): Record<string, string | boolean> {
-  const channels = (hex: string): number[] => {
-    const digits = HEX_COLOR.exec(hex.trim())?.[1] ?? "808080";
-    const full =
-      digits.length <= 4
-        ? digits
-            .split("")
-            .map((digit) => digit + digit)
-            .join("")
-        : digits;
-    return (full.match(/../g) ?? []).map((pair) => parseInt(pair, 16));
-  };
-  // The surface of a code panel in answer text.
-  const background =
-    token(dark ? "background-neutral-01" : "background-tint-00") ||
-    (dark ? "#1a1a1a" : "#ffffff");
-  const backdrop = channels(background);
-  // Opaque, painted over the panel at `weight`: Mermaid derives shades from
-  // its colours, which goes wrong for translucent ones such as the text
-  // tokens.
-  const color = (name: string, weight = 1): string => {
-    const [r = 0, g = 0, b = 0, a = 255] = channels(token(name) || "#808080");
-    const alpha = (a / 255) * weight;
-    return `#${[r, g, b]
-      .map((channel, index) =>
-        Math.round(channel * alpha + (backdrop[index] ?? 0) * (1 - alpha))
-          .toString(16)
-          .padStart(2, "0")
-      )
-      .join("")}`;
-  };
-
-  const text = color("text-05");
-  const mutedText = color("text-04");
-  const line = color("text-03");
-  const node = color(dark ? "background-neutral-03" : "background-tint-01");
-  const group = color(dark ? "background-neutral-02" : "background-tint-02");
-  const strong = color(dark ? "background-neutral-04" : "background-tint-03");
-  const border = color(dark ? "border-03" : "border-02");
-  const subtleLine = color(dark ? "border-02" : "border-01");
-  // Light pastels hold dark text; in the dark, a soft step of each hue
-  // holds light text.
-  const hue = (name: string) =>
-    dark ? color(`theme-${name}-05`, 0.35) : color(`theme-${name}-02`);
-  const accent = (name: string) => color(`theme-${name}-05`);
-
-  const categories: Record<string, string> = {};
-  for (let index = 0; index < 12; index++) {
-    const name = CATEGORY_HUES[index % CATEGORY_HUES.length] ?? "blue";
-    categories[`cScale${index}`] = hue(name);
-    categories[`cScaleLabel${index}`] = text;
-    categories[`cScalePeer${index}`] = accent(name);
-    categories[`cScaleInv${index}`] = accent(name);
-    categories[`pie${index + 1}`] = hue(name);
-    categories[`fillType${index}`] = hue(name);
-  }
-
-  return {
-    darkMode: dark,
-    background,
-    fontFamily,
-    fontSize: `${MERMAID_FONT_SIZE}px`,
-    dropShadow: "none",
-    useGradient: false,
-
-    primaryColor: node,
-    primaryTextColor: text,
-    primaryBorderColor: border,
-    secondaryColor: strong,
-    secondaryTextColor: text,
-    secondaryBorderColor: border,
-    tertiaryColor: group,
-    tertiaryTextColor: text,
-    tertiaryBorderColor: border,
-    mainBkg: node,
-    nodeBorder: border,
-    nodeTextColor: text,
-    textColor: mutedText,
-    titleColor: text,
-    lineColor: line,
-    defaultLinkColor: line,
-    arrowheadColor: line,
-    edgeLabelBackground: background,
-    clusterBkg: group,
-    clusterBorder: border,
-
-    noteBkgColor: node,
-    noteBorderColor: accent("amber"),
-    noteTextColor: text,
-
-    actorBkg: node,
-    actorBorder: border,
-    actorTextColor: text,
-    actorLineColor: border,
-    signalColor: mutedText,
-    signalTextColor: text,
-    labelBoxBkgColor: group,
-    labelBoxBorderColor: border,
-    labelTextColor: text,
-    loopTextColor: mutedText,
-    activationBkgColor: strong,
-    activationBorderColor: border,
-    sequenceNumberColor: background,
-
-    classText: text,
-    labelBackgroundColor: background,
-    stateBkg: node,
-    stateLabelColor: text,
-    transitionColor: line,
-    transitionLabelColor: mutedText,
-    compositeBackground: group,
-    compositeTitleBackground: strong,
-    compositeBorder: border,
-    altBackground: strong,
-    innerEndBackground: border,
-    specialStateColor: line,
-
-    attributeBackgroundColorOdd: group,
-    attributeBackgroundColorEven: node,
-    rowOdd: group,
-    rowEven: node,
-
-    sectionBkgColor: group,
-    altSectionBkgColor: background,
-    sectionBkgColor2: group,
-    gridColor: subtleLine,
-    taskBkgColor: hue("blue"),
-    taskBorderColor: accent("blue"),
-    taskTextColor: text,
-    taskTextLightColor: text,
-    taskTextDarkColor: text,
-    taskTextOutsideColor: mutedText,
-    activeTaskBkgColor: hue("purple"),
-    activeTaskBorderColor: accent("purple"),
-    doneTaskBkgColor: strong,
-    doneTaskBorderColor: border,
-    critBkgColor: hue("red"),
-    critBorderColor: accent("red"),
-    todayLineColor: accent("red"),
-
-    ...categories,
-    git0: hue("blue"),
-    scaleLabelColor: text,
-    pieTitleTextSize: `${MERMAID_FONT_SIZE}px`,
-    pieSectionTextSize: `${MERMAID_FONT_SIZE - 1}px`,
-    pieLegendTextSize: `${MERMAID_FONT_SIZE}px`,
-    pieTitleTextColor: text,
-    pieSectionTextColor: text,
-    pieLegendTextColor: mutedText,
-    pieStrokeColor: background,
-    pieStrokeWidth: "2px",
-    pieOuterStrokeColor: border,
-    pieOuterStrokeWidth: "1px",
-    pieOpacity: "1",
-  };
-}
-
 /** Renders past this many distinct diagrams render again when shown. */
 export const MERMAID_CACHE_LIMIT = 64;
+/** A render that takes longer fails, so a stuck one frees the queue. */
+export const MERMAID_RENDER_TIMEOUT_MS = 10_000;
 
 // Mermaid writes these keyframes; any other is a source's own and would
 // apply to the whole page.
 const MERMAID_KEYFRAMES = new Set(["dash", "edge-animation-frame"]);
-// At-rules whose rules stay inside the diagram's scope.
-const SCOPED_AT_RULES = new Set(["media", "supports"]);
+/** A subgraph title's distance from the subgraph's start edge, in px. */
+const CLUSTER_TITLE_INSET = 8;
+
+/** The parts of a `CSSRule` (and its subtypes) that the filter reads. */
+interface ParsedCssRule {
+  type: number;
+  cssText: string;
+  /** Style rules. */
+  selectorText?: string;
+  /** Keyframes rules. */
+  name?: string;
+  /** Grouping rules such as `@media`. */
+  cssRules?: Iterable<ParsedCssRule>;
+}
+
+/**
+ * The CSS of a diagram's `<style>`, from its parsed `rules`, without any
+ * rule that could reach outside the diagram: style rules whose every
+ * selector starts at `#scopeId`, `@media` and `@supports` rules that hold
+ * only such rules, and Mermaid's own keyframes. Everything else (`@import`,
+ * `@font-face`, other keyframes, page selectors) is dropped.
+ */
+export function scopedDiagramCss(
+  rules: Iterable<ParsedCssRule>,
+  scopeId: string
+): string {
+  const scope = `#${scopeId}`;
+  const scoped = (selectorText: string): boolean => {
+    // Selectors split at commas outside brackets, parentheses and quotes.
+    const selectors: string[] = [];
+    let depth = 0;
+    let quote = "";
+    let current = "";
+    for (const character of selectorText) {
+      if (quote) {
+        if (character === quote) quote = "";
+      } else if (character === '"' || character === "'") quote = character;
+      else if (character === "(" || character === "[") depth += 1;
+      else if (character === ")" || character === "]") depth -= 1;
+      else if (character === "," && depth === 0) {
+        selectors.push(current.trim());
+        current = "";
+        continue;
+      }
+      current += character;
+    }
+    selectors.push(current.trim());
+    return selectors.every(
+      (selector) =>
+        selector.startsWith(scope) &&
+        !/[\w-]/.test(selector.charAt(scope.length))
+    );
+  };
+  const keep = (rule: ParsedCssRule): boolean => {
+    if (rule.type === CSSRule.STYLE_RULE)
+      return scoped(rule.selectorText ?? "");
+    if (rule.type === CSSRule.MEDIA_RULE || rule.type === CSSRule.SUPPORTS_RULE)
+      return Array.from(rule.cssRules ?? []).every(keep);
+    return (
+      rule.type === CSSRule.KEYFRAMES_RULE &&
+      MERMAID_KEYFRAMES.has(rule.name ?? "")
+    );
+  };
+  return Array.from(rules)
+    .filter(keep)
+    .map((rule) => rule.cssText)
+    .join("\n");
+}
 
 const cache = new Map<
   string,
@@ -215,178 +102,169 @@ const cache = new Map<
 // Mermaid keeps global state while it renders, so one render runs at a time.
 let queue: Promise<unknown> = Promise.resolve();
 let renderCount = 0;
+// The interface font of the latest render request.
+let lastFont = "";
 
 function cacheKey(source: string, theme: MermaidTheme, font: string): string {
   return `${theme}\n${font}\n${source}`;
 }
 
-/** The interface font, which diagrams use and lay out their text with. */
-function interfaceFont(): string {
-  if (typeof document === "undefined") return "";
-  return (
-    getComputedStyle(document.documentElement)
-      .getPropertyValue("--font-interface")
-      .trim() || "sans-serif"
-  );
-}
-
 /**
- * The finished render of `source` in `theme` and the current interface
- * font, if one is cached. A read keeps the entry in the cache longest.
+ * The finished render of `source` in `theme`, if one is cached for the
+ * interface font of the latest request. Only reads.
  */
 export function cachedMermaid(
   source: string,
   theme: MermaidTheme
 ): MermaidRender | undefined {
-  const key = cacheKey(source, theme, interfaceFont());
-  const entry = cache.get(key);
-  if (!entry?.result) return undefined;
-  cache.delete(key);
-  cache.set(key, entry);
-  return entry.result;
+  return cache.get(cacheKey(source, theme, lastFont))?.result;
 }
 
 async function renderNow(
   source: string,
-  theme: MermaidTheme,
   fontFamily: string
-): Promise<MermaidRender> {
+): Promise<{ render: MermaidRender; theme: MermaidTheme }> {
   // One render per task, so many diagrams never hold the page for long.
   await new Promise((resolve) => setTimeout(resolve));
   const [{ default: mermaid }, { default: DOMPurify }] = await Promise.all([
     import("mermaid"),
     import("dompurify"),
   ]);
-  const dark = theme === "dark";
-  // Read after the awaits: next-themes sets the theme class on the page in
-  // an effect that runs after the effect that asked for this render.
+  // The page's theme now. next-themes sets its class in an effect that runs
+  // after the effect that asked for this render, so it can differ.
+  const theme: MermaidTheme = document.documentElement.classList.contains(
+    "dark"
+  )
+    ? "dark"
+    : "light";
   const style = getComputedStyle(document.documentElement);
-  const themeVariables = mermaidThemeVariables(
-    (name) => style.getPropertyValue(`--${name}`).trim(),
-    { dark, fontFamily }
-  );
-  mermaid.initialize({
-    startOnLoad: false,
-    securityLevel: "strict",
-    suppressErrorRendering: true,
-    // A source's `%%{init}%%` cannot change these: HTML labels and its own
-    // CSS would reach the page.
-    secure: [
-      "secure",
-      "securityLevel",
-      "startOnLoad",
-      "maxTextSize",
-      "suppressErrorRendering",
-      "maxEdges",
-      "htmlLabels",
-      "themeCSS",
-      "themeVariables",
-      "fontFamily",
-      "altFontFamily",
-    ],
-    // SVG text, so the sanitizer keeps every label.
-    htmlLabels: false,
-    theme: "base",
-    look: "neo",
-    themeVariables,
-    fontFamily,
-    fontSize: MERMAID_FONT_SIZE,
-    themeCSS: [
-      // Flowchart boxes rounded like state nodes and Onyx cards.
-      `.node[id*="-flowchart-"] > rect.basic.label-container { rx: 6px; ry: 6px; }`,
-      // One title style across diagram types.
-      `.titleText, .pieTitleText, text[font-size="4ex"] { font-size: ${MERMAID_FONT_SIZE}px !important; font-weight: 600 !important; fill: ${themeVariables.titleColor} !important; }`,
-      // Edge labels sit on the panel, as in flowcharts.
-      `.edgeLabel .label rect, .edgeLabel rect.background { fill: ${themeVariables.background} !important; }`,
-      // Thin grey branches and axis; the colour stays on the nodes.
-      `.edge[class*="section-edge"], .lineWrapper line { stroke: ${themeVariables.lineColor} !important; stroke-width: 1.5px !important; }`,
-      `.eventWrapper { filter: none !important; }`,
-    ].join("\n"),
-    flowchart: { subGraphTitleMargin: { top: 4, bottom: 12 } },
-    sequence: {
-      actorFontSize: MERMAID_FONT_SIZE,
-      messageFontSize: MERMAID_FONT_SIZE,
-      noteFontSize: MERMAID_FONT_SIZE - 1,
-    },
-    gantt: {
-      // About the width of the chat column, so labels keep their size.
-      useWidth: 720,
-      fontSize: MERMAID_FONT_SIZE - 1,
-      sectionFontSize: MERMAID_FONT_SIZE - 1,
-    },
-    er: { fontSize: MERMAID_FONT_SIZE },
-    state: { fontSize: MERMAID_FONT_SIZE },
-    timeline: { taskFontSize: MERMAID_FONT_SIZE },
-  });
+  // Token values can be any CSS colour (`gray`, `#fff9`): the browser
+  // computes each one to rgb() on a probe.
+  const probe = document.body.appendChild(document.createElement("span"));
 
   renderCount += 1;
   const id = `onyx-mermaid-${renderCount}`;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const { svg } = await mermaid.render(id, source);
+    const config = mermaidThemeConfig(
+      (name) => {
+        const value = style.getPropertyValue(`--${name}`).trim();
+        if (!value) return "";
+        probe.style.color = value;
+        return getComputedStyle(probe).color;
+      },
+      { dark: theme === "dark", fontFamily }
+    );
+    probe.remove();
+    mermaid.initialize({
+      ...config,
+      startOnLoad: false,
+      securityLevel: "strict",
+      suppressErrorRendering: true,
+      // SVG text, so the sanitizer keeps every label.
+      htmlLabels: false,
+      // A source's `%%{init}%%` cannot change these: script, HTML labels and
+      // its own CSS would reach the page, and the rest keeps the Onyx look.
+      secure: [
+        "secure",
+        "securityLevel",
+        "startOnLoad",
+        "maxTextSize",
+        "suppressErrorRendering",
+        "maxEdges",
+        "htmlLabels",
+        "themeCSS",
+        "themeVariables",
+        "theme",
+        "look",
+        "fontFamily",
+        "altFontFamily",
+      ],
+    });
+    const { svg } = await Promise.race([
+      mermaid.render(id, source),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("")),
+          MERMAID_RENDER_TIMEOUT_MS
+        );
+      }),
+    ]);
     // The sanitizer drops HTML labels (math, some diagram types): showing
     // the diagram without them would leave out content.
-    if (/<foreignObject/i.test(svg)) return { ok: false, message: "" };
+    if (/<foreignObject/i.test(svg))
+      return { render: { ok: false, message: "" }, theme };
     const element = DOMPurify.sanitize(svg, {
       USE_PROFILES: { svg: true, svgFilters: true },
       RETURN_DOM_FRAGMENT: true,
     }).querySelector("svg");
-    if (!element) return { ok: false, message: "" };
-    for (const sheet of Array.from(element.querySelectorAll("style"))) {
-      const css = sheet.textContent ?? "";
-      let kept = "";
-      let depth = 0;
-      for (let index = 0; index < css.length;) {
-        if (css[index] !== "@" || depth > 0) {
-          if (css[index] === "{") depth += 1;
-          else if (css[index] === "}") depth = Math.max(0, depth - 1);
-          kept += css[index];
-          index += 1;
-          continue;
-        }
-        let end = index;
-        let braces = 0;
-        for (; end < css.length; end++) {
-          if (css[end] === ";" && braces === 0) break;
-          if (css[end] === "{") braces += 1;
-          if (css[end] === "}" && --braces === 0) break;
-        }
-        const rule = css.slice(index, end + 1);
-        const [, name = "", ident = ""] =
-          /^@([\w-]+)\s*([\w-]*)/.exec(rule) ?? [];
-        if (
-          SCOPED_AT_RULES.has(name) ||
-          (name === "keyframes" && MERMAID_KEYFRAMES.has(ident))
-        )
-          kept += rule;
-        index = end + 1;
+    if (!element) return { render: { ok: false, message: "" }, theme };
+    // No link leaves the chat or takes a tab stop: links keep their text,
+    // and only references inside the diagram stay.
+    for (const link of Array.from(element.querySelectorAll("a"))) {
+      link.replaceWith(...Array.from(link.childNodes));
+    }
+    for (const node of [
+      element,
+      ...Array.from(element.querySelectorAll("*")),
+    ]) {
+      for (const attribute of Array.from(node.attributes)) {
+        if (attribute.localName === "href" && !attribute.value.startsWith("#"))
+          node.removeAttributeNode(attribute);
       }
-      sheet.textContent = kept;
+    }
+    const labelY = (label: Element) =>
+      /translate\([^,]*,\s*([^)]+)\)/.exec(
+        label.getAttribute("transform") ?? ""
+      )?.[1] ?? "0";
+    // Mermaid sets a state's label at the start of its box: centre it.
+    for (const label of Array.from(
+      element.querySelectorAll(".statediagram-state > g.label")
+    )) {
+      label.setAttribute("transform", `translate(0, ${labelY(label)})`);
+      for (const text of Array.from(label.querySelectorAll("text, tspan")))
+        text.setAttribute("text-anchor", "middle");
+    }
+    // A subgraph's title sits at its top start, out of the way of the edges
+    // that enter the subgraph's middle.
+    for (const cluster of Array.from(element.querySelectorAll(".cluster"))) {
+      const box = cluster.querySelector(":scope > rect");
+      const label = cluster.querySelector(":scope > .cluster-label");
+      if (!box || !label) continue;
+      const x = Number(box.getAttribute("x") ?? 0) + CLUSTER_TITLE_INSET;
+      label.setAttribute("transform", `translate(${x}, ${labelY(label)})`);
+    }
+    for (const sheet of Array.from(element.querySelectorAll("style"))) {
+      const parsed = new CSSStyleSheet();
+      parsed.replaceSync(sheet.textContent ?? "");
+      sheet.textContent = scopedDiagramCss(parsed.cssRules, id);
     }
     const [, , width = 0, height = 0] = (element.getAttribute("viewBox") ?? "")
       .split(/[\s,]+/)
       .map(Number);
     element.removeAttribute("style");
-    element.style.backgroundColor = String(themeVariables.background);
+    element.style.backgroundColor = String(config.themeVariables.background);
     // The element that shows it is the image, labelled with this title.
     element.setAttribute("aria-hidden", "true");
     element.setAttribute("width", String(width));
     element.setAttribute("height", String(height));
-    if (!element.hasAttribute("xmlns")) {
-      element.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-    }
     return {
-      ok: true,
-      diagram: {
-        svg: element.outerHTML,
-        title:
-          element.querySelector(":scope > title")?.textContent?.trim() ||
-          undefined,
-        description:
-          element.querySelector(":scope > desc")?.textContent?.trim() ||
-          undefined,
-        width,
-        height,
+      render: {
+        ok: true,
+        diagram: {
+          // XML, so a download is a valid file with its namespaces.
+          svg: new XMLSerializer().serializeToString(element),
+          title:
+            element.querySelector(":scope > title")?.textContent?.trim() ||
+            undefined,
+          description:
+            element.querySelector(":scope > desc")?.textContent?.trim() ||
+            undefined,
+          width,
+          height,
+        },
       },
+      theme,
     };
   } catch (error) {
     const message =
@@ -397,12 +275,17 @@ async function renderNow(
           : "";
     // Its first line, such as "Parse error on line 2".
     return {
-      ok: false,
-      message: (message.trim().split("\n")[0] ?? "")
-        .replace(/:$/, "")
-        .slice(0, 200),
+      render: {
+        ok: false,
+        message: (message.trim().split("\n")[0] ?? "")
+          .replace(/:$/, "")
+          .slice(0, 200),
+      },
+      theme,
     };
   } finally {
+    clearTimeout(timer);
+    probe.remove();
     // Mermaid leaves its scratch nodes in the body when a render fails.
     for (const scratch of [id, `d${id}`, `i${id}`]) {
       document.getElementById(scratch)?.remove();
@@ -412,14 +295,19 @@ async function renderNow(
 
 /**
  * Renders `source` to SVG with Mermaid, which loads on first use. Renders
- * run one at a time, each in its own task, and are cached by source, theme
- * and interface font, so a remount or a second view never renders again.
+ * run one at a time, each in its own task and for at most
+ * `MERMAID_RENDER_TIMEOUT_MS`. They are cached by source, theme and
+ * interface font, so a remount or a second view never renders again.
  */
 export function renderMermaid(
   source: string,
   theme: MermaidTheme
 ): Promise<MermaidRender> {
-  const fontFamily = interfaceFont();
+  const fontFamily =
+    getComputedStyle(document.documentElement)
+      .getPropertyValue("--font-interface")
+      .trim() || "sans-serif";
+  lastFont = fontFamily;
   const key = cacheKey(source, theme, fontFamily);
   const cached = cache.get(key);
   if (cached) {
@@ -427,16 +315,18 @@ export function renderMermaid(
     cache.set(key, cached);
     return cached.promise;
   }
-  const task = () => renderNow(source, theme, fontFamily);
-  const promise = queue.then(task, task);
-  queue = promise.catch(() => undefined);
+  const task = () => renderNow(source, fontFamily);
+  const run = queue.then(task, task);
+  queue = run.catch(() => undefined);
   const entry: { promise: Promise<MermaidRender>; result?: MermaidRender } = {
-    promise,
+    promise: run.then(({ render }) => render),
   };
   cache.set(key, entry);
-  promise.then(
-    (result) => {
-      entry.result = result;
+  run.then(
+    (done) => {
+      entry.result = done.render;
+      // Drawn in another theme than asked for: not this key's render.
+      if (done.theme !== theme && cache.get(key) === entry) cache.delete(key);
     },
     // A failed import is not a property of the source: try again next time.
     () => {
@@ -447,5 +337,5 @@ export function renderMermaid(
   if (cache.size > MERMAID_CACHE_LIMIT && oldest !== undefined) {
     cache.delete(oldest);
   }
-  return promise;
+  return entry.promise;
 }

@@ -18,6 +18,7 @@ import {
   useMarkdownComponents,
 } from "@/lib/timeline/chat/message/messageComponents/markdownUtils";
 import { downloadFile } from "@/lib/download";
+import { setUpMermaidPage } from "@tests/setup/mermaidTestUtils";
 
 jest.mock("mermaid", () => ({
   __esModule: true,
@@ -25,6 +26,35 @@ jest.mock("mermaid", () => ({
 }));
 
 jest.mock("@/lib/download", () => ({ downloadFile: jest.fn() }));
+
+const mockDompurifyLoad = { fail: false };
+jest.mock("dompurify", () => {
+  const actual = jest.requireActual("dompurify");
+  return {
+    __esModule: true,
+    get default() {
+      if (mockDompurifyLoad.fail) {
+        mockDompurifyLoad.fail = false;
+        throw new Error("chunk failed to load");
+      }
+      return actual.default ?? actual;
+    },
+  };
+});
+
+const mockScrollContainer: {
+  current:
+    | {
+        observeNearViewport: (
+          target: Element,
+          onChange: (near: boolean) => void
+        ) => () => void;
+      }
+    | undefined;
+} = { current: undefined };
+jest.mock("@/lib/chatScroll/components/ScrollContainerContext", () => ({
+  useOptionalScrollContainer: () => mockScrollContainer.current,
+}));
 
 const MockTheme = createContext("light");
 jest.mock("next-themes", () => ({
@@ -72,6 +102,7 @@ function fence(source: string): string {
 }
 
 beforeAll(() => {
+  setUpMermaidPage();
   // jsdom has no pointer events or pointer capture.
   window.PointerEvent = class extends MouseEvent {
     readonly pointerId: number;
@@ -134,10 +165,10 @@ describe.each([
   test("an open fence stays code and renders nothing", async () => {
     render(view("```mermaid\n" + freshSource() + "\n"));
 
+    await waitForHighlightedCode("mermaid");
     expect(screen.getByText(/A\d+ --> B/)).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: "Diagram" })).toBeNull();
     expect(mockMermaid.render).not.toHaveBeenCalled();
-    await waitForHighlightedCode("mermaid");
   });
 });
 
@@ -280,9 +311,7 @@ test("invalid syntax shows the code with a notice and Mermaid's message", async 
 });
 
 test("a render that fails to load shows the notice without a message", async () => {
-  mockMermaid.initialize.mockImplementationOnce(() => {
-    throw new Error("chunk failed to load");
-  });
+  mockDompurifyLoad.fail = true;
   render(<AnswerMarkdown content={fence(freshSource())} />);
 
   const notice = await screen.findByRole("status");
@@ -316,39 +345,81 @@ test("a theme change renders the diagram again in the new theme", async () => {
     })
   );
 
-  rerender(
-    <MockTheme.Provider value="dark">
-      <AnswerMarkdown content={content} />
-    </MockTheme.Provider>
-  );
+  // As next-themes does, the page takes the theme's class.
+  document.documentElement.classList.add("dark");
+  try {
+    rerender(
+      <MockTheme.Provider value="dark">
+        <AnswerMarkdown content={content} />
+      </MockTheme.Provider>
+    );
 
-  // The light diagram stays on screen while the dark one renders.
-  expect(screen.getByRole("img", { name: "Diagram" })).toBeInTheDocument();
-  await waitFor(() => expect(mockMermaid.render).toHaveBeenCalledTimes(2));
-  expect(mockMermaid.initialize).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      themeVariables: expect.objectContaining({ darkMode: true }),
-    })
-  );
-  const lastId = mockMermaid.render.mock.calls[1]?.[0];
-  await waitFor(() =>
-    expect(screen.getByRole("img", { name: "Diagram" })).toHaveTextContent(
-      `rendered ${lastId}`
-    )
-  );
+    // The light diagram stays on screen while the dark one renders.
+    expect(screen.getByRole("img", { name: "Diagram" })).toBeInTheDocument();
+    await waitFor(() => expect(mockMermaid.render).toHaveBeenCalledTimes(2));
+    expect(mockMermaid.initialize).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        themeVariables: expect.objectContaining({ darkMode: true }),
+      })
+    );
+    const lastId = mockMermaid.render.mock.calls[1]?.[0];
+    await waitFor(() =>
+      expect(screen.getByRole("img", { name: "Diagram" })).toHaveTextContent(
+        `rendered ${lastId}`
+      )
+    );
+  } finally {
+    document.documentElement.classList.remove("dark");
+  }
 });
 
-test("other code blocks render as before and load no Mermaid", async () => {
+test("other code blocks render as code and load no Mermaid", async () => {
   const { container } = render(
     <AnswerMarkdown content={"```ts\nconst x = 1;\n```"} />
   );
 
+  await waitForHighlightedCode("ts");
   expect(screen.getByText("const x = 1;")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Unwrap" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Show code" })).toBeNull();
   expect(container.querySelector("[data-chat-find-ignore]")).toBeNull();
   expect(mockMermaid.render).not.toHaveBeenCalled();
-  await waitForHighlightedCode("ts");
+});
+
+test("in the chat, a diagram waits for the transcript's own near-view check", async () => {
+  const stop = jest.fn();
+  const reports: ((near: boolean) => void)[] = [];
+  mockScrollContainer.current = {
+    observeNearViewport: (_: Element, onChange: (near: boolean) => void) => {
+      reports.push(onChange);
+      return stop;
+    },
+  };
+  try {
+    render(<AnswerMarkdown content={fence(freshSource())} />);
+    expect(reports).toHaveLength(1);
+    expect(observers).toHaveLength(0);
+
+    act(() => reports[0]?.(true));
+
+    expect(
+      await screen.findByRole("img", { name: "Diagram" })
+    ).toBeInTheDocument();
+    // Near once is enough: the block stops watching.
+    expect(stop).toHaveBeenCalled();
+  } finally {
+    mockScrollContainer.current = undefined;
+  }
+});
+
+test("the pointer shortcut to the large view is hidden from assistive technology", async () => {
+  render(<AnswerMarkdown content={fence(freshSource())} />);
+  await screen.findByRole("img", { name: "Diagram" });
+
+  const shortcut = screen.getByTestId("mermaid-open");
+  expect(shortcut).toHaveAttribute("aria-hidden", "true");
+  expect(shortcut).not.toHaveAttribute("role");
+  expect(shortcut).not.toHaveAttribute("tabindex");
 });
 
 describe("the large view", () => {
@@ -395,6 +466,23 @@ describe("the large view", () => {
     );
     expect(zoomLevel()).toBe(fitted);
     await waitFor(() => expect(canvas.style.transform).toBe(fittedTransform));
+  });
+
+  test("it opens no smaller than the diagram showed inline", async () => {
+    const user = setupUser();
+    render(<AnswerMarkdown content={fence(freshSource())} />);
+    const inline = await screen.findByRole("img", { name: "Diagram" });
+    // The diagram is 200 px wide; inline it shows 150 px wide.
+    jest
+      .spyOn(inline, "getBoundingClientRect")
+      .mockReturnValue({ width: 150 } as DOMRect);
+
+    await user.click(screen.getByRole("button", { name: "Expand diagram" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByTestId("mermaid-zoom-level")).toHaveTextContent(
+      "75%"
+    );
   });
 
   test("zoom in stops at the largest zoom", async () => {

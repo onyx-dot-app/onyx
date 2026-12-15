@@ -12331,8 +12331,10 @@
       },
       "mermaidDiagram": {
         "label": "مخطط",
-        "showCode": "إظهار الرمز",
-        "showDiagram": "إظهار المخطط",
+        "viewToggle": {
+          "showCode": "إظهار الرمز",
+          "showDiagram": "إظهار المخطط"
+        },
         "expandButton": {
           "label": "توسيع المخطط"
         },
@@ -12358,6 +12360,9 @@
             "tooltip": "ملاءمة العرض (0)"
           },
           "download": "تنزيل SVG"
+        },
+        "scrollArea": {
+          "label": "مخطط قابل للتمرير"
         }
       },
       "messageSwitcher": {

@@ -12331,8 +12331,10 @@
       },
       "mermaidDiagram": {
         "label": "图表",
-        "showCode": "显示代码",
-        "showDiagram": "显示图表",
+        "viewToggle": {
+          "showCode": "显示代码",
+          "showDiagram": "显示图表"
+        },
         "expandButton": {
           "label": "展开图表"
         },
@@ -12358,6 +12360,9 @@
             "tooltip": "适应视图 (0)"
           },
           "download": "下载 SVG"
+        },
+        "scrollArea": {
+          "label": "可滚动的图表"
         }
       },
       "messageSwitcher": {

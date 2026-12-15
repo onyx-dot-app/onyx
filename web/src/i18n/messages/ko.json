@@ -12331,8 +12331,10 @@
       },
       "mermaidDiagram": {
         "label": "다이어그램",
-        "showCode": "코드 보기",
-        "showDiagram": "다이어그램 보기",
+        "viewToggle": {
+          "showCode": "코드 보기",
+          "showDiagram": "다이어그램 보기"
+        },
         "expandButton": {
           "label": "다이어그램 확대"
         },
@@ -12358,6 +12360,9 @@
             "tooltip": "보기에 맞추기 (0)"
           },
           "download": "SVG 다운로드"
+        },
+        "scrollArea": {
+          "label": "스크롤 가능한 다이어그램"
         }
       },
       "messageSwitcher": {

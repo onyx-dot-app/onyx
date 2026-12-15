@@ -105,12 +105,42 @@ mermaidTest(
     const diagram = new MermaidDiagram(chatPage.aiMessage());
     // HTML labels would make it a render error: the diagram shows instead.
     await diagram.expectDiagram("Diagram", "Next");
-    await diagram.expectInert();
+    await diagram.expectInert("Diagram");
+    await diagram.expectScopedCss("Diagram");
     await diagram.openByClick();
     await diagram.viewerCanvas.getByText("Next").click();
     await page.keyboard.press("Escape");
     expect(dialogs).toEqual([]);
     expect(await diagram.hasKeyframes("onyxinjected")).toBe(false);
+  }
+);
+
+mermaidTest(
+  "a diagram's class styles cannot reach the page",
+  async ({ chatPage, page, sessionId }) => {
+    await chatPage.goto(sessionId);
+    await ask(chatPage, [
+      {
+        text: [
+          "```mermaid",
+          "stateDiagram-v2",
+          "  classDef a content:'}@x{'",
+          "  classDef b content:'}body{background:url(https://evil.example/exfil)}x{'",
+          "  A --> B",
+          "  class A a",
+          "  class B b",
+          "```",
+        ].join("\n"),
+      },
+    ]);
+
+    const diagram = new MermaidDiagram(chatPage.aiMessage());
+    await diagram.expectDiagram("Diagram", "B");
+    await diagram.expectScopedCss("Diagram");
+    await expect(page.locator("body")).not.toHaveCSS(
+      "background-image",
+      /evil/
+    );
   }
 );
 

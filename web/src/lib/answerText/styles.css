@@ -79,10 +79,18 @@
   background: var(--background-neutral-01);
 }
 
-/* Use the same opaque surfaces for code in either speaker's message. A
-   diagram's theme takes its colours from the same surface. */
-.dark .opal-code-panel:has(> :is(.answer-code-source, .answer-mermaid)) {
-  background: var(--background-neutral-01);
+/* The surface of code and diagrams in either speaker's message. The panel,
+   a diagram's large view and the diagram theme (`mermaidTheme.ts`) read it. */
+:root {
+  --answer-code-surface: var(--background-tint-00);
+}
+
+.dark {
+  --answer-code-surface: var(--background-neutral-01);
+}
+
+.opal-code-panel:has(> :is(.answer-code-source, .answer-mermaid)) {
+  background: var(--answer-code-surface);
 }
 
 .dark
@@ -92,8 +100,37 @@
 }
 
 .answer-mermaid {
+  position: relative;
+}
+
+.answer-mermaid-scroll {
   padding: 1rem;
   overflow-x: auto;
+}
+
+/* A wide diagram scrolls sideways: its end edge fades out, as a wide
+   table's does. */
+.answer-mermaid[data-overflows]::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 2rem;
+  pointer-events: none;
+  background: linear-gradient(
+    to right,
+    transparent,
+    var(--answer-code-surface)
+  );
+}
+
+.answer-mermaid-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-03) transparent;
+}
+
+.answer-mermaid-svg {
+  display: contents;
 }
 
 .answer-mermaid-image {
@@ -101,7 +138,8 @@
   margin-inline: auto;
 }
 
-.answer-mermaid-image svg {
+.answer-mermaid-image svg,
+.answer-mermaid-canvas svg {
   display: block;
   width: 100%;
   height: auto;
@@ -122,11 +160,7 @@
 /* The large view shares the panel's surface, which the diagram's colours
    are built on. */
 .opal-modal-card:has(.answer-mermaid-viewer) {
-  background: var(--background-tint-00);
-}
-
-.dark .opal-modal-card:has(.answer-mermaid-viewer) {
-  background: var(--background-neutral-01);
+  background: var(--answer-code-surface);
 }
 
 .answer-mermaid-viewer {
@@ -155,9 +189,7 @@
   transform-origin: 0 0;
 }
 
-.answer-mermaid-canvas > svg {
-  display: block;
-  width: 100%;
+.answer-mermaid-canvas svg {
   height: 100%;
 }
 

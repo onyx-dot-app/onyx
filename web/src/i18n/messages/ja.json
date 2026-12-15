@@ -12331,8 +12331,10 @@
       },
       "mermaidDiagram": {
         "label": "図",
-        "showCode": "コードを表示",
-        "showDiagram": "図を表示",
+        "viewToggle": {
+          "showCode": "コードを表示",
+          "showDiagram": "図を表示"
+        },
         "expandButton": {
           "label": "図を拡大"
         },
@@ -12358,6 +12360,9 @@
             "tooltip": "表示に合わせる (0)"
           },
           "download": "SVG をダウンロード"
+        },
+        "scrollArea": {
+          "label": "スクロールできる図"
         }
       },
       "messageSwitcher": {

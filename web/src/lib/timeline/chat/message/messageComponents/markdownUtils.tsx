@@ -11,8 +11,6 @@ import ReactMarkdown, {
   type Components,
   type ExtraProps,
 } from "react-markdown";
-import type { PluggableList } from "unified";
-import remarkMath from "remark-math";
 import { ANSWER_REHYPE_PLUGINS } from "@/lib/answerText/rehypePlugins";
 import "katex/dist/katex.min.css";
 import "@/lib/answerText/styles.css";
@@ -28,7 +26,7 @@ import {
 } from "@/lib/timeline/chat/message/codeUtils";
 import { stripPartialCitations } from "@/lib/answerText/utils";
 import { AnswerCodeBlock, InlineCode } from "@/lib/answerText/codeBlocks";
-import { MARKDOWN_REMARK_PLUGINS } from "@/lib/answerText/remarkPlugins";
+import { markdownRemarkPlugins } from "@/lib/answerText/remarkPlugins";
 import { transformLinkUri } from "@/lib/utils";
 import { cn, clickOnKeyDown } from "@opal/utils";
 import { Text } from "@opal/components";
@@ -51,11 +49,9 @@ import {
 
 const LinkedMarkdownImage = createContext(false);
 
-// A plugin listed again takes the later options: reports also allow `$…$` math.
-const REPORT_REMARK_PLUGINS: PluggableList = [
-  ...MARKDOWN_REMARK_PLUGINS,
-  [remarkMath, { singleDollarTextMath: true }],
-];
+const REPORT_REMARK_PLUGINS = markdownRemarkPlugins({
+  singleDollarTextMath: true,
+});
 
 export function MarkdownLinkContent({ children }: React.PropsWithChildren) {
   return (

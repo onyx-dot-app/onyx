@@ -12331,8 +12331,10 @@
       },
       "mermaidDiagram": {
         "label": "Diagramme",
-        "showCode": "Afficher le code",
-        "showDiagram": "Afficher le diagramme",
+        "viewToggle": {
+          "showCode": "Afficher le code",
+          "showDiagram": "Afficher le diagramme"
+        },
         "expandButton": {
           "label": "Agrandir le diagramme"
         },
@@ -12358,6 +12360,9 @@
             "tooltip": "Ajuster à la vue (0)"
           },
           "download": "Télécharger le SVG"
+        },
+        "scrollArea": {
+          "label": "Diagramme défilant"
         }
       },
       "messageSwitcher": {

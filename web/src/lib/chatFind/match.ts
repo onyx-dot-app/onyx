@@ -8,6 +8,7 @@ import {
   stripPartialCitations,
 } from "@/lib/answerText/utils";
 import { ANSWER_REMARK_PLUGINS } from "@/lib/answerText/remarkPlugins";
+import { readMermaidFenceState } from "@/lib/answerText/remarkMermaidFences";
 import type { MarkdownAstNode } from "@/lib/answerText/remarkGithubAlerts";
 import { getMultiModelChildren } from "@/lib/timeline/chat/message/multiModel";
 import { messageRowId } from "@/lib/chat/rowIds";
@@ -145,11 +146,8 @@ export function answerFindSegments(
     joinInline?: boolean;
   } = {}
 ): string[] {
-  const markdown = prepareAnswerMarkdown(stripPartialCitations(content));
-  // The source goes along: a plugin reads whether a fence closed from it.
   const tree: MarkdownAstNode = answerParser.runSync(
-    answerParser.parse(markdown),
-    markdown
+    answerParser.parse(prepareAnswerMarkdown(stripPartialCitations(content)))
   );
   const segments: string[] = [];
   let text = "";
@@ -189,7 +187,7 @@ export function answerFindSegments(
       // A closed Mermaid fence shows as a diagram, which find skips like math.
       if (
         !includeRenderedSource &&
-        node.data?.hProperties?.dataMermaid === "closed"
+        readMermaidFenceState(node.data?.hProperties?.dataMermaid) === "closed"
       )
         return;
       // A code block shows one row per line.
@@ -220,8 +218,8 @@ export function answerFindSegments(
   return segments;
 }
 
-/** An answer as one line of the text it shows, for a summary. Math keeps
- * its source, which reads better than nothing. */
+/** An answer as one line of the text it shows, for a summary. Math and
+ * diagrams keep their source, which reads better than nothing. */
 export function answerPlainText(content: string): string {
   return answerFindSegments(content, {
     includeRenderedSource: true,

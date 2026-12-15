@@ -30,6 +30,7 @@ describe("endsInOpenCodeFence", () => {
     ["```\nx\n    ```", true],
     ["```\nx\n```  ", false],
     ["1.  ```\n    x\n    ```", false],
+    ["```\r\nx\r\n```\r\n", false],
   ])("%j: %s", (text, open) => {
     expect(endsInOpenCodeFence(text)).toBe(open);
   });

@@ -6,84 +6,85 @@ import mermaid from "mermaid";
 import {
   cachedMermaid,
   MERMAID_CACHE_LIMIT,
-  mermaidThemeVariables,
+  MERMAID_RENDER_TIMEOUT_MS,
   renderMermaid,
+  scopedDiagramCss,
 } from "@/lib/answerText/mermaid";
+import { parseCssRules, setUpMermaidPage } from "@tests/setup/mermaidTestUtils";
 
 jest.mock("mermaid", () => ({
   __esModule: true,
   default: { initialize: jest.fn(), render: jest.fn() },
 }));
 
+const mockDompurifyLoad = { fail: false };
+jest.mock("dompurify", () => {
+  const actual = jest.requireActual("dompurify");
+  return {
+    __esModule: true,
+    get default() {
+      if (mockDompurifyLoad.fail) {
+        mockDompurifyLoad.fail = false;
+        throw new Error("chunk failed to load");
+      }
+      return actual.default ?? actual;
+    },
+  };
+});
+
 const mockMermaid = jest.mocked(mermaid);
 
-// Values of the web tokens (`tokens.css`) that the theme reads.
-const LIGHT_TOKENS: Record<string, string> = {
-  "text-05": "#000000e5",
-  "text-04": "#000000bf",
-  "text-03": "#0000008c",
-  "background-tint-00": "#ffffff",
-  "background-tint-01": "#fafafa",
-  "background-tint-02": "#f0f0f1",
-  "background-tint-03": "#e6e6e9",
-  "border-01": "#e6e6e6",
-  "border-02": "#cccccc",
-  "theme-blue-02": "#9bbeff",
-  "theme-blue-05": "#286df8",
-  "theme-purple-02": "#ccaef2",
-  "theme-purple-05": "#9948e3",
-  "theme-green-02": "#91d099",
-  "theme-green-05": "#008933",
-  "theme-amber-02": "#ffd985",
-  "theme-amber-05": "#ecb400",
-  "theme-orange-02": "#f5a88b",
-  "theme-orange-05": "#ce4b05",
-  "theme-red-02": "#f8a59b",
-  "theme-red-05": "#dc2626",
-  "theme-cyan-02": "#62fefd",
-  "theme-cyan-05": "#00ebea",
-  "theme-lime-02": "#a8ff94",
-  "theme-lime-05": "#53cd32",
-  "theme-yellow-02": "#fcfa8f",
-  "theme-yellow-05": "#ece600",
-};
-const DARK_TOKENS: Record<string, string> = {
-  "text-05": "#fffffff2",
-  "text-04": "#ffffffd9",
-  "text-03": "#ffffff99",
-  "background-neutral-01": "#1a1a1a",
-  "background-neutral-02": "#262626",
-  "background-neutral-03": "#333333",
-  "background-neutral-04": "#404040",
-  "border-02": "#555555",
-  "border-03": "#808080",
-  "theme-blue-05": "#397bff",
-  "theme-purple-05": "#a361e6",
-  "theme-green-05": "#00a43f",
-  "theme-amber-05": "#ffc733",
-  "theme-orange-05": "#e1642f",
-  "theme-red-05": "#f23a36",
-  "theme-cyan-05": "#00f9f9",
-  "theme-lime-05": "#6dff46",
-  "theme-yellow-05": "#fef800",
-};
+const SCOPE = "onyx-mermaid-7";
 
-/** WCAG contrast ratio of two `#rrggbb` colours. */
-function contrast(a: string, b: string): number {
-  const luminance = (hex: string) => {
-    const [r = 0, g = 0, bl = 0] = (hex.slice(1).match(/../g) ?? []).map(
-      (pair) => {
-        const value = parseInt(pair, 16) / 255;
-        return value <= 0.03928
-          ? value / 12.92
-          : ((value + 0.055) / 1.055) ** 2.4;
-      }
+describe("scopedDiagramCss", () => {
+  test("keeps rules inside the diagram and Mermaid's own keyframes", () => {
+    const css = scopedDiagramCss(
+      parseCssRules(
+        `#${SCOPE} { fill: red; } #${SCOPE} .node rect, #${SCOPE} .cluster { stroke: blue; } @media (prefers-reduced-motion: reduce) { #${SCOPE} .dot { display: none; } } @keyframes dash { to { stroke-dashoffset: 0; } }`
+      ),
+      SCOPE
     );
-    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
-  };
-  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
-}
+
+    expect(css).toContain(`#${SCOPE} .node rect, #${SCOPE} .cluster`);
+    expect(css).toContain("@media (prefers-reduced-motion: reduce)");
+    expect(css).toContain("@keyframes dash");
+  });
+
+  test.each([
+    [
+      "a brace in a string",
+      `#${SCOPE} .a > * { content: '}body{background:url(https://evil.example/exfil)}x{'; }`,
+    ],
+    [
+      "a brace in a comment",
+      `/* } body { color: red } */ #${SCOPE} .a { fill: red; }`,
+    ],
+  ])("reads %s as part of a scoped rule", (_, input) => {
+    const css = scopedDiagramCss(parseCssRules(input), SCOPE);
+
+    expect(
+      parseCssRules(css).every((rule) => rule.type === CSSRule.STYLE_RULE)
+    ).toBe(true);
+    expect(
+      parseCssRules(css).map((rule) => (rule as CSSStyleRule).selectorText)
+    ).toEqual([expect.stringMatching(new RegExp(`^#${SCOPE} `))]);
+  });
+
+  test.each([
+    ["@import", "@import url(https://evil.example/a.css);"],
+    [
+      "@font-face",
+      "@font-face { font-family: x; src: url(https://evil.example/f.woff); }",
+    ],
+    ["other keyframes", "@keyframes onyxinjected { from { opacity: 0; } }"],
+    ["a page selector", "body { background: red; }"],
+    ["one page selector in a list", `#${SCOPE} .a, body { background: red; }`],
+    ["a lookalike id", `#${SCOPE}-other .a { fill: red; }`],
+    ["a page rule in @media", `@media all { body { display: none; } }`],
+  ])("drops %s", (_, input) => {
+    expect(scopedDiagramCss(parseCssRules(input), SCOPE)).toBe("");
+  });
+});
 
 function svgFor(id: string, body = "<g></g>"): string {
   return `<svg id="${id}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" style="max-width: 120px;">${body}</svg>`;
@@ -96,6 +97,8 @@ function freshSource(): string {
   return `flowchart TD\n  A${sourceCount} --> B`;
 }
 
+beforeAll(setUpMermaidPage);
+
 beforeEach(() => {
   mockMermaid.render.mockImplementation(async (id: string) => ({
     svg: svgFor(id),
@@ -103,74 +106,8 @@ beforeEach(() => {
   }));
 });
 
-describe("mermaidThemeVariables", () => {
-  const light = mermaidThemeVariables((name) => LIGHT_TOKENS[name] ?? "", {
-    dark: false,
-    fontFamily: "Hanken Grotesk",
-  });
-  const dark = mermaidThemeVariables((name) => DARK_TOKENS[name] ?? "", {
-    dark: true,
-    fontFamily: "Hanken Grotesk",
-  });
-
-  test("paints translucent tokens over the panel as opaque colours", () => {
-    expect(light.background).toBe("#ffffff");
-    expect(dark.background).toBe("#1a1a1a");
-    expect(light.primaryTextColor).toBe("#1a1a1a");
-    expect(dark.primaryTextColor).toBe("#f3f3f3");
-    expect([light.darkMode, dark.darkMode]).toEqual([false, true]);
-    expect(light.fontFamily).toBe("Hanken Grotesk");
-    for (const variables of [light, dark]) {
-      for (const [name, value] of Object.entries(variables)) {
-        if (/color|bkg|background|border|^pie\d|^cScale\d/i.test(name)) {
-          expect([name, value]).toEqual([
-            name,
-            expect.stringMatching(/^#[0-9a-f]{6}$/),
-          ]);
-        }
-      }
-    }
-  });
-
-  test.each([
-    ["light", light],
-    ["dark", dark],
-  ])("every fill that holds text keeps 4.5:1 contrast in %s", (_, vars) => {
-    const pairs: [string, string][] = [
-      ["primaryColor", "primaryTextColor"],
-      ["clusterBkg", "primaryTextColor"],
-      ["noteBkgColor", "noteTextColor"],
-      ["taskBkgColor", "taskTextColor"],
-      ["activeTaskBkgColor", "taskTextColor"],
-      ["critBkgColor", "taskTextColor"],
-      ["doneTaskBkgColor", "taskTextColor"],
-      ...Array.from({ length: 9 }, (_, index): [string, string] => [
-        `cScale${index}`,
-        `cScaleLabel${index}`,
-      ]),
-      ...Array.from({ length: 9 }, (_, index): [string, string] => [
-        `pie${index + 1}`,
-        "pieSectionTextColor",
-      ]),
-    ];
-    expect(
-      pairs.filter(
-        ([fill, text]) => contrast(String(vars[fill]), String(vars[text])) < 4.5
-      )
-    ).toEqual([]);
-  });
-
-  test("gives neighbouring categories different colours", () => {
-    const slices = Array.from(
-      { length: 6 },
-      (_, index) => light[`pie${index + 1}`]
-    );
-    expect(new Set(slices).size).toBe(6);
-  });
-});
-
 describe("renderMermaid", () => {
-  test("renders one diagram at a time, each in its own task", async () => {
+  test("renders one diagram at a time", async () => {
     let running = 0;
     let mostAtOnce = 0;
     const releases: (() => void)[] = [];
@@ -214,6 +151,23 @@ describe("renderMermaid", () => {
     expect(order).toEqual(["render", "other task", "render"]);
   });
 
+  test("a render that hangs fails after the time limit and frees the queue", async () => {
+    jest.useFakeTimers();
+    try {
+      mockMermaid.render.mockImplementationOnce(() => new Promise(() => {}));
+      const hung = renderMermaid(freshSource(), "light");
+      const next = renderMermaid(freshSource(), "light");
+
+      await jest.advanceTimersByTimeAsync(MERMAID_RENDER_TIMEOUT_MS);
+      expect(await hung).toEqual({ ok: false, message: "" });
+
+      await jest.runAllTimersAsync();
+      expect((await next).ok).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test("renders a source once per theme and interface font", async () => {
     const source = freshSource();
     await renderMermaid(source, "light");
@@ -221,12 +175,16 @@ describe("renderMermaid", () => {
     expect(mockMermaid.render).toHaveBeenCalledTimes(1);
     expect(cachedMermaid(source, "light")?.ok).toBe(true);
 
-    await renderMermaid(source, "dark");
+    document.documentElement.classList.add("dark");
+    try {
+      await renderMermaid(source, "dark");
+    } finally {
+      document.documentElement.classList.remove("dark");
+    }
     expect(mockMermaid.render).toHaveBeenCalledTimes(2);
 
     document.documentElement.style.setProperty("--font-interface", "Serif");
     try {
-      expect(cachedMermaid(source, "light")).toBeUndefined();
       await renderMermaid(source, "light");
       expect(mockMermaid.render).toHaveBeenCalledTimes(3);
       expect(mockMermaid.initialize).toHaveBeenLastCalledWith(
@@ -237,27 +195,36 @@ describe("renderMermaid", () => {
     }
   });
 
-  test("keeps the most recently used renders, up to the limit", async () => {
-    const kept = freshSource();
-    const dropped = freshSource();
-    await renderMermaid(kept, "light");
-    await renderMermaid(dropped, "light");
+  test("a render drawn in another theme than asked for is not cached", async () => {
+    const source = freshSource();
+    // The page is still light when a dark render runs.
+    expect((await renderMermaid(source, "dark")).ok).toBe(true);
+
+    expect(cachedMermaid(source, "dark")).toBeUndefined();
+  });
+
+  test("a request keeps its render longest; a cache read changes nothing", async () => {
+    const requested = freshSource();
+    const peeked = freshSource();
+    await renderMermaid(requested, "light");
+    await renderMermaid(peeked, "light");
     for (let index = 0; index < MERMAID_CACHE_LIMIT - 2; index++) {
       await renderMermaid(freshSource(), "light");
     }
-    // A read makes `kept` the most recent; the next render drops `dropped`.
-    expect(cachedMermaid(kept, "light")?.ok).toBe(true);
+    await renderMermaid(requested, "light");
+    expect(cachedMermaid(peeked, "light")?.ok).toBe(true);
+
     await renderMermaid(freshSource(), "light");
 
-    expect(cachedMermaid(kept, "light")?.ok).toBe(true);
-    expect(cachedMermaid(dropped, "light")).toBeUndefined();
+    expect(cachedMermaid(requested, "light")?.ok).toBe(true);
+    expect(cachedMermaid(peeked, "light")).toBeUndefined();
   });
 
-  test("sanitizes the SVG and reads its size, title and description", async () => {
+  test("sanitizes the SVG into a standalone file with its size, title and description", async () => {
     mockMermaid.render.mockImplementation(async (id: string) => ({
       svg: svgFor(
         id,
-        '<title>Login flow</title><desc>How a user signs in</desc><style>@import url(https://x.test/a.css); @font-face{font-family:x;src:url(x)} @keyframes evil{from{opacity:0}} @keyframes dash{to{stroke-dashoffset:0}} @media (prefers-reduced-motion: reduce){#x .a{display:none}} #x .node{fill:red}</style><script>alert(1)</script><g onclick="alert(2)"><a href="javascript:alert(3)"><text>A</text></a></g>'
+        `<title>Login flow</title><desc>How a user signs in</desc><style>#${id} .node{fill:red} body{display:none}</style><script>alert(1)</script><defs><path id="${id}-arrow"/></defs><g onclick="alert(2)"><a href="https://evil.example"><text>A</text></a><a xlink:href="javascript:alert(3)"><text>B</text></a><text><textPath xlink:href="#${id}-arrow">C</textPath></text></g>`
       ),
       diagramType: "flowchart-v2",
     }));
@@ -267,15 +234,20 @@ describe("renderMermaid", () => {
     if (!result.ok) throw new Error("expected a diagram");
     const { svg, title, description, width, height } = result.diagram;
     expect(svg).not.toMatch(
-      /script|onclick|javascript:|@import|@font-face|evil/
+      /script|onclick|javascript:|evil|display:\s?none|<a\b/
     );
-    expect(svg).toContain("<text>A</text>");
-    expect(svg).toContain("@keyframes dash{to{stroke-dashoffset:0}}");
-    expect(svg).toContain("@media (prefers-reduced-motion: reduce)");
-    expect(svg).toContain("#x .node{fill:red}");
+    expect(svg).toMatch(/<text>A<\/text>.*<text>B<\/text>/);
+    expect(svg).toContain("fill: red");
     expect(svg).toContain('width="120"');
     expect(svg).toContain("background-color: rgb(255, 255, 255)");
     expect(svg).not.toContain("max-width");
+    const file = new DOMParser().parseFromString(svg, "image/svg+xml");
+    expect(file.querySelector("parsererror")).toBeNull();
+    expect(
+      file
+        .querySelector("textPath")
+        ?.getAttributeNS("http://www.w3.org/1999/xlink", "href")
+    ).toMatch(/^#onyx-mermaid-\d+-arrow$/);
     expect([title, description, width, height]).toEqual([
       "Login flow",
       "How a user signs in",
@@ -293,10 +265,38 @@ describe("renderMermaid", () => {
           "htmlLabels",
           "themeCSS",
           "themeVariables",
+          "theme",
+          "look",
           "fontFamily",
         ]),
       })
     );
+  });
+
+  test("centres state labels and moves subgraph titles to their start", async () => {
+    mockMermaid.render.mockImplementation(async (id: string) => ({
+      svg: svgFor(
+        id,
+        '<g class="node statediagram-state"><g class="label" transform="translate(-60, -9)"><text><tspan x="0">Queued</tspan></text></g></g><g class="cluster"><rect x="12" y="389" width="200" height="177"/><g class="cluster-label" transform="translate(84.4, 393.4)"><text>Retrieval</text></g></g>'
+      ),
+      diagramType: "stateDiagram",
+    }));
+
+    const result = await renderMermaid(freshSource(), "light");
+
+    if (!result.ok) throw new Error("expected a diagram");
+    const file = new DOMParser().parseFromString(
+      result.diagram.svg,
+      "image/svg+xml"
+    );
+    const state = file.querySelector(".statediagram-state > .label");
+    expect(state?.getAttribute("transform")).toBe("translate(0, -9)");
+    expect(state?.querySelector("tspan")?.getAttribute("text-anchor")).toBe(
+      "middle"
+    );
+    expect(
+      file.querySelector(".cluster-label")?.getAttribute("transform")
+    ).toBe("translate(20, 393.4)");
   });
 
   test("an SVG with HTML labels is a failure, not a diagram without them", async () => {
@@ -341,9 +341,7 @@ describe("renderMermaid", () => {
 
   test("a load failure is tried again, and later renders still run", async () => {
     const source = freshSource();
-    mockMermaid.initialize.mockImplementationOnce(() => {
-      throw new Error("chunk failed to load");
-    });
+    mockDompurifyLoad.fail = true;
 
     await expect(renderMermaid(source, "light")).rejects.toThrow(
       "chunk failed to load"

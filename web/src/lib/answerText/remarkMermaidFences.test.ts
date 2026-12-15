@@ -16,7 +16,7 @@ function fenceStates(markdown: string): (string | boolean | undefined)[] {
     if (node.type === "code") states.push(node.data?.hProperties?.dataMermaid);
     node.children?.forEach(visit);
   };
-  visit(parser.runSync(parser.parse(markdown), markdown));
+  visit(parser.runSync(parser.parse(markdown)));
   return states;
 }
 
@@ -51,6 +51,19 @@ test.each([
     ["closed"],
   ],
   ["a fence in a block quote", "> ```mermaid\n> a\n> ```", ["closed"]],
+  [
+    "a tab-indented closer in a list item",
+    "- ```mermaid\n  a\n\t```",
+    ["closed"],
+  ],
+  [
+    "a block quote in a list item",
+    "- > ```mermaid\n  > a\n  > ```",
+    ["closed"],
+  ],
+  ["a closing fence with a CRLF", "```mermaid\r\na\r\n```\r\n", ["closed"]],
+  // Its block quote ended it without a closing fence.
+  ["a fence that its container ends", "> ```mermaid\n> a\n\nAfter", ["open"]],
   ["only the opening line", "```mermaid", ["open"]],
   ["a fence still streaming", "```mermaid\ngraph TD\n  A --", ["open"]],
   ["a fence ending in a newline", "```mermaid\ngraph TD\n", ["open"]],
