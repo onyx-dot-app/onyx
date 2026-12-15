@@ -13153,9 +13153,6 @@
         "cancelButton": {
           "label": "Abbrechen"
         },
-        "copyLinkButton": {
-          "label": "Link kopieren"
-        },
         "createLinkButton": {
           "label": "Freigabelink erstellen"
         },
@@ -13166,9 +13163,9 @@
           "message": "Ein Fehler ist aufgetreten"
         },
         "header": {
-          "description": "Alle bestehenden und zukünftigen Nachrichten in diesem Chat werden geteilt.",
-          "sharedTitle": "Chat geteilt",
-          "title": "Diesen Chat teilen"
+          "description": "Ein privater Chat gehört nur Ihnen. Wenn Sie ihn teilen, kann ihn jede Person in Ihrer Organisation mit dem Link lesen, auch jede spätere Nachricht. Antworten kann sie nicht.",
+          "title": "Chat teilen",
+          "descriptionAnonymous": "Ein privater Chat gehört nur Ihnen. Wenn Sie ihn teilen, kann ihn jede Person mit dem Link lesen, ob angemeldet oder nicht, auch jede spätere Nachricht. Antworten kann sie nicht."
         },
         "linkInput": {
           "copyTooltip": "Link kopieren"

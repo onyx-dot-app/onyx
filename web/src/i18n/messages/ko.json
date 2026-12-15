@@ -13153,9 +13153,6 @@
         "cancelButton": {
           "label": "취소"
         },
-        "copyLinkButton": {
-          "label": "링크 복사"
-        },
         "createLinkButton": {
           "label": "공유 링크 만들기"
         },
@@ -13166,9 +13163,9 @@
           "message": "오류가 발생했습니다"
         },
         "header": {
-          "description": "이 채팅의 기존 메시지와 이후 메시지가 모두 공유됩니다.",
-          "sharedTitle": "채팅이 공유됨",
-          "title": "이 채팅 공유"
+          "description": "비공개 채팅은 나만 볼 수 있습니다. 공유하면 링크가 있는 조직 내 누구나, 이후에 추가하는 메시지까지 읽을 수 있습니다. 답장은 할 수 없습니다.",
+          "title": "채팅 공유",
+          "descriptionAnonymous": "비공개 채팅은 나만 볼 수 있습니다. 공유하면 링크가 있는 누구나, 로그인 여부와 관계없이, 이후에 추가하는 메시지까지 읽을 수 있습니다. 답장은 할 수 없습니다."
         },
         "linkInput": {
           "copyTooltip": "링크 복사"

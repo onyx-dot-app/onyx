@@ -13153,9 +13153,6 @@
         "cancelButton": {
           "label": "Annuler"
         },
-        "copyLinkButton": {
-          "label": "Copier le lien"
-        },
         "createLinkButton": {
           "label": "Créer un lien de partage"
         },
@@ -13166,9 +13163,9 @@
           "message": "Une erreur s'est produite"
         },
         "header": {
-          "description": "Tous les messages existants et futurs de cette discussion seront partagés.",
-          "sharedTitle": "Discussion partagée",
-          "title": "Partager cette discussion"
+          "description": "Une discussion privée n'appartient qu'à vous. Partagez-la, et toute personne de votre organisation qui a le lien peut la lire, avec chaque message que vous ajoutez ensuite. Elle ne peut pas répondre.",
+          "title": "Partager la discussion",
+          "descriptionAnonymous": "Une discussion privée n'appartient qu'à vous. Partagez-la, et toute personne qui a le lien peut la lire, connectée ou non, avec chaque message que vous ajoutez ensuite. Elle ne peut pas répondre."
         },
         "linkInput": {
           "copyTooltip": "Copier le lien"

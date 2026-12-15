@@ -119,13 +119,13 @@ test.describe("Share Chat Session Modal", () => {
       timeout: 5000,
     });
 
-    await expect(share.submit).toHaveText("Copy Link");
-    await expect(share.dialog).toHaveAccessibleName(/^Chat shared/);
-    await expect(share.cancel).toBeHidden();
-
-    // The button stays disabled (isLoading) until refreshChatSessions
-    // completes; wait for the settled state so the screenshot doesn't race it
-    await expect(share.submit).toBeEnabled();
+    // The chat is shared: its one action now takes the share back, and it
+    // is off while the shared choice stays picked.
+    await expect(share.submit).toHaveText("Make Private");
+    await expect(share.submit).toBeDisabled();
+    await share.expectSettled();
+    await expect(share.dialog).toHaveAccessibleName(/^Share Chat/);
+    await expect(share.cancel).toBeVisible();
 
     await expectElementScreenshot(share.dialog, {
       name: "share-modal-link-created",
@@ -135,7 +135,7 @@ test.describe("Share Chat Session Modal", () => {
     await share.dismiss();
   });
 
-  test("Copy Link triggers clipboard copy", async () => {
+  test("the link field's button copies the link", async () => {
     await page
       .context()
       .grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -143,9 +143,7 @@ test.describe("Share Chat Session Modal", () => {
 
     await expect(share.link).toBeVisible({ timeout: 5000 });
 
-    await expect(share.submit).toHaveText("Copy Link");
-
-    await share.submit.click();
+    await share.copyLink();
 
     await chatPage.expectClipboardText(await share.link.inputValue());
 
