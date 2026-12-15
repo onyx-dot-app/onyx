@@ -404,6 +404,7 @@ describe("a message from the visual", () => {
   test("a link opens only after the user confirms it", () => {
     const open = jest.spyOn(window, "open").mockImplementation(() => null);
     renderCard({ code: HTML, send: null });
+    userActive = true;
     act(() => frame()!.focus());
     fromBridge({ type: "link", url: "javascript:alert(1)" });
     expect(screen.queryByTestId("widget-link")).toBeNull();
@@ -424,9 +425,17 @@ describe("a message from the visual", () => {
     open.mockRestore();
   });
 
+  test("a link without a user action asks nothing", () => {
+    renderCard({ code: HTML });
+    act(() => frame()!.focus());
+    fromBridge({ type: "link", url: "https://example.com" });
+    expect(screen.queryByTestId("widget-link")).toBeNull();
+  });
+
   test("Cancel closes the link and opens nothing", () => {
     const open = jest.spyOn(window, "open").mockImplementation(() => null);
     renderCard({ code: HTML });
+    userActive = true;
     act(() => frame()!.focus());
     fromBridge({ type: "link", url: "https://example.com" });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));

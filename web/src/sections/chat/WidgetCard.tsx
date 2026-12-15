@@ -219,7 +219,11 @@ export const WidgetCard = memo(function WidgetCard({
         case "link": {
           // A link opens only after the user confirms it here, also in a
           // shared chat; the same user action gate as a message applies.
-          if (document.activeElement !== frame) return;
+          if (
+            document.activeElement !== frame ||
+            !navigator.userActivation?.isActive
+          )
+            return;
           const now = Date.now();
           if (now - lastLinkAt.current < WIDGET_PROMPT_INTERVAL_MS) return;
           lastLinkAt.current = now;
