@@ -114,4 +114,6 @@ class ShowWidgetTool(Tool):
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
         arguments = parse_tool_arguments(ShowWidgetArguments, invocation.arguments)
-        return ToolResult(content=f"Shown to the user as `{arguments.title}`.")
+        return ToolResult(
+            content=f"Shown to the user as `{arguments.title}`. Continue the reply: say what it shows."
+        )

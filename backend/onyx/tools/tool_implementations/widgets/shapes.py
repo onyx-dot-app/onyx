@@ -12,16 +12,17 @@ from onyx.tools.constants import (
 )
 
 WIDGET_GUIDE_DESCRIPTION: Final = """\
-An internal setup step: call it once before your first show_widget, \
-without mentioning it to the user, then go straight to the visual. It \
-returns the guide for drawing visuals in this chat, with a part for each \
-module that you request:
+An internal setup step, without mentioning it to the user. Call it before \
+your first show_widget with the modules of every visual you plan; call it \
+again only for a new module. Its result is for you: continue your reply \
+where you left off. It returns the guide for drawing visuals in this chat, \
+with a part for each module that you request:
 - diagram: flowcharts, architecture and process diagrams in SVG.
 - mockup: UI screens and layouts.
 - interactive: calculators, simulations and small tools with controls.
-- data_viz: choosing, labeling and building data visuals; D3.
+- chart: charts, stat tiles and dashboards with Chart.js.
+- data_viz: choosing a data form; custom data visuals with D3.
 - art: illustrations, patterns and generative art.
-- chart: standard charts with Chart.js.
 - elicitation: forms that collect the user's input as their next message."""
 
 SHOW_WIDGET_DESCRIPTION: Final = """\

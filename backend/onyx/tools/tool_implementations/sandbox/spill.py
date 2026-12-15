@@ -55,6 +55,7 @@ from onyx.tools.tool_implementations.utils import truncation_marker
 from onyx.tools.tool_implementations.web_search.utils import (
     truncate_search_result_content,
 )
+from onyx.tools.tool_implementations.widgets.shapes import WIDGET_GUIDE_TOOL_NAMES
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import start_thread_future
 
@@ -90,8 +91,8 @@ _UNKNOWN_AGE = datetime.max.replace(tzinfo=timezone.utc)
 # cut it themselves (the code mode cells, exec), page through it (read_file,
 # the skill read tools, and the library tools and the artifact tool, whose results
 # page within ARTIFACT_RESULT_MAX_CHARS or, as a manage result, are short, so a
-# spill would only be read back), or the model cites it whole. A full value
-# still spills.
+# spill would only be read back), or the model cites or follows it whole (the
+# widget guide). A full value still spills.
 _OWN_LIMITS = frozenset(
     {
         *CODE_MODE_TOOL_NAMES,
@@ -106,6 +107,7 @@ _OWN_LIMITS = frozenset(
         LibrarySearchTool.NAME,
         ArtifactTool.NAME,
         *CITEABLE_TOOLS_NAMES,
+        *WIDGET_GUIDE_TOOL_NAMES,
     }
 )
 _UNSAFE_NAME_CHARACTERS = re.compile(r"[^A-Za-z0-9_.-]")

@@ -42,7 +42,7 @@ SVG = (
     '<svg viewBox="0 0 100 40" width="100%" role="img"><title>Bar</title>'
     '<rect width="80" height="20" fill="var(--color-series-1)"/></svg>'
 )
-SHOWN = "Shown to the user as `revenue_bar`."
+SHOWN = "Shown to the user as `revenue_bar`. Continue the reply: say what it shows."
 WIDGET_TOOL_NAMES = {"show_widget", *(s.guide_name for s in WIDGET_SHAPES.values())}
 DIAGRAM_LINE = DIAGRAM_GUIDANCE.strip()
 QUESTION = {
