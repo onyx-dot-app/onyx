@@ -150,7 +150,8 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     d.scale.grid.drawTicks = false;
     d.scale.border.display = false;
     d.scale.ticks.padding = 8;
-    if (d.scales.category) d.scales.category.grid.display = false;
+    // Bars and lines along categories read without vertical grid lines.
+    if (d.scales.category) d.scales.category.grid = { display: false };
     d.plugins.legend.labels.usePointStyle = true;
     d.plugins.legend.labels.boxWidth = 8;
     d.plugins.legend.labels.boxHeight = 8;

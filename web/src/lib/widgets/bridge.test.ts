@@ -168,7 +168,7 @@ test("applies the Onyx chart theme and colours datasets without colours", () => 
       elements: { bar: {}, line: {}, point: {}, arc: {} },
       datasets: { bar: {} },
       scale: { grid: {}, border: {}, ticks: {} },
-      scales: { category: { grid: {} } },
+      scales: { category: {} },
       plugins: {
         legend: { labels: {} },
         tooltip: {},
