@@ -44,8 +44,6 @@ class ExternalAccess(BaseModel):
         return len(self.external_user_emails) + len(self.external_user_group_ids)
 
     def with_email_aliases(self, aliases: Mapping[str, str]) -> "ExternalAccess":
-        if not aliases:
-            return self
         return self.model_copy(
             update={
                 "external_user_emails": resolve_email_aliases(

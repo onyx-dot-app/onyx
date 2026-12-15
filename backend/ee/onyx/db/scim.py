@@ -800,16 +800,15 @@ def _apply_scim_string_op(
 
 
 def fetch_scim_email_aliases(db_session: Session) -> dict[str, str]:
-    """Map each other address the IdP lists for a SCIM user, lowercased, to the
-    email the user signs in with, so synced permissions that name it are stored
-    under the user. Skips an address that an account signs in with or that the
-    IdP lists for more than one user."""
+    """Map each other lowercased address in a SCIM user's `emails` to the
+    user's sign-in email. Skips an address another account signs in with or
+    that more than one user lists, as its owner is not certain."""
     rows = db_session.execute(
         select(User.email, ScimUserMapping.scim_emails_json)  # ty: ignore[no-matching-overload]
         .select_from(ScimUserMapping)
         .join(User, User.id == ScimUserMapping.user_id)
-        # Skips only a row whose single entry is the sign-in email: it lists
-        # no other address. Another row can list a renamed user's old one.
+        # Most rows list only the sign-in email, so skip them in SQL. Keep a row
+        # whose one address is not the sign-in email, such as a renamed user's.
         .where(
             or_(
                 ScimUserMapping.scim_emails_json.like('%"value"%"value"%'),

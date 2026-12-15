@@ -9,8 +9,7 @@ EXTERNAL_GROUP_ACL_PREFIX = "external_group:"
 def resolve_email_aliases(
     emails: Iterable[str], aliases: Mapping[str, str]
 ) -> set[str]:
-    """`emails`, each one whose lowercase form `aliases` holds replaced by the
-    email it maps to."""
+    """`aliases` keys are lowercase."""
     return {aliases.get(email.lower(), email) for email in emails}
 
 

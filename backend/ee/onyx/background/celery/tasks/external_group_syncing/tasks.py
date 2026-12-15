@@ -27,7 +27,6 @@ from ee.onyx.external_permissions.sync_params import (
     get_all_cc_pair_agnostic_group_sync_sources,
     get_source_perm_sync_config,
 )
-from onyx.access.utils import resolve_email_aliases
 from onyx.background.celery.apps.app_base import task_logger
 from onyx.background.celery.celery_redis import (
     celery_get_broker_client,
@@ -518,19 +517,7 @@ def _timed_perform_external_group_sync(
                     total_entity_failures += 1
                     continue
 
-                external_user_group = (
-                    synced_item.model_copy(
-                        update={
-                            "user_emails": sorted(
-                                resolve_email_aliases(
-                                    synced_item.user_emails, email_aliases
-                                )
-                            )
-                        }
-                    )
-                    if email_aliases
-                    else synced_item
-                )
+                external_user_group = synced_item.with_email_aliases(email_aliases)
                 external_user_group_batch.append(external_user_group)
 
                 total_groups_processed += 1

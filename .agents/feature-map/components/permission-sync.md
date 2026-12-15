@@ -156,8 +156,8 @@ for unknown emails (`db/users.py:batch_add_ext_perm_user_if_not_exists`). A
 group change needs no index write: chunks hold group IDs, and a user's groups
 are read at query time.
 
-**SCIM email aliases.** An address the IdP lists in a SCIM user's `emails`,
-other than the sign-in email, is stored as that user's email.
+**SCIM email aliases.** Synced permissions that name another address in a
+SCIM user's `emails` store the user's sign-in email instead.
 `ee/onyx/db/scim.py:fetch_scim_email_aliases` builds the map. Doc sync, group
 sync, indexing (`indexing_pipeline.index_doc_batch_prepare`) and indexed folder
 permissions (`run_docfetching.cache_and_upsert_hierarchy_nodes`) apply it before

@@ -35,6 +35,7 @@ from ee.onyx.external_permissions.sync_params import (
     doc_permission_sync_seconds,
     get_source_perm_sync_config,
 )
+from onyx.access.access import with_email_aliases
 from onyx.access.models import DocExternalAccess, ElementExternalAccess
 from onyx.background.celery.apps.app_base import task_logger
 from onyx.background.celery.celery_redis import (
@@ -678,13 +679,7 @@ def connector_permission_sync_generator_task(
                     )
 
                 pending_writes.append(
-                    doc_external_access.model_copy(
-                        update={
-                            "external_access": doc_external_access.external_access.with_email_aliases(
-                                email_aliases
-                            )
-                        }
-                    )
+                    with_email_aliases(doc_external_access, email_aliases)
                 )
                 # Every yielded element is progress, even from a source that
                 # never reports it
@@ -710,23 +705,16 @@ def connector_permission_sync_generator_task(
                 total_docs_synced=tasks_generated,
                 docs_with_permission_errors=docs_with_errors,
             )
+            resume = checkpointer.resume if checkpointer else None
             # A resumed crawl only covered changes up to the window its chain began with
             mark_cc_pair_as_permissions_synced(
                 db_session,
                 cc_pair_id,
-                (
-                    checkpointer.resume.poll_range_end
-                    if checkpointer and checkpointer.resume
-                    else sync_started_at
-                ),
+                resume.poll_range_end if resume else sync_started_at,
             )
-        # Not after a failed write or a resumed crawl, whose window may predate
-        # the change: the next sync then reads every element again.
-        if (
-            full_resync
-            and docs_with_errors == 0
-            and not (checkpointer and checkpointer.resume)
-        ):
+        # A failed write or a resumed crawl can leave elements with older
+        # aliases, so the pair stays pending and the next sync reads every one.
+        if full_resync and docs_with_errors == 0 and resume is None:
             mark_email_aliases_synced(cc_pair_id, email_aliases)
         if checkpointer:
             checkpointer.discard()
