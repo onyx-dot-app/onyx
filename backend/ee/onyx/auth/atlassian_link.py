@@ -1,7 +1,4 @@
-from enum import Enum
-
 import requests
-from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from ee.onyx.configs.app_configs import (
@@ -11,6 +8,11 @@ from ee.onyx.configs.app_configs import (
 from ee.onyx.db.user_linked_email import (
     fetch_linked_email_rows,
     replace_linked_emails__no_commit,
+)
+from ee.onyx.server.linked_emails.models import (
+    AtlassianLinkAttempt,
+    AtlassianLinkResult,
+    AtlassianProfile,
 )
 from onyx.auth.oauth_token_manager import exchange_oauth_code_for_token
 from onyx.cache.factory import get_cache_backend
@@ -56,33 +58,10 @@ _FLOW_PARAMS: OAuthFlowParams | None = (
 )
 
 
-class AtlassianLinkResult(str, Enum):
-    """The account settings page shows a toast for each value."""
-
-    LINKED = "atlassian_linked"
-    # The email is the user's sign-in email or is already linked by SCIM.
-    ALREADY_YOURS = "atlassian_link_already_yours"
-    CANCELLED = "atlassian_link_cancelled"
-    CONFLICT = "atlassian_link_conflict"
-    FAILED = "atlassian_link_failed"
-
-
-class _AtlassianLinkAttempt(BaseModel):
-    pass
-
-
-class _AtlassianProfile(BaseModel):
-    account_type: str
-    account_status: str
-    email: str
-    # Not in Atlassian's documented response. Honored when present.
-    email_verified: bool | None = None
-
-
 _ATTEMPTS = AuthorizationAttemptStore(
     cache_backend_provider=get_cache_backend,
     namespace="atlassian-link",
-    payload_type=_AtlassianLinkAttempt,
+    payload_type=AtlassianLinkAttempt,
 )
 
 
@@ -102,7 +81,7 @@ def _flow_params() -> OAuthFlowParams:
 def start_atlassian_link(user: User) -> str:
     params = _flow_params()
     state = generate_authorization_state()
-    _ATTEMPTS.store(owner_id=str(user.id), state=state, payload=_AtlassianLinkAttempt())
+    _ATTEMPTS.store(owner_id=str(user.id), state=state, payload=AtlassianLinkAttempt())
     return build_authorization_url(
         authorization_url=params.authorization_url,
         client_id=params.client_id,
@@ -135,7 +114,7 @@ def _fetch_atlassian_email(access_token: str) -> str:
                 allow_redirects=False,
             )
             response.raise_for_status()
-            profile = _AtlassianProfile.model_validate(response.json())
+            profile = AtlassianProfile.model_validate(response.json())
     except (requests.RequestException, ValueError) as error:
         logger.warning("Atlassian profile request failed: %s", type(error).__name__)
         raise OnyxError(

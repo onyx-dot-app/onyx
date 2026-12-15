@@ -113,16 +113,15 @@ build_access_filters_for_user(user, db_session)
 `user.prior_emails` keeps old addresses in the ACL, because indexed ACLs name
 the old address until the source re-syncs.
 
-A user's linked emails (`user_linked_email`, written from the SCIM `emails`
-list by `ee/onyx/db/scim.py`) are other addresses of the same person, such as
-an Atlassian account with a different email. They are Enterprise only. SCIM
-and the Atlassian sign-in on the account settings page
-(`ee/onyx/auth/atlassian_link.py`) write them, and
-`ee/onyx/db/user_linked_email.py` holds the logic. They
-match at query time, as prior emails do: the EE ACL, `ee/onyx/db/hierarchy.py`
-and, through `fetch_ee_implementation_or_noop`, `onyx/db/document_access.py`
-add them, and `ee/onyx/db/external_perm.py` counts the group memberships of the
-placeholder users for them. Censoring sources check only the login email.
+A user's linked emails (`user_linked_email`) are other addresses of the same
+person, such as an Atlassian account with a different email. They are
+Enterprise only. SCIM writes them from the `emails` list (`ee/onyx/db/scim.py`),
+and so does the Atlassian sign-in on the account settings page
+(`ee/onyx/auth/atlassian_link.py`). `ee/onyx/db/user_linked_email.py` holds the
+logic. They match at query time, as prior emails do: the EE ACL,
+`ee/onyx/db/hierarchy.py` and, through `fetch_ee_implementation_or_noop`,
+`onyx/db/document_access.py` add them, and `ee/onyx/db/external_perm.py` counts
+the group memberships of the placeholder users for them. Censoring sources check only the login email.
 Nothing is rewritten in storage, so a removed link stops granting access at
 once. An account that signs in with a linked address releases it (the `User`
 hooks in `onyx/db/models.py`).

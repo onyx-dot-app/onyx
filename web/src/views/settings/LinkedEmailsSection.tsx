@@ -17,6 +17,7 @@ import {
 } from "@opal/layouts";
 import { Button, Text, useCreateModal } from "@opal/components";
 import { SvgArrowExchange, SvgUnplug } from "@opal/icons";
+import { LineLoader } from "@opal/loaders";
 import {
   errorHandlingFetcher,
   fetchErrorDetail,
@@ -34,7 +35,7 @@ export default function LinkedEmailsSection() {
   const t = useTranslations("settings.linkedEmails");
   const navigation = useNavigation();
   const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
-  const { data, mutate } = useSWR<LinkedEmailsResponse>(
+  const { data, isLoading, mutate } = useSWR<LinkedEmailsResponse>(
     enterpriseTier ? SWR_KEYS.linkedEmails : null,
     errorHandlingFetcher
   );
@@ -83,6 +84,13 @@ export default function LinkedEmailsSection() {
     }
   }, [mutate, t, unlinkModal]);
 
+  if (isLoading) {
+    return (
+      <SettingsSection title={t("title")} description={t("description")}>
+        <LineLoader lines={2} width="1/2" />
+      </SettingsSection>
+    );
+  }
   if (!data) return null;
   const identityProviderEmails = data.linked_emails.filter(
     (link) => link.source === "SCIM"

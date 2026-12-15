@@ -3,7 +3,6 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from ee.onyx.auth.atlassian_link import (
-    AtlassianLinkResult,
     abandon_atlassian_link,
     atlassian_link_available,
     complete_atlassian_link,
@@ -12,6 +11,7 @@ from ee.onyx.auth.atlassian_link import (
 )
 from ee.onyx.db.user_linked_email import fetch_linked_email_rows
 from ee.onyx.server.linked_emails.models import (
+    AtlassianLinkResult,
     AtlassianLinkStartResponse,
     LinkedEmailSnapshot,
     LinkedEmailsResponse,
