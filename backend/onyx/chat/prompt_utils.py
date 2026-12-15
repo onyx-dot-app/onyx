@@ -841,11 +841,9 @@ def prepare_prompt(
     agent's `search_passage_cache` so that each step's search results are
     deduplicated once.
 
-    `step_context` replaces the context built from the reminder, request
-    context and file arguments. `earlier_step_context` puts the context that
-    an earlier step sent back before that step's assistant message, by message
-    id. With `replayed_thinking_ids`, only those assistant messages keep their
-    thinking."""
+    `step_context` replaces the reminder, request context and file arguments.
+    `earlier_step_context` resends a step's context before its message, and
+    only `replayed_thinking_ids` messages keep their thinking."""
     # Each message is a shallow copy; nested payloads stay shared and read-only.
     history = [
         _without_thinking(message)

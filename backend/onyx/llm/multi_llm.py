@@ -523,6 +523,20 @@ _DROP_MISMATCHED_THINKING = {"prefix_mismatch_behavior": "drop_block"}
 _THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01"
 _ANTHROPIC_BETA_HEADER = "anthropic-beta"
 
+
+def _with_anthropic_beta(headers: JsonValue, beta: str) -> dict[str, JsonValue]:
+    if not isinstance(headers, dict):
+        raise ValueError("Provider headers must be a JSON object")
+    betas = [
+        value.strip()
+        for value in str(headers.get(_ANTHROPIC_BETA_HEADER, "")).split(",")
+        if value.strip()
+    ]
+    if beta not in betas:
+        betas.append(beta)
+    return {**headers, _ANTHROPIC_BETA_HEADER: ",".join(betas)}
+
+
 # Providers not in this set forward the unknown `thinking_blocks` key verbatim,
 # so strip it for them.
 _THINKING_BLOCK_PROVIDERS = {
@@ -1328,6 +1342,7 @@ class LitellmLLM(LLM):
             model_identity_names,
             self._api_surface,
         )
+        drops_mismatched_thinking = False
 
         # Always-thinking Claude models accept no off spelling, so off there
         # means the least reasoning they take rather than the API's default.
@@ -1414,12 +1429,15 @@ class LitellmLLM(LLM):
                     optional_kwargs["output_config"] = {
                         "effort": ANTHROPIC_ADAPTIVE_REASONING_EFFORT[reasoning_effort],
                     }
-                    optional_kwargs["thinking"] = (
-                        {"type": "adaptive", "block_binding": _DROP_MISMATCHED_THINKING}
-                        if self.config.model_provider == LlmProviderNames.ANTHROPIC
+                    drops_mismatched_thinking = (
+                        self.config.model_provider == LlmProviderNames.ANTHROPIC
                         and anthropic_identity_binds_thinking_to_conversation(
                             model_identity_names
                         )
+                    )
+                    optional_kwargs["thinking"] = (
+                        {"type": "adaptive", "block_binding": _DROP_MISMATCHED_THINKING}
+                        if drops_mismatched_thinking
                         else {"type": "adaptive"}
                     )
                 else:
@@ -1544,22 +1562,10 @@ class LitellmLLM(LLM):
             user_identity=user_identity,
         )
 
-        thinking = optional_kwargs.get("thinking")
-        if isinstance(thinking, dict) and "block_binding" in thinking:
-            headers = passthrough_kwargs.get("extra_headers") or {}
-            if not isinstance(headers, dict):
-                raise ValueError("Provider headers must be a JSON object")
-            betas = [
-                beta.strip()
-                for beta in str(headers.get(_ANTHROPIC_BETA_HEADER, "")).split(",")
-                if beta.strip()
-            ]
-            if _THINKING_BINDING_BETA not in betas:
-                betas.append(_THINKING_BINDING_BETA)
-            passthrough_kwargs["extra_headers"] = {
-                **headers,
-                _ANTHROPIC_BETA_HEADER: ",".join(betas),
-            }
+        if drops_mismatched_thinking:
+            passthrough_kwargs["extra_headers"] = _with_anthropic_beta(
+                passthrough_kwargs.get("extra_headers") or {}, _THINKING_BINDING_BETA
+            )
 
         base_url = passthrough_kwargs.pop("base_url", self._api_base) or None
         # `include` is sent once: a configured list keeps its entries ahead of

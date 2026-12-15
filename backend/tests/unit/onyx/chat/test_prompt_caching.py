@@ -372,7 +372,7 @@ def test_thinking_model_keeps_each_step_context_in_place() -> None:
         {"run:0": first_context},
     )
 
-    # Every message a step's thinking was produced after is sent again unchanged.
+    # Everything sent before a step's thinking is resent unchanged.
     assert second[: len(first)] == first
     assert "First reminder" in second[len(first) - 1][1]
     assert "first step" in second[len(first)][1]

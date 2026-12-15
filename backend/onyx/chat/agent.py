@@ -363,8 +363,8 @@ class ChatFeature(AgentFeature):
         self.persona = persona
         self.base_system_prompt = base_system_prompt
         self.reminders_enabled = reminders_enabled
-        # A thinking block of these models is valid only while everything sent
-        # before it is unchanged, so the run sends each step's context again.
+        # These models invalidate a thinking block when anything before it
+        # changes, so each step's context is resent ahead of that step's message.
         self.replays_step_context = anthropic_identity_binds_thinking_to_conversation(
             model_identity_names(
                 llm.config.model_name,
@@ -790,9 +790,8 @@ class ChatFeature(AgentFeature):
                 for message_id in run_message_ids
                 if (step_index := _step_index(message_id)) in self._step_contexts
             }
-            # A thinking block of an earlier turn was sent with context that
-            # history no longer holds. Dropping the oldest blocks keeps the
-            # later ones valid.
+            # Earlier turns' thinking was sent with context that history no
+            # longer holds, so only this run's messages keep their thinking.
             replayed_thinking_ids = frozenset(run_message_ids)
         return PreparedStep(
             input_messages=input_messages,
