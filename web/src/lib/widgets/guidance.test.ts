@@ -97,7 +97,7 @@ test("each helper class that the guidance teaches has a base style", () => {
     code: "",
     live: false,
     secret: "s",
-    theme: { mode: "light", variables: {} },
+    theme: { mode: "light", variables: {}, reducedMotion: false },
     origin: "https://onyx.example.com",
   });
   expect(classes.size).toBeGreaterThan(15);

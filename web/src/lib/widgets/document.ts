@@ -182,6 +182,8 @@ const BASE_STYLE = `
 html, body { margin: 0; padding: 0; background: transparent; }
 html { overflow: auto hidden; }
 [hidden] { display: none !important; }
+/* Reduced motion, from the OS or the app: no transitions or animations. */
+:root[data-motion="reduced"] :where(*, ::before, ::after) { transition-duration: 0s !important; animation-duration: 0s !important; animation-iteration-count: 1 !important; }
 body { display: flow-root; color: var(--color-text); font: 400 14px/1.5 var(--font-sans); overflow-wrap: break-word; -webkit-font-smoothing: antialiased; }
 :where(*, ::before, ::after) { box-sizing: border-box; }
 :where(body > svg:only-child) { display: block; width: 100%; height: auto; }
@@ -365,7 +367,7 @@ export function buildWidgetDocument({
     : "";
   const body = live ? "" : compatibleWidgetCode(code);
   return (
-    `<!DOCTYPE html><html data-theme="${theme.mode}" data-mode="${theme.mode}"><head>` +
+    `<!DOCTYPE html><html data-theme="${theme.mode}" data-mode="${theme.mode}"${theme.reducedMotion ? ' data-motion="reduced"' : ""}><head>` +
     `<meta charset="utf-8">` +
     `<meta http-equiv="Content-Security-Policy" content="${widgetContentPolicy(origin)}">` +
     `<meta name="referrer" content="no-referrer">` +

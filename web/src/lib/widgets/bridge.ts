@@ -12,7 +12,8 @@
  *   `prompt {text}` from `window.onyx.sendPrompt`, once per user action
  *   in the frame.
  * - From the page, accepted only from the window that was its parent when
- *   the script ran: `theme {mode, variables}` sets the variables on `:root`
+ *   the script ran: `theme {mode, variables, reducedMotion}` sets the
+ *   variables on `:root` and `data-motion`
  *   and calls the `window.onyx.onThemeChange` callbacks; `render {code,
  *   final}` morphs the body to `code`, which a document built without the
  *   visual's code receives while the model writes it. New elements fade in.
@@ -1143,7 +1144,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         return node;
       }
     });
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+    if (!theme.reducedMotion)
       added.forEach(function (node) {
         if (node.animate && node.tagName !== "SCRIPT" && node.tagName !== "STYLE")
           node.animate([{ opacity: 0 }, { opacity: 1 }], {
@@ -1462,7 +1463,10 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     root.style.colorScheme = data.mode;
     root.setAttribute("data-theme", data.mode);
     root.setAttribute("data-mode", data.mode);
-    theme = { mode: data.mode, variables: variables };
+    var reducedMotion = data.reducedMotion === true;
+    if (reducedMotion) root.setAttribute("data-motion", "reduced");
+    else root.removeAttribute("data-motion");
+    theme = { mode: data.mode, variables: variables, reducedMotion: reducedMotion };
     colorCache = new WeakMap();
     chartLibraries.forEach(function (Chart) {
       Object.keys(Chart.instances).forEach(function (id) {
@@ -1471,7 +1475,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     });
     callbacks.slice().forEach(function (callback) {
       try {
-        callback({ mode: theme.mode, variables: Object.assign({}, variables) });
+        callback({ mode: theme.mode, variables: Object.assign({}, variables), reducedMotion: reducedMotion });
       } catch (error) {
         post({ secret: secret, type: "error" });
       }
@@ -1593,7 +1597,11 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   Object.defineProperty(window, "onyx", {
     value: Object.freeze({
       get theme() {
-        return { mode: theme.mode, variables: Object.assign({}, theme.variables) };
+        return {
+          mode: theme.mode,
+          variables: Object.assign({}, theme.variables),
+          reducedMotion: theme.reducedMotion === true
+        };
       },
       onThemeChange: function (callback) {
         if (typeof callback === "function") callbacks.push(callback);

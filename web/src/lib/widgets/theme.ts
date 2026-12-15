@@ -13,6 +13,8 @@ export type WidgetThemeMode = PaletteMode;
 export interface WidgetTheme {
   mode: WidgetThemeMode;
   variables: WidgetVariables;
+  /** The OS or the app asks for reduced motion. */
+  reducedMotion: boolean;
 }
 
 const [

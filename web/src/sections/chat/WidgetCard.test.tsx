@@ -294,11 +294,46 @@ describe("a visual that is complete when it first shows", () => {
     rerenderWith({ theme: "dark" });
     advance(50);
     expect(post).toHaveBeenCalledWith(
-      { type: "theme", mode: "dark", variables: expect.any(Object) },
+      {
+        type: "theme",
+        mode: "dark",
+        variables: expect.any(Object),
+        // The test setup's OS setting asks for reduced motion.
+        reducedMotion: true,
+      },
       "*"
     );
     expect(frame()).toBe(iframe);
     expect(iframe.getAttribute("srcdoc")).toBe(srcDoc);
+  });
+
+  test("passes the app's reduced motion to the visual", async () => {
+    // The OS asks for none; the app does.
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      ...matchMedia(query),
+      matches: false,
+    })) as typeof window.matchMedia;
+    document.documentElement.dataset.motion = "reduced";
+    try {
+      renderCard();
+      const iframe = frame()!;
+      expect(iframe.getAttribute("srcdoc")).toContain('data-motion="reduced"');
+      const post = jest.spyOn(iframe.contentWindow!, "postMessage");
+      fromBridge({ type: "ready" });
+      // The setting turns off: the visual hears it.
+      await act(async () => {
+        delete document.documentElement.dataset.motion;
+      });
+      advance(50);
+      expect(post).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "theme", reducedMotion: false }),
+        "*"
+      );
+    } finally {
+      delete document.documentElement.dataset.motion;
+      window.matchMedia = matchMedia;
+    }
   });
 });
 

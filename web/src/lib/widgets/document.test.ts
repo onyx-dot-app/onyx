@@ -12,6 +12,7 @@ const ORIGIN = "https://onyx.example.com";
 const SECRET = "frame-secret";
 const THEME: WidgetTheme = {
   mode: "dark",
+  reducedMotion: false,
   variables: {
     "--color-text": "#ffffff",
     "--font-sans": '"Inter", sans-serif',
@@ -144,6 +145,7 @@ describe("buildWidgetDocument", () => {
       theme: {
         mode: "light",
         variables: { "--font-sans": "</script><script>alert(1)</script>" },
+        reducedMotion: false,
       },
       origin: ORIGIN,
     });

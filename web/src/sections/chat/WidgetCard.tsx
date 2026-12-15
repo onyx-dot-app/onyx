@@ -8,12 +8,14 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { Button, Text } from "@opal/components";
 import { SvgAlertCircle } from "@opal/icons";
 import { BlockLoader } from "@opal/loaders";
+import { prefersReducedMotion, subscribeReducedMotion } from "@opal/utils";
 import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollContainerContext";
 import { readThemeTokens } from "@/lib/appearance/themeTokens";
 import {
@@ -94,7 +96,14 @@ export const WidgetCard = memo(function WidgetCard({
   const [unsent, setUnsent] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
   // The theme mode the frame last got, in its document or a message.
-  const frameMode = useRef<WidgetThemeMode | null>(null);
+  // The OS's or the app's reduced motion, which the visual follows too.
+  const reducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    prefersReducedMotion,
+    () => false
+  );
+  // The theme the frame last got, in its document or a message.
+  const frameTheme = useRef<string | null>(null);
   const lastAlive = useRef(0);
   const shownHeight = useRef(WIDGET_MIN_HEIGHT);
   const lastPromptAt = useRef(-Infinity);
@@ -129,7 +138,7 @@ export const WidgetCard = memo(function WidgetCard({
       crypto.getRandomValues(new Uint8Array(16)),
       (byte) => byte.toString(16).padStart(2, "0")
     ).join("");
-    frameMode.current = mode;
+    frameTheme.current = `${mode} ${reducedMotion}`;
     rendered.current = null;
     setMount({
       secret,
@@ -140,13 +149,14 @@ export const WidgetCard = memo(function WidgetCard({
         theme: {
           mode,
           variables: widgetThemeVariables(readThemeTokens(), mode),
+          reducedMotion,
         },
         origin: window.location.origin,
         secret,
         fontFaces: readWidgetFontFaces(),
       }),
     });
-  }, [near, mount, lost, hasCode, state, code, mode]);
+  }, [near, mount, lost, hasCode, state, code, mode, reducedMotion]);
 
   // A document that did not load gets one more try, as a new document with
   // the code as it is then.
@@ -278,21 +288,23 @@ export const WidgetCard = memo(function WidgetCard({
 
   // A theme change goes to the visual as a message, so it keeps its state.
   useEffect(() => {
-    if (!frame || !ready || frameMode.current === mode) return;
+    const key = `${mode} ${reducedMotion}`;
+    if (!frame || !ready || frameTheme.current === key) return;
     // The page's theme class changes in an effect after this one.
     const request = requestAnimationFrame(() => {
-      frameMode.current = mode;
+      frameTheme.current = key;
       frame.contentWindow?.postMessage(
         {
           type: "theme",
           mode,
           variables: widgetThemeVariables(readThemeTokens(), mode),
+          reducedMotion,
         },
         "*"
       );
     });
     return () => cancelAnimationFrame(request);
-  }, [frame, ready, mode]);
+  }, [frame, ready, mode, reducedMotion]);
 
   const notice = lost
     ? t("notice.unavailable")

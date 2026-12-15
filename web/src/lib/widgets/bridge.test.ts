@@ -225,9 +225,36 @@ test("takes messages only from the window that was its parent", () => {
   expect(root.getAttribute("data-theme")).toBe("dark");
   expect(root.getAttribute("data-mode")).toBe("dark");
   expect(root.style.colorScheme).toBe("dark");
-  expect(callback).toHaveBeenCalledWith(theme);
-  expect(onyx().theme).toEqual(theme);
+  expect(callback).toHaveBeenCalledWith({ ...theme, reducedMotion: false });
+  expect(onyx().theme).toEqual({ ...theme, reducedMotion: false });
   fromParent({ type: "theme", mode: "light", variables: VARIABLES });
+});
+
+test("follows the app's reduced motion: no fade, and the visual knows", () => {
+  const animate = jest.fn();
+  Object.assign(Element.prototype, { animate });
+  fromParent({ type: "render", code: "<p>Faded</p>", final: false });
+  expect(animate).toHaveBeenCalled();
+
+  animate.mockClear();
+  fromParent({
+    type: "theme",
+    mode: "light",
+    variables: VARIABLES,
+    reducedMotion: true,
+  });
+  expect(document.documentElement.getAttribute("data-motion")).toBe("reduced");
+  expect(onyx().theme).toMatchObject({ reducedMotion: true });
+  fromParent({
+    type: "render",
+    code: "<p>Faded</p><p>Still</p>",
+    final: false,
+  });
+  expect(animate).not.toHaveBeenCalled();
+
+  fromParent({ type: "theme", mode: "light", variables: VARIABLES });
+  expect(document.documentElement.hasAttribute("data-motion")).toBe(false);
+  delete (Element.prototype as { animate?: unknown }).animate;
 });
 
 test("draws partial markup in place, then runs the scripts once, in order", () => {
