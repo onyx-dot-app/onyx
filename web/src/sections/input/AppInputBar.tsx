@@ -1,5 +1,6 @@
 "use client";
 
+import { useMicBlocked } from "@/lib/voice/hooks";
 import { useNoModelsTooltip } from "@/lib/common/hooks";
 import useBrowserInfo from "@/hooks/useBrowserInfo";
 
@@ -455,7 +456,7 @@ const AppInputBar = React.memo(function AppInputBar({
     toggleTTSMute,
   } = useVoiceMode();
   const { sttEnabled } = useVoiceStatus();
-  const showMicButton = sttEnabled || isAdmin;
+  const micBlocked = useMicBlocked();
   const isVoicePlaybackActive =
     isTTSPlaying || isTTSLoading || isAwaitingAutoPlaybackStart;
   const isVoicePlaybackControllable = isVoicePlaybackActive && !isRecording;
@@ -1336,48 +1337,46 @@ const AppInputBar = React.memo(function AppInputBar({
               disabled={disabled}
             />
           )}
-          {showMicButton &&
-            (sttEnabled ? (
-              <MicrophoneButton
-                // The transcript follows the text that was there when
-                // recording started, so the tiles in that text keep their
-                // places.
-                onTranscription={(text) =>
-                  setMessage(text, composedRef.current.mentions)
-                }
-                disabled={disabled || chatState === "streaming"}
-                autoSend={user?.preferences?.voice_auto_send ?? false}
-                autoListen={user?.preferences?.voice_auto_playback ?? false}
-                isNewSession={isNewSession}
-                chatState={chatState}
-                onRecordingChange={handleRecordingChange}
-                stopRecordingRef={stopRecordingRef}
-                currentMessage={message}
-                onRecordingStart={() => {}}
-                // Like `setMessage`, keep only the mentions whose `/name`
-                // is still in the text.
-                onAutoSend={(text) =>
-                  submitMessage({
-                    message: text,
-                    mentions: placeMentions(text, composedRef.current.mentions),
-                  })
-                }
-                onAudioLevel={setAudioLevel}
-              />
-            ) : (
-              // Its tooltip can hold a link, so it is `Disabled`'s
-              <Disabled
+          {sttEnabled &&
+            micBlocked && (
+              // The browser never asks again once the user blocks the site, so
+              // a click could only fail.
+              <Button
                 disabled
-                tooltip={noModelsTooltip("voice")}
-                tooltipSide="top"
-              >
-                <Button
-                  icon={SvgMicrophone}
-                  aria-label={t("appInputBar.voiceSetupButton.ariaLabel")}
-                  prominence="tertiary"
-                />
-              </Disabled>
-            ))}
+                icon={SvgMicrophone}
+                aria-label={t("microphoneButton.startRecording.ariaLabel")}
+                prominence="tertiary"
+                tooltip={t("microphoneButton.blocked.tooltip")}
+              />
+            )}
+          {sttEnabled && !micBlocked && (
+            <MicrophoneButton
+              // The transcript follows the text that was there when
+              // recording started, so the tiles in that text keep their
+              // places.
+              onTranscription={(text) =>
+                setMessage(text, composedRef.current.mentions)
+              }
+              disabled={disabled || chatState === "streaming"}
+              autoSend={user?.preferences?.voice_auto_send ?? false}
+              autoListen={user?.preferences?.voice_auto_playback ?? false}
+              isNewSession={isNewSession}
+              chatState={chatState}
+              onRecordingChange={handleRecordingChange}
+              stopRecordingRef={stopRecordingRef}
+              currentMessage={message}
+              onRecordingStart={() => {}}
+              // Like `setMessage`, keep only the mentions whose `/name`
+              // is still in the text.
+              onAutoSend={(text) =>
+                submitMessage({
+                  message: text,
+                  mentions: placeMentions(text, composedRef.current.mentions),
+                })
+              }
+              onAudioLevel={setAudioLevel}
+            />
+          )}
         </div>
 
         {/* The main button sends the text, so Stop stays here. */}

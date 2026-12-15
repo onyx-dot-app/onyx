@@ -11925,9 +11925,6 @@
           "readLabel": "Read this tab",
           "readingLabel": "Reading tab..."
         },
-        "voiceSetupButton": {
-          "ariaLabel": "Set up voice"
-        },
         "pendingMessages": {
           "keyboardHint": "Enter to send · Ctrl or Command + Enter to queue",
           "multiModelHint": "Queueing is unavailable while comparing models. Choose one model to queue messages.",
@@ -11998,6 +11995,9 @@
         },
         "stopRecording": {
           "ariaLabel": "Stop Recording"
+        },
+        "blocked": {
+          "tooltip": "Microphone access is blocked. Allow it in your browser's site settings first before continuing."
         }
       },
       "pasteTilePopover": {

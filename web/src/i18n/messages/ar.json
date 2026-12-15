@@ -11925,9 +11925,6 @@
           "readLabel": "قراءة هذا التبويب",
           "readingLabel": "جارٍ قراءة التبويب..."
         },
-        "voiceSetupButton": {
-          "ariaLabel": "إعداد الصوت"
-        },
         "pendingMessages": {
           "keyboardHint": "Enter للإرسال · Ctrl أو Command + Enter للإضافة إلى القائمة",
           "multiModelHint": "لا يمكن إضافة الرسائل إلى قائمة الانتظار أثناء مقارنة النماذج. اختر نموذجًا واحدًا لاستخدام قائمة الانتظار.",
@@ -11998,6 +11995,9 @@
         },
         "stopRecording": {
           "ariaLabel": "إيقاف التسجيل"
+        },
+        "blocked": {
+          "tooltip": "الوصول إلى الميكروفون محظور. اسمح به في إعدادات الموقع في متصفحك أولًا قبل المتابعة."
         }
       },
       "pasteTilePopover": {

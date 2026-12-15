@@ -11925,9 +11925,6 @@
           "readLabel": "Ler esta aba",
           "readingLabel": "Lendo a aba..."
         },
-        "voiceSetupButton": {
-          "ariaLabel": "Configurar voz"
-        },
         "pendingMessages": {
           "keyboardHint": "Enter para enviar · Ctrl ou Command + Enter para enfileirar",
           "multiModelHint": "Não é possível colocar mensagens na fila ao comparar modelos. Escolha um modelo para usar a fila.",
@@ -11998,6 +11995,9 @@
         },
         "stopRecording": {
           "ariaLabel": "Parar gravação"
+        },
+        "blocked": {
+          "tooltip": "O acesso ao microfone está bloqueado. Permita-o primeiro nas configurações do site do seu navegador."
         }
       },
       "pasteTilePopover": {

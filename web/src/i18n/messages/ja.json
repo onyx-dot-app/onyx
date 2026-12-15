@@ -11925,9 +11925,6 @@
           "readLabel": "このタブを読み取る",
           "readingLabel": "タブを読み取り中..."
         },
-        "voiceSetupButton": {
-          "ariaLabel": "音声を設定"
-        },
         "pendingMessages": {
           "keyboardHint": "Enterで送信 · CtrlまたはCommand + Enterでキューに追加",
           "multiModelHint": "モデルの比較中はキューに追加できません。キューを使うにはモデルを1つ選んでください。",
@@ -11998,6 +11995,9 @@
         },
         "stopRecording": {
           "ariaLabel": "録音を停止"
+        },
+        "blocked": {
+          "tooltip": "マイクへのアクセスがブロックされています。続行する前に、ブラウザのサイト設定で許可してください。"
         }
       },
       "pasteTilePopover": {

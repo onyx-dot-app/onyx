@@ -11925,9 +11925,6 @@
           "readLabel": "读取此标签页",
           "readingLabel": "正在读取标签页..."
         },
-        "voiceSetupButton": {
-          "ariaLabel": "设置语音"
-        },
         "pendingMessages": {
           "keyboardHint": "Enter 发送 · Ctrl 或 Command + Enter 加入队列",
           "multiModelHint": "比较模型时无法加入队列。请选择一个模型以使用队列。",
@@ -11998,6 +11995,9 @@
         },
         "stopRecording": {
           "ariaLabel": "停止录音"
+        },
+        "blocked": {
+          "tooltip": "麦克风访问已被阻止。请先在浏览器的站点设置中允许访问，然后再继续。"
         }
       },
       "pasteTilePopover": {

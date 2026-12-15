@@ -11925,9 +11925,6 @@
           "readLabel": "Lire cet onglet",
           "readingLabel": "Lecture de l'onglet..."
         },
-        "voiceSetupButton": {
-          "ariaLabel": "Configurer la voix"
-        },
         "pendingMessages": {
           "keyboardHint": "Entrée pour envoyer · Ctrl ou Commande + Entrée pour mettre en attente",
           "multiModelHint": "La file d'attente n'est pas disponible pendant la comparaison de modèles. Choisissez un modèle pour mettre des messages en file.",
@@ -11998,6 +11995,9 @@
         },
         "stopRecording": {
           "ariaLabel": "Arrêter l'enregistrement"
+        },
+        "blocked": {
+          "tooltip": "L’accès au microphone est bloqué. Autorisez-le d’abord dans les paramètres du site de votre navigateur."
         }
       },
       "pasteTilePopover": {

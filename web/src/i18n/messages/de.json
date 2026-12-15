@@ -11925,9 +11925,6 @@
           "readLabel": "Diesen Tab lesen",
           "readingLabel": "Tab wird gelesen..."
         },
-        "voiceSetupButton": {
-          "ariaLabel": "Sprachfunktion einrichten"
-        },
         "pendingMessages": {
           "keyboardHint": "Enter zum Senden · Strg oder Command + Enter zum Einreihen",
           "multiModelHint": "Beim Vergleichen von Modellen ist das Einreihen nicht verfügbar. Wählen Sie ein Modell, um Nachrichten einzureihen.",
@@ -11998,6 +11995,9 @@
         },
         "stopRecording": {
           "ariaLabel": "Aufnahme stoppen"
+        },
+        "blocked": {
+          "tooltip": "Der Mikrofonzugriff ist blockiert. Erlauben Sie ihn zuerst in den Website-Einstellungen Ihres Browsers."
         }
       },
       "pasteTilePopover": {
