@@ -119,7 +119,6 @@ def seeded_nodes(db_session: Session) -> Generator[list[HierarchyNode], None, No
 
     yield nodes
 
-    # Cleanup
     for node in nodes:
         db_session.delete(node)
     db_session.commit()

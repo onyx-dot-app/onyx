@@ -49,7 +49,6 @@ if [ "${lane}" = full ]; then
     echo "the full lane needs KVM_PYTHON (a Python with backend/requirements/default.txt)" >&2
     exit 1
   }
-  # Absolute, but not resolved: a venv python is a symlink.
   KVM_PYTHON="$(cd "$(dirname "${KVM_PYTHON}")" && pwd)/$(basename "${KVM_PYTHON}")"
   export KVM_PYTHON
 fi
@@ -88,7 +87,6 @@ cleanup_vms() {
   # A Go test timeout panic does not run t.Cleanup.
   # shellcheck disable=SC2086
   docker rm -f ${containers} >/dev/null 2>&1 || true
-  # Jailed Firecracker processes have their root in the data dir.
   for proc in /proc/[0-9]*; do
     case "$(readlink "${proc}/root" 2>/dev/null)" in "${xfs}"/*) kill -KILL "${proc#/proc/}" 2>/dev/null || true ;; esac
   done
@@ -119,7 +117,6 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 step() { echo "== $(date -u +%H:%M:%S) $*"; }
-# show_logs DIR: the tails of the test and guest console logs under DIR.
 show_logs() {
   while IFS= read -r log; do
     echo "== ${log}" >&2
@@ -131,7 +128,6 @@ uname -a
 "${artifacts}/firecracker" --version | head -1
 mkdir -p "${work}/bin" "${work}/logs" "${xfs}"
 
-# The agent clones template files with reflinks: XFS with reflink=1.
 step "XFS data dir"
 truncate -s 100G "${work}/xfs.img"
 mkfs.xfs -q -f -m reflink=1 "${work}/xfs.img"
@@ -157,7 +153,6 @@ pull_as() {
 pull_as "${source_image}" "${source_image}"
 mkdir -p "${work}/agent-image"
 if [ -n "${KVM_AGENT_IMAGE:-}" ]; then
-  # Some tests pass the agent binary as the command: no entrypoint.
   printf 'FROM %s\nENTRYPOINT []\n' "${KVM_AGENT_IMAGE}" >"${work}/agent-image/Dockerfile"
 else
   cat >"${work}/agent-image/Dockerfile" <<EOF
@@ -168,8 +163,6 @@ EOF
 fi
 docker build -q -t craft-fc-kvm-agent:local "${work}/agent-image" >/dev/null
 
-# The kit root drive: the source image with fc-init and the prototype guest
-# agent (fc-agent.py, vsock port 52).
 step "kit root drive"
 img="${work}/img"
 tree="${work}/kit-tree"

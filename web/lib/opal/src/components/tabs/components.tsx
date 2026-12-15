@@ -27,10 +27,6 @@ import {
 } from "@opal/components/tabs/hooks";
 import { useOpalStrings } from "@opal/strings";
 
-/* =============================================================================
-   TABS ROOT
-   ============================================================================= */
-
 // Tabs are laid out horizontally only, so the Radix `orientation` is omitted.
 interface TabsRootProps extends WithoutStyles<
   Omit<React.ComponentProps<typeof TabsPrimitive.Root>, "orientation">
@@ -87,10 +83,6 @@ function TabsRoot({
   );
 }
 
-/* =============================================================================
-   TABS LIST
-   ============================================================================= */
-
 interface TabsListProps extends WithoutStyles<
   React.ComponentProps<typeof TabsPrimitive.List>
 > {
@@ -125,12 +117,16 @@ function TabsList({
   // appears on the next tab, not first on this one.
   const keyMovedFocusRef = useRef(false);
   const strings = useOpalStrings();
-  const { variant } = useTabsContext() ?? { variant: "contained" as const };
+  const { variant, activeValue } = useTabsContext() ?? {
+    variant: "contained" as const,
+    activeValue: undefined,
+  };
   const isPill = variant === "pill" || variant === "underline";
 
   const { style: indicatorStyle, measured } = useTabIndicator(
     listRef,
-    isPill ? rowRef : listRef
+    isPill ? rowRef : listRef,
+    activeValue
   );
   // The indicators slide between tabs, but not on their first placement.
   const indicatorState = { "data-measured": measured || undefined };
@@ -321,10 +317,6 @@ function TabsList({
   );
 }
 
-/* =============================================================================
-   TABS TRIGGER
-   ============================================================================= */
-
 interface TabsTriggerProps extends WithoutStyles<
   Omit<React.ComponentProps<typeof TabsPrimitive.Trigger>, "children">
 > {
@@ -340,6 +332,11 @@ interface TabsTriggerProps extends WithoutStyles<
   icon?: IconFunctionComponent;
   /** Show a loading spinner after the label. */
   isLoading?: boolean;
+  /**
+   * Shows a blue dot after the label, e.g. for something that waits on a
+   * person. The text is the dot's accessible name.
+   */
+  marker?: string;
 }
 
 function TabsTrigger({
@@ -347,6 +344,7 @@ function TabsTrigger({
   tooltipSide = "top",
   icon,
   isLoading,
+  marker,
   description,
 
   ref,
@@ -407,6 +405,13 @@ function TabsTrigger({
             "ms-1 interactive-foreground-icon",
             variant === "contained" ? "size-4" : "size-3"
           )}
+        />
+      )}
+      {marker && (
+        <span
+          role="img"
+          aria-label={marker}
+          className="ms-1.5 size-2 shrink-0 rounded-full bg-status-info-05"
         />
       )}
     </>
@@ -472,9 +477,6 @@ function TabsTrigger({
   return trigger;
 }
 
-/* =============================================================================
-   TABS CONTENT
-   ============================================================================= */
 interface TabsContentProps extends WithoutStyles<
   React.ComponentProps<typeof TabsPrimitive.Content>
 > {
@@ -504,10 +506,6 @@ function TabsContent({
     </TabsPrimitive.Content>
   );
 }
-
-/* =============================================================================
-   EXPORTS
-   ============================================================================= */
 
 const Tabs = Object.assign(TabsRoot, {
   List: TabsList,

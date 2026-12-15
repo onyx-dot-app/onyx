@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from onyx.configs.constants import USER_FILE_PROCESSING_MAX_ATTEMPTS
 from onyx.db.enums import UserFileStatus
 from onyx.db.models import Persona, Project__UserFile, User, UserFile
+from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.file_store.models import ChatFileInput, FileDescriptor, UserFileMetadata
 from onyx.utils.logger import setup_logger
 
@@ -31,12 +32,8 @@ def fetch_chunk_counts_for_user_files(
 
     results = db_session.execute(stmt).all()
 
-    # Create a dictionary of user_file_id to chunk_count
     chunk_counts = {str(row.id): row.chunk_count or 0 for row in results}
 
-    # Return a list of tuples, preserving `None` for documents not found or with
-    # an unknown chunk count. Callers should handle the `None` case and fall
-    # back to an existence check against the vector DB if necessary.
     return [
         (user_file_id, chunk_counts.get(user_file_id, 0))
         for user_file_id in user_file_ids
@@ -47,7 +44,6 @@ def calculate_user_files_token_count(file_ids: list[UUID], db_session: Session) 
     """Calculate total token count for specified files"""
     total_tokens = 0
 
-    # Get tokens from individual files
     if file_ids:
         file_tokens = (
             db_session.query(func.sum(UserFile.token_count))
@@ -253,8 +249,8 @@ def fetch_user_files_with_access_relationships(
     When eager_load_groups is True, Persona.groups is also loaded so that
     callers can extract user-group names without a second DB round-trip."""
     persona_sub_options = [
-        selectinload(Persona.users),
-        selectinload(Persona.user),
+        selectinload(Persona.users).options(*SKIP_USER_PERMISSIONS),
+        selectinload(Persona.user).options(*SKIP_USER_PERMISSIONS),
     ]
     if eager_load_groups:
         persona_sub_options.append(selectinload(Persona.groups))
@@ -262,7 +258,7 @@ def fetch_user_files_with_access_relationships(
     return (
         db_session.query(UserFile)
         .options(
-            joinedload(UserFile.user),
+            joinedload(UserFile.user).options(*SKIP_USER_PERMISSIONS),
             selectinload(UserFile.assistants).options(*persona_sub_options),
         )
         .filter(UserFile.id.in_(user_file_ids))

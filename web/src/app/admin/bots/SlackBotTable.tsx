@@ -50,7 +50,6 @@ export const SlackBotTable = ({ slackBots }: { slackBots: SlackBot[] }) => {
   const { appName } = useSettings();
   const [page, setPage] = useState(1);
 
-  // sort by id for consistent ordering
   slackBots.sort((a, b) => {
     if (a.id < b.id) {
       return -1;
@@ -106,9 +105,7 @@ export const SlackBotTable = ({ slackBots }: { slackBots: SlackBot[] }) => {
                   </Badge>
                 </TableCell>
                 <TableCell>{slackBot.configs_count}</TableCell>
-                <TableCell>
-                  {/* Add any action buttons here if needed */}
-                </TableCell>
+                <TableCell></TableCell>
               </ClickableTableRow>
             );
           })}

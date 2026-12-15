@@ -2,8 +2,7 @@
 functions and deferred namespaces of the code mode run tool's description,
 and the system prompt's tool guidance. Every model family uses this order;
 the family's tools fill the same slots. The order is fixed for a set of
-tools, so the tool definitions stay byte-identical across steps. Chat agents
-apply it; deep research agents offer their fixed tool set unchanged."""
+tools, so the tool definitions stay byte-identical across steps."""
 
 from enum import IntEnum, auto
 from typing import TYPE_CHECKING
@@ -29,15 +28,16 @@ class ToolRank(IntEnum):
     WEB_SEARCH = auto()
     OPEN_URL = auto()
     READ_FILE = auto()
+    LIST_FILES = auto()
     POSTGRES_QUERY = auto()
     IMAGE_GENERATION = auto()
     MEMORY = auto()
     KNOWLEDGE_GRAPH = auto()
     SKILLS_LIST = auto()
     SKILLS_READ = auto()
-    # Copies a skill's files into the sandbox: a skill operation, though it
-    # runs in the VM.
     SKILLS_LOAD = auto()
+    SKILL_FILES = auto()
+    SKILL_FILE_EDIT = auto()
     SPAWN_AGENT = auto()
     LIST_AGENTS = auto()
     INTERRUPT_AGENT = auto()
@@ -45,7 +45,6 @@ class ToolRank(IntEnum):
     WAIT_AGENT = auto()
     QUESTION = auto()
     SCHEDULED_TASKS = auto()
-    # MCP, OpenAPI and custom tools.
     INTEGRATION = auto()
 
 

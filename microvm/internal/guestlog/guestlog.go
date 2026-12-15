@@ -194,7 +194,6 @@ func (s *Shipper) Release(vm agent.VM) {
 	s.init()
 	t := s.tail[vm.SandboxID]
 	if t != nil && t.vm.Generation > vm.Generation {
-		// The files belong to a newer VM.
 		return
 	}
 	if t == nil || t.vm.Generation < vm.Generation {
@@ -249,8 +248,6 @@ func (s *Shipper) newTail(vm agent.VM, adopted bool) *vmTail {
 	return t
 }
 
-// pumpLocked ships the new bytes of one VM within its budget and the node's.
-// final: also ship an unterminated last line.
 func (s *Shipper) pumpLocked(t *vmTail, now time.Time, final bool) {
 	t.budget.refill(now)
 	for _, f := range t.files {
@@ -268,7 +265,6 @@ func (s *Shipper) pumpLocked(t *vmTail, now time.Time, final bool) {
 func (s *Shipper) readFile(t *vmTail, f *fileTail, final bool) (shipped, dropped int) {
 	fh, err := os.OpenFile(f.path, os.O_RDWR, 0)
 	if err != nil {
-		// Not there yet, or removed with the VM.
 		return 0, 0
 	}
 	defer func() { _ = fh.Close() }()
@@ -278,7 +274,6 @@ func (s *Shipper) readFile(t *vmTail, f *fileTail, final bool) (shipped, dropped
 	}
 	size := st.Size()
 	if size < f.off {
-		// Truncated or replaced: start over.
 		f.off, f.partial, f.skipLine, f.punched = 0, nil, false, 0
 	}
 	if s.ShipOff {
@@ -303,7 +298,6 @@ func (s *Shipper) readFile(t *vmTail, f *fileTail, final bool) (shipped, dropped
 		s.lines(t, f, buf[:n])
 	}
 	if rest := size - f.off; rest > 0 && n < avail {
-		// Over budget: skip to the current end of the file.
 		f.off, f.partial, f.skipLine = size, nil, !endsLine(fh, size)
 		dropped = int(rest)
 	}
@@ -367,7 +361,6 @@ func (s *Shipper) capFailed(t *vmTail, f *fileTail, err error) {
 		append(s.vmAttrs(t, f.stream), slog.String("path", f.path), slog.String("err", err.Error()))...)
 }
 
-// atEnd returns the size of a file and whether its last line is unfinished.
 func atEnd(path string) (int64, bool) {
 	fh, err := os.Open(path)
 	if err != nil {

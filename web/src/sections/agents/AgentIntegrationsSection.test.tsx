@@ -3,14 +3,9 @@ import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import { render, screen, setupUser, within } from "@tests/setup/test-utils";
 import AgentIntegrationsSection from "@/sections/agents/AgentIntegrationsSection";
 import type { AgentIntegrationDraft } from "@/lib/agents/integrations";
-import type { PersonaSharingStatus } from "@/lib/agents/types";
 import type { AgentCatalogIntegration } from "@/lib/integrations/types";
 import messages from "@/i18n/messages/en.json";
 import { makeAction, mockFetch } from "@tests/setup/integrationTestUtils";
-import {
-  makeAccess,
-  makeMemberIntegration,
-} from "@tests/setup/memberIntegrationTestUtils";
 
 let mockManage = false;
 jest.mock("@/lib/permissions/hooks", () => ({
@@ -38,6 +33,7 @@ function linear(
     actions: [
       makeAction(),
       makeAction({
+        id: 2,
         key: "create_issue",
         display_name: "Create issue",
         description: "Create an issue",
@@ -46,6 +42,7 @@ function linear(
         effective_admin_policy: "ask",
       }),
       makeAction({
+        id: 3,
         key: "delete_issue",
         display_name: "Delete issue",
         description: "Delete an issue",
@@ -74,6 +71,7 @@ function draft(
     integration_name: "Linear",
     default: "inherit",
     actions: {},
+    argument_overrides: [],
     ...overrides,
   };
 }
@@ -81,15 +79,13 @@ function draft(
 interface HarnessProps {
   initial: AgentIntegrationDraft[];
   onChange: (value: AgentIntegrationDraft[]) => void;
-  sharingStatus: PersonaSharingStatus;
 }
 
-function Harness({ initial, onChange, sharingStatus }: HarnessProps) {
+function Harness({ initial, onChange }: HarnessProps) {
   const [value, setValue] = useState(initial);
   return (
     <AgentIntegrationsSection
       value={value}
-      sharingStatus={sharingStatus}
       onChange={(next) => {
         setValue(next);
         onChange(next);
@@ -100,29 +96,11 @@ function Harness({ initial, onChange, sharingStatus }: HarnessProps) {
 
 function setup(
   initial: AgentIntegrationDraft[],
-  catalog: AgentCatalogIntegration[] = [linear(), jira],
-  {
-    sharingStatus = "PRIVATE",
-    sharedWithEveryone = true,
-  }: { sharingStatus?: PersonaSharingStatus; sharedWithEveryone?: boolean } = {}
+  catalog: AgentCatalogIntegration[] = [linear(), jira]
 ) {
-  mockFetch({
-    [CATALOG]: catalog,
-    "/api/integrations": [
-      makeMemberIntegration({
-        id: 7,
-        access: makeAccess({ shared_with_everyone: sharedWithEveryone }),
-      }),
-    ],
-  });
+  mockFetch({ [CATALOG]: catalog });
   const onChange = jest.fn();
-  render(
-    <Harness
-      initial={initial}
-      onChange={onChange}
-      sharingStatus={sharingStatus}
-    />
-  );
+  render(<Harness initial={initial} onChange={onChange} />);
   return onChange;
 }
 
@@ -154,8 +132,6 @@ afterEach(() => {
   jest.restoreAllMocks();
   mockManage = false;
 });
-
-// ── Catalog, add and remove ──────────────────────────────────────────────────
 
 test("adds an integration from the catalog with every action inherited", async () => {
   const onChange = setup([]);
@@ -193,9 +169,7 @@ test("says when no integration is available", async () => {
   expect(await screen.findByText(copy.empty)).toBeInTheDocument();
 });
 
-// ── Choices ──────────────────────────────────────────────────────────────────
-
-test("offers the agent default and four choices, with no Auto, and sets each action", async () => {
+test("offers the agent default and four choices, and sets each action", async () => {
   const onChange = setup([draft()]);
   const createIssue = "Setting for Create issue";
   await screen.findByRole("combobox", { name: createIssue });
@@ -209,26 +183,24 @@ test("offers the agent default and four choices, with no Auto, and sets each act
 
   await pick(createIssue, "Blocked");
   expect(onChange).toHaveBeenLastCalledWith([
-    draft({ actions: { create_issue: "blocked" } }),
+    draft({ actions: { 2: "blocked" } }),
   ]);
   await pick(createIssue, "Allow");
   expect(onChange).toHaveBeenLastCalledWith([
-    draft({ actions: { create_issue: "allow" } }),
+    draft({ actions: { 2: "allow" } }),
   ]);
   await pick(createIssue, "Ask");
-  expect(onChange).toHaveBeenLastCalledWith([
-    draft({ actions: { create_issue: "ask" } }),
-  ]);
+  expect(onChange).toHaveBeenLastCalledWith([draft({ actions: { 2: "ask" } })]);
   await pick(createIssue, copy.choice.inherit);
   expect(onChange).toHaveBeenLastCalledWith([
-    draft({ actions: { create_issue: "inherit" } }),
+    draft({ actions: { 2: "inherit" } }),
   ]);
   await pick(createIssue, copy.choice.agentDefault);
   expect(onChange).toHaveBeenLastCalledWith([draft()]);
 });
 
 test("shows a migrated inherit action as the integration setting under a blocked default", async () => {
-  setup([draft({ default: "blocked", actions: { list_issues: "inherit" } })]);
+  setup([draft({ default: "blocked", actions: { 1: "inherit" } })]);
   expect(
     await screen.findByRole("combobox", { name: "Setting for List issues" })
   ).toHaveValue(copy.choice.inherit);
@@ -236,6 +208,26 @@ test("shows a migrated inherit action as the integration setting under a blocked
   expect(
     screen.getByRole("combobox", { name: "Setting for Create issue" })
   ).toHaveValue(copy.choice.agentDefault);
+});
+
+test("hides an unavailable action and keeps its setting", async () => {
+  const onChange = setup(
+    [draft({ actions: { 3: "blocked" } })],
+    [
+      linear({
+        actions: linear().actions.map((action) =>
+          action.id === 3 ? { ...action, available: false } : action
+        ),
+      }),
+    ]
+  );
+  const createIssue = "Setting for Create issue";
+  await screen.findByRole("combobox", { name: createIssue });
+  expect(screen.queryByText("Delete issue")).not.toBeInTheDocument();
+  await pick(createIssue, "Ask");
+  expect(onChange).toHaveBeenLastCalledWith([
+    draft({ actions: { 3: "blocked", 2: "ask" } }),
+  ]);
 });
 
 test("sets the default for other actions", async () => {
@@ -252,8 +244,6 @@ test("sets the default for other actions", async () => {
   expect(onChange).toHaveBeenLastCalledWith([draft({ default: "ask" })]);
   expect(screen.getAllByText("Asks (agent default)")).toHaveLength(2);
 });
-
-// ── Lock rules ───────────────────────────────────────────────────────────────
 
 test("does not offer Allow on an action the admin blocked", async () => {
   setup([draft()]);
@@ -284,7 +274,7 @@ test("does not offer Allow on an action that always asks", async () => {
     [
       linear({
         kind: "api",
-        shape: "custom",
+        shape: "openapi",
         actions: [
           makeAction({
             key: "unspecified",
@@ -305,7 +295,7 @@ test("does not offer Allow on an action that always asks", async () => {
 });
 
 test("keeps showing a migrated Allow on a locked action and lets the owner change it", async () => {
-  const onChange = setup([draft({ actions: { delete_issue: "allow" } })]);
+  const onChange = setup([draft({ actions: { 3: "allow" } })]);
   const deleteIssue = "Setting for Delete issue";
   expect(
     await screen.findByRole("combobox", { name: deleteIssue })
@@ -313,16 +303,14 @@ test("keeps showing a migrated Allow on a locked action and lets the owner chang
   expect(screen.getByText("Blocked (integration setting)")).toBeInTheDocument();
   await pick(deleteIssue, "Blocked");
   expect(onChange).toHaveBeenLastCalledWith([
-    draft({ actions: { delete_issue: "blocked" } }),
+    draft({ actions: { 3: "blocked" } }),
   ]);
   expect(await optionsOf(deleteIssue)).not.toContain("Allow");
 });
 
-// ── Effective setting ────────────────────────────────────────────────────────
-
 test("tells the owner to change an agent Ask that the integration allows", async () => {
   mockManage = true;
-  setup([draft({ actions: { list_issues: "ask" } })]);
+  setup([draft({ actions: { 1: "ask" } })]);
   expect(await screen.findByText("Asks (agent setting)")).toBeInTheDocument();
   expect(screen.getAllByText(copy.askHintAgent)).toHaveLength(1);
   expect(screen.getAllByText(copy.askHint)).toHaveLength(1);
@@ -344,7 +332,7 @@ test("names the agent setting in the hint for an integration Ask that the agent 
 
 test("leaves out Always allow from the agent hint when users cannot save it", async () => {
   setup(
-    [draft({ actions: { list_issues: "ask" } })],
+    [draft({ actions: { 1: "ask" } })],
     [linear({ users_can_save_always_allow: false })]
   );
   expect(await screen.findByText("Asks (agent setting)")).toBeInTheDocument();
@@ -357,29 +345,4 @@ test("links an admin to the Actions tab of the integration", async () => {
   expect(
     await screen.findByRole("link", { name: "Open Linear actions" })
   ).toHaveAttribute("href", "/admin/integrations/7?tab=actions");
-});
-
-// ── Sharing ──────────────────────────────────────────────────────────────────
-
-test("warns when the agent is shared wider than the integration", async () => {
-  setup([draft()], [linear(), jira], {
-    sharingStatus: "SHARED",
-    sharedWithEveryone: false,
-  });
-  expect(
-    await screen.findByText(
-      copy.sharedWider.replaceAll("{integration}", "Linear")
-    )
-  ).toBeInTheDocument();
-});
-
-test("does not warn for a private agent or an integration of everyone", async () => {
-  setup([draft()], [linear(), jira], {
-    sharingStatus: "PUBLIC",
-    sharedWithEveryone: true,
-  });
-  expect(await screen.findByText("List issues")).toBeInTheDocument();
-  expect(
-    screen.queryByText(copy.sharedWider.replaceAll("{integration}", "Linear"))
-  ).not.toBeInTheDocument();
 });

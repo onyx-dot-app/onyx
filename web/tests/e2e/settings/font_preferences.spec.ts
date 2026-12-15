@@ -1,11 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import { loginAsRandomUser } from "@tests/e2e/utils/auth";
 import { sendMessage } from "@tests/e2e/utils/chatActions";
 import { mockLlmNonce } from "@tests/e2e/utils/mockLlm";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { SettingsAppearancePage } from "@tests/e2e/pages/SettingsAppearancePage";
 
-// next/font registers each family under a name derived from its loader.
 const OPENDYSLEXIC_FAMILY = /openDyslexic/i;
 const HANKEN_GROTESK_FAMILY = /Hanken.Grotesk/i;
 const DM_MONO_FAMILY = /DM.Mono/i;

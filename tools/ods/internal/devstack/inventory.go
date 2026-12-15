@@ -74,14 +74,15 @@ type StackRow struct {
 	OrphanReason string         `json:"orphan_reason,omitempty"`
 	// Volumes is the number of Docker volumes of Project. `down` keeps them.
 	Volumes int `json:"volumes"`
+	// Users are the projects of the running stacks that use this shared
+	// model server.
+	Users []string `json:"users,omitempty"`
 	// Next is the command that stops the stack, or "" when nothing runs.
 	Next   string   `json:"next,omitempty"`
 	Errors []string `json:"errors"`
 
-	state      *State
-	containers int
-	// volumesUnknown is set when Docker could not list the volumes, so
-	// Volumes == 0 does not prove that none are left.
+	state          *State
+	containers     int
 	volumesUnknown bool
 }
 
@@ -298,7 +299,6 @@ func stateDirCandidates(common string) []string {
 	return dirs
 }
 
-// composeRoot is the checkout of a Compose working directory.
 func composeRoot(workingDir string) string {
 	clean := filepath.Clean(workingDir)
 	suffix := filepath.FromSlash(composeWorkingSuffix)
@@ -337,7 +337,6 @@ func inspectCheckout(root string) checkoutInfo {
 	return checkoutInfo{Worktree: true, Branch: branch}
 }
 
-// isOnyxProject recognizes an Onyx Compose project by its services.
 func isOnyxProject(containers []docker.ComposeContainer) bool {
 	services := map[string]bool{}
 	for _, c := range containers {
@@ -387,7 +386,7 @@ func buildInventory(in inventoryInput) Inventory {
 		groups[c.Project] = append(groups[c.Project], c)
 	}
 	for project, containers := range groups {
-		if len(claims[project]) == 0 && len(ownersByKey[ProjectName(project)]) == 0 && !isOnyxProject(containers) {
+		if len(claims[project]) == 0 && len(ownersByKey[ProjectName(project)]) == 0 && !isOnyxProject(containers) && !strings.HasPrefix(project, modelServerProjectPrefix) {
 			delete(groups, project)
 		}
 	}
@@ -429,6 +428,11 @@ func buildInventory(in inventoryInput) Inventory {
 	for _, project := range projects {
 		row := &StackRow{Project: project, Errors: []string{}}
 		row.attachContainers(groups[project])
+		if strings.HasPrefix(project, modelServerProjectPrefix) && len(claims[project]) == 0 && len(ownersByKey[ProjectName(project)]) == 0 {
+			row.Mode = SharedModelServer
+			rows = append(rows, row)
+			continue
+		}
 		row.Root = composeRoot(row.WorkingDir)
 		for _, owner := range ownersByKey[ProjectName(project)] {
 			row.OwnerRecord = owner.Path
@@ -441,6 +445,18 @@ func buildInventory(in inventoryInput) Inventory {
 			}
 		}
 		rows = append(rows, row)
+	}
+	// The last stack's down keeps the model cache of a shared model server.
+	// Its volumes have no owner record, so they are found by project name.
+	volumeOnly := []string{}
+	for project := range in.Volumes {
+		if _, listed := groups[project]; !listed && strings.HasPrefix(project, modelServerProjectPrefix) && len(claims[project]) == 0 {
+			volumeOnly = append(volumeOnly, project)
+		}
+	}
+	sort.Strings(volumeOnly)
+	for _, project := range volumeOnly {
+		rows = append(rows, &StackRow{Project: project, Mode: SharedModelServer, Errors: []string{}})
 	}
 
 	attached := map[string]bool{}
@@ -494,7 +510,17 @@ func buildInventory(in inventoryInput) Inventory {
 		rows = append(rows, &StackRow{Root: root, RootExists: in.Exists(root), Status: StatusStaleLease, LeaseRoot: root, Leases: leasesByRoot[root], Errors: []string{}})
 	}
 
+	users := map[string][]string{}
 	for _, row := range rows {
+		if row.state != nil && row.state.ModelServer != "" && row.Infra != nil && row.Infra.Running > 0 {
+			users[row.state.ModelServer] = append(users[row.state.ModelServer], row.Project)
+		}
+	}
+	for _, row := range rows {
+		if row.Mode == SharedModelServer {
+			row.Users = users[row.Project]
+			sort.Strings(row.Users)
+		}
 		if row.Status == "" {
 			row.Status, row.OrphanReason = rowStatus(row, len(claims[row.Project]) > 0)
 		}
@@ -597,10 +623,12 @@ func (r *StackRow) attachContainers(containers []docker.ComposeContainer) {
 	r.containers = len(containers)
 }
 
-// leaseOwner finds the stack whose leases are keyed by root: an isolated
-// stack leases under its checkout, a shared or frontend stack under its
-// state directory.
 func leaseOwner(rows []*StackRow, root string) *StackRow {
+	for _, row := range rows {
+		if row.Mode == SharedModelServer && filepath.Base(root) == ProjectName(row.Project) && filepath.Base(filepath.Dir(root)) == projectsDirName {
+			return row
+		}
+	}
 	for _, row := range rows {
 		if row.StateDir == root && row.Mode != Isolated {
 			return row
@@ -619,7 +647,6 @@ func leaseOwner(rows []*StackRow, root string) *StackRow {
 	return nil
 }
 
-// nextCommand is the command that stops row's stack.
 func nextCommand(row *StackRow) string {
 	inRoot := func(args string) string {
 		return "cd " + shellQuote(row.Root) + " && ods " + args
@@ -635,6 +662,9 @@ func nextCommand(row *StackRow) string {
 		return "ods stack down --project " + row.Project
 	case StatusActive, StatusAppStopped, StatusInfraOnly:
 		switch {
+		case row.Mode == SharedModelServer:
+			// The last stack that uses the server stops it.
+			return ""
 		case row.state == nil:
 			return "ods stack down --project " + row.Project
 		case row.Mode == Frontend:
@@ -659,6 +689,17 @@ func shellQuote(path string) string {
 }
 
 func rowStatus(row *StackRow, claimed bool) (string, string) {
+	if row.Mode == SharedModelServer {
+		switch {
+		case row.OnlyVolumes():
+			return StatusOrphaned, "only the volumes of the shared model server are left"
+		case row.Infra == nil || row.Infra.Running == 0:
+			return StatusStopped, ""
+		case len(row.Users) == 0:
+			return StatusOrphaned, "no running stack uses the shared model server"
+		}
+		return StatusActive, ""
+	}
 	reason := ""
 	switch {
 	case row.state != nil && row.Root != "" && !row.RootExists:

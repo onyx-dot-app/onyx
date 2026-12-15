@@ -63,7 +63,6 @@ _INDEXING_TASK_NAMES: frozenset[str] = frozenset(
     }
 )
 
-# connector_name is intentionally excluded — see module docstring.
 INDEXING_TASK_STARTED = Counter(
     "onyx_indexing_task_started_total",
     "Indexing tasks started per connector",

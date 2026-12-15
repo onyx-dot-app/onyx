@@ -30,7 +30,6 @@ from onyx.tools.models import (
     CodeModeExposure,
     CodeModeResultKind,
     CodeModeResultSpec,
-    CustomToolCallSummary,
     ToolArguments,
     ToolCallException,
     ToolContext,
@@ -82,12 +81,9 @@ class SkillReadShape(NamedTuple):
 
 SKILL_READ_SHAPES: Mapping[ToolFamily, SkillReadShape] = {
     ToolFamily.OPENAI: SkillReadShape(SKILLS_READ_TOOL_NAME, SkillsReadArguments),
-    # The shape Claude models are trained on.
     ToolFamily.CLAUDE: SkillReadShape(SKILL_TOOL_NAME, SkillArguments),
 }
-# The read tool's names across the shapes and saved chats.
 SKILLS_READ_TOOL_NAMES = frozenset(shape.name for shape in SKILL_READ_SHAPES.values())
-SKILL_TOOL_NAMES = SKILLS_READ_TOOL_NAMES | {SKILLS_LIST_TOOL_NAME}
 
 
 class _SkillTool(Tool):
@@ -103,17 +99,11 @@ class _SkillTool(Tool):
     ) -> None:
         self.user = user
         self.with_sandbox = with_sandbox
-        # The skill read tool of the model's tool family, which the tools name.
         self.read_shape = read_shape
 
     def tool_definition(self) -> ToolDefinition:
         return tool_definition_from_arguments(
             self.name, self.description, self.arguments
-        )
-
-    def _summary(self, result: dict[str, str | int]) -> CustomToolCallSummary:
-        return CustomToolCallSummary(
-            tool_name=self.name, response_type="json", tool_result=result
         )
 
 
@@ -149,7 +139,6 @@ class SkillsListTool(_SkillTool):
             lines.append(f"{len(skills) - end} more skills: use offset={end}.")
         return ToolResult(
             content="\n".join(lines) if lines else "No skills at this offset.",
-            details=self._summary({"skills": len(page)}),
         )
 
 
@@ -208,7 +197,7 @@ class SkillsReadTool(_SkillTool):
                 f"\n\n[Characters {request.start_char}-{end} of {len(skill_md)}. "
                 f"Use start_char={end} to continue reading.]"
             )
-        return ToolResult(content=content, details=self._summary({"skill": skill.name}))
+        return ToolResult(content=content)
 
 
 def skills_catalog_message(
@@ -217,9 +206,9 @@ def skills_catalog_message(
     called_name: Callable[[str], str] = str,
 ) -> SystemMessage | None:
     """The catalog of the user's current skills, for the prompt of an agent
-    that has `skills_list`, naming the skill tools by `called_name`. Chat,
-    Deep Research and research agents each build it once, when the agent is
-    built, so the prompt stays the same for the agent's steps."""
+    that has `skills_list`, naming the skill tools by `called_name`. Each
+    chat agent builds it once, when the agent is built, so the prompt stays
+    the same for the agent's steps."""
     list_tool = next((tool for tool in tools if isinstance(tool, SkillsListTool)), None)
     if list_tool is None:
         return None

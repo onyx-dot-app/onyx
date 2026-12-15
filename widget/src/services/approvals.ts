@@ -153,9 +153,7 @@ export function approvalRecord(
   }
 }
 
-// Past this length a string value shows Show more.
 const STRING_TRUNCATE_AT = 300;
-// Past this many lines or characters a JSON value shows Show more.
 const JSON_TRUNCATE_AT_LINES = 8;
 const JSON_TRUNCATE_AT_CHARS = 1_000;
 /** Past this many rows the card shows Show all arguments. */

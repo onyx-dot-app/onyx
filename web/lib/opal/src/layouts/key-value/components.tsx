@@ -1,10 +1,6 @@
 import type { RichStr } from "@opal/types";
 import { Text } from "@opal/components";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface KeyValueProps {
   /** The name of the value, on the start side. */
   label: string | RichStr;
@@ -18,10 +14,6 @@ interface KeyValueProps {
   /** Keeps the value on one line, cut with a tooltip, as for a long URL. */
   oneLine?: boolean;
 }
-
-// ---------------------------------------------------------------------------
-// KeyValue
-// ---------------------------------------------------------------------------
 
 /**
  * One read-only "label … value" row. Both sides wrap rather than cut, so the

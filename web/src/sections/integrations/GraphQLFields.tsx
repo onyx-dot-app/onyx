@@ -16,6 +16,7 @@ import {
   SPEC_MAX_SIZE_KB,
   specTextTooLarge,
 } from "@/sections/integrations/detectApi";
+import { fetchErrorDetail } from "@/lib/fetcher";
 
 interface GraphQLFieldsProps {
   draft: GraphQLConfig;
@@ -63,9 +64,7 @@ export default function GraphQLFields({
       const view = await introspectGraphQL(draft.endpoint_url);
       if (setSchema(view.graphql_schema)) toast.success(t("introspect.done"));
     } catch (error) {
-      onImportErrorChange(
-        error instanceof Error ? error.message : t("introspect.failed")
-      );
+      onImportErrorChange(fetchErrorDetail(error) ?? t("introspect.failed"));
     } finally {
       onLoadingChange(false);
     }
@@ -140,8 +139,6 @@ export default function GraphQLFields({
                 else onImportErrorChange(failed ? t("schema.required") : null);
               }}
             />
-            {/* A refused or unreadable file is never attached, so the control
-                has no clear button; this one keeps the current schema. */}
             {rejected && importError !== null && (
               <Button
                 type="button"

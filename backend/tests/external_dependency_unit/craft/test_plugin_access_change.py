@@ -18,7 +18,6 @@ from onyx.db.models import (
     User__UserGroup,
     UserGroup,
 )
-from onyx.db.permissions import recompute_user_permissions__no_commit
 from onyx.db.plugin import (
     PluginAccessChange,
     PluginAccessMode,
@@ -46,8 +45,7 @@ def _manager_of(db_session: Session, group: UserGroup) -> User:
         User__UserGroup(user_id=manager.id, user_group_id=group.id, is_manager=True)
     )
     db_session.flush()
-    recompute_user_permissions__no_commit(manager.id, db_session)
-    db_session.refresh(manager)
+    db_session.refresh(manager, ["effective_permissions", "is_group_manager"])
     return manager
 
 

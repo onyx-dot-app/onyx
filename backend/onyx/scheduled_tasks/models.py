@@ -10,13 +10,13 @@ from uuid import UUID
 from pydantic import BaseModel, StringConstraints
 
 from onyx.db.enums import (
-    ExternalAppType,
     ScheduledTaskRunStatus,
     ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
 )
 from onyx.db.models import ScheduledTaskRun
 from onyx.scheduled_tasks.schedule import EditorMode, EditorPayload, EditorState
+from onyx.server.features.scheduled_tasks.models import TaskIntegrationProblem
 from onyx.tools.models import IntegrationLinkConfiguration
 
 TaskName = Annotated[
@@ -72,7 +72,6 @@ class TaskCreate(BaseModel):
     editor_mode: EditorMode
     status: RequestedTaskStatus = ScheduledTaskStatus.ACTIVE
     run_immediately: bool = False
-    # None: each integration of the new-task catalog, with inherited actions.
     integrations: list[IntegrationLinkConfiguration] | None = None
 
 
@@ -133,15 +132,12 @@ class _ScheduledTaskBase(BaseModel):
     human_readable_schedule: str
     rrule: str
     timezone: str
-    # None: the rule has no cron form.
     cron_expression: str | None
     editor_mode: str
     # The editor mode and payload of the rule; None when the editor cannot
     # show it.
     editor_state: EditorState | None
     status: ScheduledTaskStatus
-    # The next fire of the schedule, also while the task is paused. Its run
-    # starts up to the task's offset later. None for a COMPLETED task.
     next_run_at: datetime | None
     last_run: RunSummary | None
     created_at: datetime
@@ -158,6 +154,8 @@ class ScheduledTaskDetail(_ScheduledTaskBase):
     """One task with its next fires and integrations."""
 
     next_runs: list[datetime]
+    # The integrations of the task that a run cannot use now, for the editor.
+    integration_problems: list[TaskIntegrationProblem]
     integrations: list[IntegrationLinkConfiguration]
 
 
@@ -171,14 +169,16 @@ class ApprovalIntegration(BaseModel):
 
     id: int
     name: str
-    app_type: ExternalAppType | None
+    # Always null. Released mobile builds refuse a view without the key
+    # (TECH-DEBT.md#app-type-null-in-task-views).
+    app_type: None = None
     # The user must sign in (again) before a run can use it.
     needs_sign_in: bool
 
 
 class ApprovalSkill(BaseModel):
-    """A skill as the Customize page names it: a built-in by its Skill row
-    id, a custom skill by its plugin id."""
+    """A skill as the Customize page names it: a built-in by its id, a custom
+    skill by its plugin id."""
 
     id: UUID
     source: Literal["builtin", "custom"]
@@ -194,7 +194,6 @@ class _TaskApproval(BaseModel):
     prompt: str
     schedule: str
     timezone: str
-    # The rule that the task saves when the user approves (schedule.py).
     rrule: str
     next_runs: list[datetime]
     integrations: list[ApprovalIntegration] | None

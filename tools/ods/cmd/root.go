@@ -53,7 +53,6 @@ func NewRootCommand() *cobra.Command {
 	cmd.PersistentFlags().StringVar(&opts.Project, "project", "", "Infrastructure project (default: saved shared or isolated target)")
 	cmd.PersistentFlags().BoolVar(&opts.Isolated, "isolated", false, "Use this worktree's separate infrastructure and data")
 
-	// Add subcommands
 	cmd.AddCommand(NewAuditCommand())
 	cmd.AddCommand(NewBackendCommand())
 	cmd.AddCommand(NewCheckGetattrCommand())
@@ -63,6 +62,7 @@ func NewRootCommand() *cobra.Command {
 	cmd.AddCommand(NewCraftFCCommand())
 	cmd.AddCommand(NewDBCommand())
 	cmd.AddCommand(NewDeployCommand())
+	cmd.AddCommand(NewDocsCommand())
 	cmd.AddCommand(NewOpenAPICommand())
 	cmd.AddCommand(NewComposeCommand())
 	cmd.AddCommand(NewGenerateComposeCommand())
@@ -92,7 +92,7 @@ func NewRootCommand() *cobra.Command {
 		"infra":       {"compose", "env", "logs", "pull", "db", "object-store"},
 		"quality":     {"test", "coverage", "type-coverage", "fmt", "lint", "check-getattr", "check-lazy-imports", "audit"},
 		"ci":          {"run-ci", "trace", "screenshot-diff"},
-		"maintenance": {"generate-compose", "openapi", "update-base-digests", "install-skill"},
+		"maintenance": {"generate-compose", "openapi", "docs", "update-base-digests", "install-skill"},
 		"operations":  {"deploy", "release", "cherry-pick", "stamp", "whois"},
 	}
 	for _, group := range []struct{ id, title string }{{"local", "Local development:"}, {"infra", "Infrastructure and data:"}, {"quality", "Checks and tests:"}, {"ci", "CI diagnostics:"}, {"maintenance", "Generation and setup:"}, {"operations", "Release and operations:"}} {

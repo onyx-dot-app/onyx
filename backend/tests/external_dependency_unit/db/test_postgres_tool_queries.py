@@ -215,7 +215,6 @@ def doc_env(db_session: Session) -> Generator[DocEnv, None, None]:
         f"Drive PublicFlag {tag}",
         is_public=True,
     )
-    # Linked to BOTH cc_pairs — the dedup case.
     _make_doc(
         db_session,
         cc_public,
@@ -235,7 +234,6 @@ def doc_env(db_session: Session) -> Generator[DocEnv, None, None]:
         node=node,
     )
 
-    # A failed statement leaves the session's transaction aborted.
     db_session.rollback()
     cleanup_cc_pair(db_session, cc_public)
     cleanup_cc_pair(db_session, cc_sync)
@@ -313,6 +311,7 @@ def test_doc_granted_by_two_sources_takes_one_row(
         f"pgtool_dual_new_{tag}",
         f"Dual {tag} New",
         is_public=True,
+        primary_owners=[doc_env.alice],
         doc_updated_at=now - timedelta(days=1),
     )
     _link_doc(db_session, doc_env.cc_sync, f"pgtool_dual_new_{tag}")
@@ -329,6 +328,40 @@ def test_doc_granted_by_two_sources_takes_one_row(
         db_session, None, [], title_contains=[f"Dual {tag}"], limit=2
     ).rows
     assert [d.semantic_id for d, _ in rows] == [f"Dual {tag} New", f"Dual {tag} Old"]
+    # Counts take each document once, though the open pair and the ACL pair
+    # both grant the new one.
+    assert (
+        count_documents_for_tool(db_session, None, [], title_contains=[f"Dual {tag}"])
+        == 2
+    )
+    groups = count_documents_grouped_for_tool(
+        db_session, None, [], DocumentGroupBy.SOURCE, title_contains=[f"Dual {tag}"]
+    )
+    assert {g.group: g.count for g in groups} == {
+        DocumentSource.WEB.value: 2,
+        DocumentSource.GOOGLE_DRIVE.value: 1,
+    }
+    owners = count_documents_grouped_for_tool(
+        db_session, None, [], DocumentGroupBy.OWNER, title_contains=[f"Dual {tag}"]
+    )
+    assert {g.group: g.count for g in owners} == {doc_env.alice: 1}
+
+    # Without a document filter, counts take one UNION branch per way of
+    # access. A title that every document matches keeps the branches in one
+    # OR, so both forms must agree. Alice owns the new document, which both
+    # branches grant, so her owner count also checks the dedupe.
+    for email, groups_of_user in ((None, []), (doc_env.alice, [doc_env.group])):
+        assert count_documents_for_tool(
+            db_session, email, groups_of_user
+        ) == count_documents_for_tool(
+            db_session, email, groups_of_user, title_contains=[""]
+        )
+        for group_by in DocumentGroupBy:
+            assert count_documents_grouped_for_tool(
+                db_session, email, groups_of_user, group_by
+            ) == count_documents_grouped_for_tool(
+                db_session, email, groups_of_user, group_by, title_contains=[""]
+            )
 
 
 def test_count_matches_row_mode(db_session: Session, doc_env: DocEnv) -> None:
@@ -411,7 +444,6 @@ def test_date_filters_use_source_updated_at(
         updated_after=now - timedelta(days=30),
         limit=100,
     ).rows
-    # Docs with NULL doc_updated_at fall out of any date range.
     assert _sids(recent) == {f"Report Alpha {tag}", f"Shared Doc {tag}"}
 
     old = query_documents_for_tool(
@@ -507,7 +539,6 @@ def test_list_filters_match_any_of_their_values(
         ).rows
         return _sids(rows)
 
-    # A document matching two of the substrings is listed once.
     assert titles(
         title_contains=[f"Alpha {tag}", f"Drive Email {tag}", f"Report Alpha {tag}"]
     ) == {f"Report Alpha {tag}", f"Drive Email {tag}"}
@@ -520,7 +551,6 @@ def test_list_filters_match_any_of_their_values(
         )
         == 2
     )
-    # Gamma has both owners and is listed once.
     assert titles(
         title_contains=[tag], owned_by=[doc_env.alice, f"bob_{tag}@example.com"]
     ) == {
@@ -536,7 +566,6 @@ def test_list_filters_match_any_of_their_values(
         )
         == every_source
     )
-    # Filters on different fields still all apply.
     assert titles(
         title_contains=[f"Report Alpha {tag}", f"Drive Email {tag}"],
         source_type=[DocumentSource.WEB],
@@ -583,9 +612,6 @@ def test_tool_transaction_converts_a_timeout_in_any_statement() -> None:
         db_session.rollback()
 
 
-# ============================== Paging ==============================
-
-
 @dataclass
 class PagingEnv:
     tag: str
@@ -623,7 +649,6 @@ def paging_env(db_session: Session) -> Generator[PagingEnv, None, None]:
 
     yield PagingEnv(tag=tag, cc_pair=cc_pair, doc_ids=doc_ids)
 
-    # A failed statement leaves the session's transaction aborted.
     db_session.rollback()
     cleanup_cc_pair(db_session, cc_pair)
     db_session.commit()
@@ -706,7 +731,6 @@ def test_optional_count_gives_up_and_keeps_the_session(
 ) -> None:
     def count_stmt(session: Session, *_args: object, **_kwargs: object) -> Select:
         if slow == "preparation":
-            # As the access-pair lookup that builds the statement.
             session.execute(select(func.pg_sleep(1)))
             return select(func.count())
         return select(func.pg_sleep(1))
@@ -783,9 +807,6 @@ def test_documents_indexed_between_pages_do_not_shift_them(
     walked = [doc.id for doc, _ in first.rows] + rest
     assert len(walked) == 101
     assert set(walked) == paging_env.doc_ids
-
-
-# =========================== Knowledge scope ===========================
 
 
 @dataclass
@@ -865,7 +886,6 @@ def scope_env(db_session: Session, doc_env: DocEnv) -> Generator[ScopeEnv, None,
         document_set=document_set,
     )
 
-    # A failed statement leaves the session's transaction aborted.
     db_session.rollback()
     # Rows that reference the doc_env documents and folder go first.
     db_session.query(Document__Tag).filter(Document__Tag.tag_id == tag_row.id).delete()
@@ -904,29 +924,24 @@ def test_scope_knowledge_elements(db_session: Session, scope_env: ScopeEnv) -> N
     attached = DocumentScope(attached_document_ids=[f"pgtool_pub_old_{tag}"])
     assert _scoped_titles(db_session, tag, attached) == {f"Report Beta {tag}"}
 
-    # Any of a document's cc_pairs puts it in a set: the shared doc is in
-    # through its Drive row, although anonymous access comes from its WEB row.
     doc_set = DocumentScope(document_set_names=[scope_env.document_set.name])
     assert _scoped_titles(db_session, tag, doc_set) == {
         f"Drive PublicFlag {tag}",
         f"Shared Doc {tag}",
     }
 
-    # A folder covers its whole subtree.
     folder = DocumentScope(hierarchy_node_ids=[node.id])
     assert _scoped_titles(db_session, tag, folder) == {
         f"Report Alpha {tag}",
         f"Nested {tag}",
     }
 
-    # A node that is a document includes that document.
     page = DocumentScope(hierarchy_node_ids=[scope_env.page_node.id])
     assert _scoped_titles(db_session, tag, page) == {f"Report Beta {tag}"}
 
     late = DocumentScope(hierarchy_node_ids=[scope_env.late_page_node.id])
     assert _scoped_titles(db_session, tag, late) == {f"Progress 100%_done {tag}"}
 
-    # Knowledge elements are ORed.
     either = DocumentScope(
         attached_document_ids=[f"pgtool_pub_old_{tag}"], hierarchy_node_ids=[node.id]
     )
@@ -985,7 +1000,6 @@ def test_scope_request_filters(db_session: Session, scope_env: ScopeEnv) -> None
     tagged = DocumentScope(tags=[Tag(tag_key=f"team_{tag}", tag_value="infra")])
     assert _scoped_titles(db_session, tag, tagged) == {f"Report Gamma {tag}"}
 
-    # Request filters are ANDed with the knowledge.
     narrowed = DocumentScope(
         hierarchy_node_ids=[scope_env.doc_env.node.id],
         source_types=[DocumentSource.WEB],
@@ -1036,13 +1050,9 @@ def test_scope_folder_listing(db_session: Session, scope_env: ScopeEnv) -> None:
         f"Tool Folder {tag}",
         f"Child Folder {tag}",
     }
-    # Folders that hold a document in the knowledge.
     nested = DocumentScope(attached_document_ids=[f"pgtool_nested_{tag}"])
     assert names(nested) == {f"Child Folder {tag}"}
     assert names(DocumentScope(includes_user_files=True)) == set()
-
-
-# ============================ HierarchyNode ============================
 
 
 def _node(
@@ -1116,7 +1126,6 @@ def node_env(db_session: Session) -> Generator[NodeEnv, None, None]:
 
     yield NodeEnv(tag=tag, alice=alice, root=root, nodes=[root, *others])
 
-    # A failed statement leaves the session's transaction aborted.
     db_session.rollback()
     # Children first — the parent FK is SET NULL, but this keeps the ORM flush simple.
     for n in [*others, root]:

@@ -87,7 +87,6 @@ _USAGE_DRAIN_MAX_SECONDS = 10.0
 def _drain_for_usage(state: _StreamAccumulator, label: str, model: str) -> None:
     """Read trailing usage after disconnect, within chunk and elapsed-time limits."""
     upstream = state.upstream
-    # Native passthrough owns an ExitStack, not a chunk iterator.
     if state.usage is not None or not isinstance(upstream, Iterator):
         return
     chunks = cast(Iterator[ModelResponseStream], upstream)

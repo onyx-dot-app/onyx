@@ -7,11 +7,12 @@ import SwitchList, { SwitchListItem } from "@/lib/tools/components/SwitchList";
 import { useToolsPopover } from "@/lib/tools/providers";
 
 export interface SourcesViewProps {
+  focusSearch: boolean;
   onBack: () => void;
 }
 
 /** The popover's sources sub-view: one switch per source this agent can reach. */
-export default function SourcesView({ onBack }: SourcesViewProps) {
+export default function SourcesView({ focusSearch, onBack }: SourcesViewProps) {
   const t = useTranslations("actions");
   const {
     configuredSources,
@@ -40,6 +41,7 @@ export default function SourcesView({ onBack }: SourcesViewProps) {
       onEnableAll={enableAllSources}
       disableAllLabel={t("toolsPopover.disableAllSources.label")}
       enableAllLabel={t("toolsPopover.enableAllSources.label")}
+      focusSearch={focusSearch}
       onBack={onBack}
     />
   );

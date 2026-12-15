@@ -56,7 +56,6 @@ export default function ProjectContextPanel({
     agentBudget?.max_tokens ?? DEFAULT_CONTEXT_TOKENS;
   const addInstructionModal = useCreateModal();
   const projectFilesModal = useCreateModal();
-  // Convert ProjectFile to MinimalOnyxDocument format for viewing
   const handleOnView = useCallback(
     (file: ProjectFile) => {
       if (!setPresentingDocument) return;
@@ -125,8 +124,6 @@ export default function ProjectContextPanel({
 
   if (!currentProjectId) return null; // no selection yet
 
-  // Detect if there are any non-image files in the displayed files
-  // to determine if images should be compact
   const displayedFiles = allCurrentProjectFiles.slice(0, 4);
   const shouldCompactImages = hasNonImageFiles(displayedFiles);
 
@@ -238,7 +235,6 @@ export default function ProjectContextPanel({
             <IconLoader />
           ) : allCurrentProjectFiles.length > 0 ? (
             <>
-              {/* Mobile / small screens: just show a button to view files */}
               <div className="sm:hidden">
                 <LineItemButton
                   font="main-ui-action"
@@ -250,7 +246,6 @@ export default function ProjectContextPanel({
                 />
               </div>
 
-              {/* Desktop / larger screens: show previews with optional View All */}
               <div className="hidden sm:flex gap-1 relative items-center">
                 {allCurrentProjectFiles.slice(0, 4).map((f) => (
                   <FileCard

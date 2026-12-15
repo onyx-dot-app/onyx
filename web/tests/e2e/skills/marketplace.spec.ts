@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import { MarketplacesPage } from "@tests/e2e/pages/MarketplacesPage";
 import { FakeMarketplacesApi } from "@tests/e2e/utils/marketplaces";
 

@@ -67,7 +67,6 @@ def run_search_test(
             server_host=MODEL_SERVER_HOST,
             server_port=MODEL_SERVER_PORT,
         )
-        # Built once: the access filters are the same for every question.
         acl_filters = build_access_filters_for_user(user, db_session) if user else None
     positions: list[int | None] = run_functions_tuples_in_parallel(
         [
@@ -77,9 +76,7 @@ def run_search_test(
             )
             for draft in drafts
         ],
-        # Each search calls the model server, shared with indexing and chat.
         max_workers=SQ_SEARCH_WORKERS,
-        # A search still running when the run's time is up counts as failed.
         timeout=timeout_s,
         timeout_callback=lambda *_args: None,
     )

@@ -19,7 +19,6 @@ from onyx.llm.well_known_providers.auto_update_models import (
 )
 from onyx.llm.well_known_providers.models import SimpleKnownModel
 
-# USD per million output tokens. None: no catalog price.
 _OUTPUT_COST: dict[str, float | None] = {
     "sol": 10.0,
     "astra": 40.0,

@@ -30,7 +30,7 @@
               "overview/core_features/web_search",
               "overview/core_features/image_generation",
               "overview/core_features/voice_mode",
-              "overview/core_features/scheduled_tasks"
+              "overview/core_features/automations"
             ]
           },
           {
@@ -195,6 +195,7 @@
                   "admins/ai_models/bifrost",
                   "admins/ai_models/portkey",
                   "admins/ai_models/vercel_ai_gateway",
+                  "admins/ai_models/truefoundry",
                   "admins/ai_models/nebius_tokenfactory",
                   "admins/ai_models/litellm_proxy",
                   "admins/ai_models/custom_inference_provider"
@@ -303,6 +304,7 @@
                     ]
                   },
                   "admins/connectors/official/slab",
+                  "admins/connectors/official/smb",
                   "admins/connectors/official/testrail",
                   "admins/connectors/official/web",
                   "admins/connectors/official/wikipedia",
@@ -930,11 +932,15 @@
     },
     {
       "source": "/overview/core_features/workflows",
-      "destination": "/overview/core_features/scheduled_tasks"
+      "destination": "/overview/core_features/automations"
+    },
+    {
+      "source": "/overview/core_features/scheduled_tasks",
+      "destination": "/overview/core_features/automations"
     },
     {
       "source": "/overview/core_features/craft_scheduled_tasks",
-      "destination": "/overview/core_features/scheduled_tasks"
+      "destination": "/overview/core_features/automations"
     },
     {
       "source": "/overview/onyx_anywhere/web_interface",
@@ -1155,6 +1161,46 @@
     {
       "source": "/security/architecture/craft",
       "destination": "/security/architecture/data_flows"
+    },
+    {
+      "source": "/deployment/resourcing",
+      "destination": "/deployment/getting_started/resourcing"
+    },
+    {
+      "source": "/resourcing",
+      "destination": "/deployment/getting_started/resourcing"
+    },
+    {
+      "source": "/deployment/quickstart",
+      "destination": "/deployment/getting_started/quickstart"
+    },
+    {
+      "source": "/deployment/docker",
+      "destination": "/deployment/local/docker"
+    },
+    {
+      "source": "/archive/connectors/productboard",
+      "destination": "/admins/connectors/official/productboard"
+    },
+    {
+      "source": "/archive/connectors/bookstack",
+      "destination": "/admins/connectors/official/bookstack"
+    },
+    {
+      "source": "/agents/overview",
+      "destination": "/admins/agents/overview"
+    },
+    {
+      "source": "/deployment/getting_started/overview",
+      "destination": "/deployment/overview"
+    },
+    {
+      "source": "/configuration/environment-variables",
+      "destination": "/deployment/configuration/configuration"
+    },
+    {
+      "source": "/archive/actions/overview",
+      "destination": "/admins/plugins/overview"
     }
   ],
   "logo": {

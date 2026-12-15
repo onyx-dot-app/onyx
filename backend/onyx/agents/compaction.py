@@ -102,6 +102,13 @@ def message_tokens(
             for part in message.content
             if isinstance(part, ImageContentPart)
         )
+    elif isinstance(message, ToolResultMessage) and message.model_parts:
+        count += sum(
+            IMAGE_TOKEN_ESTIMATE
+            if isinstance(part, ImageContentPart)
+            else token_counter(part.text)
+            for part in message.model_parts
+        )
     return count
 
 
@@ -256,7 +263,6 @@ def history_boundaries(
             index + 1 < len(messages) and is_input_context(messages[index + 1])
         ):
             boundaries.append(index + 1)
-    # Files and request context can precede the question as separate user messages.
     if unanswered_input_start is not None:
         return [end for end in boundaries if end <= unanswered_input_start]
     return boundaries
@@ -380,7 +386,6 @@ def _summarize_from_step_request(
         last_output is None
         or prefix_output is None
         or len(prefix) - prefix_output < len(summarized) - last_output
-        # A required or named tool, or a response format, leaves no text answer.
         or step_request.options.tool_choice
         not in (ToolChoiceOptions.AUTO, ToolChoiceOptions.NONE)
         or step_request.options.structured_response_format is not None
@@ -396,7 +401,9 @@ def _summarize_from_step_request(
             )
             and resolve_reasoning_param_style(
                 config.model_provider,
-                model_identity_names(config.model_name, config.deployment_name),
+                model_identity_names(
+                    config.model_name, config.deployment_name, config.base_model
+                ),
                 resolve_api_surface(config.model_provider, config.custom_config),
             )
             is ReasoningParamStyle.ANTHROPIC_BUDGET

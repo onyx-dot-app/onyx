@@ -39,12 +39,9 @@ if TYPE_CHECKING:
 
 logger = setup_logger()
 
-# Salesforce returns HTTP 431 once URI plus headers pass 16,384 bytes, and SOQL
-# travels in the GET query string. Room is left for the base URL and headers.
 SOQL_MAX_URL_ENCODED_LENGTH = 12_000
 SOQL_SELECT_PREFIX = "SELECT "
 SOQL_FIELD_SEPARATOR = ", "
-# parent-to-child subqueries Salesforce accepts in one query
 SOQL_MAX_SUBQUERIES = 20
 # child rows per relationship, kept small to bound the parent document
 SOQL_SUBQUERY_ROW_LIMIT = 10
@@ -107,7 +104,6 @@ def _make_time_filtered_query(
 
 
 def _url_encoded_length(text: str) -> int:
-    # requests encodes the q= parameter with quote_plus
     return len(quote_plus(text))
 
 
@@ -290,7 +286,6 @@ def pinned_child_queries(
             for chunk in chunks
         ]
 
-    # round k holds chunk k of every relationship
     queries: list[str] = []
     for round_chunks in zip_longest(*subqueries_by_relationship.values()):
         subqueries = [subquery for subquery in round_chunks if subquery is not None]
@@ -416,7 +411,6 @@ def fetch_all_csvs_in_parallel(
 
     type_to_query = {}
 
-    # query the available fields for each object type and determine how to filter
     for sf_type, apply_filter in all_types_to_filter.items():
         queryable_fields = queryable_fields_by_type[sf_type]
 

@@ -379,7 +379,6 @@ def test_list_connector_files_marks_missing_blobs_terminally(
         ).one()
         assert record.file_size == FILE_SIZE_MISSING_SENTINEL
 
-        # Second listing: sentinel short-circuits — no new lookup.
         second = list_connector_files(
             connector_id=connector.id,
             user=admin_user,
@@ -513,7 +512,6 @@ def test_list_connector_files_paginates(
         assert past_end.files == []
         assert past_end.total_items == 5
 
-        # No page_size: the whole list, as unpaginated callers expect.
         every = list_connector_files(
             connector_id=connector.id,
             user=admin_user,

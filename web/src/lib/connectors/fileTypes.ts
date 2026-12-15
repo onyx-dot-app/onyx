@@ -39,12 +39,10 @@ export class TypedFile {
       };
     }
 
-    // Size validation
     if (validation.maxSizeKB && this.file.size > validation.maxSizeKB * 1024) {
       errors.push(`File size must not exceed ${validation.maxSizeKB}KB`);
     }
 
-    // Extension validation
     if (validation.allowedExtensions) {
       const extension = this.file.name.toLowerCase().split(".").pop();
       if (
@@ -59,7 +57,6 @@ export class TypedFile {
       }
     }
 
-    // Content validation
     if (validation.contentValidation) {
       try {
         const isContentValid = await validation.contentValidation(this.file);

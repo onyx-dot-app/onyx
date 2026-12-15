@@ -71,13 +71,13 @@ export enum ValidSources {
   JiraServiceManagement = "jira_service_management",
   YouTrack = "youtrack",
   AzureDatalake = "azure_datalake",
+  Smb = "smb",
   Canvas = "canvas",
   Zoom = "zoom",
 
   // Files of the former user library, kept for stored documents
   CraftFile = "craft_file",
 
-  // Federated Connectors
   FederatedSlack = "federated_slack",
 }
 
@@ -111,9 +111,9 @@ export const validAutoSyncSources = [
   ValidSources.AzureDatalake,
   ValidSources.Egnyte,
   ValidSources.Zendesk,
+  ValidSources.Smb,
 ] as const;
 
-// Create a type from the array elements
 export type ValidAutoSyncSource = (typeof validAutoSyncSources)[number];
 
 export type ConfigurableSources = Exclude<
@@ -159,8 +159,8 @@ export interface SourceMetadata {
   oauthSupported?: boolean;
   federated?: boolean;
   federatedTooltip?: string;
+  selfHostedOnly?: boolean;
   uniqueKey?: string;
   searchAliases?: string[];
-  // For federated connectors, this stores the base source type for the icon
   baseSourceType?: ValidSources;
 }

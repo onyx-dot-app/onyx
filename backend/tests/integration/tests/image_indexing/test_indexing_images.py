@@ -30,7 +30,6 @@ def test_image_indexing(
     os.makedirs(FILE_PATH, exist_ok=True)
     test_file_path = os.path.join(FILE_PATH, FILE_NAME)
 
-    # Use FileManager to upload the test file
     upload_response = FileManager.upload_file_for_connector(
         file_path=test_file_path, file_name=FILE_NAME, user_performing_action=admin_user
     )
@@ -58,14 +57,12 @@ def test_image_indexing(
     if not file_paths:
         pytest.fail("File upload failed - no file paths returned")
 
-    # Create a dummy credential for the file connector
     credential = CredentialManager.create(
         source=DocumentSource.FILE,
         credential_json={},
         user_performing_action=admin_user,
     )
 
-    # Create the connector
     connector_name = f"FileConnector-{int(datetime.now().timestamp())}"
     connector = ConnectorManager.create(
         name=connector_name,
@@ -81,7 +78,6 @@ def test_image_indexing(
         user_performing_action=admin_user,
     )
 
-    # Link the credential to the connector
     cc_pair = CCPairManager.create(
         credential_id=credential.id,
         connector_id=connector.id,
@@ -89,7 +85,6 @@ def test_image_indexing(
         user_performing_action=admin_user,
     )
 
-    # Explicitly run the connector to start indexing
     CCPairManager.run_once(
         cc_pair=cc_pair,
         from_beginning=True,
@@ -114,8 +109,6 @@ def test_image_indexing(
 
         assert len(documents) == 2
         for document in documents:
-            # Whitespace-normalize: PDF text extractors differ in inter-word spacing.
-            # The PDF uses a curly apostrophe, which indexing preserves.
             normalized = " ".join(document.content.split()).replace("\u2019", "'")
             if "These are John's dogs" in normalized:
                 assert document.image_file_id is None
@@ -133,7 +126,6 @@ def test_docx_image_indexing(
     os.makedirs(FILE_PATH, exist_ok=True)
     test_file_path = os.path.join(FILE_PATH, DOCX_FILE_NAME)
 
-    # Use FileManager to upload the test file
     upload_response = FileManager.upload_file_for_connector(
         file_path=test_file_path,
         file_name=DOCX_FILE_NAME,
@@ -163,14 +155,12 @@ def test_docx_image_indexing(
     if not file_paths:
         pytest.fail("File upload failed - no file paths returned")
 
-    # Create a dummy credential for the file connector
     credential = CredentialManager.create(
         source=DocumentSource.FILE,
         credential_json={},
         user_performing_action=admin_user,
     )
 
-    # Create the connector
     connector_name = f"DocxFileConnector-{int(datetime.now().timestamp())}"
     connector = ConnectorManager.create(
         name=connector_name,
@@ -186,7 +176,6 @@ def test_docx_image_indexing(
         user_performing_action=admin_user,
     )
 
-    # Link the credential to the connector
     cc_pair = CCPairManager.create(
         credential_id=credential.id,
         connector_id=connector.id,
@@ -194,7 +183,6 @@ def test_docx_image_indexing(
         user_performing_action=admin_user,
     )
 
-    # Explicitly run the connector to start indexing
     CCPairManager.run_once(
         cc_pair=cc_pair,
         from_beginning=True,
@@ -208,20 +196,16 @@ def test_docx_image_indexing(
     )
 
     with get_session_with_current_tenant() as db_session:
-        # Fetch documents from the document index - expect text content plus
-        # 3 images
         documents = DocumentManager.fetch_documents_for_cc_pair(
             cc_pair_id=cc_pair.id,
             db_session=db_session,
             document_index_client=document_index_client,
         )
 
-        # Should have documents for text content plus 3 images
         assert len(documents) >= 3, (
             f"Expected at least 3 documents (3 images), got {len(documents)}"
         )
 
-        # Count documents with images
         image_documents = [doc for doc in documents if doc.image_file_id is not None]
         text_documents = [doc for doc in documents if doc.image_file_id is None]
 
@@ -232,7 +216,6 @@ def test_docx_image_indexing(
             f"Expected at least 1 text document, got {len(text_documents)}"
         )
 
-        # Verify each image document has a valid image_file_id pointing to our uploaded file
         for image_doc in image_documents:
             assert file_paths[0] in (image_doc.image_file_id or ""), (
                 f"Image document should reference uploaded file: {image_doc.image_file_id}"

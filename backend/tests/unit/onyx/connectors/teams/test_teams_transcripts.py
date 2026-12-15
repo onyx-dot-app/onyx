@@ -78,17 +78,14 @@ NO_POLICY: Refusal = (
     "Forbidden",
     "No application access policy found for this app",
 )
-# How Graph refuses for want of a grant: the message names the missing role.
 MISSING_ROLE: Refusal = (
     403,
     "Forbidden",
     "Missing role permissions on the request. API requires one of "
     "'OnlineMeetingTranscript.Read.All'.",
 )
-# How Graph refuses when it names no cause: the whole message is "UnknownError".
 UNNAMED_403: Refusal = (403, "Forbidden", "UnknownError")
 PLAIN_403: Refusal = (403, "Forbidden", "Forbidden")
-# How Graph refuses a transcript's content when the organizer has no policy.
 NO_POLICY_ON_CONTENT: Refusal = (
     403,
     "Forbidden",
@@ -108,8 +105,6 @@ UNATTRIBUTED_TEXT = (
 
 @pytest.fixture(autouse=True)
 def _frozen_clock(monkeypatch: pytest.MonkeyPatch) -> None:
-    # The connector and the listing both read time.time, for the probe window
-    # and for how far back Graph serves.
     monkeypatch.setattr("time.time", lambda: float(NOW))
 
 
@@ -517,7 +512,6 @@ def test_the_pruning_walk_lists_transcripts_without_reading_their_meetings() -> 
     ]
 
     assert slim == [(transcript_document_id("user-1", "t1"), None)]
-    # A meeting read per transcript buys readers the pruning walk discards.
     requested = [c.args[0] for c in client.execute_request_direct.call_args_list]
     assert MEETING_URL not in requested
 
@@ -1103,10 +1097,6 @@ class TestValidation:
             _validate_organizers(self._connector({}, refused={ALL_USERS_URL: 503}))
 
 
-# ---------------------------------------------------------------------------
-# reindex: failed transcripts read again from the errors list
-# ---------------------------------------------------------------------------
-
 ORGANIZER_URL = f"users/user-1?{SELECT_USERS}"
 
 
@@ -1261,7 +1251,6 @@ def test_reindex_with_transcripts_off_says_so() -> None:
 @pytest.mark.parametrize(
     ("refusal", "offers_retry"),
     [
-        # Microsoft's refusal clears on its own, a missing grant does not.
         (UNNAMED_403, True),
         (MISSING_ROLE, False),
     ],

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { AgentEditorPage } from "@tests/e2e/pages/AgentEditorPage";
@@ -66,7 +66,6 @@ test.describe("Agent integration action settings", () => {
     const client = new OnyxApiClient(context.request);
     const name = `PW Reports ${Date.now()}`;
     const integration = await client.createIntegration({
-      for_organization: true,
       name,
       description: null,
       auth_mode: "none",
@@ -81,8 +80,11 @@ test.describe("Agent integration action settings", () => {
     });
     integrationId = integration.id;
     integrationName = integration.name;
+    const { actions } = await client.getIntegrationActions(integration.id);
+    const archive = actions.find((action) => action.key === ARCHIVE_ACTION);
+    if (!archive) throw new Error(`Missing ${ARCHIVE_ACTION}`);
     await client.setIntegrationActionPolicies(integration.id, {
-      [ARCHIVE_ACTION]: "blocked",
+      [archive.id]: "blocked",
     });
     await context.close();
   });
@@ -119,8 +121,10 @@ test.describe("Agent integration action settings", () => {
     const client = new OnyxApiClient(page.request);
     const agent = await client.getAssistant(agentId);
     expect(agent.integrations).toHaveLength(1);
+    const { actions } = await client.getIntegrationActions(integrationId!);
+    const deleteId = actions.find((action) => action.key === DELETE_ACTION)?.id;
     expect(agent.integrations[0]?.action_settings.actions).toEqual({
-      [DELETE_ACTION]: "blocked",
+      [String(deleteId)]: "blocked",
     });
     expect(agent.integrations[0]?.action_settings.default ?? "inherit").toBe(
       "inherit"

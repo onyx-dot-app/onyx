@@ -46,14 +46,12 @@ from shared_configs.configs import MULTI_TENANT
 logger = setup_logger()
 
 SERVICE_STATUS_LINK = "/admin/service-status"
-# A node name OpenSearch generated from the host, as the page detects it.
 GENERATED_NODE_NAME = re.compile(r"[0-9a-f]{12,}", re.IGNORECASE)
 STATE_KEY = "opensearch_cluster_issue_state"
 LEASE_KEY = "opensearch_cluster_issue_lease"
 # Long enough to outlive a few skipped checks; a stale state only delays a
 # sustained issue by one check.
 STATE_TTL_SECONDS = 24 * 60 * 60
-# Not reached by a check: OpenSearch did not answer at all.
 UNREACHABLE = "unreachable"
 # Search is broken now, so the first check that sees these notifies.
 IMMEDIATE: frozenset[str] = frozenset(
@@ -153,7 +151,6 @@ def notify_admins_of_cluster_issues() -> None:
     if not tier_at_least(get_tier(), Tier.BUSINESS):
         return
     cache: CacheBackend = get_shared_cache_backend()
-    # Half the interval: a retried task skips, the next scheduled one runs.
     if not cache.set_if_absent(LEASE_KEY, "1", ex=RESOURCE_CHECK_INTERVAL_SECONDS // 2):
         return
 

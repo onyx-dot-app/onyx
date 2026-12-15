@@ -413,7 +413,6 @@ def _reindex_with_thread_labels(
 
 
 def test_reindex_skips_thread_the_crawl_does_not_list() -> None:
-    # threads.list leaves out threads whose messages are all in Spam or Trash.
     results = _reindex_with_thread_labels([["TRASH"], ["SPAM"], ["TRASH"], ["TRASH"]])
 
     assert len(results) == 1

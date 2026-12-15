@@ -24,8 +24,6 @@ LICENSE_GRACE_PERIOD_DAYS = 14
 # How close a trial must be to its end before it is worth warning about.
 TRIAL_WARNING_DAYS = 3
 
-# A license inside this window (or already expired) is due for re-claim from
-# the control plane.
 LICENSE_RECLAIM_WINDOW = timedelta(days=7)
 
 # A renewal replaces the license at the period end, so only the approach to it

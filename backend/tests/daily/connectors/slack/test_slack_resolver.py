@@ -22,7 +22,6 @@ PRIVATE_CHANNEL_NAME = "private-channel"
 PRIVATE_CHANNEL_USERS = {
     "admin@onyx-test.com",
     "test_user_1@onyx-test.com",
-    # user 2 added via a group
     "test_user_2@onyx-test.com",
 }
 
@@ -104,7 +103,6 @@ def test_reindex_multiple_threads_across_channels(
     doc_ids = [d.id for d in crawled]
     channel_ids = {d.parent_hierarchy_raw_node_id for d in crawled}
     assert len(channel_ids) == 2, "Expected docs from both test channels"
-    # Both doc shapes: a threaded message and a lone message.
     assert any(len(d.sections) > 1 for d in crawled)
     assert any(len(d.sections) == 1 for d in crawled)
 

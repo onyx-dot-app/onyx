@@ -5,7 +5,6 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-// --- Thumbnail sidebar resizing ---
 it("resizes thumbnails with quick pointer release and keyboard limits", async () => {
   render(
     <div>

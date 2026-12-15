@@ -30,7 +30,6 @@ def sanitize_filename(title: str) -> str:
     Returns:
         Sanitized filename string
     """
-    # Replace whitespace with underscores
     sanitized = re.sub(r"\s+", "_", title)
 
     # Remove special characters, keep alphanumeric, underscores, and hyphens
@@ -64,14 +63,12 @@ def stream_wikipedia_to_zips(
         dataset_name: Name of the dataset on Hugging Face
         dataset_config: Configuration/version of the dataset
     """
-    # Create output directory if it doesn't exist
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
 
     print("Loading Wikipedia dataset from Hugging Face (streaming mode)...")
     print(f"Dataset: {dataset_name}, Config: {dataset_config}")
 
-    # Load dataset in streaming mode
     dataset = load_dataset(
         dataset_name,
         dataset_config,
@@ -80,36 +77,29 @@ def stream_wikipedia_to_zips(
         trust_remote_code=True,
     )
 
-    # Initialize counters
     current_zip_index = 0
     pages_in_current_zip = 0
     current_zip = None
     zip_path = None
 
-    # Process pages with progress bar
     with tqdm(total=total_pages, desc="Processing Wikipedia pages") as pbar:
         for idx, page in enumerate(dataset):
             if idx >= total_pages:
                 break
 
-            # Create new zip file if needed
             if pages_in_current_zip == 0 or pages_in_current_zip >= pages_per_zip:
-                # Close previous zip if exists
                 if current_zip is not None:
                     current_zip.close()
                     print(f"\nCompleted: {zip_path} ({pages_in_current_zip} pages)")
 
-                # Create new zip
                 zip_path = output_path / f"wiki_data_{current_zip_index}.zip"
                 current_zip = zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED)
                 current_zip_index += 1
                 pages_in_current_zip = 0
 
-            # Extract page data
             title = page.get("title", f"page_{idx}")
             text = page.get("text", "")
 
-            # Create sanitized filename
             filename = f"{sanitize_filename(title)}.txt"
 
             # Ensure current_zip is not None (should always be created in the if block above)
@@ -124,14 +114,12 @@ def stream_wikipedia_to_zips(
                 filename = f"{name}_{counter}{ext}"
                 counter += 1
 
-            # Write page content to zip
             page_content = f"Title: {title}\n\n{text}"
             current_zip.writestr(filename, page_content)
 
             pages_in_current_zip += 1
             pbar.update(1)
 
-    # Close final zip file
     if current_zip is not None:
         current_zip.close()
         print(f"\nCompleted: {zip_path} ({pages_in_current_zip} pages)")
@@ -183,7 +171,6 @@ def main() -> int:
 
     args = parser.parse_args()
 
-    # Validate arguments
     if args.total <= 0:
         parser.error("--total must be a positive integer")
 

@@ -99,7 +99,6 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
 
         try:
             response = self.s3_client.head_bucket(Bucket=self.bucket_name)
-            # The region is in the response headers as 'x-amz-bucket-region'
             self.bucket_region = response.get("BucketRegion") or response.get(
                 "ResponseMetadata", {}
             ).get("HTTPHeaders", {}).get("x-amz-bucket-region")
@@ -139,7 +138,6 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
             ):
                 raise ConnectorMissingCredentialError("Cloudflare R2")
 
-            # Use EU endpoint if european_residency is enabled
             subdomain = "eu." if self.european_residency else ""
             endpoint_url = f"https://{credentials['account_id']}.{subdomain}r2.cloudflarestorage.com"
 
@@ -153,7 +151,6 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
             )
 
         elif self.bucket_type == BlobType.S3:
-            # For S3, we can use either access keys or IAM roles.
             authentication_method = credentials.get(
                 "authentication_method", "access_key"
             )
@@ -176,7 +173,6 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
             elif authentication_method == "iam_role":
                 # If using IAM roles, we assume the role and let boto3 handle the credentials.
                 role_arn = credentials.get("aws_role_arn")
-                # create session name using timestamp
                 if not role_arn:
                     raise ConnectorMissingCredentialError(
                         "Amazon S3 IAM role ARN is required for assuming role."
@@ -300,13 +296,6 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
     #     if self.s3_client is None:
     #         raise ConnectorMissingCredentialError("Blog storage")
 
-    #     url = self.s3_client.generate_presigned_url(
-    #         "get_object",
-    #         Params={"Bucket": self.bucket_name, "Key": key},
-    #         ExpiresIn=self.presign_length,
-    #     )
-    #     return url
-
     def _get_blob_link(self, key: str) -> str:
         # NOTE: We store the object dashboard URL instead of the actual object URL
         # This is because the actual object URL requires S3 client authentication
@@ -327,7 +316,6 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
 
         elif self.bucket_type == BlobType.S3:
             region = self.bucket_region or self.s3_client.meta.region_name
-            # GovCloud has its own console domain
             if region and region.startswith("us-gov-"):
                 return f"https://console.amazonaws-us-gov.com/s3/object/{self.bucket_name}?region={region}&prefix={encoded_key}"
             return f"https://s3.console.aws.amazon.com/s3/object/{self.bucket_name}?region={region}&prefix={encoded_key}"
@@ -567,7 +555,6 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
                     "the bucket's partition (e.g. us-gov-west-1 for GovCloud buckets)."
                 )
 
-            # Most common S3 error cases
             if error_code in [
                 "AccessDenied",
                 "SignatureDoesNotMatch",
@@ -610,7 +597,6 @@ if __name__ == "__main__":
         "aws_secret_access_key": os.environ.get("AWS_SECRET_ACCESS_KEY"),
     }
 
-    # Initialize the connector
     connector = BlobStorageConnector(
         bucket_type=os.environ.get("BUCKET_TYPE") or "s3",
         bucket_name=os.environ.get("BUCKET_NAME") or "test",

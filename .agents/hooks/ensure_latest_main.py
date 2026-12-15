@@ -233,7 +233,6 @@ def _report(repo: Path, fetched: bool | None) -> str | None:
 
     branch = _git(repo, "branch", "--show-current") or "HEAD (detached)"
     on_main = branch == _BRANCH
-    # Untracked files count: a rebase or merge can collide with them too.
     dirty = bool(_git(repo, "status", "--porcelain"))
     stale_note = (
         ""

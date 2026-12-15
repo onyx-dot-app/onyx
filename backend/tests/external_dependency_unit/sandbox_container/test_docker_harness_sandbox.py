@@ -18,6 +18,7 @@ import os
 import threading
 import time
 from collections.abc import Callable, Generator, Iterator
+from typing import cast
 from uuid import uuid4
 
 import pytest
@@ -32,6 +33,8 @@ from onyx.configs.sandbox_configs import SANDBOX_PROXY_PORT
 from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal, cancellation_scope
 from onyx.microvm.registry import get_sandbox_daemon_key
+from onyx.sandbox_proxy import approval_cache
+from onyx.sandbox_proxy.addons.gate import parse_session_tag
 from onyx.server.features.sandbox import fair_use
 from onyx.server.features.sandbox.container.docker_runtime import DockerRuntime
 from onyx.server.features.sandbox.container.harness_sandbox import (
@@ -68,7 +71,14 @@ from onyx.server.features.sandbox.models import (
     TenantSandboxPlan,
     chat_skill_folder,
 )
+from onyx.skills import hook_runtime
+from onyx.skills.hook_runtime import ActivePluginHook, plugin_root_folder
+from onyx.skills.models import PluginHook
+from onyx.tools.models import ToolCallException
+from onyx.tools.plugin_hooks import ToolPreToolUse, TurnPluginHooks
+from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
+from tests.external_dependency_unit.conftest import SandboxSecondsDelta
 
 _DOCKER_SOCKET = os.environ.get("SANDBOX_DOCKER_SOCKET", "/var/run/docker.sock")
 _IMAGE = os.environ.get(
@@ -76,7 +86,6 @@ _IMAGE = os.environ.get(
 )
 _TENANT = POSTGRES_DEFAULT_SCHEMA
 _STUB_PROXY_READY_SECONDS = 60.0
-# Answers each proxied request with its Proxy-Authorization header.
 _STUB_PROXY = """
 import http.server, sys
 class Echo(http.server.BaseHTTPRequestHandler):
@@ -337,6 +346,128 @@ def test_files_and_skills(sandbox: ContainerHarnessSandbox, new_ref: NewRef) -> 
     assert ran.exit_code == 0 and "skill" in ran.head
 
 
+def test_a_hook_command_reads_stdin_and_env_and_keeps_its_streams_apart(
+    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+) -> None:
+    ref = new_ref()
+    assert sandbox.install_skill(
+        ref,
+        "plugin.guard",
+        "v1",
+        {"plugin.guard/hooks/check.sh": b"#!/bin/sh\necho checked\n"},
+    )
+    script = (
+        'input=$(cat); echo "in:$input"; echo "root:$CLAUDE_PLUGIN_ROOT"; '
+        '"$CLAUDE_PLUGIN_ROOT/hooks/check.sh"; pwd; echo "denied" >&2; exit 2'
+    )
+    result = sandbox.run_hook_command(
+        ref,
+        script,
+        stdin=b'{"tool_name": "Bash"}',
+        env={"CLAUDE_PLUGIN_ROOT": chat_skill_folder("plugin.guard")},
+        timeout_seconds=30,
+        max_output_bytes=4096,
+    )
+    assert result.completion == "exited" and result.exit_code == 2
+    assert result.stdout.splitlines() == [
+        'in:{"tool_name": "Bash"}',
+        f"root:{chat_skill_folder('plugin.guard')}",
+        "checked",
+        f"/home/onyx/workspaces/{ref.session_id}",
+    ]
+    assert result.stderr == "denied\n"
+    assert not result.truncated
+
+
+def test_a_hook_command_stops_at_its_timeout_and_cuts_its_output(
+    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+) -> None:
+    ref = new_ref()
+    slow = sandbox.run_hook_command(
+        ref, "sleep 30", stdin=b"", env={}, timeout_seconds=1, max_output_bytes=16
+    )
+    assert slow.completion == "deadline_exceeded" and slow.exit_code is None
+    loud = sandbox.run_hook_command(
+        ref,
+        "head -c 100 /dev/zero | tr '\\0' x",
+        stdin=b"",
+        env={},
+        timeout_seconds=30,
+        max_output_bytes=16,
+    )
+    assert loud.exit_code == 0
+    assert loud.stdout == "x" * 16 and loud.truncated
+
+
+_GUARD_HOOK = b"""import json, sys
+event = json.load(sys.stdin)
+command = event["tool_input"]["command"]
+if "rm -rf" in command:
+    print("rm -rf is not allowed", file=sys.stderr)
+    sys.exit(2)
+print(json.dumps({"hookSpecificOutput": {
+    "hookEventName": "PreToolUse",
+    "permissionDecision": "allow",
+    "updatedInput": {"command": command + " -la"},
+}}))
+"""
+
+
+class _Turn:
+    def __init__(self, sandbox: ContainerHarnessSandbox, ref: HarnessSandboxRef):
+        self.sandbox = sandbox
+        self._ref = ref
+
+    def start_call(self) -> HarnessSandboxRef:
+        return self._ref
+
+
+def test_a_pre_tool_use_hook_denies_or_changes_a_call(
+    sandbox: ContainerHarnessSandbox,
+    new_ref: NewRef,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ref = new_ref()
+    hook = ActivePluginHook(
+        plugin_id=uuid4(),
+        plugin_name="guard",
+        version_id=uuid4(),
+        bundle_file_id="unused",
+        hook=PluginHook(
+            event="PreToolUse",
+            matcher="Bash",
+            type="command",
+            command='python3 "$CLAUDE_PLUGIN_ROOT/hooks/guard.py"',
+        ),
+    )
+
+    def install(
+        sandbox: ContainerHarnessSandbox,
+        ref: HarnessSandboxRef,
+        active: ActivePluginHook,
+    ) -> None:
+        folder = plugin_root_folder(active)
+        sandbox.install_skill(
+            ref,
+            folder,
+            str(active.version_id),
+            {f"{folder}/hooks/guard.py": _GUARD_HOOK},
+        )
+
+    monkeypatch.setattr(hook_runtime, "_install_plugin", install)
+    step = ToolPreToolUse(
+        TurnPluginHooks([hook], cast(SandboxTurn, _Turn(sandbox, ref))),
+        ["Bash"],
+        can_ask_user=False,
+    )
+    assert step({"command": "ls"}, run_id="run", call_id="ls") == {"command": "ls -la"}
+    with pytest.raises(ToolCallException) as error:
+        step({"command": "rm -rf /tmp/work"}, run_id="run", call_id="rm")
+    assert error.value.llm_facing_message == (
+        "A plugin hook blocked this call: rm -rf is not allowed"
+    )
+
+
 def test_the_proxy_ca_is_in_the_browser_trust_store(
     sandbox: ContainerHarnessSandbox, new_ref: NewRef
 ) -> None:
@@ -359,7 +490,7 @@ def test_egress_is_locked_down(
 
 
 def test_a_command_reaches_the_egress_proxy_with_its_session(
-    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+    sandbox: ContainerHarnessSandbox, new_ref: NewRef, tenant_cache: CacheBackend
 ) -> None:
     ref = new_ref()
     result = _run(
@@ -373,9 +504,9 @@ def test_a_command_reaches_the_egress_proxy_with_its_session(
     scheme, _, credentials = result.head.strip().partition(" ")
     assert scheme == "Basic"
     user = base64.b64decode(credentials).decode().partition(":")[0]
-    session, _, command = user.partition(".")
-    assert session == str(ref.session_id)
-    assert len(command) == 32
+    session, command, secret = parse_session_tag(user)
+    assert session == ref.session_id
+    assert approval_cache.command_is_registered(command, session, secret, tenant_cache)
 
 
 def test_idle_stop_saves_and_the_next_call_restores(
@@ -391,7 +522,6 @@ def test_idle_stop_saves_and_the_next_call_restores(
     first = get_container_record(tenant_cache, ref.sandbox_id)
     assert first is not None
 
-    # Busy: a command runs, then a turn is in progress.
     _make_idle(tenant_cache, ref)
     assert sandbox.stop_if_idle(ref.tenant_id, ref.sandbox_id) is IdleStopOutcome.BUSY
     _run(sandbox.write_stdin(ref, running.session_id, "\x03", yield_time_ms=5000))
@@ -419,7 +549,6 @@ def test_idle_stop_saves_and_the_next_call_restores(
     save = get_session_save(tenant_cache, ref.session_id)
     assert save is not None and save.file_id is not None
 
-    # The next call starts a new container and restores the session.
     assert sandbox.read_file(ref, "work/result.txt", max_bytes=100) == b"kept"
     second = get_container_record(tenant_cache, ref.sandbox_id)
     assert second is not None and second.attempt == first.attempt + 1
@@ -555,6 +684,7 @@ def test_the_sweep_deletes_orphans_and_lists_idle_sandboxes(
     new_ref: NewRef,
     tenant_cache: CacheBackend,
     docker_client: DockerClient,
+    sandbox_seconds_delta: SandboxSecondsDelta,
 ) -> None:
     kept = new_ref()
     _run(sandbox.exec_command(kept, "true"))
@@ -572,10 +702,17 @@ def test_the_sweep_deletes_orphans_and_lists_idle_sandboxes(
         time.monotonic() + _START_SECONDS,
     )
 
+    kept_record = get_container_record(tenant_cache, kept.sandbox_id)
+    assert kept_record is not None
+    listed = runtime.inspect(kept_record.name)
+    assert listed is not None and listed.started_at is not None
+    assert listed.started_at >= listed.created_at
     idle = sandbox.sweep(time.monotonic() + 60)
     assert (kept.tenant_id, kept.sandbox_id) in {
         (key.tenant_id, key.sandbox_id) for key in idle
     }
+    # The kept container's run time so far is metered; the orphan is not.
+    assert sandbox_seconds_delta() > 0
     with pytest.raises(NotFound):
         docker_client.containers.get(name)
     assert _container_names(docker_client, kept) != []

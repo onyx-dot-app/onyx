@@ -166,10 +166,6 @@ export interface ValidQuestionResponse {
   error: string | null;
 }
 
-// ============================================================================
-// Classification API
-// ============================================================================
-
 /**
  * Request to classify a query as search or chat flow
  * POST /api/search/search-flow-classification
@@ -184,10 +180,6 @@ export interface SearchFlowClassificationRequest {
 export interface SearchFlowClassificationResponse {
   is_search_flow: boolean;
 }
-
-// ============================================================================
-// Search API (Unified Search + Chat)
-// ============================================================================
 
 /**
  * Base filters for search queries
@@ -253,10 +245,6 @@ export interface SearchFullResponse {
   error?: string | null;
 }
 
-// ============================================================================
-// Search History API
-// ============================================================================
-
 /**
  * Single search query in history
  */
@@ -273,10 +261,6 @@ export interface SearchQueryResponse {
 export interface SearchHistoryResponse {
   search_queries: SearchQueryResponse[];
 }
-
-// ============================================================================
-// Streaming Packets (for stream=true)
-// ============================================================================
 
 export interface SearchDocsPacket {
   type: "search_docs";

@@ -18,7 +18,6 @@ def build_document_scope(
         return DocumentScope(includes_user_files=True)
 
     filters = user_selected_filters or BaseFilters()
-    # The request's document sets replace the persona's.
     document_set_names = (
         filters.document_set
         if filters.document_set is not None

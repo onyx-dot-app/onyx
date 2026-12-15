@@ -234,5 +234,4 @@ async def test_a_deleted_user_leaves_no_files_for_the_next_holder_of_the_email(
         assert not _found(db_session, successor, word, document_id)
     finally:
         delete_chat_artifacts_from_index([artifact_id])
-        # The pooled async connections belong to this module's loop.
         await dispose_loop_async_clients()

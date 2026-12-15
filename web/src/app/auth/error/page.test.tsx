@@ -17,7 +17,6 @@ jest.mock("next/navigation", () => ({
     new URLSearchParams(mockError === null ? {} : { error: mockError }),
 }));
 
-// The shell fetches workspace settings, which this page's behavior doesn't use.
 jest.mock("@/components/auth/AuthFlowContainer", () => ({
   __esModule: true,
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -145,6 +144,27 @@ describe("auth error page", () => {
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
+  test("tells a Cloud sign-up without a sign-up link how to get in", async () => {
+    mockError = "CLOUD_SIGNUP_CODE_REQUIRED";
+
+    render(<Page />);
+
+    expect(
+      await screen.findByText("New workspaces need a sign-up link")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/ask your admin to invite you\./)
+    ).toBeInTheDocument();
+    const sales = screen.getByRole("link", { name: "Contact sales" });
+    expect(sales).toHaveAttribute("href", "https://www.onyx.app/contact-sales");
+    expect(
+      screen.getByRole("link", { name: "Return to Login Page" })
+    ).toHaveAttribute("href", "/auth/login?autoRedirectToSso=false");
+    // Sales is the way in, so the support line stays off this page.
+    expect(screen.queryByText(/support@onyx\.app/)).not.toBeInTheDocument();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
   test("lets a playground sign-up join its team or start a new one", async () => {
     mockError = "PLAYGROUND_ACTIVE_TENANT";
 
@@ -208,5 +228,31 @@ describe("auth error page", () => {
     expect(
       screen.getByRole("link", { name: "Get a new link" })
     ).toHaveAttribute("href", "/auth/login?autoRedirectToSso=false");
+  });
+
+  test.each([
+    [
+      "PLAYGROUND_STILL_BUILDING",
+      "This is taking longer than usual. We will email you when your workspace is ready. You can close this page.",
+    ],
+    [
+      "PLAYGROUND_SIGNUP_FULL",
+      "Today's sign-ups are full. We have sent you an email. Come back tomorrow.",
+    ],
+  ])("%s says what happens next, without sales", async (code, text) => {
+    mockError = code;
+
+    render(<Page />);
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.getByText("Onyx Playground")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Return to Login Page" })
+    ).toHaveAttribute("href", "/auth/login?autoRedirectToSso=false");
+    expect(
+      screen.queryByRole("link", { name: "Contact sales" })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/support@onyx\.app/)).not.toBeInTheDocument();
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 });

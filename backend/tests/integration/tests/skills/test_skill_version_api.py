@@ -1,4 +1,4 @@
-"""Version list, preview and restore of custom skills."""
+"""Version list, preview, download and restore of custom skills."""
 
 from typing import Literal
 from uuid import UUID, uuid4
@@ -26,6 +26,7 @@ def _assert_refused(
     for response in (
         client.get(f"{url}/versions", headers=user.headers),
         client.get(f"{url}/versions/{version_id}", headers=user.headers),
+        client.get(f"{url}/versions/{version_id}/bundle", headers=user.headers),
         SkillManager.restore_version_response(skill_id, version_id, version_id, user),
     ):
         assert response.status_code == 404
@@ -33,7 +34,7 @@ def _assert_refused(
 
 
 @pytest.mark.parametrize("actor_role", ["owner", "editor", "admin"])
-def test_list_preview_and_restore(
+def test_list_preview_download_and_restore(
     owner: DATestUser,
     admin_user: DATestUser,
     actor_role: Literal["owner", "editor", "admin"],
@@ -78,6 +79,11 @@ def test_list_preview_and_restore(
     preview = SkillManager.preview_version(skill.id, original.id, actor)
     assert preview.description == "Original description"
     assert preview.instructions_markdown == "Original instructions"
+
+    with SkillManager.download_version(skill.id, original.id, actor) as bundle:
+        assert sorted(bundle.namelist()) == ["SKILL.md", "reference.txt"]
+        assert "Original instructions" in bundle.read("SKILL.md").decode()
+        assert bundle.read("reference.txt") == b"original attachment"
 
     restored = SkillManager.restore_version(skill.id, original.id, history[0].id, actor)
     assert restored.description == "Original description"

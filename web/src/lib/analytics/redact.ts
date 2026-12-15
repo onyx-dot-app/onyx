@@ -1,10 +1,7 @@
 import type { CaptureResult, CapturedNetworkRequest } from "posthog-js";
 
-// Query parameters that carry a credential: the sign-in, verification and
-// password-reset links put a single-use token in `token`.
 const CREDENTIAL_PARAMS = ["token"];
 
-// Event properties that hold a URL of this app.
 const URL_PROPERTIES = [
   "$current_url",
   "$referrer",

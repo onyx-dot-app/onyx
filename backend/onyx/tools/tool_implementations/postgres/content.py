@@ -156,8 +156,6 @@ class ContentFilter:
         self._user = user
         self._external_group_ids = external_group_ids
         self._deadline = time.monotonic() + TIME_BUDGET_S
-        # The tool's document filter kwargs for the Postgres queries, with
-        # the sources narrowed to those the scope allows.
         self._filters: dict[str, Any] = {
             **filters,
             "source_type": document_source_types(filters.get("source_type"), scope),
@@ -325,7 +323,6 @@ class ContentFilter:
                 if candidate.document_id not in matching:
                     continue
                 matched.append(candidate)
-                # One match past the page shows that more exist.
                 if len(matched) > limit:
                     return matched[:limit], matched[limit - 1], False
             if len(candidates) < CANDIDATE_BATCH_SIZE:

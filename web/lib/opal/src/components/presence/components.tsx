@@ -12,10 +12,6 @@ import { cn, mergeRefs, prefersReducedMotion } from "@opal/utils";
 import type { ExtremaSizeVariants, WithoutStyles } from "@opal/types";
 import { heightVariants, widthVariants } from "@opal/shared";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /**
  * Where the content comes from or goes to. `below`: 8px down. `end` /
  * `start`: 8px toward the inline end / start, mirrored in right-to-left text.
@@ -81,6 +77,13 @@ type PresenceSwapProps = WithoutStyles<React.HTMLAttributes<HTMLDivElement>> & {
   direction?: PresenceSwapDirection;
   /** @default "block" */
   axis?: PresenceSwapAxis;
+  /**
+   * Between swaps, the box animates to each new size of its content. Turn it
+   * off for content that animates its own size (a card that unfolds): the
+   * box then takes the content's size as it changes. Swaps still animate the
+   * size. @default true
+   */
+  smoothResize?: boolean;
   children: React.ReactNode;
 };
 
@@ -101,10 +104,6 @@ function contentSize(content: HTMLElement, axis: PresenceSwapAxis): number {
   content.style.maxWidth = maxWidth;
   return Math.ceil(width);
 }
-
-// ---------------------------------------------------------------------------
-// Presence
-// ---------------------------------------------------------------------------
 
 /**
  * Animates content in when it appears and out when it goes. Drive it with
@@ -186,7 +185,7 @@ function PresenceRoot({
     return () => window.clearTimeout(fallback);
   }, [phase]);
 
-  function advance(event: Pick<Event, "target" | "currentTarget">) {
+  function advance(event: React.AnimationEvent<HTMLDivElement>) {
     // Only this layer's own animation, not one inside the content.
     if (event.target !== event.currentTarget) return;
     if (phase === "entering") setPhase("shown");
@@ -196,22 +195,33 @@ function PresenceRoot({
     }
   }
 
-  // Reduced motion turned on mid-animation removes it without an end event.
-  // React has no `onAnimationCancel` prop, so listen for the native event.
-  const motionRef = useRef<HTMLDivElement>(null);
-  const advanceRef = useRef(advance);
+  function skipAnimation(animationName: string) {
+    if (phase === "entering" && animationName === "opal-presence-in") {
+      setPhase("shown");
+    } else if (phase === "leaving" && animationName === "opal-presence-out") {
+      finishExit();
+    }
+  }
+
+  // React has no prop for `animationcancel`, so it is a native listener.
+  const skipAnimationRef = useRef(skipAnimation);
   useLayoutEffect(() => {
-    advanceRef.current = advance;
+    skipAnimationRef.current = skipAnimation;
   });
-  const mounted = phase !== "hidden";
+  const [motionElement, setMotionElement] = useState<HTMLDivElement | null>(
+    null
+  );
   useEffect(() => {
-    const node = motionRef.current;
-    if (!node) return;
-    const onCancel = (event: AnimationEvent) => advanceRef.current(event);
-    node.addEventListener("animationcancel", onCancel);
-    return () => node.removeEventListener("animationcancel", onCancel);
-  }, [mounted, grow]);
-  const rootRef = useMemo(() => mergeRefs(ref, motionRef), [ref]);
+    if (!motionElement) return;
+    const onCancel = (event: AnimationEvent) => {
+      if (event.target === event.currentTarget) {
+        skipAnimationRef.current(event.animationName);
+      }
+    };
+    motionElement.addEventListener("animationcancel", onCancel);
+    return () => motionElement.removeEventListener("animationcancel", onCancel);
+  }, [motionElement]);
+  const rootRef = useMemo(() => mergeRefs(ref, setMotionElement), [ref]);
 
   if (phase === "hidden") return null;
 
@@ -260,16 +270,16 @@ function PresenceRoot({
         }
       }}
     >
-      <div {...motionProps} ref={motionRef} className="opal-presence-motion">
+      <div
+        {...motionProps}
+        ref={setMotionElement}
+        className="opal-presence-motion"
+      >
         {children}
       </div>
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Presence.Swap
-// ---------------------------------------------------------------------------
 
 /**
  * Replaces one piece of content with another, like a carousel step: the old
@@ -288,6 +298,7 @@ function PresenceSwap({
   swapKey,
   direction = "forward",
   axis = "block",
+  smoothResize = true,
   children,
   ...props
 }: PresenceSwapProps) {
@@ -301,7 +312,6 @@ function PresenceSwap({
   const [size, setSize] = useState<number | null>(null);
 
   const contentRef = useRef<HTMLDivElement>(null);
-  // The last children shown for `shownKey`: what leaves when the key changes.
   const [shownChildren, setShownChildren] = useState<React.ReactNode>(children);
 
   if (swapKey !== shownKey) {
@@ -313,7 +323,6 @@ function PresenceSwap({
       setOutgoing(shownChildren);
       setPhase("exiting");
     }
-    // Mid-exit or mid-resize, the swap goes on and lands on the newest key.
   }
 
   // Keep the leaving snapshot current whenever `children` is on screen (every
@@ -388,7 +397,9 @@ function PresenceSwap({
       className="opal-presence-swap"
       data-swap-axis={axis}
       style={
-        size === null
+        // Unset while idle without `smoothResize`: the box is the content's
+        // size. The size is still measured, for the next swap to start from.
+        size === null || (phase === "idle" && !smoothResize)
           ? undefined
           : axis === "inline"
             ? { width: size }
@@ -427,10 +438,6 @@ function PresenceSwap({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 const Presence = Object.assign(PresenceRoot, { Swap: PresenceSwap });
 

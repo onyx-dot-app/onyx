@@ -168,7 +168,6 @@ func TestRunEditor_formPrefillsDefaultsAndShowsTheCaret(t *testing.T) {
 	_, _, frames := runEditorScript(t, 100, 30, cols, nil, sc)
 	f := frames[2] // after typing X
 
-	// Labels pad to the widest title, then " * : " or "   : ".
 	if row := f.row(2); row != "  ID   * : X" {
 		t.Errorf("expected the required id field, got %q", row)
 	}
@@ -210,7 +209,6 @@ func TestRunEditor_formShowsValidationErrorsUntilTheFieldChanges(t *testing.T) {
 		t.Fatalf("expected one saved row id=I note=#x, got saved=%t rows=%v", saved, got)
 	}
 
-	// The error line sits one blank row below the two fields.
 	const errRow = 5
 	if row := frames[2].row(errRow); row != "  ID is required" {
 		t.Errorf("expected the required error, got %q", row)
@@ -278,7 +276,6 @@ func TestRunEditor_deleteWithoutColumnsHasAnEmptyLabel(t *testing.T) {
 }
 
 func TestRunEditor_scrollsToKeepTheCursorVisible(t *testing.T) {
-	// Height 9 leaves three table rows (4 to 6) for six entries.
 	sc := script{}.text("G").text("g").key(tcell.KeyPgDn).key(tcell.KeyPgUp).text("q")
 	_, _, frames := runEditorScript(t, 40, 9, testCols, idRows("R0", "R1", "R2", "R3", "R4", "R5"), sc)
 

@@ -1,8 +1,10 @@
 import logging
+import re
 import sys
 import traceback
 import warnings
-from collections.abc import AsyncGenerator
+from collections import Counter
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from typing import Any, cast
 
@@ -46,6 +48,7 @@ from onyx.configs.app_configs import (
     OAUTH_CLIENT_ID,
     OAUTH_CLIENT_SECRET,
     OAUTH_ENABLED,
+    PLAYGROUND_DAILY_SIGNUP_CAP,
     POSTGRES_API_SERVER_POOL_OVERFLOW,
     POSTGRES_API_SERVER_POOL_SIZE,
     POSTGRES_API_SERVER_READ_ONLY_POOL_OVERFLOW,
@@ -94,10 +97,6 @@ from onyx.server.features.default_assistant.api import (
 from onyx.server.features.document_set.api import router as document_set_router
 from onyx.server.features.hierarchy.api import router as hierarchy_router
 from onyx.server.features.image_generation.api import router as image_generation_router
-from onyx.server.features.input_prompt.api import (
-    admin_router as admin_input_prompt_router,
-)
-from onyx.server.features.input_prompt.api import basic_router as input_prompt_router
 from onyx.server.features.integrations.admin_api import (
     router as admin_integrations_router,
 )
@@ -120,6 +119,12 @@ from onyx.server.features.password.api import router as password_router
 from onyx.server.features.persona.api import admin_agents_router, agents_router
 from onyx.server.features.persona.api import admin_router as admin_persona_router
 from onyx.server.features.persona.api import basic_router as persona_router
+from onyx.server.features.playground_onboarding.api import (
+    router as playground_onboarding_router,
+)
+from onyx.server.features.playground_trial.api import (
+    router as playground_trial_router,
+)
 from onyx.server.features.projects.api import router as projects_router
 from onyx.server.features.scheduled_tasks.api import (
     router as scheduled_tasks_router,
@@ -155,7 +160,6 @@ from onyx.server.manage.slack_bot import router as slack_bot_management_router
 from onyx.server.manage.sso.api import admin_router as sso_admin_router
 from onyx.server.manage.tracing.api import admin_router as tracing_admin_router
 from onyx.server.manage.users import router as user_router
-from onyx.server.manage.voice.api import admin_router as voice_admin_router
 from onyx.server.manage.voice.user_api import router as voice_router
 from onyx.server.manage.voice.websocket_api import router as voice_websocket_router
 from onyx.server.manage.web_search.api import admin_router as web_search_admin_router
@@ -174,8 +178,12 @@ from onyx.server.middleware.rate_limiting import (
 from onyx.server.oidc_multi import router as oidc_multi_router
 from onyx.server.onyx_api.ingestion import router as onyx_api_router
 from onyx.server.pat.api import router as pat_router
+from onyx.server.playground_caps import router as playground_caps_router
 from onyx.server.query_and_chat.chat_backend import router as chat_router
 from onyx.server.query_and_chat.chat_browser import router as chat_browser_router
+from onyx.server.query_and_chat.chrome_browser import (
+    router as chrome_browser_router,
+)
 from onyx.server.query_and_chat.query_backend import admin_router as admin_query_router
 from onyx.server.query_and_chat.query_backend import basic_router as query_router
 from onyx.server.saml_multi import router as saml_multi_router
@@ -196,6 +204,7 @@ from onyx.utils.middleware import (
     add_endpoint_context_middleware,
     request_id_middleware,
 )
+from onyx.utils.text_processing import escape_control_chars
 from onyx.utils.variable_functionality import (
     fetch_ee_implementation_or_noop,
     fetch_versioned_implementation,
@@ -229,7 +238,44 @@ file_handlers = [
 setup_uvicorn_logger(shared_file_handlers=file_handlers)
 
 
-def validation_exception_handler(_: Request, exc: Exception) -> JSONResponse:
+# Bounds the log line when a large body fails on many fields.
+_MAX_LOGGED_VALIDATION_ERRORS = 10
+_SAFE_LOC_PART = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+
+
+def _describe_location(loc: Sequence[int | str], error_type: str) -> str:
+    """Only the source and the top-level field name are logged. Deeper string
+    parts can be dict keys, and an extra_forbidden key, both chosen by the
+    caller even when they look like field names, so they are masked."""
+    shown: list[str] = []
+    for index, part in enumerate(loc):
+        is_caller_key = index == len(loc) - 1 and error_type == "extra_forbidden"
+        if isinstance(part, int):
+            shown.append(str(part))
+        elif index <= 1 and not is_caller_key and _SAFE_LOC_PART.fullmatch(part):
+            shown.append(part)
+        else:
+            shown.append("<key>")
+    return ".".join(shown)
+
+
+def _describe_validation_errors(exc: RequestValidationError) -> str:
+    """Location and error type of each failure. The message is left out: a
+    custom validator's message can repeat the input, which can be a secret."""
+    errors = exc.errors()
+    parts = [
+        "{} ({})".format(
+            _describe_location(error.get("loc", ()), error.get("type", "unknown")),
+            error.get("type", "unknown"),
+        )
+        for error in errors[:_MAX_LOGGED_VALIDATION_ERRORS]
+    ]
+    if len(errors) > _MAX_LOGGED_VALIDATION_ERRORS:
+        parts.append(f"and {len(errors) - _MAX_LOGGED_VALIDATION_ERRORS} more")
+    return "; ".join(parts)
+
+
+def validation_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, RequestValidationError):
         logger.error(
             "Unexpected exception type in validation_exception_handler - %s", type(exc)
@@ -237,7 +283,15 @@ def validation_exception_handler(_: Request, exc: Exception) -> JSONResponse:
         raise exc
 
     exc_str = "Request validation failed."
-    logger.warning(exc_str)
+    # The route template, not the request path: the path is caller text.
+    route = request.scope.get("route")
+    logger.warning(
+        "%s %s %s %s",
+        exc_str,
+        escape_control_chars(request.method),
+        route.path if isinstance(route, APIRoute) else "<unmatched route>",
+        _describe_validation_errors(exc),
+    )
     # message/status_code/data are kept for existing clients; error_code and
     # detail make the body match every other error the API returns.
     content = {
@@ -276,11 +330,16 @@ def use_route_function_names_as_operation_ids(app: FastAPI) -> None:
     function + route + HTTP method, which usually looks very redundant.
 
     This function changes the operation IDs to be just the function name.
+    A route whose function name another route also uses keeps its current ID,
+    because each operation ID in the schema must be unique. That ID is the
+    FastAPI default, or the name that an earlier call gave the route.
 
     Should be called only after all routes have been added.
     """
-    for route in app.routes:
-        if isinstance(route, APIRoute):
+    api_routes = [route for route in app.routes if isinstance(route, APIRoute)]
+    name_counts = Counter(route.name for route in api_routes)
+    for route in api_routes:
+        if name_counts[route.name] == 1:
             route.operation_id = route.name
 
 
@@ -352,10 +411,19 @@ def validate_no_vector_db_settings() -> None:
         )
 
 
+def validate_playground_settings() -> None:
+    """The playground needs a daily sign-up cap; there is no "no cap" value."""
+    if IS_PLAYGROUND and PLAYGROUND_DAILY_SIGNUP_CAP <= 0:
+        raise RuntimeError(
+            "PLAYGROUND_DAILY_SIGNUP_CAP must be a positive number on the playground."
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     validate_no_vector_db_settings()
     validate_cache_backend_settings()
+    validate_playground_settings()
     validate_registry()
 
     # Set recursion limit
@@ -516,6 +584,27 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
                 logger.exception("Failed to close auth rate limiter on shutdown")
 
 
+def _format_exception_chain(exc: BaseException) -> str:
+    """Like traceback.format_exception, with each exception message escaped:
+    messages can repeat request text. The chain matters because Starlette
+    wraps an error raised after a streamed response began in a RuntimeError,
+    and the original error is only in __cause__/__context__."""
+    chain: list[BaseException] = []
+    current: BaseException | None = exc
+    while current is not None and all(current is not seen for seen in chain):
+        chain.append(current)
+        current = current.__cause__ or (
+            None if current.__suppress_context__ else current.__context__
+        )
+    blocks = [
+        "Traceback (most recent call last):\n"
+        + "".join(traceback.format_tb(error.__traceback__))
+        + f"{type(error).__name__}: {escape_control_chars(str(error))}\n"
+        for error in reversed(chain)
+    ]
+    return "\nThe above exception led to the following exception:\n\n".join(blocks)
+
+
 def log_http_error(request: Request, exc: Exception) -> JSONResponse:
     status = getattr(exc, "status_code", None)  # ods: ignore[getattr]
     status_code = status if isinstance(status, int) else 500
@@ -530,8 +619,8 @@ def log_http_error(request: Request, exc: Exception) -> JSONResponse:
         logger.debug("404 error for /metrics endpoint: %s", str(exc))
 
     elif status_code >= 400:
-        error_msg = f"{str(exc)}\n"
-        error_msg += "".join(traceback.format_tb(exc.__traceback__))
+        error_msg = f"{escape_control_chars(str(exc))}\n"
+        error_msg += _format_exception_chain(exc)
         logger.error(error_msg)
 
     if isinstance(exc, HTTPException):
@@ -598,6 +687,7 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     include_router_with_global_prefix_prepended(application, password_router)
     include_router_with_global_prefix_prepended(application, chat_router)
     include_router_with_global_prefix_prepended(application, chat_browser_router)
+    include_router_with_global_prefix_prepended(application, chrome_browser_router)
     include_router_with_global_prefix_prepended(application, scheduled_tasks_router)
     include_router_with_global_prefix_prepended(application, query_router)
     include_router_with_global_prefix_prepended(application, document_router)
@@ -606,21 +696,27 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     include_router_with_global_prefix_prepended(application, admin_query_router)
     include_router_with_global_prefix_prepended(application, admin_router)
     include_router_with_global_prefix_prepended(application, connector_router)
+    include_router_with_global_prefix_prepended(application, playground_caps_router)
     include_router_with_global_prefix_prepended(application, credential_router)
     include_router_with_global_prefix_prepended(
         application, credential_capabilities_router
     )
-    include_router_with_global_prefix_prepended(application, input_prompt_router)
-    include_router_with_global_prefix_prepended(application, admin_input_prompt_router)
     include_router_with_global_prefix_prepended(application, cc_pair_router)
     include_router_with_global_prefix_prepended(application, index_monitoring_router)
     include_router_with_global_prefix_prepended(application, connector_edit_router)
     include_router_with_global_prefix_prepended(application, targeted_reindex_router)
     include_router_with_global_prefix_prepended(application, projects_router)
-    # The chat page's suggested questions exist only on the playground.
+    # The chat page's suggested questions, the onboarding and Talk to sales
+    # exist only on the playground.
     if IS_PLAYGROUND:
         include_router_with_global_prefix_prepended(
             application, suggested_questions_router
+        )
+        include_router_with_global_prefix_prepended(
+            application, playground_onboarding_router
+        )
+        include_router_with_global_prefix_prepended(
+            application, playground_trial_router
         )
     if SANDBOX_FIRECRACKER_ENABLED:
         include_router_with_global_prefix_prepended(application, microvm_router)
@@ -660,7 +756,6 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     include_router_with_global_prefix_prepended(application, web_search_router)
     include_router_with_global_prefix_prepended(application, web_search_admin_router)
     include_router_with_global_prefix_prepended(application, tracing_admin_router)
-    include_router_with_global_prefix_prepended(application, voice_admin_router)
     include_router_with_global_prefix_prepended(application, voice_router)
     include_router_with_global_prefix_prepended(application, voice_websocket_router)
     include_router_with_global_prefix_prepended(application, cost_override_router)

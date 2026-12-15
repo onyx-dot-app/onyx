@@ -38,7 +38,6 @@ _LICENSE_STORE_LOCK_NAMESPACE = "onyx_license_store_lock"
 
 def advisory_lock_id(namespace: str, tenant_id: str) -> int:
     digest = hashlib.sha256(f"{namespace}:{tenant_id}".encode()).digest()
-    # pg_advisory_xact_lock takes a signed 8-byte int.
     return struct.unpack("q", digest[:8])[0]
 
 
@@ -89,11 +88,6 @@ class SeatAvailabilityResult(NamedTuple):
 
     available: bool
     error_message: str | None = None
-
-
-# -----------------------------------------------------------------------------
-# Database CRUD Operations
-# -----------------------------------------------------------------------------
 
 
 def get_license(db_session: Session) -> License | None:
@@ -173,11 +167,6 @@ def delete_license(db_session: Session) -> bool:
         return True
     db_session.rollback()
     return False
-
-
-# -----------------------------------------------------------------------------
-# Seat Counting
-# -----------------------------------------------------------------------------
 
 
 def user_counts_toward_seats(user: User) -> bool:
@@ -366,7 +355,6 @@ def publish_license_metadata(
     contended lock. Without the lock the result is served to the caller but
     never written to the cache.
     """
-    # Deferred import: ee.onyx.utils.license imports this module.
     from ee.onyx.utils.license import verify_license_signature
 
     with _license_cache_lock(tenant_id, wait_for_lock) as lock:
@@ -419,7 +407,6 @@ def _license_cache_lock(
     try:
         yield lock
     finally:
-        # Releasing a lease that already expired raises.
         if lock is not None and lock.owned():
             lock.release()
 
@@ -469,7 +456,6 @@ def get_license_metadata(
     if cached:
         return cached
 
-    # Refresh from database
     return refresh_license_cache(db_session, tenant_id)
 
 
@@ -501,7 +487,6 @@ def check_seat_availability(
     current_used = get_used_seats(tenant_id)
     total_seats = metadata.seats
 
-    # Use > (not >=) to allow filling to exactly 100% capacity
     would_exceed_limit = current_used + seats_needed > total_seats
     if would_exceed_limit:
         return SeatAvailabilityResult(

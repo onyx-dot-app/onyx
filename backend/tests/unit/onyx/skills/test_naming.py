@@ -1,3 +1,5 @@
+import hashlib
+import re
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
@@ -7,6 +9,7 @@ from pydantic import BaseModel, ValidationError
 from onyx.chat.mention_models import SkillMention
 from onyx.db.enums import MarketplaceKind, PluginInstallationPolicy
 from onyx.db.plugin_access import UserPluginState
+from onyx.skills.models import SKILL_NAME_MAX_LENGTH
 from onyx.skills.naming import (
     SkillAddressName,
     built_in_skill_address,
@@ -122,12 +125,9 @@ def test_colliding_plugins_and_standalone_skills_get_their_source() -> None:
     assert names.addresses[(mine.plugin_id, "")].source == "My uploads"
     assert names.addresses[(shared.plugin_id, "")].source == "Alice.B@acme.com"
     assert names.addresses[(acme.plugin_id, "skills/review")].source == "Acme Tools"
-    assert names.skipped == {}
 
 
-def test_a_clash_that_survives_the_prefix_keeps_the_company_copy_then_the_oldest() -> (
-    None
-):
+def test_a_clash_that_survives_the_prefix_suffixes_all_but_the_first() -> None:
     def copy(*, published: bool, age_days: int) -> UserPluginState:
         return _state(
             "kit",
@@ -144,24 +144,72 @@ def test_a_clash_that_survives_the_prefix_keeps_the_company_copy_then_the_oldest
 
     names = name_custom_skills([personal, company, older_personal])
 
-    assert set(names.addresses) == {
-        (company.plugin_id, "skills/a"),
-        (company.plugin_id, "skills/b"),
-    }
+    # Every skill loads. The company copy keeps the plain names; each other
+    # copy gets a suffix of 6 hex characters on its last segment.
+    assert len(names.addresses) == 6
     assert names.addresses[(company.plugin_id, "skills/a")].name == "acme:kit:a"
-    assert {key: skip.name for key, skip in names.skipped.items()} == {
-        (personal.plugin_id, "skills/a"): "acme:kit:a",
-        (personal.plugin_id, "skills/b"): "acme:kit:b",
-        (older_personal.plugin_id, "skills/a"): "acme:kit:a",
-        (older_personal.plugin_id, "skills/b"): "acme:kit:b",
-    }
-    assert {
-        (skip.used_by_plugin, skip.used_by_source) for skip in names.skipped.values()
-    } == {("kit", "Acme")}
+    assert names.addresses[(company.plugin_id, "skills/b")].name == "acme:kit:b"
+    for plugin in (personal, older_personal):
+        for path, skill in (("skills/a", "a"), ("skills/b", "b")):
+            address = names.addresses[(plugin.plugin_id, path)]
+            assert re.fullmatch(rf"acme:kit:{skill}-[0-9a-f]{{6}}", address.name)
+            assert address.folder == address.name.replace(":", "--")
+            assert address.source == "Acme"
+    assert len({address.name for address in names.addresses.values()}) == 6
+
+    # The suffix depends only on the plugin and path, so it stays the same
+    # when other plugins come and go.
+    again = name_custom_skills([older_personal, company, personal])
+    assert again.addresses == names.addresses
 
     # Without the company copy, the oldest personal copy keeps the names.
     names = name_custom_skills([personal, older_personal])
-    assert {key[0] for key in names.addresses} == {older_personal.plugin_id}
+    assert names.addresses[(older_personal.plugin_id, "skills/a")].name == "acme:kit:a"
+    assert names.addresses[(personal.plugin_id, "skills/a")].name.startswith(
+        "acme:kit:a-"
+    )
+
+
+def test_two_skills_of_one_plugin_with_one_name_both_load() -> None:
+    plugin = _state("kit", {"skills/deploy": "deploy", "skills/zz": "deploy"})
+
+    names = _names([plugin])
+
+    assert names[(plugin.plugin_id, "skills/deploy")] == "kit:deploy"
+    assert re.fullmatch(
+        r"kit:deploy-[0-9a-f]{6}", names[(plugin.plugin_id, "skills/zz")]
+    )
+
+
+def test_a_suffix_never_takes_a_name_that_another_skill_has() -> None:
+    plugin = _state("kit", {"skills/a": "a", "skills/b": "a"})
+    digest = hashlib.sha256(f"{plugin.plugin_id}/skills/b".encode()).hexdigest()
+    # A third skill already has the name that the clashing skill would get.
+    plugin = plugin.model_copy(
+        update={
+            "skill_paths": ("skills/a", "skills/b", "skills/c"),
+            "skill_names": ("a", "a", f"a-{digest[:6]}"),
+        }
+    )
+
+    names = _names([plugin])
+
+    assert names == {
+        (plugin.plugin_id, "skills/a"): "kit:a",
+        (plugin.plugin_id, "skills/b"): f"kit:a-{digest[:8]}",
+        (plugin.plugin_id, "skills/c"): f"kit:a-{digest[:6]}",
+    }
+
+
+def test_a_suffix_keeps_a_long_segment_within_the_length_limit() -> None:
+    long_name = "a" * SKILL_NAME_MAX_LENGTH
+    plugin = _state("kit", {"skills/x": long_name, "skills/y": long_name})
+
+    name = _names([plugin])[(plugin.plugin_id, "skills/y")]
+
+    last = name.split(":")[-1]
+    assert len(last) == SKILL_NAME_MAX_LENGTH
+    assert re.fullmatch(r"a+-[0-9a-f]{6}", last)
 
 
 def test_a_plugin_that_cannot_run_takes_no_name_and_causes_no_prefix() -> None:

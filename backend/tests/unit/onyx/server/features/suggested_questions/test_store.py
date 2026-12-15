@@ -237,7 +237,6 @@ def test_private_shelf_keeps_the_newest_and_drops_used_old_and_deleted(
     )
 
     assert [q.document_id for q in after_first.questions] == ["new-2", "new-1", "kept"]
-    # Full: the newer question pushes out the oldest.
     assert [q.document_id for q in _stored_record(kv, user_id).questions] == [
         "newest",
         "new-2",
@@ -293,7 +292,9 @@ def test_active_users_leave_out_deactivated_and_non_standard_accounts(
     assert active == [person]
 
 
-def test_role_and_use_case_defaults() -> None:
+def test_role_and_use_case_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    # No onboarding record: the use case has not been picked.
+    monkeypatch.setattr(store, "load_onboarding", lambda: None)
     assert store.role_for(_user()) is None
     assert store.role_for(_user(personal_role="Engineer")) == "Engineer"
     assert store.use_case_for(_user()) == UseCase.OTHER

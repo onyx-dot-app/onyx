@@ -111,7 +111,6 @@ export function upsertMessages(
     }
   });
 
-  // force the batch's last message as latest, overriding the loop above
   if (makeLatestChildMessage && messagesToAddClones.length > 0) {
     const lastMessage = messagesToAddClones[messagesToAddClones.length - 1];
     if (!lastMessage) {
@@ -190,7 +189,6 @@ export function getLatestMessageChain(messages: MessageTreeState): Message[] {
   }
 
   let currentMessage: Message | undefined = root;
-  // system root isn't part of the visible chain
   if (root.nodeId !== SYSTEM_NODE_ID && root.type !== "system") {
     chain.push(root);
   }
@@ -224,7 +222,6 @@ interface BuildEmptyMessageParams {
 }
 
 export function buildEmptyMessage(params: BuildEmptyMessageParams): Message {
-  // negative temp id avoids colliding with backend messageIds
   const tempNodeId = -1 * Date.now() - (params.nodeIdOffset || 0);
   return {
     nodeId: tempNodeId,

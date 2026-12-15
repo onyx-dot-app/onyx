@@ -98,5 +98,4 @@ class TestGPUUtils(TestCase):
         """Test that no request is made when DISABLE_MODEL_SERVER is true"""
         result = _get_gpu_status_from_model_server(indexing=True)
         assert result is False
-        # Verify that no HTTP request was made
         mock_get.assert_not_called()

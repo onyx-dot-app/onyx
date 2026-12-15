@@ -10,7 +10,7 @@ import {
   type DropdownWidth,
 } from "@opal/components";
 import { SvgMinusCircle } from "@opal/icons";
-import type { IconFunctionComponent, RichStr } from "@opal/types";
+import type { IconFunctionComponent, RichNodes, RichStr } from "@opal/types";
 
 export interface SharePermissionMenuOption<T extends string> {
   value: T;
@@ -49,7 +49,7 @@ export interface SharePermissionMenuSection {
     label: string;
     /** A shorter label for the trigger. */
     shortLabel?: string;
-    description?: string | RichStr;
+    description?: string | RichStr | RichNodes;
   }[];
   onChange: (value: string) => void;
 }
@@ -72,7 +72,6 @@ export default function SharePermissionMenu<T extends string>({
   const t = useTranslations("chat.modals.share");
   const selectedOption =
     options.find((option) => option.value === value) ?? options[0];
-  // With no options of its own, the menu shows its section's choice.
   const label =
     selectedOption?.label ??
     ((option) => option?.shortLabel ?? option?.label)(
@@ -98,7 +97,6 @@ export default function SharePermissionMenu<T extends string>({
         chevron
         aria-label={ariaLabel}
         disabled
-        foldable={false}
         icon={triggerIcon}
         labelColor="text-04"
         labelFont="main-ui-action"
@@ -110,8 +108,6 @@ export default function SharePermissionMenu<T extends string>({
     );
   }
 
-  // A picker with one command at its end: the options pick a scope, and
-  // the danger row, set apart below a divider, removes access.
   const items: DropdownItem[] = [
     // Options that cannot change stay out; the trigger still shows the value.
     ...(onChange ? options : []).map(
@@ -139,7 +135,6 @@ export default function SharePermissionMenu<T extends string>({
           },
         ]
       : []),
-    // An untitled group draws a divider above the danger row.
     ...(onRemove
       ? [
           {
@@ -170,7 +165,6 @@ export default function SharePermissionMenu<T extends string>({
           <SelectButton
             chevron
             aria-label={ariaLabel}
-            foldable={false}
             icon={triggerIcon}
             labelColor="text-04"
             labelFont="main-ui-action"

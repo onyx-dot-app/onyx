@@ -22,7 +22,6 @@ class MCPServerToolName(str, Enum):
     QUERY_METADATA = "query_metadata"
 
 
-# TODO: Add resource metrics when MCP resource usage expands beyond discovery.
 UNKNOWN_SOURCE_LABEL = "unknown"
 
 MCP_SERVER_AUTH_TOTAL = Counter(

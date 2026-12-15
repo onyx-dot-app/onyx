@@ -75,7 +75,6 @@ def _handler_for(
             endpoint=endpoint,
         )
 
-        # Synchronous work off the loop: the server runs one worker.
         return await run_in_threadpool(_receive, spec, delivery)
 
     return handle
@@ -85,7 +84,6 @@ def _receive(spec: WebhookSourceSpec, delivery: WebhookRequest) -> Response:
     with get_session_with_current_tenant() as db_session:
         pairs = get_active_event_cc_pairs(db_session, spec.source)
         if not pairs:
-            # 404, not 403: a source nobody set up should not look known.
             logger.info(
                 "Dropped a %s delivery: no active event connector",
                 spec.source.value,
@@ -121,7 +119,6 @@ def _receive(spec: WebhookSourceSpec, delivery: WebhookRequest) -> Response:
         created = record_events(db_session, pair.id, spec.source, parsed.events)
         db_session.commit()
 
-        # 200 for a redelivery too: the provider has nothing to fix.
         return JSONResponse(
             {
                 "accepted": len(created),
@@ -159,7 +156,6 @@ def _attribute(
         except WebhookAuthError:
             continue
         except Exception:
-            # Fail closed: a verifier that broke proved nothing.
             logger.exception(
                 "The %s verifier raised for cc_pair %s",
                 spec.source.value,

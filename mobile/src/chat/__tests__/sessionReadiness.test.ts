@@ -124,7 +124,6 @@ describe("session readiness", () => {
     ).toEqual({ kind: "idle", stale: true, backgroundWork: false });
   });
 
-  // A reply can start and finish between two status reads.
   it("reports a newer response that the chat does not show", async () => {
     const shown: Message = {
       nodeId: 2,

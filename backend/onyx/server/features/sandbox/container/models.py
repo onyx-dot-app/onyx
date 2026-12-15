@@ -54,6 +54,9 @@ class RuntimeContainer(BaseModel):
     # host:port of the guest daemon; None while the runtime has none.
     address: str | None
     created_at: datetime
+    # When the sandbox process started running; None while it does not run.
+    # A pod is created before it is scheduled and its image is pulled.
+    started_at: datetime | None = None
 
 
 class ContainerRecord(BaseModel):
@@ -69,7 +72,5 @@ class ContainerRecord(BaseModel):
     address: str
     attempt: int
     generation: int
-    # The daemon's certificate, pinned on the client channel.
     cert_pem: str
-    # Unix seconds of the last activity (idle stop).
     last_active: int

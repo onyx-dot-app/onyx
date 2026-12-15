@@ -69,12 +69,10 @@ class FakeStream(BrowserStream):
         self.sent.put(frame)
 
     async def receive(self) -> BrowserFrame | None:
-        # The test pushes from its own thread.
         return await asyncio.to_thread(self.incoming.get)
 
     async def aclose(self) -> None:
         self.closed.set()
-        # Ends a receive that still waits.
         self.incoming.put(None)
 
     def next_sent(self) -> dict[str, JsonValue]:
@@ -242,7 +240,6 @@ def test_the_live_view_pumps_frames_and_forwards_viewer_messages(
         assert sandbox.stream.next_sent() == {"type": "releaseControl"}
 
         assert sandbox.renewed.wait(10)
-    # The viewer left: the route closes its service connection.
     assert sandbox.stream.closed.wait(10)
 
 
@@ -579,7 +576,6 @@ def test_the_owner_check_and_the_setting_gate_the_browser(
     ref = chat_browser._browser_ref(chat_session.id, owner)
     assert ref.session_id == chat_session.id
     assert ref.tenant_id == CURRENT_TENANT_ID_CONTEXTVAR.get()
-    # The same sandbox on each call.
     assert chat_browser._browser_ref(chat_session.id, owner) == ref
     assert chat_browser._existing_browser_ref(chat_session.id, owner) == ref
     with pytest.raises(OnyxError) as refused:

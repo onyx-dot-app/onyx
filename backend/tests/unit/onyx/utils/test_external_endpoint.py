@@ -96,7 +96,6 @@ def test_validation_error_input_values_not_leaked_into_error_message() -> None:
     assert not outcome.is_success
     assert model is None
     assert "validation" in (outcome.error_message or "")
-    # The offending field location is named, but not the response's values.
     assert "query" in (outcome.error_message or "")
     assert "SENSITIVE-RESPONSE-VALUE" not in (outcome.error_message or "")
 

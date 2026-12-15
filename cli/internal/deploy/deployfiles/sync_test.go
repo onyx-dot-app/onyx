@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// repoRoot points at the onyx repo checkout containing this package
-// (cli/internal/deploy/deployfiles -> four levels up).
 var repoRoot = filepath.Join("..", "..", "..", "..")
 
 // TestEmbeddedFilesMatchSource byte-compares every embedded copy against its

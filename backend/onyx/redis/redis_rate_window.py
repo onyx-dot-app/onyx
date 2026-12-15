@@ -58,18 +58,12 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# The refused share is measured over the requests of about this long.
 REFUSAL_WINDOW_SECONDS = 30.0
 # A cut needs this share of refused requests, and at least this many. One
 # stray refusal among many requests does not cut.
 CUT_THRESHOLD = 0.02
 MIN_REFUSALS_TO_CUT = 10
-# A refused share from this one up is a storm: the cut can be hard.
 STORM_SHARE = 0.10
-# A cut multiplies the share by GENTLE_CUT, or in a storm by the lower of
-# HARD_CUT and the share of requests that the service accepted. The cut does
-# not go below (1 - CUT_MARGIN) of the accepted share, and it takes at least
-# (1 - SMALLEST_CUT) off the share.
 GENTLE_CUT = 0.8
 HARD_CUT = 0.5
 CUT_MARGIN = 0.1
@@ -92,17 +86,11 @@ GROW_STEP = 0.05
 SLOW_GROW_STEP = 0.005
 SLOW_ZONE = 0.8
 GROW_INTERVAL_SECONDS = 10.0
-# Bulk callers leave this share of each window to priority callers.
 PRIORITY_RESERVE = 0.05
-# A waiter that has not tried again for this long leaves the queue, for
-# example when its process died. A waiting caller tries at least every
-# WAITER_STALE_SECONDS / 2.
 WAITER_STALE_SECONDS = 20.0
 # While Redis cannot be reached, log one warning in each interval.
 _UNREACHABLE_WARNING_INTERVAL_SECONDS = 60.0
-# The adaptive state outlives an idle window by this long.
 _META_TTL_SECONDS = 600
-# A stored share outlives its last change by this long.
 STORED_SHARE_TTL_SECONDS = 7 * 24 * 3600
 # Bulk waiters sort after every priority waiter: the place of a waiter is the
 # time of its first try in ms, plus this for a bulk waiter.
@@ -116,11 +104,8 @@ _MAX_SCAN = 128
 class WindowStart(int, Enum):
     """Where a window's share came from, when a try found it with no state."""
 
-    # The window had state, or it does not store its share.
     NONE = 0
-    # The share that the window stored.
     STORED = 1
-    # No share was stored: the window's start share.
     COLD = 2
 
 
@@ -137,8 +122,6 @@ class AcquireResult(BaseModel):
     # For each window, True when the request did not fit it. Empty when Redis
     # cannot be reached.
     blocked: list[bool] = []
-    # For each window, where its share came from when this try found it with
-    # no state.
     starts: list[WindowStart] = []
     # The number of waiters in the queue of each window after this try.
     queued: list[int] = []
@@ -148,11 +131,8 @@ class RefusalResult(BaseModel):
     # The share of its limit that the window allows, from MIN_BUDGET_FACTOR
     # to 1.
     share: float
-    # True when this report cut the share.
     applied: bool
-    # True when the cut was a storm cut.
     hard: bool
-    # The refused share of the requests of this epoch, with this report.
     refused_share: float
     # True when the refused requests took their units before the last cut.
     # Such a report does not count toward a cut.
@@ -486,7 +466,6 @@ return result()
 """
 )
 
-# Removes a waiter from the queue and the seen set of each window.
 _LEAVE_SCRIPT = """
 for i = 1, #KEYS, 2 do
   redis.call('ZREM', KEYS[i], ARGV[1])
@@ -816,7 +795,6 @@ class RedisRateWindows:
         except RedisError as error:
             _warn_redis_unreachable(error)
             return 0.0
-        # PTTL is -2 with no key and -1 with no TTL. A pause always has one.
         return max(0, left_ms) / 1000
 
     def try_take_from_day(self, key: str, cost: int, limit: int) -> float:

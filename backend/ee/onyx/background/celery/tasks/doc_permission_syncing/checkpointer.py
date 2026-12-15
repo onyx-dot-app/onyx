@@ -131,7 +131,6 @@ class FileStoreDocSyncCheckpointer(DocSyncCheckpointer):
             return
         self._last_save_monotonic = now
 
-        # A failed write in the flush freezes this checkpointer
         self._flush_pending_writes()
         if self._frozen:
             return

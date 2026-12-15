@@ -12,9 +12,11 @@ from pydantic import BaseModel
 
 from onyx.configs.chat_configs import CODE_MODE_ENABLED
 from onyx.configs.constants import DocumentSource
+from onyx.integrations.models import ActionSettings
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.override_models import LLMOverride
 from onyx.tools.constants import OPEN_URL_TOOL_ID, SEARCH_TOOL_ID
+from onyx.tools.tool_name import model_tool_name
 from tests.integration.common_utils.integration_rows import link_persona
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
 from tests.integration.common_utils.managers.chat import ChatSessionManager
@@ -51,21 +53,26 @@ class _FamilyTools(BaseModel):
     """The names that a model family gets, each list in rank order."""
 
     code_mode: list[str]
-    # Internal search brings postgres_query, and the user's memory tool
-    # setting is on by default.
     built_ins: list[str]
     # The user has a skill, so the skill tools are offered.
     skills: list[str]
+    # The user's own turn can create and change skills.
+    skill_authoring: list[str]
     agents: list[str]
     question: str
     scheduled_tasks: list[str]
 
 
+# Memory tools stay direct calls in code mode, so each change shows as its
+# own step.
+_MEMORY_TOOLS = ["memory", "search_chats"]
+
 _FAMILIES: dict[ToolFamily, _FamilyTools] = {
     ToolFamily.OPENAI: _FamilyTools(
         code_mode=["execute_code", "wait"],
-        built_ins=["internal_search", "open_url", "postgres_query", "add_memory"],
+        built_ins=["internal_search", "open_url", "postgres_query"],
         skills=["skills_list", "skills_read"],
+        skill_authoring=["skill_files", "skill_apply_patch"],
         agents=[
             "spawn_agent",
             "list_agents",
@@ -83,8 +90,9 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
     ),
     ToolFamily.CLAUDE: _FamilyTools(
         code_mode=["execute_code", "poll"],
-        built_ins=["internal_search", "web_fetch", "postgres_query", "add_memory"],
+        built_ins=["internal_search", "web_fetch", "postgres_query"],
         skills=["skills_list", "skill"],
+        skill_authoring=["skill_files", "skill_edit", "skill_write"],
         agents=["agent", "list_agents", "interrupt_agent", "send_message"],
         question="ask_user_question",
         scheduled_tasks=["CronCreate", "CronDelete", "CronList"],
@@ -126,7 +134,6 @@ def test_the_model_reads_the_tools_in_rank_order(
         }
         integration_id = IntegrationManager.create(
             {
-                "for_organization": True,
                 "name": f"ping-{nonce}",
                 "description": "Ping a service",
                 "auth_mode": "none",
@@ -153,7 +160,7 @@ def test_the_model_reads_the_tools_in_rank_order(
         def _delete_persona() -> None:
             assert PersonaManager.delete(persona, user_performing_action=admin_user)
 
-        link_persona(persona.id, integration_id, {})
+        link_persona(persona.id, integration_id, ActionSettings())
         skill = SkillManager.create_custom(admin_user)
         cleanup.callback(SkillManager.delete_custom, skill, admin_user)
         session = ChatSessionManager.create(
@@ -180,12 +187,14 @@ def test_the_model_reads_the_tools_in_rank_order(
         [recorded] = mock_llm.requests_in(nonce)
         definitions = [tool["function"] for tool in recorded.body["tools"]]
         offered = [definition["name"] for definition in definitions]
-        custom_name = f"custom__{integration_id}__"
+        custom_name = model_tool_name(f"ping-{nonce}", "")
         if not CODE_MODE_ENABLED:
             # The OpenAPI tool is an integration, so it comes last.
             assert offered[:-1] == [
                 *family.built_ins,
+                *_MEMORY_TOOLS,
                 *family.skills,
+                *family.skill_authoring,
                 *family.agents,
                 family.question,
                 *family.scheduled_tasks,
@@ -194,6 +203,7 @@ def test_the_model_reads_the_tools_in_rank_order(
             return
         assert offered == [
             *family.code_mode,
+            *_MEMORY_TOOLS,
             *family.agents,
             family.question,
             *family.scheduled_tasks,
@@ -201,7 +211,11 @@ def test_the_model_reads_the_tools_in_rank_order(
         description = definitions[0]["description"]
         listed = [
             description.index(f"async def {function}(")
-            for function in [*family.built_ins, *family.skills]
+            for function in [
+                *family.built_ins,
+                *family.skills,
+                *family.skill_authoring,
+            ]
         ]
         assert listed == sorted(listed)
         # The OpenAPI function is deferred: the program search finds it, and

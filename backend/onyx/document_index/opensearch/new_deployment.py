@@ -22,8 +22,6 @@ from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
 
-# A new self-hosted deployment starts with this quantization. 7-bit holds the
-# vectors in about 1/4 of the memory, with the recall of float32.
 NEW_DEPLOYMENT_VECTOR_QUANTIZATION = VectorQuantization.SCALAR_7_BIT
 
 

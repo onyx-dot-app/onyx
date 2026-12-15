@@ -56,7 +56,6 @@ func (s *Service) Dial(stream pb.HostAgent_DialServer) error {
 		return toStatus(apierr.New(pb.ErrorReason_GUEST_UNREACHABLE, "guest port %d: %v", port, err))
 	}
 	defer func() { _ = conn.Close() }()
-	// Closing the connection when the call ends stops both copy loops.
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 
@@ -81,8 +80,6 @@ func (s *Service) Dial(stream pb.HostAgent_DialServer) error {
 	}
 }
 
-// upload copies the client frames to the guest. It returns nil when the
-// client ends its send side.
 func (s *Service) upload(stream pb.HostAgent_DialServer, conn net.Conn, first []byte) error {
 	data := first
 	for {

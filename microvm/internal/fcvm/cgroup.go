@@ -69,7 +69,6 @@ func (v CgroupView) scopeID(body, slice string) (string, bool) {
 			up++
 		}
 		if up == 0 {
-			// Inside the pod's own cgroup: not a host VM scope.
 			return "", false
 		}
 	}
@@ -84,8 +83,6 @@ func (v CgroupView) scopeID(body, slice string) (string, bool) {
 	return id, true
 }
 
-// inHostScope reports whether pid is listed in the host's VM scope of id.
-// A missing scope means the process has exited (os.ErrNotExist).
 func (v CgroupView) inHostScope(slice, id string, pid int) (bool, error) {
 	f, err := os.Open(filepath.Join(v.HostCgroupFS, slice, jailer.ScopeUnit(id), "cgroup.procs"))
 	if err != nil {

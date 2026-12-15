@@ -74,7 +74,6 @@ func (h *fakeHost) systemctlCalls(t *testing.T) []string {
 	return strings.Fields(strings.ReplaceAll(strings.TrimSpace(string(raw)), " ", "_"))
 }
 
-// vmAlive reports whether the fake VM still runs (a zombie counts as gone).
 func (h *fakeHost) vmAlive(t *testing.T) bool {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(h.dir, "vm.pid"))

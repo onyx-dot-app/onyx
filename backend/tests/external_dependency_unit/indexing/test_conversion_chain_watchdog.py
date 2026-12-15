@@ -60,7 +60,6 @@ from tests.external_dependency_unit.indexing_helpers import (
     make_doc,
 )
 
-# A Redis database that stands in for the Celery broker.
 _BROKER_DB = 14
 _LONG_AGO = datetime.now(timezone.utc) - timedelta(hours=2)
 
@@ -298,7 +297,6 @@ def test_a_sent_batch_with_no_task_is_sent_again(run: _Run) -> None:
     run.store_stub_batch(0)
     run.store_stub_batch(1)
     assert run.claim("a conversion task that is gone") == [0, 1]
-    # Batch 0 was converted. Batch 1 was not.
     run.stubs.delete_batch_by_num(0)
     IndexingCoordination.record_stub_batch_converted(run.db_session, run.attempt_id)
 
@@ -352,7 +350,6 @@ def test_the_watchdog_resends_the_batches_of_a_killed_conversion_worker(
     for _ in range(3):
         counters.incr_pending()
         counters.decr_pending_incr_in_flight()
-    # Batch 0 was converted. The worker was killed during batches 1 and 2.
     run.stubs.delete_batch_by_num(0)
     IndexingCoordination.record_stub_batch_converted(run.db_session, run.attempt_id)
     counters.decr_in_flight()
@@ -406,7 +403,6 @@ def test_an_unacked_task_of_another_attempt_does_not_block_a_restart(
         run.attempt_id, get_redis_client(), BatchStage.DOCCONVERSION
     ).incr_pending()
     run.hold_unacked(run.conversion_message(run.attempt_id + 100_000))
-    # The same attempt id in another tenant is another attempt.
     run.hold_unacked(run.conversion_message(run.attempt_id, "another_tenant"))
 
     assert run.chain_state() == ConversionChainState.RECOVERED
@@ -526,7 +522,6 @@ def test_a_task_that_stopped_after_it_deleted_its_stub_batch_is_recovered(
     with patch.object(conversion_recovery, "DOCCONVERSION_STALL_SECONDS", 300):
         assert run.chain_state() == ConversionChainState.RECOVERED
 
-    # The document batch goes to docprocessing, and the count is corrected.
     assert run.sent_batch_nums(OnyxCeleryTask.DOCPROCESSING_TASK) == [0]
     assert run.attempt().stub_batches_converted == 1
     # The window has room again, so batch 1 goes to conversion.
@@ -563,7 +558,6 @@ def test_a_docprocessing_task_keeps_the_watchdog_away_from_converted_batches(
     counters = RedisDocprocessing(
         run.attempt_id, get_redis_client(), BatchStage.DOCPROCESSING
     )
-    # A worker picked up the docprocessing task.
     counters.incr_pending()
     counters.decr_pending_incr_in_flight()
 

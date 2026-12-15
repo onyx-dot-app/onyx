@@ -18,59 +18,29 @@ Output:
 import json
 import sys
 
-import psycopg2.errors
-from sqlalchemy import func, select, text
-from sqlalchemy.exc import ProgrammingError
-
-from onyx.configs.constants import MessageType
-from onyx.db.engine.sql_engine import SqlEngine, get_session_with_tenant
-from onyx.db.models import BuildSession, ChatMessage
+from ee.onyx.db.tenant_decommission import get_tenant_activity
+from onyx.db.engine.sql_engine import SqlEngine
 
 
 def check_tenant_activity(tenant_id: str) -> dict:
-    """Return the latest chat and Craft activity for a tenant.
-
-    Uses a tenant-scoped session so the query reaches the shard holding this tenant
-    rather than only the catalog shard.
-
-    Schema presence is read from the catalog rather than inferred from a query error.
-    Postgres raises UndefinedTable both for a missing schema and for a missing table
-    inside an existing schema, so an error cannot tell the two apart, and reporting a
-    live tenant as absent would let the caller drop it.
-    """
+    """Return the latest chat and Craft activity for a tenant."""
     print(f"Checking activity for tenant: {tenant_id}", file=sys.stderr)
 
-    with get_session_with_tenant(tenant_id=tenant_id) as db_session:
-        schema_exists = db_session.execute(
-            text("SELECT 1 FROM pg_namespace WHERE nspname = :schema"),
-            {"schema": tenant_id},
-        ).first()
-        if schema_exists is None:
-            return {"status": "not_found"}
-
-        last_query_time = db_session.scalar(
-            select(func.max(ChatMessage.time_sent)).where(
-                ChatMessage.message_type == MessageType.USER
-            )
-        )
-
-        # build_session only exists once a tenant has used Craft. Any other failure
-        # is a real error and must not read as "no Craft activity".
-        try:
-            last_craft_activity_time = db_session.scalar(
-                select(func.max(BuildSession.last_activity_at))
-            )
-        except ProgrammingError as e:
-            if not isinstance(e.orig, psycopg2.errors.UndefinedTable):
-                raise
-            db_session.rollback()
-            last_craft_activity_time = None
+    activity = get_tenant_activity(tenant_id)
+    if activity is None:
+        return {"status": "not_found"}
 
     return {
         "status": "success",
-        "last_query_time": last_query_time.isoformat() if last_query_time else None,
+        "last_query_time": (
+            activity.last_chat_message_at.isoformat()
+            if activity.last_chat_message_at
+            else None
+        ),
         "last_craft_activity_time": (
-            last_craft_activity_time.isoformat() if last_craft_activity_time else None
+            activity.last_craft_activity_at.isoformat()
+            if activity.last_craft_activity_at
+            else None
         ),
     }
 

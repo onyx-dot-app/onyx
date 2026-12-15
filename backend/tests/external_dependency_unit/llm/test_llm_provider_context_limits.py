@@ -56,7 +56,7 @@ def _upsert(
             model_configurations=[
                 ModelConfigurationUpsertRequest(
                     name=model_name,
-                    is_visible=True,
+                    is_enabled=True,
                     max_input_tokens=max_input_tokens,
                 )
             ],
@@ -197,7 +197,6 @@ def test_stored_override_is_not_nulled_by_a_save_matching_the_lookup(
     stored = _stored(db_session, provider_name, model)
     # The override survives as an override. This is what the guard buys.
     assert stored is not None
-    # And the submitted value is honoured — an admin editing the field means it.
     assert stored == resolved
 
 

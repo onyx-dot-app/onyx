@@ -3,19 +3,29 @@
 import AuthFlowContainer from "@/components/auth/AuthFlowContainer";
 import { Button, Text } from "@opal/components";
 import { useNavigation } from "@opal/navigation";
-import { cn, richNodes } from "@opal/utils";
+import { richNodes } from "@opal/utils";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
 
 import { CONTACT_SALES_URL, NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import { loginPath, signupPath } from "@/lib/auth/paths";
-import { MagicLinkRefusal } from "@/lib/auth/types";
-import { isStaleSsoStateError } from "@/lib/auth/utils";
+import {
+  CLOUD_SIGNUP_CODE_REQUIRED,
+  MagicLinkRefusal,
+  PlaygroundSignupNotice,
+} from "@/lib/auth/types";
+import {
+  isPlaygroundSignupNotice,
+  isStaleSsoStateError,
+} from "@/lib/auth/utils";
+import AuthNotice from "@/sections/auth/AuthNotice";
+import PlaygroundTeamChoice from "@/sections/auth/playground/PlaygroundTeamChoice";
 
 // Raw IdP/OAuth error codes that map to a friendlier translated message.
 // Stale-state codes get their own message. Any other code is shown as-is.
-// PLAYGROUND_* codes are not errors: the playground refused a sign-up and
-// this page tells the person what to do next.
+// PLAYGROUND_* codes are not errors: the playground refused or delayed a
+// sign-up and this page tells the person what to do next.
+// CLOUD_SIGNUP_CODE_REQUIRED is the same for Cloud: a new workspace needs a
+// sign-up link.
 const KNOWN_ERROR_CODES = [
   "OAUTH_USER_ALREADY_EXISTS",
   "LOGIN_BAD_CREDENTIALS",
@@ -29,14 +39,15 @@ const KNOWN_ERROR_CODES = [
   "PLAYGROUND_EMAIL_USED",
   "PLAYGROUND_FREE_MAIL",
   "PLAYGROUND_LIMIT_REACHED",
-  "PLAYGROUND_ACTIVE_TENANT",
   "PLAYGROUND_CHECK_FAILED",
+  PlaygroundSignupNotice.STILL_BUILDING,
+  PlaygroundSignupNotice.SIGNUP_FULL,
+  CLOUD_SIGNUP_CODE_REQUIRED,
   "MAGIC_LINK_INVALID",
   "MAGIC_LINK_WRONG_EMAIL",
   "MAGIC_LINK_USE_SSO",
 ] as const;
 
-// A team from the domain has a running trial: join it, or start a new one.
 const TEAM_CHOICE_CODE = "PLAYGROUND_ACTIVE_TENANT";
 
 type KnownErrorCode = (typeof KNOWN_ERROR_CODES)[number];
@@ -62,8 +73,6 @@ interface AuthErrorContentProps {
 function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
   const t = useTranslations("auth");
   const navigation = useNavigation();
-  // "Join your team" swaps the question for its next step.
-  const [joinChosen, setJoinChosen] = useState(false);
   const errorCodeMessages = {
     OAUTH_USER_ALREADY_EXISTS: t("error.code.oauthUserAlreadyExists"),
     LOGIN_BAD_CREDENTIALS: t("error.code.loginBadCredentials"),
@@ -77,147 +86,130 @@ function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
     PLAYGROUND_EMAIL_USED: t("error.code.playgroundEmailUsed"),
     PLAYGROUND_FREE_MAIL: t("error.code.playgroundFreeMail"),
     PLAYGROUND_LIMIT_REACHED: t("error.code.playgroundLimitReached"),
-    PLAYGROUND_ACTIVE_TENANT: t("error.code.playgroundActiveTenant"),
     PLAYGROUND_CHECK_FAILED: t("error.code.playgroundCheckFailed"),
+    PLAYGROUND_STILL_BUILDING: t("error.code.playgroundStillBuilding"),
+    PLAYGROUND_SIGNUP_FULL: t("error.code.playgroundSignupFull"),
+    CLOUD_SIGNUP_CODE_REQUIRED: t("error.code.cloudSignupCodeRequired"),
     MAGIC_LINK_INVALID: t("error.code.magicLinkInvalid"),
     MAGIC_LINK_WRONG_EMAIL: t("error.code.magicLinkWrongEmail"),
     MAGIC_LINK_USE_SSO: t("magicLink.useSso.error"),
   } satisfies Record<KnownErrorCode, string>;
-  const isPlayground = rawMessage?.startsWith("PLAYGROUND_") ?? false;
-  const isTeamChoice = rawMessage === TEAM_CHOICE_CODE && !joinChosen;
-  // Every other playground page points to sales.
-  const isContactSales = isPlayground && rawMessage !== TEAM_CHOICE_CODE;
 
-  let message: string | null;
-  if (isStaleSsoStateError(rawMessage)) {
-    message = t("error.code.staleSignIn");
-  } else if (rawMessage === TEAM_CHOICE_CODE && joinChosen) {
-    message = t("error.code.playgroundAskAdmin");
+  if (rawMessage === TEAM_CHOICE_CODE) {
+    return (
+      <AuthFlowContainer>
+        <PlaygroundTeamChoice
+          startNewTeam={navigation.linkTo(signupPath({ startNewTeam: true }))}
+        />
+      </AuthFlowContainer>
+    );
+  }
+
+  // Playground refusals point to sales, and so does Cloud's. A playground
+  // notice only says what happens next.
+  const isPlayground = rawMessage?.startsWith("PLAYGROUND_") ?? false;
+  const isNotice = isPlaygroundSignupNotice(rawMessage);
+  const isCloudSignupRefusal = rawMessage === CLOUD_SIGNUP_CODE_REQUIRED;
+  const pointsToSales = (isPlayground && !isNotice) || isCloudSignupRefusal;
+  const message = isStaleSsoStateError(rawMessage)
+    ? t("error.code.staleSignIn")
+    : resolveMessage(rawMessage, errorCodeMessages);
+  // Held on the button: the IdP just failed, so no bounce back to it.
+  const backToLogin = navigation.linkTo(
+    loginPath({ autoRedirectToSso: false })
+  );
+  const isRefusedLink =
+    rawMessage === MagicLinkRefusal.INVALID ||
+    rawMessage === MagicLinkRefusal.WRONG_EMAIL;
+
+  let title = t("error.heading.title");
+  if (isPlayground) title = t("error.playgroundHeading.title");
+  if (isCloudSignupRefusal) title = t("error.cloudSignupHeading.title");
+
+  let actions: React.ReactNode;
+  if (pointsToSales) {
+    actions = (
+      <>
+        <Button
+          href={CONTACT_SALES_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          width="full"
+        >
+          {t("error.contactSalesButton.label")}
+        </Button>
+        <Button prominence="secondary" {...backToLogin} width="full">
+          {t("error.returnToLoginButton.label")}
+        </Button>
+      </>
+    );
+  } else if (rawMessage === MagicLinkRefusal.USE_SSO) {
+    // SSO is the way in here, so the login page may start it at once.
+    actions = (
+      <Button {...navigation.linkTo(loginPath())} width="full">
+        {t("login.ssoSignInButton.label")}
+      </Button>
+    );
   } else {
-    message = resolveMessage(rawMessage, errorCodeMessages);
+    actions = (
+      <Button {...backToLogin} width="full">
+        {isRefusedLink
+          ? t("error.newLinkButton.label")
+          : t("error.returnToLoginButton.label")}
+      </Button>
+    );
   }
 
   return (
     <AuthFlowContainer>
-      <div className="flex flex-col items-center gap-4">
-        <Text font="heading-headline" color="text-05">
-          {isPlayground
-            ? t("error.playgroundHeading.title")
-            : t("error.heading.title")}
-        </Text>
-        {!isPlayground && (
-          <Text font="main-content-body" color="text-03">
-            {t("error.heading.description")}
-          </Text>
-        )}
-        {/* TODO: Error card component */}
-        <div
-          className={cn(
-            "w-full rounded-12 border p-4",
-            isPlayground
-              ? "border-border-01 bg-background-tint-01"
-              : "border-status-error-05 bg-status-error-00"
-          )}
-        >
-          {message ? (
-            <Text
-              font="main-content-body"
-              color={isPlayground ? "text-05" : "status-error-05"}
-            >
-              {message}
-            </Text>
-          ) : (
-            <div className="flex flex-col gap-2 px-4">
-              <Text font="main-content-emphasis" color="status-error-05">
+      <AuthNotice
+        title={title}
+        description={message ?? t("error.heading.description")}
+        details={
+          !message && (
+            <>
+              <Text as="p" font="main-ui-action" color="text-04">
                 {t("error.possibleIssues.title")}
               </Text>
-              <Text as="li" font="main-content-body" color="status-error-05">
-                {t("error.credentialsIssue.description")}
-              </Text>
-              <Text as="li" font="main-content-body" color="status-error-05">
-                {t("error.systemDisruptionIssue.description")}
-              </Text>
-              <Text as="li" font="main-content-body" color="status-error-05">
-                {t("error.accessRestrictionIssue.description")}
-              </Text>
-            </div>
-          )}
-        </div>
-
-        {isTeamChoice ? (
-          <>
-            <Button
-              {...navigation.linkTo(signupPath({ startNewTeam: true }))}
-              width="full"
-            >
-              {t("error.startNewTeamButton.label")}
-            </Button>
-            <Button
-              prominence="secondary"
-              width="full"
-              onClick={() => setJoinChosen(true)}
-            >
-              {t("error.joinTeamButton.label")}
-            </Button>
-          </>
-        ) : isContactSales ? (
-          <>
-            <Button
-              href={CONTACT_SALES_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              width="full"
-            >
-              {t("error.contactSalesButton.label")}
-            </Button>
-            <Button
-              prominence="secondary"
-              {...navigation.linkTo(loginPath({ autoRedirectToSso: false }))}
-              width="full"
-            >
-              {t("error.returnToLoginButton.label")}
-            </Button>
-          </>
-        ) : rawMessage === MagicLinkRefusal.INVALID ||
-          rawMessage === MagicLinkRefusal.WRONG_EMAIL ? (
-          <Button
-            {...navigation.linkTo(loginPath({ autoRedirectToSso: false }))}
-            width="full"
-          >
-            {t("error.newLinkButton.label")}
-          </Button>
-        ) : rawMessage === MagicLinkRefusal.USE_SSO ? (
-          /* SSO is the way in here, so the login page may start it at once. */
-          <Button {...navigation.linkTo(loginPath())} width="full">
-            {t("login.ssoSignInButton.label")}
-          </Button>
-        ) : (
-          /* Held on the button: the IdP just failed, so no bounce back to it. */
-          <Button
-            {...navigation.linkTo(loginPath({ autoRedirectToSso: false }))}
-            width="full"
-          >
-            {t("error.returnToLoginButton.label")}
-          </Button>
-        )}
-
-        <Text font="main-content-body" color="text-04">
-          {NEXT_PUBLIC_CLOUD_ENABLED
-            ? richNodes(
-                t.rich("error.cloudSupportPrompt.text", {
-                  link: (chunks) => (
-                    <a
-                      href="mailto:support@onyx.app"
-                      className="text-action-selection-05"
-                    >
-                      {chunks}
-                    </a>
-                  ),
-                })
-              )
-            : t("error.selfHostedSupportPrompt.text")}
-        </Text>
-      </div>
+              <ul className="list-disc ps-5">
+                <Text as="li" font="main-ui-muted" color="text-03">
+                  {t("error.credentialsIssue.description")}
+                </Text>
+                <Text as="li" font="main-ui-muted" color="text-03">
+                  {t("error.systemDisruptionIssue.description")}
+                </Text>
+                <Text as="li" font="main-ui-muted" color="text-03">
+                  {t("error.accessRestrictionIssue.description")}
+                </Text>
+              </ul>
+            </>
+          )
+        }
+        footer={
+          // The refusal pages point to sales instead.
+          !pointsToSales &&
+          !isNotice && (
+            <Text as="p" font="main-ui-muted" color="text-03">
+              {NEXT_PUBLIC_CLOUD_ENABLED
+                ? richNodes(
+                    t.rich("error.cloudSupportPrompt.text", {
+                      link: (chunks) => (
+                        <a
+                          href="mailto:support@onyx.app"
+                          className="text-action-selection-05"
+                        >
+                          {chunks}
+                        </a>
+                      ),
+                    })
+                  )
+                : t("error.selfHostedSupportPrompt.text")}
+            </Text>
+          )
+        }
+      >
+        {actions}
+      </AuthNotice>
     </AuthFlowContainer>
   );
 }

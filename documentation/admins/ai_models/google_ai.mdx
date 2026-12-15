@@ -3,29 +3,23 @@ title: "Google Vertex AI"
 description: "Configure Google Vertex AI language models for use with Onyx"
 icon: "google"
 ---
+
 import NavigateToAiModels from "/snippets/navigate-to-ai-models.mdx";
 import StandardAiModelConfigs from "/snippets/standard-ai-model-configs.mdx";
 
 ## Guide
 
-For Google embedding models used in search,
-see [Google Embeddings](/admins/advanced_configs/search_configs#google-embeddings).
-The GKE deployment and IAM setup below also applies to embeddings;
-grant access to the API server and every worker that makes embedding requests.
+For Google embedding models used in search, see [Google Embeddings](/admins/advanced_configs/search_configs#google-embeddings). The GKE deployment and IAM setup below also applies to embeddings; grant access to the API server and every worker that makes embedding requests.
 
 ## Authentication Methods
 
 Onyx supports two authentication methods for Google Vertex AI:
 
-- **Service Account JSON** — upload a downloaded service account key file. This works with Onyx deployed
-  inside or outside Google Cloud and is the default flow covered in the guide below.
-- **Workload Identity (GKE)** — authenticate using your GKE cluster's ambient credentials, with no key file
-  to generate or store. See [Workload Identity (GKE)](#workload-identity-gke) below.
+- **Service Account JSON** — upload a downloaded service account key file. This works with Onyx deployed inside or outside Google Cloud and is the default flow covered in the guide below.
+- **Workload Identity (GKE)** — authenticate using your GKE cluster's ambient credentials, with no key file to generate or store. See [Workload Identity (GKE)](#workload-identity-gke) below.
 
 <Warning>
-  A standalone Vertex AI API key (sometimes called a Vertex Express Mode key) is **not** supported.
-  Onyx's Vertex AI provider only accepts a Service Account JSON credential or Workload Identity — see the [FAQ](#faq)
-  below for details and an alternative.
+  A standalone Vertex AI API key (sometimes called a Vertex Express Mode key) is **not** supported. Onyx's Vertex AI provider only accepts a Service Account JSON credential or Workload Identity — see the [FAQ](#faq) below for details and an alternative.
 </Warning>
 
 ## Service Account JSON
@@ -38,9 +32,9 @@ Onyx supports two authentication methods for Google Vertex AI:
 
     On the **Permissions** tab, grant the service account the **Agent Platform User** role.
 
-    <img className="rounded-image" src="/assets/admins/ai_models/gcs_service_acc.webp" alt="Google Cloud Console Service Accounts Page"/>
+    <img className="rounded-image" src="/assets/admins/ai_models/gcs_service_acc.webp" alt="Google Cloud Console Service Accounts Page" />
 
-    <img className="rounded-image" src="/assets/admins/ai_models/gcs_service_acc_config.webp" alt="Google Cloud Console Service Account Configuration"/>
+    <img className="rounded-image" src="/assets/admins/ai_models/gcs_service_acc_config.webp" alt="Google Cloud Console Service Account Configuration" />
   </Step>
 
   <Step title="Create a New Key for the Service Account">
@@ -60,7 +54,8 @@ Onyx supports two authentication methods for Google Vertex AI:
     Set **Google Cloud Region Name** to a [location supported by your
     models](https://cloud.google.com/vertex-ai/generative-ai/docs/learn/locations). The default is `global`.
 
-    Onyx lists the recommended Gemini models. Keep **Auto Update** on to add new Gemini models when they are released.
+    Onyx lists the recommended Gemini models.
+    Keep **Auto Update** on to add new Gemini chat models when they are released.
   </Step>
 
   <StandardAiModelConfigs />
@@ -68,27 +63,16 @@ Onyx supports two authentication methods for Google Vertex AI:
 
 ## Workload Identity (GKE)
 
-For Onyx deployed on GKE,
-you can authenticate to Vertex AI using [GKE Workload Identity
-Federation](https://cloud.google.com/kubernetes-engine/docs/how-to/workload-identity). With this method,
-Onyx picks up the pod's ambient GCP credentials automatically (via Google's [Application Default
-Credentials](https://cloud.google.com/docs/authentication/application-default-credentials))
-and no key file is ever created or stored.
+For Onyx deployed on GKE, you can authenticate to Vertex AI using [GKE Workload Identity Federation](https://cloud.google.com/kubernetes-engine/docs/how-to/workload-identity). With this method, Onyx picks up the pod's ambient GCP credentials automatically (via Google's [Application Default Credentials](https://cloud.google.com/docs/authentication/application-default-credentials)) and no key file is ever created or stored.
 
 ### Prerequisites
 
 - Onyx is already deployed on GKE.
 - Billing is enabled in the project where you will use Vertex AI.
-- For the CLI examples, authenticate the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install)
-  and configure [`kubectl`](https://kubernetes.io/docs/tasks/tools/) for your Onyx cluster.
-  The deployment administrator needs permission to enable APIs and grant IAM roles;
-  cluster or Kubernetes service account permissions are only needed when changing those settings.
+- For the CLI examples, authenticate the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) and configure [`kubectl`](https://kubernetes.io/docs/tasks/tools/) for your Onyx cluster. The deployment administrator needs permission to enable APIs and grant IAM roles; cluster or Kubernetes service account permissions are only needed when changing those settings.
 
 <Note>
-  The first two steps are one-time deployment setup.
-  If your Onyx pods already use Workload Identity and have Vertex AI access,
-  continue to **Navigate to Language Models**.
-  The Service Account JSON method above does not require these Kubernetes changes.
+  The first two steps are one-time deployment setup. If your Onyx pods already use Workload Identity and have Vertex AI access, continue to **Navigate to Language Models**. The Service Account JSON method above does not require these Kubernetes changes.
 </Note>
 
 <Steps>
@@ -99,12 +83,12 @@ and no key file is ever created or stored.
     and open **Details → Security**. **Workload Identity** must show **Enabled**,
     with the namespace `PROJECT_ID.svc.id.goog` using your GKE project's ID.
 
-    <img className="rounded-image" src="/assets/admins/ai_models/vertex_gke_workload_identity.webp" alt="GKE cluster details showing Workload Identity enabled, with the workload identity namespace redacted"/>
+    <img className="rounded-image" src="/assets/admins/ai_models/vertex_gke_workload_identity.webp" alt="GKE cluster details showing Workload Identity enabled, with the workload identity namespace redacted" />
 
     For Standard clusters, under **Nodes**, open each node pool that runs Onyx.
     Its **Security → GKE Metadata Server** must also show **Enabled**.
 
-    <img className="rounded-image" src="/assets/admins/ai_models/vertex_gke_metadata_server.webp" alt="GKE node pool security settings showing GKE Metadata Server enabled, with the node service account redacted"/>
+    <img className="rounded-image" src="/assets/admins/ai_models/vertex_gke_metadata_server.webp" alt="GKE node pool security settings showing GKE Metadata Server enabled, with the node service account redacted" />
 
     <Accordion title="If Workload Identity or the metadata server is disabled">
       In **Details → Security**, edit **Workload Identity**, select **Enable Workload Identity**, and save.
@@ -256,7 +240,7 @@ and no key file is ever created or stored.
 
     For the **Authentication Method**, select **Workload Identity (GKE)**.
 
-    <img className="rounded-image" src="/assets/admins/ai_models/vertex_auth_method_dropdown.webp" alt="Authentication Method dropdown with Workload Identity (GKE) selected and highlighted"/>
+    <img className="rounded-image" src="/assets/admins/ai_models/vertex_auth_method_dropdown.webp" alt="Authentication Method dropdown with Workload Identity (GKE) selected and highlighted" />
 
     Enter the **GCP Project ID** where Vertex AI is enabled.
     This is required because Application Default Credentials cannot reliably infer the target project under service
@@ -266,7 +250,7 @@ and no key file is ever created or stored.
     models](https://cloud.google.com/vertex-ai/generative-ai/docs/learn/locations). The default is `global`;
     this is independent of your GKE cluster's location.
 
-    <img className="rounded-image" src="/assets/admins/ai_models/vertex_workload_identity_selected.webp" alt="Workload Identity (GKE) selected, showing the ambient-credentials notice and GCP Project ID field"/>
+    <img className="rounded-image" src="/assets/admins/ai_models/vertex_workload_identity_selected.webp" alt="Workload Identity (GKE) selected, showing the ambient-credentials notice and GCP Project ID field" />
 
     No credentials file is needed.
   </Step>
@@ -292,38 +276,22 @@ and no key file is ever created or stored.
 
 ### Does Onyx need to run on Google Cloud or GKE to use Vertex AI?
 
-No. Vertex AI is accessed through Google Cloud APIs,
-and Onyx can call those APIs from another cloud or an on-premises deployment using **Service Account JSON**,
-with the required permissions and network access.
+No. Vertex AI is accessed through Google Cloud APIs, and Onyx can call those APIs from another cloud or an on-premises deployment using **Service Account JSON**, with the required permissions and network access.
 
-The GKE steps above apply to credentials supplied automatically to Onyx pods by the GKE metadata server.
-Remotely accessing a GKE cluster with `kubectl` does not give an external Onyx deployment those pod credentials.
+The GKE steps above apply to credentials supplied automatically to Onyx pods by the GKE metadata server. Remotely accessing a GKE cluster with `kubectl` does not give an external Onyx deployment those pod credentials.
 
-Onyx's **Workload Identity (GKE)** option uses Application Default Credentials under the hood.
-Google also supports [Workload Identity Federation for workloads outside Google
-Cloud](https://cloud.google.com/iam/docs/workload-identity-federation-with-other-clouds).
-That requires a separate setup that makes credentials available to the Onyx API server and workers;
-it is outside the scope of this GKE walkthrough.
+Onyx's **Workload Identity (GKE)** option uses Application Default Credentials under the hood. Google also supports [Workload Identity Federation for workloads outside Google Cloud](https://cloud.google.com/iam/docs/workload-identity-federation-with-other-clouds). That requires a separate setup that makes credentials available to the Onyx API server and workers; it is outside the scope of this GKE walkthrough.
 
 ### Can I use a Vertex AI API key instead of a service account?
 
-No. Today,
-Onyx's Vertex AI provider supports only **Service Account JSON** or **Workload Identity (GKE)** as authentication
-methods — a standalone Vertex AI API key (Vertex Express Mode) is not accepted.
+No. Today, Onyx's Vertex AI provider supports only **Service Account JSON** or **Workload Identity (GKE)** as authentication methods — a standalone Vertex AI API key (Vertex Express Mode) is not accepted.
 
-If you just want to authenticate with a plain API key,
-you can instead add a **Custom Models** provider with **Provider** set to `gemini`.
-It routes through the [Google AI Studio](https://aistudio.google.com/) Gemini Developer API using an API key.
-See the [Custom Inference Provider](/admins/ai_models/custom_inference_provider) guide.
+If you just want to authenticate with a plain API key, you can instead add a **Custom Models** provider with **Provider** set to `gemini`. It routes through the [Google AI Studio](https://aistudio.google.com/) Gemini Developer API using an API key. See the [Custom Inference Provider](/admins/ai_models/custom_inference_provider) guide.
 
 <Note>
-  Google AI Studio is a separate product from Vertex AI, with different billing and data-handling terms.
-  AI Studio API keys are not interchangeable with Vertex AI credentials.
+  Google AI Studio is a separate product from Vertex AI, with different billing and data-handling terms. AI Studio API keys are not interchangeable with Vertex AI credentials.
 </Note>
 
 <Warning>
-  When configuring this alternative, use **Custom Models** with **Provider** set to `gemini`,
-  not the **OpenAI-Compatible** provider pointed at Gemini's OpenAI-compatible endpoint.
-  Onyx adds a `/v1` suffix to an OpenAI-Compatible base URL, which breaks that endpoint.
-  The `gemini` provider does not get this suffix.
+  When configuring this alternative, use **Custom Models** with **Provider** set to `gemini`, not the **OpenAI-Compatible** provider pointed at Gemini's OpenAI-compatible endpoint. Onyx adds a `/v1` suffix to an OpenAI-Compatible base URL, which breaks that endpoint. The `gemini` provider does not get this suffix.
 </Warning>

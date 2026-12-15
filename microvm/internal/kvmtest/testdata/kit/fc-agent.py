@@ -124,9 +124,6 @@ def handle(conn: socket.socket) -> None:
         conn.close()
 
 
-# ---------------------------------------------------------------- networking
-
-
 async def pump(
     r: asyncio.StreamReader, w: asyncio.StreamWriter, full_close: bool = False
 ) -> None:
@@ -145,7 +142,6 @@ async def pump(
         pass
 
 
-# (vsock writer, local writer) of live relay connections.
 LIVE: set[tuple[asyncio.StreamWriter, asyncio.StreamWriter]] = set()
 
 

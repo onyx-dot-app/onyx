@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any
 from uuid import uuid4
 
-import httpx
+import httpx2
 
 from ee.onyx.server.documents.manage_access import CCPairManageAccessRow
 from onyx.connectors.models import InputType
@@ -18,6 +18,7 @@ from onyx.server.documents.models import (
     DocumentSyncStatus,
 )
 from tests.integration.common_utils.constants import API_SERVER_URL, MAX_DELAY
+from tests.integration.common_utils.document_index import DocumentIndexClient
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.connector import ConnectorManager
 from tests.integration.common_utils.managers.credential import CredentialManager
@@ -224,7 +225,7 @@ class CCPairManager:
         cc_pair_id: int,
         group_ids: list[int],
         user_performing_action: DATestUser,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         return client.put(
             f"{API_SERVER_URL}/manage/admin/cc-pair/{cc_pair_id}/data-access",
             json={"group_ids": group_ids},
@@ -447,6 +448,7 @@ class CCPairManager:
                     and fetched_cc_pair.last_success > after
                 ):
                     print(f"Indexing complete: cc_pair={cc_pair.id}")
+                    DocumentIndexClient().refresh()
                     return
 
                 if fail_on_repeated_error and fetched_cc_pair.in_repeated_error_state:
@@ -489,7 +491,6 @@ class CCPairManager:
         response.raise_for_status()
         response_str = response.json()
 
-        # If the response itself is a datetime string, parse it
         if not isinstance(response_str, str):
             return None
 
@@ -511,7 +512,8 @@ class CCPairManager:
             last_pruned = CCPairManager.last_pruned(cc_pair, user_performing_action)
             if last_pruned and last_pruned > after:
                 print(f"Pruning complete: cc_pair={cc_pair.id}")
-                break
+                DocumentIndexClient().refresh()
+                return
 
             elapsed = time.monotonic() - start
             if elapsed > timeout:
@@ -567,7 +569,6 @@ class CCPairManager:
         doc_sync_response.raise_for_status()
         doc_sync_response_str = doc_sync_response.json()
 
-        # If the response itself is a datetime string, parse it
         if not isinstance(doc_sync_response_str, str):
             return None
 
@@ -588,7 +589,6 @@ class CCPairManager:
         group_sync_response.raise_for_status()
         group_sync_response_str = group_sync_response.json()
 
-        # If the response itself is a datetime string, parse it
         if not isinstance(group_sync_response_str, str):
             return None
 
@@ -634,9 +634,7 @@ class CCPairManager:
         user_performing_action: DATestUser,
         timeout: float = MAX_DELAY,
         number_of_updated_docs: int = 0,
-        # Sometimes waiting for a group sync is not necessary
         should_wait_for_group_sync: bool = True,
-        # Sometimes waiting for a document index sync is not necessary
         should_wait_for_index_sync: bool = True,
         # Docs whose permission change must reach the index before this returns
         doc_ids: Collection[str] | None = None,
@@ -653,7 +651,6 @@ class CCPairManager:
         group_start = group_sync_after or after
         start = time.monotonic()
         while True:
-            # We are treating both syncs as part of one larger permission sync job
             doc_last_synced = CCPairManager.get_doc_sync_task(
                 cc_pair, user_performing_action
             )
@@ -691,16 +688,12 @@ class CCPairManager:
             )
             time.sleep(1)
 
-        # TODO: remove this sleep,
-        # this shouldnt be necessary but something is off with the timing for the sync jobs
         time.sleep(1)
 
         if not should_wait_for_index_sync:
             return
 
         print("waiting for document index sync")
-        # wait for the document index sync to complete once the permission sync is
-        # complete
         start = time.monotonic()
         while True:
             doc_sync_statuses = CCPairManager.get_doc_sync_statuses(
@@ -722,7 +715,8 @@ class CCPairManager:
 
             if len(synced_doc_ids) >= number_of_updated_docs and not missing_doc_ids:
                 print(f"all docs synced: cc_pair={cc_pair.id}")
-                break
+                DocumentIndexClient().refresh()
+                return
 
             elapsed = time.monotonic() - start
             if elapsed > timeout:
@@ -750,20 +744,15 @@ class CCPairManager:
         while True:
             cc_pairs = CCPairManager.get_indexing_statuses(user_performing_action)
             if cc_pair_id:
-                found = False
-                for cc_pair in cc_pairs:
-                    if cc_pair.cc_pair_id == cc_pair_id:
-                        found = True
-                        break
-
-                if not found:
-                    return
+                done = all(cc_pair.cc_pair_id != cc_pair_id for cc_pair in cc_pairs)
             else:
-                if all(
+                done = all(
                     cc_pair.cc_pair_status != ConnectorCredentialPairStatus.DELETING
                     for cc_pair in cc_pairs
-                ):
-                    return
+                )
+            if done:
+                DocumentIndexClient().refresh()
+                return
 
             if time.monotonic() - start > MAX_DELAY:
                 raise TimeoutError(

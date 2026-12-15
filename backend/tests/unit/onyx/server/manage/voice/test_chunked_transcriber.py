@@ -47,7 +47,6 @@ def test_pcm16_rms() -> None:
     assert pcm16_rms(b"") == 0.0
     assert pcm16_rms(_silence(1.0)) == 0.0
     tone_rms = pcm16_rms(_tone(1.0))
-    # RMS of a sine wave is amplitude / sqrt(2)
     assert tone_rms == pytest.approx(8000 / math.sqrt(2), rel=0.01)
     assert tone_rms > SILENCE_RMS_THRESHOLD
 
@@ -81,7 +80,6 @@ async def test_speech_is_transcribed_in_multi_second_windows() -> None:
     results = [await transcriber.add_chunk(chunk) for chunk in _chunks(_tone(6.0))]
 
     transcripts = [r for r in results if r is not None]
-    # 6s of speech at a 3s window = exactly 2 provider calls
     assert transcriber.provider.transcribe.await_count == 2
     assert transcripts[-1] == "hello world hello world"
 
@@ -107,7 +105,6 @@ async def test_flush_trims_leading_and_trailing_silence() -> None:
     assert await transcriber.flush() == "hello world"
 
     sent_audio = transcriber.provider.transcribe.await_args.args[0]
-    # 1s of tone + at most 0.5s padding on each side
     assert PCM_BYTES_PER_SECOND * 1.0 <= len(sent_audio) <= PCM_BYTES_PER_SECOND * 2.0
 
 
@@ -130,7 +127,6 @@ def test_trim_pcm16_silence() -> None:
     tone = _tone(1.0)
     trimmed = trim_pcm16_silence(_silence(3.0) + tone + _silence(3.0))
     assert len(tone) <= len(trimmed) <= len(tone) + PCM_BYTES_PER_SECOND
-    # Trimmed audio still contains the speech energy
     assert pcm16_rms(trimmed) >= SILENCE_RMS_THRESHOLD
 
 

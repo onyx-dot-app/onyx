@@ -31,10 +31,11 @@
   Project images stay beside project text in the fixed preamble. A project that is too
   large is searched instead ([[projects]]).
 - **Long chats** keep working. When a request reaches about 85% of the model's
-  usable input, older history is summarized before the model call. Research child agents
+  usable input, older history is summarized before the model call. Subagents
   do the same. The user does not see the summary.
-- **Admins** edit the default system prompt, which is the default assistant's
-  `system_prompt`. An agent can replace the base prompt fully.
+- **Admins** can override the built-in system prompt on the default assistant.
+  A null `system_prompt` inherits the built-in prompt. An empty string is an explicit
+  override. An agent can replace the base prompt fully.
 - **Images and model switches.** When a chat has images and the user switches
   to a model without vision, the model sees a text marker for each image, not
   the image. With `ENABLE_AZURE_IMAGE_CAP=true`, an Azure model gets at most 50
@@ -89,10 +90,12 @@ compaction candidate. The list on each model call:
 [user information]          SYSTEM message: per-user block                                stable
 [skills catalog]            SYSTEM message: the user's chat skills                        stable
 [custom agent prompt]       USER message, fixed before conversation history               stable
+[chat files]                USER message: chat session ID and the chat's file IDs          stable
 [project files and images]  USER message, JSON documents and image content blocks          stable
 [conversation summary]      SYSTEM message, when a compaction checkpoint applies          stable
 [chronological history]     questions, attachments, assistant messages, full tool results stable
-  [mentioned skills]        USER message: recorded <skill> SKILL.md right after the message that picked it
+  [tool images]             in each tool result, or a USER message after a step's last tool result (route)
+  [mentioned picks]         USER message: recorded <skill> SKILL.md, or an <integration> message, right after the message that picked it
 [request-only context]      USER reminder, supplied only for the current request
 [oversized-files notice]    USER, names the retrieval tools offered this step
 [forgotten-files notice]    USER, files that are not in the working history
@@ -139,6 +142,18 @@ the shared system prompt. Each agent reads the user's current chat skills
 once, when it is built, and renders the catalog for its own model's window
 (`tools/tool_implementations/skills/skill_tools.py:skills_catalog_message`);
 a change to the user's skills changes the prefix from the catalog on.
+The chat files message gives the chat session ID and lists the files the
+agent can use, with the ID that `GET /chat/file/{file_id}` accepts: the
+chat's attachments, the project's files and the agent's
+(`chat/files.py:list_session_files`). It is a user message, because some
+chat templates refuse a system message after the custom agent prompt. Above
+`SESSION_FILE_LIST_MAX_FILES` files or `SESSION_FILE_LIST_MAX_CHARS` of list
+it gives only their count, and the turn gets the `list_files` tool
+(`tools/tool_implementations/list_files/list_files_tool.py`), which pages the
+files and filters them by a name glob and by source. The FileReader accepts an
+attachment's user file ID as well as its stored file ID. Tools that take a chat session ID or a file ID get
+their values from it. It is built once per turn, so a new file changes the
+prefix from this message on.
 Mentioned skills are recorded history. When a message is accepted, each
 pick is stored as a record and a `<skill>` message with the cut SKILL.md and
 its token count ([[skills]]): a question's in `chat_message.mentions` and the
@@ -150,6 +165,10 @@ message for each pick right after the message that picked it (id
 `<message id>:skill:<version id>:<skill path>`), built from the stored message:
 `chat/chat_utils.py:convert_chat_history` for a question and
 `chat/models.py:accepted_input_messages` for an accepted send.
+A picked integration stores no message: `chat/models.py:mention_messages`
+builds its `<integration>` message (id `<message id>:integration:<id>`) from
+the record's name, id and kind on every load, so it is the same text each
+turn and keeps the prompt cache, with an estimated token count.
 Old turns never read the skill again, so their prompt stays the same after
 the skill changes, is deleted or is hidden from the user. A skill message has
 `PromptMetadata` with `is_input_context` (from `CompactionMetadata`,
@@ -165,14 +184,18 @@ mentions none.
 preamble and growing history.
 
 **System prompt.** `chat/prompt_utils.py:build_system_prompt` resolves the
-`{{CURRENT_DATETIME}}`, `{{CITATION_GUIDANCE}}` and `{{REMINDER_TAG_DESCRIPTION}}`
-tags, adds the shared user-information framing and company context, then adds
+`{{CURRENT_DATETIME}}`, `{{CITATION_GUIDANCE}}`, `{{REMINDER_TAG_DESCRIPTION}}`
+and `{{DIAGRAM_GUIDANCE}}` tags (the last has text only when the turn's
+client renders Mermaid diagrams, `chat/agent.py:DIAGRAM_CLIENT_ORIGINS`,
+and in token estimates), adds the shared user-information framing and company context, then adds
 a `# Tools` section with the guidance that spans tools: the search guidance,
 open a URL after a web search, the sandbox tools and code mode. With sandbox
 tools, a `# Environment` section with the VM's facts ends the prompt; it is the
 only text that names one chat. Each built-in tool's
 own guidance is in its description (`prompts/tool_prompts.py`, for example
-`MEMORY_DESCRIPTION`), so it reaches code mode stubs too. `build_chat_prompt` calls it with
+`POSTGRES_QUERY_DESCRIPTION`), so it reaches code mode stubs too. Stubs clip a
+description at 2,000 characters
+(`tools/tool_implementations/code_mode/stubs.py:MAX_TOOL_DESCRIPTION_CHARS`). `build_chat_prompt` calls it with
 `include_user_info=False` and without `should_cite_documents`. The per-user
 block goes into a separate message from `build_user_information_prompt`, so the
 system message stays the same for every user. Two callers use
@@ -180,18 +203,15 @@ system message stays the same for every user. Two callers use
 `calculate_reserved_tokens` for the token estimate with
 `all_guidance_family`, the tool family whose names it uses. A new parameter must reach both, or the
 reservation undercounts. A change to the base prompt reaches normal chat turns
-and the Slack bot. It does not reach deep research or its research agents, which
-write their own system messages in `deep_research/agent.py` and
-`deep_research/research_agent.py` with no company context and no agent prompt,
-or an agent that replaces the base prompt.
+and the Slack bot. It does not reach
+an agent that replaces the base prompt.
 
 **Tool definitions.** Action preferences keep the full tool definitions and order.
 The selected Action appears in a request-only trailing reminder, outside the cached
 prefix. When project files replace retrieval, preparation omits an enabled,
 configured, allowed Search preference and its reminder. Chat's final step uses `NONE` and
 keeps the same tool definitions and system prompt; the cache effect depends on the
-provider ([[llm-providers#none-tool-choice-keeps-tools]]). Research agents change
-their system prompt on the final step, so their prefix changes there.
+provider ([[llm-providers#none-tool-choice-keeps-tools]]).
 
 **Custom agent prompt.** `chat/prompt_utils.py:combine_chat_instructions` labels
 project and agent instructions when both exist, and tells the model to follow
@@ -271,6 +291,37 @@ that is unset. For a model without vision, history images become text markers.
 reminder notice for the dropped images. The cache-prefix estimate (`llm/model_request.py:cache_split_stats`)
 counts what is sent, not the stored token counts.
 
+**Tool images.** `prepare_model_messages` also builds, on each request, the
+images of the image files in `CustomToolCallSummary.files` of each tool result
+and of the calls of a code mode program (`chat/tool_images.py`). Where they go
+follows the route (`llm/model_capabilities.py:tool_results_take_images`, which
+mirrors `LitellmLLM._completion`):
+- The OpenAI Responses bridge, Anthropic Messages, Claude and Nova on
+  Bedrock, and Claude or Gemini 3+ on Vertex AI take image parts in a tool
+  message. Bedrock Pixtral rejects them, and Gemini 2.x does not see them, so
+  those models and other Bedrock models take the separate message. The images go in the
+  result's request-only `ToolResultMessage.model_parts`, which
+  `llm/model_request.py:format_provider_message` sends as content parts after
+  the text. History never keeps them. Bedrock then needs no "Please continue."
+  assistant turn, and `llm/multi_llm.py:_strip_tool_content_from_messages` keeps
+  the images when Bedrock gets no tools.
+- Chat Completions routes take only text in a tool message. The images go in
+  one USER message after the last tool result of the step. It must follow all
+  the step's results: `agents/execution_records.py:completed_tool_call_ids`
+  stops at the first other message and drops later results.
+
+A model without vision, an image over `MAX_MCP_IMAGE_BYTES`, bytes that do not
+decode, and the oldest images above `MAX_MCP_IMAGES_PER_REQUEST` (any provider)
+get a marker that names the tool and the file ID. The cap leaves out the oldest
+images in groups of `MCP_IMAGE_EVICTION_STEP`, so the cached prefix changes
+once per group of new images. Images are shrunk to `MAX_MCP_IMAGE_SIDE_PX` and
+counted at `IMAGE_TOKEN_ESTIMATE` each. No bytes are saved, so the live turn, a
+replay and an approval resume build the same content. Each image part keeps its
+marker as `ImageContentPart.fallback_text`. When the provider rejects image
+input before any output (`llm/exceptions.py:rejects_image_input`, raised as
+`LLMImageInputError`), `agents/runtime.py:_retry_with_images_as_text` sends the
+request again with those markers, and the rest of the run does the same.
+
 ---
 
 ## Contracts and traps
@@ -331,10 +382,9 @@ counts what is sent, not the stored token counts.
    missing tool, or search for an unindexed file, makes the model guess or
    search the web.
 8. `history-builder-callers` **`chat/prompt_utils.py:prepare_prompt` has
-   several callers.** `ChatFeature`, `DeepResearchFeature` and `ResearchFeature`
-   call it with their own arguments, such as no custom agent
-   prompt. Only `ChatFeature` passes `available_tool_names`, so a deep research
-   file notice names no tool. Check all callers after you change the signature or order.
+   two callers.** `ChatFeature` and the prompt visualizer
+   (`backend/scripts/prompt_visualizer/preview.py`) call it. Check both after
+   you change the signature or order.
 9. `replace-base-drops-user-block` **Replacing the base prompt drops the
    per-user block.** With `replace_base_system_prompt`, or with an empty default
    prompt, `build_chat_prompt` builds no user-information message, so memories
@@ -407,7 +457,10 @@ counts what is sent, not the stored token counts.
   alone (`chat/files.py:place_chat_files`), so a message keeps its lines
   and the prefix stays cacheable. The system prompt's `# Environment` section
   gives the layout of `attachments/` in every sandbox turn, so no tool
-  definition changes when the chat gets its first file.
+  definition changes when the chat gets its first file. Files that tools
+  returned are files of their answer (`tool_output` descriptors): the file
+  list gives them the source `tool`, they never become attachments, and
+  their copies in attachments/tools/ get no per-file line.
   Only user attachments enter the prompt as text, so turn preparation
   extracts text only for the files of user messages
   (`chat/process_message.py:prepare_chat_turn`, `text_file_ids`). Files of
@@ -446,9 +499,9 @@ counts what is sent, not the stored token counts.
 ## Recipes
 
 - `tool-guidance-section` **New tool guidance.** Guidance about one tool goes in
-  that tool's description. Copy the memory tool: `MemoryTool.DESCRIPTION` is
-  `prompts/tool_prompts.py:MEMORY_DESCRIPTION`, which says "this tool" and
-  names no other tool. Add the longest description of a built-in tool to the
+  that tool's description. Copy the Postgres tool: `PostgresTool.DESCRIPTION`
+  is `prompts/tool_prompts.py:POSTGRES_QUERY_DESCRIPTION`, which names no other
+  tool. Add the longest description of a built-in tool to the
   descriptions that `calculate_reserved_tokens` counts. Guidance that spans
   tools goes in the `# Tools` section: add it to both branches of
   `build_system_prompt`, the live prompt by the offered tools' called names and
@@ -460,7 +513,7 @@ counts what is sent, not the stored token counts.
   inside `build_system_prompt`, as that function does, so both callers get it
   and the reservation stays right. A workspace value is the same for every
   user, so it belongs in the system prompt; a per-user value goes in the
-  user-information message. The text does not reach deep research or an agent
+  user-information message. The text does not reach an agent
   that replaces the base prompt. Run an eval ([[#prompt-change-needs-eval]]).
   The `Settings` field itself is [[chat-preferences#new-workspace-option]].
 - `per-cycle-instruction` **A new per-step instruction.** Copy `OPEN_URL_REMINDER`: its text is in
@@ -471,7 +524,7 @@ counts what is sent, not the stored token counts.
 - `investigate-forgotten-file` **Investigate "the assistant forgot a file" or
   "ignored the instructions".**
   Reproduce in a normal (not incognito) chat with LLM tracing on
-  (`backend/AGENTS.md`). The generation span from `tracing/llm_utils.py:llm_generation_span`
+  ([[observability]]). The generation span from `tracing/llm_utils.py:llm_generation_span`
   holds the sent messages as `input_messages`. Or set a breakpoint at the
   return of `chat/prompt_utils.py:prepare_prompt`. Check the order in the Architecture diagram, whether a
   forgotten-files notice is present ([[#forgotten-files-need-metadata]]), and

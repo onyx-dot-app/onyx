@@ -58,11 +58,6 @@ OWNER = "owner@example.com"
 OTHER_USER = "other@example.com"
 
 
-# ------------------------------------------------------------------------------
-# Helpers
-# ------------------------------------------------------------------------------
-
-
 def _wait_for(
     read: Callable[[], T], done: Callable[[T], bool], timeout_s: float = 10.0
 ) -> T:
@@ -167,11 +162,6 @@ def _new_index(name: str) -> OpenSearchDocumentIndex:
     return document_index
 
 
-# ------------------------------------------------------------------------------
-# Fixtures
-# ------------------------------------------------------------------------------
-
-
 @pytest.fixture(scope="module")
 def primary_and_secondary(
     tenant_context: None,  # noqa: ARG001
@@ -229,11 +219,6 @@ def _index_in_both(
     _index(secondary, chunks)
 
 
-# ------------------------------------------------------------------------------
-# Writes and reads
-# ------------------------------------------------------------------------------
-
-
 class TestPairRouting:
     def test_index_writes_the_primary_only(
         self,
@@ -279,11 +264,6 @@ class TestPairRouting:
             assert (
                 _wait_for_chunk_ids(document_index, doc_id, _owner_filters(), []) == []
             )
-
-
-# ------------------------------------------------------------------------------
-# Permission and metadata updates
-# ------------------------------------------------------------------------------
 
 
 class TestPairMetadataUpdates:
@@ -413,11 +393,6 @@ class TestPairMetadataUpdates:
             assert (
                 _wait_for_chunk_ids(document_index, doc_id, _owner_filters(), []) == []
             )
-
-
-# ------------------------------------------------------------------------------
-# Search-result expansion
-# ------------------------------------------------------------------------------
 
 
 class TestSectionExpansion:

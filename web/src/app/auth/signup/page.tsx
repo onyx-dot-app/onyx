@@ -1,14 +1,23 @@
+import { cookies } from "next/headers";
 import { redirect } from "@opal/navigation";
 import { User } from "@/lib/types";
 import { getCurrentUserSS } from "@/lib/users/svcSS";
 import { getAuthTypeMetadataSS, getAuthUrlSS } from "@/lib/auth/svcSS";
-import { START_NEW_TEAM_PARAM } from "@/lib/auth/paths";
+import {
+  SIGNUP_CODE_COOKIE_NAME,
+  SIGNUP_CODE_PARAM,
+  START_NEW_TEAM_PARAM,
+} from "@/lib/auth/paths";
 import { AuthTypeMetadata } from "@/lib/auth/types";
+import { showsPlaygroundCard, showsSignupCodeNotice } from "@/lib/auth/utils";
 import { EmailPasswordForm, SignInButton } from "@/lib/auth/components";
 import MagicLinkSignIn from "@/app/auth/login/MagicLinkSignIn";
 import AuthFlowContainer from "@/components/auth/AuthFlowContainer";
 import ReferralSourceSelector from "./ReferralSourceSelector";
 import AuthErrorDisplay from "@/components/auth/AuthErrorDisplay";
+import PlaygroundSignInCard from "@/sections/auth/playground/PlaygroundSignInCard";
+import PlaygroundSignInForm from "@/sections/auth/playground/PlaygroundSignInForm";
+import SignupCodeNotice from "@/sections/auth/SignupCodeNotice";
 import { Text } from "@opal/components";
 import { AuthLayouts } from "@opal/layouts";
 import { cn } from "@opal/utils";
@@ -28,7 +37,6 @@ const Page = async (props: {
     ? searchParams?.email[0]
     : searchParams?.email || null;
 
-  // Playground: set by the "start a new team" choice on /auth/error.
   const startNewTeam = searchParams?.[START_NEW_TEAM_PARAM] === "true";
 
   // catch cases where the backend is completely unreachable here
@@ -45,7 +53,6 @@ const Page = async (props: {
     console.log(`Some fetch failed for the login page - ${e}`);
   }
 
-  // if user is already logged in, take them to the main app page
   if (currentUser && currentUser.is_active && !currentUser.is_anonymous_user) {
     if (!authTypeMetadata?.requiresVerification || currentUser.is_verified) {
       return redirect("/app");
@@ -55,12 +62,10 @@ const Page = async (props: {
   const cloud = authTypeMetadata?.multiTenant === true;
   const magicLinkEnabled = authTypeMetadata?.magicLinkEnabled === true;
 
-  // No auth metadata (backend unreachable), nothing to render here.
   if (authTypeMetadata?.multiTenant !== false && !cloud) {
     return redirect("/app");
   }
 
-  // Kill switch off: signup is refused by the backend, bounce to login.
   if (!cloud && authTypeMetadata?.passwordAuthEnabled === false) {
     return redirect("/auth/login");
   }
@@ -73,7 +78,34 @@ const Page = async (props: {
       startNewTeam
     );
   }
+
+  if (showsPlaygroundCard(authTypeMetadata)) {
+    return (
+      <PlaygroundSignInCard>
+        <AuthErrorDisplay searchParams={searchParams} />
+        <PlaygroundSignInForm
+          authUrl={authUrl}
+          nextUrl={nextUrl ?? null}
+          startNewTeam={startNewTeam}
+          defaultEmail={defaultEmail}
+        >
+          <ReferralSourceSelector />
+        </PlaygroundSignInForm>
+      </PlaygroundSignInCard>
+    );
+  }
+
   const appName = await fetchAppName();
+
+  // The proxy sets the cookie on the response to a sign-up link, so the first
+  // render sees only the query parameter.
+  const hasSignupCode =
+    Boolean(searchParams?.[SIGNUP_CODE_PARAM]) ||
+    (await cookies()).has(SIGNUP_CODE_COOKIE_NAME);
+  const signupCodeNotice = showsSignupCodeNotice(authTypeMetadata, {
+    hasSignupCode,
+    invitedEmail: defaultEmail ?? null,
+  });
 
   return (
     <AuthFlowContainer authState="signup">
@@ -97,6 +129,11 @@ const Page = async (props: {
               {t("signup.subtitle.text", { appName })}
             </Text>
           </div>
+          {signupCodeNotice && (
+            <div className="w-full mt-6">
+              <SignupCodeNotice />
+            </div>
+          )}
           {cloud && authUrl && (
             <div className="w-full justify-center mt-6">
               <SignInButton authorizeUrl={authUrl} />
@@ -120,9 +157,6 @@ const Page = async (props: {
             </>
           )}
 
-          {/* The playground signs up with a link, not a password, and the link
-              carries the "start a new team" choice. Self-hosted offers the
-              link next to the password form, as on the login page. */}
           {cloud && magicLinkEnabled ? (
             <MagicLinkSignIn
               nextUrl={nextUrl ?? null}

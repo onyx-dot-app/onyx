@@ -22,7 +22,6 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/execs"
 )
 
-// shortDir is a temp dir with a path short enough for a unix socket.
 func shortDir(t *testing.T) string {
 	t.Helper()
 	d, err := os.MkdirTemp("", "ob")
@@ -60,7 +59,6 @@ type statusResult struct {
 	} `json:"result"`
 }
 
-// callStatus sends a status call on conn and reads the answer.
 func callStatus(t *testing.T, conn net.Conn) statusResult {
 	t.Helper()
 	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
@@ -219,7 +217,6 @@ func TestRelay(t *testing.T) {
 	go func() { _ = r.Serve(ln) }()
 	t.Cleanup(func() { _ = ln.Close() })
 
-	// No service yet: the connection closes.
 	conn, err := net.Dial("unix", ln.Addr().String())
 	if err != nil {
 		t.Fatal(err)
@@ -256,7 +253,6 @@ func TestStopServiceSkipsAnExitedService(t *testing.T) {
 	t.Cleanup(func() { _ = other.Process.Kill(); <-exited })
 	done := make(chan struct{})
 	close(done)
-	// The service's PID now leads the unrelated group of other.
 	r := &running{svc: &proc{pid: other.Process.Pid, done: done, stderr: &tail{max: 1}}}
 	if err := (&Browser{}).stopService(r); err != nil {
 		t.Fatal(err)

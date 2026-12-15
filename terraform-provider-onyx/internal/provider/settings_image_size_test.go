@@ -14,8 +14,6 @@ import (
 	"github.com/onyx-dot-app/onyx/terraform-provider-onyx/internal/client"
 )
 
-// settingsServer answers GET /settings with the given body and records every
-// PATCH /admin/settings body.
 func settingsServer(t *testing.T, settings map[string]any) (*client.Client, func() []map[string]any) {
 	t.Helper()
 	body, err := json.Marshal(settings)

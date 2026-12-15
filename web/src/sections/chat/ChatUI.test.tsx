@@ -1,5 +1,10 @@
 import { act, render, screen, waitFor, within } from "@tests/setup/test-utils";
-import ChatUI, { ChatUIProps } from "@/sections/chat/ChatUI";
+import ChatUI, {
+  type ChatUIProps,
+  type ChatViewSource,
+} from "@/sections/chat/ChatUI";
+import { getLatestMessageChain } from "@/app/app/services/messageTree";
+import { SharedChatContext } from "@/lib/chat/sharedChat";
 import { processRawChatHistory } from "@/app/app/services/lib";
 import { preserveFailedMessages } from "@/lib/chat/settleChatSession";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
@@ -70,7 +75,6 @@ const props: ChatUIProps = {
   onMessageSelection: jest.fn(),
   stopGenerating: jest.fn(),
   onSubmit: jest.fn(async () => {}),
-  deepResearchEnabled: true,
   onResubmit: jest.fn(),
 };
 
@@ -138,6 +142,7 @@ const saved: BackendMessage = {
   is_agentic: null,
   preferred_response_id: null,
   model_display_name: "Test model",
+  is_multi_model_response: false,
   error: "Provider declined the request",
   error_info: {
     error: "Provider declined the request",
@@ -216,12 +221,20 @@ test("multi-model panels render a failed response once with its partial output",
     nodeId: 3,
     messageId: 3,
     modelDisplayName: "Other model",
+    isMultiModelResponse: true,
     errorMessage: "Other failure",
   };
   useChatSessionStore.getState().updateSessionData("session", {
-    messageTree: new Map([
+    messageTree: new Map<number, Message>([
       [1, { ...question, childrenNodeIds: [2, 3], latestChildNodeId: 3 }],
-      [2, { ...failed, modelDisplayName: "Test model" }],
+      [
+        2,
+        {
+          ...failed,
+          modelDisplayName: "Test model",
+          isMultiModelResponse: true,
+        },
+      ],
       [3, second],
     ]),
   });
@@ -289,7 +302,6 @@ test("a failed response keeps partial text and ends search activity", async () =
     ]),
   });
   render(<ChatUI {...props} />);
-  // The run header and its open step both name the search.
   expect(
     await screen.findAllByText("Searching internal documents...")
   ).not.toHaveLength(0);
@@ -321,7 +333,6 @@ test("a failed response keeps partial text and ends search activity", async () =
     await screen.findByText("Provider declined the request")
   ).toBeInTheDocument();
   expect(await screen.findByText("Partial answer")).toBeInTheDocument();
-  // The run header settles, and the run folds under the text.
   await waitFor(() => {
     expect(
       screen.queryByText("Searching internal documents...")
@@ -345,7 +356,7 @@ test.each([false, true])(
   "accepted instructions remain visible after loading a response (multi-model: %s)",
   async (multiModel) => {
     const restored = processRawChatHistory(
-      [saved],
+      [{ ...saved, is_multi_model_response: multiModel }],
       [
         [
           {
@@ -391,6 +402,7 @@ test.each([false, true])(
         nodeId: 3,
         messageId: 3,
         modelDisplayName: "Other model",
+        isMultiModelResponse: true,
       });
     }
     useChatSessionStore
@@ -401,6 +413,8 @@ test.each([false, true])(
       screen.queryByText("Sent during this response")
     ).not.toBeInTheDocument();
     const input = await screen.findByText("Use the latest report");
+    // The comparison case renders both answers as panels.
+    expect(screen.queryAllByText("Other model").length > 0).toBe(multiModel);
     expect(
       screen.getByText("Earlier answer").compareDocumentPosition(input) &
         Node.DOCUMENT_POSITION_FOLLOWING
@@ -547,8 +561,6 @@ test("an automatic follow-up continues the turn: no user bubble, and one row of 
       .compareDocumentPosition(screen.getByText("Follow-up answer")) &
       Node.DOCUMENT_POSITION_FOLLOWING
   ).toBeTruthy();
-  // The turn's actions show once, under its last answer. The follow-up names
-  // its model but has no question to regenerate from.
   expect(screen.getAllByTestId("AgentMessage/toolbar")).toHaveLength(1);
   expect(screen.queryByTestId("AgentMessage/regenerate")).toBeNull();
   const followUp = screen
@@ -601,8 +613,12 @@ test("only the latest answer shows its actions without hover", async () => {
         .getByText(text)
         .closest<HTMLElement>('[data-testid="onyx-ai-message"]')!
     ).getByTestId("AgentMessage/toolbar");
-  expect(toolbarOf("Earlier answer").closest(".opacity-0")).not.toBeNull();
-  expect(toolbarOf("Latest answer").closest(".opacity-0")).toBeNull();
+  expect(
+    toolbarOf("Earlier answer").closest("[data-hoverable-revealed]")
+  ).toBeNull();
+  expect(
+    toolbarOf("Latest answer").closest("[data-hoverable-revealed]")
+  ).not.toBeNull();
 });
 
 test.each([
@@ -625,6 +641,7 @@ test.each([
       toolCall: null,
       parentNodeId,
       modelDisplayName,
+      isMultiModelResponse: modelDisplayName !== undefined,
       timeSent: "2026-10-27T00:00:00Z",
       packets: [
         {
@@ -673,10 +690,156 @@ test.each([
           .getByText(text)
           .closest<HTMLElement>('[data-testid="onyx-ai-message"]')!
       ).getByTestId("message-time");
-      expect(time.closest(".opacity-0") === null).toBe(shown);
+      expect(time.closest("[data-hoverable-revealed]") !== null).toBe(shown);
     }
   }
 );
+
+// A saved answer names its model, regenerated or not.
+const savedAnswer = (
+  nodeId: number,
+  text: string,
+  modelDisplayName: string,
+  isMultiModelResponse: boolean
+): Message => ({
+  nodeId,
+  messageId: nodeId,
+  type: "assistant",
+  message: text,
+  files: [],
+  toolCall: null,
+  parentNodeId: 1,
+  modelDisplayName,
+  isMultiModelResponse,
+  packets: [
+    {
+      placement: { turn_index: 0 },
+      obj: {
+        type: "message_start",
+        id: `answer-${nodeId}`,
+        final_documents: [],
+        content: text,
+      },
+    },
+    { placement: { turn_index: 0 }, obj: { type: "section_end" } },
+    { placement: { turn_index: 0 }, obj: { type: "stop" } },
+  ],
+});
+
+test("reloaded regenerations show as versions of one answer", async () => {
+  useChatSessionStore.getState().updateSessionData("session", {
+    messageTree: new Map<number, Message>([
+      [1, { ...question, childrenNodeIds: [2, 3], latestChildNodeId: 3 }],
+      [2, savedAnswer(2, "First version", "Test model", false)],
+      [3, savedAnswer(3, "Second version", "Test model", false)],
+    ]),
+  });
+  render(<ChatUI {...props} />);
+  await act(async () => {});
+
+  const answer = screen.getByTestId("onyx-ai-message");
+  expect(screen.getAllByTestId("onyx-ai-message")).toHaveLength(1);
+  expect(screen.getByText("Second version")).toBeVisible();
+  expect(screen.queryByText("First version")).toBeNull();
+  expect(
+    within(answer).getByTestId("MessageSwitcher/container")
+  ).toHaveTextContent("2/2");
+  expect(within(answer).getByTestId("AgentMessage/regenerate")).toBeTruthy();
+});
+
+test("multi-model panels offer no regenerate; a single answer does", async () => {
+  const answer = (
+    nodeId: number,
+    parentNodeId: number,
+    text: string,
+    modelDisplayName?: string
+  ): Message => ({
+    nodeId,
+    messageId: nodeId,
+    type: "assistant",
+    message: text,
+    files: [],
+    toolCall: null,
+    parentNodeId,
+    modelDisplayName,
+    isMultiModelResponse: modelDisplayName !== undefined,
+    packets: [
+      {
+        placement: { turn_index: 0 },
+        obj: {
+          type: "message_start",
+          id: `answer-${nodeId}`,
+          final_documents: [],
+          content: text,
+        },
+      },
+      { placement: { turn_index: 0 }, obj: { type: "section_end" } },
+      { placement: { turn_index: 0 }, obj: { type: "stop" } },
+    ],
+  });
+  const tree = new Map<number, Message>([
+    [1, { ...question, childrenNodeIds: [2, 3], latestChildNodeId: 3 }],
+    [2, answer(2, 1, "Answer A", "Model A")],
+    [
+      3,
+      {
+        ...answer(3, 1, "Answer B", "Model B"),
+        childrenNodeIds: [4],
+        latestChildNodeId: 4,
+      },
+    ],
+    [
+      4,
+      {
+        ...question,
+        nodeId: 4,
+        messageId: 4,
+        parentNodeId: 3,
+        childrenNodeIds: [5],
+        latestChildNodeId: 5,
+      },
+    ],
+    [5, answer(5, 4, "Answer C")],
+  ]);
+  useChatSessionStore
+    .getState()
+    .updateSessionData("session", { messageTree: tree });
+  render(<ChatUI {...props} />);
+  await act(async () => {});
+
+  const answerOf = (text: string) =>
+    screen
+      .getByText(text)
+      .closest<HTMLElement>('[data-testid="onyx-ai-message"]')!;
+  for (const text of ["Answer A", "Answer B"]) {
+    expect(
+      within(answerOf(text)).getByTestId("AgentMessage/toolbar")
+    ).toBeTruthy();
+    expect(
+      within(answerOf(text)).queryByTestId("AgentMessage/regenerate")
+    ).toBeNull();
+  }
+  expect(
+    within(answerOf("Answer C")).getByTestId("AgentMessage/regenerate")
+  ).toBeTruthy();
+});
+
+test("a regeneration under a multi-model turn shows as another panel", async () => {
+  useChatSessionStore.getState().updateSessionData("session", {
+    messageTree: new Map<number, Message>([
+      [1, { ...question, childrenNodeIds: [2, 3, 4], latestChildNodeId: 4 }],
+      [2, savedAnswer(2, "First answer", "Test model", true)],
+      [3, savedAnswer(3, "Other answer", "Other model", true)],
+      [4, savedAnswer(4, "Regenerated answer", "Test model", false)],
+    ]),
+  });
+  render(<ChatUI {...props} />);
+  await act(async () => {});
+
+  expect(screen.getByText("First answer")).toBeVisible();
+  expect(screen.getByText("Other answer")).toBeVisible();
+  expect(screen.getByText("Regenerated answer")).toBeVisible();
+});
 
 test("a sent message offers Edit only while the chat is idle", () => {
   render(<ChatUI {...props} onEditMessage={jest.fn()} />);
@@ -689,4 +852,44 @@ test("a sent message offers Edit only while the chat is idle", () => {
   expect(
     screen.queryByTestId("HumanMessage/edit-button")
   ).not.toBeInTheDocument();
+});
+
+test("a shared chat shows its own chat without the owner's controls", async () => {
+  const tree = new Map<number, Message>([
+    [1, { ...question, childrenNodeIds: [2, 3], latestChildNodeId: 3 }],
+    [2, savedAnswer(2, "First version", "Test model", false)],
+    [3, savedAnswer(3, "Second version", "Test model", false)],
+  ]);
+  const source: ChatViewSource = {
+    messages: getLatestMessageChain(tree),
+    messageTree: tree,
+    chatState: "input",
+    error: null,
+    loadError: null,
+    hasOlderMessages: false,
+  };
+  // The mode hides the controls, even where the owner's actions are given
+  render(
+    <SharedChatContext.Provider value={true}>
+      <ChatUI {...props} source={source} onEditMessage={jest.fn()} />
+    </SharedChatContext.Provider>
+  );
+  await act(async () => {});
+
+  // The source's chat, not the store's open chat
+  expect(screen.queryByText("Provider declined the request")).toBeNull();
+  expect(screen.getByText("Second version")).toBeVisible();
+  const answer = screen.getByTestId("onyx-ai-message");
+  expect(within(answer).getByTestId("AgentMessage/copy-button")).toBeTruthy();
+  // The answer's own model, as a read-only label
+  expect(within(answer).getByText("Test model")).toBeVisible();
+  for (const control of [
+    "AgentMessage/regenerate",
+    "AgentMessage/like-button",
+    "AgentMessage/dislike-button",
+    "MessageSwitcher/container",
+  ]) {
+    expect(within(answer).queryByTestId(control)).toBeNull();
+  }
+  expect(screen.queryByTestId("HumanMessage/edit-button")).toBeNull();
 });

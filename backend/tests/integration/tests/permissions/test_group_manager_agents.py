@@ -24,13 +24,12 @@ import os
 from typing import Any, NamedTuple
 from uuid import uuid4
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import Permission
 from onyx.db.models import User__UserGroup
-from onyx.db.permissions import recompute_user_permissions__no_commit
 from tests.integration.common_utils.managers.persona import PersonaManager
 from tests.integration.common_utils.managers.skill import SkillManager
 from tests.integration.common_utils.managers.user import UserManager
@@ -55,7 +54,7 @@ class _ScopedEnv(NamedTuple):
 
 
 def _promote_to_manager(user_id: str, group_id: int) -> None:
-    """Flip is_manager on the (user, group) edge and recompute the cached flag."""
+    """Flip is_manager on the (user, group) edge."""
     with get_session_with_current_tenant() as db_session:
         updated = (
             db_session.query(User__UserGroup)
@@ -70,8 +69,6 @@ def _promote_to_manager(user_id: str, group_id: int) -> None:
         assert updated == 1, (
             f"no User__UserGroup edge for user {user_id} in group {group_id}"
         )
-        db_session.flush()
-        recompute_user_permissions__no_commit(user_id, db_session)
         db_session.commit()
 
 
@@ -161,7 +158,7 @@ def _assert_manager(
     path: str,
     expected: str,
     body: dict[str, Any] | None = None,
-) -> httpx.Response:
+) -> httpx2.Response:
     """Call ``path`` as the scoped manager and assert the permission gate's verdict."""
     resp = call_endpoint(method, path, body, env.manager.headers, env.manager.cookies)
     assert_response(resp, method, path, "manager", expected)
@@ -465,7 +462,6 @@ def test_manager_rosters_agent_shared_to_managed_group(env: _ScopedEnv) -> None:
     assert resp.status_code == 200, resp.text
 
 
-# Custom actions: owner-or-admin gating (not group-scoped like skills/agents).
 def test_manager_creates_own_action(env: _ScopedEnv) -> None:
     _create_custom_tool(env.manager)
 
@@ -500,10 +496,6 @@ def test_manager_cannot_delete_unowned_action(env: _ScopedEnv) -> None:
     _assert_manager(env, "DELETE", f"/admin/tool/custom/{tool_id}", "denied")
 
 
-# MCP servers: owner-or-admin gating (not group-scoped like skills/agents).
-
-
-# Disabled: these tests check the permission gate, not enforcement.
 _SPENDING_LIMIT_CARD: dict[str, Any] = {
     "enabled": False,
     "limits": [{"period": "MONTHLY", "cost_budget_cents": 500}],
@@ -583,6 +575,4 @@ def test_manager_cannot_read_agent_of_unmanaged_group(env: _ScopedEnv) -> None:
         env.manager.headers,
         env.manager.cookies,
     )
-    # get_persona_by_id raises a bare ValueError, which the global handler renders as
-    # 400 — the denial holds, the code just isn't the 403/404 the shape suggests
     assert resp.status_code in (400, 403, 404), resp.text

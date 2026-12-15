@@ -2,12 +2,13 @@ import {
   CHROME_MESSAGE,
   CHROME_SPECIFIC_STORAGE_KEYS,
   WEB_MESSAGE,
+  IFRAME_LOAD_TIMEOUT_MS,
 } from "../utils/constants.js";
 import {
   showErrorModal,
   hideErrorModal,
   initErrorModal,
-} from "../utils/error-modal.js";
+} from "../ui/lib/modals.tsx";
 import {
   getOnyxDomain,
   getUseOnyxAsDefaultNewTab,
@@ -76,7 +77,7 @@ import {
           showErrorModal(mainIframe.src);
         }
       }
-    }, 2500);
+    }, IFRAME_LOAD_TIMEOUT_MS);
   }
 
   function showLoginPage() {

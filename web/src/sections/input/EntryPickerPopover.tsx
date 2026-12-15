@@ -17,7 +17,7 @@ import {
   type PickerEntry,
   type PickerSections,
 } from "@/lib/skills/picker";
-import { pickerEntryIcon } from "@/lib/skills/pickerIcons";
+import { integrationLogo } from "@/sections/integrations/integrationLogo";
 import { SvgSettings } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 
@@ -35,7 +35,7 @@ interface EntryPickerPopoverProps {
   /** Any other close, such as a pointer down outside the menu, including in
    * the input: ends the session without hiding the word. */
   onDismiss: () => void;
-  /** The character that opened the picker; skill rows show it before the name. */
+  /** The character that opened the picker; rows show it before the name. */
   trigger: string;
   /** A last row that opens the page where the user manages skills. */
   onManageSkills?: () => void;
@@ -86,7 +86,6 @@ function EntryPickerPopover({
     if (!open) return;
 
     function handleKeyDown(e: KeyboardEvent) {
-      // An IME uses these keys to compose text.
       if (e.isComposing) return;
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -159,7 +158,6 @@ function EntryPickerPopover({
         align="start"
         width={70}
         onOpenAutoFocus={(e) => e.preventDefault()}
-        // The keydown handler above owns Esc.
         onEscapeKeyDown={(e) => e.preventDefault()}
         data-testid="skill-picker-popover"
         aria-label={t("entryPickerPopover.content.ariaLabel")}
@@ -194,8 +192,7 @@ function EntryPickerPopover({
             trigger,
             groupLabels: {
               skills: t("entryPickerPopover.skillsGroup.label"),
-              apps: t("entryPickerPopover.appsGroup.label"),
-              mcpServers: t("entryPickerPopover.mcpServersGroup.label"),
+              integrations: t("entryPickerPopover.integrationsGroup.label"),
             },
           })}
         </Popover.Menu>
@@ -212,10 +209,9 @@ interface BuildMenuChildrenArgs {
   onHover: (idx: number) => void;
   trigger: string;
   /** Translated copy: this helper is not a component, so it cannot call `t`. */
-  groupLabels: { skills: string; apps: string; mcpServers: string };
+  groupLabels: { skills: string; integrations: string };
 }
 
-// `Popover.Menu` renders a literal `null` between children as a divider.
 function buildMenuChildren({
   sections,
   selectedIndex,
@@ -228,11 +224,10 @@ function buildMenuChildren({
   // flat list, so a running index is what keeps the two aligned.
   const groups: { key: string; label: string; entries: PickerEntry[] }[] = [
     { key: "skills", label: groupLabels.skills, entries: sections.skills },
-    { key: "apps", label: groupLabels.apps, entries: sections.apps },
     {
-      key: "mcpServers",
-      label: groupLabels.mcpServers,
-      entries: sections.mcpServers,
+      key: "integrations",
+      label: groupLabels.integrations,
+      entries: sections.integrations,
     },
   ];
 
@@ -254,26 +249,22 @@ function buildMenuChildren({
       };
       children.push(
         entry.kind === "skill" ? (
-          <SkillRow
+          <EntryRow
             key={pickerEntryKey(entry)}
             {...rowProps}
             title={`${trigger}${entry.name}`}
-            name={entry.name}
             description={entry.description}
             source={entry.source ?? null}
+            testId={`skill-picker-row-${entry.name}`}
           />
         ) : (
-          <ConnectableRow
+          <EntryRow
             key={pickerEntryKey(entry)}
             {...rowProps}
-            logo={pickerEntryIcon(entry)}
-            name={entry.name}
-            authenticated={entry.authenticated}
-            testId={
-              entry.kind === "app"
-                ? `app-picker-row-${entry.externalAppId}`
-                : `mcp-picker-row-${entry.mcpServerId}`
-            }
+            icon={integrationLogo(entry.integration)}
+            title={`${trigger}${entry.integration.name}`}
+            description={entry.integration.description}
+            testId={`integration-picker-row-${entry.integration.id}`}
           />
         )
       );
@@ -294,38 +285,42 @@ function SectionHeader({ label }: { label: string | RichStr }) {
   );
 }
 
-interface SkillRowProps {
+interface EntryRowProps {
   title: string | RichStr;
-  name: string;
-  description: string | RichStr;
-  /** The source's display name, shown at the row's end. */
-  source: string | RichStr | null;
+  description: string | RichStr | null;
+  /** An integration's logo; a skill row has none. */
+  icon?: IconFunctionComponent;
+  /** A skill's source display name, shown at the row's end. */
+  source?: string | RichStr | null;
+  testId: string;
   selected: boolean;
   onHover: () => void;
   onPick: () => void;
   rowIndex: number;
 }
 
-function SkillRow({
+function EntryRow({
   title,
-  name,
   description,
+  icon,
   source,
+  testId,
   selected,
   onHover,
   onPick,
   rowIndex,
-}: SkillRowProps) {
+}: EntryRowProps) {
   return (
     <div className="cursor-pointer">
       <LineItemButton
         font="main-ui-action"
         presentational
+        icon={icon}
         title={title}
         titleMaxLines={1}
         state={selected ? "selected" : "empty"}
         selectVariant="select-heavy"
-        description={description}
+        description={description ?? undefined}
         descriptionMaxLines={1}
         onMouseEnter={onHover}
         onMouseDown={(e) => {
@@ -340,75 +335,6 @@ function SkillRow({
               wordWrap="whitespace-nowrap"
             >
               {source}
-            </Text>
-          ) : undefined
-        }
-        data-row-index={rowIndex}
-        data-testid={`skill-picker-row-${name}`}
-      />
-    </div>
-  );
-}
-
-interface ConnectableRowProps {
-  logo: IconFunctionComponent;
-  name: string | RichStr;
-  authenticated: boolean;
-  testId: string;
-  selected: boolean;
-  onHover: () => void;
-  onPick: () => void;
-  rowIndex: number;
-}
-
-// Shared by external apps and MCP servers: identical affordances, and the
-// section header above already says which kind the row is.
-function ConnectableRow({
-  logo: Logo,
-  name,
-  authenticated,
-  testId,
-  selected,
-  onHover,
-  onPick,
-  rowIndex,
-}: ConnectableRowProps) {
-  const t = useTranslations("chat.input");
-  const unauth = !authenticated;
-  return (
-    <div className="cursor-pointer">
-      {/* The logo takes the icon slot rather than riding inside the label,
-          and the unauthenticated dimming becomes the muted colour mode
-          rather than opacity on a hand-rolled span. */}
-      <LineItemButton
-        font="main-ui-action"
-        presentational
-        icon={Logo}
-        title={name}
-        titleMaxLines={1}
-        color={unauth ? "default" : undefined}
-        titleColor={unauth ? "text-03" : undefined}
-        state={selected ? "selected" : "empty"}
-        selectVariant="select-heavy"
-        description={
-          authenticated
-            ? t("entryPickerPopover.connectedRow.description")
-            : t("entryPickerPopover.connectionRequiredRow.description")
-        }
-        descriptionMaxLines={1}
-        onMouseEnter={onHover}
-        onMouseDown={(e) => {
-          e.preventDefault();
-          onPick();
-        }}
-        rightChildren={
-          unauth ? (
-            <Text
-              font="secondary-action"
-              color="text-03"
-              wordWrap="whitespace-nowrap"
-            >
-              {t("entryPickerPopover.connectAction.label")}
             </Text>
           ) : undefined
         }

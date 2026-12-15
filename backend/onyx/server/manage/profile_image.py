@@ -21,7 +21,6 @@ PROFILE_IMAGE_UPLOAD_MIME_TYPES: frozenset[str] = frozenset(
     {"image/png", "image/jpeg", "image/webp"}
 )
 MAX_PROFILE_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024
-# Covers the largest avatar the web app renders on high-density screens.
 PROFILE_IMAGE_MAX_SIDE_PX = 512
 PROFILE_IMAGE_WEBP_QUALITY = 85
 PROFILE_IMAGE_MIME_TYPE = "image/webp"

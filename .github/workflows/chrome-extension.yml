@@ -1,0 +1,56 @@
+name: Chrome Extension
+concurrency:
+  group: Chrome-Extension-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+# Type checks and builds the Chrome extension's pages (extensions/chrome).
+on:
+  pull_request:
+    paths:
+      - "extensions/chrome/**"
+      - "web/lib/opal/**"
+      - ".github/workflows/chrome-extension.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  cancel-superseded:
+    # Keeps only the newest run for a same-repo PR (see the called workflow).
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
+
+  check-and-build:
+    name: Check and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # ratchet:oven-sh/setup-bun@v2 # zizmor: ignore[cache-poisoning]
+        with:
+          bun-version: "1.3.14"
+
+      # The pages build Opal from web/lib/opal and resolve React types from web/.
+      - name: Install web dependencies
+        working-directory: ./web
+        run: bun install --frozen-lockfile
+
+      - name: Install extension dependencies
+        working-directory: ./extensions/chrome
+        run: bun install --frozen-lockfile
+
+      - name: Type check
+        working-directory: ./extensions/chrome
+        run: bun run typecheck
+
+      - name: Build the pages
+        working-directory: ./extensions/chrome
+        run: bun run build

@@ -45,7 +45,6 @@ def _workload_identity_store() -> GCSBackedFileStore:
         service_account_email=SERVICE_ACCOUNT, universe_domain="googleapis.com"
     )
     credentials.token = "access-token"
-    # google-auth compares expiry as naive UTC.
     credentials.expiry = datetime.datetime.now(datetime.UTC).replace(
         tzinfo=None
     ) + datetime.timedelta(hours=1)

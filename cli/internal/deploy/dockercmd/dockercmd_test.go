@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// fakeRunner records invocations and delegates results to handler.
 type fakeRunner struct {
 	calls   []Command
 	handler func(c Command) (Result, error)

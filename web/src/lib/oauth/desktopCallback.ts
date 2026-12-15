@@ -1,15 +1,11 @@
-// "." is outside the base64url alphabet every state generator uses.
 export const DESKTOP_STATE_SUFFIX = ".desktop";
 
 /** Page served in place of a callback that must go back to the desktop app. */
 export const DESKTOP_HANDOFF_PATH = "/oauth/desktop-handoff";
 
-// Same allowlist as oauth_handoff.rs in the earlier desktop app, which older
-// installs still run.
 const CALLBACK_PATHS = new Set([
   "/mcp/oauth/callback",
   "/federated/oauth/callback",
-  "/craft/v1/apps/oauth/callback",
   "/oauth-config/callback",
 ]);
 const CALLBACK_PATTERNS = [

@@ -146,8 +146,6 @@ function ProjectChatItem({
     setMenuOpen(false);
   }, [chat.id, fetchProjects, refreshChatSessions, afterRefresh]);
 
-  // The move page: the view's own search filters the projects, and the way
-  // back stays pinned above the filter.
   const moveView: DropdownView = {
     search: {
       placeholder: tSidebar("chatButton.projectSearchInput.placeholder"),
@@ -272,9 +270,6 @@ function ProjectChatItem({
                 open={menuOpen}
                 onOpenChange={setMenuOpen}
               >
-                {/* The row is a link: the click toggles the menu and goes no
-                    further, so the row does not navigate. The trigger's own
-                    handler runs first, on the button itself. */}
                 <div
                   role="presentation"
                   onClick={(e) => {

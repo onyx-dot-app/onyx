@@ -6,7 +6,7 @@ from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.file import FileManager
-from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
+from tests.integration.common_utils.managers.mock_llm import MockLLMScript
 from tests.integration.common_utils.test_file_utils import (
     create_test_image,
     create_test_text_file,
@@ -14,14 +14,13 @@ from tests.integration.common_utils.test_file_utils import (
 from tests.integration.common_utils.test_models import DATestUser
 
 
-def test_send_message_with_image_attachment(admin_user: DATestUser) -> None:
-    """Test sending a chat message with an attached image file."""
-    LLMProviderManager.create(user_performing_action=admin_user)
+def test_send_message_with_image_attachment(
+    admin_user: DATestUser, mock_llm: MockLLMScript
+) -> None:
+    """An attached image reaches the LLM as an image part."""
 
-    # Create a simple test image
     image_file = create_test_image(width=100, height=100, color="blue")
 
-    # Upload the image file
     file_descriptors, error = FileManager.upload_files(
         files=[("test_image.png", image_file)],
         user_performing_action=admin_user,
@@ -31,10 +30,8 @@ def test_send_message_with_image_attachment(admin_user: DATestUser) -> None:
     assert len(file_descriptors) == 1, "Should have uploaded one file"
     assert file_descriptors[0]["type"] == "image", "File should be identified as image"
 
-    # Create a chat session
     test_chat_session = ChatSessionManager.create(user_performing_action=admin_user)
 
-    # Send a message with the image attachment
     response = ChatSessionManager.send_message(
         chat_session_id=test_chat_session.id,
         message="What color is this image?",
@@ -42,23 +39,27 @@ def test_send_message_with_image_attachment(admin_user: DATestUser) -> None:
         file_descriptors=file_descriptors,
     )
 
-    # Verify that the message was processed successfully
     assert response.error is None, "Chat response should not have an error"
-    assert "blue" in response.full_message.lower(), (
-        "Chat response should contain the color of the image"
-    )
+    image_parts = [
+        part
+        for request in mock_llm.requests
+        for message in request.body["messages"]
+        if isinstance(message.get("content"), list)
+        for part in message["content"]
+        if part.get("type") == "image_url"
+    ]
+    assert image_parts, "The LLM request should contain the image"
 
 
-def test_send_message_with_text_file_attachment(admin_user: DATestUser) -> None:
-    """Test sending a chat message with an attached text file."""
-    LLMProviderManager.create(user_performing_action=admin_user)
+def test_send_message_with_text_file_attachment(
+    admin_user: DATestUser, mock_llm: MockLLMScript
+) -> None:
+    """The contents of an attached text file reach the LLM."""
 
-    # Create a simple test text file
     text_file = create_test_text_file(
         "This is a test document.\nIt has multiple lines.\nThis is the third line."
     )
 
-    # Upload the text file
     file_descriptors, error = FileManager.upload_files(
         files=[("test_document.txt", text_file)],
         user_performing_action=admin_user,
@@ -71,10 +72,8 @@ def test_send_message_with_text_file_attachment(admin_user: DATestUser) -> None:
         "document",
     ], "File should be identified as text or document"
 
-    # Create a chat session
     test_chat_session = ChatSessionManager.create(user_performing_action=admin_user)
 
-    # Send a message with the text file attachment
     response = ChatSessionManager.send_message(
         chat_session_id=test_chat_session.id,
         message="Repeat the contents of this file word for word.",
@@ -82,11 +81,11 @@ def test_send_message_with_text_file_attachment(admin_user: DATestUser) -> None:
         file_descriptors=file_descriptors,
     )
 
-    # Verify that the message was processed successfully
     assert response.error is None, "Chat response should not have an error"
-    assert "third line" in response.full_message.lower(), (
-        "Chat response should contain the contents of the file"
-    )
+    assert any(
+        "This is the third line." in request.prompt_text
+        for request in mock_llm.requests
+    ), "The LLM request should contain the contents of the file"
 
 
 def _set_token_threshold(admin_user: DATestUser, threshold_k: int) -> None:
@@ -124,7 +123,6 @@ def test_csv_over_token_threshold_uploaded_not_indexed(
     """CSV exceeding token threshold is uploaded (accepted) but skips indexing."""
     _set_token_threshold(admin_user, threshold_k=1)
     try:
-        # ~2000 tokens with default tokenizer, well over 1K threshold
         content = ("x " * 100 + "\n") * 20
         result = _upload_raw("large.csv", content.encode(), admin_user)
 
@@ -176,9 +174,10 @@ def test_txt_over_token_threshold_rejected(
         _set_token_threshold(admin_user, threshold_k=200)
 
 
-def test_code_file_attached_but_not_indexed(admin_user: DATestUser) -> None:
+def test_code_file_attached_but_not_indexed(
+    admin_user: DATestUser, mock_llm: MockLLMScript
+) -> None:
     """A code file is a usable chat attachment that is never indexed."""
-    LLMProviderManager.create(user_performing_action=admin_user)
     content = b'MARKER = "violet-otter-42"\nprint(MARKER)\n'
     result = _upload_raw("analyze.py", content, admin_user)
 
@@ -214,4 +213,6 @@ def test_code_file_attached_but_not_indexed(admin_user: DATestUser) -> None:
     )
 
     assert chat_response.error is None
-    assert "violet-otter-42" in chat_response.full_message.lower()
+    assert any(
+        "violet-otter-42" in request.prompt_text for request in mock_llm.requests
+    )

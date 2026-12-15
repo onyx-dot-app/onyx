@@ -113,7 +113,6 @@ func LoadRootfs(dir string) (*Rootfs, error) {
 	return &Rootfs{Path: filepath.Join(dir, RootfsImageFile), Manifest: m, ManifestSHA256: hex.EncodeToString(sum[:])}, nil
 }
 
-// guestDev returns the guest device of drive slot i (/dev/vda, /dev/vdb, ...).
 func guestDev(i int) string { return "/dev/vd" + string(rune('a'+i)) }
 
 // checkDrives checks that the root drive expects the template's first drive

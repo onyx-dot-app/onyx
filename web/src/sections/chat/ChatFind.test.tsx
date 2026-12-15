@@ -182,7 +182,6 @@ test("the picked match stays picked when older messages add matches above it", a
   await user.keyboard("{Enter}");
   expect(screen.getByText("2 of 3")).toBeInTheDocument();
 
-  // An older page adds a message with a match above the others.
   mockMessages = [
     message({ nodeId: 0, message: "An older foo" }),
     ...baseMessages,

@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import and_, delete, exists, func, select, update
+from sqlalchemy import and_, exists, func, select, update
 from sqlalchemy.orm import Session, aliased
 
 from onyx.configs.app_configs import DEFAULT_PRUNING_FREQ
@@ -15,10 +15,8 @@ from onyx.db.models import (
     DocumentByConnectorCredentialPair,
     FederatedConnector,
     IndexAttempt,
-    UserGroup__ConnectorCredentialPair,
 )
 from onyx.server.documents.models import ConnectorBase, ObjectCreationIdResponse
-from onyx.server.models import StatusResponse
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -238,36 +236,6 @@ def delete_connector_row__no_commit(db_session: Session, connector: Connector) -
     db_session.delete(connector)
 
 
-def delete_connector(
-    db_session: Session,
-    connector_id: int,
-) -> StatusResponse[int]:
-    """Only used in special cases (e.g. a connector is in a bad state and we need to delete it).
-    Be VERY careful using this, as it could lead to a bad state if not used correctly.
-    """
-    connector = fetch_connector_by_id(connector_id, db_session)
-    if connector is None:
-        return StatusResponse(
-            success=True, message="Connector was already deleted", data=connector_id
-        )
-
-    # Manage rows have no ON DELETE CASCADE, so the cc-pair delete below
-    # would fail on them.
-    db_session.execute(
-        delete(UserGroup__ConnectorCredentialPair).where(
-            UserGroup__ConnectorCredentialPair.cc_pair_id.in_(
-                select(ConnectorCredentialPair.id).where(
-                    ConnectorCredentialPair.connector_id == connector_id
-                )
-            )
-        )
-    )
-    db_session.delete(connector)
-    return StatusResponse(
-        success=True, message="Connector deleted successfully", data=connector_id
-    )
-
-
 def get_connector_credential_ids(
     connector_id: int,
     db_session: Session,
@@ -338,9 +306,7 @@ def fetch_latest_index_attempts_by_status(
 
 
 _INTERNAL_ONLY_SOURCES = {
-    # Used by the ingestion API, not a user-created connector.
     DocumentSource.INGESTION_API,
-    # Backs the user library / build feature, not a connector users filter by.
     DocumentSource.CRAFT_FILE,
 }
 
@@ -395,7 +361,6 @@ def create_initial_default_connector(db_session: Session) -> None:
             db_session.commit()
         return
 
-    # Create a new default connector if it doesn't exist
     connector = Connector(
         id=default_connector_id,
         name="Ingestion API",

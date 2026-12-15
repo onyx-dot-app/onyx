@@ -73,7 +73,6 @@ pub enum LinkAction {
 pub fn classify(url: &Url, server_origin: &str) -> LinkAction {
     let same_origin = url.origin().ascii_serialization() == server_origin;
     match url.scheme() {
-        // about:srcdoc is the document of an iframe with inline content.
         "about" if matches!(url.path(), "blank" | "srcdoc") => LinkAction::Allow,
         "blob" | "http" | "https" if same_origin => LinkAction::Allow,
         "http" | "https" | "mailto" | "tel" => LinkAction::External,
@@ -171,7 +170,6 @@ fn drop_new_window_item_for_server_links(window: &tauri::WebviewWindow, server_o
                         }
                     }
                 }
-                // The menu still shows.
                 false
             });
     });
@@ -223,7 +221,6 @@ fn close_if_blank(app: &AppHandle, label: &str) {
     }
     let app = app.clone();
     let label = label.to_string();
-    // Not from inside the navigation callback of the window being closed.
     tauri::async_runtime::spawn(async move {
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
@@ -458,7 +455,6 @@ fn session_cookie(server: &Url, name: &str, token: &str) -> Result<Cookie<'stati
         .path("/")
         .http_only(true)
         .same_site(SameSite::Lax);
-    // wry writes `Secure=FALSE` for `secure(false)`, which WebKit reads as secure.
     if server.scheme() == "https" {
         cookie = cookie.secure(true);
     }
@@ -736,7 +732,6 @@ pub async fn open_url(
     crate::offline::watch_webview_failures(&window);
     #[cfg(target_os = "linux")]
     drop_new_window_item_for_server_links(&window, &origin);
-    // Entering or leaving full screen resizes the window.
     let resize_app = app.clone();
     window.on_window_event(move |event| {
         if let tauri::WindowEvent::Resized(_) = event {
@@ -744,7 +739,6 @@ pub async fn open_url(
         }
     });
 
-    // WebView2 and WebKitGTK show alert(), confirm() and prompt() themselves.
     #[cfg(target_os = "macos")]
     crate::macos_dialogs::install(&window);
     #[cfg(windows)]
@@ -858,7 +852,6 @@ async fn recover(app: &AppHandle, url: &Url) {
     };
     let path = return_path(url, &server_url);
     let valid = state.api.session_valid(&server, &token).await;
-    // A sign-out or new sign-in meanwhile owns the window now.
     if state.epoch() != epoch {
         return;
     }
@@ -869,7 +862,6 @@ async fn recover(app: &AppHandle, url: &Url) {
                 Err(e) => {
                     log::warn!("could not give the session back to the window: {e}");
                     release_handover_retry();
-                    // Open the main window again, which hands the session over.
                     crate::windows::route(app);
                 }
             }
@@ -1246,9 +1238,7 @@ mod tests {
             "https://onyx.corp/api/auth/mobile/oauth/authorize",
             "https://onyx.corp/api/connector/oauth/authorize/slack",
             "https://docs.onyx.app/",
-            // Connector OAuth returns to a connector page, not a sign-in.
             "https://slack.com/oauth/v2/authorize?redirect_uri=https://onyx.corp/connector/oauth/callback/slack",
-            // A sign-in for another site.
             "https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https://other.example/auth/oauth/callback",
             "http://onyx.corp/auth/login",
             "about:blank",

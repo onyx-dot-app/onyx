@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { test } from "@tests/e2e/fixtures/base";
 import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 
@@ -19,7 +19,7 @@ test("the rail switches windows and the sidebar follows", async ({ page }) => {
   await shell.expectAgentsSidebar();
 
   await shell.clickRailTab("scheduled");
-  await shell.expectUrl(/\/app\/scheduled-tasks$/);
+  await shell.expectUrl(/\/app\/automations$/);
   await shell.expectScheduledSidebar();
 
   await shell.clickRailTab("admin");
@@ -56,7 +56,6 @@ test("folded, hovering a rail tab shows its sidebar and clicking opens it", asyn
 
   await shell.hoverRailTab("agents");
   await shell.expectAgentsSidebar();
-  // The peek does not navigate.
   await shell.expectUrl(/\/app\/customize\/skills$/);
 
   await shell.hoverExploreAgents();
@@ -65,7 +64,6 @@ test("folded, hovering a rail tab shows its sidebar and clicking opens it", asyn
   await shell.hoverPage("Search");
   await shell.expectAgentsSidebar(false);
 
-  // Clicking a rail tab opens its window with the sidebar in place.
   await shell.clickRailTab("agents");
   await shell.expectUrl(/\/app\/agents$/);
   await shell.hoverPage("Search agents");
@@ -91,7 +89,6 @@ test("a window's tab returns to its last page; the shown window's tab goes home"
     await shell.clickRailTab("customize");
     await shell.expectUrl(/\/app\/customize\/plugins$/);
 
-    // The tab of the window shown goes to the window's home.
     await shell.clickRailTab("customize");
     await shell.expectUrl(/\/app\/customize\/skills$/);
     await shell.clickRailTab("chat");
@@ -112,7 +109,6 @@ test("the logo goes to the shown window's home", async ({ page }) => {
   await shell.expectUrl(/\/app\/customize\/skills$/);
   await shell.expectCustomizeSidebar();
 
-  // A peeked sidebar's logo goes to the peeked window's home.
   await shell.foldSidebar();
   await shell.hoverRailTab("agents");
   await shell.expectAgentsSidebar();

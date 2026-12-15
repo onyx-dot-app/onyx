@@ -48,8 +48,6 @@ _OAUTH_CORPUS: dict[str, Any] = {
     "files_per_shared_drive": 12,
     "files_per_user": 8,
     "folders_per_container": 3,
-    # A shortcut target outside the user's corpus is not in the expected
-    # sets that the mock gives.
     "shortcut_fraction": 0,
     "external_shares": {"owners": 2, "files": 20, "recipients": 3},
     # Only plain text: it converts without a file store or extraction service.
@@ -115,7 +113,6 @@ class _UserCorpus:
         self.all_drives = scope("all_drives")
         self.owned = scope("owned")
         self.shared_with_me = scope("shared_with_me")
-        # Files of the shared drives the user is a member of, by drive.
         self.drive_files: dict[str, set[str]] = {}
         # Files that the user cannot read the parent folder of.
         self.parent_unreadable: set[str] = set()
@@ -168,7 +165,6 @@ def test_the_corpus_has_each_kind_of_file(mock_drive: MockDrive) -> None:
     corpus = _user_corpus(mock_drive.url)
     assert corpus.owned and corpus.shared_with_me
     assert len(corpus.drive_files) >= 2
-    # Files shared with the user in drives the user is not a member of.
     assert corpus.shared_with_me - corpus.member_drive_files - corpus.owned
     assert corpus.all_drives == (
         corpus.owned | corpus.shared_with_me | corpus.member_drive_files
@@ -207,7 +203,6 @@ def test_oauth_lists_the_files_of_its_settings(
     assert stubs.calls > 1
     _assert_exact("stubs", [stub.id for stub in stubs.stubs], expected)
     _assert_exact("pruning", pruning, expected)
-    # The shard engine listed, not the serial listing.
     assert all(cp.listing is not None for cp in stubs.checkpoints)
     for stub in stubs.stubs:
         assert stub.listing_payload.retriever_email == _EMAIL  # ty: ignore[unresolved-attribute]
@@ -232,7 +227,6 @@ def test_oauth_lists_requested_shared_drives(mock_drive: MockDrive) -> None:
     )
 
 
-# Text extraction reads settings from Postgres.
 @pytest.mark.usefixtures("small_calls", "db_session", "tenant_context")
 def test_every_entry_point_lists_the_same_files(mock_drive: MockDrive) -> None:
     corpus = _user_corpus(mock_drive.url)
@@ -260,7 +254,6 @@ def test_every_entry_point_lists_the_same_files(mock_drive: MockDrive) -> None:
     _assert_exact("pruning", pruning, expected)
     _assert_exact("permission sync", perm_sync, expected)
 
-    # The folder tree comes from the folder listings and the STUB parents.
     node_ids = {node.raw_node_id for node in inline.nodes}
     assert len(node_ids) == len(inline.nodes)
     for node in inline.nodes:

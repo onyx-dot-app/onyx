@@ -1,335 +1,191 @@
 "use client";
 
-import { Fragment, useState, useRef, useEffect, useCallback } from "react";
-import { useTranslations } from "next-intl";
-import { Text, Modal } from "@opal/components";
-import { InputTextArea, InputTypeIn } from "@opal/components";
-import { Button, Divider } from "@opal/components";
-import CharacterCount from "@/refresh-components/CharacterCount";
-import TextSeparator from "@/refresh-components/TextSeparator";
-import { toast, Section } from "@opal/layouts";
-import { useModalClose } from "@opal/components";
-import { SvgAddLines, SvgMinusCircle, SvgPlusCircle } from "@opal/icons";
+import { useEffect, useState } from "react";
+import { useFormatter, useTranslations } from "next-intl";
 import {
-  useMemoryManager,
-  MAX_MEMORY_LENGTH,
-  MAX_MEMORY_COUNT,
-  LocalMemory,
-} from "@/hooks/useMemoryManager";
-import { cn, prefersReducedMotion } from "@opal/utils";
+  Button,
+  LineItemButton,
+  Modal,
+  Text,
+  useModalClose,
+} from "@opal/components";
+import { SvgBrain, SvgFileText } from "@opal/icons";
+import { SvgEmpty } from "@opal/illustrations";
+import { LineLoader } from "@opal/loaders";
+import { IllustrationContent, Section, SplitCard } from "@opal/layouts";
 import { useUser } from "@/providers/UserProvider";
-import useUserPersonalization from "@/hooks/useUserPersonalization";
-import type { MemoryItem } from "@/lib/types";
 import { useSettings } from "@/lib/settings/hooks";
+import type { MemoryFile } from "@/lib/types";
+import MemoryFileLines from "@/sections/settings/MemoryFileLines";
+import MemoryEditInput from "@/sections/settings/MemoryEditInput";
+import MemoryFileTree from "@/sections/settings/MemoryFileTree";
 
-interface MemoryItemProps {
-  memory: LocalMemory;
-  originalIndex: number;
-  onUpdate: (index: number, value: string) => void;
-  onBlur: (index: number) => void;
-  onRemove: (index: number) => void;
-  shouldFocus?: boolean;
-  onFocused?: () => void;
-  shouldHighlight?: boolean;
-  onHighlighted?: () => void;
-}
+const MEMORY_INDEX = "MEMORY.md";
 
-function MemoryItem({
-  memory,
-  originalIndex,
-  onUpdate,
-  onBlur,
-  onRemove,
-  shouldFocus,
-  onFocused,
-  shouldHighlight,
-  onHighlighted,
-}: MemoryItemProps) {
-  const t = useTranslations("settings.memory");
-  const [isFocused, setIsFocused] = useState(false);
-  const [isHighlighting, setIsHighlighting] = useState(false);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const wrapperRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (shouldFocus && textareaRef.current) {
-      const el = textareaRef.current;
-      el.focus();
-      el.selectionStart = el.selectionEnd = el.value.length;
-      onFocused?.();
-    }
-  }, [shouldFocus, onFocused]);
-
-  useEffect(() => {
-    if (!shouldHighlight) return;
-
-    wrapperRef.current?.scrollIntoView({
-      block: "start",
-      behavior: prefersReducedMotion() ? "auto" : "smooth",
-    });
-    setIsHighlighting(true);
-
-    const timer = setTimeout(() => {
-      setIsHighlighting(false);
-      onHighlighted?.();
-    }, 1000);
-
-    return () => clearTimeout(timer);
-  }, [shouldHighlight, onHighlighted]);
-
-  return (
-    <div
-      ref={wrapperRef}
-      className={cn(
-        "rounded-08 w-full p-0.5 border border-transparent",
-        "transition-colors ",
-        isHighlighting &&
-          "bg-action-selection-01 hover:bg-action-selection-01 border-action-selection-05 duration-700"
-      )}
-    >
-      <Section gap={1} alignItems="start">
-        <Section flexDirection="row" alignItems="start" gap={2}>
-          <InputTextArea
-            ref={textareaRef}
-            placeholder={t("item.placeholder")}
-            value={memory.content}
-            onChange={(e) => onUpdate(originalIndex, e.target.value)}
-            onFocus={() => setIsFocused(true)}
-            onBlur={() => {
-              setIsFocused(false);
-              void onBlur(originalIndex);
-            }}
-            onKeyDown={(e) => {
-              if (
-                e.key === "Enter" &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing
-              ) {
-                e.preventDefault();
-                textareaRef.current?.blur();
-              }
-            }}
-            rows={1}
-            autoResize
-            maxRows={3}
-            maxLength={MAX_MEMORY_LENGTH}
-            resizable={false}
-          />
-          <Button
-            disabled={!memory.content.trim() && memory.isNew}
-            prominence="tertiary"
-            icon={SvgMinusCircle}
-            onClick={() => void onRemove(originalIndex)}
-            aria-label={t("removeLineButton.label")}
-            tooltip={t("removeLineButton.label")}
-          />
-        </Section>
-        <div
-          className={isFocused ? "visible" : "invisible h-0 overflow-hidden"}
-        >
-          <CharacterCount value={memory.content} limit={MAX_MEMORY_LENGTH} />
-        </div>
-      </Section>
-    </div>
+/** MEMORY.md first, then the other files by path. */
+export function sortMemoryFiles(files: MemoryFile[]): MemoryFile[] {
+  return [...files].sort((a, b) =>
+    a.path === MEMORY_INDEX
+      ? -1
+      : b.path === MEMORY_INDEX
+        ? 1
+        : a.path.localeCompare(b.path)
   );
-}
-
-function resolveTargetMemoryId(
-  targetMemoryId: number | null | undefined,
-  targetIndex: number | null | undefined,
-  memories: MemoryItem[]
-): number | null {
-  if (targetMemoryId != null) return targetMemoryId;
-
-  if (targetIndex != null && memories.length > 0) {
-    // Backend index is ASC (oldest-first), frontend displays DESC (newest-first)
-    const descIdx = memories.length - 1 - targetIndex;
-    return memories[descIdx]?.id ?? null;
-  }
-
-  return null;
 }
 
 interface MemoriesModalProps {
-  memories?: MemoryItem[];
-  onSaveMemories?: (memories: MemoryItem[]) => Promise<boolean>;
+  /** The file shown first; MEMORY.md when unset. */
+  initialPath?: string;
+  /** The input that starts a chat to change memory. Off when the window
+   * opens from a chat, where the user already is. */
+  showEditInput?: boolean;
   onClose?: () => void;
-  initialTargetMemoryId?: number | null;
-  initialTargetIndex?: number | null;
-  highlightOnOpen?: boolean;
-  focusNewLine?: boolean;
 }
 
+/** What Onyx remembers about the user, read-only. Changes happen in chat. */
 export default function MemoriesModal({
-  memories: memoriesProp,
-  onSaveMemories: onSaveMemoriesProp,
+  initialPath,
+  showEditInput = true,
   onClose,
-  initialTargetMemoryId,
-  initialTargetIndex,
-  highlightOnOpen = false,
-  focusNewLine = false,
 }: MemoriesModalProps) {
   const t = useTranslations("settings.memory");
-  const { appName } = useSettings();
+  const format = useFormatter();
   const close = useModalClose(onClose);
-  const [focusMemoryId, setFocusMemoryId] = useState<number | null>(null);
-
-  // Self-fetching: when no props provided, fetch from UserProvider
-  const { user, refreshUser, updateUserPersonalization } = useUser();
-  const { handleSavePersonalization } = useUserPersonalization(
-    user,
-    updateUserPersonalization,
-    {
-      onSuccess: () => toast.success(t("toasts.saved")),
-      onError: () => toast.error(t("toasts.saveFailed")),
-    }
+  const { user, refreshUser } = useUser();
+  const settings = useSettings();
+  const { appName } = settings;
+  const [selected, setSelected] = useState(initialPath ?? MEMORY_INDEX);
+  // The files as of this open; the cached user can predate a new file.
+  const [refresh, setRefresh] = useState<"pending" | "done" | "failed">(
+    "pending"
   );
 
+  // Once per open: refreshUser is a new function on every provider render.
   useEffect(() => {
-    if (memoriesProp === undefined) {
-      void refreshUser();
-    }
-    // Only run on mount
-  }, []);
-
-  const internalSaveMemories = useCallback(
-    async (newMemories: MemoryItem[]): Promise<boolean> => {
-      const result = await handleSavePersonalization(
-        { memories: newMemories },
-        true
-      );
-      return !!result;
-    },
-    [handleSavePersonalization]
-  );
-
-  const effectiveMemories =
-    memoriesProp ?? user?.personalization?.memories ?? [];
-  const effectiveSave = onSaveMemoriesProp ?? internalSaveMemories;
-
-  // Drives scroll-into-view + highlight when opening from a FileTile click
-  const [highlightMemoryId, setHighlightMemoryId] = useState<number | null>(
-    null
-  );
-
-  useEffect(() => {
-    const targetId = resolveTargetMemoryId(
-      initialTargetMemoryId,
-      initialTargetIndex,
-      effectiveMemories
+    refreshUser().then(
+      (ok) => setRefresh(ok ? "done" : "failed"),
+      () => setRefresh("failed")
     );
-    if (targetId == null) return;
-
-    setFocusMemoryId(targetId);
-    if (highlightOnOpen) {
-      setHighlightMemoryId(targetId);
-    }
-  }, [initialTargetMemoryId, initialTargetIndex]);
-
-  const {
-    searchQuery,
-    setSearchQuery,
-    filteredMemories,
-    totalLineCount,
-    canAddMemory,
-    handleAddMemory,
-    handleUpdateMemory,
-    handleRemoveMemory,
-    handleBlurMemory,
-  } = useMemoryManager({
-    memories: effectiveMemories,
-    onSaveMemories: effectiveSave,
-    onNotify: (message, type) => toast[type](message),
-  });
-
-  // Always start with an empty card; optionally focus it (View/Add button)
-  const hasAddedEmptyRef = useRef(false);
-  useEffect(() => {
-    if (hasAddedEmptyRef.current) return;
-    hasAddedEmptyRef.current = true;
-
-    const id = handleAddMemory();
-    if (id !== null && focusNewLine) {
-      setFocusMemoryId(id);
-    }
   }, []);
 
-  const onAddLine = () => {
-    const id = handleAddMemory();
-    if (id !== null) {
-      setFocusMemoryId(id);
-    }
-  };
+  const files = sortMemoryFiles(user?.personalization?.memories ?? []);
+  // A file that a caller or a link asked for and that no longer exists shows
+  // as missing, not as another file. MEMORY.md is only the default choice.
+  const asked =
+    files.some((file) => file.path === selected) ||
+    (selected === MEMORY_INDEX && initialPath === undefined)
+      ? null
+      : selected;
+  const shown =
+    asked === null
+      ? (files.find((file) => file.path === selected) ?? files[0])
+      : undefined;
+  // Until the refresh ends, a file can still arrive.
+  const loading = refresh === "pending" && (asked !== null || !shown);
+  const missingPath = refresh === "done" ? asked : null;
+  // Without memory or the memory tool, a chat cannot change memory.
+  const canEdit =
+    (settings.memory_enabled ?? true) &&
+    (user?.personalization?.enable_memory_tool ?? true);
 
   return (
     <Modal open onOpenChange={(open) => !open && close?.()}>
-      <Modal.Content width="sm" height="lg">
+      <Modal.Content
+        width="lg"
+        height="full"
+        bottomSlot={
+          showEditInput &&
+          canEdit && <MemoryEditInput onSend={() => close?.()} />
+        }
+      >
         <Modal.Header
-          icon={SvgAddLines}
+          icon={SvgBrain}
           title={t("title")}
           description={t("modal.description", { appName })}
           onClose={close}
-        >
-          <Section flexDirection="row" gap={2}>
-            <InputTypeIn
-              placeholder={t("modal.searchPlaceholder")}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              icon="search"
-            />
-            <Button
-              disabled={!canAddMemory}
-              prominence="tertiary"
-              onClick={onAddLine}
-              rightIcon={SvgPlusCircle}
-              title={
-                !canAddMemory
-                  ? t("addLineButton.maxReached", { count: MAX_MEMORY_COUNT })
-                  : undefined
-              }
-            >
-              {t("addLineButton.label")}
-            </Button>
-          </Section>
-        </Modal.Header>
-
-        <Modal.Body padding={2}>
-          {filteredMemories.length === 0 ? (
-            <Section alignItems="center" padding={8}>
-              <Text font="secondary-body" color="text-03">
-                {searchQuery.trim()
-                  ? t("empty.noMatches")
-                  : t("empty.getStarted")}
-              </Text>
-            </Section>
-          ) : (
-            <Section gap={2}>
-              {filteredMemories.map(({ memory, originalIndex }) => (
-                <Fragment key={memory.id}>
-                  <MemoryItem
-                    memory={memory}
-                    originalIndex={originalIndex}
-                    onUpdate={handleUpdateMemory}
-                    onBlur={handleBlurMemory}
-                    onRemove={handleRemoveMemory}
-                    shouldFocus={memory.id === focusMemoryId}
-                    onFocused={() => setFocusMemoryId(null)}
-                    shouldHighlight={memory.id === highlightMemoryId}
-                    onHighlighted={() => {
-                      setHighlightMemoryId(null);
-                    }}
+        />
+        <Modal.Body padding={2} height="full">
+          <SplitCard
+            fill
+            resizable
+            resizeLabel={t("modal.resize")}
+            aside={
+              <Section gap={0} alignItems="stretch" height="auto">
+                {files.some((file) => file.path === MEMORY_INDEX) && (
+                  <LineItemButton
+                    icon={SvgFileText}
+                    title={MEMORY_INDEX}
+                    titleMaxLines={1}
+                    font="secondary-body"
+                    state={shown?.path === MEMORY_INDEX ? "selected" : "empty"}
+                    selectVariant="select-heavy"
+                    onClick={() => setSelected(MEMORY_INDEX)}
                   />
-                  {memory.isNew && (
-                    <Divider paddingParallel={0} paddingPerpendicular={0} />
-                  )}
-                </Fragment>
-              ))}
-            </Section>
-          )}
-          <TextSeparator
-            count={totalLineCount}
-            text={t("lineCount.label", { count: totalLineCount })}
-          />
+                )}
+                <MemoryFileTree
+                  paths={files
+                    .map((file) => file.path)
+                    .filter((path) => path !== MEMORY_INDEX)}
+                  selected={shown?.path}
+                  onSelect={setSelected}
+                />
+              </Section>
+            }
+          >
+            {loading ? (
+              <LineLoader lines={3} width="2/3" />
+            ) : !shown ? (
+              <IllustrationContent
+                size="md"
+                illustration={SvgEmpty}
+                title={
+                  missingPath !== null
+                    ? t("modal.missing.title", { path: missingPath })
+                    : refresh === "failed"
+                      ? t("modal.loadFailed.title")
+                      : t("empty.title")
+                }
+                description={
+                  missingPath !== null
+                    ? t("modal.missing.description")
+                    : refresh === "failed"
+                      ? t("modal.loadFailed.description")
+                      : t("empty.description", { appName })
+                }
+              />
+            ) : (
+              <>
+                <Section
+                  flexDirection="row"
+                  justifyContent="between"
+                  alignItems="center"
+                  height="auto"
+                  gap={1}
+                >
+                  <Text
+                    as="p"
+                    font="secondary-mono"
+                    color="text-03"
+                    maxLines={1}
+                  >
+                    {shown.path}
+                  </Text>
+                  <Text as="p" font="secondary-body" color="text-03">
+                    {t("modal.updated", {
+                      date: format.dateTime(new Date(shown.updated_at), {
+                        dateStyle: "medium",
+                      }),
+                    })}
+                  </Text>
+                </Section>
+                <MemoryFileLines
+                  file={shown}
+                  onOpenFile={setSelected}
+                  onOpenChat={() => close?.()}
+                />
+              </>
+            )}
+          </SplitCard>
         </Modal.Body>
       </Modal.Content>
     </Modal>

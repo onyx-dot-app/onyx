@@ -21,10 +21,6 @@ const (
 	agentsLocalFile = ".agents-local.md"
 )
 
-// installCodexSkills compiles the enforced skills into a git-excluded
-// .agents-local.md at the repo root (the committed AGENTS.md tells agents to
-// read it) and symlinks each on-demand skill into .agents/skills, Codex's
-// native skill directory, the way the claude-code installer does.
 func installCodexSkills(
 	cmd *cobra.Command, ui *installUI, skills []agentContextSkill, repoRoot string, copyMode bool,
 ) error {

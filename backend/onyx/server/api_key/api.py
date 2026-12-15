@@ -107,8 +107,6 @@ def update_existing_api_key(
     ),
     db_session: Session = Depends(get_session),
 ) -> ApiKeyDescriptor:
-    # update_api_key replaces every group the service account belongs to, and
-    # those groups are what grant the key its permissions.
     api_key = update_api_key(db_session, api_key_id, api_key_args)
     emit_audit_event(
         AuditAction.API_KEY_UPDATE,

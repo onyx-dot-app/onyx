@@ -147,7 +147,6 @@ def test_a_short_window_cannot_pass_the_budget_of_the_period(tenant_id: str) -> 
 
     taken = 0
     for _ in range(6):
-        # As if the short window emptied between the requests.
         limiter._windows.delete(short_window)
         if limiter.try_acquire(_API, 100) == 0:
             taken += 100
@@ -194,7 +193,6 @@ def test_a_refused_share_over_the_threshold_cuts_gently(
     window = RateWindow(key="w", limit=100, period_seconds=10)
     _send(windows, window, 500)
 
-    # 15 of 500 is 3 %: over the threshold, under a storm.
     result = windows.report_refusals(window, count=15)
 
     assert result == RefusalResult(
@@ -228,7 +226,6 @@ def test_no_second_cut_in_the_hold(windows: RedisRateWindows) -> None:
     _send(windows, window, 500)
     assert windows.report_refusals(window, count=15).applied
 
-    # The same burst goes on, at a share under a storm.
     _send(windows, window, 500)
     result = windows.report_refusals(window, count=15)
 
@@ -296,12 +293,10 @@ def test_a_late_refusal_does_not_cut_again(
     first = windows.report_refusals(window, count=50, epoch=0)
     assert (first.share, first.applied) == (0.5, True)
 
-    # The rest of the burst arrives late: no cut, and no count.
     for _ in range(5):
         late = windows.report_refusals(window, count=50, epoch=0)
         assert (late.share, late.applied, late.late) == (0.5, False, True)
 
-    # Google goes on refusing the requests sent at the lower share.
     after = windows.try_acquire_with_shares([window], cost=0, requests=100)
     assert after.epochs == [1]
     again = windows.report_refusals(window, count=50, epoch=1)
@@ -331,7 +326,6 @@ def test_the_share_grows_fast_below_the_ceiling_and_slowly_near_it(
         time.sleep(0.12)  # test-flakes: allow the window reads the Redis clock
         return windows.try_acquire_with_shares([window], cost=0).shares[0]
 
-    # No growth in the hold.
     assert windows.try_acquire_with_shares([window], cost=0).shares[0] == 0.1
     time.sleep(0.3)  # test-flakes: allow the window reads the Redis clock
     grown = [share_after_one_interval() for _ in range(7)]
@@ -387,7 +381,6 @@ def test_a_user_cut_does_not_slow_another_user(tenant_id: str) -> None:
     limiter = _limiter(tenant_id, per_credential=10_000, per_user=1000)
     _send_requests(limiter, "a@x.com", 100)
 
-    # Google answered 403 userRateLimitExceeded to half of user A's requests.
     limiter.report_rate_limit(_API, "a@x.com", user_scope=True, count=50)
 
     assert limiter.try_acquire(_API, 500, "a@x.com") == 0
@@ -416,7 +409,6 @@ def test_a_user_refusal_does_not_count_for_the_project(tenant_id: str) -> None:
     _send_requests(limiter, "a@x.com", 100)
     limiter.report_rate_limit(_API, "a@x.com", user_scope=True, count=50)
 
-    # The project's refused share is still 0: one more refusal does not cut.
     limiter.report_rate_limit(_API, "a@x.com", user_scope=False, count=1)
     assert limiter.try_acquire(_API, 1000, "b@x.com") == 0
 
@@ -431,7 +423,6 @@ def test_the_requests_model_counts_each_call_as_one(tenant_id: str) -> None:
 def test_the_requests_model_counts_each_request_of_a_batch(tenant_id: str) -> None:
     limiter = _limiter(tenant_id, per_credential=3, per_user=None, count_requests=True)
     assert limiter.try_acquire(_API, 10, "a@x.com", request_count=2) == 0
-    # 2 of 3 requests are taken: a batch of 2 more does not fit, 1 does.
     assert limiter.try_acquire(_API, 10, "a@x.com", request_count=2) > 0
     assert limiter.try_acquire(_API, 10, "a@x.com") == 0
 
@@ -490,7 +481,6 @@ def test_a_call_takes_its_slot_over_the_budget_after_the_longest_wait(
     limiter.acquire(_API, 100)
     assert 0.3 <= time.monotonic() - started < 3
     assert overdrafts() == before + 1
-    # The window counts the slot that the call took over the budget.
     assert limiter.try_acquire(_API, 1) > 0
 
 
@@ -532,7 +522,6 @@ def test_a_priority_call_goes_before_the_bulk_waiters(tenant_id: str) -> None:
 
     time.sleep(0.35)  # test-flakes: allow the window reads the Redis clock
 
-    # Group sync comes later, but it does not wait behind conversion.
     assert limiter.try_acquire(_API, 1, turn=WaitTurn(token="sync")) == 0
     assert limiter.try_acquire(_API, 1, turn=conversion) > 0
 
@@ -577,7 +566,6 @@ def test_every_call_of_a_bulk_worker_waits_after_the_other_callers(
     )
     conversion.acquire(_API, 1)
 
-    # A listing call of the conversion worker is bulk too.
     thread = threading.Thread(
         target=lambda: pytest.raises(ConnectorStopSignal, conversion.acquire, _API, 1)
     )
@@ -675,11 +663,9 @@ def test_the_factory_builds_the_drive_limiter_and_wires_the_stop_signal(
     )
     assert isinstance(limiter, RedisSourceApiLimiter)
     try:
-        # Three list pages fill the project window of 300 units.
         for _ in range(3):
             limiter.acquire("drive", 100, "a@x.com")
         assert limiter.try_acquire("drive", 100, "b@x.com") > 0
-        # The Docs API has its own budget.
         assert limiter.try_acquire("docs", 1, "a@x.com") == 0
 
         stop = True
@@ -755,7 +741,6 @@ def test_the_limiter_metrics_show_a_cut_and_the_recovery(
     assert limiter.try_acquire(_API, 1, "a@x.com") == 0
     assert (budget("project"), budget("user")) == (1000, 100)
 
-    # A storm: half of 20 requests refused.
     assert limiter.try_acquire(_API, 0, "a@x.com", request_count=19) == 0
     limiter.report_rate_limit(_API, "a@x.com", user_scope=False, count=10)
     # More pushback for requests sent before the cut does not cut again.

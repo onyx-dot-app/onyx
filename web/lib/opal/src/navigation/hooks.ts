@@ -1,10 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react";
 import type { Route } from "next";
 import {
   usePathname,
   useRouter,
+  useSearchParams,
   useSelectedLayoutSegments,
 } from "next/navigation";
 
@@ -46,6 +53,69 @@ function urlKey(pathname: string, search: URLSearchParams): string {
 // go through the router too, or the earlier page would land after it.
 let routeNavigationInFlight = false;
 
+// Next applies a URL change in a transition, which React renders when it has
+// time. `go` tells these listeners at once, so `useUrl` follows the click in
+// the same frame.
+const urlListeners = new Set<() => void>();
+
+/**
+ * Calls `listener` at once after each URL change, before anything renders
+ * for it. For state outside React that must change in the same render as the
+ * URL. Returns the function that stops the calls.
+ */
+export function subscribeUrl(listener: () => void): () => void {
+  urlListeners.add(listener);
+  window.addEventListener("popstate", listener);
+  return () => {
+    urlListeners.delete(listener);
+    window.removeEventListener("popstate", listener);
+  };
+}
+
+function readUrl(): string {
+  return `${window.location.pathname}${window.location.search}`;
+}
+
+/**
+ * A value read from the URL (its pathname and query), at once after `go`.
+ * `usePathname` and `useSearchParams` follow later, in a transition. Use this
+ * for what must follow a click in the same frame, such as which kept page
+ * shows. The component renders again only when the value changes, so `select`
+ * returns a string, a number or a boolean.
+ */
+export function useUrl<T extends string | number | boolean>(
+  select: (url: string) => T
+): T {
+  const pathname = usePathname();
+  const query = useSearchParams().toString();
+  return useSyncExternalStore(
+    subscribeUrl,
+    () => select(readUrl()),
+    () => select(query ? `${pathname}?${query}` : pathname)
+  );
+}
+
+/** The URL's pathname, at once after `go`; see `useUrl`. */
+export function useUrlPathname(): string {
+  return useUrl(urlPathname);
+}
+
+function urlPathname(url: string): string {
+  return url.split("?")[0] ?? url;
+}
+
+/** The URL's query without the `?`, at once after `go`; see `useUrl`. */
+export function useUrlQuery(): string {
+  const searchParams = useSearchParams();
+  return useSyncExternalStore(subscribeUrl, readQuery, () =>
+    searchParams.toString()
+  );
+}
+
+function readQuery(): string {
+  return window.location.search.slice(1);
+}
+
 // The same for a router request that changes only the query, which renders
 // no new route: it runs in a transition (`useNavigation`), and counts here
 // until that transition ends.
@@ -83,7 +153,6 @@ function restoreDepth() {
   ) {
     return;
   }
-  // Next's own fields stay as they are.
   const state: unknown = window.history.state;
   const current = typeof state === "object" ? state : null;
   window.history.replaceState(
@@ -147,6 +216,14 @@ function navigate<T extends string>(
   const state = { [DEPTH_KEY]: depth };
   if (replace) window.history.replaceState(state, "", href);
   else window.history.pushState(state, "", href);
+  // A listener that throws must not stop the navigation after the URL changed.
+  for (const listener of urlListeners) {
+    try {
+      listener();
+    } catch (error) {
+      console.error(error);
+    }
+  }
   depthStamp = { href: window.location.href, depth };
   const queryOnly = target.pathname === herePathname;
   // Any router request can land after a later shallow switch, so a shallow
@@ -244,7 +321,7 @@ export class Navigation {
   ) {}
 
   // Generic like Next's `router.push`, so a dynamic path such as
-  // `/app/scheduled-tasks/${id}` type-checks against its route.
+  // `/app/automations/${id}` type-checks against its route.
 
   /** Goes to a page of the app. */
   go<T extends string>(href: Route<T>, options?: NavigationOptions) {
@@ -315,7 +392,6 @@ export class Navigation {
   }
 }
 
-// One `useNavigation`'s query requests in `queryRequestsInFlight`.
 function createQueryRequestCounter() {
   let pending = 0;
   return {
@@ -346,7 +422,6 @@ export function useNavigation(): Navigation {
     if (isPending) return;
     queryRequests.settle();
   }, [isPending, queryRequests]);
-  // Unmounting mid-request stops counting it.
   useEffect(() => () => queryRequests.settle(), [queryRequests]);
   return navigation;
 }

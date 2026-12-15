@@ -5,6 +5,8 @@ import type { ExtraProps } from "react-markdown";
 import type { Element, ElementContent } from "hast";
 import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
 import { parseCodeFence } from "@/lib/answerText/codeFence";
+import { MermaidBlock } from "@/lib/answerText/mermaidBlock";
+import { readMermaidFenceState } from "@/lib/answerText/remarkMermaidFences";
 
 /** The markdown still grows: code blocks keep their last line plain. */
 export const StreamingCodeContext = createContext(false);
@@ -41,16 +43,25 @@ export function AnswerCodeBlock({
     languageClass?.slice("language-".length),
     code?.data?.meta ?? undefined
   );
+  const source = code ? textOf(code.children).replace(/\n$/, "") : "";
+  const mermaid = readMermaidFenceState(code?.properties.dataMermaid);
   return (
-    // not-prose: the answer's typography styles tables, so without it every
-    // code line gets a row border, cell padding and the answer's font size.
     <div data-testid="answer-code-block" className="not-prose">
-      <CodeBlockBody
-        code={code ? textOf(code.children).replace(/\n$/, "") : ""}
-        language={language}
-        fileName={fileName}
-        streaming={streaming}
-      />
+      {mermaid ? (
+        <MermaidBlock
+          source={source}
+          open={mermaid === "open"}
+          streaming={streaming}
+          fileName={fileName}
+        />
+      ) : (
+        <CodeBlockBody
+          code={source}
+          language={language}
+          fileName={fileName}
+          streaming={streaming}
+        />
+      )}
     </div>
   );
 }
@@ -60,14 +71,12 @@ export function InlineCode({
   children,
 }: React.ComponentProps<"code"> & ExtraProps) {
   return (
-    // dir="ltr": code is always LTR, even inside RTL prose. The dir attribute
-    // also bidi-isolates the run from the surrounding text.
-    <span
+    <code
       dir="ltr"
       data-testid="code-block"
-      className="font-mono text-text-05 bg-background-tint-00 rounded-sm text-[0.75em] inline whitespace-pre-wrap wrap-break-word py-0.5 px-1"
+      className="font-mono text-inherit bg-background-tint-02 rounded-sm text-[0.9em] font-normal whitespace-pre-wrap wrap-anywhere px-[0.2em] before:content-none after:content-none"
     >
       {children}
-    </span>
+    </code>
   );
 }

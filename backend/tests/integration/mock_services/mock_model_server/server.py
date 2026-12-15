@@ -28,14 +28,11 @@ class LatencyConfig(BaseModel):
     base_ms: float = Field(default=0.0, ge=0)
     per_text_ms: float = Field(default=0.0, ge=0)
     per_1k_chars_ms: float = Field(default=0.0, ge=0)
-    # Requests the server works on at one time. Others wait, as on one GPU.
     max_concurrency: int = Field(default=64, ge=1)
 
 
 class FaultConfig(BaseModel):
-    # A request that holds a text with one of these markers gets a 500.
     fail_text_markers: list[str] = Field(default_factory=list)
-    # The next N requests get a 429.
     rate_limit_next_n: int = Field(default=0, ge=0)
 
 

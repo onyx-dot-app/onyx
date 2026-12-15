@@ -26,6 +26,7 @@ def test_stop_preserves_accepted_file_and_unfinished_parent(
     child_run: bool, render: bool
 ) -> None:
     accepted = Event()
+    waiting = Event()
     release = Event()
     generated = PythonExecutionFile(
         filename="result.csv", file_link="/files/result.csv"
@@ -44,6 +45,7 @@ def test_stop_preserves_accepted_file_and_unfinished_parent(
         )
 
     def wait(invocation: ToolInvocation) -> ToolResult:
+        waiting.set()
         assert release.wait(5)
         invocation.cancellation.check()
         return ToolResult(content="Finished waiting")
@@ -123,7 +125,9 @@ def test_stop_preserves_accepted_file_and_unfinished_parent(
             max_steps=2, cancellation=signal, coordinator=coordinator, on_event=observe
         )
         try:
-            assert accepted.wait(5)
+            # The parallel wait call must be running, or Stop skips it and the
+            # run has nothing left to finish.
+            assert accepted.wait(5) and waiting.wait(5)
             signal.cancel()
             with pytest.raises(AgentCancelled):
                 run.result(timeout=2)

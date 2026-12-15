@@ -42,13 +42,13 @@ import {
   type PluginShareUpdatePayload,
 } from "@/lib/skills/api";
 import {
+  refreshChangedSkills,
   refreshSkillLists,
   refreshSkillListsChecked,
 } from "@/lib/skills/cache";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { useUser } from "@/providers/UserProvider";
 import { useSettings } from "@/lib/settings/hooks";
-import { PluginPublishingPolicy } from "@/lib/settings/types";
 import { Permission } from "@/lib/types";
 import {
   INHERIT,
@@ -57,25 +57,25 @@ import {
 } from "@/lib/skills/installationPolicy";
 import { skillLimitOf } from "@/lib/skills/limits";
 import { canShareSkill } from "@/lib/skills/sharing";
+import type { InstallState } from "@/lib/customize/catalog";
 import type {
   ChatSkill,
   CustomSkill,
   Skill,
   SkillInstallationPolicy,
-  SkillNameInUse,
+  SkillReviewRequest,
   SkillsList,
 } from "@/lib/skills/types";
 
-export type PublishAction = "publish" | "review" | "off";
-
-/** What publishing a skill does for the current user. */
-export function usePublishAction(): PublishAction {
+/** How many publish requests wait for review, for a user who reviews them;
+ * 0 for everyone else. Shares its cache with the review list. */
+export function useSkillReviewRequestCount(): number {
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
-  const { plugin_publishing: policy } = useSettings();
-  if (isGlobalHolder) return "publish";
-  if (policy === PluginPublishingPolicy.REQUIRES_REVIEW) return "review";
-  if (policy === PluginPublishingPolicy.OFF) return "off";
-  return "publish";
+  const { data } = useSWR<SkillReviewRequest[]>(
+    isGlobalHolder ? SWR_KEYS.pluginReviewRequests : null,
+    errorHandlingFetcher
+  );
+  return data?.length ?? 0;
 }
 
 /** The composer takes focus again after each send, so a short interval would
@@ -83,7 +83,7 @@ export function usePublishAction(): PublishAction {
 const CHAT_SKILLS_FOCUS_THROTTLE_MS = 60_000;
 
 export interface ChatSkillEntries {
-  /** The skills as `@` picker sections, sorted by name. */
+  /** The skills as `/` picker sections, sorted by name. */
   entries: PickerSections;
   /** Call when the chat input gains focus. Fetches the skills again unless a
    * fetch started within `CHAT_SKILLS_FOCUS_THROTTLE_MS`. Its identity is
@@ -101,7 +101,6 @@ export function useChatSkills({
   builtIns: boolean;
 }): ChatSkillEntries {
   const { user } = useUser();
-  // When the last fetch started, from any trigger.
   const lastFetchRef = useRef(0);
   const { data, mutate } = useSWR<ChatSkill[]>(
     user ? SWR_KEYS.chatSkills : null,
@@ -129,20 +128,44 @@ export function useChatSkills({
             name: skill.name,
             source: skill.source,
             description: skill.short_description ?? skill.description,
+            path: skill.path,
             pluginId: skill.plugin_id,
+            builtInSkillId: skill.built_in_skill_id,
           })
         ),
-      apps: [],
-      mcpServers: [],
+      integrations: [],
     }),
     [data, builtIns]
   );
   return { entries, onInputFocus };
 }
 
+/** The name that picks a plugin's skill in chat, as `@name`, or null when
+ * chat does not offer the skill to the user. A built-in's chat skills carry
+ * its id as their version. */
+export function useChatSkillName(): (
+  pluginId: string,
+  path: string
+) => string | null {
+  const { user } = useUser();
+  const { data } = useSWR<ChatSkill[]>(
+    user ? SWR_KEYS.chatSkills : null,
+    errorHandlingFetcher
+  );
+  return useCallback(
+    (pluginId, path) =>
+      data?.find(
+        (skill) =>
+          skill.path === path &&
+          (skill.plugin_id ?? skill.version_id) === pluginId
+      )?.name ?? null,
+    [data]
+  );
+}
+
 /** The ids of the built-in skills that chat offers. The server leaves out
- * the built-ins whose service is unavailable, and all of them when the
- * deployment has no chat VMs. */
+ * the built-ins whose service is unavailable, and the ones that need the
+ * sandbox when the deployment has no chat VMs. */
 export function useChatBuiltInSkillIds(): ReadonlySet<string> {
   const { user } = useUser();
   const { data } = useSWR<ChatSkill[]>(
@@ -210,11 +233,15 @@ function readCaret(input: HTMLElement): { node: Node; offset: number } | null {
 /** Drives the trigger-character entry picker over a contentEditable input or
  * a textarea. The host forwards the input's input events; their
  * `currentTarget` is read for the text around the caret and the caret
- * position. Only typing or deleting opens the picker or changes its query; a
- * paste or drop ends the session. Any selection change that leaves the caret
- * elsewhere than the last input put it ends the session. When `entries`
- * change while open, the query is matched again, and a query that matches
- * nothing ends the session. */
+ * position. Typing or deleting opens the picker or changes its query, and so
+ * can entries that arrive later (see below); a paste or drop ends the
+ * session. When `entries` change while open, the query is matched again,
+ * and a query that matches nothing ends the session. When they change
+ * without a session, the last input is matched again until a picker opens
+ * or is dismissed, so a trigger typed before the entries load opens the
+ * picker. Any selection change that leaves the caret elsewhere than the last
+ * input put it ends the session and that pending match; leaving the input
+ * ends the pending match too. */
 export function useEntryPicker({
   trigger,
   entries,
@@ -224,12 +251,14 @@ export function useEntryPicker({
   const [session, setSession] = useState<PickerSession>(INITIAL_PICKER_SESSION);
   // The latest session, which handlers read before React renders it.
   const sessionRef = useRef(session);
-  // The input and where its last input left the caret.
   const caretRef = useRef<{
     input: HTMLElement;
     node: Node;
     offset: number;
   } | null>(null);
+  // The last input opened no picker and was not dismissed, so entries that
+  // arrive later can still match it.
+  const pendingRef = useRef(false);
   const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
   const hasEntries = useMemo(
     () => flattenSections(entries).length > 0,
@@ -240,31 +269,24 @@ export function useEntryPicker({
     sessionRef.current = next;
     setSession(next);
   }, []);
-  const reset = useCallback(() => commit(INITIAL_PICKER_SESSION), [commit]);
+  const reset = useCallback(() => {
+    pendingRef.current = false;
+    commit(INITIAL_PICKER_SESSION);
+  }, [commit]);
   const onEscape = useCallback(
     () => commit(reduceOnEscape(sessionRef.current)),
     [commit]
   );
 
-  const onInput = useCallback(
-    (event: SyntheticEvent<HTMLElement>) => {
-      if (!hasEntries) return;
-      // A paste, yank or drop is not typing, so like a caret move it closes
-      // an open picker and keeps an Esc suppression.
-      if (
-        event.nativeEvent instanceof InputEvent &&
-        /^insertFrom(Paste|Yank|Drop)/.test(event.nativeEvent.inputType)
-      ) {
-        if (sessionRef.current.open) commit(INITIAL_PICKER_SESSION);
-        return;
-      }
-      const input = event.currentTarget;
+  // Matches the text at `caret`, where the last input in `input` left it.
+  const matchAtCaret = useCallback(
+    (input: HTMLElement, caret: { node: Node; offset: number } | null) => {
       let text: CaretText | null;
       if (input instanceof HTMLTextAreaElement) {
-        const caret = input.selectionStart;
-        const tail = input.value.slice(caret);
+        const index = input.selectionStart;
+        const tail = input.value.slice(index);
         text = {
-          before: input.value.slice(0, caret),
+          before: input.value.slice(0, index),
           after: tail.slice(0, tail.search(/\s|$/)),
         };
       } else {
@@ -273,7 +295,6 @@ export function useEntryPicker({
         // word before the caret in its text node holds it, or the word can
         // start in an earlier node.
         if (sessionRef.current.triggerIndex === null) {
-          const caret = readCaret(input);
           if (!caret) return;
           if (caret.node.nodeType === Node.TEXT_NODE) {
             const before = (caret.node.textContent ?? "").slice(
@@ -295,8 +316,6 @@ export function useEntryPicker({
         filter(entries, query)
       );
       if (next.open) {
-        const caret = readCaret(input);
-        caretRef.current = caret && { input, ...caret };
         // A textarea anchors at itself. A caret on an empty line has an
         // empty rect, so it anchors at the input too.
         let rect = input.getBoundingClientRect();
@@ -316,42 +335,88 @@ export function useEntryPicker({
       }
       commit(next);
     },
-    [hasEntries, trigger, filter, entries, commit]
+    [trigger, filter, entries, commit]
   );
 
-  // Entries can change while open, for example on revalidation.
+  const onInput = useCallback(
+    (event: SyntheticEvent<HTMLElement>) => {
+      // A paste, yank or drop is not typing, so like a caret move it closes
+      // an open picker and keeps an Esc suppression.
+      if (
+        event.nativeEvent instanceof InputEvent &&
+        /^insertFrom(Paste|Yank|Drop)/.test(event.nativeEvent.inputType)
+      ) {
+        pendingRef.current = false;
+        if (sessionRef.current.open) commit(INITIAL_PICKER_SESSION);
+        return;
+      }
+      const input = event.currentTarget;
+      const caret = readCaret(input);
+      caretRef.current = caret && { input, ...caret };
+      if (hasEntries) matchAtCaret(input, caret);
+      pendingRef.current =
+        !sessionRef.current.open && !sessionRef.current.suppressed;
+    },
+    [hasEntries, matchAtCaret, commit]
+  );
+
+  // Entries can arrive after the user typed the trigger. New entries match
+  // the last input while it opened no picker, was not dismissed, and its
+  // input keeps the focus and the caret where it left it.
   useEffect(() => {
     const current = sessionRef.current;
-    if (!current.open) return;
-    const sections = filter(entries, current.query);
-    commit(
-      flattenSections(sections).length > 0
-        ? { ...current, sections }
-        : INITIAL_PICKER_SESSION
-    );
-  }, [entries, filter, commit]);
+    if (current.open) {
+      const sections = filter(entries, current.query);
+      commit(
+        flattenSections(sections).length > 0
+          ? { ...current, sections }
+          : INITIAL_PICKER_SESSION
+      );
+      return;
+    }
+    if (!hasEntries || !pendingRef.current) return;
+    const last = caretRef.current;
+    const caret = last && readCaret(last.input);
+    if (!caret || caret.node !== last?.node || caret.offset !== last.offset) {
+      pendingRef.current = false;
+      return;
+    }
+    matchAtCaret(last.input, caret);
+    pendingRef.current =
+      !sessionRef.current.open && !sessionRef.current.suppressed;
+  }, [entries, filter, commit, hasEntries, matchAtCaret]);
 
   // `selectionchange` follows every caret move, including the one an input
   // makes, so only a caret that left the place where the last input put it
-  // ends the session. Text controls fire it at the element, so listen in the
-  // capture phase.
+  // ends the session and the pending match. Text controls fire it at the
+  // element, so listen in the capture phase. Leaving the input also ends the
+  // pending match.
   useEffect(() => {
-    if (!session.open) return;
+    function handleFocusOut(event: FocusEvent) {
+      const input = caretRef.current?.input;
+      if (event.target instanceof Node && input?.contains(event.target))
+        pendingRef.current = false;
+    }
     function handleSelectionChange() {
+      if (!sessionRef.current.open && !pendingRef.current) return;
       const last = caretRef.current;
       const caret = last && readCaret(last.input);
       if (caret && caret.node === last?.node && caret.offset === last.offset)
         return;
-      commit(INITIAL_PICKER_SESSION);
+      pendingRef.current = false;
+      if (sessionRef.current.open) commit(INITIAL_PICKER_SESSION);
     }
     document.addEventListener("selectionchange", handleSelectionChange, true);
-    return () =>
+    document.addEventListener("focusout", handleFocusOut, true);
+    return () => {
       document.removeEventListener(
         "selectionchange",
         handleSelectionChange,
         true
       );
-  }, [session.open, commit]);
+      document.removeEventListener("focusout", handleFocusOut, true);
+    };
+  }, [commit]);
 
   const handleSelect = useCallback(
     (entry: PickerEntry) => {
@@ -464,16 +529,24 @@ export function useSkillLimitCopy(): SkillLimitCopy {
   return { describeError };
 }
 
-/** Why a skill that is on does not load: another skill keeps its name. */
-export function useNameInUseCopy(): (nameInUse: SkillNameInUse) => string {
-  const t = useTranslations("customize.plugins");
+/** Why the user cannot use a skill or plugin: its current version has
+ * errors, or the user cannot turn it on. The first fact on its page, and on
+ * the pages of a plugin's skills. */
+export function useSkillProblemFact(): (
+  skill: Pick<Skill, "kind" | "is_valid">,
+  state: InstallState
+) => { label: string; value: string } | null {
+  const t = useTranslations("customize.detail.problem");
   return useCallback(
-    (nameInUse: SkillNameInUse) =>
-      t("nameInUse", {
-        name: nameInUse.name,
-        plugin: nameInUse.used_by_plugin,
-        source: nameInUse.used_by_source,
-      }),
+    (skill, state) => {
+      const value =
+        skill.is_valid === false
+          ? t("invalid", { kind: skill.kind })
+          : state === "unavailable"
+            ? t("unavailable", { kind: skill.kind })
+            : null;
+      return value === null ? null : { label: t("title"), value };
+    },
     [t]
   );
 }
@@ -491,8 +564,8 @@ export interface PluginEnablement {
   enabledOf: (item: PluginToggleTarget) => boolean;
 }
 
-/** Turns skills on and off. `onEnabled` gets the skill as the server returns
- * it after a turn on. */
+/** Turns skills on and off, and confirms each plugin install. `onEnabled`
+ * gets the skill as the server returns it after a turn on. */
 export function usePluginEnablement(
   refresh: KeyedMutator<SkillsList>,
   onEnabled?: (skill: Skill) => void
@@ -513,6 +586,9 @@ export function usePluginEnablement(
     setOptimistic((current) => new Map(current).set(item.id, enabled));
     try {
       const updated = await setSkillEnabled(item.id, enabled);
+      // Every successful plugin install shows a toast that names the plugin.
+      if (enabled && updated.kind === "plugin")
+        toast.success(t("page.toasts.pluginInstalled", { name: updated.name }));
       if (enabled) onEnabled?.(updated);
       await refresh(
         (current) => {
@@ -520,6 +596,7 @@ export function usePluginEnablement(
           const apply = (skill: Skill): Skill =>
             skill.id === updated.id ? updated : skill;
           return {
+            ...current,
             builtins: current.builtins.map(apply),
             customs: current.customs.map(apply),
           };
@@ -572,6 +649,18 @@ export function useRefreshPluginLists(): () => void {
       if (!ok) toast.error(t("page.toasts.listRefreshFailed"));
     });
   };
+}
+
+/** Refreshes the skill lists and the cache of each skill in
+ * `savedSkillIds` when a chat tool call saves a skill. A message owns it,
+ * not the call's step, because a folded timeline does not mount its steps. */
+export function useRefreshSavedSkills(savedSkillIds: readonly string[]): void {
+  const { mutate } = useSWRConfig();
+  const savedKey = savedSkillIds.join(",");
+  useEffect(() => {
+    if (savedKey)
+      void refreshChangedSkills(mutate, [...new Set(savedKey.split(","))]);
+  }, [savedKey, mutate]);
 }
 
 /** What the selected rows are: the copy names them. */
@@ -669,8 +758,6 @@ export interface PluginBulkSelection {
     action: BulkPluginAction,
     sharing?: PluginShareUpdatePayload
   ) => Promise<void>;
-  /** Clears the selection and the failure report, as a filter change must. */
-  reset: () => void;
 }
 
 /** Selection plus bulk share and delete requests for an
@@ -682,7 +769,6 @@ export function usePluginBulkSelection({
 }: PluginBulkSelectionOptions): PluginBulkSelection {
   const bulkCopy = useTranslations("skills.bulk");
   const pluginNounCopy = useTranslations("plugins.bulk");
-  // The strings that name the rows say "plugin" or "skill".
   const nounCopy = noun === "plugin" ? pluginNounCopy : bulkCopy;
   const listCopy = useTranslations("skills");
   const { mutate, cache } = useSWRConfig();
@@ -706,6 +792,12 @@ export function usePluginBulkSelection({
       ),
     [items, selectedIds]
   );
+  // A search or filter keeps the selected rows that stay listed and drops
+  // the others, so they do not come back selected.
+  useEffect(() => {
+    if (listedSelectedIds.size !== selectedIds.size)
+      setSelectedIds(listedSelectedIds);
+  }, [listedSelectedIds, selectedIds]);
   // Snapshotted on open: the selection clears when the delete lands, while
   // the card still fades out.
   const [deleteTargets, setDeleteTargets] = useState<CustomSkill[]>([]);
@@ -775,7 +867,6 @@ export function usePluginBulkSelection({
             count: result.succeeded.length,
           })
         );
-      // The report sits at the top of the list, out of view of a row menu.
       if (result.failed.length)
         toast.error(
           nounCopy(action === "delete" ? "deleteFailure" : "partialFailure", {
@@ -818,9 +909,5 @@ export function usePluginBulkSelection({
     deleteModal,
     confirmDelete,
     run,
-    reset: () => {
-      setSelectedIds(new Set());
-      setFailures([]);
-    },
   };
 }

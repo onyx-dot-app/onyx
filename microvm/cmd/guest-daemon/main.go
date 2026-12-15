@@ -30,10 +30,8 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/vsock"
 )
 
-// windowBytes is the HTTP/2 flow-control window of the gRPC server.
 const windowBytes = 16 << 20
 
-// version is set with -ldflags "-X main.version=...".
 var version = "dev"
 
 func main() {
@@ -271,7 +269,6 @@ func run(log *slog.Logger, sys guestd.System, managed *guestd.ManagedConfig, rec
 			mounts = append(mounts, mp)
 		}
 	}
-	// The image's guest.env (proxy and CA settings) comes in as the daemon's env.
 	base := baseEnv(os.Environ(), ident)
 	srv, err := guestd.NewServer(guestd.Config{
 		Version: version, GrowMounts: mounts, StateFile: stateFile, BaseEnv: base, Managed: managed, Browser: br,

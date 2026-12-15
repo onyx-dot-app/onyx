@@ -38,7 +38,6 @@ func TestConsoleCapTruncatesInPlace(t *testing.T) {
 	if n := size(t, path); n != 0 {
 		t.Fatalf("console.log not emptied at the cap: %d bytes", n)
 	}
-	// The writer's next line lands at the new end and ships whole.
 	_, _ = w.WriteString("after\n")
 	f.s.Tick()
 	eq(t, texts(f.lines()), "after")

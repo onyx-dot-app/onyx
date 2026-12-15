@@ -502,7 +502,6 @@ def test_stored_plan_is_scoped_to_its_pair_and_base_state(
     assert load_edit_plan(stored.plan_id, slack_pair.id + 1) is None
     assert load_edit_plan(uuid4(), slack_pair.id) is None
 
-    # A rename is not part of the base state.
     slack_pair.name = "renamed"
     db_session.commit()
     ensure_base_state_matches(

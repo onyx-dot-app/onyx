@@ -35,11 +35,9 @@ const (
 	DefaultCaptureTTL = 15 * time.Minute
 	// DefaultCaptureMaxBytes caps one spooled archive (A6: 1 GiB stored).
 	DefaultCaptureMaxBytes = int64(1) << 30
-	// daemonKeyHeader is guestd.KeyHeader.
-	daemonKeyHeader = "x-sandboxd-key"
-	// restoreChunk is the data size of one RestoreSession message.
-	restoreChunk = 1 << 20
-	partSuffix   = ".part"
+	daemonKeyHeader        = "x-sandboxd-key"
+	restoreChunk           = 1 << 20
+	partSuffix             = ".part"
 )
 
 var (
@@ -144,8 +142,6 @@ func transferErr(err error) error {
 	}
 }
 
-// daemon returns a client for the guest daemon of the named VM instance,
-// and a context that carries the key.
 func (s *Saves) daemon(ctx context.Context, id string, attempt, gen uint64, key string) (sdpb.SandboxdClient, *upstream, context.Context, error) {
 	if key == "" {
 		return nil, nil, nil, apierr.New(pb.ErrorReason_INVALID_ARGUMENT, "sandboxd_key is required")
@@ -197,7 +193,6 @@ func newCaptureID() string {
 	return hex.EncodeToString(b[:])
 }
 
-// hashWriter counts and hashes what goes to the spool file.
 type hashWriter struct {
 	w   io.Writer
 	h   hash.Hash
@@ -229,7 +224,6 @@ func (s *Saves) Capture(ctx context.Context, r *pb.CaptureSessionRequest) (*pb.C
 	if err != nil {
 		return nil, err
 	}
-	// Read now: the VM can stop or be replaced while the archive streams.
 	vm := CaptureVM{SandboxID: r.GetSandboxId(), TenantID: s.M.Tenant(r.GetSandboxId()), Attempt: r.GetAttempt(), Generation: r.GetGeneration()}
 	if err := s.reserve(maxBytes); err != nil {
 		return nil, err
@@ -419,7 +413,6 @@ func (s *Saves) Discard(r *pb.DiscardCaptureRequest) (*pb.DiscardCaptureResponse
 		return &pb.DiscardCaptureResponse{}, nil
 	}
 	if sp.busy {
-		// The running upload deletes it when it ends.
 		sp.expired = true
 		s.mu.Unlock()
 		return &pb.DiscardCaptureResponse{Discarded: true}, nil

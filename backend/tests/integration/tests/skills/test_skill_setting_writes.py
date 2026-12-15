@@ -6,7 +6,7 @@ from collections.abc import Generator
 from typing import Any
 from uuid import UUID
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.db.enums import PluginInstallationPolicy
@@ -29,7 +29,7 @@ from tests.integration.tests.skills.conftest import (
 _DEFAULT_ACCESS = f"{API_SERVER_URL}/plugins/organization-library/default-access"
 
 
-def _set_default(admin: DATestUser, policy: str) -> httpx.Response:
+def _set_default(admin: DATestUser, policy: str) -> httpx2.Response:
     return client.put(
         _DEFAULT_ACCESS, json={"installation_policy": policy}, headers=admin.headers
     )
@@ -107,10 +107,8 @@ def test_organization_library_default_not_available(
     assert skill.id in visible_skill_ids(group_member)
     assert skill.id not in visible_skill_ids(other)
     member_view = SkillManager.get_for_user(skill.id, group_member)
-    # Installed by default: on, and the member can turn it off.
     assert member_view.enabled and member_view.can_toggle
 
-    # A company setting reaches everyone.
     share_skill(
         admin_user, skill.id, {"installation_policy": "DEFAULT"}
     ).raise_for_status()
@@ -130,7 +128,6 @@ def test_not_available_company_setting(admin_user: DATestUser) -> None:
     shown = SkillResponse.model_validate(response.json())
     assert shown.installation_policy == PluginInstallationPolicy.NOT_AVAILABLE
     assert skill.id not in visible_skill_ids(other)
-    # The author still sees it and can turn it on.
     assert skill.id in visible_skill_ids(author)
     assert SkillManager.get_for_user(skill.id, author).can_toggle
 

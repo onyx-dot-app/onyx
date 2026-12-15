@@ -39,7 +39,6 @@ def test_without_iptables_network_policy_allows_only_proxy(lockdown: bool) -> No
     assert rules[1]["to"] == [{"ipBlock": {"cidr": "10.0.5.6/32"}}]
     assert all(rule["ports"] == [{"protocol": "TCP", "port": 8080}] for rule in rules)
 
-    # DNS policy selection stays fixed across upgrades in either direction.
     dns_policy = next(
         resource
         for resource in resources

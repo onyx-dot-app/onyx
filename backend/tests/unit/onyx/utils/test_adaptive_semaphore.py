@@ -105,7 +105,6 @@ def test_slot_granted_then_cancelled_is_given_back(
         await asyncio.sleep(0)  # test-flakes: allow yields once so the waiter queues
         semaphore.release()  # grants the waiter its slot before it runs
         if grant_arrives_before_the_cancel:
-            # The waiter's future has its result, but the waiter has not run.
             await asyncio.sleep(0)  # test-flakes: allow yields once so the grant runs
         waiter.cancel()
         with pytest.raises(asyncio.CancelledError):

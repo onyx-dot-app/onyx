@@ -15,12 +15,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.hooks.executor import HookSkipped, HookSoftFailed
 from onyx.hooks.points.query_processing import QueryProcessingResponse
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 _PAYLOAD: dict[str, Any] = {"query": "test", "user_email": "u@example.com"}
-# A valid QueryProcessingResponse payload — used by success-path tests.
 _RESPONSE_PAYLOAD: dict[str, Any] = {"query": "better test"}
 
 
@@ -99,19 +94,9 @@ def _setup_client(
     return mock_client
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture()
 def db_session() -> MagicMock:
     return MagicMock()
-
-
-# ---------------------------------------------------------------------------
-# Early-exit guards (no HTTP call, no DB writes)
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -150,11 +135,6 @@ def test_early_exit_returns_skipped_with_no_db_writes(
     assert isinstance(result, HookSkipped)
     mock_update.assert_not_called()
     mock_log.assert_not_called()
-
-
-# ---------------------------------------------------------------------------
-# Successful HTTP call
-# ---------------------------------------------------------------------------
 
 
 def test_success_returns_validated_model_and_sets_reachable(
@@ -293,15 +273,9 @@ def test_json_decode_failure_is_a_failure(db_session: MagicMock) -> None:
     mock_update.assert_not_called()
 
 
-# ---------------------------------------------------------------------------
-# HTTP failure paths
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     "exception,fail_strategy,expected_type,expected_is_reachable",
     [
-        # NetworkError → is_reachable=False
         pytest.param(
             httpx.ConnectError("refused"),
             HookFailStrategy.SOFT,
@@ -316,7 +290,6 @@ def test_json_decode_failure_is_a_failure(db_session: MagicMock) -> None:
             False,
             id="connect_error_hard",
         ),
-        # 401/403 → is_reachable=False (api_key revoked)
         pytest.param(
             httpx.HTTPStatusError(
                 "401",
@@ -339,7 +312,6 @@ def test_json_decode_failure_is_a_failure(db_session: MagicMock) -> None:
             False,
             id="auth_403_hard",
         ),
-        # TimeoutException → no is_reachable write (None)
         pytest.param(
             httpx.TimeoutException("timeout"),
             HookFailStrategy.SOFT,
@@ -354,7 +326,6 @@ def test_json_decode_failure_is_a_failure(db_session: MagicMock) -> None:
             None,
             id="timeout_hard",
         ),
-        # Other HTTP errors → no is_reachable write (None)
         pytest.param(
             httpx.HTTPStatusError(
                 "500",
@@ -427,11 +398,6 @@ def test_http_failure_paths(
         assert kwargs["is_reachable"] is expected_is_reachable
 
 
-# ---------------------------------------------------------------------------
-# Authorization header
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     "api_key_value,expect_auth_header",
     [
@@ -471,11 +437,6 @@ def test_authorization_header(
         assert call_kwargs["headers"]["Authorization"] == f"Bearer {api_key_value}"
     else:
         assert "Authorization" not in call_kwargs["headers"]
-
-
-# ---------------------------------------------------------------------------
-# Persist session failure
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -531,11 +492,6 @@ def test_persist_session_failure_is_swallowed(
             assert result.query == _RESPONSE_PAYLOAD["query"]
 
 
-# ---------------------------------------------------------------------------
-# Response model validation
-# ---------------------------------------------------------------------------
-
-
 class _StrictResponse(BaseModel):
     """Strict model used to reliably trigger a ValidationError in tests."""
 
@@ -573,7 +529,6 @@ def test_response_validation_failure_respects_fail_strategy(
         ) as mock_log,
         patch("onyx.utils.external_endpoint.SSRFGuardClient") as mock_client_cls,
     ):
-        # Response payload is missing required_field → ValidationError
         _setup_client(mock_client_cls, response=_make_response(json_return={}))
 
         if expected_type is OnyxError:
@@ -601,11 +556,6 @@ def test_response_validation_failure_respects_fail_strategy(
     _, log_kwargs = mock_log.call_args
     assert log_kwargs["is_success"] is False
     assert "validation" in (log_kwargs["error_message"] or "").lower()
-
-
-# ---------------------------------------------------------------------------
-# Outer soft-fail guard in execute_hook
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(

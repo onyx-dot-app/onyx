@@ -10,10 +10,6 @@ import { TurnGroup, TransformedStep } from "../transformers";
 import { GroupedPacket } from "./packetProcessor";
 import { usePacedTurnGroups } from "./usePacedTurnGroups";
 
-// ============================================================================
-// Test Helpers
-// ============================================================================
-
 /**
  * Create a mock TransformedStep with a TOOL_START packet
  */
@@ -77,10 +73,6 @@ function createDisplayGroup(turnIndex: number): GroupedPacket {
   };
 }
 
-// ============================================================================
-// Tests
-// ============================================================================
-
 describe("usePacedTurnGroups", () => {
   beforeEach(() => {
     jest.useFakeTimers();
@@ -113,7 +105,6 @@ describe("usePacedTurnGroups", () => {
         usePacedTurnGroups(turnGroups, displayGroups, true, 1, true)
       );
 
-      // All steps revealed immediately - no pacing
       expect(result.current.pacedTurnGroups.length).toBe(2);
       expect(result.current.pacedDisplayGroups.length).toBe(1);
       expect(result.current.pacedFinalAnswerComing).toBe(true);
@@ -141,7 +132,6 @@ describe("usePacedTurnGroups", () => {
       // First step revealed immediately
       expect(result.current.pacedTurnGroups.length).toBe(1);
 
-      // Add more steps
       rerender({
         turnGroups: [
           createTurnGroup([step1]),
@@ -154,7 +144,6 @@ describe("usePacedTurnGroups", () => {
       // Still only first step (others pending)
       expect(result.current.pacedTurnGroups.length).toBe(1);
 
-      // STOP packet arrives - flush all
       rerender({
         turnGroups: [
           createTurnGroup([step1]),
@@ -164,7 +153,6 @@ describe("usePacedTurnGroups", () => {
         stopPacketSeen: true,
       });
 
-      // All steps revealed immediately
       expect(result.current.pacedTurnGroups.length).toBe(3);
     });
   });
@@ -182,7 +170,6 @@ describe("usePacedTurnGroups", () => {
 
       expect(result.current.pacedTurnGroups.length).toBe(1);
 
-      // Change nodeId - should reset state
       rerender({ nodeId: 2 });
 
       // First step of new message revealed immediately
@@ -215,7 +202,6 @@ describe("usePacedTurnGroups", () => {
       // First step revealed
       expect(result.current.pacedTurnGroups.length).toBe(1);
 
-      // Add second step
       const step2 = createStep(1, 0);
       rerender({
         turnGroups: [createTurnGroup([step1]), createTurnGroup([step2])],
@@ -224,12 +210,10 @@ describe("usePacedTurnGroups", () => {
       // Still only first step
       expect(result.current.pacedTurnGroups.length).toBe(1);
 
-      // Advance timer
       act(() => {
         jest.advanceTimersByTime(200);
       });
 
-      // Now second step revealed
       expect(result.current.pacedTurnGroups.length).toBe(2);
     });
 
@@ -244,7 +228,6 @@ describe("usePacedTurnGroups", () => {
       // First step revealed
       expect(result.current.pacedTurnGroups.length).toBe(1);
 
-      // Add second and third steps
       const step2 = createStep(1, 0);
       const step3 = createStep(2, 0);
       rerender({
@@ -320,7 +303,6 @@ describe("usePacedTurnGroups", () => {
       // First step revealed immediately
       expect(result.current.pacedTurnGroups.length).toBe(1);
 
-      // Add step of different type
       const step2 = createStep(1, 0, PacketType.PYTHON_TOOL_START);
       rerender({
         turnGroups: [createTurnGroup([step1]), createTurnGroup([step2])],
@@ -351,21 +333,17 @@ describe("usePacedTurnGroups", () => {
       // First step revealed, but display groups hidden until pacing complete
       expect(result.current.pacedTurnGroups.length).toBe(1);
 
-      // Add second step
       const step2 = createStep(1, 0);
       rerender({
         turnGroups: [createTurnGroup([step1]), createTurnGroup([step2])],
       });
 
-      // Display groups still hidden (pacing not complete)
       expect(result.current.pacedDisplayGroups.length).toBe(0);
 
-      // Complete pacing
       act(() => {
         jest.advanceTimersByTime(200);
       });
 
-      // Now pacing is complete, display groups shown
       expect(result.current.pacedTurnGroups.length).toBe(2);
       expect(result.current.pacedDisplayGroups.length).toBe(1);
     });
@@ -377,7 +355,6 @@ describe("usePacedTurnGroups", () => {
         usePacedTurnGroups([], [displayGroup], false, 1, true)
       );
 
-      // No tools = pacing complete immediately
       expect(result.current.pacedDisplayGroups.length).toBe(1);
       expect(result.current.pacedFinalAnswerComing).toBe(true);
     });
@@ -392,21 +369,17 @@ describe("usePacedTurnGroups", () => {
         { initialProps: { turnGroups: [createTurnGroup([step1])] } }
       );
 
-      // Add second step (creates pending)
       const step2 = createStep(1, 0);
       rerender({
         turnGroups: [createTurnGroup([step1]), createTurnGroup([step2])],
       });
 
-      // Pacing not complete
       expect(result.current.pacedFinalAnswerComing).toBe(false);
 
-      // Complete pacing
       act(() => {
         jest.advanceTimersByTime(200);
       });
 
-      // Now pacing complete
       expect(result.current.pacedFinalAnswerComing).toBe(true);
     });
 
@@ -427,8 +400,6 @@ describe("usePacedTurnGroups", () => {
     test("resets toolPacingComplete when finalAnswerComing goes true → false with new tool step", () => {
       const displayGroup = createDisplayGroup(0);
 
-      // Step 1: Render with finalAnswerComing=true, no tool steps
-      // No tools = pacing complete immediately → display groups shown
       const { result, rerender } = renderHook(
         ({ turnGroups, finalAnswerComing }) =>
           usePacedTurnGroups(
@@ -449,8 +420,6 @@ describe("usePacedTurnGroups", () => {
       expect(result.current.pacedDisplayGroups.length).toBe(1);
       expect(result.current.pacedFinalAnswerComing).toBe(true);
 
-      // Step 2: finalAnswerComing goes false + new tool step arrives
-      // This simulates the agent switching from message streaming back to tools
       const step1 = createStep(0, 0);
       rerender({
         turnGroups: [createTurnGroup([step1])],
@@ -469,15 +438,12 @@ describe("usePacedTurnGroups", () => {
         finalAnswerComing: false,
       });
 
-      // Display groups still hidden (pacing incomplete)
       expect(result.current.pacedDisplayGroups.length).toBe(0);
 
-      // Step 4: Advance timer to complete pacing
       act(() => {
         jest.advanceTimersByTime(200);
       });
 
-      // Now pacing is complete → display groups shown again
       expect(result.current.pacedTurnGroups.length).toBe(2);
       expect(result.current.pacedDisplayGroups.length).toBe(1);
     });
@@ -495,7 +461,6 @@ describe("usePacedTurnGroups", () => {
       // First step revealed immediately
       expect(result.current.pacedTurnGroups.length).toBe(1);
 
-      // Add second step and reveal it via pacing
       const step2 = createStep(1, 0);
       rerender({
         turnGroups: [createTurnGroup([step1]), createTurnGroup([step2])],
@@ -507,12 +472,10 @@ describe("usePacedTurnGroups", () => {
 
       const stableRef = result.current.pacedTurnGroups;
 
-      // Re-render with new array containing structurally identical turn groups
       rerender({
         turnGroups: [createTurnGroup([step1]), createTurnGroup([step2])],
       });
 
-      // Should be the exact same array reference (nothing changed)
       expect(result.current.pacedTurnGroups).toBe(stableRef);
     });
 
@@ -533,7 +496,6 @@ describe("usePacedTurnGroups", () => {
       // First step revealed immediately
       expect(result.current.pacedTurnGroups.length).toBe(1);
 
-      // Add second step and advance timer to reveal it
       const step2 = createStep(1, 0);
       rerender({
         turnGroups: [createTurnGroup([step1]), createTurnGroup([step2])],
@@ -546,7 +508,6 @@ describe("usePacedTurnGroups", () => {
 
       const firstGroupRef = result.current.pacedTurnGroups[0];
 
-      // Simulate streaming: step2 gets one more packet
       const packets = [
         ...step2.packets,
         {
@@ -566,7 +527,6 @@ describe("usePacedTurnGroups", () => {
 
       // First group (completed) should keep the same object reference
       expect(result.current.pacedTurnGroups[0]).toBe(firstGroupRef);
-      // Second group changed (packets.length differs) — new reference
       expect(result.current.pacedTurnGroups.length).toBe(2);
       expect(result.current.pacedTurnGroups[1]!.steps[0]).toBe(step2Updated);
     });
@@ -609,7 +569,6 @@ describe("usePacedTurnGroups", () => {
       const firstResult = result.current.pacedTurnGroups;
       expect(firstResult.length).toBe(1);
 
-      // Add second step and reveal it
       const step2 = createStep(1, 0);
       rerender({
         turnGroups: [createTurnGroup([step1]), createTurnGroup([step2])],
@@ -633,7 +592,6 @@ describe("usePacedTurnGroups", () => {
         { initialProps: { turnGroups: [createTurnGroup([step1])] } }
       );
 
-      // Add second step to create pending timer
       const step2 = createStep(1, 0);
       rerender({
         turnGroups: [createTurnGroup([step1]), createTurnGroup([step2])],
@@ -642,7 +600,6 @@ describe("usePacedTurnGroups", () => {
       // Unmount before timer fires
       unmount();
 
-      // Advance timer - should not throw
       act(() => {
         jest.advanceTimersByTime(200);
       });
@@ -664,20 +621,17 @@ describe("usePacedTurnGroups", () => {
         }
       );
 
-      // Add second step to create pending timer
       const step2 = createStep(1, 0);
       rerender({
         turnGroups: [createTurnGroup([step1]), createTurnGroup([step2])],
         nodeId: 1,
       });
 
-      // Change nodeId - should clear timer
       rerender({
         turnGroups: [createTurnGroup([step1])],
         nodeId: 2,
       });
 
-      // Old timer should not affect new state
       act(() => {
         jest.advanceTimersByTime(200);
       });

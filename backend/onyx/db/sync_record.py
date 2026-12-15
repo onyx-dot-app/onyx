@@ -20,7 +20,6 @@ def insert_sync_record(
         entity_id: The ID of the entity being synced (document set ID, user group ID, etc.)
         sync_type: The type of sync operation
     """
-    # If an existing in-progress sync record exists, mark as cancelled
     existing_in_progress_sync_record = fetch_latest_sync_record(
         db_session, entity_id, sync_type, sync_status=SyncStatus.IN_PROGRESS
     )
@@ -73,7 +72,6 @@ def _create_sync_record(
         sync_type=sync_type,
         sync_status=SyncStatus.IN_PROGRESS,
         num_docs_synced=0,
-        # A dispatch can serve a request newer than this transaction.
         sync_start_time=func.clock_timestamp(),
     )
     db_session.add(sync_record)

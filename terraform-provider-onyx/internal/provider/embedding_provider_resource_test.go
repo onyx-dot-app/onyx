@@ -18,8 +18,6 @@ func TestAccEmbeddingProviderResource(t *testing.T) {
 		CheckDestroy:             testAccCheckEmbeddingProviderDestroyed(t),
 		Steps: []resource.TestStep{
 			{
-				// voyage is the least likely provider type to be configured
-				// on a dev deployment already.
 				Config: `
 resource "onyx_embedding_provider" "test" {
   provider_type = "voyage"
@@ -63,8 +61,6 @@ resource "onyx_embedding_provider" "test" {
 	})
 }
 
-// testAccCheckEmbeddingKeyNotMasked asserts the stored key is a real value,
-// not a masked placeholder that got written back.
 func testAccCheckEmbeddingKeyNotMasked(t *testing.T, providerType string) resource.TestCheckFunc {
 	return func(_ *terraform.State) error {
 		remote, err := testAccClient(t).GetEmbeddingProvider(context.Background(), providerType)

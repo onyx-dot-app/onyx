@@ -366,8 +366,6 @@ def test_rekey_declines_when_a_row_carries_another_identitys_subject() -> None:
         locked.all.return_value = [source]
         locked.one_or_none.return_value = None
         db_session.query.side_effect = [mapping_query, mapping_query]
-        # Address is free, but a subject outside this login's identities is
-        # attached to one of the candidate rows.
         db_session.scalar.side_effect = [None, "someone-elses-sub"]
 
         rekey_user_mapping_email(

@@ -117,19 +117,16 @@ def _with_deferred(count: int) -> ToolStubs:
 
 
 def test_a_program_type_checks_against_only_the_functions_it_names() -> None:
-    code = "print(await mcp__1__acme__remote_3(value='x'))\n"
+    code = "print(await mcp__acme__remote_3(value='x'))\n"
     stubs = _with_deferred(300)
     text = stubs.program_text(code)
-    # The text does not grow with the deferred functions that the code does
-    # not name.
     assert text == _with_deferred(10).program_text(code)
-    assert "async def listed(" in text and "async def mcp__1__acme__remote_3(" in text
+    assert "async def listed(" in text and "async def mcp__acme__remote_3(" in text
     assert "field_3: NotRequired[str]" in text
     assert "remote_4" not in text and "field_4" not in text
     assert PRELUDE_STUBS in text and PRELUDE_STUBS not in stubs.listed_text
-    # Python reads names in NFKC form.
-    assert "def mcp__1__acme__remote_5(" in stubs.program_text(
-        "await mcp__1__\uff41cme__remote_5()"
+    assert "def mcp__acme__remote_5(" in stubs.program_text(
+        "await mcp__\uff41cme__remote_5()"
     )
 
 
@@ -140,7 +137,6 @@ def test_a_program_type_checks_against_only_the_functions_it_names() -> None:
         ("3d_render", "tool_3d_render"),
         ("print", "print_tool"),
         ("class", "class_tool"),
-        # Methods of `class tools` can take the names of the program's globals.
         ("json", "json"),
         ("store", "store"),
         ("tool_search", "tool_search"),
@@ -501,7 +497,7 @@ def test_required_entries_that_are_not_names_are_ignored() -> None:
         },
     )
     function = build_tool_stubs(OPENAI_CODE_MODE, [tool]).functions[
-        "mcp__1__acme__list_tickets"
+        "mcp__acme__list_tickets"
     ]
     assert function.required_arguments == {"filter"}
     assert "tickets: NotRequired[list[Any]]" in "\n".join(function.declarations)
@@ -541,13 +537,10 @@ def test_result_declarations_count_toward_the_stub_limit() -> None:
             },
         },
     )
-    function = build_tool_stubs(OPENAI_CODE_MODE, [tool]).functions[
-        "mcp__1__acme__report"
-    ]
+    function = build_tool_stubs(OPENAI_CODE_MODE, [tool]).functions["mcp__acme__report"]
     assert function.declarations == ()
     assert (
-        "async def mcp__1__acme__report(*, id: str | None = None) -> Any:"
-        in function.stub
+        "async def mcp__acme__report(*, id: str | None = None) -> Any:" in function.stub
     )
     assert len(function.stub) <= MAX_STUB_CHARS
 
@@ -737,19 +730,37 @@ def test_tool_search_ranks_name_matches_first_and_bounds_the_count() -> None:
         "list_tickets",
         "get_uptime",
     ]
-    stubs = build_tool_stubs(OPENAI_CODE_MODE, tools)
-    search = stubs.async_functions["tool_search"]
-    [match] = cast(list[dict[str, str]], search("tickets", limit=1))
+    stub = index.search("tickets", 1)[0].stub
+    search = build_tool_stubs(CLAUDE_CODE_MODE, tools).async_functions["search_tools"]
+    [match] = cast(list[dict[str, str]], search("tickets", max=1))
     assert match == {
         "name": "list_tickets",
         "description": "List support tickets.",
-        "stub": index.search("tickets", 1)[0].stub,
+        "stub": stub,
     }
     assert search("weather") == []
     with pytest.raises(TypeError):
         search(1)
+
+    # The Codex shape: `{"tools": [{name, description}]}`, each description
+    # ending with the stub.
+    stubs = build_tool_stubs(OPENAI_CODE_MODE, tools)
+    search = stubs.async_functions["tool_search"]
+    assert search("tickets", limit=1) == {
+        "tools": [
+            {"name": "list_tickets", "description": f"List support tickets.\n\n{stub}"}
+        ]
+    }
+    assert search("weather") == {"tools": []}
     with pytest.raises(ValueError):
         search("tickets", limit=0)
+    all_tools = cast(list[dict[str, str]], stubs.global_values["ALL_TOOLS"])
+    assert [tool["name"] for tool in all_tools] == [
+        "get_uptime",
+        "list_tickets",
+        "send_email",
+    ]
+    assert build_tool_stubs(CLAUDE_CODE_MODE, tools).global_values == {}
 
     many = [
         FakeTool(f"ticket_{n}", _unused, exposure=CodeModeExposure.DEFERRED)
@@ -763,7 +774,12 @@ def test_tool_search_ranks_name_matches_first_and_bounds_the_count() -> None:
         search = build_tool_stubs(shape, many).async_functions[shape.search_name]
         assert list(inspect.signature(search).parameters) == ["query", limit]
         found = search("ticket", **{limit: 100})
-        assert isinstance(found, list) and len(found) == MAX_TOOL_SEARCH_LIMIT
+        matches = (
+            cast(dict[str, list[object]], found)["tools"]
+            if shape.codex_discovery
+            else cast(list[object], found)
+        )
+        assert len(matches) == MAX_TOOL_SEARCH_LIMIT
     with pytest.raises(ValueError, match="max must be at least 1"):
         build_tool_stubs(CLAUDE_CODE_MODE, many).async_functions["search_tools"](
             "ticket", max=0
@@ -802,7 +818,6 @@ def test_describe_tool_returns_the_match_of_one_listed_or_deferred_function() ->
         describe("nope")
     with pytest.raises(TypeError):
         describe(1)
-    # The OpenAI shape has no describe function.
     assert (
         "describe_tool"
         not in build_tool_stubs(OPENAI_CODE_MODE, [listed, deferred]).async_functions
@@ -942,7 +957,6 @@ def test_tool_search_matches_argument_names_and_nested_descriptions() -> None:
     assert index is not None
 
     assert [match.name for match in index.search("swatch", 8)] == ["assign_ticket"]
-    # Here the name match ranks above the match on an argument name.
     assert [match.name for match in index.search("assignee", 8)] == [
         "get_assignee",
         "assign_ticket",
@@ -1042,7 +1056,6 @@ def test_tool_search_skips_schema_data() -> None:
     assert index is not None
 
     assert index.search("zebra giraffe okapi", 8) == []
-    # A property named like a data keyword is still a schema.
     assert [match.name for match in index.search("lemur", 8)] == ["set_animal"]
 
 
@@ -1088,10 +1101,12 @@ def test_tool_search_matches_openapi_query_parameter_descriptions() -> None:
     )
     tool = RestTool(
         integration_id=1,
+        integration_name="Shop",
         method_spec=method,
         base_url="http://x",
         headers={},
         approval=None,
+        action_id=1,
         action_key=method.raw_name,
         credentials=NO_CREDENTIALS,
     )
@@ -1119,12 +1134,12 @@ def test_mcp_output_schema_types_the_result() -> None:
         },
     )
     function = build_tool_stubs(OPENAI_CODE_MODE, [tool]).functions[
-        "mcp__1__acme__list_tickets"
+        "mcp__acme__list_tickets"
     ]
     declarations = "\n".join(function.declarations)
-    assert "class Mcp1AcmeListTicketsResult(TypedDict):" in declarations
+    assert "class McpAcmeListTicketsResult(TypedDict):" in declarations
     assert "next_page: NotRequired[str]" in declarations
-    assert "-> Mcp1AcmeListTicketsResult:" in function.stub
+    assert "-> McpAcmeListTicketsResult:" in function.stub
 
 
 def test_mcp_result_types_are_python_names_that_match_their_keys() -> None:
@@ -1143,10 +1158,11 @@ def test_mcp_result_types_are_python_names_that_match_their_keys() -> None:
     }
     stubs = build_tool_stubs(OPENAI_CODE_MODE, [tool(items)])
     [function] = stubs.functions.values()
-    assert "class Mcp13dListItemsResult(TypedDict):" in function.declarations[0]
+    assert (
+        "class Mcp3dListItemsStructuredContent(TypedDict):" in function.declarations[0]
+    )
     ast.parse(_full_text(stubs))
 
-    # Python reads the field `ﬁle` as `file`, which is not the JSON key.
     compatibility: dict[str, JsonValue] = {
         "type": "object",
         "properties": {"ﬁle": {"type": "string"}},
@@ -1154,8 +1170,11 @@ def test_mcp_result_types_are_python_names_that_match_their_keys() -> None:
     [function] = build_tool_stubs(
         OPENAI_CODE_MODE, [tool(compatibility)]
     ).functions.values()
-    assert function.declarations == ()
-    assert ") -> dict[str, Any]:" in function.stub
+    # The structured content falls back to a dict; only the CallToolResult
+    # wrapper is declared.
+    [declaration] = function.declarations
+    assert "structuredContent: NotRequired[dict[str, Any]]" in declaration
+    assert ") -> Mcp3dListItemsResult:" in function.stub
 
 
 def _titled_item() -> type[BaseModel]:
@@ -1200,14 +1219,14 @@ def test_soft_keywords_keep_their_names_as_arguments_and_fields() -> None:
     }
     tool = FakeMCPTool("list_items", _unused, schema, output_schema=schema)
     function = build_tool_stubs(OPENAI_CODE_MODE, [tool]).functions[
-        "mcp__1__acme__list_items"
+        "mcp__acme__list_items"
     ]
     assert (
-        "async def mcp__1__acme__list_items(*, type: str) -> Mcp1AcmeListItemsResult:"
+        "async def mcp__acme__list_items(*, type: str) -> McpAcmeListItemsResult:"
         in (function.stub)
     )
     assert (
-        "class Mcp1AcmeListItemsResult(TypedDict):\n    type: str"
+        "class McpAcmeListItemsStructuredContent(TypedDict):\n    type: str"
         in (function.declarations[0])
     )
     assert function.argument_names == {"type": "type"}

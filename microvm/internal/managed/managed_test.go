@@ -128,7 +128,6 @@ func TestExtractRejectsUnsafeBundles(t *testing.T) {
 			if !errors.Is(err, ErrBundle) {
 				t.Fatalf("got %v, want ErrBundle", err)
 			}
-			// Nothing was written outside dst, and no link exists in it.
 			_ = filepath.WalkDir(dst, func(p string, d fs.DirEntry, _ error) error {
 				if d != nil && d.Type()&fs.ModeSymlink != 0 {
 					t.Errorf("link %s", p)
@@ -158,11 +157,9 @@ func TestExtractLimits(t *testing.T) {
 	if _, _, err := extract(t, makeZip(t, many...), lim); !errors.Is(err, ErrBundle) {
 		t.Fatalf("too many entries: %v", err)
 	}
-	// Implied parent directories count too.
 	if _, _, err := extract(t, makeZip(t, entry{name: "a/b/c/d/e/f/g/h/i/j/k", data: "1"}), lim); !errors.Is(err, ErrBundle) {
 		t.Fatalf("too many implied dirs: %v", err)
 	}
-	// Directory entries count, also with no file in the bundle.
 	dirsOnly := makeZip(t, entry{name: "a/b/c/", mode: fs.ModeDir | 0o755})
 	if _, _, err := extract(t, dirsOnly, Limits{MaxZipBytes: 1 << 30, MaxBytes: 1 << 20, MaxEntries: 2}); !errors.Is(err, ErrBundle) {
 		t.Fatalf("directory-only bundle over the limit: %v", err)
@@ -181,7 +178,6 @@ func TestUUIDFor(t *testing.T) {
 	}
 }
 
-// fakeMkfs writes the tree listing into an image of the given size.
 func fakeMkfs(calls *[]string) Mkfs {
 	return func(_ context.Context, path, dir string, size int64, uuid string, inodes int) error {
 		*calls = append(*calls, uuid)
@@ -222,7 +218,6 @@ func TestStorePutGetGC(t *testing.T) {
 	z1 := makeZip(t, entry{name: "s/SKILL.md", data: "v1"})
 	id1 := sum(z1)
 
-	// Bad header: wrong hash, wrong size, bad ID.
 	if _, _, err := s.Put(ctx, sum([]byte("x")), int64(len(z1)), bytes.NewReader(z1)); !errors.Is(err, ErrBundle) {
 		t.Fatalf("hash mismatch: %v", err)
 	}
@@ -247,7 +242,6 @@ func TestStorePutGetGC(t *testing.T) {
 	if st, _ := os.Stat(img.Path); st.Mode().Perm() != 0o644 {
 		t.Fatalf("image mode %v", st.Mode())
 	}
-	// Again: no build, and the body is not needed.
 	img2, built, err := s.Put(ctx, id1, int64(len(z1)), bytes.NewReader(nil))
 	if err != nil || built || img2.SHA256 != img.SHA256 || len(calls) != 1 {
 		t.Fatalf("repeat put: %+v %v %v calls %d", img2, built, err, len(calls))
@@ -256,7 +250,6 @@ func TestStorePutGetGC(t *testing.T) {
 		t.Fatalf("left over: %v", left)
 	}
 
-	// A changed image is not valid.
 	if err := os.WriteFile(img.Path, append([]byte("X"), make([]byte, img.Size-1)...), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +307,6 @@ func TestStoreGCKeepsPinnedAndBuildingImages(t *testing.T) {
 	}
 	unpin()
 	unpin()
-	// A Put of an ID runs (its lock is held): its files stay.
 	building := strings.Repeat("c", 64)
 	stray := filepath.Join(s.Dir, building+".ext4")
 	if err := os.WriteFile(stray, nil, 0o644); err != nil {
@@ -387,7 +379,6 @@ func TestStorePutSharesNodeLimit(t *testing.T) {
 	if err := <-second; err != nil {
 		t.Fatal(err)
 	}
-	// A waiting upload ends with its context.
 	release, err := s.acquire(context.Background())
 	if err != nil {
 		t.Fatal(err)

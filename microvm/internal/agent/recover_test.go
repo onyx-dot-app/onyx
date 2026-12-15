@@ -15,7 +15,6 @@ import (
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/hostagent/v1"
 )
 
-// fakeTable is a fake process table and VM layout.
 type fakeTable struct {
 	mu      sync.Mutex
 	adopt   map[string]error // per sandbox: nil (alive), ErrGone, ErrAPINotResponding, other
@@ -255,7 +254,6 @@ func TestDoubtfulSandboxesAreBlockedUntilTheProcessExits(t *testing.T) {
 	if _, err := f.m.Recover(ctx, table); err != nil {
 		t.Fatal(err)
 	}
-	// B2: the UID of the VM with the unreadable record is reserved.
 	if f.uids.Reserve(1000020) || f.uids.Reserve(1000013) {
 		t.Fatal("a kept VM's UID is free")
 	}
@@ -269,12 +267,10 @@ func TestDoubtfulSandboxesAreBlockedUntilTheProcessExits(t *testing.T) {
 	if f.l.count() != 0 || len(table.removedIDs()) != 0 {
 		t.Fatalf("launches %d, removed %v", f.l.count(), table.removedIDs())
 	}
-	// A journaled VM that was gone at start-up has no process handle.
 	if res, err := f.m.Stop(ctx, idGone, 1, 101); err != nil || !res.AlreadyStopped {
 		t.Fatalf("stop of a gone VM: %+v %v", res, err)
 	}
 
-	// The VM with the unreadable record exits: its doubt clears.
 	table.set([]Candidate{{ID: idDoubt, PID: 504, UID: 1000013}, {ID: idBadFile}}, nil)
 	if _, _, err := f.m.Create(ctx, CreateRequest{SandboxID: idBadFile, Attempt: 1, Template: "tpl-1", VCPUs: 2, MemMiB: 4096, ScratchGiB: 4, TenantID: "public"}); err != nil {
 		t.Fatal(err)
@@ -299,7 +295,6 @@ func TestRecoverScanErrorBlocksCreateUntilAScanWorks(t *testing.T) {
 	}
 	_, _, err := f.m.Create(ctx, req(sb1, 1))
 	wantReason(t, err, pb.ErrorReason_CAPACITY_VM_SLOTS)
-	// A Firecracker with no record shows up: it is in doubt, its UID held.
 	table.set([]Candidate{{ID: idOrphan, PID: 9, UID: 1000003}}, nil)
 	if _, _, err := f.m.Create(ctx, req(sb1, 1)); err != nil {
 		t.Fatal(err)

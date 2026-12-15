@@ -12,7 +12,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { usePathname } from "@opal/navigation/next";
 import type { LinkProps } from "@opal/navigation";
 import {
   Text,
@@ -36,10 +35,6 @@ import {
 import useScreenSize from "@opal/hooks/useScreenSize";
 import { useOpalStrings } from "@opal/strings";
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
 const SCROLL_POSITION_PREFIX = "opal-sidebar-scroll-";
 const SIDEBAR_LOGO_HEIGHT_PX = 28;
 /** Hover time on a rail tab before its sidebar peeks, so a pointer passing
@@ -57,10 +52,6 @@ const PEEK_DOCK_MS = 340;
 /** How long a closing peek fades out before its content goes; the CSS
  * opacity transition on a closing card (styles.css) takes the same time. */
 const PEEK_FADE_MS = 150;
-
-// ---------------------------------------------------------------------------
-// Rail peek — a folded sidebar shown over the page from a hovered rail tab
-// ---------------------------------------------------------------------------
 
 /** Pointer handlers a rail tab spreads to peek its sidebar. */
 interface RailPeekHandlers {
@@ -252,7 +243,6 @@ function useRailPeek({
                   cancelFade(true);
                   onPeekChange?.(key);
                 },
-                // Moving between tabs while peeking switches sooner.
                 peek !== null ? PEEK_SWITCH_DELAY_MS : PEEK_OPEN_DELAY_MS
               );
             },
@@ -263,7 +253,6 @@ function useRailPeek({
             // A click that unfolds docks the peek, so it must show the
             // clicked tab's sidebar, even before the hover switch.
             onClickCapture: (event) => {
-              // A modified click opens a new tab and leaves this one as is.
               if (
                 event.button !== 0 ||
                 event.metaKey ||
@@ -324,7 +313,6 @@ function useRailPeek({
     return () => window.clearTimeout(timer);
   }, [docking]);
 
-  // Unfolding (once docked), or leaving the desktop layout, ends a peek.
   useEffect(() => {
     if (enabled) return;
     // A pending open, switch or close would act on a later peek without a
@@ -378,14 +366,9 @@ function useRailPeek({
     closing,
     handlersFor,
     isBlocked,
-    // Leaving the window from the rail or the card fires no pointer move.
     onColumnLeave: enabled ? closePeekLater : undefined,
   };
 }
-
-// ---------------------------------------------------------------------------
-// Root
-// ---------------------------------------------------------------------------
 
 const SidebarFoldableContext = createContext(false);
 const SidebarRailedContext = createContext(false);
@@ -470,7 +453,6 @@ function SidebarRoot({
     };
     panelElement.addEventListener("click", onClick);
     return () => panelElement.removeEventListener("click", onClick);
-    // The phone and small-screen overlays mount their own panel element.
   }, [overlaid, isMobile, isSmallScreen, setFolded]);
 
   // ⌘⇧S / Ctrl+Shift+S folds the sidebar wherever it can fold: a foldable column,
@@ -492,7 +474,6 @@ function SidebarRoot({
       // The overlay hides the page behind it, so it starts closed.
       setFolded(true);
     } else if (!canFold) {
-      // A non-foldable desktop sidebar is a column that is always open.
       setFolded(false);
     }
   }, [isMounted, isMobile, isSmallScreen, canFold, setFolded]);
@@ -504,7 +485,14 @@ function SidebarRoot({
   // a sidebar (and inside a non-foldable one) never collapse.
   const effectiveFolded = (isMobile || isSmallScreen || canFold) && folded;
   // A peek shows the panel open, over the page, while the sidebar stays folded.
-  const panelFolded = effectiveFolded && !peeking;
+  // Under a rail the column clips the panel away whole, so its contents never
+  // fold.
+  const panelFolded = !railed && effectiveFolded && !peeking;
+  // Its unfolded rows would otherwise keep their actions in the tab order. The
+  // overlays hide through `visibility` instead, which leaves a host-shown fold
+  // button usable.
+  const panelHidden =
+    railed && !overlaid && effectiveFolded && !peeking && !docking;
 
   // The same value in two forms: context for the parts that need JS (the
   // folded-only tooltip), and `data-folded` for the parts CSS can do on its
@@ -515,6 +503,7 @@ function SidebarRoot({
         ref={panelRef}
         className="opal-sidebar-root__inner"
         data-folded={String(panelFolded)}
+        inert={panelHidden || undefined}
       >
         {children}
       </div>
@@ -609,10 +598,6 @@ function SidebarRoot({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Header — topbar (logo + fold button) with optional pinned content below
-// ---------------------------------------------------------------------------
-
 /** The header's branding: a logo factory, or a mark and a wordmark. */
 type SidebarHeaderBrandingProps =
   | {
@@ -674,7 +659,6 @@ function SidebarHeader(props: SidebarHeaderProps) {
         prominence="tertiary"
         aria-label={foldLabel}
         tooltip={foldLabel}
-        // Sidebar tooltips open toward the page, in both fold states.
         tooltipSide="end"
         size="md"
         onClick={toggleFolded}
@@ -683,8 +667,6 @@ function SidebarHeader(props: SidebarHeaderProps) {
     [folded, foldLabel, toggleFolded]
   );
 
-  // Under a rail, the header shows the full logo: the mark and the name
-  // together. The rail holds the fold control.
   if (railed) {
     const RailedLogo = props.renderAppLogo?.(false);
     const railedBrand = (
@@ -707,7 +689,6 @@ function SidebarHeader(props: SidebarHeaderProps) {
             </div>
           </div>
         )}
-        {/* Either part alone still makes a branding row. */}
         {(props.logo || props.wordmark) && (
           <div className="opal-sidebar-header__topbar">
             {props.home ? (
@@ -832,10 +813,6 @@ function SidebarHeader(props: SidebarHeaderProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Rail — the thin column of window tabs, passed to `Root` as `rail`
-// ---------------------------------------------------------------------------
-
 interface SidebarRailProps {
   /**
    * The logo mark at the top of the rail, shown while the sidebar is folded.
@@ -855,8 +832,6 @@ function SidebarRail({ logo, footer, children }: SidebarRailProps) {
   const foldLabel = folded ? strings.sidebarOpen : strings.sidebarClose;
   return (
     <div className="opal-sidebar-rail">
-      {/* Folded, the fold button sits over the mark and shows on hover or
-          keyboard focus. Unfolded, it shows alone. */}
       <div
         className="opal-sidebar-rail__logo"
         data-folded={String(folded)}
@@ -883,10 +858,6 @@ function SidebarRail({ logo, footer, children }: SidebarRailProps) {
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// RailPeek — a rail tab that peeks its sidebar
-// ---------------------------------------------------------------------------
 
 type SidebarRailPeekProps = Omit<
   React.HTMLAttributes<HTMLDivElement>,
@@ -936,10 +907,6 @@ function SidebarRailPeek({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Body — scrollable content area with scroll-position persistence
-// ---------------------------------------------------------------------------
-
 interface SidebarBodyProps {
   /**
    * Unique key to enable scroll position persistence across navigation.
@@ -952,7 +919,6 @@ interface SidebarBodyProps {
 function SidebarBody({ scrollKey, children }: SidebarBodyProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const pathname = usePathname();
 
   useEffect(() => {
     const scrollElement = scrollRef.current;
@@ -997,7 +963,7 @@ function SidebarBody({ scrollKey, children }: SidebarBodyProps) {
         signal: listening.signal,
       });
     return stop;
-  }, [pathname, scrollKey]);
+  }, [scrollKey]);
 
   return (
     <ShadowDiv
@@ -1006,9 +972,6 @@ function SidebarBody({ scrollKey, children }: SidebarBodyProps) {
       containerClassName="opal-sidebar-body"
       className="opal-sidebar-body__scroll"
     >
-      {/* Hidden while folded — see styles.css. The fold state comes from the
-          `data-folded` attribute on the root, so folding re-renders nothing
-          here. */}
       <div ref={contentRef} className="opal-sidebar-body__content">
         {children}
       </div>
@@ -1016,10 +979,6 @@ function SidebarBody({ scrollKey, children }: SidebarBodyProps) {
     </ShadowDiv>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Footer — pinned content below the scroll area
-// ---------------------------------------------------------------------------
 
 interface SidebarFooterProps {
   children?: React.ReactNode;
@@ -1029,16 +988,26 @@ function SidebarFooter({ children }: SidebarFooterProps) {
   return <div className="opal-sidebar-footer">{children}</div>;
 }
 
-// ---------------------------------------------------------------------------
-// Section — titled group within the scrollable body
-// ---------------------------------------------------------------------------
+/** A section header's action: an icon button sized to the section label.
+ * Its keys are Button props, so the section spreads it onto the Button. */
+interface SidebarSectionAction {
+  icon: IconFunctionComponent;
+  /** Accessible name, also shown as the tooltip. */
+  "aria-label": string;
+  onClick: () => void;
+  ref?: React.Ref<HTMLElement>;
+}
 
 interface SidebarSectionProps {
   title?: string | RichStr;
   /** Optional tag at the end of the header, in line with tab `rightChildren`. */
   tag?: BadgeProps;
-  /** Optional action shown on hover, e.g. a "+" button. */
-  action?: React.ReactNode;
+  /** Optional icon button shown on hover, e.g. a "+" button. */
+  action?: SidebarSectionAction;
+  /** Content drawn in the header row in place of the title, tag, action and
+   * `disabled` dimming, e.g. a search field that the action opens. The row
+   * keeps its spacing. */
+  header?: React.ReactNode;
   /** When true, dims the section header to indicate it is unavailable. */
   disabled?: boolean;
 
@@ -1049,17 +1018,18 @@ function SidebarSection({
   title,
   tag,
   action,
+  header,
   disabled,
   children,
 }: SidebarSectionProps) {
   return (
     <div className="flex flex-col">
-      {title ? (
+      {header ? (
+        <div className="opal-sidebar-section__header">{header}</div>
+      ) : title ? (
         <Hoverable.Root group="sidebar-section">
           <Disabled disabled={disabled}>
             <div className="opal-sidebar-section__header">
-              {/* One line: a title too long for the row is cut, and shows
-                  in full in a tooltip. */}
               <div className="opal-sidebar-section__title">
                 <Text
                   maxLines={1}
@@ -1077,7 +1047,13 @@ function SidebarSection({
               )}
               {action && (
                 <Hoverable.Item group="sidebar-section">
-                  {action}
+                  {/* xs: a 12px icon, the height of the label's text. */}
+                  <Button
+                    {...action}
+                    tooltip={action["aria-label"]}
+                    prominence="tertiary"
+                    size="xs"
+                  />
                 </Hoverable.Item>
               )}
             </div>
@@ -1091,17 +1067,9 @@ function SidebarSection({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Divider — horizontal rule between groups in the sidebar
-// ---------------------------------------------------------------------------
-
 function SidebarDivider() {
   return <Divider paddingParallel={2} paddingPerpendicular={2} />;
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export {
   SidebarRoot as Root,

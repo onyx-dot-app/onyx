@@ -6,6 +6,7 @@
  * them to `toast.error` directly.
  */
 
+import { downloadFile } from "@/lib/download";
 import { errorHandlingFetchWith, FetchError } from "@/lib/fetcher";
 import type {
   PluginUploadPreview,
@@ -39,6 +40,10 @@ interface SkillBaseVersionRequest {
   base_version_id: string;
 }
 
+interface SkillReviewDenyRequest {
+  reason: string | null;
+}
+
 interface OrganizationLibraryDefaultAccessRequest {
   installation_policy: OrganizationLibraryDefaultPolicy;
 }
@@ -51,6 +56,7 @@ type SkillRequestBody =
   | PluginShareUpdatePayload
   | SkillOwnershipTransfer
   | SkillBaseVersionRequest
+  | SkillReviewDenyRequest
   | OrganizationLibraryDefaultAccessRequest;
 
 function send<T>(
@@ -72,10 +78,6 @@ function send<T>(
 function pluginUrl(pluginId: string): string {
   return `${SWR_KEYS.userSkills}/${pluginId}`;
 }
-
-// ---------------------------------------------------------------------------
-// Mutations
-// ---------------------------------------------------------------------------
 
 export async function uploadSkillBundles(
   bundles: File[],
@@ -309,6 +311,17 @@ export async function restorePluginVersion(
   );
 }
 
+/** Downloads the ZIP of one version as `<name>-v<number>.zip`. */
+export function downloadPluginVersion(
+  pluginId: string,
+  name: string,
+  version: { id: string; version_number: number }
+): void {
+  downloadFile(`${name}-v${version.version_number}.zip`, {
+    url: `${SWR_KEYS.pluginVersion(pluginId, version.id)}/bundle`,
+  });
+}
+
 /** Publish the current version: a first publish, or a publish update. Under
  * the Publishing setting this can make a review request instead. */
 export async function publishPlugin(
@@ -320,14 +333,17 @@ export async function publishPlugin(
   });
 }
 
+/** A denial can carry a reason for the user who made the request. */
 export async function reviewPluginVersion(
   pluginId: string,
   versionId: string,
-  decision: "approve" | "deny"
+  decision: "approve" | "deny",
+  reason?: string
 ): Promise<CustomSkill> {
   return send(
     `${SWR_KEYS.pluginVersion(pluginId, versionId)}/${decision}`,
-    "POST"
+    "POST",
+    decision === "deny" ? { reason: reason ?? null } : undefined
   );
 }
 

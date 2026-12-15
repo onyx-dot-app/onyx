@@ -19,19 +19,19 @@ from onyx.db.enums import (
     IntegrationActionPolicyValue,
     IntegrationKind,
 )
-from onyx.db.integration import list_enabled_integrations_by_id
+from onyx.db.integration import list_integrations_by_ids
 from onyx.db.models import Integration
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.matching.engine import (
-    AllMatchedActions,
-    GatedTarget,
-    MatchedAction,
-)
-from onyx.external_apps.matching.request import ProxiedRequest
 from onyx.integrations.models import RequestMatch
 from onyx.integrations.policy import chat_session_integrations
 from onyx.integrations.registry import get_kind_handler
+from onyx.sandbox_proxy.matching import (
+    AllMatchedActions,
+    GatedTarget,
+    MatchedAction,
+    ProxiedRequest,
+)
 from onyx.sandbox_proxy.models import McpProtocolRequest
 from onyx.sandbox_proxy.resolvers.mcp_matching import IntegrationMatchTarget, may_match
 from onyx.sandbox_proxy.usable_integrations import UsableIntegrations
@@ -41,7 +41,6 @@ logger = setup_logger()
 
 _ACTION_POLICY_FOR_VALUE: dict[IntegrationActionPolicyValue, ActionPolicy] = {
     IntegrationActionPolicyValue.ALLOW: ActionPolicy.ALWAYS,
-    IntegrationActionPolicyValue.AUTO: ActionPolicy.ASK,
     IntegrationActionPolicyValue.ASK: ActionPolicy.ASK,
     IntegrationActionPolicyValue.BLOCKED: ActionPolicy.DENY,
 }
@@ -146,8 +145,8 @@ class IntegrationRequestEvaluator(RequestEvaluator):
         with get_session_with_tenant(tenant_id=tenant_id) as db:
             integrations = {
                 integration.id: integration
-                for integration in list_enabled_integrations_by_id(
-                    db, [c.integration_id for c in candidates]
+                for integration in list_integrations_by_ids(
+                    [c.integration_id for c in candidates], db
                 )
             }
             picked = _pick(
@@ -163,12 +162,12 @@ class IntegrationRequestEvaluator(RequestEvaluator):
             )
             if picked is None:
                 return None
-            integration, match_target, match = picked
+            integration, _, match = picked
             target = GatedTarget(
                 integration_id=integration.id,
                 kind=integration.kind,
                 app_name=integration.name,
-                api_shape=match_target.api_shape,
+                mcp_server_id=match.mcp_server_id,
             )
         if not match.actions:
             return McpProtocolRequest(target=target)
@@ -179,6 +178,7 @@ class IntegrationRequestEvaluator(RequestEvaluator):
                     display_name=action.display_name,
                     description=action.description,
                     policy=_ACTION_POLICY_FOR_VALUE[action.default_policy],
+                    action_id=action.action_id,
                 )
                 for action in match.actions
             ),
@@ -230,7 +230,6 @@ def _decode_body(body: bytes, content_type: str) -> dict[str, Any] | None:
             raw = parse_qs(body.decode("utf-8"), keep_blank_values=True)
         except UnicodeDecodeError:
             return None
-        # Collapse parse_qs's list-per-key to match the JSON shape.
         return {
             key: (values[0] if len(values) == 1 else values)
             for key, values in raw.items()

@@ -27,8 +27,6 @@ type searchOutputResult struct {
 	UpdatedAt  *string `json:"updated_at"`
 }
 
-// searchOutput is the top-level wrapper for single-query `onyx-cli search`
-// default stdout, and the per-query payload inside multi-query output.
 type searchOutput struct {
 	Results    []searchOutputResult `json:"results"`
 	Truncation *searchTruncation    `json:"truncation,omitempty"`
@@ -84,7 +82,6 @@ const maxSearchQueries = 3
 // error string (an upstream error body can be a whole HTML page).
 const maxInlineErrorBytes = 2000
 
-// truncationHint explains the truncation object to LLM consumers.
 const truncationHint = "output was reduced to fit the output limit; the complete response is at full_response_path"
 
 // toSearchOutput converts the API response into the default stdout shape.
@@ -367,7 +364,6 @@ type searchFlags struct {
 	noQueryExpansion bool
 }
 
-// buildSearchRequest maps resolved CLI flags into the search API request body.
 func buildSearchRequest(flags searchFlags) models.SearchRequest {
 	req := models.SearchRequest{Query: flags.query}
 

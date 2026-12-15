@@ -63,8 +63,6 @@ from .settings import GRAPH_BASE, GRAPH_HOST, MockSettings
 from .stats import CallRecord, Stats
 
 Surface = Literal["login", "graph", "sharepoint"]
-# A SharePoint REST handler: the request, the site, and the groups its route
-# pattern captured.
 _RestHandler = Callable[..., MockResponse]
 LatencyClass = Literal["token", "metadata", "list", "content", "rest"]
 
@@ -98,12 +96,10 @@ _RESYNC_MESSAGE = (
 class ApiRequest(BaseModel):
     method: str
     surface: Surface
-    # The SharePoint host of a `sharepoint` call.
     host: str = ""
     # Decoded one time, without the leading slash or the query string.
     path: str
     query: dict[str, str]
-    # Lower-case names.
     headers: dict[str, str]
     body: bytes = b""
 
@@ -123,11 +119,9 @@ class WalkHook(BaseModel):
     op: Literal["children", "delta"] = "children"
     after_calls: int = Field(default=1, ge=1)
     action: Literal["create", "modify", "delete"] = "create"
-    # The file to create.
     file: FileRequest | None = None
     # The file to modify or delete.
     file_id: str | None = None
-    # New content of a modified file. None makes new generated content.
     text: str | None = None
     calls_seen: int = 0
     fired: bool = False
@@ -138,7 +132,6 @@ class WalkHook(BaseModel):
 class _DeltaCursor(BaseModel):
     """The state in an opaque delta token."""
 
-    # "next" continues an enumeration. "delta" starts the next one.
     kind: Literal["next", "delta"]
     drive_id: str
     generation: int
@@ -146,7 +139,6 @@ class _DeltaCursor(BaseModel):
     since: int = 0
     # Only changes after this time (a timestamp token).
     since_time: datetime | None = None
-    # The last sequence number an earlier page returned.
     after: int = 0
     top: int | None = None
     select: str | None = None
@@ -219,7 +211,6 @@ class MockMicrosoftApi:
         self.stats = Stats()
         self.hooks: list[WalkHook] = []
         self.unmatched: deque[str] = deque(maxlen=50)
-        # Delta tokens of an older generation answer 410 Gone.
         self.delta_generation = 0
         self._rng = random.Random(settings.corpus.seed ^ 0x5EED)
 
@@ -271,8 +262,6 @@ class MockMicrosoftApi:
                     hook.result_file_id = hook.file_id
             except CorpusError as e:
                 hook.error = str(e)
-
-    # --- the request pipeline ---
 
     async def handle(self, request: ApiRequest) -> MockResponse:
         started = time.monotonic()
@@ -480,8 +469,6 @@ class MockMicrosoftApi:
         transfer = nbytes / settings.bandwidth_bytes_per_second
         await _wait(base_ms * factor / 1000 + transfer)
 
-    # --- routing ---
-
     def _route(
         self, request: ApiRequest
     ) -> tuple[OpSpec, Callable[[ApiRequest], MockResponse]] | None:
@@ -511,7 +498,6 @@ class MockMicrosoftApi:
             if parts[1] == "getAllSites" and len(parts) == 2:
                 return op("graph.sites.list", "other", "list", self._list_sites)
             if ":" in path:
-                # sites/{hostname}:/{server-relative path}
                 host, _, site_path = path[len("sites/") :].partition(":")
                 site_path = site_path.rstrip(":")
                 return op(
@@ -624,7 +610,6 @@ class MockMicrosoftApi:
                 lambda r: self._get_drive(r, drive_id),
             )
 
-        # An item is named by id, as the root, or by path: root:/{path}:
         locate: Callable[[MockDrive], MockItem | None]
         if rest[0] == "items" and len(rest) >= 2:
             item_id = rest[1]
@@ -780,8 +765,6 @@ class MockMicrosoftApi:
             return OpSpec(name=name, cost="rest", latency="rest"), run
         return None
 
-    # --- paging ---
-
     def _paged(
         self,
         request: ApiRequest,
@@ -806,8 +789,6 @@ class MockMicrosoftApi:
         params = {k: v for k, v in request.query.items() if k != "$skiptoken"}
         params["$skiptoken"] = _encode({"o": offset + size})
         return page, _graph_url(path, params)
-
-    # --- Graph: sites, drives, pages ---
 
     def _site_json(self, site: MockSite) -> dict[str, Any]:
         host = site.web_url.split("/")[2]
@@ -1031,8 +1012,6 @@ class MockMicrosoftApi:
             return self._corrupt_canvas()
         return json_response(200, self._page_json(page, expand))
 
-    # --- Graph: drive items ---
-
     def _download_url(self, item: MockItem, app: str, ttl_seconds: int) -> str:
         site = self.corpus.site_of(self.corpus.drives[item.drive_id])
         token = mint_download_token(
@@ -1231,7 +1210,6 @@ class MockMicrosoftApi:
                 cursor = _DeltaCursor.model_validate(decoded)
             except ValueError:
                 return self._delta_gone(drive, fresh)
-            # The query of this call wins over the one in the token.
             cursor.top = asked_top if asked_top is not None else cursor.top
             cursor.select = select if select is not None else cursor.select
             expired = cursor.generation != self.delta_generation or (
@@ -1295,8 +1273,6 @@ class MockMicrosoftApi:
         show_sharing = "deltashowsharingchanges" in preferences
         value: list[dict[str, Any]] = []
         for item in items:
-            # A sequence cursor compares sequence numbers, a time cursor
-            # compares times.
             sharing_changed = bool(
                 cursor.since and item.sharing_changed_seq > cursor.since
             ) or bool(
@@ -1408,7 +1384,6 @@ class MockMicrosoftApi:
         corpus = self.corpus
         site = corpus.site_of(drive)
         inherited = item.unique_assignments is None
-        # The site group of a sharing link is listed as the link.
         link_suffixes = tuple(f".{link.id}" for link in item.sharing_links)
         permissions: list[dict[str, Any]] = [
             {
@@ -1456,8 +1431,6 @@ class MockMicrosoftApi:
         if next_link:
             payload["@odata.nextLink"] = next_link
         return json_response(200, payload)
-
-    # --- Graph: directory ---
 
     def _group_json(self, group: MockEntraGroup) -> dict[str, Any]:
         return {
@@ -1583,8 +1556,6 @@ class MockMicrosoftApi:
         users = [self._user_json(user) for user in self.corpus.users.values()]
         return self._directory_page(request, users, "users")
 
-    # --- SharePoint REST ---
-
     def _rest_principal(self, site: MockSite, principal: Principal) -> dict[str, Any]:
         corpus = self.corpus
         title = corpus.principal_title(principal)
@@ -1680,7 +1651,6 @@ class MockMicrosoftApi:
     def _rest_file_roles(
         self, request: ApiRequest, site: MockSite, file_url: str
     ) -> MockResponse:
-        # The argument is a URL path, which SharePoint decodes.
         file_path = unquote(_odata_literal(file_url))
         target = self.corpus.resolve_server_relative(site, file_path)
         if target is None:

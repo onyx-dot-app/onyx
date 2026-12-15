@@ -6,11 +6,10 @@ ARG BASE_IMAGE_REGISTRY=docker.io
 # bun + node binary sources. Pinned via the registry prefix in their own stages because buildx
 # rejects variable expansion directly in `COPY --from=` -- the ARG is only expandable in a FROM.
 FROM ${BASE_IMAGE_REGISTRY}/oven/bun:1@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS bun_source
-FROM ${BASE_IMAGE_REGISTRY}/library/node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS node_source
+FROM ${BASE_IMAGE_REGISTRY}/library/node:24.24.0-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7 AS node_source
 
 FROM ${BASE_IMAGE_REGISTRY}/library/ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db AS integration-tests
 
-# Ubuntu 26.04 moved ARM64 packages from ports to the main archive.
 RUN if [ "$(dpkg --print-architecture)" = arm64 ]; then \
     sed -i 's|ports.ubuntu.com/ubuntu-ports|archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources; \
   fi \
@@ -111,7 +110,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && apt-get install -y --no-install-recommends gh \
   && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# fd-find installs as fdfind on Debian/Ubuntu — symlink to fd
 RUN ln -sf "$(which fdfind)" /usr/local/bin/fd
 
 # Install prek (https://github.com/j178/prek), the repo's hook runner for
@@ -134,7 +132,6 @@ RUN set -eux; \
   rm -rf /tmp/prek.tar.gz "/tmp/prek-${PREK_TRIPLE}"; \
   prek --version
 
-# Install bun (JavaScript package manager) from the bun_source stage defined at the top.
 COPY --from=bun_source /usr/local/bin/bun /usr/local/bin/bun
 RUN ln -s /usr/local/bin/bun /usr/local/bin/bunx
 
@@ -149,7 +146,7 @@ RUN PW_VERSION=$(npm view "@playwright/mcp@${PLAYWRIGHT_MCP_VERSION}" dependenci
   && npx --yes "playwright@${PW_VERSION}" install chromium \
   && chmod -R 777 /opt/ms-playwright
 
-# Install the Go toolchain. Every Go module in the repo pins `go 1.27.4` in its go.mod.
+# Install the Go toolchain. It must be at least the highest Go version in a go.mod (microvm: 1.27.5).
 # The golangci-lint pre-commit hook builds them against this version — keep it in
 # sync with the hook and with GO_VERSION in .github/workflows/pr-golang-tests.yml.
 #
@@ -162,13 +159,13 @@ RUN PW_VERSION=$(npm view "@playwright/mcp@${PLAYWRIGHT_MCP_VERSION}" dependenci
 #
 # Module and build caches are not baked in; they live in the dev user's home
 # (see .devcontainer/zshrc).
-ARG GO_VERSION=1.27.4
+ARG GO_VERSION=1.27.5
 RUN set -eux; \
   case "$(dpkg --print-architecture)" in \
     amd64) GO_ARCH=amd64; \
-           GO_SHA256=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840 ;; \
+           GO_SHA256=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91 ;; \
     arm64) GO_ARCH=arm64; \
-           GO_SHA256=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92 ;; \
+           GO_SHA256=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb ;; \
     *) echo "unsupported arch for go: $(dpkg --print-architecture)" >&2; exit 1 ;; \
   esac; \
   curl -fsSL -o /tmp/go.tar.gz \
@@ -179,7 +176,6 @@ RUN set -eux; \
 ENV PATH=/usr/local/go/bin:$PATH
 RUN go version
 
-# Create non-root dev user with passwordless sudo
 RUN useradd -m -s /bin/zsh dev && \
   echo "dev ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/dev && \
   chmod 0440 /etc/sudoers.d/dev
@@ -191,7 +187,6 @@ RUN mkdir -p /workspace && \
 
 WORKDIR /workspace
 
-# Install Claude Code
 ARG CLAUDE_CODE_VERSION=latest
 RUN BUN_INSTALL=/usr/local bun install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}
 

@@ -1,4 +1,9 @@
-import { type Browser, type Page, expect, test } from "@playwright/test";
+import {
+  type Browser,
+  type Page,
+  expect,
+  test,
+} from "@tests/e2e/fixtures/base";
 import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import {
   createSkill,
@@ -52,7 +57,9 @@ test.describe("skill publishing", () => {
       await skills.goto();
       await skills.openSkill(name);
       await skills.expectLiveVersion(created.current_version_number);
-      await skills.openVersionsTab();
+      await skills.openContentsTab();
+      await expect(skills.publishUpdateButton).toBeVisible();
+      await skills.expectPublishUpdateMatchesPicker();
       await skills.publishUpdate();
 
       await skills.expectToast(
@@ -95,7 +102,7 @@ test.describe("skill publishing", () => {
       const skills = new SkillsLibraryPage(author);
       await skills.goto();
       await skills.openSkill(name);
-      await skills.openVersionsTab();
+      await skills.openContentsTab();
       await skills.publishUpdate();
       await skills.expectToast(
         `Version ${saved.current_version_number} went to an admin for review.`

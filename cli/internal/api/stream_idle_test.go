@@ -138,7 +138,6 @@ func TestResumeFromCursorDropsTheCutBatch(t *testing.T) {
 		path = r.URL.RequestURI()
 		fmt.Fprintln(w, `{"placement":{"turn_index":0},"obj":{"type":"message_delta","content":"kept"}}`)
 		fmt.Fprintln(w, `{"stream_id":7,"next_cursor":4,"replay_complete":true}`)
-		// The connection ends inside the next batch.
 		fmt.Fprintln(w, `{"placement":{"turn_index":0},"obj":{"type":"message_delta","content":"cut"}}`)
 	}))
 	defer server.Close()

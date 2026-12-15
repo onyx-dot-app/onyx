@@ -280,7 +280,6 @@ def test_tickets_check_reads_comments_of_a_live_ticket() -> None:
     "status_code, payload, expected",
     [
         (200, {"article": {"id": 7}}, True),
-        # A sign-in or landing page served with 200.
         (200, {"something": "else"}, False),
         (200, {"article": None}, False),
         (200, [1, 2], False),

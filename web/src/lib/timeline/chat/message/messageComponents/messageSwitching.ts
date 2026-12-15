@@ -16,11 +16,9 @@ export function getMessageSwitching({
   otherMessagesCanSwitchTo,
   onMessageSelection,
 }: MessageSwitchingProps): MessageSwitchingReturn {
-  // Calculate message switching state
   const indexInSiblings = nodeId
     ? otherMessagesCanSwitchTo?.indexOf(nodeId)
     : undefined;
-  // indexOf returns -1 if not found, treat that as undefined
   const currentMessageInd =
     indexInSiblings !== undefined && indexInSiblings !== -1
       ? indexInSiblings

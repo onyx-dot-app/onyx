@@ -1,4 +1,8 @@
-import { render, screen } from "@tests/setup/test-utils";
+import {
+  render,
+  screen,
+  waitForHighlightedCode,
+} from "@tests/setup/test-utils";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import {
   type CustomToolPacket,
@@ -9,7 +13,10 @@ import { RenderType } from "@/lib/timeline/chat/message/messageComponents/types"
 import { findRenderer } from "@/lib/timeline/chat/message/messageComponents/renderMessageComponent";
 import CustomToolRenderer from "@/lib/timeline/chat/message/messageComponents/renderers/CustomToolRenderer";
 import { STEP_ICONS } from "@/lib/timeline/icons";
-import { SkillToolRenderer } from "@/lib/timeline/chat/renderers/skill/SkillToolRenderer";
+import {
+  SkillToolRenderer,
+  isSkillListCall,
+} from "@/lib/timeline/chat/renderers/skill/SkillToolRenderer";
 
 const placement = { turn_index: 0, tab_index: 0 };
 
@@ -18,7 +25,8 @@ type End = "running" | "done" | "error" | "toolError" | "rejected";
 function call(
   toolName: string,
   args: Record<string, unknown> | null,
-  end: End
+  end: End,
+  result?: string
 ): CustomToolPacket[] {
   const packets: CustomToolPacket[] = [
     {
@@ -37,6 +45,16 @@ function call(
         type: PacketType.CUSTOM_TOOL_ARGS,
         tool_name: toolName,
         tool_args: args,
+      },
+    });
+  if (result !== undefined)
+    packets.push({
+      placement,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_DELTA,
+        tool_name: toolName,
+        response_type: "text",
+        data: result,
       },
     });
   if (end === "toolError")
@@ -96,6 +114,7 @@ function renderStep(packets: CustomToolPacket[]) {
                 {toPlainString(result.doneStatus ?? "")}
               </span>
               <span data-testid="body">{String(result.content !== null)}</span>
+              <div data-testid="content">{result.content}</div>
             </div>
           ))}
         </div>
@@ -109,6 +128,8 @@ test.each([
   ["skills_read", { name: "pptx" }],
   ["skill", { skill: "pptx" }],
   ["skills_list", {}],
+  ["skill_files", { path: "" }],
+  ["skill_files", { path: "standup/SKILL.md" }],
 ])(
   "routes %s to the skill step, not the generic tool step",
   (toolName, args) => {
@@ -138,8 +159,10 @@ test.each([
   ["skill", { skill: "pptx" }, "Read skill pptx"],
   ["load_skill", { name: "pptx" }, "Loaded skill pptx"],
   ["skills_list", { offset: 0 }, "Listed skills"],
+  ["skill_files", { path: "", offset: 0 }, "Listed skills you can edit"],
+  ["skill_files", { path: "standup/SKILL.md" }, "Read standup/SKILL.md"],
 ])(
-  "a finished %s call has its own title and no raw body",
+  "a finished %s call has its own title and no body without a result",
   (toolName, args, title) => {
     const onComplete = renderStep(call(toolName, args, "done"));
     expect(screen.getByTestId("done")).toHaveTextContent(title);
@@ -172,3 +195,56 @@ test("a call without a skill name falls back to the plain verb", () => {
   expect(screen.getByTestId("status")).toHaveTextContent(/^Loading skill$/);
   expect(screen.getByTestId("done")).toHaveTextContent(/^Loaded skill$/);
 });
+
+test("only a skill_files call without a path is a list", () => {
+  expect(isSkillListCall(call("skill_files", { path: " " }, "done"))).toBe(
+    true
+  );
+  expect(
+    isSkillListCall(call("skill_files", { path: "standup" }, "done"))
+  ).toBe(false);
+});
+
+const SKILL_LIST =
+  "Skills you can edit (folder, owner: description):\n- standup/ (yours): Standups.";
+const SKILL_MD = "---\nname: standup\n---\n\nKeep it short.";
+
+test.each([
+  ["skill_files", { path: "" }, SKILL_LIST],
+  [
+    "skill_files",
+    { path: "standup/" },
+    "Files of skill standup:\n- standup/SKILL.md",
+  ],
+  ["skills_list", {}, "- standup: Standups."],
+])("a %s list opens to what it listed, whole", (toolName, args, result) => {
+  renderStep(call(toolName, args, "done", result));
+  expect(screen.getByTestId("body")).toHaveTextContent("true");
+  const content = screen.getByTestId("content");
+  for (const line of result.split("\n"))
+    expect(content).toHaveTextContent(line);
+  expect(content).not.toHaveTextContent("SKILL.md\u2026");
+});
+
+test.each([
+  ["skill_files", { path: "standup/SKILL.md" }, "standup/SKILL.md"],
+  ["skills_read", { name: "standup" }, "standup/SKILL.md"],
+  ["skill", { skill: "standup" }, "standup/SKILL.md"],
+])(
+  "a %s read opens to the file under its path",
+  async (toolName, args, path) => {
+    renderStep(call(toolName, args, "done", SKILL_MD));
+    await waitForHighlightedCode("markdown");
+    const content = screen.getByTestId("content");
+    expect(content).toHaveTextContent(path);
+    expect(content).toHaveTextContent("Keep it short.");
+  }
+);
+
+test.each(["toolError", "rejected", "error"] as const)(
+  "a failed call (%s) opens to nothing, even after a result",
+  (end) => {
+    renderStep(call("skills_read", { name: "standup" }, end, SKILL_MD));
+    expect(screen.getByTestId("body")).toHaveTextContent("false");
+  }
+);

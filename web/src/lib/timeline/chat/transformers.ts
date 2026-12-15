@@ -158,8 +158,6 @@ function sendsInterrupt(packets: Packet[]): boolean {
 
 function chatStepStatus(packets: Packet[]): TimelineEntryStatus {
   const interrupted = sendsInterrupt(packets);
-  // A step that groups calls fails when every call failed, and ends when
-  // every call ended.
   const calls = packetsByCall(packets);
   if (calls.length === 0) return "streaming";
   const failed = calls.every((call) =>
@@ -184,8 +182,6 @@ export function runStatus(
 ): TimelineEntryStatus {
   const status = chatStepStatus(packets);
   if (!stopPacketSeen) return status;
-  // The end of the stream closes each open step with a synthetic end, which
-  // is not the step finishing.
   const closedByStop =
     status === "done" &&
     packets.some(
@@ -261,6 +257,37 @@ function callStep(
   return step;
 }
 
+function requestKey(packet: Packet): string | null {
+  switch (packet.obj.type) {
+    case PacketType.TOOL_APPROVAL_REQUEST:
+    case PacketType.TOOL_APPROVAL_RESOLVED:
+      return `${packet.obj.type}:${packet.obj.approval_id}`;
+    case PacketType.TOOL_QUESTION_REQUEST:
+    case PacketType.TOOL_QUESTION_RESOLVED:
+      return `${packet.obj.type}:${packet.obj.question_request_id}`;
+    default:
+      return null;
+  }
+}
+
+/** `call`, with the approval and question packets of `earlier` that it
+ *  lacks first. They take the placement of `call`'s report, so the step
+ *  reads them as packets of the same call. */
+function withRequestPackets(call: NestedCall, earlier: NestedCall): NestedCall {
+  const [first] = call.packets;
+  if (first === undefined) return call;
+  const has = new Set(call.packets.map(requestKey));
+  const missing = earlier.packets
+    .filter((packet) => {
+      const key = requestKey(packet);
+      return key !== null && !has.has(key);
+    })
+    .map((packet) => ({ ...packet, placement: first.placement }));
+  return missing.length === 0
+    ? call
+    : { ...call, packets: [...missing, ...call.packets] };
+}
+
 /**
  * Shows code mode as the tool calls it makes. Each nested call of a program
  * becomes its own step, as a direct call would; the program itself has no
@@ -286,7 +313,6 @@ export function expandCodeModeSteps(
   const directTurns = new Map<number, number>();
   // The key of each cell's first step; the keys of its calls derive from it.
   const cellKeys = new Map<number, string>();
-  // Cell keys of observations whose program is running.
   const runningCells = new Set<string>();
   const cellsWithCalls = new Set<string>();
   let nextTurn = 0;
@@ -336,8 +362,16 @@ export function expandCodeModeSteps(
         call.complete ||
         call.packets.length >= slot.call.packets.length
       ) {
-        slot.call = call;
-        out[slot.index] = callStep(call, key, step.groupKey, slot.turnIndex);
+        // A later report of the call keeps the call's approval packets,
+        // which can arrive on the card of an earlier report.
+        const reported = withRequestPackets(call, slot.call);
+        slot.call = reported;
+        out[slot.index] = callStep(
+          reported,
+          key,
+          step.groupKey,
+          slot.turnIndex
+        );
       }
     }
   }

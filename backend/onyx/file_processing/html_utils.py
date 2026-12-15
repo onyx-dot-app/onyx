@@ -31,11 +31,8 @@ class ParsedHTML(BaseModel):
 
 
 def strip_excessive_newlines_and_spaces(document: str) -> str:
-    # collapse repeated spaces into one
     document = re.sub(r" +", " ", document)
-    # remove trailing spaces
     document = re.sub(r" +[\n\r]", "\n", document)
-    # remove repeated newlines
     document = re.sub(r"[\n\r]+", "\n", document)
     return document.strip()
 
@@ -143,10 +140,8 @@ def format_document_soup(
                 list_element_start = False
         elif isinstance(e, bs4.element.Tag):
             in_table = e.find_parent(_TABLE_ELEMENT) is not None
-            # tr is for rows
             if e.name == "tr" and in_table:
                 text += "\n"
-            # td for data cell, th for header
             elif e.name in ["td", "th"] and in_table:
                 text += table_cell_separator
             elif in_table:
@@ -193,7 +188,6 @@ def web_html_cleanup(
         title = title_tag.text
         title_tag.extract()
 
-    # Heuristics based cleaning of elements based on css classes
     unwanted_classes = copy(WEB_CONNECTOR_IGNORED_CLASSES)
     if mintlify_cleanup_enabled:
         unwanted_classes.extend(MINTLIFY_UNWANTED)

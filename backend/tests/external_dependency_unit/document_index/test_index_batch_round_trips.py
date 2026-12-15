@@ -89,7 +89,6 @@ def test_index_batch_uses_one_delete_and_one_bulk(
     assert num_requests == 2
     assert existed == dict.fromkeys(doc_ids, False)
 
-    # Re-index the same docs: the old chunks go and the docs count as existing.
     own_index._client.refresh_index()
     num_requests, existed = _index_batch_and_count_requests(
         own_index, doc_ids, old_count=CHUNKS_PER_DOC

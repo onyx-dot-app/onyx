@@ -1,7 +1,5 @@
-// A chat downloads as a transcript from the header's share menu, from the
-// chat's options menu in the sidebar, and from a project page's chat list.
 import { readFile } from "node:fs/promises";
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import type { Download } from "@playwright/test";
 import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";

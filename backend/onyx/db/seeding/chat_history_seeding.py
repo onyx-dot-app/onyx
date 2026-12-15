@@ -38,7 +38,6 @@ def seed_chat_history(
                 db_session, f"pytest_session_{y}", user_id, persona_id
             )
 
-        # randomize all session times
         logger.info("Seeding %s messages per session.", num_messages)
         rows = db_session.query(ChatSession).all()
         for x in range(len(rows)):
@@ -48,9 +47,6 @@ def seed_chat_history(
             row = rows[x]
             row.time_created = datetime.now(tz=timezone.utc) - timedelta(
                 days=random.randint(0, days)
-            )
-            row.time_updated = row.time_created + timedelta(
-                minutes=random.randint(0, 10)
             )
 
             root_message = get_or_create_root_message(row.id, db_session)
@@ -86,6 +82,11 @@ def seed_chat_history(
                     else MessageType.USER
                 )
                 parent_message = chat_message
+
+            # Set after the messages: each user message moves it to now.
+            row.time_updated = row.time_created + timedelta(
+                minutes=random.randint(0, 10)
+            )
 
         db_session.commit()
 

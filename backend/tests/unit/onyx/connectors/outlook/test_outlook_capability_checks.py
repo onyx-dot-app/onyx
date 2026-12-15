@@ -83,11 +83,6 @@ def _run(check_id: str, context: CapabilityCheckContext) -> None:
     _CHECKS_BY_ID[check_id].run(context)
 
 
-# ---------------------------------------------------------------------------
-# outlook_token_auth
-# ---------------------------------------------------------------------------
-
-
 def test_token_check_passes_on_a_token() -> None:
     _run("outlook_token_auth", check_context(healthy_gateway()))
 
@@ -132,11 +127,6 @@ def test_token_check_is_incomplete_when_the_token_endpoint_is_unreachable() -> N
         _run("outlook_token_auth", check_context(gateway))
 
 
-# ---------------------------------------------------------------------------
-# outlook_mailbox_listing
-# ---------------------------------------------------------------------------
-
-
 def test_listing_check_probes_one_user() -> None:
     gateway = healthy_gateway()
 
@@ -166,11 +156,6 @@ def test_listing_check_maps_401_to_expired_and_429_to_incomplete() -> None:
     gateway.list_mailbox_users.side_effect = graph_error(429, "TooManyRequests")
     with pytest.raises(UnexpectedValidationError):
         _run("outlook_mailbox_listing", check_context(gateway))
-
-
-# ---------------------------------------------------------------------------
-# outlook_mailbox_count
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -284,11 +269,6 @@ def test_only_the_mailbox_count_is_a_discovery_check() -> None:
     assert {check.check_id for check in checks if check.discovery} == {
         "outlook_mailbox_count"
     }
-
-
-# ---------------------------------------------------------------------------
-# outlook_mail_read
-# ---------------------------------------------------------------------------
 
 
 def test_mail_read_check_probes_the_first_configured_mailbox() -> None:
@@ -561,11 +541,6 @@ def test_mail_read_check_reports_a_configured_mailbox_that_does_not_exist() -> N
         )
 
 
-# ---------------------------------------------------------------------------
-# outlook_configured_groups
-# ---------------------------------------------------------------------------
-
-
 def test_groups_check_does_not_apply_without_groups() -> None:
     gateway = healthy_gateway()
 
@@ -608,11 +583,6 @@ def test_groups_check_maps_a_denied_listing_to_the_group_permission() -> None:
             "outlook_configured_groups",
             check_context(gateway, {"mailbox_groups": ["Sales"]}),
         )
-
-
-# ---------------------------------------------------------------------------
-# outlook_configured_mailboxes
-# ---------------------------------------------------------------------------
 
 
 def test_configured_check_does_not_apply_in_every_mailbox_mode() -> None:
@@ -706,11 +676,6 @@ def test_configured_check_does_not_apply_without_a_config(check_id: str) -> None
     gateway.resolve_groups.assert_not_called()
 
 
-# ---------------------------------------------------------------------------
-# the set
-# ---------------------------------------------------------------------------
-
-
 def test_check_ids_are_unique() -> None:
     checks = build_outlook_indexing_checks()
     assert len({check.check_id for check in checks}) == len(checks)
@@ -722,7 +687,6 @@ def test_healthy_tenant_passes_indexing() -> None:
         check_context(healthy_gateway(), {"mailboxes": [MAILBOX_ADDRESS]}),
     )
 
-    # The tenant mailbox count does not apply to a config that lists mailboxes.
     assert all(
         result.status is CapabilityCheckStatus.PASSED
         for result in results
@@ -730,11 +694,6 @@ def test_healthy_tenant_passes_indexing() -> None:
     )
     verdicts = compute_capability_verdicts({CredentialCapability.INDEXING}, results)
     assert verdicts[CredentialCapability.INDEXING] is CapabilityVerdict.PASSED
-
-
-# ---------------------------------------------------------------------------
-# outlook_calendar_read
-# ---------------------------------------------------------------------------
 
 
 def test_calendar_check_does_not_apply_when_calendars_are_off() -> None:
@@ -892,11 +851,6 @@ def test_calendar_check_is_skipped_on_a_credential_only_run() -> None:
     )
 
     assert results[0].status is CapabilityCheckStatus.SKIPPED
-
-
-# ---------------------------------------------------------------------------
-# outlook_doc_permission_sync
-# ---------------------------------------------------------------------------
 
 
 def test_perm_sync_check_proves_the_user_listing_under_its_own_capability() -> None:

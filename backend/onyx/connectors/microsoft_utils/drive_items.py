@@ -106,11 +106,8 @@ DRIVE_ITEM_SELECT_FIELDS = ",".join(
 # Graph closes the connection mid-body under throttling, so a streaming
 # download retries transport errors on top of its initial attempt.
 STREAM_DOWNLOAD_MAX_RETRIES = 3
-# The answers of an expired download target. A new request of /content
-# gives a new target, at most _REDIRECT_REFRESHES times.
 _EXPIRED_TARGET_STATUSES: frozenset[int] = frozenset({401, 403, 410})
 _REDIRECT_REFRESHES = 2
-# The answers of Graph's /content that point to the download host.
 _REDIRECT_STATUSES: frozenset[int] = frozenset({301, 302, 303, 307, 308})
 STREAM_CHUNK_SIZE = 64 * 1024
 
@@ -224,12 +221,10 @@ def extract_folder_path_from_parent_reference(
     if not parent_reference_path:
         return None
 
-    # Path format: /drives/{drive_id}/root:/folder/path
     if "root:/" in parent_reference_path:
         folder_path = parent_reference_path.split("root:/")[1]
         return folder_path or None
 
-    # Item is at drive root
     return None
 
 
@@ -458,8 +453,6 @@ def stream_response_to_buffer_with_cap(
                         and resp.status_code in THROTTLE_STATUSES
                         and parse_retry_after_seconds(resp.headers.get("Retry-After"))
                     ):
-                        # The pacer set the pause of the lane. The next
-                        # acquire waits for it and ends the wait on a stop.
                         sleep_time = None
             if redirect_to is not None:
                 break
@@ -492,7 +485,6 @@ def stream_response_to_buffer_with_cap(
     if redirect_to is not None and on_redirect is not None:
         # The redirect target has retries of its own.
         return on_redirect(redirect_to)
-    # Defensive: the loop either returns or re-raises on the final attempt.
     raise RuntimeError(
         f"Unreachable: streaming download retry loop exited without resolution "
         f"for {description}"
@@ -600,8 +592,6 @@ def download_graph_url_with_cap(
                 raise _ExpiredRedirectTarget(status) from error
             raise
 
-    # A target can expire during a long throttle wait. Then a new request of
-    # the Graph URL gives a new target, a few times at most.
     for refresh in range(_REDIRECT_REFRESHES + 1):
         try:
             return stream_response_to_buffer_with_cap(
@@ -749,7 +739,6 @@ def extract_drive_item_content(
                 status,
             )
 
-    # Fallback: download via Graph API /content endpoint
     if content_bytes is None and get_access_token and driveitem.drive_id:
         try:
             # The token is read for each try, after its limiter wait.

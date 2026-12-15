@@ -146,7 +146,6 @@ def _user_is_rate_limited_by_group(
     group_resets: list[datetime] = []
     for group_id, windows in windows_by_group.items():
         reset = latest_reset(exhausted_windows(windows, usage_by_group[group_id]))
-        # A group with room unblocks the user entirely.
         if reset is None:
             return
         group_resets.append(reset)

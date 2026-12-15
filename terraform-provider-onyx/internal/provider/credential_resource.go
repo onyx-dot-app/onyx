@@ -150,8 +150,6 @@ func (r *credentialResource) ConfigValidators(_ context.Context) []resource.Conf
 	}
 }
 
-// upsertFromModel builds the create/replace body. The payload is always taken
-// from configuration — the server copy is masked.
 func (r *credentialResource) upsertFromModel(ctx context.Context, model credentialResourceModel, credentialJSON jsontypes.Normalized, diags *diag.Diagnostics) (client.CredentialUpsert, bool) {
 	payload, ok := jsonObjectFromNormalized(credentialJSON, "credential_json", diags)
 	if !ok {

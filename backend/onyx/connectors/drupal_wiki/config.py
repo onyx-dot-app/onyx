@@ -13,7 +13,6 @@ from onyx.connectors.field_policy import (
 from onyx.connectors.planning_rule import ConnectorChangeOverride
 
 _COSMETIC = FieldPolicy(FieldClass.COSMETIC)
-# Attachments and images become sections of their page's document.
 _BEHAVIOR = FieldPolicy(FieldClass.BEHAVIOR)
 # Empty means "all spaces" only when the other list is also empty;
 # drupal_wiki_planning_rule handles that case.
@@ -23,7 +22,6 @@ _SELECTION = FieldPolicy(FieldClass.SCOPE, scope=ScopeInclude(empty_means_all=Fa
 class DrupalWikiConnectorConfig(BaseUrlCredentialBinding, ConnectorConfig):
     model_config = ConfigDict(extra="allow")
 
-    # Document ids are page URLs built from the base URL.
     base_url: Annotated[str, FieldPolicy(FieldClass.IDENTITY)]
     spaces: Annotated[list[str] | None, _SELECTION] = None
     pages: Annotated[list[str] | None, _SELECTION] = None

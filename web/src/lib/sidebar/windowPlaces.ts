@@ -21,9 +21,7 @@ export function getWindowPlaces(): WindowPlaces {
         );
         if (href) places[windowName] = href;
       }
-    } catch {
-      // Blocked storage: the places hold for this page only.
-    }
+    } catch {}
   }
   return places;
 }
@@ -63,9 +61,7 @@ function update(
     try {
       if (href) window.sessionStorage.setItem(key, href);
       else window.sessionStorage.removeItem(key);
-    } catch {
-      // Blocked or full storage: this place holds for this page only.
-    }
+    } catch {}
   }
   for (const listener of listeners) listener();
 }

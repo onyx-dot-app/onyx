@@ -16,7 +16,6 @@ SIDECAR_PUSH_PATH = "/push"
 PUSH_DAEMON_PORT = 8731
 SIDECAR_FILESYSTEM_LIST_PATH = "/filesystem/list"
 SIDECAR_OUTPUTS_MANIFEST_PATH = "/filesystem/outputs-manifest"
-# Count all examined entries, including directories and ignored names.
 MANIFEST_MAX_ENTRIES = 10_000
 SIDECAR_SNAPSHOT_CREATE_PATH = "/snapshot/create"
 SIDECAR_SNAPSHOT_RESTORE_PREFIX = "/snapshot/restore"
@@ -55,9 +54,6 @@ class SnapshotCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     session_id: UUID
-
-
-# Restore has no response body. Failures raise, success is the 204.
 
 
 class FilesystemListRequest(BaseModel):

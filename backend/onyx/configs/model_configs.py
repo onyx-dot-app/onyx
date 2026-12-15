@@ -51,7 +51,6 @@ DEFAULT_TOKENIZER_MODEL = (
     os.environ.get("DOCUMENT_ENCODER_MODEL") or PREVIOUS_DEFAULT_DOCUMENT_ENCODER_MODEL
 )
 
-# Old default model settings, which are needed for an automatic easy upgrade
 OLD_DEFAULT_DOCUMENT_ENCODER_MODEL = "thenlper/gte-small"
 OLD_DEFAULT_MODEL_DOC_EMBEDDING_DIM = 384
 OLD_DEFAULT_MODEL_NORMALIZE_EMBEDDINGS = False
@@ -60,8 +59,6 @@ OLD_DEFAULT_MODEL_NORMALIZE_EMBEDDINGS = False
 # Currently unused
 SIM_SCORE_RANGE_LOW = float(os.environ.get("SIM_SCORE_RANGE_LOW") or 0.0)
 SIM_SCORE_RANGE_HIGH = float(os.environ.get("SIM_SCORE_RANGE_HIGH") or 1.0)
-# Certain models like e5, BGE, etc use a prefix for asymmetric retrievals (query generally shorter than docs)
-# An env var set to "" stays "" (no fallback to the default).
 ASYM_QUERY_PREFIX = _MODEL_ENV.get(
     "ASYM_QUERY_PREFIX",
     _DOCUMENT_ENCODER_SPEC.query_prefix if _DOCUMENT_ENCODER_SPEC else "search_query: ",
@@ -76,7 +73,6 @@ ASYM_PASSAGE_PREFIX = _MODEL_ENV.get(
 )
 # Purely an optimization, memory limitation consideration
 
-# User's set embedding batch size overrides the default encoding batch sizes
 EMBEDDING_BATCH_SIZE = int(os.environ.get("EMBEDDING_BATCH_SIZE") or 0) or None
 
 BATCH_SIZE_ENCODE_CHUNKS = EMBEDDING_BATCH_SIZE or 8
@@ -84,22 +80,14 @@ BATCH_SIZE_ENCODE_CHUNKS = EMBEDDING_BATCH_SIZE or 8
 BATCH_SIZE_ENCODE_CHUNKS_FOR_API_EMBEDDING_SERVICES = EMBEDDING_BATCH_SIZE or 512
 
 
-#####
-# Generative AI Model Configs
-#####
-
 # NOTE: the 2 below should only be used for dev.
 GEN_AI_API_KEY = os.environ.get("GEN_AI_API_KEY")
 GEN_AI_MODEL_VERSION = os.environ.get("GEN_AI_MODEL_VERSION")
 
-# Fallback OpenAI model when no recommended or configured default exists.
 DEFAULT_OPENAI_MODEL = "gpt-6-luna"
 
-# Override the auto-detection of LLM max context length
 GEN_AI_MAX_TOKENS = int(os.environ.get("GEN_AI_MAX_TOKENS") or 0) or None
 
-# Set this to be enough for an answer + quotes. Also used for Chat
-# This is the minimum token context we will leave for the LLM to generate an answer
 GEN_AI_NUM_RESERVED_OUTPUT_TOKENS = int(
     os.environ.get("GEN_AI_NUM_RESERVED_OUTPUT_TOKENS") or 1024
 )
@@ -110,8 +98,6 @@ GEN_AI_MODEL_FALLBACK_MAX_TOKENS = int(
     os.environ.get("GEN_AI_MODEL_FALLBACK_MAX_TOKENS") or 32000
 )
 
-# Fraction of max_input_tokens to hold back when fitting history: headroom for
-# tiktoken undercounting the provider's tokenizer and overflowing the context.
 GEN_AI_INPUT_TOKEN_SAFETY_MARGIN = float(
     os.environ.get("GEN_AI_INPUT_TOKEN_SAFETY_MARGIN") or 0.05
 )
@@ -125,13 +111,10 @@ if not 0.0 <= GEN_AI_INPUT_TOKEN_SAFETY_MARGIN < 1.0:
 
 GEN_AI_TEMPERATURE = float(os.environ.get("GEN_AI_TEMPERATURE") or 0)
 
-# should be used if you are using a custom LLM inference provider that doesn't support
-# streaming format AND you are still using the langchain/litellm LLM class
 DISABLE_LITELLM_STREAMING = (
     os.environ.get("DISABLE_LITELLM_STREAMING") or "false"
 ).lower() == "true"
 
-# extra headers to pass to LiteLLM
 LITELLM_EXTRA_HEADERS: dict[str, str] | None = None
 _LITELLM_EXTRA_HEADERS_RAW = os.environ.get("LITELLM_EXTRA_HEADERS")
 if _LITELLM_EXTRA_HEADERS_RAW:
@@ -146,7 +129,6 @@ if _LITELLM_EXTRA_HEADERS_RAW:
             "Failed to parse LITELLM_EXTRA_HEADERS, must be a valid JSON object"
         )
 
-# if specified, will pass through request headers to the call to the LLM
 LITELLM_PASS_THROUGH_HEADERS: list[str] | None = None
 _LITELLM_PASS_THROUGH_HEADERS_RAW = os.environ.get("LITELLM_PASS_THROUGH_HEADERS")
 if _LITELLM_PASS_THROUGH_HEADERS_RAW:

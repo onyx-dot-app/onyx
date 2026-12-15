@@ -63,7 +63,6 @@ WAIT_TOOL = {
     },
 }
 
-# The Claude shapes of the same operations (backend code_mode/shapes.py).
 CLAUDE_RUN_TOOL = {
     "type": "function",
     "function": {

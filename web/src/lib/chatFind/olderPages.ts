@@ -9,7 +9,6 @@ function olderPagesState(sessionId: string) {
   return {
     hasOlder: session?.hasOlderMessages ?? false,
     loading: session?.isLoadingOlderMessages ?? false,
-    // A failed page turns `hasOlder` off, but the messages are still missing.
     missing:
       (session?.hasOlderMessages ?? false) ||
       (session?.olderMessagesFailed ?? false),

@@ -13,7 +13,6 @@ import os
 _MOCK_URL = os.environ.get("MOCK_SHAREPOINT_URL", "").strip()
 
 if _MOCK_URL:
-    # This directory is on the path when this file runs.
     from mock_sharepoint.patch_onyx import (  # ty: ignore[unresolved-import]
         install_for_process,
     )

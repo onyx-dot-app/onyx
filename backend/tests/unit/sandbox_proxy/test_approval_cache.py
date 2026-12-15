@@ -67,6 +67,11 @@ class _MemoryCache(CacheBackend):
         self.values[key] = str(count).encode()
         return count
 
+    def decr(self, key: str) -> int:
+        count = int(self.values.get(key, b"0")) - 1
+        self.values[key] = str(count).encode()
+        return count
+
     def delete(self, key: str) -> None:
         self.values.pop(key, None)
 
@@ -76,6 +81,13 @@ class _MemoryCache(CacheBackend):
         for key in list(self.values):
             if key.startswith(prefix):
                 self.delete(key)
+
+    def delete_all_keys(self) -> None:
+        self.values.clear()
+        self.sets.clear()
+
+    def count_keys(self) -> int:
+        return len(self.values.keys() | self.sets.keys())
 
     def exists_many(self, keys: Collection[str]) -> builtins.set[str]:
         return {key for key in keys if key in self.values}

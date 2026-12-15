@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from ee.onyx.server.license.models import CustomerTier
 from onyx.db.usage import UsageType
@@ -26,6 +26,18 @@ class ProductGatingRequest(BaseModel):
     application_status: ApplicationStatus
 
 
+class TenantDecommissionRequest(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    tenant_id: str
+    dry_run: bool
+
+
+class TenantDecommissionResponse(BaseModel):
+    status: Literal["would_decommission", "refused", "accepted"]
+    reason: str | None = None
+
+
 class ProductGatingFullSyncRequest(BaseModel):
     gated_tenant_ids: list[str]
 
@@ -33,10 +45,11 @@ class ProductGatingFullSyncRequest(BaseModel):
 class TenantUsageLimitState(BaseModel):
     """What the control plane says about one playground tenant's limits."""
 
-    # When the trial started. Periods that count from the trial start begin here.
     trial_start: datetime | None = None
-    # Overrides by usage type, for example {"llm_cost_cents": 10000}. Each one
-    # replaces the plan's amount. It is not added to it.
+    # When the trial ends. A sales extension moves it.
+    trial_end: datetime | None = None
+    # When the read-only week after the trial ends and the data is deleted.
+    delete_at: datetime | None = None
     limits: dict[UsageType, int] = {}
 
     @field_validator("limits", mode="before")
@@ -127,6 +140,40 @@ class TenantDeletionPayload(BaseModel):
     email: str
 
 
+class TenantDataDeleteRequest(BaseModel):
+    tenant_id: str
+
+
+class TenantDataCounts(BaseModel):
+    """What one tenant still has in each store."""
+
+    opensearch_chunks: int
+    s3_objects: int
+    redis_keys: int
+    # Shards whose database still has the tenant's schema.
+    schema_shards: list[str]
+    catalog_rows: int
+
+    def nothing_left(self) -> bool:
+        return (
+            self.opensearch_chunks == 0
+            and self.s3_objects == 0
+            and self.redis_keys == 0
+            and not self.schema_shards
+            and self.catalog_rows == 0
+        )
+
+
+class TenantDataDeleteReport(BaseModel):
+    tenant_id: str
+    # "deleted": nothing is left in any store.
+    # "in_progress": something is left; ask again later.
+    # "refused": something is left but must not be deleted now (see `reason`).
+    status: Literal["deleted", "in_progress", "refused"]
+    reason: str | None = None
+    counts: TenantDataCounts
+
+
 class AnonymousUserPath(BaseModel):
     anonymous_user_path: str | None
 
@@ -163,6 +210,16 @@ class SignUpDomainState(str, Enum):
     EMAIL_USED = "email_used"
     ACTIVE_TENANT = "active_tenant"
     LIMIT_REACHED = "limit_reached"
+
+
+class CompanyInfoResponse(BaseModel):
+    """The control plane's answer to `POST /company-info`."""
+
+    found: bool
+    company_name: str | None = None
+    industry: str | None = None
+    employee_count: int | None = None
+    size: str | None = None
 
 
 class TenantByDomainResponse(BaseModel):

@@ -88,6 +88,29 @@ the check it uses, for a layout that needs it too. `useRenderedPathname(base)`
 names the page on screen while the URL is ahead of it, for a layout that wraps
 the page by route and must not change the wrapper under the page being left.
 
+## KeptPage
+
+Keeps a page mounted and hidden while another page shows, so showing it again
+does not render it again. Hidden, it keeps the URL it last showed at.
+
+- `ShownOnly` renders its children only while their `KeptPage` shows. Use it
+  for what renders outside the page's box: a portal, a modal, a hotkey, or a
+  panel in a layout slot.
+- `useKeptPageShown()` tells the same, for an effect that must not act while
+  hidden. A hidden page's effects keep running, and `go` from a hidden page
+  changes the shown page's URL.
+- `useUrl(select)`, `useUrlPathname()` and `useUrlQuery()` read the URL at once
+  after `go`, before `usePathname` and `useSearchParams` follow.
+  `subscribeUrl(listener)` calls `listener` on each `go`, Back and Forward.
+- `CurrentUrl` wraps one item of a long list of links. The item gets the URL
+  only while it is current, so a navigation renders two items, not the list.
+
+```tsx
+<KeptPage shown={chatShown}>
+  <ChatPage />
+</KeptPage>
+```
+
 ## clampedBack and history
 
 Each entry `go` creates records its depth into the app in `history.state`. An

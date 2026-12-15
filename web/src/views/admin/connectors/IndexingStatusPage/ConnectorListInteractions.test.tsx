@@ -21,7 +21,6 @@ const RUNS_PATH = "/api/manage/admin/cc-pair/1/runs";
 const HOUR_MS = 60 * 60 * 1000;
 const THREE_DAYS_MS = 72 * HOUR_MS;
 
-// A finished run older than the expanded row's default 24 h window.
 const OLD_RUN = {
   kind: "indexing",
   time_created: new Date(Date.now() - THREE_DAYS_MS).toISOString(),
@@ -92,7 +91,6 @@ beforeEach(() => {
     if (url.pathname !== CONNECTORS_PATH) {
       return new Promise<Response>(() => {});
     }
-    // The running pill sends both live buckets as repeated params.
     statusParams.push(url.searchParams.getAll("status").join(",") || null);
     return jsonResponse(page);
   }) as typeof fetch;

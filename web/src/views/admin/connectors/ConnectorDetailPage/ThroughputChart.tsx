@@ -30,7 +30,6 @@ import type {
   CCPairThroughputWindow,
 } from "@/lib/connectors/types";
 
-// Re-exported for the chart's tests, which import it from here.
 export { binsForWidth } from "@/lib/connectors/throughput";
 
 const BARS_HEIGHT = 48;
@@ -46,7 +45,6 @@ const TICK_MINUTES = {
   all: null,
 } satisfies Record<CCPairThroughputWindow, number | null>;
 
-// All time labels the coarsest of these that still fits this many labels.
 const SPAN_TICK_MINUTES = [
   1,
   5,
@@ -75,7 +73,6 @@ function spanTickMinutes(spanMs: number): number {
 /** A window a picker offers. */
 export type PickerWindow = CCPairThroughputWindow;
 
-// The pair chart has no 1h window: one hour of a pair is too few runs to read.
 export const PAIR_WINDOWS: readonly PickerWindow[] = ["24h", "7d", "all"];
 /** The window a pair's chart and run lists open on. */
 export const DEFAULT_PAIR_WINDOW: PickerWindow = "24h";
@@ -467,7 +464,6 @@ function CenteredInside({ at, className, children }: CenteredInsideProps) {
         right: `${Math.max(0, 1 - 2 * at) * 100}%`,
       }}
     >
-      {/* raw-ok: auto margins center it while it fits and resolve to zero once it does not */}
       <div dir="ltr" className="mx-auto w-max">
         {children}
       </div>
@@ -604,7 +600,6 @@ export function ThroughputBars({
     if (Number.isFinite(index)) return Math.min(count - 1, Math.max(0, index));
     return markAt(event.target)?.index ?? null;
   }
-  // Picking the one picked slice again clears it.
   function pickSpan({ from, to }: SliceSpan) {
     const first = slices[from];
     const last = slices[to];
@@ -628,7 +623,6 @@ export function ThroughputBars({
           }
     );
   }
-  // The drag ends on release or when the pointer leaves the bars, and picks what it covered.
   function endDrag() {
     if (dragged === null) return;
     setDrag(null);
@@ -679,7 +673,6 @@ export function ThroughputBars({
     };
   }
 
-  // The hover and click target of a status line, with the attributes markAt reads.
   function lineTargetProps(kind: StatusLineKind, slice: Slice, index: number) {
     return {
       "data-testid": "chart-status-line",
@@ -720,7 +713,6 @@ export function ThroughputBars({
           alignItems="stretch"
           gap={0}
           height={height / 16}
-          // A sideways touch swipe drags the brush, while a vertical one still scrolls.
           className={cn(
             "relative touch-pan-y select-none border-b border-border-01",
             onRangeSelect !== undefined && "cursor-pointer"
@@ -777,7 +769,6 @@ export function ThroughputBars({
                 width="auto"
                 className="relative flex-1 hover:bg-background-tint-02 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-border-04"
               >
-                {/* raw-ok: a bar sized to its count, below every Opal size step */}
                 <div
                   ref={(element) => {
                     barRefs.current[index] = element;
@@ -792,7 +783,6 @@ export function ThroughputBars({
                   }}
                   onBlur={() => hideTip(mark)}
                   onKeyDown={(event) => barKeyDown(event, index)}
-                  // Screen readers activate a button with a bare click and no pointer events.
                   onClick={() => {
                     if (!releasePicked.current)
                       pickSpan({ from: index, to: index });
@@ -807,7 +797,6 @@ export function ThroughputBars({
             );
           })}
           {held !== null && (
-            // raw-ok: a 1px guide over the bars, below every Opal size step
             <div
               className="pointer-events-none absolute inset-y-0 border-s border-dashed border-border-03"
               style={{ insetInlineStart: percentOf(held + 0.5, count) }}
@@ -827,7 +816,6 @@ export function ThroughputBars({
                   }}
                 />
                 <CenteredInside at={at} className="top-1">
-                  {/* raw-ok: DM Mono at 10px has no Text preset */}
                   <span className="block whitespace-nowrap text-[10px] leading-3 text-text-03 [font-family:var(--font-dm-mono)]">
                     {formatTickLabel(format, tick, tickMinutes)}
                   </span>
@@ -841,7 +829,6 @@ export function ThroughputBars({
         {slices.map((slice, index) => {
           const single = slotKind(slice);
           return (
-            // Three thirds per slot, each line centered in its own. The line's third takes the pointer, or the whole slot when it holds one kind.
             <Section
               key={index}
               flexDirection="row"
@@ -863,7 +850,6 @@ export function ThroughputBars({
                     {...(single === null &&
                       lineTargetProps(kind, slice, index))}
                   >
-                    {/* raw-ok: a 1.5px line, below every Opal size step */}
                     <div
                       className={cn(
                         "h-full w-[1.5px] rounded-[2px]",

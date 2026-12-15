@@ -3,11 +3,12 @@
 import React, { createContext, useContext, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Line, Presence, Text } from "@opal/components";
-import { LineLoader } from "@opal/loaders";
+import ApprovalStatus from "@/sections/approvals/ApprovalStatus";
+import { LineLoader, TextLoader } from "@opal/loaders";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 import { useRevealOnOpen } from "@/lib/chatScroll/hooks";
-import type { TimelineEntryStatus } from "@/lib/timeline/types";
+import type { TimelineEntryStatus, StepNote } from "@/lib/timeline/types";
 
 /** The open steps of a run card, kept while the card folds and reopens. */
 export interface RunStepOpenState {
@@ -53,14 +54,20 @@ export interface RunStepProps {
   status: TimelineEntryStatus;
   /** The step kind's icon; a running or failed step shows its status. */
   icon?: IconFunctionComponent;
-  /** The title while the step runs, and after it fails or is stopped. */
+  /** The title while the step runs. */
   title?: string | RichStr;
   /** The title once the step is done. Defaults to `title`. */
   doneTitle?: string | RichStr;
+  /** The title while the step waits or after it stopped: the call's name,
+   *  with no verb. Defaults to `title`. */
+  neutralTitle?: string | RichStr;
   /** The title's identity: a new key swaps the title. Defaults to its text. */
   titleKey?: React.Key;
   /** Rendered at the end of the header, before the chevron. */
   headerAccessory?: React.ReactNode;
+  /** A short status at the end of the header, such as what the step waits
+   *  for. */
+  note?: StepNote;
   /** The step's body; `null` for a step with nothing to show. */
   body?: React.ReactNode;
   /** Start open. */
@@ -94,8 +101,10 @@ export function RunStep({
   icon,
   title,
   doneTitle,
+  neutralTitle,
   titleKey,
   headerAccessory,
+  note,
   body = null,
   defaultExpanded = false,
   hideHeader = false,
@@ -109,16 +118,17 @@ export function RunStep({
   const shared = openState !== null && id !== undefined;
   const open = shared ? openState.openIds.has(id) : localOpen;
   const toggle = () => {
-    // A run card's step list reveals its own steps.
     if (!(shared && openState.contained)) onToggle(!open);
     if (shared) openState.setOpen(id, !open);
     else setLocalOpen(!open);
   };
 
-  // A failed step has finished too: it shows how it ended, e.g. "failed
-  // (HTTP 401)".
   const shownTitle =
-    status === "done" || status === "error" ? (doneTitle ?? title) : title;
+    status === "done" || status === "error"
+      ? (doneTitle ?? title)
+      : status === "waiting" || status === "stopped"
+        ? (neutralTitle ?? title)
+        : title;
   // A running step can always be opened (it still starts closed): before its
   // first content arrives, its body is a loading shimmer. A finished step
   // with nothing to show is a static row, so a click cannot open it.
@@ -140,23 +150,56 @@ export function RunStep({
       }
     : { expandable: false as const };
 
+  // A rejected approval shows as the step's red warning icon, with no text.
+  const rejected = typeof note === "object" && note.state === "rejected";
   return (
     <div ref={rowRef} data-run-step-id={id}>
       <Line
-        icon={statusIcon(status) ?? icon ?? STEP_ICONS.thinking}
+        icon={
+          rejected
+            ? STEP_ICONS.rejected
+            : (statusIcon(status) ?? icon ?? STEP_ICONS.thinking)
+        }
         title={shownTitle ?? ""}
         titleKey={titleKey}
         shimmer={status === "streaming"}
-        // A failed step says so in one red word. The row is not tinted. Any
-        // other step passes its accessory alone, so a row without one keeps
-        // the whole width for its title.
+        // A failed step says so in one red word. The row is not tinted. A
+        // step without an accessory or a note keeps the whole width for its
+        // title.
         rightChildren={
-          status === "error" ? (
+          status === "error" || note ? (
             <>
               {headerAccessory}
-              <Text font="secondary-body" color="status-error-05" maxLines={1}>
-                {t("stepFailed.label")}
-              </Text>
+              {/* A step's approval request shows its state. Another step
+                  that waits on the user shimmers its note, as running work
+                  shimmers its title. */}
+              {typeof note === "object" ? (
+                <ApprovalStatus
+                  requestIds={note.requestIds}
+                  state={note.state}
+                  owner={note.owner}
+                />
+              ) : (
+                note &&
+                (status === "waiting" ? (
+                  <TextLoader font="figure-small-label" truncate>
+                    {note}
+                  </TextLoader>
+                ) : (
+                  <Text font="secondary-body" color="text-03" maxLines={1}>
+                    {note}
+                  </Text>
+                ))
+              )}
+              {status === "error" && (
+                <Text
+                  font="secondary-body"
+                  color="status-error-05"
+                  maxLines={1}
+                >
+                  {t("stepFailed.label")}
+                </Text>
+              )}
             </>
           ) : (
             headerAccessory
@@ -165,7 +208,6 @@ export function RunStep({
         // Filled while open; otherwise only on hover.
         filled={hasBody && open}
         onClick={hasBody ? toggle : undefined}
-        // The body starts under the title text.
         bodyInset="title"
         {...cardBody}
       />

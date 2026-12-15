@@ -92,11 +92,8 @@ class SearchDocWithContent(SearchDoc):
 class SearchFullResponse(BaseModel):
     all_executed_queries: list[str]
     search_docs: list[SearchDocWithContent]
-    # Reasoning tokens output by the LLM for the document selection
     doc_selection_reasoning: str | None = None
-    # This a list of document ids that are in the search_docs list
     llm_selected_doc_ids: list[str] | None = None
-    # Error message if the search failed partway through
     error: str | None = None
 
 

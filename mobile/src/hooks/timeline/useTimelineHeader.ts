@@ -13,7 +13,6 @@ import { isDisplayPacket, isToolPacket } from "@/chat/timeline/packetUtils";
 import { customToolLabel } from "@/chat/timeline/toolDisplay";
 import { TurnGroup } from "@/chat/timeline/transformers";
 
-// What a waiting response waits for from the user.
 export type AwaitingUser = "approval" | "answer";
 
 const AWAITING_HEADER: Record<AwaitingUser, string> = {

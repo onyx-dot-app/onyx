@@ -5,30 +5,51 @@ import { Button, Card } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgCheckCircle, SvgHelpCircle, SvgSlash } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
-import type { PolicyValue } from "@/lib/integrations/types";
+import type { EffectivePolicy, PolicyValue } from "@/lib/integrations/types";
+import { cn } from "@opal/utils";
 
 interface PolicyToggleProps {
-  /** `null` presses no button, for a value that is not set. */
-  value: PolicyValue | null;
+  /** `null` presses no button, for a value that is not set. A run's Auto
+   *  presses none: it is never a value that a person picks. */
+  value: EffectivePolicy | null;
   disabled?: boolean;
   /** Values that stay unavailable while the other values can change. */
-  disabledValues?: readonly PolicyValue[];
+  disabledValues?: readonly EffectivePolicy[];
   label?: string;
+  /** Each choice shows its name beside its icon, not only in a tooltip. */
+  showLabels?: boolean;
   onChange: (value: PolicyValue) => void;
 }
 
 export interface PolicyOption {
   value: PolicyValue;
   label: string;
+  /** What the choice does, in words for a user who does not know the term. */
+  description: string;
   icon: IconFunctionComponent;
 }
 
 export function usePolicyOptions(): PolicyOption[] {
   const t = useTranslations("actions.policyToggle");
   return [
-    { value: "allow", label: t("always.label"), icon: SvgCheckCircle },
-    { value: "ask", label: t("ask.label"), icon: SvgHelpCircle },
-    { value: "blocked", label: t("deny.label"), icon: SvgSlash },
+    {
+      value: "allow",
+      label: t("always.label"),
+      description: t("always.description"),
+      icon: SvgCheckCircle,
+    },
+    {
+      value: "ask",
+      label: t("ask.label"),
+      description: t("ask.description"),
+      icon: SvgHelpCircle,
+    },
+    {
+      value: "blocked",
+      label: t("deny.label"),
+      description: t("deny.description"),
+      icon: SvgSlash,
+    },
   ];
 }
 
@@ -38,6 +59,7 @@ export default function PolicyToggle({
   disabled = false,
   disabledValues = [],
   label,
+  showLabels = false,
 }: PolicyToggleProps) {
   const policyOptions = usePolicyOptions();
 
@@ -53,18 +75,35 @@ export default function PolicyToggle({
           aria-label={label}
         >
           {policyOptions.map((option) => (
-            <Button
+            // The chosen option sits on a raised surface, like the selected
+            // tab of contained Tabs; the others keep a clear border so the
+            // row does not shift. Opal has no pressed-button group with this
+            // surface, so it is drawn here.
+            <span
               key={option.value}
-              icon={option.icon}
-              disabled={disabled || disabledValues.includes(option.value)}
-              aria-pressed={value === option.value}
-              aria-label={option.label}
-              tooltip={option.label}
-              size="sm"
-              prominence="tertiary"
-              interaction={value === option.value ? "hover" : undefined}
-              onClick={() => onChange(option.value)}
-            />
+              className={cn(
+                "rounded-08 border",
+                value === option.value
+                  ? "bg-background-neutral-00 border-border-01 shadow-box-00"
+                  : "border-transparent"
+              )}
+            >
+              <Button
+                icon={option.icon}
+                disabled={disabled || disabledValues.includes(option.value)}
+                aria-pressed={value === option.value}
+                aria-label={showLabels ? undefined : option.label}
+                tooltip={option.description}
+                size="sm"
+                // No hover fill, so the chosen option's surface stays
+                // white; hover only darkens the icon.
+                prominence="internal"
+                interaction={value === option.value ? "active" : undefined}
+                onClick={() => onChange(option.value)}
+              >
+                {showLabels ? option.label : undefined}
+              </Button>
+            </span>
           ))}
         </Section>
       </Card>

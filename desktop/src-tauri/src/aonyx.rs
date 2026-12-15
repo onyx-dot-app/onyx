@@ -281,7 +281,6 @@ pub fn step_aside_for_file_choosers(window: &tauri::WebviewWindow) {
         use webkit2gtk::WebViewExt;
         webview.inner().connect_run_file_chooser(move |_, _| {
             apply(&app, true);
-            // WebKitGTK's own handler opens the chooser.
             false
         });
     });

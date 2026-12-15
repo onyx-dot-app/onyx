@@ -148,7 +148,6 @@ def test_deletion_runs_in_bounded_batches_then_finalizes(
             celery_app, seeded.cc_pair_id, db_session, MagicMock(), TENANT_ID
         )
         assert generated == PASS_SIZE
-        # The whole pass fits in one cleanup task.
         assert celery_app.send_task.call_count == 1
         assert len(_queued_doc_ids(celery_app)) == PASS_SIZE
         assert redis_connector.delete.get_remaining() == 1
@@ -169,7 +168,6 @@ def test_deletion_runs_in_bounded_batches_then_finalizes(
         assert len(_queued_doc_ids(celery_app)) == DOC_COUNT
         _assert_fence(seeded, num_docs_queued=DOC_COUNT, docs_remaining=1)
 
-        # The last pass drains with nothing linked: the deletion finalizes.
         _drain_batch(db_session, seeded, 1)
         _run_monitor(seeded, celery_app)
 

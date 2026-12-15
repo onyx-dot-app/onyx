@@ -52,7 +52,6 @@ class MockWebProvider(WebSearchProvider, WebProviderController):
 
 
 def add_web_provider_to_db(db_session: Session) -> None:
-    # Write a provider to the database
     if fetch_web_search_provider_by_name(name="Test Provider 2", db_session=db_session):
         return
 
@@ -83,10 +82,8 @@ def use_mock_web_provider(
 ) -> Generator[WebProviderController, None, None]:
     web_provider = MockWebProvider()
 
-    # Write the tool to the database
     add_web_provider_to_db(db_session)
 
-    # override the build function
     with patch(
         "onyx.tools.tool_implementations.web_search.web_search_tool.build_search_provider_from_config",
         return_value=web_provider,

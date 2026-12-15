@@ -22,8 +22,7 @@ import { CopyButton } from "@opal/components";
 
 ```tsx
 <CopyButton
-  getCopyText={() => "plain text fallback"}
-  getHtmlContent={() => "<b>rich</b> content"}
+  getCopyContent={() => ({ text: "rich content", html: "<b>rich</b> content" })}
 />
 ```
 
@@ -31,8 +30,9 @@ import { CopyButton } from "@opal/components";
 
 | Prop             | Type                    | Default                               | Description                                                                                                                          |
 | ---------------- | ----------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `getCopyText`    | `() => string`          | —                                     | **Required.** Returns the text written to the clipboard.                                                                             |
-| `getHtmlContent` | `() => string`          | `undefined`                           | Optional HTML content for rich copy. Falls back to `getCopyText` when the Clipboard API is unavailable.                              |
+| `getCopyContent` | `() => { text: string; html: string }` | — | Produces rich and plain text in one call. If the clipboard rejects HTML, the button copies plain text. |
+| `getCopyText`    | `() => string`          | —                                     | Returns plain text. Use this or `getCopyContent`.                                                                             |
+| `getHtmlContent` | `() => string`          | `undefined`                           | Optional HTML alongside `getCopyText`.                              |
 | `children`       | `string`                | `undefined`                           | Optional label. When provided the button renders with text; when omitted it is icon-only.                                            |
 | `tooltip`        | `string`                | `"Copy"` (icon-only) / none (labeled) | Tooltip text shown on hover. Icon-only buttons default to `"Copy"`; labeled buttons show no tooltip unless one is passed explicitly. |
 | `prominence`     | `ButtonProminence`      | `"tertiary"`                          | Visual prominence level.                                                                                                             |

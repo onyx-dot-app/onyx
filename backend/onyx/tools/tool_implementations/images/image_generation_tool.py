@@ -23,7 +23,6 @@ from onyx.image_gen.factory import get_image_generation_provider
 from onyx.image_gen.generation import (
     generate_images_with_provider,
     is_image_generation_configured,
-    resolve_image_size,
 )
 from onyx.image_gen.interfaces import (
     ImageGenerationProviderCredentials,
@@ -61,7 +60,6 @@ from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
-# Check cancellation while provider requests are in progress.
 CANCELLATION_POLL_INTERVAL = 5.0
 
 
@@ -88,6 +86,7 @@ class ImageGenerationTool(Tool):
         self.provider = provider
         self.num_imgs = num_imgs
 
+        self._credentials = image_generation_credentials
         self.img_provider = get_image_generation_provider(
             provider, image_generation_credentials
         )
@@ -140,14 +139,13 @@ class ImageGenerationTool(Tool):
         shape: ImageShape,
         reference_images: list[ReferenceImage] | None = None,
     ) -> ImageGenerationResponse:
-        size = resolve_image_size(self.model, shape)
-        logger.debug("Generating image with model: %s, size: %s", self.model, size)
         try:
             generated = generate_images_with_provider(
                 provider=self.img_provider,
                 model=self.model,
+                credentials=self._credentials,
                 prompt=prompt,
-                size=size,
+                shape=shape,
                 n=1,
                 reference_images=reference_images,
             )
@@ -337,7 +335,6 @@ class ImageGenerationTool(Tool):
                         )
 
         invocation.cancellation.check()
-        # Save files and create GeneratedImage objects
         file_ids = save_files(
             base64_files=[img.image_data for img in image_generation_responses],
             chat_session_id=self._chat_session_id,

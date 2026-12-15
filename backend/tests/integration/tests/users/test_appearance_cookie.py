@@ -5,7 +5,7 @@ it and GET /me reissues it when the browser's copy is missing or stale."""
 from collections.abc import Callable
 from urllib.parse import parse_qs, quote, unquote, urlencode
 
-import httpx
+import httpx2
 
 from onyx.configs.constants import APPEARANCE_COOKIE_NAME
 from tests.integration.common_utils.constants import API_SERVER_URL
@@ -14,7 +14,7 @@ from tests.integration.common_utils.managers.settings import SettingsManager
 from tests.integration.common_utils.test_models import DATestUser
 
 
-def _appearance_cookie(response: httpx.Response) -> dict[str, list[str]] | None:
+def _appearance_cookie(response: httpx2.Response) -> dict[str, list[str]] | None:
     cookie = response.cookies.get(APPEARANCE_COOKIE_NAME)
     return None if cookie is None else parse_qs(unquote(cookie))
 
@@ -44,7 +44,7 @@ def _with_appearance_cookie(
     return headers
 
 
-def _me(user: DATestUser, appearance_cookie: str | None = None) -> httpx.Response:
+def _me(user: DATestUser, appearance_cookie: str | None = None) -> httpx2.Response:
     response = client.get(
         f"{API_SERVER_URL}/me", headers=_with_appearance_cookie(user, appearance_cookie)
     )
@@ -65,7 +65,6 @@ def test_appearance_save_reaches_me_and_cookie(
 ) -> None:
     user = user_factory()
 
-    # A new user gets the defaults, in the preferences and in the cookie.
     fresh = _me(user)
     assert fresh.json()["preferences"]["interface_font"] == "default"
     assert fresh.json()["preferences"]["response_font"] == "match"
@@ -130,7 +129,6 @@ def test_appearance_save_reaches_me_and_cookie(
     assert saved_preferences["popup_dismissal"] == "stay_on_screen"
     assert saved_preferences["dynamic_conversations"] is False
 
-    # The server rejects a value outside the options.
     invalid = client.patch(
         f"{API_SERVER_URL}/user/appearance",
         json={"interface_font": "comic-sans"},
@@ -150,7 +148,6 @@ def test_appearance_save_reaches_me_and_cookie(
 def test_anonymous_me_returns_default_appearance(admin_user: DATestUser) -> None:
     settings, settings_error = SettingsManager.get_settings(admin_user)
     assert not settings_error, settings_error
-    # Unset means disabled.
     was_enabled = bool(settings.get("anonymous_user_enabled"))
     _set_anonymous_access(admin_user, True)
     try:

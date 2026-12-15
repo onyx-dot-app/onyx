@@ -8,10 +8,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { SvgHandle } from "@opal/icons";
 import { useOpalStrings } from "@opal/strings";
 import { Interactive } from "@opal/core";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 /** A body row's surface: `"primary"` on `tint-00`, `"secondary"` on `tint-01`. */
 export type TableProminence = "primary" | "secondary";
@@ -36,10 +33,6 @@ export interface TableRowProps extends WithoutStyles<
   /** Show drag handle overlay. Defaults to true when sortableId is set. */
   showDragHandle?: boolean;
 }
-
-// ---------------------------------------------------------------------------
-// Internal: the interactive surface
-// ---------------------------------------------------------------------------
 
 interface RowSurfaceProps {
   prominence?: TableProminence;
@@ -74,10 +67,6 @@ function RowSurface({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Internal: sortable row
-// ---------------------------------------------------------------------------
-
 function SortableTableRow({
   sortableId,
   showDragHandle = true,
@@ -90,6 +79,7 @@ function SortableTableRow({
   children,
   ...props
 }: TableRowProps) {
+  const ancestorDims = useAncestorDims();
   const resolvedSize = useTableSize();
   const strings = useOpalStrings();
 
@@ -123,7 +113,7 @@ function SortableTableRow({
         data-prominence={prominence}
         data-drag-handle={showDragHandle || undefined}
         data-selected={selected || undefined}
-        data-disabled={disabled || undefined}
+        data-disabled={(disabled && !ancestorDims) || undefined}
         onClick={prominence === undefined ? onClick : undefined}
         {...attributes}
         {...props}
@@ -161,10 +151,6 @@ function SortableTableRow({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Main component
-// ---------------------------------------------------------------------------
-
 export default function TableRow({
   sortableId,
   showDragHandle,
@@ -176,6 +162,7 @@ export default function TableRow({
   ref,
   ...props
 }: TableRowProps) {
+  const ancestorDims = useAncestorDims();
   if (sortableId) {
     return (
       <SortableTableRow
@@ -205,7 +192,7 @@ export default function TableRow({
         className="tbl-row group/row"
         data-prominence={prominence}
         data-selected={selected || undefined}
-        data-disabled={disabled || undefined}
+        data-disabled={(disabled && !ancestorDims) || undefined}
         onClick={prominence === undefined ? onClick : undefined}
         {...props}
       />

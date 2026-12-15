@@ -348,7 +348,6 @@ def apply_connector_edit(
     return applied
 
 
-# Steps that make PRESENT crawl from the beginning or backfill a window.
 _FULL_RUN_STEP_KINDS = frozenset(
     {
         EditStepKind.FULL_REINDEX,
@@ -407,8 +406,6 @@ def _apply_claimed_plan(
 
     try:
         lock_cc_pair_for_edit__no_commit(db_session, cc_pair_id)
-        # Under the lock: a concurrent apply of this plan has committed and
-        # deleted it, or changed the pair.
         if load_edit_plan(stored.plan_id, cc_pair_id) is None:
             raise OnyxError(OnyxErrorCode.NOT_FOUND, _PLAN_NOT_FOUND_MESSAGE)
         current = fetch_current_pair_state(db_session, cc_pair_id)

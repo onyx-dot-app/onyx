@@ -1,12 +1,19 @@
-import { showErrorModal, showAuthModal } from "../utils/error-modal.js";
+import { showErrorModal, showAuthModal } from "../ui/lib/modals.tsx";
 import {
   ACTIONS,
   CHROME_MESSAGE,
   WEB_MESSAGE,
   CHROME_SPECIFIC_STORAGE_KEYS,
   SIDE_PANEL_PATH,
+  BROWSER_MESSAGES,
+  SIDE_PANEL_PORT,
+  IFRAME_LOAD_TIMEOUT_MS,
 } from "../utils/constants.js";
+import { getInstallationId, getOnyxDomain } from "../utils/storage.js";
 (function () {
+  // Opening the panel connects the chat browser socket now, not at the next retry.
+  chrome.runtime.sendMessage({ action: BROWSER_MESSAGES.WAKE }).catch(() => {});
+
   const iframe = document.getElementById("onyx-panel-iframe");
   const loadingScreen = document.getElementById("loading-screen");
 
@@ -81,7 +88,7 @@ import {
           showErrorModal(iframe.src);
         }
       }
-    }, 2500);
+    }, IFRAME_LOAD_TIMEOUT_MS);
   }
 
   function handleMessage(event) {
@@ -107,6 +114,7 @@ import {
           getIframeOrigin()
         );
       }
+      sendActiveTab();
     } else if (event.data.type === CHROME_MESSAGE.AUTH_REQUIRED) {
       authRequired = true;
     } else if (event.data.type === CHROME_MESSAGE.TAB_READING_ENABLED) {
@@ -153,6 +161,47 @@ import {
         );
       }
     }
+  });
+
+  // Tell the app which window and tab the chat works on.
+  let panelWindowId = null;
+  async function sendBrowserContext() {
+    if (panelWindowId === null || !iframe.src) return;
+    const [tab] = await chrome.tabs.query({
+      active: true,
+      windowId: panelWindowId,
+    });
+    if (!tab) return;
+    iframe.contentWindow?.postMessage(
+      {
+        type: CHROME_MESSAGE.BROWSER_CONTEXT,
+        installation_id: await getInstallationId(),
+        window_id: panelWindowId,
+        tab_id: tab.id,
+      },
+      getIframeOrigin()
+    );
+  }
+  const sendActiveTab = () => void sendBrowserContext().catch(() => {});
+
+  chrome.tabs.onActivated.addListener((info) => {
+    if (info.windowId === panelWindowId) sendActiveTab();
+  });
+  iframe.addEventListener("load", sendActiveTab);
+
+  // An open port tells the service worker that this panel lives.
+  // Skip when browser-control permissions are withheld: the worker does not
+  // register an onConnect listener in that state, so a port disconnects at once.
+  function connectPort() {
+    if (!chrome.debugger || !chrome.tabGroups || !chrome.alarms) return;
+    const port = chrome.runtime.connect({ name: SIDE_PANEL_PORT });
+    port.postMessage({ window_id: panelWindowId });
+    port.onDisconnect.addListener(connectPort);
+  }
+  chrome.windows.getCurrent().then((win) => {
+    panelWindowId = win.id;
+    connectPort();
+    sendActiveTab();
   });
 
   window.addEventListener("message", handleMessage);

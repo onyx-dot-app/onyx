@@ -19,7 +19,6 @@ const BODY_MAX_SCREEN_FRACTION = 0.7;
 export interface ReasoningTextSheetProps {
   visible: boolean;
   onClose: () => void;
-  // Full reasoning, heading included — the window above shows it with the heading lifted out.
   content: string;
 }
 

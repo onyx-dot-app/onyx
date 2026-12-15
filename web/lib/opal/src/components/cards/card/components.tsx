@@ -14,10 +14,7 @@ import {
   CardFold,
   type CardFoldHeight,
 } from "@opal/components/cards/fold/components";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 /** What React accepts as the value of a `data-*` attribute. */
 type DataAttributeValue = string | number | boolean | null | undefined;
@@ -190,10 +187,6 @@ type CardExpandableProps = CardBaseProps & {
 
 type CardProps = CardPlainProps | CardExpandableProps;
 
-// ---------------------------------------------------------------------------
-// Card
-// ---------------------------------------------------------------------------
-
 /**
  * A container with configurable background, border, padding, and rounding.
  *
@@ -230,6 +223,7 @@ type CardProps = CardPlainProps | CardExpandableProps;
  * ```
  */
 function Card(props: CardProps) {
+  const ancestorDims = useAncestorDims();
   const {
     padding: paddingProp = 4,
     rounding: roundingProp = 3,
@@ -259,14 +253,13 @@ function Card(props: CardProps) {
         data-border={border}
         data-opal-status-border={borderColor}
         data-shadow={shadow}
-        data-disabled={disabled || undefined}
+        data-disabled={(disabled && !ancestorDims) || undefined}
       >
         {children}
       </div>
     );
   }
 
-  // Expandable mode
   const {
     expandable: _expandable,
     expanded = false,
@@ -290,7 +283,7 @@ function Card(props: CardProps) {
       {...domProps}
       className={cn("opal-card-expandable", className)}
       data-shadow={shadow}
-      data-disabled={disabled || undefined}
+      data-disabled={(disabled && !ancestorDims) || undefined}
     >
       <div
         className="opal-card-expandable-header"
@@ -316,9 +309,5 @@ function Card(props: CardProps) {
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export { Card, type CardProps };

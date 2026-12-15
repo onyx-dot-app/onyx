@@ -91,7 +91,6 @@ fi
 
 check pod 0 --user 1000:1000 "${image}" "${daemon_args[@]}"
 
-# 192.0.2.1 (TEST-NET-1) stands in for the sandbox proxy: nothing answers.
 check docker 1 --user 0:0 --cap-add NET_ADMIN --cap-add SETPCAP --cap-add SETUID \
   --cap-add SETGID --cap-add CHOWN "${extra_caps[@]}" \
   --env SANDBOX_PROXY_HOST=192.0.2.1 --env SANDBOX_PROXY_PORT=3128 \

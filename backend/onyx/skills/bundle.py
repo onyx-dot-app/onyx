@@ -8,7 +8,7 @@ import stat
 import sys
 import zipfile
 import zlib
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable, Mapping
 from contextlib import ExitStack
 from copy import copy
 from itertools import pairwise
@@ -21,6 +21,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.file_processing.zip_limits import (
     ZipDirectoryLimitError,
     open_zip_within_directory_limit,
+    read_zip_member,
 )
 from onyx.skills.metadata import (
     parse_skill_document,
@@ -32,6 +33,7 @@ from onyx.skills.metadata import (
 from onyx.skills.models import (
     BundleLayout,
     CustomSkillBundleContents,
+    FileChange,
     PluginFileEntry,
     SkillBundleFile,
 )
@@ -41,7 +43,6 @@ _MIB: Final[int] = 1024 * 1024
 DEFAULT_PER_FILE_MAX_BYTES: Final[int] = 25 * _MIB
 DEFAULT_TOTAL_MAX_BYTES: Final[int] = 100 * _MIB
 DEFAULT_ZIP_MAX_BYTES: Final[int] = 25 * _MIB
-# Each new version stores its SKILL.md text in the database.
 SKILL_MD_MAX_BYTES: Final[int] = 256 * 1024
 # Saved bundles are read up to this many ZIP bytes; before the ZIP limit, uploads
 # were capped at the expanded total.
@@ -50,8 +51,6 @@ STORED_ZIP_MAX_BYTES: Final[int] = DEFAULT_TOTAL_MAX_BYTES
 # bundles can predate the upload limit, so they get a larger one.
 ZIP_DIRECTORY_MAX_BYTES: Final[int] = 1 * _MIB
 STORED_ZIP_DIRECTORY_MAX_BYTES: Final[int] = 4 * _MIB
-# The fixed part of each entry's record in a ZIP file list (the central
-# directory header), besides its path.
 ZIP_FILE_RECORD_BYTES: Final[int] = 46
 
 SkillBundleLimit = Literal[
@@ -70,6 +69,8 @@ _ZIP_UNIX_CREATE_SYSTEM: Final[int] = 3
 _IGNORED_BUNDLE_FILE_NAMES: Final[frozenset[str]] = frozenset(
     {".DS_Store", "Thumbs.db"}
 )
+# The sandbox writes the installed version here (guestd SkillVersionFile).
+RESERVED_BUNDLE_ROOT_FILE: Final[str] = ".version"
 
 
 SKILL_BUNDLE_LAYOUT: Final = BundleLayout(
@@ -217,7 +218,7 @@ def read_stored_bundle(zip_bytes: bytes) -> tuple[str, list[SkillBundleFile]]:
             if info.is_dir():
                 continue
             normalized = _validated_bundle_path(info)
-            if normalized == SKILL_MD_NAME or _is_ignored_bundle_path(normalized):
+            if normalized == SKILL_MD_NAME or is_ignored_bundle_path(normalized):
                 continue
             files.append(SkillBundleFile(path=normalized, size=info.file_size))
 
@@ -229,6 +230,46 @@ def read_stored_bundle(zip_bytes: bytes) -> tuple[str, list[SkillBundleFile]]:
             "Stored skill bundle SKILL.md must be UTF-8 encoded.",
         ) from exc
     return skill_md, sorted(files, key=lambda entry: entry.path)
+
+
+# Larger files are not shown as text; the ZIP download has them.
+SHOWN_FILE_MAX_BYTES: Final[int] = 1 * _MIB
+
+
+def read_stored_bundle_text(zip_bytes: bytes, path: str) -> str | None:
+    """One file of a stored bundle as text. None when the file is binary or
+    larger than ``SHOWN_FILE_MAX_BYTES``; NOT_FOUND when no file has the path."""
+    with open_bundle_zip(zip_bytes) as zf:
+        info = next(
+            (
+                info
+                for info in zf.infolist()
+                if not info.is_dir() and _validated_bundle_path(info) == path
+            ),
+            None,
+        )
+        if info is None or is_ignored_bundle_path(path):
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, f"No file '{path}' in the skill.")
+        if info.file_size > SHOWN_FILE_MAX_BYTES:
+            return None
+        try:
+            data = zf.read(info)
+        except (zipfile.BadZipFile, zlib.error) as exc:
+            raise OnyxError(
+                OnyxErrorCode.INTERNAL_ERROR, f"Stored file '{path}' is unreadable."
+            ) from exc
+    return shown_file_text(data)
+
+
+def shown_file_text(data: bytes) -> str | None:
+    """A file's text as a skill page shows it. None when the file is binary.
+    The caller checks ``SHOWN_FILE_MAX_BYTES`` before it reads the file."""
+    if b"\x00" in data:
+        return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
 
 
 def inspect_custom_bundle(zip_bytes: bytes) -> CustomSkillBundleContents:
@@ -259,7 +300,7 @@ def bundle_files_from_manifest(
     return [
         SkillBundleFile(path=entry.path, size=entry.size)
         for entry in sorted(file_manifest, key=lambda entry: entry.path)
-        if not _is_ignored_bundle_path(entry.path)
+        if not is_ignored_bundle_path(entry.path)
     ]
 
 
@@ -458,7 +499,7 @@ def _validated_bundle_path(info: zipfile.ZipInfo) -> str:
     return trimmed
 
 
-def _is_ignored_bundle_path(path: str) -> bool:
+def is_ignored_bundle_path(path: str) -> bool:
     parts = path.split("/")
     basename = parts[-1]
     return (
@@ -472,16 +513,14 @@ def is_dropped_bundle_path(path: str) -> bool:
     """Whether a bundle built from a repository leaves out ``path``: an
     ignored file, a template, or a file in a Python cache."""
     return (
-        _is_ignored_bundle_path(path)
+        is_ignored_bundle_path(path)
         or path.endswith(TEMPLATE_SUFFIX)
         or "__pycache__" in path.split("/")
     )
 
 
 def _bundle_wrapper_prefix(file_paths: list[str], layout: BundleLayout) -> str | None:
-    meaningful_paths = [
-        path for path in file_paths if not _is_ignored_bundle_path(path)
-    ]
+    meaningful_paths = [path for path in file_paths if not is_ignored_bundle_path(path)]
     if any(path in layout.markers for path in meaningful_paths):
         return None
 
@@ -512,9 +551,14 @@ def _copy_validated_bundle_file(
     per_file_max_bytes: int,
     total_bytes_before_file: int,
     total_max_bytes: int,
+    to_lf: bool = False,
 ) -> int:
+    """Copy one entry and return its source size. With ``to_lf``, the entry
+    is read whole, so a CRLF never splits across chunks, and its CRLF and CR
+    line breaks are written as LF."""
     target: IO[bytes] | None = None
     size = 0
+    read_size = per_file_max_bytes + 1 if to_lf else 64 * 1024
     try:
         with source_zip.open(source_info, mode="r") as source:
             if target_zip is not None:
@@ -525,7 +569,7 @@ def _copy_validated_bundle_file(
                 target = target_zip.open(target_info, mode="w")
 
             while True:
-                chunk = source.read(64 * 1024)
+                chunk = source.read(read_size)
                 if not chunk:
                     break
                 size += len(chunk)
@@ -539,7 +583,11 @@ def _copy_validated_bundle_file(
                 if total_bytes_before_file + size > total_max_bytes:
                     raise bundle_total_too_large_error(total_max_bytes)
                 if target is not None:
-                    target.write(chunk)
+                    target.write(
+                        chunk.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+                        if to_lf
+                        else chunk
+                    )
     except OnyxError:
         raise
     except Exception as exc:
@@ -561,6 +609,39 @@ def _copy_validated_bundle_file(
     return size
 
 
+def _skill_mds_have_cr(
+    source_zip: zipfile.ZipFile,
+    skill_mds: list[zipfile.ZipInfo],
+    per_file_max_bytes: int,
+    total_max_bytes: int,
+) -> bool:
+    """Whether any SKILL.md entry holds a CR, bounded by actual decompressed
+    bytes. Returns False when an entry exceeds a limit or cannot be read, so
+    the copy pass reports its own error."""
+    remaining_total = total_max_bytes
+    try:
+        for info in skill_mds:
+            content = read_zip_member(
+                source_zip,
+                info,
+                max_bytes=min(per_file_max_bytes, remaining_total),
+            )
+            if b"\r" in content:
+                return True
+            remaining_total -= len(content)
+    except Exception:
+        return False
+    return False
+
+
+def _reserved_root_file_error() -> OnyxError:
+    return OnyxError(
+        OnyxErrorCode.INVALID_INPUT,
+        f"A bundle cannot have a '{RESERVED_BUNDLE_ROOT_FILE}' file at its root: "
+        "Onyx writes that file when it installs the bundle.",
+    )
+
+
 def normalize_custom_bundle(
     zip_bytes: bytes,
     *,
@@ -569,12 +650,17 @@ def normalize_custom_bundle(
     per_file_max_bytes: int = DEFAULT_PER_FILE_MAX_BYTES,
     total_max_bytes: int = DEFAULT_TOTAL_MAX_BYTES,
     layout: BundleLayout = SKILL_BUNDLE_LAYOUT,
+    skill_md_to_lf: bool = True,
+    allow_reserved_root_file: bool = False,
 ) -> NormalizedSkillBundle:
     """Validate a custom bundle and remove one optional wrapper directory.
 
     Stored custom bundles always use a canonical root-level ``SKILL.md`` layout.
     A common ``zip -r skill.zip skill`` archive is accepted at ingestion and
-    flattened here before metadata parsing, hashing, and storage.
+    flattened here before metadata parsing, hashing, and storage. With
+    ``skill_md_to_lf``, every ``SKILL.md`` gets LF line endings, so versions
+    from uploads, the editor and the API compare line by line. Other files
+    keep their bytes.
 
     Each limit is checked on its own and the first one that fails raises a
     413.
@@ -594,8 +680,22 @@ def normalize_custom_bundle(
             normalized for info, normalized in normalized_infos if not info.is_dir()
         ]
         wrapper_prefix = _bundle_wrapper_prefix(file_paths, layout)
-        needs_rewrite = wrapper_prefix is not None or any(
-            _is_ignored_bundle_path(path) for path in file_paths
+        skill_mds = [
+            info
+            for info, normalized in normalized_infos
+            if not info.is_dir()
+            and not is_ignored_bundle_path(normalized)
+            and normalized.rsplit("/", 1)[-1] == SKILL_MD_NAME
+        ]
+        needs_rewrite = (
+            wrapper_prefix is not None
+            or any(is_ignored_bundle_path(path) for path in file_paths)
+            or (
+                skill_md_to_lf
+                and _skill_mds_have_cr(
+                    source_zip, skill_mds, per_file_max_bytes, total_max_bytes
+                )
+            )
         )
 
         wrapper_path_prefix = "" if wrapper_prefix is None else f"{wrapper_prefix}/"
@@ -604,7 +704,7 @@ def normalize_custom_bundle(
         entries: list[tuple[str, bool, str]] = []
         for info, normalized in normalized_infos:
             if (
-                _is_ignored_bundle_path(normalized)
+                is_ignored_bundle_path(normalized)
                 or normalized == wrapper_prefix
                 or not normalized.startswith(wrapper_path_prefix)
             ):
@@ -636,11 +736,16 @@ def normalize_custom_bundle(
         saw_marker = False
         try:
             for info, normalized in normalized_infos:
-                if info.is_dir() or _is_ignored_bundle_path(normalized):
+                if info.is_dir() or is_ignored_bundle_path(normalized):
                     continue
 
                 output_path = normalized.removeprefix(wrapper_path_prefix)
 
+                if (
+                    output_path == RESERVED_BUNDLE_ROOT_FILE
+                    and not allow_reserved_root_file
+                ):
+                    raise _reserved_root_file_error()
                 if output_path.endswith(TEMPLATE_SUFFIX):
                     raise OnyxError(
                         OnyxErrorCode.INVALID_INPUT,
@@ -656,6 +761,8 @@ def normalize_custom_bundle(
                     per_file_max_bytes=per_file_max_bytes,
                     total_bytes_before_file=total,
                     total_max_bytes=total_max_bytes,
+                    to_lf=skill_md_to_lf
+                    and output_path.rsplit("/", 1)[-1] == SKILL_MD_NAME,
                 )
 
                 if output_path in layout.markers:
@@ -681,20 +788,37 @@ def normalize_custom_bundle(
 
 
 def normalize_stored_bundle(
-    zip_bytes: bytes, layout: BundleLayout = SKILL_BUNDLE_LAYOUT
+    zip_bytes: bytes,
+    layout: BundleLayout = SKILL_BUNDLE_LAYOUT,
+    *,
+    skill_md_to_lf: bool = True,
 ) -> NormalizedSkillBundle:
     """Normalize a saved bundle, or an edit that cannot add files to one.
 
-    Saved bundles can predate the ZIP-size limit, so it does not apply. The
-    per-file and expanded-total limits still do, and the ZIP must fit the
-    stored-read limit so it can be loaded again.
+    Saved bundles can predate the ZIP-size limit and the reserved root
+    file, so they do not apply. The per-file and expanded-total limits still
+    do, and the ZIP must fit the stored-read limit so it can be loaded again.
     """
     return normalize_custom_bundle(
         zip_bytes,
         zip_max_bytes=STORED_ZIP_MAX_BYTES,
         max_directory_bytes=STORED_ZIP_DIRECTORY_MAX_BYTES,
         layout=layout,
+        skill_md_to_lf=skill_md_to_lf,
+        allow_reserved_root_file=True,
     )
+
+
+def _check_merged_upload_paths(paths: list[str]) -> None:
+    """Raise when files that an upload merges into a bundle cannot go in."""
+    if len(paths) != len(set(paths)):
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, "upload contains duplicate paths")
+    if any(path.endswith(TEMPLATE_SUFFIX) for path in paths):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "custom skills cannot ship templates"
+        )
+    if RESERVED_BUNDLE_ROOT_FILE in paths:
+        raise _reserved_root_file_error()
 
 
 def update_custom_bundle_files(
@@ -761,7 +885,7 @@ def update_custom_bundle_files(
             upload_file_paths = [
                 path
                 for info, path in upload_infos
-                if not info.is_dir() and not _is_ignored_bundle_path(path)
+                if not info.is_dir() and not is_ignored_bundle_path(path)
             ]
             if any(
                 path.split("/")[-1].lower() == SKILL_MD_NAME.lower()
@@ -774,15 +898,7 @@ def update_custom_bundle_files(
                 ).content
             if not upload_file_paths:
                 raise OnyxError(OnyxErrorCode.INVALID_INPUT, "upload contains no files")
-            if len(upload_file_paths) != len(set(upload_file_paths)):
-                raise OnyxError(
-                    OnyxErrorCode.INVALID_INPUT, "upload contains duplicate paths"
-                )
-            if any(path.endswith(TEMPLATE_SUFFIX) for path in upload_file_paths):
-                raise OnyxError(
-                    OnyxErrorCode.INVALID_INPUT,
-                    "custom skills cannot ship templates",
-                )
+            _check_merged_upload_paths(upload_file_paths)
             changed_paths = set(upload_file_paths)
         else:
             if remove_path is None:
@@ -828,7 +944,7 @@ def update_custom_bundle_files(
                 for info, path in source_infos:
                     if source_zip is existing_zip and path in changed_paths:
                         continue
-                    if info.is_dir() or _is_ignored_bundle_path(path):
+                    if info.is_dir() or is_ignored_bundle_path(path):
                         continue
                     total += _copy_validated_bundle_file(
                         source_zip=source_zip,
@@ -843,11 +959,80 @@ def update_custom_bundle_files(
 
     if remove_path is not None:
         return normalize_stored_bundle(output.getvalue()).content
+    # The upload cannot add the reserved root file; a saved one stays.
     return normalize_custom_bundle(
         output.getvalue(),
         per_file_max_bytes=per_file_max_bytes,
         total_max_bytes=total_max_bytes,
+        allow_reserved_root_file=True,
     ).content
+
+
+def bundle_path(path: str) -> str:
+    """``path`` as a bundle path, or INVALID_INPUT for an empty path or one
+    that leaves the bundle."""
+    return _validated_bundle_path(zipfile.ZipInfo(path))
+
+
+def write_custom_bundle_files(
+    base_zip_bytes: bytes | None,
+    writes: Mapping[str, bytes],
+    deletes: Collection[str] = (),
+) -> bytes:
+    """A normalized custom bundle: the files of ``base_zip_bytes`` (none when
+    it is None), with ``writes`` added or replaced and ``deletes`` removed.
+
+    Each path is a bundle path (``bundle_path``). A replaced file keeps its
+    mode. A write of a file other than SKILL.md keeps the upload limits, as an
+    editor upload does; a SKILL.md rewrite or a removal keeps the stored
+    limits, so a saved bundle over the ZIP limit stays editable.
+    """
+    for path in (*writes, *deletes):
+        if bundle_path(path) != path:
+            raise OnyxError(OnyxErrorCode.INVALID_INPUT, f"invalid path '{path}'")
+    if SKILL_MD_NAME in deletes:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, "SKILL.md cannot be removed")
+    for path in writes:
+        if is_dropped_bundle_path(path):
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                f"a skill cannot hold '{path}': templates, Python caches and "
+                "system files are not kept",
+            )
+
+    output = io.BytesIO()
+    with ExitStack() as archives:
+        target_zip = archives.enter_context(
+            zipfile.ZipFile(output, mode="w", compression=zipfile.ZIP_DEFLATED)
+        )
+        modes: dict[str, int] = {}
+        if base_zip_bytes is not None:
+            try:
+                source_zip = archives.enter_context(open_bundle_zip(base_zip_bytes))
+            except zipfile.BadZipFile as exc:
+                raise OnyxError(
+                    OnyxErrorCode.INTERNAL_ERROR,
+                    "Stored skill bundle is not a valid zip.",
+                ) from exc
+            for info in source_zip.infolist():
+                path = _validated_bundle_path(info)
+                if info.is_dir() or is_ignored_bundle_path(path) or path in deletes:
+                    continue
+                if path in writes:
+                    modes[path] = info.external_attr
+                    continue
+                target_info = copy(info)
+                target_info.compress_type = zipfile.ZIP_DEFLATED
+                target_zip.writestr(target_info, source_zip.read(info))
+        for path, data in writes.items():
+            info = zipfile.ZipInfo(filename=path)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = modes.get(path, info.external_attr)
+            target_zip.writestr(info, data)
+
+    if any(path != SKILL_MD_NAME for path in writes):
+        return normalize_custom_bundle(output.getvalue()).content
+    return normalize_stored_bundle(output.getvalue()).content
 
 
 def compute_bundle_sha256(zip_bytes: bytes) -> str:
@@ -884,3 +1069,27 @@ def compute_bundle_manifest(zip_bytes: bytes) -> list[PluginFileEntry]:
                 )
             )
     return sorted(entries, key=lambda entry: entry.path)
+
+
+def diff_file_manifests(
+    old: Iterable[PluginFileEntry], new: Iterable[PluginFileEntry]
+) -> list[FileChange]:
+    """The files added, removed or modified, by path."""
+    before, after = (
+        {e.path: e for e in entries if not is_ignored_bundle_path(e.path)}
+        for entries in (old, new)
+    )
+    changes = [
+        FileChange(path=path, status="removed", size=entry.size)
+        for path, entry in before.items()
+        if path not in after
+    ] + [
+        FileChange(
+            path=path,
+            status="added" if path not in before else "modified",
+            size=entry.size,
+        )
+        for path, entry in after.items()
+        if path not in before or before[path].sha256 != entry.sha256
+    ]
+    return sorted(changes, key=lambda change: change.path)

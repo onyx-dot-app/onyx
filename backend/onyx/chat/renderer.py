@@ -22,17 +22,13 @@ from onyx.chat.models import (
     PresentationMode,
     RunDocuments,
     ToolApprovalDenial,
+    ToolAutoApproval,
 )
+from onyx.chat.research_models import ResearchAgentCallResult
 from onyx.chat.response import tool_arguments_for_display
 from onyx.configs.app_configs import INTEGRATION_TESTS_MODE
 from onyx.context.search.models import SearchDocsResponse
 from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
-from onyx.deep_research.models import ResearchAgentCallResult
-from onyx.deep_research.tool_definitions import (
-    GENERATE_PLAN_TOOL_NAME,
-    GENERATE_REPORT_TOOL_NAME,
-    RESEARCH_AGENT_TOOL_NAME,
-)
 from onyx.llm.models import (
     AssistantMessage,
     GenerationContentEvent,
@@ -50,15 +46,22 @@ from onyx.server.features.sandbox.models import (
 )
 from onyx.server.query_and_chat import streaming_models as packets
 from onyx.server.query_and_chat.placement import Placement
-from onyx.tools.constants import PYTHON_TOOL_NAME, WRITE_STDIN_TOOL_NAME
+from onyx.tools.constants import (
+    PYTHON_TOOL_NAME,
+    SKILL_APPLY_PATCH_TOOL_NAME,
+    SKILL_EDIT_TOOL_NAME,
+    SKILL_WRITE_TOOL_NAME,
+    WRITE_STDIN_TOOL_NAME,
+)
 from onyx.tools.interface import UNEXPECTED_FAILURE_PREFIX, parse_tool_arguments
 from onyx.tools.models import (
     CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
     CustomToolCallSummary,
     CustomToolUserFileSnapshot,
     FileReadResult,
+    LegacyMemoryResult,
     LlmPythonExecutionResult,
-    MemoryUpdated,
+    MemoryResult,
     ToolCallException,
     ToolExecutionError,
     ToolExecutionException,
@@ -72,6 +75,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCallStarted,
     CodeModeExecutionResult,
     CodeModeStdout,
+    nested_call_index,
 )
 from onyx.tools.tool_implementations.code_mode.shapes import (
     CODE_MODE_TOOL_NAMES,
@@ -83,10 +87,12 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool, memory_step
+from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
 from onyx.tools.tool_implementations.open_url.open_url_tool import OPEN_URL_TOOL_NAMES
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
 from onyx.tools.tool_implementations.question.models import (
+    ElicitationPrompt,
     QuestionToolDetails,
     ToolQuestion,
 )
@@ -127,6 +133,11 @@ from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearch
 from onyx.utils.logger import setup_logger
 from onyx.utils.streaming_json import appended_text, parse_partial_object
 
+# The tool names in saved deep research responses. No agent offers them.
+GENERATE_PLAN_TOOL_NAME = "generate_plan"
+GENERATE_REPORT_TOOL_NAME = "generate_report"
+RESEARCH_AGENT_TOOL_NAME = "research_agent"
+
 HIDDEN_TOOLS = frozenset(
     {
         GENERATE_PLAN_TOOL_NAME,
@@ -134,7 +145,6 @@ HIDDEN_TOOLS = frozenset(
     }
 )
 
-# The card's note between the head and the tail of a spilled result.
 SPILLED_OUTPUT_NOTE = "Large output: the full result was saved to the sandbox."
 # Tools whose code argument streams to the browser while the model writes it.
 CODE_ARGUMENT_TOOLS = RUN_TOOL_NAMES
@@ -143,19 +153,23 @@ PROMPT_ARGUMENT_TOOLS = frozenset({ImageGenerationTool.NAME})
 
 
 class FileToolArguments(NamedTuple):
-    # The argument that holds the tool's text.
     text: str
     # The argument that names the file; None when the text names the files.
     path: str | None
 
 
-# The file tools (FileToolName) and their arguments. Their calls render as a
-# patch card and end with apply_patch_end.
 FILE_TOOL_ARGUMENTS: dict[FileToolName, FileToolArguments] = {
     ApplyPatchTool.NAME: FileToolArguments(text="input", path=None),
     EditTool.NAME: FileToolArguments(text="new_string", path="file_path"),
     WriteTool.NAME: FileToolArguments(text="content", path="file_path"),
+    # The skill file tools take the same arguments; their paths are skill
+    # files (`<skill folder>/<file>`).
+    SKILL_APPLY_PATCH_TOOL_NAME: FileToolArguments(text="input", path=None),
+    SKILL_EDIT_TOOL_NAME: FileToolArguments(text="new_string", path="file_path"),
+    SKILL_WRITE_TOOL_NAME: FileToolArguments(text="content", path="file_path"),
 }
+# The file tools whose calls replace `old_string` with their text.
+_STRING_EDIT_TOOLS = frozenset({EditTool.NAME, SKILL_EDIT_TOOL_NAME})
 OwnEndPacket = (
     type[packets.ExecEnd] | type[packets.ApplyPatchEnd] | type[packets.PublishFilesEnd]
 )
@@ -168,7 +182,6 @@ OWN_END_PACKETS: dict[str, OwnEndPacket] = {
     WRITE_STDIN_TOOL_NAME: packets.ExecEnd,
     **dict.fromkeys(FILE_TOOL_ARGUMENTS, packets.ApplyPatchEnd),
 }
-# The arguments that name the file, or the files, of each tool's publish.
 _PUBLISH_PATH_ARGUMENTS: dict[str, tuple[str, str | None]] = {
     LibraryCreateLibraryFileTool.NAME: ("file", "files"),
     LibraryReplaceLibraryFileTool.NAME: ("file", None),
@@ -181,6 +194,8 @@ ARGUMENT_REPORT_INTERVAL_SECONDS = 0.25
 
 _STRING = TypeAdapter(str)
 _OPTIONAL_STRING = TypeAdapter(str | None)
+# The name of the earlier single-entry memory tool, in saved chats.
+_LEGACY_MEMORY_TOOL_NAME = "add_memory"
 _INT = TypeAdapter(int)
 _STRINGS = TypeAdapter(list[str])
 logger = setup_logger()
@@ -193,9 +208,6 @@ def publish_card_files(
     wrote them, when the call shows the publish card; None for any other
     call. Raises ValidationError when the arguments do not fit the card."""
     keys = _PUBLISH_PATH_ARGUMENTS.get(name)
-    # A missing or null action is a publish, as parse_tool_arguments reads
-    # it. The artifact tool's publish with a path copies a stored file (an
-    # update), which shows the generic card.
     if keys is None or (
         name == ArtifactTool.NAME
         and (
@@ -242,7 +254,6 @@ def file_tool_progress(
     if path_key is None:
         lines = _string_argument(arguments, text_key).split("\n")
         headers = (line.strip() for line in (lines if complete else lines[:-1]))
-        # Two hunks of one file name it once.
         paths = list(
             dict.fromkeys(
                 header[len(marker) :].strip()
@@ -275,10 +286,7 @@ class _ArgumentStream:
     ) -> None:
         self.id = call_id
         self.name = name
-        # How the arguments show: as their text (code or a prompt), or as a
-        # file tool's progress.
         self.report = report
-        # The arguments text of the last report, and what it parsed to.
         self.reported = ""
         self.arguments: dict[str, JsonValue] = {}
         # The fragments that arrived after the last report.
@@ -423,7 +431,6 @@ class MessageRenderer:
         result = []
         if self._answer_placement is None:
             result.extend(self._close_reasoning())
-            # Research reports belong to the parent card, not a nested tool section.
             self._answer_placement = (
                 self.parent
                 if self.settings.mode == PresentationMode.REPORT
@@ -556,7 +563,6 @@ class MessageRenderer:
     def complete(self, message: AssistantMessage) -> list[packets.Packet]:
         if self._finished:
             return []
-        # Nonstreaming providers and interrupted streams can deliver a final suffix.
         text = "".join(
             block.text for block in message.content if isinstance(block, TextContent)
         )
@@ -710,6 +716,13 @@ def question_resolved(
     question without an answer stopped waiting."""
     details = answer.result.details if answer and answer.result else None
     if (
+        isinstance(details, QuestionToolDetails)
+        and details.outcome == QuestionOutcome.DECLINED
+    ):
+        return packets.ToolQuestionResolved(
+            question_request_id=request_id, outcome="declined"
+        )
+    if (
         not isinstance(details, QuestionToolDetails)
         or details.outcome != QuestionOutcome.ANSWERED
         or details.answered_via is None
@@ -750,14 +763,11 @@ class ToolRenderer:
         self._files: set[str] = set()
         self._started = False
         self._finished = False
-        # The end packet of a failed call, chosen with the start packet.
         self._own_end: OwnEndPacket | None = None
-        # The call shows on the generic tool card (CustomToolStart).
         self._generic_display = False
         # An approval request of the call ended without an approval, so its
         # error result is that decision, not a failure.
         self._not_approved = False
-        # The command approval cards of the call that wait for a resolution.
         self._open_command_approvals: dict[str, None] = {}
 
     def consume(
@@ -779,7 +789,6 @@ class ToolRenderer:
             return self._connect_request(event)
         obj: packets.ToolApprovalRequest | packets.ToolApprovalResolved
         if isinstance(event, InputRequiredEvent):
-            # A program's call waits inside this call's card.
             call = event.nested_call or self.call
             obj = packets.ToolApprovalRequest(
                 approval_id=event.request.request_id,
@@ -791,19 +800,28 @@ class ToolRenderer:
                 else tool_arguments_for_display(call),
                 can_approve_for_chat=event.request.can_approve_for_chat,
                 app_name=event.request.app_name,
+                reason=event.request.reason,
             )
         else:
             obj = self.approval_resolved(
                 event.request.request_id, approval_outcome(event.answer)
             )
-        return [packets.Packet(placement=self.placement, obj=obj)]
+        return [packets.Packet(placement=self._request_placement(event), obj=obj)]
+
+    def _request_placement(
+        self,
+        event: InputRequiredEvent | InputEndedEvent,  # noqa: ARG002
+    ) -> Placement:
+        """Where an approval request or a question of the call shows."""
+        return self.placement
 
     def _connect_request(
         self, event: InputRequiredEvent | InputEndedEvent
     ) -> list[packets.Packet]:
         """The card of a call that waits for the user to connect its
-        integration (tool_questions.py:open_connect_request), which carries
-        its question. No other request of a tool's own has a card."""
+        integration (tool_questions.py:open_connect_request), or for the
+        user's answer to its MCP server's form, which carries its questions.
+        No other request of a tool's own has a card."""
         shown = event.request.display_arguments
         if event.request.mode != InputMode.RESULT or shown is None:
             return []
@@ -815,18 +833,33 @@ class ToolRenderer:
                 questions=TypeAdapter(list[ToolQuestion]).validate_python(
                     shown["questions"]
                 ),
+                elicitation=ElicitationPrompt.model_validate(shown["elicitation"])
+                if "elicitation" in shown
+                else None,
             )
         else:
             obj = question_resolved(event.request.request_id, event.answer)
-        return [packets.Packet(placement=self.placement, obj=obj)]
+        return [packets.Packet(placement=self._request_placement(event), obj=obj)]
 
     def approval_resolved(
-        self, approval_id: str, outcome: packets.ToolApprovalOutcome
+        self,
+        approval_id: str,
+        outcome: packets.ToolApprovalOutcome,
+        *,
+        auto_reason: str | None = None,
+        auto_approved: bool = False,
     ) -> packets.ToolApprovalResolved:
-        """The end of one of the call's approval requests, live or saved."""
+        """The end of one of the call's approval requests, live or saved.
+        `auto_approved` with `auto_reason`: the Auto Approve Model approved
+        it."""
         if outcome not in ("approved", "approved_for_chat"):
             self._not_approved = True
-        return packets.ToolApprovalResolved(approval_id=approval_id, outcome=outcome)
+        return packets.ToolApprovalResolved(
+            approval_id=approval_id,
+            outcome=outcome,
+            auto_approved=auto_approved,
+            reason=auto_reason,
+        )
 
     def start(self) -> list[packets.Packet]:
         if self._started:
@@ -903,7 +936,6 @@ class ToolRenderer:
                     urls=_STRINGS.validate_python(args.get("urls", []))
                 ),
             ]
-        # Saved chats still hold calls of the removed Python tool.
         elif name == PYTHON_TOOL_NAME:
             objects = [
                 packets.PythonToolStart(
@@ -946,7 +978,7 @@ class ToolRenderer:
                 # end packet tells an added file from an updated one.
                 old = (
                     _STRING.validate_python(args.get("old_string", ""))
-                    if name == EditTool.NAME
+                    if name in _STRING_EDIT_TOOLS
                     else ""
                 )
                 # Without a file path the text is not a patch, so the card
@@ -965,7 +997,17 @@ class ToolRenderer:
         elif name == FileReaderTool.NAME:
             objects = [packets.FileReaderStart()]
         elif name == MemoryTool.NAME:
-            objects = [packets.MemoryToolStart()]
+            command, path = memory_step(args) or (None, None)
+            objects = [packets.MemoryToolStart(command=command, path=path)]
+        elif name == _LEGACY_MEMORY_TOOL_NAME:
+            objects = [packets.MemoryToolStart(command="append", path="MEMORY.md")]
+        elif name == SearchChatsTool.NAME:
+            objects = [
+                packets.MemoryToolStart(
+                    command="search_chats",
+                    query=_OPTIONAL_STRING.validate_python(args.get("query")),
+                )
+            ]
         elif name == PostgresTool.NAME:
             objects = [packets.PostgresToolStart(query=args)]
         elif name == ImageGenerationTool.NAME:
@@ -1027,6 +1069,27 @@ class ToolRenderer:
     ) -> list[packets.Packet]:
         """Render result details; content already rendered is skipped."""
         objects: list[packets.PacketObj] = []
+        if isinstance(details, ToolAutoApproval):
+            return [
+                packets.Packet(placement=self.placement, obj=obj)
+                for obj in (
+                    packets.ToolApprovalRequest(
+                        approval_id=details.approval_id,
+                        tool_call_id=details.tool_call_id,
+                        tool_name=details.tool_name,
+                        display_name=details.display_name,
+                        arguments=details.arguments,
+                        can_approve_for_chat=False,
+                        app_name=details.app_name,
+                    ),
+                    self.approval_resolved(
+                        details.approval_id,
+                        "approved",
+                        auto_approved=True,
+                        auto_reason=details.reason,
+                    ),
+                )
+            ]
         if isinstance(details, CommandApprovalRequest):
             self._open_command_approvals[details.approval_id] = None
             return [
@@ -1076,17 +1139,9 @@ class ToolRenderer:
                     preview_end=details.preview_end,
                 )
             )
-        elif isinstance(details, MemoryUpdated):
-            objects.append(
-                packets.MemoryToolDelta(
-                    memory_text=details.memory_text,
-                    operation=details.operation.value,
-                    memory_id=details.memory_id,
-                    index=details.index,
-                )
-            )
+        elif isinstance(details, (MemoryResult, LegacyMemoryResult)):
+            objects.append(packets.MemoryToolDelta.from_details(details))
         elif isinstance(details, LlmPythonExecutionResult):
-            # Saved results of the removed Python tool.
             stderr = details.stderr
             if details.exit_code == -1 and details.error:
                 stderr = details.error
@@ -1135,9 +1190,15 @@ class ToolRenderer:
                     tool_name=details.tool_name,
                     tool_id=self.tool_id,
                     integration_id=details.integration_id,
+                    integration_kind=details.integration_kind,
                     response_type=details.response_type,
                     data=data,
-                    file_ids=files.file_ids if files else None,
+                    file_ids=files.file_ids
+                    if files
+                    else [file.file_id for file in details.files]
+                    if details.files
+                    else None,
+                    files=details.files,
                     error=packets.CustomToolErrorInfo(
                         is_auth_error=error.is_auth_error,
                         is_unreachable=error.is_unreachable,
@@ -1171,6 +1232,8 @@ class ToolRenderer:
                 *OPEN_URL_TOOL_NAMES,
                 ImageGenerationTool.NAME,
                 MemoryTool.NAME,
+                _LEGACY_MEMORY_TOOL_NAME,
+                SearchChatsTool.NAME,
                 PostgresTool.NAME,
             }
         ):
@@ -1200,7 +1263,7 @@ class ToolRenderer:
             return []
         elif isinstance(details, ApplyPatchResult):
             self._last_details = details
-            obj = packets.ApplyPatchEnd(files=details.files)
+            obj = packets.ApplyPatchEnd(files=details.files, skills=details.skills)
         elif isinstance(details, PublishedFiles):
             self._last_details = details
             obj = packets.PublishFilesEnd(
@@ -1270,8 +1333,6 @@ class ToolRenderer:
             and result.is_error
             and not isinstance(result.details, (SandboxExecResult, ApplyPatchResult))
         ):
-            # A failed sandbox call has no process result, file changes or
-            # published files.
             return [
                 packets.Packet(placement=self.placement, obj=end(error=result.text))
             ]
@@ -1450,7 +1511,27 @@ class CodeModeRenderer(ToolRenderer):
             return child.update(details.details, details.content) if child else []
         if isinstance(details, CodeModeCallFinished):
             return self._complete_child(details.call)
+        if isinstance(details, ToolAutoApproval):
+            # A program's call that the Auto Approve Model approved shows on
+            # the program's card, as its approval requests do.
+            return super()._detail_packets(details, content)
         return []
+
+    @override
+    def _request_placement(
+        self, event: InputRequiredEvent | InputEndedEvent
+    ) -> Placement:
+        """A program's call shows its own approval request or question, at the
+        call's index, as the saved request does on replay. The call's ID names the
+        index, also when a wait call observes the program."""
+        index = (
+            None
+            if event.nested_call is None
+            else nested_call_index(event.nested_call.id)
+        )
+        if index is None:
+            return self.placement
+        return self.placement.model_copy(update={"sub_turn_index": index})
 
     def _child(self, call: CodeModeCall) -> ToolRenderer:
         child = self._children.get(call.index)
@@ -1470,8 +1551,6 @@ class CodeModeRenderer(ToolRenderer):
 
     def _complete_child(self, call: CodeModeCall) -> list[packets.Packet]:
         if call.state == "unfinished":
-            # Stopped with its cell: no end packet, as a stopped top-level
-            # call has none.
             return self._child(call).complete(None)
         return self._child(call).complete(call.as_result())
 

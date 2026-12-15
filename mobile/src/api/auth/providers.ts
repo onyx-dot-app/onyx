@@ -1,4 +1,4 @@
-import type { AuthTypeMetadata } from "@/api/types";
+import type { AuthConfigResponse } from "@onyx-ai/shared/api";
 
 export type ProviderId = "password" | "google" | "oidc" | "saml" | "apple";
 export type ProviderKind = "password" | "browser";
@@ -26,18 +26,16 @@ export const PROVIDER_REGISTRY: Partial<
 
 // Returns [] until the backend config loads.
 export function visibleProviders(
-  config: AuthTypeMetadata | undefined,
+  config: AuthConfigResponse | undefined,
 ): ProviderDescriptor[] {
   if (!config) return [];
 
   const providers: ProviderDescriptor[] = [];
   const password = PROVIDER_REGISTRY.password;
-  // Every deployment mode serves password login.
   if (password) {
     providers.push(password);
   }
   const google = PROVIDER_REGISTRY.google;
-  // The mobile Google OAuth router mounts whenever env credentials exist.
   if (google && config.oauth_enabled) {
     providers.push(google);
   }

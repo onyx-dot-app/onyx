@@ -12,6 +12,9 @@ A tenant is paying or non-paying from its billing (EE
 Non-paying sandboxes also stop sooner when idle
 (`SANDBOX_NON_PAYING_IDLE_TIMEOUT_SECONDS`).
 
+A tenant whose mode refuses the start (`tenant_mode`) gets none, also with
+the limits off.
+
 Only a new start is checked (`sandbox_start_admission`, called by each
 backend before it creates a VM or container); a running sandbox is never
 stopped by a limit. A refused start raises `SandboxBusyError`, which the
@@ -56,10 +59,12 @@ from onyx.configs.sandbox_configs import (
 )
 from onyx.microvm.availability import nodes_accepting_new_sandboxes
 from onyx.microvm.configs import HARNESS_SANDBOX_ENABLED
+from onyx.microvm.models import HarnessBackend
 from onyx.microvm.registry import get_live_node, get_sandbox_placement
 from onyx.server.features.sandbox.container.state import get_container_record
 from onyx.server.features.sandbox.harness_base import HarnessSandboxError
 from onyx.server.features.sandbox.models import SandboxTier, TenantSandboxPlan
+from onyx.server.features.sandbox.tenant_mode import check_new_sandbox_start
 from onyx.server.metrics.sandbox_fair_use import (
     SandboxStartOutcome,
     record_non_paying_usage,
@@ -189,9 +194,6 @@ class _Liveness:
         if tenant_cache.exists(_STARTING_PREFIX + str(sandbox_id)):
             return True
         record = get_container_record(tenant_cache, sandbox_id)
-        # A record has no TTL and outlives a pod that Kubernetes deleted: it
-        # counts while the container sweep sees its container, or while its
-        # activity is recent.
         if record is not None and (
             self._now - record.last_active < _CONTAINER_RECORD_COUNTS_SECONDS
             or tenant_cache.exists(_CONTAINER_SEEN_PREFIX + str(sandbox_id))
@@ -250,6 +252,18 @@ def _running_non_paying_sandboxes(
         else:
             _drop_other_tenant_member(shared_cache, raw, tenant_id, UUID(sandbox_id))
     return count
+
+
+def remove_tenant_from_non_paying(shared_cache: CacheBackend, tenant_id: str) -> int:
+    """Remove every member of one tenant from the shared non-paying set, for a
+    tenant whose data is deleted. Returns how many were removed."""
+    prefix = f"{tenant_id}/"
+    removed = 0
+    for raw in shared_cache.set_members(_NON_PAYING_SET_KEY, limit=_MAX_MEMBERS):
+        if raw.decode().startswith(prefix):
+            shared_cache.set_remove(_NON_PAYING_SET_KEY, raw)
+            removed += 1
+    return removed
 
 
 def _drop_other_tenant_member(
@@ -313,7 +327,6 @@ def _record_start(
     if plan.tier is SandboxTier.NON_PAYING:
         shared_cache.set_add(_NON_PAYING_SET_KEY, member)
     else:
-        # A tenant that started paying: its sandbox leaves the non-paying set.
         shared_cache.set_remove(_NON_PAYING_SET_KEY, member)
 
 
@@ -408,7 +421,11 @@ def _may_still_run(start_may_run: Callable[[], bool]) -> bool:
 
 @contextmanager
 def sandbox_start_admission(
-    tenant_id: str, sandbox_id: UUID, *, start_may_run: Callable[[], bool]
+    tenant_id: str,
+    sandbox_id: UUID,
+    *,
+    backend: HarnessBackend,
+    start_may_run: Callable[[], bool],
 ) -> Iterator[None]:
     """Wrap a call that starts the sandbox. Raises SandboxBusyError when a
     fair-use limit refuses the start; cache errors propagate.
@@ -417,7 +434,10 @@ def sandbox_start_admission(
     succeeds deletes it. A failed start keeps it when `start_may_run()` (its
     VM or container may still run); the mark then expires after
     `START_MARK_SECONDS`, by which time such a VM is adopted into a
-    placement or stopped as an orphan."""
+    placement or stopped as an orphan.
+
+    Raises SandboxTurnedOffError when the tenant's mode refuses `backend`."""
+    check_new_sandbox_start(tenant_id, sandbox_id, backend)
     if not SANDBOX_FAIR_USE_LIMITS_ENABLED:
         yield
         return

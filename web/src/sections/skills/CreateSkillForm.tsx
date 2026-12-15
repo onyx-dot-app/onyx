@@ -22,7 +22,6 @@ import {
 import type { GitHubSkillsImportResult } from "@/lib/skills/types";
 import { useUser } from "@/providers/UserProvider";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { useNameInUseCopy } from "@/lib/skills/hooks";
 import { Permission } from "@/lib/types";
 import {
   CreatePage,
@@ -46,7 +45,6 @@ export function CreateSkillForm({
   page,
 }: CreateSkillFormProps) {
   const t = useTranslations("skills.modals");
-  const nameInUseCopy = useNameInUseCopy();
   const [bundle, setBundle] = useState<PreparedSkillBundle | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [inspecting, setInspecting] = useState(false);
@@ -170,12 +168,7 @@ export function CreateSkillForm({
                   />
                   {result.imported.map(({ skill }) => (
                     <Text key={skill.id} font="secondary-body">
-                      {skill.name_in_use
-                        ? t("create.batch.failure", {
-                            name: skill.name,
-                            reason: nameInUseCopy(skill.name_in_use),
-                          })
-                        : skill.name}
+                      {skill.name}
                     </Text>
                   ))}
                   {result.not_imported.map((item) => (

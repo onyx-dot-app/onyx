@@ -1,5 +1,3 @@
-// Hook entry for the Onyx plugin in Claude Code and Codex: UserPromptSubmit steers
-// the model to Onyx, PreToolUse and PostToolUse run the strict gate, Stop nudges a full search.
 import {
   accessSync,
   constants,
@@ -17,20 +15,13 @@ import { join } from "node:path";
 // The raw route makes no LLM call, so it is the only route fast enough for the prefetch budget.
 const SEARCH_PATH = "/api/search/raw";
 const SEARCH_TIMEOUT_MS = 3_000;
-// /api/search/raw rejects longer queries.
 const MAX_QUERY_CHARS = 2048;
-// Shorter prompts are replies such as "yes" or "ok", not questions.
 const MIN_PROMPT_CHARS = 15;
 const MAX_RESULTS = 5;
 const MAX_CONTENT_CHARS = 1500;
-// Past 10,000 characters Claude Code swaps additionalContext for a file path.
-// Codex spills past the additionalContextLimit that hooks/codex.json sets.
 const MAX_CONTEXT_CHARS = 9_500;
 const STATE_TTL_MS = 24 * 60 * 60 * 1000;
-// Claude Code names the bundled server plugin_onyx_onyx. Codex users add it as onyx.
 const OWN_SERVER_PATTERN = /^(plugin_onyx_onyx|onyx)$/;
-// hooks/codex.json passes "codex". The hosts share the hook input and output
-// shapes except for how a Stop hook continues the turn.
 const IS_CODEX = process.argv[2] === "codex";
 const RETRIEVAL_TOOL_PATTERN = /search|query|retriev|lookup|find|fetch/i;
 const FULL_SEARCH_CALL = "search_indexed_documents on the Onyx MCP server";
@@ -87,9 +78,6 @@ type PluginConfig = {
   strict: boolean;
 };
 
-// consulted: the strict gate is open for this prompt. Set by a full search,
-// any HTTP response to a prefetch, or a prompt with nothing to retrieve.
-// awaitingFullSearch: a prefetch returned and the full tool has not run.
 type SessionState = {
   consulted: boolean;
   awaitingFullSearch: boolean;
@@ -102,8 +90,6 @@ type SearchOutcome = {
   results: SearchResult[] | null;
 };
 
-// CLAUDE_PLUGIN_OPTION_* comes from /plugin configure. The bare name covers
-// Codex, which has no options dialog, and --plugin-dir development.
 function option(name: string): string | undefined {
   return process.env[`CLAUDE_PLUGIN_OPTION_${name}`] ?? process.env[name];
 }
@@ -236,7 +222,6 @@ async function search(
         Authorization: `Bearer ${target.token}`,
         "Content-Type": "application/json",
       },
-      // No neighboring chunks: the excerpt should show the matched section.
       body: JSON.stringify({ query, context_chunks: 0 }),
       signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
       // A redirect would carry the prompt to another origin.

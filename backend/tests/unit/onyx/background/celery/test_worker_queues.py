@@ -34,10 +34,7 @@ def startup(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setattr(app_base, "setup_tracing", _noop)
     # The worker would make this app the process default for every later test.
     monkeypatch.setattr(celery_trace, "setup_worker_optimizations", _noop)
-    # It configures process-wide logging and sets CELERY_LOG_* variables.
     monkeypatch.setattr(celery_worker.Worker, "setup_logging", _noop)
-    # Imported worker apps connect worker_init handlers that wait for Redis and
-    # the database.
     monkeypatch.setattr(worker_init, "send", _noop)
     celeryd_init.connect(app_base.on_celeryd_init)
     yield
@@ -57,7 +54,6 @@ def _start_worker(worker: OnyxCeleryWorker, queues: list[str]) -> Celery:
 @pytest.mark.parametrize("worker", list(CELERY_WORKER_QUEUES))
 def test_a_worker_without_q_consumes_its_map_entry(worker: OnyxCeleryWorker) -> None:
     app = _start_worker(worker, [])
-    # A send resolves its queue through this table and adds a missing one.
     app.amqp.queues["queue_that_no_worker_declares"]
 
     assert set(app.amqp.queues.consume_from) == set(CELERY_WORKER_QUEUES[worker])

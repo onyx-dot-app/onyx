@@ -1,8 +1,23 @@
 "use client";
 
-import React, { useState, memo, useMemo, useEffect, useRef } from "react";
-import { useFormatter, useTranslations } from "next-intl";
-import { useDraggable } from "@dnd-kit/core";
+import React, {
+  useState,
+  memo,
+  useMemo,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import {
+  CHAT_SLOT_MS,
+  chatDragId,
+  remeasureDuring,
+  useChatMovePending,
+  useRemeasureDropTargets,
+} from "@/lib/sidebar/chatDrag";
 import useChatSessions from "@/hooks/useChatSessions";
 import { deleteChatSession, renameChatSession } from "@/app/app/services/lib";
 import { ChatSession } from "@/app/app/types";
@@ -31,13 +46,13 @@ import {
   showErrorNotification,
 } from "@/lib/sidebar/utils";
 import { handleMoveOperation } from "@/lib/sidebar/svc";
-import { compactElapsed } from "@/lib/sidebar/relativeTime";
 import { useNowMinute } from "@opal/hooks";
+import { timeAgo } from "@opal/time";
 import ButtonRenaming from "@/refresh-components/buttons/ButtonRenaming";
 import { useAppPosition } from "@/lib/navigation/hooks";
+import { ShownOnly, useKeptPageShown } from "@opal/navigation";
 import {
   SvgAlertCircle,
-  SvgAlertTriangle,
   SvgCheck,
   SvgChevronLeft,
   SvgHelpCircle,
@@ -57,10 +72,15 @@ import { usePinChatAgent } from "@/lib/agents/hooks";
 import { useChatExportMenu, useChatRunStatus } from "@/lib/chat/hooks";
 import { useUnseenRuns, type ChatRunStatus } from "@/lib/chat/runStatus";
 import type { IconFunctionComponent } from "@opal/types";
+import { prefetchChatPage } from "@/lib/chat/prefetch";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
 
+// A pointer that crosses the list does not rest on a row this long, so it
+// requests no chat.
+const PREFETCH_HOVER_MS = 80;
+
 const RUN_STATUS_ICONS = {
-  approval: { icon: SvgAlertTriangle, className: "stroke-status-warning-05" },
+  approval: { icon: SvgAlertCircle, className: "stroke-status-info-05" },
   question: { icon: SvgHelpCircle, className: "stroke-status-warning-05" },
   failed: { icon: SvgAlertCircle, className: "stroke-status-error-05" },
 } satisfies Record<
@@ -93,6 +113,9 @@ export interface ChatButtonProps {
   project?: Project;
   draggable?: boolean;
   jumpShortcut?: { label: string; width: string };
+  /** The copy that follows the pointer in a drag: it keeps the hover fill,
+   *  as the pointer can leave it while the sidebar clamps it. */
+  dragPreview?: boolean;
 }
 
 const ChatButton = memo(
@@ -101,9 +124,11 @@ const ChatButton = memo(
     project,
     draggable = false,
     jumpShortcut,
+    dragPreview = false,
   }: ChatButtonProps) => {
     const t = useTranslations("sidebar");
-    const format = useFormatter();
+    const locale = useLocale();
+    // Re-renders each minute, so the row's time stays current.
     const nowMinute = useNowMinute();
     const appPosition = useAppPosition();
     const active = useMemo(
@@ -137,7 +162,10 @@ const ChatButton = memo(
     const markUnseen = useUnseenRuns((state) => state.markUnseen);
     const markSeen = useUnseenRuns((state) => state.markSeen);
     const [menuOpen, setMenuOpen] = useState(false);
+    const shown = useKeptPageShown();
     const optionsRef = useRef<HTMLDivElement>(null);
+    const prefetchTimer = useRef<number | undefined>(undefined);
+    useEffect(() => () => window.clearTimeout(prefetchTimer.current), []);
     const focusOptionsOnOpen = useRef(false);
 
     // The menu's keys are handled on its trigger, so a menu opened from the
@@ -160,19 +188,53 @@ const ChatButton = memo(
       useState<number | null>(null);
 
     // Drag and drop setup for chat sessions
-    const dragId = `${DRAG_TYPES.CHAT}-${chatSession.id}`;
+    const dragId = chatDragId(chatSession.id);
+    // The drag copy registers under its own id: dnd-kit keys its draggables by
+    // id, so a copy that shared the row's id would unregister the row when it
+    // unmounted, and the row could not be dragged again.
+    const registeredDragId = dragPreview ? `${dragId}-preview` : dragId;
     // `attributes` is intentionally dropped: it turns the wrapper into a
     // focusable role="button", which adds a second tab stop per row and lets
     // Enter/Space start a keyboard drag that looks like the chat is disabled.
-    const { listeners, setNodeRef, transform, isDragging } = useDraggable({
-      id: dragId,
-      data: {
-        type: DRAG_TYPES.CHAT,
-        chatSession,
-        projectId: project?.id,
-      },
-      disabled: !draggable || renaming,
-    });
+    // A sortable row in its list's `SortableContext`: while a chat is dragged
+    // over the list, the rows slide aside to open a gap under the pointer. The
+    // row itself stays in its slot, hidden; the sidebar's drag overlay draws
+    // the copy that follows the pointer.
+    const movePending = useChatMovePending(chatSession.id);
+    const { listeners, setNodeRef, isDragging, transform, transition } =
+      useSortable({
+        id: registeredDragId,
+        data: {
+          type: DRAG_TYPES.CHAT,
+          chatSession,
+          projectId: project?.id,
+        },
+        disabled: !draggable || renaming || movePending,
+      });
+
+    // A row that mounts while dragged is the dragged chat joining this list:
+    // it grows in from no height, so the rows below move down instead of
+    // jumping. It is hidden then, so only its height shows.
+    const rowRef = useRef<HTMLDivElement | null>(null);
+    const remeasure = useRemeasureDropTargets();
+    const joinedWhileDragged = useRef(isDragging);
+    useLayoutEffect(() => {
+      const row = rowRef.current;
+      if (!joinedWhileDragged.current || !row) return;
+      const height = row.offsetHeight;
+      // oxlint-disable-next-line react-doctor/no-layout-property-animation -- the rows below must move with the slot, as with an accordion
+      const grow = row.animate([{ height: "0px" }, { height: `${height}px` }], {
+        duration: CHAT_SLOT_MS,
+        easing: "ease",
+      });
+      const stop = remeasureDuring(grow, remeasure);
+      // A re-run (React runs effects twice in development) must measure the
+      // row's own height, not one this animation holds.
+      return () => {
+        stop();
+        grow.cancel();
+      };
+    }, [remeasure]);
 
     // Sync local name state when chatSession.name changes (e.g., after auto-naming)
     useEffect(() => {
@@ -181,7 +243,6 @@ const ChatButton = memo(
 
       // Only animate if transitioning from UNNAMED_CHAT to a real name
       if (oldName === UNNAMED_CHAT && newName !== UNNAMED_CHAT && mounted) {
-        // Type out the name character by character
         let currentIndex = 0;
         const typingInterval = setInterval(() => {
           currentIndex++;
@@ -190,17 +251,15 @@ const ChatButton = memo(
           if (currentIndex >= newName.length) {
             clearInterval(typingInterval);
           }
-        }, 30); // 30ms per character
+        }, 30);
 
         return () => clearInterval(typingInterval);
       } else {
-        // No animation for other changes (manual rename, initial load, etc.)
         setDisplayName(newName);
       }
     }, [chatSession.name, mounted]);
 
     const filteredProjects = useMemo(() => {
-      // Trimmed, as the list's own filter trims it.
       const term = searchTerm.trim().toLowerCase();
       if (!term) return projects;
       return projects.filter((project) =>
@@ -307,6 +366,9 @@ const ChatButton = memo(
         id: "move",
         icon: SvgFolderIn,
         title: t("chatButton.moveToProject.label"),
+        // A pending move shows the chat where the server does not have it
+        // yet: an action on its membership would conflict with that move.
+        disabled: movePending,
         onSelect: (views) => views.push("move"),
       },
       exportMenuItem,
@@ -319,6 +381,7 @@ const ChatButton = memo(
               title: t("chatButton.removeFromProject.label", {
                 projectName: project.name,
               }),
+              disabled: movePending,
               onSelect: () => handleRemoveFromProject(),
             },
           ]
@@ -332,6 +395,7 @@ const ChatButton = memo(
             icon: SvgTrash,
             danger: true,
             title: t("chatButton.delete.label"),
+            disabled: movePending,
             onSelect: () => deleteModal.toggle(true),
           },
         ],
@@ -440,7 +504,6 @@ const ChatButton = memo(
         });
         setSearchTerm("");
       } catch (error) {
-        // handleMoveOperation already handles error notification
         console.error("Failed to move chat:", error);
       }
     }
@@ -472,13 +535,11 @@ const ChatButton = memo(
         // Create the new project using the service directly (without navigation)
         const newProject = await createProjectService(projectName);
 
-        // Refresh projects list to include the new project
         await fetchProjects();
 
         // Mark that we want to navigate to this project after moving
         setNavigateAfterMoveProjectId(newProject.id);
 
-        // Check if we should show the move modal for custom agents
         if (shouldShowMoveModal(chatSession)) {
           setPendingMoveProjectId(newProject.id);
           moveCustomAgentModal.toggle(true);
@@ -486,10 +547,8 @@ const ChatButton = memo(
           return;
         }
 
-        // Move the chat to the newly created project
         await performMove(newProject.id);
 
-        // Navigate to the new project to see the chat
         appPosition.openProject(newProject.id);
         setNavigateAfterMoveProjectId(null);
       } catch (error) {
@@ -506,26 +565,20 @@ const ChatButton = memo(
       runStatus && runStatusLabel
         ? renderRunStatusMarker(runStatus, runStatusLabel)
         : null;
-    const elapsed = compactElapsed(chatSession.time_updated, nowMinute);
     const updatedDate = new Date(chatSession.time_updated);
     const hasUpdatedDate = !Number.isNaN(updatedDate.getTime());
     const timeLabel = hasUpdatedDate ? (
-      <div className="mx-1 shrink-0">
+      <Section width="fit" height="fit" className="me-1">
         <Text
           as="p"
           font="secondary-body"
-          color="text-03"
+          color="text-02"
           wordWrap="whitespace-nowrap"
         >
-          {elapsed
-            ? format.number(elapsed.value, {
-                style: "unit",
-                unit: elapsed.unit,
-                unitDisplay: "narrow",
-              })
-            : t("chatButton.updatedNow.label")}
+          {timeAgo(chatSession.time_updated, locale, true, nowMinute) ??
+            t("chatButton.updatedNow.label")}
         </Text>
-      </div>
+      </Section>
     ) : null;
     const restingMarker = runStatusMarker ?? timeLabel;
     const optionsButton = (
@@ -544,15 +597,12 @@ const ChatButton = memo(
 
     const rightMenu = (
       <>
-        {/* The click stays here: the row underneath opens the chat. */}
         <div
           role="presentation"
           ref={optionsRef}
           data-testid="ChatButton/options"
           onClick={noProp()}
         >
-          {/* While renaming the row is an input, so the menu stays away unless
-              its own list is already open. */}
           {!renaming && runStatusMarker && (
             <span
               data-touch-run-marker
@@ -603,7 +653,7 @@ const ChatButton = memo(
       <Dropdown
         width={60}
         side="right"
-        open={menuOpen}
+        open={menuOpen && shown}
         virtualAnchor={
           contextPoint
             ? {
@@ -622,15 +672,30 @@ const ChatButton = memo(
           data-testid="ChatButton"
           onContextMenu={handleContextMenu}
           onDoubleClick={handleDoubleClick}
+          onPointerEnter={() => {
+            if (active || renaming) return;
+            prefetchTimer.current = window.setTimeout(
+              () => prefetchChatPage(chatSession.id),
+              PREFETCH_HOVER_MS
+            );
+          }}
+          onPointerLeave={() => window.clearTimeout(prefetchTimer.current)}
+          onPointerDown={(event) => {
+            window.clearTimeout(prefetchTimer.current);
+            if (event.button === 0 && !active && !renaming) {
+              prefetchChatPage(chatSession.id);
+            }
+          }}
           interaction={menuOpen ? "hover" : "rest"}
         >
           <SidebarTab
-            /* While renaming, drop the click target so the input stays usable. */
             href={isDragging || renaming ? undefined : chatLink.href}
             onClick={renaming ? undefined : handleClick}
             selected={active}
+            interaction={renaming || dragPreview ? "hover" : undefined}
             loading={runStatus === "working" || regeneratingTitle}
-            rightChildren={jumpHint ?? rightMenu}
+            // While renaming, no menu: the title keeps its room on hover.
+            rightChildren={renaming ? undefined : (jumpHint ?? rightMenu)}
             rightChildrenAtRest={
               (jumpHint && jumpShortcut?.width) ||
               (!renaming &&
@@ -654,72 +719,77 @@ const ChatButton = memo(
 
     return (
       <>
-        <deleteModal.Provider>
-          <ConfirmationModalLayout
-            title={t("chatButton.deleteConfirmation.title")}
-            icon={SvgTrash}
-            onClose={() => deleteModal.toggle(false)}
-            submit={
-              <Button
-                variant="danger"
-                onClick={() => {
-                  deleteModal.toggle(false);
-                  handleChatDelete();
-                }}
-              >
-                {t("chatButton.deleteConfirmation.confirmButton.label")}
-              </Button>
-            }
-          >
-            {t("chatButton.deleteConfirmation.description")}
-          </ConfirmationModalLayout>
-        </deleteModal.Provider>
-
-        <moveCustomAgentModal.Provider>
-          <MoveCustomAgentChatModal
-            onCancel={() => {
-              moveCustomAgentModal.toggle(false);
-              setPendingMoveProjectId(null);
-              setNavigateAfterMoveProjectId(null);
-            }}
-            onConfirm={async (doNotShowAgain: boolean) => {
-              if (doNotShowAgain && typeof window !== "undefined") {
-                window.localStorage.setItem(
-                  LOCAL_STORAGE_KEYS.HIDE_MOVE_CUSTOM_AGENT_MODAL,
-                  "true"
-                );
+        <ShownOnly>
+          <deleteModal.Provider>
+            <ConfirmationModalLayout
+              title={t("chatButton.deleteConfirmation.title")}
+              icon={SvgTrash}
+              onClose={() => deleteModal.toggle(false)}
+              submit={
+                <Button
+                  variant="danger"
+                  onClick={() => {
+                    deleteModal.toggle(false);
+                    handleChatDelete();
+                  }}
+                >
+                  {t("chatButton.deleteConfirmation.confirmButton.label")}
+                </Button>
               }
-              const target = pendingMoveProjectId;
-              const shouldNavigate = navigateAfterMoveProjectId;
-              moveCustomAgentModal.toggle(false);
-              setPendingMoveProjectId(null);
-              if (target != null) {
-                await performMove(target);
-                // Navigate if this was triggered by creating a new project
-                if (shouldNavigate != null) {
-                  appPosition.openProject(shouldNavigate);
-                  setNavigateAfterMoveProjectId(null);
+            >
+              {t("chatButton.deleteConfirmation.description")}
+            </ConfirmationModalLayout>
+          </deleteModal.Provider>
+
+          <moveCustomAgentModal.Provider>
+            <MoveCustomAgentChatModal
+              onCancel={() => {
+                moveCustomAgentModal.toggle(false);
+                setPendingMoveProjectId(null);
+                setNavigateAfterMoveProjectId(null);
+              }}
+              onConfirm={async (doNotShowAgain: boolean) => {
+                if (doNotShowAgain && typeof window !== "undefined") {
+                  window.localStorage.setItem(
+                    LOCAL_STORAGE_KEYS.HIDE_MOVE_CUSTOM_AGENT_MODAL,
+                    "true"
+                  );
                 }
-              }
-            }}
-          />
-        </moveCustomAgentModal.Provider>
+                const target = pendingMoveProjectId;
+                const shouldNavigate = navigateAfterMoveProjectId;
+                moveCustomAgentModal.toggle(false);
+                setPendingMoveProjectId(null);
+                if (target != null) {
+                  await performMove(target);
+                  if (shouldNavigate != null) {
+                    appPosition.openProject(shouldNavigate);
+                    setNavigateAfterMoveProjectId(null);
+                  }
+                }
+              }}
+            />
+          </moveCustomAgentModal.Provider>
 
-        <shareModal.Provider>
-          <ShareChatSessionModal
-            chatSession={chatSession}
-            onClose={() => shareModal.toggle(false)}
-          />
-        </shareModal.Provider>
+          <shareModal.Provider>
+            <ShareChatSessionModal
+              chatSession={chatSession}
+              onClose={() => shareModal.toggle(false)}
+            />
+          </shareModal.Provider>
+        </ShownOnly>
 
         {draggable ? (
           <div
-            ref={setNodeRef}
+            ref={(node) => {
+              setNodeRef(node);
+              rowRef.current = node;
+            }}
             style={{
-              transform: transform
-                ? `translate3d(0px, ${transform.y}px, 0)`
-                : undefined,
-              opacity: isDragging ? 0.5 : 1,
+              transform: CSS.Translate.toString(transform),
+              transition,
+              // Hidden while dragged: its slot is the gap, and the overlay
+              // copy is the chat then.
+              opacity: isDragging ? 0 : 1,
             }}
             {...(mounted ? listeners : {})}
           >

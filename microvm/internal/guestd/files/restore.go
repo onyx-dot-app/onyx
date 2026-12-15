@@ -41,7 +41,6 @@ type RestoreSummary struct {
 	Roots         []string
 }
 
-// hashReader counts and hashes what it reads, and fails past max.
 type hashReader struct {
 	r   io.Reader
 	h   hash.Hash
@@ -387,16 +386,13 @@ type extractor struct {
 	sum     *RestoreSummary
 	present map[string]bool
 	// made holds the directories created so far.
-	made    map[string]bool
-	entries int64
-	dirs    []dirMode
-	buf     []byte
-	budget  *budgetReader
-	// own gives a restored file or directory to the configured owner.
-	own func(name string) error
-	// topFiles are the file names under TopFilesRoot.
-	topFiles []string
-	// liftedTop is set when the archive had TopFilesRoot.
+	made      map[string]bool
+	entries   int64
+	dirs      []dirMode
+	buf       []byte
+	budget    *budgetReader
+	own       func(name string) error
+	topFiles  []string
 	liftedTop bool
 }
 
@@ -428,8 +424,6 @@ func (x *extractor) mkdir(dir string) error {
 	return nil
 }
 
-// mkdirParents creates the missing parents of name. Each one it creates
-// counts as an entry.
 func (x *extractor) mkdirParents(name string) error {
 	for i := range len(name) {
 		if name[i] != '/' || x.made[name[:i]] {
@@ -549,7 +543,6 @@ func (x *extractor) run(ctx context.Context, tr *tar.Reader) error {
 				x.topFiles = append(x.topFiles, f)
 			}
 		default:
-			// Links, devices, FIFOs, sparse and other members.
 			return fmt.Errorf("%w: member %q: type %q is not allowed", ErrArchive, h.Name, h.Typeflag)
 		}
 		x.present[strings.SplitN(name, "/", 2)[0]] = true

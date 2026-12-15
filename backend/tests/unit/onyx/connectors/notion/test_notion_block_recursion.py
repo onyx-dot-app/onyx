@@ -107,7 +107,6 @@ class TestDeepNesting:
         finally:
             sys.setrecursionlimit(original_limit)
 
-        # One Document per page in the chain (page-0 .. page-{_DEEP}).
         doc_ids = {d.id for d in docs if isinstance(d, Document)}
         assert len(doc_ids) == _DEEP + 1
 
@@ -167,10 +166,6 @@ class TestOrderPreservation:
     def test_block_order_and_child_page_mapping(self) -> None:
         connector = NotionConnector()
 
-        # page-1
-        #  ├─ toggle (text "Toggle Title") ── inner (text "Inner")
-        #  ├─ child_page "sub-page-1"
-        #  └─ paragraph (text "Sibling")
         responses: dict[str, dict[str, Any]] = {
             "page-1": {
                 "results": [
@@ -220,6 +215,5 @@ class TestOrderPreservation:
 
         # Descendants emit before their parent's own text; siblings in order.
         assert [b.text for b in output.blocks] == ["Inner", "Toggle Title", "Sibling"]
-        # Child pages are collected (not inlined) and mapped to the containing page.
         assert output.child_page_ids == ["sub-page-1"]
         assert connector._child_page_parent_map["sub-page-1"] == "page-1"

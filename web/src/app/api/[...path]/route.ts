@@ -4,16 +4,12 @@ import {
 } from "@/lib/constants";
 import { NextRequest, NextResponse } from "next/server";
 
-// Hop-by-hop request headers that Node fetch refuses to send.
 const UNFORWARDED_REQUEST_HEADERS = [
   "expect",
   "keep-alive",
   "transfer-encoding",
   "upgrade",
 ];
-
-/* NextJS is annoying and makes use use a separate function for
-each request type >:( */
 
 export async function GET(
   request: NextRequest,
@@ -74,8 +70,6 @@ export async function OPTIONS(
 async function handleRequest(request: NextRequest, path: string[]) {
   if (
     process.env.NODE_ENV !== "development" &&
-    // NOTE: Set this environment variable to 'true' for preview environments
-    // Where you want finer-grained control over API access
     process.env.OVERRIDE_API_PRODUCTION !== "true"
   ) {
     return NextResponse.json(
@@ -90,10 +84,8 @@ async function handleRequest(request: NextRequest, path: string[]) {
   try {
     const backendUrl = new URL(`${INTERNAL_URL}/${path.join("/")}`);
 
-    // Get the URL parameters from the request
     const urlParams = new URLSearchParams(request.url.split("?")[1]);
 
-    // Append the URL parameters to the backend URL
     urlParams.forEach((value, key) => {
       backendUrl.searchParams.append(key, value);
     });
@@ -137,7 +129,6 @@ async function handleRequest(request: NextRequest, path: string[]) {
     const responseHeaders = new Headers(response.headers);
     responseHeaders.delete("set-cookie");
 
-    // Check if the response is a stream
     if (
       response.headers.get("Transfer-Encoding") === "chunked" ||
       response.headers.get("Content-Type")?.includes("stream")

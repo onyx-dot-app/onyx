@@ -1,3 +1,4 @@
+from datetime import datetime
 from enum import Enum
 
 from pydantic import BaseModel, Field
@@ -13,7 +14,11 @@ from onyx.configs.app_configs import (
     MAX_EMBEDDING_RATE_LIMIT_REQUESTS,
 )
 from onyx.configs.constants import QueryHistoryType
-from onyx.db.enums import PluginPublishingPolicy, SupportedLanguage
+from onyx.db.enums import (
+    PluginHooksPolicy,
+    PluginPublishingPolicy,
+    SupportedLanguage,
+)
 from onyx.server.features.notifications.models import NotificationResponse
 from onyx.server.playground import PlaygroundRestrictedFeature
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA
@@ -33,6 +38,9 @@ class ApplicationStatus(str, Enum):
     GRACE_PERIOD = "grace_period"
     GATED_ACCESS = "gated_access"
     SEAT_LIMIT_EXCEEDED = "seat_limit_exceeded"
+    # Playground only: the trial has ended and the data is not deleted yet.
+    # Reads pass and writes are refused (middleware/tenant_tracking.py).
+    READ_ONLY = "read_only"
 
 
 class Tier(str, Enum):
@@ -136,10 +144,20 @@ class Settings(BaseModel):
     # Workspace-wide switch for the chat browser: the agent's browser tools
     # in the chat VM and the live view of its tabs. Default on.
     browser_enabled: bool = True
+    # With browser_enabled, chats can also drive the user's own Chrome
+    # through the Onyx extension, in the tabs that the user shares. Off until
+    # an admin turns it on.
+    chrome_browser_enabled: bool = False
+
+    # Workspace-wide switch for user memory. Off, chats neither read nor
+    # update memory, and no daily dream tidies it. Default on.
+    memory_enabled: bool = True
 
     # Who can publish skills to the organization. Organization-wide skill
     # managers always publish at once.
     plugin_publishing: PluginPublishingPolicy = PluginPublishingPolicy.OPEN
+    # Which plugins' hooks run (onyx/skills/hook_runtime.py).
+    plugin_hooks: PluginHooksPolicy = PluginHooksPolicy.ALL
     # Whether members can share skills with people and groups.
     # Organization-wide skill managers always can.
     plugin_sharing: bool = True
@@ -167,6 +185,9 @@ class UserSettings(Settings):
     # True when the user's chats can use the browser: a signed-in user,
     # harness sandboxes run in this deployment and browser_enabled is on.
     chat_browser_available: bool = False
+    # True when the user's chats can use the user's own Chrome: a signed-in
+    # user, and browser_enabled and chrome_browser_enabled are on.
+    chrome_browser_available: bool = False
     # True when hooks are available: single-tenant EE deployments only.
     hooks_enabled: bool = False
     # True on the playground deployment (IS_PLAYGROUND env var). The web app
@@ -178,6 +199,14 @@ class UserSettings(Settings):
     playground_restrictions: list[PlaygroundRestrictedFeature] = Field(
         default_factory=list
     )
+    # The playground trial (features/playground_trial/trial_settings.py): when
+    # it ends, when the tenant's data is deleted after the read-only week, the
+    # cal.com booking link for "Talk to sales", and whether a lead can be
+    # emailed. None and False elsewhere.
+    playground_trial_end: datetime | None = None
+    playground_delete_at: datetime | None = None
+    playground_sales_cal_link: str | None = None
+    playground_sales_email_enabled: bool = False
     # Application version, read from the ONYX_VERSION env var at startup.
     version: str | None = None
     # Git details of the server's build (server/settings/build_info.py).

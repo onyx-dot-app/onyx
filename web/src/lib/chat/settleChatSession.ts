@@ -14,13 +14,17 @@ import { type ChatLoad, startChatLoad } from "@/lib/chat/publishedFiles";
 import type { ChatHistoryPage } from "@/lib/chat/types";
 import type { Packet } from "@/app/app/services/streamingModels";
 import {
-  openBrowserInChat,
   useChatSessionStore,
   type SessionError,
 } from "@/app/app/stores/useChatSessionStore";
 import { packetRecipient } from "@/lib/chat/packetReads";
 import { isBrowserOpenStart } from "@/lib/chat/browser/stream";
-import { asksUser, readWaitingToolRequests } from "@/lib/chat/toolApprovals";
+import { openAgentBrowser } from "@/lib/chat/browser/agentBrowser";
+import {
+  asksUser,
+  NO_LOCAL_DECISIONS,
+  readWaitingToolRequests,
+} from "@/lib/chat/toolApprovals";
 import {
   CHAT_STATUS_POLL_MS,
   fetchSettledChatSession,
@@ -50,7 +54,7 @@ const PUBLISHED_FILE_TOOL_NAMES = new Set([
 ]);
 
 /** The rows a stream writes, in model-index order; null when one is missing. */
-function streamResponses(
+export function streamResponses(
   tree: Map<number, Message>,
   stream: ChatStream
 ): Message[] | null {
@@ -253,8 +257,6 @@ export function refreshChatSession(
   const existing = refreshingSessions.get(sessionId);
   if (existing?.controller === controller && existing.reader === reader)
     return existing.refresh;
-  // A send or a reader, such as a continuation, that starts during the
-  // fetch owns the session.
   const ownsRefresh = () => {
     const current = useChatSessionStore.getState().sessions.get(sessionId);
     return (
@@ -280,7 +282,7 @@ export function refreshChatSession(
         // older reply outside it that still shows one was resolved
         // elsewhere: it is read again from the page that ends at it.
         const stale = new Set(
-          readWaitingToolRequests(current.messageTree)
+          readWaitingToolRequests(current.messageTree, NO_LOCAL_DECISIONS)
             .map(({ response }) => response)
             .filter((response) => !copies.has(response.nodeId))
         );
@@ -480,7 +482,6 @@ export async function settleChatSession({
       await refreshChatSession(sessionId, errorMessage);
       return;
     }
-    // The saved history brings the chat's published files with it.
     let historyLoaded = false;
     if (refreshHistory || mode === "recovery") {
       const chatLoad = startChatLoad(
@@ -545,8 +546,6 @@ export async function settleChatSession({
         const messageTree = new Map(latest.messageTree);
         let closed = false;
         for (const response of candidates) {
-          // The saved copy decides: a replay that failed can have emptied
-          // the local answer.
           const copy = saved.get(response.nodeId);
           if (
             copy &&
@@ -685,7 +684,6 @@ export function followChatStream(
     session.messageTree,
     stream
   );
-  // A new reader promise ends the ownership of a settlement that still runs.
   store.updateSessionData(sessionId, {
     chatState: "streaming",
     sendAcknowledged: Promise.resolve(stream),
@@ -731,8 +729,6 @@ export async function followChatSession({
   if (!responses || !claimStreamReader(stream)) {
     return;
   }
-  // Each answer of a multi-model turn has its model index in the packets.
-  const multiModel = responses.length > 1;
   let resolveReaderFinished: () => void = () => {};
   const readerFinished = new Promise<void>((resolve) => {
     resolveReaderFinished = resolve;
@@ -741,10 +737,6 @@ export async function followChatSession({
     readerFinished,
     sendAcknowledged: Promise.resolve(stream),
   });
-  const accumulated: Packet[][] = responses.map((response) => [
-    ...response.packets,
-  ]);
-  let restoring = true;
   let pendingRestore: Message[] | undefined;
   // Keep replay attached across navigation without changing the selected chat.
   const ownsStream = () => {
@@ -771,97 +763,32 @@ export async function followChatSession({
   // Only a 404 means the stream has no buffer; a new stream can follow it.
   let streamUnavailable = false;
   let streamUnread = false;
-  // Unread until a batch with content lands; a stream can send its first
-  // cursor before its buffered packets.
-  let contentSeen = false;
-  let contentRead = false;
+  const progress: StreamReadProgress = { contentRead: false };
   try {
-    for await (const rawPacket of resumeStream(
+    for await (const batch of readStreamBatches({
       sessionId,
-      streamId,
-      responses[0]!.replay?.streamId === streamId
-        ? responses[0]!.replay.cursor
-        : 0,
-      abortController.signal
-    )) {
-      if (!ownsStream()) {
-        return;
-      }
-      if ("next_cursor" in rawPacket) {
-        if (rawPacket.stream_id !== streamId) {
-          throw new Error("Replay cursor belongs to another response");
-        }
-        if (contentSeen) contentRead = true;
-        if (restoring) {
-          responses.forEach((response, index) => {
-            response.restoredPacketCount = accumulated[index]!.length;
-          });
-          restoring = !rawPacket.replay_complete;
-        }
-        // Store content and cursor together, only after a complete batch.
-        const replay = { streamId, cursor: rawPacket.next_cursor };
-        const nodes: Message[] = responses.map((response, index) => ({
-          ...response,
-          packets: [...accumulated[index]!],
-          packetCount: accumulated[index]!.length,
-          replay,
-        }));
-        if (restoring) {
-          pendingRestore = nodes;
-          continue;
-        }
-        pendingRestore = undefined;
-        publishResponses(nodes);
-        continue;
-      }
-      if ("error" in rawPacket && rawPacket.error) {
-        const details =
-          "message_id" in rawPacket ? undefined : rawPacket.details;
-        const errorModelIndex: unknown = details?.model_index;
-        const node = !multiModel
-          ? responses[0]
-          : typeof errorModelIndex === "number"
-            ? responses[errorModelIndex]
-            : undefined;
-        if (node) {
-          // Keep the error on its reserved row through readiness retries.
-          node.type = "error";
-          node.errorMessage = rawPacket.error;
-          if (!("message_id" in rawPacket)) {
-            node.errorCode = rawPacket.error_code;
-            node.stackTrace = rawPacket.stack_trace;
-            node.isRetryable = rawPacket.is_retryable ?? true;
-            node.errorDetails = details;
-          }
-          node.is_generating = false;
-        }
-      }
-      if (!("obj" in rawPacket)) {
-        continue;
-      }
-      const packet = rawPacket;
-      // Heartbeats are liveness ticks for the ownership check above, and the
-      // replay end marks a position. Neither is run state, so never render them.
-      if (
-        packet.obj.type === "chat_heartbeat" ||
-        packet.obj.type === "replay_end"
-      ) {
-        continue;
-      }
-      contentSeen = true;
+      stream,
+      responses,
+      signal: abortController.signal,
+      progress,
+      active: ownsStream,
       // A live browser_open start shows the Browser tab; a replayed one
       // does not
-      if (!restoring && isBrowserOpenStart(packet.obj))
-        openBrowserInChat(sessionId);
-      const recipient = packetRecipient(packet, responses.length);
-      if (recipient === "all")
-        for (const output of accumulated) output.push(packet);
-      else if (recipient !== null) accumulated[recipient]!.push(packet);
+      onLivePacket: (packet) => {
+        if (isBrowserOpenStart(packet.obj)) void openAgentBrowser(sessionId);
+      },
+    })) {
+      if (batch.restoring) {
+        pendingRestore = batch.nodes;
+        continue;
+      }
+      pendingRestore = undefined;
+      publishResponses(batch.nodes);
     }
   } catch (error) {
     if (error instanceof FetchError && error.status === 404)
       streamUnavailable = true;
-    streamUnread = !contentRead;
+    streamUnread = !progress.contentRead;
     console.error("Failed to resume in-flight run", { streamId, error });
   } finally {
     abortController.abort();
@@ -880,5 +807,240 @@ export async function followChatSession({
         streamUnread,
       });
     }
+  }
+}
+
+/** Whether a stream read got a complete batch with content. */
+export interface StreamReadProgress {
+  contentRead: boolean;
+}
+
+/** One complete batch of a stream: its rows and their replay cursor. */
+export interface StreamBatch {
+  nodes: Message[];
+  /** The batch is part of the backlog that is not yet complete. */
+  restoring: boolean;
+}
+
+interface ReadStreamBatchesOptions {
+  sessionId: string;
+  stream: ChatStream;
+  /** Copies of the rows that the stream writes, in model-index order. An
+   * error packet marks its row. */
+  responses: Message[];
+  signal: AbortSignal;
+  progress: StreamReadProgress;
+  /** A shared reader of a public chat, not its owner. */
+  shared?: boolean;
+  /** Checked before each packet; false ends the read. */
+  active?: () => boolean;
+  /** Each packet after the backlog, before it goes to its row. */
+  onLivePacket?: (packet: Packet) => void;
+}
+
+/**
+ * Reads a stream from the rows' replay cursor and gives each complete batch.
+ * It routes each packet to its row by model index (`packetRecipient`) and
+ * drops heartbeats and replay markers. A failed resume throws, a 404 as a
+ * `FetchError`.
+ */
+export async function* readStreamBatches({
+  sessionId,
+  stream,
+  responses,
+  signal,
+  progress,
+  shared = false,
+  active = () => true,
+  onLivePacket,
+}: ReadStreamBatchesOptions): AsyncGenerator<StreamBatch, void, unknown> {
+  const streamId = stream.stream_id;
+  const multiModel = responses.length > 1;
+  const accumulated: Packet[][] = responses.map((response) => [
+    ...response.packets,
+  ]);
+  let restoring = true;
+  // Unread until a batch with content lands; a stream can send its first
+  // cursor before its buffered packets.
+  let contentSeen = false;
+  const cursor =
+    responses[0]!.replay?.streamId === streamId
+      ? responses[0]!.replay.cursor
+      : 0;
+  for await (const rawPacket of shared
+    ? resumeStream(sessionId, streamId, cursor, signal, { shared })
+    : resumeStream(sessionId, streamId, cursor, signal)) {
+    if (!active()) return;
+    if ("next_cursor" in rawPacket) {
+      if (rawPacket.stream_id !== streamId) {
+        throw new Error("Replay cursor belongs to another response");
+      }
+      if (contentSeen) progress.contentRead = true;
+      if (restoring) {
+        responses.forEach((response, index) => {
+          response.restoredPacketCount = accumulated[index]!.length;
+        });
+        restoring = !rawPacket.replay_complete;
+      }
+      // Store content and cursor together, only after a complete batch.
+      const replay = { streamId, cursor: rawPacket.next_cursor };
+      yield {
+        nodes: responses.map((response, index) => ({
+          ...response,
+          packets: [...accumulated[index]!],
+          packetCount: accumulated[index]!.length,
+          replay,
+        })),
+        restoring,
+      };
+      continue;
+    }
+    if ("error" in rawPacket && rawPacket.error) {
+      const details = "message_id" in rawPacket ? undefined : rawPacket.details;
+      const errorModelIndex: unknown = details?.model_index;
+      const node = !multiModel
+        ? responses[0]
+        : typeof errorModelIndex === "number"
+          ? responses[errorModelIndex]
+          : undefined;
+      if (node) {
+        // Keep the error on its reserved row through readiness retries.
+        node.type = "error";
+        node.errorMessage = rawPacket.error;
+        if (!("message_id" in rawPacket)) {
+          node.errorCode = rawPacket.error_code;
+          node.stackTrace = rawPacket.stack_trace;
+          node.isRetryable = rawPacket.is_retryable ?? true;
+          node.errorDetails = details;
+        }
+        node.is_generating = false;
+      }
+    }
+    if (!("obj" in rawPacket)) {
+      continue;
+    }
+    const packet = rawPacket;
+    // Heartbeats are liveness ticks for the ownership check above, and the
+    // replay end marks a position. Neither is run state, so never render them.
+    if (
+      packet.obj.type === "chat_heartbeat" ||
+      packet.obj.type === "replay_end"
+    ) {
+      continue;
+    }
+    contentSeen = true;
+    if (!restoring) onLivePacket?.(packet);
+    const recipient = packetRecipient(packet, responses.length);
+    if (recipient === "all")
+      for (const output of accumulated) output.push(packet);
+    else if (recipient !== null) accumulated[recipient]!.push(packet);
+  }
+}
+
+/** Waits one status poll interval, or less when `signal` aborts. */
+function pause(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, CHAT_STATUS_POLL_MS);
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true }
+    );
+  });
+}
+
+/**
+ * Follows the running turn of a shared chat for a reader who is not its
+ * owner. Each live batch of the turn's stream updates its rows (`liveTree`).
+ * When the stream ends, the saved page replaces them. A turn without a stream
+ * to read, or a stream that ended while the chat still runs, polls the page
+ * until the chat is idle.
+ */
+export async function followSharedChat(
+  first: BackendChatSession,
+  signal: AbortSignal,
+  show: (
+    page: BackendChatSession,
+    liveTree: Map<number, Message> | null
+  ) => void
+): Promise<void> {
+  const sessionId = first.chat_session_id;
+  let page = first;
+  let liveTree: Map<number, Message> | null = null;
+  // The last stream read, and whether it ended: a stop on each row, or a 404.
+  let read: { streamId: number; ended: boolean } | null = null;
+  // A page can name a stream that started after its `is_processing` read
+  while (!signal.aborted && (page.is_processing || page.current_stream)) {
+    const stream = page.current_stream ?? null;
+    const sameStream = stream !== null && read?.streamId === stream.stream_id;
+    const { messageTree, replayStream } = prepareSavedChat(
+      processRawChatHistory(page.messages, page.packets),
+      undefined,
+      stream
+    );
+    const responses = replayStream
+      ? streamResponses(messageTree, replayStream)?.map((response) => ({
+          ...response,
+        }))
+      : undefined;
+    const follow =
+      replayStream !== null &&
+      responses !== undefined &&
+      !(sameStream && read?.ended);
+    if (sameStream || !follow) await pause(signal);
+    if (follow && !signal.aborted) {
+      let ended = false;
+      let latest: Message[] | undefined;
+      let published = false;
+      const publish = (nodes: Message[]) => {
+        published = true;
+        liveTree = new Map(messageTree);
+        for (const node of nodes) liveTree.set(node.nodeId, node);
+        show(page, liveTree);
+      };
+      try {
+        for await (const batch of readStreamBatches({
+          sessionId,
+          stream: replayStream,
+          responses,
+          signal,
+          progress: { contentRead: false },
+          shared: true,
+        })) {
+          latest = batch.nodes;
+          if (!batch.restoring) publish(batch.nodes);
+        }
+      } catch (error) {
+        if (signal.aborted) return;
+        ended = error instanceof FetchError && error.status === 404;
+        console.error("Failed to follow shared chat", { sessionId, error });
+      }
+      if (signal.aborted) return;
+      // A lost tail must not discard the batches that arrived.
+      if (latest && !published) publish(latest);
+      ended ||=
+        latest?.every((node) =>
+          node.packets.some((packet) => packet.obj.type === "stop")
+        ) ?? false;
+      read = { streamId: replayStream.stream_id, ended };
+    }
+    if (signal.aborted) return;
+    try {
+      page = await fetchSettledChatSession(sessionId, { shared: true });
+    } catch (error) {
+      console.error("Failed to refresh shared chat", { sessionId, error });
+      continue;
+    }
+    if (signal.aborted) return;
+    // The live rows stay until the page holds the end of their stream.
+    if (
+      !(page.is_processing || page.current_stream) ||
+      page.current_stream?.stream_id !== read?.streamId
+    )
+      liveTree = null;
+    show(page, liveTree);
   }
 }

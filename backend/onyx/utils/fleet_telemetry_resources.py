@@ -8,7 +8,7 @@ import psutil
 
 from onyx.utils.fleet_telemetry import BoundedTelemetry
 
-_last_cpu: tuple[float, float] | None = None
+_last_cpu: tuple[float, float, float | None] | None = None
 
 
 def _number(path: str) -> int | None:
@@ -43,13 +43,28 @@ def collect_process_resource(client: BoundedTelemetry) -> None:
             quota = int(maximum) / int(period) if maximum != "max" else None
         except (OSError, ValueError, KeyError):
             pass
+        try:
+            # "some" is the first line: time when at least one task waited for CPU.
+            waited: float | None = (
+                int(
+                    Path("/sys/fs/cgroup/cpu.pressure")
+                    .read_text()
+                    .split("total=", 1)[1]
+                    .split()[0]
+                )
+                / 1e6
+            )
+        except (OSError, ValueError, IndexError):
+            waited = None
         now = time.monotonic()
-        used_cores = (
-            max(0.0, (cpu_seconds - _last_cpu[0]) / (now - _last_cpu[1]))
-            if _last_cpu and now > _last_cpu[1]
-            else None
-        )
-        _last_cpu = (cpu_seconds, now)
+        used_cores = None
+        cpu_pressure = None
+        if _last_cpu and now > _last_cpu[1]:
+            elapsed = now - _last_cpu[1]
+            used_cores = max(0.0, (cpu_seconds - _last_cpu[0]) / elapsed)
+            if waited is not None and _last_cpu[2] is not None:
+                cpu_pressure = min(1.0, max(0.0, (waited - _last_cpu[2]) / elapsed))
+        _last_cpu = (cpu_seconds, now, waited)
         disk = shutil.disk_usage("/")
         client.emit(
             "resource",
@@ -62,6 +77,7 @@ def collect_process_resource(client: BoundedTelemetry) -> None:
                 "cpu_cores": used_cores,
                 "cpu_limit_cores": quota,
                 "cpu_throttled_seconds": throttled,
+                "cpu_pressure": cpu_pressure,
                 "shared": True,
             },
         )

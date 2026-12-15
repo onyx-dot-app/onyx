@@ -1,4 +1,5 @@
 import datetime
+import json
 import posixpath
 import time
 from collections.abc import Callable, Generator
@@ -23,12 +24,17 @@ from onyx.access.access import user_can_access_chat_file
 from onyx.agents.models import MessageDelivery, RunFailureKind, RunStatus
 from onyx.auth.api_key import get_hashed_api_key_from_request
 from onyx.auth.pat import get_hashed_pat_from_request
-from onyx.auth.permissions import require_permission
+from onyx.auth.permissions import (
+    has_explicit_permission,
+    require_permission,
+    token_allows,
+)
 from onyx.auth.users import current_chat_accessible_user
 from onyx.background.task_utils import enqueue_user_file_deletes
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.chat.agent_stream import read_agent_stream_pointer
+from onyx.chat.argument_headers import override_header_values
 from onyx.chat.chat_processing_checker import (
     ADMISSION_CACHE_TIMEOUT_S,
     current_turn_owner,
@@ -44,6 +50,7 @@ from onyx.chat.file_preview import (
     convert_chat_file_preview_pdf,
     read_stored_chat_file_preview,
 )
+from onyx.chat.files import chat_session_stored_file_ids
 from onyx.chat.incognito import (
     delete_incognito_generated_files,
     incognito_allowed_for_user,
@@ -89,12 +96,17 @@ from onyx.configs.constants import (
 )
 from onyx.configs.model_configs import LITELLM_PASS_THROUGH_HEADERS
 from onyx.configs.tool_configs import CUSTOM_TOOL_PASS_THROUGH_HEADERS
-from onyx.db.access import user_can_read_chat_session
+from onyx.db.access import (
+    is_chat_output_file_of_session,
+    user_can_read_chat_session,
+)
 from onyx.db.action_approval import get_chat_action_approval_for_user
 from onyx.db.approval_request import (
+    approval_scope,
     approvals_version,
     close_pending_approval_requests__no_commit,
     get_approval_request_for_user,
+    has_pending_approval_requests,
     record_approval_decision__no_commit,
 )
 from onyx.db.chat import (
@@ -104,6 +116,7 @@ from onyx.db.chat import (
     delete_all_chat_sessions_for_user,
     delete_chat_session,
     duplicate_chat_session_for_user_from_slack,
+    foreground_tree_response_ids,
     get_chat_artifact_file,
     get_chat_message,
     get_chat_message_page_ids,
@@ -112,15 +125,17 @@ from onyx.db.chat import (
     get_chat_session_by_id,
     get_chat_sessions_by_user,
     get_incognito_session_ids_for_user,
+    get_latest_chat_message_id,
     get_owned_chat_session,
     get_selected_branch,
+    response_invocation_chain,
     set_as_latest_chat_message,
     set_chat_session_tool_options__no_commit,
     set_preferred_response,
     translate_db_message_to_chat_message_detail,
     update_chat_session,
 )
-from onyx.db.chat_checkpoint import parked_response_ids, parked_tree_approval_ids
+from onyx.db.chat_checkpoint import parked_response_ids
 from onyx.db.chat_inputs import (
     active_agent_response_ids,
     chat_message_content,
@@ -161,11 +176,11 @@ from onyx.db.incognito import (
     is_incognito_teardown_target,
     mark_incognito_user_files_deleting,
 )
-from onyx.db.integration import get_integration_by_id
+from onyx.db.integration_access import load_user_integration_states
+from onyx.db.integration_policy import list_chat_task_link_settings
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
-    ChatSessionSharedStatus,
     FileRecord,
     Persona,
     User,
@@ -176,6 +191,7 @@ from onyx.db.question_request import (
     get_response_question_requests,
     resolve_question_requests__no_commit,
 )
+from onyx.db.scheduled_task import resume_needs_integration_run__no_commit
 from onyx.db.usage import UsageType
 from onyx.db.user_file import get_file_id_by_user_file_id
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -189,10 +205,11 @@ from onyx.file_store.serving import (
     resolve_inline_disposition,
 )
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
-from onyx.integrations.call_credentials import resolve_call_credentials
-from onyx.integrations.connection_models import ConnectionProblem
+from onyx.integrations.access import turn_on_after_connect__no_commit
+from onyx.integrations.actions import resolve_action_names
 from onyx.integrations.models import ApprovalMode
-from onyx.integrations.policy import integration_action_always_asks
+from onyx.integrations.policy import action_always_asks
+from onyx.integrations.service import check_chat_can_use
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.factory import (
     get_llm_for_persona,
@@ -249,6 +266,7 @@ from onyx.server.query_and_chat.models import (
     RenameChatSessionResponse,
     SendMessageRequest,
     SetPreferredResponseRequest,
+    SharedChatStatus,
     StopChatResponse,
     StopSubagentsRequest,
     StopSubagentsResponse,
@@ -279,6 +297,7 @@ from onyx.server.usage_limits import (
 )
 from onyx.server.utils import get_json_line
 from onyx.tools.models import ToolOptions
+from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.utils.audit import (
     AuditAction,
@@ -495,6 +514,39 @@ def update_chat_session_model(
     db_session.commit()
 
 
+def _redact_shared_packet(packet: Packet) -> Packet:
+    """A shared view shows no skills the owner picked: not on questions and
+    not on messages accepted during a response. It also names no integration
+    on an approval card, as the viewer may not have access."""
+    if isinstance(packet.obj, UserMessagePacket):
+        return packet.model_copy(
+            update={"obj": packet.obj.model_copy(update={"mentions": []})}
+        )
+    if isinstance(packet.obj, ToolApprovalRequest):
+        return packet.model_copy(
+            update={"obj": packet.obj.model_copy(update={"app_name": None})}
+        )
+    return packet
+
+
+def _redact_shared_lines(block: str) -> str:
+    """Redact a block of buffered stream lines for a shared reader: each
+    packet as ``_redact_shared_packet`` does, and the skills on the line that
+    names the turn's question and responses."""
+    lines = block.splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        if '"mentions"' not in line and '"tool_approval_request"' not in line:
+            continue
+        data = json.loads(line)
+        if "obj" in data:
+            lines[index] = get_json_line(
+                _redact_shared_packet(Packet.model_validate(data)).model_dump()
+            )
+        elif "mentions" in data:
+            lines[index] = get_json_line({**data, "mentions": []})
+    return "".join(lines)
+
+
 @router.get("/get-chat-session/{session_id}", tags=PUBLIC_API_TAGS)
 def get_chat_session(
     session_id: UUID,
@@ -538,6 +590,11 @@ def get_chat_session(
             include_deleted=include_deleted,
         )
     except ValueError:
+        if is_shared:
+            # One answer for a chat that is private, deleted or was never
+            # there: a reader of a share link learns nothing about a chat
+            # that is not shared with them.
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "Chat session not found")
         try:
             # If we failed to get a chat session, try to retrieve the session with
             # less restrictive filters in order to identify what exactly mismatched
@@ -555,12 +612,7 @@ def get_chat_session(
         if not include_deleted and existing_chat_session.deleted:
             raise OnyxError(OnyxErrorCode.NOT_FOUND, "Chat session has been deleted")
 
-        if is_shared:
-            if existing_chat_session.shared_status != ChatSessionSharedStatus.PUBLIC:
-                raise OnyxError(
-                    OnyxErrorCode.UNAUTHORIZED, "Chat session is not shared"
-                )
-        elif user_id is not None and existing_chat_session.user_id not in (
+        if user_id is not None and existing_chat_session.user_id not in (
             user_id,
             None,
         ):
@@ -622,26 +674,13 @@ def get_chat_session(
         else None
     )
     if is_shared:
-        # A shared view shows no skills the owner picked: not on questions and
-        # not on messages accepted during a response. It also names no
-        # integration on an approval card, as the viewer may not have access.
+        # A shared view shows no skills the owner picked on questions.
         chat_message_details = [
             detail.model_copy(update={"mentions": []})
             for detail in chat_message_details
         ]
         replay_packet_lists = [
-            [
-                packet.model_copy(
-                    update={"obj": packet.obj.model_copy(update={"mentions": []})}
-                )
-                if isinstance(packet.obj, UserMessagePacket)
-                else packet.model_copy(
-                    update={"obj": packet.obj.model_copy(update={"app_name": None})}
-                )
-                if isinstance(packet.obj, ToolApprovalRequest)
-                else packet
-                for packet in packets
-            ]
+            [_redact_shared_packet(packet) for packet in packets]
             for packets in replay_packet_lists
         ]
 
@@ -1052,6 +1091,8 @@ def handle_send_chat_message(
                     db_session, chat_message_req.chat_session_id
                 )
 
+    chat_message_req.tool_options = resolve_action_names(chat_message_req.tool_options)
+
     tenant_id = get_current_tenant_id()
     mt_cloud_telemetry(
         tenant_id=tenant_id,
@@ -1099,6 +1140,7 @@ def handle_send_chat_message(
                         request.headers, CUSTOM_TOOL_PASS_THROUGH_HEADERS
                     ),
                     mcp_headers=chat_message_req.mcp_headers,
+                    request_headers=dict(request.headers),
                     approval_mode=approval_mode,
                 ):
                     yield get_json_line(obj.model_dump())
@@ -1144,6 +1186,7 @@ def handle_send_chat_message(
                 request.headers, CUSTOM_TOOL_PASS_THROUGH_HEADERS
             ),
             mcp_headers=chat_message_req.mcp_headers,
+            request_headers=dict(request.headers),
             additional_context=chat_message_req.additional_context,
             approval_mode=approval_mode,
         )
@@ -1174,6 +1217,7 @@ def handle_send_chat_message(
                     request.headers, CUSTOM_TOOL_PASS_THROUGH_HEADERS
                 ),
                 mcp_headers=chat_message_req.mcp_headers,
+                request_headers=dict(request.headers),
                 additional_context=chat_message_req.additional_context,
                 response_future=response_future,
                 approval_mode=approval_mode,
@@ -1430,6 +1474,89 @@ def fetch_chat_file(
     # database connection.
     with get_session_with_current_tenant() as db_session:
         file_record = _readable_chat_file_record(file_id, user, db_session)
+    return _chat_file_response(file_record, request, user, parsed, preview)
+
+
+@router.get("/sessions/{chat_session_id}/files/{file_id}", tags=PUBLIC_API_TAGS)
+def fetch_chat_session_file(
+    chat_session_id: UUID,
+    file_id: str,
+    request: Request,
+    # A read:chat token can download its owner's chat files. Scoped tokens
+    # cannot carry read:mcp_chat_files; that grant is for full-access tokens
+    # and API keys.
+    user: User = Depends(require_permission(Permission.READ_CHAT)),
+) -> Response:
+    """Download a file of a chat: an attachment of its messages, a file of its
+    project, a file of its agent while the chat's owner can use the agent, or
+    a file that a tool of the chat returned. `file_id` is a user file's ID or
+    a stored file's ID. You need to be able to read the chat, or to hold
+    `read:mcp_chat_files`. Otherwise, and for a file that is not the chat's,
+    the answer is 404."""
+    with get_session_with_current_tenant() as db_session:
+        file_record = _chat_session_file_record(
+            chat_session_id, file_id, user, request, db_session
+        )
+    return _chat_file_response(
+        file_record, request, user, chat_session_id=chat_session_id
+    )
+
+
+def _chat_session_file_record(
+    chat_session_id: UUID,
+    file_id: str,
+    user: User,
+    request: Request,
+    db_session: Session,
+) -> FileRecord:
+    """The record of `file_id` when it is a file of the chat that `user` can
+    read: every file of the chat for its owner and for a holder of
+    `read:mcp_chat_files`, and only the attachments for a reader of a
+    publicly shared chat, as `fetch_chat_file` allows. Raises OnyxError
+    NOT_FOUND otherwise, so callers cannot probe for chats or files."""
+    not_found = OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
+    try:
+        chat_session = get_chat_session_by_id(
+            chat_session_id, user_id=None, db_session=db_session
+        )
+    except ValueError as e:
+        raise not_found from e
+    reads_every_chat = has_explicit_permission(
+        user, Permission.READ_MCP_CHAT_FILES
+    ) and token_allows(request, Permission.READ_MCP_CHAT_FILES)
+    if reads_every_chat or chat_session.user_id == user.id:
+        attachments_only = False
+    elif user_can_read_chat_session(db_session, chat_session.id, user.id):
+        attachments_only = True
+    else:
+        raise not_found
+    stored_file_id = get_file_id_by_user_file_id(file_id, db_session) or file_id
+    # A tool output file of the chat is in no message until its turn ends.
+    if stored_file_id not in chat_session_stored_file_ids(
+        chat_session, db_session, attachments_only=attachments_only
+    ) and not is_chat_output_file_of_session(
+        db_session, stored_file_id, chat_session.id
+    ):
+        raise not_found
+    try:
+        file_record = get_default_file_store().read_file_record(
+            stored_file_id, db_session
+        )
+    except FileRecordNotFoundError as e:
+        raise not_found from e
+    return file_record
+
+
+def _chat_file_response(
+    file_record: FileRecord,
+    request: Request,
+    user: User,
+    parsed: bool = False,
+    preview: Literal["pdf"] | None = None,
+    chat_session_id: UUID | None = None,
+) -> Response:
+    """Serve a chat file that `user` may read, and record the download.
+    `chat_session_id`: the chat the file was asked for by, if any."""
     file_id = file_record.file_id
     file_store = get_default_file_store()
     file_name = file_record.display_name or file_id
@@ -1479,6 +1606,11 @@ def fetch_chat_file(
                 "file_name": file_name,
                 "file_type": file_record.file_type,
                 "form": preview or ("parsed" if parse_spreadsheet else "original"),
+                **(
+                    {}
+                    if chat_session_id is None
+                    else {"chat_session_id": str(chat_session_id)}
+                ),
             },
         )
 
@@ -1630,6 +1762,39 @@ _RESUME_MAX_CHUNKS_PER_READ = 32
 # How long a reader waits for the final flush of a writer that released its
 # chat; past it, the writer counts as dead.
 _WRITER_FINAL_FLUSH_GRACE_S = 10.0
+# How long a reader of a shared chat keeps a stream after the owner makes the
+# chat private.
+_READER_ACCESS_RECHECK_S = 2.0
+
+
+@router.get("/chat-session/{session_id}/shared-status")
+def get_shared_chat_status(
+    session_id: UUID,
+    user: User = Depends(
+        require_permission(Permission.READ_CHAT, allow_anonymous=True)
+    ),
+) -> SharedChatStatus:
+    """The status of a public shared chat, for any reader: 404 for a chat
+    that is not shared. It starts no work, unlike the owner's status."""
+    with get_session_with_current_tenant() as db_session:
+        try:
+            chat_session = get_chat_session_by_id(
+                chat_session_id=session_id,
+                user_id=user.id,
+                db_session=db_session,
+                is_shared=True,
+            )
+        except ValueError as error:
+            raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND) from error
+        time_updated = chat_session.time_updated
+        latest_message_id = get_latest_chat_message_id(session_id, db_session)
+    cache = get_cache_backend(operation_timeout_s=ADMISSION_CACHE_TIMEOUT_S)
+    return SharedChatStatus(
+        is_processing=get_processing_stream(session_id, cache) is not None
+        or is_chat_session_processing(session_id, cache),
+        time_updated=time_updated,
+        latest_message_id=latest_message_id,
+    )
 
 
 @router.get("/chat-session/{session_id}/status", tags=PUBLIC_API_TAGS)
@@ -1780,12 +1945,17 @@ def get_chat_session_agents(
     user: User = Depends(
         require_permission(Permission.READ_CHAT, allow_anonymous=True)
     ),
+    is_shared: bool = False,
 ) -> list[ChatSubagent]:
-    """The background agents on the selected branch, newest first."""
+    """The background agents on the selected branch, newest first. With
+    ``is_shared``, for any reader of a public shared chat."""
     with get_session_with_current_tenant() as db_session:
         try:
             get_chat_session_by_id(
-                chat_session_id=session_id, user_id=user.id, db_session=db_session
+                chat_session_id=session_id,
+                user_id=user.id,
+                db_session=db_session,
+                is_shared=is_shared,
             )
         except ValueError as error:
             raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND) from error
@@ -1798,7 +1968,7 @@ def get_chat_session_agents(
         for agent in load_session_agent_metadata(
             selected.id, branch=branch, include_root=False
         )
-        # `spawn_agent` children; Deep Research workers run in the foreground
+        # `spawn_agent` children, not the research agents of saved deep research
         if isinstance(agent.restoration_config, ChatConfiguration)
     ]
     with get_session_with_current_tenant() as db_session:
@@ -1838,17 +2008,39 @@ def get_chat_session_agents(
     return subagents
 
 
-def _authorized_agent(session_id: UUID, agent_id: UUID, user: User) -> None:
-    """404 unless the agent is below the root of the user's chat."""
+def _authorized_agent(
+    session_id: UUID, agent_id: UUID, user: User, *, is_shared: bool = False
+) -> None:
+    """404 unless the agent is below the root of the user's chat or, with
+    ``is_shared``, of a public shared chat."""
     with get_session_with_current_tenant() as db_session:
         try:
             get_chat_session_by_id(
-                chat_session_id=session_id, user_id=user.id, db_session=db_session
+                chat_session_id=session_id,
+                user_id=user.id,
+                db_session=db_session,
+                is_shared=is_shared,
             )
         except ValueError as error:
             raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND) from error
         if not agent_subtree_ids(db_session, session_id, agent_id):
             raise OnyxError(OnyxErrorCode.NOT_FOUND, "Agent not found")
+
+
+def _still_shared(session_id: UUID, user: User) -> bool:
+    """A reader of the shared chat may still read it: the owner can make the
+    chat private while a reader's stream is open."""
+    with get_session_with_current_tenant() as db_session:
+        try:
+            get_chat_session_by_id(
+                chat_session_id=session_id,
+                user_id=user.id,
+                db_session=db_session,
+                is_shared=True,
+            )
+        except ValueError:
+            return False
+    return True
 
 
 def _live_response_id(latest: ChatMessage | None) -> int | None:
@@ -1868,10 +2060,13 @@ def get_chat_subagent_history(
     user: User = Depends(
         require_permission(Permission.READ_CHAT, allow_anonymous=True)
     ),
+    is_shared: bool = False,
 ) -> ChatSubagentHistory:
     """A background agent's saved conversation, in the chat page's format,
-    with the live stream of its running response."""
-    _authorized_agent(session_id, agent_id, user)
+    with the live stream of its running response. With ``is_shared``, any
+    reader of a public shared chat gets it, redacted as ``get-chat-session``
+    redacts a shared read."""
+    _authorized_agent(session_id, agent_id, user, is_shared=is_shared)
     with get_session_with_current_tenant() as db_session:
         # One agent can answer on several branches after an edit; show only
         # the selected one, as the agent list does.
@@ -1895,6 +2090,12 @@ def get_chat_subagent_history(
             message_ids=selected_agent_message_ids(db_session, branch, agent_id),
             root_session_id=session_id,
         )
+    if is_shared:
+        messages = [detail.model_copy(update={"mentions": []}) for detail in messages]
+        packets = [
+            [_redact_shared_packet(packet) for packet in response_packets]
+            for response_packets in packets
+        ]
     return ChatSubagentHistory(
         messages=messages,
         packets=packets,
@@ -1915,10 +2116,11 @@ def stream_chat_subagent(
     user: User = Depends(
         require_permission(Permission.READ_CHAT, allow_anonymous=True)
     ),
+    is_shared: bool = False,
 ) -> StreamingResponse:
     """Replay a background agent's live stream from ``cursor`` and tail it,
-    as ``resume-stream`` does for the root turn."""
-    _authorized_agent(session_id, agent_id, user)
+    as ``resume-stream`` does for the root turn, also for a shared reader."""
+    _authorized_agent(session_id, agent_id, user, is_shared=is_shared)
     with get_session_with_current_tenant() as db_session:
         selected, branch = get_selected_branch(db_session, session_id)
         latest = (
@@ -1939,7 +2141,17 @@ def stream_chat_subagent(
 
     if not live():
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "No live stream for this agent")
-    return _tail_stream_buffer(cache, agent_id, stream_id, cursor, live)
+    return _tail_stream_buffer(
+        cache,
+        agent_id,
+        stream_id,
+        cursor,
+        live,
+        transform_block=_redact_shared_lines if is_shared else None,
+        reader_allowed=(
+            (lambda: _still_shared(session_id, user)) if is_shared else None
+        ),
+    )
 
 
 @router.get("/chat-session/{session_id}/resume-stream", tags=PUBLIC_API_TAGS)
@@ -1947,6 +2159,7 @@ def resume_chat_stream(
     session_id: UUID,
     cursor: int = Query(0, ge=0),
     expected_stream_id: int | None = Query(None, alias="stream_id", gt=0),
+    is_shared: bool = False,
     user: User = Depends(
         require_permission(Permission.READ_CHAT, allow_anonymous=True)
     ),
@@ -1957,7 +2170,8 @@ def resume_chat_stream(
     a buffer that is missing or has a gap there. The client then refetches
     the session. A 200 stream starts with a cursor packet; a stream that ends
     without a stop packet lost its tail, and a resume from its last cursor gets
-    output or 404."""
+    output or 404. With ``is_shared``, any reader of a public shared chat
+    gets the stream, redacted as ``get-chat-session`` redacts a shared read."""
     # Short-lived session: a Depends(get_session) would stay checked out (idle
     # in transaction) for the lifetime of the SSE response.
     with get_session_with_current_tenant() as db_session:
@@ -1966,6 +2180,7 @@ def resume_chat_stream(
                 chat_session_id=session_id,
                 user_id=user.id,
                 db_session=db_session,
+                is_shared=is_shared,
             )
         except ValueError:
             raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND)
@@ -1984,6 +2199,12 @@ def resume_chat_stream(
         stream.stream_id,
         cursor,
         lambda: is_chat_session_processing(session_id, cache),
+        replays_response=stream.resumed,
+        transform_block=_redact_shared_lines if is_shared else None,
+        # The owner can make the chat private while a reader's stream is open.
+        reader_allowed=(
+            (lambda: _still_shared(session_id, user)) if is_shared else None
+        ),
     )
 
 
@@ -1993,19 +2214,34 @@ def _tail_stream_buffer(
     stream_id: int,
     cursor: int,
     writer_live: Callable[[], bool],
+    *,
+    replays_response: bool = False,
+    transform_block: Callable[[str], str] | None = None,
+    reader_allowed: Callable[[], bool] | None = None,
 ) -> StreamingResponse:
     """Replay a stream buffer from ``cursor`` and tail it until the buffer is
     done, which the writer's final flush marks. A writer releases its chat
     before that flush, so the stream ends only
     ``_WRITER_FINAL_FLUSH_GRACE_S`` after ``writer_live`` turns False with no
     done mark (a dead writer). 404 when the buffer is missing or has a gap at
-    ``cursor``."""
+    ``cursor``.
+
+    A stream that continues a suspended response (``replays_response``) first
+    replays the saved output, and the resume can write that replay after a
+    reader attaches. Its ``replay_complete`` waits for the end of the replay
+    as well as the backlog, so a client never shows the response with less
+    than the saved output. A stream that ends first completes the replay at
+    its end.
+
+    ``reader_allowed`` is asked again every ``_READER_ACCESS_RECHECK_S``: the
+    stream ends, with no further output, once the reader may not read."""
     first_read = read_stream_chunks(
         cache,
         buffer_session_id,
         stream_id,
         cursor,
         max_chunks=_RESUME_MAX_CHUNKS_PER_READ,
+        stop_at_replay_end=replays_response,
     )
     if first_read is None or first_read.gap or cursor > first_read.chunk_count:
         raise OnyxError(
@@ -2020,28 +2256,47 @@ def _tail_stream_buffer(
         # final flush, which marks the buffer done.
         writer_stopped_at: float | None = None
         last_emit = time.monotonic()
-        yield get_json_line(
-            StreamCursor(
-                stream_id=stream_id,
-                next_cursor=chunk_cursor,
-                replay_complete=chunk_cursor >= replay_through,
-            ).model_dump()
-        )
-        while True:
-            if read.blocks:
-                yield "".join(read.blocks)
-                chunk_cursor = read.next_cursor
-                yield get_json_line(
-                    StreamCursor(
-                        stream_id=stream_id,
-                        next_cursor=chunk_cursor,
-                        replay_complete=chunk_cursor >= replay_through,
-                    ).model_dump()
+        access_checked_at = time.monotonic()
+        restored = False
+
+        def stream_cursor(*, ending: bool = False) -> str:
+            nonlocal restored
+            restored = restored or (
+                chunk_cursor >= replay_through
+                and (
+                    ending
+                    or not replays_response
+                    or (read.replay_end is not None and chunk_cursor >= read.replay_end)
                 )
+            )
+            return get_json_line(
+                StreamCursor(
+                    stream_id=stream_id,
+                    next_cursor=chunk_cursor,
+                    replay_complete=restored,
+                ).model_dump()
+            )
+
+        yield stream_cursor()
+        while True:
+            if (
+                reader_allowed is not None
+                and time.monotonic() - access_checked_at >= _READER_ACCESS_RECHECK_S
+            ):
+                if not reader_allowed():
+                    return
+                access_checked_at = time.monotonic()
+            if read.blocks:
+                block = "".join(read.blocks)
+                yield transform_block(block) if transform_block else block
+                chunk_cursor = read.next_cursor
+                yield stream_cursor()
                 # Drain the backlog before sleeping; done is only trusted once
                 # a read comes back empty (a capped read can precede the tail).
                 last_emit = time.monotonic()
             elif read.done:
+                if not restored:
+                    yield stream_cursor(ending=True)
                 return
             elif writer_stopped_at is None and not writer_live():
                 writer_stopped_at = time.monotonic()
@@ -2055,6 +2310,8 @@ def _tail_stream_buffer(
                     writer_stopped_at is not None
                     and now - writer_stopped_at >= _WRITER_FINAL_FLUSH_GRACE_S
                 ):
+                    if not restored:
+                        yield stream_cursor(ending=True)
                     return
                 time.sleep(CHAT_RESUME_POLL_INTERVAL_S)
             next_read = read_stream_chunks(
@@ -2067,6 +2324,7 @@ def _tail_stream_buffer(
                     if chunk_cursor < replay_through
                     else _RESUME_MAX_CHUNKS_PER_READ
                 ),
+                stop_at_replay_end=replays_response,
             )
             # The buffer expired or broke: end the stream. A resume from the
             # last cursor gets 404, and the client refetches the session.
@@ -2109,6 +2367,12 @@ def submit_pending_chat_message(
         deep_research=body.deep_research,
         llm_override=body.llm_override,
         mentions=body.mentions,
+        # The turn that takes the message uses this request's values.
+        argument_headers=override_header_values(
+            db_session, chat_session, dict(request.headers)
+        )
+        if record_mode_persists_content(chat_session.incognito_record_mode)
+        else None,
     )
     # The interrupt stops the turn running at commit, never the turn it starts.
     interrupted = current_turn_owner(session_id, cache)
@@ -2201,7 +2465,7 @@ def update_chat_tool_options(
     if chat_session is None or chat_session.deleted:
         raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND, "Chat session not found")
     stored = set_chat_session_tool_options__no_commit(
-        db_session, session_id, body, user
+        db_session, session_id, resolve_action_names(body), user
     )
     if db_session.dirty:
         db_session.commit()
@@ -2257,9 +2521,13 @@ def _chat_choice(
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT, "A tool call has no command to approve for"
         )
-    # An action that asks each time takes a chat approval as a single one.
-    if choice == ApprovalChoice.APPROVE_SESSION and integration_action_always_asks(
-        db_session, approval.integration_id, approval.action_id
+    # An action that asks each time, or a call a plugin hook asked about,
+    # takes a chat approval as a single one.
+    if choice == ApprovalChoice.APPROVE_SESSION and (
+        approval.reason is not None
+        or action_always_asks(
+            db_session, approval.integration_action_id, approval.builtin_action
+        )
     ):
         return ApprovalChoice.APPROVE_ONCE
     return choice
@@ -2311,8 +2579,7 @@ def decide_approval(
             *choice.outcome(
                 blocked=action_now_blocked(
                     db_session,
-                    integration_id=approval.integration_id,
-                    action_id=approval.action_id,
+                    scope=approval_scope(approval),
                     user_id=user.id,
                     chat_session_id=approval.chat_session_id,
                 )
@@ -2383,10 +2650,17 @@ def answer_questions(
     `answers` answer this request's questions from its card: each question
     once, with its option labels, a note, or both. A question takes one option
     label at most, or several when its `multi_select` is true. A `message` is text
-    that the user typed in the chat instead: it answers every question of the
-    response that waits, and the agent reads it as the user typed it. A
-    message is a conflict (APPROVAL_PENDING) while an approval request of the
-    response, or of a foreground run that it waits for, waits.
+    that the user typed in the chat instead: it answers every waiting question
+    of the turn's root response, or of the background agent that the request
+    belongs to, and of its foreground agents. The agent reads it as the user
+    typed it, and `answered_question_request_ids` names the questions that
+    it answered; the other questions still wait. A message is a conflict
+    (APPROVAL_PENDING) while an approval request of those responses waits.
+
+    The questions of an MCP server's form (`elicitation` on the request)
+    take values that the form allows: a field question takes its text as
+    its `value`, and a question that is not required can stay empty. `decline`
+    declines the form.
 
     The answer is saved. Once nothing of its response waits, the response
     continues under a new stream ID; `continuation` names that stream when
@@ -2415,41 +2689,72 @@ def answer_questions(
         )
 
         asked_at = question.created_at
+        # A background agent and its invoker do not wait for each other, so
+        # the message answers the questions of the nearest run that is a
+        # turn's root or a background agent, and of its foreground agents.
+        turn_response_ids = foreground_tree_response_ids(
+            db_session,
+            [
+                next(
+                    row.message_id
+                    for row in response_invocation_chain(db_session, response_id)
+                    if row.delivers_result or row.spawned_by_message_id is None
+                )
+            ],
+        )
 
-        def answered_by_message() -> bool:
+        def answered_by_message() -> list[UUID]:
             # Only a message saved after this question was asked can be a
             # repeat; the same text for a later question answers it.
-            return any(
-                row.answered_via == QuestionAnsweredVia.MESSAGE
+            return [
+                row.id
+                for row in get_response_question_requests(db_session, turn_response_ids)
+                if row.answered_via == QuestionAnsweredVia.MESSAGE
                 and row.message == message
                 and row.resolved_at is not None
                 and row.resolved_at >= asked_at
-                for row in get_response_question_requests(db_session, [response_id])
-            )
+            ]
 
-        # A message answers every question of the response that waits; a
-        # retry of it answers none asked since.
-        answered = (
-            []
-            if answered_by_message()
-            else resolve_question_requests__no_commit(
+        # A message answers every question of those responses that waits; a
+        # retry of it answers none asked since, and returns the questions
+        # that it answered. Either includes the question that it was posted
+        # to, so a message to a question that ended answers nothing: the
+        # request's session rolls back the answers.
+        answered = answered_by_message()
+        if not answered:
+            answered = resolve_question_requests__no_commit(
                 db_session,
                 QuestionOutcome.ANSWERED,
-                chat_message_ids=[response_id],
+                chat_message_ids=turn_response_ids,
                 answered_via=QuestionAnsweredVia.MESSAGE,
                 message=message,
             )
-        )
-        # The request's session rolls back the answers.
-        if answered and parked_tree_approval_ids(db_session, [response_id]):
+            if question_request_id in answered and has_pending_approval_requests(
+                db_session, turn_response_ids
+            ):
+                raise OnyxError(
+                    OnyxErrorCode.APPROVAL_PENDING,
+                    "Approve or reject the pending requests before you answer "
+                    "with a message",
+                )
+            # A message that a concurrent request saved is a repeat.
+            answered = answered or answered_by_message()
+        conflict = question_request_id not in answered
+    elif body.decline:
+        if saved.elicitation is None:
             raise OnyxError(
-                OnyxErrorCode.APPROVAL_PENDING,
-                "Approve or reject the pending requests before you answer "
-                "with a message",
+                OnyxErrorCode.INVALID_INPUT, "Only an MCP server's form can be declined"
             )
-        # A repeat, also of a message that a concurrent request saved,
-        # returns it.
-        conflict = not answered and not answered_by_message()
+        answered = resolve_question_requests__no_commit(
+            db_session,
+            QuestionOutcome.DECLINED,
+            question_request_ids=[question_request_id],
+            answered_via=QuestionAnsweredVia.CARD,
+        )
+        if not answered:
+            db_session.refresh(question)
+            saved = SavedToolQuestion.model_validate(question)
+        conflict = not answered and saved.outcome != QuestionOutcome.DECLINED
     else:
         answers = [
             answer.model_copy(
@@ -2468,25 +2773,48 @@ def answer_questions(
             )
             for answer in card_answers(saved.questions, body.answers or [])
         ]
+        if saved.elicitation is not None:
+            try:
+                elicitation_content(saved.elicitation, answers)
+            except ValueError as error:
+                raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(error)) from error
         target = connect_target(saved.questions)
         if target is not None and saved.outcome is None and connected(answers):
-            # The card says that the user connected. The run continues with
-            # the integration's tools only if its sign-in now resolves.
-            integration = get_integration_by_id(target.integration_id, db_session)
-            if integration is None or isinstance(
-                resolve_call_credentials(integration, user, db_session),
-                ConnectionProblem,
+            # The card says that the user connected. The run continues only
+            # when it then gets the integration's tools, which the chat of a
+            # task run gets only while its task links the integration and the
+            # owner has access to it.
+            task_links = list_chat_task_link_settings(db_session, chat_session.id)
+            if task_links is not None and (
+                target.integration_id not in task_links
+                or not load_user_integration_states(
+                    [user.id], db_session, [target.integration_id]
+                )
             ):
                 raise OnyxError(
                     OnyxErrorCode.INVALID_INPUT,
-                    f"{target.name} is not connected",
+                    f"{target.name} is not available to this task",
                 )
+            check_chat_can_use(target.integration_id, target.name, user, db_session)
+            turn_on_after_connect__no_commit(
+                user,
+                target.integration_id,
+                chat_session.persona_id,
+                chat_session.id,
+                db_session,
+            )
         answered = resolve_question_requests__no_commit(
             db_session,
             QuestionOutcome.ANSWERED,
             question_request_ids=[question_request_id],
             answered_via=QuestionAnsweredVia.CARD,
-            answers=[answer.model_dump(mode="json") for answer in answers],
+            answers=[
+                # A field's value is saved only for an MCP server's form.
+                answer.model_dump(
+                    mode="json", exclude={"value"} if answer.value is None else None
+                )
+                for answer in answers
+            ],
         )
         if not answered:
             # A repeat, also of answers that a concurrent request saved,
@@ -2502,8 +2830,13 @@ def answer_questions(
             OnyxErrorCode.CONFLICT,
             "This question was already answered or is no longer waiting",
         )
+    if answered:
+        resume_needs_integration_run__no_commit(db_session, question.chat_session_id)
     return QuestionAnswersResponse(
         question_request_id=question_request_id,
+        answered_question_request_ids=(
+            answered if body.message is not None else [question_request_id]
+        ),
         continuation=_continue_response(
             db_session,
             request,

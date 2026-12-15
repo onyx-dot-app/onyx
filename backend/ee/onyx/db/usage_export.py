@@ -25,7 +25,6 @@ from onyx.file_store.file_store import get_default_file_store
 from shared_configs.contextvars import get_current_tenant_id
 
 
-# Gets skeletons of all messages in the given range
 def get_empty_chat_messages_entries__paginated(
     db_session: Session,
     period: tuple[datetime, datetime],
@@ -70,10 +69,8 @@ def get_empty_chat_messages_entries__paginated(
             if message.message_type != MessageType.USER:
                 continue
 
-            # Get user email
             user_email = chat_session.user.email if chat_session.user else None
 
-            # Get assistant name (from session persona, or alternate if specified)
             assistant_name = None
             if chat_session.persona:
                 assistant_name = chat_session.persona.name
@@ -122,7 +119,6 @@ def get_all_empty_chat_message_entries(
     """period is the range of time over which to fetch messages."""
     initial_time: Optional[datetime] = period[0]
     while True:
-        # iterate from oldest to newest
         time_created, message_skeletons = get_empty_chat_messages_entries__paginated(
             db_session,
             period,
@@ -134,7 +130,6 @@ def get_all_empty_chat_message_entries(
 
         yield message_skeletons
 
-        # Update initial_time for the next iteration
         initial_time = time_created
 
 
@@ -153,7 +148,6 @@ def usage_report_id_in_use(db_session: Session, report_id: uuid.UUID) -> bool:
 
 
 def get_all_usage_reports(db_session: Session) -> list[UsageReportMetadata]:
-    # Get the user emails
     usage_reports = db_session.query(UsageReport).all()
     user_ids = {r.requestor_user_id for r in usage_reports if r.requestor_user_id}
     user_emails = {

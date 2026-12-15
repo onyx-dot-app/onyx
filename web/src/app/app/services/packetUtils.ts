@@ -1,10 +1,4 @@
-import {
-  MessageDelta,
-  MessageStart,
-  PacketType,
-  StreamingCitation,
-} from "./streamingModels";
-import { Packet } from "@/app/app/services/streamingModels";
+import { Packet, PacketType, StreamingCitation } from "./streamingModels";
 
 export function isToolPacket(
   packet: Packet,
@@ -52,6 +46,8 @@ export function isToolPacket(
     PacketType.CODE_MODE_DELTA,
     PacketType.IMAGE_GENERATION_TOOL_START,
     PacketType.IMAGE_GENERATION_TOOL_DELTA,
+    PacketType.TOOL_QUESTION_REQUEST,
+    PacketType.TOOL_QUESTION_RESOLVED,
   ];
   if (includeSectionEnd) {
     toolPacketTypes.push(PacketType.SECTION_END);
@@ -99,7 +95,6 @@ export function isFinalAnswerComplete(packets: Packet[]) {
     return false;
   }
 
-  // Check if there's a corresponding SECTION_END or ERROR with the same turn_index
   return packets.some(
     (packet) =>
       (packet.obj.type === PacketType.SECTION_END ||
@@ -111,12 +106,6 @@ export function isFinalAnswerComplete(packets: Packet[]) {
 export function groupPacketsByTurnIndex(
   packets: Packet[]
 ): { turn_index: number; tab_index: number; packets: Packet[] }[] {
-  /*
-  Group packets by (turn_index, tab_index).
-  Ordered from lowest turn_index to highest, then by tab_index within each turn.
-  This supports parallel tool calls where multiple tools share the same turn_index
-  but have different tab_index values.
-  */
   const groups = packets.reduce(
     (
       acc: Map<
@@ -146,18 +135,17 @@ export function groupPacketsByTurnIndex(
   });
 }
 
-export function getTextContent(packets: Packet[]) {
-  return packets
-    .map((packet) => {
-      if (
-        packet.obj.type === PacketType.MESSAGE_START ||
-        packet.obj.type === PacketType.MESSAGE_DELTA
-      ) {
-        return (packet.obj as MessageStart | MessageDelta).content || "";
-      }
-      return "";
-    })
-    .join("");
+export function getTextContent(packets: Packet[]): string {
+  let text = "";
+  for (const { obj } of packets) {
+    if (
+      obj.type === PacketType.MESSAGE_START ||
+      obj.type === PacketType.MESSAGE_DELTA
+    ) {
+      text += obj.content ?? "";
+    }
+  }
+  return text;
 }
 
 export function getCitations(packets: Packet[]): StreamingCitation[] {
@@ -166,7 +154,6 @@ export function getCitations(packets: Packet[]): StreamingCitation[] {
 
   packets.forEach((packet) => {
     if (packet.obj.type === PacketType.CITATION_INFO) {
-      // Individual citation packet from backend
       const citationInfo = packet.obj as {
         citation_number: number;
         document_id: string;

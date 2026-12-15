@@ -29,7 +29,7 @@ The key differences:
 
 ## Keyboard
 
-The root is a `<div>` so children can be buttons and links, which HTML forbids inside a `<button>`. A card with `onClick` joins the tab order and fires `onClick` on Enter or Space. While keyboard-focused it paints exactly like hover, so pointer and keyboard users see the same affordance. Keys pressed on a nested control never reach the card. A nested button that only repeats the card's action can leave the tab order with `tabIndex={-1}`.
+The root is a `<div>` so children can be buttons and links, which HTML forbids inside a `<button>`. A card with `onClick` joins the tab order and fires `onClick` on Enter or Space. While keyboard-focused it paints exactly like hover, so pointer and keyboard users see the same affordance. Keys pressed on a nested control never reach the card. A nested button that only repeats the card's action can leave the tab order with `tabIndex={-1}`. A card whose action a nested link or button already offers sets `pointerOnly`: it then answers clicks only, with no tab stop and no key handling. Without `pointerOnly`, a card's `tabIndex` changes only its tab stop: a roving group gives `tabIndex={-1}` to the cards that the arrow keys reach, and those cards still open on Enter or Space.
 
 The card takes no ARIA role of its own. A role such as `button` would fold every nested button into the card's accessible name, which is wrong for cards that host their own actions. A card that is one action can pass `role` and `aria-label` itself; a caller's `tabIndex` also wins over the default.
 
@@ -47,24 +47,25 @@ The `Interactive.Stateful` Slot merges onto the div, producing a single DOM elem
 
 Inherits **all** props from `InteractiveStatefulProps` (except `variant`, which is hardcoded to `select-card`) plus:
 
-| Prop       | Type                        | Default   | Description                                        |
-| ---------- | --------------------------- | --------- | -------------------------------------------------- |
-| `padding`  | `Spacing`                   | `4`       | Padding, as a spacing step (`N / 4` rem)           |
-| `rounding` | `Rounding`                  | `3`       | Corner radius step (`N / 4` rem, or `"full"`)      |
-| `border`   | `BorderVariants`            | `"solid"` | Border style (`"none"` \| `"dashed"` \| `"solid"`) |
-| `ref`      | `React.Ref<HTMLDivElement>` | —         | Ref forwarded to the root div                      |
-| `children` | `React.ReactNode`           | —         | Card content, or the header in expandable mode     |
+| Prop          | Type                        | Default   | Description                                                                                                |
+| ------------- | --------------------------- | --------- | ---------------------------------------------------------------------------------------------------------- |
+| `padding`     | `Spacing`                   | `4`       | Padding, as a spacing step (`N / 4` rem)                                                                   |
+| `rounding`    | `Rounding`                  | `3`       | Corner radius step (`N / 4` rem, or `"full"`)                                                              |
+| `border`      | `BorderVariants`            | `"solid"` | Border style (`"none"` \| `"dashed"` \| `"solid"`)                                                         |
+| `pointerOnly` | `boolean`                   | `false`   | Clicks only: no tab stop and no key handling, for a card whose nested link or button gives keyboard access |
+| `ref`         | `React.Ref<HTMLDivElement>` | —         | Ref forwarded to the root div                                                                              |
+| `children`    | `React.ReactNode`           | —         | Card content, or the header in expandable mode                                                             |
 
 ### Expandable mode props
 
 Everything above, **plus**:
 
-| Prop                      | Type              | Default | Description                                                    |
-| ------------------------- | ----------------- | ------- | -------------------------------------------------------------- |
-| `expandable`              | `true`            | —       | Required to enable the expandable variant                      |
-| `expanded`                | `boolean`         | `false` | Controlled expanded state. SelectCard never mutates this.      |
-| `expandedContent`         | `React.ReactNode` | —       | The body that animates open and closed below the header        |
-| `expandableContentHeight` | `80 \| "full"`    | `80`    | `80` caps the body at 20rem with scroll; `"full"` does not cap |
+| Prop                      | Type              | Default | Description                                                              |
+| ------------------------- | ----------------- | ------- | ------------------------------------------------------------------------ |
+| `expandable`              | `true`            | —       | Required to enable the expandable variant                                |
+| `expanded`                | `boolean`         | `false` | Controlled expanded state. SelectCard never mutates this.                |
+| `expandedContent`         | `React.ReactNode` | —       | The body that animates open and closed below the header                  |
+| `expandableContentHeight` | `80 \| "full"`    | `80`    | `80` caps the body at 20rem with scroll; `"full"` does not cap           |
 | `expandableKeepMounted`   | `boolean`         | `false` | Keeps the body mounted while folded, e.g. so a form keeps what was typed |
 
 ### Expandable behaviour
@@ -87,7 +88,12 @@ const [open, setOpen] = useState(false);
   onClick={() => setOpen((value) => !value)}
   expandedContent={<div className="p-4">…</div>}
 >
-  <ContentAction font="heading-headline" orientation="stacked" icon={SvgPlusCircle} title="New account" />
+  <ContentAction
+    font="heading-headline"
+    orientation="stacked"
+    icon={SvgPlusCircle}
+    title="New account"
+  />
 </SelectCard>;
 ```
 

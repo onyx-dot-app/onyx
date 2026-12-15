@@ -204,7 +204,6 @@ export function FileCard({
       ? progress
       : undefined;
 
-  // For images, always show the larger preview layout (even while processing)
   if (isImage) {
     return (
       <ImageFileCard

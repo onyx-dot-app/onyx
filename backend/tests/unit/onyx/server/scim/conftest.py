@@ -55,21 +55,18 @@ def mock_dal() -> Generator[MagicMock, None, None]:
     """Patch ScimDAL construction in api module and yield the mock instance."""
     with patch("ee.onyx.server.scim.api.ScimDAL") as cls:
         dal = cls.return_value
-        # User defaults
         dal.get_user.return_value = None
         dal.get_user_by_email.return_value = None
         dal.get_user_mapping_by_user_id.return_value = None
         dal.get_user_mapping_by_external_id.return_value = None
         dal.get_user_mapping_by_scim_username.return_value = None
         dal.list_users.return_value = ([], 0)
-        # Group defaults
         dal.get_group.return_value = None
         dal.get_group_by_name.return_value = None
         dal.get_group_mapping_by_group_id.return_value = None
         dal.get_group_mapping_by_external_id.return_value = None
         dal.get_group_members.return_value = []
         dal.list_groups.return_value = ([], 0)
-        # User-group relationship defaults
         dal.get_user_groups.return_value = []
         dal.get_users_groups_batch.return_value = {}
         yield dal
@@ -139,11 +136,6 @@ def assert_scim_error(result: object, expected_status: int) -> None:
     """Assert *result* is a JSONResponse with the given status code."""
     assert isinstance(result, JSONResponse)
     assert result.status_code == expected_status
-
-
-# ---------------------------------------------------------------------------
-# Response parsing helpers
-# ---------------------------------------------------------------------------
 
 
 def parse_scim_user(result: object, *, status: int = 200) -> ScimUserResource:

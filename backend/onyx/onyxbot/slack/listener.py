@@ -100,6 +100,7 @@ from onyx.utils.variable_functionality import (
 )
 from shared_configs.configs import (
     DISALLOWED_SLACK_BOT_TENANT_LIST,
+    IS_PLAYGROUND,
     MODEL_SERVER_HOST,
     MODEL_SERVER_PORT,
     POSTGRES_DEFAULT_SCHEMA,
@@ -112,7 +113,6 @@ from shared_configs.contextvars import (
 
 logger = setup_logger()
 
-# Prometheus metric for HPA
 active_tenants_gauge = Gauge(
     "active_tenants",
     "Number of active tenants handled by this pod",
@@ -132,11 +132,8 @@ _SLACK_GREETINGS_TO_IGNORE = {
     ":wave:",
 }
 
-# This is always (currently) the user id of Slack's official slackbot
 _OFFICIAL_SLACKBOT_USER_ID = "USLACKBOT"
 
-# Fields to exclude from Slack payload logging
-# Intention is to not log slack message content
 _EXCLUDED_SLACK_PAYLOAD_FIELDS = {"text", "blocks"}
 
 
@@ -144,7 +141,6 @@ class SlackbotHandler:
     def __init__(self) -> None:
         logger.info("Initializing SlackbotHandler")
         self.tenant_ids: set[str] = set()
-        # The keys for these dictionaries are tuples of (tenant_id, slack_bot_id)
         self.socket_clients: Dict[tuple[str, int], TenantSocketModeClient] = {}
         self.slack_bot_tokens: Dict[tuple[str, int], SlackBotTokens] = {}
 
@@ -164,12 +160,10 @@ class SlackbotHandler:
         signal.signal(signal.SIGINT, self.shutdown)
         logger.info("Signal handlers registered")
 
-        # Start the Prometheus metrics server
         logger.info("Starting Prometheus metrics server")
         start_http_server(8000)
         logger.info("Prometheus metrics server started")
 
-        # Start background threads
         logger.info("Starting background threads")
         self.acquire_thread = threading.Thread(
             target=self.acquire_tenants_loop, daemon=True
@@ -250,7 +244,6 @@ class SlackbotHandler:
                     bot.id,
                 )
             else:
-                # Warm up the model if needed
                 with get_session_with_current_tenant() as db_session:
                     embedding_model = EmbeddingModel.from_db_model(
                         search_settings=get_current_search_settings(db_session),
@@ -305,7 +298,6 @@ class SlackbotHandler:
             if tenant_id not in gated_tenants
         ]
 
-        # 1) Try to acquire locks for new tenants
         for tenant_id in all_active_tenants:
             if (
                 DISALLOWED_SLACK_BOT_TENANT_LIST is not None
@@ -314,7 +306,6 @@ class SlackbotHandler:
                 logger.debug("Tenant %s is disallowed; skipping.", tenant_id)
                 continue
 
-            # Already acquired in a previous loop iteration?
             if tenant_id in self.tenant_ids:
                 continue
 
@@ -344,12 +335,10 @@ class SlackbotHandler:
                 logger.debug("Acquired lock for tenant %s.", tenant_id)
                 self.redis_locks[tenant_id] = rlock
             else:
-                # DEV_MODE will skip the lock acquisition guard
                 logger.debug(
                     "Running in DEV_MODE. Not enforcing lock for %s.", tenant_id
                 )
 
-            # Now check if this tenant actually has Slack bots
             token = CURRENT_TENANT_ID_CONTEXTVAR.set(
                 tenant_id or POSTGRES_DEFAULT_SCHEMA
             )
@@ -359,7 +348,6 @@ class SlackbotHandler:
                     try:
                         bots = list(fetch_slack_bots(db_session=db_session))
                     except KvKeyNotFoundError:
-                        # No Slackbot tokens, pass
                         pass
                     except ProgrammingError as e:
                         # SQLAlchemy wraps psycopg2 errors; UndefinedTable is
@@ -382,7 +370,6 @@ class SlackbotHandler:
                         )
 
                 if bots:
-                    # Mark as active tenant
                     self.tenant_ids.add(tenant_id)
                     for bot in bots:
                         self._manage_clients_per_tenant(tenant_id=tenant_id, bot=bot)
@@ -411,8 +398,6 @@ class SlackbotHandler:
             finally:
                 CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
-        # 2) Make sure tenants we're handling still have Slack bots
-        #    and haven't been suspended (gated)
         for tenant_id in list(self.tenant_ids):
             if tenant_id in gated_tenants:
                 logger.info(
@@ -439,11 +424,9 @@ class SlackbotHandler:
 
             try:
                 with get_session_with_current_tenant() as db_session:
-                    # Attempt to fetch Slack bots
                     try:
                         bots = list(fetch_slack_bots(db_session=db_session))
                     except KvKeyNotFoundError:
-                        # No Slackbot tokens, pass (and remove below)
                         bots = []
                     except ProgrammingError as e:
                         if isinstance(e.orig, psycopg2.errors.UndefinedTable):
@@ -466,13 +449,11 @@ class SlackbotHandler:
                     )
                     self._remove_tenant(tenant_id)
 
-                    # NOTE: We release the lock here (in the same scope it was acquired)
                     if tenant_id in self.redis_locks and not DEV_MODE:
                         try:
                             self.redis_locks[tenant_id].release()
                             logger.info("Released lock for tenant %s", tenant_id)
                         except CacheLockLostError:
-                            # Expected: lock expired or was stolen.
                             pass
                         except Exception as e:
                             logger.warning(
@@ -483,7 +464,6 @@ class SlackbotHandler:
                         finally:
                             self.redis_locks.pop(tenant_id, None)
                 else:
-                    # Manage or reconnect Slack bot sockets
                     self._drop_stale_bots(
                         tenant_id=tenant_id,
                         live_bot_ids={bot.id for bot in bots},
@@ -594,9 +574,6 @@ class SlackbotHandler:
                         user_info["user"]["real_name"] or user_info["user"]["name"]
                     )
                     socket_client.bot_name = bot_name
-                    # logger.info(
-                    #     f"Started socket client for Slackbot with name '{bot_name}' (tenant: {tenant_id}, app: {slack_bot_id})"
-                    # )
         except SlackApiError as e:
             # Any auth failure means connect() will also fail — bail early
             # so slack_sdk's socket_mode client never logs its own error.
@@ -619,7 +596,6 @@ class SlackbotHandler:
                 SlackbotHandler._discard_client(socket_client, tenant_id, slack_bot_id)
                 return None
 
-            # Log other Slack API errors but continue
             logger.error(
                 "Slack API error fetching bot info: %s for tenant: %s, app: %s",
                 e,
@@ -627,7 +603,6 @@ class SlackbotHandler:
                 slack_bot_id,
             )
         except Exception as e:
-            # Log other exceptions but continue
             logger.error(
                 "Error fetching bot info: %s for tenant: %s, app: %s",
                 e,
@@ -635,7 +610,6 @@ class SlackbotHandler:
                 slack_bot_id,
             )
 
-        # Append the event handler
         process_slack_event = create_process_slack_event()
         socket_client.socket_mode_request_listeners.append(
             process_slack_event  # ty: ignore[invalid-argument-type]
@@ -702,15 +676,12 @@ class SlackbotHandler:
         self.running = False
         self._shutdown_event.set()  # set the shutdown event
 
-        # wait for threads to detect the event and exit
         self.acquire_thread.join(timeout=60.0)
         self.heartbeat_thread.join(timeout=60.0)
 
-        # Stop all socket clients
         logger.info("Stopping %s socket clients", len(self.socket_clients))
         SlackbotHandler.stop_socket_clients(self.pod_id, self.socket_clients)
 
-        # Release locks for all tenants we currently hold
         logger.info("Releasing locks for %s tenants", len(self.tenant_ids))
         for tenant_id in list(self.tenant_ids):
             if tenant_id in self.redis_locks:
@@ -718,7 +689,6 @@ class SlackbotHandler:
                     self.redis_locks[tenant_id].release()
                     logger.info("Released lock for tenant %s", tenant_id)
                 except CacheLockLostError:
-                    # Expected during shutdown: lock expired or was stolen.
                     pass
                 except Exception as e:
                     logger.warning(
@@ -753,7 +723,6 @@ def sanitize_slack_payload(payload: dict) -> dict:
 def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -> bool:
     """True to keep going, False to ignore this Slack request"""
 
-    # skip cases where the bot is disabled in the web UI
     tenant_id = get_current_tenant_id()
 
     with get_session_with_current_tenant() as db_session:
@@ -787,7 +756,6 @@ def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -
     )
 
     if req.type == "events_api":
-        # Verify channel is valid
         event = cast(dict[str, Any], req.payload.get("event", {}))
         msg = cast(str | None, event.get("text"))
         channel = cast(str | None, event.get("channel"))
@@ -867,7 +835,6 @@ def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -
                 # Let the tag flow handle this case, don't reply twice
                 return False
 
-        # Check if this is a bot message (either via bot_profile or bot_message subtype)
         is_bot_message = bool(
             event.get("bot_profile") or event.get("subtype") == "bot_message"
         )
@@ -882,7 +849,6 @@ def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -
                     channel_name=channel_name,
                 )
 
-            # If OnyxBot is not specifically tagged and the channel is not set to respond to bots, ignore the message
             if (not bot_token_user_id or bot_token_user_id not in msg) and (
                 not slack_channel_config
                 or not slack_channel_config.channel_config.get("respond_to_bots")
@@ -905,8 +871,6 @@ def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -
 
         message_ts = event.get("ts")
         thread_ts = event.get("thread_ts")
-        # Pick the root of the thread (if a thread exists)
-        # Can respond in thread if it's an "im" directly to Onyx or @OnyxBot is tagged
         if (
             thread_ts
             and message_ts != thread_ts
@@ -924,7 +888,6 @@ def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -
             return False
 
     if req.type == "slash_commands":
-        # Verify that there's an associated channel
         channel = req.payload.get("channel_id")
         channel_specific_logger = setup_logger(extra={SLACK_CHANNEL_ID: channel})
 
@@ -996,7 +959,6 @@ def build_request_details(
         msg = cast(str, event["text"])
         channel = cast(str, event["channel"])
 
-        # Check for both app_mention events and messages containing bot tag
         bot_token_user_id, _ = get_onyx_bot_auth_ids(
             tenant_id, client.slack_bot_id, client.web_client
         )
@@ -1092,7 +1054,6 @@ def build_request_details(
         )
         email = expert_info.email if expert_info else None
 
-        # Get proper channel type for slash commands too
         channel_type = get_channel_type_from_id(client.web_client, channel)
 
         slack_context = SlackContext(
@@ -1207,7 +1168,6 @@ def process_message(
                 channel=details.sender_id,
                 msg_id=feedback_reminder_id,
             )
-        # Skipping answering due to pre-filtering is not considered a failure
         if notify_no_answer:
             apologize_for_fail(details, client)
 
@@ -1230,7 +1190,6 @@ def action_routing(req: SocketModeRequest, client: TenantSocketModeClient) -> No
         action = cast(dict[str, Any], actions[0])
 
         if action["action_id"] in [DISLIKE_BLOCK_ACTION_ID, LIKE_BLOCK_ACTION_ID]:
-            # AI Answer feedback
             return process_feedback(req, client)
         elif action["action_id"] in [
             SHOW_EVERYONE_ACTION_ID,
@@ -1241,7 +1200,6 @@ def action_routing(req: SocketModeRequest, client: TenantSocketModeClient) -> No
                 req, client, action["action_id"]
             )
         elif action["action_id"] == FEEDBACK_DOC_BUTTON_BLOCK_ACTION_ID:
-            # Activation of the "source feedback" button
             return handle_doc_feedback_button(req, client)
         elif action["action_id"] == FOLLOWUP_BUTTON_ACTION_ID:
             return handle_followup_button(req, client)
@@ -1271,17 +1229,28 @@ def _extract_channel_from_request(req: SocketModeRequest) -> str | None:
     return None
 
 
-def _check_tenant_gated(client: TenantSocketModeClient, req: SocketModeRequest) -> bool:
-    """Check if the current tenant is gated (suspended or license expired).
+_GATED_NOTICE = (
+    "Your organization's subscription has expired. Please contact your Onyx "
+    "administrator to restore access."
+)
+_READ_ONLY_NOTICE = (
+    "Your organization's Onyx playground trial has ended, so the bot is paused. "
+    "Please contact your Onyx administrator."
+)
 
-    Multi-tenant: checks the gated tenants Redis set (populated by control plane).
-    Self-hosted: checks the cached license metadata for expiry.
+
+def _check_tenant_gated(client: TenantSocketModeClient, req: SocketModeRequest) -> bool:
+    """Check if the current tenant is gated (suspended or license expired), or
+    a playground tenant in the read-only week after its trial.
+
+    Multi-tenant: checks the gated and read-only tenant Redis sets (populated
+    by the control plane). Self-hosted: checks the cached license metadata for
+    expiry.
 
     Returns True if blocked.
     """
     from onyx.server.settings.models import ApplicationStatus
 
-    # Multi-tenant path: control plane marks gated tenants in Redis
     is_gated: bool = fetch_ee_implementation_or_noop(
         "onyx.server.tenants.product_gating",
         "is_tenant_gated",
@@ -1300,7 +1269,19 @@ def _check_tenant_gated(client: TenantSocketModeClient, req: SocketModeRequest) 
             if metadata.status == ApplicationStatus.GATED_ACCESS:
                 is_gated = True
 
-    if not is_gated:
+    notice: str | None = _GATED_NOTICE if is_gated else None
+    if (
+        notice is None
+        and IS_PLAYGROUND
+        and fetch_ee_implementation_or_noop(
+            "onyx.server.tenants.product_gating",
+            "is_tenant_read_only",
+            False,
+        )(get_current_tenant_id())
+    ):
+        notice = _READ_ONLY_NOTICE
+
+    if notice is None:
         return False
 
     # Only notify once per user action:
@@ -1314,20 +1295,50 @@ def _check_tenant_gated(client: TenantSocketModeClient, req: SocketModeRequest) 
         or event.get("subtype") == "bot_message"
     )
     is_duplicate_mention = event.get("type") == "app_mention"
-    if not is_bot_event and not is_duplicate_mention:
+    # A read-only workspace's bot answers only a request meant for it: a slash
+    # command, a mention or a direct message, not every message in its
+    # channels.
+    addressed = (
+        req.type == "slash_commands"
+        or event.get("type") == "app_mention"
+        or event.get("channel_type") == "im"
+    )
+    should_notify = (
+        not is_bot_event and addressed and _slack_bot_enabled(client)
+        if notice == _READ_ONLY_NOTICE
+        else not is_bot_event and not is_duplicate_mention
+    )
+    if should_notify:
         channel = _extract_channel_from_request(req)
         thread_ts = event.get("thread_ts") or event.get("ts")
+        # A slash command is answered privately, as the bot answers it.
+        command_user = (
+            req.payload.get("user_id") if req.type == "slash_commands" else None
+        )
         if channel:
             respond_in_thread_or_channel(
                 client=client.web_client,
                 channel=channel,
                 thread_ts=thread_ts,
-                text=(
-                    "Your organization's subscription has expired. Please contact your Onyx administrator to restore access."
-                ),
+                text=notice,
+                receiver_ids=[command_user] if command_user else None,
             )
-    logger.info("Blocked Slack request for gated tenant %s", get_current_tenant_id())
+    logger.info(
+        "Blocked Slack request for %s tenant %s",
+        "gated" if notice == _GATED_NOTICE else "read-only",
+        get_current_tenant_id(),
+    )
     return True
+
+
+def _slack_bot_enabled(client: TenantSocketModeClient) -> bool:
+    """Whether the bot behind this socket still exists and is enabled. A
+    disabled bot's socket can still deliver events, and the bot stays silent."""
+    with get_session_with_current_tenant() as db_session:
+        slack_bot = fetch_slack_bot_or_none(
+            db_session=db_session, slack_bot_id=client.slack_bot_id
+        )
+    return slack_bot is not None and slack_bot.enabled
 
 
 def create_process_slack_event() -> Callable[
@@ -1385,7 +1396,6 @@ def _get_socket_client(
 
 
 if __name__ == "__main__":
-    # Initialize the SqlEngine
     SqlEngine.init_engine(pool_size=20, max_overflow=5)
 
     # Start telemetry before the handler starts message-processing threads.
@@ -1396,7 +1406,6 @@ if __name__ == "__main__":
     set_is_ee_if_available()
     validate_encryption_configuration()
 
-    # Initialize the tenant handler which will manage tenant connections
     logger.info("Starting SlackbotHandler")
     tenant_handler = SlackbotHandler()
 

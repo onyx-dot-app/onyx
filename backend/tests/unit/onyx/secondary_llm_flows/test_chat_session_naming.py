@@ -10,7 +10,7 @@ from onyx.chat.session_naming import (
     name_new_chat_session,
 )
 from onyx.configs.constants import MessageType
-from onyx.db.enums import LLMModelFlowType
+from onyx.db.enums import ModelRole
 from onyx.db.models import ChatMessage, LLMProvider, ModelConfiguration
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -33,7 +33,7 @@ def utility_model() -> ModelConfiguration:
     model = ModelConfiguration(
         id=1,
         name="utility-model",
-        is_visible=False,
+        is_enabled=False,
         max_input_tokens=4096,
         is_router=False,
     )
@@ -44,6 +44,7 @@ def utility_model() -> ModelConfiguration:
         api_key="utility-key",
         is_public=True,
         is_auto_mode=False,
+        deployment_serves_images=False,
         model_configurations=[model],
     )
     return model
@@ -103,23 +104,20 @@ def test_configured_naming_model_names_chat_without_session_model(
     utility_model: ModelConfiguration,
     naming_llm: MagicMock,
 ) -> None:
-    first_message = _chat_message("Explain usage metering", MessageType.USER)
-    first_message.token_count = 2000
+    # Too long to read, so the name comes from the reply.
+    first_message = _chat_message("A" * 3001, MessageType.USER)
     latest_message = _chat_message("Charge for tokens used", MessageType.ASSISTANT)
     latest_message.token_count = 2000
-    oversized_message = _chat_message("A" * 3001, MessageType.USER)
     additional_headers = {"x-request-id": "naming-request"}
     session_llm = MagicMock(side_effect=ValueError("Session model is unavailable"))
 
-    def fetch_default(
-        _session: object, flow: LLMModelFlowType
-    ) -> ModelConfiguration | None:
-        return utility_model if flow == LLMModelFlowType.CHAT_NAMING else None
+    def fetch_default(_session: object, role: ModelRole) -> ModelConfiguration | None:
+        return utility_model if role == ModelRole.CHAT_NAMING else None
 
     with (
         patch("onyx.chat.session_naming.check_token_rate_limits"),
         patch("onyx.llm.factory.get_session_with_current_tenant") as session_factory,
-        patch("onyx.llm.factory.fetch_default_model", side_effect=fetch_default),
+        patch("onyx.llm.factory.fetch_role_model", side_effect=fetch_default),
         patch(
             "onyx.llm.factory.llm_from_provider", return_value=naming_llm
         ) as build_utility,
@@ -139,7 +137,7 @@ def test_configured_naming_model_names_chat_without_session_model(
         ) as generate,
     ):
         title = generate_chat_session_name_or_fallback(
-            chat_history=[first_message, latest_message, oversized_message],
+            chat_history=[first_message, latest_message],
             additional_headers=additional_headers,
             user=MagicMock(),
             chat_session_id=uuid4(),
@@ -153,6 +151,8 @@ def test_configured_naming_model_names_chat_without_session_model(
         db_session=session_factory.return_value.__enter__.return_value,
         tenant_id="naming-tenant",
         llm_provider_api_key="utility-key",
+        provider="openai",
+        custom_config=None,
     )
     assert build_utility.call_args.kwargs["additional_headers"] == {
         "x-request-id": "naming-request"
@@ -168,6 +168,39 @@ def test_configured_naming_model_names_chat_without_session_model(
     )
 
 
+def test_chat_is_named_from_the_questions_not_the_replies(
+    naming_llm: MagicMock,
+) -> None:
+    with (
+        patch("onyx.chat.session_naming.check_token_rate_limits"),
+        patch(
+            "onyx.chat.session_naming.get_default_utility_llm", return_value=naming_llm
+        ),
+        patch("onyx.chat.session_naming.get_llm_token_counter", return_value=len),
+        patch("onyx.chat.session_naming.ensure_trace"),
+        patch(
+            "onyx.chat.session_naming.generate_chat_session_name",
+            return_value="GitLab PR search",
+        ) as generate,
+    ):
+        generate_chat_session_name_or_fallback(
+            chat_history=[
+                _chat_message("can you search in gitlab PRs?", MessageType.USER),
+                _chat_message("Ano, mohu vyhledávat.", MessageType.ASSISTANT),
+                _chat_message("find the open ones", MessageType.USER),
+            ],
+            additional_headers=None,
+            user=MagicMock(),
+            chat_session_id=uuid4(),
+            get_chat_llm=MagicMock(),
+        )
+
+    assert [message.text for message in generate.call_args.kwargs["chat_history"]] == [
+        "can you search in gitlab PRs?",
+        "find the open ones",
+    ]
+
+
 def test_unset_utilities_check_session_provider_cost_once(
     naming_llm: MagicMock,
 ) -> None:
@@ -179,7 +212,7 @@ def test_unset_utilities_check_session_provider_cost_once(
     with (
         patch("onyx.chat.session_naming.check_token_rate_limits"),
         patch("onyx.llm.factory.get_session_with_current_tenant"),
-        patch("onyx.llm.factory.fetch_default_model", return_value=None),
+        patch("onyx.llm.factory.fetch_role_model", return_value=None),
         patch("onyx.llm.factory.check_llm_cost_limit_for_provider") as utility_cost,
         patch(
             "onyx.chat.session_naming.get_session_with_current_tenant"
@@ -218,6 +251,8 @@ def test_unset_utilities_check_session_provider_cost_once(
         db_session=session_factory.return_value.__enter__.return_value,
         tenant_id="naming-tenant",
         llm_provider_api_key="session-key",
+        provider="openai",
+        custom_config=None,
     )
     session_model_limits.assert_called_once_with(
         user, naming_llm.config.model_configuration_id
@@ -233,7 +268,7 @@ def test_configured_utility_failure_returns_text_fallback(
     with (
         patch("onyx.chat.session_naming.check_token_rate_limits"),
         patch("onyx.llm.factory.get_session_with_current_tenant"),
-        patch("onyx.llm.factory.fetch_default_model", return_value=utility_model),
+        patch("onyx.llm.factory.fetch_role_model", return_value=utility_model),
         patch("onyx.llm.factory.check_llm_cost_limit_for_provider") as utility_cost,
         patch("onyx.llm.factory.llm_from_provider", return_value=naming_llm) as build,
         patch("onyx.llm.factory.get_current_tenant_id", return_value="naming-tenant"),

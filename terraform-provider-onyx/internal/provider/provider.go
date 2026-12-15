@@ -192,7 +192,6 @@ func clientFromResourceConfigure(req resource.ConfigureRequest, resp *resource.C
 	return c
 }
 
-// clientFromDataSourceConfigure is clientFromResourceConfigure for data sources.
 func clientFromDataSourceConfigure(req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) *client.Client {
 	if req.ProviderData == nil {
 		return nil

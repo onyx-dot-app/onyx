@@ -15,7 +15,7 @@ from onyx.db.background_error import emit_background_error
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import SyncEntityKind
 from onyx.db.models import ConnectorCredentialPair
-from onyx.db.users import get_all_users
+from onyx.db.users import get_all_user_emails
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -44,7 +44,6 @@ def _build_group_member_email_map(
         if not email:
             # This field is only present in Confluence Server
             user_name = user.username
-            # If it is present, try to get the email using a Server-specific method
             if user_name:
                 email = source_operations.get_listed_user_email(username=user_name)
                 # The lookup logs and swallows its errors, so an outage of the
@@ -127,9 +126,7 @@ def _build_group_member_email_map_from_onyx_users(
     with get_session_with_current_tenant() as db_session:
         # don't include external since they are handled by the "through confluence"
         # user fetching mechanism
-        user_emails = [
-            user.email for user in get_all_users(db_session, include_external=False)
-        ]
+        user_emails = get_all_user_emails(db_session, include_external=False)
 
     def _infer_username_from_email(email: str) -> str:
         return email.split("@")[0]

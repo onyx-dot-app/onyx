@@ -82,7 +82,6 @@ def test_sync_now_during_a_sync_does_nothing(
     ) -> MarketplaceSyncResult:
         result = real_sync(marketplace_id, lock, full=full)
         if not during:
-            # A newer commit lands, and the user clicks Sync now.
             fake_github.push(OWNER, REPO, plugin_files("alpha", "beta"))
             view = api.sync_marketplace_now(
                 http_request(), marketplace_id, BackgroundTasks(), owner, db_session
@@ -631,7 +630,6 @@ def test_entries_past_the_budget_are_not_fetched_or_built(
         db_session, marketplace_ids, login=owner, owner=owner
     )
     _limit_bytes(monkeypatch, 15_000)
-    # One repository per fetch batch.
     monkeypatch.setattr(reader, "REMOTE_REPOSITORY_FETCH_WORKERS", 1)
     fetched: list[str] = []
     built: list[str] = []
@@ -716,7 +714,6 @@ def test_the_next_sync_is_queued_before_the_lock_is_released(
     )
 
     sync.run_marketplace_sync(marketplace.id, full=True)
-    # Each of the two continuations reads the next plugin.
     for queued in range(2):
         assert send_task.call_count == queued + 1
         sync_marketplace_task.run(**send_task.call_args_list[queued].kwargs["kwargs"])

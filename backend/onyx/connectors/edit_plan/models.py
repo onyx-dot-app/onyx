@@ -28,7 +28,6 @@ class PairState(BaseModel):
     access_type: AccessType
     data_access_group_ids: list[int] = []
     credential_id: int
-    # Connector.indexing_start is a naive UTC column.
     indexing_start: datetime | None = None
     name: str
     refresh_freq: int | None = None
@@ -61,12 +60,10 @@ class CurrentPairState(PairState):
 
 
 class EditStepKind(str, Enum):
-    # Access steps apply at once, also on a paused pair.
     ACCESS_GROUPS = "access_groups"
     ACCESS_TYPE = "access_type"
     ENTER_PERM_SYNC = "enter_perm_sync"
     LEAVE_PERM_SYNC = "leave_perm_sync"
-    # Stops an attempt that runs with the old config or credential.
     RESTART_ATTEMPT = "restart_attempt"
     FULL_REINDEX_THEN_PRUNE = "full_reindex_then_prune"
     FULL_REINDEX = "full_reindex"
@@ -80,8 +77,6 @@ class EditStepReason(str, Enum):
     BEHAVIOR_CHANGED = "behavior_changed"
     SCOPE_WIDENED = "scope_widened"
     SCOPE_NARROWED = "scope_narrowed"
-    # A planning rule found items (e.g. files) that were added or changed, or
-    # whose documents are gone.
     ITEMS_ADDED_OR_CHANGED = "items_added_or_changed"
     ITEMS_REMOVED = "items_removed"
     OPAQUE_SCOPE_CHOICE = "opaque_scope_choice"
@@ -92,8 +87,6 @@ class EditStepReason(str, Enum):
     # The source gets document permissions only while it indexes.
     PERMISSIONS_FETCHED_DURING_INDEXING = "permissions_fetched_during_indexing"
     ATTEMPT_RUNNING = "attempt_running"
-    # A backfill of an earlier edit waits or runs with a config built from the
-    # old config. A full re-index covers it.
     SCOPED_BACKFILL_SUPERSEDED = "scoped_backfill_superseded"
     ADMIN_ADDED = "admin_added"
 
@@ -104,7 +97,6 @@ class EditStep(BaseModel):
     # it. Other steps are freshness work.
     required: bool
     reasons: list[EditStepReason]
-    # The config fields that caused the step.
     field_names: list[str] = []
     # Set only for SCOPED_BACKFILL and WINDOW_BACKFILL.
     backfill: BackfillSpec | None = None
@@ -119,7 +111,6 @@ class EditNoteKind(str, Enum):
     ACCESS_AFTER_METADATA_SYNC = "access_after_metadata_sync"
     STALE_SYNCED_ACLS = "stale_synced_acls"
     CHECKS_STILL_RUNNING = "checks_still_running"
-    # A check that did not finish in the validation failed in a dry run.
     UNFINISHED_CHECK_FAILED_IN_DRY_RUN = "unfinished_check_failed_in_dry_run"
 
 
@@ -171,14 +162,11 @@ class EditPlanInputs(BaseModel):
     fetches_permissions_during_indexing: bool
     access_filter_enforced: bool
     attempt_running: bool
-    # A backfill with a config override waits on the pair or runs.
     scoped_backfill_outstanding: bool = False
     indexed_document_count: int
     now: datetime
-    # None when nothing that validation checks changed.
     validation: ProposedPairingValidation | None = None
     dry_run_results: list[CapabilityCheckResult] = []
-    # What the source's planning rule reads besides the configs, if anything.
     rule_data: PlanningData | None = None
 
 
@@ -192,8 +180,6 @@ class EditPlan(BaseModel):
     credential_choice: CredentialChoice | None = None
     notes: list[EditNote]
     validation: ProposedPairingValidation | None = None
-    # Results of the pair's dry runs for this proposed state, for the checks
-    # that are too slow for the blocking validation.
     dry_run_results: list[CapabilityCheckResult]
     indexed_document_count: int
 
@@ -205,9 +191,7 @@ class EditPlan(BaseModel):
 class EditPlanChoices(BaseModel):
     """The admin's answers to a plan, given at apply."""
 
-    # Required when the plan has a reconciliation choice.
     reconciliation: ReconciliationOption | None = None
-    # None takes the plan's default.
     credential_path: CredentialPath | None = None
     added_steps: list[EditStepKind] = []
     dropped_steps: list[EditStepKind] = []

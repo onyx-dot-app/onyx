@@ -10,8 +10,6 @@ locals {
   # down rather than add a second, confusing error.
   cidrs_valid = alltrue([for c in values(local.cidrs) : can(cidrsubnet(c, 0, 0))])
 
-  # Two aligned ranges overlap exactly when they share a network address at
-  # the shorter of their two prefix lengths.
   overlaps = local.cidrs_valid ? {
     for pair in [["subnet", "pods"], ["subnet", "services"], ["pods", "services"]] :
     "${pair[0]}_${pair[1]}" => (
@@ -91,8 +89,6 @@ resource "google_compute_router_nat" "this" {
   nat_ip_allocate_option             = "AUTO_ONLY"
   source_subnetwork_ip_ranges_to_nat = "LIST_OF_SUBNETWORKS"
 
-  # All ranges, not just the primary: pod traffic leaves with a pod IP when
-  # it is not masqueraded to the node.
   subnetwork {
     name                    = google_compute_subnetwork.this.id
     source_ip_ranges_to_nat = ["ALL_IP_RANGES"]

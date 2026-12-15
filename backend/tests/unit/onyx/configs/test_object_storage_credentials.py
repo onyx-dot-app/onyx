@@ -2,7 +2,6 @@ from onyx.configs.app_configs import _uses_default_object_storage_credentials
 
 
 def test_default_credentials_detected_against_minio() -> None:
-    # MinIO endpoint set + the well-known default => flagged.
     assert (
         _uses_default_object_storage_credentials(
             "http://minio:9000", "minioadmin", "minioadmin"

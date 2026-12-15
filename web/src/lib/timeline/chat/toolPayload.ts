@@ -1,4 +1,4 @@
-import { isJsonObject, type JsonValue } from "@/lib/json";
+import { isJsonObject, type JsonObject, type JsonValue } from "@/lib/json";
 
 const MAX_FIELDS = 8;
 const MAX_FIELD_LENGTH = 120;
@@ -33,18 +33,59 @@ export function flatFields(payload: JsonValue | undefined): ToolField[] | null {
 }
 
 /** An MCP tool's own output, taken out of the one-key object the backend
- * sends it in: `error` for a failed call, `tool_result` for any other. An API
+ * sends it in: `error` for a failed call, `tool_result` or
+ * `structured_content` for any other. A failed call's `error` can hold the
+ * same object as a result. `media` is left out: its notes of saved files
+ * show as the files' own links, and `omittedMedia` gives the others. An API
  * tool's response has no such object, so pass only an MCP tool's payload. */
 export function toolOutput(
   payload: JsonValue | undefined,
   failed: boolean
 ): JsonValue | undefined {
   if (!isJsonObject(payload)) return payload;
+  if (!failed) return resultOutput(payload);
   const keys = Object.keys(payload);
-  const envelope = failed ? "error" : "tool_result";
-  return keys.length === 1 && keys[0] === envelope
-    ? payload[envelope]
-    : payload;
+  if (keys.length !== 1 || keys[0] !== "error") return payload;
+  const error = payload.error;
+  return isJsonObject(error) ? resultOutput(error) : error;
+}
+
+/** The `media` notes of an MCP tool's payload for the blocks that the
+ * backend did not save as files, such as
+ * "image image/png omitted: the server sent invalid base64". */
+export function omittedMedia(
+  payload: JsonValue | undefined,
+  failed: boolean
+): string[] {
+  if (!isJsonObject(payload)) return [];
+  const result = failed ? payload.error : payload;
+  if (!isJsonObject(result) || !Array.isArray(result.media)) return [];
+  return result.media.filter(
+    (note): note is string =>
+      typeof note === "string" && note.includes(" omitted: ")
+  );
+}
+
+function resultOutput(payload: JsonObject): JsonValue {
+  const { media, ...rest } = payload;
+  const shown = media === undefined ? payload : rest;
+  const keys = Object.keys(shown);
+  const [key] = keys;
+  if (
+    keys.length !== 1 ||
+    key === undefined ||
+    !["tool_result", "structured_content"].includes(key)
+  )
+    return shown;
+  const value = shown[key] ?? null;
+  // A structured null or blank string is a value, unlike no structured
+  // content: show it as its JSON so that it does not read as empty.
+  if (
+    key === "structured_content" &&
+    (value === null || (typeof value === "string" && value.trim() === ""))
+  )
+    return JSON.stringify(value);
+  return value;
 }
 
 /** Whether a payload shows nothing: no value, blank text, `{}` or `[]`. */

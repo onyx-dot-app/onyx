@@ -14,7 +14,6 @@ import (
 	"github.com/onyx-dot-app/onyx/terraform-provider-onyx/internal/client"
 )
 
-// defaultsServer records every "METHOD /path" call and answers each with {}.
 func defaultsServer(t *testing.T) (*client.Client, func() []string) {
 	t.Helper()
 	var mu sync.Mutex

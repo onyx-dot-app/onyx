@@ -1,11 +1,4 @@
-/** Formats a path and query so that equal locations give equal keys. */
-export function locationKey(
-  pathname: string,
-  search: string | URLSearchParams
-): string {
-  const query = new URLSearchParams(search).toString();
-  return query ? `${pathname}?${query}` : pathname;
-}
+import { locationKey } from "@/lib/routes";
 
 /**
  * True when the page still shows a location that a send started from. A send

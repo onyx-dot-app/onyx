@@ -19,6 +19,14 @@ doesn't wait forever on our own snapshot) and run the DDL on a dedicated
 AUTOCOMMIT connection. A fresh connection does not inherit the migration
 connection's per-tenant search_path, so all statements schema-qualify using
 current_schema() read from the migration connection.
+
+An empty chat_session, as in a new tenant schema, gets a plain build in the
+migration transaction instead. A concurrent build waits for every older
+transaction in the database, which is slow on a busy shared database.
+(1) The plain build runs only when chat_session has no rows. (2) The chat
+endpoints write chat_session; with no rows, the build holds its lock for
+milliseconds. (3) The migration runs once per tenant schema, and the plain
+build does not wait for the transactions of other schemas.
 """
 
 import logging
@@ -29,6 +37,9 @@ import psycopg2.errors
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.exc import DBAPIError
+
+from onyx.db.engine.migration_catalog import table_is_empty
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 
 # revision identifiers, used by Alembic.
@@ -119,7 +130,28 @@ def _build_index(conn: sa.engine.Connection, schema: str) -> None:
             time.sleep(RETRY_DELAY_SEC)
 
 
+def _build_index_in_transaction(bind: sa.engine.Connection) -> None:
+    schema = bind.execute(sa.text("SELECT current_schema()")).scalar_one()
+    state = _index_state(bind, schema)
+    if state is True:
+        return
+    if state is False:
+        op.drop_index(INDEX_NAME, "chat_session")
+    op.create_index(  # migration-design: allow blocking-index - runs only when chat_session has no rows
+        INDEX_NAME,
+        "chat_session",
+        ["user_id", "onyxbot_flow", sa.text("time_updated DESC")],
+    )
+
+
 def upgrade() -> None:
+    bind = op.get_bind()
+    if table_is_empty(bind, "chat_session"):
+        with_bounded_lock_wait(
+            bind, lambda: _build_index_in_transaction(bind), f"Create {INDEX_NAME}"
+        )
+        return
+
     bind, schema = _release_migration_snapshot()
 
     with bind.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:

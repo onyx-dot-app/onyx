@@ -1,5 +1,5 @@
 import contextvars
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
 if TYPE_CHECKING:
     from .spans import Span
@@ -12,6 +12,21 @@ _current_span: contextvars.ContextVar["Span[Any] | None"] = contextvars.ContextV
 _current_trace: contextvars.ContextVar["Trace | None"] = contextvars.ContextVar(
     "current_trace", default=None
 )
+
+_T = TypeVar("_T")
+
+
+def _restore(
+    var: contextvars.ContextVar[_T | None], token: contextvars.Token[_T | None]
+) -> None:
+    try:
+        var.reset(token)
+    except ValueError:
+        # A span or trace opened in an async generator ends in another context
+        # when a different task resumes the generator, as StreamingResponse does.
+        var.set(
+            None if token.old_value is contextvars.Token.MISSING else token.old_value
+        )
 
 
 class Scope:
@@ -31,7 +46,7 @@ class Scope:
 
     @classmethod
     def reset_current_span(cls, token: "contextvars.Token[Span[Any] | None]") -> None:
-        _current_span.reset(token)
+        _restore(_current_span, token)
 
     @classmethod
     def get_current_trace(cls) -> "Trace | None":
@@ -45,4 +60,4 @@ class Scope:
 
     @classmethod
     def reset_current_trace(cls, token: "contextvars.Token[Trace | None]") -> None:
-        _current_trace.reset(token)
+        _restore(_current_trace, token)

@@ -7,7 +7,7 @@ import json
 from collections.abc import Callable, Iterator
 from uuid import UUID, uuid4
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.llm.model_capabilities import ToolFamily
@@ -83,7 +83,7 @@ def _result(mock_llm: MockLLMScript, nonce: str, call_id: str) -> str | None:
     return mock_llm.requests_in(nonce)[-1].tool_result(call_id)
 
 
-def _packets(response: httpx.Response) -> Iterator[PacketObj]:
+def _packets(response: httpx2.Response) -> Iterator[PacketObj]:
     response.raise_for_status()
     for line in response.iter_lines():
         data = json.loads(line) if line else {}
@@ -91,7 +91,7 @@ def _packets(response: httpx.Response) -> Iterator[PacketObj]:
             yield Packet.model_validate(data).obj
 
 
-def _send(http: httpx.Client, chat_session_id: UUID, message: str) -> list[PacketObj]:
+def _send(http: httpx2.Client, chat_session_id: UUID, message: str) -> list[PacketObj]:
     request = SendMessageRequest(chat_session_id=chat_session_id, message=message)
     with http.stream(
         "POST", "/chat/send-chat-message", json=request.model_dump(mode="json")
@@ -100,7 +100,7 @@ def _send(http: httpx.Client, chat_session_id: UUID, message: str) -> list[Packe
 
 
 def _follow(
-    http: httpx.Client, chat_session_id: UUID, continuation: dict[str, object]
+    http: httpx2.Client, chat_session_id: UUID, continuation: dict[str, object]
 ) -> list[PacketObj]:
     stream = CurrentStreamInfo.model_validate(continuation)
     with http.stream(
@@ -111,7 +111,7 @@ def _follow(
         return list(_packets(response))
 
 
-def _saved(http: httpx.Client, chat_session_id: UUID) -> list[PacketObj]:
+def _saved(http: httpx2.Client, chat_session_id: UUID) -> list[PacketObj]:
     detail = http.get(f"/chat/get-chat-session/{chat_session_id}")
     detail.raise_for_status()
     return [
@@ -129,8 +129,8 @@ def _of_type[T](packets: list[PacketObj], kind: type[T]) -> list[T]:
     return [packet for packet in packets if isinstance(packet, kind)]
 
 
-def _http(streaming_api: str, user: DATestUser) -> httpx.Client:
-    return httpx.Client(
+def _http(streaming_api: str, user: DATestUser) -> httpx2.Client:
+    return httpx2.Client(
         base_url=streaming_api, headers=user.headers, cookies=user.cookies, timeout=60
     )
 
@@ -320,8 +320,6 @@ def test_a_multi_select_answer_gives_the_model_every_chosen_option(
             assert [option.label for option in asked.questions[0].options] == _CHANNELS
             url = f"/chat/question-requests/{asked.question_request_id}/answers"
 
-            # Two options for a single-select question, a repeated option, and
-            # an option that the question does not list are refused.
             for channel_labels, scope_labels in (
                 (["Email"], ["Company", "Team (Recommended)"]),
                 (["Email", "Email"], ["Company"]),
@@ -392,11 +390,11 @@ def test_a_typed_message_answers_every_waiting_question(
     admin_user: DATestUser, mock_llm: MockLLMScript, streaming_api: str
 ) -> None:
     """Two calls ask. The card answers the first, and the response still
-    waits. A message that the user types, sent for the first question,
-    answers the second; the model reads it as the user typed it, and the
-    record keeps it so the chat shows it as the user's message. The
-    continued response asks again; a retry of the message returns it and
-    answers nothing new."""
+    waits. A message that the user types, sent for the question that still
+    waits, answers it; the model reads it as the user typed it, and the
+    record keeps it so the chat shows it as the user's message. A message
+    sent for the answered question is refused. The continued response asks
+    again; a retry of the message returns it and answers nothing new."""
     nonce = uuid4().hex
     typed = "Only Ana and Raj, please."
     mock_llm.conversation(
@@ -430,11 +428,14 @@ def test_a_typed_message_answers_every_waiting_question(
         answered.raise_for_status()
         assert answered.json()["continuation"] is None
 
-        answered = http.post(first_url, json={"message": typed})
+        refused = http.post(first_url, json={"message": typed})
+        assert refused.status_code == 409
+
+        second_url = f"/chat/question-requests/{second.question_request_id}/answers"
+        answered = http.post(second_url, json={"message": typed})
         answered.raise_for_status()
         continued = _follow(http, session.id, answered.json()["continuation"])
         assert _stops(continued)[-1] == AWAITING_USER
-        # The replayed prefix and the live call each report how it ended.
         resolved = {
             packet.question_request_id: packet
             for packet in _of_type(continued, ToolQuestionResolved)
@@ -454,7 +455,7 @@ def test_a_typed_message_answers_every_waiting_question(
             if asked.tool_call_id == "call_third"
         ]
 
-        retried = http.post(first_url, json={"message": typed})
+        retried = http.post(second_url, json={"message": typed})
         assert retried.status_code == 200
         assert retried.json()["continuation"] is None
         saved = {

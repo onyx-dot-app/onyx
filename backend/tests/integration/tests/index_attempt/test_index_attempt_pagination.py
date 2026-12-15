@@ -25,9 +25,7 @@ def _verify_index_attempt_pagination(
             user_performing_action=user_performing_action,
         )
 
-        # Verify that the total items is equal to the length of the index attempts list
         assert paginated_result.total_items == len(index_attempt_ids)
-        # Verify that the number of items in the page is equal to the page size
         assert len(paginated_result.items) == min(page_size, len(index_attempt_ids) - i)
 
         # Verify time ordering within the page (descending order)
@@ -39,15 +37,11 @@ def _verify_index_attempt_pagination(
                 )
             last_time_started = attempt.time_started
 
-        # Add the retrieved index attempts to the list of retrieved attempts
         retrieved_attempts.extend([attempt.id for attempt in paginated_result.items])
 
-    # Create a set of all the expected index attempt IDs
     all_expected_attempts = set(index_attempt_ids)
-    # Create a set of all the retrieved index attempt IDs
     all_retrieved_attempts = set(retrieved_attempts)
 
-    # Verify that the set of retrieved attempts is equal to the set of expected attempts
     assert all_expected_attempts == all_retrieved_attempts
 
 
@@ -55,17 +49,14 @@ def test_index_attempt_pagination(reset: None) -> None:  # noqa: ARG001
     MAX_WAIT = 60
     all_attempt_ids: list[int] = []
 
-    # Create an admin user to perform actions
     user_performing_action: DATestUser = UserManager.create(
         name="admin_performing_action",
     )
 
-    # Create a CC pair to attach index attempts to
     cc_pair = CCPairManager.create_from_scratch(
         user_performing_action=user_performing_action,
     )
 
-    # Creating a CC pair will create an index attempt as well. wait for it.
     start = time.monotonic()
     while True:
         paginated_result = IndexAttemptManager.get_index_attempt_page(
@@ -91,7 +82,6 @@ def test_index_attempt_pagination(reset: None) -> None:  # noqa: ARG001
         )
         time.sleep(1)
 
-    # Create 299 successful index attempts (for 300 total)
     base_time = datetime.now()
     generated_attempts = IndexAttemptManager.create_test_index_attempts(
         num_attempts=299,
@@ -102,7 +92,6 @@ def test_index_attempt_pagination(reset: None) -> None:  # noqa: ARG001
 
     all_attempt_ids.extend(attempt.id for attempt in generated_attempts)
 
-    # Verify basic pagination with different page sizes
     print("Verifying basic pagination with page size 5")
     _verify_index_attempt_pagination(
         cc_pair_id=cc_pair.id,
@@ -111,7 +100,6 @@ def test_index_attempt_pagination(reset: None) -> None:  # noqa: ARG001
         user_performing_action=user_performing_action,
     )
 
-    # Test with a larger page size
     print("Verifying pagination with page size 100")
     _verify_index_attempt_pagination(
         cc_pair_id=cc_pair.id,

@@ -22,7 +22,6 @@ func ResolveByName(agents []models.AgentSummary, name string) (models.AgentSumma
 	case 1:
 		return exact[0], nil
 	case 0:
-		// fall through to substring match
 	default:
 		return models.AgentSummary{}, ambiguousError(name, exact)
 	}

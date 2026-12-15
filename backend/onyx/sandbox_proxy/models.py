@@ -5,7 +5,7 @@ from enum import Enum
 
 from pydantic import BaseModel, ConfigDict
 
-from onyx.external_apps.matching.engine import AllMatchedActions, GatedTarget
+from onyx.sandbox_proxy.matching import AllMatchedActions, GatedTarget
 from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox
 
 IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
@@ -17,6 +17,7 @@ class DestinationPolicyConfig(BaseModel):
     api_host: str | None
     api_port: int | None
     internal_networks: tuple[IPNetwork, ...]
+    onyx_hosts: frozenset[str] = frozenset()
 
 
 class InjectionContext(BaseModel):

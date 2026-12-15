@@ -27,6 +27,7 @@ export class InputBar {
   readonly container: Locator;
   readonly textbox: Locator;
   readonly sendButton: Locator;
+  readonly micButton: Locator;
   readonly processingFileChips: Locator;
   readonly queuedMessages: Locator;
   readonly pendingMessageHint: Locator;
@@ -46,6 +47,7 @@ export class InputBar {
     this.container = page.locator("#onyx-chat-input");
     this.textbox = page.locator("#onyx-chat-input-textbox");
     this.sendButton = page.locator("#onyx-chat-input-send-button");
+    this.micButton = page.getByLabel("Start Recording");
     this.processingFileChips = this.container.getByText("Processing...");
     this.queuedMessages = page.getByTestId("queued-message-bar");
     this.pendingMessageHint = this.container.getByTestId(
@@ -54,8 +56,8 @@ export class InputBar {
 
     this.skillPicker = page.getByTestId("skill-picker-popover");
 
-    this.tile = page.locator("[data-rich-tile]");
-    this.tileRemoveButton = page.locator("[data-rich-tile-remove]");
+    this.tile = this.container.locator("[data-rich-tile]");
+    this.tileRemoveButton = this.container.locator("[data-rich-tile-remove]");
     this.tilePopover = page.locator(
       "[role='dialog'][aria-label='Edit pasted text']"
     );
@@ -67,10 +69,6 @@ export class InputBar {
     this.tilePreview = page.locator(".rich-input-tile-preview");
     this.tileMeta = page.locator(".rich-input-tile-meta");
   }
-
-  // ---------------------------------------------------------------------------
-  // Text input
-  // ---------------------------------------------------------------------------
 
   async fill(text: string): Promise<void> {
     await this.textbox.fill(text);
@@ -120,10 +118,6 @@ export class InputBar {
     await this.page.keyboard.press("ControlOrMeta+a");
     await this.page.keyboard.press("Backspace");
   }
-
-  // ---------------------------------------------------------------------------
-  // Paste
-  // ---------------------------------------------------------------------------
 
   async paste(text: string): Promise<void> {
     await this.page.evaluate((t) => {
@@ -204,10 +198,6 @@ export class InputBar {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Submission
-  // ---------------------------------------------------------------------------
-
   async send(): Promise<void> {
     await this.page.keyboard.press("Enter");
   }
@@ -265,14 +255,10 @@ export class InputBar {
     await this.sendButton.click();
   }
 
-  // ---------------------------------------------------------------------------
-  // Skill picker
-  // ---------------------------------------------------------------------------
-
-  /** Types `@query`, then opens Customize from the menu's Manage skills row. */
+  /** Types `/query`, then opens Customize from the menu's Manage skills row. */
   async openManageSkills(query: string): Promise<void> {
     await this.textbox.click();
-    await this.textbox.pressSequentially(`@${query}`);
+    await this.textbox.pressSequentially(`/${query}`);
     await expect(this.skillPicker).toBeVisible();
     await this.skillPicker.getByText("Manage skills", { exact: true }).click();
   }
@@ -292,10 +278,6 @@ export class InputBar {
     }
     await expect(this.skillPicker).toBeHidden();
   }
-
-  // ---------------------------------------------------------------------------
-  // Tile interactions
-  // ---------------------------------------------------------------------------
 
   async clickTile(index = 0): Promise<void> {
     await this.tile.nth(index).click();
@@ -322,10 +304,6 @@ export class InputBar {
     await this.tilePopoverBackdrop.click();
     await expect(this.tilePopover).toHaveCount(0);
   }
-
-  // ---------------------------------------------------------------------------
-  // Assertions
-  // ---------------------------------------------------------------------------
 
   async expectFocused(): Promise<void> {
     await expect(this.textbox).toBeFocused();

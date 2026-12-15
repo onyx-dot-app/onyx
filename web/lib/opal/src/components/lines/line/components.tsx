@@ -27,6 +27,9 @@ type LineCardHeaderProps =
       titleKey?: React.Key;
       /** Shimmer the title, e.g. while the card's work runs. */
       shimmer?: boolean;
+      /** The title's line limit; a cut title shows in full in a tooltip.
+       *  `null` wraps the title onto every line it needs. @default 1 */
+      maxLines?: number | null;
       children?: never;
     }
   | {
@@ -36,15 +39,18 @@ type LineCardHeaderProps =
       title?: never;
       titleKey?: never;
       shimmer?: never;
+      maxLines?: never;
     };
 
 type LineProps = LineExpandableProps &
   LineCardHeaderProps & {
     /**
-     * Where the body starts: `flush` with the card's padding, or `title`,
-     * under the header's title text (past its icon). @default "flush"
+     * Where the body starts: `flush` with the card's padding, `title`, under
+     * the header's title text (past its icon), or `edge`, at the card's
+     * edges (e.g. a scroll area whose shadow spans the card; it pads its
+     * content itself). @default "flush"
      */
-    bodyInset?: "flush" | "title";
+    bodyInset?: "flush" | "title" | "edge";
     /** Trailing content at the end of the header, such as the fold button. */
     rightChildren?: React.ReactNode;
     /** Fills the card with `background-tint-00`, e.g. while it is open. */
@@ -74,21 +80,25 @@ function LineCardTitle({
   title,
   titleKey,
   shimmer,
+  maxLines,
 }: {
   icon?: IconFunctionComponent;
   title: string | RichStr;
   titleKey?: React.Key;
   shimmer: boolean;
+  maxLines: number | null;
 }) {
   const text = typeof title === "string" ? title : title.raw;
   return (
     // The title font on the row: the text's line boxes (a shimmer's span is
     // inline) then match the icon box, one title line tall. Block wrappers:
     // the icon, the swap and the loader render divs.
-    <div className="opal-line-title opal-line-card-title font-main-ui-action">
+    <div
+      className="opal-line-title opal-line-card-title font-main-ui-action"
+      data-wrap={maxLines === 1 ? undefined : ""}
+    >
       {Icon && <ContentIcon icon={Icon} font="main-ui-action" />}
       <Presence.Swap swapKey={titleKey ?? text} axis="inline">
-        {/* One line: a long title truncates, shimmering or settled. */}
         <div className="opal-line-card-title-text">
           {shimmer ? (
             <TextLoader font="main-ui-action">{title}</TextLoader>
@@ -97,8 +107,8 @@ function LineCardTitle({
               as="p"
               font="main-ui-action"
               color="inherit"
-              maxLines={1}
-              overflowTooltip
+              maxLines={maxLines ?? undefined}
+              overflowTooltip={maxLines !== null}
             >
               {title}
             </Text>
@@ -121,6 +131,7 @@ function Line({
   title,
   titleKey,
   shimmer = false,
+  maxLines = 1,
   rightChildren,
   filled,
   foldLabel,
@@ -145,11 +156,6 @@ function Line({
         // A card without `onClick` (e.g. a run with no steps yet) cannot fold.
         disabled={!onClick}
       >
-        {/* Always the same header, foldable or not, so the header's content
-            (e.g. a title in Presence.Swap) keeps its place when the card
-            becomes foldable, and swaps instead of remounting. Its fold
-            button carries the label (e.g. "N steps") and lights up while the
-            header is hovered. */}
         <Collapsible.Header
           // The fold button is named after the card, e.g. "Expand Searched
           // the web".
@@ -167,6 +173,7 @@ function Line({
               title={title}
               titleKey={titleKey}
               shimmer={shimmer}
+              maxLines={maxLines}
             />
           ) : (
             children

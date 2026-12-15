@@ -7,7 +7,7 @@ import type {
   RichStr,
   Rounding,
 } from "@opal/types";
-import { Tooltip, type TooltipSide } from "@opal/components";
+import { Tooltip, type TooltipAlign, type TooltipSide } from "@opal/components";
 import type { BadgeProps } from "@opal/components/badge/components";
 import { ContentAction } from "@opal/layouts";
 import type {
@@ -21,10 +21,6 @@ import {
   handleRowKeyDown,
   handleRowKeyUp,
 } from "@opal/components/buttons/row-interaction";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 /**
  * The `ContentAction` props a row actually uses. Listed rather than spread, so
@@ -132,6 +128,9 @@ type LineItemButtonOwnProps = Pick<
 
     /** Which side the tooltip appears on. @default "top" */
     tooltipSide?: TooltipSide;
+
+    /** Where the tooltip sits along that side; `"follow"` tracks the pointer. */
+    tooltipAlign?: TooltipAlign;
   };
 
 /**
@@ -144,12 +143,7 @@ type LineItemButtonProps = LineItemButtonOwnProps &
   RowContentProps &
   Omit<React.HTMLAttributes<HTMLDivElement>, "title" | "color" | "children">;
 
-// ---------------------------------------------------------------------------
-// LineItemButton
-// ---------------------------------------------------------------------------
-
 function LineItemButton({
-  // Interactive surface
   selectVariant = "select-light",
   state,
   interaction,
@@ -160,14 +154,13 @@ function LineItemButton({
   ref,
   disabled,
 
-  // Sizing
   rounding = 3,
   width = "full",
   tooltip,
   tooltipSide = "top",
+  tooltipAlign,
   presentational,
 
-  // Content
   title,
   titleMaxLines,
   icon,
@@ -275,7 +268,7 @@ function LineItemButton({
   );
 
   return (
-    <Tooltip tooltip={tooltip} side={tooltipSide}>
+    <Tooltip tooltip={tooltip} side={tooltipSide} align={tooltipAlign}>
       {item}
     </Tooltip>
   );

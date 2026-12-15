@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { sendMessage } from "@tests/e2e/utils/chatActions";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
@@ -12,10 +12,6 @@ test.describe("Chat render windowing", () => {
     await page.waitForLoadState("networkidle");
   });
 
-  test.afterEach(async ({ page }) => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-  });
-
   test("a long chat opens at its end, mounts the rows near the viewport, and scrolls both ways", async ({
     page,
   }) => {
@@ -27,7 +23,6 @@ test.describe("Chat render windowing", () => {
     await serveLongChat(page, chatId);
     await chat.goto(chatId);
 
-    // Opens at the end.
     await expect(chat.humanMessages.last()).toContainText(
       `Turn ${LONG_CHAT_TURNS}.`
     );
@@ -39,11 +34,9 @@ test.describe("Chat render windowing", () => {
       .poll(() => chat.humanMessages.count())
       .toBeLessThan(LONG_CHAT_TURNS / 2);
 
-    // The top of the chat mounts when scrolled to.
     await chat.scrollTo("top");
     await expect(chat.humanMessages.first()).toContainText("Turn 1.");
 
-    // Scroll to bottom lands at the end.
     await chat.scrollToBottomButton.click();
     await expect(chat.scrollToBottomButton).toBeHidden();
     await expect(chat.humanMessages.last()).toContainText(

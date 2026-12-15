@@ -121,6 +121,12 @@ connector_external_group_sync_generator_task -> _timed_perform_external_group_sy
   remove_stale_external_groups                rows this cycle did not confirm
 ```
 
+Google Drive group sync lists users' folders, Google groups' members and
+shared drives' members `CRAWL_WORKERS` (16) at a time
+(`ee/onyx/external_permissions/google_drive/group_sync.py`). The source API
+limiter still paces the calls. When the folder phase fails, the other running
+crawls stop at their next folder.
+
 Google Drive (per user and per Google group) and Confluence (per user) skip a
 user or group they cannot read and yield a `SyncEntityFailure` for it. Users
 and groups are skipped whole, never yielded with part of their membership. A
@@ -319,7 +325,10 @@ runs.
   widens the run feed to the whole source.
 - **Two clocks.** Doc sync, group sync and the metadata sync run on separate
   schedules. A document's group ID and that group's members can update at
-  different times.
+  different times. A group's public flag is part of each document's index
+  access, so when group sync adds or removes a public group, it marks the
+  pair's indexed documents that carry the group for metadata sync
+  (`ee/onyx/db/external_perm.py`).
 - **Group sync errors go to `BackgroundError`**, which no API reads
   ([[background-jobs]]).
 

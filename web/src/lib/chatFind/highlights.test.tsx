@@ -20,7 +20,6 @@ function renderAnswer(content: string): HTMLElement {
   return container;
 }
 
-// The callout's "Note" title and the footnote are on the page, not searched.
 test.each([
   [CALLOUT_AND_DETAILS, 3],
   [HTML_AND_FOOTNOTE, 2],
@@ -76,4 +75,26 @@ test("a match never spans an inline image", () => {
   const paragraphs = root.querySelectorAll("p");
   expect(paragraphs).toHaveLength(2);
   expect(paragraphs[1]?.contains(range?.startContainer ?? null)).toBe(true);
+});
+
+test("find splits plain fenced code at source newlines and joins highlighted tokens on the same line", () => {
+  const { container } = render(
+    <div data-chat-find-text="user:1">
+      <pre>
+        <code>
+          {"before\r\nplain\n"}
+          <span>high</span>
+          <span>light</span>
+        </code>
+      </pre>
+    </div>
+  );
+  const matches = (query: string) =>
+    collectChatFindRanges(container, query)
+      .get("user:1")
+      ?.map((range) => range.toString());
+  expect(matches("before plain")).toEqual([]);
+  expect(matches("plain high")).toEqual([]);
+  expect(matches("highlight")).toEqual(["highlight"]);
+  expect(matches("plain")).toEqual(["plain"]);
 });

@@ -29,7 +29,6 @@ from onyx.db.search_settings import get_secondary_search_settings
 from onyx.redis.tenant_redis_client import TenantRedisClient
 
 _LOCK_TIMEOUT = 30
-# Serializes attempt creation (beat or API) and the dispatch of waiting attempts.
 _CREATION_LOCK_NAME = DANSWER_REDIS_FUNCTION_LOCK_PREFIX + "try_creating_indexing_task"
 
 
@@ -217,7 +216,6 @@ def try_creating_pending_backfill_attempt(
             f"cc_pair={cc_pair.id} search_settings={search_settings.id}"
         )
         db_session.rollback()
-        # The next beat releases the request of a failed attempt.
         if committed_attempt_id is not None:
             mark_attempt_failed(committed_attempt_id, db_session)
         return None
@@ -263,8 +261,6 @@ def _try_creating_attempt(
             None if held else _new_docfetching_task_id(cc_pair, search_settings)
         )
 
-        # Try to create a new index attempt using database coordination
-        # This replaces the Redis fencing mechanism
         index_attempt_id = IndexingCoordination.try_create_index_attempt(
             db_session=db_session,
             cc_pair_id=cc_pair.id,
@@ -274,7 +270,6 @@ def _try_creating_attempt(
         )
 
         if index_attempt_id is None:
-            # Another indexing attempt is already running
             return None
 
         if custom_task_id is None:
@@ -303,7 +298,6 @@ def _try_creating_attempt(
         )
 
         db_session.rollback()
-        # Clean up on failure
         if index_attempt_id is not None:
             mark_attempt_failed(index_attempt_id, db_session)
 

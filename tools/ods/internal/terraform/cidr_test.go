@@ -12,10 +12,8 @@ func TestIsPublishableCIDR(t *testing.T) {
 		cidr string
 		want bool
 	}{
-		// "anywhere" leaks nothing.
 		{"0.0.0.0/0", true},
 
-		// Private and reserved ranges.
 		{"0.0.0.0/8", true},
 		{"10.0.0.0/8", true},
 		{"127.0.0.1/32", true},
@@ -31,12 +29,10 @@ func TestIsPublishableCIDR(t *testing.T) {
 		{"240.0.0.0/4", true},
 		{"255.255.255.255/32", true},
 
-		// Carrier-grade NAT is unroutable but is not in the private list.
 		{"100.64.0.0/10", true},
 		{"100.64.1.0/24", true},
 		{"100.128.0.0/9", false},
 
-		// Routable addresses.
 		{"8.8.8.8/32", false},
 		{"1.1.1.1/32", false},
 		{"172.32.0.0/12", false},
@@ -44,7 +40,6 @@ func TestIsPublishableCIDR(t *testing.T) {
 		{"192.88.99.0/24", false},
 		{"224.0.0.0/4", false},
 
-		// Carved out of 192.0.0.0/24 and still routable.
 		{"192.0.0.9/32", false},
 		{"192.0.0.10/32", false},
 

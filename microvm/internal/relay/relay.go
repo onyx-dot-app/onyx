@@ -25,11 +25,9 @@ const (
 	// connection holds up to about 100 KiB (head buffer or copy buffers,
 	// TLS buffers, goroutines), so the cap bounds relay memory.
 	DefaultMaxConnsNode = 2048
-	// copyBufSize matches the largest TLS record.
-	copyBufSize = 16 << 10
-	// Accept errors back off from minBackoff, doubling up to maxBackoff.
-	minBackoff = 5 * time.Millisecond
-	maxBackoff = time.Second
+	copyBufSize         = 16 << 10
+	minBackoff          = 5 * time.Millisecond
+	maxBackoff          = time.Second
 )
 
 // Connection events for Relay.Events.
@@ -73,7 +71,6 @@ type Relay struct {
 	// dial replaces the upstream dial in tests.
 	dial func(ctx context.Context, network, addr string) (net.Conn, error)
 
-	// nodeConns counts the connections under MaxConnsNode.
 	nodeConns atomic.Int64
 
 	mu    sync.Mutex
@@ -139,7 +136,6 @@ func (r *Relay) maxConnsNode() int64 {
 	return int64(r.MaxConnsNode)
 }
 
-// takeNodeSlot reserves one connection under MaxConnsNode.
 func (r *Relay) takeNodeSlot() bool {
 	if r.nodeConns.Add(1) > r.maxConnsNode() {
 		r.nodeConns.Add(-1)
@@ -339,7 +335,6 @@ func (r *Relay) handle(vmConn net.Conn, vm VM) {
 		return
 	}
 	if !p.setUp(up) {
-		// CloseAll ran during the head read or the dial.
 		_ = up.Close()
 		return
 	}
@@ -388,8 +383,6 @@ func (r *Relay) refused(p *pair, vm VM, err error) {
 	r.Log.Warn("relay upstream refused the TLS connection", "sandbox_id", vm.SandboxID, "err", err)
 }
 
-// splice copies both ways. When either side ends or fails, both sides close:
-// Firecracker vsock does not carry a half-close.
 func (r *Relay) splice(p *pair, up net.Conn, vm VM) {
 	var last atomic.Int64
 	last.Store(time.Now().UnixNano())

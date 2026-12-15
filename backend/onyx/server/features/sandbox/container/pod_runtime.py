@@ -71,7 +71,6 @@ logger = setup_logger()
 
 DAEMON_CONTAINER_NAME = "sandbox"
 _DAEMON_FILES_VOLUME = "daemon-files"
-# Session directories outlive a daemon (container) restart in the pod.
 _WORKSPACES_VOLUME = "workspaces"
 _OVERLAY_VOLUMES = frozenset({_DAEMON_FILES_VOLUME, _WORKSPACES_VOLUME})
 _ENTRYPOINT = "/usr/local/bin/sandbox-entrypoint"
@@ -150,7 +149,6 @@ def overlay_harness_pod(
             name=_DAEMON_FILES_VOLUME,
             secret=client.V1SecretVolumeSource(
                 secret_name=daemon_secret_name(pod_name),
-                # Root's files, readable by the pod's fsGroup (the sandbox user).
                 default_mode=0o440,
                 items=[
                     client.V1KeyToPath(key=name, path=name)
@@ -169,6 +167,17 @@ def overlay_harness_pod(
     spec.automount_service_account_token = False
     if proxy_ip is not None:
         spec.host_aliases = [client.V1HostAlias(ip=proxy_ip, hostnames=[_PROXY_ALIAS])]
+
+
+def _daemon_started_at(pod: client.V1Pod) -> datetime | None:
+    """When the daemon container started running; None while it does not
+    run."""
+    for status in (pod.status.container_statuses if pod.status else None) or []:
+        if status.name != DAEMON_CONTAINER_NAME:
+            continue
+        running = status.state.running if status.state else None
+        return running.started_at if running else None
+    return None
 
 
 def harness_pod_labels(spec: ContainerSpec) -> dict[str, str]:
@@ -231,7 +240,6 @@ class PodRuntime(SandboxPodOps, ContainerRuntime):
         )
 
     def prepare(self) -> None:
-        # The image prepuller and the kubelet pull images.
         return None
 
     def create(
@@ -303,6 +311,7 @@ class PodRuntime(SandboxPodOps, ContainerRuntime):
             state=ContainerState.FAILED if failed else ContainerState.RUNNING,
             address=f"{pod_ip}:{self._port}" if pod_ip else None,
             created_at=pod.metadata.creation_timestamp or datetime.now(UTC),
+            started_at=_daemon_started_at(pod),
         )
 
     def inspect(self, name: str) -> RuntimeContainer | None:

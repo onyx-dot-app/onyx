@@ -7,12 +7,10 @@ import {
   SvgBlocks,
   SvgActivity,
   SvgArrowExchange,
-  SvgAudio,
   SvgShareWebhook,
   SvgBarChart,
   SvgBubbleText,
   SvgClipboard,
-  SvgCpu,
   SvgDownload,
   SvgHardDrive,
   SvgEmpty,
@@ -20,7 +18,6 @@ import {
   SvgFiles,
   SvgGlobe,
   SvgHistory,
-  SvgImage,
   SvgLinkedDots,
   SvgOnyxOctagon,
   SvgPaintBrush,
@@ -29,6 +26,8 @@ import {
   SvgPlug,
   SvgSearchMenu,
   SvgServer,
+  SvgCpu,
+  SvgDevKit,
   SvgShield,
   SvgThumbsUp,
   SvgUser,
@@ -48,7 +47,6 @@ export interface FeatureFlags {
   tier: Tier | undefined;
   customAnalyticsEnabled: boolean;
   hasSubscription: boolean;
-  // The playground has no billing: the trial is free and sales handles the rest.
   isPlayground: boolean;
   hooksEnabled: boolean;
   queryHistoryEnabled: boolean;
@@ -105,55 +103,33 @@ export interface AdminRouteEntry {
 }
 
 export const ADMIN_ROUTES = {
-  // ── System Configuration (unlabeled section) ──────────────────────
-  LLM_MODELS: {
-    path: "/admin/language-models",
+  AI_PROVIDERS: {
+    path: "/admin/ai-providers",
     featureKey: PlaygroundRestrictedFeature.LLM_PROVIDERS,
-    icon: SvgCpu,
-    title: "Language Models",
-    sidebarLabel: "Language Models",
+    icon: SvgServer,
+    title: "AI Providers",
+    sidebarLabel: "AI Providers",
     requiredPermission: Permission.MANAGE_LLMS,
     section: "",
     requiredTier: null,
     visibleWhen: null,
   },
-  DECISION_MODELS: {
-    path: "/admin/decision-models",
-    icon: SvgUserCheck,
-    title: "Decision Models",
-    sidebarLabel: "Decision Models",
+  LLM_MODELS: {
+    path: "/admin/default-models",
+    featureKey: PlaygroundRestrictedFeature.LLM_PROVIDERS,
+    icon: SvgCpu,
+    title: "Default Models",
+    sidebarLabel: "Default Models",
     requiredPermission: Permission.MANAGE_LLMS,
     section: "",
     requiredTier: null,
     visibleWhen: null,
-    beta: true,
   },
   WEB_SEARCH: {
     path: "/admin/web-search",
     icon: SvgGlobe,
     title: "Web Search",
     sidebarLabel: "Web Search",
-    requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
-    section: "",
-    requiredTier: null,
-    visibleWhen: null,
-  },
-  IMAGE_GENERATION: {
-    path: "/admin/image-generation",
-    featureKey: PlaygroundRestrictedFeature.LLM_PROVIDERS,
-    icon: SvgImage,
-    title: "Image Generation",
-    sidebarLabel: "Image Generation",
-    requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
-    section: "",
-    requiredTier: null,
-    visibleWhen: null,
-  },
-  VOICE: {
-    path: "/admin/voice",
-    icon: SvgAudio,
-    title: "Voice",
-    sidebarLabel: "Voice",
     requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
     section: "",
     requiredTier: null,
@@ -193,7 +169,6 @@ export const ADMIN_ROUTES = {
       !f.enableCloud && f.customAnalyticsEnabled,
   },
 
-  // ── Agents & Plugins ──────────────────────────────────────────────
   AGENTS: {
     path: "/admin/agents",
     icon: SvgOnyxOctagon,
@@ -235,7 +210,6 @@ export const ADMIN_ROUTES = {
     visibleWhen: null,
   },
 
-  // ── Documents & Knowledge ─────────────────────────────────────────
   CONNECTORS: {
     path: "/admin/connectors",
     icon: SvgLinkedDots,
@@ -307,7 +281,6 @@ export const ADMIN_ROUTES = {
     requiredTier: null,
     visibleWhen: (f: FeatureFlags) => f.vectorDbEnabled,
   },
-  // ── Channels ──────────────────────────────────────────────────────
   SLACK_BOTS: {
     path: "/admin/bots",
     icon: SvgSlack,
@@ -329,7 +302,6 @@ export const ADMIN_ROUTES = {
     visibleWhen: null,
   },
 
-  // ── Permissions ───────────────────────────────────────────────────
   USERS: {
     path: "/admin/users",
     icon: SvgUser,
@@ -384,7 +356,6 @@ export const ADMIN_ROUTES = {
     visibleWhen: null,
   },
 
-  // ── Organization ──────────────────────────────────────────────────
   BILLING: {
     path: "/admin/billing",
     icon: SvgWallet,
@@ -416,8 +387,6 @@ export const ADMIN_ROUTES = {
     requiredTier: null,
     visibleWhen: null,
   },
-  // Business tier gates having *multiple* providers, inside the page itself,
-  // not reaching it.
   SSO_PROVIDERS: {
     path: "/admin/sso-providers",
     featureKey: PlaygroundRestrictedFeature.SSO,
@@ -442,7 +411,6 @@ export const ADMIN_ROUTES = {
     visibleWhen: (f: FeatureFlags) => f.hooksEnabled,
   },
 
-  // ── Usage ─────────────────────────────────────────────────────────
   USAGE: {
     path: "/admin/performance/usage",
     icon: SvgPieChart,
@@ -455,6 +423,7 @@ export const ADMIN_ROUTES = {
   },
   SPENDING_LIMITS: {
     path: "/admin/spending-limits",
+    featureKey: PlaygroundRestrictedFeature.SPENDING_LIMITS,
     icon: SvgWallet,
     title: "Spending Limits",
     sidebarLabel: "Spending Limits",
@@ -483,7 +452,6 @@ export const ADMIN_ROUTES = {
     requiredTier: Tier.BUSINESS,
     visibleWhen: (f: FeatureFlags) => f.queryHistoryEnabled,
   },
-  // Tracing config is not supported on multi-tenant cloud.
   TRACING: {
     path: "/admin/tracing",
     icon: SvgBarChart,
@@ -510,7 +478,7 @@ export const ADMIN_ROUTES = {
   // The sandbox node registry is cluster-wide; not on multi-tenant cloud.
   SANDBOX_STATUS: {
     path: "/admin/sandbox",
-    icon: SvgServer,
+    icon: SvgDevKit,
     title: "Sandbox Status",
     sidebarLabel: "Sandbox Status",
     requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
@@ -580,7 +548,6 @@ export function sidebarItem(route: AdminRouteEntry) {
 export const VECTOR_DB_REQUIRED_ROUTE_PREFIXES: readonly string[] = [
   ADMIN_ROUTES.INDEXING_STATUS.path,
   ADMIN_ROUTES.CONNECTORS.path,
-  // Covers /sets, /explorer, and /feedback — all require a vector DB.
   ADMIN_ROUTES.DOCUMENTS.path,
   ADMIN_ROUTES.INDEX_SETTINGS.path,
   "/admin/connector",

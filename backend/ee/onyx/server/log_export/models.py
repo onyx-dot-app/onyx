@@ -47,8 +47,6 @@ class LogExportManifest(BaseModel):
     deadline: datetime
     requester_email: str
     onyx_version: str
-    # Every worker expected to write a receipt, including the api_server's
-    # inline collection.
     worker_names: list[str]
 
 
@@ -83,7 +81,6 @@ class LogExportStatusResponse(BaseModel):
     created_at: datetime
     deadline: datetime
     receipts: list[LogExportReceipt]
-    # Manifest workers that have not written a receipt yet.
     pending_worker_names: list[str]
 
 
@@ -114,9 +111,7 @@ class ContainerSummary(BaseModel):
     init: bool
     ready: bool
     restart_count: int
-    # ``running``, ``waiting: <reason>``, or ``terminated: <reason>``.
     state: str
-    # How the previous instance ended, e.g. ``OOMKilled`` with exit code 137.
     last_terminated: TerminationSummary | None
 
 
@@ -127,7 +122,6 @@ class PodSummary(BaseModel):
     component: str | None
     node: str | None
     phase: str | None
-    # Pod-level reason and message, e.g. ``Evicted`` with the resource pressure.
     reason: str | None
     message: str | None
     containers: list[ContainerSummary]

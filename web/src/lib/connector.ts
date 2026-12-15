@@ -1,19 +1,9 @@
-import { ValidSources } from "@/lib/connectors/types/source";
+import { fetchErrorWithDetail } from "@/lib/fetcher";
 import type {
   Connector,
   ConnectorBase,
   ConnectorSnapshot,
 } from "@/lib/connectors/types";
-async function handleResponse(
-  response: Response
-): Promise<[string | null, any]> {
-  const responseJson = await response.json();
-  if (response.ok) {
-    return [null, responseJson];
-  }
-  return [responseJson.detail, null];
-}
-
 export async function fetchConnectors(
   credential_id: number
 ): Promise<ConnectorSnapshot[]> {
@@ -26,9 +16,11 @@ export async function fetchConnectors(
   return connectors;
 }
 
+/** Creates a connector. A refused create throws a `FetchError` whose message
+ * is the server's reason. */
 export async function createConnector<T>(
   connector: ConnectorBase<T>
-): Promise<[string | null, Connector<T> | null]> {
+): Promise<Connector<T>> {
   const response = await fetch(`/api/manage/admin/connector`, {
     method: "POST",
     headers: {
@@ -36,7 +28,13 @@ export async function createConnector<T>(
     },
     body: JSON.stringify(connector),
   });
-  return handleResponse(response);
+  if (!response.ok) {
+    throw await fetchErrorWithDetail(
+      response,
+      `Unable to create connector (${response.status})`
+    );
+  }
+  return response.json();
 }
 
 export async function updateConnectorCredentialPairName(
@@ -86,21 +84,6 @@ export async function updateConnector<T>(
   return await response.json();
 }
 
-export async function deleteConnector(
-  connectorId: number
-): Promise<string | null> {
-  const response = await fetch(`/api/manage/admin/connector/${connectorId}`, {
-    method: "DELETE",
-    headers: {
-      "Content-Type": "application/json",
-    },
-  });
-  if (response.ok) {
-    return null;
-  }
-  return (await response.json()).detail;
-}
-
 export async function runConnector(
   connectorId: number,
   credentialIds: number[],
@@ -117,34 +100,6 @@ export async function runConnector(
   });
   if (!response.ok) {
     return (await response.json()).detail;
-  }
-  return null;
-}
-
-export async function deleteConnectorIfExistsAndIsUnlinked({
-  source,
-  name,
-}: {
-  source: ValidSources;
-  name?: string;
-}): Promise<string | null> {
-  const connectorsResponse = await fetch("/api/manage/connector");
-  if (connectorsResponse.ok) {
-    const connectors: Connector<any>[] = await connectorsResponse.json();
-    const matchingConnectors = connectors.filter(
-      (connector) =>
-        connector.source === source && (!name || connector.name === name)
-    );
-    if (
-      matchingConnectors.length > 0 &&
-      matchingConnectors[0] &&
-      matchingConnectors[0].credential_ids.length === 0
-    ) {
-      const errorMsg = await deleteConnector(matchingConnectors[0].id);
-      if (errorMsg) {
-        return errorMsg;
-      }
-    }
   }
   return null;
 }

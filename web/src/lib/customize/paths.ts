@@ -10,30 +10,19 @@ export function customizeTabHref(
   return `/app/customize/${tab}`;
 }
 
-/** The full list of what the user installed from a Customize tab. */
-export function installedHref(
-  tab: CustomizeTab
-): `/app/customize/${CustomizeTab}/installed` {
-  return `/app/customize/${tab}/installed`;
-}
-
 export function skillHref(skillId: string): `/app/customize/skills/${string}` {
   return `/app/customize/skills/${skillId}`;
 }
 
-/** A skill of a plugin: under Skills in Customize, and on the plugin's
- * page in the admin panel. */
-export function pluginSkillHref(
-  pluginId: string,
+/** A skill of a plugin, on the page of the plugin at `base`: under Plugins
+ * in Customize or in the admin panel. */
+export function pluginSkillHref<B extends PluginPagePath>(
+  base: B,
   path: string,
-  panel: CustomizePanel = "customize"
-):
-  | `/app/customize/skills/${string}?skill=${string}`
-  | `/admin/plugins/${string}?skill=${string}` {
-  const skill = encodeURIComponent(path);
-  return panel === "admin"
-    ? `/admin/plugins/${pluginId}?skill=${skill}`
-    : `${skillHref(pluginId)}?skill=${skill}`;
+  tab: "overview" | "contents" = "overview"
+): `${B}?skill=${string}` {
+  const href = `${base}?skill=${encodeURIComponent(path)}` as const;
+  return tab === "contents" ? `${href}&tab=contents` : href;
 }
 
 export function adminSkillHref(skillId: string): `/admin/skills/${string}` {
@@ -72,7 +61,12 @@ export function uploadSkillHref(
   return `${skillsHref(panel)}/new?upload=`;
 }
 
-export type PluginPageTab = "overview" | "skills" | "integrations" | "versions";
+export type PluginPageTab =
+  | "overview"
+  | "skills"
+  | "integrations"
+  | "hooks"
+  | "versions";
 
 /** Which panel a shared skill or plugin page sits in. */
 export type CustomizePanel = "customize" | "admin";
@@ -95,11 +89,19 @@ export function pluginsHref(
   return panel === "admin" ? "/admin/plugins" : "/app/customize/plugins";
 }
 
+/** The URL params that open a subview on a Customize list's own path, such
+ * as the Plugins upload and marketplaces pages. A list keeps its search for
+ * its crumb only off these, so every such param belongs here. */
+export const CUSTOMIZE_SUBVIEW_PARAMS = {
+  create: "create",
+  marketplaces: "marketplaces",
+} as const;
+
 /** The upload page of a Plugins page. */
 export function createPluginHref(
   panel: CustomizePanel
-): `${ReturnType<typeof pluginsHref>}?create=` {
-  return `${pluginsHref(panel)}?create=`;
+): `${ReturnType<typeof pluginsHref>}?${typeof CUSTOMIZE_SUBVIEW_PARAMS.create}=` {
+  return `${pluginsHref(panel)}?${CUSTOMIZE_SUBVIEW_PARAMS.create}=`;
 }
 
 /** The marketplaces pages of a Plugins page: the list (empty),
@@ -107,8 +109,8 @@ export function createPluginHref(
 export function marketplacesHref(
   panel: CustomizePanel,
   view: "new" | (string & {}) = ""
-): `${ReturnType<typeof pluginsHref>}?marketplaces=${string}` {
-  return `${pluginsHref(panel)}?marketplaces=${encodeURIComponent(view)}`;
+): `${ReturnType<typeof pluginsHref>}?${typeof CUSTOMIZE_SUBVIEW_PARAMS.marketplaces}=${string}` {
+  return `${pluginsHref(panel)}?${CUSTOMIZE_SUBVIEW_PARAMS.marketplaces}=${encodeURIComponent(view)}`;
 }
 
 const PLUGIN_ID =
@@ -120,7 +122,10 @@ export function isPluginId(value: string): boolean {
 }
 
 export function parsePluginPageTab(value: string | null): PluginPageTab {
-  return value === "skills" || value === "integrations" || value === "versions"
+  return value === "skills" ||
+    value === "integrations" ||
+    value === "hooks" ||
+    value === "versions"
     ? value
     : "overview";
 }
@@ -134,13 +139,9 @@ export function integrationHref(
 const NEW_INTEGRATION_PATH = "/app/customize/integrations/new";
 const ADMIN_NEW_INTEGRATION_PATH = "/admin/integrations/new";
 
-/** The add page of an integrations list: an MCP server, a
- * custom API, or one catalog app (Customize only). */
+/** The add page of an integrations list: an MCP server or a custom API. */
 export function addIntegrationHref(
-  start:
-    | { kind: "mcp_server" }
-    | { kind: "api" }
-    | { kind: "preset"; id: string },
+  start: { kind: "mcp_server" } | { kind: "api" },
   panel: CustomizePanel = "customize"
 ):
   | "/app/customize/integrations/new"
@@ -149,11 +150,31 @@ export function addIntegrationHref(
   | `/admin/integrations/new?${string}` {
   const path =
     panel === "admin" ? ADMIN_NEW_INTEGRATION_PATH : NEW_INTEGRATION_PATH;
-  if (start.kind === "mcp_server") return path;
-  const params = new URLSearchParams(
-    start.kind === "api" ? { kind: "api" } : { preset: start.id }
-  );
-  return `${path}?${params.toString()}`;
+  return start.kind === "mcp_server" ? path : `${path}?kind=api`;
+}
+
+/** The directory of the catalog apps that the user can set up from a panel. */
+export function browseIntegrationCatalogHref(
+  panel: CustomizePanel = "admin"
+):
+  | `/admin/integrations/new?${string}`
+  | `/app/customize/integrations/new?${string}` {
+  const path =
+    panel === "admin" ? ADMIN_NEW_INTEGRATION_PATH : NEW_INTEGRATION_PATH;
+  return `${path}?browse=1`;
+}
+
+/** The setup page of a catalog entry. Each visit sets up a new integration
+ * from the entry: in Customize, the user's own. */
+export function setUpCatalogEntryHref(
+  key: string,
+  panel: CustomizePanel = "admin"
+):
+  | `/admin/integrations/new?${string}`
+  | `/app/customize/integrations/new?${string}` {
+  const path =
+    panel === "admin" ? ADMIN_NEW_INTEGRATION_PATH : NEW_INTEGRATION_PATH;
+  return `${path}?${new URLSearchParams({ catalog: key })}`;
 }
 
 export type PluginPagePath =
@@ -171,30 +192,21 @@ export interface NewIntegrationPrefill {
   name: string;
   serverUrl: string;
   transport: "STREAMABLE_HTTP" | "SSE";
-  /** Preset the owner to the organization (admin page only). */
-  forOrganization?: boolean;
   /** The plugin page to open after the save: the plugin that needs it. */
   returnTo?: PluginPagePath;
 }
 
-/** The add page with the fields filled in. `admin` opens the admin page,
- * where the owner can be the organization. */
+/** The admin add page with the fields filled in. */
 export function newIntegrationHref(
-  prefill: NewIntegrationPrefill,
-  admin = false
-):
-  | `/app/customize/integrations/new?${string}`
-  | `/admin/integrations/new?${string}` {
+  prefill: NewIntegrationPrefill
+): `/admin/integrations/new?${string}` {
   const params = new URLSearchParams({
     name: prefill.name,
     server_url: prefill.serverUrl,
     transport: prefill.transport,
   });
-  if (prefill.forOrganization) params.set("owner", "organization");
   if (prefill.returnTo) params.set("return_to", prefill.returnTo);
-  return admin
-    ? `${ADMIN_NEW_INTEGRATION_PATH}?${params.toString()}`
-    : `${NEW_INTEGRATION_PATH}?${params.toString()}`;
+  return `${ADMIN_NEW_INTEGRATION_PATH}?${params.toString()}`;
 }
 
 export function parseNewIntegrationPrefill(
@@ -208,7 +220,6 @@ export function parseNewIntegrationPrefill(
     name,
     serverUrl,
     transport: params.get("transport") === "SSE" ? "SSE" : "STREAMABLE_HTTP",
-    forOrganization: params.get("owner") === "organization",
     // Only a plugin page, so the link cannot send the user to another site.
     returnTo: returnTo && isPluginPagePath(returnTo) ? returnTo : undefined,
   };

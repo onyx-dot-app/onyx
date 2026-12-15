@@ -277,7 +277,6 @@ def test_a_draining_node_takes_no_new_sandbox(
     report_node(node_id=node_id)
     registry.set_node_draining(shared_cache, node_id, True)
     assert _backend(_selector(), new_ref()) == "container"
-    # The tools stay: sandboxes on the draining node still serve.
     assert availability.firecracker_available()
     monkeypatch.setattr(availability, "CONTAINER_HARNESS_ENABLED", True)
     status = availability.get_sandbox_status()
@@ -352,7 +351,6 @@ def test_activity_calls_never_choose_and_purges_reach_both(
             sandbox_id=ref.sandbox_id,
             session_id=ref.session_id,
         )
-    # One failed backend does not skip the other.
     container.purge_session.assert_called_once()
 
 

@@ -143,7 +143,6 @@ def add_cc_pair_data_access__no_commit(
     cc_pair_ids. Does not mark documents for sync."""
     if not cc_pair_ids or not user_group_ids:
         return
-    # Each row copies its pair's access type for the composite foreign key.
     access_types = dict(
         db_session.execute(
             select(

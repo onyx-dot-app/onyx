@@ -17,7 +17,6 @@ export type ButtonColorState = "rest" | "active" | "disabled";
 interface ButtonColorCell {
   bg: string;
   fg: string;
-  // Tracks `fg`: a bare `@apply border` is `currentColor` in Tailwind v4.
   border: string;
 }
 

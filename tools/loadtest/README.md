@@ -282,8 +282,7 @@ runs with representative model waits.
 In code mode, Onyx offers an `execute_code` tool instead of direct retrieval tools.
 The model writes a Python program, and each tool is an async function in that
 program. The program runs in a sandbox on the API server. The tool result is the
-printed output of the program. Set `CODE_MODE_ENABLED=true` on the API server to
-turn on code mode.
+printed output of the program. Code mode is enabled by default.
 
 The mock detects code mode from the offered tools. When a request offers the run
 tool `execute_code` with an `internal_search`
@@ -323,7 +322,7 @@ and resources. Change only the API setting and, for the batched arm, the model:
 
 | Arm | API server | Locust |
 |---|---|---|
-| Direct (main) | `CODE_MODE_ENABLED` unset or `false` | `ONYX_SEARCH_MODEL=mock-profile-search-v1` |
+| Direct (main) | `CODE_MODE_ENABLED=false` | `ONYX_SEARCH_MODEL=mock-profile-search-v1` |
 | Code mode, one program per round | `CODE_MODE_ENABLED=true` | `ONYX_SEARCH_MODEL=mock-profile-search-v1` |
 | Code mode, batched | `CODE_MODE_ENABLED=true` | `ONYX_SEARCH_MODEL=mock-profile-search-v1-codebatched` |
 

@@ -97,7 +97,6 @@ function ScopeSelector({
   }
 
   return (
-    // Two groups per row in the modal: each group starts at 12rem and grows.
     <Section
       flexDirection="row"
       justifyContent="start"

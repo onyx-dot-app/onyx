@@ -61,7 +61,6 @@ export default function MagicLinkSignIn({
     if (refusal.message === MagicLinkRefusal.USE_SSO) {
       return t("magicLink.useSso.error");
     }
-    // A 4xx detail is a sentence for the person, such as a refused domain.
     return refusal.status < 500
       ? refusal.message
       : t("magicLink.sendFailed.error");
@@ -80,9 +79,6 @@ export default function MagicLinkSignIn({
 
   return (
     <Section flexDirection="column" gap={4}>
-      {/* Mounted before the request, so screen readers announce what is
-          put into it when the link goes out. Visually hidden and out of the
-          layout, so it adds no gap while empty. */}
       <div role="status" aria-live="polite" className="sr-only">
         {sentTo !== null && t("magicLink.sent.description", { email: sentTo })}
       </div>
@@ -125,7 +121,6 @@ export default function MagicLinkSignIn({
               <AuthLayouts.Submit
                 isSubmitting={isSubmitting}
                 isValid={isValid}
-                // A prefilled address can be sent as it is.
                 dirty={dirty || Boolean(defaultEmail)}
               >
                 {t("magicLink.requestButton.label")}

@@ -10,7 +10,6 @@ import { ValidSources } from "@/lib/connectors/types/source";
 import type { RichStr } from "@opal/types";
 import type { ConfigEntries, ConfigValue } from "@/lib/connectors/types";
 
-// Arrays past this length fold behind a "Show all" button.
 const FOLDED_LIST_LENGTH = 5;
 
 function convertObjectToString(value: ConfigValue): string | null {
@@ -109,7 +108,6 @@ function ConfigItem({ label, value, booleanLabels }: ConfigItemProps) {
         </Text>
       );
     }
-    // As the section summary shows a host: the host bold, the rest muted.
     const url = typeof value === "string" ? splitUrl(value) : null;
     if (url !== null) {
       return (

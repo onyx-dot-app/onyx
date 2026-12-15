@@ -128,7 +128,6 @@ describe("processRawChatHistory", () => {
     const tree = processRawChatHistory(withSystem, [[packet("a0")]]);
 
     expect(tree.get(1000)!.type).toBe("system");
-    // system root is present but excluded from the visible chain
     expect(getLatestMessageChain(tree).map((m) => m.nodeId)).toEqual([
       1001, 1002,
     ]);

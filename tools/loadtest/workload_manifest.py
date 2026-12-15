@@ -13,7 +13,6 @@ from mock_llm.profiles import profile_kind, turn_profile
 from mock_llm.response_plan import KNOB_RE, Knobs
 from onyx_client.messages import load_messages
 
-# Flag suffixes that change a profile's plan.
 MANIFEST_FLAGS: dict[str, set[str]] = {
     "search": {"codebatched"},
     "code": {"claude"},

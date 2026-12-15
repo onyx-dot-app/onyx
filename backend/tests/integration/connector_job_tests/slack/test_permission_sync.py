@@ -94,7 +94,6 @@ def test_slack_permission_sync(
         user_performing_action=admin_user,
     )
 
-    # Add test_user_1 and admin_user to the private channel
     desired_channel_members = [admin_user, test_user_1]
     SlackManager.set_channel_members(
         slack_client=slack_client,
@@ -120,7 +119,6 @@ def test_slack_permission_sync(
         message=private_message,
     )
 
-    # Run indexing
     before = datetime.now(timezone.utc)
     CCPairManager.run_once(
         cc_pair, from_beginning=True, user_performing_action=admin_user
@@ -147,7 +145,6 @@ def test_slack_permission_sync(
         should_wait_for_index_sync=False,
     )
 
-    # Verify admin can see messages from both channels
     admin_docs = DocumentSearchManager.search_documents(
         query="favorite number",
         user_performing_action=admin_user,
@@ -163,7 +160,6 @@ def test_slack_permission_sync(
     assert public_message in user_2_docs
     assert private_message not in user_2_docs
 
-    # Verify test_user_1 can see both channels (member of private channel)
     user_1_docs = DocumentSearchManager.search_documents(
         query="favorite number",
         user_performing_action=test_user_1,
@@ -171,7 +167,6 @@ def test_slack_permission_sync(
     assert public_message in user_1_docs
     assert private_message in user_1_docs
 
-    # Remove test_user_1 from the private channel
     before = datetime.now(timezone.utc)
     desired_channel_members = [admin_user]
     SlackManager.set_channel_members(
@@ -181,7 +176,6 @@ def test_slack_permission_sync(
         user_ids=[email_id_map[user.email] for user in desired_channel_members],
     )
 
-    # Run permission sync
     CCPairManager.sync(
         cc_pair=cc_pair,
         user_performing_action=admin_user,
@@ -227,7 +221,6 @@ def test_slack_group_permission_sync(
         email=SLACK_TEST_USER_1_EMAIL,
     )
 
-    # Create a user group and adding the non-admin user to it
     user_group = UserGroupManager.create(
         name="test_group",
         user_ids=[test_user_1.id],
@@ -263,7 +256,6 @@ def test_slack_group_permission_sync(
         user_performing_action=admin_user,
     )
 
-    # Create connector with sync access and assign it to the user group
     connector = ConnectorManager.create(
         name="Slack",
         input_type=InputType.POLL,
@@ -296,7 +288,6 @@ def test_slack_group_permission_sync(
         message=private_message,
     )
 
-    # Run indexing
     CCPairManager.run_once(
         cc_pair, from_beginning=True, user_performing_action=admin_user
     )
@@ -321,7 +312,6 @@ def test_slack_group_permission_sync(
         should_wait_for_index_sync=False,
     )
 
-    # Verify admin can see the message
     admin_docs = DocumentSearchManager.search_documents(
         query="secret message",
         user_performing_action=admin_user,

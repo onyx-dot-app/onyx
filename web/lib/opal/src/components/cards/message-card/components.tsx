@@ -27,10 +27,6 @@ import {
 import { useState } from "react";
 import { useOpalStrings } from "@opal/strings";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface MessageCardBaseProps {
   /** Visual variant controlling background, border, and icon. @default "default" */
   variant?: StatusColor;
@@ -73,6 +69,14 @@ interface MessageCardBaseProps {
    */
   contentPadding?: 0 | 0.5 | 1 | 2;
 
+  /**
+   * Centers the title and `rightChildren` on the row, as `ContentAction`'s
+   * `center` does, e.g. for a one-line card with a button at its end.
+   *
+   * @default false
+   */
+  center?: boolean;
+
   rounding?: Rounding;
 
   /**
@@ -107,10 +111,6 @@ type MessageCardProps = MessageCardBaseProps &
         onClose?: () => void;
       }
   );
-
-// ---------------------------------------------------------------------------
-// Variant config
-// ---------------------------------------------------------------------------
 
 const VARIANT_CONFIG: Record<
   StatusColor,
@@ -152,10 +152,6 @@ const VARIANT_CONFIG: Record<
     color: "status-error-00",
   },
 };
-
-// ---------------------------------------------------------------------------
-// MessageCard
-// ---------------------------------------------------------------------------
 
 /**
  * A styled card for displaying messages, alerts, or status notifications.
@@ -201,6 +197,7 @@ function MessageCard({
   outerPadding = 2,
   innerPadding = 2,
   contentPadding = 0,
+  center = false,
   shadow = "none",
   bottomChildren,
   rightChildren,
@@ -211,7 +208,6 @@ function MessageCard({
   const { icon: DefaultIcon, iconClass, color } = VARIANT_CONFIG[variant];
   const Icon = iconOverride ?? DefaultIcon;
   const strings = useOpalStrings();
-  // Falsey content (`condition && <X />`) counts as absent, as it always has.
   const expanded = Boolean(bottomChildren);
   // The last section shown, kept so it can animate out after the caller
   // drops it.
@@ -259,11 +255,10 @@ function MessageCard({
               titleMaxLines={titleMaxLines}
               rightChildren={right}
               padding={contentPadding}
+              center={center}
             />
           </div>
 
-          {/* Fold animates only a change, so a card that mounts with the
-              section does not play the opening on page load. */}
           <Fold open={expanded}>
             <div className="opal-message-card-bottom-content">
               <Divider paddingParallel={3} paddingPerpendicular={0} />

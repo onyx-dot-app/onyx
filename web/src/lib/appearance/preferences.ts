@@ -20,7 +20,7 @@ export const INTERFACE_FONTS = [
 export type InterfaceFont = (typeof INTERFACE_FONTS)[number];
 
 /** `match` follows the interface font; `default` keeps the default font. */
-export const RESPONSE_FONTS = ["match", "default"] as const;
+export const RESPONSE_FONTS = ["match", "default", "serif"] as const;
 export type ResponseFont = (typeof RESPONSE_FONTS)[number];
 
 /** `system` follows the OS reduced-motion setting; `reduced` always reduces. */

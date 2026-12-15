@@ -29,7 +29,6 @@ const (
 	SourceDefault Source = "default"
 )
 
-// legacyDirName is the cwd-relative install directory install.sh created.
 const legacyDirName = "onyx_data"
 
 // InstallRoot is a resolved deployment location.
@@ -102,8 +101,6 @@ func CheckDeletable(dir string) error {
 			return fmt.Errorf("%s contains your home directory", abs)
 		}
 	}
-	// Two segments below the root ("/opt/onyx", not "/opt") is the line
-	// between a deployment directory and a directory deployments live in.
 	rest := strings.Trim(strings.TrimPrefix(abs, filepath.VolumeName(abs)), string(os.PathSeparator))
 	if len(strings.Split(rest, string(os.PathSeparator))) < 2 {
 		return fmt.Errorf("%s is a top-level directory", abs)

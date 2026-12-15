@@ -31,6 +31,43 @@ class ClassifiedLLMError(RuntimeError):
         self.finish_reason = finish_reason
 
 
+class LLMImageInputError(ClassifiedLLMError):
+    """The provider rejected the request because the model does not take
+    image input, although Onyx sent it images."""
+
+
+# Parts of the provider errors that say the model does not take image input,
+# e.g. OpenRouter's 404 "No endpoints found that support image input",
+# OpenAI's 400 "image_url is only supported by certain models", and Bedrock's
+# 400 "This model doesn't support the image content block that you provided"
+# (a text-only model) and "...doesn't support the image field for user
+# messages" (Mistral Pixtral with an image in a tool result). A streamed
+# Bedrock error quotes the body as bytes, which escapes the apostrophe, so the
+# Bedrock parts start after it.
+_IMAGE_INPUT_REJECTIONS = (
+    "support image input",
+    "image input is not supported",
+    "image_url is only supported",
+    "input_image is not supported",
+    "does not support image",
+    "t support the image content block",
+    "t support the image field",
+)
+
+
+def rejects_image_input(error: Exception) -> bool:
+    """Whether a provider 400 or 404 says that the model does not take image
+    input. A stream error keeps the provider error as its cause."""
+    from openai import BadRequestError, NotFoundError
+
+    for candidate in (error, error.__cause__):
+        if isinstance(candidate, (BadRequestError, NotFoundError)):
+            message = str(candidate).lower()
+            if any(rejection in message for rejection in _IMAGE_INPUT_REJECTIONS):
+                return True
+    return False
+
+
 class LLMTimeoutError(TimeoutError):
     """A model generation exceeded a transport or total request timeout."""
 

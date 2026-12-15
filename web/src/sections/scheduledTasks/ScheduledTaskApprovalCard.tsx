@@ -11,19 +11,16 @@ import { Content, Section } from "@opal/layouts";
 import type { IconFunctionComponent, IconProps } from "@opal/types";
 import { cn } from "@opal/utils";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
-import { appType, getAppTypeLogo } from "@/lib/integrations/registry";
-import type {
-  ApprovalStatus,
-  ApprovalSubmitDecision,
-} from "@/lib/approvals/types";
+import { useMemberIntegrations } from "@/lib/integrations/hooks";
+import type { ApprovalSubmitDecision } from "@/lib/approvals/types";
 import type { ScheduledTaskApproval } from "@/lib/scheduledTasks/approval";
 import { scheduledTaskHref } from "@/lib/scheduledTasks/paths";
 import ApprovalCard from "@/sections/approvals/ApprovalCard";
 import { skillIcon } from "@/sections/customize/skillIcon";
+import { taskIntegrationLogo } from "@/sections/scheduledTasks/taskIntegrationLogo";
 
 // The prompt shows this many lines until the user asks for all of it.
 const PROMPT_PREVIEW_LINES = 2;
-// An icon stack shows at most this many icons.
 const STACK_ICONS = 3;
 // Each icon of a stack sits on a round chip of this many pixels, and the next
 // chip starts this many pixels later, so the chips overlap.
@@ -82,8 +79,11 @@ interface ScheduledTaskApprovalCardProps {
   task: ScheduledTaskApproval;
   /** The tool that made the request, which names the card's action. */
   toolName: string;
+  /** A plugin hook's reason for asking. */
+  reason?: string | null;
+  /** Who asks: a background subagent's name. Defaults to Onyx. */
+  requester?: string;
   expiresAt?: string | null;
-  status: ApprovalStatus;
   onDecide: (decision: ApprovalSubmitDecision) => Promise<void>;
 }
 
@@ -96,11 +96,13 @@ interface ScheduledTaskApprovalCardProps {
 export default function ScheduledTaskApprovalCard({
   task,
   toolName,
+  reason,
+  requester,
   expiresAt,
-  status,
   onDecide,
 }: ScheduledTaskApprovalCardProps) {
   const t = useTranslations("scheduledTasks.approval");
+  const tCard = useTranslations("common.approvalCard");
   const tPolicies = useTranslations("actionPolicies");
   const tPayload = useTranslations("common.payloadView");
   const navigation = useNavigation();
@@ -113,14 +115,15 @@ export default function ScheduledTaskApprovalCard({
   // controls.
   const timeZone = stripBidiControls(task.timezone);
   const schedule = stripBidiControls(task.schedule);
+  const members = useMemberIntegrations().data;
   const integrations = useMemo(
     () =>
       task.integrations?.map((integration) => ({
         ...integration,
         name: stripBidiControls(integration.name),
-        logo: getAppTypeLogo(appType(integration.app_type)),
+        logo: taskIntegrationLogo(integration, members),
       })) ?? null,
-    [task.integrations]
+    [task.integrations, members]
   );
   const skills = useMemo(
     () =>
@@ -264,7 +267,6 @@ export default function ScheduledTaskApprovalCard({
       </Popover>
     );
 
-  // A paused task already has a page to open.
   const openTask = task.kind === "scheduled_task_resume" && (
     <Button
       prominence="tertiary"
@@ -299,10 +301,7 @@ export default function ScheduledTaskApprovalCard({
         button: t(`approve.${action}.button`),
         ariaLabel: t(`approve.${action}.ariaLabel`),
       }}
-      collapsible={false}
-      // While the request waits, the summary sits in the footer across from
-      // the decisions; a decided record shows it under the prompt.
-      footerStart={
+      footerSummary={
         metaParts && (
           <Section
             flexDirection="row"
@@ -317,23 +316,34 @@ export default function ScheduledTaskApprovalCard({
         )
       }
       canApproveForSession={false}
+      title={t(`title.${action}`, {
+        requester:
+          requester === undefined
+            ? tCard("defaultRequester")
+            : stripBidiControls(requester),
+      })}
       expiresAt={expiresAt}
-      status={status}
       onDecide={onDecide}
       body={
         <Section gap={0.5} alignItems="stretch" height="auto">
-          <div className="py-1">{prompt}</div>
-          {status !== "pending" && metaParts && (
-            <Section
-              flexDirection="row"
-              justifyContent="start"
-              gap={0.5}
-              wrap
-              height="auto"
+          {reason && (
+            <Text
+              as="p"
+              font="secondary-body"
+              color="text-03"
+              wordWrap="wrap-anywhere"
             >
-              {metaParts}
-            </Section>
+              {stripBidiControls(reason)}
+            </Text>
           )}
+          <div className="py-1">{prompt}</div>
+          {action === "create" &&
+            integrations !== null &&
+            integrations.length > 0 && (
+              <Text as="p" font="secondary-body" color="text-03">
+                {t("integrations.removeHint", { count: integrations.length })}
+              </Text>
+            )}
         </Section>
       }
     />

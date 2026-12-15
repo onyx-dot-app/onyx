@@ -2,11 +2,14 @@
 
 import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
+import type { RichStr } from "@opal/types";
 
 interface InstallToggleButtonProps {
   installed: boolean;
   onClick: () => void;
   disabled?: boolean;
+  /** The visible label, when Install or Uninstall alone is not enough. */
+  label?: string | RichStr;
   /** The accessible name, when the visible label needs the item's name. */
   ariaLabel?: string;
 }
@@ -17,6 +20,7 @@ export default function InstallToggleButton({
   installed,
   onClick,
   disabled,
+  label,
   ariaLabel,
 }: InstallToggleButtonProps) {
   const t = useTranslations("customize.skills.menu");
@@ -28,7 +32,7 @@ export default function InstallToggleButton({
       aria-label={ariaLabel}
       onClick={onClick}
     >
-      {installed ? t("uninstall") : t("install")}
+      {label ?? (installed ? t("uninstall") : t("install"))}
     </Button>
   );
 }

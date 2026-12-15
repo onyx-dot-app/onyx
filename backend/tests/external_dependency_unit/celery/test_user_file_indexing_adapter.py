@@ -31,10 +31,6 @@ from onyx.indexing.models import ChunkEmbedding, IndexChunk
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import create_test_user
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _create_user_file(db_session: Session, user: User) -> UserFile:
     uf = UserFile(
@@ -117,11 +113,6 @@ def _make_index_chunk(user_file: UserFile) -> IndexChunk:
             mini_chunk_embeddings=[],
         ),
     )
-
-
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
 
 
 class TestAdapterWritesBothMetadataFields:

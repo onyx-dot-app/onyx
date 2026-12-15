@@ -384,7 +384,6 @@ class CanvasConnector(
     SlimConnectorWithPermSync,
     Resolver,
 ):
-    # The slim listings of pages and assignments ignore `start`.
     slim_listing_honors_indexing_start = False
 
     def __init__(
@@ -516,7 +515,6 @@ class CanvasConnector(
             text_parts.append(body_text)
 
         doc_updated_at = _parse_canvas_dt(page.updated_at) if page.updated_at else None
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at = _parse_canvas_dt(page.created_at) if page.created_at else None
 
         document = self._build_document(
@@ -548,7 +546,6 @@ class CanvasConnector(
         doc_updated_at = (
             _parse_canvas_dt(assignment.updated_at) if assignment.updated_at else None
         )
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at = (
             _parse_canvas_dt(assignment.created_at) if assignment.created_at else None
         )
@@ -579,7 +576,6 @@ class CanvasConnector(
         doc_updated_at = (
             _parse_canvas_dt(announcement.posted_at) if announcement.posted_at else None
         )
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at = (
             _parse_canvas_dt(announcement.created_at)
             if announcement.created_at
@@ -631,8 +627,6 @@ class CanvasConnector(
         caller (_load_from_checkpoint).
         """
         if next_url:
-            # Resuming mid-pagination: the next_url from Canvas's
-            # Link header already contains endpoint + query params.
             response, result_next_url = self.canvas_client.get(full_url=next_url)
         else:
             # First request for this stage: build from endpoint + params.
@@ -672,7 +666,6 @@ class CanvasConnector(
                         if _parse_canvas_dt(page.updated_at).timestamp() <= start:
                             early_exit = True
                             break
-                        # ts > end: page is newer than our window, skip it
                         continue
                     results.append(self._item_to_document(page, include_permissions))
 
@@ -794,7 +787,6 @@ class CanvasConnector(
             new_checkpoint.has_more = len(new_checkpoint.course_ids) > 0
             return new_checkpoint
 
-        # All courses done.
         if new_checkpoint.current_course_index >= len(new_checkpoint.course_ids):
             new_checkpoint.has_more = False
             return new_checkpoint
@@ -808,7 +800,6 @@ class CanvasConnector(
                 f"Valid stages: {[s.value for s in CanvasStage]}"
             ) from e
 
-        # Build endpoint + params from the static template.
         config = _STAGE_CONFIG[stage]
         endpoint = config["endpoint"].format(course_id=course_id)
         params = _format_stage_params(config["params"], course_id)
@@ -876,7 +867,6 @@ class CanvasConnector(
             )
             return new_checkpoint
         except Exception as e:
-            # Unknown error — skip the stage and try to continue.
             logger.warning(
                 "Failed to fetch %s for course %s: %s. Skipping remainder of this stage.",
                 stage,
@@ -898,23 +888,18 @@ class CanvasConnector(
             )
             return new_checkpoint
 
-        # Process fetched items
         results, early_exit = self._process_items(
             response, stage, course_id, start, end, include_permissions
         )
         for result in results:
             yield result
 
-        # If we hit an item older than our window (pages sorted desc),
-        # skip remaining pagination and advance to the next stage.
         if early_exit:
             result_next_url = None
 
-        # If there are more pages, save the cursor and return
         if result_next_url:
             new_checkpoint.next_url = result_next_url
         else:
-            # Stage complete — advance to next stage (or next course if last).
             new_checkpoint.advance_stage()
 
         new_checkpoint.has_more = new_checkpoint.current_course_index < len(
@@ -1005,7 +990,6 @@ class CanvasConnector(
     ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
         targets: list[tuple[str, CanvasStage, int, int]] = []
         for failure in errors:
-            # Entity failures name a whole course or stage, not a document.
             if failure.failed_document is None:
                 continue
             doc_id = failure.failed_document.document_id

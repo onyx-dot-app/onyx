@@ -18,6 +18,9 @@ interface CardGridProps {
   children?: React.ReactNode;
   /** Space between the cards, as a spacing step (`N / 4` rem). @default 2 */
   gap?: Spacing;
+  /** Space between the columns, as a spacing step, when it differs from
+   * `gap`. @default gap */
+  columnGap?: Spacing;
   /**
    * `"one-to-two"`: one column, two once the grid is 36rem wide.
    * `"two-to-three"`: two columns, three once the grid is 24rem wide, for
@@ -26,18 +29,30 @@ interface CardGridProps {
    * catalog of tiles. @default "one-to-two"
    */
   columns?: keyof typeof columnsClassMap;
+  /** Every row as tall as the tallest, so cards line up across rows.
+   * @default false */
+  equalRows?: boolean;
 }
 
 function CardGrid({
   children,
   gap = 2,
+  columnGap = gap,
   columns = "one-to-two",
+  equalRows = false,
 }: CardGridProps) {
   return (
     <div className="@container/card-grid w-full">
       <div
-        className={cn("grid", columnsClassMap[columns])}
-        style={{ gap: spacingToRem(gap) }}
+        className={cn(
+          "grid",
+          columnsClassMap[columns],
+          equalRows && "auto-rows-fr"
+        )}
+        style={{
+          rowGap: spacingToRem(gap),
+          columnGap: spacingToRem(columnGap),
+        }}
       >
         {children}
       </div>

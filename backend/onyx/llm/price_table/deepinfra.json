@@ -105,8 +105,8 @@
       "family": "seed-pro",
       "limit": {
         "context": 256000,
-        "input": 224000,
-        "output": 128000
+        "input": 229376,
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -193,7 +193,7 @@
       "family": "minimax-m",
       "limit": {
         "context": 524288,
-        "output": 512000
+        "output": 524288
       },
       "modalities": {
         "input": [
@@ -816,14 +816,14 @@
     "Qwen/Qwen3.8-27B": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.05,
-        "input": 0.2,
-        "output": 2.5
+        "cache_read": 0.0375,
+        "input": 0.15,
+        "output": 1.875
       },
       "family": "qwen",
       "limit": {
         "context": 262144,
-        "output": 32768
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -906,6 +906,36 @@
       "temperature": true,
       "tool_call": true
     },
+    "Qwen/Qwen4-35B-A3B": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.003,
+        "input": 0.06,
+        "output": 0.36
+      },
+      "family": "qwen",
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Qwen4 35B-A3B",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-04",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "Qwen/Qwen4-Max": {
       "attachment": true,
       "cost": {
@@ -936,6 +966,35 @@
       "temperature": true,
       "tool_call": true
     },
+    "RadixArk/DaisyRose-27B": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.0375,
+        "input": 0.15,
+        "output": 1.875
+      },
+      "family": "daisyrose",
+      "limit": {
+        "context": 262144,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "DaisyRose-27B",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-11-18",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "Sao10K/L3-8B-Lunaris-v1-Turbo": {
       "attachment": false,
       "cost": {
@@ -960,6 +1019,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2024-08-13",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": false
@@ -988,6 +1048,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2024-08-28",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -1091,9 +1152,9 @@
     "XiaomiMiMo/MiMo-V2.6-Pro": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.0036,
-        "input": 0.43,
-        "output": 0.87
+        "cache_read": 0.00324,
+        "input": 0.387,
+        "output": 0.783
       },
       "family": "mimo-pro",
       "limit": {
@@ -1356,9 +1417,9 @@
     "deepseek-ai/DeepSeek-V4-Flash-Vision-Exp": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.014,
-        "input": 0.44,
-        "output": 1.32
+        "cache_read": 0.00686,
+        "input": 0.2156,
+        "output": 0.6468
       },
       "family": "deepseek-flash",
       "limit": {
@@ -1443,9 +1504,9 @@
     "deepseek-ai/DeepSeek-V4.1-Flash": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.006,
-        "input": 0.2,
-        "output": 0.6
+        "cache_read": 0.0042,
+        "input": 0.14,
+        "output": 0.42
       },
       "family": "deepseek-flash",
       "limit": {
@@ -1473,9 +1534,9 @@
     "deepseek-ai/DeepSeek-V4.1-Flash-1017": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.006,
-        "input": 0.2,
-        "output": 0.6
+        "cache_read": 0.00294,
+        "input": 0.098,
+        "output": 0.294
       },
       "family": "deepseek-flash",
       "limit": {
@@ -1790,6 +1851,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-07-23",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -1820,6 +1882,37 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-09-10",
+      "status": "deprecated",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "inclusionAI/Ling-3.2-flash": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.06,
+        "input": 0.3,
+        "output": 0.9
+      },
+      "family": "ling-flash",
+      "limit": {
+        "context": 262144,
+        "output": 32768
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Ling 3.2 Flash",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-11-05",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -1827,9 +1920,9 @@
     "inclusionAI/LingSante-3.1-air-VL": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.012,
-        "input": 0.06,
-        "output": 0.18
+        "cache_read": 0.024,
+        "input": 0.12,
+        "output": 0.36
       },
       "family": "lingsante",
       "limit": {
@@ -1850,6 +1943,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-11-19",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -2050,6 +2144,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2024-12-12",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": false
@@ -2269,9 +2364,9 @@
     "moonshotai/Kimi-K3.1-Pro": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.2,
-        "input": 2,
-        "output": 10
+        "cache_read": 0.19,
+        "input": 1.9,
+        "output": 9.5
       },
       "family": "kimi-pro",
       "limit": {
@@ -2833,14 +2928,14 @@
     "thinkingmachines/Inkling-2-Small": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.03,
-        "input": 0.3,
-        "output": 1
+        "cache_read": 0.024,
+        "input": 0.24,
+        "output": 0.8
       },
       "family": "inkling-small",
       "limit": {
         "context": 1048576,
-        "output": 131072
+        "output": 262144
       },
       "modalities": {
         "input": [
@@ -3041,10 +3136,10 @@
     "zai-org/GLM-5.2": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.14,
-        "cache_write": 0.9375,
-        "input": 0.75,
-        "output": 2.4
+        "cache_read": 0.105,
+        "cache_write": 0.703125,
+        "input": 0.5625,
+        "output": 1.8
       },
       "family": "glm",
       "limit": {
@@ -3063,7 +3158,7 @@
       "name": "GLM-5.2",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2026-06-13",
+      "release_date": "2026-06-16",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -3071,9 +3166,9 @@
     "zai-org/GLM-5.3": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.2,
-        "input": 0.9,
-        "output": 4
+        "cache_read": 0.125,
+        "input": 0.5625,
+        "output": 2.5
       },
       "family": "glm",
       "limit": {

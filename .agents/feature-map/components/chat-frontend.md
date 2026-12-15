@@ -33,13 +33,18 @@
   make them interrupt instead. Ctrl/Cmd+Enter always queues the next turn.
   Each pending message has Send now, which interrupts current work first.
   Arrow keys in the empty input highlight a pending message, and Enter sends
-  it now. Interrupting also stops speech playback. Queued text survives reload
+  it now. Otherwise Up on the composer's first line and Down on its last recall
+  the chat's sent messages (`lib/chat/hooks.ts:useComposerHistory`); Down past
+  the newest brings back the unsent draft, which stays the chat's saved draft
+  while a sent message shows. Another chat starts over. Up and Down on the page itself, with
+  no control focused, focus the composer and recall too
+  (`lib/chat/typeToFocus.ts`). Interrupting also stops speech playback. Queued text survives reload
   and browser closure. A send that arrives
   after the response ends becomes a queued turn. One pending request runs at a
   time; text sent meanwhile stays in the input. Editing withdraws the pending
   message before its text returns to the input; accepted messages cannot be
   withdrawn. Stop and failed responses pause the queue; a step limit does not.
-  A pending message carries the skills picked in it with `@`
+  A pending message carries the skills picked in it with `/`
   ([[skills]]): sent into the running response, they apply to that response.
   Pending submission takes no attached files and is unavailable in incognito
   and for anonymous users.
@@ -63,8 +68,8 @@
 - **A user finds text in the open chat.** Cmd/Ctrl+F opens a find bar
   (`sections/chat/ChatFind.tsx`) in the `overlay` slot of the chat's
   `ChatScrollContainer`; with no chat open, the browser's find stays. It
-  searches the loaded messages' data, not the DOM: user text and answer
-  text, without tool steps or thinking (`lib/chatFind/match.ts`). It parses
+  searches the loaded messages' data, not the DOM: user text (a mention
+  chip by the bare name it shows) and answer text, without tool steps or thinking (`lib/chatFind/match.ts`). It parses
   answers with `AnswerMarkdown`'s remark plugins
   (`lib/answerText/remarkPlugins.ts`), so the counts match the page. So it also
   finds rows that the windowed list has unmounted. A step scrolls the row
@@ -72,6 +77,9 @@
   matches inside rows marked `data-chat-find-text`
   (`lib/chatFind/highlights.ts`, `lib/chatFind/hooks.ts`). Citation chips and
   callout titles are marked `data-chat-find-ignore`; footnotes are left out.
+  A closed ```` ```mermaid ```` fence renders as a diagram, so find skips it
+  like math (`data-chat-find-ignore` on the panel); a fence that has not
+  closed yet shows, and is found, as code.
   It searches every answer of a multi-model turn and the user messages a
   reply shows in place. A match in a closed `<details>` opens it, and one
   below a long question's fold unfolds the bubble (`data-chat-find-fold`).
@@ -94,7 +102,7 @@
   the first click.
 - **The composer keeps a draft for each chat** and one for the new chat
   (`sections/input/AppInputBar.tsx`, `useDraft` with `storage: "local"`). The
-  draft holds the text, its `@` picks and the uploaded files, and survives
+  draft holds the text, its `/` picks and the uploaded files, and survives
   reload and browser closure. A send or an emptied input clears it, and
   logout removes all of them. Incognito keeps its composer text and files
   in memory. Persisted drafts are scoped to the signed-in account and tenant.
@@ -123,42 +131,103 @@
   integrations and skills, which open popovers with the items, across from
   "Create" or "Resume" and "Reject"; a resume card also links to the task
   page. An empty list has no count, and a list that the server could not
-  read (`null`) shows a load error. A decided card keeps this row under the
-  prompt. The card does not fold and offers no approval for the chat. Any other request shows as the generic payload. Every card that waits for a decision shows in one region after
-  the last message (`sections/chat/ToolApprovalsRegion.tsx`, rendered by
-  `ChatUI`), oldest response first and in packet order, from the replies and
-  from their background subagents alike. A multi-model card names its model;
-  a subagent's card (`agent_name` set) names the subagent. The request has no
+  read (`null`) shows a load error. The card offers no approval for the chat. Any other request shows as the generic payload. Every request that waits
+  for the user, approval or question, shows in the requests dock, on one shell
+  (`sections/approvals/RequestCard.tsx`: a header that folds the details, open at first, and footer buttons), above the
+  input bar and its model selector row (`sections/chat/ToolRequestsDock.tsx`,
+  rendered by `views/AppPage.tsx`, also above `SubagentBar` in the subagent
+  view, and by the extension page `app/nrf/NRFPage.tsx`): the requests of every reply of the chat, of their background
+  subagents and of multi-model answers, newest first. One selector decides
+  where each request is (`lib/chat/toolApprovals.ts:toolRequestState`, from
+  the packets and this client's local decisions): `waiting`, `decided`
+  (this client decided or answered, the resolution has not arrived) or
+  `ended` with the reason its call did not run. The dock, the steps, the
+  timeline header (`lib/chat/hooks.ts:useAwaitingUser`), the activity
+  panel, the sidebar run status (`lib/chat/runStatus.ts:liveRunStatus`) and
+  the blocked-send nudge all read it, through `readWaitingToolRequests` or
+  `useToolRequestStates`. A background agent's request waits in the dock and
+  the activity panel, never on a step, in the header or as a blocked send.
+  The dock shows one request at a time. With more than one request, a
+  previous and a next button at the card's sides, and the Left and Right
+  arrow keys while the focus is in the dock (not in a text field; under RTL
+  each key steps to the button on its side), step through them; the card
+  swaps in from that side and the focus moves to its title. A question
+  card's unsent answers and page stay in `useToolRequestUi`
+  (`questionDrafts`) while another request shows; an answer or the
+  resolution drops them.
+  A request that arrives never replaces the card on screen: it waits behind
+  it, and a polite live region names the new request. A nudge (a blocked
+  send or an activity panel row) shows the request that it points at. The
+  requests that a chat's load brings are not new. With
+  nothing on screen, the newest shows (`sections/chat/ToolRequestsDock.tsx:dockIndex`);
+  each chat keeps its own selection, so another chat opens on its newest
+  request. The dock, the activity panel, the composer's answers and the
+  jump-to-latest reason share one read of the waiting requests
+  (`lib/chat/hooks.ts:useWaitingToolRequests`).
+  A decision or an answer moves to the next request; the focus moves to the
+  next card's title (`data-request-title`, so Enter decides nothing), or to the input when none waits. A click whose
+  press started on the previous card does not reach the next one. A long
+  card scrolls inside its edge. Every card's one title line names who
+  asks: "Onyx wants to run {headline}", with a background subagent's name
+  (`agent_name` set) or a multi-model answer's model name in place of Onyx
+  (`ApprovalCard` `requester`); a scheduled-task card reads "Onyx wants to
+  create a scheduled task". A question card has no requester line: its title
+  is the text of the question that its page shows. Every approval card
+  (`sections/approvals/ApprovalCard.tsx`) puts Reject at the start of its
+  footer and the approvals at the end: Approve once as a secondary button,
+  then the broader approval (for this chat, or the rest of a command) as the
+  primary one. A card without a broader approval makes Approve once primary.
+  A scheduled-task card's summary sits above the decisions. The shared view has
+  no dock.
+  The transcript shows no approval or question cards and no records: the step
+  of the call shows the request's state in place
+  (`lib/chat/toolApprovals.ts:stepRequestState`, applied by
+  `useStepPresentations` through the `RunStep` `note`). `RunStep` maps the status to the title in
+  one place: a running step shows the running title, a done or failed step
+  the done title, and a waiting or stopped step the call's name with no verb
+  when it has one. One owner names it: `lib/chat/hooks.ts:useStepPresentations`
+  takes the name from the call's own approval request, as the dock card
+  names it ("{action} in {app}"), for every tool alike, and gives each step
+  its status and note; `AgentTimeline` and the nested steps of
+  `ResearchAgentRenderer` both read it. A step without such a request (a
+  question, a call that the user stopped) keeps its running title. While the request waits, the step
+  has the status `waiting` and the note "Waiting for your approval..." or
+  "Waiting for your answer" (`sections/approvals/ApprovalStatus.tsx`; it
+  turns blue while the dock shows that request); a decision moves the
+  approval note out, and after an approval the call runs as usual. A call
+  whose own request ended `rejected` is a stopped step with a red warning
+  icon and no visible note (screen readers read "Not run: rejected"); one
+  that ended `disabled` or `cancelled` is a stopped step with the note "Not
+  run: blocked by policy" or "Not run: cancelled". A decision on a VM
+  command's app request does not change the command's step. A code mode program's call shows its request on the
+  call's own step, live and after a reload of a parked response
+  ([[mcp-and-custom-tools#chat-approval-records-replay]]). A wait that no
+  step shows keeps the run's waiting card. The request has no
   deadline. The user approves once, approves for the chat (except on a
   scheduled-task card), or rejects. A card
   with `can_approve_for_command` (an app request of a VM command,
-  [[craft-external-apps#chat-command-approvals]]) offers "Approve for this
+  [[sandbox-egress-proxy#chat-command-approvals]]) offers "Approve for this
   command" (`ApprovalCard` `sessionScope="command"`, which sends
   `approve_command`) in place of the chat choice. Any card of a VM command's
   app request, also one that offers only approve once and reject, shows its
   `expires_at` deadline; it waits only while its call runs. A reconnect to the live stream
-  buffer can send the card and its outcome again; a saved session does not
-  rebuild it. The card then becomes a record of the
-  outcome, or of "No longer waiting" when the server returns 409 or 404. The
-  record is a closed timeline step (`RunStep`) titled with the outcome; it
-  opens onto the request details. The record shows in the region
-  until the resolution packet arrives; from then on the reply's timeline
-  shows it right after the step of its call
-  (`AgentMessage:buildSectionSegments`, keyed by the request packet's
-  placement), also when the turn made parallel calls. A record splits its
-  run, so later steps of the turn start a new run card, as with images. A
-  step that moves this way stays open: `AgentMessage` holds one set of open
-  steps for all runs of a reply (`AgentTimeline` `stepOpenState`). A
-  record whose call shows no step follows the steps and text of its turn: a
-  question, and a code mode program's call, whose request arrives at the
-  program's placement. A reload replays it there. While the turn waits, its
+  buffer can send the request and its outcome again; a saved session does not
+  rebuild it. A decision takes the request out of the dock at once (its local status in
+  `useToolRequestUi`); the step's state then follows the resolution packet.
+  A 409 or 404 means another client resolved the request: the card leaves
+  with a short message, and the chat follows the running stream or loads its
+  saved session once (`lib/chat/hooks.ts:useFollowUserInput`, `refused`).
+  A code mode program's call that kept its request's ID shows its request at
+  its own sub-turn, live and on reload. While the turn waits, its
   stream ends with
   `stop(awaiting_user)` and the chat goes idle. That stop pauses the
   answer: `processPackets` does not count it. No stop changes a card: the
   server sends `tool_approval_resolved` for every request that it ends, live
-  and in replay, with `cancelled` when there is no decision. A card's status
+  and in replay, with `cancelled` when there is no decision. A step's state
   comes only from that outcome, or from this client's decision until the
-  outcome arrives (`lib/chat/toolApprovals.ts:toolApprovalStatus`). A
+  outcome arrives (`stepRequestState`). An `approved` outcome with
+  `auto_approved` (the Auto Approve Model) arrives with its request; the
+  call's step shows no trace of the approval. A
   continuation sends a resolution again live after its replay sent it; the
   read keeps one entry per `approval_id`. The decision response names the
   resume stream of a suspended answer in `continuation`
@@ -181,7 +250,7 @@
   keeps local content: only answers whose saved copies hold approval
   requests take those copies, since only a chat that saves content can ask
   for approval. A loaded older answer outside the latest page that still
-  shows a waiting card was resolved elsewhere, so the refresh reads it again
+  shows a waiting request was resolved elsewhere, so the refresh reads it again
   from the page that ends at it (`fetchSettledChatSession` with
   `beforeMessageId`). A stream that ends
   with `stop(awaiting_user)` settles like any other: the status reads
@@ -200,15 +269,16 @@
   again, so a decision on a subagent's card reads the status once; the
   status then polls while background work runs, and each version change
   refreshes the chat with the agent's later cards. A suspended turn has no Stop: the user decides each card. Stop shows only while the turn is live; the server then rejects every
-  open request of the reply, and the record reads "Not approved". A reload
+  open request of the reply, and each call's step shows as rejected. A reload
   replays the request and the stop the same way.
   While a reply's own card waits, the timeline header reads "Waiting for your
   approval", also after a preamble and for parallel tool calls. The shared
-  chat view sets `ToolRequestDeciderContext` to false and shows no cards, so
-  its header reads "Waiting for the owner's approval" (or answer) instead. The server
+  chat view sets `SharedChatContext` (`lib/chat/sharedChat.ts`) and has no dock, so
+  its header and steps read "Waiting for the owner's approval" (or answer)
+  instead. The server
   refuses new input with a 409 `APPROVAL_PENDING`; the client does not check
-  first. On that 409 the composer keeps the draft, scrolls to the reply's
-  first waiting card in the region, approval or question, shakes it and
+  first. On that 409 the composer keeps the draft, shows the reply's
+  first waiting request in the dock, approval or question, shakes it and
   shows a toast that names what waits
   (`lib/chat/hooks.ts:useShowPendingRequest`). When the chat shows no such
   card, for example for a turn that another tab started, the saved session
@@ -225,47 +295,64 @@
   Other clears the option and picking an option clears Other. A question
   with `multi_select` reads "Choose all that apply." and shows its options
   as checkboxes; the user toggles any of them and can also write in Other.
-  The record joins several chosen options as a list. The record is a closed
-  timeline step titled "Answered N questions", or with the outcome when the
-  card has no answers (a cancelled or closed question shows as a stopped step, with the stop icon); it opens onto each question and its answer. The user submits on the last page,
+  The step joins several chosen options as a list. The user submits on the last page,
   where Submit replaces Next. Submit stays disabled, with a hint that
   names the unanswered questions, until each question has an answer.
-  Waiting cards show in their own region after the approval
-  region (`sections/chat/ToolQuestionsRegion.tsx`); a question has no model
-  label, since only a single-model reply's root agent asks. The packets,
+  The form of an MCP server (`elicitation` on the request) names the
+  server, shows its Markdown message with links as text, has up to 6
+  options, no Other field, typed fields for text and numbers, defaults and
+  optional questions, and a Decline button. A field shows its full title,
+  and its description only when it says more (`description`, set by
+  `tools/tool_implementations/mcp/elicitation.py`); the mobile card and the
+  CLI do the same. A form waits on the step of the MCP call that asked,
+  and that step (`CustomToolRenderer`) keeps a record of each form that
+  the call asked, with its own outcome: each field with its value, a time in
+  local time, or "Declined". The record
+  (`lib/timeline/chat/renderers/question/QuestionRecord.tsx`) is shared with
+  the question call's step.
+  Waiting questions show in the requests dock with the approvals, the
+  replies' own and their subagents' alike. A background subagent's card
+  (`agent_name` set) names the subagent and takes answers only on the card;
+  a foreground subagent's question has no `agent_name` and counts as the
+  reply's own, so composer text can answer it. The question call is a step of the reply
+  (`lib/timeline/chat/renderers/question/QuestionToolRenderer.tsx`):
+  "Question" (or "N questions") with the note "Waiting for your answer" while
+  it waits, then "Answered N questions", "Answered in the chat" or "Not
+  answered"; it opens onto each question and its answer. A tool's own
+  question (a connect request) waits on that tool's step. The packets,
   the answers route and the replay are in [[streaming-protocol]] and
   [[mcp-and-custom-tools]]. Questions share the approval reads and UI
   state in `lib/chat/toolApprovals.ts`: `readToolQuestions`
-  (`lib/chat/toolQuestions.ts`, with `toolQuestionStatus`) reads them
+  (`lib/chat/toolQuestions.ts`) reads them
   with the same cache as `readToolApprovals`, `readWaitingToolRequests`
   lists both kinds on the selected branch, and `useToolRequestUi` holds
-  the local statuses of both and the nudge. The card's answered status
-  shows until `tool_question_resolved` arrives; a 409 or 404 makes it "No
-  longer waiting", and the card follows the continuation exactly as an
-  approval card does (`lib/chat/hooks.ts:useFollowUserInput`). While a
-  question waits, the timeline header reads "Waiting for your answer"
-  (`useToolRequests` gives `awaiting`). The options of a page are one radio
-  group: one tab stop, arrow keys, Home and End move the choice. One read,
-  `readWaitingQuestions`, gives the waiting questions with this client's
-  local status; the region, the composer and `useShowPendingRequest` use
-  it, and only a question without a local status still waits for the
-  user. While such a question waits on the selected branch, text sent from
-  the composer answers every waiting question of that reply instead of
+  the local statuses of both and the nudge. An answer takes the question out
+  of the dock at once, and the card follows the continuation, or a 409 or
+  404, exactly as an approval card does
+  (`lib/chat/hooks.ts:useFollowUserInput`). While a question of the reply's
+  own runs waits, the timeline header reads "Waiting for your answer"
+  (`useAwaitingUser`). The options of a page are one radio
+  group: one tab stop, arrow keys, Home and End move the choice. The
+  composer and `useShowPendingRequest` read the waiting questions from
+  `readWaitingToolRequests`, so a question that this client answered no
+  longer waits for the user. While a question of a reply's own runs waits
+  on the selected branch (a background subagent's question takes answers
+  only on its card), text sent from the composer answers the waiting questions that the
+  server names in `answered_question_request_ids` instead of
   starting a turn, also while a foreground part of the reply still runs
   (`useWaitingQuestionIds`, `useAnswerWithMessage`); the questions then
   show as answered until their resolution arrives. Stop stays next to the
   send button while the reply streams. An answer takes no files: with
   files attached, the composer holds the text and says why. The text
   leaves the composer and comes back if the server refuses it: a 409
-  `APPROVAL_PENDING` nudges the reply's waiting approval card, another 409
-  or a 404 marks the questions "No longer waiting", and any other refusal
+  `APPROVAL_PENDING` nudges the reply's waiting approval in the dock,
+  another 409 or a 404 takes the questions out of the dock, and any other refusal
   (a query-hook rejection, 413 for a long text) shows the server's reason
-  in a toast. After the resolution,
-  the reply's timeline shows the record: each card answer as
-  "Header: option (note)", "Answered in the chat", or "Not answered" for a
+  in a toast. After the resolution, the question's step shows each card
+  answer as "option (note)", "Answered in the chat", or "Not answered" for a
   question that a stop cancelled. A typed answer
   (`tool_question_resolved.message`) shows as the user's message bubble
-  after the record, and later output follows it (`AgentMessage` splits the
+  after the step, and later output follows it (`AgentMessage` splits the
   section there); a reload replays the same.
 - **A user edits or regenerates** an earlier message. A switcher then moves
   between the versions, and the rest of the chat follows the chosen one. A
@@ -285,7 +372,7 @@
 - **A user reloads during an answer.** The buffered part appears at once,
   without animation, and the rest streams live. With several models, each
   answer gets its own part. If the stream drops while the run continues, the
-  chat attaches again and later output, such as an approval card, still
+  chat attaches again and later output, such as an approval request, still
   appears.
 - **The model publishes files from its sandbox.** While a turn runs, its
   reply shows no file cards; the right panel and its toggle update live. When
@@ -346,8 +433,36 @@
   downloads it from `/api/chat/sessions/{id}/browser/downloads/{name}`. The
   admin switch is "Browser" on the chat preferences page
   (`browser_enabled`).
+- **The activity card shows the chat's use of the user's own Chrome.**
+  `ChatActivity` reads `/api/chat/sessions/{id}/browser/chrome`
+  (`useChromeBrowserState`, polled while a reply runs or the chat has
+  access) and lists the agent's tab (`ChromeActivityRow`): its title, its
+  site and "Chrome on your computer", a Show in Chrome button that posts
+  `/browser/chrome/show` (the extension brings the tab and its window to the
+  front), and Stop. Access that starts while the chat shows opens the card.
+  Onyx asks per site with the normal tool approval in the requests dock. A
+  turn picks its browser when it starts (`backend/onyx/chat/process_message.py`),
+  so a live `browser_open` start opens the sandbox's Browser tab only when the
+  chat does not use Chrome (`lib/chat/browser/agentBrowser.ts` reads the
+  chat's Chrome state), and while the chat uses Chrome the "+" menu offers no
+  sandbox browser. A sandbox browser that was open before the access began
+  stays until the next send starts a turn (`turnCount`, from the chat leaving
+  `input`); then `ChatRightPanel` closes it.
+  The Actions menu's "Your Chrome" switch (`ChromeSwitchLineItem`) is the
+  chat's `ChatSession.use_chrome`, set with `PUT /browser/chrome`; off also
+  ends access, and every stop (the activity card, the popup, the debugging bar)
+  turns it off. Every turn, queued ones too, reads it. A chat without one yet
+  takes a grant it has or the default browser from Chat Preferences
+  (`default_browser`) on its first turn. A new chat's flip waits in
+  `useNewChatChrome`; `onSubmit` PUTs it once it creates the chat, and sends
+  it as `browser` only if that PUT fails. Without a connected Chrome
+  (`GET /chat/browser/chrome/installations`, which works before the chat
+  exists), the row is disabled and shows a Chrome Web Store link instead of
+  the switch; a switch that is on stays, so it can turn off. The extension
+  side panel sends `chrome_context` (its window and tab, from
+  `BROWSER_CONTEXT` messages) with each message.
 - **A chat has a right panel, with a toggle at the far end of its header**
-  (the shared view's header for a shared chat), with or without published
+  (the same app chrome header for a shared chat), with or without published
   files. The toggle sits over the workspace's top end, so it stays at the
   same place over the header, the panel beside the page and a panel over it.
   The panel's controls keep out of its room
@@ -458,14 +573,101 @@
   full screen, so Escape skips that step. Then it closes the active file's
   tab, back on its tile, or on the Files tab for a file without one, or the
   active document's tab, then closes the panel. Multi-model turns have no sandbox, so they publish no files.
-- **A user rates, copies or shares an answer.** Copy turns markdown tables into
-  tab-separated text so a spreadsheet keeps the columns. Each answer table
+- **A user reads a diagram in an answer.** A closed ```` ```mermaid ````
+  fence renders as a diagram in the code panel (`lib/answerText/mermaidBlock.tsx`),
+  in every view built on `lib/answerText/remarkPlugins.ts:markdownRemarkPlugins`:
+  answers, deep research reports, markdown file previews and `MinimalMarkdown`.
+  A plugin list never names the same plugin twice, because unified merges
+  the second options into the first object; a view that needs other math
+  options builds its own list with `markdownRemarkPlugins(...)`. `remarkMermaidFences` is the one
+  place that decides a fence is Mermaid (its parsed language, so
+  `mermaid:flow.mmd` and `flow.mermaid` count) and whether a closing fence
+  ended it (from remark's own node); `AnswerCodeBlock` and find in chat read
+  its `data-mermaid` state. An open fence stays code in the same panel and
+  switches once when it closes. A diagram renders only near the view (in the
+  chat, through the transcript's `observeNearViewport`). The header toggles
+  the source, copies it, and opens the large view
+  (`lib/answerText/mermaidViewer.tsx`), also by a click on the diagram, with
+  pan, zoom (wheel, pinch, buttons, + / - / 0, arrow keys) and Download SVG;
+  it opens no smaller than the inline diagram. `lib/answerText/mermaid.ts`
+  imports `mermaid` on first use, renders one diagram per task with a time
+  limit (a render that runs out of time is not cached), keeps `%%{init}%%`
+  from changing security, HTML labels, theme or CSS, drops a diagram that
+  needs HTML labels (it shows as code with a notice), sanitizes the SVG
+  (DOMPurify, no outside links), keeps only CSS rules scoped to the diagram
+  (`scopedDiagramCss`), and keeps the 64 most recently requested renders by
+  source and theme; the cache empties when the interface font changes.
+  `lib/answerText/mermaidTheme.ts` maps the design tokens and the panel
+  surface (`--answer-code-surface` in `lib/answerText/styles.css`) to the
+  Mermaid theme. Message copy keeps the source as a code block. In a turn from the web
+  app or the Chrome extension, the default system prompt's
+  `{{DIAGRAM_GUIDANCE}}` (`backend/onyx/prompts/chat_prompts.py`) tells the
+  model that Mermaid blocks render (`backend/onyx/chat/agent.py:DIAGRAM_CLIENT_ORIGINS`);
+  other clients show the source as code and get nothing.
+- **A user rates, copies or shares an answer.** Copy renders rich text from the answer Markdown
+  so code and tables keep their structure without chat controls. Its plain text
+  uses tabs between table cells so a spreadsheet keeps the columns. Each answer table
   also has its own copy button, which writes HTML with links and full source
-  names (`lib/timeline/chat/message/tableCopyUtils.ts`). A share link opens a
+  names (`lib/timeline/chat/message/tableCopyUtils.ts`). Copy buttons and the
+  Share modal's Copy Link show no success toast: the button's check is the
+  confirmation; a failure still shows a toast. A share link opens a
   read-only copy. The page needs a session, so a visitor with none goes to
   sign-in.
+- **A user reads a shared chat**
+  (`/app?sharedChatId={id}`: `AppChrome` mounts `views/SharedAppPageLoader.tsx`
+  for this query and hides the kept chat page. The loader reads the chat on
+  the client with SWR, as links within /app only rewrite the query, and
+  renders `views/SharedAppPage.tsx`; `next.config.js` redirects the old
+  `/app/shared/{id}`). The tab reads
+  `{chat title} (shared) | {app name}` (`useSharedChatDocumentTitle`). The sidebar lists the
+  shared chats opened in this page load in a Shared section between Projects
+  and Recents (`useOpenedSharedChats` in `lib/chat/sharedChat.ts`, in memory
+  only: the server keeps no list of the chats shared with a user). Its rows
+  (`sections/sidebar/SharedChatButton.tsx`) read as a chat's own row: the
+  time, a mark while unread and a menu to copy the link, mark and export. Each
+  row polls `GET /chat/chat-session/{id}/shared-status` (any reader of a public
+  shared chat; running or not, the last update time and the newest message's id): its title shimmers
+  while the owner's answer runs, and a chat that is not open becomes unread
+  when it gets a message, an answer is regenerated or its answer ends (`observe` in
+  `lib/chat/sharedChat.ts`). Opening the chat clears the mark. The rows are not
+  drop targets. When the owner makes the chat private, the status read
+  answers `SESSION_NOT_FOUND`: the row goes and the open page reads again
+  and shows its not-found state. The shared read answers a private, deleted
+  or missing chat with the same 404, so a reader cannot tell which. A reader
+  also sees the chat's background agents: the header's activity card lists
+  them (no requests, files, Chrome or Stop, which are the owner's), and one
+  opens in the page as `SubagentView` (`?subagent=`). The agents list, an
+  agent's history and its stream take `is_shared` like `get-chat-session`,
+  with the same redaction and the stream's access recheck; the hooks add it
+  when the URL's shared chat is the session they read. The app chrome's header
+  shows `Shared / {chat title}`, then "Shared on {date} by {owner}" on a wide
+  screen, and at its end the owner's share menu for a reader: Copy Link and the
+  exports, read from the shared copy. The page portals `TitleCrumbs`
+  (`layouts/chromes/TitleCrumbs.tsx`, also the chat title's renderer) into the
+  header's `headerTitleSlot` (`layouts/chromes/AppWorkspace.tsx`). The
+  composer is `sections/input/ReadOnlyComposer.tsx`: the `/app` model row
+  (`MultiModelSelector`, `disabled`, showing the latest answer's model or the
+  chat's) and `AppInputBar`, under Start New Session. Its model and tool state
+  are its own, so the kept chat page's stay as they were. A `disabled`
+  `AppInputBar` shows the bar under a mask, makes its contents `inert`, hides
+  the key hints, and does not read or write the shared attachment list or the
+  chat's draft, so it leaves the kept chat page's composer as it was. `/app`
+  passes `disabled` while the composer is locked (no provider, onboarding, the
+  playground's read-only week). The message list is
+  `sections/chat/ChatUI.tsx`, the same component as `/app`: the page passes a
+  `ChatViewSource` (its messages, tree and chat state from
+  `useSharedChatSession`) in place of the chat store, and no owner actions.
+  The page wraps itself in `SharedChatContext` (`lib/chat/sharedChat.ts`),
+  read by `lib/chat/hooks.ts:useIsSharedChat`. Under it `MessageToolbar` hides
+  feedback and regenerate and shows the answer's own model, `HumanMessage`
+  hides edit and its version switch, `AgentMessage` hides its version switch,
+  `MultiModelResponseView` is read-only (equal-width panels, no pick),
+  `ErrorBanner` hides retry, and approval requests and questions read "Waiting
+  for the owner". Copy, read aloud, citations, Sources and Files work. The
+  scroller keeps its place under `shared:{id}`, apart from the owner's view of
+  the chat.
 - **A user shares or exports a chat.** The header's share button opens a menu
-  with **Share…** and the two exports. Each chat's menu in the sidebar and on
+  with **Share** and the two exports. Each chat's menu in the sidebar and on
   the project page has **Export As…** with the same formats
   (`web/src/lib/chat/hooks.ts:useChatExportMenu`). An export downloads the
   user and assistant turns as Markdown or plain text
@@ -478,7 +680,7 @@
 - **The incognito start button** appears only on the new chat page when
   incognito is available and unlocked.
 - **A user in incognito** cannot turn incognito on or off once the session
-  exists, and answers show no rating buttons. Deep Research is unavailable. Leaving the chat, reloading or
+  exists, and answers show no rating buttons. The `/` picker lists no built-in skill. Leaving the chat, reloading or
   closing the tab ends it. If an explicit exit fails, an error shows and the user stays in
   the chat to retry.
 - **When a send fails**, the partial answer stays and an error banner follows
@@ -487,15 +689,15 @@
   retry ([[rate-and-usage-limits]]).
 - **After a failed answer**, the next message continues the conversation
   after it. The model sees the question and the saved partial answer. While
-  the failed answer is the latest message, its banner offers **Regenerate**.
+  the failed answer is the latest message, its banner offers **Retry**.
   It sends a new copy of the question as a sibling branch, and the failed turn
   moves to the hidden branch. After a later message, the banner has no
-  **Regenerate**.
+  **Retry**.
 - **When the server rejects a send before it saves the question** (an HTTP
   error, a usage limit or a setup error, with no message IDs), nothing of the
   turn stays in the chat. The tree returns to its state before the send, the
   text goes back to the input bar, and the error shows below the chat with no
-  **Regenerate**. A rejected regeneration keeps the earlier answer. A network
+  **Retry**. A rejected regeneration keeps the earlier answer. A network
   failure without IDs can still have reached the server, so its turn stays in
   the tree. The next message follows the last saved message, so that turn
   becomes a hidden branch until saved history replaces it.
@@ -535,6 +737,10 @@ new-tab and side-panel pages and framed sign-in.
 ---
 
 ## Architecture
+
+In the actions menu, Internal Search sources and Integrations open in side panels
+on hover. `web/lib/opal/src/hooks/useHoverPopover.ts` handles hover, keyboard navigation,
+and dismissal for both panels.
 
 Component, styling, i18n and data fetching rules for this code are in
 `web/AGENTS.md`. This document does not repeat them.
@@ -584,7 +790,33 @@ history API first, so the tabs follow the click, then asks Next to render a new
 route, with `PendingRoute` showing the URL's loader meanwhile. Within `/app`,
 `web/src/lib/navigation/hooks.ts:AppPosition` changes only the query, which
 `AppPage` renders itself, so writing the URL is the whole switch; in-app links
-use its `linkTo*` props. A send from a new session makes its chat current
+use its `linkTo*` props. `AppPage` mounts in `AppChrome` (`KeptAppPage`), not
+in `/app`'s page, and the Chat sidebar stays mounted too: on another window both
+are hidden, and `@opal/navigation`'s `KeptPage` gives the hidden chat the URL it
+last showed, so it does not reset and the Chat tab shows it again without a new
+render. Which kept page and which sidebar window show follows
+`@opal/navigation`'s `useUrl`, which `go` updates in the click itself; Next's
+`usePathname` and `useSearchParams` follow in a transition, so code that pairs a
+window with a URL reads both from the same source
+(`lib/sidebar/hooks.ts:useRecordWindowPlace`). A sidebar chat row sits in
+`CurrentUrl`, so it reads a new URL only while it is the current chat. Hiding
+a kept page does not stop what acts outside its own box (a modal, a menu, a
+portal, the right panel slot, a document hotkey such as `ChatFind`'s Cmd/Ctrl+F,
+an effect that calls `go`, which a hidden page aims at the shown page's URL):
+wrap those in `ShownOnly` or read `useKeptPageShown`, as `AppPage`,
+`ChatActivity`, the sidebar rows and `useOpenArtifactFromUrl` do. A shown
+`KeptPage` has the `useUrl` URL, so a chat switch renders in the click's frame.
+In that frame, `useChatSessionController` makes a chat the store has loaded the
+current one (`subscribeUrl`). For another chat, a sidebar row requests its page
+when the pointer rests on it or presses it (`lib/chat/prefetch.ts`), and the
+open takes that request. A
+document load of `/app` preloads the requests the chat waits for
+(`lib/chat/preload.ts`). A rule with `:has()` on a page container and `*` as
+its target, or Tailwind's `group-has-*`, makes each DOM or focus change compute
+the style of the whole page again; name the target (`data-activity-room`,
+Opal `Hoverable`'s `.hoverable-item`). Every message's toolbar is a
+`MessageFooter` (`lib/timeline/chat/message/MessageFooter.tsx`), a
+`Hoverable.Item` of its message's `Hoverable.Root group="message"`. A send from a new session makes its chat current
 before the URL changes, so a switch to a new session in that gap writes no new
 URL; `openNewSession` and `linkToNewSession` clear the current chat for that
 case. `AppChrome`'s `PendingRoute` loader is
@@ -599,7 +831,7 @@ nodes keyed by `nodeId`, each with `latestChildNodeId`.
 `app/app/services/lib.tsx:processRawChatHistory` builds the tree from the
 session response and its replay packets ([[chat-persistence]]). Refreshing the
 latest page preserves loaded history that connects to that page, unless an
-older loaded reply still shows a waiting approval card: the latest page holds
+older loaded reply still shows a waiting approval request: the latest page holds
 every such reply, so that history is stale and is dropped. Incognito
 recovery checks execution status and retains local content. A saved
 failure becomes an `error` node with `errorMessage`, `errorCode` and
@@ -616,8 +848,8 @@ The reader returns a rejected send’s error when it finishes. Completion and
 Stop both read that result before releasing the input.
 An automatic follow-up response has a hidden `agent_results` question node as
 its parent. `ChatUI` keeps that node as an empty row, which takes no room but
-stays the scroll anchor while the follow-up streams. The shared chat view and
-the subagent view skip it. The answer before it hides its footer. Checks that
+stays the scroll anchor while the follow-up streams, also in the shared chat
+view, which renders `ChatUI`. The subagent view skips it. The answer before it hides its footer. Checks that
 look for the last `user` node skip it, and export omits it. A multi-model turn
 is unresolved only while the chain tip's parent is its user message
 (`web/src/lib/timeline/chat/message/multiModel.ts:getUnresolvedMultiModelTurn`), so a follow-up past it does not
@@ -657,7 +889,7 @@ the link's new tab. The route `app/app/artifacts/[...link]`
 (`sections/chat/ArtifactLinkPage.tsx`) resolves a link outside a chat by the
 metadata route's `access`: the `owner` goes with `artifactId` and
 `artifactVersion` to the owning chat, a `chat_reader` (a public share) to
-the chat's shared view (`app/app/shared/[chatId]`), and `file_only` (a
+the chat's shared view (`/app?sharedChatId={id}`), and `file_only` (a
 version that a chat the user can read holds, such as a reader of another
 chat whose replace added it; only a link with `/v<N>`) shows the file alone
 with `PublishedFilePreview` and `DownloadButton`, with no chat. A response
@@ -760,11 +992,13 @@ keeps them the same while their content does, and the panel and its views
 are memoized, so a packet that changes no file or tab does not render the
 panel.
 `views/AppPage.tsx` puts a memoized `CurrentChatRightPanel` element in the
-app shell's right slot, as the shared view places `ChatRightPanel`. Both
+app shell's right slot, as the shared view places `ChatRightPanel`, with a
+`SourcesPanel` inside a `SourcesSelectionContext` (the slot renders outside
+the page, so the panel content carries its own provider). Both
 always mount it, so a card opens its file also when the list holds no files;
 closed, the panel takes no room. The panel draws its own toggle once the chat
 has a session, and the header leaves room for it at its end
-(`layouts/chromes/AppChrome.tsx`, the shared view's header padding). That room
+(`layouts/chromes/AppChrome.tsx`, for a chat and a shared chat). That room
 is `--panel-toggle-reserve`, a registered property in `app/globals.css`: the
 open panel sets it to zero on the page element, in the same frame as the
 panel opens. The size button's `end-12` in
@@ -810,7 +1044,10 @@ counts as seen
 (`markSeen`); the first time the panel shows files after the chat loads,
 the panel marks the listed files seen once (`initializeSeen`). The store keeps one state per
 session and applies the reducer (`updateCurrentRightPanel`); the shared view
-applies it with `useReducer`. The store keeps each chat's width, mode, tabs
+applies it with `useReducer`, and keeps its Sources answer in its own state.
+`SourcesButton` and `SourcesPanel` read the store, or the
+`SourcesSelectionContext` (`sections/chat/SourcesPanel.tsx`) that a page
+without a store entry provides. The store keeps each chat's width, mode, tabs
 without the browser, active tab, history and the Sources answer's message ID
 (from `selectedNodeIdForDocDisplay`) in session storage
 (`lib/outputPanel/preferences.ts`) on each change to them, except for an
@@ -872,13 +1109,17 @@ the panel's opener. On the chat page (`presentInPanel` in
 files, chat file links in an answer and a subagent's conversation. The project panel,
 the input bar's attachments, the Search page and NRF's Sources panel open
 `PreviewModal`.
-The toolbar's Sources button
-(`lib/timeline/chat/message/messageComponents/MessageToolbar.tsx:SourcesButton`) is an Opal `SelectButton` with the first
+An answer's Sources button
+(`lib/timeline/chat/message/messageComponents/SourcesButton.tsx`) is an Opal `SelectButton` with the first
 cited document's icon, else the first found one's; a click opens Sources on
 that answer, or closes it when it shows that answer already; `aria-expanded` marks the answer whose sources the
-panel shows and keeps that answer's footer shown. The toolbar order is copy, feedback, read aloud, Sources, then
-the model control (the regenerate selector or the read-only model label). The model control is last, so its unfolding
-moves no other button. `sections/chat/ChatSidePanel.tsx` is
+panel shows and keeps that answer's footer shown. The answer footer
+(`lib/timeline/chat/message/messageComponents/AgentMessage.tsx`) shows the toolbar, then the answer time, then the Sources button. The toolbar order is copy,
+feedback, read aloud, then the read-only model label or the regenerate button.
+In a shared chat (`useIsSharedChat`), or without an `llmManager` (a subagent's
+view), the toolbar shows no feedback and no regenerate. Regenerate resends the question with the model selected in the
+input bar (`llmManager.currentLlm`). Multi-model panels offer no regenerate.
+`sections/chat/ChatSidePanel.tsx` is
 the sliding panel frame: it returns focus to the opener on close. It records
 the opener in a layout effect, before the covering panel's layout effect
 moves focus to the panel toggle. The chat
@@ -1019,7 +1260,24 @@ heartbeats, so `followChatSession` drops `chat_heartbeat` itself, and the
 `replay_end` marker of a continuation stream. A resumed
 error packet turns its answer into an `error` node. The backend decides whether
 queued input can run. When
-the reader ends, it settles the session.
+the reader ends, it settles the session. `followChatSession` reads through
+`lib/chat/settleChatSession.ts:readStreamBatches`, which owns the cursor
+batches, the backlog restore, the model-index routing and the error rows, and
+needs no chat store.
+
+**Shared view live answer.** The shared view (`/app?sharedChatId={id}`) loads
+its page on the server. When the owner's answer still runs, that page has a
+`running` placeholder row ("Response was terminated...") and `current_stream`.
+`lib/chat/hooks.ts:useSharedChatSession` shows the stream's rows reset by
+`prepareSavedChat`, and `lib/chat/settleChatSession.ts:followSharedChat` reads the
+stream with `readStreamBatches` and `resumeStream(..., { shared: true })`
+(`resume-stream?is_shared=True`). Each live batch replaces the rows. When the
+reader ends, it reads the shared page again with `fetchSettledChatSession`
+(`cache: "no-store"`), and the saved page replaces the live rows once it
+holds the stream's end. A turn without a stream to read, a 404, or a stream
+that ended while the chat still runs polls the page every `CHAT_STATUS_POLL_MS`
+until the chat is idle. A next stream, such as a continuation, is followed
+the same way. The shared view does not watch for turns that start after its load.
 
 When the user opens a session, it is fetched again when its state is
 `input` or `unconfirmed`, or its `AbortController` is aborted. In the last two
@@ -1194,8 +1452,8 @@ all the room before the buttons. A waiting row nudges its card into view; the Fi
 panel. Agents come from
 `GET /chat/chat-session/{id}/agents` (`lib/chat/hooks.ts:useChatSubagents`),
 which reads `load_session_agent_metadata` for the selected branch and keeps
-the `spawn_agent` children (`ChatConfiguration`; Deep Research workers are
-foreground): `id`, `path`, `status`, `stopped_by_user`, and the latest run's
+the `spawn_agent` children (`ChatConfiguration`; the research agents of a saved deep research response
+are left out): `id`, `path`, `status`, `stopped_by_user`, and the latest run's
 `started_at` (its response's `time_sent`), with no transcript. One more query
 (`db/chat_subagents.py:agent_run_summaries`) gives each latest run's `model`
 (`model_display_name`, copied from the spawning response when the run is
@@ -1223,19 +1481,30 @@ once. Otherwise the hook waits until the provider and chat session requests
 stop loading; a failed request also stops loading. While onboarding shows,
 the grid's bottom row is half the page less half the resting input bar's
 height, so the input is centered as on the plain welcome screen, steps grow upward, and the input's
-place does not depend on the previous layout or the load order.
-The step order is in `web/src/lib/onboarding/constants.ts:STEP_CONFIG`.
+place does not depend on the previous layout or the load order. That layout
+follows `web/src/lib/onboarding/hooks.ts:useOnboardingLayout`, not the visibility: it holds until the
+panel's `Presence` exit ends, so a finished flow animates out instead of
+snapping. When `web/src/lib/onboarding/constants.ts:DEBUG_FORCE_ONBOARDING` is true, the flow shows on every
+load for debugging.
+There are two fixed sequences in `web/src/lib/onboarding/constants.ts`:
+`ADMIN_STEPS` (intro, name, connect LLM, optional setup, finish) and
+`MEMBER_STEPS` (intro, name, finish). On the playground an admin gets the member
+steps too, since models come set up (`onboardingSteps`). Unless it was finished or dismissed, a
+user without a name always gets onboarding; otherwise, an admin with saved
+progress, or with no provider and no chat sessions, does.
+Without saved progress, either flow starts at the intro: a step is never skipped
+because it is already done (Connect LLM then shows done, with Next on). Only a
+saved step resumes mid-way.
 Dismissal and an admin's saved step live in `localStorage`, keyed by user id,
-so another browser starts again. The input lock is a comparison against
-`STEP_CONFIG[OnboardingStep.OptionalSetup].index` in the input bar's
-`disabled` prop in `AppPage`; a change to the step order must keep it.
+so another browser starts again. The input lock holds only for a panel that first showed while the current agent
+had no provider, and is kept per user. It is `useOnboardingInputLock`, a comparison against
+`STEP_CONFIG[OnboardingStep.OptionalSetup].index`; a change to the step order must keep it.
 
 **Action preference.** At send time `onSubmit` filters the selected Action through
 `web/src/lib/tools/chat.ts:effectiveChatPreference`, which keeps a built-in
 tool of the agent, else a saved integration action whose integration is on. Sending a message
 preserves the selected preference for later messages in that chat. Each request
-sends the current eligible selection, except Deep Research requests send no
-preference. A preference does not restrict which available tools may run.
+sends the current eligible selection. A preference does not restrict which available tools may run.
 [[plugins]] owns Action availability.
 
 **The development `/api` proxy.**
@@ -1251,11 +1520,11 @@ specific routes under `web/src/app/api/` take precedence over this one.
 
 **The rail and the sidebar.** The app shell is a thin rail of windows and a
 sidebar beside it. `web/src/sections/sidebar/AppRail.tsx:AppRail` is the rail:
-the fold control, then Chats, Agents, Scheduled and Customize, then the admin gear (admins only) and the account menu. `lib/sidebar/utils.ts:sidebarWindow`
+the fold control, then Chats, Agents, Scheduled and Customize, then the admin gear (admins only) and the account menu. On the playground, the workspace creator's getting-started card sits in the Chats panel's footer (`web/src/sections/playground-onboarding/GettingStartedFooter.tsx`), and a progress ring above the admin gear stands in for it wherever the card is out of view (`web/src/sections/playground-onboarding/GettingStartedRailTab.tsx`; [[multi-tenancy]]). `lib/sidebar/utils.ts:sidebarWindow`
 maps the path to a window, and the sidebar shows that window's content:
 Chat (`/app`, `/nrf`), Agents (`/app/agents/**`, and an agent's welcome screen `/app?agentId=…` before
 its first message, via `useSidebarWindow`; pinned agents; a catalog row opens
-that screen, its menu the details), Scheduled (`/app/scheduled-tasks/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
+that screen, its menu the details), Automations (`/app/automations/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
 Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebar`). `AppSidebar` and `AdminSidebar` both pass
 `AppRail` as the `rail` of `SidebarLayouts.Root`, so the rail is the same on app
 and admin pages. Open, the rail's top corner is the close button, and the
@@ -1294,11 +1563,12 @@ shows live status from the session store and unseen Done or Failed status
 from a separate store. The row has no tooltip; the status mark carries the
 status as its label. With no status mark, the row shows the relative update time
 at its end until hover. Right-click, or the context-menu key, opens the options
-menu at the pointer. Double-click renames. The menu has Regenerate title (a
-rename with `name: null` and `regenerate: true`, which replaces a saved name) and Mark as unread or Mark as read. Working shimmers
+menu at the pointer. Double-click renames. The menu has Regenerate Title (a
+rename with `name: null` and `regenerate: true`, which replaces a saved name) and Mark as Unread or Mark as Read. Working shimmers
 the title (`SidebarTab` `loading`). The other statuses put a mark at the row's
-end. On hover, the options button replaces the warning icon, error icon, or
-blue unseen dot for Done. Working (`loading`, `streaming` or `cancelling`), Needs
+end: a blue alert circle for Needs approval, a help circle for Question
+waiting, a red alert circle for Failed, or a blue unseen dot for Done. On hover,
+the options button replaces it. Working (`loading`, `streaming` or `cancelling`), Needs
 approval or Question waiting (`lib/chat/runStatus.ts:liveRunStatus`, from
 `readWaitingToolRequests`, less the requests that this client decided), and
 Failed or Done for a run that ended while its chat was not on screen.
@@ -1457,14 +1727,29 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     when it ends. Do not write `scrollTop` while the user scrolls: a following
     view catches up once the input settles. Keep native scroll anchoring on: a
     script write stops a trackpad fling.
-    **Opening a step reveals it.** When the user opens a run card or a step,
-    `lib/chatScroll/hooks.ts:useRevealOnOpen` waits `FOLD_OPEN_MS` for the fold
-    to reach its full height, then the action from the container's `prepareReveal` scrolls by the smaller of
-    the part of the row hidden below and the room above it. The footer's height (a
+    **Opening a card reveals it.** When the user opens a run card, or a step
+    outside one (a hoisted step),
+    `lib/chatScroll/hooks.ts:useRevealOnOpen` starts the action from the
+    container's `prepareReveal` at once: while the fold opens, each frame
+    scrolls a share (`REVEAL_EASE_SHARE`) of the smaller of the part of the row
+    hidden below and the room above it, so the row and the view move together.
+    Scroll input stops it, and a newer reveal takes over from an older one. A
+    row that needed no move, or that closed before the ease moved the view,
+    gives a view that followed back its `following` mode. Under reduced
+    motion, the reveal measures the row one frame after the toggle, once the
+    open state commits. A run card that mounts open with an open step (a
+    handover, `startOpen`) scrolls its list one time to show the latest open
+    step. Inside an open run card, its steps' folds sit
+    in a `Fold.ScrollArea`: an opening step scrolls the list in the same frame
+    as its JavaScript height animation, showing as much of it as fits;
+    the chat reveals the card only when the card itself opens, and a step's
+    toggle only stops a following view (`releaseFollowing`), so the card's
+    new height does not snap it to the end
+    (`lib/timeline/components/RunCard.tsx:useStepListScroll`). The footer's height (a
     spacer the height of the composer laid over the view) counts as hidden.
     It does nothing while the view follows a streaming reply (`isStreaming`) with
-    auto-scroll on, or when the user closes the row again during the wait, and
-    jumps instead of gliding under reduced motion. Otherwise it makes the view a
+    auto-scroll on, and jumps instead
+    of easing under reduced motion. Otherwise it makes the view a
     reading one, so the click's catch-up does not jump a following idle view to
     the end.
     **Turn anchoring is layout.** `sections/chat/ChatUI.tsx` groups each turn (a
@@ -1508,6 +1793,15 @@ Opening or deleting the chat clears its record. Signing out clears all records.
 - **The page-level `Dropzone` sets `noClick` and `noPaste`.** The input bar
   handles click and paste uploads. Without `noPaste`, one paste attaches the
   file twice.
+- **The model selector row separates ingress from egress.** What comes in
+  from the agent sits above it, near the reply: the requests dock and
+  read-aloud (`web/src/sections/input/ReadAloudCard.tsx`, rendered by
+  `web/src/views/AppPage.tsx` and the extension's `web/src/app/nrf/NRFPage.tsx`).
+  One read-aloud plays at a time: a message's read-aloud stops the one before
+  it (`VoiceModeProvider`'s `registerManualTTSStopHandler`). What goes out sits below it, near the composer:
+  the microphone, the queued messages, the edit banner and the queue error
+  (`web/src/sections/input/AppInputBar.tsx`). A new widget above the composer
+  takes the side of its direction.
 
 ---
 

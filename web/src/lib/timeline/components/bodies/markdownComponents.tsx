@@ -2,7 +2,6 @@ import type { Components } from "react-markdown";
 import { Text } from "@opal/components";
 import { richNodes } from "@opal/utils";
 
-// Expanded view: normal spacing between paragraphs/lists
 export const mutedTextMarkdownComponents = {
   p: ({ children, dir }: { children?: React.ReactNode; dir?: string }) => (
     // A real `p` keeps `li > p` intact; Text takes no className for the margin.
@@ -45,7 +44,6 @@ export const mutedTextMarkdownComponents = {
   ),
 } satisfies Partial<Components>;
 
-// Collapsed view: no spacing for compact display
 export const collapsedMarkdownComponents = {
   p: ({ children, dir }: { children?: React.ReactNode; dir?: string }) => (
     // A real `p` keeps `li > p` intact; Text takes no className for the margin.

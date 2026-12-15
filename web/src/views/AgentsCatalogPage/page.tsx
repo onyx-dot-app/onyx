@@ -10,15 +10,14 @@ import { checkUserOwnsAgent } from "@/lib/agents/utils";
 import { useAgents } from "@/lib/agents/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { Section, SettingsLayouts } from "@opal/layouts";
-import { NoItems, NoResults } from "@/lib/common/components";
+import { SearchableListBody } from "@/lib/common/components";
 import { useNavigation } from "@opal/navigation";
 import { Button, InputTypeIn } from "@opal/components";
 import { SvgPlus } from "@opal/icons";
 import { useAgentsFilters } from "@/sections/agents/AgentsFilters";
 import { AgentRow } from "@/sections/agents/AgentRow";
-import { CustomizeGroup } from "@/sections/customize/CustomizeList";
+import CustomizeGroup from "@/sections/customize/CustomizeGroup";
 
-// e2e locator, not user copy.
 const NEW_AGENT_BUTTON_ARIA_LABEL = "AgentsPage/new-agent-button";
 
 const AGENT_GROUPS = ["featured", "mine", "others"] as const;
@@ -34,7 +33,6 @@ export default function AgentsCatalogPage() {
   // One viewer for the listing, so the id lives here rather than in whichever
   // row happened to be clicked.
   const [viewedAgentId, setViewedAgentId] = useState<number | null>(null);
-  // The row that opened the viewer: focus goes back to it on close.
   const viewerOpenerRef = useRef<HTMLElement | null>(null);
   function openViewer(agentId: number) {
     const opener = document.activeElement;
@@ -118,21 +116,17 @@ export default function AgentsCatalogPage() {
       />
 
       <SettingsLayouts.Body>
-        {/* A typed search reads as "nothing matched" even when there are no
-            agents at all: that is what the user just asked. */}
-        {visible.length === 0 && searchQuery.trim() !== "" ? (
-          <NoResults item={t("navigation.empty.item")} />
-        ) : visible.length === 0 ? (
-          <NoItems
-            item={t("navigation.empty.item")}
-            description={
-              nonBuiltinAgents.length === 0
-                ? t("navigation.empty.description")
-                : t("navigation.empty.filteredDescription")
-            }
-          />
-        ) : (
-          AGENT_GROUPS.map((group) => (
+        <SearchableListBody
+          query={searchQuery}
+          hasMatches={visible.length > 0}
+          item={t("navigation.empty.item")}
+          emptyDescription={
+            nonBuiltinAgents.length === 0
+              ? t("navigation.empty.description")
+              : t("navigation.empty.filteredDescription")
+          }
+        >
+          {AGENT_GROUPS.map((group) => (
             <CustomizeGroup
               key={group}
               title={t(`navigation.sections.${group}.title`)}
@@ -149,8 +143,8 @@ export default function AgentsCatalogPage() {
                   />
                 ))}
             </CustomizeGroup>
-          ))
-        )}
+          ))}
+        </SearchableListBody>
       </SettingsLayouts.Body>
     </SettingsLayouts.Root>
   );

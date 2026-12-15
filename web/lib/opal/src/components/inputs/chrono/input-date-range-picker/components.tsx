@@ -5,6 +5,7 @@ import { endOfDay, format, isSameDay, startOfDay, subDays } from "date-fns";
 import { Calendar } from "@opal/components/calendar/components";
 import { Popover } from "@opal/components/popover/components";
 import { SelectButton } from "@opal/components/buttons/select-button/components";
+import { InputChoiceStrip } from "@opal/components/inputs/input-choice/components";
 import { SvgCalendar } from "@opal/icons";
 import { useOpalStrings, type OpalStrings } from "@opal/strings";
 import type { RichStr } from "@opal/types";
@@ -12,6 +13,7 @@ import {
   InputTooltip,
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
+import { InputLoader } from "@opal/components/inputs/loading";
 
 export const THIRTY_DAYS = "1M";
 
@@ -102,6 +104,7 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
   size = "md",
   disabled: disabledProp,
   tooltip,
+  loading = false,
 }: {
   value: DateRange;
   onValueChange: (value: DateRange) => void;
@@ -110,8 +113,14 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
   disabled?: boolean;
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
+  /**
+   * Work behind the field is running, such as loading data for the range. A
+   * spinner shows at the group's end; the presets stay fully usable.
+   */
+  loading?: boolean;
 }) {
-  const disabled = useInputDisabled(disabledProp);
+  // A date range filters what is shown, so a read-only page keeps it.
+  const disabled = useInputDisabled(disabledProp, true);
   const strings = useOpalStrings();
   const buttonSize = size === "sm" ? "sm" : "md";
   const [isOpen, setIsOpen] = useState(false);
@@ -150,11 +159,10 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
 
   return (
     <InputTooltip tooltip={tooltip}>
-      <div
-        className="inline-flex max-w-full shrink-0 items-center overflow-x-auto rounded-12 border border-border-02 bg-background-tint-03 p-0.5"
-        role="group"
+      <InputChoiceStrip
         aria-label={strings.dateRange}
         data-testid="admin-date-range-selector"
+        aria-busy={loading || undefined}
       >
         {PRESETS.map((preset) => {
           const active = !isOpen && activePreset?.label === preset.label;
@@ -255,13 +263,14 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
                   setIsOpen(false);
                 }}
                 numberOfMonths={1}
-                // The row can disable the input while its calendar is open.
                 disabled={(date) => disabled || date > new Date()}
               />
             </div>
           </Popover.Content>
         </Popover>
-      </div>
+        {/* At the group's end; the presets stay usable. */}
+        {loading && <InputLoader />}
+      </InputChoiceStrip>
     </InputTooltip>
   );
 });

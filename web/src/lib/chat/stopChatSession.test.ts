@@ -253,8 +253,6 @@ test("Stop after the accepted stream ended stops the queued turn that followed i
 });
 
 test("Stop reaches a server turn that has not published its stream", async () => {
-  // A refresh found the server preparing a queued turn: no local send and no
-  // stream yet.
   useChatSessionStore.getState().updateSessionData("session", {
     chatState: "streaming",
     sendAcknowledged: undefined,

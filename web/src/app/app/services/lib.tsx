@@ -1,5 +1,6 @@
 import { DocumentInfoPacket, StreamStopInfo } from "@/lib/search/types";
 import type { ChatToolOptions } from "@/lib/tools/types";
+import type { ChromeContext } from "@/lib/extension/chromeContext";
 import { mutate } from "swr";
 import { handleSSEStream } from "@/lib/search/streamingUtils";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -179,7 +180,6 @@ export interface LLMOverride {
 export interface SendMessageParams {
   message: string;
   fileDescriptors?: FileDescriptor[];
-  // What the user tagged in the message with `@`, one per tile.
   mentions?: ComposedMention[];
   parentMessageId: number | null;
   chatSessionId: string;
@@ -187,19 +187,19 @@ export interface SendMessageParams {
   // is a preference; invocation is not guaranteed.
   toolOptions: ChatToolOptions;
   signal?: AbortSignal;
-  deepResearch?: boolean;
-  // LLM override parameters
   modelProvider?: string;
   modelVersion?: string;
   modelConfigurationId?: number | null;
   temperature?: number;
-  // Multi-model: send multiple LLM overrides for parallel generation
   llmOverrides?: LLMOverride[];
-  // Origin of the message for telemetry tracking
   origin?: MessageOrigin;
   // Additional context injected into the LLM call but not stored/shown in chat.
   // Used e.g. by Chrome extension "Read this tab" feature.
   additionalContext?: string;
+  // The extension side panel's Chrome window and tab
+  chromeContext?: ChromeContext | null;
+  // The chat's "Your Chrome" switch, when the user flipped it
+  browser?: "chrome" | "sandbox" | null;
 }
 
 export class ChatSendRejectedError extends Error {}
@@ -215,7 +215,6 @@ export async function* sendMessage({
   chatSessionId,
   toolOptions,
   signal,
-  deepResearch,
   modelProvider,
   modelVersion,
   modelConfigurationId,
@@ -223,8 +222,9 @@ export async function* sendMessage({
   llmOverrides,
   origin,
   additionalContext,
+  chromeContext,
+  browser,
 }: SendMessageParams): AsyncGenerator<PacketType, void, unknown> {
-  // Build payload for new send-chat-message API
   const payload = {
     message: message,
     chat_session_id: chatSessionId,
@@ -232,7 +232,6 @@ export async function* sendMessage({
     file_descriptors: fileDescriptors,
     mentions: requestMentions(mentions ?? []),
     tool_options: toolOptions,
-    deep_research: deepResearch ?? false,
     llm_override:
       temperature || modelVersion || modelConfigurationId != null
         ? {
@@ -242,16 +241,14 @@ export async function* sendMessage({
             model_configuration_id: modelConfigurationId ?? null,
           }
         : null,
-    // Multi-model: list of LLM overrides for parallel generation
     llm_overrides: llmOverrides ?? null,
     // Default to "unknown" for consistency with backend; callers should set explicitly
     origin: origin ?? "unknown",
     additional_context: additionalContext ?? null,
-    // The user's IANA time zone, for times the agent reads or schedules.
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    // The web chat shows responses that background agents start later.
+    chrome_context: chromeContext ?? null,
+    browser: browser ?? null,
     accepts_follow_ups: true,
-    // The web chat updates the sidebar when the server names a new chat.
     accepts_chat_session_name: true,
   };
 
@@ -283,6 +280,8 @@ export async function* sendMessage({
         reset_at: data.reset_at,
         retry_after_seconds: data.retry_after_seconds,
         model: data.model,
+        limit_type: data.limit_type,
+        policy: data.policy,
       };
       const streamingError: StreamingError = {
         error: data.detail ?? "You've reached your usage limit.",
@@ -348,14 +347,16 @@ async function* withoutHeartbeats(
 }
 
 // Cursors apply only to the named stream and its retained packet prefix.
+// A shared reader reads a public chat through its share link.
 export async function* resumeStream(
   chatSessionId: string,
   streamId: number,
   cursor: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  { shared = false }: { shared?: boolean } = {}
 ): AsyncGenerator<PacketType | StreamCursor, void, unknown> {
   const response = await fetch(
-    `/api/chat/chat-session/${chatSessionId}/resume-stream?stream_id=${streamId}&cursor=${cursor}`,
+    `/api/chat/chat-session/${chatSessionId}/resume-stream?stream_id=${streamId}&cursor=${cursor}${shared ? "&is_shared=True" : ""}`,
     { signal }
   );
 
@@ -524,8 +525,6 @@ export function processRawChatHistory(
     }
 
     const message: Message = {
-      // for existing messages, use the message_id as the nodeId
-      // all that matters is that the nodeId is unique for a given chat session
       nodeId: messageInfo.message_id,
       messageId: messageInfo.message_id,
       responseStatus: messageInfo.response_status,
@@ -552,9 +551,9 @@ export function processRawChatHistory(
       packets: packetsForMessage || [],
       currentFeedback: messageInfo.current_feedback as FeedbackType | null,
       timeSent: messageInfo.time_sent,
-      // Multi-model answer generation
       preferredResponseId: messageInfo.preferred_response_id ?? null,
       modelDisplayName: messageInfo.model_display_name ?? null,
+      isMultiModelResponse: messageInfo.is_multi_model_response,
     };
 
     // Only agent messages carry these fields, so that a reloaded message is
@@ -583,7 +582,6 @@ export function processRawChatHistory(
     }
   });
 
-  // Populate childrenMessageIds for each message
   parentMessageChildrenMap.forEach((childrenIds, parentId) => {
     childrenIds.sort((a, b) => a - b);
     const parentMesage = messages.get(parentId);

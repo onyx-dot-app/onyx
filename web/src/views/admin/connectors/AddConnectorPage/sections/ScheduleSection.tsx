@@ -75,7 +75,6 @@ export default function ScheduleSection({
   disabled,
 }: ScheduleSectionProps) {
   const t = useTranslations("admin.connectorsList.scheduled");
-  // A cleared field shows the backend's default, which a new form starts at.
   const settings = useSettings();
   const placeholderOf = (seconds: number | undefined, unit: number) =>
     seconds === undefined ? undefined : String(seconds / unit);

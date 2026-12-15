@@ -102,7 +102,6 @@ def test_unknown_call_in_mixed_batch_gets_failure_response(
     packet_types = [packet["obj"]["type"] for packet in response.packets]
     assert packet_types.count(StreamingType.SEARCH_TOOL_START.value) == 2
 
-    # Batched retrieval preserves each model call and its matching result.
     _, answer_request = mock_llm.requests_in("chat")
     assert _assistant_tool_call_ids(answer_request) == [
         ["call_search_alpha", "call_search_beta", "call_unknown_tool"]

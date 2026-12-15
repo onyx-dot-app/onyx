@@ -162,7 +162,8 @@ upstream, and records the span.
 9. `passthrough-tracks-managed-cost` **A passthrough must also call
    `llm._track_llm_cost`.** It bypasses `LitellmLLM`, so the managed-key cost
    counter does not run by itself. `llm/multi_llm.py:LitellmLLM._track_llm_cost`
-   counts only Onyx-managed keys when usage limits are on. Without the call,
+   counts only providers on Onyx's credentials (`is_onyx_managed_provider`)
+   when usage limits are on. Without the call,
    the cloud cost cap undercounts. Per-user usage still comes from the spans.
 10. `trace-inside-stream-worker` **Open the trace inside the stream worker.** A
     span opened in the endpoint is not active in the worker thread. Do not

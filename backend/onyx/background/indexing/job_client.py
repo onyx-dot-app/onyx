@@ -77,7 +77,6 @@ def _initializer(
     become_child_subreaper()
     install_sigterm_drain()
 
-    # 1. Get tenant_id from args or fallback to default
     tenant_id = POSTGRES_DEFAULT_SCHEMA
     for arg in reversed(args):
         if isinstance(arg, str) and arg.startswith(TENANT_ID_PREFIX):
@@ -87,23 +86,18 @@ def _initializer(
     # 2. Set the tenant context before running anything
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
 
-    # Reset the engine in the child process
     SqlEngine.reset_engine()
 
-    # Optionally set a custom app name for database logging purposes
     SqlEngine.set_app_name(POSTGRES_CELERY_WORKER_INDEXING_CHILD_APP_NAME)
 
-    # Initialize a new engine with desired parameters
     SqlEngine.init_engine(
         pool_size=4, max_overflow=12, pool_recycle=60, pool_pre_ping=True
     )
 
     # The parent worker reports this container; the child only delivers its counters.
     start_telemetry("indexing", report_process=False)
-    # Nothing scrapes this process: the worker serves its metrics.
     start_relay_writer()
 
-    # Proceed with executing the target function
     try:
         return func(*args, **kwargs)
     except SimpleJobException as e:
@@ -124,7 +118,6 @@ def _initializer(
         stop_telemetry(flush_timeout=EXIT_FLUSH_SECONDS)
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
-        # os._exit entrypoints skip this finally and drain themselves
         reaped = reap_children_before_exit()
         if reaped:
             logger.info("Spawned worker child reaped %s orphaned processes.", reaped)

@@ -27,12 +27,8 @@ import { useFormatBytes } from "@/hooks/useFormatBytes";
 import { getFileIcon } from "@/lib/utils";
 
 export interface PublishedFilesPanel {
-  // The chat whose files the panel's Files list shows
   chatId: string | null;
-  // Opens a file's preview in the panel, pinned to its version when
-  // `pinVersion` is set, else following the newest version
   openFile: (file: PublishedFile, pinVersion?: boolean) => void;
-  // Shows the panel's Files list
   showFiles: () => void;
 }
 
@@ -43,7 +39,6 @@ export interface PublishedFilesPanel {
 export const PublishedFilesPanelContext =
   createContext<PublishedFilesPanel | null>(null);
 
-// The panel's Files list shows the rest
 const MAX_CARDS = 5;
 
 interface PublishedFileCardsProps {
@@ -79,7 +74,6 @@ export function PublishedFileCards({ files }: PublishedFileCardsProps) {
       setPreviewing(file);
       previewModal.toggle(true);
     });
-  // Stable per file: PreviewModal refetches when this object changes
   const presentingDocument = useMemo<MinimalOnyxDocument>(
     () => ({
       document_id: previewing?.file_id ?? "",
@@ -113,7 +107,6 @@ export function PublishedFileCards({ files }: PublishedFileCardsProps) {
             <Card padding={0} border="solid">
               <AttachmentItemButton
                 icon={getFileIcon(file.name)}
-                // A flex item: stripped, not isolated
                 title={publishedFileLabel(file)}
                 // The path tells cards of one shown name apart. Its code span
                 // is an LTR isolate, so it cannot reorder the type and size.

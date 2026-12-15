@@ -39,8 +39,6 @@ def _unguarded_route() -> APIRoute:
 
 class TestScopedPatPermittedOnRoute:
     def test_unrestricted_token_always_permitted(self) -> None:
-        # None scopes == session / unrestricted PAT / API key — gate is a no-op,
-        # even on an unguarded route.
         assert _scoped_pat_permitted_on_route(None, _unguarded_route())
 
     def test_scoped_token_allowed_on_require_permission_route(self) -> None:

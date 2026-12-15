@@ -67,7 +67,6 @@ def test_a_narrower_allowlist_excludes_the_default_types() -> None:
 
 
 def test_the_fallback_can_clamp_instead_of_downloading() -> None:
-    # The logo routes serve an inert raster type rather than forcing a download.
     resolved, headers = resolve_inline_disposition(
         "image/svg+xml",
         inline_types=frozenset({"image/png", "image/jpeg"}),
@@ -176,6 +175,8 @@ def test_content_disposition_names_an_empty_filename() -> None:
         ("chart", "image/png;base64", "chart.png"),
         ("Q3 Deck.pptx", PPTX_MIME_TYPE, "Q3 Deck.pptx"),
         ("notes.md", "text/plain", "notes.md"),
+        ("voice", "audio/wav", "voice.wav"),
+        ("voice", "audio/ogg; codecs=opus", "voice.ogg"),
         ("blob", "application/octet-stream", "blob"),
         ("blob", "application/x-onyx-unknown", "blob"),
     ],

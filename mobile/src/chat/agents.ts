@@ -3,7 +3,6 @@ import type { ToolSnapshot } from "@/chat/tools";
 
 export const DEFAULT_AGENT_ID = 0;
 
-// Backend StarterMessage is exactly {name, message} — no description.
 export interface AgentStarterMessage {
   name: string;
   message: string;
@@ -74,7 +73,6 @@ export function resolveLiveAgent({
 
   if (selectedAgentId != null) {
     const selected = agents.find((a) => a.id === selectedAgentId);
-    // Ignore an explicit default-agent (id 0) selection when the workspace disables it.
     if (
       selected &&
       !(disableDefaultAssistant && selected.id === DEFAULT_AGENT_ID)

@@ -1,5 +1,13 @@
-import { fireEvent, render, screen } from "@tests/setup/test-utils";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  userEvent,
+  waitFor,
+} from "@tests/setup/test-utils";
 import { Table, type TableColumn } from "@opal/components";
+import { SvgUser } from "@opal/icons";
 
 interface Row {
   id: string;
@@ -51,7 +59,6 @@ describe("Table header, footer and paging", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     expect(screen.getByText("Row c")).toBeInTheDocument();
 
-    // A search outside the table leaves one row, which is on page 1.
     rerender(
       <Table
         items={ROWS.slice(0, 1)}
@@ -88,7 +95,10 @@ describe("Table selection", () => {
       <Table
         items={ROWS}
         columns={[
-          { kind: "qualifier", canSelect: (row) => row.id !== "b" },
+          {
+            kind: "qualifier",
+            selectDisabledReason: (row) => (row.id === "b" ? "Locked" : null),
+          },
           ...COLUMNS,
         ]}
         getRowId={(row) => row.id}
@@ -106,7 +116,10 @@ describe("Table selection", () => {
     render(
       <Table
         items={ROWS}
-        columns={[{ kind: "qualifier", canSelect: () => false }, ...COLUMNS]}
+        columns={[
+          { kind: "qualifier", selectDisabledReason: () => "Locked" },
+          ...COLUMNS,
+        ]}
         getRowId={(row) => row.id}
         selectionBehavior="multi-select"
       />
@@ -121,7 +134,11 @@ describe("Table selection", () => {
       <Table
         items={ROWS}
         columns={[
-          { kind: "qualifier", canSelect: (row: Row) => row.id === "a" },
+          {
+            kind: "qualifier",
+            selectDisabledReason: (row: Row) =>
+              row.id === "a" ? null : "Locked",
+          },
           ...COLUMNS,
         ]}
         getRowId={(row) => row.id}
@@ -132,5 +149,106 @@ describe("Table selection", () => {
     expect(
       screen.getByRole("checkbox", { name: "Select all" })
     ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("shows why a row cannot be selected", async () => {
+    const user = userEvent.setup();
+    render(
+      <Table
+        items={ROWS}
+        columns={[
+          {
+            kind: "qualifier",
+            selectLabel: (row) => `Select ${row.name}`,
+            selectDisabledReason: (row) =>
+              row.id === "b" ? "Row b is locked." : null,
+          },
+          ...COLUMNS,
+        ]}
+        getRowId={(row) => row.id}
+        selectionBehavior="multi-select"
+      />
+    );
+
+    const blocked = screen.getByRole("checkbox", { name: "Select Row b" });
+    expect(blocked).toHaveAttribute("aria-disabled", "true");
+    expect(blocked).toHaveAccessibleDescription("Row b is locked.");
+    expect(
+      screen.getByRole("checkbox", { name: "Select Row a" })
+    ).not.toHaveAccessibleDescription();
+
+    await user.hover(blocked);
+    await waitFor(() => {
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Row b is locked.");
+    });
+  });
+
+  it("lets the keyboard reach the reason of a row that cannot be selected", async () => {
+    const user = userEvent.setup();
+    const onSelectionChange = jest.fn();
+    render(
+      <Table
+        items={ROWS}
+        columns={[
+          {
+            kind: "qualifier",
+            content: "icon",
+            icon: () => SvgUser,
+            selectLabel: (row) => `Select ${row.name}`,
+            selectDisabledReason: (row) =>
+              row.id === "b" ? "Row b is locked." : null,
+          },
+          ...COLUMNS,
+        ]}
+        getRowId={(row) => row.id}
+        selectionBehavior="multi-select"
+        onSelectionChange={onSelectionChange}
+      />
+    );
+
+    const blocked = screen.getByRole("checkbox", { name: "Select Row b" });
+    for (let step = 0; step < 10 && document.activeElement !== blocked; step++)
+      await user.tab();
+    expect(blocked).toHaveFocus();
+    expect(blocked).toHaveAttribute("aria-disabled", "true");
+    await waitFor(() => {
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Row b is locked.");
+    });
+
+    await user.keyboard(" ");
+    await user.keyboard("{Enter}");
+    expect(onSelectionChange).not.toHaveBeenCalled();
+    expect(blocked).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("keeps a focused checkbox focused when its row's reason comes and goes", () => {
+    function renderWithReason(reason: string | null) {
+      return (
+        <Table
+          items={ROWS}
+          columns={[
+            {
+              kind: "qualifier",
+              selectLabel: (row) => `Select ${row.name}`,
+              selectDisabledReason: (row) => (row.id === "b" ? reason : null),
+            },
+            ...COLUMNS,
+          ]}
+          getRowId={(row) => row.id}
+          selectionBehavior="multi-select"
+        />
+      );
+    }
+    const { rerender } = render(renderWithReason("Row b is locked."));
+    const checkbox = screen.getByRole("checkbox", { name: "Select Row b" });
+    act(() => checkbox.focus());
+
+    rerender(renderWithReason(null));
+    expect(checkbox).toHaveFocus();
+    expect(checkbox).not.toHaveAttribute("aria-disabled");
+
+    rerender(renderWithReason("Row b is locked."));
+    expect(checkbox).toHaveFocus();
+    expect(checkbox).toHaveAttribute("aria-disabled", "true");
   });
 });

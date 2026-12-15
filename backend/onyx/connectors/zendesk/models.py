@@ -44,7 +44,6 @@ class ZendeskGroup(BaseModel):
 
 class ZendeskOrganization(BaseModel):
     id: int
-    # Whether the organization's end users can read each other's tickets.
     shared_tickets: bool = False
     tags: list[str] = []
 
@@ -63,7 +62,6 @@ class ZendeskCustomRole(BaseModel):
     id: int
     # A ZendeskTicketAccess value; unknown values grant nothing.
     ticket_access: str | None = None
-    # "full" makes the role a Guide manager, who reads every article.
     forum_access: str | None = None
 
 
@@ -76,7 +74,6 @@ class ZendeskMembership(BaseModel):
 
 class ZendeskUserSegment(BaseModel):
     id: int
-    # "signed_in_users" or "staff".
     user_type: str
     tags: list[str] = []
     or_tags: list[str] = []

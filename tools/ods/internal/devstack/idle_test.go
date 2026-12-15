@@ -13,6 +13,9 @@ func gitRepo(t *testing.T) string {
 	root := t.TempDir()
 	for _, args := range [][]string{
 		{"init", "-q"},
+		// A commit starts a detached `git maintenance` that creates and
+		// removes .git/objects/maintenance.lock while age walks .git.
+		{"config", "maintenance.auto", "false"},
 		{"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init"},
 	} {
 		cmd := exec.Command("git", args...)
@@ -25,8 +28,6 @@ func gitRepo(t *testing.T) string {
 	return root
 }
 
-// age sets the modification time of every file in the repository, including
-// .git, to when.
 func age(t *testing.T, root string, when time.Time) {
 	t.Helper()
 	err := filepath.Walk(root, func(path string, _ os.FileInfo, err error) error {

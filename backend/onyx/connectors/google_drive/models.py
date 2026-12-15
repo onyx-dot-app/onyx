@@ -99,45 +99,31 @@ class RetrievedDriveFile(BaseModel):
     error should be set and later propagated as a ConnectorFailure.
     """
 
-    # The file that was retrieved
     drive_file: GoogleDriveFileType
 
-    # The email of the user that the file was retrieved by impersonating
     user_email: str
 
-    # The id of the parent folder or drive of the file
     parent_id: str | None = None
 
-    # Any unexpected error that occurred while retrieving the file.
-    # In particular, this is not used for 403/404 errors, which are expected
-    # in the context of impersonating all the users to try to retrieve all
-    # files from all their Drives and Folders.
     error: Exception | None = None
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
 
 class DriveListingPayload(ListingPayload):
-    # The user whose listing returned the file. This user can read it.
     retriever_email: str
     # The file fields from the listing. With them, conversion does not
     # fetch the file's metadata again. None for stubs stored before this
     # field existed.
     drive_file: dict[str, Any] | None = None
-    # Users who can read the file, in addition to `retriever_email`.
-    # Conversion spreads its reads over them.
     reader_emails: list[str] = Field(default_factory=list)
-    # Folder names from the root to the file's parent, as the listing user
-    # sees them. None: conversion builds the path itself.
     folder_path: list[str] | None = None
 
 
 class ListingPartitionKind(str, Enum):
     """What one partition of the parallel listing lists."""
 
-    # A shared drive, listed as one of its members.
     SHARED_DRIVE = "shared_drive"
-    # The files a user owns.
     MY_DRIVE = "my_drive"
     # All files a user sees. Files that another partition covers are dropped.
     SHARED_WITH_USER = "shared_with_user"
@@ -150,20 +136,12 @@ class ListingPartition(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     kind: ListingPartitionKind
-    # A drive id for a shared drive, a folder id for a folder subtree, a user
-    # email for the other kinds.
     key: str
 
 
 class ListingShardKind(str, Enum):
-    # Files other than folders, in the shard's modifiedTime range.
     FILES = "files"
-    # All folders of the partition, or with folder_id the subfolders of one
-    # folder. It has no time range and does not split.
     FOLDERS = "folders"
-    # The files in the shard's range and the subfolders of one folder of a
-    # folder subtree. A folder with more than one page becomes a FILES and a
-    # FOLDERS shard of that folder.
     SUBTREE = "subtree"
 
 
@@ -174,7 +152,6 @@ class ListingShard(BaseModel):
 
     id: int
     partition: ListingPartition
-    # The user the shard lists as.
     principal: str
     kind: ListingShardKind = ListingShardKind.FILES
     t0: int
@@ -201,7 +178,6 @@ class ListingShard(BaseModel):
     # them. With the frontier they give the density of the range so far.
     kept_files: int = 0
     kept_since_ms: int | None = None
-    # Ids at the start of the range that an earlier shard already listed.
     skip_ids: list[str] = []
     # Lists only the files of this owner. Set on a shared-with-user shard
     # that lists again the files of an owner whose My Drive partition failed.
@@ -217,8 +193,6 @@ class ListingShard(BaseModel):
     # True when the shard has no upper bound: it lists every file modified at
     # t0 or later, and t1 is not used. Such a shard does not split.
     open_end: bool = False
-    # The folder whose children the shard lists. Set on each shard of a
-    # folder subtree.
     folder_id: str | None = None
     # The folders that this walk reached through a shortcut, from the root
     # down. A shortcut to one of them, or to the root, is not followed again,
@@ -232,11 +206,8 @@ class UnlistedParent(BaseModel):
     drive, or as the owner of a My Drive child: that user can usually read
     the folder. Then each user who saw a child, in turn."""
 
-    # The shared drive of a child. Shared drive folders are in the same drive.
     drive_id: str | None = None
-    # The owner of a My Drive child, who usually owns the folder too.
     owner: str | None = None
-    # Users who saw a child, as indexes into DriveListingState.reader_emails.
     readers: list[int] = []
 
 
@@ -245,15 +216,11 @@ class DriveListingState(BaseModel):
     Its size follows the drives, the users and the open shards, not the
     files."""
 
-    # The window of the listing, [t0, t1) in milliseconds.
     window_t0: int
     window_t1: int
     # Partitions with no shard yet, in the order they start.
     pending_partitions: list[ListingPartition] = []
-    # Partitions whose listing began, with the user and whether it is exact.
-    # A later call with a later window end adds a shard for each of them.
     started_partitions: list[tuple[ListingPartition, str, bool]] = []
-    # Open shards by id.
     shards: dict[int, ListingShard] = {}
     next_shard_id: int = 0
     # Coverage: drives (complete listings only) and owners whose listing has
@@ -262,17 +229,12 @@ class DriveListingState(BaseModel):
     listed_owners: set[str] = set()
     # The worker limit the last call ended with. The next call starts from it.
     concurrency_limit: int | None = None
-    # Running count of the files the listing yielded that pass the metadata
-    # check.
     docs_by_type: dict[DocumentTypeLabel, int] = {}
     # Bytes per type. Only files that Drive lists with a size add to it.
     bytes_by_type: dict[DocumentTypeLabel, int] = {}
     # True after open_window_end: shards that start from now on have no
     # upper bound.
     open_end: bool = False
-    # Requested folder id -> shared drive id, for a folder that no usable
-    # user can walk and that a full listing of its drive covers. If that
-    # listing fails, the folder is unreachable.
     folders_covered_by_drive: dict[str, str] = {}
     # Each user who saw a child of an unlisted parent, once. UnlistedParent
     # keeps indexes into this list, so a folder that many users see costs a
@@ -348,8 +310,6 @@ class DriveListingState(BaseModel):
     # only when a user could read it, never the "Shared Drive <id>" fallback.
     drive_names: dict[str, str] = {}
     my_drive_root_ids: dict[str, str] = {}
-    # Shared drive id -> its direct user members in the domain. Any of them
-    # can read a file of the drive.
     drive_member_emails: dict[str, list[str]] = {}
 
     @property
@@ -382,8 +342,6 @@ class GoogleDriveCheckpoint(ConnectorCheckpoint):
 
     # --- Listing state. Sized by drives and users, never by documents.
 
-    # Drive id -> the email that listed it. A drive here and not in
-    # incomplete_drive_ids is fully covered.
     organizer_email_by_drive_id: dict[str, str] = {}
 
     # Drives listed by someone who is not an organizer, or by nobody, so
@@ -399,8 +357,6 @@ class GoogleDriveCheckpoint(ConnectorCheckpoint):
     # listing would delete every document indexed from them.
     unreachable_target_ids: set[str] = set()
 
-    # Users whose My Drive or shared-with-me listing Drive denied this run.
-    # Their files are missing from the listing counts.
     denied_listing_emails: set[str] = set()
 
     # State of the shard engine. None before the first call of an attempt.
@@ -495,8 +451,6 @@ class GoogleDriveAuth(BaseModel):
 
     kind: GoogleCredentialKind
     primary_admin_email: str
-    # The credential to store when loading it refreshed the OAuth token, else
-    # None.
     refreshed_credential_json: dict[str, str] | None = None
 
 
@@ -512,5 +466,4 @@ class GoogleSharedDrive(BaseModel):
 
 class GoogleGroupMember(BaseModel):
     email: str | None
-    # USER, GROUP or CUSTOMER.
     type: str | None

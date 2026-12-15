@@ -10,7 +10,6 @@ import {
   SvgServer,
 } from "@opal/icons";
 
-// Helper functions to identify specific tools
 const isSearchTool = (tool: ToolSnapshot): boolean => {
   return (
     tool.in_code_tool_id === "SearchTool" ||
@@ -56,9 +55,4 @@ export function getIconForAction(
   if (isKnowledgeGraphTool(action)) return SvgServer;
   if (isOpenUrlTool(action)) return SvgLink;
   return SvgCpu;
-}
-
-// Check if the agent has either search tool or web search tool available
-export function hasSearchToolsAvailable(tools: ToolSnapshot[]): boolean {
-  return tools.some((tool) => isSearchTool(tool) || isWebSearchTool(tool));
 }

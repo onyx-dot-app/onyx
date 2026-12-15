@@ -23,6 +23,7 @@ from functools import partial
 import sqlalchemy as sa
 from alembic import op
 
+from onyx.db.engine.migration_catalog import column_names
 from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 revision = "2f930589ddab"
@@ -89,11 +90,7 @@ def _build_parent_index(name: str, table: str, column: str) -> None:
 def upgrade() -> None:
     bind = op.get_bind()
     schema: str = bind.execute(sa.text("SELECT current_schema()")).scalar_one()
-    columns = {
-        column["name"]
-        for column in sa.inspect(bind).get_columns("chat_input", schema=schema)
-    }
-    if "invoking_tool_call_id" not in columns:
+    if "invoking_tool_call_id" not in column_names(bind, "chat_input", schema):
         with_bounded_lock_wait(bind, _add_agent_columns, "Adding agent columns")
     for name, table, column in PARENT_INDEXES:
         with_bounded_lock_wait(

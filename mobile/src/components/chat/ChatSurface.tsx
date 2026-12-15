@@ -59,7 +59,6 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
     ? sessions.find((chatSession) => chatSession.id === sessionId)
     : undefined;
 
-  // Landing: agent from the route param. Existing session: its creation-time persona wins.
   const parsedAgentId = agentIdParam != null ? Number(agentIdParam) : NaN;
   // Only a non-negative integer id is honored; a bogus deep-link param (Infinity/float/negative)
   // falls back to the default persona.
@@ -96,7 +95,6 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
   // one a new session would be created with.
   const isDefaultAgent =
     (liveAgent?.id ?? selectedAgentId ?? DEFAULT_AGENT_ID) === DEFAULT_AGENT_ID;
-  // re-attaches to an in-flight run when opened cold
   useChatSessionController(sessionId);
 
   // Per-conversation draft, keyed so navigation restores it and it can't leak across the

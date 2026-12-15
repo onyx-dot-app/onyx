@@ -58,7 +58,6 @@ func (s ManagedState) record() *journal.Managed {
 	return r
 }
 
-// mountsRecord is the journal form of the mounts other than skills.
 func mountsRecord(ms map[string]ManagedState) map[string]*journal.Managed {
 	if len(ms) == 0 {
 		return nil
@@ -81,7 +80,6 @@ func mountsFromRecord(rs map[string]*journal.Managed) map[string]ManagedState {
 	return out
 }
 
-// newMounts is the state of a new VM's mounts other than skills.
 func newMounts(mounts []string) map[string]ManagedState {
 	var out map[string]ManagedState
 	for _, name := range mounts {
@@ -243,8 +241,6 @@ func (m *Manager) SwapManaged(ctx context.Context, mount string, img ManagedImag
 	return out
 }
 
-// beginSwap marks the VM as swapping. Create and Stop of the sandbox wait
-// for the swap to end.
 func (m *Manager) beginSwap(ctx context.Context, mount string, t SwapTarget) (*entry, error) {
 	if !sandboxIDRE.MatchString(t.SandboxID) {
 		return nil, apierr.New(pb.ErrorReason_INVALID_ARGUMENT, "sandbox_id %q is not a lowercase UUID", t.SandboxID)
@@ -295,8 +291,6 @@ func (m *Manager) endSwap(e *entry) {
 	e.swap = nil
 }
 
-// setManaged updates the slots of one mount and writes the journal record.
-// The Mounts map is copied, not changed: VM copies share it.
 func (m *Manager) setManaged(e *entry, mount string, f func(*ManagedState)) error {
 	m.mu.Lock()
 	if mount == template.SkillsMount {
@@ -352,7 +346,6 @@ func (m *Manager) swapOne(ctx context.Context, mount string, img ManagedImage, t
 	active := gs.Active
 	res := SwapResult{Active: active}
 	if active != pb.ManagedSlot_MANAGED_SLOT_UNSPECIFIED && gs.Slots[active].UUID == img.UUID {
-		// Already active. Fix the record if a cut-short swap left it behind.
 		err := m.setManaged(e, mount, func(s *ManagedState) {
 			s.Active = active
 			s.setImage(active, img.ID)

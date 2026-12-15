@@ -38,8 +38,6 @@ func (g *pgroup) Signal(sig syscall.Signal) error { return signalGroup(g.pid, si
 
 func (g *pgroup) Close() error { return nil }
 
-// signalGroup sends sig to process group pgid. A group that is gone is not
-// an error.
 func signalGroup(pgid int, sig syscall.Signal) error {
 	if pgid <= 0 {
 		return nil

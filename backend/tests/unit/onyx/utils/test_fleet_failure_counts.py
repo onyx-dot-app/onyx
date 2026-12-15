@@ -5,7 +5,7 @@ from typing import Any
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
-import httpx
+import httpx2
 import pytest
 from fastapi import Request
 
@@ -35,6 +35,14 @@ from onyx.utils.fleet_telemetry import (
     sanitize_data,
 )
 from tests.utils.fleet_telemetry import make_sender
+
+
+@pytest.fixture(autouse=True)
+def _server_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.mcp_server_problem",
+        lambda *_args: None,
+    )
 
 
 def _invocation() -> ToolInvocation:
@@ -132,11 +140,14 @@ def test_mcp_auth_failure_counts_on_the_query(monkeypatch: pytest.MonkeyPatch) -
     sink = Mock()
     monkeypatch.setattr(query, "emit_telemetry", sink)
     tool = MCPTool(
+        mcp_server_id=3,
         integration_id=5,
         integration_name="private server",
-        integration_description=None,
+        namespace_description=None,
+        server_name="private server",
         server_url="https://mcp.example/mcp",
         transport=None,
+        action_id=1,
         tool_name="private_tool",
         tool_description="test",
         tool_definition={},
@@ -150,10 +161,10 @@ def test_mcp_auth_failure_counts_on_the_query(monkeypatch: pytest.MonkeyPatch) -
             expires_at=None,
         ),
     )
-    unauthorized = httpx.HTTPStatusError(
+    unauthorized = httpx2.HTTPStatusError(
         "rejected",
-        request=httpx.Request("POST", "https://mcp.example/mcp"),
-        response=httpx.Response(401),
+        request=httpx2.Request("POST", "https://mcp.example/mcp"),
+        response=httpx2.Response(401),
     )
     observation = query.QueryObservation(channel="web", mode=query.QueryMode.CHAT)
     with patch(
@@ -245,15 +256,15 @@ async def test_login_handlers_count_each_failure_once(counts: FailureCounts) -> 
     "error,expected",
     [
         (
-            httpx.HTTPStatusError(
+            httpx2.HTTPStatusError(
                 "rejected",
-                request=httpx.Request("POST", "https://mcp.example"),
-                response=httpx.Response(403),
+                request=httpx2.Request("POST", "https://mcp.example"),
+                response=httpx2.Response(403),
             ),
             MCPFailure.DISCOVERY_AUTH,
         ),
-        (httpx.ConnectTimeout("private"), MCPFailure.DISCOVERY_TIMEOUT),
-        (httpx.ConnectError("private"), MCPFailure.DISCOVERY_ERROR),
+        (httpx2.ConnectTimeout("private"), MCPFailure.DISCOVERY_TIMEOUT),
+        (httpx2.ConnectError("private"), MCPFailure.DISCOVERY_ERROR),
     ],
 )
 def test_mcp_discovery_failures_count_by_category(
@@ -261,7 +272,22 @@ def test_mcp_discovery_failures_count_by_category(
 ) -> None:
     with (
         patch.object(mcp_client, "_call_mcp_client_function_sync", side_effect=error),
-        pytest.raises(httpx.HTTPError),
+        pytest.raises(httpx2.HTTPError),
     ):
         mcp_client.discover_mcp_tools("https://mcp.example")
     assert counts.take() == {"mcp_failures": {expected.value: 1}}
+
+
+def test_mcp_tool_list_deadline_counts_as_discovery_timeout(
+    counts: FailureCounts,
+) -> None:
+    try:
+        raise mcp_client.MCPToolListIncomplete("deadline") from TimeoutError()
+    except mcp_client.MCPToolListIncomplete as wrapped:
+        error = wrapped
+    with (
+        patch.object(mcp_client, "_call_mcp_client_function_sync", side_effect=error),
+        pytest.raises(mcp_client.MCPToolListIncomplete),
+    ):
+        mcp_client.discover_mcp_tools("https://mcp.example")
+    assert counts.take() == {"mcp_failures": {MCPFailure.DISCOVERY_TIMEOUT.value: 1}}

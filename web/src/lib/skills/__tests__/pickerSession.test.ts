@@ -7,9 +7,8 @@ import {
 import type { PickerSections } from "@/lib/skills/picker";
 
 const SECTIONS: PickerSections = {
-  skills: [{ kind: "skill", name: "foo", description: "" }],
-  apps: [],
-  mcpServers: [],
+  skills: [{ kind: "skill", name: "foo", description: "", path: "" }],
+  integrations: [],
 };
 const anything = () => SECTIONS;
 
@@ -64,13 +63,10 @@ describe("reduceOnInput", () => {
 
   it("ends the session when the word matches nothing", () => {
     const hasMatches = (query: string): PickerSections =>
-      "foo".startsWith(query)
-        ? SECTIONS
-        : { skills: [], apps: [], mcpServers: [] };
+      "foo".startsWith(query) ? SECTIONS : { skills: [], integrations: [] };
     expect(
       reduceOnInput(open(0, "foo", "@"), atEnd("@foox"), "@", hasMatches)
     ).toBe(INITIAL_PICKER_SESSION);
-    // `@fo|bar`: the query is the whole word, so `fo` alone does not match.
     expect(
       reduceOnInput(
         INITIAL_PICKER_SESSION,
@@ -79,7 +75,6 @@ describe("reduceOnInput", () => {
         hasMatches
       )
     ).toBe(INITIAL_PICKER_SESSION);
-    // Deleting back to a matching word opens it again.
     expect(
       reduceOnInput(INITIAL_PICKER_SESSION, atEnd("@foo"), "@", hasMatches)
     ).toEqual(open(0, "foo", "@"));

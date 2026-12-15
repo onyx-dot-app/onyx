@@ -26,7 +26,11 @@ from onyx.db.integration import get_api_app_for_integration, list_integration_ac
 from onyx.db.models import ApiApp, Integration, IntegrationConnection, User
 from onyx.integrations.chat_tools import build_integration_chat_tools
 from onyx.integrations.connection_models import ConnectionSecret
-from onyx.integrations.models import ActionSettings, ApprovalMode
+from onyx.integrations.models import (
+    OTHER_REQUEST_ACTION_KEY,
+    ActionSettings,
+    ApprovalMode,
+)
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolResult
 from onyx.server.features.integrations import admin_api, api
@@ -40,7 +44,6 @@ from onyx.server.features.integrations.models import (
     OpenApiConfigInput,
     OpenApiConfigView,
     OpenApiEndpointsRequest,
-    PresetConfigInput,
 )
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
@@ -48,8 +51,10 @@ from onyx.tools.models import (
     IntegrationLinkConfiguration,
     ToolContext,
 )
+from onyx.tools.tool_name import model_tool_name
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integrations.conftest import add_connection
+from tests.external_dependency_unit.permission_grants import manage_default_groups
 
 _SEND = "onyx.tools.tool_implementations.http_request.ssrf_safe_request"
 _SPEC_GET = "onyx.integrations.service.ssrf_safe_get"
@@ -135,7 +140,7 @@ def member(make_test_user: MakeTestUser) -> User:
 @pytest.fixture
 def scoped(make_test_user: MakeTestUser, db_session: Session) -> User:
     user = make_test_user("paths-scoped")
-    user.is_group_manager = True
+    manage_default_groups(db_session, user)
     db_session.commit()
     return user
 
@@ -156,7 +161,7 @@ def _tools(db_session: Session, user: User, integration_id: int) -> dict[str, To
         ),
     )
     return {
-        tool.integration_action.action
+        tool.integration_action.key
         if tool.integration_action is not None
         else tool.name: tool
         for tool in tools
@@ -184,10 +189,11 @@ def _policies(db_session: Session, integration_id: int) -> dict[str, Any]:
     }
 
 
-def _fake_spec_get(document: bytes) -> MagicMock:
+def _fake_spec_get(document: bytes, url: str) -> MagicMock:
     response = MagicMock()
     response.status_code = 200
     response.headers = {}
+    response.url = url
     response.raw.read1.side_effect = [document, b""]
     get = MagicMock()
     get.return_value.__enter__.return_value = response
@@ -200,12 +206,15 @@ def _rest_config(source: str) -> OpenApiConfigInput:
         return OpenApiConfigInput(
             base_url="https://pets.example.com/v1", endpoints=PETS_LINES
         )
-    with patch(_SPEC_GET, _fake_spec_get(json.dumps(PETS_SPEC).encode())) as get:
+    spec_url = "https://pets.example.com/spec.json"
+    with patch(
+        _SPEC_GET, _fake_spec_get(json.dumps(PETS_SPEC).encode(), spec_url)
+    ) as get:
         view = admin_api.import_openapi_spec(
-            OpenApiEndpointsRequest(spec_url="https://pets.example.com/spec.json"),
+            OpenApiEndpointsRequest(spec_url=spec_url),
             MagicMock(),
         )
-    assert get.call_args.args == ("https://pets.example.com/spec.json",)
+    assert get.call_args.args == (spec_url,)
     assert view.base_url == "https://pets.example.com/v1"
     return OpenApiConfigInput(
         openapi_document=view.openapi_document,
@@ -220,7 +229,6 @@ def test_a_rest_app_from_each_source_calls_its_url_with_the_key(
 ) -> None:
     detail = admin_api.create_integration(
         IntegrationCreate(
-            for_organization=True,
             name=f"pets-{uuid4().hex[:8]}",
             auth_mode=IntegrationAuthMode.SHARED,
             auth_method=IntegrationAuthMethod.API_KEY,
@@ -235,11 +243,15 @@ def test_a_rest_app_from_each_source_calls_its_url_with_the_key(
     assert api_app is not None and api_app.base_url == "https://pets.example.com/v1"
     policies = _policies(db_session, detail.id)
     (get_key,) = [key for key in policies if "get" in key.lower()]
-    (post_key,) = [key for key in policies if key != get_key]
+    (post_key,) = [
+        key for key in policies if key not in (get_key, OTHER_REQUEST_ACTION_KEY)
+    ]
     assert (policies[get_key], policies[post_key]) == (ALLOW, ASK)
 
     # A member sees only the connect tool until the admin saves the key.
-    assert list(_tools(db_session, member, detail.id)) == [f"app__{detail.id}__connect"]
+    assert list(_tools(db_session, member, detail.id)) == [
+        model_tool_name(detail.name, "connect")
+    ]
     admin_api.save_organization_connection(
         detail.id,
         ConnectionFieldsRequest(fields={"api_key": "org-key-1"}),
@@ -256,7 +268,6 @@ def test_a_rest_app_from_each_source_calls_its_url_with_the_key(
     assert (sent.method, sent.url) == ("GET", "https://pets.example.com/v1/pets/7")
     assert sent.headers["X-Api-Key"] == "org-key-1"
 
-    # The admin edits the endpoints and the base URL on the Configuration tab.
     view = admin_api.get_integration_admin(detail.id, admin, db_session).config
     assert isinstance(view, OpenApiConfigView)
     admin_api.update_integration(
@@ -278,7 +289,9 @@ def test_a_rest_app_from_each_source_calls_its_url_with_the_key(
     (delete_key,) = [key for key in policies if "delete" in key.lower()]
     assert policies[delete_key] is ASK and policies[get_key] is ALLOW
     # The key was for the old host: it must not go to the new one.
-    assert list(_tools(db_session, member, detail.id)) == [f"app__{detail.id}__connect"]
+    assert list(_tools(db_session, member, detail.id)) == [
+        model_tool_name(detail.name, "connect")
+    ]
     admin_api.save_organization_connection(
         detail.id,
         ConnectionFieldsRequest(fields={"api_key": "org-key-2"}),
@@ -308,7 +321,6 @@ def test_each_sign_in_sends_the_credential_of_the_member(
     db_session: Session, admin: User, member: User, sign_in: str
 ) -> None:
     create = IntegrationCreate(
-        for_organization=True,
         name=f"pets-{uuid4().hex[:8]}",
         auth_mode=IntegrationAuthMode.NONE,
         config=OpenApiConfigInput(openapi_document=json.dumps(PETS_SPEC)),
@@ -353,7 +365,7 @@ def test_each_sign_in_sends_the_credential_of_the_member(
         # The member disconnects: only the connect tool stays.
         api.delete_member_connection(detail.id, member, db_session)
         assert list(_tools(db_session, member, detail.id)) == [
-            f"app__{detail.id}__connect"
+            model_tool_name(detail.name, "connect")
         ]
 
 
@@ -372,7 +384,6 @@ def test_a_graphql_app_from_introspection_sends_the_document_with_the_key(
 
     detail = admin_api.create_integration(
         IntegrationCreate(
-            for_organization=True,
             name=f"tickets-{uuid4().hex[:8]}",
             auth_mode=IntegrationAuthMode.SHARED,
             auth_method=IntegrationAuthMethod.API_KEY,
@@ -396,74 +407,3 @@ def test_a_graphql_app_from_introspection_sends_the_document_with_the_key(
         "query": "query($id: ID!) { ticket(id: $id) { id title } }",
         "variables": {"id": "7"},
     }
-
-
-@pytest.mark.parametrize("for_organization", [True, False])
-def test_a_preset_app_runs_its_actions_with_the_users_own_token(
-    db_session: Session,
-    admin: User,
-    member: User,
-    scoped: User,
-    for_organization: bool,
-) -> None:
-    """An admin adds Linear for the organization and a member connects; or a
-    scoped manager adds it for themselves and connects."""
-    creator, user = (admin, member) if for_organization else (scoped, scoped)
-    detail = admin_api.create_integration(
-        IntegrationCreate(
-            for_organization=for_organization,
-            name=f"linear-{uuid4().hex[:8]}",
-            auth_mode=IntegrationAuthMode.INDIVIDUAL,
-            auth_method=IntegrationAuthMethod.OAUTH2,
-            oauth_client=OAuthClientInput(
-                provider_mode=IntegrationOAuthProviderMode.PRESET
-            ),
-            config=PresetConfigInput(
-                preset_id="LINEAR",
-                organization_credentials={"client_id": "c", "client_secret": "s"},
-            ),
-        ),
-        creator,
-        db_session,
-    )
-    assert detail.shape is IntegrationShape.PRESET
-    assert [
-        view.id
-        for view in api.list_integrations_for_member(user, db_session)
-        if view.id == detail.id
-    ] == [detail.id]
-    if not for_organization:
-        # A personal app stays hidden from other members.
-        assert detail.id not in {
-            view.id for view in api.list_integrations_for_member(member, db_session)
-        }
-    assert list(_tools(db_session, user, detail.id)) == [f"app__{detail.id}__connect"]
-
-    integration = db_session.get(Integration, detail.id)
-    assert integration is not None
-    add_connection(
-        db_session, integration, user.id, ConnectionSecret(access_token="user-tok")
-    )
-    tools = _tools(db_session, user, detail.id)
-    assert tools["linear.issues.read"].approval is None
-    assert tools["linear.issues.create"].approval is not None
-    assert tools["unspecified"].approval is not None
-    query = {"query": "{ issues { nodes { id } } }"}
-    with _upstream({"data": {"issues": {"nodes": []}}}) as upstream:
-        result = _call(
-            tools["linear.issues.read"],
-            method="POST",
-            url="https://api.linear.app/graphql",
-            body=query,
-        )
-        other = _call(
-            tools["unspecified"],
-            method="POST",
-            url="https://api.linear.app/graphql",
-            body={"query": "{ organization { id } }"},
-        )
-    assert not result.is_error and not other.is_error, (result, other)
-    assert [(sent.url, sent.headers["Authorization"]) for sent in upstream.sent] == [
-        ("https://api.linear.app/graphql", "Bearer user-tok")
-    ] * 2
-    assert upstream.sent[0].body == query

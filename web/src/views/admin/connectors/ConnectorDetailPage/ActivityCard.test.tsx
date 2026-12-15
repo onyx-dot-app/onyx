@@ -33,7 +33,6 @@ const PAIR: ActivityScope = {
   canResolveRuns: true,
 };
 
-// A failure with a trace and 21 failed documents, 5 of them still open.
 const FAILED = indexRun({
   id: 101,
   status: "failed",
@@ -144,8 +143,6 @@ function chipTexts(card: HTMLElement): string[] {
     .filter((text, index, all) => all.indexOf(text) === index);
 }
 
-// ── AC-4: identity ────────────────────────────────────────────────────────
-
 describe("AC-4: card identity", () => {
   it("AC-4: line 1 names the run type on the connector page, and holds the source logo with the connector name as its tooltip on the status page", async () => {
     installActivityFeed([FAILED]);
@@ -182,8 +179,6 @@ describe("AC-4: card identity", () => {
     );
   });
 });
-
-// ── AC-5: footer chips ────────────────────────────────────────────────────
 
 describe("AC-5: footer chips", () => {
   it("AC-5: an index failure shows Stack Trace, then its failed documents counted with the resolved ones; a check run counts its failed checks", async () => {
@@ -248,8 +243,6 @@ describe("AC-5: footer chips", () => {
     expect(await shownCard(PERM_SYNC)).not.toHaveTextContent(/failed to sync/);
   });
 });
-
-// ── AC-6: actions ─────────────────────────────────────────────────────────
 
 describe("AC-6: card actions", () => {
   it("AC-6: an index run with open failed documents shows Retry Docs and an icon-only Resolve without Retry, both with their icons", async () => {

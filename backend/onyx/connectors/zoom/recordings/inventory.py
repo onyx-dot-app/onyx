@@ -89,7 +89,6 @@ def _slim_batches(
         yield proven
 
     hosts = _merged(scopes)
-    # The same walk serves pruning and the permission sync.
     job, consequence = (
         ("pruning", "delete every document it has indexed")
         if resolve_access is None

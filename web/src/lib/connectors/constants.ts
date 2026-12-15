@@ -23,6 +23,7 @@ import {
   SvgDropbox,
   SvgDrupal,
   SvgEgnyte,
+  SvgFileShare,
   SvgFireflies,
   SvgFreshdesk,
   SvgGitBook,
@@ -150,16 +151,13 @@ export const SOURCE_DESCRIPTION_KEYS = {
   [ValidSources.Lumapps]: "sources.lumapps.description",
   [ValidSources.YouTrack]: "sources.youtrack.description",
   [ValidSources.AzureDatalake]: "sources.azureDatalake.description",
+  [ValidSources.Smb]: "sources.smb.description",
   [ValidSources.Canvas]: "sources.canvas.description",
   [ValidSources.CraftFile]: "sources.craftFile.description",
   [ValidSources.FederatedSlack]: "sources.federatedSlack.description",
   [ValidSources.OneDrive]: "sources.onedrive.description",
   [ValidSources.Zoom]: "sources.zoom.description",
 } as const satisfies Record<ValidSources, string>;
-
-// ---------------------------------------------------------------------------
-// Source metadata
-// ---------------------------------------------------------------------------
 
 export interface PartialSourceMetadata {
   icon: FC<{ size?: number; className?: string }>;
@@ -172,8 +170,9 @@ export interface PartialSourceMetadata {
   federatedTooltip?: string;
   // Extra terms that the connector catalog search matches, such as acronyms
   searchAliases?: string[];
-  // federated connectors store the base source type if it's a source
-  // that has both indexed connectors and federated connectors
+  // Onyx Cloud does not offer the source, e.g. because it reaches a server on
+  // the customer's private network.
+  selfHostedOnly?: boolean;
   baseSourceType?: ValidSources;
 }
 
@@ -188,7 +187,6 @@ const slackMetadata = {
   isPopular: true,
   docs: `${DOCS_ADMINS_PATH}/connectors/official/slack`,
   oauthSupported: true,
-  // Federated Slack is available as an option but not the default
   federated: true,
   federatedTooltip:
     "⚠️ WARNING: Federated Slack results in significantly greater latency and lower search quality.",
@@ -196,7 +194,6 @@ const slackMetadata = {
 };
 
 export const SOURCE_METADATA_MAP: SourceMap = {
-  // Knowledge Base & Wikis
   confluence: {
     icon: SvgConfluence,
     displayName: "Confluence",
@@ -302,7 +299,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     docs: `${DOCS_ADMINS_PATH}/connectors/official/canvas`,
   },
 
-  // Cloud Storage
   google_drive: {
     icon: SvgGoogleDrive,
     displayName: "Google Drive",
@@ -343,6 +339,13 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     category: SourceCategory.Storage,
     docs: `${DOCS_ADMINS_PATH}/connectors/official/azure_datalake`,
   },
+  smb: {
+    icon: SvgFileShare,
+    displayName: "Windows File Share (SMB)",
+    category: SourceCategory.Storage,
+    docs: `${DOCS_ADMINS_PATH}/connectors/official/smb`,
+    selfHostedOnly: true,
+  },
   google_cloud_storage: {
     icon: SvgGoogleCloud,
     displayName: "Google Cloud Storage",
@@ -369,7 +372,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     docs: `${DOCS_ADMINS_PATH}/connectors/official/r2`,
   },
 
-  // Ticketing & Task Management
   jira: {
     icon: SvgJira,
     displayName: "Jira",
@@ -437,7 +439,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     category: SourceCategory.TicketingAndTaskManagement,
   },
 
-  // Messaging
   slack: slackMetadata,
   federated_slack: slackMetadata,
   teams: {
@@ -492,7 +493,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     docs: `${DOCS_ADMINS_PATH}/connectors/official/zulip`,
   },
 
-  // Sales
   salesforce: {
     icon: SvgSalesforce,
     displayName: "Salesforce",
@@ -532,7 +532,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     category: SourceCategory.Sales,
   },
 
-  // Code Repository
   github: {
     icon: SvgGitHub,
     displayName: "GitHub",
@@ -553,7 +552,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     docs: `${DOCS_ADMINS_PATH}/connectors/official/bitbucket`,
   },
 
-  // Others
   web: {
     icon: SvgGlobe,
     displayName: "Web",
@@ -587,7 +585,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     category: SourceCategory.AiObservability,
   },
 
-  // Other
   ingestion_api: {
     icon: SvgGlobe,
     displayName: "Ingestion",
@@ -601,7 +598,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     category: SourceCategory.Other,
   },
 
-  // Placeholder (non-null default)
   not_applicable: {
     icon: SvgGlobe,
     displayName: "Not Applicable",

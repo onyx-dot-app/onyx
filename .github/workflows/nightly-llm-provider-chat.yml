@@ -5,7 +5,6 @@ concurrency:
 
 on:
   schedule:
-    # Runs daily at 10:30 UTC (2:30 AM PST / 3:30 AM PDT)
     - cron: "30 10 * * *"
   workflow_dispatch:
 
@@ -158,5 +157,6 @@ jobs:
       branch: auto/image-generation-models
       pr-title: "fix(image-gen): update image models after nightly failures"
       reviewer: rohoswagger
+      co-author: "roshan <38771624+rohoswagger@users.noreply.github.com>"
       slack-channel: C0C6T9W2U3X # #ai-pr-reviews
       slack-mention: rohoswagger

@@ -109,7 +109,6 @@ func (in *installer) runStatus(ctx context.Context, jsonOut bool) error {
 			st.Mode = string(state.ModeProd)
 		}
 	}
-	// The overlay on disk is what the lifecycle verbs stack, manifest or not.
 	st.Dev = st.Dev || in.overlayOnDisk(filepath.Base(deployfiles.DevOverlay.DestRel))
 	st.IncludeSandbox = st.IncludeSandbox || in.overlayOnDisk(filepath.Base(deployfiles.SandboxOverlay.DestRel))
 
@@ -188,10 +187,6 @@ func (in *installer) runStatus(ctx context.Context, jsonOut bool) error {
 	return nil
 }
 
-// notUpReason names the worst thing on the board, which is what the one-line
-// reason a probe reads should say: a health check that is failing outranks a
-// container that is missing, and both outrank a deployment that simply hasn't
-// finished coming up.
 func notUpReason(services []Service) string {
 	stopped, looping := false, false
 	for _, s := range services {
@@ -283,8 +278,6 @@ func publishedHostPort(ports string) string {
 	return m[1]
 }
 
-// drift reports whether the known version numbers disagree (unknowns are
-// skipped rather than counted as drift).
 func drift(tags ...string) bool {
 	known := ""
 	for _, t := range tags {
@@ -333,10 +326,6 @@ func unsettled(status string) bool {
 	return severityOf(status) != sevOK || justStarted.MatchString(status)
 }
 
-// isUp, isUnhealthy and notRunning are the tests the verdict counts with, so
-// the sentences underneath it can be selected by the same rule the number was.
-// A container is up once it has settled: one still inside its health check's
-// start period has not, whatever the "Up" in front of its status says.
 func isUp(s Service) bool        { return s.severity() == sevOK }
 func notRunning(s Service) bool  { return !strings.HasPrefix(s.Status, "Up") }
 func isUnhealthy(s Service) bool { return strings.Contains(s.Status, "(unhealthy)") }
@@ -387,8 +376,6 @@ func (in *installer) explainFailures(services []Service) {
 	if len(names) == 0 {
 		return
 	}
-	// Past a handful of failing services the list stops being a command
-	// worth pasting, and the whole deployment is the thing to look at.
 	named := " " + strings.Join(names, " ")
 	if len(names) > 3 {
 		named = ""
@@ -402,7 +389,6 @@ func (in *installer) explainFailures(services []Service) {
 	in.infof("See why: %s", in.paint.Accent("onyx-cli deploy logs"+in.dirArg()+named))
 }
 
-// severity is how much attention one container's state deserves.
 type severity int
 
 const (
@@ -411,10 +397,6 @@ const (
 	sevBad
 )
 
-// severityOf reads a `docker ps` status through the same vocabulary the
-// install watcher uses: green once the container is up for good, red when it
-// is unhealthy or gone (a container restarting is crash-looping, not
-// starting), yellow while it is still on its way to either.
 func severityOf(status string) severity {
 	switch healthDetail(status) {
 	case "healthy", "running":
@@ -449,12 +431,8 @@ func (s severity) mark() string {
 }
 
 var (
-	// trailingHealth is the verdict docker appends to a running container's
-	// status: "Up 5 minutes (healthy)", "(unhealthy)", "(health: starting)".
 	trailingHealth = regexp.MustCompile(`\([^()]*\)$`)
-	// leadingState is the state a stopped or looping container is in, with
-	// the exit code that belongs to it: "Exited (137) 1 minute ago".
-	leadingState = regexp.MustCompile(`^[A-Za-z]+( \(\d+\))?`)
+	leadingState   = regexp.MustCompile(`^[A-Za-z]+( \(\d+\))?`)
 )
 
 // paintStatus colors what the status actually says about the container and

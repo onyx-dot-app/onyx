@@ -334,6 +334,35 @@
       "temperature": true,
       "tool_call": true
     },
+    "MiniMax-M4": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.05,
+        "input": 0.8,
+        "output": 3.1
+      },
+      "family": "minimax-m",
+      "limit": {
+        "context": 1000000,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "MiniMax-M4",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-03",
+      "structured_output": false,
+      "temperature": false,
+      "tool_call": true
+    },
     "speech-02-hd": {
       "mode": "audio_speech",
       "name": "speech-02-hd"

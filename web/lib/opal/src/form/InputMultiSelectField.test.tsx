@@ -6,13 +6,11 @@ import { Formik } from "formik";
 import { InputMultiSelectField } from "./InputMultiSelectField";
 import { InputMultiComboBoxField } from "./InputMultiComboBoxField";
 
-// Mock createPortal for dropdown rendering
 jest.mock("react-dom", () => ({
   ...jest.requireActual("react-dom"),
   createPortal: (node: React.ReactNode) => node,
 }));
 
-// Mock scrollIntoView which is not available in jsdom
 Element.prototype.scrollIntoView = jest.fn();
 
 const options = [

@@ -36,4 +36,5 @@ export const autoSyncConfigBySource: Record<
   azure_datalake: {},
   egnyte: {},
   zendesk: {},
+  smb: {},
 };

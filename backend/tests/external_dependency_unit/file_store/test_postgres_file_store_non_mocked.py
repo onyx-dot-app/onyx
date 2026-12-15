@@ -34,9 +34,6 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 
-# ------------------------------------------------------------------ fixtures --
-
-
 @pytest.fixture(scope="function")
 def pg_file_store(
     db_session: Session,  # noqa: ARG001 — ensures engine is ready
@@ -67,13 +64,8 @@ def pg_file_store(
             pass
 
 
-# -------------------------------------------------------------------- tests --
-
-
 class TestPostgresBackedFileStore:
     """Full integration tests against a real PostgreSQL instance."""
-
-    # ── basic save / read ──────────────────────────────────────────
 
     def test_save_and_read_text_file(
         self, pg_file_store: PostgresBackedFileStore
@@ -136,11 +128,8 @@ class TestPostgresBackedFileStore:
             file_type="text/plain",
         )
 
-        # Should be a valid UUID
         uuid.UUID(returned_id)
         assert pg_file_store.read_file(returned_id).read() == b"auto-id"
-
-    # ── read with tempfile (streaming) ─────────────────────────────
 
     def test_read_file_with_tempfile(
         self, pg_file_store: PostgresBackedFileStore
@@ -163,8 +152,6 @@ class TestPostgresBackedFileStore:
         finally:
             tmp.close()
 
-    # ── file record metadata ───────────────────────────────────────
-
     def test_file_record_fields(self, pg_file_store: PostgresBackedFileStore) -> None:
         file_id = f"{uuid.uuid4()}.json"
         metadata: Dict[str, Any] = {"source": "test", "version": 1}
@@ -186,7 +173,6 @@ class TestPostgresBackedFileStore:
         assert record.file_metadata == metadata
         assert record.bucket_name == POSTGRES_BUCKET_SENTINEL
 
-        # object_key should be the stringified Large Object OID
         oid = int(record.object_key)
         assert oid > 0
 
@@ -208,8 +194,6 @@ class TestPostgresBackedFileStore:
             assert fc.file_size == len(payload)
             assert fc.lobj_oid > 0
 
-    # ── has_file ───────────────────────────────────────────────────
-
     def test_has_file(self, pg_file_store: PostgresBackedFileStore) -> None:
         file_id = f"{uuid.uuid4()}.txt"
 
@@ -224,11 +208,8 @@ class TestPostgresBackedFileStore:
         )
 
         assert pg_file_store.has_file(file_id, FileOrigin.OTHER, "text/plain")
-        # Wrong origin / type → False
         assert not pg_file_store.has_file(file_id, FileOrigin.CONNECTOR, "text/plain")
         assert not pg_file_store.has_file(file_id, FileOrigin.OTHER, "image/png")
-
-    # ── get_file_size ──────────────────────────────────────────────
 
     def test_get_file_size(self, pg_file_store: PostgresBackedFileStore) -> None:
         file_id = f"{uuid.uuid4()}.txt"
@@ -272,7 +253,6 @@ class TestPostgresBackedFileStore:
         with pytest.raises(RuntimeError, match="does not exist"):
             pg_file_store.read_file(file_id)
 
-        # file_content row should also be gone
         with get_session_with_current_tenant() as session:
             assert get_file_content_by_file_id_optional(file_id, session) is None
 
@@ -281,8 +261,6 @@ class TestPostgresBackedFileStore:
     ) -> None:
         with pytest.raises(RuntimeError, match="does not exist"):
             pg_file_store.delete_file(f"{uuid.uuid4()}")
-
-    # ── overwrite (upsert) ─────────────────────────────────────────
 
     def test_overwrite_file(self, pg_file_store: PostgresBackedFileStore) -> None:
         file_id = f"{uuid.uuid4()}.txt"
@@ -297,7 +275,6 @@ class TestPostgresBackedFileStore:
 
         assert pg_file_store.read_file(file_id).read() == b"original"
 
-        # Capture the OID of the original Large Object
         with get_session_with_current_tenant() as session:
             old_oid = get_file_content_by_file_id(file_id, session).lobj_oid
 
@@ -311,7 +288,6 @@ class TestPostgresBackedFileStore:
 
         assert pg_file_store.read_file(file_id).read() == b"overwritten"
 
-        # The old Large Object should have been unlinked
         with get_session_with_current_tenant() as session:
             new_oid = get_file_content_by_file_id(file_id, session).lobj_oid
             assert new_oid != old_oid
@@ -319,8 +295,6 @@ class TestPostgresBackedFileStore:
             raw_conn = _get_raw_connection(session)
             with pytest.raises(psycopg2.Error):
                 _read_large_object(raw_conn, old_oid)
-
-    # ── change_file_id ─────────────────────────────────────────────
 
     def test_change_file_id(self, pg_file_store: PostgresBackedFileStore) -> None:
         old_id = f"{uuid.uuid4()}.txt"
@@ -337,17 +311,13 @@ class TestPostgresBackedFileStore:
 
         pg_file_store.change_file_id(old_id, new_id)
 
-        # Old ID should be gone
         assert not pg_file_store.has_file(old_id, FileOrigin.OTHER, "text/plain")
 
-        # New ID should serve the same content
         assert pg_file_store.read_file(new_id).read() == content
         assert pg_file_store.get_file_size(new_id) == len(content)
 
         # Clean up the renamed file (fixture only tracks save_file calls)
         pg_file_store.delete_file(new_id)
-
-    # ── list_files_by_prefix ───────────────────────────────────────
 
     def test_list_files_by_prefix(self, pg_file_store: PostgresBackedFileStore) -> None:
         prefix = f"batch-{uuid.uuid4().hex[:8]}-"
@@ -377,8 +347,6 @@ class TestPostgresBackedFileStore:
         for i in range(3):
             assert f"{prefix}{i}.txt" in returned_ids
 
-    # ── get_file_with_mime_type ────────────────────────────────────
-
     def test_get_file_with_mime_type(
         self, pg_file_store: PostgresBackedFileStore
     ) -> None:
@@ -402,8 +370,6 @@ class TestPostgresBackedFileStore:
     ) -> None:
         assert pg_file_store.get_file_with_mime_type(f"{uuid.uuid4()}") is None
 
-    # ── error handling ─────────────────────────────────────────────
-
     def test_read_nonexistent_raises(
         self, pg_file_store: PostgresBackedFileStore
     ) -> None:
@@ -415,8 +381,6 @@ class TestPostgresBackedFileStore:
     ) -> None:
         with pytest.raises(RuntimeError, match="does not exist"):
             pg_file_store.read_file_record(f"{uuid.uuid4()}")
-
-    # ── large file ─────────────────────────────────────────────────
 
     def test_large_file_roundtrip(self, pg_file_store: PostgresBackedFileStore) -> None:
         """Verify a 1 MB payload survives a full save / read cycle."""
@@ -433,8 +397,6 @@ class TestPostgresBackedFileStore:
 
         assert pg_file_store.read_file(file_id).read() == content
         assert pg_file_store.get_file_size(file_id) == len(content)
-
-    # ── multiple files with different origins ──────────────────────
 
     def test_multiple_files_different_origins(
         self, pg_file_store: PostgresBackedFileStore
@@ -473,8 +435,6 @@ class TestPostgresBackedFileStore:
             assert pg_file_store.has_file(f["id"], f["origin"], f["type"])
             assert pg_file_store.read_file(f["id"]).read() == f["content"]
 
-    # ── complex JSONB metadata ─────────────────────────────────────
-
     def test_complex_jsonb_metadata(
         self, pg_file_store: PostgresBackedFileStore
     ) -> None:
@@ -496,8 +456,6 @@ class TestPostgresBackedFileStore:
 
         record = pg_file_store.read_file_record(file_id)
         assert record.file_metadata == metadata
-
-    # ── failed commit ──────────────────────────────────────────────
 
     def test_a_failed_commit_keeps_nothing_and_leaves_the_connection_idle(
         self, pg_file_store: PostgresBackedFileStore

@@ -19,7 +19,7 @@ from onyx.configs.constants import KV_REINDEX_KEY, NotificationType
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.llm import (
-    mark_model_configuration_visible,
+    mark_model_configuration_enabled,
     require_router_model_configuration,
 )
 from onyx.db.models import User
@@ -35,6 +35,11 @@ from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.microvm.configs import HARNESS_SANDBOX_ENABLED
 from onyx.oauth_provider.config import OAUTH_PROVIDER_SETTINGS
 from onyx.server.features.notifications.models import NotificationResponse
+from onyx.server.features.playground_trial.trial_settings import (
+    SALES_CAL_LINK,
+    SALES_EMAIL_ENABLED,
+    trial_dates,
+)
 from onyx.server.manage.llm.provider_cache import invalidate_provider_listing_cache
 from onyx.server.playground import (
     PLAYGROUND_RESTRICTED_MESSAGE,
@@ -168,8 +173,8 @@ def admin_patch_settings(
             and routing_id is not None
         ):
             routing_model = require_router_model_configuration(db_session, routing_id)
-            # Hidden routers don't reach the picker's provider payload.
-            if mark_model_configuration_visible(db_session, routing_model):
+            # Disabled routers don't reach the picker's provider payload.
+            if mark_model_configuration_enabled(db_session, routing_model):
                 invalidate_provider_listing_cache()
 
         store_settings(merged)
@@ -213,6 +218,7 @@ def fetch_settings(
     """Settings and notifications are stuffed into this single endpoint to reduce number of
     Postgres calls"""
     general_settings = load_settings()
+    playground_dates = trial_dates()
     settings_notifications = get_settings_notifications(user, db_session)
 
     try:
@@ -247,9 +253,17 @@ def fetch_settings(
         and general_settings.browser_enabled
         and user is not None
         and not user.is_anonymous,
+        chrome_browser_available=general_settings.browser_enabled
+        and general_settings.chrome_browser_enabled
+        and user is not None
+        and not user.is_anonymous,
         hooks_enabled=not MULTI_TENANT,
         is_playground=IS_PLAYGROUND,
         playground_restrictions=playground_restrictions(),
+        playground_trial_end=playground_dates.end,
+        playground_delete_at=playground_dates.delete_at,
+        playground_sales_cal_link=SALES_CAL_LINK,
+        playground_sales_email_enabled=SALES_EMAIL_ENABLED,
         version=onyx_version,
         commit=build_info.commit,
         commit_date=build_info.commit_date,

@@ -13,13 +13,10 @@ from onyx.db.models import User
 from onyx.server.manage.llm.api import get_nebius_tokenfactory_available_models
 from onyx.server.manage.llm.models import NebiusTokenfactoryModelsRequest
 
-# Trimmed real /v1/models?verbose=true payload plus a vision and an embedding
-# entry to exercise modality handling and filtering.
 _SAMPLE = {
     "object": "list",
     "data": [
         {
-            # features present but NO "tools" -> explicitly does not support tools
             "id": "nvidia/Llama-3_1-Nemotron-Ultra-253B-v1",
             "name": "llama-3-1-nemotron-ultra-253b-v1-m",
             "context_length": 8000,
@@ -45,7 +42,6 @@ _SAMPLE = {
             "supported_features": ["tools", "json_mode", "reasoning"],
         },
         {
-            # vision model (image on the input side)
             "id": "some-vendor/VisionChat",
             "name": "VisionChat",
             "context_length": 32000,
@@ -87,7 +83,6 @@ def _fetch(sample: dict | None = None) -> dict:
 def test_embedding_model_is_dropped() -> None:
     by_name = _fetch()
     assert "BAAI/bge-en-icl" not in by_name
-    # the four chat/vision models remain
     assert len(by_name) == 4
 
 
@@ -124,14 +119,12 @@ def test_reasoning_fallback_when_features_missing() -> None:
                 "architecture": {"modality": "text->text"},
             },
             {
-                # cost-map miss, but reasoning-named
                 "id": "deepseek-ai/DeepSeek-R1",
                 "name": "DeepSeek-R1",
                 "context_length": 163840,
                 "architecture": {"modality": "text->text"},
             },
             {
-                # neither source reports reasoning
                 "id": "meta-llama/Llama-3.3-70B-Instruct",
                 "name": "Llama-3.3-70B-Instruct",
                 "context_length": 131072,

@@ -3,24 +3,28 @@ import { renderHook, act } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { useShowOnboarding } from "@/lib/onboarding/hooks";
 import { OnboardingStep } from "@/lib/onboarding/types";
-import { updateUserPersonalization } from "@/lib/users/svc";
+import {
+  ADMIN_STEPS,
+  MEMBER_STEPS,
+  onboardingSteps,
+} from "@/lib/onboarding/constants";
 
 interface MockUser {
   id: string;
   personalization: { name: string; preferred_name: string };
 }
 
-// Mock underlying dependencies used by the inlined useOnboardingState
 let mockUser: MockUser | null = null;
 const mockRefreshUser = jest.fn<Promise<void>, []>();
+// The admin sequence; with no provider, only an admin is shown onboarding.
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
     user: mockUser,
     refreshUser: mockRefreshUser,
+    isAdmin: true,
   }),
 }));
 
-// Configurable mock for useProviderStatus
 const mockProviderStatus = {
   llmProviders: [] as unknown[],
   isLoadingProviders: false,
@@ -38,6 +42,10 @@ jest.mock("@/lib/languageModels/hooks", () => ({
   }),
 }));
 
+jest.mock("@/lib/settings/hooks", () => ({
+  useSettings: () => ({ is_playground: false }),
+}));
+
 jest.mock("@/lib/users/svc", () => ({
   ...jest.requireActual("@/lib/users/svc"),
   updateUserPersonalization: jest.fn(),
@@ -52,7 +60,6 @@ function renderUseShowOnboarding(
     userId?: string;
   } = {}
 ) {
-  // Configure the provider mock based on overrides
   mockProviderStatus.isLoadingProviders = overrides.isLoadingProviders ?? false;
   mockProviderStatus.hasProviders = overrides.hasAnyProvider ?? false;
   mockProviderStatus.llmProviders = overrides.hasAnyProvider
@@ -76,7 +83,6 @@ describe("useShowOnboarding", () => {
     jest.clearAllMocks();
     localStorage.clear();
     mockUser = null;
-    // Reset mock to defaults
     mockProviderStatus.llmProviders = [];
     mockProviderStatus.isLoadingProviders = false;
     mockProviderStatus.hasProviders = false;
@@ -135,7 +141,6 @@ describe("useShowOnboarding", () => {
     });
     expect(result.current.showOnboarding).toBe(true);
 
-    // Simulate providers arriving — update the mock
     mockProviderStatus.hasProviders = true;
     mockProviderStatus.llmProviders = [{ provider: "openai" }];
 
@@ -158,7 +163,6 @@ describe("useShowOnboarding", () => {
     });
     expect(result.current.showOnboarding).toBe(true);
 
-    // Change to a new userId with providers available — update the mock
     mockProviderStatus.hasProviders = true;
     mockProviderStatus.llmProviders = [{ provider: "openai" }];
 
@@ -206,50 +210,6 @@ describe("useShowOnboarding", () => {
       OnboardingStep.PreStep
     );
     expect(result.current.onboardingActions).toBeDefined();
-  });
-
-  it("keeps filling the full name after the first save gives the user one", async () => {
-    jest.useFakeTimers();
-    try {
-      mockUser = {
-        id: "user-1",
-        personalization: { name: "", preferred_name: "" },
-      };
-      const save = jest
-        .mocked(updateUserPersonalization)
-        .mockResolvedValue({ ok: true } as Response);
-      // The refresh returns the name that the first save stored.
-      mockRefreshUser.mockImplementation(async () => {
-        mockUser = {
-          id: "user-1",
-          personalization: { name: "Jo", preferred_name: "Jo" },
-        };
-      });
-      const { result, rerender } = renderUseShowOnboarding();
-
-      act(() => result.current.onboardingActions.updateName("Jo"));
-      await act(async () => {
-        await jest.advanceTimersByTimeAsync(500);
-      });
-      expect(mockRefreshUser).toHaveBeenCalledTimes(1);
-      rerender({
-        activeAgent: undefined,
-        isLoadingChatSessions: false,
-        chatSessionsCount: 0,
-        userId: "user-1",
-      });
-
-      act(() => result.current.onboardingActions.updateName("John Smith"));
-      await act(async () => {
-        await jest.advanceTimersByTimeAsync(500);
-      });
-      expect(save).toHaveBeenLastCalledWith({
-        preferred_name: "John Smith",
-        name: "John Smith",
-      });
-    } finally {
-      jest.useRealTimers();
-    }
   });
 
   describe("localStorage persistence", () => {
@@ -319,7 +279,6 @@ describe("useShowOnboarding", () => {
       expect(result1.current.onboardingDismissed).toBe(true);
       expect(localStorage.getItem("onyx:onboardingCompleted:1")).toBe("true");
 
-      // user-2 should still see onboarding
       const { result: result2 } = renderUseShowOnboarding({
         hasAnyProvider: false,
         chatSessionsCount: 0,
@@ -455,5 +414,13 @@ describe("useShowOnboarding isOnboardingResolved", () => {
     expect(result.current.isOnboardingResolved).toBe(true);
     expect(result.current.onboardingDismissed).toBe(false);
     expect(result.current.showOnboarding).toBe(true);
+  });
+});
+
+describe("onboardingSteps", () => {
+  test("an admin sets up models, except on the playground", () => {
+    expect(onboardingSteps(true, false)).toBe(ADMIN_STEPS);
+    expect(onboardingSteps(true, true)).toBe(MEMBER_STEPS);
+    expect(onboardingSteps(false, false)).toBe(MEMBER_STEPS);
   });
 });

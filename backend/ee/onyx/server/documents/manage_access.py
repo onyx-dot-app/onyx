@@ -40,7 +40,6 @@ class CCPairManageAccessRow(BaseModel):
     role: ConnectorManageRole
     # Granted by a global MANAGE_CONNECTORS grant: not stored, cannot be removed.
     is_fixed: bool
-    # The group's size, for the row's description.
     member_count: int
     manager_count: int
 

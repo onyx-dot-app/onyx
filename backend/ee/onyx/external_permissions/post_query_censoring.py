@@ -74,14 +74,10 @@ def _post_query_chunk_censoring(
         if chunk.document_id not in censored_doc_ids:
             final_chunk_dict[chunk.unique_id] = chunk
             continue
-        # Anonymous users have no identity to check against the source.
         if user.is_anonymous:
             continue
         chunks_to_process.setdefault(chunk.source_type, []).append(chunk)
 
-    # For each source, filter out the chunks using the permission
-    # check function for that source
-    # TODO: Use a threadpool/multiprocessing to process the sources in parallel
     for source, chunks_for_source in chunks_to_process.items():
         censor_chunks_for_source = _censoring_config(source).chunk_censoring_func
         try:

@@ -44,18 +44,10 @@ class IndexingCallback(IndexingHeartbeatInterface):
         self.redis_connector = redis_connector
 
     def should_stop(self) -> bool:
-        # Check if the associated indexing attempt has been cancelled
-        # TODO: Pass index_attempt_id to the callback and check cancellation using the db
         return bool(self.redis_connector.stop.fenced)
 
-    # included to satisfy old interface
     def progress(self, tag: str, amount: int) -> None:
         pass
-
-
-# NOTE: The validate_indexing_fence and validate_indexing_fences functions have been removed
-# as they are no longer needed with database-based coordination. The new validation is
-# handled by validate_active_indexing_attempts in the main indexing tasks module.
 
 
 def failures_before_repeated_error_state(connector: Connector) -> int:
@@ -176,33 +168,19 @@ def should_index(
         _failed_streak(cc_pair, search_settings_instance.id, db_session)
     )
 
-    # uncomment for debugging
-    # task_logger.debug(
-    #     f"_should_index: "
-    #     f"cc_pair={cc_pair.id} "
-    #     f"connector={cc_pair.connector_id} "
-    #     f"refresh_freq={connector.refresh_freq}"
-    # )
-
     # don't kick off indexing for `NOT_APPLICABLE` sources
     if connector.source == DocumentSource.NOT_APPLICABLE:
-        # print(f"Not indexing cc_pair={cc_pair.id}: NOT_APPLICABLE source")
         return False
 
     # User Library files are stored directly; there is no connector to fetch with.
     if connector.source == DocumentSource.CRAFT_FILE:
         return False
 
-    # User can still manually create single indexing attempts via the UI for the
-    # currently in use index
     if DISABLE_INDEX_UPDATE_ON_SWAP:
         if (
             search_settings_instance.status == IndexModelStatus.PRESENT
             and secondary_index_building
         ):
-            # print(
-            #     f"Not indexing cc_pair={cc_pair.id}: DISABLE_INDEX_UPDATE_ON_SWAP is True and secondary index building"
-            # )
             return False
 
     # Legacy FUTURE reindex indexes once, then stops so the swap can fire. A
@@ -217,31 +195,15 @@ def should_index(
             # No new index if the last index attempt succeeded
             # Once is enough. The model will never be able to swap otherwise.
             if last_index_attempt.status == IndexingStatus.SUCCESS:
-                # print(
-                #     f"Not indexing cc_pair={cc_pair.id}: FUTURE model with successful last index attempt={last_index.id}"
-                # )
                 return False
 
-            # No new index if the last index attempt is waiting to start
             if last_index_attempt.status == IndexingStatus.NOT_STARTED:
-                # print(
-                #     f"Not indexing cc_pair={cc_pair.id}: FUTURE model with NOT_STARTED last index attempt={last_index.id}"
-                # )
                 return False
 
-            # No new index if the last index attempt is running
             if last_index_attempt.status == IndexingStatus.IN_PROGRESS:
-                # print(
-                #     f"Not indexing cc_pair={cc_pair.id}: FUTURE model with IN_PROGRESS last index attempt={last_index.id}"
-                # )
                 return False
         else:
-            if (
-                connector.id == 0 or connector.source == DocumentSource.INGESTION_API
-            ):  # Ingestion API
-                # print(
-                #     f"Not indexing cc_pair={cc_pair.id}: FUTURE model with Ingestion API source"
-                # )
+            if connector.id == 0 or connector.source == DocumentSource.INGESTION_API:
                 return False
         return True
 
@@ -253,14 +215,10 @@ def should_index(
         or connector.id == 0
         or connector.source == DocumentSource.INGESTION_API
     ):
-        # print(
-        #     f"Not indexing cc_pair={cc_pair.id}: Connector is paused or is Ingestion API"
-        # )
         return False
 
     if search_settings_instance.status.is_current():
         if cc_pair.indexing_trigger is not None:
-            # if a manual indexing trigger is on the cc pair, honor it for live search settings
             return True
         # The first attempt spends the trigger. A pending prune-after-reindex
         # or full re-index request keeps the pair due until a full re-index
@@ -282,7 +240,6 @@ def should_index(
         return _event_pair_is_due(cc_pair, last_index_attempt, db_session)
 
     if connector.refresh_freq is None:
-        # print(f"Not indexing cc_pair={cc_pair.id}: refresh_freq is None")
         return False
 
     # if in the "initial" phase, we should always try and kick-off indexing
@@ -297,10 +254,6 @@ def should_index(
     current_db_time = get_db_current_time(db_session)
     time_since_index = current_db_time - last_index_attempt.time_updated
     if time_since_index.total_seconds() < connector.refresh_freq:
-        # print(
-        #     f"Not indexing cc_pair={cc_pair.id}: Last index attempt={last_index_attempt.id} "
-        #     f"too recent ({time_since_index.total_seconds()}s < {connector.refresh_freq}s)"
-        # )
         return False
 
     return True

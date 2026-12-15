@@ -50,6 +50,9 @@ jobs:
           # --no-renames lists both paths of a rename. Here-strings avoid a pipe, so an
           # early grep exit cannot fail the pipeline under pipefail and invert the check.
           files="$(git diff --no-renames --name-only "$BASE_SHA...$HEAD_SHA")"
+          if grep -Eq '^(\.devcontainer/devcontainer\.json|\.github/workflows/pr-quality-checks\.yml|pyproject\.toml|(backend/)?uv\.lock)$' <<<"$files"; then
+            echo "check_preview_backend=true" >> "$GITHUB_OUTPUT"
+          fi
           # Prek can identify an executable by its shebang even if its name ends in .json.
           modes="$(git diff --no-renames --raw "$BASE_SHA...$HEAD_SHA")"
           if grep -Eq '^:[0-7]+ (100755|120000) ' <<<"$modes"; then
@@ -69,6 +72,14 @@ jobs:
             && ! grep -Evq '(^bun\.lock$|\.(py|md|mdx|json|toml|ya?ml)$)' <<<"$files"; then
             echo "skip_web=true" >> "$GITHUB_OUTPUT"
           fi
+      - name: Check preview backend dependency sync
+        if: steps.changes.outputs.check_preview_backend == 'true'
+        run: |
+          image=$(jq -er .image .devcontainer/devcontainer.json)
+          docker run --rm --network none \
+            --mount "type=bind,source=$PWD,target=/workspace,readonly" \
+            --workdir /workspace/backend --env UV_PROJECT_ENVIRONMENT=/workspace/backend/.venv \
+            "$image" uv sync --no-cache --offline --dry-run --frozen --no-default-groups --group backend --group ee
       - name: Set up uv for local hooks
         uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # ratchet:astral-sh/setup-uv@v10.0.1
         with:

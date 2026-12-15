@@ -42,8 +42,6 @@ class DriveRole(str, Enum):
     READER = "reader"
 
 
-# Descending privilege. Used to pick the best available principal when a drive
-# has no organizer we can impersonate.
 _ROLE_PREFERENCE = (
     DriveRole.ORGANIZER,
     DriveRole.FILE_ORGANIZER,

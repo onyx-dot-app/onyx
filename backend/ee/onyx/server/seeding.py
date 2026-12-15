@@ -15,10 +15,10 @@ from ee.onyx.server.enterprise_settings.models import (
 from ee.onyx.server.enterprise_settings.store import store_analytics_script, upload_logo
 from ee.onyx.server.enterprise_settings.store import store_settings as store_ee_settings
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import LLMModelFlowType
+from onyx.db.enums import ModelRole
 from onyx.db.llm import (
     fetch_existing_llm_provider_by_name_and_type,
-    update_default_model,
+    set_role_model,
     upsert_llm_provider,
 )
 from onyx.db.models import Tool
@@ -61,10 +61,8 @@ class SeedConfiguration(BaseModel):
     settings: Settings | None = None
     enterprise_settings: EnterpriseSettings | None = None
 
-    # allows for specifying custom navigation items that have your own custom SVG logos
     nav_item_overrides: list[NavigationItemSeed] | None = None
 
-    # Use existing `CUSTOM_ANALYTICS_SECRET_KEY` for reference
     analytics_script_path: str | None = None
     custom_tools: List[CustomToolSeed] | None = None
 
@@ -152,19 +150,19 @@ def _seed_llms(
     if not default_provider:
         return
 
-    visible_configs = [
-        mc for mc in default_provider.model_configurations if mc.is_visible
+    enabled_configs = [
+        mc for mc in default_provider.model_configurations if mc.is_enabled
     ]
     default_config = (
-        visible_configs[0]
-        if visible_configs
+        enabled_configs[0]
+        if enabled_configs
         else default_provider.model_configurations[0]
     )
-    update_default_model(
-        provider_id=default_provider.id,
-        model=default_config.name,
+    set_role_model(
         db_session=db_session,
-        flow_type=LLMModelFlowType.CHAT,
+        role=ModelRole.CHAT,
+        provider_id=default_provider.id,
+        model_name=default_config.name,
     )
 
 

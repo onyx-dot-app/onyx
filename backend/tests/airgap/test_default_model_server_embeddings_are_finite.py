@@ -19,7 +19,6 @@ _HTTP_POST_METHOD = "POST"
 _JSON_HEADERS = {"Content-Type": "application/json"}
 _SAMPLE_TEXT = "hello world"
 _REQUEST_TIMEOUT_SECONDS = 120
-# float32 on CPU gives norm 1.0. bf16 on a GPU normalizes in bf16: up to ~0.4% off.
 _UNIT_NORM_TOLERANCE = 1e-2
 
 

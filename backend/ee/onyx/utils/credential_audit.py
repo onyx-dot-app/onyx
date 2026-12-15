@@ -24,8 +24,6 @@ import logging
 import time
 from typing import Any
 
-# Importing it also sets up the ``onyx.audit`` stdout handler that this
-# module's logger reaches.
 from ee.onyx.utils.audit import audit_enabled_for_tenant, category_enabled
 from ee.onyx.utils.audit_stats import record_event
 from onyx.configs.app_configs import CACHE_BACKEND
@@ -38,7 +36,6 @@ from onyx.utils.audit import AuditEventCategory
 # would make machine parsing harder). The logger propagates to the root so it
 # still reaches the configured handlers / log files.
 AUDIT_LOGGER_NAME = "onyx.audit.credential_access"
-# The status page counts this stream as its own class.
 CREDENTIAL_ACCESS_STATS_CLASS = "credential_access"
 _audit_logger = logging.getLogger(AUDIT_LOGGER_NAME)
 _audit_logger.setLevel(logging.INFO)
@@ -106,7 +103,6 @@ def _should_emit(
 
         cache = get_cache_backend(tenant_id=tenant_id)
         dedup_key = f"audit:cred_access:{tenant_id}:{credential_type}:{row_id}:{actor}"
-        # False means a prior event already claimed this window.
         return cache.set_if_absent(dedup_key, "1", ex=_DEDUP_TTL_SECONDS)
     except Exception:
         # Cache down / misconfigured / no tenant context — degrade to emit.
@@ -144,7 +140,6 @@ def emit_credential_access(
         endpoint = _safe_get_endpoint()
         client_ip = _safe_get_client_ip()
 
-        # Actor for dedup keying: prefer explicit user, then request, then IP.
         actor = user_id or request_id or client_ip or "unknown"
 
         if not _should_emit(tenant_id, credential_type, row_id, actor):

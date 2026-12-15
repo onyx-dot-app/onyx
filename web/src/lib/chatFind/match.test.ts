@@ -87,6 +87,16 @@ describe("answerFindSegments", () => {
   it("skips math", () => {
     expect(answerFindSegments("Area $$x^2$$ here")).toEqual(["Area ", " here"]);
   });
+
+  it("skips a mermaid diagram but keeps a fence that is still open", () => {
+    expect(
+      answerFindSegments("Flow:\n\n```mermaid\ngraph TD\n  A --> B\n```")
+    ).toEqual(["Flow:"]);
+    expect(answerFindSegments("Flow:\n\n```mermaid\ngraph TD\n")).toEqual([
+      "Flow:",
+      "graph TD",
+    ]);
+  });
 });
 
 describe("answerPlainText", () => {
@@ -107,6 +117,7 @@ describe("answerPlainText", () => {
     ["Run [[1]](https://a.b)`!deploy`", "Run !deploy"],
     ["Result: $$2 + 2 = 4$$ confirmed.", "Result: 2 + 2 = 4 confirmed."],
     ["$$\n1\n$$\n\n$$\n2\n$$", "1 2"],
+    ["Flow:\n\n```mermaid\ngraph TD\n```", "Flow: graph TD"],
     [
       "Chart: ![](https://example.com/c.png) ![Sales](https://example.com/s.png) done",
       "Chart: done",
@@ -198,6 +209,7 @@ describe("findChatMatches", () => {
         placement: { turn_index: 1 },
         obj: {
           type: "tool_question_request",
+          agent_name: null,
           question_request_id: id,
           tool_call_id: `call-${id}`,
           questions: [],
@@ -252,11 +264,23 @@ describe("findChatMatches", () => {
       message: "use @lint now",
       mentions: [{ type: "skill", name: "lint" }],
     });
-    const { total } = findChatMatches(chatFindTexts([question], null), "e @l");
-    expect(total).toBe(0);
-    expect(
-      findChatMatches(chatFindTexts([question], null), "@lint").total
-    ).toBe(1);
+    const texts = chatFindTexts([question], null);
+    expect(findChatMatches(texts, "e l").total).toBe(0);
+    // The chip shows the bare name.
+    expect(findChatMatches(texts, "lint").total).toBe(1);
+    expect(findChatMatches(texts, "@lint").total).toBe(0);
+  });
+
+  it("keeps a literal code token and finds the recorded mention in prose", () => {
+    const question = message({
+      nodeId: 1,
+      message: ["```", "/lint", "```", "use /lint now"].join("\n"),
+      mentions: [{ type: "skill", name: "lint" }],
+    });
+    const texts = chatFindTexts([question], null);
+    expect(findChatMatches(texts, "/lint").total).toBe(1);
+    expect(findChatMatches(texts, "use /lint").total).toBe(0);
+    expect(findChatMatches(texts, "lint").total).toBe(2);
   });
 
   it("searches every answer of a multi-model turn in the question's row", () => {
@@ -270,6 +294,7 @@ describe("findChatMatches", () => {
       type: "assistant",
       parentNodeId: 1,
       modelDisplayName: "A",
+      isMultiModelResponse: true,
       packets: answerPackets("alpha foo"),
     });
     const second = message({
@@ -277,6 +302,7 @@ describe("findChatMatches", () => {
       type: "assistant",
       parentNodeId: 1,
       modelDisplayName: "B",
+      isMultiModelResponse: true,
       packets: answerPackets("beta foo"),
     });
     const tree = new Map([

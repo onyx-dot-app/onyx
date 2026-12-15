@@ -13,6 +13,7 @@ import { formatDurationSeconds } from "@opal/time";
 import { cn } from "@opal/utils";
 import type { MinimalOnyxDocument } from "@/lib/search/types";
 import { useActiveAgent } from "@/lib/agents/hooks";
+import type { MinimalAgent } from "@/lib/agents/types";
 import { useChatSubagents, useSubagentTranscript } from "@/lib/chat/hooks";
 import { CHAT_COLUMN_WIDTH, CHAT_GUTTER } from "@/lib/chat/layout";
 import {
@@ -27,7 +28,7 @@ import { STEP_ICONS } from "@/lib/timeline/icons";
 import { useStreamingDuration } from "@/lib/timeline/useStreamingDuration";
 import HumanMessage from "@/lib/timeline/chat/message/HumanMessage";
 import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
-import { ErrorBanner } from "@/lib/timeline/chat/message/Resubmit";
+import { ErrorBanner } from "@/lib/timeline/chat/message/ErrorBanner";
 
 function FilledSquare(props: IconProps) {
   return <SvgSquare {...props} fill="currentColor" />;
@@ -77,8 +78,10 @@ interface SubagentViewProps {
   sessionId: string;
   agentId: string;
   parentTitle: string | null;
-  // Opens a cited file's preview, as the main chat does
   setPresentingDocument: (document: MinimalOnyxDocument) => void;
+  /** The chat's agent, when the page has it: a shared chat's reader may have
+   *  no agent of their own. Otherwise the user's active agent. */
+  persona?: MinimalAgent;
 }
 
 /**
@@ -92,6 +95,7 @@ export function SubagentView({
   agentId,
   parentTitle,
   setPresentingDocument,
+  persona: chatPersona,
 }: SubagentViewProps) {
   const t = useTranslations("chat.subagents.view");
   const { agents } = useChatSubagents(sessionId);
@@ -102,7 +106,8 @@ export function SubagentView({
     agent?.stream_id ?? null,
     agent?.latest_run_id ?? null
   );
-  const persona = useActiveAgent();
+  const activeAgent = useActiveAgent();
+  const persona = chatPersona ?? activeAgent;
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
@@ -111,7 +116,6 @@ export function SubagentView({
     const element = scroller.current;
     if (!element || !content.current) return;
     const observer = new ResizeObserver(() => {
-      // Content that fits has no scroll to say the reader left the end
       if (element.scrollHeight <= element.clientHeight) atEnd.current = true;
       if (atEnd.current) element.scrollTop = element.scrollHeight;
     });
@@ -125,7 +129,6 @@ export function SubagentView({
     <div
       ref={scroller}
       data-testid="subagent-view"
-      // Makes room for a docked activity card, as the chat does (`AppChrome`)
       data-chat-scroll
       className="w-full flex-1 min-h-0 overflow-y-auto overflow-x-hidden default-scrollbar"
       onScroll={(event) => {
@@ -149,7 +152,6 @@ export function SubagentView({
               </Text>
             </Section>
           ) : (
-            // Its spawns name agents below it
             <SubagentPathContext.Provider value={agent?.path ?? "/root"}>
               <Section gap={1} alignItems="stretch" height="auto">
                 {persona &&
@@ -204,14 +206,12 @@ export function SubagentView({
           )}
         </div>
       </div>
-      {/* Room for the bar laid over the view's end */}
       <div aria-hidden className="h-(--app-composer-height)" />
     </div>
   );
 }
 
 interface StatusText {
-  // With its time, where it has one
   text: string;
   // Without its time, so it does not tick
   announcement: string;

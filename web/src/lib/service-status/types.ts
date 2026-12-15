@@ -19,8 +19,6 @@ export interface ClusterIssue {
   kind: ClusterIssueKind;
   severity: ClusterIssueSeverity;
   node_names: string[];
-  // The highest usage percent among node_names, or the count of unassigned
-  // shards or unanswered nodes.
   value: number;
 }
 
@@ -106,9 +104,7 @@ export interface SearchActivity {
   error_count: number;
   p90_ms: number | null;
   rate: SearchRatePoint[];
-  // A minute whose p90 is above this shows as slow.
   slow_p90_ms: number;
-  // Every slow or failed search, and a random few of each minute's others.
   samples: SearchSample[];
   sampled: boolean;
 }

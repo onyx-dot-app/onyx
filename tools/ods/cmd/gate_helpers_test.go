@@ -10,11 +10,8 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/gittest"
 )
 
-// gateProfile is a profile of example.com/m with one package, pkg, at 50%.
 const gateProfile = "mode: set\nexample.com/m/pkg/a.go:1.1,2.2 1 1\nexample.com/m/pkg/a.go:3.1,4.2 1 0\n"
 
-// gateRepo creates a git repository holding a tools/ods module named
-// example.com/m, commits it, and changes into its root. It returns the root.
 func gateRepo(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -44,7 +41,6 @@ func gateFakeBin(t *testing.T, name, script string) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-// gateTempDir points TMPDIR at a fresh directory and returns it.
 func gateTempDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -71,7 +67,6 @@ func gateReadFile(t *testing.T, path string) string {
 	return string(data)
 }
 
-// gateLines reads a file the fake tools record into, one entry per line.
 func gateLines(t *testing.T, path string) []string {
 	t.Helper()
 	return strings.Split(strings.TrimRight(gateReadFile(t, path), "\n"), "\n")

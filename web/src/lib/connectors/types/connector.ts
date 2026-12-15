@@ -30,7 +30,6 @@ export interface ConnectorSnapshot {
   name: string;
   source: ValidSources;
   input_type: ValidInputTypes;
-  // connector_specific_config
   refresh_freq: number | null;
   prune_freq: number | null;
   credential_ids: number[];

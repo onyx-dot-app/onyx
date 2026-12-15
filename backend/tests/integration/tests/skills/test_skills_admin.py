@@ -4,7 +4,7 @@ import io
 import zipfile
 from uuid import UUID, uuid4
 
-import httpx
+import httpx2
 import pytest
 from sqlalchemy import select
 
@@ -22,10 +22,6 @@ from tests.integration.common_utils.managers.skill import (
 )
 from tests.integration.common_utils.managers.user_group import UserGroupManager
 from tests.integration.common_utils.test_models import DATestUser
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _current_bundle_file_id(skill_id: UUID) -> str | None:
@@ -54,11 +50,6 @@ def _bundle_blob_exists(bundle_file_id: str) -> bool:
         file_origin=FileOrigin.SKILL_BUNDLE,
         file_type="application/zip",
     )
-
-
-# ---------------------------------------------------------------------------
-# Existing tests preserved
-# ---------------------------------------------------------------------------
 
 
 def test_create_and_list_skill(admin_user: DATestUser) -> None:
@@ -138,7 +129,7 @@ def test_bundle_missing_skill_md(admin_user: DATestUser) -> None:
         zf.writestr("readme.txt", "no skill.md here")
     bad_bundle = buf.getvalue()
 
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.create_custom(
             admin_user, name=f"bad-bundle-{uuid4().hex[:6]}", bundle_bytes=bad_bundle
         )
@@ -160,11 +151,6 @@ def test_metadata_from_bundle_frontmatter(admin_user: DATestUser) -> None:
     )
     assert skill.name == "from-frontmatter"
     assert skill.description == "From bundle desc"
-
-
-# ---------------------------------------------------------------------------
-# Create
-# ---------------------------------------------------------------------------
 
 
 def test_create_skill_201_persists_row_group_shares_bundle(
@@ -194,7 +180,7 @@ def test_create_skill_201_persists_row_group_shares_bundle(
 
 def test_create_skill_rejects_the_onyx_name(admin_user: DATestUser) -> None:
     reserved = "onyx"
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.create_custom(admin_user, name=reserved)
     response = exc_info.value.response
     assert response.status_code == 400
@@ -209,7 +195,7 @@ def test_create_skill_refuses_a_name_in_my_uploads(admin_user: DATestUser) -> No
     name = f"duplicate-{uuid4().hex[:8]}"
 
     first = SkillManager.create_custom(admin_user, name=name)
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.create_custom(admin_user, name=name, auto_enable=False)
 
     response = exc_info.value.response
@@ -244,18 +230,13 @@ def test_create_skill_413_on_oversized_bundle(admin_user: DATestUser) -> None:
         zf.writestr("big.bin", oversized_payload)
     big_bundle = buf.getvalue()
 
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.create_custom(
             admin_user,
             name=f"too-big-{uuid4().hex[:8]}",
             bundle_bytes=big_bundle,
         )
     assert exc_info.value.response.status_code == 413
-
-
-# ---------------------------------------------------------------------------
-# Sharing
-# ---------------------------------------------------------------------------
 
 
 def test_replace_group_shares_400_on_unknown_group_id(
@@ -270,7 +251,7 @@ def test_replace_group_shares_400_on_unknown_group_id(
         admin_user, name=f"unknown-grp-{uuid4().hex[:8]}", is_public=False
     )
 
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.replace_group_shares(skill, [10_000_000], admin_user)
 
     response = exc_info.value.response
@@ -294,11 +275,6 @@ def test_delete_skill_404_for_nonexistent(admin_user: DATestUser) -> None:
         headers=admin_user.headers,
     )
     assert response.status_code == 404
-
-
-# ---------------------------------------------------------------------------
-# Authorization
-# ---------------------------------------------------------------------------
 
 
 def test_basic_user_can_create_private_skill(basic_user: DATestUser) -> None:

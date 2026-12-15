@@ -85,10 +85,18 @@ function UsersTable({ users }: { users: User[] }) {
 
 | `kind`        | Fields                                                                                                                                                                     |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `"qualifier"` | `content?` (`"checkbox" \| "icon" \| "image"`), `icon?(row)`, `imageSrc?(row)`, `imageAlt?(row)`, `selectLabel?(row)`, `canSelect?(row)`, `background?`, `avatar?`         |
+| `"qualifier"` | `content?` (`"checkbox" \| "icon" \| "image"`), `icon?(row)`, `imageSrc?(row)`, `imageAlt?(row)`, `selectLabel?(row)`, `selectDisabledReason?(row)`, `background?`, `avatar?` |
 | `"data"`      | `field` (a key of the row) or `id` + `value(row)`; `title`, `cell?(value, row)`, `sortable?`, `resizable?`, `hideable?`, `sortIcon?`, `weight?`, `alignment?`, `truncate?` |
 | `"display"`   | `id`, `title?`, `cell(row)`, `width` (`{ weight, minWidth? }` or `{ fixed }`), `hideable?`, `alignment?`                                                                   |
 | `"actions"`   | `cell?(row)`, `showColumnVisibility?`, `showSorting?`, `sortingFooterText?`                                                                                                |
+
+`selectDisabledReason` returns why a row cannot be selected, or `null` when
+it can. A row with a reason is left out of select-all, and its checkbox is
+disabled but stays in the tab order. Hovering or focusing its qualifier shows
+the reason as a tooltip, and the checkbox reads it as its accessible
+description. Give a reason for every row
+that cannot be selected, and say what the user can do instead when there is
+something.
 
 A `field` column's value is that field; a `value` column's is whatever `value`
 returns (a string, number, boolean, null or undefined). Either way the value

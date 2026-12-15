@@ -7,8 +7,14 @@ import pytest
 from pydantic import JsonValue
 
 from onyx.agents.tools import ToolInvocation
-from onyx.chat.mention_models import SkillMention
-from onyx.chat.models import picked_skill_messages
+from onyx.chat.mention_models import (
+    IntegrationMention,
+    RecordedIntegrationMention,
+    RecordedSkillMention,
+    SkillMention,
+)
+from onyx.chat.models import mention_messages
+from onyx.db.enums import IntegrationKind
 from onyx.db.models import User
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
@@ -17,7 +23,7 @@ from onyx.server.query_and_chat.models import SendMessageRequest
 from onyx.skills.chat import (
     MAX_CATALOG_DESCRIPTION_CHARS,
     MAX_SKILL_PROMPT_BYTES,
-    accept_picked_skills,
+    accept_picks,
     render_skills_catalog,
 )
 from onyx.skills.models import ChatSkill
@@ -30,7 +36,6 @@ from onyx.tools.tool_implementations.skills.skill_tools import (
     SkillsReadTool,
 )
 
-# The catalog as a direct (not code mode) OpenAI agent's prompt names the tools.
 _catalog = partial(
     render_skills_catalog, read_tool_name=SKILLS_READ_TOOL_NAME, called_name=str
 )
@@ -64,7 +69,6 @@ def test_catalog_lists_every_skill_within_budget() -> None:
     )
 
     assert catalog is not None
-    # A short description wins.
     assert _catalog_lines(catalog) == [
         "- pdf-report: Build a PDF report.",
         "- triage",
@@ -86,14 +90,12 @@ def test_catalog_caps_one_description() -> None:
 
 
 def _line_tokens(line: str) -> int:
-    # Codex's cost of a catalog line: four bytes a token, newline included.
     return -(-(len(line.encode()) + 1) // 4)
 
 
 def test_catalog_gives_description_characters_to_each_skill_in_turn() -> None:
     skills = [_skill(f"skill-{index}", "y" * 400) for index in range(10)]
     skills.append(_skill("short", "Fits."))
-    # 2% of 20,000 tokens is 400 tokens.
     catalog = _catalog(skills, 20_000)
 
     assert catalog is not None
@@ -102,17 +104,12 @@ def test_catalog_gives_description_characters_to_each_skill_in_turn() -> None:
     assert sum(map(_line_tokens, lines)) <= 400
     assert lines[-1] == "- short: Fits."
     cut = [len(line.split(": ", 1)[1]) for line in lines[:-1]]
-    # No skill takes the budget from the others: the cuts differ by at most
-    # one token of characters.
     assert max(cut) - min(cut) <= 4
     assert 0 < min(cut) < 400
-    # A description cut for the budget has no ellipsis.
     assert not any(line.endswith(".") for line in lines[:-1])
 
 
 def test_catalog_budget_counts_utf8_bytes() -> None:
-    # Two bytes a character: the character count fits the budget, the byte
-    # count does not.
     skills = [_skill(f"skill-{index}", "é" * 300) for index in range(10)]
 
     catalog = _catalog(skills, 20_000)
@@ -126,8 +123,6 @@ def test_catalog_budget_counts_utf8_bytes() -> None:
 
 
 def test_catalog_cut_below_the_cap_keeps_no_part_of_its_ellipsis() -> None:
-    # 258 tokens fit the name and 1,023 description characters, but not the
-    # capped 1,024-character description that ends in "...".
     catalog = _catalog([_skill("long", "x" * 5000)], 12_900)
 
     assert catalog is not None
@@ -165,7 +160,6 @@ def test_catalog_lists_a_later_skill_that_fits_when_names_do_not() -> None:
 
 
 def test_catalog_is_left_out_when_the_omitted_line_does_not_fit() -> None:
-    # One token fits no skill and no omitted line.
     assert _catalog([_skill("pdf-report")], 50) is None
 
 
@@ -239,7 +233,7 @@ def test_picked_skills_are_recorded_with_their_skill_messages_from_one_read() ->
         patch("onyx.skills.chat.read_chat_skills_md", read),
         patch("onyx.skills.chat.get_tokenizer", return_value=tokenizer),
     ):
-        accepted = accept_picked_skills(
+        accepted = accept_picks(
             [
                 [
                     SkillMention(name="report"),
@@ -251,12 +245,12 @@ def test_picked_skills_are_recorded_with_their_skill_messages_from_one_read() ->
                 [SkillMention(name="triage")],
             ],
             [triage, report, unreadable],
+            {},
             uuid4(),
             Mock(),
             with_sandbox=False,
         )
 
-    # One read serves every message.
     read.assert_called_once()
     assert read.call_args.args[0] == {
         triage,
@@ -265,14 +259,16 @@ def test_picked_skills_are_recorded_with_their_skill_messages_from_one_read() ->
     }
     # A repeat counts once; a skill the user cannot use or read is left out.
     assert [
-        [(mention.name, mention.version_id) for mention in message.mentions]
+        [
+            (mention.name, mention.version_id)
+            for mention in message.mentions
+            if isinstance(mention, RecordedSkillMention)
+        ]
         for message in accepted
     ] == [
         [("report", report.version_id), ("triage", triage.version_id)],
         [("triage", triage.version_id)],
     ]
-    # Each pick has its `<skill>` message, cut with a note where the rest
-    # begins, and the token count of that message.
     report_message, triage_message = accepted[0].skill_messages
     assert report_message.version_id == report.version_id
     assert report_message.content.startswith(
@@ -317,21 +313,24 @@ def test_two_picks_from_one_plugin_version_give_two_skill_messages() -> None:
         patch("onyx.skills.chat.read_chat_skills_md", read),
         patch("onyx.skills.chat.get_tokenizer", return_value=tokenizer),
     ):
-        [accepted] = accept_picked_skills(
+        [accepted] = accept_picks(
             [[SkillMention(name="kit:review"), SkillMention(name="kit:lint")]],
             [review, lint],
+            {},
             uuid4(),
             Mock(),
             with_sandbox=False,
         )
 
-    assert [(mention.name, mention.path) for mention in accepted.mentions] == [
+    assert [
+        (mention.name, mention.path)
+        for mention in accepted.mentions
+        if isinstance(mention, RecordedSkillMention)
+    ] == [
         ("kit:review", "skills/review"),
         ("kit:lint", "skills/lint"),
     ]
-    history = picked_skill_messages(
-        "chat:1", accepted.mentions, accepted.skill_messages
-    )
+    history = mention_messages("chat:1", accepted.mentions, accepted.skill_messages)
     assert [(message.id, message.text) for message in history] == [
         (
             f"chat:1:skill:{version_id}:skills/review",
@@ -342,6 +341,71 @@ def test_two_picks_from_one_plugin_version_give_two_skill_messages() -> None:
             "<skill>\n<name>kit:lint</name>\nLint it.\n</skill>",
         ),
     ]
+
+
+def test_integration_picks_keep_their_order_and_name_their_tools() -> None:
+    version_id = uuid4()
+    review = ChatSkill(
+        name="review",
+        folder="review",
+        description="Review.",
+        version_id=version_id,
+    )
+    github = RecordedIntegrationMention(
+        integration_id=7,
+        name="Google Workspace",
+        kind=IntegrationKind.MCP,
+        server_names=["Gmail", "Drive"],
+    )
+    stripe = RecordedIntegrationMention(
+        integration_id=8, name="Stripe", kind=IntegrationKind.API
+    )
+    tokenizer = Mock()
+    tokenizer.encode.side_effect = list
+    with (
+        patch(
+            "onyx.skills.chat.read_chat_skills_md",
+            Mock(return_value={(version_id, ""): "Review it."}),
+        ),
+        patch("onyx.skills.chat.get_tokenizer", return_value=tokenizer),
+    ):
+        [accepted] = accept_picks(
+            [
+                [
+                    IntegrationMention(integration_id=7),
+                    SkillMention(name="review"),
+                    IntegrationMention(integration_id=9),
+                    IntegrationMention(integration_id=8),
+                    # The same integration with a name: still one pick.
+                    IntegrationMention(integration_id=7, name="GitHub"),
+                ]
+            ],
+            [review],
+            {7: github, 8: stripe},
+            uuid4(),
+            Mock(),
+            with_sandbox=False,
+        )
+
+    assert [mention.type for mention in accepted.mentions] == [
+        "integration",
+        "skill",
+        "integration",
+    ]
+    assert accepted.mentions[0] == github
+    assert accepted.mentions[2] == stripe
+    history = mention_messages("chat:1", accepted.mentions, accepted.skill_messages)
+    assert [message.id for message in history] == [
+        "chat:1:integration:7",
+        f"chat:1:skill:{version_id}:",
+        "chat:1:integration:8",
+    ]
+    assert "<name>Google Workspace</name>" in history[0].text
+    assert (
+        "Their names start with `mcp__Gmail__` or `mcp__Drive__`. In code mode, "
+        "they are in the namespace `mcp__Google_Workspace`." in history[0].text
+    )
+    assert "Their names start with `mcp__Stripe__`.\n" in history[2].text
 
 
 def test_send_request_accepts_a_recorded_mention_on_resend() -> None:
@@ -362,7 +426,6 @@ def test_send_request_accepts_a_recorded_mention_on_resend() -> None:
     [
         (ToolFamily.OPENAI, {"name": "nope"}, str, "skills_list"),
         (ToolFamily.CLAUDE, {"skill": "nope"}, str, "skills_list"),
-        # In code mode the tools are functions of programs.
         (
             ToolFamily.CLAUDE,
             {"skill": "nope"},

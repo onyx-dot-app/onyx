@@ -74,11 +74,9 @@ def check_available_tenants(self: Task) -> None:  # noqa: ARG001
         return
 
     try:
-        # Get the current count of available tenants
         with get_session_with_shared_schema() as db_session:
             num_available_tenants = count_available_tenants(db_session)
 
-        # Get the target number of available tenants
         num_minimum_available_tenants = TARGET_AVAILABLE_TENANTS
 
         # Calculate how many new tenants we need to provision
@@ -201,7 +199,6 @@ def pre_provision_tenant() -> bool:
 
     tenant_id: str | None = None
     try:
-        # Generate a new tenant ID
         tenant_id = TENANT_ID_PREFIX + str(uuid.uuid4())
         shard_name = get_shard_for_new_tenant()
         task_logger.info(f"Pre-provisioning tenant {tenant_id} on shard {shard_name}")
@@ -209,25 +206,21 @@ def pre_provision_tenant() -> bool:
         # Before schema creation: every step below routes via the catalog.
         record_tenant_placement(tenant_id, shard_name)
 
-        # Create the schema for the new tenant
         schema_created = create_schema_if_not_exists(tenant_id)
         if schema_created:
             task_logger.debug(f"Created schema for tenant: {tenant_id}")
         else:
             task_logger.debug(f"Schema already exists for tenant: {tenant_id}")
 
-        # Set up the tenant with all necessary configurations
         task_logger.debug(f"Setting up tenant configuration: {tenant_id}")
         asyncio.run(setup_tenant(tenant_id))
         task_logger.debug(f"Tenant configuration completed: {tenant_id}")
 
-        # Get the current Alembic version
         alembic_version = get_current_alembic_version(tenant_id)
         task_logger.debug(
             f"Tenant {tenant_id} using Alembic version: {alembic_version}"
         )
 
-        # Store the pre-provisioned tenant in the database
         task_logger.debug(f"Storing pre-provisioned tenant in database: {tenant_id}")
         with get_session_with_shared_schema() as db_session:
             # Use a transaction to ensure atomicity
@@ -253,7 +246,6 @@ def pre_provision_tenant() -> bool:
 
     except Exception:
         task_logger.error("Error in pre_provision_tenant task", exc_info=True)
-        # If we have a tenant_id, attempt to rollback any partially completed provisioning
         if tenant_id:
             task_logger.info(
                 f"Rolling back failed tenant provisioning for: {tenant_id}"

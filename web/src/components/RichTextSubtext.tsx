@@ -17,11 +17,9 @@ export function RichTextSubtext({
   text,
   className = "",
 }: RichTextSubtextProps) {
-  // Function to parse text and create React elements
   const parseText = (input: string): React.ReactNode[] => {
     const elements: React.ReactNode[] = [];
 
-    // Regex to match markdown links [text](url) and plain URLs
     const combinedRegex = /(\[([^\]]+)\]\(([^)]+)\))|(https?:\/\/[^\s]+)/g;
 
     let lastIndex = 0;
@@ -39,7 +37,6 @@ export function RichTextSubtext({
       }
 
       if (match[1]) {
-        // Markdown-style link [text](url)
         const linkText = match[2];
         const url = match[3];
         elements.push(
@@ -55,7 +52,6 @@ export function RichTextSubtext({
           </a>
         );
       } else if (match[4]) {
-        // Plain URL
         const url = match[4];
         elements.push(
           <a

@@ -13,6 +13,9 @@ import sqlalchemy as sa
 from sqlalchemy import text
 import logging
 
+from onyx.db.engine.migration_catalog import column_names
+from onyx.db.engine.migration_catalog import table_exists
+
 logger = logging.getLogger("alembic.runtime.migration")
 
 # revision identifiers, used by Alembic.
@@ -26,10 +29,9 @@ def upgrade() -> None:
     """Populate new columns with data."""
 
     bind = op.get_bind()
-    inspector = sa.inspect(bind)
 
     # === Step 1: Populate user_file.new_id ===
-    user_file_columns = [col["name"] for col in inspector.get_columns("user_file")]
+    user_file_columns = column_names(bind, "user_file")
     has_new_id = "new_id" in user_file_columns
 
     if has_new_id:
@@ -88,9 +90,7 @@ def upgrade() -> None:
         logger.info("Locked down user_file.new_id column")
 
     # === Step 2: Populate persona__user_file.user_file_id_uuid ===
-    persona_user_file_columns = [
-        col["name"] for col in inspector.get_columns("persona__user_file")
-    ]
+    persona_user_file_columns = column_names(bind, "persona__user_file")
 
     if has_new_id and "user_file_id_uuid" in persona_user_file_columns:
         logger.info("Populating persona__user_file.user_file_id_uuid...")
@@ -155,7 +155,7 @@ def upgrade() -> None:
         logger.info("Locked down persona__user_file.user_file_id_uuid column")
 
     # === Step 3: Create user_project records from chat_folder ===
-    if "chat_folder" in inspector.get_table_names():
+    if table_exists(bind, "chat_folder"):
         logger.info("Creating user_project records from chat_folder...")
 
         result = bind.execute(
@@ -174,9 +174,7 @@ def upgrade() -> None:
         logger.info("Created %s user_project records from chat_folder", result.rowcount)
 
     # === Step 4: Populate chat_session.project_id ===
-    chat_session_columns = [
-        col["name"] for col in inspector.get_columns("chat_session")
-    ]
+    chat_session_columns = column_names(bind, "chat_session")
 
     if "folder_id" in chat_session_columns and "project_id" in chat_session_columns:
         logger.info("Populating chat_session.project_id...")

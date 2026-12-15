@@ -42,7 +42,6 @@ _NUM_DOCS = 12
 _CHUNKS_PER_DOC = 3
 _NUM_HITS = 10
 _WORDS = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"]
-# The unpatched method, for a spy that wraps it.
 _SEARCH_FOR_CHUNK_KEYS = OpenSearchIndexClient.search_for_chunk_keys
 
 
@@ -356,7 +355,6 @@ def test_source_fetch_is_split_into_batches(
             _spy_on_searches() as search_spy,
         ):
             batched_results = _hybrid_retrieval(document_index, query_embedding)
-    # One hybrid request, then ceil(10 / 3) fetches.
     assert search_spy.call_count == 1 + 4
     assert [
         (chunk.document_id, chunk.chunk_id, chunk.score) for chunk in batched_results

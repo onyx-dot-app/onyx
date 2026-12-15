@@ -18,7 +18,10 @@ from onyx.db.enums import (
     ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
 )
-from onyx.db.integration_policy import list_task_integration_links
+from onyx.db.integration_policy import (
+    delete_removed_integration__no_commit,
+    list_task_link_settings,
+)
 from onyx.db.models import ScheduledTask, ScheduledTaskRun, User
 from onyx.db.scheduled_task import (
     clip_summary,
@@ -37,9 +40,11 @@ from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.connection_models import ConnectionState
-from onyx.integrations.craft import list_task_integration_views
+from onyx.integrations.craft import (
+    list_task_integration_views,
+    task_integration_problems,
+)
 from onyx.integrations.models import ActionSettings
-from onyx.integrations.policy import parse_action_settings
 from onyx.microvm.availability import sandbox_tools_available
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
 from onyx.scheduled_tasks.models import (
@@ -75,7 +80,6 @@ from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
-# The number of next fires in a task's detail and approval card.
 NEXT_RUNS_PREVIEW_COUNT = 3
 
 
@@ -116,6 +120,9 @@ def _detail(db_session: Session, task: ScheduledTask) -> ScheduledTaskDetail:
     next_run: datetime | None = fields["next_run_at"]
     return ScheduledTaskDetail(
         **fields,
+        integration_problems=task_integration_problems(
+            db_session, task.user, [task.id]
+        )[task.id],
         next_runs=[
             next_run,
             *next_fires(
@@ -126,10 +133,11 @@ def _detail(db_session: Session, task: ScheduledTask) -> ScheduledTaskDetail:
         else [],
         integrations=[
             IntegrationLinkConfiguration(
-                integration_id=link.integration_id,
-                action_settings=parse_action_settings(link.action_settings),
+                integration_id=integration_id, action_settings=settings
             )
-            for link in list_task_integration_links(db_session, task.id)
+            for integration_id, settings in list_task_link_settings(
+                db_session, task.id
+            ).items()
         ],
     )
 
@@ -180,7 +188,6 @@ def create_task(
             status=ScheduledTaskRunStatus.QUEUED,
         )
         db_session.commit()
-        # The worker reads the committed run row.
         send_scheduled_run(celery_app, run.id, get_current_tenant_id())
     else:
         db_session.commit()
@@ -192,7 +199,8 @@ def list_tasks(db_session: Session, user: User) -> list[ScheduledTaskListItem]:
     """The tasks of `user`, newest first, each with its latest run."""
     tasks = list_scheduled_tasks_for_user(db_session=db_session, user_id=user.id)
     unviewed = unread_run_counts_for_user(db_session=db_session, user_id=user.id)
-    last_runs = latest_runs_for_tasks(db_session, [task.id for task in tasks])
+    task_ids = [task.id for task in tasks]
+    last_runs = latest_runs_for_tasks(db_session, task_ids)
     return [
         ScheduledTaskListItem(
             **_base_fields(task, last_runs.get(task.id)),
@@ -230,7 +238,6 @@ def _updated_schedule(
         rrule, timezone = calendar_schedule_rrule(
             request.schedule.text, timezone or task.timezone, now
         )
-        # The advanced editor shows the cron of a rule that has one.
         return rrule, timezone, "advanced"
     return None, timezone, None
 
@@ -278,6 +285,15 @@ def update_task(
     return _detail(db_session, task)
 
 
+def remove_deleted_integration(
+    db_session: Session, user: User, task_id: UUID, removed_id: int
+) -> ScheduledTaskDetail:
+    task = get_scheduled_task(db_session=db_session, task_id=task_id, user_id=user.id)
+    delete_removed_integration__no_commit(db_session, task.id, removed_id)
+    db_session.commit()
+    return _detail(db_session, task)
+
+
 def delete_task(db_session: Session, user: User, task_id: UUID) -> None:
     """Soft-delete a task; the task keeps its runs. A task that is deleted
     already stays deleted."""
@@ -296,7 +312,7 @@ def run_task_now(db_session: Session, user: User, task_id: UUID) -> RunNowRespon
     )
     if has_in_flight_run_for_task(db_session=db_session, task_id=task.id):
         raise OnyxError(
-            OnyxErrorCode.CONFLICT, "A run of this task is already in progress"
+            OnyxErrorCode.CONFLICT, "A run of this automation is already in progress"
         )
     run = insert_run(
         db_session=db_session,
@@ -335,17 +351,14 @@ def _approval_lists(
             ApprovalIntegration(
                 id=view.id,
                 name=view.name,
-                app_type=view.app_type,
                 needs_sign_in=view.status.state
                 in (ConnectionState.NOT_CONNECTED, ConnectionState.NEEDS_RECONNECT),
             )
             for view in views
         ]
-        # The skills of a run, as its chat turn reads them.
         skills = [
             ApprovalSkill(
-                # A built-in's version is its Skill row; a custom skill is its
-                # plugin.
+                # A built-in's version is its id. A custom skill's is its plugin.
                 id=skill.version_id if skill.plugin_id is None else skill.plugin_id,
                 source="builtin" if skill.plugin_id is None else "custom",
                 name=skill.name,

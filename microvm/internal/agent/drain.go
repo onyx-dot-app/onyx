@@ -180,7 +180,6 @@ func (m *Manager) rescanForDrain() {
 	}
 }
 
-// drainErrLocked refuses a new VM on a draining node.
 func (m *Manager) drainErrLocked() error {
 	if !m.drain.draining() {
 		return nil
@@ -200,7 +199,6 @@ func (m *Manager) drainErrLocked() error {
 	return e
 }
 
-// liveVMsLocked counts the VMs that are starting or running.
 func (m *Manager) liveVMsLocked() int {
 	n := 0
 	for _, e := range m.vms {

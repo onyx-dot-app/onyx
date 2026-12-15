@@ -12,8 +12,6 @@ type agentLister interface {
 	ListAgents(ctx context.Context) ([]models.AgentSummary, error)
 }
 
-// resolveAgentSelection maps CLI agent flags to the agent ID used for API calls.
-// explicit is true when the caller passed --agent-id or --agent-name.
 func resolveAgentSelection(
 	ctx context.Context,
 	client agentLister,

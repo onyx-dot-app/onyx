@@ -16,14 +16,10 @@ from onyx.configs.app_configs import FREE_MAIL_DOMAINS_URL
 # HubSpot's list has about 4,800 domains.
 MIN_DOWNLOADED_DOMAINS = 1000
 
-# Always refused, downloaded list or not. Covers what HubSpot's list misses
-# (proton.me, pm.me, hey.com, tuta, the Apple relay) and the big providers.
 CURATED_FREE_MAIL_DOMAINS: frozenset[str] = frozenset(
     {
-        # Google
         "gmail.com",
         "googlemail.com",
-        # Microsoft
         "outlook.com",
         "outlook.de",
         "outlook.fr",
@@ -57,7 +53,6 @@ CURATED_FREE_MAIL_DOMAINS: frozenset[str] = frozenset(
         "live.de",
         "live.nl",
         "msn.com",
-        # Yahoo
         "yahoo.com",
         "yahoo.co.uk",
         "yahoo.co.in",
@@ -70,20 +65,16 @@ CURATED_FREE_MAIL_DOMAINS: frozenset[str] = frozenset(
         "yahoo.ca",
         "ymail.com",
         "rocketmail.com",
-        # Apple, including Hide My Email relays
         "icloud.com",
         "me.com",
         "mac.com",
         "privaterelay.appleid.com",
-        # AOL
         "aol.com",
         "aim.com",
-        # Proton
         "proton.me",
         "protonmail.com",
         "protonmail.ch",
         "pm.me",
-        # GMX and web.de
         "gmx.com",
         "gmx.de",
         "gmx.net",
@@ -91,11 +82,9 @@ CURATED_FREE_MAIL_DOMAINS: frozenset[str] = frozenset(
         "gmx.ch",
         "gmx.us",
         "web.de",
-        # mail.com
         "mail.com",
         "email.com",
         "usa.com",
-        # Yandex and mail.ru
         "yandex.com",
         "yandex.ru",
         "ya.ru",
@@ -103,7 +92,6 @@ CURATED_FREE_MAIL_DOMAINS: frozenset[str] = frozenset(
         "inbox.ru",
         "list.ru",
         "bk.ru",
-        # Zoho, Fastmail, HEY, Tuta, Posteo, mailbox.org, Hushmail
         "zoho.com",
         "zohomail.com",
         "fastmail.com",
@@ -117,7 +105,6 @@ CURATED_FREE_MAIL_DOMAINS: frozenset[str] = frozenset(
         "posteo.net",
         "mailbox.org",
         "hushmail.com",
-        # China, Korea, India
         "qq.com",
         "163.com",
         "126.com",
@@ -127,7 +114,6 @@ CURATED_FREE_MAIL_DOMAINS: frozenset[str] = frozenset(
         "daum.net",
         "hanmail.net",
         "rediffmail.com",
-        # European ISPs and portals
         "laposte.net",
         "orange.fr",
         "wanadoo.fr",
@@ -145,7 +131,6 @@ CURATED_FREE_MAIL_DOMAINS: frozenset[str] = frozenset(
         "btinternet.com",
         "sky.com",
         "talktalk.net",
-        # North American and Oceanian ISPs
         "comcast.net",
         "verizon.net",
         "att.net",

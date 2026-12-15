@@ -120,11 +120,6 @@ def _clean_db_and_cache(
     invalidate_security_cache(POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE)
 
 
-# -----------------------------------------------------------------------------
-# Single-tenant PUT semantics
-# -----------------------------------------------------------------------------
-
-
 def test_put_writes_only_explicit_fields() -> None:
     """Absent fields must not appear as non-null columns in the row."""
     _put({"user_directory_admin_only": True})
@@ -201,11 +196,6 @@ def test_put_rejects_max_length_below_floor() -> None:
     assert _load_row_as_dict() is None
 
 
-# -----------------------------------------------------------------------------
-# Multi-tenant operator-locked rejection
-# -----------------------------------------------------------------------------
-
-
 def test_put_multi_tenant_rejects_operator_locked_field(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -256,11 +246,6 @@ def test_put_single_tenant_changes_llm_env_injection() -> None:
 
     result = _put({"llm_custom_config_env_injection": True})
     assert result.llm_custom_config_env_injection is True
-
-
-# -----------------------------------------------------------------------------
-# Concurrency: lock serializes writers, both disjoint writes land
-# -----------------------------------------------------------------------------
 
 
 def _put_in_thread(body: dict[str, Any], errors: list[BaseException]) -> None:
@@ -338,11 +323,6 @@ def test_concurrent_puts_under_invariant_pressure_never_corrupt(
     effective_min = stored.get("password_min_length", env.password_min_length)
     effective_max = stored.get("password_max_length", env.password_max_length)
     assert effective_min <= effective_max
-
-
-# -----------------------------------------------------------------------------
-# Storage-layer belt-and-braces (defense-in-depth)
-# -----------------------------------------------------------------------------
 
 
 def test_apply_patch_strips_operator_locked_in_multi_tenant(

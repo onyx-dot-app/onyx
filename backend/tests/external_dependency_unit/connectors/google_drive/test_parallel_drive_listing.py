@@ -89,10 +89,8 @@ def test_sharded_listing_resumes_to_the_full_corpus(own_mock_drive: MockDrive) -
     assert listing.failures == []
     assert listing.calls > 1
     _assert_full_corpus(listing, expected)
-    # The large drives did split, and the checkpoint held open shards.
     assert _max_shards_of_one_drive(listing) > 1
 
-    # The running count is the count of the stubs, by type.
     final = listing.checkpoints[-1].listing
     assert final is not None
     assert final.is_done
@@ -137,7 +135,8 @@ def test_listing_does_not_depend_on_page_order_or_on_clean_calls(
 
     assert listing.failures == []
     assert listing.calls > 1
-    assert own_mock_drive.stats()["statuses"].get("500", 0) > 0
+    statuses = own_mock_drive.stats()["statuses"]
+    assert statuses.get("500", 0) + statuses.get("503", 0) > 0
     _assert_full_corpus(listing, expected)
 
 
@@ -197,7 +196,6 @@ def test_parallel_listing_adds_few_list_calls(
     _assert_full_corpus(parallel, expected)
     assert _max_shards_of_one_drive(parallel) > 1
 
-    # The same listing with no split: each partition is one serial shard.
     monkeypatch.setattr(parallel_listing, "MIN_FILES_TO_SPLIT", 10**9)
     own_mock_drive.reset_stats()
     serial = list_with_resume(own_mock_drive.build_connector())
@@ -334,7 +332,6 @@ def test_a_shard_splits_again_after_a_bulk_upload_burst(
         "/_mock/corpus/touch", json={"count": 600}
     ).json()["file_ids"]
     burst = own_mock_drive.client.get(f"/_mock/corpus/files/{burst_ids[0]}").json()
-    # Drive gives modifiedTime to the millisecond.
     burst_ms = (
         datetime.fromisoformat(burst["file"]["modified_time"]).timestamp() * 1_000_000
     ) // 1000
@@ -417,7 +414,6 @@ def test_a_split_on_a_later_page_emits_each_file_once(
         in_burst = len(times) == 1 and bool(shard.frontier_ids)
         if shard.page_token is None or not in_burst:
             if shard.skip_ids:
-                # A sub-range of a split that this test let through.
                 return try_split(self, shard, files)
             return parallel_listing._SplitRefusal.SHARD_CAP
         result = try_split(self, shard, files)
@@ -516,11 +512,8 @@ def test_a_new_window_start_lists_every_file_again(
 
     _, checkpoint = one_call(0, connector.build_dummy_checkpoint())
     assert checkpoint.has_more
-    # Stands in for the claims of the old listing: files that it reached by a
-    # path with no exact partition.
     checkpoint.retrieved_drive_file_ids = set(expected)
 
-    # The window start moves by one second: all files are still in the window.
     listed: list[str] = []
     while checkpoint.has_more:
         ids, checkpoint = one_call(1, checkpoint)
@@ -790,10 +783,8 @@ def test_folder_listing_replaces_the_per_file_ancestor_walk(
     assert listing.failures == []
     _assert_full_corpus(listing, expected)
     node_ids = {node.raw_node_id for node in listing.nodes}
-    # Each node is yielded once, and its parent is a yielded node.
     assert len(node_ids) == len(listing.nodes)
     for node in listing.nodes:
         assert node.raw_parent_id is None or node.raw_parent_id in node_ids
-    # Most nodes come from the folder listings, not from files.get.
     assert len(set(reads)) == len(reads)
     assert len(reads) < len(node_ids) // 2

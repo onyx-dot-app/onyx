@@ -9,8 +9,6 @@ interface ChatHeaderProps {
   title?: string;
 }
 
-// Slim top bar: sidebar trigger + optional session title (mobile's entry into
-// the sidebar-centric nav).
 export function ChatHeader({ title }: ChatHeaderProps) {
   const { setFolded } = useSidebar();
 

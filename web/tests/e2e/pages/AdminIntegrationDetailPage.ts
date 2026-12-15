@@ -105,28 +105,8 @@ export class AdminIntegrationDetailPage {
 
   /** Fills the credential fields of the organization connection by label and
    * connects. */
-  async connectOrganization(fields: Record<string, string>): Promise<void> {
-    await this.openTab("Configuration");
-    for (const [label, value] of Object.entries(fields))
-      await this.page.getByLabel(label, { exact: true }).fill(value);
-    const response = this.page.waitForResponse(
-      (candidate) =>
-        /\/api\/admin\/integrations\/\d+\/organization-connection$/.test(
-          new URL(candidate.url()).pathname
-        ) && candidate.request().method() === "PUT"
-    );
-    await this.page
-      .getByRole("button", { name: "Connect", exact: true })
-      .click();
-    expect((await response).ok()).toBeTruthy();
-    await expect(
-      this.page.getByText("Connected", { exact: true })
-    ).toBeVisible();
-  }
-
   async expectSetByAdmin(action: string): Promise<void> {
     await expect(
-      // The name, the description and the note share one column.
       this.page
         .getByText(action, { exact: true })
         .locator("..")
@@ -138,8 +118,8 @@ export class AdminIntegrationDetailPage {
     return this.activePanel.getByLabel(label, { exact: true });
   }
 
-  /** Saves the Configuration tab with the integration PATCH. */
-  async saveConfiguration(): Promise<void> {
+  /** Saves one card of the Configuration tab with the integration PATCH. */
+  async saveConfiguration(card: "connection" | "sign-in"): Promise<void> {
     const response = this.page.waitForResponse(
       (candidate) =>
         /^\/api\/admin\/integrations\/\d+$/.test(
@@ -147,7 +127,7 @@ export class AdminIntegrationDetailPage {
         ) && candidate.request().method() === "PATCH"
     );
     await this.activePanel
-      .getByRole("button", { name: "Save", exact: true })
+      .getByRole("button", { name: `Save the ${card}`, exact: true })
       .click();
     expect((await response).ok()).toBeTruthy();
   }
@@ -163,16 +143,54 @@ export class AdminIntegrationDetailPage {
     await expect(
       this.page.getByText(/^Imported \d+ endpoints?\.$/)
     ).toBeVisible();
-    await this.saveConfiguration();
+    await this.saveConfiguration("connection");
   }
 
-  /** Replaces the endpoint lines on the Configuration tab and saves them. */
+  /** Replaces the endpoint rows on the Configuration tab and saves them. */
   async replaceEndpoints(endpoints: string[]): Promise<void> {
     await this.openTab("Configuration");
-    await this.activePanel
-      .getByRole("textbox", { name: "Endpoints", exact: true })
-      .fill(endpoints.join("\n"));
-    await this.saveConfiguration();
+    for (let i = 0; i < endpoints.length; i++) {
+      const line = endpoints[i];
+      const match = line?.match(/^(\S+)\s+(\S+)\s+(.+)$/);
+      const method = match?.[1];
+      const path = match?.[2];
+      const name = match?.[3];
+      if (!method || !path || !name) {
+        throw new Error(`Invalid endpoint line: ${line ?? ""}`);
+      }
+      const n = i + 1;
+      const pathInput = this.activePanel.getByRole("textbox", {
+        name: `Path for endpoint ${n}`,
+        exact: true,
+      });
+      if ((await pathInput.count()) === 0) {
+        await this.activePanel
+          .getByRole("button", { name: "Add endpoint", exact: true })
+          .click();
+      }
+      const methodSelect = this.activePanel.getByRole("combobox", {
+        name: `Method for endpoint ${n}`,
+        exact: true,
+      });
+      if ((await methodSelect.inputValue()).trim() !== method) {
+        await methodSelect.click();
+        await this.page
+          .getByRole("option", { name: method, exact: true })
+          .click();
+      }
+      await pathInput.fill(path);
+      await this.activePanel
+        .getByRole("textbox", { name: `Name for endpoint ${n}`, exact: true })
+        .fill(name);
+    }
+    const extraRemove = this.activePanel.getByRole("button", {
+      name: `Remove endpoint ${endpoints.length + 1}`,
+      exact: true,
+    });
+    while ((await extraRemove.count()) > 0) {
+      await extraRemove.click();
+    }
+    await this.saveConfiguration("connection");
   }
 
   /** Replaces the base URL of a REST app on the Configuration tab and saves
@@ -180,7 +198,7 @@ export class AdminIntegrationDetailPage {
   async replaceBaseUrl(baseUrl: string): Promise<void> {
     await this.openTab("Configuration");
     await this.field("Base URL").fill(baseUrl);
-    await this.saveConfiguration();
+    await this.saveConfiguration("connection");
   }
 
   async expectBaseUrl(baseUrl: string): Promise<void> {
@@ -189,15 +207,43 @@ export class AdminIntegrationDetailPage {
 
   async expectEndpoints(endpoints: string[]): Promise<void> {
     await expect(
-      this.activePanel.getByRole("textbox", { name: "Endpoints", exact: true })
-    ).toHaveValue(endpoints.join("\n"));
+      this.activePanel.getByRole("textbox", { name: /^Path for endpoint \d+$/ })
+    ).toHaveCount(endpoints.length);
+    for (let i = 0; i < endpoints.length; i++) {
+      const line = endpoints[i];
+      const match = line?.match(/^(\S+)\s+(\S+)\s+(.+)$/);
+      const method = match?.[1];
+      const path = match?.[2];
+      const name = match?.[3];
+      if (!method || !path || !name) {
+        throw new Error(`Invalid endpoint line: ${line ?? ""}`);
+      }
+      const n = i + 1;
+      await expect(
+        this.activePanel.getByRole("combobox", {
+          name: `Method for endpoint ${n}`,
+          exact: true,
+        })
+      ).toHaveValue(method);
+      await expect(
+        this.activePanel.getByRole("textbox", {
+          name: `Path for endpoint ${n}`,
+          exact: true,
+        })
+      ).toHaveValue(path);
+      await expect(
+        this.activePanel.getByRole("textbox", {
+          name: `Name for endpoint ${n}`,
+          exact: true,
+        })
+      ).toHaveValue(name);
+    }
   }
 
   async configureOAuth(settings: OAuthSettings): Promise<void> {
     await this.openTab("Configuration");
     await new AdminIntegrationsPage(this.page).selectSignIn(
-      "Each user signs in",
-      "OAuth",
+      "OAuth, each user signs in",
       this.activePanel
     );
     await this.field("Authorization URL").fill(settings.authorizationUrl);
@@ -205,7 +251,7 @@ export class AdminIntegrationDetailPage {
     await this.field("Client ID").fill(settings.clientId);
     await this.field("Client Secret").fill(settings.clientSecret);
     await this.field("Scopes").fill(settings.scopes);
-    await this.saveConfiguration();
+    await this.saveConfiguration("sign-in");
   }
 
   async expectOAuthPersisted(

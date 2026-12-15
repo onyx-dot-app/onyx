@@ -21,7 +21,6 @@ PYPI = "https://pypi.org/pypi/playwright"
 VERSION = re.compile(r"[0-9]+(?:\.[0-9]+)*")
 PIN = re.compile(r'"playwright==([0-9]+(?:\.[0-9]+)*)"')
 BROWSERS_JSON = "playwright/driver/package/browsers.json"
-# The dependency groups and files of the uv-export pre-commit hooks.
 EXPORTS = {
     "backend": "backend/requirements/default.txt",
     "dev": "backend/requirements/dev.txt",

@@ -7,7 +7,7 @@ import { useLayoutEffect, useState } from "react";
  * on a tight line (a `figure-*` font) poke a few pixels past the line box, and
  * sizes round to whole pixels, so smaller excesses are not overflow.
  */
-function overflows(element: HTMLElement): boolean {
+export function overflows(element: HTMLElement): boolean {
   const lineHeight = parseFloat(getComputedStyle(element).lineHeight);
   const heightSlack = Number.isNaN(lineHeight) ? 1 : lineHeight / 2;
   return (

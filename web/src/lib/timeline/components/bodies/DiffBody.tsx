@@ -89,7 +89,6 @@ export function DiffBody(props: DiffBodyProps) {
   );
 
   const empty = given === null && !newText && !oldText;
-  // A narrow panel shows the unified view and offers no toggle
   const frame = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(false);
   useLayoutEffect(() => {
@@ -143,8 +142,6 @@ export function DiffBody(props: DiffBodyProps) {
           />
         ) : (
           <CodePanel.Columns>
-            {/* Each side is its own table, so lines do not wrap: a wrapped
-              line would push its side's rows out of line with the other. */}
             <CodePanel.Lines
               lineNumbers
               wrap={false}

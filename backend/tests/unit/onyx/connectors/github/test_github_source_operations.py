@@ -63,9 +63,6 @@ def _link(next_url: str) -> dict[str, str]:
     return {"link": f'<{next_url}>; rel="next", <{next_url}9>; rel="last"'}
 
 
-# --- error translation ---
-
-
 @pytest.mark.parametrize(
     "error",
     [
@@ -199,9 +196,6 @@ def test_an_error_raised_while_iterating_is_translated() -> None:
         next(items)
 
 
-# --- pagination ---
-
-
 def test_offset_pages_send_the_page_like_pygithub() -> None:
     gateway, request = _gateway()
     request.return_value = ({}, [_raw_pr(1)])
@@ -232,7 +226,6 @@ def test_listings_follow_the_link_header() -> None:
     first, second = request.call_args_list
     assert first.args == ("GET", "/orgs/acme/members")
     assert first.kwargs["parameters"] == {"filter": "all", "per_page": 100}
-    # A next URL carries its own query.
     assert second.args == ("GET", next_url)
     assert second.kwargs["parameters"] is None
 
@@ -278,9 +271,6 @@ def test_repository_listing_stops_at_the_limit() -> None:
 
     assert [repo.name for repo in repos] == ["a"]
     assert request.call_count == 1
-
-
-# --- plain data ---
 
 
 def test_pull_requests_are_plain_data() -> None:
@@ -383,9 +373,6 @@ def test_rate_limit_reset_is_a_utc_time() -> None:
     assert gateway.get_rate_limit_reset() == datetime.fromtimestamp(
         1700000000, tz=timezone.utc
     )
-
-
-# --- client ---
 
 
 def test_the_client_is_built_once_with_the_bounded_retry() -> None:

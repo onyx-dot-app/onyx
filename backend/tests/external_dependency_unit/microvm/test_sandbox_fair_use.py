@@ -13,7 +13,7 @@ from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend, CacheLockLostError
 from onyx.cache.redis_backend import RedisCacheLock
 from onyx.microvm import availability
-from onyx.microvm.models import NodeInfo, TemplateInfo
+from onyx.microvm.models import HarnessBackend, NodeInfo, TemplateInfo
 from onyx.microvm.registry import (
     get_node_registration,
     record_node_info,
@@ -51,6 +51,7 @@ from tests.external_dependency_unit.microvm.conftest import (
 from tests.external_dependency_unit.microvm.fake_agent import InsecureClientFactory
 
 NON_PAYING = TenantSandboxPlan(tier=SandboxTier.NON_PAYING)
+CONTAINER = HarnessBackend.CONTAINER
 
 SetPlan = Callable[[str, TenantSandboxPlan], None]
 NewTenant = Callable[[], str]
@@ -116,7 +117,9 @@ def _record(sandbox_id: UUID, last_active: int | None = None) -> ContainerRecord
 def _start(tenant_id: str) -> UUID:
     """A start that the limits admit and that leaves a running container."""
     sandbox_id = uuid4()
-    with sandbox_start_admission(tenant_id, sandbox_id, start_may_run=lambda: False):
+    with sandbox_start_admission(
+        tenant_id, sandbox_id, backend=CONTAINER, start_may_run=lambda: False
+    ):
         set_container_record(
             get_cache_backend(tenant_id=tenant_id), sandbox_id, _record(sandbox_id)
         )
@@ -136,7 +139,6 @@ def test_non_paying_tenant_cap_and_stop_frees_a_slot(
     _start(tenant)
     with pytest.raises(SandboxBusyError) as refused:
         _start(tenant)
-    # The sandbox tools turn it into a tool error with this message.
     assert isinstance(refused.value, HarnessSandboxError)
     assert str(refused.value).startswith(
         "Sandboxes are busy. Your trial plan allows 2 running sandboxes at once"
@@ -155,7 +157,9 @@ def test_restart_of_a_counted_sandbox_counts_only_the_others(
     restarted = _start(tenant)
     _start(tenant)
     _stop(tenant, restarted)
-    with sandbox_start_admission(tenant, restarted, start_may_run=lambda: False):
+    with sandbox_start_admission(
+        tenant, restarted, backend=CONTAINER, start_may_run=lambda: False
+    ):
         pass
 
 
@@ -192,7 +196,9 @@ def test_failed_start_whose_vm_may_run_keeps_its_slot(
     tenant = new_tenant()
     plans(tenant, NON_PAYING)
     with pytest.raises(RuntimeError):
-        with sandbox_start_admission(tenant, uuid4(), start_may_run=lambda: True):
+        with sandbox_start_admission(
+            tenant, uuid4(), backend=CONTAINER, start_may_run=lambda: True
+        ):
             raise RuntimeError("Create outcome unknown")
     _start(tenant)
     with pytest.raises(SandboxBusyError):
@@ -204,7 +210,9 @@ def test_failed_start_frees_its_slot(plans: SetPlan, new_tenant: NewTenant) -> N
     plans(tenant, NON_PAYING)
     _start(tenant)
     with pytest.raises(RuntimeError):
-        with sandbox_start_admission(tenant, uuid4(), start_may_run=lambda: False):
+        with sandbox_start_admission(
+            tenant, uuid4(), backend=CONTAINER, start_may_run=lambda: False
+        ):
             raise RuntimeError("no node accepts")
     _start(tenant)
 
@@ -277,7 +285,6 @@ def test_non_paying_cluster_share(
 ) -> None:
     monkeypatch.setattr(fair_use, "SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT", 30.0)
     _full_node(add_node, shared_cache, monkeypatch)
-    # 30% of 10 VM slots: three non-paying sandboxes in the cluster.
     trials = [new_tenant() for _ in range(4)]
     for tenant in trials:
         plans(tenant, NON_PAYING)
@@ -289,7 +296,6 @@ def test_non_paying_cluster_share(
     assert str(refused.value) == (
         "Sandboxes are busy right now. Try again in a few minutes."
     )
-    # Paying tenants are not in the share.
     _start(new_tenant())
     _stop(trials[0], first)
     _start(trials[3])
@@ -314,7 +320,6 @@ def test_the_share_drops_another_tenants_member_only_under_its_lock(
     _stop(restarting, stopped)
     member = f"{restarting}/{stopped}"
 
-    # The restarting tenant's start holds its lock while it records the start.
     held = get_cache_backend(tenant_id=restarting).lock(
         fair_use._TENANT_LOCK, timeout=30
     )
@@ -431,10 +436,11 @@ def test_idle_timeout_by_tier_reads_no_billing(
         assert is_idle_for_tenant(trial, trial_sandbox, 600, 900)
         assert not is_idle_for_tenant(paying, paying_sandbox, 600, 900)
         assert is_idle_for_tenant(paying, paying_sandbox, 900, 900)
-    # The trial converts: the next start of its sandbox records it as paying.
     plans(trial, TenantSandboxPlan(tier=SandboxTier.PAYING))
     _stop(trial, trial_sandbox)
-    with sandbox_start_admission(trial, trial_sandbox, start_may_run=lambda: False):
+    with sandbox_start_admission(
+        trial, trial_sandbox, backend=CONTAINER, start_may_run=lambda: False
+    ):
         pass
     assert not is_idle_for_tenant(trial, trial_sandbox, 600, 900)
 
@@ -464,7 +470,6 @@ def test_firecracker_refuses_new_vm_at_the_limit_but_keeps_running_ones(
 
         with pytest.raises(SandboxBusyError):
             sandbox.ensure_running(second)
-        # No Create reached the node.
         assert str(second.sandbox_id) not in node.agent.vms
 
         # Lower the limit below what runs: the running VM keeps serving.

@@ -207,7 +207,6 @@ class ZoomConnector(
         # permission-sync probe asks about the same things instead of sampling
         # again. None means it has not run.
         self._probe_sample: ProbeSample | None = None
-        # Recordings the running doc sync made private, by reason.
         self._unnamed = 0
         self._gone = 0
 

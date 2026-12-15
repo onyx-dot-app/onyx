@@ -2,41 +2,31 @@ import { loadPage } from "@opal/navigation";
 import { launchOAuth, OAuthLaunchError } from "@/lib/oauth/launch";
 import type { MemberIntegration } from "@/lib/integrations/types";
 
-/** What a member does to fix the connection, or null when there is nothing to do. */
-export type ConnectAction = "connect" | "reconnect" | null;
-
-export function connectAction(integration: MemberIntegration): ConnectAction {
-  if (
-    integration.auth_method !== "oauth2" &&
-    integration.auth_method !== "api_key"
-  )
-    return null;
-  // Only an admin connects the organization account.
-  if (integration.auth_mode === "shared") return null;
-  if (integration.status.state === "not_connected") return "connect";
-  if (integration.status.state === "needs_reconnect") return "reconnect";
-  return null;
+/** What Connect does for an integration that is not connected.
+ * "sign_in": the user's own sign-in, OAuth or the API key form, which also
+ * turns the integration on for the user.
+ * "turn_on": the user's choice only, because the connection works without a
+ * new sign-in.
+ * null: Connect cannot fix the connection. An Onyx login works again only
+ * after the user signs in to Onyx again with single sign-on. */
+export function connectStep(
+  integration: Pick<MemberIntegration, "auth_method" | "auth_mode" | "status">
+): "sign_in" | "turn_on" | null {
+  if (integration.status.state === "connected") return "turn_on";
+  if (integration.auth_method === "onyx_login") return null;
+  return (integration.auth_method === "oauth2" ||
+    integration.auth_method === "api_key") &&
+    integration.auth_mode === "individual"
+    ? "sign_in"
+    : "turn_on";
 }
 
-export function requiredSignIns(
-  integrations: readonly MemberIntegration[]
-): MemberIntegration[] {
-  return integrations.filter(
-    (integration) =>
-      integration.access.installation_policy === "REQUIRED" &&
-      integration.access.state === "sign_in" &&
-      connectAction(integration) !== null
-  );
-}
-
-/** The connection does not work and only an admin can fix it. */
-export function needsAdmin(integration: MemberIntegration): boolean {
-  return (
-    connectAction(integration) === null &&
-    integration.status.state !== "connected" &&
-    // The member fixes an Onyx login by signing in to Onyx again.
-    integration.auth_method !== "onyx_login"
-  );
+/** The page could not keep its state, so the sign-in did not leave it. */
+export class RedirectRefusedError extends Error {
+  constructor() {
+    super("redirect_refused");
+    this.name = "RedirectRefusedError";
+  }
 }
 
 /**
@@ -48,10 +38,15 @@ export function needsAdmin(integration: MemberIntegration): boolean {
 export async function connectWithOAuth(
   start: (returnPath: string) => Promise<string>,
   returnPath: string,
-  beforeRedirect?: () => void
+  /** Called after the sign-in started, just before the page leaves.
+   * Returns false to stay on the page, for example when it could not keep
+   * its state for the return. */
+  beforeRedirect?: () => boolean | void,
+  /** A blank tab that the click opened before an await. */
+  popup?: Window | null
 ): Promise<"connected" | "redirected"> {
   try {
-    await launchOAuth(() => start(returnPath));
+    await launchOAuth(() => start(returnPath), { popup });
     return "connected";
   } catch (error) {
     if (
@@ -60,7 +55,7 @@ export async function connectWithOAuth(
     )
       throw error;
     const url = await start(returnPath);
-    beforeRedirect?.();
+    if (beforeRedirect?.() === false) throw new RedirectRefusedError();
     loadPage(url);
     return "redirected";
   }

@@ -1,5 +1,11 @@
 import { render, screen } from "@tests/setup/test-utils";
-import { ReadOnlyRegion } from "@opal/components";
+import {
+  Button,
+  InputDateRangePicker,
+  InputSingleSelect,
+  InputTypeIn,
+  ReadOnlyRegion,
+} from "@opal/components";
 
 function Content() {
   return (
@@ -45,4 +51,86 @@ test("readOnly false renders the children as they are", () => {
 
   expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   expect(screen.getByTestId("card").closest("[inert]")).toBeNull();
+});
+
+describe("readable", () => {
+  function Page() {
+    return (
+      <div>
+        <p>Indexed 1,204 documents.</p>
+        <a href="https://docs.onyx.app">Open the docs</a>
+        <Button>Open the connector</Button>
+        <InputTypeIn aria-label="Name" value="Docs" onChange={() => {}} />
+        <InputTypeIn
+          aria-label="Search"
+          icon="search"
+          value=""
+          onChange={() => {}}
+        />
+      </div>
+    );
+  }
+
+  test("turns off the input fields and keeps everything else", () => {
+    render(
+      <ReadOnlyRegion readable tooltip="Read-only">
+        <Page />
+      </ReadOnlyRegion>
+    );
+
+    expect(screen.getByRole("textbox", { name: "Name" })).toBeDisabled();
+    expect(screen.getByRole("searchbox", { name: "Search" })).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Open the connector" })
+    ).toBeEnabled();
+    expect(
+      screen.getByText("Indexed 1,204 documents.").closest("[inert]")
+    ).toBeNull();
+    expect(screen.getByRole("link", { name: "Open the docs" })).toHaveAttribute(
+      "href",
+      "https://docs.onyx.app"
+    );
+    // The reason lives elsewhere; no tooltip over the page.
+    expect(screen.queryByText("Read-only")).toBeNull();
+  });
+
+  test("readOnly false leaves the fields on", () => {
+    render(
+      <ReadOnlyRegion readable readOnly={false}>
+        <Page />
+      </ReadOnlyRegion>
+    );
+
+    expect(screen.getByRole("textbox", { name: "Name" })).toBeEnabled();
+  });
+
+  test("keeps fields that only find or filter what is shown", () => {
+    render(
+      <ReadOnlyRegion readable>
+        <InputTypeIn
+          aria-label="Find documents"
+          readingAid
+          value=""
+          onChange={() => {}}
+        />
+        <InputDateRangePicker
+          value={{ from: new Date(2026, 7, 1), to: new Date(2026, 7, 4) }}
+          onValueChange={() => {}}
+        />
+        <InputSingleSelect
+          readingAid
+          aria-label="Feedback"
+          placeholder="Any feedback"
+          value="all"
+          options={[{ value: "all", title: "Any feedback" }]}
+        />
+      </ReadOnlyRegion>
+    );
+
+    expect(
+      screen.getByRole("textbox", { name: "Find documents" })
+    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: /custom range/i })).toBeEnabled();
+    expect(screen.getByRole("combobox", { name: "Feedback" })).toBeEnabled();
+  });
 });

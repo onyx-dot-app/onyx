@@ -3,12 +3,16 @@ import TypeSafeModal from "@/sections/modals/languageModels/TypeSafeModal";
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 
 jest.mock("@/lib/languageModels/hooks", () => ({
+  ...jest.requireActual("@/lib/languageModels/hooks"),
   useWellKnownLLMProvider: () => ({ wellKnownLLMProvider: undefined }),
   useAdminLanguageModels: () => ({ defaultText: undefined }),
 }));
 
+// The modal's own requests are the only fetches; lists it reads load empty.
 jest.mock("swr", () => ({
   ...jest.requireActual("swr"),
+  __esModule: true,
+  default: () => ({ data: undefined, error: undefined, isLoading: false }),
   useSWRConfig: () => ({ mutate: jest.fn() }),
 }));
 
@@ -16,7 +20,7 @@ describe("TypeSafe provider setup", () => {
   afterEach(() => jest.restoreAllMocks());
 
   it.each([false, true])(
-    "updates a provider with all decision models hidden (rotate key: %s)",
+    "updates a saved decision provider (rotate key: %s)",
     async (rotateKey) => {
       const fetchSpy = jest.spyOn(global, "fetch").mockImplementation(
         async () =>
@@ -32,16 +36,17 @@ describe("TypeSafe provider setup", () => {
             id: 42,
             name: "TypeSafe AI",
             provider: "typesafe",
-            api_key: "********",
+            api_key: "tsk-****wxyz",
             model_configurations: [
               {
                 name: "jev-preview",
-                is_visible: false,
+                // A decision row's selected models are its visible ones.
+                is_enabled: true,
                 supports_chat: false,
                 supports_decisions: true,
                 supports_image_input: false,
                 supports_reasoning: false,
-                effectiveDisplayName: "Jev Preview",
+                display_name: "Jev Preview",
                 max_input_tokens: null,
               },
             ],
@@ -142,9 +147,16 @@ describe("TypeSafe provider setup", () => {
       pointerEventsCheck: PointerEventsCheckLevel.Never,
     });
     await user.type(screen.getByLabelText(/API key/i), "typesafe-test-key");
-    await user.click(screen.getByRole("button", { name: "Refresh models" }));
+    await user.click(screen.getByRole("button", { name: "Fetch models" }));
     expect(await screen.findByText("Jev Latest")).toBeInTheDocument();
     expect(screen.getByText("Jev Preview")).toBeInTheDocument();
+    // With models listed, the header offers Refresh models, the search shows,
+    // and the rows scroll in a capped area.
+    expect(
+      screen.getByRole("button", { name: "Refresh models" })
+    ).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Search models")).toBeInTheDocument();
+    expect(screen.getByTestId("models-card-rows")).toHaveClass("max-h-[20rem]");
     await user.click(screen.getByRole("button", { name: "Select All" }));
     await user.click(screen.getByRole("button", { name: "Connect" }));
 
@@ -198,7 +210,7 @@ describe("TypeSafe provider setup", () => {
           id: 42,
           name: "TypeSafe AI",
           provider: "typesafe",
-          api_key: "********",
+          api_key: "tsk-****wxyz",
           model_configurations: [],
           is_public: true,
           is_auto_mode: false,
@@ -215,13 +227,15 @@ describe("TypeSafe provider setup", () => {
     const user = setupUser({
       pointerEventsCheck: PointerEventsCheckLevel.Never,
     });
-    await user.click(screen.getByRole("button", { name: "Refresh models" }));
+    await user.click(screen.getByRole("button", { name: "Fetch models" }));
     expect(await screen.findByText("Jev Preview")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Select All" }));
     expect(fetchSpy).toHaveBeenCalledWith(
       "/api/admin/llm/typesafe/available-models",
       expect.objectContaining({
-        body: JSON.stringify({ provider_id: 42 }),
+        // The key as the backend masks it; the backend swaps the stored key
+        // back in.
+        body: JSON.stringify({ api_key: "tsk-****wxyz", provider_id: 42 }),
       })
     );
     expect(

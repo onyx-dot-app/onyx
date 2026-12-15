@@ -364,7 +364,6 @@ test("a reload replays the current stream into the rows it names, from its start
   jest
     .mocked(processRawChatHistory)
     .mockImplementation(() => new Map([[42, { ...answer }]]));
-  // A cursor of the stream that paused the answer does not apply to this one.
   const store = useChatSessionStore.getState();
   store.createSession("session");
   store.updateSessionData("session", {
@@ -384,7 +383,6 @@ test("a reload replays the current stream into the rows it names, from its start
       ],
     ]),
   });
-  // A continuation stream ID is not a message ID.
   serveSession({
     ...backendSession(true),
     current_stream: { stream_id: 900, response_ids: [42] },
@@ -482,6 +480,53 @@ test("a reload keeps the Sources on the answer they showed", async () => {
     expect(session?.selectedNodeIdForDocDisplay).toBe(1);
     mounted.unmount();
   }
+});
+
+test("opening a saved chat that ends in an error from a new chat loads its history", async () => {
+  const saved = (
+    nodeId: number,
+    type: Message["type"],
+    parentNodeId: number | null,
+    childNodeId: number | null
+  ): Message => ({
+    nodeId,
+    messageId: nodeId,
+    type,
+    message: "",
+    files: [],
+    packets: [],
+    toolCall: null,
+    parentNodeId,
+    childrenNodeIds: childNodeId === null ? [] : [childNodeId],
+    latestChildNodeId: childNodeId,
+  });
+  jest.mocked(processRawChatHistory).mockImplementation(
+    () =>
+      new Map([
+        [1, saved(1, "system", null, 2)],
+        [2, saved(2, "user", 1, 3)],
+        [3, saved(3, "assistant", 2, 4)],
+        [4, saved(4, "user", 3, 5)],
+        [5, saved(5, "error", 4, null)],
+      ])
+  );
+  serveSession(backendSession(false));
+  // The input opens when the load ends, so the tree must be there by then.
+  let chainWhenLoaded: (number | null | undefined)[] | null = null;
+  let wasFetching = false;
+  const unsubscribe = useChatSessionStore.subscribe((state) => {
+    const session = state.sessions.get("session");
+    if (session?.isFetchingChatMessages) wasFetching = true;
+    else if (session && wasFetching && chainWhenLoaded === null)
+      chainWhenLoaded = getLatestMessageChain(session.messageTree).map(
+        (m) => m.messageId
+      );
+  });
+  // Mounted with no loaded session, as after the new-chat page
+  mountController();
+  await waitFor(() => expect(chainWhenLoaded).not.toBeNull());
+  unsubscribe();
+  expect(chainWhenLoaded).toEqual([2, 3, 4, 5]);
 });
 
 test("returning after a disconnected Stop releases a now-idle session", async () => {

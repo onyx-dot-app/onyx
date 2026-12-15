@@ -4,7 +4,6 @@ import (
 	"testing"
 )
 
-// pickerGroups is a two-group picker: three items, flat indices 0..2.
 var pickerGroups = []PickerGroup{
 	{Label: "Group A", Items: []string{"a1", "a2"}},
 	{Label: "Group B", Items: []string{"b1"}},

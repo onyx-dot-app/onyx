@@ -6,6 +6,5 @@ from onyx.connectors.field_policy import FieldClass, FieldPolicy
 
 
 class GitbookConnectorConfig(ConnectorConfig):
-    # Document ids contain the space id.
     space_id: Annotated[str, FieldPolicy(FieldClass.IDENTITY)]
     batch_size: Annotated[int, FieldPolicy(FieldClass.COSMETIC)] = INDEX_BATCH_SIZE

@@ -60,7 +60,6 @@ def _convert_document_ids_to_citation_info(
     citation_dict: dict[int, str], top_documents: list[SavedSearchDoc]
 ) -> list[CitationInfo]:
     citation_list_with_document_id = []
-    # Build a set of valid document_ids from top_documents for validation
     valid_document_ids = {doc.document_id for doc in top_documents}
 
     for citation_num, document_id in citation_dict.items():
@@ -143,17 +142,12 @@ def handle_generate_answer_button(
         thread=thread_ts,
         client=client.web_client,
     )
-    # remove all assistant messages till we get to the last user message
-    # we want the new answer to be generated off of the last "question" in
-    # the thread
     for i in range(len(thread_messages) - 1, -1, -1):
         if thread_messages[i].role == MessageType.USER:
             break
         if thread_messages[i].role == MessageType.ASSISTANT:
             thread_messages.pop(i)
 
-    # tell the user that we're working on it
-    # Send an ephemeral message to the user that we're generating the answer
     respond_in_thread_or_channel(
         client=client.web_client,
         channel=channel_id,
@@ -206,9 +200,6 @@ def handle_publish_ephemeral_message_button(
     response_url = req.payload["response_url"]
     webhook = WebhookClient(url=response_url)
 
-    # The additional data required that was added to buttons.
-    # Specifically, this contains the message_info, channel_conf information
-    # and some additional attributes.
     value_dict = json.loads(req.payload["actions"][0]["value"])
 
     original_question_ts = value_dict.get("original_question_ts")
@@ -226,7 +217,6 @@ def handle_publish_ephemeral_message_button(
 
     chat_message_id = value_dict.get("chat_message_id")
 
-    # Obtain onyx_user and chat_message information
     if not chat_message_id:
         raise ValueError("Missing chat_message_id in the payload")
 
@@ -269,7 +259,6 @@ def handle_publish_ephemeral_message_button(
 
     # Note: we need to use the webhook and the respond_url to update/delete ephemeral messages
     if action_id == SHOW_EVERYONE_ACTION_ID:
-        # Convert to non-ephemeral message in thread
         try:
             webhook.send(
                 response_type="ephemeral",
@@ -292,7 +281,6 @@ def handle_publish_ephemeral_message_button(
             skip_restated_question=True,
         )
         try:
-            # Post in thread as non-ephemeral message
             respond_in_thread_or_channel(
                 client=client.web_client,
                 channel=channel_id,
@@ -347,7 +335,6 @@ def handle_publish_ephemeral_message_button(
                     send_as_ephemeral=True,
                 )
             else:
-                # This works fine if the ephemeral message is in the channel
                 webhook.send(
                     response_type="ephemeral",
                     text="Your personal response, sent as an ephemeral message.",
@@ -370,7 +357,6 @@ def handle_slack_feedback(
 ) -> None:
     message_id, doc_id, doc_rank = decompose_action_id(feedback_id)
 
-    # Get Onyx user from Slack ID
     expert_info = expert_info_from_slack_id(
         user_id_to_post_confirmation, bot_user_info_fetcher(client), user_cache={}
     )

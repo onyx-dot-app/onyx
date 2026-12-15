@@ -201,7 +201,7 @@ export const defaultOpalStrings: OpalStrings = {
   removeItem: (title) => `Remove ${title}`,
   showFullMessage: "Show the full message",
   toastMoreCount: (count) => `+${count} more`,
-  toastCloseAll: "Close all",
+  toastCloseAll: "Close All",
   selectAnOption: "Select an option",
   openCalendar: "Open calendar",
   month: "Month",

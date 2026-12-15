@@ -111,7 +111,6 @@ _STATUS_RANK: dict[IndexingConnectorStatus, int] = {
     IndexingConnectorStatus.PAUSED: 7,
 }
 _OPEN_ERRORS_RANK: int = 3
-# Kinds whose open runs add to a row's open errors. Index attempts add theirs as error rows.
 _OPEN_ERROR_RUN_KINDS: list[CCPairRunKind] = [
     CCPairRunKind.PRUNING,
     CCPairRunKind.CHECKS,
@@ -145,9 +144,6 @@ def _readable_cc_pairs(
         ):
             # The ingestion API's pair, which the status page never lists.
             if cc_pair.id == DEFAULT_CC_PAIR_ID:
-                continue
-            # A pair mid-deletion can have lost its connector or credential.
-            if cc_pair.connector is None or cc_pair.credential is None:
                 continue
             pairs[cc_pair.id] = cc_pair
     return pairs
@@ -489,7 +485,6 @@ def _pair_of_run(
         case CCPairRunKind.PRUNING:
             cc_pair_id = page.prune_runs[run_id].entity_id
         case CCPairRunKind.CHECKS:
-            # A check run is keyed by credential and connector, which name one pair.
             check_run = page.check_runs[run_id]
             cc_pair_id = next(
                 (
@@ -520,7 +515,6 @@ def _pair_of_run(
             default=None,
         )
     )
-    # The filter scopes every kind to the readable pairs or their shared sources.
     if sibling is None:
         raise ValueError(f"{kind.value} run {run_id} names no readable pair")
     return sibling

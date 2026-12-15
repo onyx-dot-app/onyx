@@ -6,7 +6,6 @@ import { Text, type TextFont } from "@opal/components";
 import { TEXT_FONT_CLASSES } from "@opal/components/text/components";
 import type { RichStr } from "@opal/types";
 import { cn } from "@opal/utils";
-
 // The block shimmer in loaders/styles.css (LineLoader, CardLoader) uses the
 // same wave; keep the two in step.
 
@@ -33,6 +32,10 @@ interface TextLoaderProps {
 
   /** Keeps the text on one line, cut with an ellipsis. */
   truncate?: boolean;
+
+  /** The shimmer's colours: grey, or the info blue (e.g. the item in focus).
+   *  @default "default" */
+  color?: "default" | "info";
 }
 
 /**
@@ -49,6 +52,7 @@ function TextLoader({
   children,
   font = "main-ui-action",
   truncate = false,
+  color = "default",
 }: TextLoaderProps) {
   // A RichStr is a new object on each render; its text is what is measured.
   const content = typeof children === "string" ? children : children.raw;
@@ -62,7 +66,6 @@ function TextLoader({
 
     function measure() {
       if (!wave) return;
-      // An inline element's run length is the sum of its line fragments.
       const length = Array.from(wave.getClientRects()).reduce(
         (total, rect) => total + rect.width,
         0
@@ -78,7 +81,6 @@ function TextLoader({
     }
 
     measure();
-    // A new width can rewrap the text and change its run length.
     const observer = new ResizeObserver(measure);
     observer.observe(root);
     return () => observer.disconnect();
@@ -89,9 +91,8 @@ function TextLoader({
       ref={rootRef}
       className="opal-text-loader"
       data-truncate={truncate || undefined}
+      data-color={color === "info" ? "info" : undefined}
     >
-      {/* A truncated wave is a block. Its line box takes the font's line
-          height, so the text is as tall and placed as plain `Text`. */}
       <span
         ref={waveRef}
         className={cn(

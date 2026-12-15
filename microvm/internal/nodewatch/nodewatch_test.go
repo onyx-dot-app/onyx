@@ -33,7 +33,6 @@ func TestDrainTaints(t *testing.T) {
 	if got := DrainTaints(Node{Taints: n.Taints[:1]}, DefaultTaintKeys); got != nil {
 		t.Errorf("no drain taint: %v", got)
 	}
-	// The cluster autoscaler taints a node it removes and does not cordon it.
 	ca := Node{Taints: []Taint{{Key: "ToBeDeletedByClusterAutoscaler", Value: "1731542400", Effect: "NoSchedule"}}}
 	if got := DrainTaints(ca, DefaultTaintKeys); !slices.Equal(got, []string{"ToBeDeletedByClusterAutoscaler=1731542400:NoSchedule"}) {
 		t.Errorf("autoscaler taint: %v", got)
@@ -132,7 +131,6 @@ func TestInClusterNode(t *testing.T) {
 	if got := DrainTaints(n, DefaultTaintKeys); !slices.Equal(got, []string{"node.kubernetes.io/unschedulable=:NoSchedule"}) {
 		t.Errorf("taints %v", got)
 	}
-	// A rotated token is read again on the next call.
 	if err := os.WriteFile(tok, []byte("tok-2"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +141,6 @@ func TestInClusterNode(t *testing.T) {
 	if _, err := c.Node(context.Background()); err == nil || !strings.Contains(err.Error(), "HTTP 403") {
 		t.Errorf("forbidden: %v", err)
 	}
-	// Another CA: the TLS handshake fails.
 	other := httptest.NewTLSServer(http.NotFoundHandler())
 	defer other.Close()
 	c2, _ := NewWithCA(other.URL, "n", tok, caPEM)

@@ -27,7 +27,6 @@ jest.mock("@/lib/connectors/checks/svc", () => ({
   fetchDraftCheckPlan: jest.fn(),
   cancelDraftCheckRun: jest.fn(async () => undefined),
 }));
-// A run fetch returns what the latest start request returned.
 jest.mock("@/lib/fetcher", () => ({
   ...jest.requireActual("@/lib/fetcher"),
   errorHandlingFetchWith: jest.fn(async () => {

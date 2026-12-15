@@ -21,10 +21,8 @@ test.describe("Admin Workflow E2E Flows", () => {
     mockRegisteredGuild,
     mockBotConfigured: _mockBotConfigured,
   }) => {
-    // Start at list page
     await gotoDiscordBotPage(adminPage);
 
-    // Verify list page loads
     await expect(
       adminPage
         .locator('[aria-label="admin-page-title"]')
@@ -34,14 +32,12 @@ test.describe("Admin Workflow E2E Flows", () => {
       adminPage.locator("text=Server Configurations").first()
     ).toBeVisible();
 
-    // Navigate to guild detail page
     const guildButton = adminPage.locator(
       `button:has-text("${mockRegisteredGuild.name}")`
     );
     await expect(guildButton).toBeVisible({ timeout: 10000 });
     await guildButton.click();
 
-    // Verify detail page loads
     await expect(adminPage).toHaveURL(
       new RegExp(`/admin/discord-bot/${mockRegisteredGuild.id}`)
     );
@@ -49,7 +45,6 @@ test.describe("Admin Workflow E2E Flows", () => {
       adminPage.locator("text=Channel Configuration").first()
     ).toBeVisible();
 
-    // Configure a channel: toggle enabled, show unsaved changes, save
     const channelRow = adminPage.locator("tbody tr").first();
     await expect(channelRow).toBeVisible();
 
@@ -64,13 +59,10 @@ test.describe("Admin Workflow E2E Flows", () => {
       );
     }
 
-    // Verify unsaved changes indicator
     await expect(
       adminPage.locator("text=You have unsaved changes")
     ).toBeVisible({ timeout: 5000 });
 
-    // Save changes - wait for the bulk update API call
-    // Update button is now in the header
     const updateButton = adminPage.locator(
       'button:has-text("Update Configuration")'
     );
@@ -89,11 +81,9 @@ test.describe("Admin Workflow E2E Flows", () => {
     await updateButton.click();
     await bulkUpdatePromise;
 
-    // Verify success toast
     const successToast = adminPage.locator("text=/updated/i");
     await expect(successToast).toBeVisible({ timeout: 5000 });
 
-    // Navigate back to list
     const backButton = adminPage.locator(
       'button:has-text("Back"), a:has-text("Back"), button[aria-label*="back" i]'
     );

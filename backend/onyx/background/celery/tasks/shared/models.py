@@ -11,9 +11,7 @@ class CleanupBatchPlan(BaseModel):
 
     # Linked only to this cc_pair: drop the chunks and the rows.
     delete_ids: list[str] = []
-    # Still linked elsewhere: unlinked here, re-sync the index.
     update_ids: list[str] = []
     update_requests: list[MetadataUpdateRequest] = []
-    # The last_modified stamped on update_ids, their sync watermark.
     update_modified_at: datetime | None = None
     num_skipped: int = 0

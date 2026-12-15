@@ -41,14 +41,12 @@ def _fc_env_int(name: str, default: int, minimum: int | None = None) -> int:
 
 FIRECRACKER_ENABLED = SANDBOX_FIRECRACKER_ENABLED
 
-# mTLS to the host agent listener (D2). PEM files, mounted by the deployment.
 SANDBOX_FC_AGENT_CLIENT_CERT_PATH = os.environ.get(
     "SANDBOX_FC_AGENT_CLIENT_CERT_PATH", ""
 ).strip()
 SANDBOX_FC_AGENT_CLIENT_KEY_PATH = os.environ.get(
     "SANDBOX_FC_AGENT_CLIENT_KEY_PATH", ""
 ).strip()
-# CA that signed the agents' server certificate.
 SANDBOX_FC_AGENT_CA_PATH = os.environ.get("SANDBOX_FC_AGENT_CA_PATH", "").strip()
 # Name to verify in the agent certificate. The api_server dials agent pod IPs,
 # so set this to the certificate's DNS name. Empty = verify the dialed host.
@@ -71,7 +69,6 @@ SANDBOX_FC_CREATE_GUEST_RETRIES = _fc_env_int(
     "SANDBOX_FC_CREATE_GUEST_RETRIES", 2, minimum=0
 )
 
-# Placement samples this many nodes per round and tries them by free memory.
 SANDBOX_FC_PLACEMENT_CANDIDATES = _fc_env_int(
     "SANDBOX_FC_PLACEMENT_CANDIDATES", 3, minimum=1
 )
@@ -100,9 +97,6 @@ SANDBOX_FC_ORPHAN_STOPS_PER_REPORT = _fc_env_int(
 SANDBOX_FC_IDLE_TIMEOUT_SECONDS = _fc_env_int(
     "SANDBOX_FC_IDLE_TIMEOUT_SECONDS", 900, minimum=1
 )
-# At the end of a turn, save the session in the background when its last
-# save is older than this. 0 turns off turn-end saves (idle stops and drains
-# still save).
 SANDBOX_FC_TURN_END_SAVE_INTERVAL_SECONDS = _fc_env_int(
     "SANDBOX_FC_TURN_END_SAVE_INTERVAL_SECONDS", 300, minimum=0
 )
@@ -112,11 +106,7 @@ SANDBOX_FC_TURN_END_SAVE_INTERVAL_SECONDS = _fc_env_int(
 # "<tag>-<key hash>"; placement takes that node's newest template of the tag.
 # Harness sandboxes need it.
 SANDBOX_FC_TEMPLATE = os.environ.get("SANDBOX_FC_TEMPLATE", "").strip()
-# Firecracker harness sandboxes can run in this deployment. Whether chats get
-# sandbox tools is `microvm.availability.sandbox_tools_available`.
 HARNESS_SANDBOX_ENABLED = FIRECRACKER_ENABLED and bool(SANDBOX_FC_TEMPLATE)
-# A harness backend (Firecracker or containers) can run: purges and
-# retention work.
 HARNESS_SANDBOX_CONFIGURED = HARNESS_SANDBOX_ENABLED or CONTAINER_HARNESS_ENABLED
 
 # Node demand: VMs are not pods, so the cluster autoscaler never adds a KVM
