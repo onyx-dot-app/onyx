@@ -815,7 +815,20 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         var width = label.box.r - label.box.x, height = label.box.b - label.box.y;
         var center = { x: (label.box.x + label.box.r) / 2, y: (label.box.y + label.box.b) / 2 };
         if (!label.generated) label.text.classList.add("onyx-label");
-        if (!label.generated && gapTo(label.edge, center) <= 14 && free(label.box, label.edge, "beside")) {
+        // A reader takes a label for the nearest edge's.
+        var nearestIsOwn = function (box) {
+          var middle = { x: (box.x + box.r) / 2, y: (box.y + box.b) / 2 };
+          var mine = gapTo(label.edge, middle);
+          return !edges.some(function (other) { return other !== label.edge && gapTo(other, middle) < mine; });
+        };
+        // A label that the model placed stays where it is when it is clear
+        // and reads as its edge's.
+        if (
+          !label.generated &&
+          gapTo(label.edge, center) <= 14 &&
+          nearestIsOwn(label.box) &&
+          free(label.box, label.edge, "beside")
+        ) {
           placed.push(label.box);
           return;
         }
@@ -874,17 +887,33 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
             if (!straight) return m[2] - k[2];
             return Math.hypot(k[1].x - k[0].x, k[1].y - k[0].y) - Math.hypot(m[1].x - m[0].x, m[1].y - m[0].y);
           });
-          pieces.some(function (piece) {
-            var length = Math.hypot(piece[1].x - piece[0].x, piece[1].y - piece[0].y);
-            for (var step = 0; step <= length / 2 && !found; step += 0.5) {
-              [0.5 + step / length, 0.5 - step / length].some(function (t) {
-                var box = at(piece[0].x + t * (piece[1].x - piece[0].x), piece[0].y + t * (piece[1].y - piece[0].y), size);
-                if (free(box, label.edge, "on")) found = box;
-                return !!found;
-              });
-            }
-            return !!found;
-          });
+          // Centered on the line first; then moved across it, still over
+          // it, when something sits close on one side.
+          var across = function (piece) {
+            var length = Math.hypot(piece[1].x - piece[0].x, piece[1].y - piece[0].y) || 1;
+            var normal = { x: -(piece[1].y - piece[0].y) / length, y: (piece[1].x - piece[0].x) / length };
+            return { normal: normal, reach: Math.min(size.width, size.height) / 2 - 1 };
+          };
+          var widest = pieces.reduce(function (most, piece) { return Math.max(most, across(piece).reach); }, 0);
+          for (var shift = 0; shift <= widest && !found; shift = shift > 0 ? -shift : 1 - shift) {
+            pieces.some(function (piece) {
+              var length = Math.hypot(piece[1].x - piece[0].x, piece[1].y - piece[0].y);
+              var side = across(piece);
+              if (Math.abs(shift) > side.reach) return false;
+              for (var step = 0; step <= length / 2 && !found; step += 0.5) {
+                [0.5 + step / length, 0.5 - step / length].some(function (t) {
+                  var box = at(
+                    piece[0].x + t * (piece[1].x - piece[0].x) + side.normal.x * shift,
+                    piece[0].y + t * (piece[1].y - piece[0].y) + side.normal.y * shift,
+                    size
+                  );
+                  if (free(box, label.edge, "on") && (!shift || nearestIsOwn(box))) found = box;
+                  return !!found;
+                });
+              }
+              return !!found;
+            });
+          }
           return found;
         };
         var single = { width: width, height: height };
@@ -950,6 +979,14 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
               span.textContent = line;
               label.text.appendChild(span);
             });
+          }
+          // A font's central baseline is not always the middle of its text,
+          // so the label moves by what its drawn box is off from the spot.
+          var drawn = boxOf(label.text, svg);
+          var off = (box.y + box.b) / 2 - (drawn.y + drawn.b) / 2;
+          if (Math.abs(off) >= 0.1) {
+            var moved = toElementSpace(label.text, svg, { x: (box.x + box.r) / 2, y: (box.y + box.b) / 2 + off });
+            label.text.setAttribute("y", String(Math.round(moved.y * 10) / 10));
           }
         }
         placed.push(box);
