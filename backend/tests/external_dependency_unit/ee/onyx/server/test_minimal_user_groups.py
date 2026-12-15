@@ -17,6 +17,10 @@ from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
     make_group,
 )
+from tests.external_dependency_unit.permission_grants import (
+    delete_grant_group,
+    grant_through_group,
+)
 
 
 @pytest.fixture
@@ -77,21 +81,26 @@ def test_for_data_access_expands_for_global_group_readers_only_when_requested(
     mine, other = groups
     user = make_test_user("global-group-reader-minimal")
     add_user_to_group(db_session, user, mine)
-    user.effective_permissions = [Permission.READ_USER_GROUPS.value]
+    grant_group = grant_through_group(
+        db_session, user, [Permission.MANAGE_SERVICE_ACCOUNT_API_KEYS]
+    )
     db_session.commit()
-
-    wanted = {mine.id, other.id}
-    # Default minimal endpoint keeps member-only scope for agent/integration pickers.
-    assert _offered(user, db_session, groups) == {mine.id}
-    # Connector data-access mode returns every group for global READ_USER_GROUPS.
-    data_access_offered = {
-        group.id
-        for group in list_minimal_user_groups(
-            False, user, db_session, for_data_access=True
-        )
-        if group.id in wanted
-    }
-    assert data_access_offered == {mine.id, other.id}
+    try:
+        wanted = {mine.id, other.id}
+        # Default minimal endpoint keeps member-only scope for agent/integration pickers.
+        assert _offered(user, db_session, groups) == {mine.id}
+        # Connector data-access mode returns every group for global READ_USER_GROUPS.
+        data_access_offered = {
+            group.id
+            for group in list_minimal_user_groups(
+                False, user, db_session, for_data_access=True
+            )
+            if group.id in wanted
+        }
+        assert data_access_offered == {mine.id, other.id}
+    finally:
+        delete_grant_group(db_session, grant_group.id)
+        db_session.commit()
 
 
 def test_minimal_groups_returns_member_count_and_non_managed_member_groups(
@@ -101,13 +110,13 @@ def test_minimal_groups_returns_member_count_and_non_managed_member_groups(
 ) -> None:
     managed, member_only = groups
     user = make_test_user("scoped-manager-minimal")
-    user.is_group_manager = True
     managed_link = add_user_to_group(db_session, user, managed)
     managed_link.is_manager = True
     add_user_to_group(db_session, user, member_only)
     other_member = make_test_user("other-member-minimal")
     add_user_to_group(db_session, other_member, member_only)
     db_session.commit()
+    db_session.refresh(user, ["effective_permissions", "is_group_manager"])
 
     snapshots = {
         group.id: group
