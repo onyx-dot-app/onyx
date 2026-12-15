@@ -37,10 +37,8 @@ export class InputBar {
   readonly tileRemoveButton: Locator;
   readonly tilePopover: Locator;
   readonly tilePopoverTextarea: Locator;
-  readonly tilePopoverBackdrop: Locator;
   readonly tilePopoverExpandButton: Locator;
-  readonly tilePreview: Locator;
-  readonly tileMeta: Locator;
+  readonly tilePopoverSize: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -57,17 +55,19 @@ export class InputBar {
     this.skillPicker = page.getByTestId("skill-picker-popover");
 
     this.tile = this.container.locator("[data-rich-tile]");
-    this.tileRemoveButton = this.container.locator("[data-rich-tile-remove]");
+    this.tileRemoveButton = this.container.locator(
+      "[data-rich-tile-remove], [data-rich-tile] button"
+    );
     this.tilePopover = page.locator(
       "[role='dialog'][aria-label='Edit pasted text']"
     );
     this.tilePopoverTextarea = this.tilePopover.locator("textarea");
-    this.tilePopoverBackdrop = page.getByTestId("paste-tile-backdrop");
     this.tilePopoverExpandButton = this.tilePopover.getByRole("button", {
-      name: "Expand into input bar",
+      name: "Replace",
     });
-    this.tilePreview = page.locator(".rich-input-tile-preview");
-    this.tileMeta = page.locator(".rich-input-tile-meta");
+    this.tilePopoverSize = this.tilePopover.getByText(
+      /\d+ (lines|characters?)/
+    );
   }
 
   async fill(text: string): Promise<void> {
@@ -300,8 +300,8 @@ export class InputBar {
     await expect(this.tilePopover).toHaveCount(0);
   }
 
-  async dismissPopoverViaBackdrop(): Promise<void> {
-    await this.tilePopoverBackdrop.click();
+  async dismissPopoverViaOutsideClick(): Promise<void> {
+    await this.page.mouse.click(4, 4);
     await expect(this.tilePopover).toHaveCount(0);
   }
 

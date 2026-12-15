@@ -16,7 +16,7 @@ import {
 import { useTranslations } from "next-intl";
 import { getPastedFilesIfNoText } from "@/lib/clipboard";
 import type { CaretText } from "@/lib/contentEditable";
-import PasteTilePopover from "@/sections/input/PasteTilePopover";
+import { PasteTiles } from "@/lib/chat/components";
 import { cn } from "@opal/utils";
 import { firstStrongTextDir } from "@/lib/rehypeDirection";
 import { Disabled } from "@opal/core";
@@ -126,6 +126,8 @@ const BaseInputBar = memo(
       handleTileMouseDown,
       handleTileClick,
       handleTileKeyDown,
+      pasteTiles,
+      removeTile,
       tilePopover,
       dismissTilePopover,
       updateTileText,
@@ -401,15 +403,14 @@ const BaseInputBar = memo(
             </div>
           </div>
         </div>
-        {tilePopover && (
-          <PasteTilePopover
-            text={tilePopover.text}
-            tileElement={tilePopover.tile}
-            onDismiss={dismissTilePopover}
-            onTextChange={updateTileText}
-            onExpand={() => expandTile(tilePopover.tile)}
-          />
-        )}
+        <PasteTiles
+          tiles={pasteTiles}
+          openTile={tilePopover?.tile ?? null}
+          onRemove={removeTile}
+          onTextChange={updateTileText}
+          onExpand={expandTile}
+          onDismiss={dismissTilePopover}
+        />
       </Disabled>
     );
   })

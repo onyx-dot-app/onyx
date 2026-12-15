@@ -296,6 +296,11 @@ export function captureSnapshot(element: HTMLElement): EditableSnapshot {
         "rich-input-tile-in-selection"
       );
     });
+  // React renders the content of a paste tile (`PasteTiles.tsx`). A snapshot
+  // keeps the empty host, and React fills it again after a restore.
+  clone
+    .querySelectorAll('[data-rich-tile][data-tile-type="paste"]')
+    .forEach((tile) => tile.replaceChildren());
   return { html: clone.innerHTML, selStart, selEnd };
 }
 

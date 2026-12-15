@@ -12017,12 +12017,16 @@
         }
       },
       "pasteTilePopover": {
+        "size": {
+          "lines": "{count, plural, other {# 行}}",
+          "characters": "{count, plural, other {# 个字符}}"
+        },
         "dialog": {
           "ariaLabel": "编辑粘贴的文本"
         },
         "expandButton": {
-          "label": "展开到输入框",
-          "tooltip": "在输入框中用完整文本替换此卡片"
+          "label": "替换",
+          "tooltip": "在输入框中用完整文本替换此卡片。"
         }
       },
       "richTile": {

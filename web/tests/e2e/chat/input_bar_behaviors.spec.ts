@@ -376,10 +376,10 @@ test.describe("Paste Tiles", () => {
 
   test("tile shows truncated preview and line count", async ({ chatPage }) => {
     await chatPage.inputBar.paste(LARGE_TEXT);
-    await expect(chatPage.inputBar.tilePreview).toBeVisible();
-    await expect(chatPage.inputBar.tileMeta).toContainText("lines");
-    const previewText = await chatPage.inputBar.tilePreview.textContent();
-    expect(previewText!.length).toBeLessThanOrEqual(25);
+    const previewText = await chatPage.inputBar.tile.first().innerText();
+    expect(previewText.length).toBeLessThanOrEqual(25);
+    await chatPage.inputBar.clickTile();
+    await expect(chatPage.inputBar.tilePopoverSize).toContainText("lines");
   });
 
   test("small text (<200 chars, <=3 lines) does not create a tile", async ({
@@ -587,11 +587,11 @@ test.describe("Paste Tiles", () => {
     await expect(msg).toContainText("after");
   });
 
-  test("clicking backdrop dismisses popover", async ({ chatPage }) => {
+  test("clicking outside dismisses popover", async ({ chatPage }) => {
     await chatPage.inputBar.paste(LARGE_TEXT);
     await chatPage.inputBar.clickTile();
     await chatPage.inputBar.expectPopoverVisible();
-    await chatPage.inputBar.dismissPopoverViaBackdrop();
+    await chatPage.inputBar.dismissPopoverViaOutsideClick();
   });
 
   test("popover Expand button replaces the tile with inline text", async ({

@@ -120,6 +120,13 @@
   drops the delimiters, and a link with an `http(s)` target is an anchor.
   Find reads the same runs (`lib/chatFind/match.ts:userSegments`), so keep a
   mark an inline element in the bubble: a block element splits a find run.
+- **A paste tile is a DOM host that React renders into.** The composer
+  creates an empty `[data-rich-tile][data-tile-type="paste"]` node
+  (`lib/richInputTile.ts`). `useContentEditable` lists these nodes as
+  `pasteTiles`, and `lib/chat/components.tsx:PasteTiles` portals an Opal
+  `Tag` with a hover `Popover` into each one. An undo snapshot keeps the
+  host empty. A check that reads `textContent` to find an empty input must
+  also look for tiles. Mention tiles are still raw DOM.
 - **An answer with other versions swaps in place.** The row of such an
   answer has one React key for all its versions
   (`sections/chat/ChatUI.tsx:AnswerSwap`), so the left and right buttons

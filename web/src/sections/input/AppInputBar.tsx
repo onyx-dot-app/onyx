@@ -43,7 +43,7 @@ import {
   getChatDraftGeneration,
 } from "@/hooks/useDraft";
 import { getPastedFilesIfNoText } from "@/lib/clipboard";
-import PasteTilePopover from "@/sections/input/PasteTilePopover";
+import { PasteTiles } from "@/lib/chat/components";
 import EntryPickerPopover from "@/sections/input/EntryPickerPopover";
 import { useChatSkills, useEntryPicker } from "@/lib/skills/hooks";
 import type { PickerEntry } from "@/lib/skills/picker";
@@ -351,6 +351,8 @@ const AppInputBar = React.memo(function AppInputBar({
     handleTileMouseDown,
     handleTileClick,
     handleTileKeyDown,
+    pasteTiles,
+    removeTile,
     tilePopover,
     dismissTilePopover,
     updateTileText,
@@ -1711,15 +1713,14 @@ const AppInputBar = React.memo(function AppInputBar({
 
           {chatControls}
 
-          {tilePopover && (
-            <PasteTilePopover
-              text={tilePopover.text}
-              tileElement={tilePopover.tile}
-              onDismiss={dismissTilePopover}
-              onTextChange={updateTileText}
-              onExpand={() => expandTile(tilePopover.tile)}
-            />
-          )}
+          <PasteTiles
+            tiles={pasteTiles}
+            openTile={tilePopover?.tile ?? null}
+            onRemove={removeTile}
+            onTextChange={updateTileText}
+            onExpand={expandTile}
+            onDismiss={dismissTilePopover}
+          />
           <EntryPickerPopover
             open={mentionPicker.open}
             anchorRect={mentionPicker.anchorRect}

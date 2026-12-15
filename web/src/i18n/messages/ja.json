@@ -12017,12 +12017,16 @@
         }
       },
       "pasteTilePopover": {
+        "size": {
+          "lines": "{count, plural, other {# 行}}",
+          "characters": "{count, plural, other {# 文字}}"
+        },
         "dialog": {
           "ariaLabel": "貼り付けたテキストを編集"
         },
         "expandButton": {
-          "label": "入力バーに展開",
-          "tooltip": "このタイルを全文に置き換えて入力欄に表示します"
+          "label": "置き換え",
+          "tooltip": "このタイルを全文に置き換えて入力欄に表示します。"
         }
       },
       "richTile": {

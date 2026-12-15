@@ -1,0 +1,219 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useTranslations } from "next-intl";
+import {
+  Button,
+  CopyButton,
+  Divider,
+  InputTextArea,
+  Popover,
+  ShadowDiv,
+  Tag,
+  Text,
+} from "@opal/components";
+import { SvgArrowRight, SvgClipboard } from "@opal/icons";
+import { Section } from "@opal/layouts";
+import { getPasteTilePreview, type PasteTile } from "@/lib/richInputTile";
+
+/** How long the pointer rests on a tile before its text opens, and how long
+ * it can be off the tile and the popover before the text closes, in ms. */
+const HOVER_OPEN_MS = 200;
+const HOVER_CLOSE_MS = 150;
+
+interface PasteTilesProps {
+  /** The paste tiles in the input, as `useContentEditable` lists them. */
+  tiles: PasteTile[];
+  /** The tile that the keyboard opened, if any. */
+  openTile: HTMLElement | null;
+  onRemove: (tile: HTMLElement) => void;
+  onTextChange: (tile: HTMLElement, text: string) => void;
+  onExpand: (tile: HTMLElement) => void;
+  /** Closes the tile that the keyboard opened and returns to the input. */
+  onDismiss: () => void;
+}
+
+// A paste tile is a DOM node that the input owns, because React does not
+// render the children of a contentEditable. Each tile gets a stable key so
+// that its popover keeps its state while the input changes around it.
+const tileKeys = new WeakMap<HTMLElement, string>();
+let nextTileKey = 0;
+
+function tileKey(element: HTMLElement): string {
+  let key = tileKeys.get(element);
+  if (!key) {
+    key = `paste-tile-${nextTileKey++}`;
+    tileKeys.set(element, key);
+  }
+  return key;
+}
+
+/** Renders each paste tile of the input into its own DOM node. */
+export function PasteTiles({ tiles, ...props }: PasteTilesProps) {
+  return tiles.map((tile) =>
+    createPortal(
+      <PasteTileView tile={tile} {...props} />,
+      tile.element,
+      tileKey(tile.element)
+    )
+  );
+}
+
+interface PasteTileViewProps extends Omit<PasteTilesProps, "tiles"> {
+  tile: PasteTile;
+}
+
+function PasteTileView({
+  tile,
+  openTile,
+  onRemove,
+  onTextChange,
+  onExpand,
+  onDismiss,
+}: PasteTileViewProps) {
+  const t = useTranslations("chat.input");
+  const [hovered, setHovered] = useState(false);
+  // Held open by a click or by focus in the popover, where the pointer can
+  // leave while the user edits the text.
+  const [pinned, setPinned] = useState(false);
+  const timerRef = useRef<number | null>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const fromKeyboard = openTile === tile.element;
+  const open = fromKeyboard || hovered || pinned;
+
+  const setHoveredAfter = useCallback((next: boolean, delay: number) => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      setHovered(next);
+    }, delay);
+  }, []);
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    },
+    []
+  );
+
+  // The input marks a selected tile with a class on the tile's DOM node.
+  const [selected, setSelected] = useState(false);
+  useEffect(() => {
+    const host = tile.element;
+    const read = () =>
+      setSelected(
+        host.classList.contains("rich-input-tile-selected") ||
+          host.classList.contains("rich-input-tile-in-selection")
+      );
+    read();
+    const observer = new MutationObserver(read);
+    observer.observe(host, { attributes: true, attributeFilter: ["class"] });
+    const enter = () => setHoveredAfter(true, HOVER_OPEN_MS);
+    const leave = () => setHoveredAfter(false, HOVER_CLOSE_MS);
+    host.addEventListener("pointerenter", enter);
+    host.addEventListener("pointerleave", leave);
+    return () => {
+      observer.disconnect();
+      host.removeEventListener("pointerenter", enter);
+      host.removeEventListener("pointerleave", leave);
+    };
+  }, [tile.element]);
+
+  const close = () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+    setHovered(false);
+    setPinned(false);
+    // Focus goes back to the input when the popover had it.
+    if (fromKeyboard || contentRef.current?.contains(document.activeElement)) {
+      onDismiss();
+    }
+  };
+
+  const lines = tile.text.split("\n").length;
+
+  return (
+    <Popover open={open} onOpenChange={(next) => !next && close()}>
+      <Popover.Anchor asChild>
+        <Tag
+          icon={SvgClipboard}
+          title={getPasteTilePreview(tile.text)}
+          truncate
+          // The tag shows its hover look while its text is open and while
+          // the keyboard has the tile selected.
+          aria-haspopup="dialog"
+          data-state={open || selected ? "open" : "closed"}
+          tabIndex={-1}
+          onClick={() => setPinned(true)}
+          onRemove={() => onRemove(tile.element)}
+          removeInTabOrder={false}
+        />
+      </Popover.Anchor>
+      <Popover.Content
+        ref={contentRef}
+        align="start"
+        width={120}
+        padding={0}
+        aria-label={t("pasteTilePopover.dialog.ariaLabel")}
+        data-testid="paste-tile-popover"
+        onPointerEnter={() => setHoveredAfter(true, 0)}
+        onPointerLeave={() => setHoveredAfter(false, HOVER_CLOSE_MS)}
+        onFocus={() => setPinned(true)}
+        // A tile that opens under the pointer must not take the caret out
+        // of the input.
+        onOpenAutoFocus={(event) => {
+          if (!fromKeyboard) event.preventDefault();
+        }}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+      >
+        {/* The text area holds the padding, so the text scrolls to the
+            edges of the popover. */}
+        <ShadowDiv
+          variant={{ top: "shadow", bottom: "mask" }}
+          className="max-h-72"
+        >
+          <InputTextArea
+            variant="internal"
+            mono
+            autoResize
+            rows={2}
+            defaultValue={tile.text}
+            onChange={(event) => onTextChange(tile.element, event.target.value)}
+          />
+        </ShadowDiv>
+        <Divider paddingParallel={0} paddingPerpendicular={0} />
+        <Section
+          flexDirection="row"
+          justifyContent="between"
+          alignItems="center"
+          padding={[1, 1, 1, 2]}
+        >
+          <Text font="secondary-body" color="text-03">
+            {lines > 1
+              ? t("pasteTilePopover.size.lines", { count: lines })
+              : t("pasteTilePopover.size.characters", {
+                  count: tile.text.length,
+                })}
+          </Text>
+          <Section flexDirection="row" width="fit" gap={1}>
+            <CopyButton
+              getCopyText={() => tile.text}
+              prominence="tertiary"
+              size="sm"
+            />
+            <Button
+              prominence="tertiary"
+              size="sm"
+              rightIcon={SvgArrowRight}
+              onClick={() => onExpand(tile.element)}
+              tooltip={t("pasteTilePopover.expandButton.tooltip")}
+              tooltipSide="end"
+            >
+              {t("pasteTilePopover.expandButton.label")}
+            </Button>
+          </Section>
+        </Section>
+      </Popover.Content>
+    </Popover>
+  );
+}
