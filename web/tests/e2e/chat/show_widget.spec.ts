@@ -335,10 +335,10 @@ visualTest(
     });
     await chatPage.goto(sessionId);
     await askForVisual(chatPage, "leaving", NAVIGATING_WIDGET);
-    const sentBefore = sends.length;
     const visual = new ChatVisual(chatPage.aiMessage(0));
     await visual.expectRemoved();
-    expect(sends.length).toBe(sentBefore);
+    // Only the question that asked for the visual.
+    expect(sends).toHaveLength(1);
     await expect(chatPage.humanMessage(1)).toHaveCount(0);
   }
 );
