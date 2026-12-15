@@ -100,6 +100,7 @@ it when a document is marked for sync.
 build_access_filters_for_user(user, db_session)
   get_acl_for_user -> CE: {user_email:<email>, user_email:<prior emails>, PUBLIC}
                       EE: CE + group:<name> + external_group:<id>
+                          + user_email:<linked emails>
                       anonymous: {PUBLIC} in both editions
   cc-pair access sets and the access mode
 -> IndexFilters.access_control_list, IndexFilters.cc_pair_access
@@ -111,6 +112,18 @@ build_access_filters_for_user(user, db_session)
 
 `user.prior_emails` keeps old addresses in the ACL, because indexed ACLs name
 the old address until the source re-syncs.
+
+A user's linked emails (`user_linked_email`, written from the SCIM `emails`
+list by `ee/onyx/db/scim.py`) are other addresses of the same person, such as
+an Atlassian account with a different email. They are Enterprise only: SCIM is
+the only writer, and `ee/onyx/db/user_linked_email.py` holds the logic. They
+match at query time, as prior emails do: the EE ACL, `ee/onyx/db/hierarchy.py`
+and, through `fetch_ee_implementation_or_noop`, `onyx/db/document_access.py`
+add them, and `ee/onyx/db/external_perm.py` counts the group memberships of the
+placeholder users for them, Salesforce censoring included. Nothing is rewritten
+in storage, so a removed link stops granting access at once. An account that
+signs in with a linked address releases it (the `User` hooks in
+`onyx/db/models.py`).
 
 **Query-time cc-pair filter.** A second filter works from the cc-pairs a chunk
 belongs to, not the ACL snapshot. `context/search/models.py:CCPairAccessFilter`

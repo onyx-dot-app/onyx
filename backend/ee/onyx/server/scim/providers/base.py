@@ -7,7 +7,7 @@ import logging
 from abc import ABC, abstractmethod
 from uuid import UUID
 
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from ee.onyx.server.scim.models import (
     SCIM_ENTERPRISE_USER_SCHEMA,
@@ -26,6 +26,8 @@ from ee.onyx.server.scim.models import (
 from onyx.db.models import User, UserGroup
 
 logger = logging.getLogger(__name__)
+
+_SCIM_EMAILS_ADAPTER = TypeAdapter(list[ScimEmail])
 
 COMMON_IGNORED_PATCH_PATHS: frozenset[str] = frozenset(
     {
@@ -184,16 +186,22 @@ class ScimProvider(ABC):
         )
 
 
+def parse_scim_emails(stored_json: str) -> list[ScimEmail]:
+    """The entries of a stored ``scim_emails_json``. Raises ``ValidationError``
+    when the value is corrupt."""
+    return _SCIM_EMAILS_ADAPTER.validate_json(stored_json)
+
+
 def _deserialize_emails(
     stored_json: str | None, fallback_email: str
 ) -> list[ScimEmail]:
     """Deserialize stored email entries or build a default work email."""
     if stored_json:
         try:
-            entries = json.loads(stored_json)
-            if isinstance(entries, list) and entries:
-                return [ScimEmail(**e) for e in entries]
-        except (json.JSONDecodeError, TypeError, ValidationError):
+            entries = parse_scim_emails(stored_json)
+            if entries:
+                return entries
+        except ValidationError:
             logger.warning(
                 "Corrupt scim_emails_json, falling back to default: %s", stored_json
             )

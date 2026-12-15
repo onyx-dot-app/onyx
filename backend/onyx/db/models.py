@@ -126,6 +126,7 @@ from onyx.db.enums import (
     IntegrationKind,
     IntegrationOAuthProviderMode,
     InterfaceFont,
+    LinkedEmailSource,
     LinkValue,
     LLMModelFlowType,
     LLMProviderPurpose,
@@ -215,6 +216,7 @@ from onyx.utils.headers import HeaderItemDict
 from onyx.utils.logger import setup_logger
 from onyx.utils.sensitive import SensitiveValue
 from onyx.utils.special_types import JSON_ro
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 from shared_configs.configs import MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA
 from shared_configs.enums import EmbeddingProvider
 
@@ -5739,6 +5741,12 @@ def _release_prior_email_claim(
     connection.execute(release)
 
 
+def _release_linked_email_claim(target: User, connection: Connection) -> None:
+    fetch_ee_implementation_or_noop(
+        "onyx.db.user_linked_email", "release_linked_email_claim", None
+    )(target, connection)
+
+
 # Claiming an address anywhere revokes it as anyone else's alias.
 @event.listens_for(User, "before_insert")
 def _release_inserted_user_email(
@@ -5747,6 +5755,7 @@ def _release_inserted_user_email(
     target: User,
 ) -> None:
     _release_prior_email_claim(target.email, connection)
+    _release_linked_email_claim(target, connection)
 
 
 @event.listens_for(User, "before_update")
@@ -5755,8 +5764,13 @@ def _release_updated_user_email(
     connection: Connection,
     target: User,
 ) -> None:
-    if inspect(target).attrs.email.history.has_changes():
+    attrs = inspect(target).attrs
+    email_changed = attrs.email.history.has_changes()
+    if email_changed:
         _release_prior_email_claim(target.email, connection, user_id=target.id)
+    # A placeholder promoted to a real account claims its address too.
+    if email_changed or attrs.account_type.history.has_changes():
+        _release_linked_email_claim(target, connection)
 
 
 class EncryptedKeyValueStore(Base):
@@ -7689,6 +7703,23 @@ class User__ExternalUserGroupId(Base):
             "ix_user_external_group_stale",
             "stale",
         ),
+    )
+
+
+class UserLinkedEmail(Base):
+    """Another address of a user, such as their Atlassian email. ACLs and
+    placeholder group memberships that name it count as the user's. Each
+    address belongs to one user."""
+
+    __tablename__ = "user_linked_email"
+
+    # Always lowercase: lookups compare it without lower().
+    email: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source: Mapped[LinkedEmailSource] = mapped_column(
+        Enum(LinkedEmailSource, native_enum=False, length=32), nullable=False
     )
 
 

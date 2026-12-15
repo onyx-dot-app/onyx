@@ -154,7 +154,8 @@ Resolve only
 `upsert_external_groups` and `element_update_permissions` create the `User` rows
 for unknown emails (`db/users.py:batch_add_ext_perm_user_if_not_exists`). A
 group change needs no index write: chunks hold group IDs, and a user's groups
-are read at query time.
+are read at query time. A placeholder whose email is one of a user's linked
+emails (`ee/onyx/db/user_linked_email.py`) gives its groups to that user.
 
 **Namespacing.** A raw group ID from a source becomes
 `build_ext_group_name_for_onyx(raw_id, source)`: the source prefix, lowercased.

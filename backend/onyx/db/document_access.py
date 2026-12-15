@@ -21,6 +21,7 @@ from onyx.db.models import (
     Document,
     DocumentByConnectorCredentialPair,
 )
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 
 
 def apply_document_access_filter(
@@ -161,10 +162,18 @@ def _document_acl_match(
     acl_filters: list[ColumnElement[bool]] = [Document.is_public.is_(True)]
     if user_email:
         acl_filters.append(any_(Document.external_user_emails) == user_email)
-    if prior_emails:
+    linked_emails: list[str] = (
+        fetch_ee_implementation_or_noop(
+            "onyx.db.user_linked_email", "fetch_linked_emails", []
+        )(db_session, user_id)
+        if user_id
+        else []
+    )
+    other_emails = [*(prior_emails or []), *linked_emails]
+    if other_emails:
         acl_filters.append(
             Document.external_user_emails.overlap(
-                cast(postgresql.array(prior_emails), postgresql.ARRAY(String))
+                cast(postgresql.array(other_emails), postgresql.ARRAY(String))
             )
         )
     if external_group_ids:

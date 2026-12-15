@@ -44,6 +44,12 @@ class GrantSource(str, PyEnum):
     SYSTEM = "SYSTEM"
 
 
+class LinkedEmailSource(str, PyEnum):
+    """Who vouched that a linked email belongs to the user."""
+
+    SCIM = "SCIM"
+
+
 class IndexingStatus(str, PyEnum):
     NOT_STARTED = "not_started"
     IN_PROGRESS = "in_progress"

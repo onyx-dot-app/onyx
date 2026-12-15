@@ -7,6 +7,7 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
+from ee.onyx.db.user_linked_email import fetch_linked_emails
 from onyx.configs.constants import DocumentSource
 from onyx.db.connector_credential_pair import (
     build_restricted_acl_guard,
@@ -59,6 +60,13 @@ def build_hierarchy_access_filter(
     acl_filters: list[ColumnElement[bool]] = [HierarchyNode.is_public.is_(True)]
     if user_email:
         acl_filters.append(any_(HierarchyNode.external_user_emails) == user_email)
+    linked_emails = fetch_linked_emails(db_session, user_id) if user_id else []
+    if linked_emails:
+        acl_filters.append(
+            HierarchyNode.external_user_emails.overlap(
+                cast(postgresql.array(linked_emails), postgresql.ARRAY(String))
+            )
+        )
     if external_group_ids:
         acl_filters.append(
             HierarchyNode.external_user_group_ids.overlap(

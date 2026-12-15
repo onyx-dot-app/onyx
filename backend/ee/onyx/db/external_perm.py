@@ -2,13 +2,15 @@ from collections.abc import Collection, Sequence
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import and_, delete, func, select, union, update
+from sqlalchemy import and_, delete, func, or_, select, union, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from onyx.access.utils import build_ext_group_name_for_onyx
 from onyx.configs.constants import DocumentSource
 from onyx.db.document import later_last_modified
+from onyx.db.enums import AccountType
 from onyx.db.models import (
     ConnectorCredentialPair,
     Document,
@@ -18,6 +20,7 @@ from onyx.db.models import (
     PublicExternalUserGroup,
     User,
     User__ExternalUserGroupId,
+    UserLinkedEmail,
 )
 from onyx.db.permission_sync_attempt import (
     lock_external_group_sync_attempt_if_owned,
@@ -283,14 +286,29 @@ def remove_stale_external_groups(
     db_session.commit()
 
 
+def _is_membership_of(user_id: UUID) -> ColumnElement[bool]:
+    """The user's own memberships and those of the placeholder users whose
+    email the user links."""
+    linked_placeholder_ids = (
+        select(User.id)  # ty: ignore[no-matching-overload]
+        .join(UserLinkedEmail, UserLinkedEmail.email == User.email)
+        .where(
+            UserLinkedEmail.user_id == user_id,
+            User.account_type == AccountType.EXT_PERM_USER,
+        )
+    )
+    return or_(
+        User__ExternalUserGroupId.user_id == user_id,
+        User__ExternalUserGroupId.user_id.in_(linked_placeholder_ids),
+    )
+
+
 def fetch_external_groups_for_user(
     db_session: Session,
     user_id: UUID,
 ) -> Sequence[User__ExternalUserGroupId]:
     return db_session.scalars(
-        select(User__ExternalUserGroupId).where(
-            User__ExternalUserGroupId.user_id == user_id
-        )
+        select(User__ExternalUserGroupId).where(_is_membership_of(user_id))
     ).all()
 
 
@@ -302,10 +320,9 @@ def fetch_external_groups_for_user_email_and_group_ids(
     user = get_user_by_email(db_session=db_session, email=user_email)
     if user is None:
         return []
-    user_id = user.id
     user_ext_groups = db_session.scalars(
         select(User__ExternalUserGroupId).where(
-            User__ExternalUserGroupId.user_id == user_id,
+            _is_membership_of(user.id),
             User__ExternalUserGroupId.external_user_group_id.in_(group_ids),
         )
     ).all()

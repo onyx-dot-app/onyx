@@ -8,6 +8,7 @@ from ee.onyx.db.user_group import (
     fetch_user_groups_for_documents,
     fetch_user_groups_for_user,
 )
+from ee.onyx.db.user_linked_email import fetch_linked_emails
 from ee.onyx.external_permissions.sync_params import get_source_perm_sync_config
 from onyx.access.access import (
     _get_access_for_documents as get_access_for_documents_without_groups,
@@ -15,7 +16,11 @@ from onyx.access.access import (
 from onyx.access.access import _get_acl_for_user as get_acl_for_user_without_groups
 from onyx.access.access import collect_user_file_access
 from onyx.access.models import DocumentAccess
-from onyx.access.utils import prefix_external_group, prefix_user_group
+from onyx.access.utils import (
+    prefix_external_group,
+    prefix_user_email,
+    prefix_user_group,
+)
 from onyx.db.document import (
     get_document_access_types,
     get_document_sources,
@@ -212,7 +217,10 @@ def _get_acl_for_user(user: User, db_session: Session) -> set[str]:
         for db_external_group in db_external_groups
     ]
 
+    linked_emails = [] if is_anonymous else fetch_linked_emails(db_session, user.id)
+
     user_acl = set(prefixed_user_groups + prefixed_external_groups)
+    user_acl.update(prefix_user_email(email) for email in linked_emails)
     user_acl.update(get_acl_for_user_without_groups(user, db_session))
 
     return user_acl
