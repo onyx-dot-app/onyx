@@ -3,6 +3,7 @@
  */
 import {
   buildWidgetDocument,
+  compatibleWidgetCode,
   partialWidgetMarkup,
 } from "@/lib/widgets/document";
 import type { WidgetTheme } from "@/lib/widgets/theme";
@@ -262,5 +263,29 @@ describe("names for compatibility with Claude models", () => {
       "--bg2",
     ])
       expect(css).toContain(`${alias}:`);
+  });
+});
+
+describe("compatibleWidgetCode", () => {
+  test("loads Chart.js and D3 from the frame instead of a public CDN", () => {
+    const code = [
+      '<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>',
+      '<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>',
+      "<script src='https://unpkg.com/chart.js@3.9.1/dist/chart.min.js'></script>",
+      '<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>',
+      '<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>',
+      '<script src="https://unpkg.com/d3-sankey@0.12"></script>',
+      '<link href="https://fonts.googleapis.com/css2?family=Inter" rel="stylesheet">',
+    ].join("\n");
+    expect(compatibleWidgetCode(code).split("\n")).toEqual([
+      '<script src="/widget-libs/chart.js"></script>',
+      '<script src="/widget-libs/chart.js"></script>',
+      "<script src='/widget-libs/chart.js'></script>",
+      '<script src="/widget-libs/d3.js"></script>',
+      '<script src="/widget-libs/d3.js"></script>',
+      // Not a library the frame serves: the policy blocks it, as before.
+      '<script src="https://unpkg.com/d3-sankey@0.12"></script>',
+      "",
+    ]);
   });
 });

@@ -33,6 +33,32 @@ export function widgetContentPolicy(origin: string): string {
   ].join("; ");
 }
 
+// Library URLs that models write from habit, for compatibility with Claude
+// models: the frame loads its own copy of the same library instead.
+const CDN_LIBRARIES: ReadonlyArray<readonly [RegExp, string]> = [
+  [
+    /https?:\/\/(?:cdnjs\.cloudflare\.com\/ajax\/libs\/Chart\.js\/|(?:cdn\.jsdelivr\.net\/npm|unpkg\.com)\/chart\.js(?=[@/"'\s>]))[^"'\s>]*/gi,
+    "chart.js",
+  ],
+  [
+    /https?:\/\/(?:cdnjs\.cloudflare\.com\/ajax\/libs\/d3\/|(?:cdn\.jsdelivr\.net\/npm|unpkg\.com)\/d3(?=[@/"'\s>]))[^"'\s>]*/gi,
+    "d3.js",
+  ],
+];
+
+/**
+ * A visual's code with the Chart.js and D3 URLs of public CDNs pointing at
+ * the frame's own copies, and without web font links: the frame already
+ * has the interface fonts.
+ */
+export function compatibleWidgetCode(code: string): string {
+  return CDN_LIBRARIES.reduce(
+    (text, [pattern, name]) =>
+      text.replace(pattern, `${WIDGET_LIBRARY_PATH}${name}`),
+    code
+  ).replace(/<link\b[^>]*fonts\.(?:googleapis|gstatic)\.com[^>]*>/gi, "");
+}
+
 /**
  * The part of a visual's code that can show while the model still writes
  * it: without scripts, which run only once the code is complete, and
@@ -264,7 +290,7 @@ export function buildWidgetDocument({
   const morph = live
     ? `<script src="${origin}${WIDGET_LIBRARY_PATH}${WIDGET_MORPH_LIBRARY}"></script>`
     : "";
-  const body = live ? "" : code;
+  const body = live ? "" : compatibleWidgetCode(code);
   return (
     `<!DOCTYPE html><html data-theme="${theme.mode}" data-mode="${theme.mode}"><head>` +
     `<meta charset="utf-8">` +

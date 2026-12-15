@@ -628,6 +628,24 @@ visualTest(
 );
 
 visualTest(
+  "a chart that loads Chart.js from a public CDN draws with the frame's copy",
+  async ({ chatPage, sessionId }) => {
+    await chatPage.goto(sessionId);
+    await askForVisual(
+      chatPage,
+      "cdn_chart",
+      '<div style="position: relative; height: 200px"><canvas id="c"></canvas></div>' +
+        '<p id="library"></p>' +
+        '<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>' +
+        "<script>new Chart(document.getElementById('c'), { type: 'bar', data: { labels: ['A'], datasets: [{ data: [1] }] } });" +
+        "document.getElementById('library').textContent = 'Chart.js ' + Chart.version;</script>"
+    );
+    const visual = new ChatVisual(chatPage.aiMessage(0));
+    await expect(visual.frameText("#library")).toHaveText(/^Chart\.js 4\./);
+  }
+);
+
+visualTest(
   "a theme switch re-themes a visual without reloading it",
   async ({ chatPage, page, sessionId }) => {
     await ChatVisual.followSystemTheme(page);

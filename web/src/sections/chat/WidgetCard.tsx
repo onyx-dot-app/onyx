@@ -17,6 +17,7 @@ import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollCo
 import { readThemeTokens } from "@/lib/appearance/themeTokens";
 import {
   buildWidgetDocument,
+  compatibleWidgetCode,
   partialWidgetMarkup,
   widgetContentPolicy,
 } from "@/lib/widgets/document";
@@ -244,7 +245,9 @@ export const WidgetCard = memo(function WidgetCard({
   useEffect(() => {
     if (!mount?.live || !ready || lost || rendered.current?.final) return;
     const final = state === "complete";
-    const markup = final ? code : partialWidgetMarkup(code);
+    const markup = final
+      ? compatibleWidgetCode(code)
+      : partialWidgetMarkup(compatibleWidgetCode(code));
     if (!final && markup === rendered.current?.markup) return;
     rendered.current = { markup, final };
     frame?.contentWindow?.postMessage(
