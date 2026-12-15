@@ -131,6 +131,7 @@ test("the card's title is the question it shows, with no requester line", async 
 test("the Other note is one of the choices and the answer follows the continuation", async () => {
   const fetchSpy = respond(200, {
     question_request_id: "question-1",
+    answered_question_request_ids: ["question-1"],
     continuation,
   });
   const user = setupUser();
@@ -190,6 +191,7 @@ test("the Other note is one of the choices and the answer follows the continuati
 test("a multi-select question takes several options and a note", async () => {
   const fetchSpy = respond(200, {
     question_request_id: "question-3",
+    answered_question_request_ids: ["question-3"],
     continuation,
   });
   const user = setupUser();
@@ -285,6 +287,7 @@ test("a saved question that repeats a label sends that label once", async () => 
   const consoleError = jest.spyOn(console, "error");
   const fetchSpy = respond(200, {
     question_request_id: "question-4",
+    answered_question_request_ids: ["question-4"],
     continuation,
   });
   const user = setupUser();
@@ -454,6 +457,7 @@ test("the options are one tab stop that arrow keys and Space choose from", async
 test("each question has its own page, and the choices stay across pages", async () => {
   const fetchSpy = respond(200, {
     question_request_id: "question-2",
+    answered_question_request_ids: ["question-2"],
     continuation,
   });
   const user = setupUser();
@@ -568,6 +572,7 @@ const form: ToolQuestionRequest = {
 test("an MCP server's form names the server, shows its message and has no Other answer", async () => {
   const fetchSpy = respond(200, {
     question_request_id: "form-1",
+    answered_question_request_ids: ["form-1"],
     continuation,
   });
   const user = setupUser();
@@ -631,6 +636,7 @@ test("a background agent's waiting form names the agent", () => {
 test("choosing the chosen option again clears a single-select field, and a required one then blocks Submit", async () => {
   const fetchSpy = respond(200, {
     question_request_id: "form-1",
+    answered_question_request_ids: ["form-1"],
     continuation,
   });
   const user = setupUser();
@@ -705,6 +711,7 @@ test("a key that lands on the chosen option of an optional field keeps it", asyn
 test("Decline declines the form", async () => {
   const fetchSpy = respond(200, {
     question_request_id: "form-1",
+    answered_question_request_ids: ["form-1"],
     continuation,
   });
   const user = setupUser();
@@ -756,6 +763,7 @@ const meetingForm: ToolQuestionRequest = {
 test("a date-time field shows its default in local time and sends a timestamp with a time zone", async () => {
   const fetchSpy = respond(200, {
     question_request_id: "form-2",
+    answered_question_request_ids: ["form-2"],
     continuation,
   });
   const user = setupUser();
@@ -782,6 +790,7 @@ test("a date-time field shows its default in local time and sends a timestamp wi
 test("an unchanged date-time default goes back as the server sent it", async () => {
   const fetchSpy = respond(200, {
     question_request_id: "form-2",
+    answered_question_request_ids: ["form-2"],
     continuation,
   });
   const user = setupUser();
@@ -805,6 +814,7 @@ test("an unchanged date-time default goes back as the server sent it", async () 
 test("a local time that the clocks skip keeps the field invalid", async () => {
   const fetchSpy = respond(200, {
     question_request_id: "form-2",
+    answered_question_request_ids: ["form-2"],
     continuation,
   });
   const user = setupUser();
