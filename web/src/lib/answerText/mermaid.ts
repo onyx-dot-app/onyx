@@ -1,4 +1,5 @@
 import { mermaidThemeConfig } from "@/lib/answerText/mermaidTheme";
+import { readThemeTokens } from "@/lib/appearance/themeTokens";
 
 export type MermaidTheme = "light" | "dark";
 
@@ -138,7 +139,7 @@ async function renderNow(
   )
     ? "dark"
     : "light";
-  const style = getComputedStyle(document.documentElement);
+  const token = readThemeTokens();
   // Token values can be any CSS colour (`gray`, `#fff9`): the browser
   // computes each one to rgb() on a probe. A theme error rejects, like a
   // failed import: it is not a property of the source.
@@ -147,7 +148,7 @@ async function renderNow(
   try {
     config = mermaidThemeConfig(
       (name) => {
-        const value = style.getPropertyValue(`--${name}`).trim();
+        const value = token(name);
         if (!value) return "";
         probe.style.color = value;
         return getComputedStyle(probe).color;
@@ -320,10 +321,7 @@ export function renderMermaid(
   source: string,
   theme: MermaidTheme
 ): Promise<MermaidRender> {
-  const fontFamily =
-    getComputedStyle(document.documentElement)
-      .getPropertyValue("--font-interface")
-      .trim() || "sans-serif";
+  const fontFamily = readThemeTokens()("font-interface") || "sans-serif";
   if (fontFamily !== cache.font) {
     cache.entries.clear();
     cache.font = fontFamily;
