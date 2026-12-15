@@ -59,7 +59,8 @@ const TONES = Array.from({ length: 8 }, (_, i) => `.tone-${i + 1}`).join(", ");
  */
 const BASE_STYLE = `
 html, body { margin: 0; padding: 0; background: transparent; }
-body { color: var(--color-text); font: 400 14px/1.5 var(--font-sans); overflow-wrap: break-word; -webkit-font-smoothing: antialiased; }
+body { display: flow-root; color: var(--color-text); font: 400 14px/1.5 var(--font-sans); overflow-wrap: break-word; -webkit-font-smoothing: antialiased; }
+:where(*, ::before, ::after) { box-sizing: border-box; }
 :where(body > svg:only-child) { display: block; width: 100%; height: auto; }
 :where(h1, h2, h3, h4) { margin: 0 0 8px; font-weight: 500; line-height: 1.3; }
 :where(h1) { font-size: 20px; } :where(h2) { font-size: 17px; } :where(h3) { font-size: 15px; } :where(h4) { font-size: 14px; }

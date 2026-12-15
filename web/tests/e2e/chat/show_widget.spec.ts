@@ -588,6 +588,46 @@ visualTest(
 );
 
 visualTest(
+  "a visual's frame fits its content with its margins, without scrolling",
+  async ({ chatPage, sessionId }) => {
+    await chatPage.goto(sessionId);
+    await askForVisual(
+      chatPage,
+      "fitted",
+      '<div class="card" style="margin: 12px 0"><h3>Margins</h3><p>Body</p></div>' +
+        '<div class="card"><svg viewBox="0 0 680 200" width="100%" style="display: block; border: 1px solid var(--color-border)"><rect x="10" y="10" width="660" height="180" fill="var(--color-surface)"/></svg></div>' +
+        '<div style="width: 100%; padding: 0 8px; border: 1px solid var(--color-border)">A full-width box with padding and a border</div>'
+    );
+    const visual = new ChatVisual(chatPage.aiMessage(0));
+    await expect(visual.iframe).toHaveAttribute("data-ready", "true");
+    const frame =
+      (await (await visual.iframe.elementHandle())!.contentFrame())!;
+    const measure = async () => {
+      const page = await frame.evaluate(() => {
+        const root = document.documentElement;
+        return {
+          height: root.scrollHeight,
+          scrollsDown: root.scrollHeight > root.clientHeight,
+          scrollsAcross: root.scrollWidth > root.clientWidth,
+        };
+      });
+      const box = (await visual.iframe.boundingBox())!;
+      return { ...page, frameHeight: Math.round(box.height) };
+    };
+    await expect
+      .poll(async () => {
+        const size = await measure();
+        return {
+          fits: size.frameHeight === size.height,
+          scrollsDown: size.scrollsDown,
+          scrollsAcross: size.scrollsAcross,
+        };
+      })
+      .toEqual({ fits: true, scrollsDown: false, scrollsAcross: false });
+  }
+);
+
+visualTest(
   "a theme switch re-themes a visual without reloading it",
   async ({ chatPage, page, sessionId }) => {
     await ChatVisual.followSystemTheme(page);
