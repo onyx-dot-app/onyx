@@ -192,17 +192,15 @@ func runDocsGenerate(root string, check bool) error {
 	if err := openapi.RunScript([]string{"schema", "-o", filepath.Join(tmp, "openapi.json"), "--tagged-for-docs", tagged}); err != nil {
 		return fatalErrorf("Failed to generate the OpenAPI schema: %v", err)
 	}
-	python, err := openapi.FindPythonBinary()
+	taggedSpec, err := os.ReadFile(tagged)
 	if err != nil {
 		return err
 	}
-	transform := docsCommand(filepath.Join(root, "backend"), python, "scripts/transform_openapi_for_docs.py",
-		"-i", tagged, "-o", filepath.Join(docsDir, filepath.FromSlash(docs.Spec)))
-	transform.Stdout, transform.Stderr = os.Stdout, os.Stderr
-	if err := transform.Run(); err != nil {
-		return fatalErrorf("Failed to transform the OpenAPI schema for the docs: %v", err)
+	public, err := docs.PublicOpenAPI(taggedSpec)
+	if err != nil {
+		return fatalErrorf("Failed to build the public OpenAPI spec for the docs: %v", err)
 	}
-	return nil
+	return os.WriteFile(filepath.Join(docsDir, filepath.FromSlash(docs.Spec)), public, 0o644)
 }
 
 func docsCommand(dir, name string, args ...string) *exec.Cmd {

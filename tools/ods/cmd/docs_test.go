@@ -5,23 +5,26 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
 // devtoolDocsRepo creates a repository with fake bun, mint and venv python
-// tools and returns the root and the call log of each tool.
+// tools and returns the root and the call log of each tool. The fake python
+// writes a tagged spec with one public operation.
 func devtoolDocsRepo(t *testing.T, bunBody, mintBody string) (root, bunCalls, mintCalls, pythonCalls string) {
 	t.Helper()
 	bin := devtoolBinDir(t)
 	root = devtoolRepo(t)
-	for _, dir := range []string{"web", "backend", "documentation", ".venv/bin"} {
+	for _, dir := range []string{"web", "backend", "documentation/developers/api_reference", ".venv/bin"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
 	bunCalls = devtoolFakeTool(t, bin, "bun", bunBody)
 	mintCalls = devtoolFakeTool(t, bin, "mint", mintBody)
-	pythonCalls = devtoolFakeTool(t, filepath.Join(root, ".venv", "bin"), "python", "while read -r _; do :; done\n")
+	pythonCalls = devtoolFakeTool(t, filepath.Join(root, ".venv", "bin"), "python",
+		"while read -r _; do :; done\n"+`printf '%s' '{"openapi": "3.1.0", "info": {"version": "1"}, "paths": {"/chat": {"post": {"tags": ["public"]}}, "/admin": {"get": {}}}}' > "$6"`+"\n")
 	return root, bunCalls, mintCalls, pythonCalls
 }
 
@@ -43,17 +46,22 @@ func TestDocsGenerate_buildsTokensThenSVGsThenTheOpenAPISpec(t *testing.T) {
 	}
 
 	python := devtoolCalls(t, pythonCalls)
-	if len(python) != 2 {
-		t.Fatalf("expected two python calls, got %v", python)
+	if len(python) != 1 {
+		t.Fatalf("expected one python call, got %v", python)
 	}
 	tmp := filepath.Dir(python[0].Args[3])
-	tagged := filepath.Join(tmp, "tagged.json")
 	wantPython := []devtoolCall{
-		{backend, []string{"-", "schema", "-o", filepath.Join(tmp, "openapi.json"), "--tagged-for-docs", tagged}},
-		{backend, []string{"scripts/transform_openapi_for_docs.py", "-i", tagged, "-o", docsDir + "/developers/api_reference/openapi.json"}},
+		{backend, []string{"-", "schema", "-o", filepath.Join(tmp, "openapi.json"), "--tagged-for-docs", filepath.Join(tmp, "tagged.json")}},
 	}
 	if !reflect.DeepEqual(python, wantPython) {
 		t.Fatalf("expected python calls %v, got %v", wantPython, python)
+	}
+	spec, err := os.ReadFile(filepath.Join(docsDir, "developers", "api_reference", "openapi.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(spec), `"/chat"`) || strings.Contains(string(spec), `"/admin"`) {
+		t.Fatalf("expected the public spec of the tagged spec, got %s", spec)
 	}
 	if _, err := os.Stat(tmp); !os.IsNotExist(err) {
 		t.Fatalf("expected the schema temp dir to be removed, got err=%v", err)
@@ -92,7 +100,7 @@ func TestDocsCheck_generatesThenRunsMint(t *testing.T) {
 		t.Fatalf("Execute: %v", err)
 	}
 
-	if got := devtoolCalls(t, pythonCalls); len(got) != 2 {
+	if got := devtoolCalls(t, pythonCalls); len(got) != 1 {
 		t.Fatalf("expected the full generate to run, got python calls %v", got)
 	}
 	want := []devtoolCall{{docsDir, []string{"validate"}}, {docsDir, []string{"broken-links"}}}
