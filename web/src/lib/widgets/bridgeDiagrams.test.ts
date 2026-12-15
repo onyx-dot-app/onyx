@@ -248,3 +248,22 @@ test("the rerouted edge in QA crosses no other edge", () => {
   );
   expect(crossings).toEqual([]);
 });
+
+test("ramp boxes and an arrow line that runs through one route like nodes and edges", () => {
+  const box = (ramp: string, x: number) =>
+    `<g class="c-${ramp}"><rect x="${x}" y="30" width="120" height="56" rx="4"/><text class="th" x="${x + 60}" y="58">${ramp}</text></g>`;
+  draw(
+    `<svg viewBox="0 0 680 120">${box("teal", 20)}${box("gray", 280)}${box("coral", 540)}` +
+      '<line class="arr" x1="140" y1="58" x2="540" y2="58"/></svg>'
+  );
+  const line = document.querySelector("line")!;
+  expect(line.getAttribute("display")).toBe("none");
+  const route = document.querySelector("path[data-onyx-route]")!;
+  expect(route.classList.contains("arr")).toBe(true);
+  expect(crossings()).toEqual([]);
+  const points = corners(route.getAttribute("d")!);
+  const middle = { x: 280, y: 30, r: 400, b: 86 };
+  expect(points.slice(1).some((q, i) => through(points[i]!, q, middle))).toBe(
+    false
+  );
+});

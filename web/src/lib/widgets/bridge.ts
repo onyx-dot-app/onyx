@@ -533,10 +533,24 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
           return !best || distance(box, p) < distance(best, p) ? box : best;
         }, null);
       };
+      // A straight line that ran through a box drew as a route last time.
+      svg.querySelectorAll("[data-onyx-route]").forEach(function (route) {
+        route.remove();
+      });
+      svg.querySelectorAll("line[data-onyx-routed]").forEach(function (line) {
+        line.removeAttribute("data-onyx-routed");
+        line.removeAttribute("display");
+      });
       svg.querySelectorAll("path, line").forEach(function (element) {
         if (inDefs(element) || element.closest(".node")) return;
         var named = element.hasAttribute("data-from") || element.hasAttribute("data-to");
-        if (!named && !element.classList.contains("edge") && !markerOf(element, "marker-end")) return;
+        if (
+          !named &&
+          !element.classList.contains("edge") &&
+          !element.classList.contains("arr") &&
+          !markerOf(element, "marker-end")
+        )
+          return;
         var edge = { element: element, label: element.getAttribute("data-label") };
         if (named) {
           var a = nodes[element.getAttribute("data-from")], b = nodes[element.getAttribute("data-to")];
@@ -564,7 +578,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
               through = crosses(points[i - 1], points[i], box);
             }
           }
-          var from = through && element.tagName.toLowerCase() === "path" ? nearest(first) : null;
+          var from = through ? nearest(first) : null;
           var to = from ? nearest(last) : null;
           if (from && to && from !== to) {
             routes.push({ edge: edge, from: from, to: to, first: first, last: last });
@@ -584,9 +598,24 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         .forEach(function (entry) {
           var item = entry.item;
           var points = route(item.from, item.to, boxes.concat(legends), taken, item.first, item.last);
-          item.edge.element.setAttribute(
+          var element = item.edge.element;
+          // A line has no path data: a path in its place draws the route.
+          if (element.tagName.toLowerCase() === "line") {
+            var path = document.createElementNS(SVG_NS, "path");
+            Array.prototype.forEach.call(element.attributes, function (attribute) {
+              if (!/^(x1|y1|x2|y2)$/.test(attribute.name)) path.setAttribute(attribute.name, attribute.value);
+            });
+            path.setAttribute("data-onyx-route", "");
+            if (!path.hasAttribute("fill")) path.setAttribute("fill", "none");
+            element.setAttribute("data-onyx-routed", "");
+            element.setAttribute("display", "none");
+            element.after(path);
+            item.edge.element = path;
+            element = path;
+          }
+          element.setAttribute(
             "d",
-            pathData(points.map(function (p) { return toElementSpace(item.edge.element, svg, p); }))
+            pathData(points.map(function (p) { return toElementSpace(element, svg, p); }))
           );
           item.edge.points = points;
           for (var n = 1; n < points.length; n++) taken.push([points[n - 1], points[n]]);

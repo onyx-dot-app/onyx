@@ -243,6 +243,14 @@ describe("names for compatibility with Claude models", () => {
       ["--b", "var(--border)"],
     ])
       expect(css).toContain(`${alias}: ${source};`);
+    for (const rule of [
+      ":where(.c-teal) { --tone: var(--color-series-6); }",
+      ":where(svg .ts) {",
+      ":where(svg .arr) {",
+      ":where(svg .leader) {",
+      ":where(svg .node[onclick]) {",
+    ])
+      expect(css).toContain(rule);
     for (const alias of [
       "--bg-accent",
       "--border-strong",

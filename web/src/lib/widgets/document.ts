@@ -49,6 +49,23 @@ export function partialWidgetMarkup(code: string): string {
 // tone.
 const TONES = Array.from({ length: 8 }, (_, i) => `.tone-${i + 1}`).join(", ");
 
+// Colour ramps by name, for compatibility with Claude models: each takes the
+// nearest series colour and styles its direct children as a tone does.
+const RAMPS = {
+  purple: "var(--color-series-2)",
+  teal: "var(--color-series-6)",
+  coral: "var(--color-series-8)",
+  pink: "var(--color-series-7)",
+  gray: "color-mix(in srgb, var(--color-text) 50%, var(--color-background))",
+  blue: "var(--color-series-1)",
+  green: "var(--color-series-3)",
+  amber: "var(--color-series-4)",
+  red: "var(--color-series-5)",
+};
+const RAMP_CLASSES = Object.keys(RAMPS)
+  .map((name) => `.c-${name}`)
+  .join(", ");
+
 /**
  * The frame's base styles, under the visual's own: every rule for the
  * visual's elements is in `:where()`, which adds no specificity. Plain HTML
@@ -113,7 +130,7 @@ body { display: flow-root; color: var(--color-text); font: 400 14px/1.5 var(--fo
 :where(.tone-3) { --tone: var(--color-series-3); } :where(.tone-4) { --tone: var(--color-series-4); }
 :where(.tone-5) { --tone: var(--color-series-5); } :where(.tone-6) { --tone: var(--color-series-6); }
 :where(.tone-7) { --tone: var(--color-series-7); } :where(.tone-8) { --tone: var(--color-series-8); }
-:where(${TONES}) { --tone-fill: color-mix(in srgb, var(--tone) 13%, var(--color-background)); --tone-line: color-mix(in srgb, var(--tone) 55%, var(--color-background)); --tone-text: color-mix(in srgb, var(--tone) 60%, var(--color-text)); }
+:where(${TONES}, ${RAMP_CLASSES}) { --tone-fill: color-mix(in srgb, var(--tone) 13%, var(--color-background)); --tone-line: color-mix(in srgb, var(--tone) 55%, var(--color-background)); --tone-text: color-mix(in srgb, var(--tone) 60%, var(--color-text)); }
 :where(svg text) { fill: currentColor; }
 :where(.swatch ~ text) { font-size: 13px; fill: var(--color-text-muted); }
 :where(.swatch) { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--tone, var(--color-text-muted)); }
@@ -128,6 +145,20 @@ body { display: flow-root; color: var(--color-text); font: 400 14px/1.5 var(--fo
 :where(.edge.dashed) { stroke-dasharray: 4 4; }
 :where(.edge-label) { font-size: 12px; fill: var(--color-text-muted); }
 :where(.edge-label), .onyx-label { paint-order: stroke; stroke: var(--onyx-halo, var(--color-background)); stroke-width: 6px; stroke-linejoin: round; }
+${Object.entries(RAMPS)
+  .map(([name, colour]) => `:where(.c-${name}) { --tone: ${colour}; }`)
+  .join("\n")}
+:where(svg .t) { font-size: 14px; font-weight: 400; fill: var(--color-text); }
+:where(svg .ts) { font-size: 12px; font-weight: 400; fill: var(--color-text-muted); }
+:where(svg .th) { font-size: 14px; font-weight: 500; fill: var(--color-text); }
+:where(svg .box) { fill: var(--color-background); stroke: var(--color-series-muted); }
+:where(svg .arr) { fill: none; stroke: color-mix(in srgb, var(--color-text) 45%, var(--color-background)); stroke-width: 1.5px; marker-end: url(#onyx-arrow); }
+:where(svg .leader) { fill: none; stroke: var(--color-text-muted); stroke-width: 0.5px; stroke-dasharray: 3 3; }
+:where(${RAMP_CLASSES}) > :where(rect, circle, ellipse, polygon), :where(rect, circle, ellipse, polygon):where(${RAMP_CLASSES}) { fill: var(--tone-fill); stroke: var(--tone-line); }
+:where(${RAMP_CLASSES}) > :where(text) { fill: var(--tone-text); }
+:where(${RAMP_CLASSES}) > :where(text.ts, text ~ text) { fill: color-mix(in srgb, var(--tone) 80%, var(--color-text)); }
+:where(svg .node[onclick]) { cursor: pointer; transition: opacity 0.15s; }
+:where(svg .node[onclick]:hover) { opacity: 0.8; }
 #onyx-arrow path { stroke: color-mix(in srgb, var(--color-text) 45%, var(--color-background)); stroke: context-stroke; }
 :where(button) { font: inherit; font-weight: 500; color: var(--color-text); background: transparent; border: 1px solid var(--color-border); border-radius: 8px; padding: 6px 14px; cursor: pointer; transition: background-color 0.15s, opacity 0.15s; }
 :where(button:hover) { background: var(--color-surface); }
