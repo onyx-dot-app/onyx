@@ -170,6 +170,24 @@ def list_grid_team_ids(slack_client: SlackSourceOperations) -> list[str]:
     return team_ids
 
 
+# Bound on the ``auth.teams.list`` pages read to find one workspace.
+_TEAM_LOOKUP_PAGE_LIMIT = 5
+
+
+def first_grid_team_id(
+    slack_client: SlackSourceOperations, fast: bool = False
+) -> str | None:
+    """The first workspace of a Grid org from ``auth.teams.list``. A page can
+    be empty and still point to a next page, so this follows the cursor, up to
+    ``_TEAM_LOOKUP_PAGE_LIMIT`` pages. None when it finds no workspace."""
+    pages = slack_client.list_teams(limit=100, fast=fast)
+    for page in itertools.islice(pages, _TEAM_LOOKUP_PAGE_LIMIT):
+        for team in page.teams:
+            if team.get("id"):
+                return str(team["id"])
+    return None
+
+
 def fetch_team_url(slack_client: SlackSourceOperations, team_id: str) -> str | None:
     """Fetch a workspace URL for a given Grid team id via ``team.info``."""
     try:
@@ -1000,8 +1018,9 @@ class _OrgAdminState(BaseModel):
     # Set when the token can add the bot to private channels: the bot's user
     # id, which the admin adds.
     bot_user_id: str | None = None
-    # The token's sign-in did not reach Slack. A later attempt can succeed.
-    unreachable: bool = False
+    # The token's sign-in failed with an error after which a retry can
+    # succeed: a connection error, a rate limit or a Slack server error.
+    retry_later: bool = False
 
 
 class _WorkspaceMetadata(BaseModel):
@@ -1325,20 +1344,20 @@ class SlackConnector(
         not_usable = _OrgAdminState(configured=True)
         try:
             admin_auth = slack_client.check_org_admin_auth()
-        except SlackApiError as e:
+        except (SlackApiError, *SLACK_CONNECTION_ERRORS) as e:
+            if _retry_later(e):
+                logger.error(
+                    "Slack did not complete the Org Admin sign-in (%r). Onyx "
+                    "does not add the bot to private channels in this attempt.",
+                    e,
+                )
+                return _OrgAdminState(configured=True, retry_later=True)
             logger.error(
                 "Slack rejected the Org Admin token (%s). Onyx does not add the "
                 "bot to private channels.",
-                e.response.get("error", ""),
+                e.response.get("error", "") if isinstance(e, SlackApiError) else e,
             )
             return not_usable
-        except SLACK_CONNECTION_ERRORS as e:
-            logger.error(
-                "Cannot reach Slack with the Org Admin token (%r). Onyx does not "
-                "add the bot to private channels in this attempt.",
-                e,
-            )
-            return _OrgAdminState(configured=True, unreachable=True)
         if admin_auth is None:
             return _OrgAdminState()
         if admin_auth.enterprise_id != bot_auth.enterprise_id:
@@ -1388,8 +1407,9 @@ class SlackConnector(
 
         ``retry_later_raises`` is for the slim listing, which pruning reads: a
         listing that misses a channel deletes that channel's documents. So an
-        Org Admin error after which a retry can succeed raises there. Any other
-        Org Admin error leaves out what the crawl also leaves out.
+        Org Admin error after which a retry can succeed raises there, and so
+        does an exact channel entry that names no channel. Any other Org Admin
+        error leaves out what the crawl also leaves out.
         """
         grid_team_ids = self.grid_team_ids
         if grid_team_ids:
@@ -1407,7 +1427,9 @@ class SlackConnector(
             self.channel_regex_enabled,
             self.exclude_channels,
             self.exclude_channel_regex_enabled,
-            require_every_entry=search_complete,
+            # The crawl reads the selected channels that it can find. The slim
+            # listing must not drop a selected channel that it cannot verify.
+            require_every_entry=search_complete or retry_later_raises,
         )
         logger.info(
             "Channels in scope: all=%s post_filtering=%s",
@@ -1437,10 +1459,11 @@ class SlackConnector(
         org_admin = metadata.org_admin if metadata else _OrgAdminState()
         if not org_admin.configured:
             return [], True
-        if org_admin.unreachable and retry_later_raises:
-            raise ConnectionError(
-                "Cannot reach Slack with the Org Admin token, so Onyx cannot "
-                "list the private channels that the bot is not in."
+        if org_admin.retry_later and retry_later_raises:
+            raise RuntimeError(
+                "Slack did not complete the Org Admin sign-in, so Onyx cannot "
+                "list the private channels that the bot is not in. A later "
+                "run can succeed."
             )
         if self.org_admin_bot_user_id is None:
             return [], False
@@ -1555,13 +1578,21 @@ class SlackConnector(
         retry_later_raises: bool = False,
     ) -> ChannelType | None:
         """Slack hides a private channel from the bot until the bot is a
-        member, so the channel is read after the add. None when the bot cannot
-        be added."""
-        if not self._add_bot_to_private_channel(
+        member, so the channel is read after the add. When the add fails, the
+        bot can still be a member: someone can invite it after the search.
+        None when the bot is not in the channel."""
+        if self._add_bot_to_private_channel(
             slack_client, channel_id, retry_later_raises
         ):
+            return _get_channel_by_id(slack_client, channel_id)
+        try:
+            channel = _get_channel_by_id(slack_client, channel_id)
+        except (SlackApiError, *SLACK_CONNECTION_ERRORS) as e:
+            if retry_later_raises and _retry_later(e):
+                raise
+            # ``channel_not_found``: the bot is not in the channel.
             return None
-        return _get_channel_by_id(slack_client, channel_id)
+        return channel if channel.get("is_member") else None
 
     def _move_to_next_channel(
         self,
@@ -2103,8 +2134,14 @@ class SlackConnector(
             # at a time, so this also verifies team:read.
             team_id: str | None = None
             if auth_response.enterprise_id:
-                teams = next(self.slack_client.list_teams(limit=1, fast=True)).teams
-                team_id = teams[0]["id"] if teams else None
+                team_id = first_grid_team_id(self.slack_client, fast=True)
+                if team_id is None:
+                    # A request without a team_id fails on an org-wide token.
+                    raise ConnectorValidationError(
+                        "Slack listed no workspace for this Enterprise Grid org "
+                        "(`auth.teams.list`), so Onyx cannot list its channels. "
+                        "Check that the app is installed to a workspace in the org."
+                    )
 
             test_resp = next(
                 self.slack_client.list_channels(

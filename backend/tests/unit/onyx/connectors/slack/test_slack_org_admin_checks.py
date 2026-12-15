@@ -35,6 +35,7 @@ from onyx.connectors.slack.source_operations import (
 )
 from onyx.db.enums import AccessType
 from tests.unit.onyx.connectors.slack.slack_check_helpers import (
+    ALL_INDEXING_SCOPES,
     auth_response,
     autospec_gateway,
     page_side_effect,
@@ -82,7 +83,9 @@ def _org_gateway(
 ) -> MagicMock:
     """A Grid gateway whose bot is deployed to one workspace, T1."""
     gateway = autospec_gateway()
-    gateway.check_auth.return_value = auth_response(enterprise_id=bot_enterprise_id)
+    gateway.check_auth.return_value = auth_response(
+        enterprise_id=bot_enterprise_id, granted_scopes=ALL_INDEXING_SCOPES
+    )
     gateway.check_org_admin_auth.return_value = admin_auth or _admin_auth()
     gateway.list_teams.side_effect = page_side_effect(
         SlackTeamsPage(teams=[{"id": "T1", "name": "Acme"}])
@@ -214,6 +217,27 @@ class TestSignInAsOrgAdmin:
 
         assert output is not None
         assert output.summary == "Signed in as Org Admin @org-admin"
+
+    @pytest.mark.parametrize("scope", ["groups:read", "groups:history"])
+    def test_a_bot_without_a_private_channel_scope_fails(self, scope: str) -> None:
+        """Onyx adds the bot to private channels, so the bot must read them.
+        The private listing check is optional, so this required check checks
+        the scopes."""
+        gateway = _org_gateway()
+        gateway.check_auth.return_value = auth_response(
+            enterprise_id="E1",
+            granted_scopes=[s for s in ALL_INDEXING_SCOPES if s != scope],
+        )
+
+        with pytest.raises(InsufficientPermissionsError, match=scope):
+            _run(_AUTH_CHECK_ID, _context(gateway))
+
+    def test_no_bot_scope_header_is_inconclusive(self) -> None:
+        gateway = _org_gateway()
+        gateway.check_auth.return_value = auth_response(enterprise_id="E1")
+
+        with pytest.raises(InconclusiveValidationError, match="bot token"):
+            _run(_AUTH_CHECK_ID, _context(gateway))
 
 
 class TestSearchPrivateChannels:

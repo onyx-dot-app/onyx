@@ -13,7 +13,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from onyx.connectors.exceptions import InsufficientPermissionsError
+from onyx.connectors.exceptions import (
+    ConnectorValidationError,
+    InsufficientPermissionsError,
+)
 from onyx.connectors.slack.connector import SlackConnector
 from onyx.connectors.slack.source_operations import SlackApiError
 
@@ -245,6 +248,38 @@ class TestLazyGridResolution:
         connector.validate_connector_settings()
 
         assert fast_client.conversations_list.call_args.kwargs["team_id"] == "T1"
+
+    def test_validation_finds_a_workspace_after_an_empty_page(self) -> None:
+        """An empty ``auth.teams.list`` page can still point to a next page."""
+        connector, _, fast_client = _connector()
+        fast_client.auth_test.return_value = _slack_response(
+            {"ok": True, "enterprise_id": "E1"}
+        )
+        fast_client.auth_teams_list.side_effect = [
+            _slack_response({"teams": [], "response_metadata": {"next_cursor": "n"}}),
+            _slack_response({"teams": [{"id": "T2"}]}),
+        ]
+        fast_client.conversations_list.return_value = _slack_response(
+            {"ok": True, "channels": []}
+        )
+        fast_client.users_list.return_value = _slack_response({"members": []})
+
+        connector.validate_connector_settings()
+
+        assert fast_client.conversations_list.call_args.kwargs["team_id"] == "T2"
+
+    def test_validation_without_a_workspace_fails_on_grid(self) -> None:
+        """A request without a ``team_id`` fails on an org-wide token, so
+        validation does not send one."""
+        connector, _, fast_client = _connector()
+        fast_client.auth_test.return_value = _slack_response(
+            {"ok": True, "enterprise_id": "E1"}
+        )
+        fast_client.auth_teams_list.return_value = _slack_response({"teams": []})
+
+        with pytest.raises(ConnectorValidationError, match="no workspace"):
+            connector.validate_connector_settings()
+        fast_client.conversations_list.assert_not_called()
 
     def test_validation_surfaces_missing_users_scope(self) -> None:
         connector, _, fast_client = _connector()

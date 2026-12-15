@@ -113,8 +113,11 @@ response body, so a failed check shows them as Error Details.
    documents. With an Org Admin token it adds the bot to the private channels
    that the bot is not in, so a channel that someone removed the bot from keeps
    its documents. An Org Admin error after which a retry can succeed (a
-   connection error, `ratelimited`, a Slack server error) raises there. A
-   rejected token or a refused add leaves out what the crawl also leaves out.
+   connection error, `ratelimited`, a Slack server error, in the sign-in, the
+   search or an add) raises there, and so does an exact include entry that it
+   cannot find. A rejected token or a refused add leaves out what the crawl
+   also leaves out. After a failed add, the crawl and the slim listing still
+   read a channel that the bot is in.
 7. `channel-and-access-move-together` **A channel and its access change
    together.** `SlackConnector._move_to_next_channel` reads the next channel's
    access before it sets the channel, so a failed read cannot pair a private

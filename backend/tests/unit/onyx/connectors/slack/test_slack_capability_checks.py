@@ -43,6 +43,7 @@ from onyx.connectors.slack.capability_checks import (
     _CHANNEL_SCAN_PAGE_LIMIT,
     _CHANNEL_SCAN_PAGE_SIZE,
     _SCAN_SCOPE,
+    _TEAM_COUNT_PAGE_LIMIT,
     build_slack_doc_permission_sync_checks,
     build_slack_indexing_checks,
 )
@@ -734,6 +735,20 @@ def test_grid_workspace_lookup_follows_the_cursor_past_an_empty_page() -> None:
 
     assert output is not None
     assert output.summary == "Found private channel #secret"
+
+
+def test_grid_workspace_lookup_beyond_its_page_bound_is_inconclusive() -> None:
+    """Verifies that a bounded lookup that found no workspace, while Slack has
+    more pages, is not reported as an org without workspaces."""
+    gateway = _grid_gateway()
+    gateway.list_teams.side_effect = tracked_pages(
+        [SlackTeamsPage(teams=[]) for _ in range(_TEAM_COUNT_PAGE_LIMIT)]
+        + [SlackTeamsPage(teams=[{"id": "T9"}])],
+        [],
+    )
+
+    with pytest.raises(InconclusiveValidationError, match="has more pages"):
+        _run("slack_private_channel_listing", _context(gateway))
 
 
 def test_message_history_on_grid_samples_the_next_workspaces() -> None:

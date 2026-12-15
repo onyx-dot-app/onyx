@@ -156,6 +156,8 @@ _BOT_TOKEN_KEY = "slack_bot_token"
 _BOT_TOKEN_PREFIX = "xoxb-"
 _USER_TOKEN_PREFIX = "xoxp-"
 _ORG_ADMIN_SCOPES = ("admin.conversations:read", "admin.conversations:write")
+# The bot scopes that reading a private channel needs.
+_BOT_PRIVATE_SCOPES = ("groups:read", "groups:history")
 _NO_ORG_ADMIN_MESSAGE = "The account has no Org Admin token."
 
 _AUTH_CHECK_ID = "slack_token_auth"
@@ -407,6 +409,7 @@ def _grid_teams(
     if not _auth_test(slack_client).enterprise_id:
         return None
     teams: list[GridTeam] = []
+    lookup_complete = True
     try:
         # A page can hold fewer workspaces than ``limit``, or none, and still
         # point to a next page.
@@ -419,10 +422,24 @@ def _grid_teams(
             )
             if len(teams) >= limit:
                 break
+        if not teams:
+            # The bounded lookup found nothing. One more page tells an org with
+            # no workspace from one whose workspaces come on a later page.
+            lookup_complete = next(pages, None) is None
     except SlackApiError as e:
         _raise_for_slack_api_error(e, denied=_GRID_DENIED, denied_row=_GRID_DENIED_ROW)
-    if not teams:
+    if not teams and lookup_complete:
         raise _no_grid_workspaces_error()
+    if not teams:
+        raise InconclusiveValidationError(
+            f"`auth.teams.list` returned no workspace in its first "
+            f"{_TEAM_COUNT_PAGE_LIMIT} pages, and has more pages.",
+            summary="No workspace found to test",
+            description=(
+                f"Slack listed no workspace in the first {_TEAM_COUNT_PAGE_LIMIT} "
+                "pages.\nRe-run the checks."
+            ),
+        )
     return teams[:limit]
 
 
@@ -826,9 +843,37 @@ class _OrgAdminTokenAuthCheck(_SlackCheck):
                     f"{named} user scopes, then install the app on the org again."
                 ),
             )
+        _require_bot_private_scopes(bot_auth)
         if admin_auth.user:
             return CheckOutput(summary=f"Signed in as Org Admin @{admin_auth.user}")
         return CheckOutput(summary="Signed in as Org Admin")
+
+
+def _require_bot_private_scopes(bot_auth: SlackAuthTestResponse) -> None:
+    """With the Org Admin method, Onyx adds the bot to private channels, so the
+    bot must be able to read them. The optional private listing check cannot
+    enforce this, so this required check reads the bot's scopes."""
+    granted_scopes = bot_auth.granted_scopes
+    if granted_scopes is None:
+        raise InconclusiveValidationError(
+            "Slack did not return the `X-OAuth-Scopes` header for the bot "
+            "token, so its private channel scopes could not be verified.",
+            summary="Slack did not report the bot's scopes",
+            description="Slack sent no scope list.\nRe-run the checks.",
+        )
+    missing = [scope for scope in _BOT_PRIVATE_SCOPES if scope not in granted_scopes]
+    if missing:
+        named = " and ".join(f"`{scope}`" for scope in missing)
+        raise InsufficientPermissionsError(
+            f"The bot token lacks {named}. Onyx adds the bot to private "
+            "channels, but the bot cannot read them without these scopes.",
+            summary="Bot lacks private channel scopes",
+            description=(
+                "Onyx cannot read the private channels that it adds the bot "
+                f"to.\nAdd the {named} bot scopes, then install the app on the "
+                "org again."
+            ),
+        )
 
 
 _PERM_SYNCED_ACCESS_TYPES = frozenset(AccessType.perm_synced_types())
