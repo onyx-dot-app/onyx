@@ -99,3 +99,50 @@ test("Skip sends that the user skipped the form", () => {
     "Trip details\nSkipped the form; go ahead with the defaults.",
   ]);
 });
+
+test("only checked choices and selected options are answers", () => {
+  document.body.innerHTML = `
+    <form class="elicit">
+      <div class="elicit-header"><span>Setup</span></div>
+      <input type="radio" data-name="size" value="Small">
+      <input type="radio" data-name="size" value="Large" checked>
+      <input type="checkbox" data-name="extras" value="Wifi" checked>
+      <input type="checkbox" data-name="extras" value="Parking">
+      <input type="checkbox" data-name="extras" value="Breakfast" checked>
+      <input type="checkbox" data-name="insurance">
+      <select data-name="days" multiple>
+        <option value="Mon" selected>Mon</option>
+        <option value="Tue">Tue</option>
+        <option value="Wed" selected>Wed</option>
+      </select>
+      <button type="button" class="elicit-submit">Continue</button>
+    </form>`;
+  click(".elicit-submit");
+  expect(sent()).toEqual([
+    "Setup\nSize: Large · Extras: Wifi, Breakfast · Days: Mon, Wed",
+  ]);
+});
+
+test("a web link in an SVG drawing asks to open it", () => {
+  document.body.innerHTML = `
+    <svg viewBox="0 0 100 40">
+      <a href="https://example.com/a"><rect id="plain" width="40" height="40"/></a>
+      <a xlink:href="https://example.com/b" xmlns:xlink="http://www.w3.org/1999/xlink"><rect id="xlink" x="50" width="40" height="40"/></a>
+    </svg>`;
+  document
+    .getElementById("plain")!
+    .dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true })
+    );
+  document
+    .getElementById("xlink")!
+    .dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true })
+    );
+  expect(
+    posted.mock.calls
+      .map(([message]) => message)
+      .filter((message) => message.type === "link")
+      .map((message) => message.url)
+  ).toEqual(["https://example.com/a", "https://example.com/b"]);
+});

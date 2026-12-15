@@ -1260,7 +1260,10 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   // option reveals its field, and the footer's buttons send the answers or
   // the skip as the user's message.
   function elicitAnswers(form) {
-    var parts = [];
+    // The values of each name, in the order that the names first appear:
+    // radios and checkboxes of one name are one answer.
+    var names = [];
+    var values = {};
     form.querySelectorAll("[data-name]").forEach(function (field) {
       var name = field.getAttribute("data-name");
       var value = "";
@@ -1276,13 +1279,32 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
               : pill.getAttribute("data-value") || pill.textContent.trim();
           })
           .join(", ");
+      } else if (field.type === "radio" || field.type === "checkbox") {
+        value = field.checked ? (field.value === "on" ? "yes" : field.value) : "";
+      } else if (field.tagName.toLowerCase() === "select" && field.multiple) {
+        value = Array.prototype.map
+          .call(field.selectedOptions, function (option) {
+            return option.value;
+          })
+          .join(", ");
       } else if (/^(input|select|textarea)$/i.test(field.tagName) && field.type !== "file") {
         value = String(field.value).replace(/\\s*\\n\\s*/g, " / ").trim();
       }
-      var words = name.replace(/_text$/, "").replace(/_/g, " ").trim();
-      if (value) parts.push(words.charAt(0).toUpperCase() + words.slice(1) + ": " + value);
+      if (!(name in values)) {
+        names.push(name);
+        values[name] = [];
+      }
+      if (value) values[name].push(value);
     });
-    return parts.join(" · ");
+    return names
+      .filter(function (name) {
+        return values[name].length > 0;
+      })
+      .map(function (name) {
+        var words = name.replace(/_text$/, "").replace(/_/g, " ").trim();
+        return words.charAt(0).toUpperCase() + words.slice(1) + ": " + values[name].join(", ");
+      })
+      .join(" · ");
   }
   function elicitOther(form, name) {
     return Array.prototype.filter.call(form.querySelectorAll(".elicit-other"), function (field) {
@@ -1324,12 +1346,22 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     post({ secret: secret, type: "link", url: String(url) });
   }
   document.addEventListener("click", function (event) {
-    var anchor = event.target && event.target.closest && event.target.closest("a[href]");
+    // An SVG link may name its target in xlink:href.
+    var anchor = event.target && event.target.closest && event.target.closest("a");
     if (!anchor || event.defaultPrevented) return;
-    var href = anchor.getAttribute("href") || "";
-    if (href.charAt(0) === "#") return;
+    var href =
+      anchor.getAttribute("href") ||
+      anchor.getAttributeNS("http://www.w3.org/1999/xlink", "href") ||
+      "";
+    if (!href || href.charAt(0) === "#") return;
     event.preventDefault();
-    if (/^https?:$/.test(anchor.protocol)) openLink(anchor.href);
+    var url;
+    try {
+      url = new URL(href, document.baseURI);
+    } catch (error) {
+      return;
+    }
+    if (/^https?:$/.test(url.protocol)) openLink(url.href);
   });
   function sendPrompt(text) {
     if (!userActed) return;
