@@ -130,6 +130,9 @@ export function MermaidViewer({
   const frame = useRef(0);
   // The user moved the view: a resize no longer fits it again.
   const moved = useRef(false);
+  // The smallest scale a fit uses: the inline size until the user asks to
+  // fit, then none, so Fit to view always shows the whole diagram.
+  const fitFloor = useRef(0);
   const wheelEnd = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The last position of each pointer that pans or pinches.
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -155,7 +158,7 @@ export function MermaidViewer({
     view.current = fitView(
       { width: viewport.clientWidth, height: viewport.clientHeight },
       diagram,
-      inlineScale
+      fitFloor.current
     );
     paint();
     setScale(view.current.scale);
@@ -163,6 +166,11 @@ export function MermaidViewer({
   const announce = () => {
     setScale(view.current.scale);
     setAnnouncement(t("zoomLevel", { scale: view.current.scale }));
+  };
+  const fitToView = () => {
+    fitFloor.current = 0;
+    fit();
+    announce();
   };
   const zoomBy = (factor: number) => {
     move(
@@ -178,6 +186,7 @@ export function MermaidViewer({
   // size, until the user moves the view.
   useLayoutEffect(() => {
     if (!viewport) return;
+    fitFloor.current = inlineScale;
     fit();
     const observer = new ResizeObserver(() => {
       if (!moved.current) fit();
@@ -229,10 +238,8 @@ export function MermaidViewer({
           if (event.key === "+" || event.key === "=") zoomBy(ZOOM_STEP);
           else if (event.key === "-" || event.key === "_")
             zoomBy(1 / ZOOM_STEP);
-          else if (event.key === "0") {
-            fit();
-            announce();
-          } else return;
+          else if (event.key === "0") fitToView();
+          else return;
           event.preventDefault();
         }}
       >
@@ -357,10 +364,7 @@ export function MermaidViewer({
                 prominence="tertiary"
                 tooltip={t("fit.tooltip")}
                 aria-keyshortcuts="0"
-                onClick={() => {
-                  fit();
-                  announce();
-                }}
+                onClick={fitToView}
               >
                 {t("fit.label")}
               </Button>

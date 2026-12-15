@@ -62,6 +62,8 @@ test.each([
     ["closed"],
   ],
   ["a closing fence with a CRLF", "```mermaid\r\na\r\n```\r\n", ["closed"]],
+  ["lines that end in a CR", "```mermaid\rgraph TD\rA-->B\r```", ["closed"]],
+  ["a closed fence with one blank line", "```mermaid\n\n```", ["closed"]],
   // Its block quote ended it without a closing fence.
   ["a fence that its container ends", "> ```mermaid\n> a\n\nAfter", ["open"]],
   [

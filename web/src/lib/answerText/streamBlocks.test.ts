@@ -28,6 +28,8 @@ describe("endsInOpenCodeFence", () => {
     ["- ```\n  x\n  ```\n\nafter", false],
     ["```\nx\n   ```", false],
     ["```\nx\n    ```", true],
+    ["> ```\n> x\n>    ```", false],
+    ["> ```\n> x\n>     ```", true],
     ["```\nx\n```  ", false],
     ["1.  ```\n    x\n    ```", false],
     ["```\r\nx\r\n```\r\n", false],

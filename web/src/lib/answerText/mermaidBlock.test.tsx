@@ -2,6 +2,7 @@ import { createContext } from "react";
 import mermaid from "mermaid";
 import {
   act,
+  deferred,
   fireEvent,
   render,
   screen,
@@ -344,6 +345,32 @@ test("a remounted diagram shows from the cache without rendering again", async (
   expect(mockMermaid.render).toHaveBeenCalledTimes(1);
 });
 
+test("a remounted diagram drawn in an older interface font shows its new render", async () => {
+  const content = fence(freshSource());
+  const { unmount } = render(<AnswerMarkdown content={content} />);
+  await screen.findByRole("img", { name: "Diagram" });
+  unmount();
+  document.documentElement.style.setProperty("--font-interface", "Serif");
+  const serif = deferred<{ svg: string; diagramType: string }>();
+  mockMermaid.render.mockImplementationOnce(() => serif.promise);
+  try {
+    render(<AnswerMarkdown content={content} />);
+    await waitFor(() => expect(mockMermaid.render).toHaveBeenCalledTimes(2));
+    await waitForHighlightedCode("mermaid");
+
+    const [id] = mockMermaid.render.mock.calls[1]!;
+    await act(async () => {
+      serif.resolve({
+        svg: `<svg id="${id}" viewBox="0 0 200 100"><text>serif</text></svg>`,
+        diagramType: "flowchart-v2",
+      });
+    });
+    expect(await screen.findByText("serif")).toBeInTheDocument();
+  } finally {
+    document.documentElement.style.removeProperty("--font-interface");
+  }
+});
+
 test("a theme change renders the diagram again in the new theme", async () => {
   const content = fence(freshSource());
   const { rerender } = render(
@@ -392,7 +419,7 @@ test("other code blocks render as code and load no Mermaid", async () => {
   );
 
   await waitForHighlightedCode("ts");
-  expect(screen.getByText("const x = 1;")).toBeInTheDocument();
+  expect(container.querySelector("pre code")).toHaveTextContent("const x = 1;");
   expect(screen.getByRole("button", { name: "Unwrap" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Show code" })).toBeNull();
   expect(container.querySelector("[data-chat-find-ignore]")).toBeNull();
@@ -496,6 +523,33 @@ describe("the large view", () => {
     expect(within(dialog).getByTestId("mermaid-zoom-level")).toHaveTextContent(
       "75%"
     );
+  });
+
+  test("Fit to view shows the whole diagram, smaller than inline if needed", async () => {
+    const user = setupUser();
+    render(<AnswerMarkdown content={fence(freshSource())} />);
+    const inline = await screen.findByRole("img", { name: "Diagram" });
+    jest
+      .spyOn(inline, "getBoundingClientRect")
+      .mockReturnValue({ width: 150 } as DOMRect);
+    await user.click(screen.getByRole("button", { name: "Expand diagram" }));
+    const dialog = await screen.findByRole("dialog");
+    const zoomLevel = within(dialog).getByTestId("mermaid-zoom-level");
+    expect(zoomLevel).toHaveTextContent("75%");
+
+    // jsdom has no layout, so a fit is the smallest zoom.
+    await user.click(
+      within(dialog).getByRole("button", { name: "Fit to view" })
+    );
+    expect(zoomLevel).toHaveTextContent("10%");
+
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Expand diagram" }));
+    expect(
+      within(await screen.findByRole("dialog")).getByTestId(
+        "mermaid-zoom-level"
+      )
+    ).toHaveTextContent("75%");
   });
 
   test("zoom in stops at the largest zoom", async () => {

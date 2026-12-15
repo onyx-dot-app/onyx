@@ -44,7 +44,10 @@ export function endsInOpenCodeFence(text: string): boolean {
   for (const line of text.split("\n")) {
     const quotes = /^(?:[ \t]*>)*/.exec(line)?.[0] ?? "";
     const depth = quotes.split(">").length - 1;
-    const rest = line.slice(quotes.length);
+    // A block quote marker takes the one space after it.
+    const rest = line.slice(
+      quotes.length + (depth > 0 && line[quotes.length] === " " ? 1 : 0)
+    );
     if (fence !== null) {
       if (isBlankLine(rest)) continue;
       const left = rest.slice(0, fence.indent);

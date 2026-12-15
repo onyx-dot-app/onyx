@@ -91,8 +91,7 @@ export class MermaidDiagram {
     );
     await this.openByClick();
     await expect(this.viewerCanvas).toHaveCSS("contain", "layout paint");
-    await this.page.keyboard.press("Escape");
-    await expect(this.viewer).toBeHidden();
+    await this.dismissViewer();
   }
 
   /** Every style rule in the diagram's SVG applies only inside it. */
@@ -181,11 +180,31 @@ export class MermaidDiagram {
   /** Zooms in with the button and checks that the zoom level grew. */
   async zoomIn(): Promise<void> {
     const level = this.viewer.getByTestId("mermaid-zoom-level");
+    // The first zoom stops the view from fitting itself again while the
+    // card settles, so the level it shows changes only on the next zoom.
+    await this.zoomInButton.click();
     const before = Number.parseInt((await level.textContent()) ?? "0", 10);
     await this.zoomInButton.click();
     await expect
       .poll(async () => Number.parseInt((await level.textContent()) ?? "0", 10))
       .toBeGreaterThan(before);
+  }
+
+  async clickInViewer(text: string): Promise<void> {
+    await this.viewerCanvas.getByText(text).click();
+  }
+
+  /** Closes the large view with Escape. */
+  async dismissViewer(): Promise<void> {
+    await this.page.keyboard.press("Escape");
+    await expect(this.viewer).toBeHidden();
+  }
+
+  async expectPageBackgroundWithout(pattern: RegExp): Promise<void> {
+    await expect(this.page.locator("body")).not.toHaveCSS(
+      "background-image",
+      pattern
+    );
   }
 
   async download(): Promise<string> {
@@ -195,8 +214,7 @@ export class MermaidDiagram {
   }
 
   async closeViewer(): Promise<void> {
-    await this.page.keyboard.press("Escape");
-    await expect(this.viewer).toBeHidden();
+    await this.dismissViewer();
     await expect(this.expandButton).toBeFocused();
   }
 }

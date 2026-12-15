@@ -57,20 +57,24 @@ export function remarkMermaidFences() {
       opener.lastIndex = start.offset;
       const marker = opener.exec(source)?.[0] ?? "```";
       // The last line, without its block quote markers and indent.
+      const lastLineStart =
+        Math.max(
+          source.lastIndexOf("\n", end.offset - 1),
+          source.lastIndexOf("\r", end.offset - 1)
+        ) + 1;
       const lastLine = source
-        .slice(source.lastIndexOf("\n", end.offset - 1) + 1, end.offset)
+        .slice(lastLineStart, end.offset)
         .replace(/^(?:[ \t]*>)*[ \t]*/, "");
-      const closer = /^(`+|~+)[ \t]*\r?$/.exec(lastLine)?.[1];
-      const contentLines = node.value
-        ? node.value.split(/\r\n|\r|\n/).length
-        : 0;
+      const closer = /^(`+|~+)[ \t]*$/.exec(lastLine)?.[1];
       // A closing fence ends it: its last line is one, and remark kept that
-      // line out of the content (a deeper indented one is content).
+      // line out of the content (a deeper indented one is content). Empty
+      // content holds no such line.
       const closed =
         closer !== undefined &&
         closer[0] === marker[0] &&
         closer.length >= marker.length &&
-        end.line - start.line + 1 === contentLines + 2;
+        (!node.value ||
+          end.line - start.line - 1 === node.value.split(/\r\n|\r|\n/).length);
       const state: MermaidFenceState = closed ? "closed" : "open";
       node.data = {
         ...node.data,

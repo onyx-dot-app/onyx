@@ -109,8 +109,8 @@ mermaidTest(
     await diagram.expectScopedCss("Diagram");
     await diagram.expectContained("Diagram");
     await diagram.openByClick();
-    await diagram.viewerCanvas.getByText("Next").click();
-    await page.keyboard.press("Escape");
+    await diagram.clickInViewer("Next");
+    await diagram.dismissViewer();
     expect(dialogs).toEqual([]);
     expect(await diagram.hasKeyframes("onyxinjected")).toBe(false);
   }
@@ -118,7 +118,7 @@ mermaidTest(
 
 mermaidTest(
   "a diagram's class styles cannot reach the page",
-  async ({ chatPage, page, sessionId }) => {
+  async ({ chatPage, sessionId }) => {
     await chatPage.goto(sessionId);
     await ask(chatPage, [
       {
@@ -138,10 +138,7 @@ mermaidTest(
     const diagram = new MermaidDiagram(chatPage.aiMessage());
     await diagram.expectDiagram("Diagram", "B");
     await diagram.expectScopedCss("Diagram");
-    await expect(page.locator("body")).not.toHaveCSS(
-      "background-image",
-      /evil/
-    );
+    await diagram.expectPageBackgroundWithout(/evil/);
   }
 );
 
