@@ -69,6 +69,12 @@ const nextConfig = {
           },
         ],
       },
+      // Chat visuals run in sandboxed frames with an opaque origin, which
+      // load the interface fonts as cross-origin requests.
+      ...["/_next/static/media/:path*", "/fonts/:path*"].map((source) => ({
+        source,
+        headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],
+      })),
     ];
   },
   async rewrites() {

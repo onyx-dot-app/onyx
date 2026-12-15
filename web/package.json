@@ -71,6 +71,7 @@
     "lucide-react": "^1.25.0",
     "mermaid": "^12.4.1",
     "mime": "^4.1.0",
+    "morphdom": "2.7.8",
     "motion": "^12.42.2",
     "next": "16.4.5",
     "next-intl": "^4.13.7",

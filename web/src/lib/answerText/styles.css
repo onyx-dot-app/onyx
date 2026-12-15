@@ -80,7 +80,7 @@
 }
 
 /* The surface of code and diagrams in either speaker's message. The panel,
-   a diagram's large view, a visual and the diagram theme (`mermaidTheme.ts`) read it. */
+   a diagram's large view and the diagram theme (`mermaidTheme.ts`) read it. */
 :root {
   --answer-code-surface: var(--background-tint-00);
 }
@@ -89,16 +89,12 @@
   --answer-code-surface: var(--background-neutral-01);
 }
 
-.opal-code-panel:has(
-  > :is(.answer-code-source, .answer-mermaid, .answer-widget)
-) {
+.opal-code-panel:has(> :is(.answer-code-source, .answer-mermaid)) {
   background: var(--answer-code-surface);
 }
 
 .dark
-  .opal-code-panel:has(
-    > :is(.answer-code-source, .answer-mermaid, .answer-widget)
-  )
+  .opal-code-panel:has(> :is(.answer-code-source, .answer-mermaid))
   > .opal-code-panel-header {
   background: var(--background-neutral-02);
 }
@@ -470,35 +466,39 @@ pre[class*="language-"] {
   background: var(--background-neutral-01);
 }
 
-/* A visual fills the column; its height follows its content. */
+/* A visual sits in the answer on the page's background, across the column.
+   Its height follows its content as it draws in; it shows once loaded. */
 .answer-widget-frame {
   display: block;
   width: 100%;
   border: 0;
   background: transparent;
+  opacity: 0;
+  transition:
+    height 160ms ease-out,
+    opacity 200ms ease-out;
 }
 
-.answer-widget-pending {
+.answer-widget-frame[data-ready] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .answer-widget-frame {
+    transition: none;
+  }
+}
+
+.answer-widget-notice {
   display: flex;
-  min-height: 5rem;
   align-items: center;
-  justify-content: center;
+  gap: 0.375rem;
+  padding-top: 0.25rem;
 }
 
-/* A visual's message shows whole, in about 12 lines that scroll. */
-.answer-widget-prompt {
-  padding: 0.75rem;
-  border: 0.5px solid var(--border-01);
-  border-radius: var(--radius-08);
-  background: var(--background-tint-01);
-}
-
-.answer-widget-prompt-text {
-  max-height: 18rem;
-  overflow-y: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  color: var(--text-05);
-  font-size: 0.875rem;
-  line-height: 1.5rem;
+.answer-widget-notice-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  stroke: var(--text-03);
 }

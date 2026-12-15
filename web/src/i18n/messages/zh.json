@@ -12369,39 +12369,19 @@
       },
       "widget": {
         "label": "可视化",
-        "showCode": "显示代码",
-        "showVisual": "显示可视化",
-        "download": "下载 {fileName}",
-        "drawing": "正在绘制 · {size}",
         "notice": {
           "stopped": "已停止",
           "failed": "无法绘制此可视化",
-          "timeout": "此可视化未能加载",
-          "navigated": "此可视化试图离开其框架",
+          "unavailable": "无法显示此可视化",
           "runtimeError": "此可视化有错误"
         },
-        "step": {
-          "drawing": "正在绘制 {title}",
-          "drawingUntitled": "正在绘制可视化",
-          "drew": "已绘制 {title}",
-          "stopped": "已停止绘制",
-          "failed": "无法绘制可视化"
-        },
+        "sendFailed": "无法发送可视化的消息",
+        "retry": "重试",
         "guide": {
           "reading": "正在阅读可视化指南",
           "read": "已阅读可视化指南",
           "readModules": "已阅读可视化指南：{modules}",
           "failed": "无法阅读可视化指南"
-        },
-        "prompt": {
-          "label": "来自可视化的消息",
-          "title": "可视化请求发送此消息",
-          "changed": "可视化更改了消息",
-          "characters": "{count, plural, other {# 个字符}}",
-          "queued": "将在当前回复结束后发送",
-          "queueUnavailable": "此消息无法等待当前回复。请在回复结束后重试。",
-          "send": "发送",
-          "cancel": "取消"
         }
       },
       "messageSwitcher": {
@@ -12534,9 +12514,6 @@
           },
           "generatingImages": {
             "label": "正在生成图片..."
-          },
-          "drawingVisual": {
-            "label": "正在绘制可视化..."
           },
           "generatingPlan": {
             "label": "正在生成计划..."
@@ -12797,7 +12774,6 @@
           "skill": "{count, plural, other {使用了 # 个技能}}",
           "tool": "{count, plural, other {使用了 # 个工具}}",
           "image": "生成了图片",
-          "visual": "{count, plural, other {绘制了 # 个可视化}}",
           "memory": "更新了记忆"
         },
         "stepFailed": {

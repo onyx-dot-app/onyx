@@ -9,7 +9,6 @@ import {
   Packet,
   PacketType,
   SearchToolPacket,
-  SHOW_WIDGET_TOOL_TYPE,
   StopReason,
 } from "@/app/app/services/streamingModels";
 import {
@@ -72,9 +71,6 @@ function stepHeaderText(
       if (isCodeInterpreterToolType(obj.tool_type)) {
         return t("header.executingCode.label");
       }
-      if (obj.tool_type === SHOW_WIDGET_TOOL_TYPE) {
-        return t("header.drawingVisual.label");
-      }
       return obj.tool_type === IMAGE_GENERATION_TOOL_TYPE
         ? t("header.generatingImages.label")
         : null;
@@ -84,8 +80,6 @@ function stepHeaderText(
       return t("header.readingFile.label");
     case PacketType.WIDGET_GUIDE_START:
       return t("header.readingVisualsGuide.label");
-    case PacketType.SHOW_WIDGET_START:
-      return t("header.drawingVisual.label");
     case PacketType.EXEC_COMMAND_START: {
       const program = commandProgramName(obj.cmd.trim());
       return program

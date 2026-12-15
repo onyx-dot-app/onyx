@@ -12369,39 +12369,19 @@
       },
       "widget": {
         "label": "시각 자료",
-        "showCode": "코드 보기",
-        "showVisual": "시각 자료 보기",
-        "download": "{fileName} 다운로드",
-        "drawing": "그리는 중 · {size}",
         "notice": {
           "stopped": "중지됨",
           "failed": "이 시각 자료를 그릴 수 없습니다",
-          "timeout": "이 시각 자료를 불러오지 못했습니다",
-          "navigated": "이 시각 자료가 프레임을 벗어나려고 했습니다",
+          "unavailable": "이 시각 자료를 표시할 수 없습니다",
           "runtimeError": "이 시각 자료에 오류가 있습니다"
         },
-        "step": {
-          "drawing": "{title} 그리는 중",
-          "drawingUntitled": "시각 자료 그리는 중",
-          "drew": "{title} 그림",
-          "stopped": "그리기 중지됨",
-          "failed": "시각 자료를 그릴 수 없습니다"
-        },
+        "sendFailed": "시각 자료의 메시지를 보낼 수 없습니다",
+        "retry": "다시 시도",
         "guide": {
           "reading": "시각 자료 가이드 읽는 중",
           "read": "시각 자료 가이드를 읽음",
           "readModules": "시각 자료 가이드를 읽음: {modules}",
           "failed": "시각 자료 가이드를 읽을 수 없습니다"
-        },
-        "prompt": {
-          "label": "시각 자료의 메시지",
-          "title": "시각 자료가 이 메시지를 보내려고 합니다",
-          "changed": "시각 자료가 메시지를 변경했습니다",
-          "characters": "{count, plural, other {#자}}",
-          "queued": "현재 응답이 끝나면 보냅니다",
-          "queueUnavailable": "이 메시지는 현재 응답을 기다릴 수 없습니다. 응답이 끝나면 다시 시도하세요.",
-          "send": "보내기",
-          "cancel": "취소"
         }
       },
       "messageSwitcher": {
@@ -12534,9 +12514,6 @@
           },
           "generatingImages": {
             "label": "이미지 생성 중..."
-          },
-          "drawingVisual": {
-            "label": "시각 자료 그리는 중..."
           },
           "generatingPlan": {
             "label": "계획 생성 중..."
@@ -12797,7 +12774,6 @@
           "skill": "{count, plural, other {스킬 #개 사용}}",
           "tool": "{count, plural, other {도구 #개 사용}}",
           "image": "이미지 생성",
-          "visual": "{count, plural, other {시각 자료 #개 그림}}",
           "memory": "메모리 업데이트"
         },
         "stepFailed": {

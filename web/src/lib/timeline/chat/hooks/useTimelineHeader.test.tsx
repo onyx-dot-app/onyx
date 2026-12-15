@@ -148,12 +148,9 @@ describe("useTimelineHeader", () => {
 
     rerender({ packets: [delta("generate_image")] });
     expect(result.current.headerText).toBe("header.generatingImages.label");
-
-    rerender({ packets: [delta("show_widget")] });
-    expect(result.current.headerText).toBe("header.drawingVisual.label");
   });
 
-  it("names the visuals steps", () => {
+  it("names the visuals guide step", () => {
     const { result, rerender } = renderHook(
       ({ packets }: { packets: Packet[] }) => useTimelineHeader(group(packets)),
       {
@@ -168,20 +165,6 @@ describe("useTimelineHeader", () => {
       }
     );
     expect(result.current.headerText).toBe("header.readingVisualsGuide.label");
-    rerender({
-      packets: [
-        {
-          placement: { turn_index: 0 },
-          obj: {
-            type: PacketType.SHOW_WIDGET_START,
-            title: "t",
-            widget_code: "<svg>",
-            complete: true,
-          },
-        },
-      ],
-    });
-    expect(result.current.headerText).toBe("header.drawingVisual.label");
   });
 
   it("names the program a command runs", () => {

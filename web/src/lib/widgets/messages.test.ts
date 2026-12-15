@@ -6,21 +6,31 @@ import {
 } from "@/lib/widgets/messages";
 
 const frame = {} as Window;
+const SECRET = "frame-secret";
 
 function fromFrame(data: unknown) {
-  return parseWidgetMessage({ source: frame, origin: "null", data }, frame);
+  return parseWidgetMessage(
+    {
+      source: frame,
+      origin: "null",
+      data:
+        typeof data === "object" && data !== null && !Array.isArray(data)
+          ? { secret: SECRET, ...data }
+          : data,
+    },
+    frame,
+    SECRET
+  );
 }
 
 describe("parseWidgetMessage", () => {
-  test("reads each message type from its frame", () => {
-    expect(fromFrame({ type: "ready" })).toEqual({ type: "ready" });
+  test("reads each message type from its frame's bridge", () => {
+    for (const type of ["ready", "alive", "leaving", "error"]) {
+      expect(fromFrame({ type })).toEqual({ type });
+    }
     expect(fromFrame({ type: "size", height: 240.2 })).toEqual({
       type: "size",
       height: 241,
-    });
-    expect(fromFrame({ type: "error", message: "Boom\n  at line 2" })).toEqual({
-      type: "error",
-      message: "Boom",
     });
     expect(fromFrame({ type: "prompt", text: " Budget: 40% " })).toEqual({
       type: "prompt",
@@ -28,23 +38,44 @@ describe("parseWidgetMessage", () => {
     });
   });
 
-  test("refuses a message from another source or origin", () => {
-    const data = { type: "ready" };
+  test("refuses a message without the frame's secret", () => {
+    const source = { source: frame, origin: "null" };
+    // A page that the frame navigated to has the frame's window and origin,
+    // but not the secret.
     expect(
-      parseWidgetMessage({ source: {} as Window, origin: "null", data }, frame)
+      parseWidgetMessage({ ...source, data: { type: "ready" } }, frame, SECRET)
     ).toBeNull();
     expect(
-      parseWidgetMessage({ source: null, origin: "null", data }, frame)
+      parseWidgetMessage(
+        { ...source, data: { type: "prompt", text: "hi", secret: "guess" } },
+        frame,
+        SECRET
+      )
+    ).toBeNull();
+  });
+
+  test("refuses a message from another source or origin", () => {
+    const data = { type: "ready", secret: SECRET };
+    expect(
+      parseWidgetMessage(
+        { source: {} as Window, origin: "null", data },
+        frame,
+        SECRET
+      )
+    ).toBeNull();
+    expect(
+      parseWidgetMessage({ source: null, origin: "null", data }, frame, SECRET)
     ).toBeNull();
     expect(
       parseWidgetMessage(
         { source: frame, origin: "https://onyx.example.com", data },
-        frame
+        frame,
+        SECRET
       )
     ).toBeNull();
     // A frame that is not mounted has no window.
     expect(
-      parseWidgetMessage({ source: null, origin: "null", data }, null)
+      parseWidgetMessage({ source: null, origin: "null", data }, null, SECRET)
     ).toBeNull();
   });
 
@@ -54,19 +85,16 @@ describe("parseWidgetMessage", () => {
     expect(fromFrame(null)).toBeNull();
     expect(fromFrame([{ type: "ready" }])).toBeNull();
     expect(fromFrame({ type: "ready", extra: 1 })).toBeNull();
+    expect(fromFrame({ type: "error", message: "Boom" })).toBeNull();
     expect(fromFrame({ type: "size", height: "100" })).toBeNull();
     expect(fromFrame({ type: "size", height: Infinity })).toBeNull();
     expect(fromFrame({ type: "size" })).toBeNull();
-    expect(fromFrame({ type: "error", message: 3 })).toBeNull();
     expect(fromFrame({ type: "prompt", text: ["a"] })).toBeNull();
     expect(fromFrame({ type: "prompt", text: "a", send: true })).toBeNull();
   });
 
   test("refuses a payload that is too large", () => {
     expect(fromFrame({ type: "prompt", text: "a".repeat(100_000) })).toBeNull();
-    expect(
-      fromFrame({ type: "error", message: "e".repeat(10_000) })
-    ).toBeNull();
   });
 
   test("limits the height to the frame's range", () => {
@@ -82,16 +110,25 @@ describe("parseWidgetMessage", () => {
 
   test("removes invisible and direction characters from a prompt", () => {
     const hidden =
-      "Pay\u200B \u202Eyou\u202C\u2066 now\u2069\uFEFF\u00AD" +
+      "Pay\u200B \u202Eyou\u202C\u2066 now\u2069\uFEFF\u00AD\u3164\uFE0F" +
       // "ignore" in Unicode tag characters
       String.fromCodePoint(
         ..."ignore".split("").map((c) => 0xe0000 + c.charCodeAt(0))
       ) +
-      "\u0007\r\nok";
+      "\u0007\u009B\r\nok\tdone";
     expect(fromFrame({ type: "prompt", text: hidden })).toEqual({
       type: "prompt",
-      text: "Pay you now\nok",
+      text: "Pay you now\nok done",
     });
+  });
+
+  test("collapses blank lines and spaces, so no text hides below the fold", () => {
+    expect(
+      fromFrame({
+        type: "prompt",
+        text: `Plan it${"\n".repeat(200)}   hidden    order \n \n\n end`,
+      })
+    ).toEqual({ type: "prompt", text: "Plan it\n\nhidden order\n\nend" });
   });
 
   test("refuses a prompt that is empty or too long once cleaned", () => {

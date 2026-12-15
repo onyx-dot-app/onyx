@@ -7,6 +7,8 @@ const path = require("node:path");
 const WIDGET_LIBRARIES = {
   "chart.js": ["chart.js", "dist/chart.umd.min.js"],
   "d3.js": ["d3", "dist/d3.min.js"],
+  // The frame's own: it morphs a visual's document as the model writes it.
+  "morphdom.js": ["morphdom", "dist/morphdom-umd.min.js"],
 };
 
 // The packages do not export their UMD files, so they resolve by path.

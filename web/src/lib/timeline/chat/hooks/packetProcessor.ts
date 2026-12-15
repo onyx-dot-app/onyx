@@ -100,6 +100,9 @@ export interface ProcessorState {
   // Images from every image generation call, nested calls included, unique
   // by file_id, and one visual per show_widget call, in arrival order
   placedOutputs: PlacedOutput[];
+  // The groups of direct show_widget calls. A visual shows in the answer
+  // and has no step in the timeline.
+  widgetGroupKeys: Set<string>;
 
   // Files from every publishing call, nested calls included, in arrival
   // order and unique by file_id
@@ -152,6 +155,7 @@ export function createInitialState(nodeId: number): ProcessorState {
     toolGroupKeys: new Set(),
     displayGroupKeys: new Set(),
     placedOutputs: [],
+    widgetGroupKeys: new Set(),
     publishedFiles: [],
     savedSkillIds: [],
     finalAnswerComing: false,
@@ -325,6 +329,18 @@ function handleDocumentPacket(state: ProcessorState, packet: Packet): void {
 
 function handleOutputPacket(state: ProcessorState, packet: Packet): void {
   const { obj, placement } = packet;
+  const isWidgetDelta =
+    obj.type === PacketType.TOOL_CALL_ARGUMENT_DELTA &&
+    obj.tool_type === SHOW_WIDGET_TOOL_TYPE;
+  if (
+    obj.type !== PacketType.IMAGE_GENERATION_TOOL_DELTA &&
+    obj.type !== PacketType.STOP &&
+    obj.type !== PacketType.SHOW_WIDGET_START &&
+    obj.type !== PacketType.ERROR &&
+    obj.type !== PacketType.SECTION_END &&
+    !isWidgetDelta
+  )
+    return;
   const at: OutputPlacement = {
     turnIndex: placement.turn_index,
     tabIndex: placement.tab_index ?? 0,
@@ -379,10 +395,7 @@ function handleOutputPacket(state: ProcessorState, packet: Packet): void {
       ? current
       : { ...at, kind: "widget", title: "", code: "", state: "streaming" };
   let next: PlacedWidget;
-  if (
-    obj.type === PacketType.TOOL_CALL_ARGUMENT_DELTA &&
-    obj.tool_type === SHOW_WIDGET_TOOL_TYPE
-  ) {
+  if (isWidgetDelta) {
     next = {
       ...widget,
       title: widget.title + String(obj.argument_deltas.title ?? ""),
@@ -406,6 +419,9 @@ function handleOutputPacket(state: ProcessorState, packet: Packet): void {
     next = { ...widget, state: "stopped" };
   } else {
     return;
+  }
+  if (index === -1 && at.subTurnIndex === null) {
+    state.widgetGroupKeys.add(getToolKey(at.turnIndex, at.tabIndex));
   }
   // A new array, so memoized consumers see the change
   state.placedOutputs =

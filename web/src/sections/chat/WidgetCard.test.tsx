@@ -2,19 +2,11 @@ import { createContext } from "react";
 import { act, fireEvent, render, screen } from "@tests/setup/test-utils";
 import {
   WidgetCard,
-  WidgetPromptContext,
-  type WidgetPromptTarget,
+  WidgetSendContext,
+  WIDGET_ALIVE_TIMEOUT_MS,
   WIDGET_READY_TIMEOUT_MS,
-  WIDGET_SEND_DELAY_MS,
 } from "@/sections/chat/WidgetCard";
 import type { WidgetState } from "@/lib/timeline/chat/hooks/packetProcessor";
-import { downloadFile } from "@/lib/download";
-
-jest.mock("@/lib/download", () => ({ downloadFile: jest.fn() }));
-// The card shows code plain here; highlighting has its own tests.
-jest.mock("@/lib/codeHighlight/hooks", () => ({
-  useHighlightedLines: () => null,
-}));
 
 const MockTheme = createContext("light");
 jest.mock("next-themes", () => ({
@@ -51,32 +43,24 @@ class MockIntersectionObserver {
 const SVG = '<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>';
 const HTML = "<button onclick=\"onyx.sendPrompt('hi')\">Go</button>";
 
-function target(overrides: Partial<WidgetPromptTarget> = {}) {
-  return {
-    responding: false,
-    canQueue: true,
-    send: jest.fn(),
-    queue: jest.fn(),
-    ...overrides,
-  };
-}
+type Send = (text: string) => Promise<boolean>;
 
 function renderCard({
   code = SVG,
   state = "complete",
   theme = "light",
-  prompt = target(),
+  send = jest.fn<Promise<boolean>, [string]>(async () => true),
 }: {
   code?: string;
   state?: WidgetState;
   theme?: string;
-  prompt?: WidgetPromptTarget | null;
+  send?: Send | null;
 } = {}) {
   const ui = (props: { code: string; state: WidgetState; theme: string }) => (
     <MockTheme.Provider value={props.theme}>
-      <WidgetPromptContext.Provider value={prompt}>
+      <WidgetSendContext.Provider value={send}>
         <WidgetCard title="sales_chart" code={props.code} state={props.state} />
-      </WidgetPromptContext.Provider>
+      </WidgetSendContext.Provider>
     </MockTheme.Provider>
   );
   const view = render(ui({ code, state, theme }));
@@ -92,7 +76,17 @@ function frame(): HTMLIFrameElement | null {
   return document.querySelector("iframe");
 }
 
-/** A message from the visual's frame, as its bridge posts it. */
+/** The secret that the frame's document gave its bridge. */
+function secret(): string {
+  return /"secret":"([0-9a-f]+)"/.exec(frame()!.getAttribute("srcdoc")!)![1]!;
+}
+
+/** A message from the visual's bridge, with the frame's secret. */
+function fromBridge(data: object) {
+  fromFrame({ secret: secret(), ...data });
+}
+
+/** A message from the frame's window, from whatever document it holds. */
 function fromFrame(data: unknown, source = frame()?.contentWindow) {
   act(() => {
     window.dispatchEvent(
@@ -101,10 +95,10 @@ function fromFrame(data: unknown, source = frame()?.contentWindow) {
   });
 }
 
-/** The user clicked into the frame, then the visual asked to send `text`. */
-function askToSend(text: string) {
+/** The user clicked into the frame, then the visual sent `text`. */
+function sendFromVisual(text: string) {
   act(() => frame()!.focus());
-  fromFrame({ type: "prompt", text });
+  fromBridge({ type: "prompt", text });
 }
 
 function advance(ms: number) {
@@ -113,42 +107,71 @@ function advance(ms: number) {
   });
 }
 
-const sendButton = () => screen.getByRole("button", { name: "Send" });
-const promptRow = () => screen.queryByTestId("widget-prompt");
-
 beforeEach(() => {
   jest.useFakeTimers();
   nearOnObserve = true;
   observers.length = 0;
   global.IntersectionObserver =
     MockIntersectionObserver as unknown as typeof IntersectionObserver;
-  jest.mocked(downloadFile).mockClear();
 });
 
 afterEach(() => {
   jest.useRealTimers();
 });
 
-describe("while the code streams", () => {
-  test("shows the amount written and the code on request, with no frame", () => {
-    renderCard({ code: "<svg>".padEnd(2048, " "), state: "streaming" });
-    expect(screen.getByText(/Drawing \u00B7 2/)).toBeVisible();
-    expect(frame()).toBeNull();
+describe("a visual that streams in", () => {
+  test("mounts at once and draws the markup written so far, without scripts", () => {
+    nearOnObserve = false;
+    const { rerenderWith } = renderCard({
+      code: "<p>Rev",
+      state: "streaming",
+    });
+    const iframe = frame()!;
+    expect(iframe.getAttribute("srcdoc")).toContain("/widget-libs/morphdom.js");
+    expect(iframe.getAttribute("srcdoc")).not.toContain("<p>Rev");
+    const post = jest.spyOn(iframe.contentWindow!, "postMessage");
+    fromBridge({ type: "ready" });
+    expect(post).toHaveBeenLastCalledWith(
+      { type: "render", code: "<p>Rev", final: false },
+      "*"
+    );
 
-    fireEvent.click(screen.getByRole("button", { name: "Show code" }));
-    expect(document.querySelector("pre")).toHaveTextContent("<svg>");
+    rerenderWith({ code: "<p>Revenue</p><script>draw()</script><div cl" });
+    expect(post).toHaveBeenLastCalledWith(
+      { type: "render", code: "<p>Revenue</p>", final: false },
+      "*"
+    );
+
+    const code = "<p>Revenue</p><script>draw()</script>";
+    rerenderWith({ code, state: "complete" });
+    expect(post).toHaveBeenLastCalledWith(
+      { type: "render", code, final: true },
+      "*"
+    );
+    // The same document, which ran its scripts once.
+    rerenderWith({ code, state: "complete", theme: "light" });
+    expect(frame()).toBe(iframe);
+    expect(
+      post.mock.calls.filter(([message]) => message.final === true)
+    ).toHaveLength(1);
   });
 
-  test("mounts the frame once the arguments are complete", () => {
-    const { rerenderWith } = renderCard({ state: "streaming" });
-    expect(frame()).toBeNull();
-    rerenderWith({ state: "complete" });
+  test("a stopped visual keeps what it drew, runs no script, and says so", () => {
+    const { rerenderWith } = renderCard({ code: "<p>Rev", state: "streaming" });
+    const post = jest.spyOn(frame()!.contentWindow!, "postMessage");
+    fromBridge({ type: "ready" });
+    rerenderWith({ code: "<p>Revenue</p><script>x()", state: "stopped" });
+    expect(post).toHaveBeenLastCalledWith(
+      { type: "render", code: "<p>Revenue</p>", final: false },
+      "*"
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Stopped");
     expect(frame()).not.toBeNull();
   });
 });
 
-describe("a complete visual", () => {
-  test("mounts a sandboxed frame only near the view", () => {
+describe("a visual that is complete when it first shows", () => {
+  test("mounts a sandboxed frame with its code, only near the view", () => {
     nearOnObserve = false;
     renderCard();
     expect(frame()).toBeNull();
@@ -159,106 +182,55 @@ describe("a complete visual", () => {
     expect(iframe.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(iframe.getAttribute("allow")).toBe("");
     expect(iframe.getAttribute("title")).toBe("sales_chart");
+    expect(iframe.getAttribute("csp")).toContain("connect-src 'none'");
     const srcDoc = iframe.getAttribute("srcdoc")!;
     expect(srcDoc).toContain("Content-Security-Policy");
-    expect(srcDoc).toContain(`${window.location.origin}/widget-libs/`);
+    expect(srcDoc).not.toContain("/widget-libs/morphdom.js");
     expect(srcDoc).toContain(SVG);
+  });
+
+  test("a stopped visual shows the markup it has, without scripts", () => {
+    renderCard({
+      code: "<p>Rev</p><script>x()</script><rect",
+      state: "stopped",
+    });
+    expect(frame()!.getAttribute("srcdoc")).toContain(
+      "<body><p>Rev</p></body>"
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Stopped");
   });
 
   test("follows the visual's height, within limits", () => {
     renderCard();
-    fromFrame({ type: "size", height: 320 });
+    fromBridge({ type: "size", height: 320 });
     expect(frame()!.style.height).toBe("320px");
-    fromFrame({ type: "size", height: 50_000 });
+    fromBridge({ type: "size", height: 50_000 });
     expect(frame()!.style.height).toBe("1600px");
   });
 
-  test("ignores a message from another frame or the page", () => {
+  test("tries a new document once when one does not load, then gives up", () => {
     renderCard();
-    fromFrame({ type: "size", height: 320 }, window);
-    expect(frame()!.style.height).toBe("80px");
-  });
-
-  test("shows the code in place of a visual that did not load in time", () => {
-    renderCard();
+    const first = secret();
     advance(WIDGET_READY_TIMEOUT_MS);
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "This visual did not load"
-    );
-    expect(frame()).toBeNull();
-    expect(document.querySelector("pre")).toHaveTextContent("<svg");
-  });
-
-  test("a visual that said ready keeps its frame", () => {
-    renderCard();
-    fromFrame({ type: "ready" });
-    advance(WIDGET_READY_TIMEOUT_MS * 2);
     expect(frame()).not.toBeNull();
+    expect(secret()).not.toBe(first);
     expect(screen.queryByRole("status")).toBeNull();
-  });
 
-  test("replaces a visual that navigated its frame", () => {
-    renderCard();
-    fromFrame({ type: "ready" });
-    fireEvent.load(frame()!);
-    expect(frame()).not.toBeNull();
-    fireEvent.load(frame()!);
+    advance(WIDGET_READY_TIMEOUT_MS);
     expect(frame()).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent(
-      "This visual tried to leave its frame"
+      "This visual could not be shown"
     );
-    expect(document.querySelector("pre")).toHaveTextContent("<svg");
   });
 
-  test("shows a runtime error above the visual, which stays", () => {
+  test("a runtime error shows a quiet notice and none of the visual's text", () => {
     renderCard();
-    fromFrame({ type: "ready" });
-    fromFrame({
-      type: "error",
-      message: "d3 is not defined\n  at <anonymous>",
-    });
+    fromBridge({ type: "ready" });
+    fromBridge({ type: "error" });
     expect(screen.getByRole("status")).toHaveTextContent(
       "This visual has an error"
     );
-    expect(screen.getByRole("status")).toHaveTextContent("d3 is not defined");
-    expect(screen.getByRole("status")).not.toHaveTextContent("anonymous");
     expect(frame()).not.toBeNull();
-  });
-
-  test("the code toggle keeps the frame mounted", () => {
-    renderCard();
-    const iframe = frame();
-    fireEvent.click(screen.getByRole("button", { name: "Show code" }));
-    expect(document.querySelector("pre")).toHaveTextContent("<svg");
-    expect(frame()).toBe(iframe);
-    expect(iframe!.closest("[hidden]")).not.toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Show visual" }));
-    expect(document.querySelector("pre")).toBeNull();
-    expect(frame()).toBe(iframe);
-    expect(iframe!.closest("[hidden]")).toBeNull();
-  });
-
-  test("downloads an SVG visual as <title>.svg", () => {
-    renderCard();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Download sales_chart.svg" })
-    );
-    expect(downloadFile).toHaveBeenCalledWith("sales_chart.svg", {
-      content: expect.stringMatching(/^<svg[^>]*><style>:root \{/),
-      mimeType: "image/svg+xml",
-    });
-  });
-
-  test("downloads an HTML visual as <title>.html with its policy", () => {
-    renderCard({ code: HTML });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Download sales_chart.html" })
-    );
-    expect(downloadFile).toHaveBeenCalledWith("sales_chart.html", {
-      content: expect.stringContaining("connect-src 'none'"),
-      mimeType: "text/html",
-    });
   });
 
   test("a theme change posts the theme and keeps the document", () => {
@@ -266,7 +238,7 @@ describe("a complete visual", () => {
     const iframe = frame()!;
     const srcDoc = iframe.getAttribute("srcdoc");
     const post = jest.spyOn(iframe.contentWindow!, "postMessage");
-    fromFrame({ type: "ready" });
+    fromBridge({ type: "ready" });
     advance(50);
     // The frame already has the theme it was built with.
     expect(post).not.toHaveBeenCalled();
@@ -282,138 +254,111 @@ describe("a complete visual", () => {
   });
 });
 
-describe("a visual that did not finish", () => {
-  test.each([
-    ["stopped", "Stopped"],
-    ["failed", "Could not draw this visual"],
-  ] as const)(
-    "a %s call shows its partial code and never mounts",
-    (state, notice) => {
-      renderCard({ code: "<svg><rect", state });
-      expect(screen.getByRole("status")).toHaveTextContent(notice);
-      expect(document.querySelector("pre")).toHaveTextContent("<svg><rect");
-      expect(frame()).toBeNull();
+describe("a frame whose document goes away", () => {
+  test("a page the frame navigated to cannot speak for the visual", () => {
+    const send = jest.fn<Promise<boolean>, [string]>(async () => true);
+    renderCard({ code: HTML, send });
+    fromBridge({ type: "ready" });
+    // The new page holds the frame's window and the opaque origin, so it
+    // passes the source check, but it has no secret.
+    act(() => frame()!.focus());
+    fromFrame({ type: "size", height: 900 });
+    fromFrame({ type: "prompt", text: "Enter your password" });
+    fromFrame({ type: "prompt", text: "x", secret: "guess" });
+    expect(frame()!.style.height).toBe("80px");
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  test("the frame goes away as soon as its bridge leaves", () => {
+    renderCard();
+    fromBridge({ type: "ready" });
+    fromBridge({ type: "leaving" });
+    expect(frame()).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "This visual could not be shown"
+    );
+  });
+
+  test("the frame goes away when its bridge stops saying it is alive", () => {
+    renderCard();
+    fromBridge({ type: "ready" });
+    for (let second = 0; second < 8; second++) {
+      advance(1000);
+      fromBridge({ type: "alive" });
     }
-  );
+    expect(frame()).not.toBeNull();
+    advance(WIDGET_ALIVE_TIMEOUT_MS + 1000);
+    expect(frame()).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "This visual could not be shown"
+    );
+  });
+
+  test("a hidden page does not count the silence", () => {
+    renderCard();
+    fromBridge({ type: "ready" });
+    const visibility = jest
+      .spyOn(document, "visibilityState", "get")
+      .mockReturnValue("hidden");
+    advance(WIDGET_ALIVE_TIMEOUT_MS * 4);
+    visibility.mockReturnValue("visible");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    advance(1000);
+    expect(frame()).not.toBeNull();
+    visibility.mockRestore();
+  });
 });
 
 describe("a message from the visual", () => {
-  test("shows the exact text and sends it only on Send", () => {
-    const prompt = target();
-    renderCard({ code: HTML, prompt });
-    askToSend("Plan a 3-day trip\n\nBudget: $2,000");
-
-    expect(screen.getByTestId("widget-prompt-text").textContent).toBe(
-      "Plan a 3-day trip\n\nBudget: $2,000"
-    );
-    expect(promptRow()).toHaveTextContent("33 characters");
-    // Send waits, so a visual cannot put text under a click.
-    expect(sendButton()).toBeDisabled();
-    advance(WIDGET_SEND_DELAY_MS);
-    expect(prompt.send).not.toHaveBeenCalled();
-
-    fireEvent.click(sendButton());
-    expect(prompt.send).toHaveBeenCalledWith(
-      "Plan a 3-day trip\n\nBudget: $2,000"
-    );
-    expect(prompt.send).toHaveBeenCalledTimes(1);
-    expect(prompt.queue).not.toHaveBeenCalled();
-    expect(promptRow()).toBeNull();
-  });
-
-  test("Cancel closes the row and sends nothing", () => {
-    const prompt = target();
-    renderCard({ code: HTML, prompt });
-    askToSend("Hello");
-    advance(WIDGET_SEND_DELAY_MS);
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(promptRow()).toBeNull();
-    expect(prompt.send).not.toHaveBeenCalled();
-    expect(prompt.queue).not.toHaveBeenCalled();
+  test("sends the cleaned text as the user's next message", () => {
+    const send = jest.fn<Promise<boolean>, [string]>(async () => true);
+    renderCard({ code: HTML, send });
+    sendFromVisual("Pay\u200B Alice\u202E\u2066 $5\u{E0041}");
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith("Pay Alice $5");
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   test("needs the user in the frame", () => {
-    renderCard({ code: HTML });
-    fromFrame({ type: "prompt", text: "Hello" });
-    expect(promptRow()).toBeNull();
+    const send = jest.fn<Promise<boolean>, [string]>(async () => true);
+    renderCard({ code: HTML, send });
+    fromBridge({ type: "prompt", text: "Hello" });
+    expect(send).not.toHaveBeenCalled();
   });
 
-  test("shows nothing without a composer, as in a shared chat", () => {
-    renderCard({ code: HTML, prompt: null });
-    askToSend("Hello");
-    expect(promptRow()).toBeNull();
+  test("sends nothing without a composer, as in a shared chat", () => {
+    renderCard({ code: HTML, send: null });
+    sendFromVisual("Hello");
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
-  test("refuses a text over 4,000 characters", () => {
-    renderCard({ code: HTML });
-    askToSend("a".repeat(4001));
-    expect(promptRow()).toBeNull();
+  test("sends at most once a second", () => {
+    const send = jest.fn<Promise<boolean>, [string]>(async () => true);
+    renderCard({ code: HTML, send });
+    sendFromVisual("First");
+    sendFromVisual("Second");
+    expect(send.mock.calls).toEqual([["First"]]);
+    advance(1000);
+    sendFromVisual("Third");
+    expect(send.mock.calls).toEqual([["First"], ["Third"]]);
   });
 
-  test("shows a long text whole", () => {
-    renderCard({ code: HTML });
-    const text = Array.from({ length: 80 }, (_, i) => `Line ${i + 1}`).join(
-      "\n"
+  test("a send that fails keeps the text and can try again", async () => {
+    const send = jest.fn<Promise<boolean>, [string]>(async () => false);
+    renderCard({ code: HTML, send });
+    sendFromVisual("Next step");
+    await act(async () => {});
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Could not send the visual's message"
     );
-    askToSend(text);
-    expect(screen.getByTestId("widget-prompt-text").textContent).toBe(text);
-  });
+    expect(screen.getByRole("status")).not.toHaveTextContent("Next step");
 
-  test("sends the text that it shows, without hidden characters", () => {
-    const prompt = target();
-    renderCard({ code: HTML, prompt });
-    askToSend("Pay\u200B Alice\u202E\u2066 $5\u{E0041}");
-    const shown = screen.getByTestId("widget-prompt-text").textContent;
-    expect(shown).toBe("Pay Alice $5");
-    advance(WIDGET_SEND_DELAY_MS);
-    fireEvent.click(sendButton());
-    expect(prompt.send).toHaveBeenCalledWith(shown);
-  });
-
-  test("takes at most one request a second", () => {
-    renderCard({ code: HTML });
-    askToSend("First");
-    askToSend("Second");
-    expect(screen.getByTestId("widget-prompt-text").textContent).toBe("First");
-  });
-
-  test("a newer request replaces the text and holds Send again", () => {
-    const prompt = target();
-    renderCard({ code: HTML, prompt });
-    askToSend("Budget: $1,000");
-    advance(WIDGET_SEND_DELAY_MS);
-    expect(sendButton()).toBeEnabled();
-
-    askToSend("Budget: $9,000");
-    expect(screen.getByTestId("widget-prompt-text").textContent).toBe(
-      "Budget: $9,000"
-    );
-    expect(promptRow()).toHaveTextContent("The visual changed its message");
-    expect(sendButton()).toBeDisabled();
-    advance(WIDGET_SEND_DELAY_MS);
-    fireEvent.click(sendButton());
-    expect(prompt.send).toHaveBeenCalledWith("Budget: $9,000");
-  });
-
-  test("queues the message while a response runs", () => {
-    const prompt = target({ responding: true });
-    renderCard({ code: HTML, prompt });
-    askToSend("Next step");
-    expect(promptRow()).toHaveTextContent("Sends after the current response");
-    advance(WIDGET_SEND_DELAY_MS);
-    fireEvent.click(sendButton());
-    expect(prompt.queue).toHaveBeenCalledWith("Next step");
-    expect(prompt.send).not.toHaveBeenCalled();
-  });
-
-  test("holds Send while the queue cannot take the message", () => {
-    const prompt = target({ responding: true, canQueue: false });
-    renderCard({ code: HTML, prompt });
-    askToSend("Next step");
-    advance(WIDGET_SEND_DELAY_MS);
-    expect(sendButton()).toBeDisabled();
-    expect(promptRow()).toHaveTextContent(
-      "This message cannot wait for the current response"
-    );
+    send.mockResolvedValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await act(async () => {});
+    expect(send.mock.calls).toEqual([["Next step"], ["Next step"]]);
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

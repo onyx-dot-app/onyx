@@ -16,6 +16,7 @@ import {
   createInitialState,
   processPackets,
 } from "@/lib/timeline/chat/hooks/packetProcessor";
+import { getToolKey } from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
 import {
   expandCodeModeSteps,
   transformPacketGroups,
@@ -158,10 +159,17 @@ export function usePacketProcessor(
 
   const { toolTurnGroups, codeModeWorking } = useMemo(() => {
     const { steps, codeModeWorking } = expandCodeModeSteps(
-      transformPacketGroups(state.toolGroups)
+      transformPacketGroups(
+        state.toolGroups.filter(
+          (group) =>
+            !state.widgetGroupKeys.has(
+              getToolKey(group.turn_index, group.tab_index)
+            )
+        )
+      )
     );
     return { toolTurnGroups: groupStepsByTurn(steps), codeModeWorking };
-  }, [state.toolGroups]);
+  }, [state.toolGroups, state.widgetGroupKeys]);
 
   const onRenderComplete = useCallback(() => {
     if (stateRef.current.finalAnswerComing) {

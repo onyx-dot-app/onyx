@@ -1,7 +1,6 @@
 import {
   SvgActions,
   SvgAlertCircle,
-  SvgBarChart,
   SvgAlertTriangle,
   SvgBookOpen,
   SvgCheckCircle,
@@ -57,7 +56,6 @@ export const STEP_ICONS = {
   read: SvgFileText,
   tool: SvgActions,
   image: SvgImage,
-  visual: SvgBarChart,
   agent: SvgCpu,
   skill: SvgBookOpen,
   skillList: SvgTextLines,

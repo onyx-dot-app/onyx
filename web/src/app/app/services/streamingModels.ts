@@ -1031,11 +1031,6 @@ export interface WidgetGuideToolPacket {
   obj: WidgetGuideToolObj;
 }
 
-export interface ShowWidgetToolPacket {
-  placement: Placement;
-  obj: ShowWidgetToolObj;
-}
-
 export interface PythonToolPacket {
   placement: Placement;
   obj: PythonToolObj;

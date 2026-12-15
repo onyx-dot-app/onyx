@@ -50,11 +50,8 @@ import {
   CurrentChatRightPanel,
 } from "@/sections/chat/ChatRightPanel";
 import { PublishedFilesPanelContext } from "@/sections/chat/PublishedFileCards";
-import {
-  WidgetPromptContext,
-  type WidgetPromptTarget,
-} from "@/sections/chat/WidgetCard";
-import { composerTurnSettings } from "@/lib/chat/pendingTurn";
+import { WidgetSendContext } from "@/sections/chat/WidgetCard";
+import { useSubmitUserText } from "@/lib/chat/submitUserText";
 import useChatController from "@/hooks/useChatController";
 import { useDropNewChatChromeOnOpen } from "@/lib/chat/browser/hooks";
 import useMultiModelChat from "@/hooks/useMultiModelChat";
@@ -776,50 +773,40 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     ]
   );
 
-  // A visual's message takes the composer's paths: a send when the chat is
-  // idle, the chat's queue while a response runs.
-  const responding =
-    currentChatState === "loading" || currentChatState === "streaming";
-  const { currentLlm, hasTemperatureOverride, temperature } = llmManager;
-  const widgetPromptTarget = useMemo<WidgetPromptTarget>(
-    () => ({
-      responding,
-      canQueue:
-        queue.enabled &&
-        !queue.busy &&
-        !queue.needsResponseSelection &&
-        !multiModel.isMultiModelActive,
-      send: (text) =>
-        onSubmit({
-          message: text,
-          mentions: [],
-          currentMessageFiles: [],
-          selectedModels: multiModel.isMultiModelActive
-            ? multiModel.selectedModels
-            : undefined,
-        }),
-      queue: (text) => {
-        void queue.submit(
-          { message: text, mentions: [] },
-          "queue",
-          composerTurnSettings({
-            currentLlm,
-            hasTemperatureOverride,
-            temperature,
-          })
-        );
-      },
-    }),
-    [
-      responding,
-      queue,
-      onSubmit,
-      currentLlm,
-      hasTemperatureOverride,
-      temperature,
-      multiModel.isMultiModelActive,
-      multiModel.selectedModels,
-    ]
+  // A visual's message takes the route that typed text takes, and leaves
+  // the composer as it is. The send is stable, so visuals do not render
+  // again as the response streams.
+  const userText = useSubmitUserText({
+    chatState: currentChatState,
+    queue,
+    isMultiModelActive: multiModel.isMultiModelActive,
+    llmManager,
+  });
+  const sendWidgetPromptRef = useRef<(text: string) => Promise<boolean>>(
+    async () => false
+  );
+  useEffect(() => {
+    sendWidgetPromptRef.current = (text) =>
+      userText.submit(
+        { message: text, mentions: [] },
+        {
+          send: (composed) =>
+            new Promise<boolean>((resolve) => {
+              void onSubmit({
+                ...composed,
+                currentMessageFiles: [],
+                selectedModels: multiModel.isMultiModelActive
+                  ? multiModel.selectedModels
+                  : undefined,
+                returnTo: () => resolve(false),
+              }).then(() => resolve(true));
+            }),
+        }
+      );
+  });
+  const sendWidgetPrompt = useCallback(
+    (text: string) => sendWidgetPromptRef.current(text),
+    []
   );
 
   // A stable element, so the panel's memo holds while messages stream
@@ -1060,7 +1047,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                             }
                             footer={<ChatComposerSpacer />}
                           >
-                            <WidgetPromptContext.Provider value={widgetPromptTarget}>
+                            <WidgetSendContext.Provider
+                              value={sendWidgetPrompt}
+                            >
                               <ChatUI
                                 activeAgent={activeAgent!}
                                 llmManager={llmManager}
@@ -1073,7 +1062,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                                 wideChat={wideChatActive}
                                 onEditMessage={editMessage}
                               />
-                            </WidgetPromptContext.Provider>
+                            </WidgetSendContext.Provider>
                           </ChatScrollContainer>
                         )}
                       </Section>

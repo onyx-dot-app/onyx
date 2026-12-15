@@ -1979,7 +1979,7 @@ test("a generated image shows once, before the later steps and the answer", asyn
   }
 });
 
-test("a visual shows right after its step, before the later steps and the answer", async () => {
+test("a visual that streams shows no step line, only itself", async () => {
   seedSessionAwaitingAnswer();
   const packets: Packet[] = [
     {
@@ -1993,22 +1993,72 @@ test("a visual shows right after its step, before the later steps and the answer
         type: PacketType.TOOL_CALL_ARGUMENT_DELTA,
         tool_type: "show_widget",
         tool_id: "call-1",
+        argument_deltas: { title: "sales_chart", widget_code: "<p>Rev" },
+      },
+    },
+  ];
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    const card = await screen.findByTestId("widget-card");
+    expect(card).toHaveAttribute("data-state", "streaming");
+    expect(document.querySelector('[data-run-step-id^="1-"]')).toBeNull();
+    expect(screen.getByText("Read the visuals guide: chart")).toBeVisible();
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a visual has no step and sits between its introduction and the answer", async () => {
+  seedSessionAwaitingAnswer();
+  const text = (turn: number, content: string): Packet[] => [
+    {
+      placement: { turn_index: turn },
+      obj: {
+        type: PacketType.MESSAGE_START,
+        id: `text-${turn}`,
+        content: "",
+        final_documents: null,
+      },
+    },
+    {
+      placement: { turn_index: turn },
+      obj: { type: PacketType.MESSAGE_DELTA, content },
+    },
+    { placement: { turn_index: turn }, obj: { type: PacketType.SECTION_END } },
+  ];
+  const packets: Packet[] = [
+    {
+      placement: { turn_index: 0 },
+      obj: { type: PacketType.WIDGET_GUIDE_START, modules: ["chart"] },
+    },
+    { placement: { turn_index: 0 }, obj: { type: PacketType.SECTION_END } },
+    ...text(1, "Here is the revenue chart."),
+    {
+      placement: { turn_index: 2 },
+      obj: {
+        type: PacketType.TOOL_CALL_ARGUMENT_DELTA,
+        tool_type: "show_widget",
+        tool_id: "call-1",
         argument_deltas: { title: "sales_chart", widget_code: "<svg>" },
       },
     },
     {
-      placement: { turn_index: 1 },
+      placement: { turn_index: 2 },
       obj: {
         type: PacketType.SHOW_WIDGET_START,
         title: "sales_chart",
         widget_code: "<svg></svg>",
         complete: true,
       },
-    },
-    { placement: { turn_index: 1 }, obj: { type: PacketType.SECTION_END } },
-    {
-      placement: { turn_index: 2 },
-      obj: { type: PacketType.SEARCH_TOOL_START },
     },
     { placement: { turn_index: 2 }, obj: { type: PacketType.SECTION_END } },
     ...answerPackets.map((packet) => ({
@@ -2028,28 +2078,18 @@ test("a visual shows right after its step, before the later steps and the answer
   );
   try {
     const answer = await screen.findByText("A quick answer.");
+    const intro = screen.getByText("Here is the revenue chart.");
     const cards = screen.getAllByTestId("widget-card");
     expect(cards).toHaveLength(1);
     const card = cards[0]!;
     expect(card).toHaveAttribute("data-state", "complete");
-    // The step titled "Drew sales_chart", outside the card.
-    const step = screen
-      .getAllByText("sales_chart")
-      .find((element) => !card.contains(element))!;
-    expect(step.parentElement).toHaveTextContent("Drew sales_chart");
-    const after = screen.getByText("Searched internal documents");
-    expect(
-      screen
-        .getByText("Read the visuals guide: chart")
-        .compareDocumentPosition(step)
-    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(step.compareDocumentPosition(card)).toBe(
+    // The guide stays a step; the visual has none.
+    expect(screen.getByText("Read the visuals guide: chart")).toBeVisible();
+    expect(screen.queryByText(/sales_chart/)).toBeNull();
+    expect(intro.compareDocumentPosition(card)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING
     );
-    expect(card.compareDocumentPosition(after)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING
-    );
-    expect(after.compareDocumentPosition(answer)).toBe(
+    expect(card.compareDocumentPosition(answer)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING
     );
   } finally {

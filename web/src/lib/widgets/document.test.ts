@@ -3,12 +3,12 @@
  */
 import {
   buildWidgetDocument,
-  buildWidgetSvgDownload,
-  widgetMode,
+  partialWidgetMarkup,
 } from "@/lib/widgets/document";
 import type { WidgetTheme } from "@/lib/widgets/theme";
 
 const ORIGIN = "https://onyx.example.com";
+const SECRET = "frame-secret";
 const THEME: WidgetTheme = {
   mode: "dark",
   variables: {
@@ -16,6 +16,8 @@ const THEME: WidgetTheme = {
     "--font-sans": '"Inter", sans-serif',
   },
 };
+
+const FULL = { complete: true, live: false, secret: SECRET };
 
 function parse(html: string): Document {
   return new DOMParser().parseFromString(html, "text/html");
@@ -30,11 +32,25 @@ function policyOf(document: Document): string | null {
   );
 }
 
-describe("widgetMode", () => {
-  test("code that starts with <svg is SVG; other code is HTML", () => {
-    expect(widgetMode('  \n<svg viewBox="0 0 10 10"></svg>')).toBe("svg");
-    expect(widgetMode("<div><svg></svg></div>")).toBe("html");
-    expect(widgetMode('<?xml version="1.0"?><svg></svg>')).toBe("html");
+describe("partialWidgetMarkup", () => {
+  test("leaves out scripts, written in full or in part", () => {
+    expect(
+      partialWidgetMarkup(
+        '<p>a</p><script>run()</script><p>b</p><script src="/widget-libs/d3.js"></script><script>half'
+      )
+    ).toBe("<p>a</p><p>b</p>");
+  });
+
+  test("drops a last tag that is not closed yet", () => {
+    expect(partialWidgetMarkup('<div class="card"><p>Rev')).toBe(
+      '<div class="card"><p>Rev'
+    );
+    expect(partialWidgetMarkup('<div class="card"><p cla')).toBe(
+      '<div class="card">'
+    );
+    expect(partialWidgetMarkup('<svg viewBox="0 0 4 4"><rect x="1"')).toBe(
+      '<svg viewBox="0 0 4 4">'
+    );
   });
 });
 
@@ -47,7 +63,12 @@ describe("buildWidgetDocument", () => {
       '<base href="https://evil.test/">',
       "</head><body><p id=widget>Hi</p></body></html>",
     ].join("");
-    const html = buildWidgetDocument({ code, theme: THEME, origin: ORIGIN });
+    const html = buildWidgetDocument({
+      ...FULL,
+      code,
+      theme: THEME,
+      origin: ORIGIN,
+    });
 
     expect(html.startsWith("<!DOCTYPE html><html")).toBe(true);
     expect(html.indexOf("Content-Security-Policy")).toBeLessThan(
@@ -66,7 +87,12 @@ describe("buildWidgetDocument", () => {
   test("the policy names the absolute origin and blocks the network", () => {
     const policy = policyOf(
       parse(
-        buildWidgetDocument({ code: "<p></p>", theme: THEME, origin: ORIGIN })
+        buildWidgetDocument({
+          ...FULL,
+          code: "<p></p>",
+          theme: THEME,
+          origin: ORIGIN,
+        })
       )
     )!;
     const directives = Object.fromEntries(
@@ -94,6 +120,7 @@ describe("buildWidgetDocument", () => {
   test("sets the theme's variables, mode and fonts before the code", () => {
     const document = parse(
       buildWidgetDocument({
+        ...FULL,
         code: "<p></p>",
         theme: THEME,
         origin: ORIGIN,
@@ -111,6 +138,7 @@ describe("buildWidgetDocument", () => {
 
   test("runs the bridge with the theme, which cannot end its script", () => {
     const html = buildWidgetDocument({
+      ...FULL,
       code: "<p></p>",
       theme: {
         mode: "light",
@@ -122,6 +150,7 @@ describe("buildWidgetDocument", () => {
     expect(scripts).toHaveLength(1);
     expect(scripts[0]!.textContent).toContain("sendPrompt");
     expect(scripts[0]!.textContent).toContain("\\u003c/script>");
+    expect(scripts[0]!.textContent).toContain(`"secret":"${SECRET}"`);
   });
 
   test("SVG and HTML code both go in the body", () => {
@@ -130,7 +159,7 @@ describe("buildWidgetDocument", () => {
       "<div>x</div>",
     ]) {
       const document = parse(
-        buildWidgetDocument({ code, theme: THEME, origin: ORIGIN })
+        buildWidgetDocument({ ...FULL, code, theme: THEME, origin: ORIGIN })
       );
       expect(document.body.firstElementChild?.outerHTML).toBe(
         parse(code).body.firstElementChild?.outerHTML
@@ -138,55 +167,37 @@ describe("buildWidgetDocument", () => {
     }
   });
 
-  test("a downloaded file keeps the policy and loads libraries from the origin", () => {
-    const code =
-      "<script src=\"/widget-libs/chart.js\"></script><script src='/widget-libs/d3.js'></script>";
-    const html = buildWidgetDocument({
-      code,
-      theme: THEME,
-      origin: ORIGIN,
-      download: true,
-    });
-    const document = parse(html);
-    expect(policyOf(document)).toContain("connect-src 'none'");
+  test("a live document starts empty and loads the morph library", () => {
+    const document = parse(
+      buildWidgetDocument({
+        code: "<p>Rev",
+        complete: false,
+        live: true,
+        secret: SECRET,
+        theme: THEME,
+        origin: ORIGIN,
+      })
+    );
+    expect(document.body.innerHTML).toBe("");
     expect(
-      Array.from(document.body.querySelectorAll("script"), (script) =>
+      Array.from(document.head.querySelectorAll("script"), (script) =>
         script.getAttribute("src")
       )
-    ).toEqual([
-      `${ORIGIN}/widget-libs/chart.js`,
-      `${ORIGIN}/widget-libs/d3.js`,
-    ]);
-    // In the chat, the frame resolves the path against the page.
-    expect(
-      buildWidgetDocument({ code, theme: THEME, origin: ORIGIN })
-    ).toContain('src="/widget-libs/chart.js"');
-  });
-});
-
-describe("buildWidgetSvgDownload", () => {
-  test("puts the resolved variables in a style as the root's first child", () => {
-    const svg = buildWidgetSvgDownload(
-      '\n<svg viewBox="0 0 10 10"><rect fill="var(--color-text)"/></svg>',
-      { "--color-text": "#111111" }
-    );
-    const root = new DOMParser().parseFromString(
-      svg,
-      "image/svg+xml"
-    ).documentElement;
-    expect(root.tagName).toBe("svg");
-    expect(root.getAttribute("xmlns")).toBe("http://www.w3.org/2000/svg");
-    expect(root.firstElementChild?.tagName).toBe("style");
-    expect(root.firstElementChild?.textContent).toBe(
-      ":root { --color-text: #111111; }"
-    );
+    ).toEqual([`${ORIGIN}/widget-libs/morphdom.js`, null]);
   });
 
-  test("keeps the drawing's own namespace", () => {
-    const svg = buildWidgetSvgDownload(
-      '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
-      {}
+  test("a stopped visual's document shows its markup without scripts", () => {
+    const document = parse(
+      buildWidgetDocument({
+        code: "<p>Rev</p><script>run()</script><div cl",
+        complete: false,
+        live: false,
+        secret: SECRET,
+        theme: THEME,
+        origin: ORIGIN,
+      })
     );
-    expect(svg.match(/xmlns=/g)).toHaveLength(1);
+    expect(document.body.innerHTML).toBe("<p>Rev</p>");
+    expect(document.head.querySelectorAll("script")).toHaveLength(1);
   });
 });

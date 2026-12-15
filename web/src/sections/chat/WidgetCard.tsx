@@ -11,18 +11,14 @@ import {
 } from "react";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
-import { Button, CodePanel, Text } from "@opal/components";
-import { SvgAlertCircle, SvgCode, SvgDownload, SvgEye } from "@opal/icons";
-import { Content, Section } from "@opal/layouts";
-import { TextLoader } from "@opal/loaders";
-import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
-import { downloadFile } from "@/lib/download";
-import { useFormatBytes } from "@/hooks/useFormatBytes";
+import { Button, Text } from "@opal/components";
+import { SvgAlertCircle } from "@opal/icons";
+import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollContainerContext";
 import { readThemeTokens } from "@/lib/appearance/themeTokens";
 import {
   buildWidgetDocument,
-  buildWidgetSvgDownload,
-  widgetMode,
+  partialWidgetMarkup,
+  widgetContentPolicy,
 } from "@/lib/widgets/document";
 import { parseWidgetMessage, WIDGET_MIN_HEIGHT } from "@/lib/widgets/messages";
 import {
@@ -32,52 +28,46 @@ import {
 } from "@/lib/widgets/theme";
 import type { WidgetState } from "@/lib/timeline/chat/hooks/packetProcessor";
 
-/** A visual mounts once its card is this close to the view. */
+/** Outside the chat, a visual mounts once its card is this close to the view. */
 const MOUNT_MARGIN = "800px 0px";
 /** A mounted visual that has not said `ready` by then did not load. */
 export const WIDGET_READY_TIMEOUT_MS = 5000;
-/** A visual can ask to send a message at most once in this time. */
+/** A visual whose bridge has not said `alive` for this long is gone. */
+export const WIDGET_ALIVE_TIMEOUT_MS = 5000;
+/** A visual can send a message at most once in this time. */
 export const WIDGET_PROMPT_INTERVAL_MS = 1000;
-/** Send waits this long after the message's text changes. */
-export const WIDGET_SEND_DELAY_MS = 1000;
 
 /**
- * How a visual's message reaches the chat: the composer's send path, and its
- * queue while a response runs. The chat page provides it; a view without a
- * composer, such as a shared chat, does not, and visuals there send nothing.
+ * Sends a visual's message as the user's next message; resolves to false
+ * when the chat did not take it. The chat page provides it. A view without
+ * a composer, such as a shared chat, does not, and visuals there send
+ * nothing.
  */
-export interface WidgetPromptTarget {
-  /** A response runs: a sent message waits in the chat's queue. */
-  responding: boolean;
-  /** The chat's queue takes a message now. */
-  canQueue: boolean;
-  send: (text: string) => void;
-  queue: (text: string) => void;
-}
-
-export const WidgetPromptContext = createContext<WidgetPromptTarget | null>(
-  null
-);
+export const WidgetSendContext = createContext<
+  ((text: string) => Promise<boolean>) | null
+>(null);
 
 interface WidgetCardProps {
-  /** The visual's snake_case ID and file name. */
+  /** The visual's snake_case ID. */
   title: string;
   code: string;
   state: WidgetState;
 }
 
-interface PendingPrompt {
-  id: number;
-  text: string;
-  /** It replaced an earlier text. */
-  changed: boolean;
+interface WidgetMount {
+  srcDoc: string;
+  secret: string;
+  /** The document takes its content from `render` messages. */
+  live: boolean;
 }
 
 /**
- * A visual that the model drew, in the answer. While its code streams, a
- * loader with the amount written and a toggle to the code. Once complete,
- * the visual in a sandboxed frame, mounted near the view and kept mounted. A
- * message from the visual waits in a row below it for the user's Send.
+ * A visual that the model drew, in the answer, on the page's background.
+ * A visual that streams when the card first renders mounts at once and draws
+ * in as the model writes it; its scripts run once the code is complete.
+ * Other visuals mount near the view with their code. The frame goes away
+ * when its document does: a navigation, a bridge that stops answering, or
+ * a document that does not load twice.
  */
 export const WidgetCard = memo(function WidgetCard({
   title,
@@ -85,92 +75,132 @@ export const WidgetCard = memo(function WidgetCard({
   state,
 }: WidgetCardProps) {
   const t = useTranslations("chat.messages.widget");
-  const formatBytes = useFormatBytes();
   const mode: WidgetThemeMode =
     useTheme().resolvedTheme === "dark" ? "dark" : "light";
-  const promptTarget = useContext(WidgetPromptContext);
+  const send = useContext(WidgetSendContext);
+  const observeNearViewport = useOptionalScrollContainer()?.observeNearViewport;
   const [element, setElement] = useState<HTMLDivElement | null>(null);
+  const [near, setNear] = useState(state === "streaming");
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
-  // Built once, when the visual mounts: a new document would reload it.
-  const [srcDoc, setSrcDoc] = useState<string | null>(null);
+  const [mount, setMount] = useState<WidgetMount | null>(null);
+  const [retried, setRetried] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [lost, setLost] = useState(false);
+  const [runtimeError, setRuntimeError] = useState(false);
+  const [height, setHeight] = useState(WIDGET_MIN_HEIGHT);
+  const [unsent, setUnsent] = useState<string | null>(null);
   // The theme mode the frame last got, in its document or a message.
   const frameMode = useRef<WidgetThemeMode | null>(null);
-  const loads = useRef(0);
+  const lastAlive = useRef(0);
+  const shownHeight = useRef(WIDGET_MIN_HEIGHT);
   const lastPromptAt = useRef(-Infinity);
-  const promptCount = useRef(0);
-  const [ready, setReady] = useState(false);
-  const [failure, setFailure] = useState<"timeout" | "navigated" | null>(null);
-  const [runtimeError, setRuntimeError] = useState<string | null>(null);
-  const [height, setHeight] = useState(WIDGET_MIN_HEIGHT);
-  const [showCode, setShowCode] = useState(false);
-  const [prompt, setPrompt] = useState<PendingPrompt | null>(null);
+  // What the live document last got, and whether that was the final code.
+  const rendered = useRef<{ markup: string; final: boolean } | null>(null);
 
-  const complete = state === "complete";
+  const hasCode = code.trim().length > 0;
 
   useEffect(() => {
-    if (!element || !complete || srcDoc !== null) return;
+    if (!element || near) return;
+    // In the chat, the transcript's own observer knows its scroll box.
+    if (observeNearViewport)
+      return observeNearViewport(element, (isNear) => {
+        if (isNear) setNear(true);
+      });
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (!entry?.isIntersecting) return;
-        observer.disconnect();
-        frameMode.current = mode;
-        setSrcDoc(
-          buildWidgetDocument({
-            code,
-            theme: {
-              mode,
-              variables: widgetThemeVariables(readThemeTokens(), mode),
-            },
-            origin: window.location.origin,
-            fontFaces: readWidgetFontFaces(),
-          })
-        );
+        if (entry?.isIntersecting) setNear(true);
       },
       { rootMargin: MOUNT_MARGIN }
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [element, complete, srcDoc, code, mode]);
+  }, [element, near, observeNearViewport]);
 
   useEffect(() => {
-    if (srcDoc === null || ready || failure !== null) return;
-    const timer = setTimeout(
-      () => setFailure("timeout"),
-      WIDGET_READY_TIMEOUT_MS
-    );
+    if (!near || mount !== null || lost || (!hasCode && state !== "streaming"))
+      return;
+    // Not `randomUUID`, which needs a secure context.
+    const secret = Array.from(
+      crypto.getRandomValues(new Uint8Array(16)),
+      (byte) => byte.toString(16).padStart(2, "0")
+    ).join("");
+    frameMode.current = mode;
+    rendered.current = null;
+    setMount({
+      secret,
+      live: state === "streaming",
+      srcDoc: buildWidgetDocument({
+        code,
+        complete: state === "complete",
+        live: state === "streaming",
+        theme: {
+          mode,
+          variables: widgetThemeVariables(readThemeTokens(), mode),
+        },
+        origin: window.location.origin,
+        secret,
+        fontFaces: readWidgetFontFaces(),
+      }),
+    });
+  }, [near, mount, lost, hasCode, state, code, mode]);
+
+  // A document that did not load gets one more try, as a new document with
+  // the code as it is then.
+  useEffect(() => {
+    if (mount === null || ready || lost) return;
+    const timer = setTimeout(() => {
+      if (retried) {
+        setLost(true);
+        return;
+      }
+      setRetried(true);
+      setMount(null);
+    }, WIDGET_READY_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [srcDoc, ready, failure]);
+  }, [mount, ready, lost, retried]);
 
   // Listens from the commit that mounts the frame, so its first messages
   // cannot arrive before the listener.
   useLayoutEffect(() => {
-    if (!frame) return;
+    if (!frame || !mount) return;
     const onMessage = (event: MessageEvent) => {
-      const message = parseWidgetMessage(event, frame.contentWindow);
+      const message = parseWidgetMessage(
+        event,
+        frame.contentWindow,
+        mount.secret
+      );
       if (!message) return;
       switch (message.type) {
         case "ready":
+          lastAlive.current = Date.now();
           setReady(true);
           return;
+        case "alive":
+          lastAlive.current = Date.now();
+          return;
+        case "leaving":
+          setLost(true);
+          return;
         case "size":
-          setHeight(message.height);
+          // Raw heights below the minimum all clamp to it: no new render.
+          if (message.height !== shownHeight.current) {
+            shownHeight.current = message.height;
+            setHeight(message.height);
+          }
           return;
         case "error":
-          setRuntimeError((current) => current ?? message.message);
+          setRuntimeError(true);
           return;
         case "prompt": {
           // Only a frame that the user clicked or tabbed into has focus: a
-          // visual cannot ask without the user acting in it.
-          if (document.activeElement !== frame) return;
+          // visual cannot send without the user acting in it.
+          if (!send || document.activeElement !== frame) return;
           const now = Date.now();
           if (now - lastPromptAt.current < WIDGET_PROMPT_INTERVAL_MS) return;
           lastPromptAt.current = now;
-          if (prompt?.text === message.text) return;
-          promptCount.current += 1;
-          setPrompt({
-            id: promptCount.current,
-            text: message.text,
-            changed: prompt !== null,
+          setUnsent(null);
+          void send(message.text).then((sent) => {
+            if (!sent) setUnsent(message.text);
           });
           return;
         }
@@ -178,7 +208,41 @@ export const WidgetCard = memo(function WidgetCard({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [frame, prompt]);
+  }, [frame, mount, send]);
+
+  // A hidden page slows the frame's timers, so only a visible page counts
+  // the silence, from when it shows again.
+  useEffect(() => {
+    if (!ready || lost) return;
+    const onVisibility = () => {
+      if (document.visibilityState === "visible")
+        lastAlive.current = Date.now();
+    };
+    const timer = setInterval(() => {
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - lastAlive.current > WIDGET_ALIVE_TIMEOUT_MS
+      )
+        setLost(true);
+    }, 1000);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [ready, lost]);
+
+  useEffect(() => {
+    if (!mount?.live || !ready || lost || rendered.current?.final) return;
+    const final = state === "complete";
+    const markup = final ? code : partialWidgetMarkup(code);
+    if (!final && markup === rendered.current?.markup) return;
+    rendered.current = { markup, final };
+    frame?.contentWindow?.postMessage(
+      { type: "render", code: markup, final },
+      "*"
+    );
+  }, [mount, ready, lost, state, code, frame]);
 
   // A theme change goes to the visual as a message, so it keeps its state.
   useEffect(() => {
@@ -198,219 +262,74 @@ export const WidgetCard = memo(function WidgetCard({
     return () => cancelAnimationFrame(request);
   }, [frame, ready, mode]);
 
-  const svg = widgetMode(code) === "svg";
-  const fileName = `${title || "visual"}.${svg ? "svg" : "html"}`;
-  const toggleLabel = showCode ? t("showVisual") : t("showCode");
-  const noticeText =
-    state === "stopped"
-      ? t("notice.stopped")
-      : state === "failed"
-        ? t("notice.failed")
-        : failure === "timeout"
-          ? t("notice.timeout")
-          : failure === "navigated"
-            ? t("notice.navigated")
-            : runtimeError !== null
-              ? t("notice.runtimeError")
-              : null;
-  // A visual that failed to load shows its code; a runtime error keeps it.
-  const showsVisual = complete && failure === null;
-
-  return (
-    <div ref={setElement} data-testid="widget-card" data-state={state}>
-      <Section gap={0.5} alignItems="stretch" height="auto">
-        <CodeBlockBody
-          code={code}
-          language={svg ? "xml" : "html"}
-          fileName={title || t("label")}
-          streaming={state === "streaming"}
-          codeShown={showCode}
-          controls={
-            (state === "streaming" || showsVisual) && (
-              <>
-                <Button
-                  icon={showCode ? SvgEye : SvgCode}
-                  size="2xs"
-                  prominence="tertiary"
-                  tooltip={toggleLabel}
-                  aria-label={toggleLabel}
-                  onClick={() => setShowCode(!showCode)}
-                />
-                {showsVisual && (
-                  <Button
-                    icon={SvgDownload}
-                    size="2xs"
-                    prominence="tertiary"
-                    tooltip={t("download", { fileName })}
-                    aria-label={t("download", { fileName })}
-                    onClick={() => {
-                      const variables = widgetThemeVariables(
-                        readThemeTokens(),
-                        mode
-                      );
-                      downloadFile(fileName, {
-                        content: svg
-                          ? buildWidgetSvgDownload(code, variables)
-                          : buildWidgetDocument({
-                              code,
-                              theme: { mode, variables },
-                              origin: window.location.origin,
-                              download: true,
-                            }),
-                        mimeType: svg ? "image/svg+xml" : "text/html",
-                      });
-                    }}
-                  />
-                )}
-              </>
-            )
-          }
-          notice={
-            noticeText !== null && (
-              <CodePanel.Content>
-                <div role="status">
-                  <Content
-                    icon={SvgAlertCircle}
-                    title={noticeText}
-                    description={
-                      showsVisual && runtimeError ? runtimeError : undefined
-                    }
-                    font="secondary-action"
-                  />
-                </div>
-              </CodePanel.Content>
-            )
-          }
-          view={
-            state === "streaming" ? (
-              <div
-                className="answer-widget answer-widget-pending"
-                hidden={showCode}
-              >
-                <TextLoader font="secondary-body">
-                  {t("drawing", { size: formatBytes(code.length) })}
-                </TextLoader>
-              </div>
-            ) : showsVisual ? (
-              <div className="answer-widget" hidden={showCode}>
-                {srcDoc !== null ? (
-                  <iframe
-                    ref={setFrame}
-                    title={title || t("label")}
-                    srcDoc={srcDoc}
-                    // Scripts only: an opaque origin, with no forms, popups,
-                    // dialogs or navigation of the chat page.
-                    sandbox="allow-scripts"
-                    allow=""
-                    referrerPolicy="no-referrer"
-                    className="answer-widget-frame"
-                    style={{ height }}
-                    onLoad={() => {
-                      // The first load is the document; another is the
-                      // frame navigating itself away.
-                      loads.current += 1;
-                      if (loads.current > 1) setFailure("navigated");
-                    }}
-                  />
-                ) : (
-                  <div style={{ height: WIDGET_MIN_HEIGHT }} aria-hidden />
-                )}
-              </div>
-            ) : undefined
-          }
-        />
-        {prompt && promptTarget && showsVisual && (
-          <WidgetPromptRow
-            key={prompt.id}
-            text={prompt.text}
-            changed={prompt.changed}
-            target={promptTarget}
-            onClose={() => setPrompt(null)}
-          />
-        )}
-      </Section>
-    </div>
-  );
-});
-
-interface WidgetPromptRowProps {
-  text: string;
-  changed: boolean;
-  target: WidgetPromptTarget;
-  onClose: () => void;
-}
-
-/**
- * The message a visual asks to send, in full, with Send and Cancel. Only a
- * click on Send sends it. Send waits `WIDGET_SEND_DELAY_MS` after the text
- * shows, so a visual cannot swap the text under a click.
- */
-function WidgetPromptRow({
-  text,
-  changed,
-  target,
-  onClose,
-}: WidgetPromptRowProps) {
-  const t = useTranslations("chat.messages.widget.prompt");
-  const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setArmed(true), WIDGET_SEND_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, []);
-  const blocked = target.responding && !target.canQueue;
+  const notice = lost
+    ? t("notice.unavailable")
+    : state === "failed"
+      ? t("notice.failed")
+      : state === "stopped"
+        ? t("notice.stopped")
+        : runtimeError
+          ? t("notice.runtimeError")
+          : null;
 
   return (
     <div
-      role="group"
-      aria-label={t("label")}
-      data-testid="widget-prompt"
-      className="answer-widget-prompt"
+      ref={setElement}
+      data-testid="widget-card"
+      data-state={state}
+      className="answer-widget"
     >
-      <Section gap={0.5} alignItems="stretch" height="auto">
-        <Text as="p" font="secondary-action" color="text-04">
-          {changed ? t("changed") : t("title")}
-        </Text>
-        <div
-          className="answer-widget-prompt-text"
-          data-testid="widget-prompt-text"
-        >
-          {text}
+      {!lost &&
+        (mount ? (
+          <iframe
+            key={mount.secret}
+            ref={setFrame}
+            title={title || t("label")}
+            srcDoc={mount.srcDoc}
+            // Scripts only: an opaque origin, with no forms, popups, dialogs
+            // or navigation of the chat page.
+            sandbox="allow-scripts"
+            allow=""
+            referrerPolicy="no-referrer"
+            // Where supported, the browser holds the frame and any page it
+            // navigates to to the visual's policy.
+            {...{ csp: widgetContentPolicy(window.location.origin) }}
+            className="answer-widget-frame"
+            data-ready={ready || undefined}
+            style={{ height }}
+          />
+        ) : (
+          hasCode && <div style={{ height: WIDGET_MIN_HEIGHT }} aria-hidden />
+        ))}
+      {notice !== null && (
+        <div role="status" className="answer-widget-notice">
+          <SvgAlertCircle aria-hidden className="answer-widget-notice-icon" />
+          <Text font="secondary-body" color="text-03">
+            {notice}
+          </Text>
         </div>
-        <Section
-          flexDirection="row"
-          justifyContent="between"
-          alignItems="center"
-          gap={1}
-          height="auto"
-        >
-          <Section gap={0} alignItems="start" height="auto">
-            <Text font="secondary-body" color="text-03">
-              {t("characters", { count: text.length })}
-            </Text>
-            {target.responding && (
-              <Text font="secondary-body" color="text-03">
-                {blocked ? t("queueUnavailable") : t("queued")}
-              </Text>
-            )}
-          </Section>
-          <Section flexDirection="row" width="fit" gap={0.5} height="auto">
-            <Button size="md" prominence="secondary" onClick={onClose}>
-              {t("cancel")}
-            </Button>
-            <Button
-              size="md"
-              disabled={!armed || blocked}
-              onClick={() => {
-                if (target.responding) target.queue(text);
-                else target.send(text);
-                onClose();
-              }}
-            >
-              {t("send")}
-            </Button>
-          </Section>
-        </Section>
-      </Section>
+      )}
+      {unsent !== null && send && (
+        <div role="status" className="answer-widget-notice">
+          <SvgAlertCircle aria-hidden className="answer-widget-notice-icon" />
+          <Text font="secondary-body" color="text-03">
+            {t("sendFailed")}
+          </Text>
+          <Button
+            size="2xs"
+            prominence="tertiary"
+            onClick={() => {
+              const text = unsent;
+              setUnsent(null);
+              void send(text).then((sent) => {
+                if (!sent) setUnsent(text);
+              });
+            }}
+          >
+            {t("retry")}
+          </Button>
+        </div>
+      )}
     </div>
   );
-}
+});
