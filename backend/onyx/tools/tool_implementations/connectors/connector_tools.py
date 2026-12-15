@@ -313,7 +313,6 @@ class ConnectorTool(Tool):
     """A connector directory function of one model family."""
 
     id = None
-    rank = ToolRank.CONNECTORS
     ARGUMENTS: type[BaseModel]
     STRICT = False
 
@@ -370,6 +369,7 @@ class _PluginOfferTool(ConnectorTool):
 
 
 class SearchPluginsTool(ConnectorTool):
+    rank = ToolRank.CONNECTOR_SEARCH
     name = SEARCH_PLUGINS_TOOL_NAME
     display_name = "Search plugins"
     description = SEARCH_PLUGINS_DESCRIPTION
@@ -403,6 +403,7 @@ class SearchPluginsTool(ConnectorTool):
 
 
 class SuggestPluginsTool(_PluginOfferTool):
+    rank = ToolRank.CONNECTOR_SUGGEST
     name = SUGGEST_PLUGINS_TOOL_NAME
     display_name = "Suggest plugins"
     description = SUGGEST_PLUGINS_DESCRIPTION
@@ -420,6 +421,7 @@ class RequestConnectorAuthTool(_PluginOfferTool):
     server's refusal of a call changes the connection's state; this call
     shows the card."""
 
+    rank = ToolRank.CONNECTOR_AUTH
     name = REQUEST_CONNECTOR_AUTH_TOOL_NAME
     display_name = "Request connector sign-in"
     description = REQUEST_CONNECTOR_AUTH_DESCRIPTION
@@ -463,6 +465,7 @@ def _registry_result(
 
 
 class SearchMcpRegistryTool(ConnectorTool):
+    rank = ToolRank.CONNECTOR_SEARCH
     name = SEARCH_MCP_REGISTRY_TOOL_NAME
     display_name = "Search connectors"
     description = SEARCH_MCP_REGISTRY_DESCRIPTION
@@ -483,6 +486,7 @@ class SearchMcpRegistryTool(ConnectorTool):
 
 
 class SuggestConnectorsTool(ConnectorTool):
+    rank = ToolRank.CONNECTOR_SUGGEST
     name = SUGGEST_CONNECTORS_TOOL_NAME
     display_name = "Suggest connectors"
     description = SUGGEST_CONNECTORS_DESCRIPTION

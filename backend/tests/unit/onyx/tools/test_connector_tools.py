@@ -46,6 +46,7 @@ from onyx.tools.models import (
     ToolCallException,
     ToolContext,
 )
+from onyx.tools.ordering import tool_order
 from onyx.tools.tool_implementations.code_mode.cells import CodeCells
 from onyx.tools.tool_implementations.code_mode.code_mode_tool import CodeModeTool
 from onyx.tools.tool_implementations.code_mode.shapes import (
@@ -180,6 +181,23 @@ def test_openai_models_get_deferred_plugin_functions_by_plain_names(
         tools[1].tool_definition().parameters["properties"]["plugin_ids"]["maxItems"]
         == 3
     )
+
+
+@pytest.mark.parametrize(
+    ("family", "order"),
+    [
+        (
+            ToolFamily.OPENAI,
+            ["search_plugins", "suggest_plugins", "request_connector_auth"],
+        ),
+        (ToolFamily.CLAUDE, ["SearchMcpRegistry", "SuggestConnectors"]),
+    ],
+)
+def test_the_model_reads_the_connector_functions_in_their_trained_order(
+    turn: ConnectorTurn, family: ToolFamily, order: list[str]
+) -> None:
+    tools = _tools(family, turn)
+    assert [tool.name for tool in sorted(tools, key=tool_order)] == order
 
 
 def test_claude_models_get_immediate_registry_functions(turn: ConnectorTurn) -> None:
