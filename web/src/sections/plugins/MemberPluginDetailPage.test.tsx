@@ -1,4 +1,5 @@
 import {
+  expectFillsPage,
   render,
   screen,
   setupUser,
@@ -545,7 +546,13 @@ test("a skill from the Skills tab opens with the skill page's Overview and Conte
   await user.click(screen.getByRole("tab", { name: "Contents" }));
   expect(window.location.search).toBe("?skill=skills%2Fplan&tab=contents");
   // The skill's files list beside SKILL.md, and its link opens one.
-  expect(await screen.findByRole("button", { name: "notes.md" })).toBeVisible();
+  expect(
+    await screen.findByRole("treeitem", { name: "notes.md" })
+  ).toBeVisible();
+  // The files and the viewer take the height left in the window.
+  expectFillsPage(
+    screen.getByRole("tree", { name: "Skill files" }).closest(".opal-card")
+  );
   await user.click(
     within(screen.getByText(/Write the plan first\./)).getByRole("button", {
       name: "the notes",

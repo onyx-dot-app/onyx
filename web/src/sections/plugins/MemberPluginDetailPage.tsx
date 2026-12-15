@@ -250,7 +250,7 @@ function PluginSkillContents({
   if (error || !data)
     return <MessageCard variant="error" title={t("readFailed")} />;
   return (
-    <Section gap={2} alignItems="stretch" height="auto">
+    <Section gap={2} alignItems="stretch" height="auto" grow={1}>
       <Text as="p" font="secondary-body" color="text-03">
         {changeNote}
       </Text>
@@ -497,6 +497,7 @@ export default function MemberPluginDetailPage({
         }}
         loading={false}
         error={false}
+        fill
         tabs={[
           {
             value: "overview",

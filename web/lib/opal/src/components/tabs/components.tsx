@@ -45,11 +45,19 @@ interface TabsRootProps extends WithoutStyles<
    * step (`N / 4` rem). Unset, the panel sits flush against the list.
    */
   gap?: Spacing;
+
+  /**
+   * In a column that gives it height, such as a `SettingsLayouts.Root` with
+   * `fill`, take the free height and pass it to the active panel, so content
+   * there can grow to fit. @default false
+   */
+  fill?: boolean;
 }
 
 function TabsRoot({
   variant = "contained",
   gap,
+  fill = false,
   value,
   defaultValue,
   onValueChange,
@@ -61,8 +69,8 @@ function TabsRoot({
   const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue);
   const activeValue = value ?? uncontrolledValue;
   const contextValue = useMemo(
-    () => ({ variant, activeValue }),
-    [variant, activeValue]
+    () => ({ variant, activeValue, fill }),
+    [variant, activeValue, fill]
   );
   return (
     <TabsContext.Provider value={contextValue}>
@@ -76,7 +84,11 @@ function TabsRoot({
           if (value === undefined) setUncontrolledValue(next);
           onValueChange?.(next);
         }}
-        className={cn("w-full", gap !== undefined && "flex flex-col")}
+        className={cn(
+          "w-full",
+          (gap !== undefined || fill) && "flex flex-col",
+          fill && "flex-1"
+        )}
         style={gap !== undefined ? { gap: spacingToRem(gap) } : undefined}
       />
     </TabsContext.Provider>
@@ -492,14 +504,22 @@ function TabsContent({
   children,
   ...props
 }: TabsContentProps) {
+  const fill = useTabsContext()?.fill ?? false;
+  const grows = fill && "flex-1 flex flex-col";
   return (
     <TabsPrimitive.Content
       {...props}
       forceMount={keepMounted || undefined}
-      className={cn("w-full", keepMounted && "data-[state=inactive]:hidden")}
+      className={cn(
+        "w-full",
+        grows,
+        keepMounted && "data-[state=inactive]:hidden"
+      )}
     >
       {padding ? (
-        <div style={{ padding: spacingToRem(padding) }}>{children}</div>
+        <div className={cn(grows)} style={{ padding: spacingToRem(padding) }}>
+          {children}
+        </div>
       ) : (
         children
       )}

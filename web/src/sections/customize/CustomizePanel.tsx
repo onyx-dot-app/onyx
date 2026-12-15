@@ -144,6 +144,9 @@ type CustomizePanelProps<T extends string> = (
   tabs?: DetailTab<T>[] | null;
   tab?: T;
   onTabChange?: (tab: T) => void;
+  /** The body takes the height left in the window, for content that grows
+   * to fit it, such as the file viewer of a skill. */
+  fill?: boolean;
   children?: ReactNode;
 };
 
@@ -165,6 +168,7 @@ export default function CustomizePanel<T extends string = string>({
   tabs,
   tab,
   onTabChange,
+  fill = false,
   children,
 }: CustomizePanelProps<T>) {
   const t = useTranslations("customize.detail");
@@ -255,7 +259,7 @@ export default function CustomizePanel<T extends string = string>({
     ),
   ].filter(Boolean);
   return (
-    <SettingsLayouts.Root width="lg" error={error}>
+    <SettingsLayouts.Root width="lg" error={error} fill={fill}>
       <SettingsLayouts.Header
         title={title}
         badge={badge}
@@ -291,6 +295,7 @@ export default function CustomizePanel<T extends string = string>({
             value={shown}
             variant="underline"
             gap={6}
+            fill={fill}
             onValueChange={(value) => {
               const next = tabs.find((candidate) => candidate.value === value);
               if (next) onTabChange?.(next.value);
@@ -356,6 +361,9 @@ export interface CreatePageChrome {
 }
 
 interface CreatePageProps extends CreatePageChrome {
+  /** The body takes the height left in the window, and its content can grow
+   * to fit it. */
+  fill?: boolean;
   parts: {
     title: string | RichStr;
     description?: string | RichStr;
@@ -366,7 +374,12 @@ interface CreatePageProps extends CreatePageChrome {
 
 /** An add or upload form on its own page, under a List > form trail, with
  * its buttons below the fields. */
-export function CreatePage({ trail, parts, canLeave }: CreatePageProps) {
+export function CreatePage({
+  trail,
+  parts,
+  canLeave,
+  fill = false,
+}: CreatePageProps) {
   return (
     <CustomizePanel
       trail={trail}
@@ -375,8 +388,14 @@ export function CreatePage({ trail, parts, canLeave }: CreatePageProps) {
       canLeave={canLeave}
       loading={false}
       error={false}
+      fill={fill}
     >
-      <Section gap={2} alignItems="stretch" height="auto">
+      <Section
+        gap={2}
+        alignItems="stretch"
+        height="auto"
+        grow={fill ? 1 : undefined}
+      >
         {parts.body}
       </Section>
       <Section flexDirection="row" justifyContent="end" height="auto" gap={2}>

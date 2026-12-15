@@ -6,6 +6,10 @@
   direction: ltr;
 }
 
+.opal-code-panel[data-bare] {
+  @apply rounded-none border-0;
+}
+
 .opal-code-panel > :not(:first-child) {
   @apply border-t-[0.5px] border-border-01;
 }

@@ -150,6 +150,7 @@ Forwards all [Radix Tabs.Root](https://www.radix-ui.com/docs/primitives/componen
 | `value`         | `string`                               | —             | Controlled active tab                                                |
 | `onValueChange` | `(value: string) => void`              | —             | Called when active tab changes                                       |
 | `activationMode` | `"manual" \| "automatic"`             | `"manual"`    | Manual: arrows move focus, Enter or Space selects. Automatic: arrows select |
+| `fill`          | `boolean`                              | `false`       | In a column that gives it height (a `SettingsLayouts.Root` with `fill`), take the free height and give it to the active panel, a flex column, so a child with `grow` fits the window |
 
 ### `Tabs.List`
 

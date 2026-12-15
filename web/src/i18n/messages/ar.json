@@ -15883,11 +15883,12 @@
           "description": "حذفه تغيير لاحق.",
           "title": "{path} لم يعد موجودًا"
         },
-        "resize": "تغيير حجم قائمة الملفات",
+        "resize": "تغيير حجم شجرة الملفات",
         "loadFailed": {
           "title": "تعذّر تحميل ذاكرتك",
           "description": "أغلق هذه النافذة وحاول مرة أخرى."
-        }
+        },
+        "files": "ملفات الذاكرة"
       },
       "referenceStoredMemories": {
         "description": "اسمح لـ {appName} بالرجوع إلى الذكريات المخزنة في المحادثات.",
@@ -17602,7 +17603,9 @@
         "currentVersion": "v{number} · الحالي",
         "download": "تنزيل ZIP",
         "olderVersion": "عرض الإصدار {number}",
-        "backToCurrent": "العودة إلى الإصدار الحالي"
+        "backToCurrent": "العودة إلى الإصدار الحالي",
+        "files": "ملفات المهارة",
+        "resize": "تغيير حجم شجرة الملفات"
       }
     },
     "integrationPage": {

@@ -222,3 +222,23 @@ export function copy(path: string): string {
   });
   return raw as string;
 }
+
+/** Expects each box from `element` up to the settings page's scroll container
+ *  to take the free height of its column or all of its parent's, so a
+ *  growing child (a `SplitCard` with `grow`) ends where the window does. */
+export function expectFillsPage(element: Element | null): void {
+  const scroller = document.getElementById("page-wrapper-scroll-container");
+  const fills = (box: HTMLElement) =>
+    ["flex-1", "h-full", "min-h-full"].some((name) =>
+      box.classList.contains(name)
+    ) || box.style.flexGrow === "1";
+  expect(element).toBeInstanceOf(HTMLElement);
+  const broken: string[] = [];
+  let box = element instanceof HTMLElement ? element : null;
+  while (box && box !== scroller) {
+    if (!fills(box)) broken.push(box.outerHTML.slice(0, 120));
+    box = box.parentElement;
+  }
+  expect(box).toBe(scroller);
+  expect(broken).toEqual([]);
+}

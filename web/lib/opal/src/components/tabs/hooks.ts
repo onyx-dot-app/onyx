@@ -5,6 +5,8 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 
 export interface TabsContextValue {
   variant: "contained" | "pill" | "underline";
+  /** The panel takes the height left under the list. */
+  fill?: boolean;
   /** The selected tab's value, so a trigger knows whether it is selected. */
   activeValue: string | undefined;
 }

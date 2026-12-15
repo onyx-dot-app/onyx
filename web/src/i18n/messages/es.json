@@ -15883,11 +15883,12 @@
           "description": "Un cambio posterior lo eliminó.",
           "title": "{path} ya no existe"
         },
-        "resize": "Cambiar el tamaño de la lista de archivos",
+        "resize": "Cambiar el tamaño del árbol de archivos",
         "loadFailed": {
           "title": "No se pudo cargar tu memoria",
           "description": "Cierra esta ventana y vuelve a intentarlo."
-        }
+        },
+        "files": "Archivos de memoria"
       },
       "referenceStoredMemories": {
         "description": "Permite que {appName} haga referencia a las memorias guardadas en los chats.",
@@ -17602,7 +17603,9 @@
         "currentVersion": "v{number} · actual",
         "download": "Descargar ZIP",
         "olderVersion": "Viendo la versión {number}",
-        "backToCurrent": "Volver a la actual"
+        "backToCurrent": "Volver a la actual",
+        "files": "Archivos de la habilidad",
+        "resize": "Cambiar el tamaño del árbol de archivos"
       }
     },
     "integrationPage": {

@@ -15883,11 +15883,12 @@
           "description": "之后的更改已将其删除。",
           "title": "{path} 已不存在"
         },
-        "resize": "调整文件列表大小",
+        "resize": "调整文件树大小",
         "loadFailed": {
           "title": "无法加载你的记忆",
           "description": "请关闭此窗口后重试。"
-        }
+        },
+        "files": "记忆文件"
       },
       "referenceStoredMemories": {
         "description": "允许 {appName} 在对话中引用已存储的记忆。",
@@ -17602,7 +17603,9 @@
         "currentVersion": "v{number} · 当前",
         "download": "下载 ZIP",
         "olderVersion": "正在查看版本 {number}",
-        "backToCurrent": "返回当前版本"
+        "backToCurrent": "返回当前版本",
+        "files": "技能文件",
+        "resize": "调整文件树大小"
       }
     },
     "integrationPage": {

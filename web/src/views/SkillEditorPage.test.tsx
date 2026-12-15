@@ -6,7 +6,13 @@ import {
   SkillMergeLimitError,
   type PreparedSkillFilesUpload,
 } from "@/lib/skills/bundleUpload";
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import {
+  expectFillsPage,
+  render,
+  screen,
+  setupUser,
+  waitFor,
+} from "@tests/setup/test-utils";
 import SkillEditorPage from "@/views/SkillEditorPage";
 import type { SkillEditableDetail } from "@/lib/skills/types";
 import { toast } from "@opal/layouts";
@@ -136,6 +142,13 @@ describe("SkillEditorPage", () => {
   });
 
   afterEach(() => jest.restoreAllMocks());
+
+  it("gives the file tree and viewer the height left in the window", () => {
+    render(<SkillEditorPage />);
+    expectFillsPage(
+      screen.getByRole("tree", { name: "Skill files" }).closest(".opal-card")
+    );
+  });
 
   it("includes draft sharing settings in the creation request", async () => {
     const user = setupUser();
@@ -348,10 +361,10 @@ describe("SkillEditorPage", () => {
     render(<SkillEditorPage />);
     await user.click(screen.getByRole("button", { name: "Pick a file" }));
     await user.click(screen.getByRole("button", { name: "Pick a file" }));
-    await user.click(screen.getByRole("button", { name: "notes.txt" }));
+    await user.click(screen.getByRole("treeitem", { name: "notes.txt" }));
     expect(await screen.findByText("Line two")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "image.png" }));
+    await user.click(screen.getByRole("treeitem", { name: "image.png" }));
     expect(
       await screen.findByText("Create adds this file to the skill.")
     ).toBeInTheDocument();
@@ -406,7 +419,7 @@ describe("SkillEditorPage", () => {
     render(<SkillEditorPage />);
     await fillRequiredFields(user);
     await user.click(screen.getByRole("button", { name: "Pick a file" }));
-    await user.click(screen.getByRole("button", { name: "references.zip" }));
+    await user.click(screen.getByRole("treeitem", { name: "references.zip" }));
     await user.click(
       screen.getByRole("button", { name: "Remove references.zip" })
     );
