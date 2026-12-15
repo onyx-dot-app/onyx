@@ -480,7 +480,7 @@ describe("useChatSessionStatus", () => {
     });
   }
 
-  function serveIdleStatus() {
+  function serveIdleStatus(latestResponseId: number | null = null) {
     return jest.spyOn(global, "fetch").mockImplementation(
       async () =>
         new Response(
@@ -489,7 +489,7 @@ describe("useChatSessionStatus", () => {
             current_stream: null,
             has_startable_input: false,
             has_active_subagents: false,
-            latest_response_id: null,
+            latest_response_id: latestResponseId,
             approvals_version: "",
           }),
           { status: 200, headers: { "Content-Type": "application/json" } }
@@ -564,6 +564,32 @@ describe("useChatSessionStatus", () => {
     await waitFor(() => expect(statusReads(fetchMock)).toBe(1));
     await passPoll();
     expect(statusReads(fetchMock)).toBe(1);
+  });
+
+  it("reloads a suspended reply once if its continuation finished between status reads", async () => {
+    jest.mocked(refreshChatSession).mockClear();
+    startChat("finished", "input", [request("a", 1)], "suspended");
+    const fetchMock = serveIdleStatus(2);
+    renderHook(() => useChatSessionQueue(true), { wrapper: fresh });
+    await waitFor(() => expect(statusReads(fetchMock)).toBe(1));
+    await passPoll();
+    expect(refreshChatSession).not.toHaveBeenCalled();
+
+    // A history read sees the decision but still holds the suspended reply.
+    // The status, including the response ID and approvals version, stays idle.
+    act(() => {
+      const store = useChatSessionStore.getState();
+      const tree = new Map(store.sessions.get("finished")?.messageTree);
+      const reply = tree.get(2)!;
+      tree.set(2, { ...reply, packets: [...reply.packets, resolved("a", 1)] });
+      store.updateSessionMessageTree("finished", tree);
+    });
+    await passPoll();
+    expect(refreshChatSession).toHaveBeenCalledTimes(1);
+    expect(refreshChatSession).toHaveBeenCalledWith(
+      "finished",
+      expect.any(String)
+    );
   });
 
   it("keeps polling when a suspended reply already includes the decision", async () => {

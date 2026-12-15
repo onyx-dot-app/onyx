@@ -39,7 +39,7 @@ import {
   type ToolConfigurationHandle,
 } from "@/lib/tools/hooks";
 
-import useSWR, { type SWRResponse, useSWRConfig } from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import { useTranslations } from "next-intl";
 import { useShallow } from "zustand/react/shallow";
 import { toast } from "@opal/layouts";
@@ -713,9 +713,7 @@ function statusPollInterval(
  * all poll by one rule, `statusPollInterval`. Pass a null `sessionId` to load
  * nothing.
  */
-export function useChatSessionStatus(
-  sessionId: string | null
-): SWRResponse<ChatSessionStatus, Error> {
+export function useChatSessionStatus(sessionId: string | null) {
   // During streaming the tree changes every frame. Only inspect idle trees.
   const { streaming, idleTree } = useChatSessionStore(
     useShallow((state) => {
@@ -727,15 +725,26 @@ export function useChatSessionStatus(
       };
     })
   );
-  const awaitingContinuation = useMemo(() => {
-    if (!idleTree) return false;
+  const { awaitingContinuation, decidedResponseId } = useMemo(() => {
+    if (!idleTree) return { awaitingContinuation: false };
     const chain = getLatestMessageChain(idleTree);
-    // Another tab can answer between the server reading the reply and its
-    // question. The card is gone, but the reply is still suspended.
-    return (
-      chain.at(-1)?.responseStatus === "suspended" ||
-      readWaitingToolRequests(idleTree, NO_LOCAL_DECISIONS, chain).length > 0
+    const latest = chain.at(-1);
+    const suspended = latest?.responseStatus === "suspended";
+    const waiting = readWaitingToolRequests(
+      idleTree,
+      NO_LOCAL_DECISIONS,
+      chain
     );
+    // Another tab can answer between the server reading the reply and its
+    // question. Its continuation can finish without changing either the
+    // response ID or the approvals version again.
+    return {
+      awaitingContinuation: suspended || waiting.length > 0,
+      decidedResponseId:
+        suspended && !waiting.some(({ response }) => response === latest)
+          ? latest.messageId
+          : undefined,
+    };
   }, [idleTree]);
   const key = sessionId ? SWR_KEYS.chatSessionStatus(sessionId) : null;
   // The current status, for the interval below. SWR restarts its poll timer
@@ -748,14 +757,19 @@ export function useChatSessionStatus(
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
-  return useSWR<ChatSessionStatus, Error>(key, errorHandlingFetcher, {
-    refreshInterval: statusPollInterval(
-      cached,
-      streaming,
-      awaitingContinuation
-    ),
-    onErrorRetry: skipRetryOnAuthError,
-  });
+  const { data, mutate } = useSWR<ChatSessionStatus, Error>(
+    key,
+    errorHandlingFetcher,
+    {
+      refreshInterval: statusPollInterval(
+        cached,
+        streaming,
+        awaitingContinuation
+      ),
+      onErrorRetry: skipRetryOnAuthError,
+    }
+  );
+  return { data, mutate, decidedResponseId };
 }
 
 /**
@@ -803,7 +817,8 @@ export function useChatSessionQueue(
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
-  const { data: status } = useChatSessionStatus(statusSessionId);
+  const { data: status, decidedResponseId } =
+    useChatSessionStatus(statusSessionId);
 
   // An idle chat can miss work started elsewhere. Before its first load a
   // new chat has the empty approvals version, so a clean send keeps its tree.
@@ -816,12 +831,20 @@ export function useChatSessionQueue(
       status.is_processing ||
       status.approvals_version !== (loadedApprovalsVersion ?? "") ||
       (status.latest_response_id !== null &&
-        !getLatestMessageChain(session.messageTree).some(
-          (message) => message.messageId === status.latest_response_id
-        ))
+        (status.latest_response_id === decidedResponseId ||
+          !getLatestMessageChain(session.messageTree).some(
+            (message) => message.messageId === status.latest_response_id
+          )))
     )
       void refreshChatSession(sessionId, checkFailed);
-  }, [sessionId, status, idle, loadedApprovalsVersion, checkFailed]);
+  }, [
+    sessionId,
+    status,
+    idle,
+    loadedApprovalsVersion,
+    decidedResponseId,
+    checkFailed,
+  ]);
 
   // Every turn saves a new response, so a new latest response means a turn
   // may have taken pending input, whoever started it and whether or not this
