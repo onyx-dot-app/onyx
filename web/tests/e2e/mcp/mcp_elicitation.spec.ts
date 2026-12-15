@@ -69,6 +69,7 @@ test.describe("MCP server forms in chat @code-mode", () => {
       },
     });
     integrationId = created.id;
+    await adminClient.setIntegrationAvailability(integrationId, "available");
     const { actions } =
       await adminClient.refreshIntegrationActions(integrationId);
     // The server confirms, so the action runs without Onyx's approval card.
@@ -174,6 +175,40 @@ test.describe("MCP server forms in chat @code-mode", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     }, hidden);
   }
+
+  test("first message stays visible when the form arrives", async ({
+    page,
+  }) => {
+    await new OnyxApiClient(page.request).setIntegrationEnabled(
+      integrationId,
+      true
+    );
+    const chat = new ChatPage(page);
+    await chat.goto();
+    const gate = mockLlmNonce();
+    const { nonce } = await scriptForm(gate);
+    try {
+      await chat.inputBar.fill(`Email Ann ${nonce}`);
+      await chat.inputBar.send();
+      await page.waitForURL(/chatId=/);
+      const id = chat.currentSessionId();
+      chatSessionIds.push(id);
+      await expect
+        .poll(() => getMockLlmConversationRequests(`form-${nonce}`))
+        .toHaveLength(1);
+      await expect(chat.humanMessage()).toContainText(nonce);
+      await setTabHidden(page, true);
+    } finally {
+      await releaseMockLlmGate(gate);
+    }
+    const card = new ToolQuestionCard(page);
+    await card.expectForm(integrationName, "Send a message");
+    await setTabHidden(page, false);
+    await chat.inputBar.expectIdle();
+    await expect(chat.humanMessage()).toBeInViewport();
+    await expect(chat.humanMessage()).toContainText(nonce);
+    await card.expectForm(integrationName, "Send a message");
+  });
 
   test("a send during a history refresh picks up a form answered in another tab", async ({
     page,

@@ -774,7 +774,7 @@ export function useChatSessionQueue(
       const target = pendingInputTarget(session?.messageTree);
       return {
         sessionId: state.currentSessionId,
-        idle: session?.chatState === "input" && !session.isFetchingChatMessages,
+        idle: session?.chatState === "input" && !session.historyLoad,
         incognito: session?.incognito ?? false,
         needsResponseSelection: target.needsResponseSelection,
         loadedApprovalsVersion: session?.approvalsVersion,

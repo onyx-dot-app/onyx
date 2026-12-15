@@ -131,6 +131,29 @@ function holdHistoryLoads() {
   return loads;
 }
 
+test("only the latest load of the same chat can publish its history", async () => {
+  const loads = holdHistoryLoads();
+  const earlier = mountController();
+  mountController();
+  await waitFor(() => expect(loads).toHaveLength(2));
+  await act(async () => {
+    loads[0]!.response.resolve(
+      new Response(JSON.stringify(backendSession(false)))
+    );
+  });
+  expect(processRawChatHistory).not.toHaveBeenCalled();
+  earlier.unmount();
+  expect(
+    useChatSessionStore.getState().sessions.get("session")?.historyLoad?.signal
+  ).toBe(loads[1]!.signal);
+  await act(async () => {
+    loads[1]!.response.resolve(
+      new Response(JSON.stringify(backendSession(false)))
+    );
+  });
+  expect(processRawChatHistory).toHaveBeenCalledTimes(1);
+});
+
 test("a StrictMode remount cancels the first history load and applies one", async () => {
   const loads = holdHistoryLoads();
   mountController(StrictMode);
@@ -145,9 +168,8 @@ test("a StrictMode remount cancels the first history load and applies one", asyn
   });
   await waitFor(() =>
     expect(
-      useChatSessionStore.getState().sessions.get("session")
-        ?.isFetchingChatMessages
-    ).toBe(false)
+      useChatSessionStore.getState().sessions.get("session")?.historyLoad
+    ).toBeNull()
   );
   expect(processRawChatHistory).toHaveBeenCalledTimes(1);
 });
@@ -156,9 +178,8 @@ test("opening a chat requests only its history", async () => {
   mountController();
   await waitFor(() =>
     expect(
-      useChatSessionStore.getState().sessions.get("session")
-        ?.isFetchingChatMessages
-    ).toBe(false)
+      useChatSessionStore.getState().sessions.get("session")?.historyLoad
+    ).toBeNull()
   );
   await act(async () => {});
   expect(
@@ -177,8 +198,8 @@ test("switching chats cancels the earlier history load", async () => {
   expect(loads[0]!.signal?.aborted).toBe(true);
   expect(loads[1]!.signal?.aborted).toBe(false);
   const { sessions } = useChatSessionStore.getState();
-  expect(sessions.get("session")?.isFetchingChatMessages).toBe(false);
-  expect(sessions.get("other")?.isFetchingChatMessages).toBe(true);
+  expect(sessions.get("session")?.historyLoad).toBeNull();
+  expect(sessions.get("other")?.historyLoad?.signal).toBe(loads[1]!.signal);
 });
 
 test("a send supersedes a history load without leaving the chat loading", async () => {
@@ -197,7 +218,7 @@ test("a send supersedes a history load without leaving the chat loading", async 
   });
   expect(processRawChatHistory).not.toHaveBeenCalled();
   expect(useChatSessionStore.getState().sessions.get("session")).toMatchObject({
-    isFetchingChatMessages: false,
+    historyLoad: null,
     chatState: "loading",
   });
 });
@@ -495,9 +516,8 @@ test("a reload keeps the Sources on the answer they showed", async () => {
     );
     await waitFor(() =>
       expect(
-        useChatSessionStore.getState().sessions.get("session")
-          ?.isFetchingChatMessages
-      ).toBe(false)
+        useChatSessionStore.getState().sessions.get("session")?.historyLoad
+      ).toBeNull()
     );
     const session = useChatSessionStore.getState().sessions.get("session");
     expect(session?.rightPanel.activeId).toBe(RIGHT_PANEL_SOURCES_TAB);
@@ -540,7 +560,7 @@ test("opening a saved chat that ends in an error from a new chat loads its histo
   let wasFetching = false;
   const unsubscribe = useChatSessionStore.subscribe((state) => {
     const session = state.sessions.get("session");
-    if (session?.isFetchingChatMessages) wasFetching = true;
+    if (session?.historyLoad) wasFetching = true;
     else if (session && wasFetching && chainWhenLoaded === null)
       chainWhenLoaded = getLatestMessageChain(session.messageTree).map(
         (m) => m.messageId

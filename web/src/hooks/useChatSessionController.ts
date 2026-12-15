@@ -25,10 +25,7 @@ import {
   shouldSubmitOnLoad,
 } from "@/app/app/services/searchParams";
 
-import {
-  useChatSessionStore,
-  useCurrentMessageHistory,
-} from "@/app/app/stores/useChatSessionStore";
+import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import { useUser } from "@/providers/UserProvider";
 import {
@@ -45,8 +42,7 @@ import {
   preserveFailedMessages,
 } from "@/lib/chat/settleChatSession";
 import { useTranslations } from "next-intl";
-import type { Route } from "next";
-import { subscribeUrl, useNavigation } from "@opal/navigation";
+import { subscribeUrl } from "@opal/navigation";
 import { useChatSessionQueue } from "@/lib/chat/hooks";
 import { appPositionOf } from "@/lib/navigation/hooks";
 import { startChatLoad } from "@/lib/chat/publishedFiles";
@@ -108,7 +104,6 @@ export default function useChatSessionController({
   refreshChatSessions,
   onSubmit,
 }: UseChatSessionControllerProps) {
-  const navigation = useNavigation();
   const { mutate: mutateCache } = useSWRConfig();
   const tReadiness = useTranslations("chat.readiness");
   const [reloadCount, setReloadCount] = useState(0);
@@ -119,9 +114,6 @@ export default function useChatSessionController({
   );
   const updateSessionMessageTree = useChatSessionStore(
     (state) => state.updateSessionMessageTree
-  );
-  const setIsFetchingChatMessages = useChatSessionStore(
-    (state) => state.setIsFetchingChatMessages
   );
   const setCurrentSession = useChatSessionStore(
     (state) => state.setCurrentSession
@@ -135,7 +127,6 @@ export default function useChatSessionController({
   const updateCurrentSelectedNodeForDocDisplay = useChatSessionStore(
     (state) => state.updateCurrentSelectedNodeForDocDisplay
   );
-  const currentChatHistory = useCurrentMessageHistory();
   const { incognitoEnabled, setIncognitoEnabled, setIncognitoSessionId } =
     useIncognito();
   const { user } = useUser();
@@ -163,7 +154,7 @@ export default function useChatSessionController({
         } else if (
           position.id === chatSessionIdRef.current &&
           session &&
-          !session.isFetchingChatMessages
+          !session.historyLoad
         ) {
           // The kept page stays on a chat that failed to load, so its load
           // effect does not run again on a return.
@@ -199,17 +190,12 @@ export default function useChatSessionController({
 
     const load = new AbortController();
 
-    // Cleanup runs before the next effect starts. A late response from this
-    // load must never clear the next load's indicator.
-    let fetching = false;
     function finishLoad() {
-      if (!fetching || !existingChatSessionId) return;
-      fetching = false;
-      if (
-        useChatSessionStore.getState().sessions.get(existingChatSessionId)
-          ?.isFetchingChatMessages
-      )
-        setIsFetchingChatMessages(existingChatSessionId, false);
+      if (!existingChatSessionId) return;
+      const store = useChatSessionStore.getState();
+      if (store.sessions.get(existingChatSessionId)?.historyLoad === load) {
+        store.updateSessionData(existingChatSessionId, { historyLoad: null });
+      }
     }
 
     async function initialSessionFetch() {
@@ -236,30 +222,24 @@ export default function useChatSessionController({
 
       // Set the current session first, then set fetching state to prevent intro flash
       setCurrentSession(existingChatSessionId);
-      fetching = true;
-      setIsFetchingChatMessages(existingChatSessionId, true);
+      const store = useChatSessionStore.getState();
+      const previous = store.sessions.get(existingChatSessionId);
+      previous?.historyLoad?.abort();
+      store.updateSessionData(existingChatSessionId, { historyLoad: load });
 
-      const fetchOwner = useChatSessionStore
-        .getState()
-        .sessions.get(existingChatSessionId)?.abortController;
       const ownsFetch = () => {
         const store = useChatSessionStore.getState();
         const session = store.sessions.get(existingChatSessionId);
         return (
           !load.signal.aborted &&
           store.currentSessionId === existingChatSessionId &&
-          session?.abortController === fetchOwner &&
+          session?.historyLoad === load &&
           canLoadHistory(session)
         );
       };
 
-      const toolOptionsVersion =
-        useChatSessionStore.getState().sessions.get(existingChatSessionId)
-          ?.toolOptionsVersion ?? 0;
-      const chatLoad = startChatLoad(
-        useChatSessionStore.getState().sessions.get(existingChatSessionId)
-          ?.messageTree
-      );
+      const toolOptionsVersion = previous?.toolOptionsVersion ?? 0;
+      const chatLoad = startChatLoad(previous?.messageTree);
       let response: Response;
       try {
         response = await (takeChatPagePrefetch(existingChatSessionId) ??
@@ -465,47 +445,24 @@ export default function useChatSessionController({
       }
     }
 
-    // SKIP_RELOAD is used after completing the first message in a new session.
-    // We don't need to re-fetch at that point, we have everything we need.
-    // For safety, we should always re-fetch if there are no messages in the chat history.
-    if (
-      !searchParams?.get(SEARCH_PARAM_NAMES.SKIP_RELOAD) ||
-      currentChatHistory.length === 0
-    ) {
-      const existingChatSession = existingChatSessionId
-        ? useChatSessionStore.getState().sessions.get(existingChatSessionId)
-        : undefined;
+    const existingChatSession = existingChatSessionId
+      ? useChatSessionStore.getState().sessions.get(existingChatSessionId)
+      : undefined;
 
-      if (canLoadHistory(existingChatSession)) {
-        void initialSessionFetch()
-          .finally(finishLoad)
-          .catch((error: unknown) => {
-            // Only the cancelled request ends quietly; other failures surface.
-            if (
-              !load.signal.aborted ||
-              !(error instanceof Error && error.name === "AbortError")
-            )
-              throw error;
-          });
-      } else {
-        setCurrentSession(existingChatSessionId);
-      }
+    if (canLoadHistory(existingChatSession)) {
+      void initialSessionFetch()
+        .finally(finishLoad)
+        .catch((error: unknown) => {
+          // Only the cancelled request ends quietly; other failures surface.
+          if (
+            !load.signal.aborted ||
+            !(error instanceof Error && error.name === "AbortError")
+          )
+            throw error;
+        });
     } else {
-      // Remove SKIP_RELOAD param without triggering a page reload
-      const currentSearchParams = new URLSearchParams(searchParams?.toString());
-      if (currentSearchParams.has(SEARCH_PARAM_NAMES.SKIP_RELOAD)) {
-        currentSearchParams.delete(SEARCH_PARAM_NAMES.SKIP_RELOAD);
-        const newUrl = `${window.location.pathname}${
-          currentSearchParams.toString()
-            ? "?" + currentSearchParams.toString()
-            : ""
-        }`;
-        // SAFETY: the current pathname with its query trimmed is a page of
-        // the app.
-        navigation.go(newUrl as Route, { replace: true, shallow: true });
-      }
+      setCurrentSession(existingChatSessionId);
     }
-
     return () => {
       load.abort();
       finishLoad();

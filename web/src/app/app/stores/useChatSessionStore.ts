@@ -71,7 +71,7 @@ interface ChatSessionData {
   rightPanel: ChatRightPanelState;
   hasSentLocalUserMessage: boolean;
 
-  isFetchingChatMessages: boolean;
+  historyLoad: AbortController | null;
   hasOlderMessages: boolean;
   // An older page failed to load, so `hasOlderMessages` was turned off to
   // stop retrying; reopening the chat tries again.
@@ -189,7 +189,6 @@ interface ChatSessionStore {
   updateCurrentCanContinue: (canContinue: boolean) => void;
   updateCurrentSubmittedMessage: (submittedMessage: string) => void;
 
-  setIsFetchingChatMessages: (sessionId: string, fetching: boolean) => void;
   setUncaughtError: (sessionId: string, error: SessionError | null) => void;
   setLoadingError: (sessionId: string, error: string | null) => void;
   setIsReady: (sessionId: string, ready: boolean) => void;
@@ -267,7 +266,7 @@ const createInitialSessionData = (
   },
   hasSentLocalUserMessage: false,
 
-  isFetchingChatMessages: false,
+  historyLoad: null,
   hasOlderMessages: false,
   olderMessagesFailed: false,
   loadedPublishedFiles: NO_LOADED_PUBLISHED_FILES,
@@ -601,13 +600,6 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     }
   },
 
-  setIsFetchingChatMessages: (
-    sessionId: string,
-    isFetchingChatMessages: boolean
-  ) => {
-    get().updateSessionData(sessionId, { isFetchingChatMessages });
-  },
-
   setUncaughtError: (sessionId: string, uncaughtError: SessionError | null) => {
     get().updateSessionData(sessionId, { uncaughtError });
   },
@@ -637,9 +629,10 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
   },
 
   setAbortController: (sessionId: string, controller: AbortController) => {
+    get().sessions.get(sessionId)?.historyLoad?.abort();
     get().updateSessionData(sessionId, {
       abortController: controller,
-      isFetchingChatMessages: false,
+      historyLoad: null,
       sendAcknowledged: undefined,
       readerFinished: undefined,
     });
@@ -852,7 +845,7 @@ export const useIsFetchingChatMessages = () =>
     const currentSession = currentSessionId
       ? sessions.get(currentSessionId)
       : null;
-    return currentSession?.isFetchingChatMessages ?? false;
+    return Boolean(currentSession?.historyLoad);
   });
 
 /** The open chat's right panel (lib/chat/rightPanel.ts). */

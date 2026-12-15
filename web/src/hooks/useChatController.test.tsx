@@ -36,6 +36,7 @@ import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
 import { ChatFileType, type Message } from "@/app/app/types";
 import { type ProjectFile, UserFileStatus } from "@/lib/projects/types";
 import { fileDescriptorToProjectFile } from "@/lib/projects/utils";
+import { subscribeUrl } from "@opal/navigation";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { StopReason } from "@/app/app/services/streamingModels";
 
@@ -1312,20 +1313,58 @@ test("a send after a failed turn continues after the failed response", async () 
   expect(chain[2]!.parentNodeId).toBe(chain[1]!.nodeId);
 });
 
-function renderChatController(restoreInputBar = jest.fn()) {
+function renderChatController(
+  restoreInputBar = jest.fn(),
+  existingChatSessionId: string | null = "session"
+) {
   return renderHook(() =>
     useChatController({
       llmManager: createLlmManager(),
       toolConfiguration,
       activeAgent: undefined,
       availableAgents: [],
-      existingChatSessionId: "session",
+      existingChatSessionId,
       searchParams: new ReadonlyURLSearchParams(),
       resetInputBar: jest.fn(),
       restoreInputBar,
     })
   );
 }
+
+test("opening the new chat URL exposes the first turn immediately", async () => {
+  const previousUrl = window.location.href;
+  window.history.replaceState(null, "", "/app");
+  useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
+  jest.mocked(createChatSession).mockResolvedValueOnce("session");
+  jest.mocked(sendMessage).mockImplementationOnce(async function* () {
+    yield sentTurn;
+    yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+  });
+  const { result } = renderChatController(jest.fn(), null);
+  const opened = jest.fn();
+  const unsubscribe = subscribeUrl(() => {
+    const session = useChatSessionStore.getState().sessions.get("session");
+    if (session)
+      opened(
+        session.chatState,
+        getLatestMessageChain(session.messageTree).map((m) => m.type)
+      );
+  });
+  try {
+    await act(async () => {
+      await result.current.onSubmit({
+        message: "Show my files",
+        mentions: [],
+        currentMessageFiles: [],
+      });
+    });
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(opened).toHaveBeenCalledWith("loading", ["user", "assistant"]);
+  } finally {
+    unsubscribe();
+    window.history.replaceState(null, "", previousUrl);
+  }
+});
 
 test("an edit sends the composer's files and keeps a kept file's descriptor", async () => {
   useChatSessionStore.setState({
