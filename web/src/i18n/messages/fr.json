@@ -13696,6 +13696,9 @@
         "locked": {
           "tooltip": "Seul le propriétaire de cette discussion peut changer de modèle."
         }
+      },
+      "documentTitle": {
+        "text": "{name} (partagé)"
       }
     },
     "welcome": {

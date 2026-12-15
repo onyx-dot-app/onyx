@@ -28,6 +28,7 @@ import ChatScrollContainer, {
 import { useUser } from "@/providers/UserProvider";
 import { Agent } from "@/lib/agents/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
+import { useSharedChatDocumentTitle } from "@/lib/app/hooks";
 import { MinimalOnyxDocument } from "@/lib/search/types";
 import useOnMount from "@/hooks/useOnMount";
 import ReadOnlyComposer from "@/sections/input/ReadOnlyComposer";
@@ -68,16 +69,23 @@ import {
 } from "@/sections/chat/PublishedFileCards";
 import { useLocale, useTranslations } from "next-intl";
 
-export interface SharedChatDisplayProps {
+export interface SharedAppPageProps {
   chatSession: BackendChatSession | null;
   persona: Agent;
 }
 
-export default function SharedChatDisplay({
+export default function SharedAppPage({
   chatSession,
   persona,
-}: SharedChatDisplayProps) {
+}: SharedAppPageProps) {
   const t = useTranslations("chat.sharedChat");
+  useSharedChatDocumentTitle(
+    chatSession
+      ? t("documentTitle.text", {
+          name: chatSession.description || t("header.untitledChat.title"),
+        })
+      : null
+  );
   // The page keeps the panel's state: a shared chat has no chat store entry
   const [rightPanel, dispatchRightPanel] = useReducer(
     rightPanelReducer,

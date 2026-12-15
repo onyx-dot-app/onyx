@@ -72,7 +72,10 @@ export default function ArtifactLinkPage({
             [SEARCH_PARAM_NAMES.CHAT_ID]: file.chat_id,
             ...artifact,
           })
-        : routeWithQuery(`/app/shared/${file.chat_id}`, artifact),
+        : routeWithQuery("/app", {
+            [SEARCH_PARAM_NAMES.SHARED_CHAT_ID]: file.chat_id,
+            ...artifact,
+          }),
       { replace: true }
     );
   }, [file, error, isValidating, artifactId, version, navigation, onLink]);

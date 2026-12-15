@@ -276,7 +276,6 @@
         "src/lib/timeline/chat/message/MemoizedTextComponents.tsx",
         "src/lib/timeline/chat/message/errorHelpers.tsx",
         "src/lib/timeline/chat/message/messageComponents/toolDisplayHelpers.tsx",
-        "src/app/app/shared/[[]chatId]/SharedChatDisplay.tsx",
         "src/app/auth/forgot-password/page.tsx",
         "src/app/auth/impersonate/page.tsx",
         "src/app/auth/login/LoginPage.tsx",

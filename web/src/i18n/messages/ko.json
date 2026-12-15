@@ -13696,6 +13696,9 @@
         "locked": {
           "tooltip": "이 채팅의 소유자만 모델을 변경할 수 있습니다."
         }
+      },
+      "documentTitle": {
+        "text": "{name} (공유됨)"
       }
     },
     "welcome": {

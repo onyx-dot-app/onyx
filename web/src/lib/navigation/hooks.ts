@@ -39,13 +39,10 @@ type AppPositionType =
   | { location: "agent" | "project"; id: number }
   // A prompt fills the new session's input without sending it.
   | { location: "new-session"; userPrompt?: string }
+  // A chat someone shared, opened read-only.
+  | { location: "shared-chat"; id: string }
   | {
-      location:
-        | "more-agents"
-        | "user-settings"
-        | "shared-chat"
-        | "customize"
-        | "automations";
+      location: "more-agents" | "user-settings" | "customize" | "automations";
     };
 
 /** A row id, or null for a parameter that is absent or is not one. */
@@ -92,7 +89,9 @@ function hrefFor(value: AppPositionType): Route {
             [SEARCH_PARAM_NAMES.USER_PROMPT]: value.userPrompt,
           });
     case "shared-chat":
-      return "/app";
+      return routeWithQuery("/app", {
+        [SEARCH_PARAM_NAMES.SHARED_CHAT_ID]: value.id,
+      });
   }
 }
 
@@ -272,7 +271,7 @@ class AppPosition {
    * `useAppDocumentTitle` uses this to decide when the chat name belongs in
    * the document title. `AppPage` uses it to decide when the sources panel may
    * stay open — there the shared arm changes nothing, because shared chats
-   * render through `SharedChatDisplay`, which has no sources panel.
+   * render through `SharedAppPage`, which has no sources panel.
    */
   isChattable(): boolean {
     return this.isChat() || this.isSharedChat();
@@ -318,7 +317,6 @@ export function appPositionOf(
   pathname: string,
   searchParams: URLSearchParams
 ): AppPositionType {
-  if (pathname.startsWith("/app/shared/")) return { location: "shared-chat" };
   if (pathname.startsWith("/app/settings")) {
     return { location: "user-settings" };
   }
@@ -332,6 +330,8 @@ export function appPositionOf(
     return { location: "automations" };
   }
   if (pathname.startsWith("/app/agents")) return { location: "more-agents" };
+  const sharedChatId = searchParams.get(SEARCH_PARAM_NAMES.SHARED_CHAT_ID);
+  if (sharedChatId) return { location: "shared-chat", id: sharedChatId };
   const chatId = searchParams.get(SEARCH_PARAM_NAMES.CHAT_ID);
   const scheduledTaskId =
     searchParams.get(SEARCH_PARAM_NAMES.SCHEDULED_TASK_ID) ?? undefined;

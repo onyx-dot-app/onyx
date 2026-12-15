@@ -13696,6 +13696,9 @@
         "locked": {
           "tooltip": "Somente o proprietário deste chat pode alterar os modelos."
         }
+      },
+      "documentTitle": {
+        "text": "{name} (compartilhado)"
       }
     },
     "welcome": {

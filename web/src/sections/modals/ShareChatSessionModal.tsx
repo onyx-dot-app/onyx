@@ -14,10 +14,14 @@ import SvgLock from "@opal/icons/lock";
 
 import type { IconProps } from "@opal/types";
 import useChatSessions from "@/hooks/useChatSessions";
+import { routeWithQuery } from "@/lib/routes";
+import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 
 function buildShareLink(chatSessionId: string) {
   const baseUrl = `${window.location.protocol}//${window.location.host}`;
-  return `${baseUrl}/app/shared/${chatSessionId}`;
+  return `${baseUrl}${routeWithQuery("/app", {
+    [SEARCH_PARAM_NAMES.SHARED_CHAT_ID]: chatSessionId,
+  })}`;
 }
 
 async function generateShareLink(chatSessionId: string) {

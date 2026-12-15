@@ -16,7 +16,7 @@ import { ValidSources } from "@/lib/connectors/types/source";
 import type { OnyxDocument } from "@/lib/search/types";
 import { fetchChatFile } from "@/lib/chat/svc";
 import { resumeStream } from "@/app/app/services/lib";
-import SharedChatDisplay from "@/app/app/shared/[chatId]/SharedChatDisplay";
+import SharedAppPage from "@/views/SharedAppPage";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { RootLayoutRightPanelSlotContext } from "@opal/layouts";
 
@@ -56,7 +56,10 @@ jest.mock("@/providers/AppBackgroundProvider", () => ({
   useAppBackground: () => ({ hasBackground: false }),
 }));
 jest.mock("@/lib/navigation/hooks", () => ({
-  useAppPosition: () => ({ linkToNewSession: () => ({}) }),
+  useAppPosition: () => ({
+    linkToNewSession: () => ({}),
+    isSharedChat: () => true,
+  }),
 }));
 jest.mock("@/providers/VoiceModeProvider", () => ({
   useVoiceMode: () => ({
@@ -247,10 +250,7 @@ function SharedChatInWorkspace({ children }: { children: ReactNode }) {
 function renderSharedChat(chatSession: BackendChatSession) {
   render(
     <SharedChatInWorkspace>
-      <SharedChatDisplay
-        chatSession={chatSession}
-        persona={{ id: 7 } as Agent}
-      />
+      <SharedAppPage chatSession={chatSession} persona={{ id: 7 } as Agent} />
     </SharedChatInWorkspace>
   );
 }
