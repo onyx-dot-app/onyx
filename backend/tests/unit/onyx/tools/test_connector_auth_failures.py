@@ -31,9 +31,14 @@ from onyx.tools.models import (
     CustomToolErrorInfo,
     ToolContext,
 )
+from onyx.tools.tool_implementations.api_app.openapi_parsing import (
+    openapi_to_method_specs,
+)
+from onyx.tools.tool_implementations.api_app.rest_tool import RestTool
 from onyx.tools.tool_implementations.connectors.connect_card import (
     with_connector_auth_note,
 )
+from onyx.tools.tool_implementations.http_request import ToolResponse
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.question.models import (
     CONNECT_QUESTION_ID,
@@ -44,6 +49,8 @@ from onyx.tools.tool_implementations.question.models import (
 )
 
 MCP_MODULE = "onyx.tools.tool_implementations.mcp.mcp_tool"
+REST_MODULE = "onyx.tools.tool_implementations.api_app.rest_tool"
+HTTP_MODULE = "onyx.tools.tool_implementations.http_request"
 FAILURE = ToolResult(content="Not connected", is_error=True)
 AUTH = ConnectorAuthFailure(
     integration_id=9, integration_name="GitHub", connection_id=7
@@ -171,6 +178,50 @@ def test_an_mcp_call_after_a_failed_sign_in_reads_the_new_sign_in() -> None:
     assert call.call_args.kwargs["connection_headers"]["Authorization"] == (
         "Bearer renewed"
     )
+
+
+def test_an_api_call_after_a_rejected_key_reads_the_new_sign_in() -> None:
+    """The user connects again while the run keeps the tool: its next call
+    sends the new key, not the one that the server rejected."""
+    [method] = openapi_to_method_specs(
+        {
+            "openapi": "3.0.0",
+            "info": {"title": "t", "description": "d", "version": "1.0.0"},
+            "servers": [{"url": "https://api.example"}],
+            "paths": {"/me": {"get": {"summary": "Me", "operationId": "getMe"}}},
+        }
+    )
+    stored = _mcp_tool()._credentials
+    tool = RestTool(
+        integration_id=9,
+        integration_name="GitHub",
+        method_spec=method,
+        base_url="https://api.example",
+        headers={},
+        approval=None,
+        action_id=1,
+        action_key=method.raw_name,
+        credentials=stored,
+        acting_user_id=uuid4(),
+    )
+    renewed = stored.model_copy(update={"headers": {"Authorization": "Bearer new"}})
+
+    def respond(status: int) -> ToolResponse:
+        return ToolResponse(
+            status_code=status, content_type="application/json", body=b"{}"
+        )
+
+    with (
+        patch(f"{REST_MODULE}.send_tool_request", return_value=respond(401)),
+        patch(f"{HTTP_MODULE}.mark_credential_rejected"),
+    ):
+        tool.run(_invocation(), _noted())
+    with (
+        patch(f"{HTTP_MODULE}.resolve_fresh_call_credentials", return_value=renewed),
+        patch(f"{REST_MODULE}.send_tool_request", return_value=respond(200)) as send,
+    ):
+        tool.run(_invocation(), _noted())
+    assert send.call_args.kwargs["headers"]["Authorization"] == "Bearer new"
 
 
 def _saved(

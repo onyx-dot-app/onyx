@@ -130,6 +130,9 @@ class ApiTool(Tool):
         self._parameters = parameters
         self._extra_headers = headers
         self._credentials = credentials
+        # The server rejected the credential: the next call reads the user's
+        # sign-in again.
+        self._rejected = False
         self._acting_user_id = acting_user_id
         self._base_url = base_url
 
@@ -225,7 +228,9 @@ class ApiTool(Tool):
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
         method, url, request_body = self._request(invocation.arguments)
-        credentials = fresh_call_credentials(self._credentials, self._acting_user_id)
+        credentials = fresh_call_credentials(
+            self._credentials, self._acting_user_id, rejected=self._rejected
+        )
         auth = ConnectorAuthFailure(
             integration_id=self._integration_id,
             integration_name=self._integration_name,
@@ -260,6 +265,7 @@ class ApiTool(Tool):
                 is_unreachable=e.is_unreachable,
             )
         note_rejected_credential(response, credentials)
+        self._rejected = response.status_code == 401
         content_type = response.content_type
 
         # Detect HTTP errors — only 401/403 are flagged as auth errors
