@@ -10106,6 +10106,7 @@
       },
       "columns": {
         "name": "名前",
+        "access": "アクセス",
         "state": "状態"
       },
       "empty": {
@@ -15479,6 +15480,7 @@
       "shownColumns": "表示中の列",
       "singleItemSelected": "項目を選択済み",
       "sort": "並べ替え",
+      "sortColumn": "{title}で並べ替え",
       "sortBy": "並べ替え基準",
       "sortingOrder": "並べ替え順",
       "viewSelected": "選択項目を表示",

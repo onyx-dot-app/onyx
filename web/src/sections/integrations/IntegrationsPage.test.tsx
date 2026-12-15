@@ -801,13 +801,15 @@ test.each([
   }
 );
 
-test("shows each integration with its type and its state", async () => {
+test("shows each integration with its type and its access, or what it waits for", async () => {
   mockList();
   render(<IntegrationsPage />);
 
   const table = await screen.findByRole("table", { name: copy.title });
-  for (const column of Object.values(copy.columns))
-    expect(within(table).getByText(column)).toBeInTheDocument();
+  for (const column of [copy.columns.name, copy.columns.access])
+    expect(
+      within(table).getByRole("columnheader", { name: column })
+    ).toBeInTheDocument();
 
   const row = within(within(table).getByRole("row", { name: "Open Linear" }));
   expect(row.getByText(kindCopy.mcp_server)).toBeInTheDocument();
@@ -860,7 +862,7 @@ test("on a phone the list shows only the name", async () => {
     const table = await screen.findByRole("table");
     await waitFor(() =>
       expect(
-        within(table).queryByText(copy.columns.state)
+        within(table).queryByText(copy.columns.access)
       ).not.toBeInTheDocument()
     );
     expect(within(table).getByText(copy.columns.name)).toBeInTheDocument();
@@ -951,6 +953,82 @@ test("lists an integration that needs setup first", async () => {
     .map((row) => row.textContent ?? "");
   expect(names[0]).toContain("Reports API");
   expect(names[1]).toContain("Linear");
+});
+
+function rowNames(table: HTMLElement): string[] {
+  return within(table)
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => row.getAttribute("aria-label") ?? "");
+}
+
+test.each([
+  {
+    column: copy.columns.name,
+    ascending: ["Open Linear", "Open Notion", "Open Reports API"],
+  },
+  {
+    // By the shown label: Available, Needs setup, Not available.
+    column: copy.columns.access,
+    ascending: ["Open Linear", "Open Notion", "Open Reports API"],
+  },
+])(
+  "sorting by $column toggles ascending, descending, then the default order",
+  async ({ column, ascending }) => {
+    const user = setupUser({
+      pointerEventsCheck: PointerEventsCheckLevel.Never,
+    });
+    mockList({
+      "/api/admin/integrations": [
+        linear,
+        { ...reports, setup_reason: null, state: "off" },
+      ],
+      "/api/integrations/catalog": [NOTION_ENTRY],
+    });
+    render(<IntegrationsPage />);
+    const table = await screen.findByRole("table", { name: copy.title });
+    await within(table).findByRole("row", { name: "Open Notion" });
+    // The integrations by name, then the catalog entries.
+    const initial = ["Open Linear", "Open Reports API", "Open Notion"];
+    expect(rowNames(table)).toEqual(initial);
+
+    const header = within(table).getByRole("columnheader", { name: column });
+    const sort = within(header).getByRole("button", {
+      name: messages.opal.table.sortColumn.replace("{title}", column),
+    });
+    await user.click(sort);
+    expect(rowNames(table)).toEqual(ascending);
+    expect(header).toHaveAttribute("aria-sort", "ascending");
+    await user.click(sort);
+    expect(rowNames(table)).toEqual([...ascending].reverse());
+    expect(header).toHaveAttribute("aria-sort", "descending");
+    await user.click(sort);
+    expect(rowNames(table)).toEqual(initial);
+    expect(header).toHaveAttribute("aria-sort", "none");
+  }
+);
+
+test("the name column resizes against the access column", async () => {
+  mockList();
+  render(<IntegrationsPage />);
+  const table = await screen.findByRole("table", { name: copy.title });
+  const handle = (name: string) =>
+    within(table)
+      .getByRole("columnheader", { name })
+      .querySelector(".cursor-col-resize");
+  expect(handle(copy.columns.name)).toBeInTheDocument();
+  // The last data column has only the fixed actions column after it.
+  expect(handle(copy.columns.access)).not.toBeInTheDocument();
+});
+
+test("the name column keeps 200px in a narrow table", async () => {
+  jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(320);
+  mockList();
+  render(<IntegrationsPage />);
+  const table = await screen.findByRole("table", { name: copy.title });
+  expect(
+    within(table).getByRole("columnheader", { name: copy.columns.name })
+  ).toHaveStyle({ width: "200px" });
 });
 
 test("filters by kind and by search", async () => {

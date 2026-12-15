@@ -10106,6 +10106,7 @@
       },
       "columns": {
         "name": "名称",
+        "access": "访问权限",
         "state": "状态"
       },
       "empty": {
@@ -15479,6 +15480,7 @@
       "shownColumns": "显示的列",
       "singleItemSelected": "已选择项目",
       "sort": "排序",
+      "sortColumn": "按{title}排序",
       "sortBy": "排序依据",
       "sortingOrder": "排序方向",
       "viewSelected": "查看已选",

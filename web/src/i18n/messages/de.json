@@ -10106,6 +10106,7 @@
       },
       "columns": {
         "name": "Name",
+        "access": "Zugriff",
         "state": "Status"
       },
       "empty": {
@@ -15479,6 +15480,7 @@
       "shownColumns": "Angezeigte Spalten",
       "singleItemSelected": "Element ausgewählt",
       "sort": "Sortieren",
+      "sortColumn": "Nach {title} sortieren",
       "sortBy": "Sortieren nach",
       "sortingOrder": "Sortierrichtung",
       "viewSelected": "Auswahl anzeigen",

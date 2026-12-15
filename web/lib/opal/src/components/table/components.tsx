@@ -29,7 +29,7 @@ import type { WidthConfig } from "@opal/components/table/hooks/useColumnWidths";
 import type { ColumnDef } from "@tanstack/react-table";
 import { cn } from "@opal/utils";
 import { useOpalStrings } from "@opal/strings";
-import { resolveColumn } from "@opal/components/table/columns";
+import { renderCell, resolveColumn } from "@opal/components/table/columns";
 import type {
   DataTableProps as BaseDataTableProps,
   DataTableFooterConfig,
@@ -620,10 +620,7 @@ export function Table<TData>(props: DataTableProps<TData>) {
                             type="cell"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            {flexRender(
-                              cell.column.columnDef.cell,
-                              cell.getContext()
-                            )}
+                            {renderCell(cell)}
                           </ActionsContainer>
                         );
                       }
@@ -639,10 +636,7 @@ export function Table<TData>(props: DataTableProps<TData>) {
                             cellColDef?.kind === "data" && cellColDef.truncate
                           }
                         >
-                          {flexRender(
-                            cell.column.columnDef.cell,
-                            cell.getContext()
-                          )}
+                          {renderCell(cell)}
                         </TableCell>
                       );
                     })}
