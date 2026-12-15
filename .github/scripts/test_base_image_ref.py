@@ -97,6 +97,18 @@ class BrowserUpdateTests(unittest.TestCase):
             self.assertEqual(result.stdout, "")
             self.assertEqual(installer.read_text().splitlines(), after)
 
+    def test_a_stable_rollback_does_not_downgrade_the_pin(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            installer = Path(directory) / INSTALLER.name
+            shutil.copyfile(INSTALLER, installer)
+            before = installer.read_text()
+
+            result = update_browser(installer, "1.0.0.0")
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, "")
+            self.assertEqual(installer.read_text(), before)
+
     def test_an_installer_missing_a_pin_fails(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             installer = Path(directory) / INSTALLER.name
