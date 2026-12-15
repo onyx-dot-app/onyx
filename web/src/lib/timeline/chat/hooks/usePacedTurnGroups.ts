@@ -28,6 +28,8 @@ const TOOL_START_PACKET_TYPES = new Set<PacketType>([
   PacketType.APPLY_PATCH_START,
   PacketType.POSTGRES_TOOL_START,
   PacketType.PUBLISH_FILES_START,
+  PacketType.WIDGET_GUIDE_START,
+  PacketType.SHOW_WIDGET_START,
 ]);
 
 /**

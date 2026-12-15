@@ -223,6 +223,9 @@
       "fileReader": {
         "label": "Dateileser"
       },
+      "visuals": {
+        "label": "Visualisierungen"
+      },
       "addMemory": {
         "label": "Erinnerungen"
       }
@@ -12364,6 +12367,43 @@
           "label": "Scrollbares Diagramm"
         }
       },
+      "widget": {
+        "label": "Visualisierung",
+        "showCode": "Code anzeigen",
+        "showVisual": "Visualisierung anzeigen",
+        "download": "{fileName} herunterladen",
+        "drawing": "Wird gezeichnet · {size}",
+        "notice": {
+          "stopped": "Gestoppt",
+          "failed": "Diese Visualisierung konnte nicht gezeichnet werden",
+          "timeout": "Diese Visualisierung wurde nicht geladen",
+          "navigated": "Diese Visualisierung wollte ihren Rahmen verlassen",
+          "runtimeError": "Diese Visualisierung hat einen Fehler"
+        },
+        "step": {
+          "drawing": "{title} wird gezeichnet",
+          "drawingUntitled": "Visualisierung wird gezeichnet",
+          "drew": "{title} gezeichnet",
+          "stopped": "Zeichnen gestoppt",
+          "failed": "Die Visualisierung konnte nicht gezeichnet werden"
+        },
+        "guide": {
+          "reading": "Leitfaden für Visualisierungen wird gelesen",
+          "read": "Leitfaden für Visualisierungen gelesen",
+          "readModules": "Leitfaden für Visualisierungen gelesen: {modules}",
+          "failed": "Der Leitfaden für Visualisierungen konnte nicht gelesen werden"
+        },
+        "prompt": {
+          "label": "Nachricht der Visualisierung",
+          "title": "Die Visualisierung möchte diese Nachricht senden",
+          "changed": "Die Visualisierung hat ihre Nachricht geändert",
+          "characters": "{count, plural, one {# Zeichen} other {# Zeichen}}",
+          "queued": "Wird nach der aktuellen Antwort gesendet",
+          "queueUnavailable": "Diese Nachricht kann nicht auf die aktuelle Antwort warten. Versuchen Sie es nach deren Ende erneut.",
+          "send": "Senden",
+          "cancel": "Abbrechen"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "Warten Sie, bis die Agentennachricht abgeschlossen ist"
@@ -12495,6 +12535,9 @@
           "generatingImages": {
             "label": "Bilder werden generiert..."
           },
+          "drawingVisual": {
+            "label": "Visualisierung wird gezeichnet..."
+          },
           "generatingPlan": {
             "label": "Erstellt Plan..."
           },
@@ -12506,6 +12549,9 @@
           },
           "readingFile": {
             "label": "Liest Datei..."
+          },
+          "readingVisualsGuide": {
+            "label": "Leitfaden für Visualisierungen wird gelesen..."
           },
           "researching": {
             "label": "Recherchiert..."
@@ -12751,6 +12797,7 @@
           "skill": "{count, plural, one {einen Skill verwendet} other {# Skills verwendet}}",
           "tool": "{count, plural, one {ein Tool verwendet} other {# Tools verwendet}}",
           "image": "Bilder erstellt",
+          "visual": "{count, plural, one {eine Visualisierung gezeichnet} other {# Visualisierungen gezeichnet}}",
           "memory": "Erinnerung aktualisiert"
         },
         "stepFailed": {

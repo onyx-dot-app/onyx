@@ -50,6 +50,11 @@ import {
   CurrentChatRightPanel,
 } from "@/sections/chat/ChatRightPanel";
 import { PublishedFilesPanelContext } from "@/sections/chat/PublishedFileCards";
+import {
+  WidgetPromptContext,
+  type WidgetPromptTarget,
+} from "@/sections/chat/WidgetCard";
+import { composerTurnSettings } from "@/lib/chat/pendingTurn";
 import useChatController from "@/hooks/useChatController";
 import { useDropNewChatChromeOnOpen } from "@/lib/chat/browser/hooks";
 import useMultiModelChat from "@/hooks/useMultiModelChat";
@@ -771,6 +776,52 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     ]
   );
 
+  // A visual's message takes the composer's paths: a send when the chat is
+  // idle, the chat's queue while a response runs.
+  const responding =
+    currentChatState === "loading" || currentChatState === "streaming";
+  const { currentLlm, hasTemperatureOverride, temperature } = llmManager;
+  const widgetPromptTarget = useMemo<WidgetPromptTarget>(
+    () => ({
+      responding,
+      canQueue:
+        queue.enabled &&
+        !queue.busy &&
+        !queue.needsResponseSelection &&
+        !multiModel.isMultiModelActive,
+      send: (text) =>
+        onSubmit({
+          message: text,
+          mentions: [],
+          currentMessageFiles: [],
+          selectedModels: multiModel.isMultiModelActive
+            ? multiModel.selectedModels
+            : undefined,
+        }),
+      queue: (text) => {
+        void queue.submit(
+          { message: text, mentions: [] },
+          "queue",
+          composerTurnSettings({
+            currentLlm,
+            hasTemperatureOverride,
+            temperature,
+          })
+        );
+      },
+    }),
+    [
+      responding,
+      queue,
+      onSubmit,
+      currentLlm,
+      hasTemperatureOverride,
+      temperature,
+      multiModel.isMultiModelActive,
+      multiModel.selectedModels,
+    ]
+  );
+
   // A stable element, so the panel's memo holds while messages stream
   const sourcesView = useMemo(
     () =>
@@ -1009,18 +1060,20 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                             }
                             footer={<ChatComposerSpacer />}
                           >
-                            <ChatUI
-                              activeAgent={activeAgent!}
-                              llmManager={llmManager}
-                              setPresentingDocument={presentInPanel}
-                              onSubmit={onSubmit}
-                              onMessageSelection={onMessageSelection}
-                              stopGenerating={stopGenerating}
-                              onResubmit={handleResubmitLastMessage}
-                              anchorNodeId={anchorNodeId}
-                              wideChat={wideChatActive}
-                              onEditMessage={editMessage}
-                            />
+                            <WidgetPromptContext.Provider value={widgetPromptTarget}>
+                              <ChatUI
+                                activeAgent={activeAgent!}
+                                llmManager={llmManager}
+                                setPresentingDocument={presentInPanel}
+                                onSubmit={onSubmit}
+                                onMessageSelection={onMessageSelection}
+                                stopGenerating={stopGenerating}
+                                onResubmit={handleResubmitLastMessage}
+                                anchorNodeId={anchorNodeId}
+                                wideChat={wideChatActive}
+                                onEditMessage={editMessage}
+                              />
+                            </WidgetPromptContext.Provider>
                           </ChatScrollContainer>
                         )}
                       </Section>

@@ -34,6 +34,7 @@ import type {
   PendingChatMessage,
   UnsentMessage,
 } from "@/lib/chat/types";
+import { composerTurnSettings } from "@/lib/chat/pendingTurn";
 import { MAX_MENTIONS_PER_MESSAGE } from "@/lib/chat/types";
 import {
   useDraft,
@@ -999,17 +1000,7 @@ const AppInputBar = React.memo(function AppInputBar({
       await queue.submit(
         { ...composed, message: composed.message.trim() },
         delivery,
-        {
-          llmOverride: {
-            model_provider: llmManager.currentLlm.name,
-            model_version: llmManager.currentLlm.modelName,
-            model_configuration_id:
-              llmManager.currentLlm.modelConfigurationId ?? null,
-            temperature: llmManager.hasTemperatureOverride
-              ? llmManager.temperature
-              : undefined,
-          },
-        }
+        composerTurnSettings(llmManager)
       )
     )
       return;

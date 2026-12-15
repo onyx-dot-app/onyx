@@ -223,6 +223,9 @@
       "fileReader": {
         "label": "File Reader"
       },
+      "visuals": {
+        "label": "Visuals"
+      },
       "addMemory": {
         "label": "Memory"
       }
@@ -12364,6 +12367,43 @@
           "label": "Scrollable diagram"
         }
       },
+      "widget": {
+        "label": "Visual",
+        "showCode": "Show code",
+        "showVisual": "Show visual",
+        "download": "Download {fileName}",
+        "drawing": "Drawing · {size}",
+        "notice": {
+          "stopped": "Stopped",
+          "failed": "Could not draw this visual",
+          "timeout": "This visual did not load",
+          "navigated": "This visual tried to leave its frame",
+          "runtimeError": "This visual has an error"
+        },
+        "step": {
+          "drawing": "Drawing {title}",
+          "drawingUntitled": "Drawing a visual",
+          "drew": "Drew {title}",
+          "stopped": "Stopped drawing",
+          "failed": "Could not draw the visual"
+        },
+        "guide": {
+          "reading": "Reading the visuals guide",
+          "read": "Read the visuals guide",
+          "readModules": "Read the visuals guide: {modules}",
+          "failed": "Could not read the visuals guide"
+        },
+        "prompt": {
+          "label": "Message from the visual",
+          "title": "The visual asks to send this message",
+          "changed": "The visual changed its message",
+          "characters": "{count, plural, one {# character} other {# characters}}",
+          "queued": "Sends after the current response",
+          "queueUnavailable": "This message cannot wait for the current response. Try again when it ends.",
+          "send": "Send",
+          "cancel": "Cancel"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "Wait for agent message to complete"
@@ -12495,6 +12535,9 @@
           "generatingImages": {
             "label": "Generating images..."
           },
+          "drawingVisual": {
+            "label": "Drawing a visual..."
+          },
           "generatingPlan": {
             "label": "Generating plan..."
           },
@@ -12506,6 +12549,9 @@
           },
           "readingFile": {
             "label": "Reading file..."
+          },
+          "readingVisualsGuide": {
+            "label": "Reading the visuals guide..."
           },
           "researching": {
             "label": "Researching..."
@@ -12751,6 +12797,7 @@
           "skill": "{count, plural, one {used a skill} other {used # skills}}",
           "tool": "{count, plural, one {used a tool} other {used # tools}}",
           "image": "made images",
+          "visual": "{count, plural, one {drew a visual} other {drew # visuals}}",
           "memory": "updated memory"
         },
         "stepFailed": {

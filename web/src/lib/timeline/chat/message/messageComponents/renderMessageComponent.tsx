@@ -7,6 +7,7 @@ import {
   PacketType,
   ReasoningPacket,
   SearchToolStart,
+  SHOW_WIDGET_TOOL_TYPE,
   StopReason,
   ToolCallArgumentDelta,
 } from "@/app/app/services/streamingModels";
@@ -49,6 +50,10 @@ import {
   ScheduledTaskToolRenderer,
 } from "@/lib/timeline/chat/renderers/scheduledTasks/ScheduledTaskToolRenderer";
 import { FileReaderToolRenderer } from "@/lib/timeline/chat/renderers/filereader/FileReaderToolRenderer";
+import {
+  ShowWidgetToolRenderer,
+  WidgetGuideToolRenderer,
+} from "@/lib/timeline/chat/renderers/widget/WidgetToolRenderers";
 import { FetchToolRenderer } from "@/lib/timeline/chat/renderers/fetch/FetchToolRenderer";
 import { MemoryToolRenderer } from "@/lib/timeline/chat/renderers/memory/MemoryToolRenderer";
 import { PostgresToolRenderer } from "@/lib/timeline/chat/renderers/postgres/PostgresToolRenderer";
@@ -100,6 +105,18 @@ function isPythonToolPacket(packet: Packet) {
         (packet.obj as ToolCallArgumentDelta).tool_type
       ))
   );
+}
+
+function isShowWidgetPacket(packet: Packet) {
+  return (
+    packet.obj.type === PacketType.SHOW_WIDGET_START ||
+    (packet.obj.type === PacketType.TOOL_CALL_ARGUMENT_DELTA &&
+      packet.obj.tool_type === SHOW_WIDGET_TOOL_TYPE)
+  );
+}
+
+function isWidgetGuidePacket(packet: Packet) {
+  return packet.obj.type === PacketType.WIDGET_GUIDE_START;
 }
 
 function isCustomToolPacket(packet: Packet) {
@@ -197,6 +214,12 @@ export function findRenderer(
   if (packets.some(isFileReaderToolPacket)) {
     return FileReaderToolRenderer;
   }
+  if (packets.some(isShowWidgetPacket)) {
+    return ShowWidgetToolRenderer;
+  }
+  if (packets.some(isWidgetGuidePacket)) {
+    return WidgetGuideToolRenderer;
+  }
   if (packets.some(isExecToolPacket)) {
     return ExecToolRenderer;
   }
@@ -263,6 +286,7 @@ export type RunStepKind =
   | "skill"
   | "tool"
   | "image"
+  | "visual"
   | "memory";
 
 // Built on first use: a renderer that draws nested steps imports this
@@ -289,6 +313,7 @@ function getRunStepKinds(): Map<MessageRenderer<any, any>, RunStepKind> {
     [SkillToolRenderer, "skill"],
     [CustomToolRenderer, "tool"],
     [ImageToolRenderer, "image"],
+    [ShowWidgetToolRenderer, "visual"],
     [MemoryToolRenderer, "memory"],
   ]);
   return runStepKinds;

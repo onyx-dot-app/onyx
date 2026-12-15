@@ -1076,7 +1076,7 @@ describe("packetProcessor", () => {
       ];
       const result = processPackets(state, packets);
 
-      expect(result.generatedImages.length).toBe(2);
+      expect(result.placedOutputs.length).toBe(2);
     });
 
     test("collects images from nested image calls", () => {
@@ -1104,11 +1104,11 @@ describe("packetProcessor", () => {
       ];
       const result = processPackets(state, packets);
 
-      expect(result.generatedImages.map((i) => i.file_id)).toEqual([
-        "top-0",
-        "top-1",
-        "nested-0",
-      ]);
+      expect(
+        result.placedOutputs.flatMap((output) =>
+          output.kind === "image" ? [output.file_id] : []
+        )
+      ).toEqual(["top-0", "top-1", "nested-0"]);
     });
 
     test("deduplicates images from repeated DELTA packets", () => {
@@ -1121,7 +1121,120 @@ describe("packetProcessor", () => {
       ];
       const result = processPackets(state, packets);
 
-      expect(result.generatedImages.length).toBe(2);
+      expect(result.placedOutputs.length).toBe(2);
+    });
+  });
+
+  describe("visuals", () => {
+    const widgetDelta = (
+      argument_deltas: Record<string, string>,
+      placement = { turn_index: 1 }
+    ) =>
+      createPacket(PacketType.TOOL_CALL_ARGUMENT_DELTA, placement, {
+        tool_type: "show_widget",
+        tool_id: "call-1",
+        argument_deltas,
+      });
+    const widgetStart = (code: string, complete = true) =>
+      createPacket(
+        PacketType.SHOW_WIDGET_START,
+        { turn_index: 1 },
+        { title: "sales_chart", widget_code: code, complete }
+      );
+    const widgets = (packets: Packet[]) =>
+      processPackets(createInitialState(1), packets).placedOutputs;
+
+    test("collects the streamed title and code, then completes at its call", () => {
+      const state = createInitialState(1);
+      let result = processPackets(state, [
+        widgetDelta({ title: "sales_" }),
+        widgetDelta({ title: "chart", widget_code: "<svg>" }),
+      ]);
+      expect(result.placedOutputs).toEqual([
+        {
+          kind: "widget",
+          turnIndex: 1,
+          tabIndex: 0,
+          subTurnIndex: null,
+          title: "sales_chart",
+          code: "<svg>",
+          state: "streaming",
+        },
+      ]);
+      // A streaming call is a step before its start packet.
+      expect(result.toolGroups.map((group) => group.turn_index)).toEqual([1]);
+      const streaming = result.placedOutputs;
+
+      result = processPackets(result, [
+        widgetDelta({ title: "sales_" }),
+        widgetDelta({ title: "chart", widget_code: "<svg>" }),
+        widgetStart("<svg></svg>"),
+      ]);
+      expect(result.placedOutputs).toEqual([
+        expect.objectContaining({ code: "<svg></svg>", state: "complete" }),
+      ]);
+      // A new array, so memoized consumers see the change.
+      expect(result.placedOutputs).not.toBe(streaming);
+    });
+
+    test("a replayed start packet alone gives the whole visual", () => {
+      expect(widgets([widgetStart("<svg></svg>")])).toEqual([
+        expect.objectContaining({
+          title: "sales_chart",
+          code: "<svg></svg>",
+          state: "complete",
+        }),
+      ]);
+    });
+
+    test("a call that the run stopped is stopped, with its partial code", () => {
+      expect(
+        widgets([widgetDelta({ widget_code: "<svg" }), createStopPacket()])
+      ).toEqual([expect.objectContaining({ code: "<svg", state: "stopped" })]);
+      expect(widgets([widgetStart("<svg", false)])).toEqual([
+        expect.objectContaining({ code: "<svg", state: "stopped" }),
+      ]);
+    });
+
+    test("a wait for the user does not stop a visual", () => {
+      expect(
+        widgets([
+          widgetDelta({ widget_code: "<svg" }),
+          createStopPacket(StopReason.AWAITING_USER),
+        ])
+      ).toEqual([expect.objectContaining({ state: "streaming" })]);
+    });
+
+    test("an error at the call fails the visual", () => {
+      expect(
+        widgets([
+          widgetDelta({ widget_code: "<svg" }),
+          createPacket(PacketType.ERROR, { turn_index: 1 }, { message: "x" }),
+          createPacket(PacketType.SECTION_END, { turn_index: 1 }),
+        ])
+      ).toEqual([expect.objectContaining({ state: "failed" })]);
+    });
+
+    test("each call keeps its own visual", () => {
+      expect(
+        widgets([
+          widgetDelta({ widget_code: "<svg>a" }),
+          widgetDelta({ widget_code: "<svg>b" }, { turn_index: 2 }),
+        ]).map((output) => output.kind === "widget" && output.code)
+      ).toEqual(["<svg>a", "<svg>b"]);
+    });
+
+    test("the guide step is a tool step", () => {
+      const result = processPackets(createInitialState(1), [
+        createPacket(
+          PacketType.WIDGET_GUIDE_START,
+          { turn_index: 0 },
+          { modules: ["chart"] }
+        ),
+      ]);
+      expect(result.toolGroupKeys.has("0-0")).toBe(true);
+      expect(result.toolGroups).toHaveLength(1);
+      expect(result.placedOutputs).toEqual([]);
     });
   });
 
@@ -1374,7 +1487,7 @@ describe("packetProcessor", () => {
       ];
       const result = processPackets(state, packets);
 
-      expect(result.generatedImages.length).toBe(1);
+      expect(result.placedOutputs.length).toBe(1);
       expect(result.finalAnswerComing).toBe(false);
       expect(result.toolGroupKeys.has("0-0")).toBe(true);
     });
@@ -1595,9 +1708,11 @@ describe("packetProcessor", () => {
           response_ended: true,
         });
         expect(result.finalAnswerComing).toBe(true);
-        expect(result.generatedImages.map((i) => i.file_id)).toEqual([
-          "closing-0",
-        ]);
+        expect(
+          result.placedOutputs.flatMap((output) =>
+            output.kind === "image" ? [output.file_id] : []
+          )
+        ).toEqual(["closing-0"]);
       });
 
       test("a replayed response gives the same steps as the live one", () => {
@@ -1626,7 +1741,7 @@ describe("packetProcessor", () => {
         expect(replay.groupKeysWithSectionEnd).toEqual(
           live.groupKeysWithSectionEnd
         );
-        expect(replay.generatedImages).toEqual(live.generatedImages);
+        expect(replay.placedOutputs).toEqual(live.placedOutputs);
         expect(live.finalAnswerComing).toBe(true);
         expect(replay.finalAnswerComing).toBe(true);
       });

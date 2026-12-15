@@ -604,6 +604,31 @@
   `{{DIAGRAM_GUIDANCE}}` (`backend/onyx/prompts/chat_prompts.py`) tells the
   model that Mermaid blocks render (`backend/onyx/chat/agent.py:DIAGRAM_CLIENT_ORIGINS`);
   other clients show the source as code and get nothing.
+- **A user sees a visual that the model drew.** A `show_widget` call (the
+  Visuals tool) shows a card right after its step, placed like a generated
+  image (`ProcessorState.placedOutputs`). While the arguments stream
+  (`tool_call_argument_delta` with `tool_type: "show_widget"`), the card shows
+  the amount written and a toggle to the code. `show_widget_start` completes
+  it, also on replay; `complete: false`, a stop or an error leaves the partial
+  code with a notice. `sections/chat/WidgetCard.tsx` mounts the visual near the
+  view, once, in `<iframe srcdoc sandbox="allow-scripts">`, and keeps it
+  mounted while the code shows. `lib/widgets/document.ts` builds the document:
+  a fixed prologue (doctype, a CSP that names the page's absolute origin and
+  allows only inline code and `/widget-libs/` scripts, the theme style, and the
+  bridge script of `lib/widgets/bridge.ts`), then the code. Only messages that
+  `lib/widgets/messages.ts:parseWidgetMessage` accepts (from that frame, origin
+  `"null"`, a known shape and size) reach the card. No `ready` in 5 s, or a
+  second frame load (the visual navigated), replaces the visual with its code.
+  A theme change posts `theme` to the frame instead of a new document. A
+  visual's `sendPrompt` shows its text in a confirm row only when the frame
+  has focus, at most once a second, without invisible characters; Send waits
+  1 s after each new text, and sends through `WidgetPromptContext`, which
+  `views/AppPage.tsx` provides (normal send, or the chat's queue while a
+  response runs). Shared chats provide no context, so their visuals send
+  nothing. The guide step (`widget_guide_start`) is one line with the
+  modules. `web/tools/prepare-public-assets.cjs` copies the Chart.js and D3 UMD
+  builds into the gitignored `/widget-libs/` folder of the web app's public
+  files before `dev` and `build`.
 - **A user rates, copies or shares an answer.** Copy renders rich text from the answer Markdown
   so code and tables keep their structure without chat controls. Its plain text
   uses tabs between table cells so a spreadsheet keeps the columns. Each answer table
@@ -863,7 +888,9 @@ step. `MESSAGE_START` makes an answer group. Debug and control packets
 that arrive first do not decide the kind. `buildGroupsFromKeys` drops a group with no packet in
 `CONTENT_PACKET_TYPES_SET`. Citation and stop packets update state instead of
 making their own step. Generated images accumulate across tool steps, unique
-by file ID, and render once, inline right after the step that made them
+by file ID, and render once, inline right after the step that made them; a
+visual is placed the same way, one per `show_widget` call
+(`ProcessorState.placedOutputs`)
 (`web/src/lib/timeline/chat/message/messageComponents/AgentMessage.tsx:buildSectionSegments`), as soon as they arrive. An image
 ends its step's run, so a later step starts a new run card. Later tool
 calls do not hide them. An image call does not mark the answer as final;

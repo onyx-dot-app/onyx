@@ -10,7 +10,7 @@ import { CitationMap } from "@/app/app/types";
 import { OnyxDocument } from "@/lib/search/types";
 import {
   ProcessorState,
-  PlacedImage,
+  PlacedOutput,
   PlacedPublishedFile,
   GroupedPacket,
   createInitialState,
@@ -43,7 +43,8 @@ export interface UsePacketProcessorResult {
   stopReason: StopReason | undefined;
   /** Packets through the latest accepted user message. */
   acceptedPacketCount: number;
-  generatedImages: PlacedImage[];
+  /** Images and visuals, each placed at the call that made it. */
+  placedOutputs: PlacedOutput[];
   publishedFiles: PlacedPublishedFile[];
   /** The skills that each skill file tool call saved, in arrival order. */
   savedSkillIds: string[];
@@ -185,7 +186,7 @@ export function usePacketProcessor(
     stopPacketSeen: state.stopPacketSeen,
     stopReason: state.stopReason,
     acceptedPacketCount: state.acceptedPacketCount,
-    generatedImages: state.generatedImages,
+    placedOutputs: state.placedOutputs,
     publishedFiles: state.publishedFiles,
     savedSkillIds: state.savedSkillIds,
     finalAnswerComing: state.finalAnswerComing,

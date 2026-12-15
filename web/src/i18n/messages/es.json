@@ -223,6 +223,9 @@
       "fileReader": {
         "label": "Lector de archivos"
       },
+      "visuals": {
+        "label": "Visuales"
+      },
       "addMemory": {
         "label": "Memoria"
       }
@@ -12364,6 +12367,43 @@
           "label": "Diagrama desplazable"
         }
       },
+      "widget": {
+        "label": "Visual",
+        "showCode": "Mostrar código",
+        "showVisual": "Mostrar visual",
+        "download": "Descargar {fileName}",
+        "drawing": "Dibujando · {size}",
+        "notice": {
+          "stopped": "Detenido",
+          "failed": "No se pudo dibujar este visual",
+          "timeout": "Este visual no se cargó",
+          "navigated": "Este visual intentó salir de su marco",
+          "runtimeError": "Este visual tiene un error"
+        },
+        "step": {
+          "drawing": "Dibujando {title}",
+          "drawingUntitled": "Dibujando un visual",
+          "drew": "Se dibujó {title}",
+          "stopped": "Dibujo detenido",
+          "failed": "No se pudo dibujar el visual"
+        },
+        "guide": {
+          "reading": "Leyendo la guía de visuales",
+          "read": "Se leyó la guía de visuales",
+          "readModules": "Se leyó la guía de visuales: {modules}",
+          "failed": "No se pudo leer la guía de visuales"
+        },
+        "prompt": {
+          "label": "Mensaje del visual",
+          "title": "El visual quiere enviar este mensaje",
+          "changed": "El visual cambió su mensaje",
+          "characters": "{count, plural, one {# carácter} other {# caracteres}}",
+          "queued": "Se envía después de la respuesta actual",
+          "queueUnavailable": "Este mensaje no puede esperar a la respuesta actual. Inténtalo de nuevo cuando termine.",
+          "send": "Enviar",
+          "cancel": "Cancelar"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "Espera a que el mensaje del agente termine"
@@ -12495,6 +12535,9 @@
           "generatingImages": {
             "label": "Generando imágenes..."
           },
+          "drawingVisual": {
+            "label": "Dibujando un visual..."
+          },
           "generatingPlan": {
             "label": "Generando plan..."
           },
@@ -12506,6 +12549,9 @@
           },
           "readingFile": {
             "label": "Leyendo archivo..."
+          },
+          "readingVisualsGuide": {
+            "label": "Leyendo la guía de visuales..."
           },
           "researching": {
             "label": "Investigando..."
@@ -12751,6 +12797,7 @@
           "skill": "{count, plural, one {usó una habilidad} other {usó # habilidades}}",
           "tool": "{count, plural, one {usó una herramienta} other {usó # herramientas}}",
           "image": "creó imágenes",
+          "visual": "{count, plural, one {dibujó un visual} other {dibujó # visuales}}",
           "memory": "actualizó la memoria"
         },
         "stepFailed": {

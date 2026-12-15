@@ -80,7 +80,7 @@
 }
 
 /* The surface of code and diagrams in either speaker's message. The panel,
-   a diagram's large view and the diagram theme (`mermaidTheme.ts`) read it. */
+   a diagram's large view, a visual and the diagram theme (`mermaidTheme.ts`) read it. */
 :root {
   --answer-code-surface: var(--background-tint-00);
 }
@@ -89,12 +89,14 @@
   --answer-code-surface: var(--background-neutral-01);
 }
 
-.opal-code-panel:has(> :is(.answer-code-source, .answer-mermaid)) {
+.opal-code-panel:has(> :is(.answer-code-source, .answer-mermaid, .answer-widget)) {
   background: var(--answer-code-surface);
 }
 
 .dark
-  .opal-code-panel:has(> :is(.answer-code-source, .answer-mermaid))
+  .opal-code-panel:has(
+    > :is(.answer-code-source, .answer-mermaid, .answer-widget)
+  )
   > .opal-code-panel-header {
   background: var(--background-neutral-02);
 }
@@ -464,4 +466,37 @@ pre[class*="language-"] {
 .markdown-table-copy-surface {
   border-radius: 0.5rem;
   background: var(--background-neutral-01);
+}
+
+/* A visual fills the column; its height follows its content. */
+.answer-widget-frame {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+}
+
+.answer-widget-pending {
+  display: flex;
+  min-height: 5rem;
+  align-items: center;
+  justify-content: center;
+}
+
+/* A visual's message shows whole, in about 12 lines that scroll. */
+.answer-widget-prompt {
+  padding: 0.75rem;
+  border: 0.5px solid var(--border-01);
+  border-radius: var(--radius-08);
+  background: var(--background-tint-01);
+}
+
+.answer-widget-prompt-text {
+  max-height: 18rem;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-05);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
 }

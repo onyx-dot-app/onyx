@@ -148,6 +148,40 @@ describe("useTimelineHeader", () => {
 
     rerender({ packets: [delta("generate_image")] });
     expect(result.current.headerText).toBe("header.generatingImages.label");
+
+    rerender({ packets: [delta("show_widget")] });
+    expect(result.current.headerText).toBe("header.drawingVisual.label");
+  });
+
+  it("names the visuals steps", () => {
+    const { result, rerender } = renderHook(
+      ({ packets }: { packets: Packet[] }) => useTimelineHeader(group(packets)),
+      {
+        initialProps: {
+          packets: [
+            {
+              placement: { turn_index: 0 },
+              obj: { type: PacketType.WIDGET_GUIDE_START, modules: [] },
+            },
+          ] as Packet[],
+        },
+      }
+    );
+    expect(result.current.headerText).toBe("header.readingVisualsGuide.label");
+    rerender({
+      packets: [
+        {
+          placement: { turn_index: 0 },
+          obj: {
+            type: PacketType.SHOW_WIDGET_START,
+            title: "t",
+            widget_code: "<svg>",
+            complete: true,
+          },
+        },
+      ],
+    });
+    expect(result.current.headerText).toBe("header.drawingVisual.label");
   });
 
   it("names the program a command runs", () => {

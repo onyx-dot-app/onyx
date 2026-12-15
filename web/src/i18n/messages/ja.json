@@ -223,6 +223,9 @@
       "fileReader": {
         "label": "ファイルリーダー"
       },
+      "visuals": {
+        "label": "ビジュアル"
+      },
       "addMemory": {
         "label": "メモリ"
       }
@@ -12364,6 +12367,43 @@
           "label": "スクロールできる図"
         }
       },
+      "widget": {
+        "label": "ビジュアル",
+        "showCode": "コードを表示",
+        "showVisual": "ビジュアルを表示",
+        "download": "{fileName} をダウンロード",
+        "drawing": "描画中 · {size}",
+        "notice": {
+          "stopped": "停止しました",
+          "failed": "このビジュアルを描画できませんでした",
+          "timeout": "このビジュアルを読み込めませんでした",
+          "navigated": "このビジュアルが枠の外へ移動しようとしました",
+          "runtimeError": "このビジュアルにエラーがあります"
+        },
+        "step": {
+          "drawing": "{title} を描画中",
+          "drawingUntitled": "ビジュアルを描画中",
+          "drew": "{title} を描画しました",
+          "stopped": "描画を停止しました",
+          "failed": "ビジュアルを描画できませんでした"
+        },
+        "guide": {
+          "reading": "ビジュアルガイドを読んでいます",
+          "read": "ビジュアルガイドを読みました",
+          "readModules": "ビジュアルガイドを読みました: {modules}",
+          "failed": "ビジュアルガイドを読めませんでした"
+        },
+        "prompt": {
+          "label": "ビジュアルからのメッセージ",
+          "title": "ビジュアルがこのメッセージの送信を求めています",
+          "changed": "ビジュアルがメッセージを変更しました",
+          "characters": "{count, plural, other {# 文字}}",
+          "queued": "現在の応答の後に送信します",
+          "queueUnavailable": "このメッセージは現在の応答の終了を待てません。終了後にもう一度お試しください。",
+          "send": "送信",
+          "cancel": "キャンセル"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "エージェントのメッセージが完了するまでお待ちください"
@@ -12495,6 +12535,9 @@
           "generatingImages": {
             "label": "画像を生成中..."
           },
+          "drawingVisual": {
+            "label": "ビジュアルを描画中..."
+          },
           "generatingPlan": {
             "label": "プランを生成中..."
           },
@@ -12506,6 +12549,9 @@
           },
           "readingFile": {
             "label": "ファイルを読み取り中..."
+          },
+          "readingVisualsGuide": {
+            "label": "ビジュアルガイドを読んでいます..."
           },
           "researching": {
             "label": "リサーチ中..."
@@ -12751,6 +12797,7 @@
           "skill": "{count, plural, other {スキルを#件使用}}",
           "tool": "{count, plural, other {ツールを#件使用}}",
           "image": "画像を生成",
+          "visual": "{count, plural, other {ビジュアルを # 件描画}}",
           "memory": "メモリを更新"
         },
         "stepFailed": {
