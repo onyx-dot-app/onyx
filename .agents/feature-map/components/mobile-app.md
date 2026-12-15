@@ -373,9 +373,15 @@ search off clears the sources.
 
 ## Known issues
 
-- **Tool timeline details are not rendered.** Every tool family falls through to
-  `null` in `components/chat/renderers/findRenderer.ts`. The comments mark each
-  slot as planned work. Generated images render separately above the answer.
+- **Tool timeline details are not rendered.** Every tool family except
+  visuals falls through to `null` in
+  `components/chat/renderers/findRenderer.ts`. The comments mark each slot as
+  planned work. Generated images render separately above the answer. A
+  visual (`show_widget_start`) shows its title and a note to open the chat on
+  the web (`components/chat/renderers/ShowWidgetRenderer.tsx`): mobile has no
+  sandboxed web view, and mobile turns are not offered the visuals tools. The
+  widget guide step (`widget_guide_start`) is not a tool packet on mobile, so
+  its group is dropped.
 - **The mobile enum keeps packet types that the backend never sends**
   (`MESSAGE_END`, `TOP_LEVEL_BRANCHING`), and `chat/messageProcessor.ts` still
   checks `MESSAGE_END` for `isComplete` ([[streaming-protocol]]).
