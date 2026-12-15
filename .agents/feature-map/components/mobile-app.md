@@ -379,7 +379,9 @@ search off clears the sources.
   planned work. Generated images render separately above the answer. A
   visual (`show_widget_start`) shows its title and a note to open the chat on
   the web (`components/chat/renderers/ShowWidgetRenderer.tsx`): mobile has no
-  sandboxed web view, and mobile turns are not offered the visuals tools. The
+  sandboxed web view. Mobile turns are offered the visuals tools like other
+  turns of an Onyx chat session, so a visual drawn from mobile shows in full
+  on the web. The
   widget guide step (`widget_guide_start`) is not a tool packet on mobile, so
   its group is dropped.
 - **The mobile enum keeps packet types that the backend never sends**

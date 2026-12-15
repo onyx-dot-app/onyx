@@ -1221,6 +1221,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   function removeTableView(chart) {
     var view = tables.get(chart);
     if (!view) return;
+    view.box.classList.remove("onyx-table-view");
     view.toggle.remove();
     view.table.remove();
     tables.delete(chart);
@@ -1265,7 +1266,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       cardViews.set(card, showTable ? "table" : "chart");
     };
     show(showsTable);
-    tables.set(chart, { table: table, toggle: toggle });
+    tables.set(chart, { table: table, toggle: toggle, box: box });
     toggleOwners.set(toggle, chart);
     toggle.addEventListener("click", function (event) {
       var button = event.target.closest("button");

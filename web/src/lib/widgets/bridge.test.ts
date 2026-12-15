@@ -546,5 +546,12 @@ test("a chart in a card switches to a table of its values", () => {
   chartButton!.click();
   expect(view.hidden).toBe(true);
   expect(view.parentElement).not.toHaveClass("onyx-table-view");
+
+  // A chart that the visual destroys while its table shows gives its box
+  // back to the next chart, which may have no table view.
+  tableButton!.click();
+  const box = view.parentElement!;
+  table.afterDestroy!(inCard);
+  expect(box).not.toHaveClass("onyx-table-view");
   document.body.innerHTML = "";
 });
