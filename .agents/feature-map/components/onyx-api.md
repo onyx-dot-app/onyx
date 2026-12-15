@@ -63,8 +63,10 @@ Its neighbours own:
 
 ```
 documentation/scripts/generate.sh, or ods docs generate
-  -> backend/scripts/onyx_openapi_schema.py --tagged-for-docs
-                                         imports onyx.main:app, which loads the EE app
+  -> generate.sh: backend/scripts/onyx_openapi_schema.py --tagged-for-docs
+     ods docs generate: tools/ods/internal/openapi/openapi_schema.py
+                                         embedded, sent to Python on stdin
+                                         both import onyx.main:app, which loads the EE app
        default output: tags stripped, for client generation
        tagged output: every route, tags kept
   -> generate.sh: backend/scripts/transform_openapi_for_docs.py
