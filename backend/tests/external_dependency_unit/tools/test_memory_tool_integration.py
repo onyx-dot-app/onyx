@@ -63,12 +63,11 @@ def _run(
         user_id,
         None,
         can_read=True,
-        may_remove=True,
     )
 
 
 def _call(tool: type[MemoryTool], user_id: UUID, **arguments: JsonValue) -> ToolResult:
-    result = tool(1, user_id, None, "ask", True, MagicMock()).run(
+    result = tool(1, user_id, None, True, MagicMock()).run(
         ToolInvocation(
             call_id="memory",
             arguments=arguments,

@@ -327,6 +327,29 @@ def test_only_sequential_tools_do_not_overlap(
     assert overlap is overlaps
 
 
+def test_a_sequential_call_with_bad_arguments_leaves_the_sequence() -> None:
+    """A call whose arguments are not JSON data never takes its turn, so the
+    program's next call of the tool runs."""
+
+    def remember(invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
+        return ToolResult(content=str(invocation.arguments["value"]))
+
+    tool = CodeModeTool(
+        [FakeTool("add_memory", remember, execution_mode=ToolExecutionMode.SEQUENTIAL)],
+        cells=CodeCells(OPENAI_CODE_MODE),
+        limits=LIMITS,
+    )
+    _, details, _ = _run(
+        tool,
+        "from typing import Any\nbad: Any = {1}\n"
+        "try:\n    await tools.add_memory(value=bad)\n"
+        "except Exception:\n    print('refused')\n"
+        "print(await tools.add_memory(value='saved'))\n",
+    )
+    assert details.status == "completed"
+    assert details.stdout.split() == ["refused", "saved"]
+
+
 def test_cancellation_stops_calls_and_raises() -> None:
     started = threading.Semaphore(0)
     stopped = threading.Semaphore(0)

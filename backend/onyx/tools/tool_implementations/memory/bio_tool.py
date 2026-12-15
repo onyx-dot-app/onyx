@@ -1,59 +1,48 @@
 """`bio`, the OpenAI family's memory function: the model passes new
 information in plain words, and the remember planner turns it into memory
-changes that run through the same operations as the other memory functions.
-The plan is made once per call, before the approval step, so the approval
-card shows the exact entries that it removes, and an approved call runs that
-plan."""
+changes that run through the same operations as the other memory functions."""
 
 from collections.abc import Mapping
-from uuid import UUID
 
-from pydantic import JsonValue, ValidationError
 from typing_extensions import override
 
 from onyx.agents.tools import ToolInvocation
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.memory import edit_memory, list_memory_files, memory_version
 from onyx.llm.cancellation import check_cancelled
-from onyx.llm.interfaces import LLM
+from onyx.llm.constants import APPROX_CHARS_PER_TOKEN
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
-from onyx.prompts.memory_dreaming import REMEMBER_HIDDEN_MEMORY
+from onyx.prompts.memory_dreaming import (
+    REMEMBER_HIDDEN_MEMORY,
+    REMEMBER_SYSTEM_PROMPT,
+    REMEMBER_USER_PROMPT,
+)
 from onyx.prompts.tool_prompts import BIO_DESCRIPTION
 from onyx.secondary_llm_flows.memory_dreaming import (
     MAX_MEMORY_CHARS,
     memory_prompt_text,
+    room_tokens,
 )
 from onyx.secondary_llm_flows.memory_remember import plan_memory_changes
-from onyx.secondary_llm_flows.models import RememberPlan
 from onyx.tools.interface import parse_tool_arguments
 from onyx.tools.models import (
     CodeModeResultKind,
     CodeModeResultSpec,
     MemoryResult,
-    ToolApprovalDetails,
-    ToolCallException,
     ToolContext,
 )
 from onyx.tools.tool_implementations.memory.memory_tool import (
     CLAUDE_MEMORY_TOOLS,
     INCOGNITO_MESSAGE,
-    NOBODY_TO_APPROVE_MESSAGE,
-    MemoryRemovals,
     MemoryTool,
     MemoryToolError,
-    Replacement,
     apply_memory_command,
-    card_entries,
     check_memory_change,
-    entry_changes,
     memory_error_result,
     normalize_memory_path,
 )
-from onyx.tools.tool_implementations.memory.shapes import (
-    BioArguments,
-    PlannedBioArguments,
-)
+from onyx.tools.tool_implementations.memory.shapes import BioArguments
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_incognito_record_mode
 
@@ -66,19 +55,6 @@ class BioTool(MemoryTool):
     DESCRIPTION = BIO_DESCRIPTION
     ARGUMENTS = BioArguments
     STRICT = True
-    REMOVES = True
-
-    def __init__(
-        self,
-        tool_id: int,
-        user_id: UUID,
-        chat_session_id: UUID | None,
-        removals: MemoryRemovals,
-        can_read: bool,
-        llm: LLM,
-    ) -> None:
-        super().__init__(tool_id, user_id, chat_session_id, removals, can_read, llm)
-        self.complete_arguments = self._with_plan
 
     @property
     def code_mode_result(self) -> CodeModeResultSpec:
@@ -88,114 +64,77 @@ class BioTool(MemoryTool):
             returns="A short note that names the memory files that changed.",
         )
 
-    def _with_plan(self, arguments: dict[str, JsonValue]) -> dict[str, JsonValue]:
-        """The arguments with the plan. Incognito is refused here, before the
-        plan's model call; every call runs with a plan, so no change runs
-        in incognito."""
-        args = parse_tool_arguments(BioArguments, arguments)
+    @override
+    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
+        args = parse_tool_arguments(BioArguments, invocation.arguments)
+        # Before the plan's model call: no change runs in incognito.
         if get_current_incognito_record_mode() is not None:
-            raise ToolCallException(INCOGNITO_MESSAGE, f"Error: {INCOGNITO_MESSAGE}")
+            return ToolResult(content=f"Error: {INCOGNITO_MESSAGE}", is_error=True)
         with get_session_with_current_tenant() as db_session:
             files = list_memory_files(self._user_id, db_session)
-            texts = {file.path: file.memory_text for file in files}
+            versions_read = {
+                file.path: memory_version(file.memory_text) for file in files
+            }
             memory = (
-                memory_prompt_text(files, {}, MAX_MEMORY_CHARS)
+                memory_prompt_text(
+                    files,
+                    {},
+                    min(
+                        MAX_MEMORY_CHARS,
+                        room_tokens(
+                            self._llm,
+                            REMEMBER_SYSTEM_PROMPT,
+                            REMEMBER_USER_PROMPT,
+                            args.new_information,
+                        )
+                        * APPROX_CHARS_PER_TOKEN,
+                    ),
+                )
                 if self._can_read
                 else REMEMBER_HIDDEN_MEMORY
             )
+        # The plan's model call runs outside the memory write lock; the plan
+        # runs only while each file it names is as the planner read it.
         try:
             commands = plan_memory_changes(args.new_information, memory, self._llm)
-        except Exception as error:
+        except Exception:
             logger.exception("The remember planner failed")
-            raise ToolCallException(
-                f"The remember planner failed: {error}",
-                "Error: the memory change could not be planned, so nothing was "
-                "saved. Try again.",
-            ) from error
-        if not self._can_read:
-            commands = [c for c in commands if c.command in ("append", "create")]
-        # The plan as it would run on the files the planner read, for the
-        # entries it removes. It runs only on these versions, so a change
-        # that fails here fails when it runs.
-        after = dict(texts)
-        scratch: list[Replacement] = []
-        versions: dict[str, str | None] = {}
-        for command in commands:
-            try:
-                path = normalize_memory_path(command.path)
-            except MemoryToolError:
-                continue
-            versions[path] = memory_version(texts[path]) if path in texts else None
-            try:
-                apply_memory_command(command.request(), after, scratch)
-            except MemoryToolError:
-                continue
-        removes: list[str] = []
-        replaces_with: list[str] = []
-        for path in versions:
-            removed, added = entry_changes(texts.get(path), after.get(path))
-            if len(added) < len(removed):
-                removes += removed
-                replaces_with += added
-        plan = RememberPlan(
-            commands=commands,
-            versions=versions,
-            removes=removes,
-            replaces_with=replaces_with,
-        )
-        return {**arguments, "plan": plan.model_dump(mode="json")}
-
-    @override
-    def approval_details(
-        self, arguments: dict[str, JsonValue]
-    ) -> ToolApprovalDetails | None:
-        try:
-            planned = PlannedBioArguments.model_validate(arguments)
-        except ValidationError:
-            return None
-        plan = planned.plan
-        if not plan.removes:
-            return None
-        payload: dict[str, JsonValue] = {
-            "remember": planned.new_information,
-            "remove": card_entries(plan.removes),
-        }
-        if plan.replaces_with:
-            payload["replace with"] = card_entries(plan.replaces_with)
-        return ToolApprovalDetails(display_name="Remove from memory", payload=payload)
-
-    @override
-    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
-        plan = parse_tool_arguments(PlannedBioArguments, invocation.arguments).plan
-        if not plan.commands and not self._can_read:
             return ToolResult(
-                content="Error: nothing was saved. The user turned off reading "
-                "memories, so bio can only add new entries.",
+                content="Error: the memory change could not be planned, so "
+                "nothing was saved. Try again.",
                 is_error=True,
             )
-        if not plan.commands:
+        if not self._can_read:
+            commands = [c for c in commands if c.command in ("append", "create")]
+            if not commands:
+                return ToolResult(
+                    content="Error: nothing was saved. The user turned off "
+                    "reading memories, so bio can only add new entries.",
+                    is_error=True,
+                )
+        if not commands:
             return ToolResult(
                 content="Memory already holds this, so nothing changed.",
                 details=MemoryResult(command="remember", path=None),
-            )
-        if self._removals == "refuse" and plan.removes:
-            return ToolResult(
-                content=f"Error: {NOBODY_TO_APPROVE_MESSAGE}", is_error=True
             )
         saved: list[str] = []
         skipped: list[str] = []
         try:
             with edit_memory(self._user_id, self._chat_session_id) as edit:
-                for path, version in plan.versions.items():
+                for command in commands:
+                    try:
+                        path = normalize_memory_path(command.path)
+                    except MemoryToolError:
+                        continue
                     current = edit.files.get(path)
                     if (
                         None if current is None else memory_version(current)
-                    ) != version:
+                    ) != versions_read.get(path):
                         raise MemoryToolError(
                             "Memory changed after this change was planned, so "
                             "nothing was saved. Call bio again."
                         )
-                for command in plan.commands:
+                for command in commands:
                     request = command.request()
                     try:
                         path = normalize_memory_path(request.path)

@@ -76,12 +76,9 @@ def test_the_other_files_are_listed_when_the_family_can_read_them(
 ) -> None:
     user_id = uuid4()
     tools: list[Tool] = (
-        [
-            tool(1, user_id, None, "ask", True, MagicMock())
-            for tool in CLAUDE_MEMORY_TOOLS
-        ]
+        [tool(1, user_id, None, True, MagicMock()) for tool in CLAUDE_MEMORY_TOOLS]
         if family is ToolFamily.CLAUDE
-        else [BioTool(1, user_id, None, "ask", True, MagicMock())]
+        else [BioTool(1, user_id, None, True, MagicMock())]
     )
     prompt = build_system_prompt(
         "base",

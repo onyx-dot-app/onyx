@@ -1910,8 +1910,17 @@ class CodeCell:
                         _bounded_call(record.call.failed(text), MAX_SAVED_CALL_CHARS)
                     )
             raise RuntimeError(text)
+        sequential = self._program.sequential_calls.get(function.tool.name)
         # The tool gets all of the arguments; the cell keeps a bounded copy.
-        copied = tool_arguments(function, external.kwargs)
+        try:
+            copied = tool_arguments(function, external.kwargs)
+        except Exception:
+            # The call never takes its turn, so it leaves the sequence.
+            if sequential is not None:
+                sequential.release(
+                    nested_call_id(self._call_id, external.index), awaits_input=False
+                )
+            raise
         arguments = cast(dict[str, JsonValue], copied.value)
         with self._lock:
             if record is None:
@@ -1954,7 +1963,6 @@ class CodeCell:
         # keeps the program's arguments.
         run_arguments = arguments
         prepared = False
-        sequential = self._program.sequential_calls.get(function.tool.name)
         behind_waiting_call = False
         try:
             if sequential is not None and not sequential.take(

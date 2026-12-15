@@ -49,15 +49,7 @@ class DreamResult(BaseModel):
 
 
 class RememberPlan(BaseModel):
-    """The memory changes that the remember planner made for one `bio` call.
-    The call runs them only while each file it names is still at the version
-    the planner read."""
+    """The memory changes that the remember planner made for one `bio`
+    call."""
 
     commands: list[MemoryPlanCommand]
-    # The version token of each file that a command names, as the planner read
-    # it; None for a file that did not exist.
-    versions: dict[str, str | None] = {}
-    # The entries the plan removes and the entries that replace them, which
-    # the approval card shows; a plan with no removals asks nothing.
-    removes: list[str] = []
-    replaces_with: list[str] = []

@@ -6,7 +6,6 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field
 
-from onyx.secondary_llm_flows.models import RememberPlan
 from onyx.tools.models import MemoryRequest, ToolArguments
 
 _VERSION_DESCRIPTION = (
@@ -177,10 +176,3 @@ class BioArguments(BaseModel):
             '"The user is vegetarian".'
         )
     )
-
-
-class PlannedBioArguments(BioArguments):
-    """A `bio` call's arguments once the remember planner planned it
-    (`BioTool.complete_arguments`)."""
-
-    plan: RememberPlan

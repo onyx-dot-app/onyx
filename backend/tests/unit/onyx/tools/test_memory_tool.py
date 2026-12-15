@@ -1,6 +1,7 @@
-"""The memory functions of each tool family: names, exposure, schemas,
-approval gates and refusals that need no database."""
+"""The memory functions of each tool family: names, exposure, schemas and
+refusals that need no database."""
 
+from datetime import datetime, timezone
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -11,12 +12,10 @@ from onyx.agents.tools import ToolInvocation, ToolResult
 from onyx.db.enums import IncognitoRecordMode
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
-from onyx.secondary_llm_flows.models import MemoryPlanCommand, RememberPlan
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
     CodeModeExposure,
     MemoryStepCommand,
-    ToolCallException,
     ToolContext,
 )
 from onyx.tools.ordering import tool_order
@@ -25,12 +24,10 @@ from onyx.tools.tool_implementations.code_mode.shapes import CODE_MODE_SHAPES
 from onyx.tools.tool_implementations.code_mode.stubs import build_tool_stubs
 from onyx.tools.tool_implementations.memory.bio_tool import MEMORY_TOOLS, BioTool
 from onyx.tools.tool_implementations.memory.memory_tool import (
-    MEMORY_REMOVE_APPROVAL,
     MemoryAppendTool,
     MemoryDeleteTool,
     MemoryListTool,
     MemoryReadTool,
-    MemoryRemovals,
     MemoryStrReplaceTool,
     MemoryTool,
     MemoryWriteTool,
@@ -41,29 +38,23 @@ from tests.unit.onyx.agents.fakes import FakeModelClient
 MODULE = "onyx.tools.tool_implementations.memory"
 
 
-def _claude_tools(
-    removals: MemoryRemovals = "ask", can_read: bool = True
-) -> list[Tool]:
+def _claude_tools(can_read: bool = True) -> list[Tool]:
     user_id = uuid4()
     return [
-        tool(1, user_id, None, removals, can_read, MagicMock())
+        tool(1, user_id, None, can_read, MagicMock())
         for tool in MEMORY_TOOLS[ToolFamily.CLAUDE]
     ]
 
 
-def _bio(
-    removals: MemoryRemovals = "ask", llm: FakeModelClient | None = None
-) -> BioTool:
-    return BioTool(1, uuid4(), None, removals, True, llm or MagicMock())
+def _bio(llm: FakeModelClient | MagicMock | None = None) -> BioTool:
+    return BioTool(1, uuid4(), None, True, llm or MagicMock())
 
 
 def _invoke(tool: Tool, arguments: dict[str, JsonValue]) -> ToolResult:
-    """Run a call whose arguments the approval step already prepared."""
     result = tool.run(
         invocation=ToolInvocation(
             call_id="memory",
             arguments=arguments,
-            arguments_prepared=True,
             cancellation=CancellationSignal(),
             update=lambda _progress: None,
         ),
@@ -141,22 +132,8 @@ def test_claude_schemas_follow_the_trained_shapes() -> None:
     assert parameters["memory_delete"]["required"] == ["path", "if_version"]
 
 
-@pytest.mark.parametrize(
-    "removals, gated",
-    [
-        ("ask", {"memory_write", "memory_str_replace", "memory_delete"}),
-        ("allow", set()),
-        ("refuse", set()),
-    ],
-)
-def test_only_functions_that_can_remove_entries_wait_for_approval(
-    removals: MemoryRemovals, gated: set[str]
-) -> None:
-    tools = [*_claude_tools(removals), _bio(removals)]
-    assert {tool.name for tool in tools if tool.approval is not None} == (
-        gated | {"bio"} if gated else set()
-    )
-    assert all(tool.approval in (None, MEMORY_REMOVE_APPROVAL) for tool in tools)
+def test_no_memory_function_waits_for_approval() -> None:
+    assert all(tool.approval is None for tool in [*_claude_tools(), _bio()])
 
 
 @pytest.mark.parametrize(
@@ -169,7 +146,7 @@ def test_only_functions_that_can_remove_entries_wait_for_approval(
 def test_reading_is_refused_when_memories_are_not_read(
     tool: type[MemoryTool], arguments: dict[str, JsonValue]
 ) -> None:
-    result = _invoke(tool(1, uuid4(), None, "ask", False, MagicMock()), arguments)
+    result = _invoke(tool(1, uuid4(), None, False, MagicMock()), arguments)
     assert result.is_error
     assert "turned off reading memories" in result.text
 
@@ -197,7 +174,7 @@ def test_changes_are_refused_in_incognito(
         f"{MODULE}.memory_tool.get_current_incognito_record_mode",
         lambda: IncognitoRecordMode.USAGE_ONLY,
     )
-    result = _invoke(tool(1, uuid4(), None, "ask", True, MagicMock()), arguments)
+    result = _invoke(tool(1, uuid4(), None, True, MagicMock()), arguments)
     assert result.is_error
     assert "incognito" in result.text
     change.assert_not_called()
@@ -210,64 +187,10 @@ def test_bio_in_incognito_plans_nothing(monkeypatch: pytest.MonkeyPatch) -> None
         f"{MODULE}.bio_tool.get_current_incognito_record_mode",
         lambda: IncognitoRecordMode.USAGE_ONLY,
     )
-    with pytest.raises(ToolCallException, match="incognito"):
-        _bio().prepare_arguments(
-            "call-1",
-            {"new_information": "The user keeps bees"},
-            CancellationSignal(),
-            run_id=None,
-        )
-    planner.assert_not_called()
-
-
-def _planned(plan: RememberPlan) -> dict[str, JsonValue]:
-    return {
-        "new_information": "Forget my old phone",
-        "plan": plan.model_dump(mode="json"),
-    }
-
-
-def test_bio_asks_only_for_a_plan_that_removes_entries() -> None:
-    bio = _bio()
-    adds = RememberPlan(
-        commands=[MemoryPlanCommand(command="append", path="MEMORY.md", content="- a")]
-    )
-    assert bio.approval_details(_planned(adds)) is None
-    removes = RememberPlan(
-        commands=[
-            MemoryPlanCommand(
-                command="str_replace",
-                path="MEMORY.md",
-                old_str="- Phone 555-0100",
-                new_str="",
-            )
-        ],
-        removes=["- Phone 555-0100"],
-    )
-    details = bio.approval_details(_planned(removes))
-    assert details is not None
-    assert details.payload == {
-        "remember": "Forget my old phone",
-        "remove": ["Phone 555-0100"],
-    }
-    # Arguments without a plan, as the model sent them, ask nothing.
-    assert bio.approval_details({"new_information": "x"}) is None
-
-
-def test_bio_with_nobody_to_ask_refuses_a_plan_that_removes_entries() -> None:
-    result = _invoke(
-        _bio("refuse"),
-        _planned(
-            RememberPlan(
-                commands=[
-                    MemoryPlanCommand(command="delete", path="projects/phone.md")
-                ],
-                removes=["- Phone 555-0100"],
-            )
-        ),
-    )
+    result = _invoke(_bio(), {"new_information": "Forget my old phone"})
     assert result.is_error
-    assert "Nobody can approve" in result.text
+    assert "incognito" in result.text
+    planner.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -312,35 +235,37 @@ def test_saved_calls_of_the_single_memory_tool_name_their_step(
     assert memory_step(arguments) == step
 
 
-def test_a_plan_is_made_once_per_call(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The arguments that the approval step sees carry the plan, and a call
-    that runs with them plans nothing again."""
+def _memory_file(path: str, text: str) -> MagicMock:
+    return MagicMock(path=path, memory_text=text, updated_at=datetime.now(timezone.utc))
+
+
+@pytest.mark.parametrize(
+    "max_input_tokens, whole_file_shown", [(200_000, True), (8_000, False)]
+)
+def test_bio_plans_when_it_runs_with_memory_that_fits_the_model(
+    monkeypatch: pytest.MonkeyPatch, max_input_tokens: int, whole_file_shown: bool
+) -> None:
+    """The plan is made in the run, so no approval step prepares it, and
+    the planner reads only the memory that fits the model's input."""
     planner = MagicMock(return_value=[])
     monkeypatch.setattr(f"{MODULE}.bio_tool.plan_memory_changes", planner)
-    monkeypatch.setattr(f"{MODULE}.bio_tool.list_memory_files", lambda *_: [])
+    topic = "\n".join(f"- Fact {n} about the user's projects" for n in range(1_000))
+    monkeypatch.setattr(
+        f"{MODULE}.bio_tool.list_memory_files",
+        lambda *_: [_memory_file("projects/all.md", topic)],
+    )
     monkeypatch.setattr(
         f"{MODULE}.bio_tool.get_session_with_current_tenant", MagicMock()
     )
-    bio = _bio()
-    prepared = bio.prepare_arguments(
-        "call-1",
-        {"new_information": "The user keeps bees"},
-        CancellationSignal(),
-        run_id=None,
-    )
-    assert planner.call_count == 1
-    result = bio.run(
-        ToolInvocation(
-            call_id="call-1",
-            arguments=prepared,
-            arguments_prepared=True,
-            cancellation=CancellationSignal(),
-            update=lambda _progress: None,
-        ),
-        ToolContext(),
-    )
-    assert isinstance(result, ToolResult) and not result.is_error
-    assert planner.call_count == 1
+    llm = MagicMock()
+    llm.config.max_input_tokens = max_input_tokens
+    bio = _bio(llm)
+    assert not bio.prepares_arguments
+    result = _invoke(bio, {"new_information": "The user keeps bees"})
+    assert not result.is_error
+    planner.assert_called_once()
+    memory = planner.call_args.args[1]
+    assert (topic in memory) is whole_file_shown
 
 
 def test_claude_memory_functions_keep_the_trained_order() -> None:

@@ -681,7 +681,7 @@ def test_a_saved_call_of_the_earlier_memory_tool_replays_as_a_memory_step() -> N
         ),
         (
             "bio",
-            {"new_information": "The user keeps bees", "plan": {"commands": []}},
+            {"new_information": "The user keeps bees"},
             {"type": "memory_file_result", "command": "remember", "path": "MEMORY.md"},
             ("remember", None),
         ),

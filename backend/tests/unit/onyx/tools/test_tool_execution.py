@@ -38,7 +38,6 @@ def _memory_tool() -> MemoryAppendTool:
         tool_id=1,
         user_id=uuid4(),
         chat_session_id=None,
-        removals="allow",
         can_read=True,
         llm=MagicMock(),
     )

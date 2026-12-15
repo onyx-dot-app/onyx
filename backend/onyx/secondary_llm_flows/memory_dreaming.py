@@ -2,7 +2,7 @@
 to their memory files. As in Devin, it adds the lasting facts the chats
 missed, updates entries that time or a newer chat made wrong, merges
 duplicates and removes stale or transient entries, so memory does not only
-grow. Removals here need no approval, unlike in a chat. Each change goes
+grow. Each change goes
 through the memory functions' own write path, so the size limits, path rules
 and other checks apply."""
 
@@ -99,11 +99,11 @@ def _tokens(text: str) -> int:
     )
 
 
-def _room_tokens(llm: LLM) -> int:
-    """Tokens of memory and chats that fit the model's input next to the
-    instructions and the answer. A small model gets less of each."""
-    instructions = _tokens(DREAMING_SYSTEM_PROMPT) + _tokens(DREAMING_USER_PROMPT)
-    room = llm.config.max_input_tokens - DREAM_OUTPUT_TOKENS - instructions
+def room_tokens(llm: LLM, *instructions: str) -> int:
+    """Tokens of a planner's input that fit the model's input next to
+    `instructions` and the plan it writes back. A small model gets less."""
+    used = sum(_tokens(text) for text in instructions)
+    room = llm.config.max_input_tokens - DREAM_OUTPUT_TOKENS - used
     # cl100k counts for every model; another tokenizer can count more.
     return max(0, int(room * TOKENIZER_MARGIN))
 
@@ -342,7 +342,7 @@ def dream_user_memory(
             path: {source.line: source.added_at for source in sources}
             for path, sources in list_memory_line_sources(user_id, db_session).items()
         }
-        room = _room_tokens(llm)
+        room = room_tokens(llm, DREAMING_SYSTEM_PROMPT, DREAMING_USER_PROMPT)
         memory = memory_prompt_text(
             memory_files,
             added,

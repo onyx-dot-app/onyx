@@ -1,6 +1,6 @@
 """Memory changes against version tokens, by memory functions that run at
 the same time (several chats or agents of one user), with reading off, and
-their removal approval cards."""
+removals, which run without approval and never in incognito."""
 
 import contextvars
 import json
@@ -12,6 +12,7 @@ from pydantic import JsonValue
 from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolInvocation
+from onyx.db.enums import IncognitoRecordMode
 from onyx.db.memory import memory_version, write_memory_file
 from onyx.db.models import User
 from onyx.llm.cancellation import CancellationSignal
@@ -21,10 +22,10 @@ from onyx.tools.tool_implementations.memory.memory_tool import (
     MemoryAppendTool,
     MemoryChangeTool,
     MemoryDeleteTool,
-    MemoryRemovals,
     MemoryStrReplaceTool,
     MemoryWriteTool,
 )
+from shared_configs.contextvars import CURRENT_INCOGNITO_RECORD_MODE_CONTEXTVAR
 from tests.external_dependency_unit.tools.conftest import memory_content
 
 MEMORY = "- Prefers short answers\n- Lives in Berlin"
@@ -37,9 +38,8 @@ def _call(
     arguments: dict[str, JsonValue],
     *,
     can_read: bool = True,
-    removals: MemoryRemovals = "allow",
 ) -> ToolResult:
-    result = tool(1, user.id, None, removals, can_read, MagicMock()).run(
+    result = tool(1, user.id, None, can_read, MagicMock()).run(
         ToolInvocation(
             call_id="memory",
             arguments=arguments,
@@ -307,116 +307,48 @@ def test_a_file_changed_and_changed_back_accepts_the_change(
     assert not result.is_error
 
 
-@pytest.mark.parametrize(
-    "tool, arguments, payload",
-    [
-        (
-            MemoryDeleteTool,
-            {},
-            {
-                "delete file": "MEMORY.md",
-                "remove": ["Prefers short answers", "Lives in Berlin"],
-            },
-        ),
-        (
-            MemoryWriteTool,
-            {"content": "- Prefers short answers"},
-            {"file": "MEMORY.md", "remove": ["Lives in Berlin"]},
-        ),
-        (
-            MemoryWriteTool,
-            {"content": "- Prefers bullet lists"},
-            {
-                "file": "MEMORY.md",
-                "remove": ["Prefers short answers", "Lives in Berlin"],
-                "replace with": ["Prefers bullet lists"],
-            },
-        ),
-        (
-            MemoryStrReplaceTool,
-            {"old_str": "- Lives in Berlin", "new_str": ""},
-            {"file": "MEMORY.md", "remove": ["Lives in Berlin"]},
-        ),
-    ],
-)
-def test_a_change_that_removes_entries_shows_them_on_its_card(
-    user: User,
-    db_session: Session,
-    tool: type[MemoryChangeTool],
-    arguments: dict[str, JsonValue],
-    payload: dict[str, JsonValue],
-) -> None:
-    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
-    gated = tool(1, user.id, None, "ask", True, MagicMock())
-    details = gated.approval_details(
-        {"path": "MEMORY.md", "if_version": VERSION, **arguments}
-    )
-    assert details is not None
-    assert details.payload == payload
-    # A change against another version fails when it runs, so it asks nothing.
-    assert (
-        gated.approval_details(
-            {"path": "MEMORY.md", "if_version": "0" * 12, **arguments}
-        )
-        is None
-    )
+_REMOVALS = [
+    (MemoryDeleteTool, {}),
+    (MemoryWriteTool, {"content": "- Prefers short answers"}),
+    (MemoryStrReplaceTool, {"old_str": "- Lives in Berlin", "new_str": ""}),
+]
 
 
-@pytest.mark.parametrize(
-    "tool, arguments",
-    [
-        (MemoryWriteTool, {"content": f"{MEMORY}\n- Has a cat"}),
-        (
-            MemoryWriteTool,
-            {"content": "- Prefers short answers\n- Lives in Munich"},
-        ),
-        (
-            MemoryStrReplaceTool,
-            {"old_str": "- Lives in Berlin", "new_str": "- Lives in Munich"},
-        ),
-    ],
-)
-def test_adds_and_updates_ask_nothing(
+@pytest.mark.parametrize("tool, arguments", _REMOVALS)
+def test_a_removal_runs_without_approval(
     user: User,
     db_session: Session,
     tool: type[MemoryChangeTool],
     arguments: dict[str, JsonValue],
 ) -> None:
     write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
-    gated = tool(1, user.id, None, "ask", True, MagicMock())
-    assert (
-        gated.approval_details(
-            {"path": "MEMORY.md", "if_version": VERSION, **arguments}
-        )
-        is None
-    )
-
-
-def test_with_nobody_to_ask_a_shrinking_write_is_refused(
-    user: User, db_session: Session
-) -> None:
-    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    assert tool(1, user.id, None, True, MagicMock()).approval is None
     result = _call(
-        MemoryWriteTool,
-        user,
-        {
-            "path": "MEMORY.md",
-            "content": "- Prefers short answers",
-            "if_version": VERSION,
-        },
-        removals="refuse",
+        tool, user, {"path": "MEMORY.md", "if_version": VERSION, **arguments}
     )
+    assert not result.is_error
+    assert "Lives in Berlin" not in (
+        memory_content(user.id, "MEMORY.md", db_session) or ""
+    )
+
+
+@pytest.mark.parametrize("tool, arguments", _REMOVALS)
+def test_a_removal_is_refused_in_incognito(
+    user: User,
+    db_session: Session,
+    tool: type[MemoryChangeTool],
+    arguments: dict[str, JsonValue],
+) -> None:
+    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    token = CURRENT_INCOGNITO_RECORD_MODE_CONTEXTVAR.set(
+        IncognitoRecordMode.USAGE_ONLY.value
+    )
+    try:
+        result = _call(
+            tool, user, {"path": "MEMORY.md", "if_version": VERSION, **arguments}
+        )
+    finally:
+        CURRENT_INCOGNITO_RECORD_MODE_CONTEXTVAR.reset(token)
     assert result.is_error
-    assert "Nobody can approve" in result.text
+    assert "incognito" in result.text
     assert memory_content(user.id, "MEMORY.md", db_session) == MEMORY
-    grown = _call(
-        MemoryWriteTool,
-        user,
-        {
-            "path": "MEMORY.md",
-            "content": f"{MEMORY}\n- Has a cat",
-            "if_version": VERSION,
-        },
-        removals="refuse",
-    )
-    assert not grown.is_error

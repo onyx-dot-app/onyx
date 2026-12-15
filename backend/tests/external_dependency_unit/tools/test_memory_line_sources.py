@@ -20,7 +20,6 @@ def _run(user: User, chat_id: UUID, **args: str) -> None:
         user.id,
         chat_id,
         can_read=True,
-        may_remove=True,
     )
 
 
@@ -142,3 +141,27 @@ def test_a_shortened_line_keeps_its_sources(user: User, db_session: Session) -> 
         new_str="",
     )
     assert _chats(user, db_session, "- Likes tea") == ["Drinks", "Quit"]
+
+
+def test_a_whole_file_write_keeps_the_sources_of_the_lines_it_rewrites(
+    user: User, db_session: Session
+) -> None:
+    first = create_chat(db_session, user.id, "Berlin, and bees.", title="Intro")
+    _run(
+        user,
+        first,
+        command="append",
+        path="MEMORY.md",
+        content="- Lives in Berlin\n- Keeps bees",
+    )
+    second = create_chat(db_session, user.id, "Munich now, and a cat.", title="Move")
+    _run(
+        user,
+        second,
+        command="write",
+        path="MEMORY.md",
+        content="- Lives in Munich\n- Keeps bees\n- Has a cat",
+    )
+    assert _chats(user, db_session, "- Lives in Munich") == ["Intro", "Move"]
+    assert _chats(user, db_session, "- Keeps bees") == ["Intro"]
+    assert _chats(user, db_session, "- Has a cat") == ["Move"]

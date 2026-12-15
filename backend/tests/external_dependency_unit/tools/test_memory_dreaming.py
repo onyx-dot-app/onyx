@@ -386,7 +386,6 @@ def test_a_merge_keeps_every_entrys_chats_and_marks_the_dream(
             user.id,
             chat,
             can_read=True,
-            may_remove=True,
         )
     create_chat(db_session, user.id, "Thanks!")
     # One command merges entries that are not next to each other.
@@ -507,7 +506,6 @@ def test_a_dream_reads_when_each_entry_was_saved(
         user.id,
         chat,
         can_read=True,
-        may_remove=True,
     )
     today = f"{datetime.now(timezone.utc):%Y-%m-%d}"
     # The model copies the date note from its input; the stored line has none.

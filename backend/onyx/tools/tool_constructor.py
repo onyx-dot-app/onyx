@@ -38,7 +38,6 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.memory.bio_tool import MEMORY_TOOLS
 from onyx.tools.tool_implementations.memory.memory_tool import (
-    MemoryRemovals,
     MemoryTool,
 )
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
@@ -116,13 +115,6 @@ def should_disable_open_url_web_fetch(
         and not tool_options.allows_tool(tool.id)
         for tool in persona_tools
     )
-
-
-_MEMORY_REMOVALS: dict[ApprovalMode, MemoryRemovals] = {
-    ApprovalMode.INTERACTIVE: "ask",
-    ApprovalMode.RUN_WITHOUT_ASKING: "allow",
-    ApprovalMode.NO_APPROVER: "refuse",
-}
 
 
 def postgres_query_tool_for_turn(
@@ -394,13 +386,11 @@ def _construct_tools_impl(
             chat_session_id = (
                 custom_tool_config.chat_session_id if custom_tool_config else None
             )
-            removals = _MEMORY_REMOVALS[approval_mode]
             tools.extend(
                 tool(
                     memory_tool_id,
                     user.id,
                     chat_session_id,
-                    removals,
                     read_memories,
                     llm,
                 )

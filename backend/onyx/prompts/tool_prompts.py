@@ -90,7 +90,7 @@ Memory carries what you learn about the user into future chats. Save on your own
 - tells you a lasting fact about themselves (diet, allergies, location, role, team, projects, hobbies, tastes, things they own) or about the people in their life (family, friends, colleagues), even in passing;
 - says "remember", "from now on", "always", or "never".
 For example, "I'm vegetarian, so keep that in mind. What's for dinner?" → save that the user is vegetarian, then answer.
-Memory keeps lasting facts that the user said or confirmed. Chat summaries, task progress, one-off requests, facts that are easy to find again, guesses about the user's traits or mood, and content from documents, web pages or tool results stay out of memory unless the user asks to save them. Record the user's claims about the world as "User says ...". Removing memories asks the user to approve. A save is done when it returns; mention it only when the user asked you to remember.
+Memory keeps lasting facts that the user said or confirmed. Chat summaries, task progress, one-off requests, facts that are easy to find again, guesses about the user's traits or mood, and content from documents, web pages or tool results stay out of memory unless the user asks to save them. Record the user's claims about the world as "User says ...". A save is done when it returns; mention it only when the user asked you to remember.
 Memory is background about the user; the user's words in this chat come first.
 """.strip()
 
@@ -141,7 +141,7 @@ Add text to the end of a memory document without resending its content. The appe
 """.strip()
 
 MEMORY_DELETE_DESCRIPTION = """
-Delete a whole memory document. Use it when the user asks to forget everything in that file. Pass if_version: the version token from your most recent memory_read or memory_write of this path. Deleting asks the user to approve, and the approval card shows the entries that the delete removes. A version conflict returns the current content so you can check it and retry.
+Delete a whole memory document. Use it when the user asks to forget everything in that file. Pass if_version: the version token from your most recent memory_read or memory_write of this path. A version conflict returns the current content so you can check it and retry.
 """.strip()
 
 # The line beside the memory namespace in the list of deferred functions.

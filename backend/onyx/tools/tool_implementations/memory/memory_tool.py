@@ -3,8 +3,8 @@ reads and changes the user's memory files. Claude models get one function for
 each operation (this module); OpenAI models get `bio` (bio_tool.py)."""
 
 import re
-from collections import Counter
 from collections.abc import Mapping
+from difflib import SequenceMatcher
 from typing import ClassVar, Literal
 from uuid import UUID
 
@@ -51,10 +51,7 @@ from onyx.tools.models import (
     MemoryResult,
     MemorySaved,
     MemoryStepCommand,
-    ToolApprovalDetails,
-    ToolApprovalScope,
     ToolArguments,
-    ToolCallException,
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
@@ -83,17 +80,6 @@ MAX_CONFLICT_TEXT_CHARS = 9_000
 MAX_MEMORY_LIST_ENTRIES = 50
 MAX_PREVIEW_CHARS = 200
 
-# Calls that remove memory entries wait for the user's approval.
-MEMORY_REMOVE_APPROVAL = ToolApprovalScope(builtin_action="onyx:memory.remove")
-# What a call that removes entries does: wait for the user ("ask"), run
-# ("allow", a turn that runs without asking), or fail ("refuse", a turn with
-# nobody to ask).
-MemoryRemovals = Literal["ask", "allow", "refuse"]
-
-NOBODY_TO_APPROVE_MESSAGE = (
-    "Nobody can approve a memory removal in this chat, so nothing was removed. "
-    "Tell the user to ask for it in a regular chat."
-)
 INCOGNITO_MESSAGE = (
     "This is an incognito chat, so memory cannot change. Tell the user nothing "
     "was saved."
@@ -194,7 +180,7 @@ def apply_memory_command(
 
     _check_clean(request.content)
     _check_clean(request.new_str)
-    replacement: Replacement | None = None
+    replaced: list[Replacement] = []
     if request.command == "create":
         if current is not None:
             raise MemoryToolError(
@@ -207,6 +193,17 @@ def apply_memory_command(
             raise MemoryToolError(
                 "Give the file's full `content`; empty content is rejected."
             )
+        if current is not None:
+            # Each block of lines that the new text changes is a replacement,
+            # as a str_replace of that block would be.
+            old_lines, new_lines = current.split("\n"), new.split("\n")
+            replaced = [
+                (path, old_lines[i1:i2], new_lines[j1:j2])
+                for tag, i1, i2, j1, j2 in SequenceMatcher(
+                    None, old_lines, new_lines, autojunk=False
+                ).get_opcodes()
+                if tag == "replace"
+            ]
     elif request.command == "append":
         addition = (request.content or "").strip("\n")
         if not addition.strip():
@@ -234,11 +231,13 @@ def apply_memory_command(
                 old_str = f"\n{old_str}"
         start = current.index(old_str)
         new = current[:start] + new_str + current[start + len(old_str) :]
-        replacement = (
-            path,
-            _touched_lines(current, start, len(old_str)),
-            _touched_lines(new, start, len(new_str)),
-        )
+        replaced = [
+            (
+                path,
+                _touched_lines(current, start, len(old_str)),
+                _touched_lines(new, start, len(new_str)),
+            )
+        ]
 
     _check_size(path, new)
     if current is None and len(files) >= MAX_MEMORY_FILES:
@@ -247,27 +246,8 @@ def apply_memory_command(
             "Add to an existing file or delete one first."
         )
     files[path] = new
-    if replacement is not None:
-        replacements.append(replacement)
+    replacements.extend(replaced)
     return path
-
-
-def entry_changes(before: str | None, after: str | None) -> tuple[list[str], list[str]]:
-    """The entry lines that a change from `before` to `after` removes, and
-    the ones it adds. It removes entries when it adds fewer than it removes:
-    a one-for-one change, such as an update, removes none."""
-    old = Counter(line for line in (before or "").splitlines() if line.strip())
-    new = Counter(line for line in (after or "").splitlines() if line.strip())
-    return list((old - new).elements()), list((new - old).elements())
-
-
-_LIST_MARKER = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
-
-
-def card_entries(lines: list[str]) -> list[JsonValue]:
-    """Entry lines as an approval card shows them: without their list
-    marker, such as `- `. The stored lines keep it."""
-    return [_LIST_MARKER.sub("", line, count=1) for line in lines]
 
 
 def check_memory_change(
@@ -308,7 +288,6 @@ def change_memory(
     chat_session_id: UUID | None,
     *,
     can_read: bool,
-    may_remove: bool,
 ) -> MemorySaved:
     """Make one change under the user's memory write lock. Raises
     MemoryToolError."""
@@ -318,9 +297,6 @@ def change_memory(
         check_memory_change(request, path, current, can_read)
         apply_memory_command(request, edit.files, edit.replacements)
         new = edit.files.get(path)
-        removed, added = entry_changes(current, new)
-        if not may_remove and len(added) < len(removed):
-            raise MemoryToolError(NOBODY_TO_APPROVE_MESSAGE)
         check_cancelled()
     return MemorySaved(path=path, version=None if new is None else memory_version(new))
 
@@ -360,8 +336,6 @@ class MemoryTool(Tool):
     ARGUMENTS: ClassVar[type[BaseModel]]
     # OpenAI strict mode, for the OpenAI family's function.
     STRICT: ClassVar[bool] = False
-    # The function can remove entries, so a turn that asks gates it.
-    REMOVES: ClassVar[bool] = False
     # The command of the memory step that a call shows.
     STEP_COMMAND: ClassVar[MemoryStepCommand]
     sequence_group = "memory"
@@ -371,7 +345,6 @@ class MemoryTool(Tool):
         tool_id: int,
         user_id: UUID,
         chat_session_id: UUID | None,
-        removals: MemoryRemovals,
         can_read: bool,
         llm: LLM,
     ) -> None:
@@ -382,11 +355,7 @@ class MemoryTool(Tool):
         self._llm = llm
         self._user_id = user_id
         self._chat_session_id = chat_session_id
-        self._removals = removals
         self._can_read = can_read
-        self.approval = (
-            MEMORY_REMOVE_APPROVAL if self.REMOVES and removals == "ask" else None
-        )
 
     @property
     @override
@@ -558,41 +527,6 @@ class MemoryChangeTool(MemoryTool):
     ARGUMENTS: ClassVar[type[ToolArguments[MemoryRequest]]]
 
     @override
-    def approval_details(
-        self, arguments: dict[str, JsonValue]
-    ) -> ToolApprovalDetails | None:
-        """A card for a change that removes entries, with the exact entries.
-        A change made against another version than the file's current one
-        fails when it runs, so it asks nothing."""
-        if not self._can_read:
-            return None
-        try:
-            request = parse_tool_arguments(self.ARGUMENTS, arguments).request()
-            path = normalize_memory_path(request.path)
-        except (ToolCallException, MemoryToolError):
-            return None
-        with get_session_with_current_tenant() as db_session:
-            file = get_memory_file(self._user_id, path, db_session)
-        if file is None or request.if_version != memory_version(file.memory_text):
-            return None
-        files = {path: file.memory_text}
-        try:
-            apply_memory_command(request, files, [])
-        except MemoryToolError:
-            return None
-        removed, added = entry_changes(file.memory_text, files.get(path))
-        if len(added) >= len(removed):
-            return None
-        payload: dict[str, JsonValue] = (
-            {"delete file": path, "remove": card_entries(removed)}
-            if request.command == "delete"
-            else {"file": path, "remove": card_entries(removed)}
-        )
-        if added:
-            payload["replace with"] = card_entries(added)
-        return ToolApprovalDetails(display_name="Remove from memory", payload=payload)
-
-    @override
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
         request = parse_tool_arguments(self.ARGUMENTS, invocation.arguments).request()
         if get_current_incognito_record_mode() is not None:
@@ -603,7 +537,6 @@ class MemoryChangeTool(MemoryTool):
                 self._user_id,
                 self._chat_session_id,
                 can_read=self._can_read,
-                may_remove=self._removals != "refuse",
             )
         except MemoryToolError as error:
             return memory_error_result(error)
@@ -621,7 +554,6 @@ class MemoryWriteTool(MemoryChangeTool):
     NAME = "memory_write"
     DESCRIPTION = MEMORY_WRITE_DESCRIPTION
     ARGUMENTS = MemoryWriteArguments
-    REMOVES = True
 
 
 class MemoryStrReplaceTool(MemoryChangeTool):
@@ -630,7 +562,6 @@ class MemoryStrReplaceTool(MemoryChangeTool):
     NAME = "memory_str_replace"
     DESCRIPTION = MEMORY_STR_REPLACE_DESCRIPTION
     ARGUMENTS = MemoryStrReplaceArguments
-    REMOVES = True
 
 
 class MemoryAppendTool(MemoryChangeTool):
@@ -647,7 +578,6 @@ class MemoryDeleteTool(MemoryChangeTool):
     NAME = "memory_delete"
     DESCRIPTION = MEMORY_DELETE_DESCRIPTION
     ARGUMENTS = MemoryDeleteArguments
-    REMOVES = True
     code_mode_namespace = "memory"
     code_mode_namespace_description = MEMORY_NAMESPACE_DESCRIPTION
 

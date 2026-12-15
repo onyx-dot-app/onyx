@@ -459,8 +459,7 @@ def sample_tools(
         )
     if MemoryTool in selected:
         tools.extend(
-            tool(5, UUID(int=1), session_id, "ask", True, llm)
-            for tool in MEMORY_TOOLS[family]
+            tool(5, UUID(int=1), session_id, True, llm) for tool in MEMORY_TOOLS[family]
         )
     if ImageGenerationTool in selected:
         with patch(
