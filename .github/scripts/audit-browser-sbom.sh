@@ -3,7 +3,7 @@
 # independently of Debian's inventory.
 #
 # usage: audit-browser-sbom.sh <image> <inventory path in image> [--require-stable]
-# --require-stable also fails unless the browser is the current stable Chrome.
+# --require-stable also fails when the browser is older than the current stable Chrome.
 # A critical finding fails the audit unless the audit allowlist that
 # `ods audit image` applies accepts it. AUDIT_IGNORE_URL overrides the
 # allowlist location (an s3:// URL or a local file; empty means none).
@@ -34,14 +34,14 @@ if ! installed="$(jq -er '
   exit 1
 fi
 # New Chrome advisories can precede the vulnerability database's CPE ranges.
-# The sandbox requires the current stable release as well as a clean scan.
+# The sandbox requires the current stable release or newer as well as a clean scan.
 if [ "$require_stable" = --require-stable ]; then
   if ! latest="$("$(dirname "$0")/chrome-stable-version.sh")"; then
     echo "Could not read the current stable Chrome version." >&2
     exit 1
   fi
-  if [ "$installed" != "$latest" ]; then
-    echo "Sandbox Chrome ${installed} is not current stable ${latest}; run .github/scripts/update-sandbox-browser.sh on install-browser.sh." >&2
+  if [ "$(printf '%s\n' "$latest" "$installed" | sort -V | head -n 1)" != "$latest" ]; then
+    echo "Sandbox Chrome ${installed} is older than current stable ${latest}; run .github/scripts/update-sandbox-browser.sh on install-browser.sh." >&2
     exit 1
   fi
 fi

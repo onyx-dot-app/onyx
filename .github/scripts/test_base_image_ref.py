@@ -255,8 +255,12 @@ class ImageResolverTests(unittest.TestCase):
                 "",
                 "Could not read the current stable Chrome version",
             ),
-            (sandbox, expected_cpe, "158.0.0.0", "is not current stable"),
+            (sandbox, expected_cpe, "158.0.0.0", "is older than current stable"),
+            (sandbox, expected_cpe, "157.0.8103.40", "is older than current stable"),
             (sandbox, expected_cpe, None, None),
+            # A pin ahead of stable, such as a release that stable rolled back from, passes.
+            (sandbox, expected_cpe, "157.0.8103.9", None),
+            (sandbox, expected_cpe, "156.0.9999.99", None),
             (backend, None, None, "Invalid browser inventory"),
             # Without --require-stable, an older release still gets scanned.
             (backend, expected_cpe, "", None),
