@@ -731,16 +731,26 @@ _worker_demand = _WorkerDemand(MAX_SANDBOX_PROCESSES)
 suspended_bytes = _SuspendedBytes(MAX_SUSPENDED_BYTES)
 
 
+def _bind_error(
+    name: str, signature: inspect.Signature, call: FunctionSnapshot
+) -> ExternalException | None:
+    """The TypeError that the program gets for arguments that do not bind."""
+    try:
+        signature.bind(*call.args, **call.kwargs)
+    except TypeError as error:
+        return ExternalException(exception=TypeError(f"{name}(): {error}"))
+    return None
+
+
 def _call_host(
     name: str,
     function: HostFunction,
     signature: inspect.Signature,
     call: FunctionSnapshot,
 ) -> ExternalReturnValue | ExternalException:
-    try:
-        signature.bind(*call.args, **call.kwargs)
-    except TypeError as error:
-        return ExternalException(exception=TypeError(f"{name}(): {error}"))
+    refused = _bind_error(name, signature, call)
+    if refused is not None:
+        return refused
     try:
         return ExternalReturnValue(return_value=function(*call.args, **call.kwargs))
     except (TypeError, ValueError) as error:
@@ -914,12 +924,9 @@ class _Run:
             return ExternalFuture(future=...)
         if name in self.blocking_functions:
             function, signature = self.blocking_functions[name]
-            try:
-                signature.bind(*call.args, **call.kwargs)
-            except TypeError as error:
-                self.host_results[call.call_id] = ExternalException(
-                    exception=TypeError(f"{name}(): {error}")
-                )
+            refused = _bind_error(name, signature, call)
+            if refused is not None:
+                self.host_results[call.call_id] = refused
                 return ExternalFuture(future=...)
             self.calls[call.call_id] = PendingCall(
                 external=ExternalCall(

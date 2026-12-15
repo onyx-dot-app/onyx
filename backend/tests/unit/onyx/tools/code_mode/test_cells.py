@@ -24,6 +24,7 @@ from onyx.tools.models import ToolContext
 from onyx.tools.tool_implementations.code_mode import cells as cells_module
 from onyx.tools.tool_implementations.code_mode import store as store_module
 from onyx.tools.tool_implementations.code_mode.cells import (
+    CANCELLED_CALL_MESSAGE,
     MAX_OPEN_CELLS,
     CodeCell,
     CodeCells,
@@ -56,7 +57,6 @@ from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 from tests.unit.onyx.tools.code_mode.fakes import (
     CHAT_SESSION_ID,
     LIMITS,
-    VM_CONTEXT,
     VM_FILES,
     FakeTool,
     FakeWebSearchTool,
@@ -1087,19 +1087,23 @@ def test_image_shows_a_chat_image_with_the_observation_and_returns_its_id(
     assert details.images == [ShownImage(file_id="img-red-file")]
 
 
-def test_a_repeated_reference_is_looked_up_and_shown_once(
+def test_a_repeated_chat_file_is_looked_up_and_shown_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     looked_up = fake_image_files(monkeypatch)
     response = Response(chat_session_id=CHAT_SESSION_ID)
 
     details = _details(
-        response.run("print(await image('img-red'))\nprint(await image(' img-red '))\n")
+        response.run(
+            "print(await image('img-red'))\nprint(await image(' img-red '))\n"
+            "print(await image('img-red#copy'))\n"
+        )
     )
 
-    assert details.stdout == "img-red-file\nimg-red-file\n"
+    assert details.stdout == "img-red-file\nimg-red-file\nimg-red-file\n"
+    # Another reference to the same file shows it once too.
     assert details.images == [ShownImage(file_id="img-red-file")]
-    assert looked_up == ["img-red"]
+    assert looked_up == ["img-red", "img-red#copy"]
 
 
 def test_image_raises_for_a_reference_that_is_no_image(
@@ -1196,53 +1200,75 @@ def test_stop_while_image_reads_ends_the_program_and_shows_nothing(
     assert _details(stopped).status == "terminated"
     assert _details(stopped).images == []
     gate.set()
-    until(lambda: response.cell(1)._reading_images == 0)
-    assert response.cell(1)._images == {}
+    # The stopped cell reported its end, so no closing record shows images.
+    assert response.finish() == {}
 
 
-def test_image_saves_an_image_of_the_vm_once_as_a_chat_file(
+def test_image_reads_a_vm_path_again_each_time_it_is_shown(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     saved = fake_saves(monkeypatch)
+    # The program draws the chart again between the calls.
+    charts = iter([VM_FILES["out/chart.png"], VM_FILES["out/large.png"]])
     response = Response(chat_session_id=CHAT_SESSION_ID)
 
     details = _details(
         response.run(
             "print(await image('out/chart.png'))\n"
-            "print(await image('out/chart.png'))\n"
-            "try:\n    await image('out/notes.txt')\n"
-            "except ValueError as error:\n    print(error)\n",
-            context=VM_CONTEXT,
+            "print(await image('out/chart.png'))\n",
+            context=ToolContext(sandbox_read_file=lambda _path, _max: next(charts)),
         )
     )
 
-    assert details.stdout == (
-        "saved-1\nsaved-1\n'out/notes.txt' is not an image file.\n"
+    assert details.stdout == "saved-1\nsaved-2\n"
+    assert details.images == [
+        ShownImage(file_id="saved-1", saved=True),
+        ShownImage(file_id="saved-2", saved=True),
+    ]
+    assert [content for content, _name, _type in saved] == [
+        VM_FILES["out/chart.png"],
+        VM_FILES["out/large.png"],
+    ]
+
+
+def test_image_calls_are_no_tool_calls(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_image_files(monkeypatch)
+    response = Response(
+        chat_session_id=CHAT_SESSION_ID,
+        limits=LIMITS.model_copy(update={"max_tool_calls": 1}),
     )
-    assert details.images == [ShownImage(file_id="saved-1", saved=True)]
-    assert saved == [(VM_FILES["out/chart.png"], "chart.png", "image/png")]
+
+    details = _details(
+        response.run(
+            "await image('img-red')\nawait image('img-blue')\n"
+            "print(await tools.echo(value='x'))\n"
+        )
+    )
+
+    assert details.status == "completed", details.error
+    assert [call.function_name for call in details.calls] == ["echo"]
+    assert details.tool_call_count == 1
+    assert len(details.images) == 2
 
 
-def test_an_image_of_the_vm_over_the_size_limit_raises_in_the_program(
+def test_a_cancelled_image_raises_as_a_cancelled_tool_call(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    saved = fake_saves(monkeypatch)
-    monkeypatch.setattr(
-        cells_module, "MAX_MCP_IMAGE_BYTES", len(VM_FILES["out/large.png"]) - 1
-    )
+    def cancelled(*_args: object, **_kwargs: object) -> object:
+        raise AgentCancelled()
+
+    monkeypatch.setattr(cells_module, "image_file", cancelled)
     response = Response(chat_session_id=CHAT_SESSION_ID)
 
     details = _details(
         response.run(
-            "try:\n    await image('out/large.png')\n"
-            "except ValueError as error:\n    print(error)\n",
-            context=VM_CONTEXT,
+            "try:\n    await image('img-red')\n"
+            "except RuntimeError as error:\n    print(error)\n"
         )
     )
 
-    assert "'out/large.png' is larger than" in details.stdout
+    assert details.stdout == f"{CANCELLED_CALL_MESSAGE}\n"
     assert details.images == []
-    assert saved == []
 
 
 def test_an_image_shown_after_the_last_observation_goes_in_the_closing_record(

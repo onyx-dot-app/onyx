@@ -4,6 +4,8 @@ move only between Onyx and the server."""
 import base64
 import json
 from collections.abc import Callable, Iterator
+from contextlib import nullcontext
+from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -957,7 +959,7 @@ def test_an_image_of_the_vm_is_saved_once_it_is_read_and_checked(
     saved = fake_saves(monkeypatch)
 
     assert _image_file("out/chart.png") == file_references.ImageFile(
-        file_id="saved-1", mime_type="image/png", saved_from_vm=True
+        file_id="saved-1", saved_from_vm=True
     )
     with pytest.raises(FileReferenceError, match="is not an image file"):
         _image_file("out/notes.txt")
@@ -980,3 +982,72 @@ def test_a_stopped_read_saves_no_image(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(AgentCancelled):
         _image_file("out/chart.png", reader=read_then_stop, cancellation=cancellation)
     assert saved == []
+
+
+OTHER_CHAT_ID = UUID(int=2)
+
+
+@pytest.fixture
+def chat_files(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The file records of two chats, without a database: `red-id` and
+    `sales-id` are files of the chat, `other-id` of another chat."""
+    records = {
+        (CHAT_SESSION_ID, "red-id"): ("image/png", 100),
+        (CHAT_SESSION_ID, "sales-id"): ("text/csv", 100),
+        (CHAT_SESSION_ID, "large-id"): ("image/png", 2048),
+        (OTHER_CHAT_ID, "other-id"): ("image/png", 100),
+    }
+
+    def record(
+        reference: str, chat_session_id: UUID, _db_session: object
+    ) -> SimpleNamespace | None:
+        found = records.get((chat_session_id, reference))
+        return (
+            None
+            if found is None
+            else SimpleNamespace(
+                file_id=f"stored-{reference}", file_type=found[0], file_size=found[1]
+            )
+        )
+
+    monkeypatch.setattr(file_references, "get_session_with_current_tenant", nullcontext)
+    monkeypatch.setattr(file_references, "chat_file_record", record)
+
+
+def _no_vm_read(path: str, _max_bytes: int) -> bytes:
+    raise AssertionError(f"read {path} in the VM")
+
+
+@pytest.mark.usefixtures("chat_files")
+def test_an_image_of_the_chat_is_its_stored_file_without_a_vm_read() -> None:
+    assert _image_file("red-id", reader=_no_vm_read) == file_references.ImageFile(
+        file_id="stored-red-id", saved_from_vm=False
+    )
+
+
+@pytest.mark.usefixtures("chat_files")
+def test_a_chat_file_that_is_no_image_or_too_large_raises() -> None:
+    with pytest.raises(FileReferenceError, match="is a text/csv file, not an image"):
+        _image_file("sales-id", reader=_no_vm_read)
+    with pytest.raises(FileReferenceError, match="is larger than"):
+        _image_file("large-id", reader=_no_vm_read)
+
+
+@pytest.mark.usefixtures("chat_files")
+def test_a_file_of_another_chat_is_not_found() -> None:
+    with pytest.raises(FileReferenceError, match="No file of this chat has"):
+        _image_file("other-id", reader=None)
+
+
+@pytest.mark.usefixtures("chat_files")
+def test_a_name_that_is_no_chat_file_is_read_in_the_vm(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    saved = fake_saves(monkeypatch)
+
+    found = _image_file(
+        "chart.png", reader=lambda path, size: read_vm_file(f"out/{path}", size)
+    )
+
+    assert found == file_references.ImageFile(file_id="saved-1", saved_from_vm=True)
+    assert [name for _content, name, _type in saved] == ["chart.png"]

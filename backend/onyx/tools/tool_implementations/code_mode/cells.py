@@ -754,7 +754,7 @@ class CodeCell:
         store: _StoreCommits,
         invocation: ToolInvocation,
         context: ToolContext,
-        chat_session_id: UUID | None = None,
+        chat_session_id: UUID | None,
         saved: SavedCodeCell | None = None,
     ) -> None:
         """A new cell, or with `saved` a parked one saved in another process,
@@ -779,8 +779,8 @@ class CodeCell:
         # next observer while none is attached.
         self._window = 0
         self._stdout = self._collector()
-        # The images that the program showed, by the reference that it gave.
-        self._images: dict[str, ProgramImage] = {}
+        # The images that the program showed, in order, once per file.
+        self._images: list[ProgramImage] = []
         # image() calls that read a file now; with `_images`, they count
         # toward MAX_SHOWN_IMAGES.
         self._reading_images = 0
@@ -862,7 +862,7 @@ class CodeCell:
         self._saved_chars = saved.saved_chars
         self._window = saved.window
         self._stdout.write(saved.stdout)
-        self._images = {image.reference: image for image in saved.images}
+        self._images = list(saved.images)
         self._observations = saved.observations
         if saved.observer is not None:
             self._waiting = CellObserver(
@@ -924,7 +924,7 @@ class CodeCell:
                 requests=dict(self._requests),
                 saved_chars=self._saved_chars,
                 stdout=self._stdout.text,
-                images=list(self._images.values()),
+                images=list(self._images),
                 lost_store_writes=self._lost_store_writes,
                 store=store.snapshot,
                 store_writes=store.writes,
@@ -1203,7 +1203,7 @@ class CodeCell:
             calls=self._window_calls(final=True),
             commit=self._commit,
             tool_call_count=len(self._calls),
-            images=shown_in(self._images.values(), self._window),
+            images=shown_in(self._images, self._window),
             result=None if ended is None else ended.result,
             error=None if ended is None else ended.error,
         )
@@ -1352,7 +1352,7 @@ class CodeCell:
             calls=self._window_calls(final=final),
             commit=self._commit,
             tool_call_count=len(self._calls),
-            images=shown_in(self._images.values(), self._window),
+            images=shown_in(self._images, self._window),
             lost_store_writes=self._lost_store_writes if observer.number == 0 else None,
         )
         cut = ObservationCut(
@@ -1714,9 +1714,18 @@ class CodeCell:
             raise ValueError("This chat keeps no files, so it shows no images.")
         reference = ref.strip()
         with self._lock:
-            known = self._images.get(reference)
+            # A chat file does not change, so a repeated ID reuses its image;
+            # a VM file can change, so each call reads it again.
+            known = next(
+                (
+                    image.image.file_id
+                    for image in self._images
+                    if image.reference == reference and not image.image.saved
+                ),
+                None,
+            )
             if known is not None:
-                return known.image.file_id
+                return known
             if len(self._images) + self._reading_images >= MAX_SHOWN_IMAGES:
                 raise ValueError(
                     f"A program can show at most {MAX_SHOWN_IMAGES} images."
@@ -1733,22 +1742,25 @@ class CodeCell:
             )
         except FileReferenceError as error:
             raise ValueError(str(error)) from error
+        except AgentCancelled as error:
+            raise RuntimeError(CANCELLED_CALL_MESSAGE) from error
         finally:
             with self._lock:
                 self._reading_images -= 1
         with self._lock:
             # A stopped program, or one that ended without awaiting the call,
             # shows nothing more.
-            if not self._stopping.cancelled:
-                self._images.setdefault(
-                    reference,
+            if not self._stopping.cancelled and all(
+                image.image.file_id != found.file_id for image in self._images
+            ):
+                self._images.append(
                     ProgramImage(
                         reference=reference,
                         window=self._window,
                         image=ShownImage(
                             file_id=found.file_id, saved=found.saved_from_vm
                         ),
-                    ),
+                    )
                 )
         return found.file_id
 

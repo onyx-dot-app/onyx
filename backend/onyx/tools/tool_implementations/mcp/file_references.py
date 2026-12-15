@@ -434,7 +434,6 @@ class ImageFile(NamedTuple):
     """An image that is a chat file."""
 
     file_id: str
-    mime_type: str
     # Onyx saved it from the VM as a chat file.
     saved_from_vm: bool
 
@@ -459,20 +458,15 @@ def image_file(
     if "/" not in reference:
         with get_session_with_current_tenant() as db_session:
             record = chat_file_record(reference, chat_session_id, db_session)
-            found = (
-                None
-                if record is None
-                else (record.file_id, record.file_type, record.file_size)
-            )
-        if found is not None:
-            file_id, mime_type, size = found
-            if not mime_type.startswith("image/"):
-                raise FileReferenceError(
-                    f"{_shown(reference)!r} is a {mime_type} file, not an image."
-                )
-            if size is not None and size > max_bytes:
-                raise FileReferenceError(over_limit)
-            return ImageFile(file_id=file_id, mime_type=mime_type, saved_from_vm=False)
+            if record is not None:
+                if not record.file_type.startswith("image/"):
+                    raise FileReferenceError(
+                        f"{_shown(reference)!r} is a {record.file_type} file, "
+                        "not an image."
+                    )
+                if record.file_size is not None and record.file_size > max_bytes:
+                    raise FileReferenceError(over_limit)
+                return ImageFile(file_id=record.file_id, saved_from_vm=False)
     if sandbox_read_file is None:
         raise FileReferenceError(
             f"No file of this chat has the reference {_shown(reference)!r}, "
@@ -498,7 +492,6 @@ def image_file(
             file_type=mime_type,
             chat_session_id=chat_session_id,
         ),
-        mime_type=mime_type,
         saved_from_vm=True,
     )
 

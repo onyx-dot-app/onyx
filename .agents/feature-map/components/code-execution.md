@@ -1420,9 +1420,11 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     the chat ID when `ChatFeature` builds code mode). A ref with a `/` is a VM
     path: it is read through `ToolContext.sandbox_read_file` and saved as a
     chat output file. A missing file, a file that is not an image and one over
-    `MAX_MCP_IMAGE_BYTES` raise ValueError in the program. The cell keeps each
-    shown image by its ref (`ProgramImage`, also in `SavedCodeCell.images`),
-    so a repeated ref shows and saves once, and a program shows at most
+    `MAX_MCP_IMAGE_BYTES` raise ValueError in the program, and a stopped call
+    raises as a cancelled tool call does. The cell keeps each shown image
+    (`ProgramImage`, also in `SavedCodeCell.images`), once per file: a
+    repeated chat file ID reuses its image, and a VM path is read again each
+    time, as the program can draw it again. A program shows at most
     `MAX_SHOWN_IMAGES`. Each observation and closing record lists the images
     of its window (`CellWindow.images`); `chat/tool_images.py:tool_images`
     gives them to the model with the cap, markers and placement of tool

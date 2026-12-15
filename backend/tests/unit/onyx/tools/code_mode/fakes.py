@@ -319,9 +319,6 @@ def read_vm_file(path: str, max_bytes: int) -> bytes:
     return VM_FILES[path]
 
 
-VM_CONTEXT = ToolContext(sandbox_read_file=read_vm_file)
-
-
 def fake_image_files(
     monkeypatch: pytest.MonkeyPatch, gate: threading.Event | None = None
 ) -> list[str]:
@@ -344,8 +341,9 @@ def fake_image_files(
             assert gate.wait(10)
         if not reference.startswith("img-"):
             raise FileReferenceError(f"{reference!r} is not an image.")
+        # A reference after a `#` names the same file another way.
         return ImageFile(
-            file_id=f"{reference}-file", mime_type="image/png", saved_from_vm=False
+            file_id=f"{reference.partition('#')[0]}-file", saved_from_vm=False
         )
 
     monkeypatch.setattr(cells_module, "image_file", image_file)

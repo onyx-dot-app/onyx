@@ -236,8 +236,8 @@ MAX_SHOWN_IMAGES = 10
 
 
 class ProgramImage(BaseModel):
-    """An image that a program showed, as its cell keeps it: by the reference
-    that the program gave, so a repeated reference shows it once."""
+    """An image that a program showed, as its cell keeps it, with the
+    reference that the program gave."""
 
     model_config = ConfigDict(frozen=True)
 
