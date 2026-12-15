@@ -49,11 +49,12 @@ export function partialWidgetMarkup(code: string): string {
 }
 
 /**
- * The frame's base styles, under the visual's own: every rule is in
- * `:where()`, which adds no specificity. Plain HTML then reads as Onyx: its
- * font, text sizes, buttons, fields, sliders and tables, and a few helper
- * classes (`card`, `label`, `stat`, `grid`). Code that is one `<svg>` root
- * element is an SVG drawing: it fills the width.
+ * The frame's base styles, under the visual's own: every rule for the
+ * visual's elements is in `:where()`, which adds no specificity. Plain HTML
+ * then reads as Onyx, and the helper classes that the guidance teaches give
+ * cards, stat tiles, charts, slider rows, option tiles, tones and diagram
+ * nodes and edges. Code that is one `<svg>` root element is an SVG drawing:
+ * it fills the width. The `onyx-` rules style what the frame adds itself.
  */
 const BASE_STYLE = `
 html, body { margin: 0; padding: 0; background: transparent; }
@@ -61,32 +62,78 @@ body { color: var(--color-text); font: 400 14px/1.5 var(--font-sans); overflow-w
 :where(body > svg:only-child) { display: block; width: 100%; height: auto; }
 :where(h1, h2, h3, h4) { margin: 0 0 8px; font-weight: 500; line-height: 1.3; }
 :where(h1) { font-size: 20px; } :where(h2) { font-size: 17px; } :where(h3) { font-size: 15px; } :where(h4) { font-size: 14px; }
+:where(h3 + .label) { margin-top: -4px; }
 :where(p) { margin: 0 0 8px; }
 :where(small, .label) { font-size: 13px; color: var(--color-text-muted); }
-:where(.card) { border: 1px solid var(--color-border); border-radius: var(--radius); padding: 16px 20px; }
-:where(.stat) { font-size: 24px; font-weight: 500; line-height: 1.2; font-variant-numeric: tabular-nums; }
+:where(.card) { position: relative; border: 1px solid var(--color-border); border-radius: var(--radius); padding: 16px 20px; }
+:where(.card:has(> .question)) { padding: 0; overflow: hidden; }
 :where(.grid) { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+:where(.tile) { display: flex; flex-direction: column; gap: 4px; background: var(--color-surface); border-radius: 10px; padding: 14px 16px; }
+:where(.stat) { font-size: 26px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; font-variant-numeric: tabular-nums; }
+:where(.chart) { position: relative; height: 260px; margin-top: 16px; }
+:where(.slider-row) { display: grid; grid-template-columns: minmax(96px, 140px) 1fr 132px; align-items: center; gap: 16px; min-height: 36px; }
+:where(.slider-row > :first-child) { color: var(--color-text-muted); }
+:where(.slider-row > :last-child) { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
+:where(.tone-1) { --tone: var(--color-series-1); } :where(.tone-2) { --tone: var(--color-series-2); }
+:where(.tone-3) { --tone: var(--color-series-3); } :where(.tone-4) { --tone: var(--color-series-4); }
+:where(.tone-5) { --tone: var(--color-series-5); } :where(.tone-6) { --tone: var(--color-series-6); }
+:where(.tone-7) { --tone: var(--color-series-7); } :where(.tone-8) { --tone: var(--color-series-8); }
+:where([class*="tone-"]) { --tone-fill: color-mix(in srgb, var(--tone) 13%, var(--color-background)); --tone-line: color-mix(in srgb, var(--tone) 55%, var(--color-background)); --tone-text: color-mix(in srgb, var(--tone) 60%, var(--color-text)); }
+:where(.swatch) { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--tone, var(--color-text-muted)); }
+:where(svg .swatch) { fill: var(--tone-fill, var(--color-background)); stroke: var(--tone-line, var(--color-series-muted)); rx: 3px; }
+:where(.node > rect) { fill: var(--color-background); stroke: var(--color-series-muted); stroke-width: 1px; rx: 10px; }
+:where(.node > text) { text-anchor: middle; dominant-baseline: central; font-size: 14px; font-weight: 600; fill: var(--color-text); }
+:where(.node > text ~ text) { font-size: 12px; font-weight: 400; fill: var(--color-text-muted); }
+:where(.node[class*="tone-"] > rect) { fill: var(--tone-fill); stroke: var(--tone-line); }
+:where(.node[class*="tone-"] > text) { fill: var(--tone-text); }
+:where(.node[class*="tone-"] > text ~ text) { fill: color-mix(in srgb, var(--tone) 80%, var(--color-text)); }
+:where(.edge) { fill: none; stroke: color-mix(in srgb, var(--color-text) 45%, var(--color-background)); stroke-width: 1.25px; marker-end: url(#onyx-arrow); }
+:where(.edge.dashed) { stroke-dasharray: 4 4; }
+:where(.edge-label) { font-size: 12px; fill: var(--color-text-muted); paint-order: stroke; stroke: var(--color-background); stroke-width: 4px; stroke-linejoin: round; }
+#onyx-arrow path { stroke: color-mix(in srgb, var(--color-text) 45%, var(--color-background)); stroke: context-stroke; }
 :where(button) { font: inherit; font-weight: 500; color: var(--color-text); background: transparent; border: 1px solid var(--color-border); border-radius: 8px; padding: 6px 14px; cursor: pointer; transition: background-color 0.15s, opacity 0.15s; }
 :where(button:hover) { background: var(--color-surface); }
 :where(button.primary, button[type="submit"]) { color: var(--color-background); background: var(--color-text); border-color: transparent; }
 :where(button.primary:hover, button[type="submit"]:hover) { background: var(--color-text); opacity: 0.85; }
+:where(button.quiet) { border-color: transparent; color: var(--color-text-muted); }
 :where(button:disabled) { opacity: 0.5; cursor: default; }
-:where(input:not([type]), input[type="text"], input[type="number"], input[type="email"], input[type="search"], input[type="date"], input[type="time"], input[type="month"], select, textarea) { font: inherit; color: var(--color-text); background: transparent; border: 1px solid var(--color-border); border-radius: 8px; padding: 6px 10px; min-height: 34px; box-sizing: border-box; }
-:where(select) { appearance: none; padding-right: 30px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23888' stroke-width='1.5'%3E%3Cpath d='M3 4.5l3 3 3-3'/%3E%3C/svg%3E") no-repeat right 10px center; }
+:where(input:not([type]), input[type="text"], input[type="number"], input[type="email"], input[type="search"], input[type="date"], input[type="time"], input[type="month"], select, textarea) { font: inherit; color: var(--color-text); background-color: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; padding: 6px 10px; min-height: 34px; box-sizing: border-box; }
+:where(select) { appearance: none; padding-right: 30px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23888' stroke-width='1.5'%3E%3Cpath d='M3 4.5l3 3 3-3'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; }
 :where(select option) { color: var(--color-text); background: var(--color-background); }
 :where(input, select, textarea, button):focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 :where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--color-accent); }
 :where(label) { color: var(--color-text); }
-:where(input[type="range"]) { --onyx-range-track: color-mix(in srgb, var(--color-text-muted) 35%, transparent); appearance: none; -webkit-appearance: none; width: 100%; height: 20px; margin: 0; background: transparent; cursor: pointer; }
-:where(input[type="range"])::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--color-accent) var(--onyx-range-fill, 0%), var(--onyx-range-track) var(--onyx-range-fill, 0%)); }
-:where(input[type="range"])::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--color-accent); border: 2px solid var(--color-background); box-sizing: border-box; }
+:where(input[type="range"]) { --onyx-range-track: color-mix(in srgb, var(--color-text) 12%, transparent); appearance: none; -webkit-appearance: none; width: 100%; height: 24px; margin: 0; background: transparent; cursor: pointer; }
+:where(input[type="range"])::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--onyx-range-track); }
+:where(input[type="range"])::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; background: light-dark(#ffffff, #d4d4d4); border: 1px solid color-mix(in srgb, var(--color-text) 24%, transparent); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); box-sizing: border-box; transition: box-shadow 0.15s; }
+:where(input[type="range"]:hover)::-webkit-slider-thumb { box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 4px color-mix(in srgb, var(--color-text) 8%, transparent); }
 :where(input[type="range"])::-moz-range-track { height: 4px; border-radius: 2px; background: var(--onyx-range-track); }
-:where(input[type="range"])::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--color-accent); }
-:where(input[type="range"])::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--color-accent); border: 2px solid var(--color-background); }
+:where(input[type="range"])::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: light-dark(#ffffff, #d4d4d4); border: 1px solid color-mix(in srgb, var(--color-text) 24%, transparent); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+:where(input[type="range"]:hover)::-moz-range-thumb { box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 4px color-mix(in srgb, var(--color-text) 8%, transparent); }
+:where(.question) { display: grid; gap: 10px; padding: 16px 20px; }
+:where(.question + .question) { border-top: 1px solid var(--color-border); }
+:where(.question > h4) { margin: 0; font-weight: 400; }
+:where(.options) { display: flex; flex-wrap: wrap; gap: 8px; }
+:where(.option) { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--color-border); border-radius: 10px; cursor: pointer; transition: border-color 0.15s; }
+:where(.option:not(:has(strong))) { flex-direction: column; justify-content: center; gap: 8px; min-width: 96px; padding: 16px; font-weight: 500; }
+:where(.option:hover) { border-color: color-mix(in srgb, var(--color-text) 30%, transparent); }
+:where(.option:has(input:checked)) { border-color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); }
+:where(.option:has(input:focus-visible)) { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+:where(.option > input) { position: absolute; opacity: 0; pointer-events: none; }
+:where(.option svg) { width: 32px; height: 32px; flex: none; }
+:where(.option strong) { display: block; font-weight: 500; }
+:where(.option small) { display: block; }
+:where(.actions) { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; border-top: 1px solid var(--color-border); }
 :where(table) { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 :where(th) { font-size: 13px; font-weight: 500; color: var(--color-text-muted); text-align: left; }
 :where(th, td) { padding: 8px 12px; border-bottom: 1px solid var(--color-border); }
 :where(code) { font-family: var(--font-mono); font-size: 13px; }
+.onyx-view-toggle { position: absolute; top: 12px; right: 16px; z-index: 1; display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--color-surface); }
+.onyx-view-toggle button { display: grid; place-items: center; width: 28px; height: 24px; padding: 0; border: 0; border-radius: 6px; color: var(--color-text-muted); background: transparent; }
+.onyx-view-toggle button[aria-pressed="true"] { color: var(--color-text); background: var(--color-background); box-shadow: 0 0 0 1px var(--color-border); }
+.onyx-chart-table { position: absolute; top: 0; left: 0; right: 0; overflow: auto; background: var(--color-background); }
+.onyx-chart-table th, .onyx-chart-table td { padding: 8px 0; }
+.onyx-chart-table :is(th, td) + :is(th, td) { text-align: right; }
 `;
 
 interface WidgetDocumentOptions {

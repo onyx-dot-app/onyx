@@ -27,10 +27,10 @@ A small table is the best form when the reader needs exact values. One or two nu
 ### Color
 
 - Use `--color-series-1` … `--color-series-8` in order for categories. Eight is the most a reader can tell apart; group the rest as "Other". Each series color stands out against the background in both modes.
-- To highlight one item, give it `--color-accent` and the others `--color-border`.
+- To highlight one item, give it `--color-accent` and the others `--color-series-muted`.
 - For good and bad values, use `--color-positive` and `--color-negative`, with a sign or arrow as well.
 - For a sequential scale, vary the opacity of one series color, from about 0.15 to 1.
-- A filled area that holds a label uses its series color at low opacity (`fill-opacity="0.16"`) with a 1px stroke in the full color, and the label in `--color-text`. The label then reads in both modes.
+- A filled area that holds a label takes a tone: `class="tone-2"` on its group, `var(--tone-fill)` for the fill, `var(--tone-line)` for a 1px stroke and `var(--tone-text)` for the label. Tones read in both modes.
 
 ### D3 for custom forms
 
@@ -49,13 +49,14 @@ Load `<script src="/widget-libs/d3.js"></script>` for treemaps, sankeys built fr
   const root = d3.treemap().size([640, 260]).paddingInner(6)(
     d3.hierarchy(data).sum((d) => d.value).sort((a, b) => b.value - a.value));
   const cell = d3.select("#share").selectAll("g").data(root.leaves()).join("g")
+    .attr("class", (d, i) => `tone-${i + 1}`)
     .attr("transform", (d) => `translate(${d.x0},${d.y0})`);
-  cell.append("rect")
-    .attr("width", (d) => d.x1 - d.x0).attr("height", (d) => d.y1 - d.y0).attr("rx", 8)
-    .attr("fill", (d, i) => `var(--color-series-${i + 1})`).attr("fill-opacity", 0.16)
-    .attr("stroke", (d, i) => `var(--color-series-${i + 1})`);
-  cell.append("text").attr("x", 12).attr("y", 24).attr("fill", "var(--color-text)")
-    .style("font", "500 13px var(--font-sans)").text((d) => `${d.data.name} ${d.value}%`);
+  cell.append("rect").attr("rx", 8)
+    .attr("width", (d) => d.x1 - d.x0).attr("height", (d) => d.y1 - d.y0)
+    .style("fill", "var(--tone-fill)").style("stroke", "var(--tone-line)");
+  cell.append("text").attr("x", 12).attr("y", 24)
+    .style("fill", "var(--tone-text)").style("font", "600 13px var(--font-sans)")
+    .text((d) => `${d.data.name} ${d.value}%`);
 </script>
 ```
 

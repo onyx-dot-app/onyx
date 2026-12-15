@@ -4,63 +4,41 @@
 
 A mermaid code block is the quickest way to draw a flowchart, a sequence, a timeline or a state diagram, and the reader can copy and edit its source. `show_widget` suits diagrams with a custom layout: architecture diagrams with grouped zones, layered stacks, cycles, maps of a system and annotated illustrations.
 
-### Layout on a grid
+### Classes
 
-- Draw the diagram as one `<svg>` with a `viewBox` about 680 units wide.
-- Plan a grid before drawing: fixed column centers (for example 120, 340, 560) and row centers (for example 60, 180, 300), with equal gaps of 40–60 units between boxes. Each box sits centered on a grid point, so edges and centers line up.
-- Give every box in a row the same size: about 180 × 56 units for a name and a note.
-- Read in one direction: top to bottom for layers and requests, left to right for a pipeline.
-- Compute positions in a script when there are more than about eight boxes.
+The page styles diagram parts, so the SVG stays short:
 
-### Boxes and text
+- `<g class="node tone-2">` with a `rect`, then a `text` for the name and a `text` for the note: a box in the tone's fill and line, the name in the tone's text color at weight 600, the note under it. A `node` without a tone is neutral.
+- `<path class="edge">`: a 1.25px muted line with an arrowhead at its end. `edge dashed` marks a different kind of link.
+- `<text class="edge-label">`: small muted text on or beside an edge.
+- `<rect class="swatch">` inside a `tone-N` group: a legend key.
 
-- A box is a rounded rectangle (`rx="10"`) with a 1px stroke. A neutral box has `fill="var(--color-background)"` and `stroke="var(--color-border)"`.
-- A category box uses its series color: `fill` in that color at `fill-opacity="0.12"` and `stroke` in the full color. Two or three categories are plenty.
-- The name is 14px at weight 500 in `--color-text`, centered; a note under it is 12px in `--color-text-muted`. Center with `text-anchor="middle"` and `dominant-baseline="central"`.
-- Each label fits its box: about 7.5 units per character at 14px, plus 16 units of padding on each side. A name of one to four words keeps boxes small; details go in the note line.
+### Layout recipe
 
-### Arrows
-
-Define one marker and use it on every connector:
-
-```svg
-<marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-  <path d="M0 0 L10 5 L0 10 z" fill="var(--color-text-muted)"/>
-</marker>
-```
-
-- Each arrow starts on the edge of one box and ends exactly on the edge of the next: compute the end points from the box positions, such as the bottom center `(x, y + h/2)` and the top center of the box below.
-- Routes are straight or right-angled (`H`, `V`) and run through the gaps between boxes. A route that would cross a box goes around it, along the gap.
-- Connectors are 1.5px in `--color-text-muted`. A dashed line (`stroke-dasharray="4 4"`) marks a different kind of link.
-- An arrow label is 12px muted text placed beside the line, in the gap.
-
-### Legend
-
-A legend sits in its own clear area, such as a row above the diagram or a corner where no box or route passes: a small swatch in each category's style and its name.
+- Use one box size for the whole diagram, and place every box on a grid.
+- Column centers step by the box width plus 40; row centers step by the box height plus 50.
+- Fit the columns to the 680-unit `viewBox` width: for example 3 columns of 160, 4 of 130, or 5 of 108 with short names.
+- A long sequence wraps to the next row or runs top to bottom. A tree has one level per row, with children centered under their parent.
+- An arrow starts at the center of one box edge and ends at the center of another, with only `H` and `V` segments that run through the gaps between rows and columns.
+- The legend sits in an empty cell of the grid.
+- A name is one to three words; details go in the note line.
 
 ### Example
 
+Boxes of 160 × 56 on columns 140, 340, 540 and rows 48, 154:
+
 ```svg
-<svg viewBox="0 0 680 230" role="img" font-family="var(--font-sans)">
-  <title>Request flow: browser to API to Postgres and Redis</title>
-  <defs><marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--color-text-muted)"/></marker></defs>
-  <g text-anchor="middle" dominant-baseline="central">
-    <rect x="250" y="10" width="180" height="56" rx="10" fill="var(--color-background)" stroke="var(--color-border)"/>
-    <text x="340" y="30" font-size="14" font-weight="500" fill="var(--color-text)">Browser</text>
-    <text x="340" y="48" font-size="12" fill="var(--color-text-muted)">Client app</text>
-    <rect x="250" y="164" width="180" height="56" rx="10" fill="var(--color-series-2)" fill-opacity="0.12" stroke="var(--color-series-2)"/>
-    <text x="340" y="184" font-size="14" font-weight="500" fill="var(--color-text)">API</text>
-    <text x="340" y="202" font-size="12" fill="var(--color-text-muted)">HTTP and auth</text>
-    <rect x="30" y="164" width="180" height="56" rx="10" fill="var(--color-series-3)" fill-opacity="0.12" stroke="var(--color-series-3)"/>
-    <text x="120" y="184" font-size="14" font-weight="500" fill="var(--color-text)">Postgres</text>
-    <text x="120" y="202" font-size="12" fill="var(--color-text-muted)">Primary data</text>
-    <rect x="470" y="164" width="180" height="56" rx="10" fill="var(--color-series-3)" fill-opacity="0.12" stroke="var(--color-series-3)"/>
-    <text x="560" y="184" font-size="14" font-weight="500" fill="var(--color-text)">Redis</text>
-    <text x="560" y="202" font-size="12" fill="var(--color-text-muted)">Cache</text>
-  </g>
-  <g stroke="var(--color-text-muted)" stroke-width="1.5" fill="none" marker-end="url(#arrow)">
-    <path d="M340 66 V164"/><path d="M250 192 H210"/><path d="M430 192 H470"/>
-  </g>
-  <text x="350" y="115" font-size="12" fill="var(--color-text-muted)">HTTPS</text>
+<svg viewBox="0 0 680 210" role="img" font-family="var(--font-sans)">
+  <title>Request flow: browser to API, API to Postgres and the worker</title>
+  <g class="tone-2"><rect class="swatch" x="470" y="30" width="10" height="10"/><text class="edge-label" x="488" y="39">Services</text></g>
+  <g class="tone-3"><rect class="swatch" x="470" y="52" width="10" height="10"/><text class="edge-label" x="488" y="61">Data stores</text></g>
+  <g class="node"><rect x="60" y="20" width="160" height="56"/><text x="140" y="40">Browser</text><text x="140" y="58">Client app</text></g>
+  <g class="node tone-2"><rect x="260" y="20" width="160" height="56"/><text x="340" y="40">API</text><text x="340" y="58">HTTP and auth</text></g>
+  <g class="node tone-3"><rect x="60" y="126" width="160" height="56"/><text x="140" y="146">Postgres</text><text x="140" y="164">Primary data</text></g>
+  <g class="node tone-2"><rect x="460" y="126" width="160" height="56"/><text x="540" y="146">Worker</text><text x="540" y="164">Background jobs</text></g>
+  <path class="edge" d="M220 48 H260"/>
+  <path class="edge" d="M340 76 V101 H140 V126"/>
+  <path class="edge dashed" d="M340 76 V101 H540 V126"/>
+  <text class="edge-label" x="350" y="96">SQL</text>
 </svg>
 ```

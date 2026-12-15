@@ -2,24 +2,23 @@
 
 Chart.js draws standard charts (bar, line, area, pie, doughnut, scatter, bubble, radar) on a canvas, with tooltips and a legend.
 
-`window.onyx.applyChartTheme(Chart)` gives every chart the Onyx look: the interface font, muted ticks, light horizontal grid lines, no axis borders, rounded bars, thin lines without point dots, and dark tooltips. Datasets without their own colors take `--color-series-1`, `--color-series-2` and so on, and the theme and colors follow light and dark mode by themselves. Call it once, after the library loads and before the first chart.
+`window.onyx.applyChartTheme(Chart)` gives every chart the Onyx look: the interface font, muted ticks, at most six value ticks, light horizontal grid lines on a baseline, slim rounded bars, thin lines without point dots, a legend of small squares at the bottom left, and dark tooltips. Datasets without their own colors take `--color-series-1`, `--color-series-2` and so on; a line gets a soft fill in its color. Everything follows light and dark mode by itself. Call it once, after the library loads and before the first chart.
 
-- Put the canvas in a container with a fixed height, such as `height: 260px`. Charts fill the column width and keep that height.
-- Give the chart an HTML title above the canvas: the question or measure in the title, and the unit in a muted line under it.
-- A single series reads cleanly without a legend (`plugins: { legend: { display: false } }`). Several series keep the legend, which shows small round markers.
+- A chart sits in a `card`: an `h3` title, a `label` line with the unit, then a `chart` area with the canvas. The title row stays clear on its right, and the card adds what it needs there.
+- Colors are CSS strings, also inside Chart.js options: `"var(--color-accent)"`, `"var(--color-series-2)"`.
+- A single series reads cleanly without a legend (`plugins: { legend: { display: false } }`). Several series keep the legend.
 - Format ticks and tooltips with units: `ticks: { callback: (v) => "$" + v + "k" }`.
 - Start the value axis of a bar chart at zero, and sort categories by value unless they have a natural order.
-- To highlight one bar, give the dataset an array of colors: `--color-accent` for the bar to notice and `--color-border` for the rest. Read a variable in script with `getComputedStyle(document.documentElement).getPropertyValue("--color-accent").trim()`, and draw the chart again in `window.onyx.onThemeChange`.
-- A short sentence or a visually hidden table under the chart states the key values for screen readers.
+- To highlight one bar, give the dataset an array of colors: `"var(--color-accent)"` for the bar to notice and `"var(--color-series-muted)"` for the rest.
+- The canvas has `role="img"` and an `aria-label` that states the key values.
 
 ```html
-<style>
-  .chart { position: relative; height: 260px; margin-top: 12px; }
-</style>
-<h3>Quarterly revenue</h3>
-<div class="label">USD thousands</div>
-<div class="chart">
-  <canvas id="revenue" role="img" aria-label="Revenue by quarter: Q1 120, Q2 150, Q3 135, Q4 190"></canvas>
+<div class="card">
+  <h3>Quarterly revenue</h3>
+  <div class="label">USD thousands</div>
+  <div class="chart">
+    <canvas id="revenue" role="img" aria-label="Revenue by quarter: Q1 120, Q2 150, Q3 135, Q4 190"></canvas>
+  </div>
 </div>
 <script src="/widget-libs/chart.js"></script>
 <script>

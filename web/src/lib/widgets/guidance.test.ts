@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { WIDGET_VARIABLE_TOKENS } from "@/lib/widgets/theme";
 import {
+  buildWidgetDocument,
   WIDGET_LIBRARY_PATH,
   WIDGET_MORPH_LIBRARY,
 } from "@/lib/widgets/document";
@@ -67,4 +68,33 @@ test("each served library comes from an installed package", () => {
   for (const name of Object.keys(WIDGET_LIBRARIES)) {
     expect(existsSync(widgetLibrarySource(name))).toBe(true);
   }
+});
+
+test("each helper class that the guidance teaches has a base style", () => {
+  const core = readFileSync(path.join(GUIDANCE_DIR, "core.md"), "utf8");
+  const table = core.slice(core.indexOf("| Class |"), core.indexOf("## Theme"));
+  const classes = new Set<string>();
+  for (const [, cells] of table.matchAll(/^\| (.+?) \|/gm)) {
+    for (const [, name] of cells!.matchAll(/`([a-z-]+)`/g)) classes.add(name!);
+    for (const [, prefix, first, last] of cells!.matchAll(
+      /`([a-z-]+-)(\d+)` … `\1(\d+)`/g
+    ))
+      for (let i = Number(first); i <= Number(last); i++)
+        classes.add(`${prefix}${i}`);
+  }
+  classes.delete("tone-");
+  const style = buildWidgetDocument({
+    code: "",
+    complete: true,
+    live: false,
+    secret: "s",
+    theme: { mode: "light", variables: {} },
+    origin: "https://onyx.example.com",
+  });
+  expect(classes.size).toBeGreaterThan(15);
+  expect(
+    [...classes].filter(
+      (name) => !new RegExp(`\\.${name}(?![\\w-])`).test(style)
+    )
+  ).toEqual([]);
 });

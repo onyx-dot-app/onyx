@@ -11,10 +11,10 @@ Interactive visuals let the user explore: calculators, simulations, explainers w
 
 ### Controls
 
-- Native elements already look like Onyx: `<input type="range">` is a thin track with an accent thumb, and number, date and select fields have a 1px border. They work with the keyboard and screen readers.
-- Lay out a slider row as a three-column grid: the label on the left, the slider, and the current value with its unit on the right, in `--color-text` at weight 500.
-- Show results as stat tiles: a `grid` of tiles with a `--color-surface` fill, the `--radius` corner, a `label` and a `stat` value.
-- A split or share reads well as one thin bar (8px, fully rounded) in two series colors, with a small legend under it.
+- Native elements already look like Onyx: `<input type="range">` is a thin neutral track with a round thumb, and number, date and select fields are filled. They work with the keyboard and screen readers.
+- A `slider-row` lays out the muted label, the slider and the current value with its unit, right-aligned.
+- Results are stat tiles: a `grid` of `tile` elements, each with a `label` and a `stat` value.
+- A split or share reads well as one thin bar (8px, fully rounded) in two series colors, with a small legend of `swatch` keys under it.
 - Format numbers for people: `toLocaleString()`, currency, percent and fixed decimals.
 
 ### Animation
@@ -23,18 +23,12 @@ Interactive visuals let the user explore: calculators, simulations, explainers w
 - When `matchMedia("(prefers-reduced-motion: reduce)").matches` is true, show the final state, or step on a click.
 
 ```html
-<style>
-  .row { display: grid; grid-template-columns: 120px 1fr 96px; align-items: center; gap: 16px; padding: 6px 0; }
-  .row output { text-align: right; font-weight: 500; }
-  .tile { background: var(--color-surface); border-radius: var(--radius); padding: 14px 16px; }
-  .tiles { margin-top: 16px; }
-</style>
-<label class="row"><span class="label">Loan amount</span><input id="amount" type="range" min="50000" max="1000000" step="5000" value="400000"><output id="amountV"></output></label>
-<label class="row"><span class="label">Interest rate</span><input id="rate" type="range" min="1" max="10" step="0.1" value="6"><output id="rateV"></output></label>
-<label class="row"><span class="label">Term</span><input id="years" type="range" min="5" max="30" step="5" value="30"><output id="yearsV"></output></label>
-<div class="grid tiles" aria-live="polite">
-  <div class="tile"><div class="label">Monthly payment</div><div class="stat" id="pay"></div></div>
-  <div class="tile"><div class="label">Total interest</div><div class="stat" id="interest"></div></div>
+<label class="slider-row"><span>Loan amount</span><input id="amount" type="range" min="50000" max="1000000" step="5000" value="400000"><output id="amountV"></output></label>
+<label class="slider-row"><span>Interest rate</span><input id="rate" type="range" min="1" max="10" step="0.1" value="6"><output id="rateV"></output></label>
+<label class="slider-row"><span>Term</span><input id="years" type="range" min="5" max="30" step="5" value="30"><output id="yearsV"></output></label>
+<div class="grid" style="margin-top: 16px" aria-live="polite">
+  <div class="tile"><span class="label">Monthly payment</span><span class="stat" id="pay"></span></div>
+  <div class="tile"><span class="label">Total interest</span><span class="stat" id="interest"></span></div>
 </div>
 <script>
   const state = { amount: 400000, rate: 6, years: 30 };

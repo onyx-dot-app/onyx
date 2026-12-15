@@ -12,40 +12,42 @@ For one to four multiple-choice questions, the multiple-choice question tool, wh
 
 ### Writing the form
 
-- Group the fields in one `card`, each question as a short heading with its options under it, and dividers (`border-top: 1px solid var(--color-border)`) between questions.
-- Options read well as tiles: a `<label>` around a hidden radio or checkbox, with a 1px border, 12px radius, and a `--color-accent` border when checked (`label:has(input:checked)`).
-- Give every field a sensible default.
-- Put a muted "Skip" button and the primary send button on the last row.
-- Build a complete, readable message that states every value with its label, so the chat history makes sense on its own. For example: "My chart preferences: type: line; colors: highlight one series; range: 2026-01-01 to 2026-12-31."
+The page styles the form parts:
+
+- The form is a `card`. Each question is a `question` section with an `h4`; sections get hairline dividers.
+- Choices are `option` tiles in an `options` row: a `label` with a hidden radio or checkbox inside. A tile with an icon and a word stacks them; a tile with a small glyph, a `strong` name and a `small` note reads as two lines. The checked tile gets an accent ring.
+- Fields (dates, numbers, selects) have sensible defaults.
+- The last row is `actions`: a `quiet` Skip button on the left and the `primary` send button on the right.
+- The message states every value with its label, so the chat history makes sense on its own. For example: "My chart preferences: type: line; colors: highlight one; range: 2026-01-01 to 2026-12-31."
 
 ```html
-<style>
-  .q { padding: 16px 20px; }
-  .q + .q { border-top: 1px solid var(--color-border); }
-  .q h4 { margin-bottom: 10px; }
-  .opts { display: flex; flex-wrap: wrap; gap: 8px; }
-  .opt { border: 1px solid var(--color-border); border-radius: var(--radius); padding: 10px 16px; cursor: pointer; }
-  .opt:has(input:checked) { border-color: var(--color-accent); }
-  .opt input { position: absolute; opacity: 0; }
-  .end { display: flex; justify-content: space-between; padding: 12px 20px; border-top: 1px solid var(--color-border); }
-</style>
-<div class="card" style="padding: 0">
-  <div class="q"><h4>Which chart type do you prefer?</h4>
-    <div class="opts" id="type"></div></div>
-  <div class="q"><h4>What range should it cover?</h4>
-    <div class="opts"><input id="from" type="date" value="2026-01-01" aria-label="Start date">
-      <input id="to" type="date" value="2026-12-31" aria-label="End date"></div></div>
-  <div class="end"><button id="skip">Skip</button><button class="primary" id="send">Send</button></div>
+<div class="card">
+  <section class="question"><h4>Which chart type do you prefer?</h4>
+    <div class="options">
+      <label class="option"><input type="radio" name="type" value="Bar" checked>
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 26V16h5v10M14 26V8h5v18M22 26V12h5v14M4 26h25"/></svg>Bar</label>
+      <label class="option"><input type="radio" name="type" value="Line">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 22l8-7 6 4 10-11M4 27h25"/></svg>Line</label>
+    </div></section>
+  <section class="question"><h4>What should the colors emphasize?</h4>
+    <div class="options">
+      <label class="option"><input type="radio" name="color" value="highlight one" checked>
+        <svg viewBox="0 0 32 32"><rect x="5" y="14" width="5" height="12" fill="var(--color-series-muted)"/><rect x="13" y="8" width="5" height="18" fill="var(--color-accent)"/><rect x="21" y="12" width="5" height="14" fill="var(--color-series-muted)"/></svg>
+        <span><strong>Highlight one</strong><small class="label">Accent the key series</small></span></label>
+      <label class="option"><input type="radio" name="color" value="categorical">
+        <svg viewBox="0 0 32 32"><rect x="5" y="14" width="5" height="12" fill="var(--color-series-2)"/><rect x="13" y="8" width="5" height="18" fill="var(--color-series-3)"/><rect x="21" y="12" width="5" height="14" fill="var(--color-series-5)"/></svg>
+        <span><strong>Categorical</strong><small class="label">A color per series</small></span></label>
+    </div></section>
+  <section class="question"><h4>What range should it cover?</h4>
+    <div class="options"><input id="from" type="date" value="2026-01-01" aria-label="Start date">
+      <input id="to" type="date" value="2026-12-31" aria-label="End date"></div></section>
+  <div class="actions"><button class="quiet" id="skip">Skip</button><button class="primary" id="send">Send</button></div>
 </div>
 <script>
-  const types = ["Bar", "Line", "Area", "Pie"];
-  document.getElementById("type").innerHTML = types.map((t, i) =>
-    `<label class="opt"><input type="radio" name="type" value="${t}" ${i === 0 ? "checked" : ""}>${t}</label>`).join("");
+  const pick = (name) => document.querySelector(`input[name=${name}]:checked`).value;
   const value = (id) => document.getElementById(id).value;
-  document.getElementById("send").addEventListener("click", () => {
-    const type = document.querySelector("input[name=type]:checked").value;
-    onyx.sendPrompt(`My chart preferences: type: ${type}; range: ${value("from")} to ${value("to")}.`);
-  });
+  document.getElementById("send").addEventListener("click", () =>
+    onyx.sendPrompt(`My chart preferences: type: ${pick("type")}; colors: ${pick("color")}; range: ${value("from")} to ${value("to")}.`));
   document.getElementById("skip").addEventListener("click", () =>
     onyx.sendPrompt("Skip the preferences and use your defaults."));
 </script>

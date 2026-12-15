@@ -14,7 +14,7 @@ Art covers illustrations, icons, patterns, generative pieces and decorative scen
 - Build the palette from the theme: `--color-series-1` … `--color-series-8`, `--color-accent`, and `--color-text` for line work. The piece then fits Onyx in both modes.
 - Vary opacity (`fill-opacity`, `globalAlpha`) and blend modes for depth, with the same few colors.
 - An art piece can fill its own area with a background: a flat theme color with `border-radius: var(--radius)`.
-- A canvas reads colors with `getComputedStyle`; redraw it in `window.onyx.onThemeChange`.
+- A canvas takes the variables as colors (`ctx.fillStyle = "var(--color-series-2)"`) and redraws in `window.onyx.onThemeChange`.
 
 ### Composition
 
@@ -31,13 +31,12 @@ Art covers illustrations, icons, patterns, generative pieces and decorative scen
 <canvas id="art" style="width:100%;height:280px;display:block;border-radius:var(--radius)" role="img" aria-label="Concentric rings of dots in the theme colors"></canvas>
 <script>
   const canvas = document.getElementById("art");
-  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   function draw() {
     const dpr = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
     canvas.width = w * dpr; canvas.height = h * dpr;
     const ctx = canvas.getContext("2d");
     ctx.scale(dpr, dpr);
-    const colors = [1, 2, 3, 4].map((i) => css(`--color-series-${i}`));
+    const colors = [1, 2, 3, 4].map((i) => `var(--color-series-${i})`);
     for (let ring = 1; ring <= 12; ring++) {
       const count = ring * 10, radius = ring * 14;
       ctx.fillStyle = colors[ring % colors.length];
