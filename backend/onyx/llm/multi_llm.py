@@ -127,7 +127,10 @@ from onyx.llm.prompt_cache.providers.openai import (
     without_cache_breakpoint_flags,
 )
 from onyx.llm.utils import build_litellm_passthrough_kwargs, collect_credential_values
-from onyx.llm.well_known_providers.constants import VERTEX_LOCATION_KWARG
+from onyx.llm.well_known_providers.constants import (
+    AZURE_AI_PROVIDER_NAME,
+    VERTEX_LOCATION_KWARG,
+)
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.llm_utils import (
     llm_generation_span,
@@ -522,6 +525,15 @@ _THINKING_BLOCK_PROVIDERS = {
     LlmProviderNames.ANTHROPIC,
     LlmProviderNames.BEDROCK,
     LlmProviderNames.BEDROCK_CONVERSE,
+    LlmProviderNames.VERTEX_AI,
+}
+
+# The Claude platforms whose Messages API takes `eager_input_streaming` on a
+# tool: the Claude API, Bedrock, Vertex AI and Azure AI Foundry. Gateways that
+# serve the Messages API are left out. Bedrock's Converse route drops the field.
+_EAGER_INPUT_STREAMING_PROVIDERS = {
+    LlmProviderNames.ANTHROPIC,
+    LlmProviderNames.BEDROCK,
     LlmProviderNames.VERTEX_AI,
 }
 
@@ -1645,6 +1657,19 @@ class LitellmLLM(LLM):
                 and any("gemini" in name.lower() for name in model_identity_names)
             ):
                 tools = _gemini_compatible_tools(tools)
+
+            # Without the field, Claude's API holds a tool's input until it
+            # validates it, so the browser gets a visual's or a program's code
+            # in one piece at the end. Every request sends it, so a streaming
+            # and a non-streaming request share one cached tool prefix.
+            if tools and (
+                (is_claude and self._model_provider in _EAGER_INPUT_STREAMING_PROVIDERS)
+                or (
+                    self._model_provider == AZURE_AI_PROVIDER_NAME
+                    and self._anthropic_messages_route
+                )
+            ):
+                tools = [{**tool, "eager_input_streaming": True} for tool in tools]
 
             # Only pass tool_choice when tools are present — some providers (e.g. Fireworks)
             # reject requests where tool_choice is explicitly null.
