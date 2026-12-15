@@ -1,3 +1,5 @@
+import hashlib
+import json
 import time
 import traceback
 from datetime import datetime, timedelta, timezone
@@ -90,6 +92,8 @@ from onyx.db.permission_sync_attempt import (
 from onyx.db.users import batch_add_ext_perm_user_if_not_exists
 from onyx.db.utils import DocumentRow, SortOrder, is_retryable_sqlalchemy_error
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
+from onyx.key_value_store.factory import get_kv_store
+from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.redis.redis_connector import RedisConnector
 from onyx.redis.redis_pool import (
     get_redis_client,
@@ -571,7 +575,15 @@ def connector_permission_sync_generator_task(
 
             connector_id = cc_pair.connector.id
             credential_id = cc_pair.credential.id
-            email_aliases = fetch_scim_email_aliases(db_session, source_type)
+            email_aliases = fetch_scim_email_aliases(db_session)
+
+        email_aliases_fingerprint = _email_aliases_fingerprint(email_aliases)
+        synced_email_aliases_fingerprint = _synced_email_aliases_fingerprint(cc_pair_id)
+        if email_aliases_fingerprint != synced_email_aliases_fingerprint:
+            # Read every element again: a sync of changes only would leave the
+            # unchanged ones under the old addresses. cc_pair is detached, so
+            # this changes only what the doc sync function reads.
+            cc_pair.last_time_perm_sync = None
 
         # lets each connector decide which existing docs are now missing and should
         # lose access
@@ -707,6 +719,14 @@ def connector_permission_sync_generator_task(
                     else sync_started_at
                 ),
             )
+        # A resumed crawl kept the window its chain began with, which may
+        # predate the change, so the next sync compares again.
+        if email_aliases_fingerprint != synced_email_aliases_fingerprint and not (
+            checkpointer and checkpointer.resume
+        ):
+            get_kv_store().store(
+                _email_aliases_kv_key(cc_pair_id), email_aliases_fingerprint
+            )
         if checkpointer:
             checkpointer.discard()
         task_logger.info(
@@ -743,6 +763,24 @@ def connector_permission_sync_generator_task(
     task_logger.info(
         f"Permission sync finished: cc_pair={cc_pair_id} attempt={attempt_id}"
     )
+
+
+def _email_aliases_fingerprint(email_aliases: dict[str, str]) -> str:
+    return hashlib.sha256(
+        json.dumps(email_aliases, sort_keys=True).encode()
+    ).hexdigest()
+
+
+def _email_aliases_kv_key(cc_pair_id: int) -> str:
+    return f"perm_sync_email_aliases_fingerprint_{cc_pair_id}"
+
+
+def _synced_email_aliases_fingerprint(cc_pair_id: int) -> str:
+    """Fingerprint of the aliases the pair's stored permissions reflect."""
+    try:
+        return cast(str, get_kv_store().load(_email_aliases_kv_key(cc_pair_id)))
+    except KvKeyNotFoundError:
+        return _email_aliases_fingerprint({})
 
 
 class PermissionSyncResult(NamedTuple):

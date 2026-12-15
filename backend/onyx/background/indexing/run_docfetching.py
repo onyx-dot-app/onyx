@@ -1604,7 +1604,7 @@ def cache_and_upsert_hierarchy_nodes(
         hierarchy_node_batch
     )
     with get_session_with_current_tenant() as db_session:
-        aliases = fetch_email_aliases(db_session, db_connector.source)
+        aliases = fetch_email_aliases(db_session)
         if aliases:
             hierarchy_node_batch_cleaned = [
                 node.model_copy(

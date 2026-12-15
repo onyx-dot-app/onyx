@@ -34,7 +34,6 @@ from sqlalchemy.orm import Session
 from ee.onyx.server.scim.filtering import ScimFilter, ScimFilterOperator
 from ee.onyx.server.scim.models import ScimMappingFields
 from ee.onyx.server.scim.providers.base import deserialize_emails
-from onyx.configs.constants import DocumentSource
 from onyx.db.dal import DAL
 from onyx.db.enums import AccountType, GrantSource, Permission
 from onyx.db.integration_connection import delete_connections_for_user__no_commit
@@ -54,12 +53,6 @@ from onyx.db.users import (
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
-
-# Their doc and group syncs re-read every document and group, so an address
-# the IdP stops listing stops granting access on the next sync.
-_SOURCES_WITH_SCIM_EMAIL_ALIASES = frozenset(
-    {DocumentSource.CONFLUENCE, DocumentSource.JIRA}
-)
 
 
 class ScimDAL(DAL):
@@ -806,15 +799,11 @@ def _apply_scim_string_op(
         raise ValueError(f"Unsupported string filter operator: {scim_filter.operator}")
 
 
-def fetch_scim_email_aliases(
-    db_session: Session, source: DocumentSource
-) -> dict[str, str]:
+def fetch_scim_email_aliases(db_session: Session) -> dict[str, str]:
     """Map each other address the IdP lists for a SCIM user, lowercased, to the
     email the user signs in with, so synced permissions that name it are stored
     under the user. Skips an address that an account signs in with or that the
     IdP lists for more than one user."""
-    if source not in _SOURCES_WITH_SCIM_EMAIL_ALIASES:
-        return {}
     rows = db_session.execute(
         select(User.email, ScimUserMapping.scim_emails_json)  # ty: ignore[no-matching-overload]
         .select_from(ScimUserMapping)

@@ -1,6 +1,6 @@
 """An address the IdP lists for a SCIM user, other than the one they sign in
-with, is stored under the user in Confluence and Jira permissions, so the
-user gets the access the source grants that address."""
+with, is stored under the user in synced permissions, so the user gets the
+access the source grants that address."""
 
 from collections.abc import Generator
 from dataclasses import dataclass, field
@@ -140,57 +140,40 @@ def _seed(db_session: Session, source: DocumentSource) -> Generator[Seed, None, 
         cleanup_cc_pair(db_session, cc_pair)
 
 
-@pytest.fixture
-def confluence(db_session: Session) -> Generator[Seed, None, None]:
-    yield from _seed(db_session, DocumentSource.CONFLUENCE)
-
-
-@pytest.fixture
-def google_drive(db_session: Session) -> Generator[Seed, None, None]:
-    yield from _seed(db_session, DocumentSource.GOOGLE_DRIVE)
+@pytest.fixture(params=[DocumentSource.CONFLUENCE, DocumentSource.GOOGLE_DRIVE])
+def seed(
+    db_session: Session, request: pytest.FixtureRequest
+) -> Generator[Seed, None, None]:
+    yield from _seed(db_session, request.param)
 
 
 def test_an_address_the_idp_lists_is_stored_under_the_user_until_it_stops(
-    confluence: Seed,
+    seed: Seed,
 ) -> None:
     address = _address()
-    user = confluence.new_user(address.upper())
+    user = seed.new_user(address.upper())
 
-    doc_id = confluence.index_doc_naming(address)
-    assert confluence.stored_emails(doc_id) == {user.email}
+    doc_id = seed.index_doc_naming(address)
+    assert seed.stored_emails(doc_id) == {user.email}
 
-    confluence.list_addresses(user)
-    confluence.index_doc_naming(address, doc_id)
-    assert confluence.stored_emails(doc_id) == {address}
-
-
-def test_only_sources_that_resync_everything_use_the_idp_addresses(
-    google_drive: Seed,
-) -> None:
-    address = _address()
-    google_drive.new_user(address)
-
-    assert (
-        fetch_scim_email_aliases(google_drive.db_session, DocumentSource.GOOGLE_DRIVE)
-        == {}
-    )
-    doc_id = google_drive.index_doc_naming(address)
-    assert google_drive.stored_emails(doc_id) == {address}
+    seed.list_addresses(user)
+    seed.index_doc_naming(address, doc_id)
+    assert seed.stored_emails(doc_id) == {address}
 
 
 def test_an_address_two_users_list_or_an_account_signs_in_with_is_not_matched(
-    confluence: Seed,
+    seed: Seed,
 ) -> None:
     shared, owned, placeholder_address = _address(), _address(), _address()
-    signs_in = confluence.new_user()
-    first = confluence.new_user(shared, owned)
-    second = confluence.new_user(shared, signs_in.email, placeholder_address)
-    placeholder = confluence.new_user()
+    signs_in = seed.new_user()
+    first = seed.new_user(shared, owned)
+    second = seed.new_user(shared, signs_in.email, placeholder_address)
+    placeholder = seed.new_user()
     placeholder.email = placeholder_address
     placeholder.account_type = AccountType.EXT_PERM_USER
-    confluence.db_session.commit()
+    seed.db_session.commit()
 
-    aliases = fetch_scim_email_aliases(confluence.db_session, DocumentSource.CONFLUENCE)
+    aliases = fetch_scim_email_aliases(seed.db_session)
 
     assert shared not in aliases
     assert signs_in.email.lower() not in aliases

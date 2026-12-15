@@ -453,7 +453,7 @@ def _timed_perform_external_group_sync(
             raise ValueError(msg)
 
         ext_group_sync_func = sync_config.group_sync_config.group_sync_func
-        email_aliases = fetch_scim_email_aliases(db_session, source_type)
+        email_aliases = fetch_scim_email_aliases(db_session)
 
         # Clean up stale rows from previous cycle BEFORE marking new ones.
         # This ensures cleanup always runs regardless of whether the current

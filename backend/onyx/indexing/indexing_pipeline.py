@@ -718,7 +718,7 @@ def _apply_email_aliases(
 ) -> list[Document]:
     if not any(doc.external_access for doc in documents):
         return documents
-    aliases = fetch_email_aliases(db_session, documents[0].source)
+    aliases = fetch_email_aliases(db_session)
     if not aliases:
         return documents
     return [
