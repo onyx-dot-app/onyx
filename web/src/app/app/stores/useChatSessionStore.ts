@@ -72,6 +72,8 @@ interface ChatSessionData {
   hasSentLocalUserMessage: boolean;
 
   historyLoad: AbortController | null;
+  // Its identity also invalidates reads started before the selection.
+  branchSave?: Promise<void>;
   hasOlderMessages: boolean;
   // An older page failed to load, so `hasOlderMessages` was turned off to
   // stop retrying; reopening the chat tries again.
@@ -198,6 +200,7 @@ interface ChatSessionStore {
 
   setIsStreamDraining: (sessionId: string, draining: boolean) => void;
 
+  trackBranchSave: (sessionId: string, save: Promise<unknown>) => void;
   setAbortController: (sessionId: string, controller: AbortController) => void;
   abortSession: (sessionId: string) => void;
   abortAllSessions: () => void;
@@ -626,6 +629,18 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     const session = get().sessions.get(sessionId);
     if (!session || session.isStreamDraining === draining) return;
     get().updateSessionData(sessionId, { isStreamDraining: draining });
+  },
+
+  trackBranchSave: (sessionId, save) => {
+    get().sessions.get(sessionId)?.historyLoad?.abort();
+    get().updateSessionData(sessionId, {
+      historyLoad: null,
+      // The caller handles save failures. History can read again either way.
+      branchSave: save.then(
+        () => {},
+        () => {}
+      ),
+    });
   },
 
   setAbortController: (sessionId: string, controller: AbortController) => {

@@ -8,8 +8,15 @@ import {
   fetchSettledChatSession,
   waitForChatResponseEnd,
 } from "@/lib/chat/sessionReadiness";
-import { processRawChatHistory, resumeStream } from "@/app/app/services/lib";
-import { settleChatSession } from "@/lib/chat/settleChatSession";
+import {
+  patchMessageToBeLatest,
+  processRawChatHistory,
+  resumeStream,
+} from "@/app/app/services/lib";
+import {
+  refreshChatSession,
+  settleChatSession,
+} from "@/lib/chat/settleChatSession";
 import { stopChatSession } from "@/lib/chat/stopChatSession";
 import { deferred } from "@tests/setup/test-utils";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
@@ -130,6 +137,90 @@ function holdHistoryLoads() {
   });
   return loads;
 }
+
+test("an upload does not discard history or start a stream reader", async () => {
+  const loads = holdHistoryLoads();
+  mountController();
+  await waitFor(() => expect(loads).toHaveLength(1));
+  act(() =>
+    useChatSessionStore.getState().updateChatState("session", "uploading")
+  );
+  await act(async () => {
+    loads[0]!.response.resolve(
+      new Response(JSON.stringify(backendSession(false)))
+    );
+  });
+  expect(processRawChatHistory).toHaveBeenCalledTimes(1);
+  expect(
+    useChatSessionStore.getState().sessions.get("session")?.chatState
+  ).toBe("uploading");
+  expect(fetchSettledChatSession).not.toHaveBeenCalled();
+});
+
+test("refreshes respect a branch selection before and during its save", async () => {
+  const question: Message = {
+    type: "user",
+    nodeId: 1,
+    messageId: 1,
+    parentNodeId: null,
+    childrenNodeIds: [2, 3],
+    latestChildNodeId: 2,
+    message: "Question",
+    files: [],
+    packets: [],
+    toolCall: null,
+  };
+  const answer: Message = {
+    ...question,
+    type: "assistant",
+    nodeId: 2,
+    messageId: 2,
+    parentNodeId: 1,
+    childrenNodeIds: [],
+    latestChildNodeId: null,
+  };
+  const tree = new Map([
+    [1, question],
+    [2, answer],
+    [3, { ...answer, nodeId: 3, messageId: 3 }],
+  ]);
+  jest.mocked(processRawChatHistory).mockReturnValue(tree);
+  const loads = holdHistoryLoads();
+  const { result } = mountController();
+  await waitFor(() => expect(loads).toHaveLength(1));
+  await act(async () => {
+    loads[0]!.response.resolve(
+      new Response(JSON.stringify(backendSession(false)))
+    );
+  });
+  const stale = deferred<BackendChatSession>();
+  const save = deferred<Response>();
+  jest.mocked(fetchSettledChatSession).mockReturnValueOnce(stale.promise);
+  jest.mocked(patchMessageToBeLatest).mockReturnValueOnce(save.promise);
+  const first = refreshChatSession("session", "failed");
+  act(() => result.current.onMessageSelection(3));
+  await act(async () => {
+    stale.resolve(backendSession(false));
+    await first;
+  });
+  expect(processRawChatHistory).toHaveBeenCalledTimes(1);
+  const next = refreshChatSession("session", "failed");
+  expect(fetchSettledChatSession).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    jest
+      .mocked(processRawChatHistory)
+      .mockReturnValue(
+        useChatSessionStore.getState().sessions.get("session")!.messageTree
+      );
+    save.resolve(new Response());
+    await next;
+  });
+  expect(fetchSettledChatSession).toHaveBeenCalledTimes(2);
+  expect(
+    useChatSessionStore.getState().sessions.get("session")?.messageTree.get(1)
+      ?.latestChildNodeId
+  ).toBe(3);
+});
 
 test("only the latest load of the same chat can publish its history", async () => {
   const loads = holdHistoryLoads();

@@ -86,6 +86,7 @@ function canLoadHistory(
   return (
     !session ||
     session.chatState === "input" ||
+    session.chatState === "uploading" ||
     session.chatState === "unconfirmed" ||
     session.abortController.signal.aborted
   );
@@ -242,6 +243,10 @@ export default function useChatSessionController({
       const chatLoad = startChatLoad(previous?.messageTree);
       let response: Response;
       try {
+        if (previous?.branchSave) {
+          await previous.branchSave;
+          if (!ownsFetch()) return;
+        }
         response = await (takeChatPagePrefetch(existingChatSessionId) ??
           fetch(chatPageUrl(existingChatSessionId), {
             signal: load.signal,
@@ -403,9 +408,8 @@ export default function useChatSessionController({
         sessionOwner &&
         (replayStream !== null ||
           sessionBusy ||
-          useChatSessionStore
-            .getState()
-            .sessions.get(chatSession.chat_session_id)?.chatState !== "input")
+          (localSession?.chatState !== "input" &&
+            localSession?.chatState !== "uploading"))
       ) {
         void followChatSession({
           sessionId: chatSession.chat_session_id,
@@ -496,6 +500,10 @@ export default function useChatSessionController({
           // Makes actual API call to set message as latest in the DB so we can
           // edit this message and so it sticks around on page reload
           const saved = patchMessageToBeLatest(message.messageId);
+          if (currentSessionId)
+            useChatSessionStore
+              .getState()
+              .trackBranchSave(currentSessionId, saved);
 
           // A branch's messages below the selected one may not be loaded yet.
           // Once the server has the new branch, load its last page.
