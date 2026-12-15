@@ -71,6 +71,7 @@ The task validation and required pull request checks validate this update.
 
 ## Additional Options
 
+- [ ] Deploy this PR to preview.
 - [ ] [Optional] Please cherry-pick this PR to the latest release version.
 BODY
 if [ -z "$existing" ]; then
