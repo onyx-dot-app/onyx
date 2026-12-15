@@ -48,8 +48,8 @@ interface ToolRequestsDockProps {
  * The chat's requests that wait for the user, above the input bar: tool
  * approvals, questions and the apps that the agent offers to connect, from
  * every reply, its background subagents and multi-model answers, newest
- * first. It shows one request at a time, each in its own card; a decision or
- * an answer swaps in the next one.
+ * first, with the app offers after the others. It shows one request at a
+ * time, each in its own card; a decision or an answer swaps in the next one.
  */
 export default function ToolRequestsDock(props: ToolRequestsDockProps) {
   // Each chat has its own selection and its own known requests.
@@ -63,7 +63,15 @@ function ChatRequestsDock({
 }: ToolRequestsDockProps) {
   const t = useTranslations("chat.requestsDock");
   const waiting = useWaitingToolRequests();
-  const requests = useMemo(() => [...waiting].reverse(), [waiting]);
+  // A connect card does not pause its response, so the requests that do
+  // come first.
+  const requests = useMemo(() => {
+    const newestFirst = [...waiting].reverse();
+    return [
+      ...newestFirst.filter((request) => request.kind !== "connect"),
+      ...newestFirst.filter((request) => request.kind === "connect"),
+    ];
+  }, [waiting]);
   const ids = requests.map((request) => request.id);
   const [selected, setSelected] = useState<DockSelection | null>(null);
   const index = dockIndex(ids, selected);

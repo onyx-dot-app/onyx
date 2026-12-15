@@ -11,6 +11,7 @@ import {
 } from "@tests/setup/memberIntegrationTestUtils";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { followChatStream } from "@/lib/chat/settleChatSession";
+import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import type {
   ConnectTarget,
@@ -168,6 +169,33 @@ test("an app that is connected when the card shows answers Connect on a click", 
   expect(sentAnswers()).toEqual([]);
   await user.click(connect);
   await waitFor(() => expect(sentAnswers()).toEqual([["Connect"]]));
+});
+
+test("a Connect answer also answers the chat's other cards of the app", async () => {
+  fetchSpy.mockImplementation(
+    async () =>
+      new Response(
+        JSON.stringify({
+          question_request_id: "offer-1",
+          answered_question_request_ids: ["offer-1", "offer-2"],
+          continuation: null,
+        }),
+        { status: 200 }
+      )
+  );
+  const user = setupUser();
+  mockIntegrations.current = [makeMemberIntegration(CONNECTED)];
+  renderCard();
+  await user.click(await screen.findByRole("button", { name: "Connect" }));
+  await waitFor(() =>
+    expect(useToolRequestUi.getState().localAnswers.get("offer-2")).toEqual({
+      kind: "answered",
+      answers: [
+        { question_id: "connect", option_labels: ["Connect"], user_note: null },
+      ],
+      message: null,
+    })
+  );
 });
 
 test("Not now answers that the user did not connect the app", async () => {

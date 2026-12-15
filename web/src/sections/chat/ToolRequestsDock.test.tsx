@@ -444,6 +444,26 @@ test("an offer to connect an app waits in the dock until its saved answer arrive
   jest.restoreAllMocks();
 });
 
+test("waiting approvals and questions show before newer app offers", async () => {
+  jest
+    .spyOn(global, "fetch")
+    .mockImplementation(
+      async () => new Response(JSON.stringify([]), { status: 200 })
+    );
+  showChat([
+    question(1, null, [2]),
+    // The offer is the newest request, and it still shows last.
+    answer(2, 1, [request("create_issue"), connectOffer("c")]),
+  ]);
+  renderDock();
+
+  expect(screen.getByTestId("tool-approval-card")).toBeVisible();
+  expect(shownTool()).toBe("create_issue");
+  await setupUser().click(screen.getByRole("button", { name: /Next/ }));
+  expect(await screen.findByTestId("tool-connect-card")).toBeVisible();
+  jest.restoreAllMocks();
+});
+
 test("names the model of each answer in a multi-model turn", () => {
   showChat([
     question(1, null, [2, 3]),

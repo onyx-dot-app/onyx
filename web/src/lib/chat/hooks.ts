@@ -549,12 +549,14 @@ export function useToolQuestionAnswers(
           answers === "decline" ? { decline: true } : { answers }
         );
         continuation = response.continuation;
-        recordAnswer(
-          questionRequestId,
-          answers === "decline"
-            ? { kind: "declined" }
-            : { kind: "answered", answers, message: null }
-        );
+        // A Connect answer also answers the chat's other cards of the app.
+        for (const id of response.answered_question_request_ids)
+          recordAnswer(
+            id,
+            answers === "decline"
+              ? { kind: "declined" }
+              : { kind: "answered", answers, message: null }
+          );
       } catch (cause) {
         if (!isClosedRequestError(cause)) throw cause;
         recordAnswer(questionRequestId, { kind: "closed" });

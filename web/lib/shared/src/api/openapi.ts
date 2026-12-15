@@ -15362,6 +15362,11 @@ export interface components {
             needs_admin: boolean;
             /** Scopes */
             scopes?: string[];
+            /**
+             * Proactive
+             * @default false
+             */
+            proactive: boolean;
         };
         /** ConnectionFieldsRequest */
         ConnectionFieldsRequest: {
