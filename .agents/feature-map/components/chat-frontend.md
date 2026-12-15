@@ -633,6 +633,13 @@
   through a box that is not one of its ends) around the boxes with
   orthogonal segments, keeps edge labels clear of boxes, edges and
   arrowheads, and fits the `viewBox` to the content on the final render.
+  For compatibility with Claude models the frame also takes common names:
+  CSS variable aliases and `data-mode`, SVG classes (`t`, `ts`, `th`, `box`,
+  `arr`, `leader`, `c-*` ramps), `.elicit-*` forms that send their answers
+  without a script, Chart.js and D3 CDN script tags
+  (`lib/widgets/document.ts:compatibleWidgetCode`), Tabler `ti` icons, a
+  global `sendPrompt`, and `openLink` or web link clicks, which the card
+  opens only after the user confirms them.
   The bridge adds the `#onyx-arrow` marker outside the body, and
   resolves `var()` and `color-mix()` colours that a canvas takes through a
   probe element, cached per theme.
