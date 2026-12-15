@@ -6,7 +6,6 @@
 # Usage: uv run --frozen web/tools/openapi-types/generate.sh [--check]
 #   --check: generate into a temporary directory and fail if the committed
 #   file is different.
-# PYTHON selects the interpreter (default: python from the active venv).
 set -euo pipefail
 
 check=0
@@ -19,7 +18,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 # The backend reads its settings from the environment, and some settings
-# add routes or become schema defaults. Python gets only PATH, HOME and the
+# add routes or become schema defaults. ods and Python get only PATH, HOME and the
 # TLS certificate settings from the caller, so the schema does not change with
 # the environment of the caller. The schema has the routes of a multi-tenant
 # Enterprise deployment, with email sign-in links and the OAuth provider
@@ -27,9 +26,8 @@ trap 'rm -rf "$tmp"' EXIT
 # routes. LiteLLM reads its bundled model cost map, so the import makes no
 # network calls. A duplicate operation ID is an error, because the generated
 # types need one key for each operation.
-python="$(command -v "${PYTHON:-python}")"
 (
-  cd "$repo/backend"
+  cd "$repo"
   env -i \
     PATH="$PATH" \
     HOME="$HOME" \
@@ -40,9 +38,8 @@ python="$(command -v "${PYTHON:-python}")"
     MULTI_TENANT=true \
     WEB_DOMAIN=http://localhost:3000 \
     MAGIC_LINK_ENABLED=true \
-    PYTHONPATH=. \
-    "$python" -W "error:Duplicate Operation ID:UserWarning" \
-    scripts/onyx_openapi_schema.py --filename "$tmp/openapi.json" >/dev/null
+    PYTHONWARNINGS="error:Duplicate Operation ID:UserWarning" \
+    ods openapi schema -o "$tmp/openapi.json" >/dev/null
 )
 
 {
