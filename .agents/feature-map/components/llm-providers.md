@@ -479,7 +479,9 @@ voice row holds the Scribe model.
     `eager_input_streaming`.** Without it, the Claude API holds a tool's input
     until it validates it, so the browser gets a visual's or a program's code
     at the end (`chat/renderer.py` streams it). `_completion` sets the field
-    on every tool of a Claude request to the Claude API, Bedrock, Vertex AI or
+    on every tool of a request for Claude 4.6 or later
+    (`llm/model_capabilities.py:anthropic_identity_streams_tool_input_eagerly`;
+    older deployments can reject it) to the Claude API, Bedrock, Vertex AI or
     Azure AI Foundry (`llm/multi_llm.py:_EAGER_INPUT_STREAMING_PROVIDERS`), and
     `llm/litellm_singleton/monkey_patches.py:_patch_anthropic_eager_input_streaming`
     stops LiteLLM from dropping it. Gateways that serve the Messages API do not

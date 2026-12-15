@@ -65,6 +65,7 @@ from onyx.llm.model_capabilities import (
     PROVIDERS_WITHOUT_NONE_TOOL_CHOICE,
     ReasoningParamStyle,
     anthropic_identity_is_always_thinking,
+    anthropic_identity_streams_tool_input_eagerly,
     anthropic_identity_turns_thinking_off_between_tools,
     anthropic_omits_sampling_params,
     anthropic_supports_thinking,
@@ -529,8 +530,9 @@ _THINKING_BLOCK_PROVIDERS = {
 }
 
 # The Claude platforms whose Messages API takes `eager_input_streaming` on a
-# tool: the Claude API, Bedrock, Vertex AI and Azure AI Foundry. Gateways that
-# serve the Messages API are left out. Bedrock's Converse route drops the field.
+# tool of a model that supports it: the Claude API, Bedrock, Vertex AI and
+# Azure AI Foundry. Gateways that serve the Messages API are left out.
+# Bedrock's Converse route drops the field.
 _EAGER_INPUT_STREAMING_PROVIDERS = {
     LlmProviderNames.ANTHROPIC,
     LlmProviderNames.BEDROCK,
@@ -1662,11 +1664,15 @@ class LitellmLLM(LLM):
             # validates it, so the browser gets a visual's or a program's code
             # in one piece at the end. Every request sends it, so a streaming
             # and a non-streaming request share one cached tool prefix.
-            if tools and (
-                (is_claude and self._model_provider in _EAGER_INPUT_STREAMING_PROVIDERS)
-                or (
-                    self._model_provider == AZURE_AI_PROVIDER_NAME
-                    and self._anthropic_messages_route
+            if (
+                tools
+                and anthropic_identity_streams_tool_input_eagerly(model_identity_names)
+                and (
+                    self._model_provider in _EAGER_INPUT_STREAMING_PROVIDERS
+                    or (
+                        self._model_provider == AZURE_AI_PROVIDER_NAME
+                        and self._anthropic_messages_route
+                    )
                 )
             ):
                 tools = [{**tool, "eager_input_streaming": True} for tool in tools]

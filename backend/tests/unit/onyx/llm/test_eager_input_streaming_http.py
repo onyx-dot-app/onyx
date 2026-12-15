@@ -179,14 +179,27 @@ def _first_request_tools(
     return requests[0].url.path, json.dumps(body.get("tools") or body["toolConfig"])
 
 
+# Fine-grained tool streaming lists Claude 4.6 and later; older Bedrock
+# deployments can reject the field, so their tools stream buffered.
 @pytest.mark.parametrize(
     ("model", "route", "eager"),
     [
         ("anthropic.claude-sonnet-5-5-v1:0", "invoke-with-response-stream", True),
+        ("invoke/us.anthropic.claude-sonnet-4-6", "invoke-with-response-stream", True),
+        (
+            "invoke/us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+            "invoke-with-response-stream",
+            False,
+        ),
+        (
+            "invoke/anthropic.claude-haiku-4-5-20251001-v1:0",
+            "invoke-with-response-stream",
+            False,
+        ),
         ("converse/anthropic.claude-sonnet-5-5-v1:0", "converse-stream", False),
     ],
 )
-def test_bedrock_sends_the_field_on_its_invoke_route_only(
+def test_bedrock_sends_the_field_on_its_invoke_route_to_current_models_only(
     monkeypatch: pytest.MonkeyPatch, model: str, route: str, eager: bool
 ) -> None:
     client = get_llm(
