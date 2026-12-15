@@ -63,6 +63,7 @@ from onyx.integrations.connection_models import (
     access_token_fingerprint,
     connection_refresh_lock_name,
     expiry_from_expires_in,
+    is_entered_client,
     parse_scopes,
     read_connection,
     read_connection_secret,
@@ -1261,7 +1262,9 @@ class IntegrationTokenStorage(TokenStorage):
         self, oauth_client: IntegrationOAuthClient, credentials: OAuthClientCredentials
     ) -> OAuthClientInformationFull | None:
         client_info = self._stored_client_information(
-            credentials, oauth_client.token_endpoint_auth_method
+            credentials,
+            oauth_client.provider_mode,
+            oauth_client.token_endpoint_auth_method,
         )
         if (
             client_info is None
@@ -1280,10 +1283,11 @@ class IntegrationTokenStorage(TokenStorage):
     def _stored_client_information(
         self,
         credentials: OAuthClientCredentials,
+        provider_mode: IntegrationOAuthProviderMode,
         configured_auth_method: OAuthTokenEndpointAuthMethod | None,
     ) -> OAuthClientInformationFull | None:
         stored_raw = credentials.registration.get(OAUTH_CLIENT_INFO_KEY)
-        if not _is_entered_client(credentials):
+        if not is_entered_client(credentials, provider_mode):
             if not stored_raw:
                 return None
             client_info = OAuthClientInformationFull.model_validate(stored_raw)
@@ -1317,7 +1321,9 @@ class IntegrationTokenStorage(TokenStorage):
             if oauth_client is None:
                 return None
             credentials = self._credentials(db_session)
-            self.entered_client_loaded = _is_entered_client(credentials)
+            self.entered_client_loaded = is_entered_client(
+                credentials, oauth_client.provider_mode
+            )
             client_info = self._client_information_of(oauth_client, credentials)
             self._client_loaded = True
             self._loaded_client = client_info
@@ -1350,7 +1356,7 @@ class IntegrationTokenStorage(TokenStorage):
                     "The MCP client registration changed during discovery"
                 )
             if existing is not None and existing != info:
-                if _is_entered_client(credentials):
+                if is_entered_client(credentials, oauth_client.provider_mode):
                     raise MCPEnteredClientIssuerChanged()
                 # A concurrent registration found the same server. An
                 # unstamped new client after a stamped one means the SDK
@@ -1386,14 +1392,6 @@ class IntegrationTokenStorage(TokenStorage):
                 registration=registration,
             )
             db_session.commit()
-
-
-def _is_entered_client(credentials: OAuthClientCredentials) -> bool:
-    """An admin entered the client: it has an id but no registration document."""
-    return bool(
-        credentials.client_id
-        and not credentials.registration.get(OAUTH_CLIENT_INFO_KEY)
-    )
 
 
 def _stored_metadata_issuer(credentials: OAuthClientCredentials) -> str | None:

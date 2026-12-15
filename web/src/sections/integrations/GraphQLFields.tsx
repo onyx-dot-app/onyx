@@ -28,6 +28,9 @@ interface GraphQLFieldsProps {
   /** A refused schema or a failed load; the parent blocks Save while it is set. */
   importError: string | null;
   onImportErrorChange: (importError: string | null) => void;
+  /** The error of a blank schema. Null when a blank schema is no error,
+   * as when Add loads it with the key. */
+  missingSchemaError?: string | null;
 }
 
 /** The GraphQL form: an endpoint URL and a schema in SDL. */
@@ -39,6 +42,7 @@ export default function GraphQLFields({
   onLoadingChange,
   importError,
   onImportErrorChange,
+  missingSchemaError,
 }: GraphQLFieldsProps) {
   const t = useTranslations("admin.integrations.add.graphql");
   const tAdd = useTranslations("admin.integrations.add");
@@ -73,6 +77,7 @@ export default function GraphQLFields({
   return (
     <>
       <InputVertical
+        mutedTitle
         title={t("endpointUrl.title")}
         error={
           showErrors && !draft.endpoint_url.trim()
@@ -104,12 +109,15 @@ export default function GraphQLFields({
         </Section>
       </InputVertical>
       <InputVertical
+        mutedTitle
         title={t("schema.title")}
         description={t("schema.description")}
         error={
           importError ??
           (showErrors && !draft.graphql_schema.trim()
-            ? t("schema.required")
+            ? missingSchemaError === undefined
+              ? t("schema.required")
+              : (missingSchemaError ?? undefined)
             : undefined)
         }
       >

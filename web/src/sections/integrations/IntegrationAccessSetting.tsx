@@ -77,7 +77,6 @@ export default function IntegrationAccessSetting({
         added_user_ids: [],
         removed_user_ids: [],
       });
-      toast.success(t("saved", { name: integration.name }));
     } catch (saveError) {
       toast.error(fetchErrorDetail(saveError) ?? t("saveFailed"));
     }

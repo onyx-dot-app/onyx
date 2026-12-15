@@ -3,7 +3,11 @@ import {
   INTEGRATION_STATE_REASONS,
   type IntegrationStateReason,
 } from "@/lib/integrations/types";
-import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import type { AdminIntegration } from "@/lib/integrations/types";
+import {
+  useIntegrationLabels,
+  useIntegrationStateCopy,
+} from "@/sections/integrations/integrationLabels";
 
 function stateCopy() {
   return renderHook(() => useIntegrationStateCopy()).result.current;
@@ -178,4 +182,26 @@ describe("useIntegrationStateCopy", () => {
     );
     expect(blank).toEqual(["turned_off", "never_connected"]);
   });
+});
+
+describe("useIntegrationLabels", () => {
+  it.each([
+    ["none", null, "No sign-in"],
+    ["shared", "api_key", "API key · one key for everyone"],
+    ["individual", "api_key", "API key · each user adds their own"],
+    ["individual", "oauth2", "OAuth · each user signs in"],
+    ["shared", "oauth2", "OAuth · one account for the organization"],
+    ["shared", "client_credentials", "OAuth · machine to machine"],
+    ["individual", "onyx_login", "Pass-through (Onyx login)"],
+  ] as const)(
+    "names a %s %s sign-in by its intent",
+    (authMode, authMethod, label) => {
+      const labels = renderHook(() => useIntegrationLabels()).result.current;
+      const integration: Pick<AdminIntegration, "auth_mode" | "auth_method"> = {
+        auth_mode: authMode,
+        auth_method: authMethod,
+      };
+      expect(labels.signIn(integration)).toBe(label);
+    }
+  );
 });

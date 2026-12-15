@@ -340,7 +340,7 @@ export class CustomizePage {
         );
       }
     }
-    await addPage.openMoreOptions();
+    await addPage.openAdvanced();
     await expect(
       form.getByRole("combobox", { name: "Owner", exact: true })
     ).toHaveCount(0);

@@ -10,6 +10,8 @@ import {
   useAdminIntegration,
   useConnectionTest,
   useMyAccountConnection,
+  useOpenConfiguration,
+  useRenameIntegration,
 } from "@/lib/integrations/hooks";
 import {
   CONNECTION_TEST_PARAM,
@@ -48,14 +50,17 @@ export default function IntegrationDetailPage({
   const { data, error, isLoading } = useAdminIntegration(integrationId);
   const tab = parseIntegrationTab(searchParams.get("tab"));
   const myAccount = useMyAccountConnection(integrationId);
+  const rename = useRenameIntegration(integrationId, false);
+  const { target, openConfiguration } = useOpenConfiguration(
+    tab === "configuration",
+    () => selectTab("configuration")
+  );
+  // The organization account is set up in the Sign-in section.
   const connectionTest = useConnectionTest(integrationId, {
     connectAction: myAccount.connectAction,
     integration: data,
-    openConfiguration,
+    openConfiguration: () => openConfiguration("signIn"),
   });
-  // The organization account card is below the fold of the tab.
-  const organizationCard = useRef<HTMLDivElement>(null);
-  const showOrganizationCard = useRef(false);
 
   // Add opens the page with the test param: the page runs the test once and
   // drops the param, so a reload does not call the service again. The test
@@ -74,27 +79,6 @@ export default function IntegrationDetailPage({
     void connectionTest.run();
   }, [testRequested, loaded]);
 
-  useEffect(() => {
-    if (tab === "configuration" && showOrganizationCard.current)
-      focusOrganizationCard();
-  }, [tab]);
-
-  function focusOrganizationCard() {
-    showOrganizationCard.current = false;
-    const card = organizationCard.current;
-    card?.scrollIntoView({ block: "start", behavior: "smooth" });
-    card?.focus({ preventScroll: true });
-  }
-
-  function openConfiguration() {
-    if (tab === "configuration") {
-      focusOrganizationCard();
-      return;
-    }
-    showOrganizationCard.current = true;
-    selectTab("configuration");
-  }
-
   function selectTab(next: IntegrationDetailTab) {
     navigation.go(integrationDetailHref(integrationId, next), {
       replace: true,
@@ -111,7 +95,7 @@ export default function IntegrationDetailPage({
           content: (
             <IntegrationOverviewTab
               integration={data}
-              onEditAccess={() => selectTab("configuration")}
+              onOpenConfiguration={openConfiguration}
             />
           ),
         },
@@ -123,7 +107,8 @@ export default function IntegrationDetailPage({
             <IntegrationConfigurationTab
               key={data.id}
               integration={data}
-              organizationCardRef={organizationCard}
+              target={target}
+              active={tab === "configuration"}
             />
           ),
         },
@@ -146,6 +131,7 @@ export default function IntegrationDetailPage({
     <CustomizePanel
       trail={[listCrumb]}
       title={data?.name ?? t("title")}
+      onTitleSave={data?.can_manage ? rename : undefined}
       description={data ? labels.shape(data) : undefined}
       loading={isLoading}
       error={

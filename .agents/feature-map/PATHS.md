@@ -246,7 +246,7 @@ covers new files that match it.
 | Path | Component(s) |
 |---|---|
 | `backend/onyx/db/action_approval.py` | sandbox-egress-proxy |
-| `web/src/sections/actions/PolicyEditor.tsx` | sandbox-egress-proxy |
+| `web/src/sections/actions/PolicyToggle.tsx` | sandbox-egress-proxy |
 | `web/src/sections/approvals/`, `web/src/lib/approvals/` | chat-frontend |
 | `backend/onyx/server/features/scheduled_tasks/`, `backend/onyx/scheduled_tasks/`, `backend/onyx/db/scheduled_task.py`, `backend/onyx/background/celery/tasks/scheduled_tasks/`, `backend/onyx/background/celery/apps/scheduled_tasks.py` | craft-scheduled-tasks |
 | `backend/onyx/tools/tool_implementations/scheduled_tasks/`, `backend/onyx/prompts/scheduled_task_tools.py` | craft-scheduled-tasks, tools-framework |

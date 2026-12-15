@@ -344,15 +344,15 @@ An integration that you add in **Customize → Integrations**, from the catalog 
 
 When you add an integration with **Add**, the **Sign-in Method** has only your own sign-in:
 
-| Sign-in | What happens |
+| Sign-in Method | What happens |
 | --- | --- |
 | **No sign-in** | Onyx calls the service with no credential. |
-| **Your API key** | Paste your key in the form. When you click **Add**, Onyx checks the key and saves it as your connection. If the service refuses the key, Onyx does not add the integration. |
-| **Sign in with OAuth** | When you click **Add**, Onyx opens the service in a new tab. Sign in with your own account. The OAuth client details are under **Advanced**. Most services do not need them. |
+| **API key** | Paste your key in the form. When you click **Add**, Onyx checks the key and saves it as your connection. If the service refuses the key, Onyx does not add the integration. |
+| **OAuth** | When you click **Add**, Onyx opens the service in a new tab. Sign in with your own account. Under **OAuth Client**, Onyx registers a client automatically when the server allows it. Otherwise, select **Enter client ID and secret** and enter the client ID and secret of your OAuth app, or **Enter all details**. |
 
 One key or one account for the whole organization is set up only in **Admin Panel → Integrations**.
 
-The page of your own private integration has a **Configuration** tab. On it, you can change the name, the server URL, the endpoints or the schema, and your sign-in method. If you change the sign-in method, Onyx asks you to confirm, because it disconnects your account. Save, then connect again.
+On the page of your own private integration, you can change more. Point to the name at the top of the page, or to the server URL or the description on the **Overview** tab, and click the pencil to change it. The **Configuration** tab has your sign-in method and, under **Advanced**, the OAuth client settings and the **MCP Transport** of an MCP server. A directory app with one app has no **Configuration** tab. If you change the sign-in method, Onyx asks you to confirm, because it disconnects your account. Save, then connect again.
 
 If an admin shares your integration with other users, or you can no longer add integrations, the **Configuration** tab and **Delete** do not show. The **Overview** tab tells you why. Only an admin can then change the integration, in **Admin Panel → Integrations**.
 

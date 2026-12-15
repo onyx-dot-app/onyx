@@ -31,7 +31,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Content } from "@opal/layouts";
+import { Content, type ContentProps } from "@opal/layouts";
 import { useOpalStrings } from "@opal/strings";
 import { PageLoader } from "@opal/loaders/page-loader/components";
 import { ErrorState } from "@opal/layouts/states/components";
@@ -177,22 +177,16 @@ export interface SettingsTrailItem {
   onClick?: (event: React.MouseEvent<HTMLElement>) => void;
 }
 
-/** A title row with an icon, which can be edited in place. */
+/** A title row with an icon. */
 interface SettingsHeaderTitle {
   trail?: undefined;
   icon?: IconFunctionComponent;
   /** Extra icons after `icon` in the title's icon row; see `Content`. */
   moreIcon1?: IconFunctionComponent;
   moreIcon2?: IconFunctionComponent;
-  /** The title can be edited in place, as `Content` does it. */
-  editable?: boolean;
-  /** When the editable title shows its pencil: on hover, or at rest too. Default: `"hover"`. */
-  editButton?: "hover" | "rest";
-  /** Called when the user commits a title edit. */
-  onTitleChange?: (newTitle: string) => void;
 }
 
-/** A title row that continues a trail; it has no icon and no edit. */
+/** A title row that continues a trail; it has no icon. */
 interface SettingsHeaderTrail {
   /**
    * The pages above this one, outermost first. The title row reads
@@ -203,9 +197,6 @@ interface SettingsHeaderTrail {
   icon?: never;
   moreIcon1?: never;
   moreIcon2?: never;
-  editable?: never;
-  editButton?: never;
-  onTitleChange?: never;
 }
 
 export type SettingsHeaderProps = (
@@ -213,6 +204,14 @@ export type SettingsHeaderProps = (
   | SettingsHeaderTrail
 ) & {
   title: string | RichStr;
+  /** The title can be edited in place, as `Content` does it. */
+  editable?: boolean;
+  /** When the editable title shows its pencil: on hover, or at rest too. Default: `"hover"`. */
+  editButton?: "hover" | "rest";
+  /** Called when the user commits a title edit; see `Content`. */
+  onTitleChange?: (newTitle: string) => void;
+  /** Saves a title edit with Save and Cancel beside the field; see `Content`. */
+  onTitleSave?: ContentProps["onTitleSave"];
   description?: string | RichStr;
   children?: React.ReactNode;
   /**
@@ -250,6 +249,7 @@ function SettingsHeader({
   editable,
   editButton,
   onTitleChange,
+  onTitleSave,
   children,
   actions,
   stackActionsOnMobile = false,
@@ -386,14 +386,27 @@ function SettingsHeader({
                       />
                     </Fragment>
                   ))}
-                  <Text
-                    as="h1"
-                    font="heading-headline"
-                    color="text-04"
-                    wordWrap="wrap-anywhere"
-                  >
-                    {title}
-                  </Text>
+                  {editable ? (
+                    <Content
+                      font="heading-headline"
+                      headingLevel={1}
+                      width="fit"
+                      title={title}
+                      editable
+                      editButton={editButton}
+                      onTitleChange={onTitleChange}
+                      onTitleSave={onTitleSave}
+                    />
+                  ) : (
+                    <Text
+                      as="h1"
+                      font="heading-headline"
+                      color="text-04"
+                      wordWrap="wrap-anywhere"
+                    >
+                      {title}
+                    </Text>
+                  )}
                 </div>
                 {description && (
                   <Text as="p" font="secondary-body" color="text-03">
@@ -414,6 +427,7 @@ function SettingsHeader({
                 editable={editable}
                 editButton={editButton}
                 onTitleChange={onTitleChange}
+                onTitleSave={onTitleSave}
               />
             )}
           </div>

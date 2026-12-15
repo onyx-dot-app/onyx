@@ -6,6 +6,7 @@ import {
   within,
 } from "@tests/setup/test-utils";
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
+import { toast } from "@opal/layouts";
 import IntegrationsPage from "@/sections/integrations/IntegrationsPage";
 import CatalogSetupPage from "@/sections/integrations/CatalogSetupPage";
 import messages from "@/i18n/messages/en.json";
@@ -13,6 +14,8 @@ import {
   makeDetail,
   makeIntegration,
   mockFetch,
+  mockProbe,
+  optionStarting,
   requestBody,
 } from "@tests/setup/integrationTestUtils";
 import { makeAccess } from "@tests/setup/memberIntegrationTestUtils";
@@ -26,7 +29,6 @@ const mockReplace = jest.fn();
 let mockGlobalHolder = true;
 let mockScopedManager = false;
 let mockPlayground = false;
-const mockProbe = jest.fn();
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -286,11 +288,14 @@ test("the setup link opens the create form also when an integration from the ent
   await waitFor(() =>
     expect(
       requestBody(fetchMock, "POST", "/api/admin/integrations")
-    ).toMatchObject({ oauth_client: null, config: { catalog_key: "notion" } })
+    ).toMatchObject({
+      oauth_client: { provider_mode: "discovery", client_id: null },
+      config: { catalog_key: "notion" },
+    })
   );
   await waitFor(() =>
     expect(`${window.location.pathname}${window.location.search}`).toBe(
-      "/admin/integrations/9?tab=actions&test=1"
+      "/admin/integrations/9?tab=actions"
     )
   );
 });
@@ -335,8 +340,40 @@ test("a setup opens the new integration on the tab that it needs", async () => {
 
   await waitFor(() =>
     expect(`${window.location.pathname}${window.location.search}`).toBe(
-      "/admin/integrations/9?tab=actions&test=1"
+      "/admin/integrations/9?tab=actions"
     )
+  );
+});
+
+test("a setup finishes as a custom add does: the same toast, then the tab that it needs", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  const toastSuccess = jest.spyOn(toast, "success");
+  mockList({
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/admin/integrations": makeDetail({
+      id: 9,
+      name: "Notion",
+      setup_reason: "missing_client",
+    }),
+  });
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
+  await setupUser().click(
+    await screen.findByRole("button", {
+      name: new RegExp(`^${catalogCopy.submit}$`),
+    })
+  );
+
+  await waitFor(() =>
+    expect(`${window.location.pathname}${window.location.search}`).toBe(
+      "/admin/integrations/9?tab=configuration"
+    )
+  );
+  expect(toastSuccess).toHaveBeenCalledWith(
+    copy.add.created.replace("{name}", "Notion")
   );
 });
 
@@ -363,6 +400,7 @@ test("a setup sends the name that the admin enters, and needs a name", async () 
   await user.clear(name);
   await user.click(submit);
   expect(await screen.findByText(copy.add.name.required)).toBeVisible();
+  expect(name).toHaveFocus();
   expect(() =>
     requestBody(fetchMock, "POST", "/api/admin/integrations")
   ).toThrow();
@@ -392,16 +430,74 @@ test("a setup offers Required, except for one account that signs in after the se
   await user.click(screen.getByRole("option", { name: /^Required/ }));
   expect(access).toHaveValue("Required");
 
-  await user.click(
-    screen.getByRole("radio", {
-      name: "OAuth, one account for the organization",
-    })
-  );
+  await user.click(screen.getByRole("tab", { name: "Organization" }));
   expect(access).toHaveValue("Available");
   await user.click(access);
   expect(screen.getByRole("option", { name: /^Required/ })).toHaveAttribute(
     "aria-disabled",
     "true"
+  );
+});
+
+test("a failed setup shows its error in the Sign-in section, above Access", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  mockList({
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/admin/integrations": () => new Response("{}", { status: 500 }),
+  });
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
+  await setupUser().click(
+    await screen.findByRole("button", {
+      name: new RegExp(`^${catalogCopy.submit}$`),
+    })
+  );
+  const error = await screen.findByText(
+    catalogCopy.createFailed.replace("{name}", "Notion")
+  );
+  expect(
+    screen
+      .getByRole("tab", { name: "Organization" })
+      .compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+  expect(
+    error.compareDocumentPosition(
+      screen.getByRole("combobox", { name: "Access of Notion" })
+    ) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+});
+
+test("a setup starts from the entry's description and sends the one that the admin edits", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  const fetchMock = mockList({
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
+  });
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
+  const user = setupUser();
+  const description = await screen.findByRole("textbox", {
+    name: copy.add.description.title,
+  });
+  expect(description).toHaveValue("Pages and databases");
+
+  await user.clear(description);
+  await user.type(description, "Sales wiki");
+  await user.click(
+    screen.getByRole("button", {
+      name: new RegExp(`^${catalogCopy.submit}$`),
+    })
+  );
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).toMatchObject({ description: "Sales wiki" })
   );
 });
 
@@ -464,9 +560,18 @@ const GOOGLE_ENTRY: CatalogIntegrationView = {
   ],
 };
 
+const CLIENT = messages.admin.integrations.signIn.oauth.providerMode.title;
+const CLIENT_ID = messages.admin.integrations.signIn.oauth.clientId;
+
+/** Picks the organization's own OAuth client as the client of a catalog app. */
+async function pickOwnClient(user: ReturnType<typeof setupUser>) {
+  await user.click(screen.getByRole("combobox", { name: CLIENT }));
+  await user.click(optionStarting("Enter client ID and secret"));
+}
+
 test.each([
   ["without Onyx's client, asks for the organization's client", false],
-  ["with Onyx's client, offers the own OAuth app under Advanced", true],
+  ["with Onyx's client, offers the own OAuth app as a client", true],
 ])("a catalog entry that needs a client %s", async (_name, onyxClient) => {
   window.history.replaceState(
     null,
@@ -485,8 +590,8 @@ test.each([
     name: "Set up Google Workspace",
   });
   expect(!!screen.queryByText(catalogCopy.steps.title)).toBe(!onyxClient);
-  expect(!!screen.queryByLabelText(catalogCopy.client.id)).toBe(!onyxClient);
-  expect(!!screen.queryByText(catalogCopy.ownClient.title)).toBe(onyxClient);
+  expect(!!screen.queryByLabelText(CLIENT_ID)).toBe(!onyxClient);
+  expect(!!screen.queryByRole("combobox", { name: CLIENT })).toBe(onyxClient);
 });
 
 test("a catalog entry that needs no client shows its steps, with the redirect URI inside the step that names it, and asks for no client", async () => {
@@ -528,7 +633,7 @@ test("a catalog entry that needs no client shows its steps, with the redirect UR
   expect(screen.getAllByLabelText(catalogCopy.steps.redirectUri)).toHaveLength(
     1
   );
-  expect(screen.queryByLabelText(catalogCopy.client.id)).toBeNull();
+  expect(screen.queryByLabelText(CLIENT_ID)).toBeNull();
   expect(screen.queryByText(catalogCopy.steps.title)).toBeNull();
 });
 
@@ -669,6 +774,83 @@ test("the Apps card starts folded with the count, shows why an app is unavailabl
   );
 });
 
+test("a setup shows the details, the Apps, the sign-in and the access in that order, with a missing app error in the Apps card", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=google_workspace"
+  );
+  mockList({ "/api/integrations/catalog": [GOOGLE_WITH_DRIVE] });
+  render(<IntegrationsPage />);
+  const user = setupUser();
+
+  const name = await screen.findByRole("textbox", {
+    name: copy.add.name.title,
+  });
+  const apps = screen.getByRole("button", { name: /2 apps/ });
+  const method = screen.getByRole("tab", { name: "Organization" });
+  const access = screen.getByRole("combobox", {
+    name: "Access of Google Workspace",
+  });
+  const follows = (first: Element, second: Element) =>
+    first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING;
+  expect(follows(name, apps)).toBeTruthy();
+  expect(follows(apps, method)).toBeTruthy();
+  expect(follows(method, access)).toBeTruthy();
+
+  await user.click(apps);
+  for (const app of ["Gmail", "Docs"])
+    await user.click(await screen.findByRole("checkbox", { name: app }));
+  await user.click(
+    screen.getByRole("button", { name: new RegExp(`^${catalogCopy.submit}$`) })
+  );
+  const error = await screen.findByText(catalogCopy.products.required);
+  // The error sits in the Apps card, before the sign-in.
+  expect(follows(apps, error)).toBeTruthy();
+  expect(follows(error, method)).toBeTruthy();
+});
+
+test("a setup with its own client ends with an Advanced section after Access", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=google_workspace"
+  );
+  mockList({ "/api/integrations/catalog": [GOOGLE_WITH_DRIVE] });
+  render(<IntegrationsPage />);
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+
+  const access = await screen.findByRole("combobox", {
+    name: "Access of Google Workspace",
+  });
+  // Onyx's own client has nothing to set under Advanced.
+  expect(
+    screen.queryByRole("region", { name: copy.add.advanced })
+  ).not.toBeInTheDocument();
+  await user.click(
+    screen.getByRole("combobox", {
+      name: copy.signIn.oauth.providerMode.title,
+    })
+  );
+  await user.click(
+    screen.getByRole("option", { name: /^Enter client ID and secret/ })
+  );
+  const advanced = screen.getByRole("region", { name: copy.add.advanced });
+  expect(
+    access.compareDocumentPosition(advanced) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+  await user.click(
+    within(advanced).getByRole("button", {
+      name: `Expand ${copy.add.advanced}`,
+    })
+  );
+  expect(
+    within(advanced).getByRole("textbox", {
+      name: copy.signIn.oauth.clientAuthentication.title,
+    })
+  ).toHaveValue("From the server");
+});
+
 test("an app that the own OAuth app serves becomes selectable, and a setup with no app asks for one", async () => {
   window.history.replaceState(
     null,
@@ -683,10 +865,8 @@ test("an app that the own OAuth app serves becomes selectable, and a setup with 
   const user = setupUser();
 
   await user.click(await screen.findByRole("button", { name: /2 apps/ }));
-  await user.click(
-    screen.getByRole("switch", { name: catalogCopy.ownClient.title })
-  );
-  await user.type(screen.getByLabelText(catalogCopy.client.id), "own-id");
+  await pickOwnClient(user);
+  await user.type(screen.getByLabelText(CLIENT_ID), "own-id");
   const drive = screen.getByRole("checkbox", { name: "Drive" });
   expect(drive).not.toHaveAttribute("aria-disabled");
   expect(drive).toBeChecked();
@@ -742,7 +922,7 @@ test.each([
   ["the own OAuth app", true, "discovery"],
 ])(
   "a catalog entry with Onyx's client sets up on %s",
-  async (_name, ownApp, providerMode) => {
+  async (_name, ownClient, providerMode) => {
     window.history.replaceState(
       null,
       "",
@@ -769,11 +949,9 @@ test.each([
       level: 1,
       name: "Set up Google Workspace",
     });
-    if (ownApp) {
-      await user.click(
-        screen.getByRole("switch", { name: catalogCopy.ownClient.title })
-      );
-      await user.type(screen.getByLabelText(catalogCopy.client.id), "own-id");
+    if (ownClient) {
+      await pickOwnClient(user);
+      await user.type(screen.getByLabelText(CLIENT_ID), "own-id");
     }
     await user.click(
       screen.getByRole("button", {
@@ -787,13 +965,13 @@ test.each([
       ).toMatchObject({
         oauth_client: {
           provider_mode: providerMode,
-          client_id: ownApp ? "own-id" : null,
+          client_id: ownClient ? "own-id" : null,
         },
         // Each app that the client can serve is on.
         config: {
           products: [
             { key: "gmail", enabled: true },
-            { key: "docs", enabled: ownApp },
+            { key: "docs", enabled: ownClient },
           ],
         },
       })
@@ -903,7 +1081,8 @@ test("an organization-wide action manager picks Restricted, Available or Require
   );
 });
 
-test("an integration that is off shows Restricted and its access select saves only the access", async () => {
+test("an integration that is off shows Restricted and its access select saves only the access, quietly", async () => {
+  const toastSuccess = jest.spyOn(toast, "success");
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   const fetchMock = mockList({
     "/api/admin/integrations": [{ ...linear, state: "off" }],
@@ -931,6 +1110,26 @@ test("an integration that is off shows Restricted and its access select saves on
   expect(
     fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")
   ).toBe(false);
+  await waitFor(() => expect(select).toBeEnabled());
+  expect(toastSuccess).not.toHaveBeenCalled();
+});
+
+test("a failed access save in the table shows the error", async () => {
+  const toastError = jest.spyOn(toast, "error");
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  mockList({
+    "PUT /api/admin/integrations/1/availability": () =>
+      new Response(JSON.stringify({ detail: "Not saved." }), { status: 500 }),
+  });
+  render(<IntegrationsPage />);
+  await user.click(
+    await screen.findByRole("button", { name: "Access of Linear" })
+  );
+  await user.click(screen.getByRole("option", { name: /^Required/ }));
+  await waitFor(() => expect(toastError).toHaveBeenCalledWith("Not saved."));
+  expect(
+    screen.getByRole("button", { name: "Access of Linear" })
+  ).toHaveTextContent("Available");
 });
 
 test("a scoped manager sees the access and cannot change it", async () => {
@@ -968,7 +1167,7 @@ test.each([
     ascending: ["Open Linear", "Open Notion", "Open Reports API"],
   },
   {
-    // By the shown label: Available, Needs setup, Not available.
+    // By the shown label: Available, Needs setup, Restricted.
     column: copy.columns.access,
     ascending: ["Open Linear", "Open Notion", "Open Reports API"],
   },

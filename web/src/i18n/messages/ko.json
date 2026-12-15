@@ -319,9 +319,6 @@
       "serverDetails": "서버 세부 정보",
       "authentication": "인증",
       "back": "뒤로"
-    },
-    "policyEditor": {
-      "toolCount": "{count, plural, other {작업 #개}}"
     }
   },
   "admin": {
@@ -9952,16 +9949,13 @@
             "error": "올바른 서버 URL을 입력하세요."
           },
           "probe": {
-            "public": "{count, plural, one {도구 #개} other {도구 #개}}를 찾았습니다. 이 서버는 로그인이 필요 없습니다.",
-            "oauth": "이 서버는 OAuth 로그인을 사용합니다.",
-            "oauthNoAnswer": "서버가 OAuth 로그인을 사용하지만 로그인 서버가 응답하지 않습니다. 클라이언트 정보를 입력하거나 나중에 다시 시도하세요.",
             "authUnknown": "이 서버는 로그인이 필요합니다. API 키 헤더 또는 OAuth를 추가하세요.",
             "unreachable": "Onyx가 이 서버에 연결할 수 없습니다. URL을 확인하세요.",
             "forbidden": "추가하기 전에 이 서버를 확인할 수 있는 사람은 관리자뿐입니다. 그래도 추가할 수 있습니다.",
             "forbiddenCannotAdd": "관리자만 이 서버를 확인할 수 있습니다. 통합을 추가할 수 없습니다. 관리자에게 문의하세요."
           },
           "transport": {
-            "title": "전송 방식",
+            "title": "MCP 전송",
             "streamableHttp": "Streamable HTTP",
             "sse": "서버 전송 이벤트(SSE)"
           }
@@ -9979,7 +9973,9 @@
             "submit": "가져오기",
             "done": "{count, plural, other {엔드포인트 #개를 가져왔습니다.}}",
             "failed": "사양을 가져올 수 없습니다.",
-            "noActions": "Onyx가 사양의 모든 작업을 건너뛰었으므로 현재 엔드포인트가 유지됩니다. 다른 사양을 사용하세요."
+            "noActions": "Onyx가 사양의 모든 작업을 건너뛰었으므로 현재 엔드포인트가 유지됩니다. 다른 사양을 사용하세요.",
+            "chosenTitle": "OpenAPI 사양",
+            "replace": "바꾸기"
           },
           "baseUrl": {
             "title": "기본 URL",
@@ -10044,8 +10040,7 @@
           "api": {
             "title": "사용자 지정 API 추가",
             "description": "REST 또는 GraphQL API를 연결합니다. Onyx가 URL 또는 사양에서 엔드포인트를 찾습니다."
-          },
-          "namedTitle": "{name} 추가"
+          }
         },
         "api": {
           "url": {
@@ -10067,7 +10062,6 @@
           "noActions": "Onyx가 사양의 모든 작업을 건너뛰어 작업이 없습니다. 다른 사양을 사용하거나, 사양을 제거하고 API 기본 URL을 입력해 엔드포인트를 직접 추가하세요."
         },
         "detected": {
-          "openapi": "REST API, {count, plural, other {엔드포인트 #개}}",
           "skippedTitle": "건너뛴 엔드포인트",
           "rest": "사양이 없는 REST API입니다. 아래에 엔드포인트를 추가하세요.",
           "restUnreachable": "Onyx가 이 URL에 연결할 수 없습니다. 아래에 엔드포인트를 추가하세요.",
@@ -10078,14 +10072,13 @@
           "unreachable": "Onyx가 이 URL에 연결할 수 없습니다. URL을 확인하세요.",
           "restNotFound": "Onyx가 이 URL에서 API 사양을 찾지 못했습니다. 아래에 엔드포인트를 추가하세요.",
           "tryAgain": "다시 시도",
-          "graphql": "GraphQL API, {queries, plural, other {쿼리 #개}} 및 {mutations, plural, other {뮤테이션 #개}}",
           "graphqlNeedsKey": "키가 필요한 GraphQL API로 보입니다. 키를 추가하거나 스키마를 업로드하세요.",
           "skipped": "{count}개 건너뜀"
         },
         "continue": "계속",
         "detecting": "URL 확인 중…",
-        "locked": "먼저 URL을 입력하고 계속을 선택하세요.",
-        "advanced": "추가 옵션",
+        "locked": "먼저 다시 확인을 선택하세요.",
+        "advanced": "고급",
         "useExisting": {
           "title": "이미 {name}이(가) 있습니다",
           "description": "새 통합을 추가하지 않고 이 서버에 사용하세요.",
@@ -10093,9 +10086,13 @@
           "done": "이제 플러그인이 이 서버에 {name}을(를) 사용합니다.",
           "failed": "{name}을(를) 연결하지 못했습니다."
         },
-        "foundTitle": "Onyx가 찾은 항목",
         "useCatalogTitle": "{name}은(는) 디렉터리에 있습니다",
-        "useCatalogDescription": "앱 페이지에서 설정하세요. 해당 페이지에 공급업체 단계, 리디렉션 URI, 올바른 로그인 방법이 표시됩니다."
+        "useCatalogDescription": "앱 페이지에서 설정하세요. 해당 페이지에 공급업체 단계, 리디렉션 URI, 올바른 로그인 방법이 표시됩니다.",
+        "details": {
+          "title": "세부 정보"
+        },
+        "checkAgain": "다시 확인",
+        "editUrl": "URL 편집"
       },
       "filters": {
         "mcp": "MCP 서버",
@@ -10117,13 +10114,23 @@
       },
       "shape": {
         "mcp_server": "MCP 서버",
-        "openapi": "REST 앱",
-        "graphql": "GraphQL 앱"
+        "openapi": "사용자 지정 API (REST)",
+        "graphql": "사용자 지정 API (GraphQL)"
       },
-      "signInSummary": "{mode, select, none {로그인 없음} shared {{method, select, oauth2 {조직 계정(OAuth)} api_key {조직 API 키} onyx_login {Onyx 로그인} managed {Onyx에서 관리} other {조직 계정}}} individual {{method, select, oauth2 {각 사용자(OAuth)} api_key {각 사용자(API 키)} onyx_login {Onyx 로그인} managed {Onyx에서 관리} other {각 사용자}}} other {알 수 없음}}",
+      "signInSummary": "{mode, select, none {로그인 없음} shared {{method, select, oauth2 {OAuth · 조직에 하나의 계정} client_credentials {OAuth · 머신 간} api_key {API 키 · 모두에게 하나의 키} onyx_login {패스스루(Onyx 로그인)} managed {Onyx에서 관리} other {조직에 하나의 계정}}} individual {{method, select, oauth2 {OAuth · 각 사용자가 로그인} api_key {API 키 · 각 사용자가 자신의 키 추가} onyx_login {패스스루(Onyx 로그인)} managed {Onyx에서 관리} other {각 사용자}}} other {알 수 없음}}",
       "signIn": {
+        "title": "로그인",
         "method": {
-          "title": "로그인 방법"
+          "title": "로그인 방법",
+          "option": "{method, select, none {로그인 없음} api_key {API 키} oauth {OAuth} onyx_login {패스스루(Onyx 로그인)} other {}}",
+          "description": "{method, select, none {Onyx가 자격 증명 없이 서비스를 호출합니다.} api_key {Onyx가 요청 헤더에 API 키를 보냅니다.} oauth {Onyx가 서비스의 로그인 서버에서 액세스 토큰을 받습니다.} onyx_login {Onyx가 각 사용자의 Onyx 로그인 토큰을 전달합니다. Google 또는 OIDC 로그인이 필요합니다.} other {}}",
+          "personalDescription": "{method, select, none {Onyx가 자격 증명 없이 서비스를 호출합니다.} api_key {지금 내 키를 붙여 넣습니다. Onyx는 나를 위해서만 사용합니다.} oauth {추가한 후 내 계정으로 로그인합니다.} other {}}",
+          "personalSavedDescription": "{method, select, none {Onyx는 자격 증명 없이 서비스를 호출합니다.} api_key {저장한 다음 내 키로 연결하세요.} oauth {저장한 다음 내 계정으로 로그인하세요.} other {}}"
+        },
+        "account": {
+          "title": "연결 계정",
+          "option": "{account, select, api_shared {조직} api_individual {각 사용자} individual {각 사용자} shared {조직} machine {머신 간} other {}}",
+          "description": "{account, select, api_shared {지금 키 하나를 붙여넣습니다. 모두가 사용합니다.} api_individual {각 사용자가 연결할 때 키를 입력합니다.} individual {각 사용자가 자신의 계정을 연결합니다.} shared {한 번 로그인합니다. 모두가 그 계정을 사용합니다.} machine {Onyx가 클라이언트 ID와 시크릿으로 자체 토큰을 받습니다.} other {}}"
         },
         "header": {
           "name": {
@@ -10144,10 +10151,10 @@
         "oauth": {
           "providerMode": {
             "title": "OAuth 클라이언트",
-            "manual": "클라이언트 정보 입력",
-            "discovery": "클라이언트 자동 등록",
-            "unsupported": "로그인 서버에서 Onyx가 클라이언트를 등록할 수 없습니다. 클라이언트 정보를 입력하세요.",
-            "noAnswer": "로그인 서버가 응답하지 않아 Onyx가 클라이언트를 등록할 수 없습니다. 클라이언트 정보를 입력하세요."
+            "option": "{mode, select, discovery {자동 등록} own {클라이언트 ID 및 시크릿 입력} manual {모든 세부 정보 입력} onyx {Onyx 클라이언트} other {}}",
+            "optionDescription": "{mode, select, discovery {Onyx가 서버에 스스로 등록합니다. 입력할 항목이 없습니다.} own {공급자 콘솔에서 만든 클라이언트를 사용합니다. Onyx가 서버에서 엔드포인트를 읽습니다.} manual {OAuth 설정을 게시하지 않는 서버의 경우 클라이언트와 엔드포인트를 직접 입력합니다.} onyx {Onyx가 자체 OAuth 앱으로 로그인합니다.} other {}}",
+            "unsupported": "Onyx의 클라이언트 자동 등록을 허용하지 않습니다. 클라이언트 ID와 시크릿을 입력하세요.",
+            "noAnswer": "로그인 서버가 응답하지 않아 Onyx가 OAuth 설정을 읽을 수 없습니다. 모든 세부 정보를 입력하세요."
           },
           "authorizationUrl": "인증 URL",
           "tokenUrl": "토큰 URL",
@@ -10159,13 +10166,13 @@
           "clientIdError": "클라이언트 ID를 입력하세요.",
           "clientSecret": "클라이언트 시크릿",
           "clientSecretPlaceholder": "클라이언트 시크릿 입력",
-          "clientSecretSaved": "저장되었습니다. 바꾸려면 새 시크릿을 입력하세요.",
           "clientSecretError": "클라이언트 시크릿을 입력하세요.",
           "clientAuthentication": {
             "title": "클라이언트 인증",
             "description": "서버가 클라이언트 ID와 시크릿을 Authorization 헤더로 요구하면 HTTP Basic을 선택하세요.",
             "basic": "HTTP Basic",
-            "body": "요청 본문"
+            "body": "요청 본문",
+            "fromServer": "{method, select, client_secret_basic {HTTP Basic(서버 제공)} client_secret_post {요청 본문(서버 제공)} other {서버 제공}}"
           },
           "scopes": {
             "title": "범위",
@@ -10173,22 +10180,14 @@
             "placeholder": "예: read write"
           }
         },
-        "clientCredentials": {
-          "description": "Onyx가 클라이언트 ID와 시크릿으로 토큰 URL에서 자체 액세스 토큰을 받고, 만료 전에 갱신합니다. 아무도 로그인하지 않습니다."
-        },
         "sendAsTitle": "전송 형식",
         "sendAsOption": "{as, select, bearer {Authorization: Bearer} plain {Authorization(접두사 없음)} header {사용자 지정 헤더} other {사용자 지정 헤더 템플릿}}",
         "keyTitle": "API 키",
         "keyRequired": "키를 추가하세요.",
-        "optionTitle": "{option, select, none {로그인 없음} api_shared {API 키, 모두에게 하나의 키} api_individual {API 키, 각 사용자가 자신의 키 추가} oauth_individual {OAuth, 각 사용자가 로그인} oauth_shared {OAuth, 조직에 하나의 계정} machine {OAuth, 머신 간} onyx_login {Onyx 로그인} other {}}",
-        "optionDescription": "{option, select, none {Onyx가 자격 증명 없이 서비스를 호출합니다.} api_shared {지금 키 하나를 붙여넣습니다. 모두가 사용합니다.} api_individual {각 사용자가 연결할 때 키를 입력합니다.} oauth_individual {각 사용자가 자신의 계정을 연결합니다.} oauth_shared {한 번 로그인합니다. 모두가 그 계정을 사용합니다.} machine {Onyx가 클라이언트 ID와 시크릿으로 자체 토큰을 받습니다.} onyx_login {Onyx가 각 사용자의 Onyx 로그인을 보냅니다.} other {}}",
-        "detected": "감지됨",
+        "recommended": "권장",
         "keyRefused": "서비스가 이 키를 거부했습니다. 키를 확인하고 다시 시도하세요.",
-        "personalOptionTitle": "{option, select, none {로그인 없음} api_individual {내 API 키} oauth_individual {OAuth로 로그인} other {}}",
-        "personalOptionDescription": "{option, select, none {Onyx가 자격 증명 없이 서비스를 호출합니다.} api_individual {지금 내 키를 붙여 넣습니다. Onyx는 나를 위해서만 사용합니다.} oauth_individual {추가한 후 내 계정으로 로그인합니다.} other {}}",
-        "personalSavedOptionDescription": "{option, select, none {Onyx는 자격 증명 없이 서비스를 호출합니다.} api_individual {저장한 다음 내 키로 연결하세요.} oauth_individual {저장한 다음 내 계정으로 로그인하세요.} other {}}",
         "personalKeyTitle": "API 키",
-        "advanced": "고급"
+        "afterAdd": "추가한 후 로그인합니다."
       },
       "detail": {
         "title": "연동",
@@ -10211,7 +10210,6 @@
           },
           "deleted": "{name}을(를) 삭제했습니다.",
           "deleteFailed": "통합을 삭제할 수 없습니다.",
-          "saveFailed": "변경 사항을 저장할 수 없습니다.",
           "menu": "추가 작업",
           "linkedUrls": {
             "title": "연결된 플러그인 서버",
@@ -10219,20 +10217,25 @@
             "removeFailed": "연결을 제거하지 못했습니다."
           },
           "menuFor": "{name} 추가 작업",
-          "descriptionPlaceholder": "이 통합이 수행하는 작업과 사용 시기를 설명하세요",
-          "descriptionSaved": "설명을 저장했습니다."
+          "type": "유형",
+          "url": "{shape, select, mcp_server {서버 URL} graphql {엔드포인트 URL} other {기본 URL}}",
+          "openConfiguration": "구성 열기",
+          "facts": "요약",
+          "editSignIn": "로그인 편집",
+          "editDescription": "설명 편집",
+          "endpoints": "{shape, select, graphql {스키마} other {엔드포인트}}",
+          "urlSaved": "서버 URL을 저장했습니다.",
+          "addDescription": "설명 추가",
+          "urlConfirm": {
+            "title": "{shape, select, mcp_server {서버 URL} graphql {엔드포인트 URL} other {기본 URL}}을 변경하시겠습니까?",
+            "description": "{who, select, organization {{name}의 조직 계정을 다시 연결해야 합니다.} other {각 사용자는 {name}을(를) 사용하기 전에 다시 연결해야 합니다.}}",
+            "submit": "{shape, select, mcp_server {서버 URL 변경} graphql {엔드포인트 URL 변경} other {기본 URL 변경}}"
+          }
         },
         "configuration": {
           "readOnly": "이 연동을 볼 수는 있지만 변경할 수는 없습니다.",
           "connection": {
-            "title": "연결",
-            "serverUrl": "서버 URL",
-            "serverUrlError": "올바른 서버 URL을 입력하세요.",
-            "confirm": {
-              "title": "주소를 변경하시겠습니까?",
-              "description": "{who, select, organization {{name}의 조직 계정을 다시 연결해야 합니다.} other {각 사용자는 {name}을(를) 사용하기 전에 다시 연결해야 합니다.}}",
-              "submit": "주소 변경"
-            }
+            "transportNote": "변경 후 Onyx가 도구를 다시 불러옵니다."
           },
           "signIn": {
             "description": "로그인 방법, 클라이언트, URL 또는 범위를 변경하면 각 사용자가 다시 연결해야 합니다.",
@@ -10241,23 +10244,19 @@
             "ownSavedConnect": "{method, select, api_key {저장했습니다. 지금 키로 연결하세요.} other {저장했습니다. 지금 계정으로 로그인하세요.}}",
             "confirm": {
               "title": "로그인을 변경할까요?",
-              "description": "각 사용자는 {name}을(를) 사용하기 전에 다시 연결해야 합니다.",
+              "description": "{target, select, shared {사용자는 조직 계정 하나로 작업합니다. 저장한 후 연결하세요. 그전까지는 아무도 {name}을(를) 사용할 수 없습니다.} machine {Onyx가 직접 {name}에 로그인합니다. 아무도 연결할 필요가 없습니다.} none {Onyx가 로그인 없이 {name}을(를) 호출합니다. 아무도 연결할 필요가 없습니다.} onyx_login {각 사용자는 자신의 Onyx 로그인으로 작업합니다. 아무도 연결할 필요가 없습니다.} other {각 사용자는 {name}을(를) 사용하기 전에 다시 연결해야 합니다.}}",
               "submit": "로그인 변경",
               "ownDescription": "Onyx가 {name} 계정 연결을 해제합니다. 저장한 후 다시 연결하세요.",
               "ownNoSignIn": "Onyx가 저장된 키 또는 로그인을 삭제합니다. 그런 다음 로그인 없이 {name}을(를) 호출합니다."
             }
           },
-          "alwaysAllow": {
-            "title": "사용자의 \"항상 허용\" 저장 허용",
-            "description": "\"확인 요청\"으로 설정된 액션에 대해 각 사용자가 승인 요청을 건너뛸 수 있도록 합니다."
-          },
           "save": "저장",
           "saving": "저장 중…",
-          "saved": "{part, select, name {이름을 저장했습니다.} other {구성을 저장했습니다.}}",
+          "saved": "{part, select, details {세부 정보를 저장했습니다.} other {구성을 저장했습니다.}}",
           "saveFailed": "구성을 저장할 수 없습니다.",
           "organization": {
             "title": "조직 연결",
-            "description": "각 사용자는 이 계정으로 작업합니다.",
+            "description": "모두가 이 계정을 사용합니다.",
             "connect": "연결",
             "disconnect": "연결 해제",
             "connected": "조직 계정을 연결했습니다.",
@@ -10271,18 +10270,15 @@
             },
             "reconnect": "다시 연결"
           },
-          "saveLabel": "{card, select, name {이름 저장} connection {연결 저장} signIn {로그인 저장} apps {앱 저장} other {저장}}"
+          "saveLabel": "{card, select, description {설명 저장} endpoints {엔드포인트 저장} signIn {로그인 저장} apps {앱 저장} advanced {고급 설정 저장} access {액세스 저장} other {저장}}"
         },
         "actions": {
           "loadFailed": "액션을 불러올 수 없습니다.",
           "retry": "다시 시도",
-          "search": "액션 검색",
-          "refresh": "새로 고침",
-          "refreshed": "액션을 새로 고쳤습니다.",
+          "search": "{count, plural, other {작업 #개 검색}}",
+          "refresh": "서버에서 작업 다시 불러오기",
+          "refreshed": "{count, plural, other {작업 #개를 찾았습니다.}}",
           "refreshFailed": "액션을 새로 고칠 수 없습니다.",
-          "save": "저장",
-          "saving": "저장 중…",
-          "saved": "액션 설정을 저장했습니다.",
           "saveFailed": "액션 설정을 저장할 수 없습니다.",
           "default": {
             "title": "새 액션의 기본값",
@@ -10290,19 +10286,35 @@
             "unset": "설정되지 않았습니다. 각 액션은 자체 기본값을 사용합니다.",
             "clear": "지우기"
           },
-          "usesDefault": "기본값 사용 중",
-          "setByAdmin": "관리자가 설정함",
           "alwaysAsks": "Onyx는 다른 작업과 일치하지 않는 각 요청 전에 확인합니다. 허용으로 설정할 수 없습니다.",
           "useDefaults": "기본값 사용",
-          "readOnly": "읽기 전용 액션",
-          "write": "쓰기 액션",
-          "other": "기타 액션",
           "empty": "이 연동에는 액션이 없습니다.",
           "connectFirst": {
             "title": "먼저 서버를 연결하세요",
             "description": "Onyx는 MCP 서버가 연결된 후 해당 서버의 액션을 불러옵니다.",
             "open": "구성 열기",
             "individualTitle": "작업을 보려면 계정을 연결하세요."
+          },
+          "alwaysAllow": {
+            "title": "사용자의 \"항상 허용\" 저장 허용",
+            "description": "\"확인 요청\"으로 설정된 액션에 대해 각 사용자가 승인 요청을 건너뛸 수 있도록 합니다.",
+            "saveFailed": "설정을 저장할 수 없습니다."
+          },
+          "settings": "작업 설정",
+          "title": "작업",
+          "select": "{name} 선택",
+          "columns": {
+            "action": "작업",
+            "permission": "권한"
+          },
+          "badge": {
+            "readOnly": "읽기 전용",
+            "write": "쓰기"
+          },
+          "bulk": {
+            "set": "{count, plural, other {선택한 작업 #개의 권한 설정}}",
+            "placeholder": "권한 설정",
+            "clear": "선택 해제"
           }
         },
         "testActionPassed": "테스트 호출에 성공했습니다.",
@@ -10368,8 +10380,6 @@
           "empty": "사용자가 없습니다.",
           "add": "사용자 추가"
         },
-        "save": "저장",
-        "saving": "저장 중...",
         "summary": "{state}{groups, plural, =0 {} other { · 그룹 설정 #개}}{users, plural, =0 {} other { · 사용자 #명}}",
         "edit": "액세스 편집",
         "requiredAfterSetup": "설정이 완료된 후에 필수로 지정할 수 있습니다."
@@ -10397,20 +10407,11 @@
           "scopes": "Onyx가 요청할 범위",
           "copyScopes": "범위 복사",
           "scopesLoading": "공급업체에서 범위를 읽는 중...",
-          "scopesFailed": "공급업체에서 범위를 읽을 수 없습니다. 페이지를 새로 고쳐 다시 시도하세요."
-        },
-        "client": {
-          "id": "클라이언트 ID",
-          "secret": "클라이언트 시크릿",
-          "required": "클라이언트 ID를 입력하세요."
-        },
-        "ownClient": {
-          "title": "자체 OAuth 앱 사용",
-          "description": "조직의 OAuth 앱으로 로그인합니다. 더 많은 액세스가 필요한 제품을 사용할 수 있게 됩니다."
+          "scopesFailed": "공급업체에서 범위를 읽을 수 없습니다. 페이지를 새로 고쳐 다시 시도하세요.",
+          "redirectUriDescription": "이 리디렉션 URI를 OAuth 앱에 추가하세요."
         },
         "submit": "설정",
         "submitting": "설정 중...",
-        "created": "{name} 설정이 완료되었습니다.",
         "createFailed": "{name}을(를) 설정할 수 없습니다.",
         "category": "{category, select, all {전체} productivity {생산성} development {개발} communication {커뮤니케이션} sales {영업} other {기타}}",
         "added": "추가됨",
@@ -15373,6 +15374,10 @@
       "showFullMessage": "전체 메시지 보기",
       "time": "시간"
     },
+    "content": {
+      "save": "저장",
+      "cancel": "취소"
+    },
     "dateRange": {
       "chooseCustom": "사용자 지정 범위 선택",
       "custom": "사용자 지정",
@@ -17525,11 +17530,6 @@
         "unavailable": "{kind, select, plugin {이 플러그인을 켜거나 끌 수 없습니다.} other {이 스킬을 켜거나 끌 수 없습니다.}}",
         "invalid": "{kind, select, plugin {이 플러그인의 현재 버전에 오류가 있습니다. 소유자가 수정할 때까지 실행되지 않으며 켜거나 끌 수 없습니다.} other {이 스킬의 현재 버전에 오류가 있습니다. 소유자가 수정할 때까지 실행되지 않으며 켜거나 끌 수 없습니다.}}"
       },
-      "editDescription": "편집",
-      "addDescription": "설명 추가",
-      "save": "저장",
-      "saving": "저장 중…",
-      "cancel": "취소",
       "edit": "편집"
     },
     "skillPage": {
@@ -17577,11 +17577,6 @@
     "integrationPage": {
       "title": "통합",
       "loadFailed": "이 통합을 사용할 수 없습니다.",
-      "overview": {
-        "type": "유형",
-        "signIn": "로그인",
-        "url": "서버 URL"
-      },
       "usedBy": {
         "title": "{count, plural, other {플러그인 #개}}에서 사용 중",
         "open": "{name} 열기"
@@ -18009,7 +18004,6 @@
     "actionPolicies": "승인 설정",
     "taskModalDescription": "변경 사항은 자동화를 저장할 때 적용됩니다. 워크스페이스 제한은 항상 적용됩니다.",
     "searchActions": "작업 검색",
-    "setPermissions": "권한 설정",
     "applyMatching": "일치하는 편집 가능한 작업 {count}개",
     "close": "닫기",
     "saveChanges": "변경 사항 저장",

@@ -190,6 +190,7 @@ def test_oauth_uses_post_challenge_and_only_reads_metadata(
                 json={
                     "resource": "https://mcp.example/mcp",
                     "authorization_servers": ["https://identity.example"],
+                    "resource_name": "Example Tracker",
                 },
             )
         return httpx2.Response(
@@ -214,6 +215,7 @@ def test_oauth_uses_post_challenge_and_only_reads_metadata(
     assert result.kind == "oauth"
     assert result.discovery.supports_automatic_registration is registration
     assert result.transport is None
+    assert result.resource_name == "Example Tracker"
     # server/discover, then the initialize fallback.
     assert [(request.method, request.url.path) for request in requests] == [
         ("POST", "/mcp"),
@@ -235,7 +237,38 @@ def test_missing_oauth_metadata_is_unknown_auth_not_public(
     monkeypatch.setattr(setup_probe, "mcp_ssrf_httpx_client_factory", factory)
     monkeypatch.setattr(oauth_discovery, "mcp_ssrf_httpx_client_factory", factory)
     result = asyncio.run(setup_probe.probe_mcp_server("https://mcp.example/mcp"))
-    assert result.model_dump() == {"kind": "auth_unknown", "transport": None}
+    assert result.model_dump() == {
+        "kind": "auth_unknown",
+        "transport": None,
+        "resource_name": None,
+    }
+
+
+def test_unknown_auth_keeps_the_resource_name_of_its_protected_resource_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/mcp":
+            return httpx2.Response(401)
+        if request.url.path == "/.well-known/oauth-protected-resource/mcp":
+            return httpx2.Response(
+                200,
+                json={
+                    "resource": "https://mcp.example/mcp",
+                    "authorization_servers": ["https://identity.example"],
+                    "resource_name": "Example Tracker",
+                },
+            )
+        return httpx2.Response(404)
+
+    def factory(**_: object) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
+
+    monkeypatch.setattr(setup_probe, "mcp_ssrf_httpx_client_factory", factory)
+    monkeypatch.setattr(oauth_discovery, "mcp_ssrf_httpx_client_factory", factory)
+    result = asyncio.run(setup_probe.probe_mcp_server("https://mcp.example/mcp"))
+    assert result.kind == "auth_unknown"
+    assert result.resource_name == "Example Tracker"
 
 
 @pytest.mark.parametrize("failure", ["html", "network", "blocked"])
@@ -436,7 +469,11 @@ def test_probe_route_checks_permission_before_network(
         assert events == [
             {
                 "type": "result",
-                "result": {"kind": "auth_unknown", "transport": None},
+                "result": {
+                    "kind": "auth_unknown",
+                    "transport": None,
+                    "resource_name": None,
+                },
             }
         ]
     else:

@@ -124,7 +124,7 @@ test.describe("Default Agent MCP Integration", () => {
     await integrations.goto();
     await integrations.openAdd("MCP server");
     await integrations.fillMcpServer({ name: uiName, url: serverUrl });
-    await integrations.selectSignIn("API key, one key for everyone");
+    await integrations.selectSignIn("API key", "Organization");
     await integrations.fillSharedKey(API_KEY);
     uiIntegrationId = await integrations.submit();
     await detail.expectLoaded(uiName);

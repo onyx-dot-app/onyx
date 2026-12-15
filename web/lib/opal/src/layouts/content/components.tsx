@@ -2,6 +2,7 @@
 
 import "@opal/layouts/content/styles.css";
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
+import { useClickOutside } from "@opal/hooks/useClickOutside";
 import {
   Badge,
   Button,
@@ -123,6 +124,16 @@ interface ContentBaseProps {
    * title is passed on: the caller decides whether it resets or is ignored.
    */
   onTitleChange?: (newTitle: string) => void;
+
+  /**
+   * Edits the title with Save and Cancel beside the field, in place of the
+   * commit of `onTitleChange` on Enter or blur. The field opens with the
+   * cursor at the end. Enter and Save pass the new, trimmed title; Esc,
+   * Cancel and a click or focus outside the field close it with no save.
+   * Resolves to an error message, which shows under the field and keeps the
+   * typed title, or to null once saved.
+   */
+  onTitleSave?: (newTitle: string) => Promise<string | null>;
 
   /**
    * Tooltip and accessible name of the edit button. Pass translated text;
@@ -395,6 +406,7 @@ function Content({
   editable,
   editHandle,
   onTitleChange,
+  onTitleSave,
   editTooltip,
   editButton = "hover",
   width = "full",
@@ -406,17 +418,49 @@ function Content({
 }: ContentProps) {
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState(toPlainString(title));
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const strings = useOpalStrings();
   const inputRef = useRef<HTMLInputElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
   const lineHeight = FONT_LINE_HEIGHT[font];
+  const editLabel = editTooltip || strings.edit;
 
   useEffect(() => {
-    if (editing) inputRef.current?.focus();
+    if (!editing) return;
+    const input = inputRef.current;
+    input?.focus();
+    if (onTitleSave && input) {
+      const end = input.value.length;
+      input.setSelectionRange(end, end);
+    }
   }, [editing]);
 
   function startEditing() {
     setEditValue(toPlainString(title));
+    setEditError(null);
     setEditing(true);
+  }
+
+  function cancel() {
+    setEditValue(toPlainString(title));
+    setEditError(null);
+    setEditing(false);
+  }
+  useClickOutside(editorRef, cancel, editing && !!onTitleSave && !saving);
+
+  async function save(saveTitle: (newTitle: string) => Promise<string | null>) {
+    const value = editValue.trim();
+    if (value === toPlainString(title)) {
+      cancel();
+      return;
+    }
+    setSaving(true);
+    const error = await saveTitle(value);
+    setSaving(false);
+    setEditError(error);
+    if (error === null) setEditing(false);
+    else inputRef.current?.focus();
   }
   useImperativeHandle(editHandle, () => ({ startEditing }), [title]);
 
@@ -473,33 +517,82 @@ function Content({
         <div className="opal-content-text">
           <div className="opal-content-title-row">
             {editing ? (
-              <div className="opal-content-input-sizer">
-                <span
-                  className={cn("opal-content-input-mirror", `font-${font}`)}
-                >
-                  {editValue || " "}
-                </span>
-                <input
-                  ref={inputRef}
-                  className={cn(
-                    "opal-content-input",
-                    `font-${font}`,
-                    "text-text-04"
-                  )}
-                  value={editValue}
-                  onChange={(e) => setEditValue(e.target.value)}
-                  onClick={(e) => e.stopPropagation()}
-                  size={1}
-                  onFocus={(e) => e.currentTarget.select()}
-                  onBlur={commit}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") commit();
-                    if (e.key === "Escape") {
-                      setEditValue(toPlainString(title));
-                      setEditing(false);
+              <div
+                ref={editorRef}
+                className="opal-content-editor"
+                // Keyboard focus that leaves the editor cancels, as a click
+                // outside it does.
+                onBlur={(e) => {
+                  if (
+                    onTitleSave &&
+                    !saving &&
+                    e.relatedTarget instanceof Node &&
+                    !e.currentTarget.contains(e.relatedTarget)
+                  )
+                    cancel();
+                }}
+              >
+                <div className="opal-content-input-sizer">
+                  <span
+                    className={cn("opal-content-input-mirror", `font-${font}`)}
+                  >
+                    {editValue || " "}
+                  </span>
+                  <input
+                    ref={inputRef}
+                    className={cn(
+                      "opal-content-input",
+                      `font-${font}`,
+                      "text-text-04"
+                    )}
+                    aria-label={editLabel}
+                    aria-invalid={editError !== null || undefined}
+                    value={editValue}
+                    readOnly={saving}
+                    onChange={(e) => {
+                      setEditValue(e.target.value);
+                      setEditError(null);
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                    size={1}
+                    onFocus={
+                      onTitleSave ? undefined : (e) => e.currentTarget.select()
                     }
-                  }}
-                />
+                    onBlur={onTitleSave ? undefined : commit}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        if (!onTitleSave) commit();
+                        else if (!saving) void save(onTitleSave);
+                      }
+                      if (e.key === "Escape") cancel();
+                    }}
+                  />
+                </div>
+                {onTitleSave && (
+                  <>
+                    <Button
+                      size={editButtonSize(lineHeight)}
+                      disabled={saving}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void save(onTitleSave);
+                      }}
+                    >
+                      {strings.contentEditSave}
+                    </Button>
+                    <Button
+                      size={editButtonSize(lineHeight)}
+                      prominence="secondary"
+                      disabled={saving}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        cancel();
+                      }}
+                    >
+                      {strings.contentEditCancel}
+                    </Button>
+                  </>
+                )}
               </div>
             ) : (
               <Text
@@ -560,14 +653,25 @@ function Content({
                   icon={SvgEdit}
                   prominence="internal"
                   size={editButtonSize(lineHeight)}
-                  aria-label={editTooltip || strings.edit}
-                  tooltip={editTooltip || strings.edit}
+                  aria-label={editLabel}
+                  tooltip={editLabel}
                   tooltipSide="end"
                   onClick={handleTitleClick}
                 />
               </div>
             )}
           </div>
+
+          {editing && editError !== null && (
+            <Content
+              font="secondary-body"
+              icon={SvgXOctagon}
+              title={editError}
+              color="error"
+              titleColor="text-03"
+              role="alert"
+            />
+          )}
 
           {hasDescription && (
             <ContentDescription

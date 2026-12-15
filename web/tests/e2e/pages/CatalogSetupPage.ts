@@ -18,6 +18,8 @@ export class CatalogSetupPage {
     ).toBeVisible();
   }
 
+  /** Fills the organization's own client, which is the only client when
+   * Onyx has none of its own. */
   async fillClient(clientId: string, clientSecret: string): Promise<void> {
     await this.form
       .getByRole("textbox", { name: "Client ID", exact: true })

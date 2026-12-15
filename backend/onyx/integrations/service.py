@@ -112,6 +112,7 @@ from onyx.integrations.connection_models import (
     ConnectionSecret,
     ConnectionState,
     SignInSettings,
+    is_entered_client,
     read_connection_secret,
     read_oauth_client,
 )
@@ -227,6 +228,7 @@ from onyx.server.features.integrations.models import (
 from onyx.server.features.mcp.client import (
     MCPToolListIncomplete,
     discover_mcp_tools,
+    has_auth_rejection_response,
     http_status,
     server_message,
     unfollowed_redirect,
@@ -1123,7 +1125,15 @@ def _write_oauth_client(
         ),
         # Onyx's own client comes from the deployment at each use.
         client_id=None if onyx else oauth_client.client_id or None,
-        client_secret=None if onyx else oauth_client.client_secret or UNSET,
+        # A masked secret is the view's copy of the stored one.
+        client_secret=(
+            None
+            if onyx
+            else oauth_client.client_secret
+            if oauth_client.client_secret
+            and not is_masked_credential(oauth_client.client_secret)
+            else UNSET
+        ),
         db_session=db_session,
     )
 
@@ -1143,7 +1153,8 @@ def _mcp_target(
 @contextmanager
 def _reaching(name: str, *, log_traceback: bool = True) -> Iterator[None]:
     """An error that is not an ``OnyxError`` becomes a 502, except a 429
-    from the server and a redirect to another origin."""
+    or a refused sign-in from the server and a redirect to another origin.
+    The server's reason follows as 'Error from X'."""
     try:
         yield
     except OnyxError as error:
@@ -1169,9 +1180,18 @@ def _reaching(name: str, *, log_traceback: bool = True) -> Iterator[None]:
                 OnyxErrorCode.RATE_LIMITED,
                 f"{name} is limiting requests. Try again later.",
             ) from error
+        reason = server_message(error)
+        # Not a 401: the web app reads a 401 as the end of the Onyx session.
+        if has_auth_rejection_response(error):
+            detail = (
+                f"{name} refused the sign-in. Check the sign-in settings and try again."
+            )
+            raise OnyxError(
+                OnyxErrorCode.CREDENTIAL_INVALID,
+                detail if reason is None else f"{detail} Error from {name}: {reason}",
+            ) from error
         if log_traceback:
             logger.exception("Could not reach %s", name)
-        reason = server_message(error)
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY,
             f"Error from {name}: {reason}"
@@ -2670,11 +2690,14 @@ def _config_view(
 
 
 def _oauth_client_view(
-    oauth_client: IntegrationOAuthClient | None,
+    oauth_client: IntegrationOAuthClient | None, *, can_edit: bool
 ) -> OAuthClientView | None:
+    """Only a reader that can edit the sign-in sees the client that an admin
+    entered, with its secret masked."""
     if oauth_client is None:
         return None
     credentials = read_oauth_client(oauth_client)
+    entered = can_edit and is_entered_client(credentials, oauth_client.provider_mode)
     return OAuthClientView(
         provider_mode=oauth_client.provider_mode,
         authorization_url=oauth_client.authorization_url or "",
@@ -2683,8 +2706,12 @@ def _oauth_client_view(
         additional_params=oauth_client.additional_params,
         pkce=oauth_client.pkce,
         token_endpoint_auth_method=oauth_client.token_endpoint_auth_method,
-        client_id=credentials.client_id,
-        has_client_secret=bool(credentials.client_secret),
+        client_id=credentials.client_id if entered else None,
+        client_secret=(
+            mask_string(credentials.client_secret)
+            if entered and credentials.client_secret
+            else None
+        ),
     )
 
 
@@ -2729,19 +2756,21 @@ def admin_detail(
     own_private: bool = False,
 ) -> AdminIntegrationDetail:
     """With ``own_private`` (the member routes), the caller owns the private
-    integration, so it sees its header template as a manager does."""
+    integration, so it sees its header template and OAuth client as a
+    manager does."""
     view = _admin_views(user, [integration], db_session)[0]
+    can_edit = view.can_manage or own_private
     return AdminIntegrationDetail(
         **view.model_dump(),
         config=_config_view(integration, view.shape, db_session),
         credential_fields=_credential_fields(integration),
         header_template=(
-            masked_header_template(integration.header_template)
-            if view.can_manage or own_private
-            else None
+            masked_header_template(integration.header_template) if can_edit else None
         ),
         users_can_save_always_allow=integration.users_can_save_always_allow,
-        oauth_client=_oauth_client_view(get_oauth_client(db_session, integration.id)),
+        oauth_client=_oauth_client_view(
+            get_oauth_client(db_session, integration.id), can_edit=can_edit
+        ),
         group_settings=[
             IntegrationGroupSettingView(
                 group_id=setting.group_id,

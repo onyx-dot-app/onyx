@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
   Badge,
@@ -22,6 +22,7 @@ import type {
 import {
   SPEC_MAX_SIZE_KB,
   restBaseUrl,
+  serverVariable,
   specTextTooLarge,
   specBaseUrl,
 } from "@/sections/integrations/detectApi";
@@ -56,6 +57,17 @@ interface RestEndpointFieldsProps {
   /** A refused or failed import; the parent blocks Save while it is set. */
   importError: string | null;
   onImportErrorChange: (importError: string | null) => void;
+  /** Shown under the Base URL, such as a URL that Onyx guessed. */
+  baseUrlWarning?: string;
+  /** Replaces the endpoint lines, such as the operation picker of a large
+   * spec. */
+  endpoints?: ReactNode;
+  /** The operations that a detected spec could not turn into endpoints. */
+  initialSkipped?: string[];
+  /** Where the spec came from, such as its URL or file name, when the URL
+   * check already imported it: it shows read-only, and Replace shows the
+   * import. */
+  spec?: string;
 }
 
 export default function RestEndpointFields({
@@ -68,18 +80,26 @@ export default function RestEndpointFields({
   onImportingChange,
   importError,
   onImportErrorChange,
+  baseUrlWarning,
+  endpoints,
+  initialSkipped = [],
+  spec,
 }: RestEndpointFieldsProps) {
   const t = useTranslations("admin.integrations.add.rest");
   const tAdd = useTranslations("admin.integrations.add");
   const [specUrl, setSpecUrl] = useState("");
+  const [replacing, setReplacing] = useState(false);
   // Save drops the actions of these operations, so show them before Save.
-  const [skipped, setSkipped] = useState<string[]>([]);
+  const [skipped, setSkipped] = useState(initialSkipped);
   const [rejected, setRejected] = useState(false);
   // The control whose failure `importError` shows; each control clears only its own.
   const [errorSource, setErrorSource] = useState<"file" | "url" | null>(null);
   // True from a file pick until its text arrives, so an empty or unreadable
   // file is told apart from the clear button, which also reports "".
   const readingFileRef = useRef(false);
+  const variable = serverVariable(draft.baseUrl);
+  const variableHint =
+    variable !== null ? t("baseUrl.variable", { variable }) : undefined;
 
   async function runImport(
     body: { openapi_document: string } | { spec_url: string }
@@ -118,98 +138,124 @@ export default function RestEndpointFields({
 
   return (
     <>
-      <InputVertical
-        title={t("import.title")}
-        description={t("import.description")}
-        suffix="optional"
-        error={importError ?? undefined}
-      >
-        <Section gap={2} alignItems="stretch" height="auto">
-          <Section flexDirection="row" gap={1} height="auto">
-            <InputSingleUpload
-              accept=".json,.yaml,.yml,application/json,application/yaml,text/yaml"
-              placeholder={t("import.upload")}
-              variant={disabled ? "disabled" : "primary"}
-              maxSizeKb={SPEC_MAX_SIZE_KB}
-              onFileSizeExceeded={() => {
-                setRejected(true);
-                setErrorSource("file");
-                onImportErrorChange(tAdd("api.tooLarge"));
-              }}
-              // Called before setValue, which may start an import.
-              onReadingChange={(reading) => {
-                if (reading) readingFileRef.current = true;
-                onImportingChange(reading);
-              }}
-              setValue={(text) => {
-                const fromFile = readingFileRef.current;
-                readingFileRef.current = false;
-                // A blank or unreadable file is a failed import; a clear
-                // keeps the current spec.
-                const failed = !text.trim() && (fromFile || text !== "");
-                setRejected(failed);
-                const over = specTextTooLarge(text);
-                if (over || failed) {
-                  setErrorSource("file");
-                  onImportErrorChange(
-                    over ? tAdd("api.tooLarge") : t("import.failed")
-                  );
-                } else if (errorSource === "file") {
-                  setErrorSource(null);
-                  onImportErrorChange(null);
-                }
-                if (!over && text.trim())
-                  void runImport({ openapi_document: text });
-              }}
-            />
-            {rejected && errorSource === "file" && importError !== null && (
+      {spec !== undefined && !replacing ? (
+        <InputVertical mutedTitle title={t("import.chosenTitle")}>
+          <Section gap={2} alignItems="stretch" height="auto">
+            <Section flexDirection="row" gap={2} height="auto">
+              <InputTypeIn
+                aria-label={t("import.chosenTitle")}
+                value={spec}
+                variant="readOnly"
+              />
               <Button
                 type="button"
-                size="sm"
-                prominence="tertiary"
-                icon={SvgX}
-                aria-label={tAdd("api.upload.remove")}
-                onClick={() => {
-                  setRejected(false);
-                  setErrorSource(null);
-                  onImportErrorChange(null);
+                prominence="secondary"
+                disabled={disabled}
+                onClick={() => setReplacing(true)}
+              >
+                {t("import.replace")}
+              </Button>
+            </Section>
+            <SkippedOperations lines={skipped} />
+          </Section>
+        </InputVertical>
+      ) : (
+        <InputVertical
+          mutedTitle
+          title={t("import.title")}
+          description={t("import.description")}
+          suffix="optional"
+          error={importError ?? undefined}
+        >
+          <Section gap={2} alignItems="stretch" height="auto">
+            <Section flexDirection="row" gap={1} height="auto">
+              <InputSingleUpload
+                accept=".json,.yaml,.yml,application/json,application/yaml,text/yaml"
+                placeholder={t("import.upload")}
+                variant={disabled ? "disabled" : "primary"}
+                maxSizeKb={SPEC_MAX_SIZE_KB}
+                onFileSizeExceeded={() => {
+                  setRejected(true);
+                  setErrorSource("file");
+                  onImportErrorChange(tAdd("api.tooLarge"));
+                }}
+                // Called before setValue, which may start an import.
+                onReadingChange={(reading) => {
+                  if (reading) readingFileRef.current = true;
+                  onImportingChange(reading);
+                }}
+                setValue={(text) => {
+                  const fromFile = readingFileRef.current;
+                  readingFileRef.current = false;
+                  // A blank or unreadable file is a failed import; a clear
+                  // keeps the current spec.
+                  const failed = !text.trim() && (fromFile || text !== "");
+                  setRejected(failed);
+                  const over = specTextTooLarge(text);
+                  if (over || failed) {
+                    setErrorSource("file");
+                    onImportErrorChange(
+                      over ? tAdd("api.tooLarge") : t("import.failed")
+                    );
+                  } else if (errorSource === "file") {
+                    setErrorSource(null);
+                    onImportErrorChange(null);
+                  }
+                  if (!over && text.trim())
+                    void runImport({ openapi_document: text });
                 }}
               />
-            )}
+              {rejected && errorSource === "file" && importError !== null && (
+                <Button
+                  type="button"
+                  size="sm"
+                  prominence="tertiary"
+                  icon={SvgX}
+                  aria-label={tAdd("api.upload.remove")}
+                  onClick={() => {
+                    setRejected(false);
+                    setErrorSource(null);
+                    onImportErrorChange(null);
+                  }}
+                />
+              )}
+            </Section>
+            <Section flexDirection="row" gap={2} height="auto">
+              <InputTypeIn
+                aria-label={t("import.url")}
+                placeholder={t("import.urlPlaceholder")}
+                value={specUrl}
+                variant={disabled ? "disabled" : "primary"}
+                onChange={(event) => {
+                  setSpecUrl(event.target.value);
+                  if (!event.target.value.trim() && errorSource === "url") {
+                    setErrorSource(null);
+                    onImportErrorChange(null);
+                  }
+                }}
+              />
+              <Button
+                type="button"
+                prominence="secondary"
+                disabled={disabled || !specUrl.trim()}
+                onClick={() => void runImport({ spec_url: specUrl.trim() })}
+              >
+                {t("import.submit")}
+              </Button>
+            </Section>
+            <SkippedOperations lines={skipped} />
           </Section>
-          <Section flexDirection="row" gap={2} height="auto">
-            <InputTypeIn
-              aria-label={t("import.url")}
-              placeholder={t("import.urlPlaceholder")}
-              value={specUrl}
-              variant={disabled ? "disabled" : "primary"}
-              onChange={(event) => {
-                setSpecUrl(event.target.value);
-                if (!event.target.value.trim() && errorSource === "url") {
-                  setErrorSource(null);
-                  onImportErrorChange(null);
-                }
-              }}
-            />
-            <Button
-              type="button"
-              prominence="secondary"
-              disabled={disabled || !specUrl.trim()}
-              onClick={() => void runImport({ spec_url: specUrl.trim() })}
-            >
-              {t("import.submit")}
-            </Button>
-          </Section>
-          <SkippedOperations lines={skipped} />
-        </Section>
-      </InputVertical>
+        </InputVertical>
+      )}
       <InputVertical
+        mutedTitle
         title={t("baseUrl.title")}
         error={
           showErrors && !restBaseUrl(draft.baseUrl)
-            ? t("baseUrl.required")
+            ? (variableHint ?? t("baseUrl.required"))
             : undefined
         }
+        warning={variableHint ?? baseUrlWarning}
       >
         <InputTypeIn
           aria-label={t("baseUrl.title")}
@@ -221,13 +267,15 @@ export default function RestEndpointFields({
           }
         />
       </InputVertical>
-      <EndpointLinesField
-        value={draft.endpoints}
-        onChange={(endpoints) => onChange({ ...draft, endpoints })}
-        lineErrors={lineErrors}
-        showErrors={showErrors && endpointsRequired}
-        disabled={disabled}
-      />
+      {endpoints ?? (
+        <EndpointLinesField
+          value={draft.endpoints}
+          onChange={(lines) => onChange({ ...draft, endpoints: lines })}
+          lineErrors={lineErrors}
+          showErrors={showErrors && endpointsRequired}
+          disabled={disabled}
+        />
+      )}
     </>
   );
 }
@@ -362,6 +410,7 @@ export function SkippedOperations({ lines }: { lines: string[] }) {
   return (
     <Collapsible
       title={t("detected.skippedTitle")}
+      font="main-ui-action"
       defaultOpen={false}
       rightChildren={
         <Text font="secondary-body" color="status-warning-05">
@@ -492,6 +541,7 @@ export function EndpointLinesField({
 
   return (
     <InputVertical
+      mutedTitle
       title={t("endpoints.title")}
       description={t("endpoints.description")}
       rightChildren={

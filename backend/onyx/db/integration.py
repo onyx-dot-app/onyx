@@ -31,7 +31,7 @@ from onyx.db.models import (
 from onyx.db.utils import UnsetType, is_set
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.integrations.connection_models import read_oauth_client
+from onyx.integrations.connection_models import is_entered_client, read_oauth_client
 from onyx.integrations.models import IntegrationActionSpec, default_action_policy
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     inline_path_parameters,
@@ -776,7 +776,9 @@ def upsert_oauth_client__no_commit(
     """Write the OAuth client in the new format. An unset ``client_secret``
     keeps the stored one for the same client id. A new client id drops the
     secret and the registration of the old one: they never serve another
-    client. A row in an old format keeps its client and registration."""
+    client. A discovery client with no client id keeps the client that the
+    server registered, which the admin view does not show. A row in an old
+    format keeps its client and registration."""
     oauth_client = db_session.get(IntegrationOAuthClient, integration_id)
     if oauth_client is None:
         oauth_client = IntegrationOAuthClient(
@@ -784,6 +786,13 @@ def upsert_oauth_client__no_commit(
         )
         db_session.add(oauth_client)
     stored = read_oauth_client(oauth_client)
+    if (
+        client_id is None
+        and provider_mode is IntegrationOAuthProviderMode.DISCOVERY
+        and oauth_client.provider_mode is provider_mode
+        and not is_entered_client(stored, provider_mode)
+    ):
+        client_id = stored.client_id
     legacy = oauth_client.legacy_format is not None
     # Another source of the client, such as Onyx's own, drops the
     # registration of the old one.

@@ -149,11 +149,15 @@ class MCPOAuthProbeResult(BaseModel):
     kind: Literal["oauth"] = "oauth"
     transport: Literal[MCPTransport.STREAMABLE_HTTP, MCPTransport.SSE] | None = None
     discovery: MCPOAuthDiscoveryResponse
+    # A server that needs sign-in answers before the MCP handshake, so its
+    # name can only come from its protected resource metadata.
+    resource_name: str | None = None
 
 
 class MCPUnknownAuthProbeResult(BaseModel):
     kind: Literal["auth_unknown"] = "auth_unknown"
     transport: Literal[MCPTransport.STREAMABLE_HTTP, MCPTransport.SSE] | None = None
+    resource_name: str | None = None
 
 
 class MCPUnreachableProbeResult(BaseModel):

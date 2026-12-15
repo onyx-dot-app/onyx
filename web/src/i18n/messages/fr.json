@@ -319,9 +319,6 @@
       "serverDetails": "Détails du serveur",
       "authentication": "Authentification",
       "back": "Retour"
-    },
-    "policyEditor": {
-      "toolCount": "{count, plural, one {# action} other {# actions}}"
     }
   },
   "admin": {
@@ -9952,16 +9949,13 @@
             "error": "Saisissez une URL de serveur valide."
           },
           "probe": {
-            "public": "{count, plural, one {# outil trouvé} other {# outils trouvés}}. Le serveur ne nécessite aucune connexion.",
-            "oauth": "Le serveur utilise la connexion OAuth.",
-            "oauthNoAnswer": "Le serveur utilise la connexion OAuth, mais son serveur de connexion ne répond pas. Saisissez les informations du client ou réessayez plus tard.",
             "authUnknown": "Le serveur nécessite une connexion. Ajoutez un en-tête de clé API ou OAuth.",
             "unreachable": "Onyx ne parvient pas à joindre ce serveur. Vérifiez l’URL.",
             "forbidden": "Seul un administrateur peut vérifier ce serveur avant son ajout. Vous pouvez quand même l’ajouter.",
             "forbiddenCannotAdd": "Seul un administrateur peut vérifier ce serveur. Vous ne pouvez pas ajouter d'intégrations. Demandez à votre administrateur."
           },
           "transport": {
-            "title": "Transport",
+            "title": "Transport MCP",
             "streamableHttp": "HTTP en streaming",
             "sse": "Server-Sent Events (SSE)"
           }
@@ -9979,7 +9973,9 @@
             "submit": "Importer",
             "done": "{count, plural, one {# endpoint importé.} other {# endpoints importés.}}",
             "failed": "Impossible d'importer la spécification.",
-            "noActions": "Onyx a ignoré toutes les opérations de la spécification, les endpoints actuels sont donc conservés. Utilisez une autre spécification."
+            "noActions": "Onyx a ignoré toutes les opérations de la spécification, les endpoints actuels sont donc conservés. Utilisez une autre spécification.",
+            "chosenTitle": "Spécification OpenAPI",
+            "replace": "Remplacer"
           },
           "baseUrl": {
             "title": "URL de Base",
@@ -10044,8 +10040,7 @@
           "api": {
             "title": "Ajouter une API personnalisée",
             "description": "Connectez une API REST ou GraphQL. Onyx trouve les points de terminaison à partir de l'URL ou d'une spécification."
-          },
-          "namedTitle": "Ajouter {name}"
+          }
         },
         "api": {
           "url": {
@@ -10067,7 +10062,6 @@
           "noActions": "Onyx a ignoré toutes les opérations de la spécification, elle ne donne donc aucune action. Utilisez une autre spécification, ou retirez-la et saisissez l'URL de base de l'API pour ajouter les points de terminaison à la main."
         },
         "detected": {
-          "openapi": "API REST, {count, plural, one {# point de terminaison} other {# points de terminaison}}",
           "skippedTitle": "Points de terminaison ignorés",
           "rest": "API REST sans spécification. Ajoutez les points de terminaison ci-dessous.",
           "restUnreachable": "Onyx ne peut pas joindre cette URL. Ajoutez les points de terminaison ci-dessous.",
@@ -10078,14 +10072,13 @@
           "unreachable": "Onyx ne peut pas joindre cette URL. Vérifiez-la.",
           "restNotFound": "Onyx n'a trouvé aucune spécification d'API à cette URL. Ajoutez les points de terminaison ci-dessous.",
           "tryAgain": "Réessayer",
-          "graphql": "API GraphQL, {queries, plural, one {# requête} other {# requêtes}} et {mutations, plural, one {# mutation} other {# mutations}}",
           "graphqlNeedsKey": "Cela ressemble à une API GraphQL qui demande une clé. Ajoutez la clé ou importez le schéma.",
           "skipped": "{count} ignorés"
         },
         "continue": "Continuer",
         "detecting": "Vérification de l'URL…",
-        "locked": "Saisissez d'abord l'URL, puis sélectionnez Continuer.",
-        "advanced": "Plus d’options",
+        "locked": "Sélectionnez d'abord Vérifier à nouveau.",
+        "advanced": "Avancé",
         "useExisting": {
           "title": "Vous avez déjà {name}",
           "description": "Utilisez-le pour ce serveur au lieu d'ajouter une nouvelle intégration.",
@@ -10093,9 +10086,13 @@
           "done": "Les plugins utilisent désormais {name} pour ce serveur.",
           "failed": "Impossible de lier {name}."
         },
-        "foundTitle": "Ce qu’Onyx a trouvé",
         "useCatalogTitle": "{name} est dans le répertoire",
-        "useCatalogDescription": "Configurez-le depuis sa page d'app. Cette page affiche les étapes du fournisseur, l'URI de redirection et la bonne connexion."
+        "useCatalogDescription": "Configurez-le depuis sa page d'app. Cette page affiche les étapes du fournisseur, l'URI de redirection et la bonne connexion.",
+        "details": {
+          "title": "Détails"
+        },
+        "checkAgain": "Vérifier à Nouveau",
+        "editUrl": "Modifier l'URL"
       },
       "filters": {
         "mcp": "Serveurs MCP",
@@ -10117,13 +10114,23 @@
       },
       "shape": {
         "mcp_server": "Serveur MCP",
-        "openapi": "App REST",
-        "graphql": "App GraphQL"
+        "openapi": "API personnalisée (REST)",
+        "graphql": "API personnalisée (GraphQL)"
       },
-      "signInSummary": "{mode, select, none {Aucune connexion} shared {{method, select, oauth2 {Compte de l’organisation (OAuth)} api_key {Clé API de l’organisation} onyx_login {Connexion Onyx} managed {Géré par Onyx} other {Compte de l’organisation}}} individual {{method, select, oauth2 {Chaque utilisateur (OAuth)} api_key {Chaque utilisateur (clé API)} onyx_login {Connexion Onyx} managed {Géré par Onyx} other {Chaque utilisateur}}} other {Inconnu}}",
+      "signInSummary": "{mode, select, none {Aucune connexion} shared {{method, select, oauth2 {OAuth · un compte pour l’organisation} client_credentials {OAuth · machine à machine} api_key {Clé d’API · une clé pour tous} onyx_login {Transmission (connexion Onyx)} managed {Géré par Onyx} other {Un compte pour l’organisation}}} individual {{method, select, oauth2 {OAuth · chaque utilisateur se connecte} api_key {Clé d’API · chaque utilisateur ajoute la sienne} onyx_login {Transmission (connexion Onyx)} managed {Géré par Onyx} other {Chaque utilisateur}}} other {Inconnu}}",
       "signIn": {
+        "title": "Connexion",
         "method": {
-          "title": "Méthode de connexion"
+          "title": "Méthode de connexion",
+          "option": "{method, select, none {Aucune connexion} api_key {Clé d’API} oauth {OAuth} onyx_login {Transmission (connexion Onyx)} other {}}",
+          "description": "{method, select, none {Onyx appelle le service sans identifiant.} api_key {Onyx envoie une clé d’API dans un en-tête de requête.} oauth {Onyx obtient un jeton d’accès auprès du serveur de connexion du service.} onyx_login {Onyx transmet le jeton de connexion Onyx de chaque utilisateur. Cela nécessite une connexion Google ou OIDC.} other {}}",
+          "personalDescription": "{method, select, none {Onyx appelle le service sans identifiant.} api_key {Vous collez votre propre clé maintenant. Onyx l'utilise seulement pour vous.} oauth {Vous vous connectez avec votre propre compte après l'ajout.} other {}}",
+          "personalSavedDescription": "{method, select, none {Onyx appelle le service sans identifiant.} api_key {Enregistrez, puis connectez-vous avec votre clé.} oauth {Enregistrez, puis connectez-vous avec votre compte.} other {}}"
+        },
+        "account": {
+          "title": "Se connecter en tant que",
+          "option": "{account, select, api_shared {Organisation} api_individual {Chaque utilisateur} individual {Chaque utilisateur} shared {Organisation} machine {Machine à machine} other {}}",
+          "description": "{account, select, api_shared {Vous collez une clé maintenant. Tout le monde l’utilise.} api_individual {Chaque utilisateur saisit une clé lors de la connexion.} individual {Chaque utilisateur connecte son propre compte.} shared {Vous vous connectez une fois. Tout le monde utilise ce compte.} machine {Onyx obtient son propre jeton avec l’ID et le secret client.} other {}}"
         },
         "header": {
           "name": {
@@ -10144,10 +10151,10 @@
         "oauth": {
           "providerMode": {
             "title": "Client OAuth",
-            "manual": "Saisir les informations du client",
-            "discovery": "Enregistrer un client automatiquement",
-            "unsupported": "Le serveur de connexion ne permet pas à Onyx d'enregistrer un client. Saisissez les informations du client.",
-            "noAnswer": "Le serveur de connexion ne répond pas, donc Onyx ne peut pas enregistrer de client. Saisissez les informations du client."
+            "option": "{mode, select, discovery {Enregistrer automatiquement} own {Saisir l’ID et le secret du client} manual {Saisir tous les détails} onyx {Client d’Onyx} other {}}",
+            "optionDescription": "{mode, select, discovery {Onyx s’enregistre lui-même auprès du serveur. Vous ne saisissez rien.} own {Utilisez un client que vous avez créé dans la console du fournisseur. Onyx lit les points de terminaison sur le serveur.} manual {Saisissez vous-même le client et les points de terminaison, pour les serveurs qui ne publient pas de paramètres OAuth.} onyx {Onyx se connecte avec sa propre app OAuth.} other {}}",
+            "unsupported": "Il ne permet pas à Onyx d’enregistrer un client automatiquement ; saisissez un ID et un secret de client.",
+            "noAnswer": "Le serveur de connexion ne répond pas, Onyx ne peut donc pas lire ses paramètres OAuth. Saisissez tous les détails."
           },
           "authorizationUrl": "URL d’autorisation",
           "tokenUrl": "URL du jeton",
@@ -10159,13 +10166,13 @@
           "clientIdError": "Saisissez un ID client.",
           "clientSecret": "Secret client",
           "clientSecretPlaceholder": "Saisir le secret client",
-          "clientSecretSaved": "Enregistré. Saisissez un nouveau secret pour le remplacer.",
           "clientSecretError": "Ajoutez le secret du client.",
           "clientAuthentication": {
             "title": "Authentification du client",
             "description": "Sélectionnez HTTP Basic si le serveur exige l'ID et le secret du client dans l'en-tête Authorization.",
             "basic": "HTTP Basic",
-            "body": "Corps de la requête"
+            "body": "Corps de la requête",
+            "fromServer": "{method, select, client_secret_basic {HTTP Basic (du serveur)} client_secret_post {Corps de la requête (du serveur)} other {Du serveur}}"
           },
           "scopes": {
             "title": "Portées",
@@ -10173,22 +10180,14 @@
             "placeholder": "Par exemple : read write"
           }
         },
-        "clientCredentials": {
-          "description": "Onyx obtient son propre jeton d'accès auprès de l'URL du jeton avec l'ID et le secret du client, et le renouvelle avant son expiration. Personne ne se connecte."
-        },
         "sendAsTitle": "Envoyer comme",
         "sendAsOption": "{as, select, bearer {Authorization: Bearer} plain {Authorization (sans préfixe)} header {En-tête personnalisé} other {Modèle d’en-têtes personnalisé}}",
         "keyTitle": "Clé d’API",
         "keyRequired": "Ajoutez la clé.",
-        "optionTitle": "{option, select, none {Aucune connexion} api_shared {Clé d’API, une clé pour tous} api_individual {Clé d’API, chaque utilisateur ajoute la sienne} oauth_individual {OAuth, chaque utilisateur se connecte} oauth_shared {OAuth, un compte pour l’organisation} machine {OAuth, machine à machine} onyx_login {Connexion Onyx} other {}}",
-        "optionDescription": "{option, select, none {Onyx appelle le service sans identifiant.} api_shared {Vous collez une clé maintenant. Tout le monde l’utilise.} api_individual {Chaque utilisateur saisit une clé lors de la connexion.} oauth_individual {Chaque utilisateur connecte son propre compte.} oauth_shared {Vous vous connectez une fois. Tout le monde utilise ce compte.} machine {Onyx obtient son propre jeton avec l’ID et le secret client.} onyx_login {Onyx envoie la connexion Onyx de chaque utilisateur.} other {}}",
-        "detected": "Détecté",
+        "recommended": "Recommandé",
         "keyRefused": "Le service a refusé cette clé. Vérifiez-la et réessayez.",
-        "personalOptionTitle": "{option, select, none {Aucune connexion} api_individual {Votre clé API} oauth_individual {Se connecter avec OAuth} other {}}",
-        "personalOptionDescription": "{option, select, none {Onyx appelle le service sans identifiant.} api_individual {Vous collez votre propre clé maintenant. Onyx l'utilise seulement pour vous.} oauth_individual {Vous vous connectez avec votre propre compte après l'ajout.} other {}}",
-        "personalSavedOptionDescription": "{option, select, none {Onyx appelle le service sans identifiant.} api_individual {Enregistrez, puis connectez-vous avec votre clé.} oauth_individual {Enregistrez, puis connectez-vous avec votre compte.} other {}}",
         "personalKeyTitle": "Clé API",
-        "advanced": "Avancé"
+        "afterAdd": "Vous vous connectez après l’ajout."
       },
       "detail": {
         "title": "Intégration",
@@ -10211,7 +10210,6 @@
           },
           "deleted": "{name} supprimé.",
           "deleteFailed": "Impossible de supprimer l'intégration.",
-          "saveFailed": "Impossible d’enregistrer la modification.",
           "menu": "Plus d’actions",
           "linkedUrls": {
             "title": "Serveurs de plugins liés",
@@ -10219,20 +10217,25 @@
             "removeFailed": "Impossible de retirer le lien."
           },
           "menuFor": "Plus d'actions pour {name}",
-          "descriptionPlaceholder": "Décrivez ce que fait cette intégration et quand l'utiliser",
-          "descriptionSaved": "Description enregistrée."
+          "type": "Type",
+          "url": "{shape, select, mcp_server {URL du serveur} graphql {URL du point de terminaison} other {URL de base}}",
+          "openConfiguration": "Ouvrir la Configuration",
+          "facts": "Résumé",
+          "editSignIn": "Modifier la connexion",
+          "editDescription": "Modifier la description",
+          "endpoints": "{shape, select, graphql {Schéma} other {Points de terminaison}}",
+          "urlSaved": "URL du serveur enregistrée.",
+          "addDescription": "Ajouter une description",
+          "urlConfirm": {
+            "title": "{shape, select, mcp_server {Modifier l'URL du serveur ?} graphql {Modifier l'URL du point de terminaison ?} other {Modifier l'URL de base ?}}",
+            "description": "{who, select, organization {Vous devez connecter à nouveau le compte de l'organisation de {name}.} other {Chaque utilisateur doit connecter à nouveau {name} avant de pouvoir l'utiliser.}}",
+            "submit": "{shape, select, mcp_server {Modifier l'URL du serveur} graphql {Modifier l'URL du point de terminaison} other {Modifier l'URL de base}}"
+          }
         },
         "configuration": {
           "readOnly": "Vous pouvez voir cette intégration, mais pas la modifier.",
           "connection": {
-            "title": "Connexion",
-            "serverUrl": "URL du serveur",
-            "serverUrlError": "Saisissez une URL de serveur valide.",
-            "confirm": {
-              "title": "Modifier l'adresse ?",
-              "description": "{who, select, organization {Vous devez connecter à nouveau le compte de l'organisation de {name}.} other {Chaque utilisateur doit connecter à nouveau {name} avant de pouvoir l'utiliser.}}",
-              "submit": "Modifier l'adresse"
-            }
+            "transportNote": "Onyx recharge les outils après une modification."
           },
           "signIn": {
             "description": "Si vous modifiez la méthode de connexion, le client, les URL ou les portées, chaque utilisateur doit se reconnecter.",
@@ -10241,23 +10244,19 @@
             "ownSavedConnect": "{method, select, api_key {Enregistré. Connectez-vous maintenant avec votre clé.} other {Enregistré. Connectez-vous maintenant avec votre compte.}}",
             "confirm": {
               "title": "Modifier la connexion ?",
-              "description": "Chaque utilisateur doit connecter à nouveau {name} avant de pouvoir l’utiliser.",
+              "description": "{target, select, shared {Les utilisateurs agissent alors avec un seul compte de l'organisation. Connectez-le après l'enregistrement ; d'ici là, personne ne peut utiliser {name}.} machine {Onyx se connecte alors à {name} par lui-même. Personne n'a besoin de se connecter.} none {Onyx appelle alors {name} sans connexion. Personne n'a besoin de se connecter.} onyx_login {Chaque utilisateur agit alors avec sa connexion Onyx. Personne n'a besoin de se connecter.} other {Chaque utilisateur doit reconnecter {name} avant de pouvoir l'utiliser.}}",
               "submit": "Modifier la connexion",
               "ownDescription": "Onyx déconnecte votre compte {name}. Connectez-vous à nouveau après l'enregistrement.",
               "ownNoSignIn": "Onyx supprime votre clé ou votre connexion enregistrée. Il appelle ensuite {name} sans connexion."
             }
           },
-          "alwaysAllow": {
-            "title": "Les utilisateurs peuvent enregistrer « Toujours autoriser »",
-            "description": "Permet à chaque utilisateur d’ignorer la demande d’approbation pour une action réglée sur « Demander »."
-          },
           "save": "Enregistrer",
           "saving": "Enregistrement…",
-          "saved": "{part, select, name {Le nom a été enregistré.} other {La configuration a été enregistrée.}}",
+          "saved": "{part, select, details {Les détails ont été enregistrés.} other {La configuration a été enregistrée.}}",
           "saveFailed": "Impossible d’enregistrer la configuration.",
           "organization": {
             "title": "Connexion de l’organisation",
-            "description": "Chaque utilisateur agit avec ce compte.",
+            "description": "Tout le monde utilise ce compte.",
             "connect": "Connecter",
             "disconnect": "Déconnecter",
             "connected": "Le compte de l’organisation a été connecté.",
@@ -10271,18 +10270,15 @@
             },
             "reconnect": "Reconnecter"
           },
-          "saveLabel": "{card, select, name {Enregistrer le nom} connection {Enregistrer la connexion} signIn {Enregistrer la méthode de connexion} apps {Enregistrer les apps} other {Enregistrer}}"
+          "saveLabel": "{card, select, description {Enregistrer la description} endpoints {Enregistrer les points de terminaison} signIn {Enregistrer la méthode de connexion} apps {Enregistrer les apps} advanced {Enregistrer les paramètres avancés} access {Enregistrer l'accès} other {Enregistrer}}"
         },
         "actions": {
           "loadFailed": "Impossible de charger les actions.",
           "retry": "Réessayer",
-          "search": "Rechercher des actions",
-          "refresh": "Actualiser",
-          "refreshed": "Les actions ont été actualisées.",
+          "search": "{count, plural, one {Rechercher # action} other {Rechercher # actions}}",
+          "refresh": "Recharger les actions depuis le serveur",
+          "refreshed": "{count, plural, one {# action trouvée.} other {# actions trouvées.}}",
           "refreshFailed": "Impossible d’actualiser les actions.",
-          "save": "Enregistrer",
-          "saving": "Enregistrement…",
-          "saved": "Les paramètres des actions ont été enregistrés.",
           "saveFailed": "Impossible d’enregistrer les paramètres des actions.",
           "default": {
             "title": "Valeur par défaut des nouvelles actions",
@@ -10290,19 +10286,35 @@
             "unset": "Non défini. Chaque action utilise sa propre valeur par défaut.",
             "clear": "Effacer"
           },
-          "usesDefault": "Valeur par défaut",
-          "setByAdmin": "Défini par l’administrateur",
           "alwaysAsks": "Onyx demande avant chaque requête qui ne correspond à aucune autre action. Vous ne pouvez pas définir Autoriser.",
           "useDefaults": "Utiliser les valeurs par défaut",
-          "readOnly": "Actions en lecture seule",
-          "write": "Actions d’écriture",
-          "other": "Autres actions",
           "empty": "Cette intégration n’a aucune action.",
           "connectFirst": {
             "title": "Connectez d’abord le serveur",
             "description": "Onyx charge les actions d’un serveur MCP une fois le serveur connecté.",
             "open": "Ouvrir la configuration",
             "individualTitle": "Connectez votre compte pour voir ses actions."
+          },
+          "alwaysAllow": {
+            "title": "Les utilisateurs peuvent enregistrer « Toujours autoriser »",
+            "description": "Permet à chaque utilisateur d’ignorer la demande d’approbation pour une action réglée sur « Demander ».",
+            "saveFailed": "Impossible d’enregistrer le paramètre."
+          },
+          "settings": "Paramètres des actions",
+          "title": "Actions",
+          "select": "Sélectionner {name}",
+          "columns": {
+            "action": "Action",
+            "permission": "Autorisation"
+          },
+          "badge": {
+            "readOnly": "Lecture seule",
+            "write": "Écriture"
+          },
+          "bulk": {
+            "set": "Définir l'autorisation de {count, plural, one {# action sélectionnée} other {# actions sélectionnées}}",
+            "placeholder": "Définir l'autorisation",
+            "clear": "Effacer la sélection"
           }
         },
         "testActionPassed": "L’appel de test a réussi.",
@@ -10368,8 +10380,6 @@
           "empty": "Aucun utilisateur.",
           "add": "Ajouter des utilisateurs"
         },
-        "save": "Enregistrer",
-        "saving": "Enregistrement...",
         "summary": "{state}{groups, plural, =0 {} one { · # paramètre de groupe} other { · # paramètres de groupe}}{users, plural, =0 {} one { · # utilisateur} other { · # utilisateurs}}",
         "edit": "Modifier l'accès",
         "requiredAfterSetup": "Vous pourrez la rendre Obligatoire une fois la configuration terminée."
@@ -10397,20 +10407,11 @@
           "scopes": "Scopes qu'Onyx demandera",
           "copyScopes": "Copier les scopes",
           "scopesLoading": "Lecture des scopes auprès du fournisseur...",
-          "scopesFailed": "Impossible de lire les scopes auprès du fournisseur. Rechargez la page pour réessayer."
-        },
-        "client": {
-          "id": "ID client",
-          "secret": "Secret client",
-          "required": "Saisissez l'ID client."
-        },
-        "ownClient": {
-          "title": "Utiliser votre propre app OAuth",
-          "description": "Connectez-vous avec une app OAuth de votre organisation. Les produits qui demandent plus d'accès deviennent alors disponibles."
+          "scopesFailed": "Impossible de lire les scopes auprès du fournisseur. Rechargez la page pour réessayer.",
+          "redirectUriDescription": "Ajoutez cet URI de redirection à votre application OAuth."
         },
         "submit": "Configurer",
         "submitting": "Configuration...",
-        "created": "{name} est configuré.",
         "createFailed": "Impossible de configurer {name}.",
         "category": "{category, select, all {Toutes} productivity {Productivité} development {Développement} communication {Communication} sales {Ventes} other {Autres}}",
         "added": "Ajoutée",
@@ -15373,6 +15374,10 @@
       "showFullMessage": "Afficher le message complet",
       "time": "Heure"
     },
+    "content": {
+      "save": "Enregistrer",
+      "cancel": "Annuler"
+    },
     "dateRange": {
       "chooseCustom": "Choisir une plage personnalisée",
       "custom": "Personnalisé",
@@ -17525,11 +17530,6 @@
         "unavailable": "{kind, select, plugin {Vous ne pouvez pas activer ou désactiver ce plugin.} other {Vous ne pouvez pas activer ou désactiver cette compétence.}}",
         "invalid": "{kind, select, plugin {La version actuelle de ce plugin contient des erreurs. Il ne s’exécute pas, et vous ne pouvez pas l’activer ou le désactiver tant que son propriétaire ne l’a pas corrigé.} other {La version actuelle de cette compétence contient des erreurs. Elle ne s’exécute pas, et vous ne pouvez pas l’activer ou la désactiver tant que son propriétaire ne l’a pas corrigée.}}"
       },
-      "editDescription": "Modifier",
-      "addDescription": "Ajouter une description",
-      "save": "Enregistrer",
-      "saving": "Enregistrement…",
-      "cancel": "Annuler",
       "edit": "Modifier"
     },
     "skillPage": {
@@ -17577,11 +17577,6 @@
     "integrationPage": {
       "title": "Intégration",
       "loadFailed": "Cette intégration ne vous est pas disponible.",
-      "overview": {
-        "type": "Type",
-        "signIn": "Connexion",
-        "url": "URL du serveur"
-      },
       "usedBy": {
         "title": "Utilisé par {count, plural, one {# plugin} other {# plugins}}",
         "open": "Ouvrir {name}"
@@ -18009,7 +18004,6 @@
     "actionPolicies": "Paramètres d’approbation",
     "taskModalDescription": "Les modifications s’appliquent lorsque vous enregistrez l’automatisation. Les restrictions de l’espace de travail s’appliquent toujours.",
     "searchActions": "Rechercher des actions",
-    "setPermissions": "Définir les autorisations",
     "applyMatching": "{count} actions modifiables correspondantes",
     "close": "Fermer",
     "saveChanges": "Enregistrer",
