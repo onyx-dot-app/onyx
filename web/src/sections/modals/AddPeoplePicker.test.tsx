@@ -7,7 +7,7 @@ function open() {
       existingUserIds={new Set()}
       existingGroupIds={new Set()}
       users={[{ id: "u1", email: "ann@example.com" }]}
-      groups={[{ id: 3, name: "Sales" }]}
+      groups={[{ id: 3, name: "Sales", is_default: false }]}
       stagedUsers={[]}
       stagedGroups={[]}
       onAddUser={jest.fn()}

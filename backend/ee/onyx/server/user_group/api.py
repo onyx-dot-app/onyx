@@ -233,13 +233,14 @@ def list_minimal_user_groups(
         )
     if for_data_access:
         visible_ids = get_data_access_visible_user_group_ids(user, db_session)
-        user_groups = [
-            user_group
-            for user_group in fetch_user_groups(
-                db_session, only_up_to_date=False, include_default=include_default
+        user_groups = list(
+            fetch_user_groups(
+                db_session,
+                only_up_to_date=False,
+                include_default=include_default,
+                restrict_to_group_ids=visible_ids,
             )
-            if visible_ids is None or user_group.id in visible_ids
-        ]
+        )
     elif manageable_for is not None and not (
         Permission.FULL_ADMIN_PANEL_ACCESS in get_effective_permissions(user)
         or has_global_permission(user, manageable_for)

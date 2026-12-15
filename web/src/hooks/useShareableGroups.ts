@@ -1,17 +1,13 @@
 "use client";
 
+import type { MinimalUserGroupSnapshot } from "@onyx-ai/shared/api";
 import useSWR, { mutate } from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { useSettings } from "@/lib/settings/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { Permission } from "@/lib/types";
 
-export interface MinimalUserGroupSnapshot {
-  id: number;
-  name: string;
-  is_default?: boolean;
-  member_count?: number | null;
-}
+export type { MinimalUserGroupSnapshot };
 
 // TODO (@raunakab):
 // Refactor this hook to live inside of a special `ee` directory.
