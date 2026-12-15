@@ -191,7 +191,7 @@ body { display: flow-root; color: var(--color-text); font: 400 14px/1.5 var(--fo
 :where(p) { margin: 0 0 8px; }
 :where(small, .label) { font-size: 13px; color: var(--color-text-muted); }
 :where(.card) { position: relative; border: 1px solid var(--color-border); border-radius: var(--radius); padding: 16px 20px; }
-:where(.card:has(> .question)) { padding: 0; overflow: hidden; }
+:where(.card:has(> .question)) { overflow: hidden; }
 :where(.grid) { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
 :where(.tile) { display: flex; flex-direction: column; gap: 4px; background: var(--color-surface); border-radius: 10px; padding: 14px 16px; }
 :where(.stat) { font-size: 26px; font-weight: 500; letter-spacing: -0.01em; line-height: 1.2; font-variant-numeric: tabular-nums; }
@@ -270,6 +270,15 @@ ${svgDefaults([`:where(${RAMP_CLASSES}) > :where(text.ts, text ~ text)`], { fill
 :where(input[type="range"]:hover)::-moz-range-thumb { box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 4px color-mix(in srgb, var(--color-text) 8%, transparent); }
 :where(.question) { display: grid; gap: 10px; padding: 16px 20px; }
 :where(.question + .question) { border-top: 1px solid var(--color-border); }
+/* In a card, sections and the button row span its full width, past the
+   card's padding, which still insets everything else: a header, a note or
+   loose text. */
+:where(.card > .question, .card > .actions) { margin-inline: -20px; }
+:where(.card > .question:first-child) { padding-top: 0; }
+:where(.card > .question:last-child) { padding-bottom: 0; }
+:where(.card > .actions:last-child) { margin-bottom: -16px; }
+:where(.card > :not(.question):has(+ .question)) { margin-bottom: 16px; }
+:where(.card > :not(.question) + .question) { border-top: 1px solid var(--color-border); }
 :where(.question > h4) { margin: 0; font-weight: 400; }
 :where(.options) { display: flex; flex-wrap: wrap; gap: 8px; }
 :where(.option) { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--color-border); border-radius: 10px; cursor: pointer; transition: border-color 0.15s; }

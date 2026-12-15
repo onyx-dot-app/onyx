@@ -998,6 +998,30 @@ visualTest(
 );
 
 visualTest(
+  "a sectioned form card insets its header like its sections",
+  async ({ chatPage, sessionId }) => {
+    await chatPage.goto(sessionId);
+    await askForVisual(
+      chatPage,
+      "sectioned",
+      '<div class="card"><h3 id="title">Chart preferences</h3><div class="label">Pick a type.</div>' +
+        '<section class="question"><h4 id="question">Type</h4></section>' +
+        '<div class="actions"><button>Skip</button><button class="primary">Send</button></div></div>'
+    );
+    const visual = new ChatVisual(chatPage.aiMessage(0));
+    await expect(visual.iframe).toHaveAttribute("data-ready", "true");
+    const left = (selector: string) =>
+      visual
+        .frameText(selector)
+        .evaluate((element) =>
+          Math.round(element.getBoundingClientRect().left)
+        );
+    expect(await left("#title")).toBe(await left("#question"));
+    expect(await left("#title")).toBeGreaterThan((await left(".card")) + 8);
+  }
+);
+
+visualTest(
   "a chart that loads Chart.js from a public CDN draws with the frame's copy",
   async ({ chatPage, sessionId }) => {
     await chatPage.goto(sessionId);
