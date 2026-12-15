@@ -194,7 +194,7 @@ body { display: flow-root; color: var(--color-text); font: 400 14px/1.5 var(--fo
 :where(.card:has(> .question)) { padding: 0; overflow: hidden; }
 :where(.grid) { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
 :where(.tile) { display: flex; flex-direction: column; gap: 4px; background: var(--color-surface); border-radius: 10px; padding: 14px 16px; }
-:where(.stat) { font-size: 26px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; font-variant-numeric: tabular-nums; }
+:where(.stat) { font-size: 26px; font-weight: 500; letter-spacing: -0.01em; line-height: 1.2; font-variant-numeric: tabular-nums; }
 :where(.chart) { position: relative; height: 260px; margin-top: 16px; }
 :where(.slider-row) { display: grid; grid-template-columns: minmax(96px, 140px) 1fr 132px; align-items: center; gap: 16px; min-height: 36px; }
 :where(.slider-row > :first-child) { color: var(--color-text-muted); }

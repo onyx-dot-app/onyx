@@ -223,7 +223,7 @@ describe("the base style sheet", () => {
     document.body.innerHTML = "";
   });
 
-  test("draws diagram text in two weights, 400 and 500", () => {
+  test("draws all text in two weights, 400 and 500", () => {
     const html = buildWidgetDocument({
       ...FULL,
       code: "",
@@ -231,11 +231,10 @@ describe("the base style sheet", () => {
       origin: ORIGIN,
     });
     const css = parse(html).head.querySelector("style")!.textContent ?? "";
+    // Each weight that a rule sets, in `font-weight` or the `font` shorthand.
     const weights = new Set(
       Array.from(
-        css.matchAll(
-          /:where\([^)]*(?:\.node|svg \.t)[^{]*\{ font-weight: (\d+)/g
-        ),
+        css.matchAll(/font(?:-weight)?"?:\s*"?(\d{3})\b/g),
         ([, weight]) => weight
       )
     );
