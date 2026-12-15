@@ -13,7 +13,12 @@ import { customFixture } from "@/lib/skills/__fixtures__/picker";
 const mockFetch = jest.fn();
 const mockRestoreSkillVersion = jest.fn();
 const mockPublishSkill = jest.fn();
-const mockToast = { success: jest.fn(), info: jest.fn(), error: jest.fn() };
+const mockToast = {
+  success: jest.fn(),
+  info: jest.fn(),
+  warning: jest.fn(),
+  error: jest.fn(),
+};
 
 jest.mock("@/lib/fetcher", () => ({
   ...jest.requireActual("@/lib/fetcher"),
@@ -32,6 +37,7 @@ jest.mock("@opal/layouts", () => ({
   toast: {
     success: (...args: unknown[]) => mockToast.success(...args),
     info: (...args: unknown[]) => mockToast.info(...args),
+    warning: (...args: unknown[]) => mockToast.warning(...args),
     error: (...args: unknown[]) => mockToast.error(...args),
   },
 }));
@@ -343,6 +349,28 @@ describe("SkillVersionsTab", () => {
     expect(
       screen.queryByRole("button", { name: "Publish update" })
     ).not.toBeInTheDocument();
+  });
+
+  it("says so when a publish leaves the version neither published nor in review", async () => {
+    const user = setupUser();
+    // Another publish took the place of this one before the answer came.
+    mockPublishSkill.mockResolvedValue({
+      ...SKILL,
+      published_version_number: 2,
+      pending_version_number: null,
+    });
+    renderTab({ skill: { ...SKILL, published_version_number: 2 } });
+
+    await user.click(
+      await screen.findByRole("button", { name: "Publish update" })
+    );
+
+    await waitFor(() =>
+      expect(mockToast.warning).toHaveBeenCalledWith(
+        "Version 3 was not published. See its state in the list."
+      )
+    );
+    expect(mockToast.success).not.toHaveBeenCalled();
   });
 
   it("offers Publish update for a version saved after the pending one", async () => {

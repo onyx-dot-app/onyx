@@ -16661,7 +16661,8 @@
           "failedToast": "Dieses Update konnte nicht veröffentlicht werden.",
           "sentForReviewToast": "Version {number} wurde einem Admin zur Prüfung gesendet.",
           "offNotice": "Die Veröffentlichung ist deaktiviert. Bitten Sie einen Admin, dieses Update zu veröffentlichen.",
-          "ownerOnly": "Nur der Eigentümer oder ein Admin kann Updates veröffentlichen."
+          "ownerOnly": "Nur der Eigentümer oder ein Admin kann Updates veröffentlichen.",
+          "notPublishedToast": "Version {number} wurde nicht veröffentlicht. Den Status zeigt die Liste."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "Dieses Plugin wird aus GitHub synchronisiert. Änderungen nehmen Sie daher in GitHub vor.",
@@ -16817,7 +16818,6 @@
       "title": "Veröffentlichungsanfragen",
       "description": "Genehmigen oder ablehnen Sie Anfragen, Skills für die Organisation zu veröffentlichen.",
       "columns": {
-        "skill": "Skill",
         "version": "Version",
         "author": "Autor",
         "saved": "Gespeichert"
@@ -17405,6 +17405,21 @@
         "runs": "Läuft",
         "skipped": "Übersprungen"
       }
+    },
+    "requests": {
+      "button": "{count, plural, =0 {Anfragen} other {Anfragen (#)}}",
+      "title": "Veröffentlichungsanfragen",
+      "description": "Genehmigen oder ablehnen Sie Anfragen, Skills und Plugins für die Organisation zu veröffentlichen.",
+      "loadFailed": "Die Veröffentlichungsanfragen konnten nicht geladen werden.",
+      "empty": {
+        "title": "Keine Veröffentlichungsanfragen",
+        "description": "Eine Anfrage erscheint hier, wenn ein Mitglied einen Skill oder ein Plugin veröffentlichen möchte."
+      }
+    },
+    "policy": {
+      "button": "Richtlinie",
+      "title": "Richtlinie",
+      "description": "Wer Skills und Plugins veröffentlicht und teilt und wie sie installiert werden."
     }
   },
   "integrations": {

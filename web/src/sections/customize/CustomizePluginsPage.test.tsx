@@ -578,6 +578,70 @@ describe("admin page", () => {
     ).toHaveValue("Organization library");
   });
 
+  test("a plugin manager opens the publish requests and the policy from the header", async () => {
+    window.history.replaceState(null, "", "/admin/plugins");
+    mockFetch({
+      "/api/plugins": { builtins: [], customs: [plugin("mine", "my-kit")] },
+      "/api/marketplaces": { marketplaces: [] },
+      "/api/plugins/review-requests": [
+        {
+          skill_id: "mine",
+          name: "my-kit",
+          version_id: "version-1",
+          version_number: 1,
+          published_version_number: null,
+          author_email: "me@example.com",
+          version_created_at: "2026-11-01T10:00:00Z",
+        },
+      ],
+      "/api/plugins/organization-library/default-access": {
+        installation_policy: "AVAILABLE",
+      },
+    });
+    const { unmount } = render(<CustomizePluginsPage />);
+    const user = setupUser();
+
+    // The button counts the requests that wait.
+    await user.click(
+      await screen.findByRole("button", { name: "Requests (1)" })
+    );
+    expect(window.location.search).toBe("?requests=");
+    expect(
+      await screen.findByRole("table", { name: "Publish Requests" })
+    ).toBeVisible();
+    unmount();
+
+    window.history.replaceState(null, "", "/admin/plugins");
+    render(<CustomizePluginsPage />);
+    await user.click(await screen.findByRole("button", { name: "Policy" }));
+    expect(window.location.search).toBe("?policy=");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /^Policy/ })
+    ).toBeVisible();
+  });
+
+  test("a user who is no organization-wide plugin manager gets no requests or policy page", async () => {
+    mockManager = false;
+    window.history.replaceState(null, "", "/admin/plugins?requests=");
+    const fetchMock = mockFetch({
+      "/api/plugins": { builtins: [], customs: [plugin("mine", "my-kit")] },
+      "/api/marketplaces": { marketplaces: [] },
+    });
+    render(<CustomizePluginsPage />);
+
+    // A saved link falls back to the list.
+    expect(
+      await screen.findByRole("row", { name: "Open my-kit" })
+    ).toBeVisible();
+    for (const name of [/^Requests/, "Policy"])
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(
+        ([url]) => url === "/api/plugins/review-requests"
+      )
+    ).toBe(false);
+  });
+
   test("a filter that leaves no row offers to clear the search and the filters", async () => {
     window.history.replaceState(null, "", "/admin/plugins");
     mockFetch({

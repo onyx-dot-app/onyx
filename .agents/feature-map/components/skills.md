@@ -1131,11 +1131,16 @@ publishes.
     Customize sidebar row and the skill page's Contents tab (`Tabs.Trigger` `marker`), and
     `useSkillReviewRequestCount` (global `MANAGE_PLUGINS`, same SWR key as the
     banner) for **Skills** in the admin sidebar.
+    The requests show in two places from one table and one review dialog
+    (`web/src/sections/skills/SkillReviewRequests.tsx:useReviewRequestsTable`):
+    the banner and its dialog on the Skills pages, and the Requests page of
+    Admin Panel → Plugins.
     The **Skill Publishing** card on Admin Panel → Skills
     (`web/src/sections/skills/SkillPublishingCard.tsx`) also
     holds **Default Access**, saved with
     `PUT /plugins/organization-library/default-access`, and **Sharing**, saved
-    as `plugin_sharing`.
+    as `plugin_sharing`. The Policy page of Admin Panel → Plugins shows the
+    same card.
 19. `chat-skills-one-definition` **Chat's skills have one definition and
     mentions are records.** Change which skills chat gets only in
     `db/skill.py:list_chat_skills`; the turn, the tools and the `/` picker all

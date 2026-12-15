@@ -5,7 +5,12 @@ import { useLocale, useTranslations } from "next-intl";
 import { Button, MessageCard } from "@opal/components";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { Section } from "@opal/layouts";
-import { SvgPackage, SvgUploadCloud } from "@opal/icons";
+import {
+  SvgCheckSquare,
+  SvgPackage,
+  SvgSliders,
+  SvgUploadCloud,
+} from "@opal/icons";
 import { PageLoader } from "@opal/loaders";
 import { SvgGitHub } from "@opal/logos";
 import { useNavigation, useParams, useSearchParams } from "@opal/navigation";
@@ -19,6 +24,7 @@ import {
   isPluginId,
   createPluginHref,
   marketplacesHref,
+  pluginAdminPageHref,
   pluginHref,
   pluginsHref,
   uploadPluginVersionHref,
@@ -26,7 +32,13 @@ import {
 } from "@/lib/customize/paths";
 import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
 import type { MemberPluginEntry } from "@/lib/plugins/directory";
-import { usePluginEnablement, useRefreshPluginLists } from "@/lib/skills/hooks";
+import {
+  usePluginEnablement,
+  useRefreshPluginLists,
+  useSkillReviewRequestCount,
+} from "@/lib/skills/hooks";
+import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { Permission } from "@/lib/types";
 import { useMarketplaceAdded, useMarketplaces } from "@/lib/marketplaces/hooks";
 import { needsAttention } from "@/lib/plugins/needs";
 import { isPartlySupported } from "@/lib/plugins/support";
@@ -50,6 +62,10 @@ import MarketplacesPages, {
 } from "@/sections/marketplaces/MarketplacesPages";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
+import {
+  PluginPolicyPage,
+  PluginRequestsPage,
+} from "@/sections/plugins/PluginAdminPages";
 import UploadPluginFlow from "@/sections/plugins/UploadPluginFlow";
 import AdminSkillsTable, {
   NO_ADMIN_SKILLS_FILTERS,
@@ -69,6 +85,8 @@ export default function CustomizePluginsPage() {
     params.pluginId && isPluginId(params.pluginId) ? params.pluginId : null;
   const adminCopy = useTranslations("admin.plugins");
   const marketplaceCopy = useTranslations("plugins.marketplaces");
+  const requestsCopy = useTranslations("plugins.requests");
+  const policyCopy = useTranslations("plugins.policy");
   const onMarketplaceAdded = useMarketplaceAdded();
   const marketplaceList = useMarketplaces();
   const locale = useLocale();
@@ -86,6 +104,20 @@ export default function CustomizePluginsPage() {
     searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.marketplaces)
   );
   const creating = searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.create) !== null;
+  // The publish requests and the policy: only an organization-wide plugin
+  // manager reads them, and only the admin panel has their pages.
+  const { isGlobalHolder: isOrganizationManager } = usePermissionAuthority(
+    Permission.MANAGE_PLUGINS
+  );
+  const hasAdminPages = panel === "admin" && isOrganizationManager;
+  const requestCount = useSkillReviewRequestCount();
+  const adminPage = !hasAdminPages
+    ? null
+    : searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.requests) !== null
+      ? "requests"
+      : searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.policy) !== null
+        ? "policy"
+        : null;
   const [query, setQuery] = useCatalogQuery("plugins");
   const pluginsCrumb = useListCrumb("plugins");
   const openPlugin = (id: string) =>
@@ -130,6 +162,25 @@ export default function CustomizePluginsPage() {
     >
       {marketplaceCopy("page.title")}
     </Button>
+  );
+
+  const adminPageButtons = hasAdminPages && (
+    <>
+      <Button
+        prominence="tertiary"
+        icon={SvgCheckSquare}
+        onClick={() => navigation.go(pluginAdminPageHref("requests"))}
+      >
+        {requestsCopy("button", { count: requestCount })}
+      </Button>
+      <Button
+        prominence="tertiary"
+        icon={SvgSliders}
+        onClick={() => navigation.go(pluginAdminPageHref("policy"))}
+      >
+        {policyCopy("button")}
+      </Button>
+    </>
   );
 
   const modals = (
@@ -185,6 +236,10 @@ export default function CustomizePluginsPage() {
       />
     );
 
+  if (adminPage === "requests")
+    return <PluginRequestsPage onReviewed={revalidate} />;
+  if (adminPage === "policy") return <PluginPolicyPage />;
+
   const emptyState = (
     <CustomizeEmpty
       illustration={SvgNoResult}
@@ -228,6 +283,7 @@ export default function CustomizePluginsPage() {
         controls={
           <>
             {manageMarketplaces}
+            {adminPageButtons}
             {addMenu}
           </>
         }

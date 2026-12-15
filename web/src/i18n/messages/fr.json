@@ -16661,7 +16661,8 @@
           "failedToast": "Impossible de publier cette mise à jour.",
           "sentForReviewToast": "La version {number} a été envoyée à un administrateur pour examen.",
           "offNotice": "La publication est désactivée. Demandez à un administrateur de publier cette mise à jour.",
-          "ownerOnly": "Seul le propriétaire ou un administrateur peut publier des mises à jour."
+          "ownerOnly": "Seul le propriétaire ou un administrateur peut publier des mises à jour.",
+          "notPublishedToast": "La version {number} n'a pas été publiée. La liste indique son état."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "Ce plugin se synchronise depuis GitHub, donc vous le modifiez dans GitHub.",
@@ -16817,7 +16818,6 @@
       "title": "Demandes de publication",
       "description": "Approuvez ou refusez les demandes de publication de compétences pour l'organisation.",
       "columns": {
-        "skill": "Compétence",
         "version": "Version",
         "author": "Auteur",
         "saved": "Enregistrée"
@@ -17405,6 +17405,21 @@
         "runs": "S’exécute",
         "skipped": "Ignoré"
       }
+    },
+    "requests": {
+      "button": "{count, plural, =0 {Demandes} other {Demandes (#)}}",
+      "title": "Demandes de publication",
+      "description": "Approuvez ou refusez les demandes de publication de compétences et de plugins pour l'organisation.",
+      "loadFailed": "Impossible de charger les demandes de publication.",
+      "empty": {
+        "title": "Aucune demande de publication",
+        "description": "Une demande apparaît ici quand un membre demande à publier une compétence ou un plugin."
+      }
+    },
+    "policy": {
+      "button": "Politique",
+      "title": "Politique",
+      "description": "Qui publie et partage les compétences et les plugins, et comment ils s'installent."
     }
   },
   "integrations": {

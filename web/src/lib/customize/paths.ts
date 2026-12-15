@@ -96,6 +96,8 @@ export function pluginsHref(
 export const CUSTOMIZE_SUBVIEW_PARAMS = {
   create: "create",
   marketplaces: "marketplaces",
+  requests: "requests",
+  policy: "policy",
 } as const;
 
 /** The upload page of a Plugins page. */
@@ -111,6 +113,13 @@ export function uploadPluginVersionHref(
   panel: CustomizePanel
 ): `${PluginPagePath}?upload=` {
   return `${pluginHref(pluginId, undefined, panel)}?upload=`;
+}
+
+/** The publish requests page or the policy page of the admin Plugins page. */
+export function pluginAdminPageHref(
+  page: "requests" | "policy"
+): `${ReturnType<typeof pluginsHref>}?${typeof page}=` {
+  return `${pluginsHref("admin")}?${CUSTOMIZE_SUBVIEW_PARAMS[page]}=`;
 }
 
 /** The marketplaces pages of a Plugins page: the list (empty),

@@ -89,15 +89,20 @@ import type {
   SkillsList,
 } from "@/lib/skills/types";
 
-/** How many publish requests wait for review, for a user who reviews them;
- * 0 for everyone else. Shares its cache with the review list. */
-export function useSkillReviewRequestCount(): number {
-  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
-  const { data } = useSWR<SkillReviewRequest[]>(
-    isGlobalHolder ? SWR_KEYS.pluginReviewRequests : null,
+/** The requests to publish that wait for a review, which only an
+ * organization-wide plugin manager reads. */
+export function useReviewRequests(enabled = true) {
+  return useSWR<SkillReviewRequest[], Error>(
+    enabled ? SWR_KEYS.pluginReviewRequests : null,
     errorHandlingFetcher
   );
-  return data?.length ?? 0;
+}
+
+/** How many publish requests wait for review, for a user who reviews them;
+ * 0 for everyone else. */
+export function useSkillReviewRequestCount(): number {
+  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
+  return useReviewRequests(isGlobalHolder).data?.length ?? 0;
 }
 
 /** The composer takes focus again after each send, so a short interval would

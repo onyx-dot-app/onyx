@@ -1,0 +1,136 @@
+import {
+  render,
+  screen,
+  setupUser,
+  waitFor,
+  within,
+} from "@tests/setup/test-utils";
+import { mockFetch } from "@tests/setup/integrationTestUtils";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import type { SkillReviewRequest } from "@/lib/skills/types";
+import {
+  PluginPolicyPage,
+  PluginRequestsPage,
+} from "@/sections/plugins/PluginAdminPages";
+
+jest.mock("next/navigation", () => ({
+  ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
+    "@tests/setup/mocks/nextNavigation"
+  ).nextNavigationMock,
+  usePathname: () => "/admin/plugins",
+}));
+jest.mock("@/lib/settings/hooks", () => ({
+  useSettings: () => ({ isLoading: false, error: undefined }),
+}));
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+const REQUEST: SkillReviewRequest = {
+  skill_id: "plugin-1",
+  name: "review-kit",
+  version_id: "version-2",
+  version_number: 2,
+  published_version_number: 1,
+  author_email: "author@example.com",
+  version_created_at: "2026-11-01T10:00:00Z",
+};
+const VERSION_URL = SWR_KEYS.pluginVersion("plugin-1", "version-2");
+
+test("the requests page lists the requests under a Plugins trail and reviews one in place", async () => {
+  let pending = [REQUEST];
+  const fetchMock = mockFetch({
+    [SWR_KEYS.pluginReviewRequests]: () => pending,
+    [VERSION_URL]: {
+      description: "Reviews code.",
+      instructions_markdown: "",
+      files: [{ path: "plugin.json", size: 20 }],
+      plugin: { manifest: null, skills: [], needs: [], hooks: [] },
+    },
+    [SWR_KEYS.pluginVersionChanges("plugin-1", "version-2")]: [
+      { path: "plugin.json", status: "modified", size: 20 },
+    ],
+    [SWR_KEYS.pluginVersionFile("plugin-1", "version-2", "plugin.json")]: {
+      text: '{"name": "review-kit"}',
+      published_text: '{"name": "kit"}',
+    },
+    [`POST ${VERSION_URL}/approve`]: () => {
+      pending = [];
+      return {};
+    },
+  });
+  const onReviewed = jest.fn();
+  render(<PluginRequestsPage onReviewed={onReviewed} />);
+  const user = setupUser();
+
+  expect(await screen.findByRole("link", { name: "Plugins" })).toHaveAttribute(
+    "href",
+    "/admin/plugins"
+  );
+  const table = await screen.findByRole("table", { name: "Publish Requests" });
+  expect(within(table).getByText("review-kit")).toBeVisible();
+  expect(within(table).getByText("v2 · Update from v1")).toBeVisible();
+
+  await user.click(screen.getByRole("button", { name: "Review review-kit" }));
+  const dialog = await screen.findByRole("dialog");
+  await user.click(
+    await within(dialog).findByRole("button", { name: "Approve" })
+  );
+
+  await waitFor(() => expect(onReviewed).toHaveBeenCalledTimes(1));
+  expect(
+    fetchMock.mock.calls.some(
+      ([url, init]) =>
+        url === `${VERSION_URL}/approve` && init?.method === "POST"
+    )
+  ).toBe(true);
+  // The page stays, with nothing left to review.
+  expect(await screen.findByText("No publish requests")).toBeVisible();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("the requests page says so when no request waits", async () => {
+  mockFetch({ [SWR_KEYS.pluginReviewRequests]: [] });
+  render(<PluginRequestsPage onReviewed={jest.fn()} />);
+
+  expect(await screen.findByText("No publish requests")).toBeVisible();
+  expect(
+    screen.queryByRole("table", { name: "Publish Requests" })
+  ).not.toBeInTheDocument();
+});
+
+test("the requests page shows an error when the requests do not load", async () => {
+  mockFetch({
+    [SWR_KEYS.pluginReviewRequests]: new Response(
+      JSON.stringify({ detail: "Down." }),
+      { status: 500 }
+    ),
+  });
+  render(<PluginRequestsPage onReviewed={jest.fn()} />);
+
+  expect(
+    await screen.findByText("Could not load the publish requests.")
+  ).toBeVisible();
+  expect(screen.queryByText("No publish requests")).not.toBeInTheDocument();
+});
+
+test("the policy page shows the publishing, default access, sharing and hook settings", async () => {
+  mockFetch({
+    [SWR_KEYS.organizationLibraryDefaultAccess]: {
+      installation_policy: "DEFAULT",
+    },
+  });
+  render(<PluginPolicyPage />);
+
+  expect(
+    await screen.findByRole("heading", { level: 1, name: /^Policy/ })
+  ).toBeVisible();
+  expect(
+    await screen.findByRole("combobox", { name: "Default Access" })
+  ).toHaveValue("Installed");
+  for (const name of ["Skill Publishing", "Plugin Hooks"])
+    expect(screen.getByRole("combobox", { name })).toBeVisible();
+  expect(screen.getByText("Sharing")).toBeVisible();
+  expect(screen.getByRole("switch")).toBeChecked();
+});

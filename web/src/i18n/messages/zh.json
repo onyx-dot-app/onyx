@@ -16661,7 +16661,8 @@
           "failedToast": "无法发布此更新。",
           "sentForReviewToast": "版本 {number} 已提交给管理员审核。",
           "offNotice": "发布已关闭。请让管理员发布此更新。",
-          "ownerOnly": "只有所有者或管理员可以发布更新。"
+          "ownerOnly": "只有所有者或管理员可以发布更新。",
+          "notPublishedToast": "版本 {number} 未发布。请在列表中查看其状态。"
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "此插件从 GitHub 同步，因此请在 GitHub 中更改。",
@@ -16817,7 +16818,6 @@
       "title": "发布请求",
       "description": "批准或拒绝将技能发布到组织的请求。",
       "columns": {
-        "skill": "技能",
         "version": "版本",
         "author": "作者",
         "saved": "保存时间"
@@ -17405,6 +17405,21 @@
         "runs": "运行",
         "skipped": "已跳过"
       }
+    },
+    "requests": {
+      "button": "{count, plural, =0 {请求} other {请求 (#)}}",
+      "title": "发布请求",
+      "description": "批准或拒绝将技能和插件发布到组织的请求。",
+      "loadFailed": "无法加载发布请求。",
+      "empty": {
+        "title": "没有发布请求",
+        "description": "成员请求发布技能或插件时，请求会显示在这里。"
+      }
+    },
+    "policy": {
+      "button": "策略",
+      "title": "策略",
+      "description": "谁可以发布和共享技能与插件，以及它们的安装方式。"
     }
   },
   "integrations": {

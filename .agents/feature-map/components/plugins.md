@@ -293,7 +293,14 @@ Group or user restriction needs EE.
   bulk "…" menu in its bar, every plugin, also the ones that are
   not `member_visible`, except the plugins of another user's personal GitHub
   marketplace (`db/plugin_access.py:not_others_personal_marketplace`), and the
-  marketplaces as the same subpages as the tab (the Manage marketplaces button in its header). The admin panel shows the
+  marketplaces as the same subpages as the tab (the Manage marketplaces button in its header). For an
+  organization-wide plugin manager the header also has Requests, with the
+  count of the publish requests that wait, and Policy. Each opens a subpage
+  under a Plugins trail (`?requests=` and `?policy=`,
+  `lib/customize/paths.ts:pluginAdminPageHref`,
+  `sections/plugins/PluginAdminPages.tsx`): the publish requests with their
+  review dialog, and the publishing, default access, sharing and hook
+  settings. The admin panel shows the
   plugins in `sections/skills/AdminSkillsTable.tsx`, not in groups; the
   marketplace filter groups its options by owner
   (`lib/customize/sources.ts:marketplaceFilterGroups`): From your

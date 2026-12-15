@@ -434,7 +434,7 @@ describe("SkillReviewRequests", () => {
     expect(await screen.findByText("skill-01")).toBeVisible();
 
     // One click sorts up, which is the given order. A second sorts down.
-    const header = screen.getByRole("columnheader", { name: /Skill/ });
+    const header = screen.getByRole("columnheader", { name: /Name/ });
     await user.click(within(header).getByRole("button"));
     await user.click(within(header).getByRole("button"));
 

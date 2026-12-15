@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import useSWR from "swr";
+import type { ReactNode } from "react";
 import {
   BasicModalFooter,
   Button,
@@ -15,9 +15,8 @@ import {
 } from "@opal/components";
 import { InputVertical, Section, toast } from "@opal/layouts";
 import { SvgBlocks, SvgCheck, SvgDownload, SvgEye, SvgX } from "@opal/icons";
-import { errorHandlingFetcher } from "@/lib/fetcher";
-import { SWR_KEYS } from "@/lib/swr-keys";
 import { downloadPluginVersion, reviewPluginVersion } from "@/lib/skills/api";
+import { useReviewRequests } from "@/lib/skills/hooks";
 import type { SkillReviewRequest } from "@/lib/skills/types";
 import { useVersionFiles } from "@/sections/skills/VersionFiles";
 import { LIST_PAGE_SIZE } from "@/lib/customize/catalog";
@@ -39,30 +38,37 @@ function useVersionLabel(): (request: SkillReviewRequest) => string {
         });
 }
 
-interface SkillReviewRequestsProps {
+interface ReviewRequestsTableOptions {
+  requests: SkillReviewRequest[];
+  /** Reads the requests again and gives them back. */
+  refresh: () => Promise<SkillReviewRequest[] | undefined>;
   /** Called after an approve or a deny changes a skill. */
   onReviewed: () => void;
+  /** Called when a review leaves no request. */
+  onEmpty?: () => void;
 }
 
-export default function SkillReviewRequests({
+interface ReviewRequestsTable {
+  table: ReactNode;
+  /** The review of one request, or null. A list in a modal mounts it inside
+   * its own content, so the review stacks on the list. */
+  review: ReactNode;
+}
+
+/** The publish requests as a table, and the review dialog of one of them. */
+export function useReviewRequestsTable({
+  requests,
+  refresh,
   onReviewed,
-}: SkillReviewRequestsProps) {
+  onEmpty,
+}: ReviewRequestsTableOptions): ReviewRequestsTable {
   const t = useTranslations("skills.reviewRequests");
+  const tableCopy = useTranslations("skills.adminTable");
   const versionCopy = useTranslations("skills.modals.versions");
   const format = useFormatter();
   const versionLabel = useVersionLabel();
-  const [listOpen, setListOpen] = useState(false);
   const [reviewing, setReviewing] = useState<SkillReviewRequest | null>(null);
   const [busy, setBusy] = useState(false);
-  const {
-    data: requests,
-    error,
-    isLoading,
-    mutate: refreshRequests,
-  } = useSWR<SkillReviewRequest[], Error>(
-    SWR_KEYS.pluginReviewRequests,
-    errorHandlingFetcher
-  );
 
   async function review(
     request: SkillReviewRequest,
@@ -91,8 +97,8 @@ export default function SkillReviewRequests({
       toast.error(err instanceof Error ? err.message : t("failedToast"));
     } finally {
       setBusy(false);
-      const remaining = await refreshRequests();
-      if (!remaining?.length) setListOpen(false);
+      const remaining = await refresh();
+      if (!remaining?.length) onEmpty?.();
     }
   }
 
@@ -100,7 +106,8 @@ export default function SkillReviewRequests({
     {
       kind: "data",
       field: "name",
-      title: t("columns.skill"),
+      // A request is for a skill or for a plugin.
+      title: tableCopy("columns.name"),
       weight: 26,
       truncate: true,
       cell: (name) => (
@@ -172,7 +179,52 @@ export default function SkillReviewRequests({
     },
   ];
 
-  if (isLoading || error || !requests || requests.length === 0) return null;
+  return {
+    table: (
+      <Table
+        appearance="list"
+        label={t("title")}
+        items={requests}
+        columns={columns}
+        getRowId={(row) => row.version_id}
+        pageSize={LIST_PAGE_SIZE}
+        size={2.25}
+      />
+    ),
+    review: reviewing && (
+      <SkillReviewModal
+        request={reviewing}
+        busy={busy}
+        onDecide={(decision, reason) =>
+          void review(reviewing, decision, reason)
+        }
+        onClose={() => setReviewing(null)}
+      />
+    ),
+  };
+}
+
+interface SkillReviewRequestsProps {
+  /** Called after an approve or a deny changes a skill. */
+  onReviewed: () => void;
+}
+
+/** A banner that counts the publish requests and opens them in a dialog. */
+export default function SkillReviewRequests({
+  onReviewed,
+}: SkillReviewRequestsProps) {
+  const t = useTranslations("skills.reviewRequests");
+  const [listOpen, setListOpen] = useState(false);
+  const { data, error, isLoading, mutate } = useReviewRequests();
+  const requests = data ?? [];
+  const list = useReviewRequestsTable({
+    requests,
+    refresh: mutate,
+    onReviewed,
+    onEmpty: () => setListOpen(false),
+  });
+
+  if (isLoading || error || requests.length === 0) return null;
 
   return (
     <>
@@ -196,30 +248,13 @@ export default function SkillReviewRequests({
           />
           <Modal.Body>
             <Section alignItems="stretch" height="auto">
-              <Table
-                appearance="list"
-                label={t("title")}
-                items={requests}
-                columns={columns}
-                getRowId={(row) => row.version_id}
-                pageSize={LIST_PAGE_SIZE}
-                size={2.25}
-              />
+              {list.table}
             </Section>
           </Modal.Body>
           {/* The review stacks on the list, which stays open under it and so
               keeps its page and its sort. Mounted beside the list, the review
               closes the list when it closes. */}
-          {reviewing && (
-            <SkillReviewModal
-              request={reviewing}
-              busy={busy}
-              onDecide={(decision, reason) =>
-                void review(reviewing, decision, reason)
-              }
-              onClose={() => setReviewing(null)}
-            />
-          )}
+          {list.review}
         </Modal.Content>
       </Modal>
     </>

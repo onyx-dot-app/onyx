@@ -16661,7 +16661,8 @@
           "failedToast": "Couldn't publish this update.",
           "sentForReviewToast": "Version {number} went to an admin for review.",
           "offNotice": "Publishing is turned off. Ask an admin to publish this update.",
-          "ownerOnly": "Only the owner or an admin can publish updates."
+          "ownerOnly": "Only the owner or an admin can publish updates.",
+          "notPublishedToast": "Version {number} was not published. See its state in the list."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "This plugin syncs from GitHub, so you change it in GitHub.",
@@ -16817,7 +16818,6 @@
       "title": "Publish Requests",
       "description": "Approve or deny requests to publish skills to the organization.",
       "columns": {
-        "skill": "Skill",
         "version": "Version",
         "author": "Author",
         "saved": "Saved"
@@ -17405,6 +17405,21 @@
         "runs": "Runs",
         "skipped": "Skipped"
       }
+    },
+    "requests": {
+      "button": "{count, plural, =0 {Requests} other {Requests (#)}}",
+      "title": "Publish Requests",
+      "description": "Approve or deny requests to publish skills and plugins to the organization.",
+      "loadFailed": "Could not load the publish requests.",
+      "empty": {
+        "title": "No publish requests",
+        "description": "A request shows here when a member asks to publish a skill or a plugin."
+      }
+    },
+    "policy": {
+      "button": "Policy",
+      "title": "Policy",
+      "description": "Who publishes and shares skills and plugins, and how they install."
     }
   },
   "integrations": {
