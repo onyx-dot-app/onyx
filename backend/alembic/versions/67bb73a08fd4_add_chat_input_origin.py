@@ -12,6 +12,8 @@ Create Date: 2026-12-14 16:34:33.971999
 from alembic import op
 import sqlalchemy as sa
 
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
+
 # revision identifiers, used by Alembic.
 revision = "67bb73a08fd4"
 down_revision = "9d79084d7586"
@@ -20,8 +22,18 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("chat_input", sa.Column("origin", sa.String(), nullable=True))
+    with_bounded_lock_wait(
+        op.get_bind(),
+        lambda: op.add_column(
+            "chat_input", sa.Column("origin", sa.String(), nullable=True)
+        ),
+        "Adding chat_input.origin",
+    )
 
 
 def downgrade() -> None:
-    op.drop_column("chat_input", "origin")
+    with_bounded_lock_wait(
+        op.get_bind(),
+        lambda: op.drop_column("chat_input", "origin"),
+        "Dropping chat_input.origin",
+    )
