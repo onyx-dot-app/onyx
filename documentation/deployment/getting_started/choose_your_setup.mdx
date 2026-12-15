@@ -14,7 +14,7 @@ Onyx runs model-generated code in sandboxes. Chat sandbox tools (run code, read 
 | Kubernetes | No | Sandbox pods. On by default in Onyx v6 and later. | Yes | [Kubernetes without KVM](#kubernetes-without-kvm) |
 | Docker Compose | Yes or no | Docker containers. Off by default: you turn them on. | Yes, when on | [Docker Compose](#docker-compose) |
 
-Onyx hides chat sandbox tools only when no sandbox runtime is available. For example, Docker Compose with sandboxes off, or Kubernetes with no KVM nodes and with sandbox pods off (`harnessSandbox.enabled: false`). The Python tool does not use these sandboxes. It runs in the [Code Interpreter](/deployment/production/code_interpreter) on every platform.
+Onyx hides chat sandbox tools only when no sandbox runtime is available. For example, Docker Compose with sandboxes off, or Kubernetes with no KVM nodes and with sandbox pods off (`harnessSandbox.enabled: false`). Chats run Python only in these sandboxes. Without a sandbox runtime, chats cannot run code.
 
 ## Sandbox isolation
 
