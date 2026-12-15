@@ -128,6 +128,7 @@ export default function RestEndpointFields({
     onImportingChange(true);
     try {
       const view = await importOpenApiSpec(body);
+      if (!mounted.current) return;
       setSkipped(view.skipped);
       // Saving a spec with no endpoints would drop every current action.
       if (view.endpoints.length === 0) {
@@ -206,6 +207,7 @@ export default function RestEndpointFields({
                   onImportingChange(reading);
                 }}
                 setValue={(text) => {
+                  if (!mounted.current) return;
                   const fromFile = readingFileRef.current;
                   readingFileRef.current = false;
                   // A blank or unreadable file is a failed import; a clear

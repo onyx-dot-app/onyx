@@ -2450,6 +2450,7 @@ test("a refused REST upload blocks Save until a spec imports", async () => {
 });
 
 test("Cancel during a REST import discards the import when it answers", async () => {
+  const toastSuccess = jest.spyOn(toast, "success");
   let answerImport: () => void = () => undefined;
   mockFetch({
     [URL_DETAIL]: makeDetail({
@@ -2485,6 +2486,7 @@ test("Cancel during a REST import discards the import when it answers", async ()
   expect(
     view.queryByRole("button", { name: "Save the endpoints" })
   ).not.toBeInTheDocument();
+  expect(toastSuccess).not.toHaveBeenCalled();
 });
 
 test("an import from before Cancel does not end a newer import", async () => {

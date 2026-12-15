@@ -560,8 +560,9 @@ function Content({
                     }
                     onBlur={onTitleSave ? undefined : commit}
                     onKeyDown={(e) => {
-                      // An IME's Enter picks a candidate, not Save.
-                      if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                      // An IME's Enter and Escape act on its candidates.
+                      if (e.nativeEvent.isComposing) return;
+                      if (e.key === "Enter") {
                         if (!onTitleSave) commit();
                         else if (!saving) void save(onTitleSave);
                       }

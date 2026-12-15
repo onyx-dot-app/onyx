@@ -87,6 +87,7 @@ export default function GraphQLFields({
     onLoadingChange(true);
     try {
       const view = await introspectGraphQL(draft.endpoint_url);
+      if (!mounted.current) return;
       if (setSchema(view.graphql_schema)) toast.success(t("introspect.done"));
     } catch (error) {
       onImportErrorChange(fetchErrorDetail(error) ?? t("introspect.failed"));
@@ -158,6 +159,7 @@ export default function GraphQLFields({
                 onLoadingChange(reading);
               }}
               setValue={(text) => {
+                if (!mounted.current) return;
                 const fromFile = readingFileRef.current;
                 readingFileRef.current = false;
                 // A blank or unreadable file or a blank paste is a failed
