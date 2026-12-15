@@ -10,9 +10,7 @@ from pydantic import BaseModel, Field, field_validator
 WidgetModule = Literal[
     "diagram", "mockup", "interactive", "data_viz", "art", "chart", "elicitation"
 ]
-WidgetPlatform = Literal["desktop", "mobile", "unknown"]
 WIDGET_MODULES: Final[tuple[WidgetModule, ...]] = get_args(WidgetModule)
-WIDGET_PLATFORMS: Final[tuple[WidgetPlatform, ...]] = get_args(WidgetPlatform)
 
 MAX_WIDGET_CODE_BYTES: Final = 64 * 1024
 MAX_WIDGET_TITLE_CHARS: Final = 64
@@ -25,10 +23,6 @@ class WidgetGuideArguments(BaseModel):
     modules: list[WidgetModule] = Field(
         default=[],
         description="The modules of the visual that you will draw.",
-    )
-    platform: WidgetPlatform = Field(
-        default="unknown",
-        description="The user's device, when you know it.",
     )
 
 

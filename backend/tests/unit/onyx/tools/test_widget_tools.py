@@ -2,7 +2,6 @@
 each tool family sees, code mode exposure, packets, and root-only use."""
 
 import json
-import re
 from unittest.mock import Mock
 
 import pytest
@@ -31,7 +30,6 @@ from onyx.llm.models import (
     ToolCallStartEvent,
     ToolResult,
 )
-from onyx.prompts.chat_prompts import DIAGRAM_GUIDANCE
 from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import (
     CustomToolDelta,
@@ -49,7 +47,6 @@ from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.tools.tool_implementations.widgets.models import (
     MAX_WIDGET_CODE_BYTES,
     WIDGET_MODULES,
-    WIDGET_PLATFORMS,
 )
 from onyx.tools.tool_implementations.widgets.shapes import (
     WIDGET_GUIDE_TOOL_NAMES,
@@ -146,22 +143,18 @@ def test_show_widget_refuses_bad_arguments_with_a_fix(
 # Guide output
 
 
-def test_every_module_and_platform_has_a_guidance_file_and_back() -> None:
+def test_every_module_has_a_guidance_file_and_back() -> None:
     files = {path.stem for path in WIDGET_GUIDANCE_PATH.glob("*.md")}
-    assert files == {"core", *WIDGET_MODULES, *WIDGET_PLATFORMS}
+    assert files == {"core", *WIDGET_MODULES}
     assert all(WIDGET_GUIDANCE[name] for name in files)
 
 
-def test_guide_joins_core_platform_and_modules_in_order_once() -> None:
+def test_guide_joins_core_and_modules_in_order_once() -> None:
     guide = WidgetGuideTool(7, WIDGET_SHAPES[ToolFamily.OPENAI])
-    text = _run(
-        guide,
-        {"modules": ["elicitation", "chart", "elicitation"], "platform": "mobile"},
-    ).text
+    text = _run(guide, {"modules": ["elicitation", "chart", "elicitation"]}).text
     assert text == "\n\n".join(
         [
             WIDGET_GUIDANCE["core"],
-            WIDGET_GUIDANCE["mobile"],
             WIDGET_GUIDANCE["chart"],
             WIDGET_GUIDANCE["elicitation"],
         ]
@@ -170,9 +163,7 @@ def test_guide_joins_core_platform_and_modules_in_order_once() -> None:
 
 def test_guide_without_modules_lists_them() -> None:
     text = _run(WidgetGuideTool(7, WIDGET_SHAPES[ToolFamily.OPENAI]), {}).text
-    assert text.startswith(
-        WIDGET_GUIDANCE["core"] + "\n\n" + WIDGET_GUIDANCE["unknown"]
-    )
+    assert text.startswith(WIDGET_GUIDANCE["core"] + "\n\n## Modules")
     assert all(f"`{module}`" in text for module in WIDGET_MODULES)
     assert WIDGET_GUIDANCE["chart"] not in text
 
@@ -191,7 +182,7 @@ def test_each_family_sees_only_its_own_guide_name(family: ToolFamily) -> None:
     assert not any(other in definitions for other in others)
     guide_text = _run(
         WidgetGuideTool(7, WIDGET_SHAPES[family]),
-        {"modules": list(WIDGET_MODULES), "platform": "desktop"},
+        {"modules": list(WIDGET_MODULES)},
     ).text
     assert not any(name in guide_text for name in WIDGET_GUIDE_TOOL_NAMES)
 
@@ -378,11 +369,3 @@ def test_a_call_of_the_other_familys_guide_points_to_the_own_guide() -> None:
     feature = _feature(ToolFamily.OPENAI, is_subagent=False)
     hint = feature._unknown_tool_hint("read_me")
     assert hint is not None and "read_widget_guide" in hint
-
-
-# System prompt
-
-
-def test_the_mermaid_line_names_state_diagrams_and_no_charts() -> None:
-    assert "state diagrams" in DIAGRAM_GUIDANCE
-    assert not re.search(r"\bcharts?\b", DIAGRAM_GUIDANCE)

@@ -35,7 +35,7 @@ from onyx.tools.tool_implementations.widgets.shapes import (
     WidgetShape,
 )
 
-# One file per part: core.md, a file per module and a file per platform.
+# One file per part: core.md and a file per module.
 WIDGET_GUIDANCE_PATH: Final = Path(__file__).parent / "guidance"
 WIDGET_GUIDANCE: Final[Mapping[str, str]] = MappingProxyType(
     {
@@ -78,16 +78,18 @@ class WidgetGuideTool(Tool):
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
         arguments = parse_tool_arguments(WidgetGuideArguments, invocation.arguments)
         requested = set(arguments.modules)
-        parts = [WIDGET_GUIDANCE["core"], WIDGET_GUIDANCE[arguments.platform]]
-        parts += (
-            [
-                WIDGET_GUIDANCE[module]
-                for module in WIDGET_MODULES
-                if module in requested
-            ]
-            if requested
-            else [_MODULE_LIST]
-        )
+        parts = [
+            WIDGET_GUIDANCE["core"],
+            *(
+                [
+                    WIDGET_GUIDANCE[module]
+                    for module in WIDGET_MODULES
+                    if module in requested
+                ]
+                if requested
+                else [_MODULE_LIST]
+            ),
+        ]
         return ToolResult(content="\n\n".join(parts))
 
 
