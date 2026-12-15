@@ -13079,6 +13079,10 @@
         },
         "stopButton": {
           "tooltip": "Arrêter la lecture"
+        },
+        "setup": {
+          "adminTooltip": "La lecture à voix haute est désactivée. Définissez un modèle de synthèse vocale dans [Modèles par défaut]({url}).",
+          "tooltip": "La lecture à voix haute est désactivée. Demandez à un administrateur de définir un modèle de synthèse vocale."
         }
       }
     },

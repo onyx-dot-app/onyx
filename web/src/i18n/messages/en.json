@@ -13079,6 +13079,10 @@
         },
         "stopButton": {
           "tooltip": "Stop playback"
+        },
+        "setup": {
+          "adminTooltip": "Read aloud is off. Set a Text to Speech model in [Default Models]({url}).",
+          "tooltip": "Read aloud is off. Ask an admin to set a Text to Speech model."
         }
       }
     },

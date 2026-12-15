@@ -12,7 +12,16 @@ import { messageModelName } from "@/lib/timeline/chat/message/multiModel";
 import MessageSwitcher from "@/lib/timeline/chat/message/MessageSwitcher";
 import { useIncognitoOptional } from "@/providers/IncognitoProvider";
 import { Button, CopyButton, SelectButton } from "@opal/components";
-import { SvgRefreshCw, SvgThumbsDown, SvgThumbsUp } from "@opal/icons";
+import {
+  SvgPlayCircle,
+  SvgRefreshCw,
+  SvgThumbsDown,
+  SvgThumbsUp,
+} from "@opal/icons";
+import { Disabled } from "@opal/core";
+import { markdown } from "@opal/utils";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { useUser } from "@/providers/UserProvider";
 import { LlmManager } from "@/lib/hooks";
 import { RegenerationFactory } from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
 import useFeedbackController from "@/hooks/useFeedbackController";
@@ -103,6 +112,7 @@ export default function MessageToolbar({
   const showFeedback = !incognitoEnabled && !shared && llmManager !== null;
 
   const { ttsEnabled } = useVoiceStatus();
+  const { isAdmin } = useUser();
 
   const { handleFeedbackChange } = useFeedbackController();
   const modal = useCreateModal();
@@ -232,7 +242,35 @@ export default function MessageToolbar({
                   />
                 </>
               )}
-              {ttsEnabled && <TTSButton getText={getSpokenText} />}
+              {ttsEnabled ? (
+                <TTSButton getText={getSpokenText} />
+              ) : (
+                // No text-to-speech model is set: the button stays, off, and
+                // says what to set up, as the Default Models page does for a
+                // section with no model. The tooltip can hold a link, so it
+                // is `Disabled`'s.
+                <Disabled
+                  disabled
+                  tooltip={
+                    isAdmin
+                      ? markdown(
+                          t("tts.setup.adminTooltip", {
+                            url: ADMIN_ROUTES.LLM_MODELS.path,
+                          })
+                        )
+                      : t("tts.setup.tooltip")
+                  }
+                  tooltipSide="top"
+                >
+                  <Button
+                    icon={SvgPlayCircle}
+                    prominence="tertiary"
+                    size="sm"
+                    aria-label={t("tts.playButton.tooltip")}
+                    data-testid="AgentMessage/tts-button"
+                  />
+                </Disabled>
+              )}
 
               {/* A read-only model label where regenerate is unavailable. */}
               {readOnlyModelName && (

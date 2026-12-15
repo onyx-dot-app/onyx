@@ -13079,6 +13079,10 @@
         },
         "stopButton": {
           "tooltip": "Detener reproducción"
+        },
+        "setup": {
+          "adminTooltip": "La lectura en voz alta está desactivada. Define un modelo de texto a voz en [Modelos predeterminados]({url}).",
+          "tooltip": "La lectura en voz alta está desactivada. Pide a un administrador que defina un modelo de texto a voz."
         }
       }
     },

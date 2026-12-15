@@ -13079,6 +13079,10 @@
         },
         "stopButton": {
           "tooltip": "Wiedergabe stoppen"
+        },
+        "setup": {
+          "adminTooltip": "Vorlesen ist aus. Legen Sie unter [Standardmodelle]({url}) ein Text-to-Speech-Modell fest.",
+          "tooltip": "Vorlesen ist aus. Bitten Sie einen Admin, ein Text-to-Speech-Modell festzulegen."
         }
       }
     },

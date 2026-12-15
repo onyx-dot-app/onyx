@@ -41,8 +41,7 @@ test.describe("Voice STT without TTS (ENG-3927)", () => {
 
     await sendMessage(page, "Say hello");
 
-    // TTS playback button only renders on agent messages when
-    // tts_enabled is true. With STT-only, the button must be absent.
-    await expect(page.getByTestId("AgentMessage/tts-button")).toHaveCount(0);
+    // Read aloud stays in the toolbar, off: no text-to-speech model is set
+    await expect(page.getByTestId("AgentMessage/tts-button")).toBeDisabled();
   });
 });
