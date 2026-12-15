@@ -62,7 +62,6 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.memory.memory_tool import (
-    MEMORY_COMMAND_TOOL_NAME,
     MemoryTool,
     memory_step,
 )
@@ -378,7 +377,7 @@ def _saved_memory_delta(tool_call: ToolCall) -> MemoryToolDelta | None:
         return MemoryToolDelta.from_details(details)
     if isinstance(args.get("memory"), str):
         return MemoryToolDelta(command="append", path="MEMORY.md")
-    step = memory_step(MEMORY_COMMAND_TOOL_NAME, args)
+    step = memory_step(args)
     return None if step is None else MemoryToolDelta(command=step[0], path=step[1])
 
 

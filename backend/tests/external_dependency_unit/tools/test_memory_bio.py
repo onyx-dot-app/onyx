@@ -133,7 +133,7 @@ def test_a_removal_shows_its_entries_and_runs_once_approved(
     assert details is not None
     assert details.payload == {
         "remember": "Forget where I live and everything about Ana",
-        "remove": ["- Lives in Berlin", "- Ana leads design"],
+        "remove": ["Lives in Berlin", "Ana leads design"],
     }
     assert not _run(bio, prepared).is_error
     assert memory_content(user.id, "MEMORY.md", db_session) == "- Prefers short answers"
@@ -211,6 +211,30 @@ def test_with_reading_off_the_planner_sees_no_file_and_only_adds(
     assert memory_content(user.id, "MEMORY.md", db_session) == (
         f"{MEMORY}\n- Lives in Oslo"
     )
+
+
+def test_with_reading_off_a_plan_without_additions_saves_nothing(
+    user: User, db_session: Session
+) -> None:
+    """The planner cannot see memory, so an empty plan says nothing about
+    what memory holds."""
+    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    planner = Planner(
+        [
+            {
+                "command": "str_replace",
+                "path": "MEMORY.md",
+                "old_str": "- Lives in Berlin",
+                "new_str": "- Lives in Oslo",
+            }
+        ]
+    )
+    bio = _bio(user, planner, can_read=False)
+    result = _run(bio, _prepare(bio, "The user lives in Oslo"))
+    assert result.is_error
+    assert "nothing was saved" in result.text
+    assert "already holds" not in result.text
+    assert memory_content(user.id, "MEMORY.md", db_session) == MEMORY
 
 
 @pytest.mark.parametrize("reply", ["not json", json.dumps({"commands": "x"})])

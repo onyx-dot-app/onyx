@@ -176,11 +176,16 @@ builds it when the call starts.
 
 Code mode reads these `Tool` members: `code_mode_exposure` (abstract: `DIRECT`,
 `IMMEDIATE` or `DEFERRED`; a tool with `result_from_children` must be
-`DIRECT`), `code_mode_function_name` (an MCP tool gives its per-turn model
-name as `qualified_name`, and its integration as the namespace that groups it,
-with the integration's description as `namespace_description`)
+`DIRECT`), `code_mode_function_name` (by default the tool's name; a tool
+that sets the class attributes `code_mode_namespace` and
+`code_mode_namespace_description` is grouped in that namespace and still
+called by its own name, as `memory_delete` is; an MCP tool, whose namespace
+depends on the instance, overrides it with its per-turn model name as
+`qualified_name` and its integration as the namespace)
 and `code_mode_result` (the value and stub type a program receives); see
-[[code-execution]]. A tool that must not run twice sets `interrupted_result`:
+[[code-execution]]. A tool that works out arguments once per call before the
+approval step, such as `bio`'s plan, sets `complete_arguments`; the approval
+card sees them, and an approved call runs with them. A tool that must not run twice sets `interrupted_result`:
 on restore, the runtime saves it as the result of a call that a lost
 execution owner left running (`agents/tools.py:AgentTool`).
 `inner_tools` lists the tools that run inside a tool's calls, such as the
@@ -445,7 +450,7 @@ as `generate_report`, that have no `Tool` row, and
    A user who turns every tool off for a message can still get a memory write.
    A change to per-message filtering must decide whether memory follows it.
    In an incognito turn the functions are still offered, but each change
-   (`MemoryChangeTool._run`, and `BioTool.complete_arguments` before its plan)
+   (`MemoryChangeTool._run`, and `BioTool._with_plan` before its plan)
    is refused when `get_current_incognito_record_mode()` is set. A new
    tool with durable side effects outside the file store must make the same
    check. File-store writes get the incognito cleanup stamp automatically

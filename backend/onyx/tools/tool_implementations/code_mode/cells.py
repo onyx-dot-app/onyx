@@ -11,8 +11,7 @@ import json
 import threading
 import time
 import weakref
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
-from contextlib import contextmanager, nullcontext
+from collections.abc import Callable, Collection, Mapping, Sequence
 from copy import deepcopy
 from functools import partial
 from typing import Literal, cast
@@ -196,30 +195,79 @@ StopReason = Literal["cancelled", "terminated"]
 
 
 class SequentialCalls:
-    """Runs the calls to one sequential tool, or sequence group, one at a time,
-    as they run outside programs. A waiting call ends with AgentCancelled once
-    its cancellation is set."""
+    """The program calls of one sequential tool, or sequence group, in a turn.
+    They run one at a time, in the order that the programs make them, as
+    direct calls of the tool do: each call prepares its arguments, asks for
+    its approval and runs in its own turn. A call that waits for the user's
+    input keeps the turn, so the calls after it wait for input too and run
+    after it. A call that waits for its turn ends with AgentCancelled once its
+    cancellation is set."""
 
     def __init__(self) -> None:
         self._changed = threading.Condition()
-        self._busy = False
+        # The IDs of the calls that the programs made, in order; the first
+        # one has the turn.
+        self._queue: list[str] = []
+        # The call with the turn waits for the user's input.
+        self._awaiting_input = False
 
-    @contextmanager
-    def turn(self, cancellation: CancellationSignal) -> Iterator[None]:
+    def queue(self, call_id: str) -> None:
+        """Add a call that a program made, in program order. A call that is
+        queued again runs again: a program that waited for its input
+        continues."""
+        with self._changed:
+            if call_id not in self._queue:
+                self._queue.append(call_id)
+            elif self._queue[0] == call_id:
+                self._awaiting_input = False
+            self._changed.notify_all()
+
+    def take(self, call_id: str, cancellation: CancellationSignal) -> bool:
+        """Wait for the call's turn; False when an earlier call waits for the
+        user's input, so this call waits for input too."""
+
         def wake() -> None:
             with self._changed:
                 self._changed.notify_all()
 
         with cancellation.on_cancel(wake), self._changed:
-            self._changed.wait_for(lambda: not self._busy or cancellation.cancelled)
+            if call_id not in self._queue:
+                self._queue.append(call_id)
+            self._changed.wait_for(
+                lambda: (
+                    self._queue[0] == call_id
+                    or self._awaiting_input
+                    or cancellation.cancelled
+                )
+            )
             cancellation.check()
-            self._busy = True
-        try:
-            yield
-        finally:
-            with self._changed:
-                self._busy = False
-                self._changed.notify_all()
+            if self._queue[0] != call_id:
+                return False
+            self._awaiting_input = False
+            return True
+
+    def release(self, call_id: str, *, awaits_input: bool) -> None:
+        """End the call's turn. A call that waits for input keeps it; a call
+        that waits behind one stays queued."""
+        with self._changed:
+            if awaits_input:
+                if self._queue and self._queue[0] == call_id:
+                    self._awaiting_input = True
+            elif call_id in self._queue:
+                if self._queue[0] == call_id:
+                    self._awaiting_input = False
+                self._queue.remove(call_id)
+            self._changed.notify_all()
+
+    def drop(self, call_ids: Collection[str]) -> None:
+        """Remove the calls of a program that ended."""
+        with self._changed:
+            if self._queue and self._queue[0] in call_ids:
+                self._awaiting_input = False
+            self._queue = [
+                call_id for call_id in self._queue if call_id not in call_ids
+            ]
+            self._changed.notify_all()
 
 
 def durable_details(details: BaseModel | None) -> CodeModeCallDetails | None:
@@ -842,6 +890,8 @@ class CodeCell:
         # resumes with their answers.
         self._requests: dict[int, NestedInputRequest] = {}
         self._answers: dict[int, NestedInputAnswer | ToolResult] = {}
+        # The IDs of the program's calls that wait in the turn's sequences.
+        self._sequenced: set[str] = set()
         self._running_cells = _running_cells
         self._holds_slot = saved is None
         if saved is not None:
@@ -1535,6 +1585,7 @@ class CodeCell:
                 on_call_started=None
                 if invocation.run_work is None
                 else invocation.run_work.track_detached,
+                on_call_queued=self._queue_call,
                 park=self._park,
                 parked=ParkedProgram(
                     state=parked.state, snapshot=parked.dump.restore().content
@@ -1638,6 +1689,10 @@ class CodeCell:
         try:
             # Calls the program never awaited stop with it.
             self._stopping.cancel()
+            with self._lock:
+                sequenced, self._sequenced = self._sequenced, set()
+            for sequential in self._program.sequential_calls.values():
+                sequential.drop(sequenced)
             with self._lock:
                 store = self._program_store
                 # Under the lock with the end, so the observation that reports the
@@ -1766,6 +1821,22 @@ class CodeCell:
             get_default_file_store().delete_file(found.file_id, error_on_missing=False)
         return found.file_id
 
+    def _queue_call(self, external: ExternalCall) -> None:
+        """Queue a call of a sequential tool in its sequence, in program
+        order."""
+        function = self._program.stubs.functions.get(external.function_name)
+        sequential = (
+            None
+            if function is None
+            else self._program.sequential_calls.get(function.tool.name)
+        )
+        if sequential is None:
+            return
+        call_id = nested_call_id(self._call_id, external.index)
+        with self._lock:
+            self._sequenced.add(call_id)
+        sequential.queue(call_id)
+
     def _call(self, external: ExternalCall) -> object:
         with self._lock:
             record = self._calls.get(external.index)
@@ -1841,7 +1912,14 @@ class CodeCell:
         # keeps the program's arguments.
         run_arguments = arguments
         prepared = False
+        sequential = self._program.sequential_calls.get(function.tool.name)
+        behind_waiting_call = False
         try:
+            if sequential is not None and not sequential.take(
+                started.id, self._stopping
+            ):
+                behind_waiting_call = True
+                return AWAITS_INPUT
             if (
                 isinstance(answered, NestedInputAnswer)
                 and answer is None
@@ -1938,6 +2016,9 @@ class CodeCell:
         finally:
             with self._lock:
                 self._calls[external.index].thread_alive = False
+                awaits_input = behind_waiting_call or external.index in self._requests
+            if sequential is not None:
+                sequential.release(started.id, awaits_input=awaits_input)
 
     def _run_call(
         self,
@@ -2061,13 +2142,7 @@ class CodeCell:
                 "code_mode.function_name": started.function_name,
             },
         )
-        sequential = self._program.sequential_calls.get(inner_tool.name)
-        with (
-            sequential.turn(self._stopping)
-            if sequential is not None
-            else nullcontext(),
-            cancellation_scope(self._stopping),
-        ):
+        with cancellation_scope(self._stopping):
             return _call_result(inner_tool, inner_invocation, inner_context, resumed)
 
     def _record(self, call: CodeModeCall) -> None:

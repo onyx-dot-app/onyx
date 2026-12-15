@@ -123,44 +123,6 @@ class MemoryRequest(BaseModel):
     if_version: str | None = None
 
 
-class MemoryArguments(ToolArguments[MemoryRequest]):
-    """A planned memory change, in the plans of the remember planner and the
-    daily memory pass."""
-
-    command: Literal["create", "str_replace", "append", "delete"] = Field(
-        description=(
-            "create: make a new file with `content`. "
-            "str_replace: replace `old_str`, which must appear exactly once, with "
-            "`new_str`; an empty `new_str` deletes the text. "
-            "append: add `content` as new lines at the end of a file, creating it "
-            "if needed. delete: remove a file."
-        )
-    )
-    path: str | None = Field(
-        default=None,
-        description=(
-            "File path relative to the memory folder, such as MEMORY.md or "
-            "projects/onyx.md."
-        ),
-    )
-    content: str | None = Field(default=None, description="Text for create and append.")
-    old_str: str | None = Field(
-        default=None, description="Exact text to replace, for str_replace."
-    )
-    new_str: str | None = Field(
-        default=None, description="Replacement text, for str_replace."
-    )
-
-    def request(self) -> MemoryRequest:
-        return MemoryRequest(
-            command=self.command,
-            path=self.path,
-            content=self.content,
-            old_str=self.old_str,
-            new_str=self.new_str,
-        )
-
-
 class MemoryFileInfo(BaseModel):
     """One memory file in a listing."""
 

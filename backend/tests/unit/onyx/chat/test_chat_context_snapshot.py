@@ -30,7 +30,7 @@ from onyx.chat.models import (
 )
 from onyx.chat.prompt_utils import prepare_prompt
 from onyx.context.models import UserInfo, UserMemoryContext
-from onyx.db.memory import MAX_MEMORY_INDEX_CHARS, MEMORY_INDEX_PATH
+from onyx.db.memory import MAX_MEMORY_INDEX_CHARS
 from onyx.file_store.models import ExtractedContextFiles
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_capabilities import ToolFamily
@@ -409,8 +409,6 @@ def test_a_warm_turn_after_a_memory_save_tells_the_new_text() -> None:
 
 
 def test_a_memory_change_of_the_longest_text_tells_the_whole_text() -> None:
-    # The memory tool counts the current MEMORY.md as read, so the model
-    # must have it.
     long_text = "- " + "x" * (MAX_MEMORY_INDEX_CHARS - 2)
     _, next_turn, _ = _two_turns(_turn([EchoTool()]), _turn([EchoTool()], long_text))
     assert long_text in str(next_turn[-1]["content"])
@@ -435,7 +433,6 @@ def test_a_prompt_without_user_information_never_tells_memory() -> None:
     second = _turn([EchoTool()], "- Likes coffee.", persona=replaces)
     _, next_turn, _ = _two_turns(_turn([EchoTool()], persona=replaces), second)
     assert not any("Likes" in str(message["content"]) for message in next_turn)
-    assert MEMORY_INDEX_PATH not in second.memory_seen.by_path
 
 
 def test_skills_added_between_warm_turns_get_a_reminder(

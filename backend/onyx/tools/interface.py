@@ -298,8 +298,19 @@ class Tool(abc.ABC):
     # The arguments that the agent sets for this tool; the model does not
     # see them. See onyx/tools/argument_overrides.py.
     argument_overrides: ResolvedArgumentOverrides | None = None
-    # The tool overrides `complete_arguments`.
-    completes_arguments: ClassVar[bool] = False
+    # The code mode namespace that groups the tool for the deferred functions'
+    # list, and the line that describes the namespace there
+    # (`code_mode_function_name`).
+    code_mode_namespace: ClassVar[str | None] = None
+    code_mode_namespace_description: ClassVar[str | None] = None
+    # What the tool works out once per call, before the approval step, such
+    # as a plan that the approval card shows: the arguments that the call
+    # runs with, for its prepared arguments. A call that waited for approval
+    # runs with these and does not complete them again. Raises
+    # ToolCallException when the call cannot run.
+    complete_arguments: (
+        Callable[[dict[str, JsonValue]], dict[str, JsonValue]] | None
+    ) = None
     # The tool's slot in the order that the model reads the tools
     # (onyx/tools/ordering.py). Every concrete tool class sets it.
     rank: ClassVar[ToolRank]
@@ -341,7 +352,18 @@ class Tool(abc.ABC):
 
     @property
     def code_mode_function_name(self) -> CodeModeFunctionName:
-        return CodeModeFunctionName(name=self.name)
+        """The tool's name; with `code_mode_namespace`, the namespace groups
+        it for the deferred functions' list, and programs still call it by
+        its own name. A tool whose namespace depends on the instance
+        overrides this."""
+        if self.code_mode_namespace is None:
+            return CodeModeFunctionName(name=self.name)
+        return CodeModeFunctionName(
+            name=self.name,
+            namespace=self.code_mode_namespace,
+            namespace_description=self.code_mode_namespace_description,
+            qualified_name=self.name,
+        )
 
     @property
     def code_mode_result(self) -> CodeModeResultSpec:
@@ -426,23 +448,13 @@ class Tool(abc.ABC):
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolOutcome:
         raise NotImplementedError
 
-    def complete_arguments(
-        self, arguments: dict[str, JsonValue]
-    ) -> dict[str, JsonValue]:
-        """The arguments that the call runs with, with what a tool that
-        `completes_arguments` works out once per call before the approval
-        step, such as a plan that the approval card shows. A call that waited
-        for approval runs with these arguments and does not complete them
-        again. Raises ToolCallException when the call cannot run."""
-        return arguments
-
     @property
     def prepares_arguments(self) -> bool:
         """Whether a step changes the model's arguments before a call."""
         return (
             self.argument_overrides is not None
             or self.pre_tool_use is not None
-            or self.completes_arguments
+            or self.complete_arguments is not None
         )
 
     @final
@@ -468,7 +480,7 @@ class Tool(abc.ABC):
                 hooked = self.pre_tool_use(arguments, run_id=run_id, call_id=call_id)
                 # A hook cannot change a preset argument.
                 arguments = self._with_argument_overrides(hooked)
-            if self.completes_arguments:
+            if self.complete_arguments is not None:
                 arguments = self.complete_arguments(arguments)
         return arguments
 

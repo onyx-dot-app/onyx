@@ -214,13 +214,19 @@ operation, with the names and arguments they are trained on
 (`tools/tool_implementations/memory/memory_tool.py:CLAUDE_MEMORY_TOOLS`): `memory_list`, `memory_read`,
 `memory_write`, `memory_str_replace` and `memory_append` are immediate code
 mode functions, and `memory_delete` is deferred in the `memory` namespace.
-Paths may start with `/`. OpenAI models get `bio(new_information)`
+Paths may start with `/`, and results show them with one. MEMORY.md is in
+the prompt; the other files are listed there only for a family with a read
+function (`chat/prompt_utils.py:build_user_information_prompt`). OpenAI models get `bio(new_information)`
 (`tools/tool_implementations/memory/bio_tool.py:BioTool`): one call of the chat's model
 (`secondary_llm_flows/memory_remember.py`, `LLMFlow.MEMORY_REMEMBER`) plans
-the changes in the daily dream's plan shape (`MemoryArguments`). The plan is
-made once per call in `BioTool.complete_arguments`, before the approval step,
-so the card shows the exact entries it removes and an approved call runs the
-saved plan. Every change runs through `tools/tool_implementations/memory/memory_tool.py:apply_memory_command`.
+the changes in the daily dream's plan shape
+(`secondary_llm_flows/models.py:MemoryPlanCommand`). The plan is
+made once per call in `Tool.complete_arguments` (`BioTool._with_plan`),
+before the approval step, so the card shows the exact entries it removes and
+an approved call runs the saved plan. In a program, the calls of the memory
+functions run one at a time in program order, each with its plan and
+approval in its turn, and a call that waits for approval holds the later
+ones (`tools/tool_implementations/code_mode/cells.py:SequentialCalls`). Every change runs through `tools/tool_implementations/memory/memory_tool.py:apply_memory_command`.
 
 ```
 tool_constructor.py: enable_memory_tool, use_memories (ChatTurnSetup) -> memory functions of the family
@@ -230,12 +236,13 @@ MemoryChangeTool._run                        tools/tool_implementations/memory/m
     stale version, "new" on an existing file, failed match -> MemoryConflict: current text + version
     bad path, over a limit -> MemoryToolError, nothing saved
   result: path + new version; MemoryResult details -> live packet (MemoryToolDelta: command, path)
-BioTool.complete_arguments -> plan + versions it read + entries it removes
+BioTool._with_plan         -> plan + versions it read + entries it removes
 BioTool._run               -> refused when a planned file changed; else applies the plan
 ```
-Replay rebuilds the step from the function name and the saved arguments
-(`tools/tool_implementations/memory/memory_tool.py:memory_step`, used by `chat/renderer.py`), also for the
-single `memory` tool of saved chats in either of its shapes, whose `view`,
+Each function class owns its step command (`MemoryTool.STEP_COMMAND`,
+`MemoryTool.step`), and `chat/renderer.py` reads it from the class of the
+call's name. Saved chats with the single `memory` tool, in either of its
+shapes, replay through `tools/tool_implementations/memory/memory_tool.py:memory_step`, so their `view`,
 `insert` and `rename` steps still render
 (`server/query_and_chat/session_loading.py:_saved_memory_delta`).
 
@@ -305,7 +312,7 @@ paths read it; find them with `git grep -n load_settings backend`.
    put memory into the prompt prefix around it.
 4. `no-memory-write-in-incognito` **Never write a memory in incognito.** The
    checks in `tools/tool_implementations/memory/memory_tool.py:MemoryChangeTool._run`
-   and `tools/tool_implementations/memory/bio_tool.py:BioTool.complete_arguments` must run before a change. It reads the
+   and `tools/tool_implementations/memory/bio_tool.py:BioTool._with_plan` must run before a change. It reads the
    record mode from a context variable that `chat/execution.py:start_chat_turn`
    sets, so it works only in threads that copy the turn's context. A new memory
    writer needs the same check and the explicit error result, so the model

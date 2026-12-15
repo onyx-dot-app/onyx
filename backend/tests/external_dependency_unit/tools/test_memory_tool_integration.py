@@ -95,25 +95,30 @@ def test_list_filters_by_directory_and_pages(user: User) -> None:
 
     listing = json.loads(_call(MemoryListTool, user.id).text)
     assert [f["path"] for f in listing["files"]] == [
-        "MEMORY.md",
-        "projects/onyx.md",
-        "projects/z.md",
-        "projectsx.md",
+        "/MEMORY.md",
+        "/projects/onyx.md",
+        "/projects/z.md",
+        "/projectsx.md",
     ]
     assert listing["files"][0]["size"] == 12
     assert "preview" not in listing["files"][0]
     for prefix in ("/projects", "/projects/", "projects"):
         listed = json.loads(_call(MemoryListTool, user.id, path_prefix=prefix).text)
         assert [f["path"] for f in listed["files"]] == [
-            "projects/onyx.md",
-            "projects/z.md",
+            "/projects/onyx.md",
+            "/projects/z.md",
         ]
     # A file path is no directory.
     assert json.loads(
         _call(MemoryListTool, user.id, path_prefix="/projects/onyx.md").text
     ) == {"files": []}
     after = json.loads(_call(MemoryListTool, user.id, cursor="/projects/onyx.md").text)
-    assert [f["path"] for f in after["files"]] == ["projects/z.md", "projectsx.md"]
+    assert [f["path"] for f in after["files"]] == ["/projects/z.md", "/projectsx.md"]
+    # A cursor without the leading slash pages the same.
+    assert (
+        json.loads(_call(MemoryListTool, user.id, cursor="projects/onyx.md").text)
+        == after
+    )
     previews = json.loads(
         _call(
             MemoryListTool, user.id, path_prefix="projects", include_preview=True
@@ -131,12 +136,12 @@ def test_list_pages_with_the_cursor_of_a_full_page(
     for name in ("a", "b", "c"):
         write_memory_file(user.id, f"{name}.md", "- x", None, db_session)
     first = json.loads(_call(MemoryListTool, user.id).text)
-    assert [f["path"] for f in first["files"]] == ["a.md", "b.md"]
-    assert first["next_cursor"] == "b.md"
+    assert [f["path"] for f in first["files"]] == ["/a.md", "/b.md"]
+    assert first["next_cursor"] == "/b.md"
     second = json.loads(
         _call(MemoryListTool, user.id, cursor=first["next_cursor"]).text
     )
-    assert [f["path"] for f in second["files"]] == ["c.md"]
+    assert [f["path"] for f in second["files"]] == ["/c.md"]
     assert "next_cursor" not in second
 
 
@@ -157,10 +162,10 @@ def test_read_returns_content_and_version(user: User) -> None:
         ).text
     )["files"]
     assert [f["path"] for f in several] == [
-        "MEMORY.md",
-        "missing.md",
+        "/MEMORY.md",
+        "/missing.md",
         "../x.md",
-        "empty.md",
+        "/empty.md",
     ]
     assert "does not exist" in several[1]["error"]
     assert "not a valid memory path" in several[2]["error"]

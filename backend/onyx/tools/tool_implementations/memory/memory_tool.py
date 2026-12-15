@@ -40,7 +40,6 @@ from onyx.tools.interface import (
 )
 from onyx.tools.models import (
     CodeModeExposure,
-    CodeModeFunctionName,
     CodeModeResultKind,
     CodeModeResultSpec,
     MemoryFileInfo,
@@ -261,6 +260,15 @@ def entry_changes(before: str | None, after: str | None) -> tuple[list[str], lis
     return list((old - new).elements()), list((new - old).elements())
 
 
+_LIST_MARKER = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+
+
+def card_entries(lines: list[str]) -> list[JsonValue]:
+    """Entry lines as an approval card shows them: without their list
+    marker, such as `- `. The stored lines keep it."""
+    return [_LIST_MARKER.sub("", line, count=1) for line in lines]
+
+
 def check_memory_change(
     request: MemoryRequest, path: str, current: str | None, can_read: bool
 ) -> None:
@@ -353,6 +361,8 @@ class MemoryTool(Tool):
     STRICT: ClassVar[bool] = False
     # The function can remove entries, so a turn that asks gates it.
     REMOVES: ClassVar[bool] = False
+    # The command of the memory step that a call shows.
+    STEP_COMMAND: ClassVar[MemoryStepCommand]
     sequence_group = "memory"
 
     def __init__(
@@ -410,8 +420,17 @@ class MemoryTool(Tool):
             self.name, self.description, self.ARGUMENTS, strict=self.STRICT
         )
 
+    @classmethod
+    def step(
+        cls, arguments: Mapping[str, JsonValue]
+    ) -> tuple[MemoryStepCommand, str | None]:
+        """The step of a streamed or saved call: its command, and the file it
+        reads or changes."""
+        return cls.STEP_COMMAND, _step_path(arguments.get("path"))
+
 
 class MemoryListTool(MemoryTool):
+    STEP_COMMAND = "list"
     NAME = "memory_list"
     DESCRIPTION = MEMORY_LIST_DESCRIPTION
     ARGUMENTS = MemoryListArguments
@@ -461,7 +480,7 @@ class MemoryListTool(MemoryTool):
                 )[:MAX_PREVIEW_CHARS]
             entries.append(
                 MemoryFileInfo(
-                    path=file.path,
+                    path=f"/{file.path}",
                     size=len(file.memory_text),
                     updated_at=file.updated_at.isoformat(),
                     preview=preview,
@@ -469,7 +488,7 @@ class MemoryListTool(MemoryTool):
             )
         listing = MemoryListing(
             files=entries,
-            next_cursor=page[-1].path if len(files) > len(page) else None,
+            next_cursor=f"/{page[-1].path}" if len(files) > len(page) else None,
         )
         return ToolResult(
             content=listing.model_dump_json(exclude_none=True),
@@ -478,6 +497,7 @@ class MemoryListTool(MemoryTool):
 
 
 class MemoryReadTool(MemoryTool):
+    STEP_COMMAND = "read"
     NAME = "memory_read"
     DESCRIPTION = MEMORY_READ_DESCRIPTION
     ARGUMENTS = MemoryReadArguments
@@ -505,18 +525,18 @@ class MemoryReadTool(MemoryTool):
                 file = get_memory_file(self._user_id, path, db_session)
                 texts.append(
                     MemoryFileText(
-                        path=path,
-                        error=f"{path} does not exist. memory_list lists the files.",
+                        path=f"/{path}",
+                        error=f"/{path} does not exist. memory_list lists the files.",
                     )
                     if file is None
                     else MemoryFileText(
-                        path=path,
+                        path=f"/{path}",
                         content=file.memory_text,
                         version=memory_version(file.memory_text),
                         updated_at=file.updated_at.isoformat(),
                     )
                 )
-        read = [text.path for text in texts if text.error is None]
+        read = [text.path.removeprefix("/") for text in texts if text.error is None]
         return ToolResult(
             content=MemoryFiles(files=texts).model_dump_json(exclude_none=True),
             details=MemoryResult(
@@ -557,12 +577,12 @@ class MemoryChangeTool(MemoryTool):
         if len(added) >= len(removed):
             return None
         payload: dict[str, JsonValue] = (
-            {"delete file": path, "remove": list(removed)}
+            {"delete file": path, "remove": card_entries(removed)}
             if request.command == "delete"
-            else {"file": path, "remove": list(removed)}
+            else {"file": path, "remove": card_entries(removed)}
         )
         if added:
-            payload["replace with"] = list(added)
+            payload["replace with"] = card_entries(added)
         return ToolApprovalDetails(display_name="Remove from memory", payload=payload)
 
     @override
@@ -581,12 +601,15 @@ class MemoryChangeTool(MemoryTool):
         except MemoryToolError as error:
             return memory_error_result(error)
         return ToolResult(
-            content=saved.model_dump_json(),
+            content=saved.model_copy(
+                update={"path": f"/{saved.path}"}
+            ).model_dump_json(),
             details=MemoryResult(command=request.command, path=saved.path),
         )
 
 
 class MemoryWriteTool(MemoryChangeTool):
+    STEP_COMMAND = "write"
     NAME = "memory_write"
     DESCRIPTION = MEMORY_WRITE_DESCRIPTION
     ARGUMENTS = MemoryWriteArguments
@@ -594,6 +617,7 @@ class MemoryWriteTool(MemoryChangeTool):
 
 
 class MemoryStrReplaceTool(MemoryChangeTool):
+    STEP_COMMAND = "str_replace"
     NAME = "memory_str_replace"
     DESCRIPTION = MEMORY_STR_REPLACE_DESCRIPTION
     ARGUMENTS = MemoryStrReplaceArguments
@@ -601,29 +625,24 @@ class MemoryStrReplaceTool(MemoryChangeTool):
 
 
 class MemoryAppendTool(MemoryChangeTool):
+    STEP_COMMAND = "append"
     NAME = "memory_append"
     DESCRIPTION = MEMORY_APPEND_DESCRIPTION
     ARGUMENTS = MemoryAppendArguments
 
 
 class MemoryDeleteTool(MemoryChangeTool):
+    STEP_COMMAND = "delete"
     NAME = "memory_delete"
     DESCRIPTION = MEMORY_DELETE_DESCRIPTION
     ARGUMENTS = MemoryDeleteArguments
     REMOVES = True
+    code_mode_namespace = "memory"
+    code_mode_namespace_description = MEMORY_NAMESPACE_DESCRIPTION
 
     @property
     def code_mode_exposure(self) -> CodeModeExposure:
         return CodeModeExposure.DEFERRED
-
-    @property
-    def code_mode_function_name(self) -> CodeModeFunctionName:
-        return CodeModeFunctionName(
-            name="delete",
-            namespace="memory",
-            namespace_description=MEMORY_NAMESPACE_DESCRIPTION,
-            qualified_name=self.NAME,
-        )
 
 
 CLAUDE_MEMORY_TOOLS: tuple[type[MemoryTool], ...] = (
@@ -635,55 +654,42 @@ CLAUDE_MEMORY_TOOLS: tuple[type[MemoryTool], ...] = (
     MemoryDeleteTool,
 )
 
-# The OpenAI family's function, which plans its changes (bio_tool.py).
-BIO_TOOL_NAME = "bio"
 # The single memory tool that saved chats hold, in either shape.
 MEMORY_COMMAND_TOOL_NAME = "memory"
-_LEGACY_MEMORY_COMMAND: TypeAdapter[
+_SAVED_MEMORY_COMMAND: TypeAdapter[
     Literal["view", "create", "str_replace", "append", "insert", "delete", "rename"]
 ] = TypeAdapter(
     Literal["view", "create", "str_replace", "append", "insert", "delete", "rename"]
 )
-_STEP_COMMANDS: Mapping[str, MemoryStepCommand] = {
-    MemoryListTool.NAME: "list",
-    MemoryReadTool.NAME: "read",
-    MemoryWriteTool.NAME: "write",
-    MemoryStrReplaceTool.NAME: "str_replace",
-    MemoryAppendTool.NAME: "append",
-    MemoryDeleteTool.NAME: "delete",
-    BIO_TOOL_NAME: "remember",
-}
-# Every name a memory step has, in live and saved chats.
-MEMORY_STEP_TOOL_NAMES = frozenset({*_STEP_COMMANDS, MEMORY_COMMAND_TOOL_NAME})
 
 
 def memory_step(
-    name: str, arguments: Mapping[str, JsonValue]
+    arguments: Mapping[str, JsonValue],
 ) -> tuple[MemoryStepCommand, str | None] | None:
-    """The step of a streamed or saved memory call: its command and the file
-    it reads or changes, normalized where valid. The single `memory` tool of
-    saved chats names its command in `command`, with paths under /memories
-    in Claude's shape, and a rename names the new file in `new_path`. None
-    for a call that is no memory step."""
-    if name == MEMORY_COMMAND_TOOL_NAME:
-        try:
-            command: MemoryStepCommand = _LEGACY_MEMORY_COMMAND.validate_python(
-                arguments.get("command")
-            )
-        except ValidationError:
-            return None
-        path = arguments.get("new_path" if command == "rename" else "path")
-        if isinstance(path, str):
-            path = path.strip().strip("/")
-            path = "" if path == "memories" else path.removeprefix("memories/")
-    elif name in _STEP_COMMANDS:
-        command = _STEP_COMMANDS[name]
-        path = arguments.get("path")
-    else:
-        return None
-    if not isinstance(path, str) or not path:
-        return command, None
+    """The step of a saved call of the single `memory` tool: the command in
+    `command` and the file it reads or makes, with paths under /memories in
+    Claude's shape and a rename's file in `new_path`. None for an unknown
+    command."""
     try:
-        return command, normalize_memory_path(path)
+        command: MemoryStepCommand = _SAVED_MEMORY_COMMAND.validate_python(
+            arguments.get("command")
+        )
+    except ValidationError:
+        return None
+    path = arguments.get("new_path" if command == "rename" else "path")
+    if not isinstance(path, str):
+        return command, None
+    path = path.strip().strip("/")
+    return command, _step_path(
+        "" if path == "memories" else path.removeprefix("memories/")
+    )
+
+
+def _step_path(path: JsonValue) -> str | None:
+    """The file of a step: the call's path, normalized where valid."""
+    if not isinstance(path, str) or not path:
+        return None
+    try:
+        return normalize_memory_path(path)
     except MemoryToolError:
-        return command, path
+        return path

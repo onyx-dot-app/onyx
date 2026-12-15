@@ -181,7 +181,7 @@ a cached prompt prefix can be reused:
   and the namespace list. `change_reminders` adds a user-turn
   `<system-reminder>` before each later step whose snapshot differs, and at
   the end for the current step: namespaces added or removed, MEMORY.md
-  changed (with its whole text, which `memory_seen` counts as read), skills
+  changed (with its whole text), skills
   removed, with a changed description or added, and
   the whole list of integrations that skills need and the user cannot use,
   when that list changes. Reminders
@@ -455,7 +455,7 @@ request again with those markers, and the rest of the run does the same.
    prompt, `build_chat_prompt` builds no user-information message, so memories
    and preferences do not reach the model. `prompt_utils.prompt_has_user_info`
    is that gate; `ChatFeature` also uses it to leave MEMORY.md out of the
-   chat context snapshot and out of `memory_seen`.
+   chat context snapshot.
 10. `prompt-change-needs-eval` **Prompt wording and position change behaviour a
     lot.** Moving one sentence in the system prompt changed
     instruction-following from about 30% to about 90% (`chat/README.md`,

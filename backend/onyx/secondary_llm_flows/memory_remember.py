@@ -1,5 +1,5 @@
 """The remember planner: one model call that turns new information from a
-chat into memory changes, in the plan shape of the daily memory pass. The
+chat into memory changes, in the plan shape of the daily memory pass (`MemoryPlanCommand`). The
 `bio` function runs it once per call (memory/bio_tool.py)."""
 
 from pydantic import ValidationError
@@ -13,8 +13,7 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.prompts.memory_dreaming import REMEMBER_SYSTEM_PROMPT, REMEMBER_USER_PROMPT
-from onyx.secondary_llm_flows.models import RememberPlan
-from onyx.tools.models import MemoryArguments
+from onyx.secondary_llm_flows.models import MemoryPlanCommand, RememberPlan
 from onyx.tracing.flows import LLMFlow
 from onyx.utils.text_processing import parse_llm_json_response
 
@@ -27,7 +26,7 @@ class RememberPlanError(Exception):
 
 def plan_memory_changes(
     new_information: str, memory: str, llm: LLM
-) -> list[MemoryArguments]:
+) -> list[MemoryPlanCommand]:
     """The changes that record `new_information` in the memory files that
     `memory` shows. Raises RememberPlanError, and the model's errors."""
     response = llm.invoke(

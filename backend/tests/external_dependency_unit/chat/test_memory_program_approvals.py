@@ -68,24 +68,30 @@ ANA = "- Ana leads design\n- Ana likes tea"
 
 class ProgramScript:
     """The chat model runs one program, then answers with its result. The
-    remember planner, which shares the model, answers with `plan`."""
+    remember planner, which shares the model, answers with the plan of the
+    first key of `plans` in its prompt, and keeps each answered key."""
 
     def __init__(
-        self, family: ToolFamily, program: str, plan: list[dict[str, JsonValue]]
+        self,
+        family: ToolFamily,
+        program: str,
+        plans: dict[str, list[dict[str, JsonValue]]],
     ) -> None:
         self.family = family
         self.program = program
-        self.plan = plan
-        self.plans_made = 0
+        self.plans = plans
+        self.planned: list[str] = []
 
     def generate(
         self, request: GenerationRequest, _signal: CancellationSignal
     ) -> AssistantMessage:
         first = request.messages[0]
         if isinstance(first, SystemMessage) and first.text == REMEMBER_SYSTEM_PROMPT:
-            self.plans_made += 1
+            prompt = request.messages[-1].text
+            key = next(key for key in self.plans if key in prompt)
+            self.planned.append(key)
             return AssistantMessage(
-                content=[TextContent(text=json.dumps({"commands": self.plan}))]
+                content=[TextContent(text=json.dumps({"commands": self.plans[key]}))]
             )
         if request.messages and isinstance(request.messages[-1], ToolResultMessage):
             return AssistantMessage(
@@ -177,7 +183,10 @@ def _start(
             "r = await tools.memory_delete(path='/people/ana.md', "
             f"if_version='{memory_version(ANA)}')\nprint(r)",
             [],
-            {"delete file": "people/ana.md", "remove": ANA.splitlines()},
+            {
+                "delete file": "people/ana.md",
+                "remove": ["Ana leads design", "Ana likes tea"],
+            },
         ),
         (
             ToolFamily.CLAUDE,
@@ -185,7 +194,7 @@ def _start(
             f"content='- Prefers short answers', if_version='{memory_version(MEMORY)}')"
             "\nprint(r)",
             [],
-            {"file": "MEMORY.md", "remove": ["- Lives in Berlin"]},
+            {"file": "MEMORY.md", "remove": ["Lives in Berlin"]},
         ),
         (
             ToolFamily.OPENAI,
@@ -194,7 +203,7 @@ def _start(
             [{"command": "delete", "path": "people/ana.md"}],
             {
                 "remember": "Forget everything about Ana",
-                "remove": ANA.splitlines(),
+                "remove": ["Ana leads design", "Ana likes tea"],
             },
         ),
     ],
@@ -209,7 +218,7 @@ def test_a_removal_inside_a_program_waits_for_approval(
     card: dict[str, JsonValue],
 ) -> None:
     user, session = chat
-    script = ProgramScript(family, program, plan)
+    script = ProgramScript(family, program, {"": plan})
     stops = _start(monkeypatch, user, session, script)
     assert [stop.stop_reason for stop in stops] == [AWAITING_USER]
     with get_session_with_current_tenant() as db_session:
@@ -243,4 +252,66 @@ def test_a_removal_inside_a_program_waits_for_approval(
                 "- Prefers short answers"
             )
     # The approved bio call ran the plan its card showed, made once.
-    assert script.plans_made == (1 if family is ToolFamily.OPENAI else 0)
+    assert len(script.planned) == (1 if family is ToolFamily.OPENAI else 0)
+
+
+def test_gathered_bio_calls_run_one_at_a_time_in_program_order(
+    monkeypatch: pytest.MonkeyPatch, chat: tuple[User, ChatSession]
+) -> None:
+    """The first call's removal waits for approval and keeps its turn: the
+    second call plans and runs only after the first ran its approved plan,
+    so it does not change the file under that plan."""
+    user, session = chat
+    script = ProgramScript(
+        ToolFamily.OPENAI,
+        "import asyncio\na, b = await asyncio.gather("
+        "tools.bio(new_information='Forget where I live'), "
+        "tools.bio(new_information='The user keeps bees'))\n"
+        "print(a)\nprint(b)",
+        {
+            "Forget where I live": [
+                {
+                    "command": "str_replace",
+                    "path": "MEMORY.md",
+                    "old_str": "- Lives in Berlin",
+                    "new_str": "",
+                }
+            ],
+            "The user keeps bees": [
+                {"command": "append", "path": "MEMORY.md", "content": "- Keeps bees"}
+            ],
+        },
+    )
+    stops = _start(monkeypatch, user, session, script)
+    assert [stop.stop_reason for stop in stops] == [AWAITING_USER]
+    # Only the first call planned; the second waits behind it.
+    assert script.planned == ["Forget where I live"]
+    with get_session_with_current_tenant() as db_session:
+        [request] = db_session.scalars(
+            select(ApprovalRequest).where(ApprovalRequest.chat_session_id == session.id)
+        ).all()
+        assert request.arguments == {
+            "remember": "Forget where I live",
+            "remove": ["Lives in Berlin"],
+        }
+        assert memory_content(user.id, "MEMORY.md", db_session) == MEMORY
+        decide_approval(
+            approval_id=request.id,
+            body=ChatApprovalDecisionRequest(decision=ApprovalChoice.APPROVE_ONCE),
+            request=_NO_HEADERS,
+            user=user,
+            db_session=db_session,
+        )
+    response_id = request.chat_message_id
+
+    def complete() -> bool:
+        with get_session_with_current_tenant() as db_session:
+            message = db_session.get_one(ChatMessage, response_id)
+            return message.response_status == RunStatus.COMPLETE
+
+    _wait_until(complete, "the program's response completes")
+    assert script.planned == ["Forget where I live", "The user keeps bees"]
+    with get_session_with_current_tenant() as db_session:
+        assert memory_content(user.id, "MEMORY.md", db_session) == (
+            "- Prefers short answers\n- Keeps bees"
+        )

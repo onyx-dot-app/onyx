@@ -220,8 +220,8 @@ def change_reminders(  # noqa: C901
         # after the base always has it when it changes.
         memory = snapshot.memory
         if memory is not None and before.memory != memory:
-            # The whole text (MAX_MEMORY_INDEX_CHARS at most): the memory
-            # tool counts the current MEMORY.md as read.
+            # The whole text (MAX_MEMORY_INDEX_CHARS at most), so the
+            # model's MEMORY.md stays current.
             if before.memory is None or before.memory.index != memory.index:
                 parts.append(
                     MEMORY_CHANGED.format(text=memory.index or "(MEMORY.md is empty.)")

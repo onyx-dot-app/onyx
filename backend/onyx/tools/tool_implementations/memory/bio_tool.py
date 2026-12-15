@@ -34,7 +34,6 @@ from onyx.tools.models import (
     ToolContext,
 )
 from onyx.tools.tool_implementations.memory.memory_tool import (
-    BIO_TOOL_NAME,
     INCOGNITO_MESSAGE,
     NOBODY_TO_APPROVE_MESSAGE,
     MemoryRemovals,
@@ -42,6 +41,7 @@ from onyx.tools.tool_implementations.memory.memory_tool import (
     MemoryToolError,
     Replacement,
     apply_memory_command,
+    card_entries,
     check_memory_change,
     entry_changes,
     memory_error_result,
@@ -58,12 +58,12 @@ logger = setup_logger()
 
 
 class BioTool(MemoryTool):
-    NAME = BIO_TOOL_NAME
+    NAME = "bio"
+    STEP_COMMAND = "remember"
     DESCRIPTION = BIO_DESCRIPTION
     ARGUMENTS = BioArguments
     STRICT = True
     REMOVES = True
-    completes_arguments = True
 
     def __init__(
         self,
@@ -78,15 +78,17 @@ class BioTool(MemoryTool):
         toward the chat's usage."""
         super().__init__(tool_id, user_id, chat_session_id, removals, can_read)
         self._llm = llm
+        self.complete_arguments = self._with_plan
 
     @property
     def code_mode_result(self) -> CodeModeResultSpec:
-        return CodeModeResultSpec(kind=CodeModeResultKind.TEXT, annotation="str")
+        return CodeModeResultSpec(
+            kind=CodeModeResultKind.TEXT,
+            annotation="str",
+            returns="A short note that names the memory files that changed.",
+        )
 
-    @override
-    def complete_arguments(
-        self, arguments: dict[str, JsonValue]
-    ) -> dict[str, JsonValue]:
+    def _with_plan(self, arguments: dict[str, JsonValue]) -> dict[str, JsonValue]:
         """The arguments with the plan. Incognito is refused here, before the
         plan's model call; every call runs with a plan, so no change runs
         in incognito."""
@@ -156,15 +158,21 @@ class BioTool(MemoryTool):
             return None
         payload: dict[str, JsonValue] = {
             "remember": planned.new_information,
-            "remove": list(plan.removes),
+            "remove": card_entries(plan.removes),
         }
         if plan.replaces_with:
-            payload["replace with"] = list(plan.replaces_with)
+            payload["replace with"] = card_entries(plan.replaces_with)
         return ToolApprovalDetails(display_name="Remove from memory", payload=payload)
 
     @override
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
         plan = parse_tool_arguments(PlannedBioArguments, invocation.arguments).plan
+        if not plan.commands and not self._can_read:
+            return ToolResult(
+                content="Error: nothing was saved. The user turned off reading "
+                "memories, so bio can only add new entries.",
+                is_error=True,
+            )
         if not plan.commands:
             return ToolResult(
                 content="Memory already holds this, so nothing changed.",

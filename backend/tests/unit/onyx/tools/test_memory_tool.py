@@ -11,11 +11,10 @@ from onyx.agents.tools import ToolInvocation, ToolResult
 from onyx.db.enums import IncognitoRecordMode
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
-from onyx.secondary_llm_flows.models import RememberPlan
+from onyx.secondary_llm_flows.models import MemoryPlanCommand, RememberPlan
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
     CodeModeExposure,
-    MemoryArguments,
     MemoryStepCommand,
     ToolCallException,
     ToolContext,
@@ -208,7 +207,12 @@ def test_bio_in_incognito_plans_nothing(monkeypatch: pytest.MonkeyPatch) -> None
         lambda: IncognitoRecordMode.USAGE_ONLY,
     )
     with pytest.raises(ToolCallException, match="incognito"):
-        _bio().complete_arguments({"new_information": "The user keeps bees"})
+        _bio().prepare_arguments(
+            "call-1",
+            {"new_information": "The user keeps bees"},
+            CancellationSignal(),
+            run_id=None,
+        )
     planner.assert_not_called()
 
 
@@ -222,12 +226,12 @@ def _planned(plan: RememberPlan) -> dict[str, JsonValue]:
 def test_bio_asks_only_for_a_plan_that_removes_entries() -> None:
     bio = _bio()
     adds = RememberPlan(
-        commands=[MemoryArguments(command="append", path="MEMORY.md", content="- a")]
+        commands=[MemoryPlanCommand(command="append", path="MEMORY.md", content="- a")]
     )
     assert bio.approval_details(_planned(adds)) is None
     removes = RememberPlan(
         commands=[
-            MemoryArguments(
+            MemoryPlanCommand(
                 command="str_replace",
                 path="MEMORY.md",
                 old_str="- Phone 555-0100",
@@ -240,7 +244,7 @@ def test_bio_asks_only_for_a_plan_that_removes_entries() -> None:
     assert details is not None
     assert details.payload == {
         "remember": "Forget my old phone",
-        "remove": ["- Phone 555-0100"],
+        "remove": ["Phone 555-0100"],
     }
     # Arguments without a plan, as the model sent them, ask nothing.
     assert bio.approval_details({"new_information": "x"}) is None
@@ -251,7 +255,9 @@ def test_bio_with_nobody_to_ask_refuses_a_plan_that_removes_entries() -> None:
         _bio("refuse"),
         _planned(
             RememberPlan(
-                commands=[MemoryArguments(command="delete", path="projects/phone.md")],
+                commands=[
+                    MemoryPlanCommand(command="delete", path="projects/phone.md")
+                ],
                 removes=["- Phone 555-0100"],
             )
         ),
@@ -261,39 +267,45 @@ def test_bio_with_nobody_to_ask_refuses_a_plan_that_removes_entries() -> None:
 
 
 @pytest.mark.parametrize(
-    "name, arguments, step",
+    "tool, arguments, step",
     [
-        ("memory_list", {"path_prefix": "/projects"}, ("list", None)),
-        ("memory_read", {"path": "/projects/a.md"}, ("read", "projects/a.md")),
-        ("memory_read", {"path": ["a.md", "b.md"]}, ("read", None)),
-        ("memory_write", {"path": "/a.md"}, ("write", "a.md")),
-        ("memory_str_replace", {"path": "a.md"}, ("str_replace", "a.md")),
-        ("memory_append", {"path": "MEMORY.md"}, ("append", "MEMORY.md")),
-        ("memory_delete", {"path": "a.md"}, ("delete", "a.md")),
-        ("bio", {"new_information": "x"}, ("remember", None)),
-        # The single `memory` tool of saved chats, in either shape.
-        ("memory", {"command": "view", "path": None}, ("view", None)),
-        ("memory", {"command": "view", "path": "/memories"}, ("view", None)),
+        (MemoryListTool, {"path_prefix": "/projects"}, ("list", None)),
+        (MemoryReadTool, {"path": "/projects/a.md"}, ("read", "projects/a.md")),
+        (MemoryReadTool, {"path": ["a.md", "b.md"]}, ("read", None)),
+        (MemoryWriteTool, {"path": "/a.md"}, ("write", "a.md")),
+        (MemoryStrReplaceTool, {"path": "a.md"}, ("str_replace", "a.md")),
+        (MemoryAppendTool, {"path": "MEMORY.md"}, ("append", "MEMORY.md")),
+        (MemoryDeleteTool, {"path": "a.md"}, ("delete", "a.md")),
+        (BioTool, {"new_information": "x"}, ("remember", None)),
+    ],
+)
+def test_each_function_names_its_memory_step(
+    tool: type[MemoryTool],
+    arguments: dict[str, JsonValue],
+    step: tuple[MemoryStepCommand, str | None],
+) -> None:
+    assert tool.step(arguments) == step
+
+
+@pytest.mark.parametrize(
+    "arguments, step",
+    [
+        ({"command": "view", "path": None}, ("view", None)),
+        ({"command": "view", "path": "/memories"}, ("view", None)),
+        ({"command": "insert", "path": "/memories/a.md"}, ("insert", "a.md")),
         (
-            "memory",
-            {"command": "insert", "path": "/memories/a.md"},
-            ("insert", "a.md"),
-        ),
-        (
-            "memory",
             {"command": "rename", "old_path": "a.md", "new_path": "/memories/b.md"},
             ("rename", "b.md"),
         ),
-        ("memory", {"command": "move"}, None),
-        ("search_web", {"path": "a.md"}, None),
+        ({"command": "move"}, None),
     ],
 )
-def test_calls_name_their_memory_step(
-    name: str,
+def test_saved_calls_of_the_single_memory_tool_name_their_step(
     arguments: dict[str, JsonValue],
     step: tuple[MemoryStepCommand, str | None] | None,
 ) -> None:
-    assert memory_step(name, arguments) == step
+    """Saved chats hold the single `memory` tool in either shape."""
+    assert memory_step(arguments) == step
 
 
 def test_a_plan_is_made_once_per_call(monkeypatch: pytest.MonkeyPatch) -> None:

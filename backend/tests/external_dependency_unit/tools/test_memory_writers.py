@@ -57,7 +57,7 @@ def test_a_change_returns_the_new_version(user: User, db_session: Session) -> No
         user,
         {"path": "/MEMORY.md", "content": MEMORY, "if_version": "new"},
     )
-    assert json.loads(made.text) == {"path": "MEMORY.md", "version": VERSION}
+    assert json.loads(made.text) == {"path": "/MEMORY.md", "version": VERSION}
     added = _call(
         MemoryAppendTool,
         user,
@@ -314,27 +314,27 @@ def test_a_file_changed_and_changed_back_accepts_the_change(
             {},
             {
                 "delete file": "MEMORY.md",
-                "remove": ["- Prefers short answers", "- Lives in Berlin"],
+                "remove": ["Prefers short answers", "Lives in Berlin"],
             },
         ),
         (
             MemoryWriteTool,
             {"content": "- Prefers short answers"},
-            {"file": "MEMORY.md", "remove": ["- Lives in Berlin"]},
+            {"file": "MEMORY.md", "remove": ["Lives in Berlin"]},
         ),
         (
             MemoryWriteTool,
             {"content": "- Prefers bullet lists"},
             {
                 "file": "MEMORY.md",
-                "remove": ["- Prefers short answers", "- Lives in Berlin"],
-                "replace with": ["- Prefers bullet lists"],
+                "remove": ["Prefers short answers", "Lives in Berlin"],
+                "replace with": ["Prefers bullet lists"],
             },
         ),
         (
             MemoryStrReplaceTool,
             {"old_str": "- Lives in Berlin", "new_str": ""},
-            {"file": "MEMORY.md", "remove": ["- Lives in Berlin"]},
+            {"file": "MEMORY.md", "remove": ["Lives in Berlin"]},
         ),
     ],
 )
