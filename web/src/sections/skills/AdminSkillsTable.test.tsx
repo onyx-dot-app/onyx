@@ -91,10 +91,6 @@ const viewed = customFixture({
   published_version_number: null,
 });
 
-function memberHref(skill: Skill): string {
-  return `/app/customize/skills/${skill.id}`;
-}
-
 function renderTable(skills: Skill[]) {
   const onShare = jest.fn();
   const onOpen = jest.fn();
@@ -106,7 +102,6 @@ function renderTable(skills: Skill[]) {
       noun="skill"
       onOpen={onOpen}
       onShare={onShare}
-      memberHref={memberHref}
       emptyState={() => null}
     />
   );
@@ -201,6 +196,8 @@ test("at phone width a row shows only the name and menu", () => {
     within(row).getByRole("button", { name: "More for weekly-report" })
   ).toBeInTheDocument();
   expect(within(row).queryByText("Groups: Sales: Available")).toBeNull();
+  expect(within(row).queryByText("Made by members")).toBeNull();
+  expect(within(row).queryByText("v3 · v2 live")).toBeNull();
 });
 
 test("the group filter offers the groups of the chosen source", async () => {
@@ -390,7 +387,6 @@ test("a picked source that empties is dropped, and does not come back with its i
         noun="skill"
         onOpen={jest.fn()}
         onShare={jest.fn()}
-        memberHref={memberHref}
         emptyState={() => null}
       />
     );
@@ -445,7 +441,6 @@ test("the search matches a row's source as the source filter names it, and its a
         noun="skill"
         onOpen={jest.fn()}
         onShare={jest.fn()}
-        memberHref={memberHref}
         emptyState={() => null}
       />
     );
@@ -485,7 +480,6 @@ test("the search matches each word anywhere in a row's search text", async () =>
         noun="skill"
         onOpen={jest.fn()}
         onShare={jest.fn()}
-        memberHref={memberHref}
         emptyState={() => null}
       />
     );
@@ -547,7 +541,6 @@ test("a row's menu opens the upload of a new version and the versions, and copie
       onShare={jest.fn()}
       onUploadVersion={onUploadVersion}
       onOpenVersions={onOpenVersions}
-      memberHref={memberHref}
       emptyState={() => null}
     />
   );
@@ -569,13 +562,12 @@ test("a row's menu opens the upload of a new version and the versions, and copie
     screen.getByRole("menuitem", { name: "Copy link for members" })
   );
   expect(mockCopyText).toHaveBeenCalledWith(
-    "http://localhost/app/customize/skills/published"
+    "http://localhost/app/customize/plugins/published"
   );
 });
 
-test("a row the user only views offers no upload, versions or default access", async () => {
+test("a row the user only views offers no upload, versions or installation", async () => {
   const user = setupUser();
-  mockIsManager = true;
   render(
     <FilteredTable
       skills={[viewed]}
@@ -586,7 +578,6 @@ test("a row the user only views offers no upload, versions or default access", a
       onShare={jest.fn()}
       onUploadVersion={jest.fn()}
       onOpenVersions={jest.fn()}
-      memberHref={memberHref}
       emptyState={() => null}
     />
   );
@@ -598,11 +589,11 @@ test("a row the user only views offers no upload, versions or default access", a
   for (const name of ["Upload new version", "Version history"])
     expect(screen.queryByRole("menuitem", { name })).not.toBeInTheDocument();
   expect(
-    screen.queryByRole("menuitem", { name: /^Default access/ })
+    screen.queryByRole("menuitem", { name: /^Installation/ })
   ).not.toBeInTheDocument();
 });
 
-test("a plugin manager sets a row's default access from its menu", async () => {
+test("a plugin manager sets a row's installation from its menu", async () => {
   const user = setupUser();
   mockIsManager = true;
   mockUpdatePluginShares.mockResolvedValue(published);
@@ -611,7 +602,7 @@ test("a plugin manager sets a row's default access from its menu", async () => {
   await user.click(
     screen.getByRole("button", { name: "More for weekly-report" })
   );
-  await user.click(screen.getByRole("menuitem", { name: /^Default access/ }));
+  await user.click(screen.getByRole("menuitem", { name: /^Installation/ }));
   await user.click(screen.getByRole("menuitem", { name: /^Available/ }));
 
   expect(mockUpdatePluginShares).toHaveBeenCalledWith("published", {
@@ -619,7 +610,7 @@ test("a plugin manager sets a row's default access from its menu", async () => {
   });
 });
 
-test("a member who is no plugin manager gets no default access in the menu", async () => {
+test("a member who is no plugin manager gets no installation in the menu", async () => {
   const user = setupUser();
   renderTable([published]);
 
@@ -627,7 +618,7 @@ test("a member who is no plugin manager gets no default access in the menu", asy
     screen.getByRole("button", { name: "More for weekly-report" })
   );
   expect(
-    screen.queryByRole("menuitem", { name: /^Default access/ })
+    screen.queryByRole("menuitem", { name: /^Installation/ })
   ).not.toBeInTheDocument();
 });
 
@@ -638,7 +629,7 @@ test("the audience filter keeps the rows that reach that audience", async () => 
   await user.click(
     screen.getByRole("combobox", { name: "Filter by audience" })
   );
-  await user.click(screen.getByRole("option", { name: "Only creator" }));
+  await user.click(screen.getByRole("option", { name: "Only the owner" }));
 
   expect(screen.getByRole("row", { name: "Open sql-helper" })).toBeVisible();
   expect(
@@ -653,4 +644,89 @@ test("the audience filter keeps the rows that reach that audience", async () => 
   expect(
     screen.queryByRole("row", { name: "Open sql-helper" })
   ).not.toBeInTheDocument();
+});
+
+test("the level a row already has saves nothing", async () => {
+  const user = setupUser();
+  mockIsManager = true;
+  renderTable([published]);
+
+  await user.click(
+    screen.getByRole("button", { name: "More for weekly-report" })
+  );
+  await user.click(screen.getByRole("menuitem", { name: /^Installation/ }));
+  await user.click(screen.getByRole("menuitem", { name: /^Required/ }));
+
+  expect(mockUpdatePluginShares).not.toHaveBeenCalled();
+});
+
+test("a plugin of a personal marketplace offers no installation, and a synced plugin no upload", async () => {
+  const user = setupUser();
+  mockIsManager = true;
+  const synced = customFixture({
+    id: "synced",
+    name: "synced-kit",
+    kind: "plugin",
+    user_permission: "EDITOR",
+    content_locked: true,
+    marketplace: githubMarketplace({ id: "m-personal", personal: true }),
+  });
+  render(
+    <FilteredTable
+      skills={[synced]}
+      search={{ value: "", onChange: jest.fn(), placeholder: "Search" }}
+      enablement={{ isPending: () => false, enabledOf: () => true }}
+      noun="plugin"
+      onOpen={jest.fn()}
+      onShare={jest.fn()}
+      onUploadVersion={jest.fn()}
+      onOpenVersions={jest.fn()}
+      emptyState={() => null}
+    />
+  );
+
+  await user.click(screen.getByRole("button", { name: "More for synced-kit" }));
+  expect(
+    screen.getByRole("menuitem", { name: "Version history" })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("menuitem", { name: "Upload new version" })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("menuitem", { name: /^Installation/ })
+  ).not.toBeInTheDocument();
+});
+
+test("a row that is one skill of a plugin only opens", async () => {
+  const user = setupUser();
+  mockIsManager = true;
+  render(
+    <FilteredTable
+      skills={[published]}
+      search={{ value: "", onChange: jest.fn(), placeholder: "Search" }}
+      enablement={{ isPending: () => false, enabledOf: () => true }}
+      noun="skill"
+      onOpen={jest.fn()}
+      onShare={jest.fn()}
+      pluginOf={() => "agent-teams"}
+      emptyState={() => null}
+    />
+  );
+
+  await user.click(
+    screen.getByRole("button", { name: "More for weekly-report" })
+  );
+  expect(
+    screen.getAllByRole("menuitem").map((item) => item.textContent)
+  ).toEqual(["View details"]);
+});
+
+test("the Skills table has no Capabilities column", () => {
+  renderTable([published]);
+  expect(
+    screen.queryByRole("columnheader", { name: "Capabilities" })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("columnheader", { name: "Marketplace" })
+  ).toBeInTheDocument();
 });

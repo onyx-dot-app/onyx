@@ -16928,22 +16928,22 @@
       },
       "uploadVersion": "Importer une nouvelle version",
       "versionHistory": "Historique des versions",
-      "defaultAccess": {
-        "title": "Accès par défaut",
-        "saved": "L'accès par défaut de {name} a été modifié.",
-        "failed": "Impossible de modifier l'accès par défaut de {name}."
-      },
       "copyLink": {
         "label": "Copier le lien pour les membres",
-        "copied": "Lien copié."
+        "copied": "Lien copié.",
+        "failed": "Impossible de copier le lien."
       },
       "audienceFilter": {
         "label": "Filtrer par audience",
-        "all": "Toute audience",
+        "all": "Toutes les audiences",
         "everyone": "Tout le monde",
-        "specific": "Personnes spécifiques",
-        "creator": "Créateur uniquement",
-        "none": "Personne"
+        "specific": "Personnes ou groupes",
+        "creator": "Le propriétaire seul",
+        "none": "Non disponible"
+      },
+      "installation": {
+        "saved": "Le paramètre d'installation de {name} a été modifié.",
+        "failed": "Impossible de modifier le paramètre d'installation de {name}."
       }
     },
     "takenName": {

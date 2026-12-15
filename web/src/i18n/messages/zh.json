@@ -16928,22 +16928,22 @@
       },
       "uploadVersion": "上传新版本",
       "versionHistory": "版本历史",
-      "defaultAccess": {
-        "title": "默认访问权限",
-        "saved": "已更改 {name} 的默认访问权限。",
-        "failed": "无法更改 {name} 的默认访问权限。"
-      },
       "copyLink": {
         "label": "复制成员链接",
-        "copied": "链接已复制。"
+        "copied": "链接已复制。",
+        "failed": "无法复制链接。"
       },
       "audienceFilter": {
         "label": "按受众筛选",
-        "all": "任何受众",
+        "all": "所有受众",
         "everyone": "所有人",
-        "specific": "特定人员",
-        "creator": "仅创建者",
-        "none": "无人"
+        "specific": "人员或群组",
+        "creator": "仅所有者",
+        "none": "不可用"
+      },
+      "installation": {
+        "saved": "已更改 {name} 的安装设置。",
+        "failed": "无法更改 {name} 的安装设置。"
       }
     },
     "takenName": {

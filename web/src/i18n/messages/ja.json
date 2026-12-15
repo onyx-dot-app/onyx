@@ -16928,22 +16928,22 @@
       },
       "uploadVersion": "新しいバージョンをアップロード",
       "versionHistory": "バージョン履歴",
-      "defaultAccess": {
-        "title": "デフォルトのアクセス",
-        "saved": "{name} のデフォルトのアクセスを変更しました。",
-        "failed": "{name} のデフォルトのアクセスを変更できませんでした。"
-      },
       "copyLink": {
         "label": "メンバー用のリンクをコピー",
-        "copied": "リンクをコピーしました。"
+        "copied": "リンクをコピーしました。",
+        "failed": "リンクをコピーできませんでした。"
       },
       "audienceFilter": {
         "label": "対象で絞り込む",
-        "all": "すべての対象",
+        "all": "すべての対象者",
         "everyone": "全員",
-        "specific": "特定のユーザー",
-        "creator": "作成者のみ",
-        "none": "なし"
+        "specific": "ユーザーまたはグループ",
+        "creator": "所有者のみ",
+        "none": "利用不可"
+      },
+      "installation": {
+        "saved": "{name} のインストール設定を変更しました。",
+        "failed": "{name} のインストール設定を変更できませんでした。"
       }
     },
     "takenName": {

@@ -58,8 +58,8 @@ export const NO_ADMIN_SKILLS_FILTERS: AdminSkillsFilters = {
 };
 
 interface AdminSkillsTableProps {
-  /** Every row. The table's source filter, group filter and search narrow
-   * them. A built-in row only opens. */
+  /** Every row. The table's filters and search narrow them. A built-in row
+   * only opens. */
   skills: readonly Skill[];
   /** The search text, kept by the page. A change keeps the selected rows
    * that stay visible. */
@@ -76,8 +76,6 @@ interface AdminSkillsTableProps {
   onUploadVersion?: (skill: CustomSkill) => void;
   /** Opens the versions of a row. Left out, no row offers it. */
   onOpenVersions?: (skill: CustomSkill) => void;
-  /** The address of a row's page for a member, for Copy link. */
-  memberHref: (skill: Skill) => string;
   /** The table's name. @default "Custom skills" */
   label?: string;
   /** The plugin of a row that is one skill of a plugin; that row only
@@ -87,8 +85,8 @@ interface AdminSkillsTableProps {
   emptyState: (filtered: boolean) => ReactNode;
 }
 
-/** The admin table of skills or plugins, with its source and group filters,
- * search and bulk actions. Options of the group filter follow the source
+/** The admin table of skills or plugins, with its source, group and audience
+ * filters, search and bulk actions. Options of the group filter follow the source
  * filter. */
 export default function AdminSkillsTable({
   skills,
@@ -101,7 +99,6 @@ export default function AdminSkillsTable({
   onShare,
   onUploadVersion,
   onOpenVersions,
-  memberHref,
   label,
   pluginOf = () => null,
   emptyState,
@@ -221,14 +218,60 @@ export default function AdminSkillsTable({
   const sourceCopy = useTranslations("customize.skills");
   const { isMobile } = useScreenSize();
   const rowMenu = useAdminRowMenu({
+    noun,
     pluginOf,
     onOpen,
     onShare,
     onDelete: (skill) => bulk.confirmDelete([skill]),
     onUploadVersion,
     onOpenVersions,
-    memberHref,
   });
+
+  const capabilities: TableColumn<Skill> = {
+    kind: "display",
+    id: "capabilities",
+    title: t("columns.capabilities"),
+    width: { weight: 16 },
+    cell: (skill) => {
+      const counts = [
+        {
+          id: "skills",
+          icon: SvgBlocks,
+          count: skill.plugin?.skills.length ?? 0,
+        },
+        {
+          id: "integrations",
+          icon: SvgPlug,
+          count: skill.plugin?.needs.length ?? 0,
+        },
+        { id: "hooks", icon: SvgZap, count: skill.plugin?.hooks.length ?? 0 },
+      ] as const;
+      const shown = counts.filter((part) => part.count > 0);
+      if (shown.length === 0)
+        return (
+          <Text font="main-ui-body" color="text-03">
+            —
+          </Text>
+        );
+      return (
+        <Section
+          flexDirection="row"
+          justifyContent="start"
+          gap={1}
+          height="auto"
+        >
+          {shown.map((part) => (
+            <Tag
+              key={part.id}
+              icon={part.icon}
+              title={format.number(part.count)}
+              tooltip={t(`capabilities.${part.id}`, { count: part.count })}
+            />
+          ))}
+        </Section>
+      );
+    },
+  };
 
   const columns: TableColumn<Skill>[] = [
     {
@@ -306,51 +349,8 @@ export default function AdminSkillsTable({
         </Text>
       ),
     },
-    {
-      kind: "display",
-      id: "capabilities",
-      title: t("columns.capabilities"),
-      width: { weight: 16 },
-      cell: (skill) => {
-        const counts = [
-          {
-            id: "skills",
-            icon: SvgBlocks,
-            count: skill.plugin?.skills.length ?? 0,
-          },
-          {
-            id: "integrations",
-            icon: SvgPlug,
-            count: skill.plugin?.needs.length ?? 0,
-          },
-          { id: "hooks", icon: SvgZap, count: skill.plugin?.hooks.length ?? 0 },
-        ] as const;
-        const shown = counts.filter((part) => part.count > 0);
-        if (shown.length === 0)
-          return (
-            <Text font="main-ui-body" color="text-03">
-              —
-            </Text>
-          );
-        return (
-          <Section
-            flexDirection="row"
-            justifyContent="start"
-            gap={1}
-            height="auto"
-          >
-            {shown.map((part) => (
-              <Tag
-                key={part.id}
-                icon={part.icon}
-                title={format.number(part.count)}
-                tooltip={t(`capabilities.${part.id}`, { count: part.count })}
-              />
-            ))}
-          </Section>
-        );
-      },
-    },
+    // A skill has no skills, integrations or hooks of its own to count.
+    ...(noun === "plugin" ? [capabilities] : []),
     {
       kind: "data",
       id: "updated",
@@ -400,13 +400,12 @@ export default function AdminSkillsTable({
         });
   }
 
-  // A phone shows the name, the checkbox and the menu.
   const phoneColumns = columns
     .filter(
       (column) =>
         column.kind === "qualifier" ||
         column.kind === "actions" ||
-        (column.kind === "data" && "field" in column)
+        (column.kind === "data" && "field" in column && column.field === "name")
     )
     .map((column) =>
       column.kind === "data" ? { ...column, weight: 100 } : column
@@ -420,10 +419,7 @@ export default function AdminSkillsTable({
         items={[...rows]}
         columns={isMobile ? phoneColumns : columns}
         getRowId={(skill) => skill.id}
-        initialColumnVisibility={{
-          updated: false,
-          capabilities: noun === "plugin",
-        }}
+        initialColumnVisibility={{ updated: false }}
         selectionBehavior="multi-select"
         values={bulk.selectedIds}
         onSelectionChange={bulk.select}

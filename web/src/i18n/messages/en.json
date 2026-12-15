@@ -16928,22 +16928,22 @@
       },
       "uploadVersion": "Upload new version",
       "versionHistory": "Version history",
-      "defaultAccess": {
-        "title": "Default access",
-        "saved": "Changed the default access of {name}.",
-        "failed": "Could not change the default access of {name}."
-      },
       "copyLink": {
         "label": "Copy link for members",
-        "copied": "Link copied."
+        "copied": "Link copied.",
+        "failed": "Could not copy the link."
       },
       "audienceFilter": {
         "label": "Filter by audience",
-        "all": "Any audience",
+        "all": "All audiences",
         "everyone": "Everyone",
-        "specific": "Specific people",
-        "creator": "Only creator",
-        "none": "No one"
+        "specific": "People or groups",
+        "creator": "Only the owner",
+        "none": "Not available"
+      },
+      "installation": {
+        "saved": "Changed the installation setting of {name}.",
+        "failed": "Could not change the installation setting of {name}."
       }
     },
     "takenName": {

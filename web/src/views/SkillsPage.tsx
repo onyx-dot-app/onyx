@@ -31,7 +31,6 @@ import { useSettings } from "@/lib/settings/hooks";
 import { usePluginEnablement, useRefreshPluginLists } from "@/lib/skills/hooks";
 import {
   adminSkillHref,
-  skillHref,
   pluginHref,
   pluginSkillHref,
   newSkillHref,
@@ -188,12 +187,6 @@ export default function AdminSkillsPage() {
             }}
             pluginOf={(skill) => pluginRows.get(skill.id)?.plugin.name ?? null}
             onShare={setShareTarget}
-            memberHref={(skill) => {
-              const row = pluginRows.get(skill.id);
-              return row
-                ? pluginSkillHref(pluginHref(row.plugin.id), row.path)
-                : skillHref(skill.id);
-            }}
             emptyState={(filtered) => (
               <IllustrationContent
                 illustration={SvgNoResult}

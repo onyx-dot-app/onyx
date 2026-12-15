@@ -20,6 +20,7 @@ import {
   marketplacesHref,
   pluginHref,
   pluginsHref,
+  uploadPluginVersionHref,
   CUSTOMIZE_SUBVIEW_PARAMS,
 } from "@/lib/customize/paths";
 import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
@@ -264,12 +265,11 @@ export default function CustomizePluginsPage() {
             onOpen={(skill) => openPlugin(skill.id)}
             onShare={setSharing}
             onUploadVersion={(skill) =>
-              navigation.go(`${pluginHref(skill.id, undefined, panel)}?upload=`)
+              navigation.go(uploadPluginVersionHref(skill.id, panel))
             }
             onOpenVersions={(skill) =>
               navigation.go(pluginHref(skill.id, "versions", panel))
             }
-            memberHref={(skill) => pluginHref(skill.id)}
           />
         )}
         {modals}

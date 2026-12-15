@@ -15,11 +15,13 @@ import {
 } from "@opal/icons";
 import { toast } from "@opal/layouts";
 import { copyText } from "@opal/utils";
+import { pluginHref, skillHref } from "@/lib/customize/paths";
 import { updatePluginShares } from "@/lib/skills/api";
 import {
   useInstallationPolicyCopy,
   useRefreshPluginLists,
   useSkillLimitCopy,
+  type PluginNoun,
 } from "@/lib/skills/hooks";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import {
@@ -36,31 +38,31 @@ import type {
 import { Permission } from "@/lib/types";
 
 interface AdminRowMenuOptions {
+  noun: PluginNoun;
   /** The plugin of a row that is one skill of a plugin. That row only opens. */
   pluginOf: (skill: Skill) => string | null;
   onOpen: (skill: Skill) => void;
   onShare: (skill: CustomSkill) => void;
   onDelete: (skill: CustomSkill) => void;
-  /** Opens the upload of a new version. Left out, the menu has no such row. */
+  /** Opens the upload of a new version. Left out, the menu has no such item. */
   onUploadVersion?: (skill: CustomSkill) => void;
-  /** Opens the versions of the row. Left out, the menu has no such row. */
+  /** Opens the versions of the row. Left out, the menu has no such item. */
   onOpenVersions?: (skill: CustomSkill) => void;
-  /** The address of the row's page for a member, for Copy link. */
-  memberHref: (skill: Skill) => string;
 }
 
 /** The "…" menu of a row of an admin table of skills or plugins. */
 export function useAdminRowMenu({
+  noun,
   pluginOf,
   onOpen,
   onShare,
   onDelete,
   onUploadVersion,
   onOpenVersions,
-  memberHref,
 }: AdminRowMenuOptions): (skill: Skill) => DropdownMenuItem[] {
   const t = useTranslations("skills.adminTable");
   const menuCopy = useTranslations("customize.skills.menu");
+  const shareCopy = useTranslations("skills.modals.share");
   const policyCopy = useInstallationPolicyCopy();
   const { describeError } = useSkillLimitCopy();
   const refresh = useRefreshPluginLists();
@@ -68,23 +70,24 @@ export function useAdminRowMenu({
     Permission.MANAGE_PLUGINS
   );
 
-  async function setDefaultAccess(
+  async function setInstallation(
     skill: CustomSkill,
     policy: SkillInstallationPolicy | null
   ): Promise<void> {
+    if (policy === skill.installation_policy) return;
     try {
       await updatePluginShares(skill.id, { installation_policy: policy });
     } catch (error) {
       toast.error(
-        describeError(error, t("defaultAccess.failed", { name: skill.name }))
+        describeError(error, t("installation.failed", { name: skill.name }))
       );
       return;
     }
-    toast.success(t("defaultAccess.saved", { name: skill.name }));
+    toast.success(t("installation.saved", { name: skill.name }));
     refresh();
   }
 
-  function defaultAccessView(skill: CustomSkill): DropdownView {
+  function installationView(skill: CustomSkill): DropdownView {
     const inherit = {
       scope: "skill" as const,
       policy: skill.default_installation_policy,
@@ -101,19 +104,18 @@ export function useAdminRowMenu({
         {
           kind: "action",
           id: "back",
-          pinned: true,
           icon: SvgChevronLeft,
-          title: t("defaultAccess.title"),
+          title: shareCopy("installation.title"),
           onSelect: (views) => views.pop(),
         },
         ...choices.map(
           (policy): DropdownMenuItem => ({
             kind: "action",
-            id: `access-${policy ?? "inherit"}`,
+            id: `installation-${policy ?? "inherit"}`,
             icon: policy === skill.installation_policy ? SvgCheck : undefined,
             title: policyCopy.label(policy, inherit),
             description: policyCopy.description(policy),
-            onSelect: () => void setDefaultAccess(skill, policy),
+            onSelect: () => void setInstallation(skill, policy),
           })
         ),
       ],
@@ -121,7 +123,13 @@ export function useAdminRowMenu({
   }
 
   async function copyLink(skill: Skill): Promise<void> {
-    await copyText(new URL(memberHref(skill), window.location.origin).href);
+    const href = noun === "plugin" ? pluginHref(skill.id) : skillHref(skill.id);
+    try {
+      await copyText(new URL(href, window.location.origin).href);
+    } catch {
+      toast.error(t("copyLink.failed"));
+      return;
+    }
     toast.success(t("copyLink.copied"));
   }
 
@@ -133,9 +141,12 @@ export function useAdminRowMenu({
       title: t("viewDetails"),
       onSelect: () => onOpen(skill),
     };
-    // A built-in and a skill of a plugin change on their own pages.
+    // A built-in cannot change, and a plugin's skill changes with its plugin.
     if (!isCustomSkill(skill) || pluginOf(skill) !== null) return [open];
     const manages = canManageSkill(skill);
+    const shares = canShareSkill(skill);
+    const effective =
+      skill.installation_policy ?? skill.default_installation_policy;
     const items: DropdownMenuItem[] = [open];
     // A synced plugin gets its versions from its repository.
     if (onUploadVersion && manages && !skill.content_locked)
@@ -154,19 +165,18 @@ export function useAdminRowMenu({
         title: t("versionHistory"),
         onSelect: () => onOpenVersions(skill),
       });
-    const effective =
-      skill.installation_policy ?? skill.default_installation_policy;
-    if (isOrganizationManager && manages)
+    // The server takes no install setting for a personal marketplace's plugin.
+    if (isOrganizationManager && shares)
       items.push({
         kind: "action",
-        id: "default-access",
+        id: "installation",
         icon: SvgUsers,
-        title: t("defaultAccess.title"),
+        title: shareCopy("installation.title"),
         description:
           effective === null ? undefined : policyCopy.label(effective),
-        onSelect: (views) => views.push(defaultAccessView(skill)),
+        onSelect: (views) => views.push(installationView(skill)),
       });
-    if (canShareSkill(skill))
+    if (shares)
       items.push({
         kind: "action",
         id: "share",
@@ -174,27 +184,29 @@ export function useAdminRowMenu({
         title: t("share"),
         onSelect: () => onShare(skill),
       });
-    items.push({
-      kind: "action",
-      id: "copy-link",
-      icon: SvgLink,
-      title: t("copyLink.label"),
-      onSelect: () => void copyLink(skill),
-    });
-    items.push({
-      kind: "group",
-      items: [
-        {
-          kind: "action",
-          id: "delete",
-          icon: SvgXCircle,
-          title: menuCopy("uninstall"),
-          danger: true,
-          disabled: !skill.can_delete,
-          onSelect: () => onDelete(skill),
-        },
-      ],
-    });
+    items.push(
+      {
+        kind: "action",
+        id: "copy-link",
+        icon: SvgLink,
+        title: t("copyLink.label"),
+        onSelect: () => void copyLink(skill),
+      },
+      {
+        kind: "group",
+        items: [
+          {
+            kind: "action",
+            id: "delete",
+            icon: SvgXCircle,
+            title: menuCopy("uninstall"),
+            danger: true,
+            disabled: !skill.can_delete,
+            onSelect: () => onDelete(skill),
+          },
+        ],
+      }
+    );
     return items;
   };
 }

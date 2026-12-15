@@ -16928,22 +16928,22 @@
       },
       "uploadVersion": "새 버전 업로드",
       "versionHistory": "버전 기록",
-      "defaultAccess": {
-        "title": "기본 액세스",
-        "saved": "{name}의 기본 액세스를 변경했습니다.",
-        "failed": "{name}의 기본 액세스를 변경하지 못했습니다."
-      },
       "copyLink": {
         "label": "구성원용 링크 복사",
-        "copied": "링크를 복사했습니다."
+        "copied": "링크를 복사했습니다.",
+        "failed": "링크를 복사하지 못했습니다."
       },
       "audienceFilter": {
         "label": "대상으로 필터링",
-        "all": "모든 대상",
+        "all": "모든 대상자",
         "everyone": "모든 사용자",
-        "specific": "특정 사용자",
-        "creator": "만든 사람만",
-        "none": "없음"
+        "specific": "사용자 또는 그룹",
+        "creator": "소유자만",
+        "none": "사용 불가"
+      },
+      "installation": {
+        "saved": "{name}의 설치 설정을 변경했습니다.",
+        "failed": "{name}의 설치 설정을 변경하지 못했습니다."
       }
     },
     "takenName": {

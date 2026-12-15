@@ -510,7 +510,7 @@ describe("admin page", () => {
     await user.click(
       screen.getByRole("combobox", { name: "Filter by audience" })
     );
-    await user.click(screen.getByRole("option", { name: "Only creator" }));
+    await user.click(screen.getByRole("option", { name: "Only the owner" }));
     expect(
       screen.queryByRole("row", { name: "Open pub-kit" })
     ).not.toBeInTheDocument();

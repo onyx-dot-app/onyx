@@ -38,6 +38,7 @@ import {
   pluginSkillHref,
   pluginsHref,
   skillHref,
+  uploadPluginVersionHref,
   type PluginPageTab,
 } from "@/lib/customize/paths";
 import { usePluginDetail } from "@/lib/plugins/hooks";
@@ -457,7 +458,8 @@ export default function MemberPluginDetailPage({
             id: "upload",
             icon: SvgUploadCloud,
             title: t("actions.uploadVersion"),
-            onSelect: () => navigation.go(`${base}?upload=`),
+            onSelect: () =>
+              navigation.go(uploadPluginVersionHref(pluginId, panel)),
           },
         ]
       : []),
