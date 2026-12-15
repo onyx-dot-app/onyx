@@ -1293,7 +1293,6 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       show(button === toggle.lastChild);
       if (!table.hidden) fillTable(chart);
     });
-    card.classList.add("onyx-has-toggle");
     card.insertBefore(toggle, card.firstChild);
     box.appendChild(table);
   }
