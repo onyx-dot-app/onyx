@@ -3,9 +3,7 @@ title: "Confluence overview"
 description: "Index Confluence pages, comments, and attachments"
 ---
 
-The Confluence connector indexes pages that its connector account can view. It also indexes page comments, labels,
-last editors, hierarchy, and attachments when you enable **Include Attachments**. After the first full sync,
-Onyx checks for updates every 30 minutes by default. You can change the refresh interval under **Schedule**.
+The Confluence connector indexes pages that its connector account can view. It also indexes page comments, labels, last editors, hierarchy, and attachments when you enable **Include Attachments**. After the first full sync, Onyx checks for updates every 30 minutes by default. You can change the refresh interval under **Schedule**.
 
 ## Choose your deployment
 
@@ -19,30 +17,22 @@ Onyx checks for updates every 30 minutes by default. You can change the refresh 
 - Follow [Confluence Data Center and Server setup](./confluence-data-center) for a self-managed site.
 
 <Warning>
-  Atlassian ended support for Confluence Server on February 15, 2024.
-  Onyx still uses the Data Center integration path for Server,
-  but Atlassian recommends migration to Cloud or Data Center.
-  See Atlassian's [Server end-of-support notice](https://www.atlassian.com/licensing/server-end-of-support).
+  Atlassian ended support for Confluence Server on February 15, 2024. Onyx still uses the Data Center integration path for Server, but Atlassian recommends migration to Cloud or Data Center. See Atlassian's [Server end-of-support notice](https://www.atlassian.com/licensing/server-end-of-support).
 </Warning>
 
 ## Configure the connector in Onyx
 
-First, complete the authentication steps in the guide for your deployment.
-Then open **Admin Panel → Connectors** and select **Confluence**.
+First, complete the authentication steps in the guide for your deployment. Then open **Admin Panel → Connectors** and select **Confluence**.
 
 <Steps>
   <Step title="Set the deployment and URL">
-    Under **Index Configurations**, choose **Confluence Cloud** or **Confluence Data Center**.
-    The deployment decides which account form Onyx shows in the next step.
+    Under **Index Configurations**, choose **Confluence Cloud** or **Confluence Data Center**. The deployment decides which account form Onyx shows in the next step.
 
-    - **Site URL**: For Cloud, include `/wiki`. For Data Center or Server, enter the site root or configured context
-    path. Do not add `/rest/api`.
-    - **Scoped API Token**: Enable this only for a Confluence Cloud API token that you created with scopes.
-    Leave it off for a classic Cloud token and for Data Center or Server.
+    - **Site URL**: For Cloud, include `/wiki`. For Data Center or Server, enter the site root or configured context path. Do not add `/rest/api`.
+    - **Scoped API Token**: Enable this only for a Confluence Cloud API token that you created with scopes. Leave it off for a classic Cloud token and for Data Center or Server.
 
     ![Confluence Cloud connector settings](/assets/admins/connectors/confluence/connector-form-cloud.webp)
   </Step>
-
   <Step title="Connect a Confluence account">
     Under **Authentication Account**, select **New Confluence Account** and enter the token from your deployment guide.
 
@@ -52,7 +42,6 @@ Then open **Admin Panel → Connectors** and select **Confluence**.
 
     ![Confluence account form](/assets/admins/connectors/confluence/credential-form.webp)
   </Step>
-
   <Step title="Choose what to index">
     Choose one tab:
 
@@ -62,35 +51,20 @@ Then open **Admin Panel → Connectors** and select **Confluence**.
     | **Select Spaces/Pages** | Add one or more space keys or URLs under **Spaces**, page IDs or URLs under **Pages**, or both. Keep **Include Child Pages** on to index every page nested under the named pages. |
     | **CQL Query** | Index pages returned by a custom Confluence Query Language query. Select **Test Query** to run it before you create the connector. |
 
-    A CQL query must use `type=page` as its only content-type filter. Do not add `order by`, `lastModified`,
-    or other date filters. Onyx adds its own time filters during incremental sync, and yours can break them.
-    Onyx still retrieves comments and enabled attachments for the returned pages.
-    See Atlassian's [CQL
-    documentation](https://developer.atlassian.com/server/confluence/advanced-searching-using-cql/).
+    A CQL query must use `type=page` as its only content-type filter. Do not add `order by`, `lastModified`, or other date filters. Onyx adds its own time filters during incremental sync, and yours can break them. Onyx still retrieves comments and enabled attachments for the returned pages. See Atlassian's [CQL documentation](https://developer.atlassian.com/server/confluence/advanced-searching-using-cql/).
   </Step>
-
   <Step title="Choose attachment processing">
-    Keep **Include Attachments** enabled to index files and images attached to the indexed pages.
-    Image attachments also need image processing enabled under **Admin Panel → Index Settings**.
-    Disable attachment processing when you want only page text and comments.
+    Keep **Include Attachments** enabled to index files and images attached to the indexed pages. Image attachments also need image processing enabled under **Admin Panel → Index Settings**. Disable attachment processing when you want only page text and comments.
 
-    An attachment larger than 10 MB, or whose extracted text is longer than 200,000 characters, is skipped.
-    Set `CONFLUENCE_CONNECTOR_ATTACHMENT_SIZE_THRESHOLD` and `CONFLUENCE_CONNECTOR_ATTACHMENT_CHAR_COUNT_THRESHOLD` to
-    change these limits.
+    An attachment larger than 10 MB, or whose extracted text is longer than 200,000 characters, is skipped. Set `CONFLUENCE_CONNECTOR_ATTACHMENT_SIZE_THRESHOLD` and `CONFLUENCE_CONNECTOR_ATTACHMENT_CHAR_COUNT_THRESHOLD` to change these limits.
   </Step>
-
   <Step title="Choose who can see the pages">
-    Under **Document Access**, choose **Everyone in Your Organization**, **Specific Groups**,
-    or **Sync with Confluence**. **Sync with Confluence** mirrors Confluence space permissions, page restrictions,
-    and inherited ancestor restrictions.
+    Under **Document Access**, choose **Everyone in Your Organization**, **Specific Groups**, or **Sync with Confluence**. **Sync with Confluence** mirrors Confluence space permissions, page restrictions, and inherited ancestor restrictions.
 
     **Specific Groups** and **Sync with Confluence** are available on Onyx Cloud and Enterprise Edition.
   </Step>
-
   <Step title="Create and verify">
-    **Create Connector** is enabled once the required [connection checks](#connection-checks) pass. Select it,
-    then open **Admin Panel → Indexing Status**, select the connector,
-    and wait for the first indexing attempt to complete. Then search for a known page in Onyx.
+    **Create Connector** is enabled once the required [connection checks](#connection-checks) pass. Select it, then open **Admin Panel → Indexing Status**, select the connector, and wait for the first indexing attempt to complete. Then search for a known page in Onyx.
   </Step>
 </Steps>
 
@@ -109,8 +83,7 @@ Each check reads from Confluence with the selected account, so a failure points 
 | Read page restrictions, Read space permissions, Read anonymous access, Read user emails | **Sync with Confluence** only. The account can read restrictions, space permissions, and user emails. |
 | List users, Group membership | **Sync with Confluence** only. The account can list Confluence users and their groups. |
 
-The permission checks run again before each scheduled permission sync,
-so an account that loses access stops the sync instead of hiding pages.
+The permission checks run again before each scheduled permission sync, so an account that loses access stops the sync instead of hiding pages.
 
 You can set **Run Checks Every** under **Schedule** to repeat the checks on a timer.
 
@@ -122,19 +95,13 @@ Onyx applies the closest read restriction in this order:
 - The closest restricted ancestor page.
 - The page's space permissions.
 
-Onyx maps users by email address. A missing, hidden, masked,
-or different email address prevents a Confluence identity from matching an Onyx user.
-Test at least one page with each restriction pattern that your site uses.
+Onyx maps users by email address. A missing, hidden, masked, or different email address prevents a Confluence identity from matching an Onyx user. Test at least one page with each restriction pattern that your site uses.
 
-The first indexing attempt indexes the pages. The first permission sync runs after it,
-and Onyx repeats document permission sync and group sync every 30 minutes by default.
-Set `CONFLUENCE_PERMISSION_DOC_SYNC_FREQUENCY` and `CONFLUENCE_PERMISSION_GROUP_SYNC_FREQUENCY` (seconds)
-to change them.
+The first indexing attempt indexes the pages. The first permission sync runs after it, and Onyx repeats document permission sync and group sync every 30 minutes by default. Set `CONFLUENCE_PERMISSION_DOC_SYNC_FREQUENCY` and `CONFLUENCE_PERMISSION_GROUP_SYNC_FREQUENCY` (seconds) to change them.
 
 ## Skip pages by label
 
-Set `CONFLUENCE_CONNECTOR_LABELS_TO_SKIP` to a comma-separated list of Confluence labels.
-Onyx does not index a page that carries one of these labels.
+Set `CONFLUENCE_CONNECTOR_LABELS_TO_SKIP` to a comma-separated list of Confluence labels. Onyx does not index a page that carries one of these labels.
 
 ## Troubleshooting
 

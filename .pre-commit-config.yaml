@@ -691,12 +691,12 @@ repos:
         files: ^mobile/.*\.(ts|tsx|js|jsx|json|css)$
 
       - id: format-docs
-        name: format_docs.py --check
-        entry: python3 documentation/scripts/format_docs.py --check --paths
+        name: mint format (documentation)
+        # mint format takes no paths: it formats every MDX file below the working directory.
+        entry: bash -c 'cd documentation && bunx mint@4.2.1159 format'
         language: system
-        types_or: [markdown, mdx]
-        files: ^documentation/
-        require_serial: true
+        pass_filenames: false
+        files: ^documentation/.*\.mdx$
 
       - id: docs-connector-grid
         name: documentation connector grid is current

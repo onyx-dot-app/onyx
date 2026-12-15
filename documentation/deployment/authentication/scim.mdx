@@ -8,19 +8,15 @@ import EnterpriseEditionInfo from "/snippets/enterprise-edition-info.mdx";
 
 <EnterpriseEditionInfo />
 
-SCIM (System for Cross-domain Identity Management) lets your identity provider create, update,
-and deactivate Onyx users and groups for you. Onyx supports SCIM 2.0 with Okta and Microsoft Entra ID.
+SCIM (System for Cross-domain Identity Management) lets your identity provider create, update, and deactivate Onyx users and groups for you. Onyx supports SCIM 2.0 with Okta and Microsoft Entra ID.
 
-SCIM is not a sign-in method.
-Users still sign in with a password or an [SSO provider](/deployment/authentication/sso_providers).
-Use SCIM together with SSO so that accounts exist before the first sign-in and go away when a user leaves.
+SCIM is not a sign-in method. Users still sign in with a password or an [SSO provider](/deployment/authentication/sso_providers). Use SCIM together with SSO so that accounts exist before the first sign-in and go away when a user leaves.
 
 ## What SCIM Does
 
 - **Provisioning**: creates an Onyx user when you assign the person to the SCIM app.
 - **Updates**: keeps the name, email, and active status in sync.
-- **Deprovisioning**:
-  deactivates the Onyx user when you unassign the person or deactivate them in the identity provider.
+- **Deprovisioning**: deactivates the Onyx user when you unassign the person or deactivate them in the identity provider.
 - **Group sync**: creates Onyx user groups from the identity provider's groups and keeps the members in sync.
 
 Users that SCIM manages show **SCIM synced** at **Admin Panel → Permissions → Users**.
@@ -33,22 +29,19 @@ Users that SCIM manages show **SCIM synced** at **Admin Panel → Permissions �
 
 The identity provider authenticates with this token as a bearer token. The token does not expire.
 
-To replace the token, click **Regenerate Token**. The old token stops working at once.
-Update the identity provider with the new token.
+To replace the token, click **Regenerate Token**. The old token stops working at once. Update the identity provider with the new token.
 
 ## Configure Your Identity Provider
 
 Use these values in the identity provider's SCIM settings:
 
 - **Base URL / Tenant URL**: `https://<your-onyx-domain>/scim/v2`
-- **Authentication**: Bearer token (Okta: **HTTP Header**; Entra ID: **Secret Token**),
-  with the token from the previous step.
+- **Authentication**: Bearer token (Okta: **HTTP Header**; Entra ID: **Secret Token**), with the token from the previous step.
 - **Unique identifier**: `userName` (email).
 
 <Tabs>
   <Tab title="Okta">
-    1. Open your Onyx app integration in the Okta admin console. If you use the Onyx OIDC or SAML app,
-    enable SCIM on its **General** tab.
+    1. Open your Onyx app integration in the Okta admin console. If you use the Onyx OIDC or SAML app, enable SCIM on its **General** tab.
     2. On the **Provisioning** tab, click **Configure API Integration** and enable it.
     3. Set **SCIM connector base URL** to `https://<your-onyx-domain>/scim/v2`.
     4. Set **Unique identifier field for users** to `userName` and **Authentication Mode** to **HTTP Header**. Paste the token.
@@ -56,7 +49,6 @@ Use these values in the identity provider's SCIM settings:
     6. Under **Provisioning → To App**, enable **Create Users**, **Update User Attributes**, and **Deactivate Users**.
     7. Assign users and push groups on the **Assignments** and **Push Groups** tabs.
   </Tab>
-
   <Tab title="Microsoft Entra ID">
     1. In the Entra admin center, open your Onyx enterprise application and select **Provisioning**.
     2. Set **Provisioning Mode** to **Automatic**.
@@ -75,48 +67,44 @@ Use these values in the identity provider's SCIM settings:
 ## Behavior Notes
 
 - Onyx matches a SCIM user to an existing Onyx account by email. The existing account is adopted and keeps its data.
-- SCIM cannot move or adopt an admin or group manager account. Change the user's role in Onyx first,
-  or manage that account by hand.
-- A deactivated user cannot sign in. Their chats and data stay in Onyx.
-  Reactivate the user in the identity provider to restore access.
-- Groups that SCIM manages are user groups in **Admin Panel → Permissions → Groups**.
-  Edit the members in the identity provider, not in Onyx.
+- SCIM cannot move or adopt an admin or group manager account. Change the user's role in Onyx first, or manage that account by hand.
+- A deactivated user cannot sign in. Their chats and data stay in Onyx. Reactivate the user in the identity provider to restore access.
+- Groups that SCIM manages are user groups in **Admin Panel → Permissions → Groups**. Edit the members in the identity provider, not in Onyx.
 - Provisioned users count toward your seat limit.
 
 ## Supported Attributes
 
-Onyx publishes its schema at `/scim/v2/Schemas`, `/scim/v2/ResourceTypes`, and `/scim/v2/ServiceProviderConfig`.
-These discovery endpoints do not need a token.
+Onyx publishes its schema at `/scim/v2/Schemas`, `/scim/v2/ResourceTypes`, and `/scim/v2/ServiceProviderConfig`. These discovery endpoints do not need a token.
 
 ### User Attributes
 
-| Attribute                                    | Onyx field                            |
-| -------------------------------------------- | ------------------------------------- |
-| `userName`                                   | Email (unique identifier)             |
-| `name.givenName`, `name.familyName`, `name.formatted` | Display name                 |
-| `emails[].value`                             | Email                                 |
-| `active`                                     | Active or deactivated                 |
-| `externalId`                                 | Identity provider ID                  |
-| `department`, `manager` (enterprise extension) | Stored for the user                 |
+| Attribute | Onyx field |
+| --- | --- |
+| `userName` | Email (unique identifier) |
+| `name.givenName`, `name.familyName`, `name.formatted` | Display name |
+| `emails[].value` | Email |
+| `active` | Active or deactivated |
+| `externalId` | Identity provider ID |
+| `department`, `manager` (enterprise extension) | Stored for the user |
 
 ### Group Attributes
 
-| Attribute          | Onyx field                   |
-| ------------------ | ---------------------------- |
-| `displayName`      | Group name                   |
-| `members[]`        | Group members (by user ID)   |
-| `externalId`       | Identity provider ID         |
+| Attribute | Onyx field |
+| --- | --- |
+| `displayName` | Group name |
+| `members[]` | Group members (by user ID) |
+| `externalId` | Identity provider ID |
 
 ### Supported Operations
 
-| Feature            | Supported                                          |
-| ------------------ | -------------------------------------------------- |
-| Users and Groups   | `GET`, `POST`, `PUT`, `PATCH`, `DELETE`            |
-| Filtering          | Yes, for example `userName eq "jane@example.com"`  |
-| Pagination         | Yes, up to 500 results per page                    |
-| PATCH              | Yes                                                |
-| Bulk operations    | No                                                 |
-| Sorting            | No                                                 |
-| Change password    | No                                                 |
+| Feature | Supported |
+| --- | --- |
+| Users and Groups | `GET`, `POST`, `PUT`, `PATCH`, `DELETE` |
+| Filtering | Yes, for example `userName eq "jane@example.com"` |
+| Pagination | Yes, up to 500 results per page |
+| PATCH | Yes |
+| Bulk operations | No |
+| Sorting | No |
+| Change password | No |
 
 `DELETE /scim/v2/Users/{id}` deactivates the user. It does not remove the account or its data.

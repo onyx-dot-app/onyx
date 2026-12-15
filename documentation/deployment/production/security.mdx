@@ -19,18 +19,13 @@ A floating `latest` tag is risky:
 - The API server runs database migrations when it starts. One new pod can change the schema under older pods.
 - A Helm rollback does not revert the database schema.
 
-With a pinned tag, an upgrade occurs only when you change `global.version`. For release notes,
-see the [Changelog](/changelog).
+With a pinned tag, an upgrade occurs only when you change `global.version`. For release notes, see the [Changelog](/changelog).
 
 ## Replace the bundled ingress controller
 
-Kubernetes [retired Ingress NGINX](https://kubernetes.io/blog/2026/03/30/kubernetes-v1-36-sneak-peek/).
-The bundled controller no longer receives security updates.
-Set up a supported ingress controller before you [turn off the bundled
-controller](/deployment/production/external_services#per-service-notes).
+Kubernetes [retired Ingress NGINX](https://kubernetes.io/blog/2026/03/30/kubernetes-v1-36-sneak-peek/). The bundled controller no longer receives security updates. Set up a supported ingress controller before you [turn off the bundled controller](/deployment/production/external_services#per-service-notes).
 
-Until you replace the bundled controller, keep HTTP/2 disabled to mitigate CVE-2026-123007 and CVE-2026-123633.
-Chart version 0.9.54 disables HTTP/2 by default. Set the value explicitly if you upgrade with `--reuse-values`:
+Until you replace the bundled controller, keep HTTP/2 disabled to mitigate CVE-2026-123007 and CVE-2026-123633. Chart version 0.9.54 disables HTTP/2 by default. Set the value explicitly if you upgrade with `--reuse-values`:
 
 ```yaml values.yaml
 nginx:
@@ -41,9 +36,7 @@ nginx:
 
 Disabling HTTP/2 does not update the controller image or fix other NGINX vulnerabilities.
 
-After the upgrade, check that the controller pods restarted.
-If `nginx.controller.updateStrategy.type` is `OnDelete` for a DaemonSet, delete the old controller pods one at a time.
-Wait for each replacement pod to be ready before you delete the next one.
+After the upgrade, check that the controller pods restarted. If `nginx.controller.updateStrategy.type` is `OnDelete` for a DaemonSet, delete the old controller pods one at a time. Wait for each replacement pod to be ready before you delete the next one.
 
 In all other cases, run this command if the pods did not restart:
 
@@ -62,14 +55,13 @@ Every section under `auth` accepts `existingSecret`. The chart then reads from y
 | `auth.postgresql` | `username`, `password` | The default password is `postgres`. Replace it. |
 | `auth.redis` | `redis_password` | The default password is `password`. Replace it. |
 | `auth.objectstorage` | `s3_aws_access_key_id`, `s3_aws_secret_access_key` | The object store uses this pair as its admin keys. |
-| `auth.opensearch` | `opensearch_admin_username`, `opensearch_admin_password` | |
+| `auth.opensearch` | `opensearch_admin_username`, `opensearch_admin_password` |  |
 | `auth.userauth` | `user_auth_secret` | Signs password-reset tokens and login state. Onyx does not start without it. |
 | `auth.metricsAuth` | `metrics_auth_token` | Protects `/metrics` on the API and MCP servers. |
 | `auth.smtp` | `smtp_pass` | Off by default. |
 
 <Warning>
-  Set the bundled service passwords before the first install.
-  The bundled OpenSearch reads its admin password only when it first starts, so a later change does not rotate it.
+  Set the bundled service passwords before the first install. The bundled OpenSearch reads its admin password only when it first starts, so a later change does not rotate it.
 </Warning>
 
 Create a Secret, then point the chart at it:
@@ -88,8 +80,7 @@ auth:
 
 ### External Secrets Operator
 
-If you use [External Secrets Operator](https://external-secrets.io/), the chart can create one `ExternalSecret`.
-You must install the operator and a `SecretStore` or `ClusterSecretStore` first.
+If you use [External Secrets Operator](https://external-secrets.io/), the chart can create one `ExternalSecret`. You must install the operator and a `SecretStore` or `ClusterSecretStore` first.
 
 ```yaml values.yaml
 externalSecret:
@@ -142,8 +133,7 @@ Apply the same settings to the other components in the table.
 
 ### Run as non-root
 
-The backend image (`onyx-backend`) contains an `onyx` user with UID 1001, but the image does not select it.
-Without an override, the API server, Celery workers, bots, and MCP server run as root.
+The backend image (`onyx-backend`) contains an `onyx` user with UID 1001, but the image does not select it. Without an override, the API server, Celery workers, bots, and MCP server run as root.
 
 To run as non-root, set the user in the pod and container security contexts:
 
@@ -174,18 +164,10 @@ celery_shared:
 
 ## Service accounts
 
-Onyx pods use the `default` ServiceAccount of the namespace. To change this, set `serviceAccount.create` to `true`,
-or set `serviceAccount.name`.
+Onyx pods use the `default` ServiceAccount of the namespace. To change this, set `serviceAccount.create` to `true`, or set `serviceAccount.name`.
 
-- With [chat sandbox pods](/deployment/local/kubernetes#chat-sandboxes) (on by default in Onyx v6 and later),
-  the API server and the Celery workers use their ServiceAccount token to manage the pods.
-  Keep `serviceAccount.automount: true`.
-- Without chat sandbox pods (`harnessSandbox.enabled: false`, or `craft.sandboxRuntime: off`),
-  the API server and the Celery workers do not call the Kubernetes API, unless `logExport.kubernetes.enabled` is `true`.
-  Then the API server reads pod logs and events for the log export, and it needs its token. If both are off,
-  you can create a dedicated ServiceAccount without a token. The sandbox proxy,
-  which runs with Firecracker or with sandbox pods, uses its own ServiceAccount (`sandboxProxy.serviceAccount`),
-  so this setting does not change it:
+- With [chat sandbox pods](/deployment/local/kubernetes#chat-sandboxes) (on by default in Onyx v6 and later), the API server and the Celery workers use their ServiceAccount token to manage the pods. Keep `serviceAccount.automount: true`.
+- Without chat sandbox pods (`harnessSandbox.enabled: false`, or `craft.sandboxRuntime: off`), the API server and the Celery workers do not call the Kubernetes API, unless `logExport.kubernetes.enabled` is `true`. Then the API server reads pod logs and events for the log export, and it needs its token. If both are off, you can create a dedicated ServiceAccount without a token. The sandbox proxy, which runs with Firecracker or with sandbox pods, uses its own ServiceAccount (`sandboxProxy.serviceAccount`), so this setting does not change it:
 
 ```yaml values.yaml
 # Only when chat sandbox pods and Kubernetes log export are off
@@ -196,8 +178,7 @@ serviceAccount:
 
 ## Other defaults to keep
 
-- `/metrics` returns `401` until you set `auth.metricsAuth`. Do not set `configMap.DISABLE_METRICS_AUTH` on a
-  network that users can reach.
+- `/metrics` returns `401` until you set `auth.metricsAuth`. Do not set `configMap.DISABLE_METRICS_AUTH` on a network that users can reach.
 - The API docs (`/docs`, `/openapi.json`) are off. Do not set `configMap.ENABLE_PUBLIC_DOCS` unless you need them.
 
 ## Network policies
@@ -289,6 +270,4 @@ spec:
         - { protocol: TCP, port: 443 }
 ```
 
-Policy 3 assumes an ingress controller in the `ingress-nginx` namespace. The bundled NGINX (`nginx.enabled` is `true`)
-runs in the Onyx namespace and receives traffic from the load balancer. In that case,
-change policy 3 to allow the load balancer or node addresses.
+Policy 3 assumes an ingress controller in the `ingress-nginx` namespace. The bundled NGINX (`nginx.enabled` is `true`) runs in the Onyx namespace and receives traffic from the load balancer. In that case, change policy 3 to allow the load balancer or node addresses.

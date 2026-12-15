@@ -4,9 +4,7 @@ description: "Scrape Onyx Prometheus metrics and set alerts for a self-hosted de
 icon: "chart-mixed"
 ---
 
-Self-hosted Onyx exposes Prometheus metrics for the API server, the MCP server, and the background workers.
-Use them to build dashboards and alerts for request latency, database connections, background tasks, connector health,
-search, and license seats.
+Self-hosted Onyx exposes Prometheus metrics for the API server, the MCP server, and the background workers. Use them to build dashboards and alerts for request latency, database connections, background tasks, connector health, search, and license seats.
 
 ## Metrics endpoints
 
@@ -39,44 +37,29 @@ Each background worker serves its metrics on its own port:
   <Tab title="Kubernetes (Helm)">
     <Steps>
       <Step title="Set the metrics token">
-        Set `auth.metricsAuth.enabled: true` and set `auth.metricsAuth.values.metrics_auth_token`.
-        Generate a value with `openssl rand -hex 32`. Helm install and upgrade fail if the token is empty.
-        To use a secret that you manage, set `auth.metricsAuth.existingSecret` instead.
-        See [Security Hardening](/deployment/production/security#credentials).
+        Set `auth.metricsAuth.enabled: true` and set `auth.metricsAuth.values.metrics_auth_token`. Generate a value with `openssl rand -hex 32`. Helm install and upgrade fail if the token is empty. To use a secret that you manage, set `auth.metricsAuth.existingSecret` instead. See [Security Hardening](/deployment/production/security#credentials).
       </Step>
-
       <Step title="Create the ServiceMonitors">
-        Set `monitoring.serviceMonitors.enabled: true`. This needs the Prometheus Operator CRDs.
-        Use `monitoring.serviceMonitors.labels` to match the `serviceMonitorSelector` of your Prometheus resource.
-        If Prometheus runs in a different namespace,
-        its `serviceMonitorNamespaceSelector` must also select the Onyx namespace.
-        The API and MCP ServiceMonitors send the metrics token automatically.
+        Set `monitoring.serviceMonitors.enabled: true`. This needs the Prometheus Operator CRDs. Use `monitoring.serviceMonitors.labels` to match the `serviceMonitorSelector` of your Prometheus resource. If Prometheus runs in a different namespace, its `serviceMonitorNamespaceSelector` must also select the Onyx namespace. The API and MCP ServiceMonitors send the metrics token automatically.
       </Step>
-
       <Step title="Add the dashboards (optional)">
-        Set `monitoring.grafana.dashboards.enabled: true` to deploy Grafana dashboard ConfigMaps.
-        The Grafana sidecar must watch the Onyx namespace for the label `grafana_dashboard=1`.
+        Set `monitoring.grafana.dashboards.enabled: true` to deploy Grafana dashboard ConfigMaps. The Grafana sidecar must watch the Onyx namespace for the label `grafana_dashboard=1`.
       </Step>
     </Steps>
   </Tab>
-
   <Tab title="Other deployments">
     <Steps>
       <Step title="Set the metrics token">
         Set `METRICS_AUTH_TOKEN` on the API server and the MCP server to a random secret.
       </Step>
-
       <Step title="Configure Prometheus">
-        Scrape the API and MCP servers with the header `Authorization: Bearer <METRICS_AUTH_TOKEN>`.
-        In a Prometheus scrape config, use the `authorization` block.
-        Scrape the worker ports from inside the container network.
+        Scrape the API and MCP servers with the header `Authorization: Bearer <METRICS_AUTH_TOKEN>`. In a Prometheus scrape config, use the `authorization` block. Scrape the worker ports from inside the container network.
       </Step>
     </Steps>
   </Tab>
 </Tabs>
 
-If `METRICS_AUTH_TOKEN` is not set, the API and MCP `/metrics` endpoints return `401` for every request.
-Set `DISABLE_METRICS_AUTH=true` only on a network that users cannot reach.
+If `METRICS_AUTH_TOKEN` is not set, the API and MCP `/metrics` endpoints return `401` for every request. Set `DISABLE_METRICS_AUTH=true` only on a network that users cannot reach.
 
 ## Configuration
 
@@ -169,5 +152,4 @@ onyx_license_expires_timestamp_seconds - time() < 14 * 86400
 - [Security Hardening](/deployment/production/security): the metrics token and other credentials.
 - [High Availability and Scaling](/deployment/production/high_availability): autoscale workers on `onyx_queue_depth`.
 - [Audit Logs & SIEM Integration](/admins/auditing/audit_logs): forward security events to a SIEM.
-- [Firecracker Monitoring](/deployment/kubernetes/craft-firecracker-monitoring): metrics, dashboard,
-  and alerts for the Firecracker host agent.
+- [Firecracker Monitoring](/deployment/kubernetes/craft-firecracker-monitoring): metrics, dashboard, and alerts for the Firecracker host agent.
