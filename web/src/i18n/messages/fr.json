@@ -12366,6 +12366,7 @@
       },
       "widget": {
         "label": "Visuel",
+        "drawing": "Dessin en cours",
         "notice": {
           "stopped": "Arrêté",
           "failed": "Impossible de dessiner ce visuel",

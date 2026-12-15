@@ -12366,6 +12366,7 @@
       },
       "widget": {
         "label": "Visual",
+        "drawing": "Desenhando",
         "notice": {
           "stopped": "Interrompido",
           "failed": "Não foi possível desenhar este visual",

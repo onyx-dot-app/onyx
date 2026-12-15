@@ -692,6 +692,46 @@ visualTest(
   }
 );
 
+// An empty element that a script fills once the code is complete: the
+// first third of the arguments holds the element and part of the script.
+const SCRIPT_FILLED_WIDGET =
+  '<div id="k" class="grid"></div><script>' +
+  'const kpis = [["Revenue", "$190k"], ["Growth", "+12%"], ["Churn", "2.1%"]];' +
+  Array.from({ length: 12 }, (_, i) => `const unused${i} = ${i};`).join("") +
+  "document.getElementById('k').innerHTML = kpis.map(([l, v]) => " +
+  "'<div class=\"tile\"><span class=\"label\">' + l + '</span><span class=\"stat\">' + v + '</span></div>').join('');" +
+  "</script>";
+
+visualTest(
+  "a visual with nothing to draw yet shows a placeholder until it draws @code-mode",
+  async ({ chatPage, sessionId }) => {
+    await chatPage.goto(sessionId);
+    const gate = mockLlmNonce();
+    await askForVisual(chatPage, "kpis", SCRIPT_FILLED_WIDGET, {
+      pause: gate,
+    });
+    try {
+      const visual = new ChatVisual(chatPage.messageRows.last());
+      await expect(visual.card).toHaveAttribute("data-state", "streaming");
+      await expect(visual.iframe).toHaveAttribute("data-ready", "true");
+      await expect(visual.placeholder).toBeVisible();
+      await expect(visual.placeholder).toHaveAttribute("aria-busy", "true");
+      // The placeholder alone gives the card its height.
+      const [card, drawing] = await Promise.all([
+        visual.card.boundingBox(),
+        visual.placeholder.boundingBox(),
+      ]);
+      expect(Math.round(card!.height)).toBe(Math.round(drawing!.height));
+
+      await releaseMockLlmGate(gate);
+      await expect(visual.frameText(".stat").first()).toHaveText("$190k");
+      await expect(visual.placeholder).toHaveCount(0);
+    } finally {
+      await releaseMockLlmGate(gate);
+    }
+  }
+);
+
 visualTest(
   "a chart that loads Chart.js from a public CDN draws with the frame's copy",
   async ({ chatPage, sessionId }) => {

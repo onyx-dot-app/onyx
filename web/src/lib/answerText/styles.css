@@ -483,6 +483,18 @@ pre[class*="language-"] {
   opacity: 1;
 }
 
+/* While the visual shows nothing yet, the frame lies over the 120px drawing
+   placeholder, so it keeps a size and draws, and adds no height. */
+.answer-widget {
+  position: relative;
+}
+.answer-widget-frame[data-drawing] {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  height: 120px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .answer-widget-frame {
     transition: none;

@@ -12366,6 +12366,7 @@
       },
       "widget": {
         "label": "Visualisierung",
+        "drawing": "Wird gezeichnet",
         "notice": {
           "stopped": "Gestoppt",
           "failed": "Diese Visualisierung konnte nicht gezeichnet werden",

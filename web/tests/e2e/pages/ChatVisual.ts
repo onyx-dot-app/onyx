@@ -15,6 +15,8 @@ export class ChatVisual {
   readonly iframe: Locator;
   readonly frame: FrameLocator;
   readonly notice: Locator;
+  /** The placeholder while the visual has nothing to draw yet. */
+  readonly placeholder: Locator;
 
   /** `scope` holds the card, such as one message row. */
   constructor(scope: Locator, index = 0) {
@@ -23,6 +25,7 @@ export class ChatVisual {
     this.iframe = this.card.locator("iframe");
     this.frame = this.card.frameLocator("iframe");
     this.notice = this.card.getByRole("status");
+    this.placeholder = this.card.getByRole("status", { name: "Drawing" });
   }
 
   /** Makes the chat follow the system theme, before the page loads. */

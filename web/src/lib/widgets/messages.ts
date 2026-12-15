@@ -17,7 +17,8 @@ const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]|(?![\t\n])\p{Cc}/gu;
 /** A message from a visual's frame to the chat page. */
 export type WidgetMessage =
   | { type: "ready" }
-  | { type: "size"; height: number }
+  /** `drawn`: the content has a height, so the visual shows something. */
+  | { type: "size"; height: number; drawn: boolean }
   | { type: "alive" }
   | { type: "leaving" }
   | { type: "error" }
@@ -73,6 +74,7 @@ export function parseWidgetMessage(
           WIDGET_MAX_HEIGHT,
           Math.max(WIDGET_MIN_HEIGHT, Math.ceil(height))
         ),
+        drawn: height > 0,
       };
     }
     case "prompt": {

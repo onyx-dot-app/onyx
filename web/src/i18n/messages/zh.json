@@ -12366,6 +12366,7 @@
       },
       "widget": {
         "label": "可视化",
+        "drawing": "正在绘制",
         "notice": {
           "stopped": "已停止",
           "failed": "无法绘制此可视化",

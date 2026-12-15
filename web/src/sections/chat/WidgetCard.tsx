@@ -13,6 +13,7 @@ import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { Button, Text } from "@opal/components";
 import { SvgAlertCircle } from "@opal/icons";
+import { BlockLoader } from "@opal/loaders";
 import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollContainerContext";
 import { readThemeTokens } from "@/lib/appearance/themeTokens";
 import {
@@ -89,6 +90,7 @@ export const WidgetCard = memo(function WidgetCard({
   const [lost, setLost] = useState(false);
   const [runtimeError, setRuntimeError] = useState(false);
   const [height, setHeight] = useState(WIDGET_MIN_HEIGHT);
+  const [drawn, setDrawn] = useState(false);
   const [unsent, setUnsent] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
   // The theme mode the frame last got, in its document or a message.
@@ -189,6 +191,7 @@ export const WidgetCard = memo(function WidgetCard({
             shownHeight.current = message.height;
             setHeight(message.height);
           }
+          setDrawn(message.drawn);
           return;
         case "error":
           setRuntimeError(true);
@@ -301,6 +304,10 @@ export const WidgetCard = memo(function WidgetCard({
           ? t("notice.runtimeError")
           : null;
 
+  // While the model writes a visual that shows nothing yet, such as an
+  // empty element that a script fills at the end, a placeholder stands in.
+  const drawing = state === "streaming" && !drawn && !lost;
+
   return (
     <div
       ref={setElement}
@@ -310,6 +317,7 @@ export const WidgetCard = memo(function WidgetCard({
       tabIndex={-1}
       className="answer-widget"
     >
+      {drawing && <BlockLoader label={t("drawing")} />}
       {!lost &&
         (mount ? (
           <iframe
@@ -327,10 +335,13 @@ export const WidgetCard = memo(function WidgetCard({
             {...{ csp: widgetContentPolicy(window.location.origin) }}
             className="answer-widget-frame"
             data-ready={ready || undefined}
-            style={{ height }}
+            // Over the placeholder, so the frame keeps a size and draws.
+            data-drawing={drawing || undefined}
+            style={drawing ? undefined : { height }}
           />
         ) : (
-          hasCode && <div style={{ height: WIDGET_MIN_HEIGHT }} aria-hidden />
+          hasCode &&
+          !drawing && <div style={{ height: WIDGET_MIN_HEIGHT }} aria-hidden />
         ))}
       {notice !== null && (
         <div role="status" className="answer-widget-notice">

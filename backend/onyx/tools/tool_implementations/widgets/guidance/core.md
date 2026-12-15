@@ -6,7 +6,7 @@
 
 A visual sits in the answer between paragraphs, at the full width of the text column, on the chat background. Each visual comes in its own step: write the sentence that introduces it, call `show_widget` for that one visual, then continue with the next sentence. One visual per call keeps text and visuals alternating, and the answer ends with the takeaway. Explanations go in the reply around the visual; the visual holds the content itself.
 
-The visual draws in as you write it: elements show as their markup arrives, and the scripts run once the code is complete. Write the `<style>` first, then the static markup, then the scripts at the end. Scripts add behavior to markup that is already there: they fill in values and attach event handlers with `addEventListener`, so the visual shows its full shape while it streams.
+The visual draws in as you write it: elements show as their markup arrives, and the scripts run once the code is complete. Write the `<style>` first, then the static markup, then the scripts at the end. Repeated items such as cards, rows and list entries are markup, one element per item, so each one shows as it arrives. Scripts then add behavior to that markup: they attach event handlers with `addEventListener` and fill in only computed details, such as a sparkline path, so the visual shows its full shape while it streams.
 
 ## Design language
 
@@ -59,7 +59,7 @@ Onyx sets these CSS variables on `:root` and updates them when the user switches
 - Onyx serves two libraries. Load them with exactly these tags:
   - `<script src="/widget-libs/chart.js"></script>` for standard charts (Chart.js 4, global `Chart`).
   - `<script src="/widget-libs/d3.js"></script>` for custom data visuals (D3 7, global `d3`).
-- The code can be at most 64 KB. Generate repeated parts in a script loop.
+- The code can be at most 64 KB. Long data series, such as the points of a chart, go in a script array.
 - `sendPrompt(text)` sends `text` to the chat as the user's next message, from a click in the visual.
 - The frame also understands common names from other visual guides, so familiar habits work too. The names in this guide come first.
 

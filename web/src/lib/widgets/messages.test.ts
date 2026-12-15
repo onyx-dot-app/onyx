@@ -31,6 +31,7 @@ describe("parseWidgetMessage", () => {
     expect(fromFrame({ type: "size", height: 240.2 })).toEqual({
       type: "size",
       height: 241,
+      drawn: true,
     });
     expect(fromFrame({ type: "prompt", text: " Budget: 40% " })).toEqual({
       type: "prompt",
@@ -98,13 +99,16 @@ describe("parseWidgetMessage", () => {
   });
 
   test("limits the height to the frame's range", () => {
+    // Content with no height has drawn nothing yet.
     expect(fromFrame({ type: "size", height: 0 })).toEqual({
       type: "size",
       height: WIDGET_MIN_HEIGHT,
+      drawn: false,
     });
     expect(fromFrame({ type: "size", height: 99_999 })).toEqual({
       type: "size",
       height: WIDGET_MAX_HEIGHT,
+      drawn: true,
     });
   });
 

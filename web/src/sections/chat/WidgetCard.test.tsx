@@ -165,6 +165,32 @@ describe("a visual that streams in", () => {
     ).toHaveLength(1);
   });
 
+  test("shows a drawing placeholder until the frame draws something", () => {
+    const { rerenderWith } = renderCard({
+      code: '<div id="k"></div><script>',
+      state: "streaming",
+    });
+    const drawing = () => screen.queryByRole("status", { name: "Drawing" });
+    expect(drawing()).toHaveAttribute("aria-busy", "true");
+    fromBridge({ type: "ready" });
+    fromBridge({ type: "size", height: 0 });
+    expect(drawing()).not.toBeNull();
+    // The frame takes the placeholder's place, not a height of its own.
+    expect(frame()!.style.height).toBe("");
+
+    fromBridge({ type: "size", height: 120 });
+    expect(drawing()).toBeNull();
+    expect(frame()!.style.height).toBe("120px");
+
+    rerenderWith({ code: '<div id="k"></div>', state: "streaming" });
+    fromBridge({ type: "size", height: 0 });
+    rerenderWith({
+      code: '<div id="k"></div><script></script>',
+      state: "complete",
+    });
+    expect(drawing()).toBeNull();
+  });
+
   test("a stopped visual keeps what it drew, runs no script, and says so", () => {
     const { rerenderWith } = renderCard({ code: "<p>Rev", state: "streaming" });
     const post = jest.spyOn(frame()!.contentWindow!, "postMessage");
@@ -213,6 +239,13 @@ describe("a visual that is complete when it first shows", () => {
       "*"
     );
     expect(screen.getByRole("status")).toHaveTextContent("Stopped");
+  });
+
+  test("shows no drawing placeholder, even before it draws", () => {
+    renderCard();
+    fromBridge({ type: "ready" });
+    fromBridge({ type: "size", height: 0 });
+    expect(screen.queryByRole("status", { name: "Drawing" })).toBeNull();
   });
 
   test("follows the visual's height, within limits", () => {

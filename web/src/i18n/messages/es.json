@@ -12366,6 +12366,7 @@
       },
       "widget": {
         "label": "Visual",
+        "drawing": "Dibujando",
         "notice": {
           "stopped": "Detenido",
           "failed": "No se pudo dibujar este visual",

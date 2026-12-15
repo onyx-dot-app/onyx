@@ -12366,6 +12366,7 @@
       },
       "widget": {
         "label": "시각 자료",
+        "drawing": "그리는 중",
         "notice": {
           "stopped": "중지됨",
           "failed": "이 시각 자료를 그릴 수 없습니다",
