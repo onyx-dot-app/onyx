@@ -1,6 +1,7 @@
 import time
 from collections.abc import Callable, Mapping, Sequence
 from functools import partial
+from uuid import UUID
 
 from pydantic import JsonValue
 
@@ -103,6 +104,8 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
     RUN_TOOL_NAMES,
     WAIT_TOOL_NAMES,
 )
+from onyx.tools.tool_implementations.mcp.file_references import image_file
+from onyx.tools.tool_implementations.mcp.results import MAX_MCP_IMAGE_BYTES
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_TOOL_NAMES,
 )
@@ -224,6 +227,7 @@ class ChatFeature(AgentFeature):
         attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
         agent_types: Sequence[AgentType] = (),
         definition: AgentDefinition | None = None,
+        chat_session_id: UUID | None = None,
     ) -> None:
         """`messages` is the history that the agent starts with. Only a root
         agent gets a question tool and the scheduled task tools:
@@ -237,7 +241,9 @@ class ChatFeature(AgentFeature):
         for the date in the prompt and for new tasks. `agent_types`: the
         typed agents the spawn tool can start. `definition`: the agent's own
         type, which bounds its tools and steps and gives its prompt. Its
-        children are not bounded by it."""
+        children are not bounded by it. `chat_session_id`: the chat whose
+        files code mode programs show with image(); None for a chat that keeps
+        no files."""
         self.llm = llm
         self.definition = definition
         if definition is not None:
@@ -277,7 +283,13 @@ class ChatFeature(AgentFeature):
         # Each agent instance has its own cells, so a restored run has none open;
         # a later run of this instance reopens them at its first step.
         self.application_tools, self.code_cells = (
-            with_code_mode(self.configured_tools, CODE_MODE_SHAPES[tool_family])
+            with_code_mode(
+                self.configured_tools,
+                CODE_MODE_SHAPES[tool_family],
+                None
+                if chat_session_id is None
+                else partial(image_file, chat_session_id, MAX_MCP_IMAGE_BYTES),
+            )
             if code_mode
             else (list(self.configured_tools), None)
         )
@@ -898,6 +910,7 @@ def build_chat_agent(
         if with_subagents
         else (),
         definition=definition,
+        chat_session_id=setup.chat_session_id,
         can_spawn=depth < MAX_CHILD_DEPTH,
         is_subagent=is_subagent,
         messages=state.messages,

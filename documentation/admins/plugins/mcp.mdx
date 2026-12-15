@@ -223,19 +223,21 @@ The agent reads the text, the structured data, and the name, type, and file ID o
 
 Each turn of an agent with an MCP tool, and each turn of a chat in which a tool returned a file, has the `read_file` tool. This applies even when the agent does not list `read_file` and when the deployment has a vector database. The agent uses `read_file` to read the rest of a long text file that a tool returned. `read_file` cannot read audio, images, or other binary files.
 
-A code mode program gets each saved file's ID in the `fileId` field of its `content` block. For a file that Onyx did not save, the `note` field gives the reason. The program does not get the file content.
+A code mode program gets each saved file's ID in the `fileId` field of its `content` block. For a file that Onyx did not save, the `note` field gives the reason. The program does not get the file content. To look at an image, the program gives its file ID to `image()`.
 
 When the chat has a sandbox, Onyx also copies each file that a tool returns into the sandbox, in `attachments/tools/`. The name of the copy starts with the first 8 characters of the file ID. The copy runs in the background, so a file from the current turn can take a moment to appear. In each later turn that uses the sandbox, Onyx copies the files of the earlier turns again when they are not there. The tool result does not give the path.
 
 ### Images that a tool returns
 
-Onyx decides on each model request, from the model of that request, whether the images go to the model. Each image comes with a line that names the tool and the file ID and says that a tool returned the image, not the user. This also applies to the tools that a code mode program calls, and to the earlier turns of the chat.
+Onyx decides on each model request, from the model of that request, whether the images go to the model. Each image comes with a line that names the tool and the file ID and says that a tool returned the image, not the user. This also applies to the earlier turns of the chat.
+
+When `CODE_MODE_ENABLED` is `true`, the agent chooses the images that it sees. An image that a tool returns to a code mode program goes to the model only when the program shows it with `image()`. A program can also show a generated image, a file of the chat, or an image file in the chat's sandbox. A program can show up to 10 images. `image()` raises an error in the program for a file that is not a readable image, for a file over 10 MB, and for an 11th image. The marker lines below apply when Onyx builds each model request.
 
 Where the images go depends on the provider API that the model uses:
 
 | Provider API | Where the images go |
 | --- | --- |
-| OpenAI and Azure OpenAI models on the Responses API, Anthropic, Claude and Amazon Nova on Amazon Bedrock, Gemini 3 and later and Claude on Vertex AI, and a gateway set to the Responses or Messages API | In the result of the tool call that returned them. The images of the tools that a code mode program calls go in the result of the program. |
+| OpenAI and Azure OpenAI models on the Responses API, Anthropic, Claude and Amazon Nova on Amazon Bedrock, Gemini 3 and later and Claude on Vertex AI, and a gateway set to the Responses or Messages API | In the result of the tool call that returned them. The images that a code mode program shows go in the result of the program. |
 | Other providers and models, for example OpenRouter, Ollama, LM Studio, OpenAI-compatible servers, other models on Amazon Bedrock, and Gemini 2.5 and earlier | After all the tool results of their step, in one message. These APIs or models take only text in a tool result, or do not see an image there. |
 
 - A model that takes image input sees each image. Onyx shrinks an image to at most 1,568 pixels per side.

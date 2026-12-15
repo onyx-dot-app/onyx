@@ -304,8 +304,9 @@ reminder notice for the dropped images. The cache-prefix estimate (`llm/model_re
 counts what is sent, not the stored token counts.
 
 **Tool images.** `prepare_model_messages` also builds, on each request, the
-images of the image files in `CustomToolCallSummary.files` of each tool result
-and of the calls of a code mode program (`chat/tool_images.py`). Where they go
+images of the image files in `CustomToolCallSummary.files` of each direct tool
+result, and the images that a code mode program shows with `image()`
+(`CellWindow.images`; `chat/tool_images.py`). Where they go
 follows the route (`llm/model_capabilities.py:tool_results_take_images`, which
 mirrors `LitellmLLM._completion`):
 - The OpenAI Responses bridge, Anthropic Messages, Claude and Nova on
