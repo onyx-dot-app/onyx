@@ -872,6 +872,16 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       });
     });
   }
+  // The outline icon font loads when the visual first uses its classes.
+  var iconsLoaded = false;
+  function loadIcons() {
+    if (iconsLoaded || !document.querySelector('[class~="ti"]')) return;
+    iconsLoaded = true;
+    var link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = "/widget-libs/tabler-icons.css";
+    document.head.appendChild(link);
+  }
   function leave() {
     if (left) return;
     left = true;
@@ -899,6 +909,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       window.dispatchEvent(new Event("load"));
       layoutNodes();
       layoutDiagrams(true);
+      loadIcons();
       size();
     })();
   }
@@ -936,6 +947,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       });
     layoutNodes();
     layoutDiagrams(final);
+    loadIcons();
     size();
     if (final) {
       rendered = true;
@@ -1329,6 +1341,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     post({ secret: secret, type: "ready" });
     layoutNodes();
     layoutDiagrams(true);
+    loadIcons();
     size();
     new ResizeObserver(size).observe(document.body);
   });

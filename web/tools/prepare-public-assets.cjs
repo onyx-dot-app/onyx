@@ -1,4 +1,11 @@
-const { cpSync, existsSync, mkdirSync } = require("node:fs");
+const {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} = require("node:fs");
 const path = require("node:path");
 
 // Visuals in chat load these libraries from /widget-libs/<name>. A saved
@@ -11,9 +18,22 @@ const WIDGET_LIBRARIES = {
   "morphdom.js": ["morphdom", "dist/morphdom-umd.min.js"],
 };
 
+// The outline icon font, for compatibility with Claude models: its style
+// sheet at /widget-libs/tabler-icons.css, and its font files in
+// /widget-libs/tabler-icons/, which the style sheet names by that path.
+const WIDGET_ICONS = {
+  styles: "tabler-icons.css",
+  fonts: "tabler-icons",
+  package: "@tabler/icons-webfont",
+  source: "dist/tabler-icons.min.css",
+};
+
 // The packages do not export their UMD files, so they resolve by path.
 function widgetLibrarySource(name) {
-  const [pkg, file] = WIDGET_LIBRARIES[name];
+  const [pkg, file] =
+    name === WIDGET_ICONS.styles
+      ? [WIDGET_ICONS.package, WIDGET_ICONS.source]
+      : WIDGET_LIBRARIES[name];
   const source = require.resolve
     .paths(pkg)
     .map((directory) => path.join(directory, pkg, file))
@@ -44,6 +64,23 @@ if (require.main === module) {
   for (const name of Object.keys(WIDGET_LIBRARIES)) {
     cpSync(widgetLibrarySource(name), path.join(widgetLibs, name));
   }
+
+  const iconStyles = widgetLibrarySource(WIDGET_ICONS.styles);
+  const iconFonts = path.join(widgetLibs, WIDGET_ICONS.fonts);
+  mkdirSync(iconFonts, { recursive: true });
+  // The outline weight only: its files have no weight or "filled" in the name.
+  const sourceFonts = path.join(path.dirname(iconStyles), "fonts");
+  for (const file of readdirSync(sourceFonts)) {
+    if (/^tabler-icons\.[a-z0-9-]+\.woff2$/.test(file))
+      cpSync(path.join(sourceFonts, file), path.join(iconFonts, file));
+  }
+  writeFileSync(
+    path.join(widgetLibs, WIDGET_ICONS.styles),
+    readFileSync(iconStyles, "utf8").replace(
+      /url\((["']?)\.\/fonts\/([^"'?)]+)[^)]*\)/g,
+      `url("/widget-libs/${WIDGET_ICONS.fonts}/$2")`
+    )
+  );
 }
 
-module.exports = { WIDGET_LIBRARIES, widgetLibrarySource };
+module.exports = { WIDGET_LIBRARIES, WIDGET_ICONS, widgetLibrarySource };

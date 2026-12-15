@@ -105,9 +105,9 @@ describe("buildWidgetDocument", () => {
     expect(directives).toEqual({
       "default-src": "'none'",
       "script-src": `'unsafe-inline' ${ORIGIN}/widget-libs/`,
-      "style-src": "'unsafe-inline'",
+      "style-src": `'unsafe-inline' ${ORIGIN}/widget-libs/tabler-icons.css`,
       "img-src": "data: blob:",
-      "font-src": `data: ${ORIGIN}/fonts/ ${ORIGIN}/_next/static/media/`,
+      "font-src": `data: ${ORIGIN}/fonts/ ${ORIGIN}/_next/static/media/ ${ORIGIN}/widget-libs/`,
       "media-src": "data: blob:",
       "connect-src": "'none'",
       "frame-src": "'none'",

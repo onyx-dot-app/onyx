@@ -646,6 +646,38 @@ visualTest(
 );
 
 visualTest(
+  "an outline icon class draws its glyph",
+  async ({ chatPage, sessionId }) => {
+    await chatPage.goto(sessionId);
+    await askForVisual(
+      chatPage,
+      "icons",
+      '<p><i class="ti ti-home" id="icon" style="font-size: 24px"></i> Home</p>'
+    );
+    const visual = new ChatVisual(chatPage.aiMessage(0));
+    await expect(visual.iframe).toHaveAttribute("data-ready", "true");
+    const frame =
+      (await (await visual.iframe.elementHandle())!.contentFrame())!;
+    await expect
+      .poll(() =>
+        frame.evaluate(async () => {
+          await document.fonts.ready;
+          const icon = document.getElementById("icon")!;
+          return {
+            glyph: getComputedStyle(icon, "::before").content !== "none",
+            font: Array.from(document.fonts).some(
+              (face) =>
+                face.family.includes("tabler") && face.status === "loaded"
+            ),
+            width: icon.getBoundingClientRect().width > 10,
+          };
+        })
+      )
+      .toEqual({ glyph: true, font: true, width: true });
+  }
+);
+
+visualTest(
   "a theme switch re-themes a visual without reloading it",
   async ({ chatPage, page, sessionId }) => {
     await ChatVisual.followSystemTheme(page);

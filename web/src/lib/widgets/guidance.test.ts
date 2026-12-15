@@ -3,6 +3,7 @@ import path from "node:path";
 import { WIDGET_VARIABLE_TOKENS } from "@/lib/widgets/theme";
 import {
   buildWidgetDocument,
+  WIDGET_ICON_STYLES,
   WIDGET_LIBRARY_PATH,
   WIDGET_MORPH_LIBRARY,
 } from "@/lib/widgets/document";
@@ -14,10 +15,12 @@ const GUIDANCE_DIR = path.join(
   "../../../../backend/onyx/tools/tool_implementations/widgets/guidance"
 );
 
-const { WIDGET_LIBRARIES, widgetLibrarySource } = jest.requireActual<{
-  WIDGET_LIBRARIES: Record<string, [string, string]>;
-  widgetLibrarySource: (name: string) => string;
-}>("../../../tools/prepare-public-assets.cjs");
+const { WIDGET_LIBRARIES, WIDGET_ICONS, widgetLibrarySource } =
+  jest.requireActual<{
+    WIDGET_LIBRARIES: Record<string, [string, string]>;
+    WIDGET_ICONS: { styles: string };
+    widgetLibrarySource: (name: string) => string;
+  }>("../../../tools/prepare-public-assets.cjs");
 
 function guidanceText(): string {
   return readdirSync(GUIDANCE_DIR)
@@ -62,6 +65,11 @@ test("the guidance and the frame load exactly the libraries that the build serve
       .map((name) => `${WIDGET_LIBRARY_PATH}${name}`)
       .sort()
   );
+});
+
+test("the frame loads the icon styles that the build serves", () => {
+  expect(WIDGET_ICONS.styles).toBe(WIDGET_ICON_STYLES);
+  expect(existsSync(widgetLibrarySource(WIDGET_ICONS.styles))).toBe(true);
 });
 
 test("each served library comes from an installed package", () => {

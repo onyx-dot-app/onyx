@@ -7,6 +7,12 @@ export const WIDGET_LIBRARY_PATH = "/widget-libs/";
 /** The library that morphs a visual's document as the model writes it. */
 export const WIDGET_MORPH_LIBRARY = "morphdom.js";
 
+/**
+ * The outline icon font's style sheet, which the bridge loads when a
+ * visual uses its `ti` classes, for compatibility with Claude models.
+ */
+export const WIDGET_ICON_STYLES = "tabler-icons.css";
+
 // The font files of the page: Onyx's own, and those that Next.js serves.
 const FONT_PATHS = ["/fonts/", "/_next/static/media/"];
 
@@ -21,9 +27,9 @@ export function widgetContentPolicy(origin: string): string {
   return [
     "default-src 'none'",
     `script-src 'unsafe-inline' ${origin}${WIDGET_LIBRARY_PATH}`,
-    "style-src 'unsafe-inline'",
+    `style-src 'unsafe-inline' ${origin}${WIDGET_LIBRARY_PATH}${WIDGET_ICON_STYLES}`,
     "img-src data: blob:",
-    `font-src data: ${FONT_PATHS.map((path) => origin + path).join(" ")}`,
+    `font-src data: ${[...FONT_PATHS, WIDGET_LIBRARY_PATH].map((path) => origin + path).join(" ")}`,
     "media-src data: blob:",
     "connect-src 'none'",
     "frame-src 'none'",
