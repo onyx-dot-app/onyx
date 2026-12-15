@@ -20,6 +20,7 @@ from onyx.tools.models import (
     ToolCallException,
     ToolContext,
 )
+from onyx.tools.tool_implementations.code_mode.models import DeferredNamespace
 from onyx.tools.tool_implementations.code_mode.shapes import CODE_MODE_SHAPES
 from onyx.tools.tool_implementations.code_mode.stubs import build_tool_stubs
 from onyx.tools.tool_implementations.memory.bio_tool import BioTool
@@ -85,7 +86,13 @@ def test_claude_models_get_one_function_per_memory_operation() -> None:
     }
     stubs = build_tool_stubs(CODE_MODE_SHAPES[ToolFamily.CLAUDE], tools)
     assert stubs.called_names["memory_delete"].endswith("memory_delete")
-    assert stubs.deferred_namespaces == {"memory": "Delete the user's memory files."}
+    assert stubs.deferred_namespaces == (
+        DeferredNamespace(
+            name="memory",
+            description="Delete the user's memory files.",
+            functions=("memory_delete",),
+        ),
+    )
     for name in ("memory_list", "memory_read", "memory_append"):
         assert f"def {name}(" in stubs.listed_text
     assert "def memory_delete(" not in stubs.listed_text
@@ -100,7 +107,7 @@ def test_openai_models_get_bio_only() -> None:
     assert definition.parameters["required"] == ["new_information"]
     stubs = build_tool_stubs(CODE_MODE_SHAPES[ToolFamily.OPENAI], [bio])
     assert "bio(" in stubs.listed_text
-    assert stubs.deferred_namespaces == {}
+    assert stubs.deferred_namespaces == ()
 
 
 def test_claude_schemas_follow_the_trained_shapes() -> None:

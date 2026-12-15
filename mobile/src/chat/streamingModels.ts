@@ -255,7 +255,18 @@ export interface FileReaderResult extends BaseObj {
 }
 
 export type MemoryCommand =
-  "view" | "create" | "str_replace" | "append" | "delete" | "search_chats";
+  | "list"
+  | "read"
+  | "write"
+  | "create"
+  | "str_replace"
+  | "append"
+  | "delete"
+  | "remember"
+  | "view"
+  | "insert"
+  | "rename"
+  | "search_chats";
 
 export interface MemoryToolStart extends BaseObj {
   type: "memory_tool_start";

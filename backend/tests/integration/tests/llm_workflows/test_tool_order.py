@@ -56,6 +56,10 @@ class _FamilyTools(BaseModel):
     built_ins: list[str]
     # An Onyx chat session gets the visuals tools, direct in code mode too.
     visuals: list[str]
+    # The memory functions; in code mode they are functions of programs, and
+    # a deferred one is not listed.
+    memory: list[str]
+    deferred_memory: list[str]
     # The user has a skill, so the skill tools are offered.
     skills: list[str]
     # The user's own turn can create and change skills.
@@ -65,15 +69,17 @@ class _FamilyTools(BaseModel):
     scheduled_tasks: list[str]
 
 
-# Memory tools stay direct calls in code mode, so each change shows as its
-# own step.
-_MEMORY_TOOLS = ["memory", "search_chats"]
+# Past-chat search stays a direct call in code mode, so each search shows as
+# its own step.
+_DIRECT_MEMORY_TOOLS = ["search_chats"]
 
 _FAMILIES: dict[ToolFamily, _FamilyTools] = {
     ToolFamily.OPENAI: _FamilyTools(
         code_mode=["execute_code", "wait"],
         built_ins=["internal_search", "open_url", "postgres_query"],
         visuals=["read_widget_guide", "show_widget"],
+        memory=["bio"],
+        deferred_memory=[],
         skills=["skills_list", "skills_read"],
         skill_authoring=["skill_files", "skill_apply_patch"],
         agents=[
@@ -95,6 +101,14 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
         code_mode=["execute_code", "poll"],
         built_ins=["internal_search", "web_fetch", "postgres_query"],
         visuals=["read_me", "show_widget"],
+        memory=[
+            "memory_list",
+            "memory_read",
+            "memory_write",
+            "memory_str_replace",
+            "memory_append",
+        ],
+        deferred_memory=["memory_delete"],
         skills=["skills_list", "skill"],
         skill_authoring=["skill_files", "skill_edit", "skill_write"],
         agents=["agent", "list_agents", "interrupt_agent", "send_message"],
@@ -197,7 +211,9 @@ def test_the_model_reads_the_tools_in_rank_order(
             assert offered[:-1] == [
                 *family.built_ins,
                 *family.visuals,
-                *_MEMORY_TOOLS,
+                *family.memory,
+                *family.deferred_memory,
+                *_DIRECT_MEMORY_TOOLS,
                 *family.skills,
                 *family.skill_authoring,
                 *family.agents,
@@ -209,7 +225,7 @@ def test_the_model_reads_the_tools_in_rank_order(
         assert offered == [
             *family.code_mode,
             *family.visuals,
-            *_MEMORY_TOOLS,
+            *_DIRECT_MEMORY_TOOLS,
             *family.agents,
             family.question,
             *family.scheduled_tasks,
@@ -219,6 +235,7 @@ def test_the_model_reads_the_tools_in_rank_order(
             description.index(f"async def {function}(")
             for function in [
                 *family.built_ins,
+                *family.memory,
                 *family.skills,
                 *family.skill_authoring,
             ]
@@ -228,3 +245,5 @@ def test_the_model_reads_the_tools_in_rank_order(
         # the description only notes that more functions exist.
         assert "More functions are available through the search" in description
         assert custom_name not in description
+        for function in family.deferred_memory:
+            assert f"async def {function}(" not in description
