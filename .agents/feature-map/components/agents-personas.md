@@ -283,6 +283,11 @@ read. `seed_pinned_personas_from_featured` runs once, at account creation.
 - **Seeding does not use the access filter.** Admins skip `_add_user_filters`
   and would get other users' private featured agents. Seeding uses
   `is_public` directly (`build_seed_pinned_personas_stmt`).
+- **An agent mention hands off the turn.** A message can name one agent; that
+  agent answers the turn in the same chat with its own prompt, model, tools,
+  knowledge and files, and sees the whole thread ([[core-chat-loop]]
+  `turn-agent`). The session's `persona_id` stays the chat's agent for
+  messages without a mention. Project chats refuse a mention.
 
 ---
 

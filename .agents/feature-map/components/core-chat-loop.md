@@ -454,6 +454,22 @@ termination grace period is much shorter, so it ends running turns first
     Image generation does not remove tools, even when the image call fails.
     The default cap is 100 cycles, including the final answer cycle. The
     extra step can make it 101.
+17. `turn-agent` **The agent is a property of the turn, not of the session.**
+    `chat/process_message.py:prepare_chat_turn` picks the agent that answers:
+    the question's agent mention (`chat/mention_models.py:AgentMention`), the
+    agent that a regenerated question named, or, for a resume, agent host or
+    results turn, the agent recorded on the response that it continues
+    (`chat_message.persona_id`). Otherwise `ChatSession.persona_id` answers,
+    so the API, Slack, Discord and old chats do not change. That agent, not
+    `chat_session.persona`, feeds the prompt, `get_llm_for_persona`, the tool
+    configuration, search parameters, agent files and the integrations that a
+    pick can name. Another agent than the session's must pass
+    `user_can_access_persona` and needs a chat without a project
+    (`require_handoff_access`). The send and pending-message routes check
+    this before they write or stream, so a refusal is a 403 or 400 status, not
+    a stream packet. The backend keeps no "current agent": a client sends the
+    mention again on each message that the agent must answer.
+    extra step can make it 101.
 
 
 ---

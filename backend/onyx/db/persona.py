@@ -2234,6 +2234,32 @@ def update_default_assistant_configuration(
     return persona
 
 
+def get_persona_names(db_session: Session, persona_ids: set[int]) -> dict[int, str]:
+    """The names of agents by id, deleted ones too."""
+    if not persona_ids:
+        return {}
+    rows = db_session.execute(
+        select(Persona.id, Persona.name).where(Persona.id.in_(persona_ids))
+    )
+    return dict(rows.tuples().all())
+
+
+def get_persona_for_chat_turn(db_session: Session, persona_id: int) -> Persona:
+    """An agent with what a chat turn reads from it loaded, as a session's
+    agent is loaded with the session."""
+    return db_session.scalars(
+        select(Persona)
+        .where(Persona.id == persona_id)
+        .options(
+            selectinload(Persona.tools),
+            selectinload(Persona.user_files),
+            selectinload(Persona.document_sets),
+            selectinload(Persona.attached_documents),
+            selectinload(Persona.hierarchy_nodes),
+        )
+    ).one()
+
+
 def user_can_access_persona(
     db_session: Session, persona_id: int, user: User, get_editable: bool = False
 ) -> bool:

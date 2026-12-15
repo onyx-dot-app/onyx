@@ -12,6 +12,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from onyx.db.chat import get_chat_session_agent_ids
 from onyx.db.integration_policy import (
     list_chat_task_link_settings,
     list_persona_link_settings,
@@ -23,14 +24,19 @@ from onyx.skills.models import PRESET_HOOK
 from onyx.tools.argument_overrides import template_header_names
 
 
-def _agent_header_names(db_session: Session, chat_session: ChatSession) -> set[str]:
-    """The lowercase header names that the overrides of the chat's agent
-    read, and of its task's links in the chat of a scheduled run."""
+def _agent_header_names(
+    db_session: Session, chat_session: ChatSession, agent_id: int | None
+) -> set[str]:
+    """The lowercase header names that the overrides of the chat's agents
+    read, and of its task's links in the chat of a scheduled run. The agents
+    are the chat's agent, each agent that answered in it, and `agent_id`, the
+    agent that the request names."""
     links: list[ActionSettings] = []
-    if chat_session.persona_id is not None:
-        links += list_persona_link_settings(
-            db_session, chat_session.persona_id
-        ).values()
+    agent_ids = get_chat_session_agent_ids(db_session, chat_session)
+    if agent_id is not None:
+        agent_ids.add(agent_id)
+    for persona_id in sorted(agent_ids):
+        links += list_persona_link_settings(db_session, persona_id).values()
     links += (list_chat_task_link_settings(db_session, chat_session.id) or {}).values()
     return {
         name
@@ -55,30 +61,20 @@ def _preset_header_names(db_session: Session, user_id: UUID | None) -> set[str]:
     }
 
 
-def _override_header_names(
-    db_session: Session, chat_session: ChatSession, user_id: UUID | None
-) -> set[str]:
-    """The lowercase header names that the chat's agent and the preset hooks
-    of the user who sends the turn read."""
-    return _agent_header_names(db_session, chat_session) | _preset_header_names(
-        db_session, user_id
-    )
-
-
 def override_header_values(
-    db_session: Session, chat_session: ChatSession, request_headers: Mapping[str, str]
+    db_session: Session,
+    chat_session: ChatSession,
+    request_headers: Mapping[str, str],
+    agent_id: int | None,
 ) -> dict[str, str]:
     """The request's values of the headers that the chat's overrides read,
     by lowercase name. Only the chat's owner queues messages, so the owner's
-    presets apply."""
+    presets apply. `agent_id` is the agent that the message names."""
     given = {key.lower(): value for key, value in request_headers.items()}
-    return {
-        name: given[name]
-        for name in _override_header_names(
-            db_session, chat_session, chat_session.user_id
-        )
-        if name in given
-    }
+    names = _agent_header_names(
+        db_session, chat_session, agent_id
+    ) | _preset_header_names(db_session, chat_session.user_id)
+    return {name: given[name] for name in names if name in given}
 
 
 def turn_argument_headers__no_commit(
@@ -87,6 +83,7 @@ def turn_argument_headers__no_commit(
     request_headers: Mapping[str, str] | None,
     *,
     user_id: UUID | None,
+    agent_id: int | None,
     save: bool,
     complete: bool = False,
 ) -> dict[str, str]:
@@ -96,8 +93,9 @@ def turn_argument_headers__no_commit(
     ``save`` and request headers, the chat keeps the values of the headers
     that the overrides read. ``user_id`` is the user who sends the turn,
     whose plugins' presets apply. Any user can send to a chat without an
-    owner, so there the presets read only the request's values."""
-    agent_names = _agent_header_names(db_session, chat_session)
+    owner, so there the presets read only the request's values. ``agent_id``
+    is the agent that the request names."""
+    agent_names = _agent_header_names(db_session, chat_session, agent_id)
     names = agent_names | _preset_header_names(db_session, user_id)
     kept_names = names if chat_session.user_id is not None else agent_names
     saved = {

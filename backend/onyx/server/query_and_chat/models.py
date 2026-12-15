@@ -193,7 +193,11 @@ class SendMessageRequest(BaseModel):
             "names a chat skill; its SKILL.md, as it is when the question is "
             "accepted, goes to the model after the question in this turn and "
             "later ones. Skills the user cannot use are ignored, and the "
-            "message text never tags anything."
+            "message text never tags anything. An `agent` mention names the "
+            "agent that answers this turn in place of the chat's agent; a "
+            "message names at most one. Send it again on each message that "
+            "the agent must answer. An agent the user cannot use returns 403, "
+            "and a project chat refuses it."
         ),
     )
 
@@ -532,6 +536,9 @@ class ChatMessageDetail(BaseModel):
     processing_duration_seconds: float | None = None
     preferred_response_id: int | None = None
     model_display_name: str | None = None
+    # The agent that answered an assistant message. None on messages written
+    # before this was recorded: the session's agent answered them.
+    persona_id: int | None = None
     is_multi_model_response: bool = False
     # A context summary is saved under this response: the next message
     # continues from the summary, not the full history.

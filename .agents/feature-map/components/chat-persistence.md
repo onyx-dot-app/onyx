@@ -708,6 +708,16 @@ Community downgrade clears it ([[billing]]).
     run closes a cell that its saved observation reports running as
     interrupted: the heading says that calls after the saved output are not
     known, and the record lists the calls that the saved observations hold.
+17. `answer-agent` **An answer records its agent.** Reservation writes
+    `chat_message.persona_id` on every answer (`db/chat.py:reserve_chat_response_ids`),
+    and a question that handed its turn to an agent keeps a `RecordedAgentMention`
+    in `chat_message.mentions`. NULL on rows from before the column means
+    that the session's agent answered. `ChatMessageDetail.persona_id` returns
+    the raw value, so a client falls back to the session's agent for NULL.
+    The chat's file route and MCP file references accept the files of every
+    agent that answered in the chat (`db/chat.py:get_chat_session_agent_ids`),
+    and argument-override headers read the links of those agents too.
+    known, and the record lists the calls that the saved observations hold.
 
 ---
 

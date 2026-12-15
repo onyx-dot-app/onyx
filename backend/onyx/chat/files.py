@@ -19,11 +19,14 @@ from onyx.configs.chat_configs import (
     SESSION_FILE_LIST_MAX_FILES,
 )
 from onyx.configs.constants import DEFAULT_PERSONA_ID
-from onyx.db.chat import get_chat_session_file_descriptors
+from onyx.db.chat import (
+    get_chat_session_agent_ids,
+    get_chat_session_file_descriptors,
+)
 from onyx.db.enums import UserFileStatus
 from onyx.db.file_record import FileRecordNotFoundError
 from onyx.db.models import ChatMessage, ChatSession, Persona, UserFile
-from onyx.db.persona import user_can_access_persona
+from onyx.db.persona import get_persona_for_chat_turn, user_can_access_persona
 from onyx.db.projects import get_user_files_from_project
 from onyx.file_processing.extract_file_text import extract_file_text
 from onyx.file_store.models import (
@@ -178,10 +181,11 @@ def list_session_files(
 def chat_session_stored_file_ids(
     chat_session: ChatSession, db_session: Session, *, attachments_only: bool
 ) -> set[str]:
-    """The stored file IDs of the files of a chat that its agent can use, on
-    every branch: the same sources as `list_session_files`. The agent's files
-    count only while the chat's owner can use the agent, as for a new turn,
-    whoever asks. `attachments_only` leaves out the project's and the
+    """The stored file IDs of the files of a chat that its agents can use, on
+    every branch: the same sources as `list_session_files`. The agents are the
+    chat's agent and each agent that answered in it. An agent's files count
+    only while the chat's owner can use the agent, as for a new turn, whoever
+    asks. `attachments_only` leaves out the project's and the
     agent's files."""
     attachment_ids = {
         descriptor["id"]
@@ -204,14 +208,13 @@ def chat_session_stored_file_ids(
         if chat_session.project_id
         else set()
     )
-    persona = chat_session.persona
-    agent_ids = (
-        {user_file.file_id for user_file in persona.user_files}
-        if persona is not None
-        and persona.id != DEFAULT_PERSONA_ID
-        and user_can_access_persona(db_session, persona.id, owner)
-        else set()
-    )
+    agent_ids = {
+        user_file.file_id
+        for persona_id in get_chat_session_agent_ids(db_session, chat_session)
+        if persona_id != DEFAULT_PERSONA_ID
+        and user_can_access_persona(db_session, persona_id, owner)
+        for user_file in get_persona_for_chat_turn(db_session, persona_id).user_files
+    }
     return attachment_ids | project_ids | agent_ids
 
 

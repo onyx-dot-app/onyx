@@ -57,6 +57,7 @@ from onyx.chat.incognito import (
     incognito_allowed_for_user,
 )
 from onyx.chat.incognito_context import teardown_incognito_session
+from onyx.chat.mention_models import mentioned_agent_id
 from onyx.chat.models import (
     AnswerStream,
     ChatFullResponse,
@@ -72,6 +73,7 @@ from onyx.chat.process_message import (
     handle_multi_model_stream,
     handle_stream_message_objects,
     process_chat_query,
+    require_handoff_access,
     run_chat_turn,
 )
 from onyx.chat.prompt_utils import get_default_base_system_prompt
@@ -1087,6 +1089,44 @@ def _stream_chat_response(
 
 # NOTE: This endpoint is extremely central to the application, any changes to it should be reviewed and approved by an experienced
 # team member. It is very important to 1. avoid bloat and 2. that this remains backwards compatible across versions.
+def _check_before_stream(chat_message_req: SendMessageRequest, user: User) -> None:
+    """Check before streaming starts, so the client gets a status, not a packet.
+    Only the session's owner learns that it waits; the turn reports any
+    other caller's access error."""
+    agent_id = mentioned_agent_id(chat_message_req.mentions)
+    if chat_message_req.chat_session_id is not None:
+        with get_session_with_current_tenant() as db_session:
+            try:
+                chat_session = get_chat_session_by_id(
+                    chat_session_id=chat_message_req.chat_session_id,
+                    user_id=user.id,
+                    db_session=db_session,
+                )
+            except ValueError:
+                pass
+            else:
+                _reject_while_user_input_waits(
+                    db_session, chat_message_req.chat_session_id
+                )
+                if agent_id is not None:
+                    require_handoff_access(
+                        db_session,
+                        user,
+                        agent_id,
+                        chat_session.persona_id,
+                        chat_session.project_id,
+                    )
+    elif agent_id is not None and chat_message_req.chat_session_info is not None:
+        with get_session_with_current_tenant() as db_session:
+            require_handoff_access(
+                db_session,
+                user,
+                agent_id,
+                chat_message_req.chat_session_info.persona_id,
+                chat_message_req.chat_session_info.project_id,
+            )
+
+
 @router.post(
     "/send-chat-message",
     response_model=ChatFullResponse,  # no-response-model: allow the handler also returns a Response, so the annotation is a union
@@ -1147,23 +1187,7 @@ def handle_send_chat_message(
         "Received new chat message for session %s", chat_message_req.chat_session_id
     )
 
-    # Check before streaming starts, so the client gets a status, not a packet.
-    # Only the session's owner learns that it waits; the turn reports any
-    # other caller's access error.
-    if chat_message_req.chat_session_id is not None:
-        with get_session_with_current_tenant() as db_session:
-            try:
-                get_chat_session_by_id(
-                    chat_session_id=chat_message_req.chat_session_id,
-                    user_id=user.id,
-                    db_session=db_session,
-                )
-            except ValueError:
-                pass
-            else:
-                _reject_while_user_input_waits(
-                    db_session, chat_message_req.chat_session_id
-                )
+    _check_before_stream(chat_message_req, user)
 
     chat_message_req.tool_options = resolve_action_names(chat_message_req.tool_options)
 
@@ -2429,6 +2453,15 @@ def submit_pending_chat_message(
             has_mentions=bool(body.mentions) or body.deep_research,
         )
     _reject_while_user_input_waits(db_session, session_id)
+    agent_id = mentioned_agent_id(body.mentions)
+    if agent_id is not None:
+        require_handoff_access(
+            db_session,
+            user,
+            agent_id,
+            chat_session.persona_id,
+            chat_session.project_id,
+        )
     cache = get_cache_backend()
     pending = submit_human_message__no_commit(
         db_session,
@@ -2444,7 +2477,7 @@ def submit_pending_chat_message(
         mentions=body.mentions,
         # The turn that takes the message uses this request's values.
         argument_headers=override_header_values(
-            db_session, chat_session, dict(request.headers)
+            db_session, chat_session, dict(request.headers), agent_id
         )
         if record_mode_persists_content(chat_session.incognito_record_mode)
         else None,
