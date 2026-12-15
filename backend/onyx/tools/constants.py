@@ -14,7 +14,6 @@ WEB_SEARCH_TOOL_ID = "WebSearchTool"
 OPEN_URL_TOOL_ID = "OpenURLTool"
 FILE_READER_TOOL_ID = "FileReaderTool"
 MEMORY_TOOL_ID = "MemoryTool"
-SHOW_WIDGET_TOOL_ID = "ShowWidgetTool"
 
 FILE_READER_TOOL_NAME = "read_file"
 
