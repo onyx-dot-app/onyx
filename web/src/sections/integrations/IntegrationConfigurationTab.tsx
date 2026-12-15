@@ -175,9 +175,11 @@ export default function IntegrationConfigurationTab({
     ...(advancedDraft ?? savedAdvanced),
   };
   // The saved Advanced values belong to the saved client. A new method,
-  // account or client saves the Advanced values on the page with it, because
-  // its first sign-in can need them.
-  const newClient = !isEqual(intentOf(signIn), intentOf(savedSignInDraft));
+  // account, client choice or client ID saves the Advanced values on the
+  // page with it, because its first sign-in can need them.
+  const newClient =
+    !isEqual(intentOf(signIn), intentOf(savedSignInDraft)) ||
+    signIn.clientId !== savedSignInDraft.clientId;
   const signInEdit = newClient ? signIn : { ...signIn, ...savedAdvanced };
   const advancedEdit = {
     ...savedSignInDraft,

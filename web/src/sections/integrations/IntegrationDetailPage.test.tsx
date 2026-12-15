@@ -3638,6 +3638,57 @@ test("a new Machine to Machine sign-in saves with the Advanced scopes", async ()
   );
 });
 
+test("a new Machine to Machine client ID saves with the Advanced scopes", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: makeDetail({
+      auth_mode: "shared",
+      auth_method: "client_credentials",
+      oauth_client: {
+        provider_mode: "manual",
+        authorization_url: "",
+        token_url: "https://auth.example.com/token",
+        scopes: ["mcp:tools"],
+        additional_params: null,
+        pkce: null,
+        token_endpoint_auth_method: null,
+        client_id: "client-1",
+        client_secret: "abcd...wxyz",
+      },
+      header_template: null,
+      credential_fields: [],
+      organization_status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
+    }),
+    [`PATCH ${URL_DETAIL}`]: makeDetail(),
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  const clientId = await view.findByRole("textbox", {
+    name: copy.signIn.oauth.clientId,
+  });
+  await u.clear(clientId);
+  await u.type(clientId, "client-2");
+  await openAdvanced(u, view);
+  const scopes = view.getByRole("textbox", {
+    name: copy.signIn.oauth.scopes.title,
+  });
+  await u.clear(scopes);
+  await u.type(scopes, "mcp:admin");
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toMatchObject({
+      oauth_client: { client_id: "client-2", scopes: ["mcp:admin"] },
+    })
+  );
+});
+
 test("client credentials get a new organization token and cannot disconnect", async () => {
   const shared = makeDetail({
     auth_mode: "shared",

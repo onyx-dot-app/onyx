@@ -1,4 +1,10 @@
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import {
+  fireEvent,
+  render,
+  screen,
+  setupUser,
+  waitFor,
+} from "@tests/setup/test-utils";
 import { Content } from "@opal/layouts";
 
 function renderSaving(onTitleSave: (title: string) => Promise<string | null>) {
@@ -82,6 +88,19 @@ test("Esc during a save keeps the field open for the save's error", async () => 
   answer("Enter a name.");
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Enter a name.");
+});
+
+test("Enter that picks an IME candidate does not save the title", async () => {
+  const u = setupUser();
+  const onTitleSave = jest.fn().mockResolvedValue(null);
+  renderSaving(onTitleSave);
+  const field = await openEditor(u);
+  await u.keyboard(" 2");
+
+  fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+
+  expect(onTitleSave).not.toHaveBeenCalled();
+  expect(field).toBeInTheDocument();
 });
 
 test("Cancel, Esc and a click outside close the field and never save", async () => {
