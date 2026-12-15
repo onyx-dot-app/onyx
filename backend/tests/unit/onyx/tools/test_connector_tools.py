@@ -20,6 +20,7 @@ from onyx.agents.tools import (
     PendingToolInput,
     ToolInvocation,
 )
+from onyx.chat.agent import TurnTools
 from onyx.integrations.directory import rank_entries
 from onyx.integrations.models import DirectoryEntry, DirectoryState
 from onyx.llm.cancellation import CancellationSignal
@@ -43,6 +44,7 @@ from onyx.tools.models import (
     CodeModeExposure,
     ConnectorAuthFailure,
     CustomToolCallSummary,
+    IntegrationActionRef,
     ToolCallException,
     ToolContext,
 )
@@ -140,9 +142,40 @@ def _invocation(arguments: dict) -> ToolInvocation:
 @pytest.fixture
 def turn() -> Iterator[ConnectorTurn]:
     # The calls run outside a run: the offers open no connect requests.
-    directory = ConnectorTurn(MagicMock(), uuid4(), {2})
+    directory = ConnectorTurn(MagicMock(), uuid4(), [])
     with patch.object(ConnectorTurn, "entries", return_value=ENTRIES):
         yield directory
+
+
+def test_an_integration_connected_during_the_turn_counts_as_loaded() -> None:
+    """The directory reads the turn's shared tools at each call, so an app
+    whose tools joined the turn after a connection is enabled in the chat."""
+    module = "onyx.tools.tool_implementations.connectors.connector_tools"
+    tools = TurnTools()
+    directory = ConnectorTurn(MagicMock(), uuid4(), tools)
+    connected = MagicMock(
+        integration_action=IntegrationActionRef(
+            integration_id=7, action_id=1, key="list_issues"
+        )
+    )
+    connected.name = "mcp__linear__list_issues"
+    seen: list[set[int]] = []
+
+    def entries(*_: object, loaded_integration_ids: set[int], **__: object) -> list:
+        seen.append(set(loaded_integration_ids))
+        return []
+
+    with (
+        patch(f"{module}.get_session_with_current_tenant", return_value=nullcontext()),
+        patch(f"{module}.get_chat_session_by_id"),
+        patch(f"{module}.list_connect_requests", return_value=[]),
+        patch(f"{module}.chat_integration_ids", return_value=set()),
+        patch(f"{module}.directory_entries", side_effect=entries),
+    ):
+        directory.entries()
+        tools.add([connected])
+        directory.entries()
+    assert seen == [set(), {7}]
 
 
 def _tools(family: ToolFamily, turn: ConnectorTurn) -> list:
@@ -477,7 +510,7 @@ class _ResponseIds(FakeRunOwnership):
 def test_a_subagents_program_saves_its_card_on_the_subagents_response() -> None:
     """Replay shows a card on the call of the run that saved it, so a card
     that a subagent's program shows belongs to the subagent's response."""
-    turn = ConnectorTurn(MagicMock(), uuid4(), {2})
+    turn = ConnectorTurn(MagicMock(), uuid4(), [])
     program = ToolCall(
         id="program",
         name=EXECUTE_CODE_TOOL_NAME,

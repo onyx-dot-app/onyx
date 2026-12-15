@@ -10,7 +10,7 @@ in the `plugins` namespace); Claude models get `SearchMcpRegistry` and
 tools, like the skill tools, with no tool row."""
 
 import json
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import NamedTuple
 from uuid import UUID, uuid4
 
@@ -119,19 +119,29 @@ def _entry_id(target: ConnectTarget) -> str:
 
 class ConnectorTurn:
     """The connector directory of one turn: the user, the chat that its
-    offers' connect requests belong to, the integrations whose tools the
-    turn has, and the entries that this turn offered unprompted."""
+    offers' connect requests belong to, the turn's tools, and the entries
+    that this turn offered unprompted. `tools` is the turn's shared tool
+    list, so an integration connected during the turn counts as loaded."""
 
     def __init__(
         self,
         user: User,
         chat_session_id: UUID,
-        loaded_integration_ids: Collection[int],
+        tools: Sequence[Tool],
     ) -> None:
         self.user = user
         self.chat_session_id = chat_session_id
-        self.loaded_integration_ids = frozenset(loaded_integration_ids)
+        self.tools = tools
         self.offered_unprompted: set[str] = set()
+
+    @property
+    def loaded_integration_ids(self) -> set[int]:
+        """The integrations whose tools the turn has now."""
+        return {
+            tool.integration_action.integration_id
+            for tool in self.tools
+            if tool.integration_action is not None
+        }
 
     def entries(self) -> list[DirectoryEntry]:
         """The directory as the user sees it now in this chat."""
