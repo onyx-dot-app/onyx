@@ -188,7 +188,7 @@ def test_an_interactive_turn_gets_its_familys_connector_functions(
 
 @pytest.mark.parametrize("code_mode", [True, False])
 def test_each_model_run_of_a_turn_gets_its_familys_built_in_skills(
-    chat: tuple[User, ChatSession], db_session: Session, code_mode: bool
+    chat: tuple[User, ChatSession], code_mode: bool
 ) -> None:
     """In a turn that compares a Claude and an OpenAI model, the turn lists
     its skills once, plugin-management (an OpenAI-only built-in) included.
@@ -207,19 +207,21 @@ def test_each_model_run_of_a_turn_gets_its_familys_built_in_skills(
         list_tool = next(
             (tool for tool in result[0] if isinstance(tool, SkillsListTool)), None
         )
-        listed[family] = (
-            None
-            if list_tool is None
-            else {
+        if list_tool is None:
+            listed[family] = None
+            return result
+        # Each model run builds its tools on its own thread, so each lists
+        # the skills in its own session.
+        with get_session_with_current_tenant() as run_session:
+            listed[family] = {
                 skill.name
                 for skill in list_chat_skills(
-                    db_session,
+                    run_session,
                     user,
                     with_sandbox=list_tool.with_sandbox,
                     tool_families=list_tool.tool_families,
                 )
             }
-        )
         return result
 
     original = execution.construct_chat_tools

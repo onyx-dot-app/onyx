@@ -151,6 +151,7 @@ def _no_database(mcp_tools: list[Tool]) -> Iterator[None]:
                 "onyx.tools.tool_implementations.skills.skill_tools.unavailable_need_names",
                 return_value=[],
             ),
+            patch("onyx.tools.tool_implementations.sandbox.turn.get_cache_backend"),
         ):
             stack.enter_context(patcher)
         yield
