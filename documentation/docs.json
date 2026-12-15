@@ -1188,6 +1188,18 @@
     {
       "source": "/agents/overview",
       "destination": "/admins/agents/overview"
+    },
+    {
+      "source": "/deployment/getting_started/overview",
+      "destination": "/deployment/overview"
+    },
+    {
+      "source": "/configuration/environment-variables",
+      "destination": "/deployment/configuration/configuration"
+    },
+    {
+      "source": "/archive/actions/overview",
+      "destination": "/admins/plugins/overview"
     }
   ],
   "logo": {
