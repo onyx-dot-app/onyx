@@ -536,8 +536,7 @@ class ChatMessageDetail(BaseModel):
     processing_duration_seconds: float | None = None
     preferred_response_id: int | None = None
     model_display_name: str | None = None
-    # The agent that answered an assistant message. None on messages written
-    # before this was recorded: the session's agent answered them.
+    # The agent that answered an assistant message. None on user messages.
     persona_id: int | None = None
     is_multi_model_response: bool = False
     # A context summary is saved under this response: the next message

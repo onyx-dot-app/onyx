@@ -62,6 +62,7 @@ def test_detail_selects_the_same_thinking_as_saved_display(
         message="Answer",
         token_count=1,
         message_type=MessageType.ASSISTANT,
+        persona_id=0,
         time_sent=datetime.now(timezone.utc),
         response_status=status,
         response_items=[
@@ -124,6 +125,7 @@ def test_detail_preserves_thinking_display_settings(
         message="Answer",
         token_count=1,
         message_type=MessageType.ASSISTANT,
+        persona_id=0,
         time_sent=datetime.now(timezone.utc),
         response_status=RunStatus.COMPLETE,
         response_items=[
