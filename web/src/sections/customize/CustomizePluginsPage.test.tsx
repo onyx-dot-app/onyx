@@ -185,6 +185,10 @@ test("with no plugins and no marketplaces, one empty state offers upload and add
   expect(
     screen.queryByRole("table", { name: "Marketplaces" })
   ).not.toBeInTheDocument();
+  // Only the admin panel has marketplaces that no one adds.
+  expect(
+    screen.queryByRole("button", { name: "Manage marketplaces" })
+  ).not.toBeInTheDocument();
   expect(document.getElementById("marketplaces")).toBeNull();
 });
 
@@ -248,6 +252,10 @@ test("Manage marketplaces opens the marketplaces page under a Plugins trail", as
   ).toBeInTheDocument();
   const table = await screen.findByRole("table", { name: "Marketplaces" });
   expect(within(table).getAllByText("acme/plugins").length).toBeGreaterThan(0);
+  expect(within(table).getAllByRole("row")).toHaveLength(2);
+  expect(
+    within(table).queryByText("Organization library")
+  ).not.toBeInTheDocument();
 
   await user.click(screen.getByRole("button", { name: "Add marketplace" }));
   expect(window.location.search).toBe("?marketplaces=new");
@@ -302,6 +310,32 @@ test("a marketplace opens on its own page under a Marketplaces trail", async () 
   ).toBeInTheDocument();
   await setupUser().click(screen.getByRole("button", { name: "Marketplaces" }));
   expect(window.location.search).toBe("?marketplaces=");
+});
+
+test("a marketplace page has no empty menu for an owner who cannot add plugins", async () => {
+  mockManager = false;
+  window.history.replaceState(
+    null,
+    "",
+    `/app/customize/plugins?marketplaces=${MARKETPLACE_ID}`
+  );
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [] },
+    "/api/marketplaces": { marketplaces: [summaryFixture()] },
+    [`/api/marketplaces/${MARKETPLACE_ID}`]: detailFixture(),
+  });
+  render(<CustomizePluginsPage />);
+
+  // Sync now and Replace login need the permission. Uninstall does not.
+  expect(
+    await screen.findByRole("button", { name: "Uninstall" })
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: /^Actions for/ })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Sync now" })
+  ).not.toBeInTheDocument();
 });
 
 test("the marketplaces stay reachable when the plugins fail to load", async () => {

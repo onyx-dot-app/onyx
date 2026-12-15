@@ -110,21 +110,24 @@
   marketplace. Admin Panel → Plugins uses the same subpages at
   `/admin/plugins?marketplaces=`, with the same button in its header, which
   always shows there: the admin list also has the sources that no one adds
-  (Organization library, Made by members, Onyx library; `libraries` on
-  `MarketplacesTable`, counted from the panel's plugins by
-  `lib/customize/sources.ts:skillOrigin`). A click on one of those rows, or
+  (Organization library, Made by members, Onyx library; `pluginCounts` on
+  `MarketplacesTable`, the panel's plugins by marketplace filter value from
+  `lib/customize/sources.ts:originCounts`). A click on one of those rows, or
   View in Plugins in a row menu, opens the Plugins table on that marketplace
   (`lib/customize/sources.ts:originFilterValue`, the value of the table's
-  marketplace filter); a row with no plugins has neither. The Default Access
+  marketplace filter); a row has neither when the table lists no plugin of
+  it, which a GitHub marketplace's own count does not tell. The Default Access
   column shows a company marketplace's default and the Organization library's,
   which an organization-wide plugin manager sets from that row's menu
-  (`PUT /plugins/organization-library/default-access`, no Required). In the
+  (`PUT /plugins/organization-library/default-access`, no Required; read
+  through `lib/skills/hooks.ts:useOrganizationLibraryDefault`). In the
   admin panel the add form starts at Company for such a manager. The page holds the one `useMarketplaces`
   subscription and passes it down, because each subscription refreshes the
   skill lists on a sync change. The table has failed syncs above it with the
   error (the Sync cell shows only the state), a row menu
   (`sections/marketplaces/MarketplacesTable.tsx:useMarketplaceActions`: Sync now, Default Access,
-  Replace login, which names the current login and asks to confirm, and
+  Replace login, which asks to confirm and names the current login when it
+  is another user, and
   Uninstall, which names the plugins it uninstalls; Sync now and Replace
   login only with create:plugins). Members see
   company marketplaces read-only (`can_manage` false: no row menu, no Sync
@@ -1534,8 +1537,8 @@ publishes.
     changes plugins).
 24. `create-plugins-gate` **Each new plugin or skill needs `create:plugins`.**
     `db/plugin.py:create_plugin__no_commit` checks it, so upload, editor, bundles
-    and chat authoring refuse; so do personal marketplace add, sync and
-    `create_synced_plugin__no_commit`. A new version needs no token. The token
+    and chat authoring refuse; so do personal marketplace add, sync, Replace
+    login and `create_synced_plugin__no_commit`. A new version needs no token. The token
     of the request must allow it too (`auth/permissions.py:request_token_allows`).
     Without the token, Manage marketplaces hides Add, Sync now and Replace
     login.

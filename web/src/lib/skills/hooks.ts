@@ -82,6 +82,7 @@ import type { InstallState } from "@/lib/customize/catalog";
 import type {
   ChatSkill,
   CustomSkill,
+  OrganizationLibraryDefaultAccess,
   Skill,
   SkillInstallationPolicy,
   SkillReviewRequest,
@@ -522,6 +523,15 @@ export function usePolicyOptions({
     },
     ...options,
   ];
+}
+
+/** The default access of the Organization library, which only an
+ * organization-wide plugin manager reads. */
+export function useOrganizationLibraryDefault(enabled: boolean) {
+  return useSWR<OrganizationLibraryDefaultAccess, Error>(
+    enabled ? SWR_KEYS.organizationLibraryDefaultAccess : null,
+    errorHandlingFetcher
+  );
 }
 
 export interface SkillLimitCopy {

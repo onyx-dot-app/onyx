@@ -17285,7 +17285,7 @@
       "page": {
         "title": "Marketplaces",
         "description": "Repositorios de GitHub que publican plugins. Sincroniza uno para obtener sus plugins más recientes.",
-        "descriptionWithLibraries": "De dónde vienen los plugins de tu organización: su biblioteca, sus miembros, los repositorios de GitHub que sincroniza y Onyx."
+        "descriptionWithLibraries": "De dónde vienen los plugins: la biblioteca de la organización, sus miembros, los marketplaces de GitHub y Onyx."
       },
       "attention": {
         "failedTitle": "Falló la última sincronización de {name}"
@@ -17296,7 +17296,8 @@
         "save": "Guardar",
         "cancel": "Cancelar",
         "saved": "Se guardó el acceso predeterminado.",
-        "failed": "No se pudo guardar el acceso predeterminado."
+        "failed": "No se pudo guardar el acceso predeterminado.",
+        "libraryDescription": "El ajuste de instalación de cada habilidad y plugin publicado que no tiene un ajuste propio."
       },
       "replaceLogin": {
         "label": "Reemplazar el inicio de sesión",
@@ -17305,8 +17306,8 @@
         "doneWithoutGithub": "Onyx ahora sincroniza {name} como tú, pero no has conectado GitHub. Onyx solo puede leer un repositorio público. Conecta GitHub en Integraciones.",
         "failed": "No se pudo reemplazar el inicio de sesión.",
         "confirmTitle": "¿Reemplazar el inicio de sesión de {name}?",
-        "confirmDescription": "Onyx sincroniza este marketplace como {email}. Después, Onyx lo sincroniza como tú, con tu conexión de GitHub si tienes una.",
-        "confirmDescriptionNoLogin": "Después, Onyx sincroniza este marketplace como tú, con tu conexión de GitHub si tienes una."
+        "confirmDescription": "Onyx sincroniza este marketplace como {email}. Si continúas, Onyx lo sincroniza como tú. Onyx usa tu conexión de GitHub si tienes una.",
+        "confirmDescriptionNoLogin": "Si continúas, Onyx sincroniza este marketplace como tú. Onyx usa tu conexión de GitHub si tienes una."
       },
       "remove": {
         "label": "Desinstalar",

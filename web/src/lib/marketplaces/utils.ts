@@ -13,7 +13,8 @@ export const MARKETPLACE_DEFAULT_POLICIES = [
   "NOT_AVAILABLE",
 ] as const satisfies readonly MarketplaceDefaultPolicy[];
 
-/** The Organization library takes no REQUIRED default. */
+/** The Organization library takes no REQUIRED default: that would force
+ * every published skill and plugin on each member. */
 export const ORGANIZATION_LIBRARY_POLICIES = [
   "AVAILABLE",
   "DEFAULT",

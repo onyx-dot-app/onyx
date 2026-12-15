@@ -59,10 +59,11 @@ export function AddMarketplaceForm({
     levels: MARKETPLACE_DEFAULT_POLICIES,
   });
   const [fields, setFields] = useState({ repository: "", folder: "", ref: "" });
-  // In the admin panel a manager adds for the organization. A personal
-  // marketplace there is one that only the manager sees.
+  const panel = usePanel();
+  // In the admin panel an organization-wide plugin manager adds for the
+  // organization by default. Only the manager sees a personal marketplace.
   const [scope, setScope] = useState<MarketplaceScope>(
-    usePanel() === "admin" && isGlobalHolder ? "company" : "personal"
+    panel === "admin" && isGlobalHolder ? "company" : "personal"
   );
   const [policy, setPolicy] = useState<MarketplaceDefaultPolicy>("AVAILABLE");
   const [preview, setPreview] = useState<Preview | null>(null);

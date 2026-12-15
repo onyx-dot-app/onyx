@@ -30,7 +30,6 @@ import MarketplaceSyncStatus, {
 } from "@/sections/marketplaces/MarketplaceSyncStatus";
 import MarketplacesTable, {
   useMarketplaceActions,
-  type LibraryCounts,
 } from "@/sections/marketplaces/MarketplacesTable";
 import { useCanCreatePlugins } from "@/lib/plugins/hooks";
 
@@ -61,11 +60,11 @@ interface MarketplacesPagesProps {
   onView: (view: MarketplacesView) => void;
   onOpenPlugin: (pluginId: string) => void;
   onAdded: (marketplace: MarketplaceDetail) => void;
-  /** The plugin count of each marketplace that no one adds, for a page that
-   * lists them with the GitHub marketplaces. */
-  libraries?: LibraryCounts;
-  /** Opens the Plugins table on the plugins of one marketplace, by the value
-   * of its marketplace filter. */
+  /** How many plugins the Plugins table lists for each value of its
+   * marketplace filter, for a list that also has the marketplaces that no one
+   * adds. `"loading"` while the plugins load. */
+  pluginCounts?: ReadonlyMap<string, number> | "loading";
+  /** Opens the Plugins table on one value of its marketplace filter. */
   onViewPlugins?: (filter: string) => void;
 }
 
@@ -77,7 +76,7 @@ export default function MarketplacesPages({
   onView,
   onOpenPlugin,
   onAdded,
-  libraries,
+  pluginCounts,
   onViewPlugins,
 }: MarketplacesPagesProps) {
   const canCreate = useCanCreatePlugins();
@@ -110,7 +109,7 @@ export default function MarketplacesPages({
       trail={[pluginsCrumb]}
       title={t("page.title")}
       description={t(
-        libraries ? "page.descriptionWithLibraries" : "page.description"
+        pluginCounts ? "page.descriptionWithLibraries" : "page.description"
       )}
       actions={
         canCreate && (
@@ -119,13 +118,13 @@ export default function MarketplacesPages({
           </Button>
         )
       }
-      loading={false}
+      loading={pluginCounts === "loading"}
       error={false}
     >
       <MarketplacesTable
         list={list}
         onOpen={(row) => onView({ kind: "detail", id: row.id })}
-        libraries={libraries}
+        pluginCounts={pluginCounts === "loading" ? undefined : pluginCounts}
         onViewPlugins={onViewPlugins}
       />
     </CustomizePanel>

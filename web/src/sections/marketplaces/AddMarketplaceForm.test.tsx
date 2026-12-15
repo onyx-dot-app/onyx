@@ -98,6 +98,10 @@ test("a plugin manager adds a company marketplace with a default access", async 
   );
   const user = await resolveSource();
 
+  // Outside the admin panel a manager starts at Personal, as a member does.
+  expect(
+    screen.getByRole("combobox", { name: "Marketplace Type" })
+  ).toHaveValue("Personal");
   await user.click(screen.getByRole("combobox", { name: "Marketplace Type" }));
   await user.click(screen.getByRole("option", { name: /Company/ }));
   await user.click(screen.getByRole("combobox", { name: "Default Access" }));
@@ -110,7 +114,7 @@ test("a plugin manager adds a company marketplace with a default access", async 
   });
 });
 
-test("in the admin panel a plugin manager adds for the organization unless they choose Personal", async () => {
+test("in the admin panel a plugin manager starts at Company", async () => {
   mockIsManager = true;
   mockPathname = "/admin/plugins";
   const fetchMock = mockFetch({

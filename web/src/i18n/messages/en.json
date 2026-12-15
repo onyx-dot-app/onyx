@@ -17285,7 +17285,7 @@
       "page": {
         "title": "Marketplaces",
         "description": "GitHub repositories that publish plugins. Sync one to get its latest plugins.",
-        "descriptionWithLibraries": "Where the plugins of your organization come from: its library, its members, the GitHub repositories that it syncs, and Onyx."
+        "descriptionWithLibraries": "Where plugins come from: the organization's library, its members, GitHub marketplaces and Onyx."
       },
       "attention": {
         "failedTitle": "The last sync of {name} failed"
@@ -17296,7 +17296,8 @@
         "save": "Save",
         "cancel": "Cancel",
         "saved": "Saved the default access.",
-        "failed": "Could not save the default access."
+        "failed": "Could not save the default access.",
+        "libraryDescription": "The install setting of each published skill and plugin that has no setting of its own."
       },
       "replaceLogin": {
         "label": "Replace login",
@@ -17305,8 +17306,8 @@
         "doneWithoutGithub": "Onyx now syncs {name} as you, but you have not connected GitHub. Onyx can read only a public repository. Connect GitHub in Integrations.",
         "failed": "Could not replace the login.",
         "confirmTitle": "Replace the login of {name}?",
-        "confirmDescription": "Onyx syncs this marketplace as {email}. After this, Onyx syncs it as you, with your GitHub connection if you have one.",
-        "confirmDescriptionNoLogin": "After this, Onyx syncs this marketplace as you, with your GitHub connection if you have one."
+        "confirmDescription": "Onyx syncs this marketplace as {email}. If you continue, Onyx syncs it as you. Onyx uses your GitHub connection if you have one.",
+        "confirmDescriptionNoLogin": "If you continue, Onyx syncs this marketplace as you. Onyx uses your GitHub connection if you have one."
       },
       "remove": {
         "label": "Uninstall",

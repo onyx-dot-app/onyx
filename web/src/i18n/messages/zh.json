@@ -17285,7 +17285,7 @@
       "page": {
         "title": "市场",
         "description": "发布插件的 GitHub 仓库。同步一个仓库即可获取其最新插件。",
-        "descriptionWithLibraries": "贵组织插件的来源：组织库、组织成员、组织同步的 GitHub 仓库，以及 Onyx。"
+        "descriptionWithLibraries": "插件的来源：组织库、组织成员、GitHub 市场，以及 Onyx。"
       },
       "attention": {
         "failedTitle": "{name} 上次同步失败"
@@ -17296,7 +17296,8 @@
         "save": "保存",
         "cancel": "取消",
         "saved": "已保存默认访问权限。",
-        "failed": "无法保存默认访问权限。"
+        "failed": "无法保存默认访问权限。",
+        "libraryDescription": "每个没有自己设置的已发布技能和插件的安装设置。"
       },
       "replaceLogin": {
         "label": "替换登录",
@@ -17305,8 +17306,8 @@
         "doneWithoutGithub": "Onyx 现在以你的身份同步 {name}，但你尚未连接 GitHub。Onyx 只能读取公开仓库。请在集成中连接 GitHub。",
         "failed": "无法替换登录。",
         "confirmTitle": "替换 {name} 的登录？",
-        "confirmDescription": "Onyx 目前以 {email} 的身份同步此市场。替换后，Onyx 以您的身份同步它，并在您有 GitHub 连接时使用该连接。",
-        "confirmDescriptionNoLogin": "替换后，Onyx 以您的身份同步此市场，并在您有 GitHub 连接时使用该连接。"
+        "confirmDescription": "Onyx 目前以 {email} 的身份同步此市场。如果继续，Onyx 将以您的身份同步它。如果您有 GitHub 连接，Onyx 会使用该连接。",
+        "confirmDescriptionNoLogin": "如果继续，Onyx 将以您的身份同步此市场。如果您有 GitHub 连接，Onyx 会使用该连接。"
       },
       "remove": {
         "label": "卸载",

@@ -17285,7 +17285,7 @@
       "page": {
         "title": "Marketplaces",
         "description": "Dépôts GitHub qui publient des plugins. Synchronisez-en un pour obtenir ses derniers plugins.",
-        "descriptionWithLibraries": "D’où viennent les plugins de votre organisation : sa bibliothèque, ses membres, les dépôts GitHub qu’elle synchronise et Onyx."
+        "descriptionWithLibraries": "D’où viennent les plugins : la bibliothèque de l’organisation, ses membres, les marketplaces GitHub et Onyx."
       },
       "attention": {
         "failedTitle": "La dernière synchronisation de {name} a échoué"
@@ -17296,7 +17296,8 @@
         "save": "Enregistrer",
         "cancel": "Annuler",
         "saved": "Accès par défaut enregistré.",
-        "failed": "Impossible d’enregistrer l’accès par défaut."
+        "failed": "Impossible d’enregistrer l’accès par défaut.",
+        "libraryDescription": "Le paramètre d’installation de chaque compétence et plugin publié qui n’a pas son propre paramètre."
       },
       "replaceLogin": {
         "label": "Remplacer la connexion",
@@ -17305,8 +17306,8 @@
         "doneWithoutGithub": "Onyx synchronise maintenant {name} en votre nom, mais vous n'avez pas connecté GitHub. Onyx ne peut lire qu'un dépôt public. Connectez GitHub dans Intégrations.",
         "failed": "Impossible de remplacer la connexion.",
         "confirmTitle": "Remplacer la connexion de {name} ?",
-        "confirmDescription": "Onyx synchronise ce marketplace en tant que {email}. Ensuite, Onyx le synchronise en votre nom, avec votre connexion GitHub si vous en avez une.",
-        "confirmDescriptionNoLogin": "Ensuite, Onyx synchronise ce marketplace en votre nom, avec votre connexion GitHub si vous en avez une."
+        "confirmDescription": "Onyx synchronise ce marketplace en tant que {email}. Si vous continuez, Onyx le synchronise en votre nom. Onyx utilise votre connexion GitHub si vous en avez une.",
+        "confirmDescriptionNoLogin": "Si vous continuez, Onyx synchronise ce marketplace en votre nom. Onyx utilise votre connexion GitHub si vous en avez une."
       },
       "remove": {
         "label": "Désinstaller",

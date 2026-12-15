@@ -12,12 +12,12 @@ import type { SkillInstallationPolicy } from "@/lib/skills/types";
 interface MarketplaceDefaultAccessModalProps<
   TPolicy extends SkillInstallationPolicy,
 > {
-  /** The marketplace's shown name. */
-  name: string;
-  /** Null for a marketplace with no default yet. */
+  /** Says whose default the dialog sets. */
+  description: string;
+  /** Null only for a personal marketplace, which has no default. */
   value: TPolicy | null;
-  /** The levels that the marketplace takes. The first is the level of a
-   * marketplace with no default yet. */
+  /** The levels that the marketplace takes. The first shows when `value` is
+   * null. */
   levels: readonly [TPolicy, ...TPolicy[]];
   save: (policy: TPolicy) => Promise<void>;
   onClose: () => void;
@@ -29,7 +29,7 @@ interface MarketplaceDefaultAccessModalProps<
 export default function MarketplaceDefaultAccessModal<
   TPolicy extends SkillInstallationPolicy,
 >({
-  name,
+  description,
   value,
   levels,
   save,
@@ -61,7 +61,7 @@ export default function MarketplaceDefaultAccessModal<
         <Modal.Header
           icon={SvgUsers}
           title={t("title")}
-          description={t("description", { name })}
+          description={description}
           onClose={busy ? undefined : onClose}
         />
         <Modal.Body padding={2}>

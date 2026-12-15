@@ -17285,7 +17285,7 @@
       "page": {
         "title": "マーケットプレイス",
         "description": "プラグインを公開する GitHub リポジトリです。同期すると最新のプラグインを取得します。",
-        "descriptionWithLibraries": "組織のプラグインの入手元です。組織のライブラリ、メンバー、同期する GitHub リポジトリ、Onyx があります。"
+        "descriptionWithLibraries": "プラグインの入手元です。組織のライブラリ、メンバー、GitHub マーケットプレイス、Onyx があります。"
       },
       "attention": {
         "failedTitle": "{name} の前回の同期に失敗しました"
@@ -17296,7 +17296,8 @@
         "save": "保存",
         "cancel": "キャンセル",
         "saved": "デフォルトのアクセスを保存しました。",
-        "failed": "デフォルトのアクセスを保存できませんでした。"
+        "failed": "デフォルトのアクセスを保存できませんでした。",
+        "libraryDescription": "独自の設定がない公開済みのスキルとプラグインそれぞれのインストール設定です。"
       },
       "replaceLogin": {
         "label": "ログインを置き換え",
@@ -17305,8 +17306,8 @@
         "doneWithoutGithub": "Onyx は {name} をあなたとして同期するようになりましたが、GitHub が接続されていません。Onyx は公開リポジトリのみ読み取れます。連携で GitHub を接続してください。",
         "failed": "ログインを置き換えられませんでした。",
         "confirmTitle": "{name} のログインを置き換えますか？",
-        "confirmDescription": "Onyx はこのマーケットプレイスを {email} として同期しています。置き換えると、Onyx はあなたとして同期し、GitHub 接続があればそれを使います。",
-        "confirmDescriptionNoLogin": "置き換えると、Onyx はこのマーケットプレイスをあなたとして同期し、GitHub 接続があればそれを使います。"
+        "confirmDescription": "Onyx はこのマーケットプレイスを {email} として同期しています。続行すると、Onyx はあなたとして同期します。GitHub 接続があれば Onyx はそれを使います。",
+        "confirmDescriptionNoLogin": "続行すると、Onyx はこのマーケットプレイスをあなたとして同期します。GitHub 接続があれば Onyx はそれを使います。"
       },
       "remove": {
         "label": "アンインストール",

@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import useSWR from "swr";
 import {
   Badge,
   Button,
@@ -27,8 +26,11 @@ import {
 import { SvgGitHub, SvgOnyxLogo } from "@opal/logos";
 import type { IconFunctionComponent } from "@opal/types";
 import { searchItems } from "@/lib/customize/catalog";
-import { originFilterValue } from "@/lib/customize/sources";
-import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
+import {
+  originFilterValue,
+  type FixedOriginKind,
+} from "@/lib/customize/sources";
+import { fetchErrorDetail } from "@/lib/fetcher";
 import {
   replaceMarketplaceLogin,
   setMarketplaceDefaultAccess,
@@ -49,12 +51,14 @@ import {
   marketplaceSyncState,
 } from "@/lib/marketplaces/utils";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { Permission } from "@/lib/types";
 import { useCanCreatePlugins } from "@/lib/plugins/hooks";
 import { setOrganizationLibraryDefaultAccess } from "@/lib/skills/api";
-import { useInstallationPolicyCopy } from "@/lib/skills/hooks";
-import type { OrganizationLibraryDefaultAccess } from "@/lib/skills/types";
-import { SWR_KEYS } from "@/lib/swr-keys";
+import {
+  useInstallationPolicyCopy,
+  useOrganizationLibraryDefault,
+} from "@/lib/skills/hooks";
+import { Permission } from "@/lib/types";
+import { useUser } from "@/providers/UserProvider";
 import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import MarketplaceDefaultAccessModal from "@/sections/marketplaces/MarketplaceDefaultAccessModal";
@@ -70,6 +74,7 @@ export function useMarketplaceActions(
   const canSync = useCanCreatePlugins();
   const t = useTranslations("plugins.marketplaces");
   const marketplaceTitle = useMarketplaceTitle();
+  const { user } = useUser();
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [defaultTarget, setDefaultTarget] = useState<MarketplaceSummary | null>(
     null
@@ -164,7 +169,7 @@ export function useMarketplaceActions(
         disabled,
         onSelect: () => setDefaultTarget(row),
       });
-    // The new login starts a sync, which the server refuses without
+    // Replace login starts a sync, so the server refuses it without
     // create:plugins.
     if (canSync)
       items.push({
@@ -199,11 +204,18 @@ export function useMarketplaceActions(
     return groups;
   }
 
+  // The login that the confirm names: none when it is gone, or is the user.
+  const replacedLogin =
+    loginTarget?.login_user && loginTarget.login_user.id !== user?.id
+      ? loginTarget.login_user
+      : null;
   const modals = (
     <>
       {defaultTarget && (
         <MarketplaceDefaultAccessModal
-          name={defaultTarget.name}
+          description={t("defaultAccess.description", {
+            name: defaultTarget.name,
+          })}
           value={defaultTarget.default_installation_policy}
           levels={MARKETPLACE_DEFAULT_POLICIES}
           save={async (policy) => {
@@ -238,9 +250,9 @@ export function useMarketplaceActions(
               name: marketplaceTitle(loginTarget),
             })}
             description={
-              loginTarget.login_user
+              replacedLogin
                 ? t("replaceLogin.confirmDescription", {
-                    email: loginTarget.login_user.email,
+                    email: replacedLogin.email,
                   })
                 : t("replaceLogin.confirmDescriptionNoLogin")
             }
@@ -259,73 +271,57 @@ export function useMarketplaceActions(
   return { busy, canSync, syncNow, remove, menu, modals };
 }
 
-/** The marketplaces that every organization has and no one adds, in the
- * order of the Plugins table's marketplace filter. */
-const LIBRARY_KINDS = ["library", "upload", "builtin"] as const;
-
-export type LibraryKind = (typeof LIBRARY_KINDS)[number];
-
-/** How many plugins each library has. */
-export type LibraryCounts = Record<LibraryKind, number>;
-
-/** A row's `title` is its shown name, which the table sorts by. */
+/** A row's `title` is its shown name, which the table sorts by. A row has
+ * the shape of a `SkillOrigin`, so `originFilterValue` takes it. */
 type MarketplaceRow =
   | {
-      kind: "github";
+      kind: "marketplace";
       id: string;
       title: string;
       marketplace: MarketplaceSummary;
     }
-  | { kind: LibraryKind; id: LibraryKind; title: string; pluginCount: number };
+  | {
+      kind: FixedOriginKind;
+      id: FixedOriginKind;
+      title: string;
+      description: string;
+      pluginCount: number;
+    };
 
-const LIBRARY_ICON = {
+const FIXED_ICON = {
   library: SvgOrganization,
   upload: SvgUsers,
   builtin: SvgOnyxLogo,
-} as const satisfies Record<LibraryKind, IconFunctionComponent>;
+} as const satisfies Record<FixedOriginKind, IconFunctionComponent>;
 
 /** What the Sync column says for a marketplace that does not sync. */
-const LIBRARY_SYNC = {
+const FIXED_SYNC = {
   library: "uploadOnly",
   upload: "uploadOnly",
   builtin: "managedByOnyx",
-} as const satisfies Record<LibraryKind, string>;
-
-function rowPluginCount(row: MarketplaceRow): number {
-  return row.kind === "github" ? row.marketplace.plugin_count : row.pluginCount;
-}
-
-/** The value of the Plugins table's marketplace filter that keeps the row's
- * plugins. */
-function rowFilterValue(row: MarketplaceRow): string {
-  return originFilterValue(
-    row.kind === "github"
-      ? { kind: "marketplace", marketplace: row.marketplace }
-      : row
-  );
-}
+} as const satisfies Record<FixedOriginKind, string>;
 
 interface MarketplacesTableProps {
   /** The page's one subscription, so a sync refreshes the skill lists once. */
   list: MarketplacesState;
   onOpen: (marketplace: MarketplaceSummary) => void;
-  /** The plugin count of each marketplace that no one adds. With them the
-   * table lists those marketplaces with the GitHub ones. */
-  libraries?: LibraryCounts;
-  /** Opens the Plugins table on the plugins of one marketplace, by the value
-   * of its marketplace filter. */
+  /** How many plugins the Plugins table lists for each value of its
+   * marketplace filter. With it the table also lists the marketplaces that no
+   * one adds: Organization library, Made by members and Onyx library. */
+  pluginCounts?: ReadonlyMap<string, number>;
+  /** Opens the Plugins table on one value of its marketplace filter. */
   onViewPlugins?: (filter: string) => void;
 }
 
 export default function MarketplacesTable({
   list,
   onOpen,
-  libraries,
+  pluginCounts,
   onViewPlugins,
 }: MarketplacesTableProps) {
   const t = useTranslations("plugins.marketplaces");
   const tableCopy = useTranslations("skills.adminTable");
-  const libraryCopy = useTranslations("customize.adminSource");
+  const fixedCopy = useTranslations("customize.adminSource");
   const marketplaceTitle = useMarketplaceTitle();
   const policyCopy = useInstallationPolicyCopy();
   const locale = useLocale();
@@ -333,11 +329,8 @@ export default function MarketplacesTable({
     Permission.MANAGE_PLUGINS
   );
   // Only an organization-wide plugin manager reads and sets this default.
-  const libraryDefault = useSWR<OrganizationLibraryDefaultAccess, Error>(
-    libraries && isOrganizationManager
-      ? SWR_KEYS.organizationLibraryDefaultAccess
-      : null,
-    errorHandlingFetcher
+  const libraryDefault = useOrganizationLibraryDefault(
+    pluginCounts !== undefined && isOrganizationManager
   );
   const [settingLibraryDefault, setSettingLibraryDefault] = useState(false);
   const { marketplaces, error, isLoading, refresh } = list;
@@ -347,10 +340,13 @@ export default function MarketplacesTable({
     }
   );
 
-  // A marketplace with no plugins has no row in the filter of the Plugins
-  // table.
+  // The Plugins table offers a filter value only when it lists a plugin of
+  // it. A GitHub marketplace can count plugins that the table does not list.
   function viewsPlugins(row: MarketplaceRow): boolean {
-    return onViewPlugins !== undefined && rowPluginCount(row) > 0;
+    return (
+      onViewPlugins !== undefined &&
+      (pluginCounts?.get(originFilterValue(row)) ?? 0) > 0
+    );
   }
 
   function viewPluginsItem(row: MarketplaceRow): DropdownMenuRow[] {
@@ -361,13 +357,13 @@ export default function MarketplacesTable({
         id: "view-plugins",
         icon: SvgBlocks,
         title: t("viewPlugins.label"),
-        onSelect: () => onViewPlugins?.(rowFilterValue(row)),
+        onSelect: () => onViewPlugins?.(originFilterValue(row)),
       },
     ];
   }
 
   function rowMenu(row: MarketplaceRow): DropdownMenuItem[] {
-    if (row.kind === "github")
+    if (row.kind === "marketplace")
       return row.marketplace.can_manage
         ? [
             {
@@ -394,13 +390,19 @@ export default function MarketplacesTable({
   }
 
   function defaultAccess(row: MarketplaceRow): string | null {
-    const policy =
-      row.kind === "github"
-        ? row.marketplace.default_installation_policy
-        : row.kind === "library"
-          ? (libraryDefault.data?.installation_policy ?? null)
+    switch (row.kind) {
+      case "marketplace": {
+        const policy = row.marketplace.default_installation_policy;
+        return policy === null ? null : policyCopy.label(policy);
+      }
+      case "library":
+        return libraryDefault.data
+          ? policyCopy.label(libraryDefault.data.installation_policy)
           : null;
-    return policy === null ? null : policyCopy.label(policy);
+      case "upload":
+      case "builtin":
+        return null;
+    }
   }
 
   const columns: TableColumn<MarketplaceRow>[] = [
@@ -410,12 +412,12 @@ export default function MarketplacesTable({
       title: t("columns.marketplace"),
       weight: 44,
       cell: (_title, row) => {
-        if (row.kind !== "github")
+        if (row.kind !== "marketplace")
           return (
             <AdminNameCell
-              icon={LIBRARY_ICON[row.kind]}
+              icon={FIXED_ICON[row.kind]}
               title={row.title}
-              description={libraryCopy(`${row.kind}Description`)}
+              description={row.description}
               descriptionOverflowTooltip={false}
             />
           );
@@ -447,7 +449,12 @@ export default function MarketplacesTable({
       width: { weight: 14 },
       cell: (row) => (
         <Text font="main-ui-body" color="text-03" maxLines={1}>
-          {t("items", { count: rowPluginCount(row) })}
+          {t("items", {
+            count:
+              row.kind === "marketplace"
+                ? row.marketplace.plugin_count
+                : row.pluginCount,
+          })}
         </Text>
       ),
     },
@@ -473,7 +480,7 @@ export default function MarketplacesTable({
       title: t("columns.sync"),
       width: { weight: 20 },
       cell: (row) =>
-        row.kind === "github" ? (
+        row.kind === "marketplace" ? (
           <Badge
             size={6}
             title={t(`sync.state.${marketplaceSyncState(row.marketplace)}`)}
@@ -481,7 +488,7 @@ export default function MarketplacesTable({
           />
         ) : (
           <Text font="main-ui-body" color="text-03" maxLines={1}>
-            {t(`library.${LIBRARY_SYNC[row.kind]}`)}
+            {t(`library.${FIXED_SYNC[row.kind]}`)}
           </Text>
         ),
     },
@@ -515,31 +522,40 @@ export default function MarketplacesTable({
       />
     );
   const github = marketplaces ?? [];
-  const libraryRows: MarketplaceRow[] = libraries
-    ? LIBRARY_KINDS.map((kind) => ({
-        kind,
-        id: kind,
-        title: libraryCopy(kind),
-        pluginCount: libraries[kind],
-      }))
-    : [];
-  const rows: MarketplaceRow[] = [
-    ...libraryRows.filter((row) => row.kind !== "builtin"),
-    ...github.map((marketplace) => ({
-      kind: "github" as const,
-      id: marketplace.id,
-      title: marketplaceTitle(marketplace),
-      marketplace,
-    })),
-    ...libraryRows.filter((row) => row.kind === "builtin"),
-  ];
+  const githubRows: MarketplaceRow[] = github.map((marketplace) => ({
+    kind: "marketplace",
+    id: marketplace.id,
+    title: marketplaceTitle(marketplace),
+    marketplace,
+  }));
+  function fixedRow(
+    kind: FixedOriginKind,
+    counts: ReadonlyMap<string, number>
+  ): MarketplaceRow {
+    return {
+      kind,
+      id: kind,
+      title: fixedCopy(kind),
+      description: fixedCopy(`${kind}Description`),
+      pluginCount: counts.get(originFilterValue({ kind })) ?? 0,
+    };
+  }
+  // The order of the Plugins table's marketplace filter.
+  const rows = pluginCounts
+    ? [
+        fixedRow("library", pluginCounts),
+        fixedRow("upload", pluginCounts),
+        ...githubRows,
+        fixedRow("builtin", pluginCounts),
+      ]
+    : githubRows;
   const shownRows = [
     ...searchItems(rows, query, locale, (row) =>
       [
         row.title,
-        row.kind === "github"
+        row.kind === "marketplace"
           ? marketplaceSource(row.marketplace)
-          : libraryCopy(`${row.kind}Description`),
+          : row.description,
       ].join("\n")
     ),
   ];
@@ -583,13 +599,13 @@ export default function MarketplacesTable({
         columns={columns}
         getRowId={(row) => row.id}
         onRowClick={(row) =>
-          row.kind === "github"
+          row.kind === "marketplace"
             ? onOpen(row.marketplace)
-            : onViewPlugins?.(rowFilterValue(row))
+            : onViewPlugins?.(originFilterValue(row))
         }
-        canClickRow={(row) => row.kind === "github" || viewsPlugins(row)}
+        canClickRow={(row) => row.kind === "marketplace" || viewsPlugins(row)}
         getRowLabel={(row) =>
-          row.kind === "github"
+          row.kind === "marketplace"
             ? t("open", { name: row.title })
             : t("viewPlugins.row", { name: row.title })
         }
@@ -597,7 +613,7 @@ export default function MarketplacesTable({
       {modals}
       {settingLibraryDefault && libraryDefault.data && (
         <MarketplaceDefaultAccessModal
-          name={libraryCopy("library")}
+          description={t("defaultAccess.libraryDescription")}
           value={libraryDefault.data.installation_policy}
           levels={ORGANIZATION_LIBRARY_POLICIES}
           save={async (policy) => {

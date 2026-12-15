@@ -17285,7 +17285,7 @@
       "page": {
         "title": "الأسواق",
         "description": "مستودعات GitHub التي تنشر الإضافات. زامن أحدها للحصول على أحدث إضافاته.",
-        "descriptionWithLibraries": "مصادر إضافات مؤسستك: مكتبتها، وأعضاؤها، ومستودعات GitHub التي تزامنها، وOnyx."
+        "descriptionWithLibraries": "مصادر الإضافات: مكتبة المؤسسة، وأعضاؤها، وأسواق GitHub، وOnyx."
       },
       "attention": {
         "failedTitle": "فشلت آخر مزامنة لـ {name}"
@@ -17296,7 +17296,8 @@
         "save": "حفظ",
         "cancel": "إلغاء",
         "saved": "تم حفظ الوصول الافتراضي.",
-        "failed": "تعذر حفظ الوصول الافتراضي."
+        "failed": "تعذر حفظ الوصول الافتراضي.",
+        "libraryDescription": "إعداد التثبيت لكل مهارة وإضافة منشورة ليس لها إعداد خاص بها."
       },
       "replaceLogin": {
         "label": "استبدال تسجيل الدخول",
@@ -17305,8 +17306,8 @@
         "doneWithoutGithub": "يزامن Onyx الآن {name} باسمك، لكنك لم تربط GitHub. يمكن لـ Onyx قراءة المستودعات العامة فقط. اربط GitHub في التكاملات.",
         "failed": "تعذر استبدال تسجيل الدخول.",
         "confirmTitle": "استبدال تسجيل دخول {name}؟",
-        "confirmDescription": "تزامن Onyx هذا السوق باسم {email}. بعد ذلك تزامنه Onyx باسمك، باستخدام اتصال GitHub الخاص بك إن وُجد.",
-        "confirmDescriptionNoLogin": "بعد ذلك تزامن Onyx هذا السوق باسمك، باستخدام اتصال GitHub الخاص بك إن وُجد."
+        "confirmDescription": "تزامن Onyx هذا السوق باسم {email}. إذا تابعت، تزامنه Onyx باسمك. تستخدم Onyx اتصال GitHub الخاص بك إن وُجد.",
+        "confirmDescriptionNoLogin": "إذا تابعت، تزامن Onyx هذا السوق باسمك. تستخدم Onyx اتصال GitHub الخاص بك إن وُجد."
       },
       "remove": {
         "label": "إلغاء التثبيت",

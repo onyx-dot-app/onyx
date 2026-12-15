@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import useSWR, { mutate } from "swr";
+import { mutate } from "swr";
 import {
   Button,
   Card,
@@ -13,7 +13,6 @@ import {
 import { InputHorizontal, Section, toast, useErrorToast } from "@opal/layouts";
 import { DropdownLoader } from "@opal/loaders";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { errorHandlingFetcher } from "@/lib/fetcher";
 import { useSettings } from "@/lib/settings/hooks";
 import {
   PluginHooksPolicy,
@@ -22,11 +21,11 @@ import {
 import { updateAdminSettings } from "@/lib/settings/svc";
 import { ORGANIZATION_LIBRARY_POLICIES } from "@/lib/marketplaces/utils";
 import { setOrganizationLibraryDefaultAccess } from "@/lib/skills/api";
-import { usePolicyOptions } from "@/lib/skills/hooks";
-import type {
-  OrganizationLibraryDefaultAccess,
-  OrganizationLibraryDefaultPolicy,
-} from "@/lib/skills/types";
+import {
+  useOrganizationLibraryDefault,
+  usePolicyOptions,
+} from "@/lib/skills/hooks";
+import type { OrganizationLibraryDefaultPolicy } from "@/lib/skills/types";
 
 function isPublishingPolicy(value: string): value is PluginPublishingPolicy {
   return Object.values<string>(PluginPublishingPolicy).includes(value);
@@ -54,10 +53,7 @@ export default function SkillPublishingCard() {
     data: defaultAccess,
     error: defaultAccessError,
     mutate: reloadDefaultAccess,
-  } = useSWR<OrganizationLibraryDefaultAccess>(
-    SWR_KEYS.organizationLibraryDefaultAccess,
-    errorHandlingFetcher
-  );
+  } = useOrganizationLibraryDefault(true);
   useErrorToast(defaultAccessError, {
     id: "skill-default-access-load-failed",
     message: t("defaultAccess.loadFailed"),
