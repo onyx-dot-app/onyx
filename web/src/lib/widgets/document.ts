@@ -92,7 +92,8 @@ body { color: var(--color-text); font: 400 14px/1.5 var(--font-sans); overflow-w
 :where(.node:is(${TONES}) > text ~ text) { fill: color-mix(in srgb, var(--tone) 80%, var(--color-text)); }
 :where(.edge) { fill: none; stroke: color-mix(in srgb, var(--color-text) 45%, var(--color-background)); stroke-width: 1.25px; marker-end: url(#onyx-arrow); }
 :where(.edge.dashed) { stroke-dasharray: 4 4; }
-:where(.edge-label) { font-size: 12px; fill: var(--color-text-muted); paint-order: stroke; stroke: var(--color-background); stroke-width: 4px; stroke-linejoin: round; }
+:where(.edge-label) { font-size: 12px; fill: var(--color-text-muted); }
+:where(.edge-label), .onyx-label { paint-order: stroke; stroke: var(--onyx-halo, var(--color-background)); stroke-width: 6px; stroke-linejoin: round; }
 #onyx-arrow path { stroke: color-mix(in srgb, var(--color-text) 45%, var(--color-background)); stroke: context-stroke; }
 :where(button) { font: inherit; font-weight: 500; color: var(--color-text); background: transparent; border: 1px solid var(--color-border); border-radius: 8px; padding: 6px 14px; cursor: pointer; transition: background-color 0.15s, opacity 0.15s; }
 :where(button:hover) { background: var(--color-surface); }

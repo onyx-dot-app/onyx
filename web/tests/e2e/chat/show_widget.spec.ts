@@ -323,31 +323,42 @@ visualTest(
 );
 
 // Diagrams that models drew in QA: an edge through a box, and curved
-// edges whose plain-text labels sat on boxes; and the guide's example.
-const DIAGRAMS = [
-  readFileSync(
-    path.join(
-      __dirname,
-      "../../../src/lib/widgets/__fixtures__/flow-through-box.svg"
-    ),
-    "utf8"
-  ),
-  readFileSync(
-    path.join(
-      __dirname,
-      "../../../src/lib/widgets/__fixtures__/flow-curves.svg"
-    ),
-    "utf8"
-  ),
-  /```svg\n([\s\S]*?)```/.exec(
+// edges whose plain-text labels sat on boxes; and the guide's example. Each
+// with how far a label may sit from its edge: in the curves, the gap between
+// App server A and the DB is narrower than "queries", so it sits just above.
+const DIAGRAMS: Array<[string, number]> = [
+  [
     readFileSync(
       path.join(
         __dirname,
-        "../../../../backend/onyx/tools/tool_implementations/widgets/guidance/diagram.md"
+        "../../../src/lib/widgets/__fixtures__/flow-through-box.svg"
       ),
       "utf8"
-    )
-  )![1]!,
+    ),
+    14,
+  ],
+  [
+    readFileSync(
+      path.join(
+        __dirname,
+        "../../../src/lib/widgets/__fixtures__/flow-curves.svg"
+      ),
+      "utf8"
+    ),
+    32,
+  ],
+  [
+    /```svg\n([\s\S]*?)```/.exec(
+      readFileSync(
+        path.join(
+          __dirname,
+          "../../../../backend/onyx/tools/tool_implementations/widgets/guidance/diagram.md"
+        ),
+        "utf8"
+      )
+    )![1]!,
+    14,
+  ],
 ];
 
 /**
@@ -355,7 +366,7 @@ const DIAGRAMS = [
  * their ends, labels that touch a box, an edge, an arrowhead or another
  * label, and the empty share of each side of the view.
  */
-function diagramProblems() {
+function diagramProblems(reach: number) {
   const svg = document.querySelector<SVGSVGElement>("body > svg")!;
   const view = svg.viewBox.baseVal;
   const root = svg.getCTM()!.inverse();
@@ -453,16 +464,32 @@ function diagramProblems() {
       5
     )
   );
+  // A label's own edge is the nearest; it sits beside it or on it.
+  const gap = (points: DOMPoint[], box: Box) =>
+    Math.min(
+      ...points.map((p) =>
+        Math.hypot(p.x - (box.x + box.r) / 2, p.y - (box.y + box.b) / 2)
+      )
+    );
+  const owners = labels.map(({ box }) =>
+    edges.reduce((best, points) =>
+      gap(points, box) < gap(best, box) ? points : best
+    )
+  );
   const overlaps = labels.flatMap(({ text, box }, index) => {
     const clear = grow(box, 2);
     return [
+      ...(gap(owners[index]!, box) > reach
+        ? [`${text} ${Math.round(gap(owners[index]!, box))} from its edge`]
+        : []),
       ...boxes.filter((b) => overlap(clear, b)).map(() => `${text} on a box`),
       ...arrowheads
         .filter((b) => overlap(clear, b))
         .map(() => `${text} on an arrowhead`),
       ...edges
+        .filter((points) => points !== owners[index])
         .filter((points) => points.some((p) => holds(clear, p)))
-        .map(() => `${text} on an edge`),
+        .map(() => `${text} on another edge`),
       ...labels
         .slice(index + 1)
         .filter((other) => overlap(clear, other.box))
@@ -492,16 +519,18 @@ visualTest(
   "a diagram's edges run around its boxes and its labels stay clear",
   async ({ chatPage, sessionId }) => {
     await chatPage.goto(sessionId);
-    for (const [index, code] of DIAGRAMS.entries()) {
+    for (const [index, [code, reach]] of DIAGRAMS.entries()) {
       await askForVisual(chatPage, `diagram_${index}`, code);
       const visual = new ChatVisual(chatPage.aiMessage(index));
       await expect(visual.iframe).toHaveAttribute("data-ready", "true");
       const frame =
         (await (await visual.iframe.elementHandle())!.contentFrame())!;
       await expect
-        .poll(() => frame.evaluate(diagramProblems))
+        .poll(() => frame.evaluate(diagramProblems, reach))
         .toEqual({ crossings: [], overlaps: [], empty: expect.any(Number) });
-      expect((await frame.evaluate(diagramProblems)).empty).toBeLessThan(0.15);
+      expect((await frame.evaluate(diagramProblems, reach)).empty).toBeLessThan(
+        0.15
+      );
     }
   }
 );

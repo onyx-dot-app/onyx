@@ -233,6 +233,15 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     }
     return t1 - t0 > 1e-6;
   }
+  // Whether two segments cross at a point inside both: lines that meet at
+  // an end, as at a shared port, do not cross.
+  function segmentsCross(p, q, r, t) {
+    var side = function (a, b, c) {
+      return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    };
+    var d1 = side(r, t, p), d2 = side(r, t, q), d3 = side(p, q, r), d4 = side(p, q, t);
+    return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+  }
   // The points of a path's outline: lines, and curves in short steps.
   function outline(element) {
     if (element.tagName.toLowerCase() === "line") {
@@ -414,10 +423,15 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
             ? p.y === q.y && p.y === y1 && Math.min(p.x, q.x) < x2 && Math.max(p.x, q.x) > x1
             : p.x === q.x && p.x === x1 && Math.min(p.y, q.y) < y2 && Math.max(p.y, q.y) > y1;
         });
+        // Crossing an edge costs more than any bend.
+        var crossing = taken.some(function (segment) {
+          return segmentsCross({ x: xs[ci], y: ys[cj] }, { x: xs[ni], y: ys[nj] }, segment[0], segment[1]);
+        });
         var total =
           current[0] +
           (x2 - x1) +
           (y2 - y1) +
+          (crossing ? 100000 : 0) +
           (shared ? 1500 : 0) +
           (move[2] !== axis ? BEND : 0) +
           (ni === ei && nj === ej && move[2] !== endAxis ? BEND : 0);
@@ -491,19 +505,30 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       };
       var edges = [];
       var taken = [];
+      // Edges that stay as drawn come first, so every route knows them;
+      // then the routes, the widest span first, which has the fewest ways
+      // around.
+      var routes = [];
+      var distance = function (box, p) {
+        return Math.hypot(Math.max(box.x - p.x, 0, p.x - box.r), Math.max(box.y - p.y, 0, p.y - box.b));
+      };
+      var nearest = function (p) {
+        return boxes.reduce(function (best, box) {
+          return !best || distance(box, p) < distance(best, p) ? box : best;
+        }, null);
+      };
       svg.querySelectorAll("path, line").forEach(function (element) {
         if (inDefs(element) || element.closest(".node")) return;
         var named = element.hasAttribute("data-from") || element.hasAttribute("data-to");
         if (!named && !element.classList.contains("edge") && !markerOf(element, "marker-end")) return;
-        var points;
+        var edge = { element: element, label: element.getAttribute("data-label") };
         if (named) {
           var a = nodes[element.getAttribute("data-from")], b = nodes[element.getAttribute("data-to")];
           // While the model writes, an edge waits for both of its boxes.
           if (!a || !b || a === b) return;
-          points = route(a, b, boxes.concat(legends), taken);
-          element.setAttribute("d", pathData(points));
+          routes.push({ edge: edge, from: a, to: b });
         } else {
-          points = outline(element);
+          var points = outline(element);
           if (points.length < 2) return;
           var first = points[0], last = points[points.length - 1];
           var through = false;
@@ -514,25 +539,30 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
               through = crosses(points[i - 1], points[i], box);
             }
           }
-          if (through && element.tagName.toLowerCase() === "path") {
-            var distance = function (box, p) {
-              return Math.hypot(Math.max(box.x - p.x, 0, p.x - box.r), Math.max(box.y - p.y, 0, p.y - box.b));
-            };
-            var nearest = function (p) {
-              return boxes.reduce(function (best, box) {
-                return !best || distance(box, p) < distance(best, p) ? box : best;
-              }, null);
-            };
-            var from = nearest(first), to = nearest(last);
-            if (from && to && from !== to) {
-              points = route(from, to, boxes.concat(legends), taken, first, last);
-              element.setAttribute("d", pathData(points));
-            }
+          var from = through && element.tagName.toLowerCase() === "path" ? nearest(first) : null;
+          var to = from ? nearest(last) : null;
+          if (from && to && from !== to) {
+            routes.push({ edge: edge, from: from, to: to, first: first, last: last });
+          } else {
+            edge.points = points;
+            for (var n = 1; n < points.length; n++) taken.push([points[n - 1], points[n]]);
           }
         }
-        edges.push({ element: element, points: points, label: element.getAttribute("data-label") });
-        for (var n = 1; n < points.length; n++) taken.push([points[n - 1], points[n]]);
+        edges.push(edge);
       });
+      var span = function (item) {
+        return Math.hypot(item.from.x + item.from.r - item.to.x - item.to.r, item.from.y + item.from.b - item.to.y - item.to.b);
+      };
+      routes
+        .map(function (item, index) { return { item: item, index: index }; })
+        .sort(function (p, q) { return span(q.item) - span(p.item) || p.index - q.index; })
+        .forEach(function (entry) {
+          var item = entry.item;
+          var points = route(item.from, item.to, boxes.concat(legends), taken, item.first, item.last);
+          item.edge.element.setAttribute("d", pathData(points));
+          item.edge.points = points;
+          for (var n = 1; n < points.length; n++) taken.push([points[n - 1], points[n]]);
+        });
       // A diagram has edges or nodes; other drawings, such as icons, keep
       // their own layout.
       if (edges.length === 0 && !svg.querySelector(".node")) return;
@@ -552,7 +582,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       var segments = [];
       var keepOut = boxes.slice();
       edges.forEach(function (edge) {
-        for (var i = 1; i < edge.points.length; i++) segments.push([edge.points[i - 1], edge.points[i]]);
+        for (var i = 1; i < edge.points.length; i++) segments.push({ p: edge.points[i - 1], q: edge.points[i], edge: edge });
         var end = edge.points[edge.points.length - 1];
         keepOut.push({ x: end.x - 6, y: end.y - 6, r: end.x + 6, b: end.y + 6 });
         if (markerOf(edge.element, "marker-start")) {
@@ -560,6 +590,16 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
           keepOut.push({ x: start.x - 6, y: start.y - 6, r: start.x + 6, b: start.y + 6 });
         }
       });
+      var gapTo = function (edge, center) {
+        var best = Infinity;
+        for (var i = 1; i < edge.points.length; i++) {
+          var p = edge.points[i - 1], q = edge.points[i];
+          var dx = q.x - p.x, dy = q.y - p.y, length = dx * dx + dy * dy;
+          var t = length ? Math.max(0, Math.min(1, ((center.x - p.x) * dx + (center.y - p.y) * dy) / length)) : 0;
+          best = Math.min(best, Math.hypot(p.x + t * dx - center.x, p.y + t * dy - center.y));
+        }
+        return best;
+      };
       // Labels: free-standing texts near an edge, outside boxes and legends.
       var labels = [];
       var fixed = [];
@@ -579,34 +619,48 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         }
         var owner = edges.filter(function (edge) { return edge.text === text; })[0];
         if (!owner && edges.length) {
-          var gap = function (edge) {
-            var best = Infinity;
-            for (var i = 1; i < edge.points.length; i++) {
-              var p = edge.points[i - 1], q = edge.points[i];
-              var dx = q.x - p.x, dy = q.y - p.y, length = dx * dx + dy * dy;
-              var t = length ? Math.max(0, Math.min(1, ((center.x - p.x) * dx + (center.y - p.y) * dy) / length)) : 0;
-              best = Math.min(best, Math.hypot(p.x + t * dx - center.x, p.y + t * dy - center.y));
-            }
-            return best;
-          };
-          owner = edges.reduce(function (best, edge) { return !best || gap(edge) < gap(best) ? edge : best; }, null);
-          if (gap(owner) > 40) owner = null;
+          owner = edges.reduce(function (best, edge) {
+            return !best || gapTo(edge, center) < gapTo(best, center) ? edge : best;
+          }, null);
+          if (gapTo(owner, center) > 40) owner = null;
         }
         if (owner) labels.push({ text: text, box: box, edge: owner, generated: owner.text === text });
         else fixed.push(box);
       });
+      // Where the halo of a label on a line takes its colour: a backdrop
+      // that the SVG draws, or the nearest filled box around it.
+      var halo = "";
+      backdrops.concat([svg.parentNode]).some(function (element) {
+        for (var at = element; at && at.nodeType === 1 && !halo; at = at.parentNode) {
+          var style = getComputedStyle(at);
+          var paint = at === element && backdrops.indexOf(element) >= 0 ? style.fill : style.backgroundColor;
+          if (paint && !/^(none|transparent)$|, 0\\)$|\\/ 0\\)$/.test(paint)) halo = paint;
+          if (backdrops.indexOf(element) >= 0) break;
+        }
+        return !!halo;
+      });
+      if (halo) svg.style.setProperty("--onyx-halo", halo);
       var placed = fixed.slice();
-      var free = function (box) {
-        var clear = grow(box, LABEL_CLEARANCE);
+      // "own" is how a candidate may meet its own edge: "beside" it, a little
+      // apart, or "on" it, over a halo.
+      var free = function (box, edge, own) {
+        // On its line, over the halo, a label may come within a unit.
+        var clear = grow(box, own === "on" ? 1 : LABEL_CLEARANCE);
+        var near = grow(box, 2);
         return (
           !keepOut.some(function (k) { return overlaps(clear, k); }) &&
-          !placed.some(function (k) { return overlaps(box, grow(k, 2)); }) &&
-          !segments.some(function (s) { return crosses(s[0], s[1], clear); })
+          !placed.some(function (k) { return overlaps(near, k); }) &&
+          !segments.some(function (s) {
+            if (s.edge !== edge) return crosses(s.p, s.q, clear);
+            return own === "beside" && crosses(s.p, s.q, near);
+          })
         );
       };
       labels.forEach(function (label) {
         var width = label.box.r - label.box.x, height = label.box.b - label.box.y;
-        if (!label.generated && free(label.box)) {
+        var center = { x: (label.box.x + label.box.r) / 2, y: (label.box.y + label.box.b) / 2 };
+        if (!label.generated) label.text.classList.add("onyx-label");
+        if (!label.generated && gapTo(label.edge, center) <= 14 && free(label.box, label.edge, "beside")) {
           placed.push(label.box);
           return;
         }
@@ -634,28 +688,75 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
           var anchor = along(share);
           if (anchor) anchors.push(anchor);
         });
+        var at = function (x, y) {
+          return { x: x - width / 2, y: y - height / 2, r: x + width / 2, b: y + height / 2 };
+        };
+        var room = function (box) {
+          return Math.min.apply(null, boxes.map(function (k) {
+            return Math.hypot(Math.max(k.x - box.r, 0, box.x - k.r), Math.max(k.y - box.b, 0, box.y - k.b));
+          }).concat([Infinity]));
+        };
+        // Beside the line, on the side away from the boxes; else on the line
+        // over a halo; only then farther out.
+        var beside = function (anchor, offset) {
+          var size = Math.hypot(anchor.dx, anchor.dy) || 1;
+          var normal = { x: -anchor.dy / size, y: anchor.dx / size };
+          var extent = (width / 2) * Math.abs(normal.x) + (height / 2) * Math.abs(normal.y);
+          return [-1, 1]
+            .map(function (side) {
+              return at(anchor.x + normal.x * (extent + offset) * side, anchor.y + normal.y * (extent + offset) * side);
+            })
+            .sort(function (m, n) { return room(n) - room(m); })
+            .concat([extent + offset]);
+        };
         var choice = null;
-        // Nearest the line first, along the whole edge, then farther out.
-        for (var level = 0; level < 5 && !choice; level++) {
-          for (var a = 0; a < anchors.length && !choice; a++) {
-            var anchor = anchors[a];
+        anchors.some(function (anchor) {
+          var options = beside(anchor, 4);
+          if (options[2] > 14) return false;
+          choice = [options[0], options[1]].filter(function (box) { return free(box, label.edge, "beside"); })[0] || null;
+          return !!choice;
+        });
+        // On the line: along each segment, longest first, from its middle out
+        // a unit at a time.
+        if (!choice) {
+          var pieces = [];
+          for (var n = 1; n < points.length; n++) pieces.push([points[n - 1], points[n]]);
+          pieces.sort(function (m, k) {
+            return Math.hypot(k[1].x - k[0].x, k[1].y - k[0].y) - Math.hypot(m[1].x - m[0].x, m[1].y - m[0].y);
+          });
+          pieces.some(function (piece) {
+            var length = Math.hypot(piece[1].x - piece[0].x, piece[1].y - piece[0].y);
+            for (var step = 0; step <= length / 2 && !choice; step++) {
+              [0.5 + step / length, 0.5 - step / length].some(function (t) {
+                var box = at(piece[0].x + t * (piece[1].x - piece[0].x), piece[0].y + t * (piece[1].y - piece[0].y));
+                if (free(box, label.edge, "on")) choice = box;
+                return !!choice;
+              });
+            }
+            return !!choice;
+          });
+        }
+        // Farther out: the free spot nearest the edge, beside it or straight
+        // above, below or to a side of a point on it.
+        if (!choice) {
+          var nearestGap = Infinity;
+          anchors.forEach(function (anchor) {
             var size = Math.hypot(anchor.dx, anchor.dy) || 1;
-            var normal = { x: -anchor.dy / size, y: anchor.dx / size };
-            var extent = (width / 2) * Math.abs(normal.x) + (height / 2) * Math.abs(normal.y);
-            var offset = extent + LABEL_CLEARANCE + 2 + level * 12;
-            var options = [-1, 1].map(function (side) {
-              var cx = anchor.x + normal.x * offset * side, cy = anchor.y + normal.y * offset * side;
-              return { x: cx - width / 2, y: cy - height / 2, r: cx + width / 2, b: cy + height / 2 };
+            [[-anchor.dy / size, anchor.dx / size], [anchor.dy / size, -anchor.dx / size], [0, -1], [0, 1], [1, 0], [-1, 0]].forEach(function (direction) {
+              var extent = (width / 2) * Math.abs(direction[0]) + (height / 2) * Math.abs(direction[1]);
+              for (var level = 0; level < 5; level++) {
+                var offset = extent + LABEL_CLEARANCE + 2 + level * 8;
+                var box = at(anchor.x + direction[0] * offset, anchor.y + direction[1] * offset);
+                if (!free(box, label.edge, "beside")) continue;
+                var distance = gapTo(label.edge, { x: (box.x + box.r) / 2, y: (box.y + box.b) / 2 });
+                if (distance < nearestGap) {
+                  nearestGap = distance;
+                  choice = box;
+                }
+                break;
+              }
             });
-            // The side away from the boxes first.
-            var room = function (box) {
-              return Math.min.apply(null, boxes.map(function (k) {
-                return Math.hypot(Math.max(k.x - box.r, 0, box.x - k.r), Math.max(k.y - box.b, 0, box.y - k.b));
-              }).concat([Infinity]));
-            };
-            options.sort(function (m, n) { return room(n) - room(m); });
-            choice = options.filter(free)[0] || null;
-          }
+          });
         }
         var box = choice || label.box;
         if (choice || label.generated) {
@@ -676,7 +777,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       boxes.forEach(add);
       placed.forEach(add);
       segments.forEach(function (s) {
-        add({ x: Math.min(s[0].x, s[1].x), y: Math.min(s[0].y, s[1].y), r: Math.max(s[0].x, s[1].x), b: Math.max(s[0].y, s[1].y) });
+        add({ x: Math.min(s.p.x, s.q.x), y: Math.min(s.p.y, s.q.y), r: Math.max(s.p.x, s.q.x), b: Math.max(s.p.y, s.q.y) });
       });
       Array.prototype.forEach.call(svg.children, function (child) {
         var tag = child.tagName.toLowerCase();

@@ -184,3 +184,43 @@ test("the edge that ran through a box in QA runs around it", () => {
   draw(fixture("flow-through-box"));
   expect(crossings()).toEqual([]);
 });
+
+// Whether two orthogonal segments cross inside both.
+function cross(p: Point, q: Point, r: Point, t: Point): boolean {
+  const horizontal = (a: Point, b: Point) => a.y === b.y;
+  if (horizontal(p, q) === horizontal(r, t)) return false;
+  const [h1, h2, v1, v2] = horizontal(p, q) ? [p, q, r, t] : [r, t, p, q];
+  const x = v1.x,
+    y = h1.y;
+  return (
+    x > Math.min(h1.x, h2.x) &&
+    x < Math.max(h1.x, h2.x) &&
+    y > Math.min(v1.y, v2.y) &&
+    y < Math.max(v1.y, v2.y)
+  );
+}
+
+test("the rerouted edge in QA crosses no other edge", () => {
+  const code = fixture("flow-through-box");
+  draw(code);
+  const drawn = Array.from(
+    code.matchAll(/<path class="edge" d="([^"]+)"/g),
+    ([, d]) => d
+  );
+  const edges = Array.from(document.querySelectorAll(".edge"), (edge) =>
+    edge.getAttribute("d")!
+  );
+  const rerouted = edges.filter((d) => !drawn.includes(d));
+  expect(rerouted).toHaveLength(1);
+  const route = corners(rerouted[0]!);
+  const others = edges.filter((d) => d !== rerouted[0]).map(corners);
+  const crossings = route.slice(1).flatMap((q, i) =>
+    others.flatMap((other) =>
+      other
+        .slice(1)
+        .filter((t, j) => cross(route[i]!, q, other[j]!, t))
+        .map(() => "crossing")
+    )
+  );
+  expect(crossings).toEqual([]);
+});
