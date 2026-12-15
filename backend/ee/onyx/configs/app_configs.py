@@ -334,3 +334,11 @@ LOG_EXPORT_KUBERNETES_MAX_BYTES_PER_STREAM = int(
 LOG_EXPORT_KUBERNETES_MAX_TOTAL_BYTES = int(
     os.environ.get("LOG_EXPORT_KUBERNETES_MAX_TOTAL_BYTES") or 500 * 1024 * 1024
 )
+
+
+# The Atlassian app (User Identity API, read:me) that users sign in to, to
+# link their Atlassian email. Unset hides the option.
+OAUTH_ATLASSIAN_LINK_CLIENT_ID = os.environ.get("OAUTH_ATLASSIAN_LINK_CLIENT_ID", "")
+OAUTH_ATLASSIAN_LINK_CLIENT_SECRET = os.environ.get(
+    "OAUTH_ATLASSIAN_LINK_CLIENT_SECRET", ""
+)

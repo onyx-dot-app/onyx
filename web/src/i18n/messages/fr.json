@@ -15790,6 +15790,35 @@
         }
       }
     },
+    "linkedEmails": {
+      "title": "E-mails associés",
+      "description": "Vous voyez les documents que les sources synchronisées partagent avec ces adresses.",
+      "identityProvider": {
+        "description": "Fournie par votre fournisseur d'identité"
+      },
+      "atlassian": {
+        "title": "Atlassian",
+        "notLinked": "Connectez-vous à Atlassian si votre e-mail Atlassian est différent de votre e-mail Onyx.",
+        "linked": "Associé en tant que {email}",
+        "connectButton": "Connecter",
+        "unlinkAriaLabel": "Dissocier Atlassian"
+      },
+      "unlinkModal": {
+        "title": "Dissocier Atlassian",
+        "description": "Vous perdez l'accès aux documents partagés uniquement avec {email}.",
+        "submit": "Dissocier",
+        "unlinking": "Dissociation..."
+      },
+      "toasts": {
+        "linked": "Compte Atlassian associé",
+        "alreadyYours": "Cet e-mail Atlassian compte déjà comme le vôtre",
+        "cancelled": "La connexion à Atlassian a été annulée",
+        "conflict": "Cet e-mail Atlassian appartient à un autre compte Onyx",
+        "failed": "Impossible d'associer votre compte Atlassian",
+        "startFailed": "Impossible de lancer la connexion à Atlassian",
+        "unlinkFailed": "Impossible de dissocier Atlassian"
+      }
+    },
     "memory": {
       "editInput": {
         "placeholder": "Dites à {appName} quoi modifier"

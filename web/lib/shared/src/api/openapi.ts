@@ -11413,6 +11413,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/user/linked-emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Linked Emails */
+        get: operations["get_linked_emails"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/linked-emails/atlassian/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Atlassian Sign In */
+        post: operations["start_atlassian_sign_in"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/linked-emails/atlassian/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finish Atlassian Sign In
+         * @description Atlassian's redirect after the sign-in. Sends the browser back to the
+         *     account settings page with the outcome.
+         */
+        get: operations["finish_atlassian_sign_in"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/linked-emails/atlassian": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Unlink Atlassian Account */
+        delete: operations["unlink_atlassian_account"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/billing/create-checkout-session": {
         parameters: {
             query?: never;
@@ -12849,6 +12921,11 @@ export interface components {
             total_messages: number;
             /** Total Unique Users */
             total_unique_users: number;
+        };
+        /** AtlassianLinkStartResponse */
+        AtlassianLinkStartResponse: {
+            /** Authorization Url */
+            authorization_url: string;
         };
         /**
          * AttachedDocumentSnapshot
@@ -19454,6 +19531,25 @@ export interface components {
          * @enum {string}
          */
         LinkValue: "inherit" | "allow" | "ask" | "blocked";
+        /** LinkedEmailSnapshot */
+        LinkedEmailSnapshot: {
+            /** Email */
+            email: string;
+            source: components["schemas"]["LinkedEmailSource"];
+        };
+        /**
+         * LinkedEmailSource
+         * @description Who vouched that a linked email belongs to the user.
+         * @enum {string}
+         */
+        LinkedEmailSource: "SCIM" | "ATLASSIAN";
+        /** LinkedEmailsResponse */
+        LinkedEmailsResponse: {
+            /** Linked Emails */
+            linked_emails: components["schemas"]["LinkedEmailSnapshot"][];
+            /** Atlassian Link Available */
+            atlassian_link_available: boolean;
+        };
         /** LitellmFinalModelResponse */
         LitellmFinalModelResponse: {
             /** Provider Name */
@@ -28031,6 +28127,7 @@ export type ApprovalDecisionResponse = components['schemas']['ApprovalDecisionRe
 export type ApproveUserRequest = components['schemas']['ApproveUserRequest'];
 export type AssistantDailyUsageResponse = components['schemas']['AssistantDailyUsageResponse'];
 export type AssistantStatsResponse = components['schemas']['AssistantStatsResponse'];
+export type AtlassianLinkStartResponse = components['schemas']['AtlassianLinkStartResponse'];
 export type AttachedDocumentSnapshot = components['schemas']['AttachedDocumentSnapshot'];
 export type AuditClassStatus = components['schemas']['AuditClassStatus'];
 export type AuditEventCategory = components['schemas']['AuditEventCategory'];
@@ -28507,6 +28604,9 @@ export type LicenseSource = components['schemas']['LicenseSource'];
 export type LicenseStatusResponse = components['schemas']['LicenseStatusResponse'];
 export type LicenseUploadResponse = components['schemas']['LicenseUploadResponse'];
 export type LinkValue = components['schemas']['LinkValue'];
+export type LinkedEmailSnapshot = components['schemas']['LinkedEmailSnapshot'];
+export type LinkedEmailSource = components['schemas']['LinkedEmailSource'];
+export type LinkedEmailsResponse = components['schemas']['LinkedEmailsResponse'];
 export type LitellmFinalModelResponse = components['schemas']['LitellmFinalModelResponse'];
 export type LitellmModelsRequest = components['schemas']['LitellmModelsRequest'];
 export type LlmOpenUrlResult = components['schemas']['LlmOpenUrlResult'];
@@ -52593,6 +52693,133 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CommunityDowngradeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_linked_emails: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedEmailsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_atlassian_sign_in: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AtlassianLinkStartResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finish_atlassian_sign_in: {
+        parameters: {
+            query?: {
+                state?: string | null;
+                code?: string | null;
+                error?: string | null;
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unlink_atlassian_account: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

@@ -95,9 +95,35 @@ Onyx applies the closest read restriction in this order:
 - The closest restricted ancestor page.
 - The page's space permissions.
 
-Onyx maps users by email address. A missing, hidden, masked, or different email address prevents a Confluence identity from matching an Onyx user. If a user's Atlassian email is different from the email they sign in with, send the Atlassian email as another `emails` value through [SCIM](/deployment/authentication/scim#behavior-notes). Test at least one page with each restriction pattern that your site uses.
+Onyx maps users by email address. A missing, hidden, masked, or different email address prevents a Confluence identity from matching an Onyx user. If a user's Atlassian email is different from the email they sign in with, link it to the user. See [Link Atlassian emails](#link-atlassian-emails). Test at least one page with each restriction pattern that your site uses.
 
 The first indexing attempt indexes the pages. The first permission sync runs after it, and Onyx repeats document permission sync and group sync every 30 minutes by default. Set `CONFLUENCE_PERMISSION_DOC_SYNC_FREQUENCY` and `CONFLUENCE_PERMISSION_GROUP_SYNC_FREQUENCY` (seconds) to change them.
+
+## Link Atlassian emails
+
+Onyx Enterprise can link another email to a user. Permission sync then gives the user the access that Confluence grants to that email. There are two ways to link an Atlassian email:
+
+- **SCIM**: your identity provider sends the Atlassian email as another `emails` value. See [SCIM](/deployment/authentication/scim#behavior-notes).
+- **Atlassian sign-in**: each user signs in to Atlassian once from **Settings** > **Account** > **Linked Emails**. This works for Atlassian Cloud accounts.
+
+To turn on Atlassian sign-in:
+
+<Steps>
+  <Step title="Create an Atlassian app">
+    In the [Atlassian developer console](https://developer.atlassian.com/console/myapps/), create an OAuth 2.0 integration. Add the **User identity API** with the `read:me` scope.
+  </Step>
+  <Step title="Set the callback URL">
+    Under **Authorization**, configure **OAuth 2.0 (3LO)**, then set the callback URL to `https://<your-onyx-domain>/api/user/linked-emails/atlassian/callback`.
+  </Step>
+  <Step title="Share the app">
+    Under **Distribution**, enable sharing. A new app is private, so only its owner can sign in to it until sharing is on.
+  </Step>
+  <Step title="Configure Onyx">
+    Set `OAUTH_ATLASSIAN_LINK_CLIENT_ID` and `OAUTH_ATLASSIAN_LINK_CLIENT_SECRET` to the app's client ID and secret, then restart the API server.
+  </Step>
+</Steps>
+
+Onyx does not link an email that another Onyx account signs in with or already links. A user can unlink the email from the same page, and the access stops at once.
 
 ## Skip pages by label
 

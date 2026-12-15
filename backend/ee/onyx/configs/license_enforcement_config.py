@@ -87,4 +87,5 @@ PATH_PREFIX_MIN_TIER: dict[str, Tier] = {
     "/analytics": Tier.ENTERPRISE,  # non-admin analytics (e.g. assistant stats)
     "/evals": Tier.ENTERPRISE,
     "/scim": Tier.ENTERPRISE,  # SCIM protocol
+    "/user/linked-emails": Tier.ENTERPRISE,
 }

@@ -15790,6 +15790,35 @@
         }
       }
     },
+    "linkedEmails": {
+      "title": "Linked Emails",
+      "description": "You can see documents that synced sources share with these addresses.",
+      "identityProvider": {
+        "description": "From your identity provider"
+      },
+      "atlassian": {
+        "title": "Atlassian",
+        "notLinked": "Sign in to Atlassian if your Atlassian email is different from your Onyx email.",
+        "linked": "Linked as {email}",
+        "connectButton": "Connect",
+        "unlinkAriaLabel": "Unlink Atlassian"
+      },
+      "unlinkModal": {
+        "title": "Unlink Atlassian",
+        "description": "You lose access to documents that are shared only with {email}.",
+        "submit": "Unlink",
+        "unlinking": "Unlinking..."
+      },
+      "toasts": {
+        "linked": "Atlassian account linked",
+        "alreadyYours": "This Atlassian email already counts as yours",
+        "cancelled": "Atlassian sign-in was cancelled",
+        "conflict": "This Atlassian email belongs to another Onyx account",
+        "failed": "Could not link your Atlassian account",
+        "startFailed": "Could not start the Atlassian sign-in",
+        "unlinkFailed": "Could not unlink Atlassian"
+      }
+    },
     "memory": {
       "editInput": {
         "placeholder": "Tell {appName} what to change"

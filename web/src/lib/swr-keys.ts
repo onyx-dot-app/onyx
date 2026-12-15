@@ -226,6 +226,7 @@ export const SWR_KEYS = {
   userProjects: "/api/user/projects",
   recentFiles: "/api/user/files/recent",
   userPats: "/api/user/pats",
+  linkedEmails: "/api/user/linked-emails",
   oauthProviderGrants: "/api/oauth-provider/grants",
   oauthProviderConsent: (requestId: string): string =>
     `/api/oauth-provider/consent?request=${encodeURIComponent(requestId)}`,

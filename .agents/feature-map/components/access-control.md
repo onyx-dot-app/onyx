@@ -115,8 +115,10 @@ the old address until the source re-syncs.
 
 A user's linked emails (`user_linked_email`, written from the SCIM `emails`
 list by `ee/onyx/db/scim.py`) are other addresses of the same person, such as
-an Atlassian account with a different email. They are Enterprise only: SCIM is
-the only writer, and `ee/onyx/db/user_linked_email.py` holds the logic. They
+an Atlassian account with a different email. They are Enterprise only. SCIM
+and the Atlassian sign-in on the account settings page
+(`ee/onyx/auth/atlassian_link.py`) write them, and
+`ee/onyx/db/user_linked_email.py` holds the logic. They
 match at query time, as prior emails do: the EE ACL, `ee/onyx/db/hierarchy.py`
 and, through `fetch_ee_implementation_or_noop`, `onyx/db/document_access.py`
 add them, and `ee/onyx/db/external_perm.py` counts the group memberships of the

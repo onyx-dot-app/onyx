@@ -38,6 +38,7 @@ import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { deleteAllChatSessions } from "@/app/app/services/lib";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { ErrorResponseBody } from "@/lib/fetcher";
+import LinkedEmailsSection from "@/views/settings/LinkedEmailsSection";
 import SettingsSection from "@/views/settings/SettingsSection";
 
 // Loaded on first use: it bundles the cropper.
@@ -410,6 +411,8 @@ export default function AccountSettings() {
             </InputHorizontal>
           )}
         </SettingsSection>
+
+        <LinkedEmailsSection />
 
         <SettingsSection title={t("organization.title")}>
           <InputHorizontal

@@ -1,4 +1,4 @@
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from uuid import UUID
 
 from sqlalchemy import Connection, delete, func, select
@@ -20,6 +20,16 @@ def fetch_linked_emails(db_session: Session, user_id: UUID) -> list[str]:
             select(UserLinkedEmail.email).where(UserLinkedEmail.user_id == user_id)
         )
     )
+
+
+def fetch_linked_email_rows(
+    db_session: Session, user_id: UUID
+) -> Sequence[UserLinkedEmail]:
+    return db_session.scalars(
+        select(UserLinkedEmail)
+        .where(UserLinkedEmail.user_id == user_id)
+        .order_by(UserLinkedEmail.email)
+    ).all()
 
 
 def _address_lock_key(email: str) -> str:
@@ -89,9 +99,10 @@ def replace_linked_emails__no_commit(
     user_id: UUID,
     source: LinkedEmailSource,
     emails: Iterable[str],
-) -> None:
-    """Make `emails` the user's links from `source`. Skips an address that a
-    non-placeholder account signs in with or that another user already links."""
+) -> set[str]:
+    """Make `emails` the user's links from `source`, and return the ones linked
+    to the user now. Skips an address that a non-placeholder account signs in
+    with or that another user already links."""
     wanted_emails = _normalize_emails(emails)
     _lock_links__no_commit(db_session, [user_id], source, wanted_emails)
     login_email_owners = db_session.execute(
@@ -119,7 +130,7 @@ def replace_linked_emails__no_commit(
         )
     )
     if not linkable_emails:
-        return
+        return set()
 
     db_session.execute(
         pg_insert(UserLinkedEmail)
@@ -131,18 +142,22 @@ def replace_linked_emails__no_commit(
         )
         .on_conflict_do_nothing(index_elements=["email"])
     )
-    held_elsewhere = db_session.scalars(
-        select(UserLinkedEmail.email).where(
-            UserLinkedEmail.email.in_(linkable_emails),
-            UserLinkedEmail.user_id != user_id,
+    linked_emails = set(
+        db_session.scalars(
+            select(UserLinkedEmail.email).where(
+                UserLinkedEmail.email.in_(linkable_emails),
+                UserLinkedEmail.user_id == user_id,
+            )
         )
-    ).all()
+    )
+    held_elsewhere = linkable_emails - linked_emails
     if held_elsewhere:
         logger.warning(
             "Skipped linking %s to user %s: already linked to another user",
             sorted(held_elsewhere),
             user_id,
         )
+    return linked_emails
 
 
 def move_linked_emails__no_commit(

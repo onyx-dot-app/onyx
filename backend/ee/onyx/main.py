@@ -18,6 +18,7 @@ from ee.onyx.server.evals.api import router as evals_router
 from ee.onyx.server.features.hooks.api import router as hook_router
 from ee.onyx.server.gateway.api import router as llm_gateway_router
 from ee.onyx.server.license.api import router as license_router
+from ee.onyx.server.linked_emails.api import router as linked_emails_router
 from ee.onyx.server.log_export.api import router as log_export_router
 from ee.onyx.server.manage.standard_answer import router as standard_answer_router
 from ee.onyx.server.middleware.license_enforcement import (
@@ -145,6 +146,7 @@ def get_application() -> FastAPI:
     include_router_with_global_prefix_prepended(application, log_export_router)
     include_router_with_global_prefix_prepended(application, security_router)
     include_router_with_global_prefix_prepended(application, license_router)
+    include_router_with_global_prefix_prepended(application, linked_emails_router)
 
     if not IS_PLAYGROUND:
         include_router_with_global_prefix_prepended(application, billing_router)

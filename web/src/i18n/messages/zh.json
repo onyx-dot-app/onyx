@@ -15790,6 +15790,35 @@
         }
       }
     },
+    "linkedEmails": {
+      "title": "关联的邮箱",
+      "description": "您可以查看已同步来源与这些地址共享的文档。",
+      "identityProvider": {
+        "description": "来自您的身份提供商"
+      },
+      "atlassian": {
+        "title": "Atlassian",
+        "notLinked": "如果您的 Atlassian 邮箱与 Onyx 邮箱不同，请登录 Atlassian。",
+        "linked": "已关联为 {email}",
+        "connectButton": "连接",
+        "unlinkAriaLabel": "取消关联 Atlassian"
+      },
+      "unlinkModal": {
+        "title": "取消关联 Atlassian",
+        "description": "您将无法访问仅与 {email} 共享的文档。",
+        "submit": "取消关联",
+        "unlinking": "正在取消关联..."
+      },
+      "toasts": {
+        "linked": "已关联 Atlassian 账户",
+        "alreadyYours": "此 Atlassian 邮箱已视为您的邮箱",
+        "cancelled": "已取消 Atlassian 登录",
+        "conflict": "此 Atlassian 邮箱属于另一个 Onyx 账户",
+        "failed": "无法关联您的 Atlassian 账户",
+        "startFailed": "无法开始 Atlassian 登录",
+        "unlinkFailed": "无法取消关联 Atlassian"
+      }
+    },
     "memory": {
       "editInput": {
         "placeholder": "告诉 {appName} 要更改什么"

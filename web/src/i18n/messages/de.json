@@ -15790,6 +15790,35 @@
         }
       }
     },
+    "linkedEmails": {
+      "title": "Verknüpfte E-Mail-Adressen",
+      "description": "Sie sehen Dokumente, die synchronisierte Quellen mit diesen Adressen teilen.",
+      "identityProvider": {
+        "description": "Von Ihrem Identitätsanbieter"
+      },
+      "atlassian": {
+        "title": "Atlassian",
+        "notLinked": "Melden Sie sich bei Atlassian an, wenn Ihre Atlassian-E-Mail-Adresse von Ihrer Onyx-E-Mail-Adresse abweicht.",
+        "linked": "Verknüpft als {email}",
+        "connectButton": "Verbinden",
+        "unlinkAriaLabel": "Atlassian-Verknüpfung aufheben"
+      },
+      "unlinkModal": {
+        "title": "Atlassian-Verknüpfung aufheben",
+        "description": "Sie verlieren den Zugriff auf Dokumente, die nur mit {email} geteilt werden.",
+        "submit": "Verknüpfung aufheben",
+        "unlinking": "Wird aufgehoben..."
+      },
+      "toasts": {
+        "linked": "Atlassian-Konto verknüpft",
+        "alreadyYours": "Diese Atlassian-E-Mail-Adresse gilt bereits als Ihre",
+        "cancelled": "Die Atlassian-Anmeldung wurde abgebrochen",
+        "conflict": "Diese Atlassian-E-Mail-Adresse gehört zu einem anderen Onyx-Konto",
+        "failed": "Ihr Atlassian-Konto konnte nicht verknüpft werden",
+        "startFailed": "Die Atlassian-Anmeldung konnte nicht gestartet werden",
+        "unlinkFailed": "Die Atlassian-Verknüpfung konnte nicht aufgehoben werden"
+      }
+    },
     "memory": {
       "editInput": {
         "placeholder": "Sag {appName}, was geändert werden soll"

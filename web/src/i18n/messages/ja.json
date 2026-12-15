@@ -15790,6 +15790,35 @@
         }
       }
     },
+    "linkedEmails": {
+      "title": "リンクされたメール",
+      "description": "同期されたソースがこれらのアドレスと共有するドキュメントを表示できます。",
+      "identityProvider": {
+        "description": "ID プロバイダーから"
+      },
+      "atlassian": {
+        "title": "Atlassian",
+        "notLinked": "Atlassian のメールアドレスが Onyx のメールアドレスと異なる場合は、Atlassian にサインインしてください。",
+        "linked": "{email} としてリンク済み",
+        "connectButton": "接続",
+        "unlinkAriaLabel": "Atlassian のリンクを解除"
+      },
+      "unlinkModal": {
+        "title": "Atlassian のリンクを解除",
+        "description": "{email} とのみ共有されているドキュメントにアクセスできなくなります。",
+        "submit": "リンクを解除",
+        "unlinking": "解除中..."
+      },
+      "toasts": {
+        "linked": "Atlassian アカウントをリンクしました",
+        "alreadyYours": "この Atlassian のメールアドレスは既にあなたのものとして扱われています",
+        "cancelled": "Atlassian へのサインインはキャンセルされました",
+        "conflict": "この Atlassian のメールアドレスは別の Onyx アカウントのものです",
+        "failed": "Atlassian アカウントをリンクできませんでした",
+        "startFailed": "Atlassian へのサインインを開始できませんでした",
+        "unlinkFailed": "Atlassian のリンクを解除できませんでした"
+      }
+    },
     "memory": {
       "editInput": {
         "placeholder": "変更内容を {appName} に伝えてください"

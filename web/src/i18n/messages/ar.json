@@ -15790,6 +15790,35 @@
         }
       }
     },
+    "linkedEmails": {
+      "title": "عناوين البريد المرتبطة",
+      "description": "يمكنك رؤية المستندات التي تشاركها المصادر المتزامنة مع هذه العناوين.",
+      "identityProvider": {
+        "description": "من موفّر الهوية لديك"
+      },
+      "atlassian": {
+        "title": "Atlassian",
+        "notLinked": "سجّل الدخول إلى Atlassian إذا كان بريدك في Atlassian مختلفًا عن بريدك في Onyx.",
+        "linked": "مرتبط باسم {email}",
+        "connectButton": "ربط",
+        "unlinkAriaLabel": "إلغاء ربط Atlassian"
+      },
+      "unlinkModal": {
+        "title": "إلغاء ربط Atlassian",
+        "description": "ستفقد الوصول إلى المستندات المشتركة مع {email} فقط.",
+        "submit": "إلغاء الربط",
+        "unlinking": "جارٍ إلغاء الربط..."
+      },
+      "toasts": {
+        "linked": "تم ربط حساب Atlassian",
+        "alreadyYours": "عنوان Atlassian هذا محسوب لك بالفعل",
+        "cancelled": "تم إلغاء تسجيل الدخول إلى Atlassian",
+        "conflict": "عنوان Atlassian هذا يخص حساب Onyx آخر",
+        "failed": "تعذّر ربط حساب Atlassian الخاص بك",
+        "startFailed": "تعذّر بدء تسجيل الدخول إلى Atlassian",
+        "unlinkFailed": "تعذّر إلغاء ربط Atlassian"
+      }
+    },
     "memory": {
       "editInput": {
         "placeholder": "أخبر {appName} بما يجب تغييره"

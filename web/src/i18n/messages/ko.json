@@ -15790,6 +15790,35 @@
         }
       }
     },
+    "linkedEmails": {
+      "title": "연결된 이메일",
+      "description": "동기화된 소스가 이 주소와 공유하는 문서를 볼 수 있습니다.",
+      "identityProvider": {
+        "description": "ID 공급자에서 가져옴"
+      },
+      "atlassian": {
+        "title": "Atlassian",
+        "notLinked": "Atlassian 이메일이 Onyx 이메일과 다르면 Atlassian에 로그인하세요.",
+        "linked": "{email}(으)로 연결됨",
+        "connectButton": "연결",
+        "unlinkAriaLabel": "Atlassian 연결 해제"
+      },
+      "unlinkModal": {
+        "title": "Atlassian 연결 해제",
+        "description": "{email}와(과)만 공유된 문서에 더 이상 액세스할 수 없습니다.",
+        "submit": "연결 해제",
+        "unlinking": "연결 해제 중..."
+      },
+      "toasts": {
+        "linked": "Atlassian 계정이 연결되었습니다",
+        "alreadyYours": "이 Atlassian 이메일은 이미 사용자의 이메일로 인정됩니다",
+        "cancelled": "Atlassian 로그인이 취소되었습니다",
+        "conflict": "이 Atlassian 이메일은 다른 Onyx 계정에 속해 있습니다",
+        "failed": "Atlassian 계정을 연결하지 못했습니다",
+        "startFailed": "Atlassian 로그인을 시작하지 못했습니다",
+        "unlinkFailed": "Atlassian 연결을 해제하지 못했습니다"
+      }
+    },
     "memory": {
       "editInput": {
         "placeholder": "{appName}에 변경할 내용을 알려주세요"
