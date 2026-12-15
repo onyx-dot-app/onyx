@@ -53,6 +53,41 @@ const STREAMING_WIDGET = [
   "<script>document.getElementById('ran').textContent = 'ran';</script>",
 ].join("");
 
+// A themed chart in a card, which samples its own pixels: a bar in a CSS
+// variable and a grid line, again after each theme change. A second card's
+// chart opts out of the table view.
+const CHART_COLOUR_WIDGET = `
+<div class="card"><h3>Colours</h3><div class="chart"><canvas id="c"></canvas></div></div>
+<div class="card" id="plain"><h3>Plain</h3><div class="chart"><canvas id="p"></canvas></div></div>
+<p id="result"></p>
+<script src="/widget-libs/chart.js"></script>
+<script>
+  onyx.applyChartTheme(Chart);
+  const chart = new Chart(document.getElementById("c"), {
+    type: "bar",
+    data: { labels: ["A", "B"], datasets: [{ label: "Value", data: [4, 8], backgroundColor: "var(--color-series-3)" }] },
+    options: { animation: false, plugins: { legend: { display: false } } },
+  });
+  new Chart(document.getElementById("p"), {
+    type: "bar",
+    data: { labels: ["A"], datasets: [{ label: "Value", data: [1] }] },
+    options: { animation: false, plugins: { onyxTable: false } },
+  });
+  function sample() {
+    const ctx = chart.canvas.getContext("2d");
+    const dpr = devicePixelRatio;
+    const pixel = (x, y) => Array.from(ctx.getImageData(Math.round(x * dpr), Math.round(y * dpr), 1, 1).data);
+    const bar = chart.getDatasetMeta(0).data[1];
+    const scale = chart.scales.y;
+    const gridY = scale.getPixelForValue(scale.ticks[scale.ticks.length - 1].value);
+    const grid = [-1, 0, 1].map((dy) => pixel(chart.chartArea.left + 4, gridY + dy / dpr))
+      .sort((a, b) => b[3] - a[3])[0];
+    document.getElementById("result").textContent = JSON.stringify({ bar: pixel(bar.x, (bar.y + bar.base) / 2), grid });
+  }
+  sample();
+  onyx.onThemeChange(sample);
+</script>`;
+
 const PROMPT_TEXT = "Plan a 3-day trip to Lisbon\nBudget: $2,000";
 const PROMPT_WIDGET = [
   "<button>Focus</button>",
@@ -227,6 +262,8 @@ visualTest(
 
       await releaseMockLlmGate(gate);
       await expect(visual.frameText("#ran")).toHaveText("ran");
+      // The arrowhead that diagrams use outlives every render of the body.
+      await expect(visual.frame.locator("#onyx-arrow")).toHaveCount(1);
       await expect(visual.card).toHaveAttribute("data-state", "complete");
       expect(
         await frame!.evaluate(
@@ -243,6 +280,43 @@ visualTest(
     } finally {
       await releaseMockLlmGate(gate);
     }
+  }
+);
+
+visualTest(
+  "a chart paints CSS colours, follows a theme switch and switches to a table",
+  async ({ chatPage, page, sessionId }) => {
+    await ChatVisual.followSystemTheme(page);
+    await page.emulateMedia({ colorScheme: "light" });
+    await chatPage.goto(sessionId);
+    await askForVisual(chatPage, "colours", CHART_COLOUR_WIDGET);
+    const visual = new ChatVisual(chatPage.aiMessage(0));
+    const result = visual.frameText("#result");
+    await expect(result).not.toBeEmpty();
+    const light = JSON.parse((await result.textContent())!);
+    // The bar is green, not the black of an unknown canvas colour.
+    expect(light.bar.slice(0, 3)).not.toEqual([0, 0, 0]);
+    expect(light.bar[1]).toBeGreaterThan(light.bar[0] + 60);
+
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect
+      .poll(async () => JSON.parse((await result.textContent())!).grid)
+      .not.toEqual(light.grid);
+
+    // Only the chart that keeps the table view has the switch.
+    const toggle = visual.frame.locator(".onyx-view-toggle");
+    await expect(toggle).toHaveCount(1);
+    await expect(visual.frame.locator("#plain .onyx-view-toggle")).toHaveCount(
+      0
+    );
+    await toggle.getByRole("button", { name: "Table" }).click();
+    const table = visual.frame.locator(".onyx-chart-table");
+    await expect(table).toBeVisible();
+    await expect(table.locator("tbody tr")).toHaveText([/^A\s*4$/, /^B\s*8$/]);
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(table).toBeVisible();
+    await toggle.getByRole("button", { name: "Chart" }).click();
+    await expect(table).toBeHidden();
   }
 );
 
