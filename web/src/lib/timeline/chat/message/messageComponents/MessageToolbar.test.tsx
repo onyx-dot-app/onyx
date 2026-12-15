@@ -155,7 +155,7 @@ test("with no text-to-speech model, read aloud stays, off, and says why", async 
   expect(play).toBeDisabled();
   await setupUser().hover(play);
   expect(await screen.findByRole("tooltip")).toHaveTextContent(
-    "Read aloud is off. Ask an admin to set a Text to Speech model."
+    "No voice models found. Ask your admin to set one up first."
   );
 });
 

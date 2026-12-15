@@ -17,8 +17,10 @@
 - **A user** can have a reply read aloud while it streams. The text appears in
   step with the audio. They can set auto-playback and playback speed.
   With no text-to-speech model set, a reply's read-aloud button stays in its
-  toolbar, off, and its tooltip says what to set (an admin's links to Default
-  Models). The voice status (`useVoiceStatus`) is read again after a change
+  toolbar, off. Its tooltip, and the mic's with no speech-to-text model, is
+  the shared no-models text (`useNoModelsTooltip` in `web/src/lib/common/hooks.ts`):
+  the link to AI Providers for someone who manages the providers, else "Ask
+  your admin". The voice status (`useVoiceStatus`) is read again after a change
   to the providers or the defaults (`refreshLlmProviderCaches`).
 - **An admin** connects a voice provider from the Voice group on AI Providers
   (`/admin/ai-providers`): OpenAI, Azure Speech, ElevenLabs or Zoom. Each card

@@ -4018,7 +4018,6 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "未找到语言模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "label": "添加覆盖"
         },
         "description": "按模型设置协商价格，单位为**每 100 万 tokens 美元**。这些价格会在计算使用成本时覆盖内置价格表。",
@@ -6657,7 +6656,6 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "未找到路由模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "noRoutersError": "未找到路由模型，因此用户无法选择 Auto。请在网关提供商上启用路由模型。",
           "disable": {
             "label": "停用自动模式"
@@ -6731,19 +6729,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "未找到聊天模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "title": "聊天"
         },
         "decisions": {
-          "title": "决策",
-          "empty": "未找到决策模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。"
+          "title": "决策"
         },
         "imageGeneration": {
-          "empty": "未找到图像模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "title": "图像生成"
         },
         "voice": {
-          "empty": "未找到语音模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "title": "语音"
         }
       }
@@ -11932,8 +11926,7 @@
           "readingLabel": "正在读取标签页..."
         },
         "voiceSetupButton": {
-          "ariaLabel": "设置语音",
-          "tooltip": "未配置语音。请在管理员设置中配置。"
+          "ariaLabel": "设置语音"
         },
         "pendingMessages": {
           "keyboardHint": "Enter 发送 · Ctrl 或 Command + Enter 加入队列",
@@ -11951,9 +11944,6 @@
           "ctrlKey": "Ctrl"
         },
         "questionAttachmentsHint": "回答智能体的问题时不能包含文件。请移除文件后再回答。",
-        "noModels": {
-          "askAdminTooltip": "聊天尚未就绪。请让管理员连接一个 AI 模型，然后即可开始使用。"
-        },
         "readOnly": {
           "tooltip": "playground 现为只读：试用已结束。"
         }
@@ -13079,10 +13069,6 @@
         },
         "stopButton": {
           "tooltip": "停止播放"
-        },
-        "setup": {
-          "adminTooltip": "朗读已关闭。请在[默认模型]({url})中设置文本转语音模型。",
-          "tooltip": "朗读已关闭。请让管理员设置文本转语音模型。"
         }
       }
     },
@@ -14806,6 +14792,10 @@
       "actionWithDescription": "{action}：{description}",
       "title": "{requester} 想要运行 {headline}",
       "defaultRequester": "Onyx"
+    },
+    "noModels": {
+      "admin": "{kind, select, language {未找到语言模型。} router {未找到路由模型。} chat {未找到聊天模型。} decision {未找到决策模型。} image {未找到图像模型。} voice {未找到语音模型。} other {未找到语言模型。}}请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
+      "member": "{kind, select, language {未找到语言模型。} router {未找到路由模型。} chat {未找到聊天模型。} decision {未找到决策模型。} image {未找到图像模型。} voice {未找到语音模型。} other {未找到语言模型。}}请先让管理员进行设置。"
     }
   },
   "outputPanel": {

@@ -1,5 +1,6 @@
 "use client";
 
+import { useNoModelsTooltip } from "@/lib/common/hooks";
 import useBrowserInfo from "@/hooks/useBrowserInfo";
 
 import { useKeptPageShown, useNavigation } from "@opal/navigation";
@@ -281,7 +282,7 @@ const AppInputBar = React.memo(function AppInputBar({
   const responseStopped = useCurrentResponseStopped();
   const canStopGeneration = responding && !responseStopped;
   const tReadiness = useTranslations("chat.readiness");
-  const tAdminModels = useTranslations("admin.languageModels");
+  const noModelsTooltip = useNoModelsTooltip();
   const queuedMessages = queue.messages;
 
   // Escape stops the running response, as Stop does, unless something took
@@ -467,7 +468,6 @@ const AppInputBar = React.memo(function AppInputBar({
   const combinedSettingsData = useSettings();
   // Without a model the composer is locked; its tooltip says who can fix it.
   // In the playground's read-only week it is locked too, with that reason.
-  const providerAuthority = usePermissionAuthority(Permission.MANAGE_LLMS);
   const noModels = !llmManager.isLoadingProviders && !llmManager.hasAnyProvider;
   const readOnly = usePlaygroundReadOnly();
   const readOnlyHandoff = useSalesHandoff("read-only");
@@ -478,13 +478,7 @@ const AppInputBar = React.memo(function AppInputBar({
     ? lockedTooltip
     : readOnly
       ? withSalesTail(t("appInputBar.readOnly.tooltip"), readOnlyHandoff)
-      : providerAuthority.isGlobalHolder || providerAuthority.isScopedManager
-        ? markdown(
-            tAdminModels("sections.chat.empty", {
-              url: ADMIN_ROUTES.AI_PROVIDERS.path,
-            })
-          )
-        : t("appInputBar.noModels.askAdminTooltip");
+      : noModelsTooltip("chat");
 
   const activePlaceholder = readOnly
     ? t("appInputBar.input.readOnlyPlaceholder")
@@ -1371,13 +1365,18 @@ const AppInputBar = React.memo(function AppInputBar({
                 onAudioLevel={setAudioLevel}
               />
             ) : (
-              <Button
+              // Its tooltip can hold a link, so it is `Disabled`'s
+              <Disabled
                 disabled
-                icon={SvgMicrophone}
-                aria-label={t("appInputBar.voiceSetupButton.ariaLabel")}
-                prominence="tertiary"
-                tooltip={t("appInputBar.voiceSetupButton.tooltip")}
-              />
+                tooltip={noModelsTooltip("voice")}
+                tooltipSide="top"
+              >
+                <Button
+                  icon={SvgMicrophone}
+                  aria-label={t("appInputBar.voiceSetupButton.ariaLabel")}
+                  prominence="tertiary"
+                />
+              </Disabled>
             ))}
         </div>
 

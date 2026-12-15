@@ -4018,7 +4018,6 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "No language models found. Set one up in the [AI Providers]({url}) page first before continuing.",
           "label": "Add override"
         },
         "description": "Set negotiated per-model rates in **USD per 1M tokens**. These override the built-in price book for usage cost calculations.",
@@ -6657,7 +6656,6 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "No router models found. Set one up in the [AI Providers]({url}) page first before continuing.",
           "noRoutersError": "No router models found, so users can't select Auto. Enable a router model on a gateway provider.",
           "disable": {
             "label": "Disable Auto Mode"
@@ -6731,19 +6729,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "No chat models found. Set one up in the [AI Providers]({url}) page first before continuing.",
           "title": "Chat"
         },
         "decisions": {
-          "title": "Decisions",
-          "empty": "No decision models found. Set one up in the [AI Providers]({url}) page first before continuing."
+          "title": "Decisions"
         },
         "imageGeneration": {
-          "empty": "No image models found. Set one up in the [AI Providers]({url}) page first before continuing.",
           "title": "Image Generation"
         },
         "voice": {
-          "empty": "No voice models found. Set one up in the [AI Providers]({url}) page first before continuing.",
           "title": "Voice"
         }
       }
@@ -11932,8 +11926,7 @@
           "readingLabel": "Reading tab..."
         },
         "voiceSetupButton": {
-          "ariaLabel": "Set up voice",
-          "tooltip": "Voice not configured. Set up in admin settings."
+          "ariaLabel": "Set up voice"
         },
         "pendingMessages": {
           "keyboardHint": "Enter to send · Ctrl or Command + Enter to queue",
@@ -11951,9 +11944,6 @@
           "ctrlKey": "Ctrl"
         },
         "questionAttachmentsHint": "Answers to the agent's questions can't include files. Remove the files to answer.",
-        "noModels": {
-          "askAdminTooltip": "Chat isn't ready yet. Ask your admin to connect an AI model, and you're good to go."
-        },
         "readOnly": {
           "tooltip": "The playground is read-only: its trial has ended."
         }
@@ -13079,10 +13069,6 @@
         },
         "stopButton": {
           "tooltip": "Stop playback"
-        },
-        "setup": {
-          "adminTooltip": "Read aloud is off. Set a Text to Speech model in [Default Models]({url}).",
-          "tooltip": "Read aloud is off. Ask an admin to set a Text to Speech model."
         }
       }
     },
@@ -14806,6 +14792,10 @@
       "actionWithDescription": "{action}: {description}",
       "title": "{requester} wants to run {headline}",
       "defaultRequester": "Onyx"
+    },
+    "noModels": {
+      "admin": "{kind, select, language {No language models found.} router {No router models found.} chat {No chat models found.} decision {No decision models found.} image {No image models found.} voice {No voice models found.} other {No language models found.}} Set one up in the [AI Providers]({url}) page first before continuing.",
+      "member": "{kind, select, language {No language models found.} router {No router models found.} chat {No chat models found.} decision {No decision models found.} image {No image models found.} voice {No voice models found.} other {No language models found.}} Ask your admin to set one up first."
     }
   },
   "outputPanel": {

@@ -4018,7 +4018,6 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "言語モデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
           "label": "オーバーライドを追加"
         },
         "description": "モデルごとの交渉済み単価を **100 万 tokens あたりの USD** で設定します。この単価は、使用コストの計算で組み込みの価格表より優先されます。",
@@ -6657,7 +6656,6 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "ルーターモデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
           "noRoutersError": "ルーターモデルが見つからないため、ユーザーは Auto を選べません。ゲートウェイプロバイダーでルーターモデルを有効にしてください。",
           "disable": {
             "label": "自動モードを無効にする"
@@ -6731,19 +6729,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "チャットモデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
           "title": "チャット"
         },
         "decisions": {
-          "title": "判定",
-          "empty": "判定モデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。"
+          "title": "判定"
         },
         "imageGeneration": {
-          "empty": "画像モデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
           "title": "画像生成"
         },
         "voice": {
-          "empty": "音声モデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
           "title": "音声"
         }
       }
@@ -11932,8 +11926,7 @@
           "readingLabel": "タブを読み取り中..."
         },
         "voiceSetupButton": {
-          "ariaLabel": "音声を設定",
-          "tooltip": "音声が未設定です。管理設定で設定してください。"
+          "ariaLabel": "音声を設定"
         },
         "pendingMessages": {
           "keyboardHint": "Enterで送信 · CtrlまたはCommand + Enterでキューに追加",
@@ -11951,9 +11944,6 @@
           "ctrlKey": "Ctrl"
         },
         "questionAttachmentsHint": "エージェントの質問への回答にはファイルを含められません。回答するにはファイルを削除してください。",
-        "noModels": {
-          "askAdminTooltip": "チャットはまだ準備ができていません。管理者に AI モデルの接続を依頼すれば、すぐに使い始められます。"
-        },
         "readOnly": {
           "tooltip": "プレイグラウンドは読み取り専用です。トライアルは終了しました。"
         }
@@ -13079,10 +13069,6 @@
         },
         "stopButton": {
           "tooltip": "再生を停止"
-        },
-        "setup": {
-          "adminTooltip": "読み上げはオフです。[デフォルトモデル]({url})でテキスト読み上げモデルを設定してください。",
-          "tooltip": "読み上げはオフです。管理者にテキスト読み上げモデルの設定を依頼してください。"
         }
       }
     },
@@ -14806,6 +14792,10 @@
       "actionWithDescription": "{action}: {description}",
       "title": "{requester} が {headline} を実行しようとしています",
       "defaultRequester": "Onyx"
+    },
+    "noModels": {
+      "admin": "{kind, select, language {言語モデルが見つかりません。} router {ルーターモデルが見つかりません。} chat {チャットモデルが見つかりません。} decision {判定モデルが見つかりません。} image {画像モデルが見つかりません。} voice {音声モデルが見つかりません。} other {言語モデルが見つかりません。}}続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
+      "member": "{kind, select, language {言語モデルが見つかりません。} router {ルーターモデルが見つかりません。} chat {チャットモデルが見つかりません。} decision {判定モデルが見つかりません。} image {画像モデルが見つかりません。} voice {音声モデルが見つかりません。} other {言語モデルが見つかりません。}}まず管理者に設定を依頼してください。"
     }
   },
   "outputPanel": {

@@ -19,9 +19,7 @@ import {
   SvgThumbsUp,
 } from "@opal/icons";
 import { Disabled } from "@opal/core";
-import { markdown } from "@opal/utils";
-import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import { useUser } from "@/providers/UserProvider";
+import { useNoModelsTooltip } from "@/lib/common/hooks";
 import { LlmManager } from "@/lib/hooks";
 import { RegenerationFactory } from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
 import useFeedbackController from "@/hooks/useFeedbackController";
@@ -112,7 +110,7 @@ export default function MessageToolbar({
   const showFeedback = !incognitoEnabled && !shared && llmManager !== null;
 
   const { ttsEnabled } = useVoiceStatus();
-  const { isAdmin } = useUser();
+  const noModelsTooltip = useNoModelsTooltip();
 
   const { handleFeedbackChange } = useFeedbackController();
   const modal = useCreateModal();
@@ -246,20 +244,11 @@ export default function MessageToolbar({
                 <TTSButton getText={getSpokenText} />
               ) : (
                 // No text-to-speech model is set: the button stays, off, and
-                // says what to set up, as the Default Models page does for a
-                // section with no model. The tooltip can hold a link, so it
-                // is `Disabled`'s.
+                // says what to do (`useNoModelsTooltip`). The tooltip can hold a
+                // link, so it is `Disabled`'s.
                 <Disabled
                   disabled
-                  tooltip={
-                    isAdmin
-                      ? markdown(
-                          t("tts.setup.adminTooltip", {
-                            url: ADMIN_ROUTES.LLM_MODELS.path,
-                          })
-                        )
-                      : t("tts.setup.tooltip")
-                  }
+                  tooltip={noModelsTooltip("voice")}
                   tooltipSide="top"
                 >
                   <Button
