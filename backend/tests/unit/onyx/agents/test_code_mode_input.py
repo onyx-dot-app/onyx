@@ -46,6 +46,7 @@ from onyx.agents.tools import (
     NestedInputAnswer,
     NestedInputWait,
     PendingToolInput,
+    ToolExecutionMode,
     ToolInvocation,
     ToolOutcome,
     ToolProgress,
@@ -248,6 +249,14 @@ class Agents:
         self.send_action: IntegrationActionRef | None = None
         # Reads the images that programs show; None for a chat without files.
         self.image_resolver: ImageResolver | None = None
+        # `send` and `peek` are sequential tools of one sequence group, as
+        # the memory functions are.
+        self.sequential = False
+        self.peeked: list[JsonValue] = []
+
+    def peek(self, invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
+        self.peeked.append(invocation.arguments["value"])
+        return ToolResult(content=json.dumps({"peeked": invocation.arguments["value"]}))
 
     def send(self, invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
         self.sent.append(invocation.arguments["value"])
@@ -272,13 +281,24 @@ class Agents:
 
     def agent(self, state: AgentState | None = None) -> Agent:
         cells = CodeCells(OPENAI_CODE_MODE, self.image_resolver)
-        send = FakeTool("send", self.send, parameters=self.parameters)
+        mode = (
+            ToolExecutionMode.SEQUENTIAL
+            if self.sequential
+            else ToolExecutionMode.PARALLEL
+        )
+        send = FakeTool(
+            "send", self.send, parameters=self.parameters, execution_mode=mode
+        )
         send.argument_overrides = self.overrides
         send.integration_action = self.send_action
+        peek = FakeTool("peek", self.peek, execution_mode=mode)
+        if self.sequential:
+            send.sequence_group = peek.sequence_group = "memory"
         tools: list[Tool] = [
             *([] if self.send_removed else [send]),
             FakeTool("wait", self.wait),
             FakeTool("stuck", self.stuck),
+            peek,
         ]
         execute = CodeModeTool(tools, cells=cells, limits=self.limits)
         return Agent(
@@ -2287,3 +2307,33 @@ def test_a_restored_program_form_continues_only_the_mcp_tool_that_asked(
         assert [url for url, _ in calls] == ["https://a.example.com/mcp"] * 2
         assert calls[1][1]
         assert "sent" in output
+
+
+def test_a_call_of_another_program_behind_a_waiting_call_fails_at_once() -> None:
+    """A background cell's sequential call waits for approval; another cell's
+    call of the same sequence group fails at once with a clear error instead
+    of waiting without a request of its own."""
+    agents = Agents(
+        reply=_one_call_per_step(
+            _execute("background", BACKGROUND_SEND),
+            _execute(
+                "program",
+                "try:\n"
+                '    await tools.peek(value="p")\n'
+                "except Exception as e:\n"
+                '    print("failed:", e)',
+            ),
+        )
+    )
+    agents.sequential = True
+    run = agents.agent().start(max_steps=5, messages=[UserMessage(content="Peek")])
+    run.wait_until_settled(timeout=20)
+    try:
+        result = _result(run, 1, "program")
+        assert result is not None
+        assert "failed:" in result.text
+        assert "another program" in result.text
+        assert agents.peeked == []
+    finally:
+        run.cancel()
+        assert run.wait_for_idle(10)

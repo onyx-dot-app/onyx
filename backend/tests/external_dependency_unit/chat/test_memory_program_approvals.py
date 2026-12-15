@@ -153,7 +153,7 @@ def _start(
             tool_id = get_builtin_tool(db_session, MemoryTool).id
         if script.family is ToolFamily.CLAUDE:
             return [
-                tool(tool_id, user.id, session.id, "ask", True)
+                tool(tool_id, user.id, session.id, "ask", True, llm)
                 for tool in CLAUDE_MEMORY_TOOLS
             ]
         return [BioTool(tool_id, user.id, session.id, "ask", True, llm)]

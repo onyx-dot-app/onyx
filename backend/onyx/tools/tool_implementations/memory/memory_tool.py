@@ -23,6 +23,7 @@ from onyx.db.memory import (
     memory_version,
 )
 from onyx.llm.cancellation import check_cancelled
+from onyx.llm.interfaces import LLM
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.prompts.tool_prompts import (
     MEMORY_APPEND_DESCRIPTION,
@@ -372,9 +373,13 @@ class MemoryTool(Tool):
         chat_session_id: UUID | None,
         removals: MemoryRemovals,
         can_read: bool,
+        llm: LLM,
     ) -> None:
-        """`can_read` is the user's read-memories setting."""
+        """`can_read` is the user's read-memories setting. `llm` is the
+        chat's model, which `bio` plans its changes with, so the plan counts
+        toward the chat's usage."""
         self._id = tool_id
+        self._llm = llm
         self._user_id = user_id
         self._chat_session_id = chat_session_id
         self._removals = removals

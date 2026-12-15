@@ -40,6 +40,7 @@ def _memory_tool() -> MemoryAppendTool:
         chat_session_id=None,
         removals="allow",
         can_read=True,
+        llm=MagicMock(),
     )
 
 

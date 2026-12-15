@@ -6,6 +6,7 @@ definition never changes."""
 import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
@@ -796,7 +797,7 @@ def test_a_memory_read_function_that_appears_lists_the_files_in_a_reminder() -> 
     """The other memory files are listed only for a turn that can read them,
     by the name its model calls the read function. A turn that gains it
     keeps the cached prefix, which listed none, and is told in a reminder."""
-    reader = MemoryReadTool(1, uuid4(), None, "ask", True)
+    reader = MemoryReadTool(1, uuid4(), None, "ask", True, MagicMock())
     last, next_turn, _ = _two_turns(
         _with_files(_turn([EchoTool()])), _with_files(_turn([EchoTool(), reader]))
     )
@@ -810,7 +811,7 @@ def test_a_memory_read_function_that_appears_lists_the_files_in_a_reminder() -> 
 
 
 def test_a_memory_read_function_that_goes_keeps_the_prefix_and_says_so() -> None:
-    reader = MemoryReadTool(1, uuid4(), None, "ask", True)
+    reader = MemoryReadTool(1, uuid4(), None, "ask", True, MagicMock())
     last, next_turn, _ = _two_turns(
         _with_files(_turn([EchoTool(), reader])), _with_files(_turn([EchoTool()]))
     )

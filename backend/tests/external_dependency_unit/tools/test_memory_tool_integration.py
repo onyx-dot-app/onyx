@@ -2,6 +2,7 @@
 
 import json
 from datetime import datetime, timedelta, timezone
+from unittest.mock import MagicMock
 from uuid import UUID
 
 import pytest
@@ -67,7 +68,7 @@ def _run(
 
 
 def _call(tool: type[MemoryTool], user_id: UUID, **arguments: JsonValue) -> ToolResult:
-    result = tool(1, user_id, None, "ask", True).run(
+    result = tool(1, user_id, None, "ask", True, MagicMock()).run(
         ToolInvocation(
             call_id="memory",
             arguments=arguments,

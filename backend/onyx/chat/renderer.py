@@ -88,9 +88,8 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
-from onyx.tools.tool_implementations.memory.bio_tool import BioTool
+from onyx.tools.tool_implementations.memory.bio_tool import MEMORY_TOOLS
 from onyx.tools.tool_implementations.memory.memory_tool import (
-    CLAUDE_MEMORY_TOOLS,
     MEMORY_COMMAND_TOOL_NAME,
     memory_step,
 )
@@ -225,7 +224,7 @@ _OPTIONAL_STRING = TypeAdapter(str | None)
 # The name of the earlier single-entry memory tool, in saved chats.
 _LEGACY_MEMORY_TOOL_NAME = "add_memory"
 # The memory functions, by name; each shows its own memory step.
-_MEMORY_TOOLS = {tool.NAME: tool for tool in (*CLAUDE_MEMORY_TOOLS, BioTool)}
+_MEMORY_TOOLS = {tool.NAME: tool for tools in MEMORY_TOOLS.values() for tool in tools}
 _INT = TypeAdapter(int)
 _STRINGS = TypeAdapter(list[str])
 logger = setup_logger()

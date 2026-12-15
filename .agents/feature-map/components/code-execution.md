@@ -1378,7 +1378,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     (`tools/tool_implementations/code_mode/cells.py:SequentialCalls`, queued by the sandbox's
     `on_call_queued`), as direct calls do: each prepares its arguments, asks
     for approval and runs in its turn. A call that waits for input keeps the
-    turn, and the later calls wait for input too, so the program can park.
+    turn: the later calls of its program wait for input too, so the program
+    can park, and a call of another program fails at once
+    (`OtherProgramWaitsForInput`). A call that still runs when its program
+    ends keeps the turn until it returns.
     The wait for a turn is cancellable. Each `CodeModeCall` has a `state` (`ok`,
     `error`, `unfinished`, or `running` for a call that had not ended when an
     observation returned); `is_error` derives from it and is False for

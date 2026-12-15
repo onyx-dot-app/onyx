@@ -5,6 +5,7 @@ The plan is made once per call, before the approval step, so the approval
 card shows the exact entries that it removes, and an approved call runs that
 plan."""
 
+from collections.abc import Mapping
 from uuid import UUID
 
 from pydantic import JsonValue, ValidationError
@@ -15,6 +16,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.memory import edit_memory, list_memory_files, memory_version
 from onyx.llm.cancellation import check_cancelled
 from onyx.llm.interfaces import LLM
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
 from onyx.prompts.memory_dreaming import REMEMBER_HIDDEN_MEMORY
 from onyx.prompts.tool_prompts import BIO_DESCRIPTION
@@ -34,6 +36,7 @@ from onyx.tools.models import (
     ToolContext,
 )
 from onyx.tools.tool_implementations.memory.memory_tool import (
+    CLAUDE_MEMORY_TOOLS,
     INCOGNITO_MESSAGE,
     NOBODY_TO_APPROVE_MESSAGE,
     MemoryRemovals,
@@ -74,10 +77,7 @@ class BioTool(MemoryTool):
         can_read: bool,
         llm: LLM,
     ) -> None:
-        """`llm` plans the changes: the chat's model, so the plan counts
-        toward the chat's usage."""
-        super().__init__(tool_id, user_id, chat_session_id, removals, can_read)
-        self._llm = llm
+        super().__init__(tool_id, user_id, chat_session_id, removals, can_read, llm)
         self.complete_arguments = self._with_plan
 
     @property
@@ -223,3 +223,10 @@ class BioTool(MemoryTool):
             content=text,
             details=MemoryResult(command="remember", path=saved[0]),
         )
+
+
+# The memory functions of each tool family.
+MEMORY_TOOLS: Mapping[ToolFamily, tuple[type[MemoryTool], ...]] = {
+    ToolFamily.CLAUDE: CLAUDE_MEMORY_TOOLS,
+    ToolFamily.OPENAI: (BioTool,),
+}

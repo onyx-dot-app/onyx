@@ -103,9 +103,8 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
-from onyx.tools.tool_implementations.memory.bio_tool import BioTool
+from onyx.tools.tool_implementations.memory.bio_tool import MEMORY_TOOLS
 from onyx.tools.tool_implementations.memory.memory_tool import (
-    CLAUDE_MEMORY_TOOLS,
     MemoryReadTool,
 )
 from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
@@ -422,12 +421,7 @@ def calculate_reserved_tokens(
         OpenURLTool.DESCRIPTION_NO_WEB_FETCH,
         PostgresTool.DESCRIPTION,
         ImageGenerationTool.DESCRIPTION,
-        *(
-            tool.DESCRIPTION
-            for tool in (
-                CLAUDE_MEMORY_TOOLS if tool_family is ToolFamily.CLAUDE else (BioTool,)
-            )
-        ),
+        *(tool.DESCRIPTION for tool in MEMORY_TOOLS[tool_family]),
         SearchChatsTool.description,
         WIDGET_GUIDE_DESCRIPTION,
         WIDGET_SHAPES[tool_family].show_description,

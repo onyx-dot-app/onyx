@@ -5,6 +5,7 @@ their removal approval cards."""
 import contextvars
 import json
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import MagicMock
 
 import pytest
 from pydantic import JsonValue
@@ -38,7 +39,7 @@ def _call(
     can_read: bool = True,
     removals: MemoryRemovals = "allow",
 ) -> ToolResult:
-    result = tool(1, user.id, None, removals, can_read).run(
+    result = tool(1, user.id, None, removals, can_read, MagicMock()).run(
         ToolInvocation(
             call_id="memory",
             arguments=arguments,
@@ -346,7 +347,7 @@ def test_a_change_that_removes_entries_shows_them_on_its_card(
     payload: dict[str, JsonValue],
 ) -> None:
     write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
-    gated = tool(1, user.id, None, "ask", True)
+    gated = tool(1, user.id, None, "ask", True, MagicMock())
     details = gated.approval_details(
         {"path": "MEMORY.md", "if_version": VERSION, **arguments}
     )
@@ -382,7 +383,7 @@ def test_adds_and_updates_ask_nothing(
     arguments: dict[str, JsonValue],
 ) -> None:
     write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
-    gated = tool(1, user.id, None, "ask", True)
+    gated = tool(1, user.id, None, "ask", True, MagicMock())
     assert (
         gated.approval_details(
             {"path": "MEMORY.md", "if_version": VERSION, **arguments}

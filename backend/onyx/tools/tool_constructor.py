@@ -21,7 +21,6 @@ from onyx.image_gen.generation import resolve_image_model
 from onyx.integrations.chat_tools import build_integration_chat_tools
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.interfaces import LLM
-from onyx.llm.model_capabilities import ToolFamily
 from onyx.onyxbot.slack.models import SlackContext
 from onyx.tools.built_in_tools import get_built_in_tool_by_id
 from onyx.tools.interface import Tool
@@ -37,9 +36,8 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
-from onyx.tools.tool_implementations.memory.bio_tool import BioTool
+from onyx.tools.tool_implementations.memory.bio_tool import MEMORY_TOOLS
 from onyx.tools.tool_implementations.memory.memory_tool import (
-    CLAUDE_MEMORY_TOOLS,
     MemoryRemovals,
     MemoryTool,
 )
@@ -397,28 +395,17 @@ def _construct_tools_impl(
                 custom_tool_config.chat_session_id if custom_tool_config else None
             )
             removals = _MEMORY_REMOVALS[approval_mode]
-            if llm.config.tool_family is ToolFamily.CLAUDE:
-                tools.extend(
-                    tool(
-                        memory_tool_id,
-                        user.id,
-                        chat_session_id,
-                        removals,
-                        read_memories,
-                    )
-                    for tool in CLAUDE_MEMORY_TOOLS
+            tools.extend(
+                tool(
+                    memory_tool_id,
+                    user.id,
+                    chat_session_id,
+                    removals,
+                    read_memories,
+                    llm,
                 )
-            else:
-                tools.append(
-                    BioTool(
-                        memory_tool_id,
-                        user.id,
-                        chat_session_id,
-                        removals,
-                        read_memories,
-                        llm,
-                    )
-                )
+                for tool in MEMORY_TOOLS[llm.config.tool_family]
+            )
 
     postgres_tool = postgres_query_tool_for_turn(
         tools, user, configuration, search_tool_config

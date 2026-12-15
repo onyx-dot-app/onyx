@@ -23,9 +23,8 @@ from onyx.tools.ordering import tool_order
 from onyx.tools.tool_implementations.code_mode.models import DeferredNamespace
 from onyx.tools.tool_implementations.code_mode.shapes import CODE_MODE_SHAPES
 from onyx.tools.tool_implementations.code_mode.stubs import build_tool_stubs
-from onyx.tools.tool_implementations.memory.bio_tool import BioTool
+from onyx.tools.tool_implementations.memory.bio_tool import MEMORY_TOOLS, BioTool
 from onyx.tools.tool_implementations.memory.memory_tool import (
-    CLAUDE_MEMORY_TOOLS,
     MEMORY_REMOVE_APPROVAL,
     MemoryAppendTool,
     MemoryDeleteTool,
@@ -46,7 +45,10 @@ def _claude_tools(
     removals: MemoryRemovals = "ask", can_read: bool = True
 ) -> list[Tool]:
     user_id = uuid4()
-    return [tool(1, user_id, None, removals, can_read) for tool in CLAUDE_MEMORY_TOOLS]
+    return [
+        tool(1, user_id, None, removals, can_read, MagicMock())
+        for tool in MEMORY_TOOLS[ToolFamily.CLAUDE]
+    ]
 
 
 def _bio(
@@ -100,6 +102,7 @@ def test_claude_models_get_one_function_per_memory_operation() -> None:
 
 
 def test_openai_models_get_bio_only() -> None:
+    assert MEMORY_TOOLS[ToolFamily.OPENAI] == (BioTool,)
     bio = _bio()
     definition = bio.tool_definition()
     assert (bio.name, bio.code_mode_exposure) == ("bio", CodeModeExposure.IMMEDIATE)
@@ -166,7 +169,7 @@ def test_only_functions_that_can_remove_entries_wait_for_approval(
 def test_reading_is_refused_when_memories_are_not_read(
     tool: type[MemoryTool], arguments: dict[str, JsonValue]
 ) -> None:
-    result = _invoke(tool(1, uuid4(), None, "ask", False), arguments)
+    result = _invoke(tool(1, uuid4(), None, "ask", False, MagicMock()), arguments)
     assert result.is_error
     assert "turned off reading memories" in result.text
 
@@ -194,7 +197,7 @@ def test_changes_are_refused_in_incognito(
         f"{MODULE}.memory_tool.get_current_incognito_record_mode",
         lambda: IncognitoRecordMode.USAGE_ONLY,
     )
-    result = _invoke(tool(1, uuid4(), None, "ask", True), arguments)
+    result = _invoke(tool(1, uuid4(), None, "ask", True, MagicMock()), arguments)
     assert result.is_error
     assert "incognito" in result.text
     change.assert_not_called()
