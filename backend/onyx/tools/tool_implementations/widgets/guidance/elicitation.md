@@ -89,7 +89,7 @@ When a form has three or more choice questions, vary the formats: at least one u
 - The message starts with what the form is about, then states every answer with its question in a few words: "Trip details: pace: relaxed; interests: food, museums; dates: 2026-05-02 to 2026-05-09; budget: $2,500 per person."
 - Values are readable: names, not codes; dates and amounts formatted; several selections joined with commas. The chat history then makes sense on its own.
 - Skip sends a fixed text that you write: "Skip the trip details and choose sensible defaults."
-- The text is plain text of up to 4,000 characters; a longer message is dropped. Give each text input `maxlength="200"` and each textarea `maxlength="1000"`, and keep the form small enough that all its fields together stay under 4,000 characters. Every message then sends.
+- The text is plain text of up to 4,000 characters; a longer message is dropped. Give each text input `maxlength="200"` and each textarea `maxlength="1000"`, and use at most three textareas, so all its fields together stay under 4,000 characters. Every message then sends.
 - After the send, the send button reads "Sent" and is disabled, and so is Skip.
 
 ### After the call
@@ -143,13 +143,14 @@ When a form has three or more choice questions, vary the formats: at least one u
   for (const id of ["start", "end"]) {
     document.getElementById(id).addEventListener("input", () => {
       dateError.textContent = "";
-      document.getElementById("end").removeAttribute("aria-invalid");
+      for (const field of ["start", "end"]) document.getElementById(field).removeAttribute("aria-invalid");
     });
   }
   document.getElementById("send").addEventListener("click", () => {
-    if (!value("start") || !value("end") || value("end") <= value("start")) {
-      dateError.textContent = "Choose an end date after the start date.";
-      document.getElementById("end").setAttribute("aria-invalid", "true");
+    const bad = !value("start") ? "start" : !value("end") || value("end") <= value("start") ? "end" : null;
+    if (bad) {
+      dateError.textContent = bad === "start" ? "Choose a start date." : "Choose an end date after the start date.";
+      document.getElementById(bad).setAttribute("aria-invalid", "true");
       return;
     }
     const interests = picked("interest");

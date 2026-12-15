@@ -101,7 +101,7 @@ The theme gives every chart the Onyx look:
 
 - The canvas has `role="img"` and an `aria-label` that names the chart and its key values: "Revenue by quarter: Q1 120, Q2 150, Q3 135, Q4 190".
 - Lines in a chart with more than two series differ by dash pattern as well as color: `borderDash: [4, 3]` on the second, `[1, 3]` on the third.
-- A click can drill down: `onClick: (e, items) => items.length && sendPrompt("Break down " + labels[items[0].index] + " by region")`.
+- A click can drill down: `onClick: (e, items) => items.length && sendPrompt("Break down " + labels[items[0].index] + " by region")`. Offer the same drill-down as buttons under the chart too, so the keyboard reaches it.
 
 ### Example: bars with one highlight
 
