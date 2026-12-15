@@ -36,6 +36,14 @@ func resolveDBMigrationTarget() (devstack.Target, error) {
 		if err != nil {
 			return devstack.Target{}, err
 		}
+		if runtimeMode() == devstack.OwnData {
+			// Own-data stacks share one Postgres port, so the port does not
+			// select one of them, but the checkout does.
+			target, err := resolveRuntimeTarget()
+			if err != nil || (target.Managed && target.Ports["POSTGRES_HOST_PORT"] == port) {
+				return target, err
+			}
+		}
 		if target, found, err := devstack.ResolveManagedDatabaseTarget(root, port, runtimeRegistry()); err != nil || found {
 			return target, err
 		}
@@ -45,7 +53,11 @@ func resolveDBMigrationTarget() (devstack.Target, error) {
 		}
 		return devstack.Target{Root: stack.Root, Project: stack.Project, StateDir: stack.StateDir, Mode: stack.Mode, Ports: map[string]int{}}, nil
 	}
-	return resolveRuntimeTarget()
+	target, err := resolveRuntimeTarget()
+	if err == nil {
+		err = requireOwnData(target)
+	}
+	return target, err
 }
 
 func lockDBMigrationTarget(target devstack.Target, mutating bool) (func(), error) {
@@ -55,6 +67,9 @@ func lockDBMigrationTarget(target devstack.Target, mutating bool) (func(), error
 	}
 	if !postgres.IsLoopbackHost(host) {
 		return func() {}, nil
+	}
+	if target.Mode == devstack.OwnData && target.Managed {
+		return lockStoppedMigrationTarget(target, mutating)
 	}
 	port, err := loopbackDBPort(target.Root)
 	if err != nil {

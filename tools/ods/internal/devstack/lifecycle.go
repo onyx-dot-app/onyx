@@ -138,6 +138,10 @@ func (s *Stack) runLocked(ctx context.Context, p Provider, opts Options, infra, 
 				s.Project = st.Project
 			} else if st.Phase != PhaseStopped || !infra {
 				return nil, fmt.Errorf("stop project %s from %s before selecting another project", st.Project, st.Root)
+			} else {
+				// The Redis databases hold the tasks and locks of the old
+				// project, so the new project takes emptied ones.
+				st.RedisDB = 0
 			}
 		}
 	}

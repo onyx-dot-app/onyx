@@ -199,6 +199,17 @@ func TestOwnDataNamesAreValidForEachServer(t *testing.T) {
 			t.Errorf("own-data project %q was accepted", project)
 		}
 	}
+	dash, err := Open(stack.Root, "feature-one", OwnData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	underscore, err := Open(stack.Root, "feature_one", OwnData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dash.Project != underscore.Project {
+		t.Errorf("projects %q and %q name the same database and bucket", dash.Project, underscore.Project)
+	}
 }
 
 func TestOwnDataStackUsesTheModelServerWhileTheServersRun(t *testing.T) {
@@ -426,5 +437,80 @@ func TestOwnDataDatabasesDifferInTheirFirstBytes(t *testing.T) {
 	}
 	if databases[0][:21] == databases[1][:21] {
 		t.Fatalf("databases %v share their first 21 bytes, so shortened names collide", databases)
+	}
+}
+
+func TestLeavingStackRemovesItsRecordWhileItHoldsTheServersLock(t *testing.T) {
+	registry := t.TempDir()
+	a := newOwnDataStack(t, registry)
+	b := newOwnDataStack(t, registry)
+	provider := serversProvider()
+	compose := fakeModelServerDown(t)
+	mustUp(t, a, provider)
+	mustUp(t, b, provider)
+
+	// Two stacks that leave together each see the other as a user unless
+	// the record goes away before the lock is released.
+	lock := &Stack{StateDir: sharedProjectDir(a.Registry, ServersProject)}
+	st, err := a.ReadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	locked := false
+	err = a.leaveShared(context.Background(), ServersProject, usesServers, compose.down, time.Second, func() error {
+		release, err := lock.Lock(context.Background(), "test", 0)
+		if err == nil {
+			release()
+		}
+		locked = errors.Is(err, ErrLocked)
+		st.Servers = ""
+		return a.WriteState(st)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !locked {
+		t.Fatal("the stack removed its record after it released the servers lock")
+	}
+	stB, err := b.ReadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.leaveServers(context.Background(), stB, compose.down, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(compose.projects, ServersProject) {
+		t.Fatalf("the last stack to leave kept the servers running: %v", compose.projects)
+	}
+}
+
+func TestOwnDataProjectSwitchTakesEmptiedRedisDatabases(t *testing.T) {
+	registry := t.TempDir()
+	stack := newOwnDataStack(t, registry)
+	provider := serversProvider()
+	fakeModelServerDown(t)
+	mustUp(t, stack, provider)
+	if err := stack.Stop(context.Background(), testOptions()); err != nil {
+		t.Fatal(err)
+	}
+	switched, err := Open(stack.Root, "data-other", OwnData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	switched.Registry = stack.Registry
+	mustUp(t, switched, provider)
+	if !slices.Equal(provider.flushed, []string{"16", "16"}) {
+		t.Fatalf("emptied Redis databases = %v; the new project must not get the old project's tasks", provider.flushed)
+	}
+}
+
+func TestOwnDataProjectOfALongCheckoutNameIsValid(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), strings.Repeat("a", 39)+"-tail")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gittest.Git(t, dir, "init", "-q")
+	if _, err := Open(dir, "", OwnData); err != nil {
+		t.Fatal(err)
 	}
 }

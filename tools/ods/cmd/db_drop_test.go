@@ -25,8 +25,8 @@ func TestRunDBDrop_recreatesTheDatabaseFromTemplate1(t *testing.T) {
 	}
 	dbAssertCalls(t, dbDockerExecs(calls()), [][]string{
 		psql("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'onyx_test' AND pid <> pg_backend_pid();"),
-		psql("DROP DATABASE IF EXISTS onyx_test;"),
-		psql("CREATE DATABASE onyx_test;"),
+		psql(`DROP DATABASE IF EXISTS "onyx_test";`),
+		psql(`CREATE DATABASE "onyx_test";`),
 	})
 }
 
@@ -260,7 +260,37 @@ func TestDBDropOfAnOwnDataStackUsesItsDatabaseOnTheServers(t *testing.T) {
 			t.Fatalf("drop did not target the stack's database on the servers: %v", call)
 		}
 	}
-	if last := strings.Join(execs[len(execs)-1], " "); !strings.Contains(last, "CREATE DATABASE "+database) {
+	if last := strings.Join(execs[len(execs)-1], " "); !strings.Contains(last, `CREATE DATABASE "`+database+`"`) {
 		t.Fatalf("recreated %q, want %s", last, database)
+	}
+}
+
+func TestDBCommandsRefuseAnOwnDataStackWithoutItsData(t *testing.T) {
+	binDir := dbSetup(t)
+	rootIsolated, rootOwnData = false, true
+	t.Cleanup(func() { rootOwnData = false })
+	root, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stack, err := devstack.Open(root, "", devstack.OwnData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An interrupted first up records the servers before the data.
+	if err := stack.WriteState(&devstack.State{Servers: devstack.ServersProject, Ports: map[string]int{"POSTGRES_HOST_PORT": 5600}}); err != nil {
+		t.Fatal(err)
+	}
+	_, calls := dbFakeDocker(t, binDir, "")
+	for name, run := range map[string]func() error{
+		"drop":    func() error { return runDBDrop(&DBDropOptions{Yes: true}) },
+		"upgrade": func() error { return runDBUpgrade("head", &MigrateOptions{}) },
+	} {
+		if err := run(); err == nil || !strings.Contains(err.Error(), "ods --own-data stack up") {
+			t.Errorf("%s without the stack's data: %v", name, err)
+		}
+	}
+	if execs := dbDockerExecs(calls()); len(execs) != 0 {
+		t.Fatalf("database statements ran without the stack's data: %v", execs)
 	}
 }

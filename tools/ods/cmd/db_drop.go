@@ -63,6 +63,9 @@ func resolveDBContainerTarget() (devstack.Target, string, *postgres.Config, erro
 		return devstack.Target{}, "", nil, fmt.Errorf("explicit POSTGRES_HOST requires a host PostgreSQL client; container-only drop, dump and restore are not supported for network targets")
 	}
 	target, err := resolveRuntimeTarget()
+	if err == nil {
+		err = requireOwnData(target)
+	}
 	if err != nil {
 		return target, "", nil, err
 	}
@@ -76,7 +79,7 @@ func resolveDBContainerTarget() (devstack.Target, string, *postgres.Config, erro
 	if database := target.Data["POSTGRES_DB"]; database != "" {
 		config.Database = database
 	}
-	if port := target.Ports["POSTGRES_HOST_PORT"]; target.Data != nil && port > 0 {
+	if port := target.Ports["POSTGRES_HOST_PORT"]; target.Mode == devstack.OwnData && port > 0 {
 		config.Port = strconv.Itoa(port)
 	}
 	if !target.Managed && !postgres.IsLoopbackHost(config.Host) {
@@ -165,13 +168,13 @@ func runDBDrop(opts *DBDropOptions) error {
 		}
 
 		// Drop database.
-		dropSQL := fmt.Sprintf("DROP DATABASE IF EXISTS %s;", config.Database)
+		dropSQL := fmt.Sprintf("DROP DATABASE IF EXISTS %s;", postgres.QuoteIdentifier(config.Database))
 		args = []string{"psql", "-U", config.User, "-d", maintenanceDB, "-c", dropSQL}
 		if err := docker.ExecWithEnv(container, env, args...); err != nil {
 			return fatalErrorf("Failed to drop database: %w", err)
 		}
 
-		createSQL := fmt.Sprintf("CREATE DATABASE %s;", config.Database)
+		createSQL := fmt.Sprintf("CREATE DATABASE %s;", postgres.QuoteIdentifier(config.Database))
 		args = []string{"psql", "-U", config.User, "-d", maintenanceDB, "-c", createSQL}
 		if err := docker.ExecWithEnv(container, env, args...); err != nil {
 			return fatalErrorf("Failed to create database: %w", err)

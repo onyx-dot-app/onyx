@@ -61,8 +61,9 @@ const (
 )
 
 // dataProjectName matches a project that can name a database, an index
-// prefix and an object-store bucket.
-var dataProjectName = regexp.MustCompile(`^[a-z][a-z0-9_-]{1,61}[a-z0-9]$`)
+// prefix and an object-store bucket. Without '_', the database name, which
+// replaces '-' with '_', is unique for each project.
+var dataProjectName = regexp.MustCompile(`^[a-z][a-z0-9-]{1,61}[a-z0-9]$`)
 
 // Stack identifies a checkout and its selected lifecycle state.
 type Stack struct {
@@ -128,14 +129,17 @@ func Open(dir, project string, mode Mode) (*Stack, error) {
 			// unique when a tool shortens them, as the integration tests do
 			// for their database templates.
 			name := ProjectName(projectRoot)
-			project = "data-" + name[len(name)-8:] + "-" + name[:len(name)-9]
+			project = "data-" + name[len(name)-8:] + "-" + strings.TrimRight(name[:len(name)-9], "-_")
 		default:
 			project = ProjectName(projectRoot)
 		}
 	}
 	s.Project = docker.NormalizeProjectName(project)
-	if mode == OwnData && !dataProjectName.MatchString(s.Project) {
-		return nil, fmt.Errorf("project %q cannot name own data: use 3 to 63 lowercase letters, digits, '-' or '_', starting with a letter and ending with a letter or digit", s.Project)
+	if mode == OwnData {
+		s.Project = strings.ReplaceAll(s.Project, "_", "-")
+		if !dataProjectName.MatchString(s.Project) {
+			return nil, fmt.Errorf("project %q cannot name own data: use 3 to 63 lowercase letters, digits or '-', starting with a letter and ending with a letter or digit", s.Project)
+		}
 	}
 	return s, nil
 }

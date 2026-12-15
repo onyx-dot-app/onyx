@@ -757,15 +757,21 @@ class OpenSearchClient(AbstractContextManager):
     def list_indices_with_info(self) -> list[IndexInfo]:
         """
         Lists the indices in the OpenSearch cluster with information about each
-        index.
+        index. With OPENSEARCH_INDEX_PREFIX, it lists only the indices of this
+        prefix, by their names without it.
 
         Returns:
             A list of IndexInfo objects for each index.
         """
-        response = self._client.cat.indices(format="json")
+        response = self._client.cat.indices(
+            index=OPENSEARCH_INDEX_PREFIX + "*" if OPENSEARCH_INDEX_PREFIX else None,
+            format="json",
+        )
         indices: list[IndexInfo] = [
             IndexInfo(
-                name=raw_index_info.get("index", ""),
+                name=raw_index_info.get("index", "").removeprefix(
+                    OPENSEARCH_INDEX_PREFIX
+                ),
                 health=raw_index_info.get("health", ""),
                 status=raw_index_info.get("status", ""),
                 num_primary_shards=raw_index_info.get("pri", ""),

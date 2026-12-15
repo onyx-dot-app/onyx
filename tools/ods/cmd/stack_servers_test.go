@@ -41,7 +41,14 @@ func TestOwnDataFlagSelectsOwnDataStacksAndExcludesIsolation(t *testing.T) {
 }
 
 func TestStackProviderStartsServersWithoutRecreatingThem(t *testing.T) {
-	_, calls := stackTestRepo(t)
+	root, calls := stackTestRepo(t)
+	envPath := filepath.Join(root, ".vscode", ".env")
+	if err := os.MkdirAll(filepath.Dir(envPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(envPath, []byte(legacyEndpointVar+"=http://localhost:9004\nKEEP=1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	devtoolFakeTool(t, filepath.Dir(calls["docker"]), "docker", `
 for arg; do
   case "$arg" in /*.yml) while IFS= read -r line; do printf '%s\n' "$line"; done < "$arg" > "$0.override";; esac
@@ -66,6 +73,9 @@ exit 0
 	}
 	if slices.Contains(args, "inference_model_server") || slices.Contains(args, "indexing_model_server") {
 		t.Errorf("servers compose up starts a model server: %v", args)
+	}
+	if env := devtoolReadFile(t, envPath); env != "KEEP=1\n" {
+		t.Errorf("the servers run the object store only, but .vscode/.env keeps the legacy endpoint:\n%s", env)
 	}
 	override := devtoolReadFile(t, strings.TrimSuffix(calls["docker"], ".calls")+".override")
 	for _, want := range []string{"max_connections=1000", "--databases 256"} {
@@ -92,7 +102,7 @@ func TestStackProviderPreparesTheStackDatabaseAndRedisDatabases(t *testing.T) {
 			flushed = append(flushed, c.Args[slices.Index(c.Args, "-n")+1])
 		}
 	}
-	if len(sql) != 2 || !strings.Contains(sql[0], "datname = 'data_feature'") || sql[1] != "CREATE DATABASE data_feature" {
+	if len(sql) != 2 || !strings.Contains(sql[0], "datname = 'data_feature'") || sql[1] != `CREATE DATABASE "data_feature"` {
 		t.Errorf("psql statements %q", sql)
 	}
 	if !slices.Equal(flushed, []string{"16", "17", "18"}) {

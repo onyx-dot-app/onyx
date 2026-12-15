@@ -39,6 +39,16 @@ func requireOwnContainers(target devstack.Target) error {
 	return nil
 }
 
+// requireOwnData refuses to use the database or services of an own-data
+// target before 'up' records its data on the shared servers, so a default
+// database name never selects another database there.
+func requireOwnData(target devstack.Target) error {
+	if target.Mode == devstack.OwnData && target.Data == nil {
+		return fmt.Errorf("own-data project %s has no data on the shared servers; run 'ods --own-data stack up' first", target.Project)
+	}
+	return nil
+}
+
 func stackForTarget(target devstack.Target) *devstack.Stack {
 	return &devstack.Stack{Root: target.Root, Project: target.Project, StateDir: target.StateDir, Mode: target.Mode,
 		ProjectExplicit: flagProjectName() != "", Registry: runtimeRegistry()}

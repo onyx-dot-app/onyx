@@ -20,12 +20,12 @@ func TestRunDBDump_copiesTheDumpOutOfTheContainer(t *testing.T) {
 		{
 			name:       "custom format with a schema",
 			opts:       DBDumpOptions{Format: "custom", Schema: "public"},
-			wantPgDump: []string{"pg_dump", "-U", "alice", "-d", "onyx", "-Fc", "-n", "public", "-f", "/tmp/onyx_dump_tmp"},
+			wantPgDump: []string{"pg_dump", "-U", "alice", "-d", "onyx", "-Fc", "-n", "public", "-f", "/tmp/onyx_dump_onyx"},
 		},
 		{
 			name:       "plain SQL",
 			opts:       DBDumpOptions{Format: "sql"},
-			wantPgDump: []string{"pg_dump", "-U", "alice", "-d", "onyx", "-Fp", "-f", "/tmp/onyx_dump_tmp"},
+			wantPgDump: []string{"pg_dump", "-U", "alice", "-d", "onyx", "-Fp", "-f", "/tmp/onyx_dump_onyx"},
 		},
 	}
 	for _, c := range cases {
@@ -46,8 +46,8 @@ func TestRunDBDump_copiesTheDumpOutOfTheContainer(t *testing.T) {
 
 			dbAssertCalls(t, dbDockerExecs(calls()), [][]string{
 				append([]string{"exec", "-i", "-e", "PGPASSWORD=s3cret", container}, c.wantPgDump...),
-				{"cp", container + ":/tmp/onyx_dump_tmp", output},
-				{"exec", "-i", container, "rm", "-f", "/tmp/onyx_dump_tmp"},
+				{"cp", container + ":/tmp/onyx_dump_onyx", output},
+				{"exec", "-i", container, "rm", "-f", "/tmp/onyx_dump_onyx"},
 			})
 			data, err := os.ReadFile(output)
 			if err != nil {
@@ -87,7 +87,7 @@ func TestRunDBDump_reportsFailures(t *testing.T) {
 			if len(execs) != c.wantExecs {
 				t.Fatalf("expected %d docker calls, got:\n%s", c.wantExecs, dbFormatCalls(execs))
 			}
-			want := []string{"exec", "-i", container, "rm", "-f", "/tmp/onyx_dump_tmp"}
+			want := []string{"exec", "-i", container, "rm", "-f", "/tmp/onyx_dump_postgres"}
 			if last := execs[len(execs)-1]; !slices.Equal(last, want) {
 				t.Fatalf("expected the temporary dump to be removed, got %q", last)
 			}

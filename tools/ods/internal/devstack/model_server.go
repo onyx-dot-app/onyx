@@ -112,16 +112,17 @@ func (s *Stack) leaveModelServer(ctx context.Context, st *State, down ComposeDow
 	if st.ModelServer == "" {
 		return nil
 	}
-	if err := s.leaveShared(ctx, st.ModelServer, usesModelServer(st.ModelServer), down, wait); err != nil {
-		return err
-	}
-	st.ModelServer = ""
-	return s.WriteState(st)
+	return s.leaveShared(ctx, st.ModelServer, usesModelServer(st.ModelServer), down, wait, func() error {
+		st.ModelServer = ""
+		return s.WriteState(st)
+	})
 }
 
 // leaveShared stops a shared project and releases its leases when no stack
-// other than s uses it. It holds the project's lock.
-func (s *Stack) leaveShared(ctx context.Context, project string, uses func(*State) (bool, error), down ComposeDownFunc, wait time.Duration) error {
+// other than s uses it, and then runs leave to remove the stack's record.
+// leave runs under the project's lock, so two stacks that leave together
+// cannot each see the other as the last user.
+func (s *Stack) leaveShared(ctx context.Context, project string, uses func(*State) (bool, error), down ComposeDownFunc, wait time.Duration, leave func() error) error {
 	dir := sharedProjectDir(s.Registry, project)
 	release, err := (&Stack{StateDir: dir}).Lock(ctx, "shared project lifecycle", wait)
 	if err != nil {
@@ -129,13 +130,18 @@ func (s *Stack) leaveShared(ctx context.Context, project string, uses func(*Stat
 	}
 	defer release()
 	users, err := stackUsers(s.Registry, s.StateDir, uses, false)
-	if err != nil || len(users) > 0 {
+	if err != nil {
 		return err
 	}
-	if err := down(ctx, project, false); err != nil {
-		return err
+	if len(users) == 0 {
+		if err := down(ctx, project, false); err != nil {
+			return err
+		}
+		if err := s.Registry.Release(dir); err != nil {
+			return err
+		}
 	}
-	return s.Registry.Release(dir)
+	return leave()
 }
 
 // usesModelServer reports whether a stack records the shared model server

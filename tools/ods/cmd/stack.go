@@ -541,7 +541,11 @@ func (p *stackProvider) ServersUp(_ context.Context, project string, ports map[s
 		}
 	}
 	log.Infof("Starting the shared servers %s", project)
-	return execDockerComposeOutput(args, env, os.Stderr)
+	if err := execDockerComposeOutput(args, env, os.Stderr); err != nil {
+		return err
+	}
+	// The shared servers run the object store only.
+	return dotenv.Remove(filepath.Join(p.stack.Root, ".vscode", ".env"), legacyEndpointVar)
 }
 
 // PrepareData creates the stack's database on the shared servers, as the
@@ -561,7 +565,7 @@ func (p *stackProvider) PrepareData(_ context.Context, project string, data map[
 	}
 	if strings.TrimSpace(exists) != "1" {
 		log.Infof("Creating database %s on the shared servers", name)
-		if _, err := docker.ExecOutput(db, append(psql, "CREATE DATABASE "+name)...); err != nil {
+		if _, err := docker.ExecOutput(db, append(psql, "CREATE DATABASE "+postgres.QuoteIdentifier(name))...); err != nil {
 			return fmt.Errorf("create database %s: %w", name, err)
 		}
 	}

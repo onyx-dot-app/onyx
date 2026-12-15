@@ -96,3 +96,14 @@ def test_search_pipelines_use_the_prefixed_id(raw_client: MagicMock) -> None:
     assert raw_client.search.call_args.kwargs["search_pipeline"] == (
         PREFIX + "normalization_pipeline"
     )
+
+
+def test_index_listing_sees_only_this_prefix_without_it(
+    raw_client: MagicMock,
+) -> None:
+    raw_client.cat.indices.return_value = [{"index": PREFIX + "danswer_chunk_a"}]
+
+    indices = OpenSearchClient().list_indices_with_info()
+
+    assert [index.name for index in indices] == ["danswer_chunk_a"]
+    assert raw_client.cat.indices.call_args.kwargs["index"] == PREFIX + "*"

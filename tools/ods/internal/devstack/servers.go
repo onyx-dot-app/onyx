@@ -41,7 +41,7 @@ func ownDataEnv(project string, redisDB int) map[string]string {
 	return map[string]string{
 		"POSTGRES_DB":                           strings.ReplaceAll(project, "-", "_"),
 		"OPENSEARCH_INDEX_PREFIX":               project + "-",
-		"S3_FILE_STORE_BUCKET_NAME":             strings.ReplaceAll(project, "_", "-"),
+		"S3_FILE_STORE_BUCKET_NAME":             project,
 		"REDIS_DB_NUMBER":                       strconv.Itoa(redisDB),
 		"REDIS_DB_NUMBER_CELERY_RESULT_BACKEND": strconv.Itoa(redisDB + 1),
 		"REDIS_DB_NUMBER_CELERY":                strconv.Itoa(redisDB + 2),
@@ -121,16 +121,15 @@ func (s *Stack) leaveServers(ctx context.Context, st *State, down ComposeDownFun
 	if st.Servers == "" {
 		return nil
 	}
-	if err := s.leaveShared(ctx, st.Servers, usesServers, down, wait); err != nil {
-		return err
-	}
-	st.Servers, st.RedisDB = "", 0
-	// The application must not start against the servers' ports with
-	// default data names.
-	for name := range st.Ports {
-		if isInfraLease(name) {
-			delete(st.Ports, name)
+	return s.leaveShared(ctx, st.Servers, usesServers, down, wait, func() error {
+		st.Servers, st.RedisDB = "", 0
+		// The application must not start against the servers' ports with
+		// default data names.
+		for name := range st.Ports {
+			if isInfraLease(name) {
+				delete(st.Ports, name)
+			}
 		}
-	}
-	return s.WriteState(st)
+		return s.WriteState(st)
+	})
 }
