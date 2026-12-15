@@ -325,3 +325,35 @@ def test_a_claim_waits_for_a_link_in_flight_and_then_releases_it(
     assert claim_waited
     assert not claimer.is_alive()
     assert address not in seed.links(seed.owner)
+
+
+def test_concurrent_link_writes_for_one_user_do_not_both_stick(
+    seed: Seed,
+) -> None:
+    first_address, second_address = _linked_address(), _linked_address()
+
+    def replace_with_second() -> None:
+        with get_session_with_current_tenant() as session:
+            replace_linked_emails__no_commit(
+                session, seed.owner.id, LinkedEmailSource.SCIM, [second_address]
+            )
+            session.commit()
+
+    with get_session_with_current_tenant() as writer:
+        replace_linked_emails__no_commit(
+            writer, seed.owner.id, LinkedEmailSource.SCIM, [first_address]
+        )
+        second_writer = threading.Thread(
+            target=contextvars.copy_context().run, args=(replace_with_second,)
+        )
+        second_writer.start()
+        second_writer.join(timeout=2)
+        second_waited = second_writer.is_alive()
+        writer.commit()
+    second_writer.join(timeout=30)
+    seed.db_session.expire_all()
+
+    # The second write holds until the first commits, then replaces it.
+    assert second_waited
+    assert not second_writer.is_alive()
+    assert seed.links(seed.owner) == {second_address}

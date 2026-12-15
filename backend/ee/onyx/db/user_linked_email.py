@@ -22,17 +22,21 @@ def fetch_linked_emails(db_session: Session, user_id: UUID) -> list[str]:
     )
 
 
-def _lock_linked_email_addresses(
-    executor: Connection | Session, emails: Iterable[str]
+def _address_lock_key(email: str) -> str:
+    return f"address:{email.lower()}"
+
+
+def _lock_linked_email_keys(
+    executor: Connection | Session, keys: Iterable[str]
 ) -> None:
-    """Serialize linking an address with an account claiming it, until the
-    transaction ends. Each side then sees the other's committed rows. Sorted,
-    so two writers that lock several addresses cannot deadlock."""
-    for email in sorted({email.lower() for email in emails}):
+    """Serialize writers of the same addresses, or of the same user's links,
+    until the transaction ends. Each then sees the other's committed rows.
+    Sorted, so writers that lock several keys cannot deadlock."""
+    for key in sorted(set(keys)):
         executor.execute(
             select(
                 func.pg_advisory_xact_lock(
-                    func.hashtextextended(f"{_LOCK_KEY_PREFIX}{email}", 0)
+                    func.hashtextextended(f"{_LOCK_KEY_PREFIX}{key}", 0)
                 )
             )
         )
@@ -44,7 +48,7 @@ def release_linked_email_claim(target: User, connection: Connection) -> None:
     address it cannot match, linked ones included."""
     if target.account_type == AccountType.EXT_PERM_USER:
         return
-    _lock_linked_email_addresses(connection, [target.email])
+    _lock_linked_email_keys(connection, [_address_lock_key(target.email)])
     connection.execute(
         delete(UserLinkedEmail).where(UserLinkedEmail.email == target.email.lower())
     )
@@ -60,7 +64,13 @@ def replace_linked_emails__no_commit(
     non-placeholder account signs in with or that another user already links."""
     normalized_emails = (email.strip().lower() for email in emails)
     wanted_emails = {email for email in normalized_emails if email}
-    _lock_linked_email_addresses(db_session, wanted_emails)
+    _lock_linked_email_keys(
+        db_session,
+        [
+            f"user:{user_id}:{source.value}",
+            *(_address_lock_key(email) for email in wanted_emails),
+        ],
+    )
     login_email_owners = db_session.execute(
         select(func.lower(User.email), User.id).where(  # ty: ignore[no-matching-overload]
             func.lower(User.email).in_(wanted_emails),
