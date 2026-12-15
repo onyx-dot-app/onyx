@@ -1,6 +1,13 @@
+import {
+  ANSWER_CATEGORY_TOKENS,
+  ANSWER_ROLE_TOKENS,
+  paletteTokenName,
+  type PaletteMode,
+  type PaletteToken,
+} from "@/lib/appearance/answerPalette";
 import { readThemeTokens } from "@/lib/appearance/themeTokens";
 
-export type WidgetThemeMode = "light" | "dark";
+export type WidgetThemeMode = PaletteMode;
 
 /** The theme a visual draws with: the mode and its CSS variables. */
 export interface WidgetTheme {
@@ -8,40 +15,45 @@ export interface WidgetTheme {
   variables: WidgetVariables;
 }
 
+const [
+  SERIES_1,
+  SERIES_2,
+  SERIES_3,
+  SERIES_4,
+  SERIES_5,
+  SERIES_6,
+  SERIES_7,
+  SERIES_8,
+] = ANSWER_CATEGORY_TOKENS;
+
 /**
  * The CSS variables a visual can use, each with the Onyx design token it
- * takes its value from (one token, or one per mode). The model's guidance
- * teaches these names, so they stay stable when Onyx renames its tokens.
- * The background and surface follow the code panel that holds the visual.
+ * takes its value from. The model's guidance teaches these names, so they
+ * stay stable when Onyx renames its tokens or its answer palette changes.
  */
 export const WIDGET_VARIABLE_TOKENS = {
-  "--color-text": "text-05",
-  "--color-text-muted": "text-03",
-  "--color-background": "answer-code-surface",
-  "--color-surface": {
-    light: "background-tint-02",
-    dark: "background-neutral-02",
-  },
-  "--color-border": "border-02",
-  "--color-accent": "theme-blue-05",
-  "--color-positive": "status-success-05",
-  "--color-negative": "status-error-05",
-  "--color-warning": "status-warning-05",
-  "--color-series-1": "theme-blue-05",
-  "--color-series-2": "theme-purple-05",
-  "--color-series-3": "theme-green-05",
-  "--color-series-4": "theme-amber-05",
-  "--color-series-5": "theme-orange-05",
-  "--color-series-6": "theme-red-05",
-  "--color-series-7": "theme-cyan-05",
-  "--color-series-8": "theme-lime-05",
+  "--color-text": ANSWER_ROLE_TOKENS.text,
+  "--color-text-muted": ANSWER_ROLE_TOKENS.mutedText,
+  "--color-background": ANSWER_ROLE_TOKENS.page,
+  "--color-surface": ANSWER_ROLE_TOKENS.surface,
+  "--color-border": ANSWER_ROLE_TOKENS.divider,
+  "--color-accent": ANSWER_ROLE_TOKENS.accent,
+  "--color-on-accent": ANSWER_ROLE_TOKENS.onAccent,
+  "--color-positive": ANSWER_ROLE_TOKENS.positive,
+  "--color-negative": ANSWER_ROLE_TOKENS.negative,
+  "--color-warning": ANSWER_ROLE_TOKENS.warning,
+  "--color-series-1": SERIES_1,
+  "--color-series-2": SERIES_2,
+  "--color-series-3": SERIES_3,
+  "--color-series-4": SERIES_4,
+  "--color-series-5": SERIES_5,
+  "--color-series-6": SERIES_6,
+  "--color-series-7": SERIES_7,
+  "--color-series-8": SERIES_8,
   "--font-sans": "font-interface",
   "--font-mono": "font-dm-mono",
-  "--radius": "radius-08",
-} as const satisfies Record<
-  string,
-  string | Readonly<Record<WidgetThemeMode, string>>
->;
+  "--radius": "radius-12",
+} as const satisfies Record<string, PaletteToken>;
 
 /** Widget variable name, such as `--color-text`, to its value. */
 export type WidgetVariables = Partial<
@@ -65,13 +77,15 @@ export function widgetThemeVariables(
   for (const name of Object.keys(WIDGET_VARIABLE_TOKENS) as Array<
     keyof typeof WIDGET_VARIABLE_TOKENS
   >) {
-    const source: string | Readonly<Record<WidgetThemeMode, string>> =
-      WIDGET_VARIABLE_TOKENS[name];
-    const value = token(typeof source === "string" ? source : source[mode]);
+    const value = token(paletteTokenName(WIDGET_VARIABLE_TOKENS[name], mode));
     if (value && !UNSAFE_CSS_VALUE.test(value)) variables[name] = value;
   }
   return variables;
 }
+
+// The last fonts read and their rules. The rules change only when the user
+// picks another font, and reading them walks every rule of every sheet.
+let fontFaceCache: { fonts: string; rules: string } | null = null;
 
 /**
  * The page's `@font-face` rules for the families of the interface and mono
@@ -80,12 +94,12 @@ export function widgetThemeVariables(
  */
 export function readWidgetFontFaces(): string {
   const token = readThemeTokens();
+  const fonts = `${token("font-interface")}|${token("font-dm-mono")}`;
+  if (fontFaceCache?.fonts === fonts) return fontFaceCache.rules;
   const families = new Set(
-    ["font-interface", "font-dm-mono"].flatMap((name) =>
-      token(name)
-        .split(",")
-        .map((family) => family.trim().replace(/^["']|["']$/g, ""))
-    )
+    fonts
+      .split(/[|,]/)
+      .map((family) => family.trim().replace(/^["']|["']$/g, ""))
   );
   const rules: string[] = [];
   for (const sheet of Array.from(document.styleSheets)) {
@@ -114,5 +128,7 @@ export function readWidgetFontFaces(): string {
       );
     }
   }
+  // Style sheets that have not loaded yet give no rules: read them again.
+  if (rules.length > 0) fontFaceCache = { fonts, rules: rules.join("") };
   return rules.join("");
 }
