@@ -7,7 +7,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from mcp import ClientSession
-from mcp.types import CallToolResult, TextContent, TextResourceContents
+from mcp.types import TextResourceContents
 
 from onyx.db.enums import Permission
 from onyx.skills.bundle import build_skill_md
@@ -24,23 +24,10 @@ from tests.integration.mock_services.mock_llm_server.models import (
 )
 from tests.integration.tests.mcp.test_mcp_server_search import (
     auth_headers,
+    call_tool,
+    extract_error_payload,
     run_with_mcp_session,
 )
-
-
-def _call(headers: dict[str, str], arguments: dict[str, Any]) -> CallToolResult:
-    async def _action(session: ClientSession) -> CallToolResult:
-        await session.initialize()
-        return await session.call_tool("run_skill", arguments)
-
-    return run_with_mcp_session(headers, _action)
-
-
-def _error(result: CallToolResult) -> str:
-    assert result.is_error, result
-    (block,) = result.content
-    assert isinstance(block, TextContent)
-    return json.loads(block.text)["error"]
 
 
 def test_mcp_lists_and_runs_a_custom_skill(
@@ -77,7 +64,9 @@ def test_mcp_lists_and_runs_a_custom_skill(
     assert isinstance(contents, TextResourceContents)
     assert skill.name in {entry["name"] for entry in json.loads(contents.text)}
 
-    result = _call(headers, {"skill": skill.name, "message": "This week's notes"})
+    result = call_tool(
+        headers, "run_skill", {"skill": skill.name, "message": "This week's notes"}
+    )
 
     assert not result.is_error, result
     output = result.structured_content
@@ -101,7 +90,11 @@ def test_mcp_run_skill_rejects_unknown_skill_and_missing_scope(
     write_headers = auth_headers(
         admin_user, "mcp-run-skill-unknown", [Permission.WRITE_CHAT]
     )
-    unknown = _error(_call(write_headers, {"skill": "no-such-skill", "message": "x"}))
+    unknown = extract_error_payload(
+        call_tool(
+            write_headers, "run_skill", {"skill": "no-such-skill", "message": "x"}
+        )
+    )["error"]
     assert unknown.startswith("Skill 'no-such-skill' not found.")
 
     read_headers = auth_headers(
@@ -113,7 +106,9 @@ def test_mcp_run_skill_rejects_unknown_skill_and_missing_scope(
         description="Scope check.",
         instructions_markdown="Nothing.",
     )
-    denied = _error(_call(read_headers, {"skill": skill.name, "message": "x"}))
+    denied = extract_error_payload(
+        call_tool(read_headers, "run_skill", {"skill": skill.name, "message": "x"})
+    )["error"]
     assert "write:chat" in denied
 
 

@@ -38,8 +38,12 @@
   user cannot use, so the check fails an unknown name instead. An OAuth token's
   chat turn runs with `ApprovalMode.NO_APPROVER`
   (`server/query_and_chat/chat_backend.py:handle_send_chat_message`): Ask
-  actions are not built and the question tool is off. A PAT turn can stop on
-  pending approvals or questions, and the tool fails with the chat URL.
+  actions are not built and the question tool is off. The same handler refuses
+  an OAuth `chat_session_id` and forces the sandbox browser, so the app starts
+  new chats only and never drives the user's Chrome. The skill authoring tools
+  need `BASIC_ACCESS` from the token too (`chat/process_message.py`), which no
+  scoped token carries. A PAT turn can stop on pending approvals or
+  questions, and the tool fails with the chat URL.
 - **A Claude Code or Codex user** installs the plugin in `extensions/agent-plugin/`
   (one directory with a Claude Code manifest in `.claude-plugin/` and a
   Codex manifest in `.codex-plugin/`, listed for Codex by the repo
@@ -200,13 +204,13 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
    a bare object schema and no types. `_to_mcp_dict` omits empty
    `metadata` to keep results small.
 5. `errors-are-tool-errors` **A failed call raises `ToolError`; an empty result
-   does not.** `mcp_server/tools/search.py:_tool_error` wraps the
+   does not.** `mcp_server/tools/common.py:tool_error` wraps the
    `{"error": ..., "results": []}` body in a `ToolError`, which the client
    gets as `isError: true` with the body as text. Catch-all handlers re-raise
    `ToolError` before they wrap other exceptions. Zero matches, and no indexed
    sources, are successful results.
 6. `unknown-filter-fails` **An unknown filter value fails; it is never dropped.**
-   `mcp_server/tools/search.py:_resolve_filters` raises `_FilterError` for an
+   `mcp_server/tools/search.py:_resolve_filters` raises `mcp_server/tools/common.py:FilterError` for an
    unknown source, document set or agent, because a dropped filter widens the
    search with no sign. `agent` and `document_set_names` are mutually exclusive: explicit document sets
    replace an agent's knowledge scope instead of narrowing it.
@@ -288,7 +292,7 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
   query the database ([[#acl-from-search-route]]). Add the route to
   `_ACCESS_ROUTES` if OAuth clients may use it
   ([[#oauth-token-route-allowlist]]). Give it a `title` and the read-only
-  annotations, and raise `_tool_error` for a failure
+  annotations, and raise `mcp_server/tools/common.py:tool_error` for a failure
   ([[#errors-are-tool-errors]]). Add a
   `server/metrics/mcp_server.py:MCPServerToolName` value for a tool, and update
   `backend/onyx/mcp_server/README.md`.

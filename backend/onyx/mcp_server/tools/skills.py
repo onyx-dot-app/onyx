@@ -3,6 +3,7 @@
 import asyncio
 import time
 
+import httpx
 from fastmcp import Context
 from fastmcp.exceptions import ToolError
 from fastmcp.server.auth.auth import AccessToken
@@ -15,14 +16,14 @@ from onyx.configs.chat_configs import CHAT_RESPONSE_WAIT_TIMEOUT_S
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.mcp_server.api import mcp_server
 from onyx.mcp_server.models import RunSkillOutput, SkillCitation
-from onyx.mcp_server.tools.search import (
-    _extract_error_detail,
-    _FilterError,
-    _match_by_name,
-    _post_model,
-    _resolve_agent,
-    _tool_error,
-    _unknown_value_error,
+from onyx.mcp_server.tools.common import (
+    FilterError,
+    extract_error_detail,
+    match_by_name,
+    post_model,
+    resolve_agent,
+    tool_error,
+    unknown_value_error,
 )
 from onyx.mcp_server.utils import api_url, get_accessible_skills, require_access_token
 from onyx.server.metrics.mcp_common import MCPToolCallStatus
@@ -42,9 +43,10 @@ logger = setup_logger()
 # minutes (the shipped nginx route allows 300s), and a skill turn can run longer.
 _PROGRESS_INTERVAL_SECONDS = 15.0
 
-_NO_WRITE_CHAT = (
-    "Running a skill needs write:chat access. Reconnect this app to Onyx to "
-    "grant it, or use a personal access token with the write:chat scope."
+_NO_CHAT_ACCESS = (
+    "Running a skill needs read:chat and write:chat access. Reconnect this app "
+    "to Onyx to grant them, or use a personal access token with the write:chat "
+    "scope."
 )
 
 _WRITES_OPEN_WORLD = ToolAnnotations(
@@ -55,12 +57,29 @@ _WRITES_OPEN_WORLD = ToolAnnotations(
 )
 
 
+def _lacks_permission(response: httpx.Response) -> bool:
+    """A 403 for the token's scope, not for another reason such as a feature
+    that is off."""
+    if response.status_code != OnyxErrorCode.INSUFFICIENT_PERMISSIONS.status_code:
+        return False
+    try:
+        code = response.json().get("error_code")
+    except ValueError:
+        return False
+    return OnyxErrorCode.for_code(code) is OnyxErrorCode.INSUFFICIENT_PERMISSIONS
+
+
 async def _resolve_skill_name(skill: str, access_token: AccessToken) -> str:
-    accessible_skills = await get_accessible_skills(access_token)
-    matches = _match_by_name(skill, accessible_skills)
+    try:
+        accessible_skills = await get_accessible_skills(access_token)
+    except httpx.HTTPStatusError as err:
+        if _lacks_permission(err.response):
+            raise _skill_error(_NO_CHAT_ACCESS) from err
+        raise
+    matches = match_by_name(skill, accessible_skills)
     if len(matches) != 1:
-        raise _FilterError(
-            _unknown_value_error(
+        raise FilterError(
+            unknown_value_error(
                 "Skill",
                 skill,
                 (entry.name for entry in accessible_skills),
@@ -71,7 +90,7 @@ async def _resolve_skill_name(skill: str, access_token: AccessToken) -> str:
 
 
 def _skill_error(error: str) -> ToolError:
-    return _tool_error({"error": error})
+    return tool_error({"error": error})
 
 
 def _chat_url(response: ChatFullResponse) -> str:
@@ -127,10 +146,11 @@ async def run_skill(
     `agent` runs the chat as a named Onyx agent, resolved the same way as for
     `search_indexed_documents`. Without it, the default agent runs it.
 
-    A turn can take minutes. Actions that would ask the user for approval are
-    not offered to an app connected through OAuth. With a personal access
-    token, a skill that stops to ask fails with a link to the chat, where the
-    user can answer.
+    A turn can take minutes. An app connected through OAuth gets no approval
+    requests or questions: an action that would ask the user is refused, and
+    the skill cannot use the user's own Chrome or edit skills. With a personal
+    access token, a skill that stops to ask fails with a link to the chat,
+    where the user can answer.
 
     Returns ``{"answer", "citations": [{number, title, url}],
     "chat_session_id", "chat_url"}``. ``answer`` is Markdown, with citations as
@@ -156,13 +176,13 @@ async def run_skill(
     try:
         try:
             skill_name = await _resolve_skill_name(skill, access_token)
-            persona_id = await _resolve_agent(agent, access_token) if agent else None
-        except _FilterError as err:
+            persona_id = await resolve_agent(agent, access_token) if agent else None
+        except FilterError as err:
             raise _skill_error(str(err)) from err
 
         request = SendMessageRequest(
             message=message,
-            # `_post_model` drops unset fields, and the API needs the
+            # `post_model` drops unset fields, and the API needs the
             # discriminator.
             mentions=[SkillMention(type="skill", name=skill_name)],
             chat_session_info=(
@@ -173,7 +193,7 @@ async def run_skill(
             stream=False,
         )
         turn = asyncio.create_task(
-            _post_model(
+            post_model(
                 api_url("/chat/send-chat-message"),
                 request,
                 access_token,
@@ -192,10 +212,10 @@ async def run_skill(
         finally:
             turn.cancel()
 
-        if response.status_code == OnyxErrorCode.INSUFFICIENT_PERMISSIONS.status_code:
-            raise _skill_error(_NO_WRITE_CHAT)
+        if _lacks_permission(response):
+            raise _skill_error(_NO_CHAT_ACCESS)
         if not response.is_success:
-            raise _skill_error(_extract_error_detail(response))
+            raise _skill_error(extract_error_detail(response))
 
         payload = ChatFullResponse.model_validate_json(response.content)
         if payload.pending_tool_approvals or payload.pending_tool_questions:

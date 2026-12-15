@@ -48,7 +48,6 @@ class SkillEntry(BaseModel):
 logger = setup_logger()
 
 EntryT = TypeVar("EntryT", bound=BaseModel)
-NamedEntryT = TypeVar("NamedEntryT", AgentEntry, SkillEntry)
 
 DOCUMENT_URI_PREFIX = "onyx://documents/"
 

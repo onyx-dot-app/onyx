@@ -20,6 +20,7 @@ from mcp.server.auth.provider import (
 from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
 from mcp.shared.auth import (
     InvalidRedirectUriError,
+    InvalidScopeError,
     OAuthClientInformationFull,
     OAuthToken,
 )
@@ -105,6 +106,16 @@ class LoopbackRedirectOAuthClient(OAuthClientInformationFull):
             ):
                 return redirect_uri
             raise
+
+    # Every grant carries all supported scopes, so a client registered before
+    # a scope was added may still ask for it.
+    def validate_scope(self, requested_scope: str | None) -> list[str] | None:
+        if requested_scope is None:
+            return None
+        scopes = requested_scope.split()
+        if not is_supported_oauth_provider_scope_request(scopes):
+            raise InvalidScopeError(_UNSUPPORTED_SCOPE)
+        return scopes
 
 
 class OAuthClientMetadataUnavailable(OnyxError):

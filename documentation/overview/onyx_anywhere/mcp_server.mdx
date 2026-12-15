@@ -273,7 +273,7 @@ Run one of your Onyx skills on a message. The skill runs as a new chat in Onyx, 
 
 The response contains `answer` (Markdown, with citations as `[[n]](url)` links), `citations` (`number`, `title`, `url`), `chat_session_id`, and `chat_url`. Open `chat_url` in Onyx to see the chat and the files that the skill made.
 
-A skill can use the actions of the agent, which can change data outside Onyx. An app connected with OAuth is not offered the actions that ask for approval, and the skill cannot ask you questions. With a personal access token, a skill that stops for an approval or a question returns an error with `chat_url`. Open the chat to continue it in Onyx.
+A skill can use the actions of the agent, which can change data outside Onyx. In a chat that an app connected with OAuth starts, an action that needs your approval is refused, and the skill cannot ask you questions, edit your skills, or use your own Chrome. An app connected with OAuth can only start new chats. With a personal access token, a skill that stops for an approval or a question returns an error with `chat_url`. Open the chat to continue it in Onyx.
 
 A skill run can take several minutes. Onyx stops a run after 1 hour. The server sends progress notifications while the skill runs, if the client asks for them. Some clients stop a tool call at their own time limit, and progress does not extend that limit. In Claude Code, set `MCP_TOOL_TIMEOUT` (milliseconds) for long skills.
 

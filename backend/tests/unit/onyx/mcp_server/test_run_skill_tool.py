@@ -23,6 +23,7 @@ import onyx.mcp_server.tools.search as search_module
 import onyx.mcp_server.tools.skills as skills_module
 import onyx.mcp_server.utils as utils_module
 from onyx.mcp_server.api import mcp_server
+from tests.unit.onyx.mcp_server.tool_result import error_payload
 
 _TOKEN = AccessToken(token="test-token", client_id="test", scopes=[])
 _SESSION_ID = str(uuid4())
@@ -53,11 +54,18 @@ def _chat_response(**overrides: Any) -> dict[str, Any]:
     }
 
 
+def _onyx_error(status: int, error_code: str) -> httpx.Response:
+    return httpx.Response(
+        status, json={"error_code": error_code, "detail": f"{error_code} detail"}
+    )
+
+
 @dataclass
 class _Stub:
     skills: list[dict[str, Any]]
     agents: list[dict[str, Any]]
-    chat_status: int = 200
+    chat_error: tuple[int, str] | None = None
+    skills_error: tuple[int, str] | None = None
     chat_response: dict[str, Any] = field(default_factory=_chat_response)
     chat_requests: list[dict[str, Any]] = field(default_factory=list)
 
@@ -75,13 +83,15 @@ async def stub(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[_Stub, None]:
     def _handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if path.endswith("/plugins/chat-skills"):
+            if state.skills_error is not None:
+                return _onyx_error(*state.skills_error)
             return httpx.Response(200, json=state.skills)
         if path.endswith("/persona"):
             return httpx.Response(200, json=state.agents)
         if path.endswith("/chat/send-chat-message"):
             state.chat_requests.append(json.loads(request.content))
-            if state.chat_status != 200:
-                return httpx.Response(state.chat_status, json={"detail": "no"})
+            if state.chat_error is not None:
+                return _onyx_error(*state.chat_error)
             return httpx.Response(200, json=state.chat_response)
         return httpx.Response(404, json={"detail": f"unexpected path {path}"})
 
@@ -104,7 +114,7 @@ async def _run_error(**arguments: Any) -> str:
     async with Client(mcp_server) as client:
         with pytest.raises(ToolError) as exc:
             await client.call_tool("run_skill", arguments)
-    payload = json.loads(str(exc.value))
+    payload = error_payload(exc.value)
     assert set(payload) == {"error"}
     return payload["error"]
 
@@ -165,11 +175,30 @@ async def test_turn_waiting_on_the_user_fails_with_the_chat_link(
 
 @pytest.mark.asyncio
 async def test_token_without_write_chat_is_told_how_to_get_it(stub: _Stub) -> None:
-    stub.chat_status = 403
+    stub.chat_error = (403, "INSUFFICIENT_PERMISSIONS")
 
     error = await _run_error(skill="pptx", message="Slides")
 
     assert "write:chat" in error
+
+
+@pytest.mark.asyncio
+async def test_token_without_read_chat_is_told_how_to_get_it(stub: _Stub) -> None:
+    stub.skills_error = (403, "INSUFFICIENT_PERMISSIONS")
+
+    error = await _run_error(skill="pptx", message="Slides")
+
+    assert "read:chat" in error
+    assert stub.chat_requests == []
+
+
+@pytest.mark.asyncio
+async def test_other_refusals_pass_their_own_reason_through(stub: _Stub) -> None:
+    stub.chat_error = (403, "FEATURE_DISABLED")
+
+    error = await _run_error(skill="pptx", message="Slides")
+
+    assert error == "FEATURE_DISABLED detail"
 
 
 @pytest.mark.asyncio

@@ -299,6 +299,7 @@ from onyx.server.usage_limits import (
 from onyx.server.utils import get_json_line
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
+from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.utils.audit import (
     AuditAction,
@@ -1012,6 +1013,23 @@ def _reject_while_user_input_waits(db_session: Session, chat_session_id: UUID) -
         raise OnyxError(OnyxErrorCode.APPROVAL_PENDING, USER_INPUT_PENDING)
 
 
+def _limit_mcp_oauth_turn(
+    chat_message_req: SendMessageRequest, request: Request
+) -> bool:
+    """Whether an OAuth provider token, an MCP client, sends the message. The
+    consent screen grants such an app new chats only, and never the user's own
+    Chrome."""
+    if get_oauth_provider_token_info(request) is None:
+        return False
+    if chat_message_req.chat_session_id is not None:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "An app connected through OAuth can only start new chats.",
+        )
+    chat_message_req.browser = BrowserTarget.SANDBOX
+    return True
+
+
 # NOTE: This endpoint is extremely central to the application, any changes to it should be reviewed and approved by an experienced
 # team member. It is very important to 1. avoid bloat and 2. that this remains backwards compatible across versions.
 @router.post(
@@ -1106,9 +1124,7 @@ def handle_send_chat_message(
     discord_bot = getattr(  # ods: ignore[getattr]
         request.state, "discord_bot_api_key", False
     )
-    # An OAuth provider token is an MCP client, which cannot show approval
-    # requests or questions.
-    mcp_oauth_client = get_oauth_provider_token_info(request) is not None
+    mcp_oauth_client = _limit_mcp_oauth_turn(chat_message_req, request)
     # Override origin to API when authenticated via API key, PAT or OAuth
     # token to prevent clients from polluting telemetry data
     if (
