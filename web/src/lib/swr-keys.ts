@@ -330,6 +330,8 @@ export const SWR_KEYS = {
     `/api/plugins/${pluginId}/versions/${versionId}/changes${
       baseVersionId === null ? "" : `?base_version_id=${baseVersionId}`
     }`,
+  pluginVersionBundle: (pluginId: string, versionId: string) =>
+    `/api/plugins/${pluginId}/versions/${versionId}/bundle`,
   pluginVersionFile: (pluginId: string, versionId: string, path: string) =>
     `/api/plugins/${pluginId}/versions/${versionId}/file?path=${encodeURIComponent(path)}`,
   marketplaces: "/api/marketplaces",

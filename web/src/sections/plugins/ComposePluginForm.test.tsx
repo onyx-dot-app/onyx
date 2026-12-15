@@ -1,4 +1,10 @@
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import {
+  render,
+  screen,
+  setupUser,
+  waitFor,
+  within,
+} from "@tests/setup/test-utils";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import ComposePluginForm from "@/sections/plugins/ComposePluginForm";
 import type { ComposedBundle } from "@/sections/plugins/UploadPluginForm";
@@ -76,7 +82,7 @@ test("an edit opens the files of the version, without the command skills that On
   ).not.toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "Plugin Name" })).toBeDisabled();
   expect(fetchMock).toHaveBeenCalledWith(
-    `${SWR_KEYS.pluginVersion("kit", "version-2")}/bundle`
+    SWR_KEYS.pluginVersionBundle("kit", "version-2")
   );
 });
 
@@ -113,6 +119,49 @@ test("Continue packs the files for the preview, and Back to files keeps the edit
   expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue(
     "Ops helpers."
   );
+});
+
+test("Cancel after a change asks before it discards the files", async () => {
+  const onClose = jest.fn();
+  render(
+    <ComposePluginForm
+      onClose={onClose}
+      onContinueSkill={jest.fn()}
+      onSaved={jest.fn()}
+      page={{ trail: [] }}
+    />
+  );
+  const user = setupUser();
+  await user.type(
+    screen.getByRole("textbox", { name: "Description" }),
+    "Ops helpers."
+  );
+
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(onClose).not.toHaveBeenCalled();
+  const buttons = within(dialog).getAllByRole("button");
+  // The last button discards. The others keep the user on the page.
+  await user.click(buttons[buttons.length - 1] ?? dialog);
+
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("Cancel with no change leaves at once", async () => {
+  const onClose = jest.fn();
+  render(
+    <ComposePluginForm
+      onClose={onClose}
+      onContinueSkill={jest.fn()}
+      onSaved={jest.fn()}
+      page={{ trail: [] }}
+    />
+  );
+
+  await setupUser().click(screen.getByRole("button", { name: "Cancel" }));
+
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
 test("files with no plugin.json do not continue", async () => {

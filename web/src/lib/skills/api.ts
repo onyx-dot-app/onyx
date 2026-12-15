@@ -318,7 +318,7 @@ export function downloadPluginVersion(
   version: { id: string; version_number: number }
 ): void {
   downloadFile(`${name}-v${version.version_number}.zip`, {
-    url: `${SWR_KEYS.pluginVersion(pluginId, version.id)}/bundle`,
+    url: SWR_KEYS.pluginVersionBundle(pluginId, version.id),
   });
 }
 

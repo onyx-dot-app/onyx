@@ -25,6 +25,8 @@ import {
   CreatePage,
   type CreatePageChrome,
 } from "@/sections/customize/CustomizePanel";
+import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
+import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import PluginFileEditor from "@/sections/plugins/PluginFileEditor";
 import { UploadPluginForm } from "@/sections/plugins/UploadPluginForm";
 
@@ -62,7 +64,7 @@ export default function ComposePluginForm({
   const uploadCopy = useTranslations("plugins.upload");
   const saved = useSWRImmutable<BundleEditorFile[], Error>(
     editing
-      ? `${SWR_KEYS.pluginVersion(editing.pluginId, editing.versionId)}/bundle`
+      ? SWR_KEYS.pluginVersionBundle(editing.pluginId, editing.versionId)
       : null,
     fetchBundleFiles
   );
@@ -70,6 +72,17 @@ export default function ComposePluginForm({
     editing ? null : starterPluginFiles
   );
   const [bundle, setBundle] = useState<PreparedSkillBundle | null>(null);
+  // The files hold typed text, so a leave with changes asks first.
+  const [dirty, setDirty] = useState(false);
+  const unsaved = useUnsavedChangesGuard({ isDirty: dirty });
+  const close = () => unsaved.requestLeave(onClose);
+  const leaveModal = (
+    <UnsavedChangesModal
+      open={unsaved.confirmationOpen}
+      onCancel={unsaved.cancelLeave}
+      onDiscard={unsaved.discardAndLeave}
+    />
+  );
   const [packing, setPacking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const files = edited ?? saved.data ?? null;
@@ -96,14 +109,17 @@ export default function ComposePluginForm({
 
   if (bundle)
     return (
-      <UploadPluginForm
-        pluginId={editing?.pluginId}
-        composed={{ bundle, title, onBack: () => setBundle(null) }}
-        onClose={onClose}
-        onContinueSkill={onContinueSkill}
-        onSaved={onSaved}
-        page={page}
-      />
+      <>
+        <UploadPluginForm
+          pluginId={editing?.pluginId}
+          composed={{ bundle, title, onBack: () => setBundle(null) }}
+          onClose={close}
+          onContinueSkill={onContinueSkill}
+          onSaved={onSaved}
+          page={page}
+        />
+        {leaveModal}
+      </>
     );
 
   return (
@@ -118,7 +134,10 @@ export default function ComposePluginForm({
             {files ? (
               <PluginFileEditor
                 files={files}
-                onChange={setEdited}
+                onChange={(next) => {
+                  setEdited(next);
+                  setDirty(true);
+                }}
                 lockName={editing !== undefined}
                 disabled={packing}
               />
@@ -144,11 +163,12 @@ export default function ComposePluginForm({
                 />
               </Section>
             )}
+            {leaveModal}
           </>
         ),
         footer: (
           <>
-            <Button prominence="secondary" disabled={packing} onClick={onClose}>
+            <Button prominence="secondary" disabled={packing} onClick={close}>
               {uploadCopy("cancel")}
             </Button>
             <Button
