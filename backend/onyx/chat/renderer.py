@@ -457,15 +457,14 @@ class MessageRenderer:
         return result
 
     def _content(self, text: str | None) -> list[packets.Packet]:
-        if self.settings.mode == PresentationMode.RESEARCH:
-            return self._append(text or "", thinking=True)
+        thinking = self.settings.mode == PresentationMode.RESEARCH
         if self.citation_processor is None:
-            return self._append(text or "")
+            return self._append(text or "", thinking=thinking)
         result = []
         citations = []
         for value in self.citation_processor.process_token(text):
             if isinstance(value, str):
-                result.extend(self._append(value))
+                result.extend(self._append(value, thinking=thinking))
             else:
                 self.citations.append(value)
                 citations.append(value)

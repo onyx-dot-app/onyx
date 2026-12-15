@@ -2,7 +2,7 @@
 
 import json
 import queue
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
 from functools import partial
 from unittest.mock import Mock
@@ -1579,7 +1579,7 @@ def test_root_narrates_while_its_turn_agents_work(agents_working: bool) -> None:
     output: queue.Queue[Packet] = queue.Queue()
     text = "Two research agents are still running."
     agent, feature = chat_agent(ScriptedLLM([Delta(content=text)]), [EchoTool()])
-    feature.turn_agents_working = lambda: agents_working
+    feature.narrate_while(lambda: agents_working)
     run_agent(
         agent,
         runs=runs,
@@ -1600,3 +1600,58 @@ def test_root_narrates_while_its_turn_agents_work(agents_working: bool) -> None:
         kinds = {type(packet.obj) for packet in packets}
         assert (ReasoningDelta in kinds) is agents_working
         assert (AgentResponseStart in kinds) is not agents_working
+
+
+def _failing_check() -> bool:
+    raise RuntimeError("The agent directory is unavailable")
+
+
+@pytest.mark.parametrize(
+    ("max_steps", "agents_active"),
+    [
+        # The last step must answer.
+        (1, lambda: True),
+        # A failed check only stops the narration.
+        (2, _failing_check),
+    ],
+)
+def test_root_answers_when_it_cannot_narrate(
+    max_steps: int, agents_active: Callable[[], bool]
+) -> None:
+    runs: list[Run] = []
+    text = "Here is the report."
+    agent, feature = chat_agent(ScriptedLLM([Delta(content=text)]), [EchoTool()])
+    feature.narrate_while(agents_active)
+    run_agent(
+        agent,
+        runs=runs,
+        messages=[UserMessage(content="Research this")],
+        max_steps=max_steps,
+    )
+    snapshot = runs[-1].snapshot()
+    assert snapshot is not None
+    assert project_response(snapshot, tool_ids={}).answer == text
+
+
+def test_narration_drops_citation_markers() -> None:
+    """Thinking shows no citations, so narrated text loses its markers."""
+    output: queue.Queue[Packet] = queue.Queue()
+    agent, feature = chat_agent(
+        ScriptedLLM([Delta(content="One agent found the filing [1].")]), [EchoTool()]
+    )
+    feature.narrate_while(lambda: True)
+    run_agent(
+        agent,
+        runs=[],
+        messages=[UserMessage(content="Research this")],
+        max_steps=2,
+        listener=ResponsePresenter(
+            Emitter(model_idx=0, publish=output.put_nowait)
+        ).consume,
+    )
+    thinking = "".join(
+        packet.obj.reasoning
+        for packet in (output.get_nowait() for _ in range(output.qsize()))
+        if isinstance(packet.obj, ReasoningDelta)
+    )
+    assert thinking == "One agent found the filing."

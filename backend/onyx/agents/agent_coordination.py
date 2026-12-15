@@ -617,6 +617,20 @@ class AgentCoordinator:
                 for info in self._state.registrations.values()
             ]
 
+    def current_turn_agents_active(self) -> bool:
+        """Whether an agent whose latest run started in the application's
+        current user turn has not finished. Reads the directory and registers
+        nothing."""
+        if self._directory is None:
+            return False
+        return any(
+            agent.parent_id is not None
+            and agent.current_turn
+            and agent.status is not None
+            and not agent.status.is_terminal
+            for agent in self._directory.list_agents()
+        )
+
     def discover_agents(self) -> list[AgentInfo]:
         """List the visible agent tree, with current statuses from the directory."""
         listed = (
