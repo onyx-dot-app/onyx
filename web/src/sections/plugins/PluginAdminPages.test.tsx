@@ -192,6 +192,70 @@ test("a review of a request that someone else reviewed first closes", async () =
   expect(onReviewed).not.toHaveBeenCalled();
 });
 
+test("a review that the admin opens while the list reloads stays open", async () => {
+  const other: SkillReviewRequest = {
+    ...REQUEST,
+    skill_id: "plugin-2",
+    name: "plan-kit",
+    version_id: "version-9",
+    published_version_number: null,
+  };
+  const otherUrl = SWR_KEYS.pluginVersion("plugin-2", "version-9");
+  const preview = {
+    description: "",
+    instructions_markdown: "",
+    files: [{ path: "plugin.json", size: 20 }],
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
+  };
+  let loads = 0;
+  let finishReload: (rows: SkillReviewRequest[]) => void = () => {};
+  mockFetch({
+    [SWR_KEYS.pluginReviewRequests]: () => {
+      loads += 1;
+      return loads === 1
+        ? [REQUEST, other]
+        : new Promise<SkillReviewRequest[]>((resolve) => {
+            finishReload = resolve;
+          });
+    },
+    [VERSION_URL]: preview,
+    [SWR_KEYS.pluginVersionChanges("plugin-1", "version-2")]: [],
+    [SWR_KEYS.pluginVersionFile("plugin-1", "version-2", "plugin.json")]: {
+      text: "{}",
+      published_text: null,
+    },
+    [otherUrl]: preview,
+    [SWR_KEYS.pluginVersionFile("plugin-2", "version-9", "plugin.json")]: {
+      text: "{}",
+      published_text: null,
+    },
+    [`POST ${VERSION_URL}/approve`]: {},
+  });
+  render(<PluginRequestsPage onReviewed={jest.fn()} />);
+  const user = setupUser();
+
+  await user.click(
+    await screen.findByRole("button", { name: "Review review-kit" })
+  );
+  await user.click(
+    await within(await screen.findByRole("dialog")).findByRole("button", {
+      name: "Approve",
+    })
+  );
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  );
+  await user.click(screen.getByRole("button", { name: "Review plan-kit" }));
+  const dialog = await screen.findByRole("dialog");
+
+  await act(async () => {
+    finishReload([other]);
+  });
+
+  expect(dialog).toBeVisible();
+  expect(dialog).toHaveAccessibleName(/^plan-kit/);
+});
+
 test("the policy page shows the publishing, default access, sharing and hook settings", async () => {
   mockFetch({
     [SWR_KEYS.organizationLibraryDefaultAccess]: {

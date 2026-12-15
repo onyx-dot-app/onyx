@@ -98,9 +98,12 @@ export function useReviewRequestsTable({
     } finally {
       setBusy(false);
       const remaining = await refresh();
-      // A request that someone else reviewed first is gone from the list.
+      // A request that someone else reviewed first is gone from the list. The
+      // admin can open another request while the list reloads, which stays.
       if (!remaining?.some((left) => left.version_id === request.version_id))
-        setReviewing(null);
+        setReviewing((open) =>
+          open?.version_id === request.version_id ? null : open
+        );
       if (!remaining?.length) onEmpty?.();
     }
   }
