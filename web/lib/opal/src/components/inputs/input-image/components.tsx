@@ -279,7 +279,7 @@ export default function InputImage({
                     "active:bg-theme-primary-06"
                   )}
                 >
-                  <SvgX className="h-4 w-4 stroke-text-inverted-05" />
+                  <SvgX className="h-4 w-4 stroke-theme-primary-foreground" />
                 </button>
               </Hoverable.Item>
             </div>

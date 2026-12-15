@@ -3,6 +3,9 @@ import "./globals.css";
 import type { Metadata } from "next";
 import { GTM_ENABLED, MODAL_ROOT_ID } from "@/lib/constants";
 import { generateFaviconMetadata } from "@/lib/app/svcSS";
+import { fetchEnterpriseSettingsSS } from "@/lib/settings/svcSS";
+import { themeColorsOf } from "@/lib/settings/themeColors";
+import { WorkspaceThemeColors } from "@/lib/settings/components";
 import AppProvider from "@/providers/AppProvider";
 import { PHProvider } from "./providers";
 import {
@@ -132,6 +135,7 @@ export default async function Layout({ children }: LayoutProps) {
   // default when there is none (see src/i18n/request.ts).
   const locale = await getLocale();
   const messages = await getMessages();
+  const themeColors = themeColorsOf(await fetchEnterpriseSettingsSS());
   // <html lang> and the direction drop the numbering extension, which belongs
   // to Intl, not the document. UserProvider refreshes when <html lang> differs
   // from the effective language.
@@ -244,6 +248,7 @@ export default async function Layout({ children }: LayoutProps) {
                     <TooltipProvider>
                       <PHProvider>
                         <SWRConfigProvider>
+                          <WorkspaceThemeColors serverColors={themeColors} />
                           <AppHealthBanner />
                           <BannerQueue />
                           <AuthenticationShell>

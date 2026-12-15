@@ -216,6 +216,10 @@
       "value": "{onyx-chrome-20}",
       "type": "color"
     },
+    "theme-primary-foreground": {
+      "value": "{alpha-grey-100-90}",
+      "type": "color"
+    },
     "theme-gradient-05": {
       "value": "{grey-100}",
       "type": "color"

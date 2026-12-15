@@ -256,7 +256,7 @@ export default function AppearanceSettings() {
                       )}
                       {isSelected && (
                         <div className="absolute top-1.5 end-1.5 rounded-full bg-theme-primary-05 p-[0.1875rem]">
-                          <SvgCheck className="block w-2.5 h-2.5 stroke-text-inverted-05" />
+                          <SvgCheck className="block w-2.5 h-2.5 stroke-theme-primary-foreground" />
                         </div>
                       )}
                     </div>

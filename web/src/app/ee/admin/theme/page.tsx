@@ -16,6 +16,7 @@ import * as Yup from "yup";
 import { EnterpriseSettings } from "@/lib/settings/types";
 import useSWR, { mutate } from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { isHexColor } from "@/lib/settings/themeColors";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { AdminBanner } from "@/lib/banner/interfaces";
 import { invalidateNotificationCaches } from "@/lib/notifications/api";
@@ -99,6 +100,14 @@ export default function ThemePage() {
 
   const maxCharsMessage = (count: number) =>
     t("page.validation.maxChars", { count });
+
+  const hexColorSchema = Yup.string()
+    .nullable()
+    .test(
+      "hex-color",
+      t("page.validation.invalidHexColor"),
+      (value) => !value || isHexColor(value)
+    );
 
   const validationSchema = Yup.object().shape({
     application_name: Yup.string()
@@ -191,6 +200,8 @@ export default function ThemePage() {
               Yup.string().url().isValidSync(value)
           ),
       }),
+    theme_primary_color: hexColorSchema,
+    theme_accent_color: hexColorSchema,
     system_announcement_enabled: Yup.boolean().nullable(),
     system_announcement_header: Yup.string()
       .trim()
@@ -244,6 +255,8 @@ export default function ThemePage() {
         custom_help_link_url: enterpriseSettings?.custom_help_link_url || "",
         custom_help_link_label:
           enterpriseSettings?.custom_help_link_label || "",
+        theme_primary_color: enterpriseSettings?.theme_primary_color || "",
+        theme_accent_color: enterpriseSettings?.theme_accent_color || "",
         system_announcement_enabled: !!currentBanner,
         system_announcement_header: currentBanner?.title || "",
         system_announcement_content: currentBanner?.content || "",
@@ -294,6 +307,8 @@ export default function ThemePage() {
           consent_screen_prompt: values.consent_screen_prompt || null,
           custom_help_link_url: values.custom_help_link_url?.trim() || null,
           custom_help_link_label: values.custom_help_link_label?.trim() || null,
+          theme_primary_color: values.theme_primary_color || null,
+          theme_accent_color: values.theme_accent_color || null,
         });
 
         // Only touch the banner after the settings save succeeds, and only when

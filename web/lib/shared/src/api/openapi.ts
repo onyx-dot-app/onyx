@@ -17173,6 +17173,10 @@ export interface components {
             custom_help_link_url?: string | null;
             /** Custom Help Link Label */
             custom_help_link_label?: string | null;
+            /** Theme Primary Color */
+            theme_primary_color?: string | null;
+            /** Theme Accent Color */
+            theme_accent_color?: string | null;
         };
         /**
          * EntitySpecResponse

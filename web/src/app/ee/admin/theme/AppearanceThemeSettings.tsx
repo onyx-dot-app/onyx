@@ -30,6 +30,14 @@ import { SvgEdit } from "@opal/icons";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { PlanTag } from "@/lib/tiers/components";
+import { Section } from "@opal/layouts";
+import { ThemeColorsStyle } from "@/lib/settings/components";
+import { isHexColor, ThemeColorsScope } from "@/lib/settings/themeColors";
+
+const PREVIEW_THEME_SCOPE: ThemeColorsScope = {
+  light: "[data-theme-preview]",
+  dark: ".dark [data-theme-preview]",
+};
 
 interface AppearanceThemeSettingsProps {
   selectedLogo: File | null;
@@ -74,6 +82,8 @@ export const AppearanceThemeSettings = forwardRef<
   const noticeContentInputRef = useRef<HTMLTextAreaElement>(null);
   const consentPromptTextAreaRef = useRef<HTMLTextAreaElement>(null);
   const customHelpLinkUrlInputRef = useRef<HTMLInputElement>(null);
+  const primaryColorInputRef = useRef<HTMLInputElement>(null);
+  const accentColorInputRef = useRef<HTMLInputElement>(null);
   const systemAnnouncementHeaderInputRef = useRef<HTMLInputElement>(null);
   const systemAnnouncementContentInputRef = useRef<HTMLTextAreaElement>(null);
   const prevShowFirstVisitNoticeRef = useRef<boolean>(
@@ -110,6 +120,8 @@ export const AppearanceThemeSettings = forwardRef<
       // Focus on the first field with an error, in priority order
       const fieldRefs = [
         { name: "application_name", ref: applicationNameInputRef },
+        { name: "theme_primary_color", ref: primaryColorInputRef },
+        { name: "theme_accent_color", ref: accentColorInputRef },
         { name: "custom_greeting_message", ref: greetingMessageInputRef },
         { name: "custom_header_content", ref: headerContentInputRef },
         {
@@ -363,25 +375,51 @@ export const AppearanceThemeSettings = forwardRef<
         </FormField>
       </div>
 
+      <Section flexDirection="row" alignItems="start" gap={2}>
+        <ThemeColorField
+          name="theme_primary_color"
+          label={t("colors.primary.label")}
+          description={t("colors.primary.description")}
+          inputRef={primaryColorInputRef}
+          enterpriseTier={enterpriseTier}
+        />
+        <ThemeColorField
+          name="theme_accent_color"
+          label={t("colors.accent.label")}
+          description={t("colors.accent.description")}
+          inputRef={accentColorInputRef}
+          enterpriseTier={enterpriseTier}
+        />
+      </Section>
+
       <Divider />
 
-      <Preview
-        className="mb-8"
-        logoDisplayStyle={values.logo_display_style}
-        applicationDisplayName={values.application_name ?? ""}
-        chat_footer_content={
-          values.custom_lower_disclaimer_content ||
-          t("preview.chatFooter.placeholder")
-        }
-        chat_header_content={
-          values.custom_header_content || t("preview.chatHeader.placeholder")
-        }
-        greeting_message={
-          values.custom_greeting_message || t("preview.greeting.placeholder")
-        }
-        logoSrc={logoSrc}
-        highlightTarget={highlightTarget}
-      />
+      <div data-theme-preview>
+        <ThemeColorsStyle
+          colors={{
+            primary: values.theme_primary_color,
+            accent: values.theme_accent_color,
+          }}
+          scope={PREVIEW_THEME_SCOPE}
+        />
+        <Preview
+          className="mb-8"
+          logoDisplayStyle={values.logo_display_style}
+          applicationDisplayName={values.application_name ?? ""}
+          chat_footer_content={
+            values.custom_lower_disclaimer_content ||
+            t("preview.chatFooter.placeholder")
+          }
+          chat_header_content={
+            values.custom_header_content || t("preview.chatHeader.placeholder")
+          }
+          greeting_message={
+            values.custom_greeting_message || t("preview.greeting.placeholder")
+          }
+          logoSrc={logoSrc}
+          highlightTarget={highlightTarget}
+        />
+      </div>
 
       <FormField state={errors.custom_greeting_message ? "error" : "idle"}>
         <FormField.Label
@@ -835,3 +873,58 @@ export const AppearanceThemeSettings = forwardRef<
     </div>
   );
 });
+
+type ThemeColorValues = Record<ThemeColorFieldProps["name"], string>;
+
+interface ThemeColorFieldProps {
+  name: "theme_primary_color" | "theme_accent_color";
+  label: string;
+  description: string;
+  inputRef: React.Ref<HTMLInputElement>;
+  enterpriseTier: boolean;
+}
+
+function ThemeColorField({
+  name,
+  label,
+  description,
+  inputRef,
+  enterpriseTier,
+}: ThemeColorFieldProps) {
+  const t = useTranslations("admin.theme");
+  const { values, errors, setFieldValue } =
+    useFormikContext<ThemeColorValues>();
+  const value = values[name];
+  const error = errors[name];
+
+  return (
+    <FormField state={error ? "error" : "idle"} className="flex-1">
+      <FormField.Label>
+        {label}
+        {!enterpriseTier && <PlanTag plan={Tier.ENTERPRISE} />}
+      </FormField.Label>
+      <FormField.Control asChild>
+        <InputTypeIn
+          ref={inputRef}
+          data-label={`${name}-input`}
+          monospace
+          clearButton
+          placeholder={t("placeholders.hexColor")}
+          tooltip={enterpriseTier ? undefined : t("colors.enterpriseTooltip")}
+          variant={!enterpriseTier ? "disabled" : error ? "error" : undefined}
+          leftChildren={
+            <div
+              aria-hidden="true"
+              className="size-4 shrink-0 rounded-04 border border-border-02"
+              style={isHexColor(value) ? { backgroundColor: value } : undefined}
+            />
+          }
+          value={value}
+          onChange={(e) => setFieldValue(name, e.target.value.trim())}
+        />
+      </FormField.Control>
+      <FormField.Description>{description}</FormField.Description>
+      <FormField.Message messages={{ error }} />
+    </FormField>
+  );
+}

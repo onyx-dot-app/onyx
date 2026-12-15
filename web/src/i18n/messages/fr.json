@@ -8561,6 +8561,17 @@
       "chatHeader": {
         "label": "Texte de l'en-tête du chat"
       },
+      "colors": {
+        "accent": {
+          "description": "Colore les liens et les éléments sélectionnés. Onyx l'assombrit ou l'éclaircit si besoin pour que le texte reste lisible.",
+          "label": "Couleur d'accent"
+        },
+        "enterpriseTooltip": "Les couleurs du thème sont une fonctionnalité du forfait Enterprise.",
+        "primary": {
+          "description": "Remplit les boutons, les curseurs et le logo. Le texte dessus passe en blanc ou en noir, selon ce qui se lit le mieux.",
+          "label": "Couleur principale"
+        }
+      },
       "consent": {
         "description": "Exige que l'utilisateur lise et accepte l'avis avant d'accéder à l'application.",
         "label": "Exiger le consentement à l'avis"
@@ -8647,6 +8658,7 @@
         },
         "validation": {
           "consentPromptRequired": "L'invite de consentement de l'avis est requise",
+          "invalidHexColor": "Saisissez une couleur hexadécimale comme #990000",
           "invalidUrl": "Doit être une URL valide",
           "maxChars": "Maximum {count} caractères",
           "noticeContentRequired": "Le contenu de l'avis est requis",
@@ -8669,7 +8681,8 @@
         }
       },
       "placeholders": {
-        "helpUrl": "https://docs.onyx.app"
+        "helpUrl": "https://docs.onyx.app",
+        "hexColor": "#990000"
       }
     },
     "tracing": {

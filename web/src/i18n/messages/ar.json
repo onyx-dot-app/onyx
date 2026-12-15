@@ -8561,6 +8561,17 @@
       "chatHeader": {
         "label": "نص ترويسة الدردشة"
       },
+      "colors": {
+        "accent": {
+          "description": "يلوّن الروابط والعناصر المحددة. يجعله Onyx أغمق أو أفتح عند الحاجة ليبقى النص مقروءًا.",
+          "label": "لون التمييز"
+        },
+        "enterpriseTooltip": "ألوان السمة ميزة في خطة Enterprise.",
+        "primary": {
+          "description": "يملأ الأزرار وأشرطة التمرير والشعار. يصبح النص عليه أبيض أو أسود، أيهما أوضح للقراءة.",
+          "label": "اللون الأساسي"
+        }
+      },
       "consent": {
         "description": "اطلب من المستخدم قراءة الإشعار والموافقة عليه قبل الوصول إلى التطبيق.",
         "label": "طلب الموافقة على الإشعار"
@@ -8647,6 +8658,7 @@
         },
         "validation": {
           "consentPromptRequired": "نص الموافقة على الإشعار مطلوب",
+          "invalidHexColor": "أدخل لونًا سداسيًا عشريًا مثل #990000",
           "invalidUrl": "يجب أن يكون عنوان URL صالحًا",
           "maxChars": "{count} حرفًا كحد أقصى",
           "noticeContentRequired": "محتوى الإشعار مطلوب",
@@ -8669,7 +8681,8 @@
         }
       },
       "placeholders": {
-        "helpUrl": "https://docs.onyx.app"
+        "helpUrl": "https://docs.onyx.app",
+        "hexColor": "#990000"
       }
     },
     "tracing": {
