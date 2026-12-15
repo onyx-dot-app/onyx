@@ -164,7 +164,9 @@ every playground email. Email sends time out after 30 seconds.
 **Playground trial emails.** A per-tenant beat task on the light worker,
 `ee/onyx/background/celery/tasks/playground_emails/tasks.py:playground_send_due_email`,
 sends the workspace creator the trial email that is due now, from the
-`EmailSequence` `ee/onyx/server/playground_emails/trial_emails.py:TRIAL_EMAILS`. The trial from
+`EmailSequence` `ee/onyx/server/playground_emails/trial_emails.py:TRIAL_EMAILS`. Its
+beat interval is 30 minutes, which cloud multiplies by the beat multiplier
+(`CLOUD_BEAT_MULTIPLIER_DEFAULT`, 8), so it runs about every 4 hours. The trial from
 the control plane is the period. The generic engine
 (`onyx/server/features/lifecycle_emails/engine.py`) picks it: an email's type
 says how it is decided (`RangedEmail` by a day range in the period,

@@ -68,8 +68,9 @@ if IS_PLAYGROUND:
         {
             "name": "playground-send-due-email",
             "task": OnyxCeleryTask.PLAYGROUND_SEND_DUE_EMAIL,
-            # Most runs stop at the creator's stored next check, so a short
-            # interval adds few database reads.
+            # Cloud multiplies this by the beat multiplier (8 by default), so
+            # each workspace runs about every 4 hours. That is often enough,
+            # because each email has at least one day to go out.
             "schedule": timedelta(minutes=30),
             "options": {
                 "queue": OnyxCeleryQueues.PLAYGROUND_EMAILS,
