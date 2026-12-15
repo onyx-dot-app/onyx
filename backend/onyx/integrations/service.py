@@ -2,11 +2,11 @@
 update and delete, the views, the action policies and the connections."""
 
 import json
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import Any
 from urllib.parse import urljoin, urlparse
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import requests
 import urllib3
@@ -199,6 +199,7 @@ from onyx.server.features.integrations.models import (
     GraphQLConfigInput,
     GraphQLIntrospectRequest,
     IntegrationAccess,
+    IntegrationAccessScope,
     IntegrationActionsResponse,
     IntegrationActionsUpdate,
     IntegrationActionView,
@@ -1541,7 +1542,8 @@ def create_integration__no_commit(
     for the organization. The user is its creator, who always has access as
     its owner, with no right to manage from that. An organization-wide action
     manager sets the company setting (Available when left out). A scoped
-    manager adds it Off.
+    manager adds it Off. The group settings and the user grants are saved with
+    it, within the user's ``availability_scope``.
     The caller commits; an error leaves nothing.
     With ``save_unreachable_server``, an MCP server with no sign-in that
     cannot be reached is saved with no actions until a refresh."""
@@ -1555,6 +1557,25 @@ def create_integration__no_commit(
             "Only an organization-wide action manager can set the organization "
             "setting.",
         )
+    group_settings = {
+        setting.group_id: (
+            POLICY_OF_AVAILABILITY[setting.state] if setting.state is not None else None
+        )
+        for setting in request.group_settings
+    }
+    if personal and (group_settings or request.added_user_ids):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Your own integration is only for you. It takes no group settings "
+            "or user grants.",
+        )
+    check_grant_scope(
+        user,
+        availability_scope(user, db_session),
+        group_settings,
+        request.added_user_ids,
+        db_session,
+    )
     name = request.name.strip()
     if not name:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Give the integration a name.")
@@ -1675,6 +1696,10 @@ def create_integration__no_commit(
         api_app_id=api_app_id,
         db_session=db_session,
     )
+    change_integration_user_grants__no_commit(
+        integration, request.added_user_ids, [], db_session
+    )
+    set_integration_group_settings__no_commit(integration, group_settings, db_session)
     if openapi is not None:
         write_openapi_document__no_commit(integration, *openapi, db_session)
     mcp_actions: McpServerActions | None = None
@@ -2416,6 +2441,31 @@ def check_group_setting_changes(
         refuse_wider_access_while_needs_setup(setup_reason)
 
 
+def check_grant_scope(
+    user: User,
+    scope: IntegrationAccessScope,
+    group_ids: Iterable[int],
+    user_ids: Collection[UUID],
+    db_session: Session,
+) -> None:
+    """Refuse a change of the settings of ``group_ids`` or of the grants of
+    ``user_ids`` outside the groups that a scoped manager manages."""
+    if scope.group_ids is None:
+        return
+    managed = set(scope.group_ids)
+    if any(group_id not in managed for group_id in group_ids):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "You can change only the groups that you manage.",
+        )
+    if users_outside_managed_groups(user, user_ids, db_session):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "You can give the integration only to members of the groups "
+            "that you manage.",
+        )
+
+
 def set_availability__no_commit(
     user: User,
     integration: Integration,
@@ -2451,25 +2501,13 @@ def set_availability__no_commit(
     added = set(update.added_user_ids) - granted
     removed = set(update.removed_user_ids) & granted
     scope = availability_scope(user, db_session)
-    if scope.group_ids is not None:
-        if policy != integration.installation_policy:
-            raise OnyxError(
-                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-                "Only an organization-wide action manager can change the "
-                "organization setting.",
-            )
-        managed = set(scope.group_ids)
-        if any(group_id not in managed for group_id in group_changes):
-            raise OnyxError(
-                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-                "You can change only the groups that you manage.",
-            )
-        if users_outside_managed_groups(user, added | removed, db_session):
-            raise OnyxError(
-                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-                "You can give the integration only to members of the groups "
-                "that you manage.",
-            )
+    if scope.group_ids is not None and policy != integration.installation_policy:
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "Only an organization-wide action manager can change the "
+            "organization setting.",
+        )
+    check_grant_scope(user, scope, group_changes, added | removed, db_session)
     setup_reason = admin_setup_reason(integration, db_session)
     check_company_setting_change(integration, policy, setup_reason)
     check_group_setting_changes(

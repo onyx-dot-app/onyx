@@ -30,7 +30,6 @@ import {
 } from "@/lib/integrations/create";
 import { introspectGraphQL } from "@/lib/integrations/svc";
 import type {
-  IntegrationAvailability,
   EndpointLineError,
   GraphQLConfig,
   IntegrationConfig,
@@ -57,9 +56,10 @@ import { CreatePage } from "@/sections/customize/CustomizePanel";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 import CatalogSuggestion from "@/sections/integrations/CatalogSuggestion";
 import UseExistingSuggestion from "@/sections/integrations/UseExistingSuggestion";
-import IntegrationAccessFields, {
-  availabilityAfterAdd,
-} from "@/sections/integrations/IntegrationAccessFields";
+import IntegrationAccessSection, {
+  EMPTY_ACCESS_DRAFT,
+  type IntegrationAccessDraft,
+} from "@/sections/integrations/IntegrationAccessSection";
 import IntegrationIdentitySection from "@/sections/integrations/IntegrationIdentitySection";
 import IntegrationAdvancedSection, {
   advancedFields,
@@ -181,7 +181,6 @@ export default function AddIntegrationForm({
   const t = useTranslations("admin.integrations.add");
   const showRefusal = usePlaygroundRefusalToast();
   const signInCopy = useTranslations("admin.integrations.signIn");
-  const accessCopy = useTranslations("admin.integrations.access");
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   const finishCreate = useFinishIntegrationCreate();
@@ -205,7 +204,7 @@ export default function AddIntegrationForm({
   const flowAtCap =
     (flow === "mcp_server" && capReached(caps.mcp_servers)) ||
     (flow === "api" && capReached(caps.custom_apis));
-  const showAudience = from === "admin" && isGlobalHolder;
+  const showAudience = from === "admin" && canShare;
   const urlKey = flow === "mcp_server" ? "mcp.url" : "api.url";
 
   // The last check that passed. The sections after the URL show from the
@@ -239,7 +238,7 @@ export default function AddIntegrationForm({
   const [apiKey, setApiKey] = useState(0);
   const [keyValues, setKeyValues] = useState<Record<string, string>>({});
   const [audience, setAudience] =
-    useState<IntegrationAvailability>("available");
+    useState<IntegrationAccessDraft>(EMPTY_ACCESS_DRAFT);
   const [lineErrors, setLineErrors] = useState<EndpointLineError[]>([]);
   // A spec or schema import in flight; Add waits for it.
   const [loadingSchema, setLoadingSchema] = useState(false);
@@ -571,14 +570,12 @@ export default function AddIntegrationForm({
         own,
         signIn,
         returnTo: prefill?.returnTo,
+        access: audience,
         request: {
           name: name.trim(),
           description: integrationDescription.trim() || null,
           ...signInPayload(signIn),
           config: body,
-          state: showAudience
-            ? availabilityAfterAdd(audience, signIn)
-            : undefined,
           organization_fields: own ? null : typedKeys,
           user_fields: own ? typedKeys : null,
         },
@@ -997,15 +994,16 @@ export default function AddIntegrationForm({
             </Presence>
             {showAudience && (
               <Presence from="below" grow delay={3 * REVEAL_STAGGER_MS}>
-                <IntegrationSection title={accessCopy("title")}>
-                  <IntegrationAccessFields
-                    name={name.trim()}
-                    policy={audience}
-                    onPolicyChange={setAudience}
-                    createSignIn={signIn}
-                    disabled={busy}
-                  />
-                </IntegrationSection>
+                <IntegrationAccessSection
+                  create={{
+                    name: name.trim(),
+                    canSetCompanyAccess: isGlobalHolder,
+                    signIn,
+                    draft: audience,
+                    onChange: setAudience,
+                    disabled: busy,
+                  }}
+                />
               </Presence>
             )}
             {advancedFields(signIn, advancedTransport) && (

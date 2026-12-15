@@ -51,6 +51,7 @@ from onyx.server.features.integrations.models import (
     GraphQLIntrospectRequest,
     IntegrationActionsResponse,
     IntegrationActionsUpdate,
+    IntegrationAvailability,
     IntegrationAvailabilityUpdate,
     IntegrationCreate,
     IntegrationUpdate,
@@ -128,7 +129,10 @@ def create_and_commit(
         save_connection_fields__no_commit(
             integration, user, request.user_fields, db_session
         )
-    if integration.installation_policy == PluginInstallationPolicy.REQUIRED:
+    if integration.installation_policy == PluginInstallationPolicy.REQUIRED or any(
+        setting.state is IntegrationAvailability.REQUIRED
+        for setting in request.group_settings
+    ):
         # The gate would block each user on an integration nobody can use.
         db_session.flush()
         refuse_wider_access_while_needs_setup(

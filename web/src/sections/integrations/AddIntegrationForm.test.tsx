@@ -59,6 +59,16 @@ jest.mock("@/lib/permissions/hooks", () => ({
 jest.mock("@/lib/mcp/svc", () => ({
   streamMCPServerProbe: (...args: unknown[]) => mockProbe(...args),
 }));
+let mockGroups: { id: number; name: string }[] = [];
+jest.mock("@/hooks/useShareableGroups", () => ({
+  __esModule: true,
+  default: () => ({ data: mockGroups }),
+}));
+let mockUsers: { id: string; email: string }[] = [];
+jest.mock("@/hooks/useShareableUsers", () => ({
+  __esModule: true,
+  default: () => ({ data: mockUsers }),
+}));
 let mockCaps: PlaygroundCaps = {};
 jest.mock("@/lib/playground/hooks", () => ({
   ...jest.requireActual("@/lib/playground/hooks"),
@@ -92,6 +102,8 @@ beforeEach(() => {
   mockProbe.mockReset();
   mockFetch({});
   mockCaps = {};
+  mockGroups = [];
+  mockUsers = [];
   mockGlobalHolder = true;
   mockManager = true;
 });
@@ -1874,7 +1886,8 @@ describe("Custom API", () => {
           auth_method: null,
           header_template: null,
           oauth_client: null,
-          state: "available",
+          group_settings: [],
+          added_user_ids: [],
           organization_fields: null,
           user_fields: null,
           config: {
@@ -3331,6 +3344,143 @@ describe("Review screen", () => {
         requestBody(fetchMock, "POST", "/api/admin/integrations")
       ).toMatchObject({ state: "required" })
     );
+  });
+
+  test("Access on Add has the Groups and Users of Configuration, with no Save, and Add sends them", async () => {
+    mockGroups = [{ id: 3, name: "Sales" }];
+    mockUsers = [{ id: "u2", email: "ana@example.com" }];
+    const { user, fetchMock } = await review(
+      "mcp_server",
+      "https://docs.example.com/mcp"
+    );
+    await waitFor(() => expectLocked(false));
+    const section = within(
+      screen.getByRole("region", { name: copy.access.title })
+    );
+    // As on Configuration, Users shows only when a grant changes access.
+    expect(section.getByText(copy.access.groups.title)).toBeVisible();
+    expect(section.queryByText(copy.access.users.title)).toBeNull();
+
+    await user.click(section.getByPlaceholderText(copy.access.groups.add));
+    await user.click(await screen.findByRole("option", { name: /^Sales/ }));
+    expect(
+      section.getByRole("button", { name: "Sales · Available" })
+    ).toBeVisible();
+    await user.click(
+      section.getByRole("combobox", { name: "Access of Docs Server" })
+    );
+    await user.click(screen.getByRole("option", { name: /^Restricted/ }));
+    await user.type(section.getByPlaceholderText(copy.access.users.add), "ana");
+    await user.click(
+      await screen.findByRole("option", { name: /ana@example.com/ })
+    );
+    expect(section.getByText("ana@example.com")).toBeVisible();
+    // The values go with Add, so the section has no Save or Cancel.
+    expect(section.queryByRole("button", { name: /^Save/ })).toBeNull();
+    expect(section.queryByRole("button", { name: /^Cancel/ })).toBeNull();
+
+    await submit(user);
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        state: "off",
+        group_settings: [{ group_id: 3, state: "available" }],
+        added_user_ids: ["u2"],
+      })
+    );
+  });
+
+  test("a group at Required on Add waits for the setup, as the organization access does", async () => {
+    mockGroups = [{ id: 3, name: "Sales" }];
+    const { user } = await review("mcp_server", "https://docs.example.com/mcp");
+    await waitFor(() => expectLocked(false));
+    const section = within(
+      screen.getByRole("region", { name: copy.access.title })
+    );
+    await user.click(section.getByPlaceholderText(copy.access.groups.add));
+    await user.click(await screen.findByRole("option", { name: /^Sales/ }));
+    await user.click(section.getByRole("button", { name: /^Sales · / }));
+    await user.click(screen.getByRole("option", { name: /^Required/ }));
+    expect(
+      section.getByRole("button", { name: "Sales · Required" })
+    ).toBeVisible();
+
+    await chooseSignIn(user, "OAuth", "Organization");
+    // The organization account connects after Add.
+    expect(
+      section.getByRole("button", { name: "Sales · Available" })
+    ).toBeVisible();
+    await user.click(section.getByRole("button", { name: /^Sales · / }));
+    expect(screen.getByRole("option", { name: /^Required/ })).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    );
+    await user.keyboard("{Escape}");
+
+    // Add goes on to the consent of the organization account.
+    jest.spyOn(window, "open").mockImplementation(
+      () =>
+        ({
+          closed: false,
+          close: jest.fn(),
+          location: { href: "" },
+          sessionStorage: { setItem: jest.fn() },
+        }) as never
+    );
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations": makeDetail({ id: 21 }),
+      "POST /api/integrations/21/oauth/start": {
+        authorization_url: "https://idp.example.com/authorize",
+      },
+      "/api/admin/integrations": [],
+      "/api/integrations": [],
+    });
+    await submit(user);
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({ group_settings: [{ group_id: 3, state: "available" }] })
+    );
+  });
+
+  test("a scoped manager's Add shows its starting access read-only, with Groups and Users", async () => {
+    mockGlobalHolder = false;
+    mockGroups = [{ id: 3, name: "Sales" }];
+    mockUsers = [{ id: "u2", email: "ana@example.com" }];
+    const { user, fetchMock } = await review(
+      "mcp_server",
+      "https://docs.example.com/mcp"
+    );
+    await waitFor(() => expectLocked(false));
+    const section = within(
+      screen.getByRole("region", { name: copy.access.title })
+    );
+    const access = section.getByRole("combobox", {
+      name: "Access of Docs Server",
+    });
+    expect(access).toHaveValue("Restricted");
+    expect(access).toBeDisabled();
+    await user.click(section.getByPlaceholderText(copy.access.groups.add));
+    await user.click(await screen.findByRole("option", { name: /^Sales/ }));
+    // The integration starts Off, so a grant changes access.
+    await user.type(section.getByPlaceholderText(copy.access.users.add), "ana");
+    await user.click(
+      await screen.findByRole("option", { name: /ana@example.com/ })
+    );
+
+    await submit(user);
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        group_settings: [{ group_id: 3, state: "available" }],
+        added_user_ids: ["u2"],
+      })
+    );
+    expect(
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).not.toHaveProperty("state");
   });
 
   test("a refused shared key shows under the key field", async () => {
