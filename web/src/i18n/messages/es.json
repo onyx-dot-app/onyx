@@ -13179,9 +13179,6 @@
         "manualCopyToast": {
           "message": "Chat compartido. Selecciona el enlace y cópialo manualmente."
         },
-        "nowPrivateToast": {
-          "message": "El chat ahora es privado"
-        },
         "organizationOption": {
           "description": "Cualquier persona de tu organización puede ver este chat.",
           "title": "Tu organización"

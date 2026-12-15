@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import type { SharedChatStatus } from "@onyx-ai/shared/api";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -24,7 +24,7 @@ import {
   sharedChatLink,
   useOpenedSharedChats,
 } from "@/lib/chat/sharedChat";
-import { errorHandlingFetcher } from "@/lib/fetcher";
+import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { noProp } from "@/lib/utils";
@@ -52,9 +52,11 @@ export default function SharedChatButton({ chat }: SharedChatButtonProps) {
   const shown = useKeptPageShown();
   const setUnread = useOpenedSharedChats((state) => state.setUnread);
   const observe = useOpenedSharedChats((state) => state.observe);
+  const forget = useOpenedSharedChats((state) => state.forget);
+  const { mutate } = useSWRConfig();
   const open = appPosition.sharedChat() === chat.id;
   // The owner's side of the chat is not pushed to a reader: the row asks.
-  const { data: status } = useSWR<SharedChatStatus>(
+  const { data: status, error: statusError } = useSWR<SharedChatStatus>(
     SWR_KEYS.sharedChatStatus(chat.id),
     errorHandlingFetcher,
     { refreshInterval: STATUS_POLL_MS }
@@ -62,6 +64,21 @@ export default function SharedChatButton({ chat }: SharedChatButtonProps) {
   useEffect(() => {
     if (status) observe(chat.id, status, open);
   }, [status, open, chat.id, observe]);
+  // The owner made the chat private: the reader is out. The row goes, and
+  // the chat's page reads again and finds nothing.
+  const gone =
+    statusError instanceof FetchError &&
+    statusError.info?.error_code === "SESSION_NOT_FOUND";
+  useEffect(() => {
+    if (!gone) return;
+    forget(chat.id);
+    // A row of this chat that mounts later, once it is shared again, reads
+    // its status anew: this answer must not drop it too.
+    void mutate(SWR_KEYS.sharedChatStatus(chat.id), undefined, {
+      revalidate: false,
+    });
+    void mutate(SWR_KEYS.sharedChatSession(chat.id));
+  }, [gone, chat.id, forget, mutate]);
   const { exportMenuItem } = useChatExportMenu(
     { id: chat.id, name: chat.title },
     true

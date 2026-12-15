@@ -181,7 +181,6 @@ from onyx.db.integration_policy import list_chat_task_link_settings
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
-    ChatSessionSharedStatus,
     FileRecord,
     Persona,
     User,
@@ -591,6 +590,11 @@ def get_chat_session(
             include_deleted=include_deleted,
         )
     except ValueError:
+        if is_shared:
+            # One answer for a chat that is private, deleted or was never
+            # there: a reader of a share link learns nothing about a chat
+            # that is not shared with them.
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "Chat session not found")
         try:
             # If we failed to get a chat session, try to retrieve the session with
             # less restrictive filters in order to identify what exactly mismatched
@@ -608,12 +612,7 @@ def get_chat_session(
         if not include_deleted and existing_chat_session.deleted:
             raise OnyxError(OnyxErrorCode.NOT_FOUND, "Chat session has been deleted")
 
-        if is_shared:
-            if existing_chat_session.shared_status != ChatSessionSharedStatus.PUBLIC:
-                raise OnyxError(
-                    OnyxErrorCode.UNAUTHORIZED, "Chat session is not shared"
-                )
-        elif user_id is not None and existing_chat_session.user_id not in (
+        if user_id is not None and existing_chat_session.user_id not in (
             user_id,
             None,
         ):

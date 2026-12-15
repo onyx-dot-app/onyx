@@ -13179,9 +13179,6 @@
         "manualCopyToast": {
           "message": "聊天已共享。请选择链接并手动复制。"
         },
-        "nowPrivateToast": {
-          "message": "对话现在为私有"
-        },
         "organizationOption": {
           "description": "您所在组织的任何人都可以查看此对话。",
           "title": "您的组织"

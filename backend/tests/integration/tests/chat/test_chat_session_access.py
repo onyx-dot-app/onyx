@@ -111,7 +111,7 @@ def test_private_chat_session_access(
     assert response.status_code == 200
 
     response = _get_chat_session(str(chat_session.id), basic_user, is_shared=True)
-    assert response.status_code == 403
+    assert response.status_code == 404
 
     # Other users cannot access private sessions directly.
     response = _get_chat_session(str(chat_session.id), second_user)
@@ -119,7 +119,7 @@ def test_private_chat_session_access(
 
     # Other users also cannot access private sessions via share link.
     response = _get_chat_session(str(chat_session.id), second_user, is_shared=True)
-    assert response.status_code == 403
+    assert response.status_code == 404
 
 
 def test_public_shared_chat_session_access(

@@ -13179,9 +13179,6 @@
         "manualCopyToast": {
           "message": "Discussion partagée. Sélectionnez le lien et copiez-le manuellement."
         },
-        "nowPrivateToast": {
-          "message": "La discussion est maintenant privée"
-        },
         "organizationOption": {
           "description": "Toute personne de votre organisation peut voir cette discussion.",
           "title": "Votre organisation"

@@ -7,7 +7,7 @@ const chat = {
   running: false,
 };
 
-beforeEach(() => useOpenedSharedChats.setState({ chats: [] }));
+beforeEach(() => useOpenedSharedChats.setState({ chats: [], gone: [] }));
 
 test("a chat opened again keeps its place and reads as read", () => {
   const { remember, setUnread } = useOpenedSharedChats.getState();
@@ -48,6 +48,19 @@ test("a chat that changes while the viewer is elsewhere becomes unread", () => {
   expect(read()?.unread).toBe(false);
   observe("a", { is_processing: false, time_updated: later }, false);
   expect(read()).toMatchObject({ running: false, unread: true });
+});
+
+test("a chat that is no longer shared leaves the list", () => {
+  const { remember, forget } = useOpenedSharedChats.getState();
+  remember(chat);
+  remember({ ...chat, id: "b", title: "B" });
+  forget("a");
+  expect(useOpenedSharedChats.getState().chats.map((c) => c.id)).toEqual(["b"]);
+  expect(useOpenedSharedChats.getState().gone).toEqual(["a"]);
+
+  // Shared again: its page loads
+  useOpenedSharedChats.getState().restore("a");
+  expect(useOpenedSharedChats.getState().gone).toEqual([]);
 });
 
 test("a regenerated answer marks a chat the viewer left", () => {

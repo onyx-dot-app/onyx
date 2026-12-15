@@ -36,7 +36,9 @@
   or a buffer that is gone or has a gap there. Only the owner can resume,
   unless the call adds `is_shared=True`, as `get-chat-session` does: then any
   reader of a public shared chat can, and the stream is redacted as a shared
-  read. A private chat with `is_shared=True` returns 404. A 200 stream starts with a
+  read. A private chat with `is_shared=True` returns 404. The tail asks again
+  every 2 seconds whether a shared reader may still read (`reader_allowed`)
+  and ends the stream once the owner made the chat private. A 200 stream starts with a
   `StreamCursor` line. While the turn is in
   preparation, the session reports `is_processing: true` but `current_stream`
   is null, and resume returns 404. Before the next send,

@@ -397,7 +397,8 @@ function Header({ titleSlotRef }: HeaderProps) {
                 sharedChatTitle !== undefined && (
                   // The owner's menu, for a reader: they pass the link on, as
                   // only the owner changes who can open the chat. Only for a
-                  // chat that loaded: its title names the export.
+                  // chat that loaded: its title names the export, and a chat
+                  // that is not found has no link.
                   <FrostedDiv className="flex shrink flex-row items-center">
                     <Dropdown width={60} align="end">
                       <Dropdown.Trigger asChild>
