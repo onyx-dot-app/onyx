@@ -791,20 +791,18 @@ travel as `ToolQuestionAnswer.value` and skip the query hook.
 The web card (`web/src/lib/timeline/chat/message/messageComponents/ToolConnectCard.tsx`,
 shown in the requests dock) connects in place and answers "Connect" once the integration, seen not
 connected first, shows as connected, or "Not now". A sign-in that already
-works when the card shows gets a Continue button. When the answers route
-refuses "Connect", the card reads the status again, so a sign-in that stopped
-working shows Reconnect. For a sign-in that only an admin makes, it says "Ask
+works when the card shows gets a Connect button that answers at once, and a
+card whose answer was refused shows the reason and the Connect button again.
+For a sign-in that only an admin makes, it says "Ask
 your admin". For an integration that left the user's list, it links to the
-integration's page. An `MCPTool` call waits only
-when its 401 marked the stored sign-in rejected. The answers route accepts "Connect" only when the
+integration's page. The answers route accepts "Connect" only when the
 sign-in resolves and an MCP server has actions
 (`integrations/service.py:check_chat_can_use`). A server that has none loads
-them there, so a load that failed at the sign-in gets another try. The resumed
-run builds the integration's tools. The
+them there, so a load that failed at the sign-in gets another try. The
 mobile app shows the request as a plain question. Each integration tool is
 `mcp__<server or app name>__<tool or operation>` (`tools/tool_name.py:model_tool_name`;
 `model_tool_names` adds a short hash only to a name that two tools of the turn
-share), a scheduled run's connect tool is `mcp__<app name>__connect`, no code reads a kind from a
+share), no code reads a kind from a
 name, and each tool has `id = None`. A server or app name too long to leave 24 characters for the tool becomes its start and a short hash of it, whatever the tool, so `model_tool_name(name, "")` starts each tool name of that server or app; then a tool name that does not fit is cut.
 A failed `MCPTool` call returns `failed_tool_result` like the API tools, so
 its `CustomToolErrorInfo` marks a 401 or 403 as an auth error (with the reconnect
@@ -1001,8 +999,7 @@ because it is the user's only way to make an agent's Allow ask again.
   callback deletes the connection and the sign-in fails with the server's
   reason; no answer, a timeout, a 5xx or a 429 keeps the sign-in.
   These listings only add
-  and update. Until then a scheduled run offers such a server's connect tool
-  unless its default policy is Blocked. No code reads MCP
+  and update. No code reads MCP
   `tool` rows.
 - Agents: `PersonaUpsertRequest.integrations` replaces the
   `persona__integration` links (null keeps them). An editor adds only an
