@@ -600,11 +600,8 @@ visualTest(
     );
     const visual = new ChatVisual(chatPage.aiMessage(0));
     await expect(visual.iframe).toHaveAttribute("data-ready", "true");
-    const frame =
-      (await (await visual.iframe.elementHandle())!.contentFrame())!;
     const measure = async () => {
-      const page = await frame.evaluate(() => {
-        const root = document.documentElement;
+      const page = await visual.documentRoot.evaluate((root) => {
         return {
           height: root.scrollHeight,
           scrollsDown: root.scrollHeight > root.clientHeight,
@@ -662,9 +659,7 @@ visualTest(
     const visual = new ChatVisual(chatPage.aiMessage(0));
     await expect(visual.frameText("#flashes")).toHaveText("flashes 0");
 
-    const frame =
-      (await (await visual.iframe.elementHandle())!.contentFrame())!;
-    await frame.evaluate(() => {
+    await visual.documentRoot.evaluate(() => {
       const tall = document.createElement("div");
       tall.style.height = "2400px";
       // Content wider than the frame stays reachable too.
@@ -673,8 +668,7 @@ visualTest(
     });
     await expect
       .poll(() =>
-        frame.evaluate(() => {
-          const root = document.documentElement;
+        visual.documentRoot.evaluate((root) => {
           return {
             down: getComputedStyle(root).overflowY,
             across: getComputedStyle(root).overflowX,
@@ -761,13 +755,12 @@ visualTest(
     );
     const visual = new ChatVisual(chatPage.aiMessage(0));
     await expect(visual.iframe).toHaveAttribute("data-ready", "true");
-    const frame =
-      (await (await visual.iframe.elementHandle())!.contentFrame())!;
+    const icon = visual.frameText("#icon");
+    await expect(icon).toBeAttached();
     await expect
       .poll(() =>
-        frame.evaluate(async () => {
+        icon.evaluate(async (icon) => {
           await document.fonts.ready;
-          const icon = document.getElementById("icon")!;
           return {
             glyph: getComputedStyle(icon, "::before").content !== "none",
             font: Array.from(document.fonts).some(

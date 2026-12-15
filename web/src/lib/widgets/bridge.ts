@@ -1263,7 +1263,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     // The values of each name, in the order that the names first appear:
     // radios and checkboxes of one name are one answer.
     var names = [];
-    var values = {};
+    var values = Object.create(null);
     form.querySelectorAll("[data-name]").forEach(function (field) {
       var name = field.getAttribute("data-name");
       var value = "";

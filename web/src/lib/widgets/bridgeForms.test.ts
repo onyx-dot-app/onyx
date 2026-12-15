@@ -110,6 +110,7 @@ test("only checked choices and selected options are answers", () => {
       <input type="checkbox" data-name="extras" value="Parking">
       <input type="checkbox" data-name="extras" value="Breakfast" checked>
       <input type="checkbox" data-name="insurance">
+      <input type="text" data-name="constructor" value="Ada">
       <select data-name="days" multiple>
         <option value="Mon" selected>Mon</option>
         <option value="Tue">Tue</option>
@@ -119,7 +120,7 @@ test("only checked choices and selected options are answers", () => {
     </form>`;
   click(".elicit-submit");
   expect(sent()).toEqual([
-    "Setup\nSize: Large · Extras: Wifi, Breakfast · Days: Mon, Wed",
+    "Setup\nSize: Large · Extras: Wifi, Breakfast · Constructor: Ada · Days: Mon, Wed",
   ]);
 });
 

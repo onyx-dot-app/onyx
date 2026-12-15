@@ -288,4 +288,16 @@ describe("compatibleWidgetCode", () => {
       "",
     ]);
   });
+
+  test("drops the CDN file's integrity hash and CORS mode from a remapped script", () => {
+    expect(
+      compatibleWidgetCode(
+        '<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-abc==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>' +
+          '<script src="https://unpkg.com/d3-sankey@0.12" integrity="sha384-x" crossorigin></script>'
+      )
+    ).toBe(
+      '<script src="/widget-libs/chart.js" referrerpolicy="no-referrer"></script>' +
+        '<script src="https://unpkg.com/d3-sankey@0.12" integrity="sha384-x" crossorigin></script>'
+    );
+  });
 });

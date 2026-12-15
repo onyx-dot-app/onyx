@@ -58,11 +58,24 @@ const CDN_LIBRARIES: ReadonlyArray<readonly [RegExp, string]> = [
  * has the interface fonts.
  */
 export function compatibleWidgetCode(code: string): string {
-  return CDN_LIBRARIES.reduce(
-    (text, [pattern, name]) =>
-      text.replace(pattern, `${WIDGET_LIBRARY_PATH}${name}`),
-    code
-  ).replace(/<link\b[^>]*fonts\.(?:googleapis|gstatic)\.com[^>]*>/gi, "");
+  return (
+    CDN_LIBRARIES.reduce(
+      (text, [pattern, name]) =>
+        text.replace(pattern, `${WIDGET_LIBRARY_PATH}${name}`),
+      code
+    )
+      // The frame's copy is another build, served without CORS: the CDN
+      // file's integrity hash and a CORS request would block it.
+      .replace(/<script\b[^>]*>/gi, (tag) =>
+        tag.includes(WIDGET_LIBRARY_PATH)
+          ? tag.replace(
+              /\s+(?:integrity|crossorigin)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?/gi,
+              ""
+            )
+          : tag
+      )
+      .replace(/<link\b[^>]*fonts\.(?:googleapis|gstatic)\.com[^>]*>/gi, "")
+  );
 }
 
 /**

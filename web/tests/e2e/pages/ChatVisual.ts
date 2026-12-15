@@ -64,6 +64,11 @@ export class ChatVisual {
     await this.frameButton(name).click();
   }
 
+  /** The visual's document element, to read its layout. */
+  get documentRoot(): Locator {
+    return this.frame.locator("html");
+  }
+
   /** A visual that is one SVG drawing: its root element. */
   get drawing(): Locator {
     return this.frame.locator("body > svg");
