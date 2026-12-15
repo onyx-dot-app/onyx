@@ -149,6 +149,52 @@ test("lists the actions in one table with no group heading, marks read-only and 
   expect(screen.getAllByText("List orders.")).toHaveLength(1);
 });
 
+test("a long action name and description stay on one line each in a table of the window's width", async () => {
+  jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(768);
+  const name = `Batch update ${"spreadsheet ".repeat(20)}`.trim();
+  const description = "Applies one or more updates to the spreadsheet. ".repeat(
+    30
+  );
+  mockFetch({
+    [URL_ACTIONS]: {
+      default_policy: null,
+      actions: [makeAction({ display_name: name, description })],
+    },
+  });
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail()}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  const table = await screen.findByRole("table", { name: copy.title });
+  expect(table).toHaveStyle({ width: "768px" });
+  for (const text of [name, description.trim()]) {
+    const clamped = within(table).getByText(text);
+    expect(clamped).toHaveClass("truncate");
+    // Neither the cell nor the content around the text takes the width of
+    // the text, so the clamp cuts it.
+    expect(clamped.closest(".tbl-cell-inner")).toHaveClass("w-0", "min-w-full");
+    expect(clamped.closest(".flex-1")).toHaveClass("w-0", "min-w-0");
+  }
+});
+
+test("the action column resizes against the permission column", async () => {
+  mockFetch({ [URL_ACTIONS]: { default_policy: null, actions } });
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail()}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  const table = await screen.findByRole("table", { name: copy.title });
+  expect(
+    within(table)
+      .getByRole("columnheader", { name: copy.columns.action })
+      .querySelector(".cursor-col-resize")
+  ).toBeInTheDocument();
+});
+
 test("an app lists its tools in one list, with no product name", async () => {
   mockFetch({
     [URL_ACTIONS]: {
