@@ -35,7 +35,7 @@ import type { MemberPluginEntry } from "@/lib/plugins/directory";
 import {
   usePluginEnablement,
   useRefreshPluginLists,
-  useSkillReviewRequestCount,
+  useReviewRequests,
 } from "@/lib/skills/hooks";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
@@ -73,9 +73,9 @@ import AdminSkillsTable, {
 } from "@/sections/skills/AdminSkillsTable";
 import { useCanCreatePlugins } from "@/lib/plugins/hooks";
 
-/** The Plugins tab is the catalog of plugins to install; the admin panel
- * lists every plugin the admin sees in one table. In both panels a plugin,
- * the marketplaces and the upload are subpages. */
+/** The Plugins tab is the catalog of plugins to install. The admin panel
+ * lists every plugin the admin sees in one table. A plugin, the marketplaces,
+ * the upload and the admin panel's requests and policy are subpages. */
 export default function CustomizePluginsPage() {
   const t = useTranslations("customize");
   const navigation = useNavigation();
@@ -104,20 +104,18 @@ export default function CustomizePluginsPage() {
     searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.marketplaces)
   );
   const creating = searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.create) !== null;
-  // The publish requests and the policy: only an organization-wide plugin
-  // manager reads them, and only the admin panel has their pages.
+  // The publish requests and Default Access take an organization-wide plugin
+  // manager, and only the admin panel has these pages.
   const { isGlobalHolder: isOrganizationManager } = usePermissionAuthority(
     Permission.MANAGE_PLUGINS
   );
   const hasAdminPages = panel === "admin" && isOrganizationManager;
-  const requestCount = useSkillReviewRequestCount();
-  const adminPage = !hasAdminPages
-    ? null
-    : searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.requests) !== null
-      ? "requests"
-      : searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.policy) !== null
-        ? "policy"
-        : null;
+  const requestCount = useReviewRequests(hasAdminPages).data?.length ?? 0;
+  const showsRequests =
+    hasAdminPages &&
+    searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.requests) !== null;
+  const showsPolicy =
+    hasAdminPages && searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.policy) !== null;
   const [query, setQuery] = useCatalogQuery("plugins");
   const pluginsCrumb = useListCrumb("plugins");
   const openPlugin = (id: string) =>
@@ -236,9 +234,8 @@ export default function CustomizePluginsPage() {
       />
     );
 
-  if (adminPage === "requests")
-    return <PluginRequestsPage onReviewed={revalidate} />;
-  if (adminPage === "policy") return <PluginPolicyPage />;
+  if (showsRequests) return <PluginRequestsPage onReviewed={revalidate} />;
+  if (showsPolicy) return <PluginPolicyPage />;
 
   const emptyState = (
     <CustomizeEmpty

@@ -1,4 +1,5 @@
 import {
+  act,
   render,
   screen,
   setupUser,
@@ -113,6 +114,82 @@ test("the requests page shows an error when the requests do not load", async () 
     await screen.findByText("Could not load the publish requests.")
   ).toBeVisible();
   expect(screen.queryByText("No publish requests")).not.toBeInTheDocument();
+});
+
+test("the requests page keeps its requests when a reload fails", async () => {
+  let failing = false;
+  const fetchMock = mockFetch({
+    [SWR_KEYS.pluginReviewRequests]: () =>
+      failing
+        ? new Response(JSON.stringify({ detail: "Down." }), { status: 500 })
+        : [REQUEST],
+  });
+  render(<PluginRequestsPage onReviewed={jest.fn()} />, {
+    swrConfig: { focusThrottleInterval: 0 },
+  });
+  await screen.findByRole("table", { name: "Publish Requests" });
+
+  failing = true;
+  const loads = fetchMock.mock.calls.length;
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+  await waitFor(() =>
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(loads)
+  );
+
+  expect(screen.getByRole("table", { name: "Publish Requests" })).toBeVisible();
+  expect(
+    screen.queryByText("Could not load the publish requests.")
+  ).not.toBeInTheDocument();
+});
+
+test("a review of a request that someone else reviewed first closes", async () => {
+  let pending = [REQUEST];
+  mockFetch({
+    [SWR_KEYS.pluginReviewRequests]: () => pending,
+    [VERSION_URL]: {
+      description: "Reviews code.",
+      instructions_markdown: "",
+      files: [{ path: "plugin.json", size: 20 }],
+      plugin: { manifest: null, skills: [], needs: [], hooks: [] },
+    },
+    [SWR_KEYS.pluginVersionChanges("plugin-1", "version-2")]: [],
+    [SWR_KEYS.pluginVersionFile("plugin-1", "version-2", "plugin.json")]: {
+      text: '{"name": "review-kit"}',
+      published_text: null,
+    },
+    [`POST ${VERSION_URL}/approve`]: () => {
+      pending = [];
+      return new Response(
+        JSON.stringify({ detail: "No pending request matches." }),
+        { status: 409 }
+      );
+    },
+  });
+  const logged = jest.spyOn(console, "error").mockImplementation(() => {});
+  const onReviewed = jest.fn();
+  render(<PluginRequestsPage onReviewed={onReviewed} />);
+  const user = setupUser();
+
+  await user.click(
+    await screen.findByRole("button", { name: "Review review-kit" })
+  );
+  await user.click(
+    await within(await screen.findByRole("dialog")).findByRole("button", {
+      name: "Approve",
+    })
+  );
+
+  expect(await screen.findByText("No publish requests")).toBeVisible();
+  expect(logged).toHaveBeenCalledWith(
+    "Failed to approve skill publish request",
+    expect.any(Error)
+  );
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  );
+  expect(onReviewed).not.toHaveBeenCalled();
 });
 
 test("the policy page shows the publishing, default access, sharing and hook settings", async () => {

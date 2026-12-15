@@ -353,7 +353,7 @@ describe("SkillVersionsTab", () => {
 
   it("says so when a publish leaves the version neither published nor in review", async () => {
     const user = setupUser();
-    // Another publish took the place of this one before the answer came.
+    // An admin denied the request before the answer came.
     mockPublishSkill.mockResolvedValue({
       ...SKILL,
       published_version_number: 2,
@@ -367,7 +367,7 @@ describe("SkillVersionsTab", () => {
 
     await waitFor(() =>
       expect(mockToast.warning).toHaveBeenCalledWith(
-        "Version 3 was not published. See its state in the list."
+        "Version 3 was not published. Check the state of the version."
       )
     );
     expect(mockToast.success).not.toHaveBeenCalled();

@@ -115,7 +115,7 @@ A plugin never gives access to an integration. Onyx matches each MCP server of t
 
 ### Marketplaces
 
-A marketplace is a GitHub repository with a `.claude-plugin/marketplace.json` file. Each entry becomes one plugin. Users add one on **Customize → Plugins** with **Add → Add marketplace**. Admins can also use **Admin Panel → Plugins**. There, **Marketplace Type** starts at **Company**. **Marketplaces**, next to **Add** in **Customize → Plugins** and in **Admin Panel → Plugins**, opens the **Marketplaces** page. Click a marketplace to see its source, its sync and its entries on its own page. Click **Marketplaces** in the path at the top to go back to the list. The list shows the personal marketplaces that you added and each company marketplace, with **Sync now**, **Default Access**, **Replace login** and **Uninstall**. Members see each company marketplace read-only.
+A marketplace is a GitHub repository with a `.claude-plugin/marketplace.json` file. Each entry becomes one plugin. Users add one on **Customize → Plugins** with **Add → Add marketplace**. Admins can also use **Admin Panel → Plugins**. There, **Marketplace Type** starts at **Company**. **Marketplaces**, in the header of **Customize → Plugins** and of **Admin Panel → Plugins**, opens the **Marketplaces** page. Click a marketplace to see its source, its sync and its entries on its own page. Click **Marketplaces** in the path at the top to go back to the list. The list shows the personal marketplaces that you added and each company marketplace, with **Sync now**, **Default Access**, **Replace login** and **Uninstall**. Members see each company marketplace read-only.
 
 | Type | Who can add it | Who gets its plugins |
 | --- | --- | --- |
@@ -186,7 +186,7 @@ Admins create Skills through the same personal creation flow as other users. Pub
 
 ## Control who publishes
 
-The **Skill Publishing** setting controls how Skill authors publish to the organization. Open **Admin Panel → Skills** and choose a value under **Skill Publishing**. **Admin Panel → Plugins** has the same settings: click **Policy** next to **Add**. The **Policy** page shows **Skill Publishing**, **Default Access**, **Sharing** and **Plugin Hooks**, and each setting applies to Skills and plugins. The values of **Skill Publishing** are:
+The **Skill Publishing** setting controls how Skill authors publish to the organization. Open **Admin Panel → Skills** and choose a value under **Skill Publishing**. **Admin Panel → Plugins** has the same settings: click **Policy** in the header. The **Policy** page shows **Skill Publishing**, **Default Access**, **Sharing** and **Plugin Hooks**. The first three settings apply to Skills and to plugins. The values of **Skill Publishing** are:
 
 | Value | Effect |
 | --- | --- |
@@ -236,7 +236,7 @@ To keep a Skill away from a group, set the Skill to **Not available** and turn *
 
 ### Review publish requests
 
-Under **Requires review**, a publish by a user without the organization-wide `manage:plugins` permission makes a request, and the version shows **Pending review**. To review requests, open **Admin Panel → Skills**. When requests are waiting, a blue dot shows next to **Skills** in the Admin Panel sidebar, and a banner at the top of the page shows how many. Click **Review** in the banner to open **Publish Requests**, which lists each request with the name, the version, the author, and when the version was saved. In **Admin Panel → Plugins**, click **Requests** next to **Add** to open the same list on its own page. The button shows the number of requests that wait, for example **Requests (2)**. Users with the organization-wide `manage:plugins` permission who are not admins see the same banner on the **Skills** tab of **Customize**.
+Under **Requires review**, a publish by a user without the organization-wide `manage:plugins` permission makes a request, and the version shows **Pending review**. To review requests, open **Admin Panel → Skills**. When requests are waiting, a blue dot shows next to **Skills** in the Admin Panel sidebar, and a banner at the top of the page shows how many. Click **Review** in the banner to open **Publish Requests**. The list shows the name of the Skill or plugin, the version, the author and the save time. In **Admin Panel → Plugins**, click **Requests** in the header to open the same list on its own page. The button shows the number of requests that wait, for example **Requests (2)**. Users with the organization-wide `manage:plugins` permission who are not admins see the same banner on the **Skills** tab of **Customize**.
 
 <img
   className="rounded-image"

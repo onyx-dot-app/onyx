@@ -89,8 +89,8 @@ import type {
   SkillsList,
 } from "@/lib/skills/types";
 
-/** The requests to publish that wait for a review, which only an
- * organization-wide plugin manager reads. */
+/** The publish requests that wait for review. Only an organization-wide
+ * plugin manager can read them, so `enabled` is false for other users. */
 export function useReviewRequests(enabled = true) {
   return useSWR<SkillReviewRequest[], Error>(
     enabled ? SWR_KEYS.pluginReviewRequests : null,
@@ -98,7 +98,7 @@ export function useReviewRequests(enabled = true) {
   );
 }
 
-/** How many publish requests wait for review, for a user who reviews them;
+/** How many publish requests wait for review, for a user who reviews them.
  * 0 for everyone else. */
 export function useSkillReviewRequestCount(): number {
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);

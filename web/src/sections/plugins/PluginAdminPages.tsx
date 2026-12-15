@@ -14,9 +14,9 @@ interface PluginRequestsPageProps {
   onReviewed: () => void;
 }
 
-/** The publish requests on their own page under Admin Panel → Plugins. */
 export function PluginRequestsPage({ onReviewed }: PluginRequestsPageProps) {
   const t = useTranslations("plugins.requests");
+  const listCopy = useTranslations("skills.reviewRequests");
   const pluginsCrumb = useListCrumb("plugins");
   const { data, error, isLoading, mutate } = useReviewRequests();
   const requests = data ?? [];
@@ -28,10 +28,11 @@ export function PluginRequestsPage({ onReviewed }: PluginRequestsPageProps) {
   return (
     <CustomizePanel
       trail={[pluginsCrumb]}
-      title={t("title")}
+      title={listCopy("title")}
       description={t("description")}
       loading={isLoading}
-      error={error ? t("loadFailed") : false}
+      // A failed reload keeps the requests that are on the page.
+      error={error && !data ? t("loadFailed") : false}
     >
       {requests.length > 0 ? (
         list.table
@@ -47,8 +48,6 @@ export function PluginRequestsPage({ onReviewed }: PluginRequestsPageProps) {
   );
 }
 
-/** The publishing, default access, sharing and hook settings on their own
- * page under Admin Panel → Plugins. */
 export function PluginPolicyPage() {
   const t = useTranslations("plugins.policy");
   const pluginsCrumb = useListCrumb("plugins");

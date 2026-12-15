@@ -338,6 +338,26 @@ test("a marketplace page has no empty menu for an owner who cannot add plugins",
   ).not.toBeInTheDocument();
 });
 
+test("outside the admin panel a plugin manager gets no requests page", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins?requests=");
+  const fetchMock = mockFetch({
+    "/api/plugins": { builtins: [], customs: [plugin("mine", "my-kit")] },
+    "/api/marketplaces": { marketplaces: [] },
+  });
+  render(<CustomizePluginsPage />);
+
+  expect(await screen.findByText("my-kit")).toBeVisible();
+  expect(
+    screen.queryByRole("table", { name: "Publish Requests" })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: /^Requests/ })
+  ).not.toBeInTheDocument();
+  expect(
+    fetchMock.mock.calls.some(([url]) => url === "/api/plugins/review-requests")
+  ).toBe(false);
+});
+
 test("the marketplaces stay reachable when the plugins fail to load", async () => {
   window.history.replaceState(null, "", "/app/customize/plugins");
   mockFetch({
@@ -617,6 +637,20 @@ describe("admin page", () => {
     expect(window.location.search).toBe("?policy=");
     expect(
       await screen.findByRole("heading", { level: 1, name: /^Policy/ })
+    ).toBeVisible();
+  });
+
+  test("with no request that waits, the button reads Requests", async () => {
+    window.history.replaceState(null, "", "/admin/plugins");
+    mockFetch({
+      "/api/plugins": { builtins: [], customs: [plugin("mine", "my-kit")] },
+      "/api/marketplaces": { marketplaces: [] },
+      "/api/plugins/review-requests": [],
+    });
+    render(<CustomizePluginsPage />);
+
+    expect(
+      await screen.findByRole("button", { name: "Requests" })
     ).toBeVisible();
   });
 

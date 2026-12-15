@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import type { ReactNode } from "react";
 import {
   BasicModalFooter,
   Button,
@@ -42,7 +41,7 @@ interface ReviewRequestsTableOptions {
   requests: SkillReviewRequest[];
   /** Reads the requests again and gives them back. */
   refresh: () => Promise<SkillReviewRequest[] | undefined>;
-  /** Called after an approve or a deny changes a skill. */
+  /** Called after an approve or a deny changes a skill or a plugin. */
   onReviewed: () => void;
   /** Called when a review leaves no request. */
   onEmpty?: () => void;
@@ -51,7 +50,8 @@ interface ReviewRequestsTableOptions {
 interface ReviewRequestsTable {
   table: ReactNode;
   /** The review of one request, or null. A list in a modal mounts it inside
-   * its own content, so the review stacks on the list. */
+   * its own content: beside the list, the review closes the list when it
+   * closes. */
   review: ReactNode;
 }
 
@@ -98,6 +98,9 @@ export function useReviewRequestsTable({
     } finally {
       setBusy(false);
       const remaining = await refresh();
+      // A request that someone else reviewed first is gone from the list.
+      if (!remaining?.some((left) => left.version_id === request.version_id))
+        setReviewing(null);
       if (!remaining?.length) onEmpty?.();
     }
   }
@@ -205,7 +208,7 @@ export function useReviewRequestsTable({
 }
 
 interface SkillReviewRequestsProps {
-  /** Called after an approve or a deny changes a skill. */
+  /** Called after an approve or a deny changes a skill or a plugin. */
   onReviewed: () => void;
 }
 
@@ -251,9 +254,6 @@ export default function SkillReviewRequests({
               {list.table}
             </Section>
           </Modal.Body>
-          {/* The review stacks on the list, which stays open under it and so
-              keeps its page and its sort. Mounted beside the list, the review
-              closes the list when it closes. */}
           {list.review}
         </Modal.Content>
       </Modal>

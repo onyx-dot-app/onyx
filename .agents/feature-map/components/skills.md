@@ -1130,7 +1130,8 @@ publishes.
     `lib/skills/sharing.ts:awaitsReview` (the managers of the skill) for the
     Customize sidebar row and the skill page's Contents tab (`Tabs.Trigger` `marker`), and
     `useSkillReviewRequestCount` (global `MANAGE_PLUGINS`, same SWR key as the
-    banner) for **Skills** in the admin sidebar.
+    banner) for **Skills** in the admin sidebar. The Requests button of Admin
+    Panel → Plugins shows the same count (`lib/skills/hooks.ts:useReviewRequests`).
     The requests show in two places from one table and one review dialog
     (`web/src/sections/skills/SkillReviewRequests.tsx:useReviewRequestsTable`):
     the banner and its dialog on the Skills pages, and the Requests page of
