@@ -8,9 +8,9 @@ import { remarkMermaidFences } from "@/lib/answerText/remarkMermaidFences";
 /**
  * The remark plugins of every markdown view that renders code blocks with
  * `AnswerCodeBlock`: GFM, math and Mermaid fences. Math is `$$…$$`, and
- * also `$…$` with `singleDollarTextMath`. Each call makes its own options:
- * unified merges a plugin's later options into its earlier ones, so two
- * views must never share an options object.
+ * also `$…$` with `singleDollarTextMath`. A list never names a plugin
+ * twice (unified would merge the second options into the first object): a
+ * view that needs other math options builds its own list here.
  */
 export function markdownRemarkPlugins({
   singleDollarTextMath,

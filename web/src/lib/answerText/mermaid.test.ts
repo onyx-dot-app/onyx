@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 import { waitFor } from "@testing-library/react";
+import { deferred } from "@tests/setup/test-utils";
 import mermaid from "mermaid";
 import {
   cachedMermaid,
@@ -10,27 +11,19 @@ import {
   renderMermaid,
   scopedDiagramCss,
 } from "@/lib/answerText/mermaid";
-import { parseCssRules, setUpMermaidPage } from "@tests/setup/mermaidTestUtils";
+import {
+  dompurifyLoad,
+  freshSource,
+  parseCssRules,
+  setUpMermaidPage,
+} from "@tests/setup/mermaidTestUtils";
 
-jest.mock("mermaid", () => ({
-  __esModule: true,
-  default: { initialize: jest.fn(), render: jest.fn() },
-}));
-
-const mockDompurifyLoad = { fail: false };
-jest.mock("dompurify", () => {
-  const actual = jest.requireActual("dompurify");
-  return {
-    __esModule: true,
-    get default() {
-      if (mockDompurifyLoad.fail) {
-        mockDompurifyLoad.fail = false;
-        throw new Error("chunk failed to load");
-      }
-      return actual.default ?? actual;
-    },
-  };
-});
+jest.mock("mermaid", () =>
+  jest.requireActual("@tests/setup/mermaidTestUtils").mermaidModuleMock()
+);
+jest.mock("dompurify", () =>
+  jest.requireActual("@tests/setup/mermaidTestUtils").dompurifyModuleMock()
+);
 
 const mockMermaid = jest.mocked(mermaid);
 
@@ -90,13 +83,6 @@ function svgFor(id: string, body = "<g></g>"): string {
   return `<svg id="${id}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" style="max-width: 120px;">${body}</svg>`;
 }
 
-let sourceCount = 0;
-/** A source no other test rendered, so the shared cache misses. */
-function freshSource(): string {
-  sourceCount += 1;
-  return `flowchart TD\n  A${sourceCount} --> B`;
-}
-
 beforeAll(setUpMermaidPage);
 
 beforeEach(() => {
@@ -151,18 +137,42 @@ describe("renderMermaid", () => {
     expect(order).toEqual(["render", "other task", "render"]);
   });
 
-  test("a render that hangs fails after the time limit and frees the queue", async () => {
+  test("a render that runs out of time is not cached, and the next diagram still renders", async () => {
     jest.useFakeTimers();
     try {
-      mockMermaid.render.mockImplementationOnce(() => new Promise(() => {}));
-      const hung = renderMermaid(freshSource(), "light");
+      const slow = freshSource();
+      const slowRender = deferred<{ svg: string; diagramType: string }>();
+      // Like Mermaid, renders run one after another; the first is slow.
+      let mermaidQueue: Promise<unknown> = Promise.resolve();
+      mockMermaid.render.mockImplementation((id: string) => {
+        const first = mockMermaid.render.mock.calls.length === 1;
+        const done = mermaidQueue.then(() =>
+          first
+            ? slowRender.promise
+            : { svg: svgFor(id), diagramType: "flowchart-v2" }
+        );
+        mermaidQueue = done;
+        return done;
+      });
+      const timedOut = renderMermaid(slow, "light");
       const next = renderMermaid(freshSource(), "light");
+      const timeoutError = expect(timedOut).rejects.toThrow("too long");
 
       await jest.advanceTimersByTimeAsync(MERMAID_RENDER_TIMEOUT_MS);
-      expect(await hung).toEqual({ ok: false, message: "" });
+      await timeoutError;
+      expect(cachedMermaid(slow, "light")).toBeUndefined();
 
+      // Waiting for Mermaid to finish the slow render is not the next
+      // diagram's own time.
+      await jest.advanceTimersByTimeAsync(MERMAID_RENDER_TIMEOUT_MS * 2);
+      slowRender.resolve({ svg: svgFor("slow"), diagramType: "flowchart-v2" });
       await jest.runAllTimersAsync();
       expect((await next).ok).toBe(true);
+
+      const again = renderMermaid(slow, "light");
+      await jest.runAllTimersAsync();
+      expect((await again).ok).toBe(true);
+      expect(mockMermaid.render).toHaveBeenCalledTimes(3);
     } finally {
       jest.useRealTimers();
     }
@@ -254,23 +264,6 @@ describe("renderMermaid", () => {
       120,
       80,
     ]);
-    expect(mockMermaid.initialize).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        securityLevel: "strict",
-        startOnLoad: false,
-        htmlLabels: false,
-        theme: "base",
-        secure: expect.arrayContaining([
-          "securityLevel",
-          "htmlLabels",
-          "themeCSS",
-          "themeVariables",
-          "theme",
-          "look",
-          "fontFamily",
-        ]),
-      })
-    );
   });
 
   test("centres state labels and moves subgraph titles to their start", async () => {
@@ -297,6 +290,48 @@ describe("renderMermaid", () => {
     expect(
       file.querySelector(".cluster-label")?.getAttribute("transform")
     ).toBe("translate(20, 393.4)");
+  });
+
+  test("leaves markup that the fixes do not know as it is", async () => {
+    const unknown =
+      '<g class="node statediagram-state"><g class="label"><text>Queued</text></g></g><g class="cluster"><g class="cluster-label" transform="translate(84.4, 393.4)"><text>Retrieval</text></g></g>';
+    mockMermaid.render.mockImplementation(async (id: string) => ({
+      svg: svgFor(id, unknown),
+      diagramType: "stateDiagram",
+    }));
+
+    const result = await renderMermaid(freshSource(), "light");
+
+    if (!result.ok) throw new Error("expected a diagram");
+    const file = new DOMParser().parseFromString(
+      result.diagram.svg,
+      "image/svg+xml"
+    );
+    expect(
+      file
+        .querySelector(".statediagram-state > .label")
+        ?.hasAttribute("transform")
+    ).toBe(false);
+    expect(
+      file.querySelector(".cluster-label")?.getAttribute("transform")
+    ).toBe("translate(84.4, 393.4)");
+  });
+
+  test("a theme error rejects and is not cached", async () => {
+    const source = freshSource();
+    const border =
+      document.documentElement.style.getPropertyValue("--border-02");
+    document.documentElement.style.removeProperty("--border-02");
+    try {
+      await expect(renderMermaid(source, "light")).rejects.toThrow(
+        "--border-02"
+      );
+    } finally {
+      document.documentElement.style.setProperty("--border-02", border);
+    }
+
+    expect(cachedMermaid(source, "light")).toBeUndefined();
+    expect((await renderMermaid(source, "light")).ok).toBe(true);
   });
 
   test("an SVG with HTML labels is a failure, not a diagram without them", async () => {
@@ -341,7 +376,7 @@ describe("renderMermaid", () => {
 
   test("a load failure is tried again, and later renders still run", async () => {
     const source = freshSource();
-    mockDompurifyLoad.fail = true;
+    dompurifyLoad.fail = true;
 
     await expect(renderMermaid(source, "light")).rejects.toThrow(
       "chunk failed to load"

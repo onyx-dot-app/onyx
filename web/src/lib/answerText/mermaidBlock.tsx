@@ -51,7 +51,7 @@ export const MermaidBlock = memo(function MermaidBlock({
 }: MermaidBlockProps) {
   const t = useTranslations("chat.messages.mermaidDiagram");
   const theme = useTheme().resolvedTheme === "dark" ? "dark" : "light";
-  const scrollContainer = useOptionalScrollContainer();
+  const observeNearViewport = useOptionalScrollContainer()?.observeNearViewport;
   // A fence that streamed in as code keeps it until its diagram is ready.
   const [streamed] = useState(open);
   // The last finished render. It stays on screen while a new theme renders.
@@ -70,15 +70,14 @@ export const MermaidBlock = memo(function MermaidBlock({
   useEffect(() => {
     if (!block || near || cached) return;
     // In the chat, the transcript's own observer knows its scroll box.
-    if (scrollContainer)
-      return scrollContainer.observeNearViewport(block, setNear);
+    if (observeNearViewport) return observeNearViewport(block, setNear);
     const observer = new IntersectionObserver(
       ([entry]) => setNear(entry?.isIntersecting ?? false),
       { rootMargin: RENDER_MARGIN }
     );
     observer.observe(block);
     return () => observer.disconnect();
-  }, [block, near, cached, scrollContainer]);
+  }, [block, near, cached, observeNearViewport]);
 
   useEffect(() => {
     if (open || (!near && !cached)) return;

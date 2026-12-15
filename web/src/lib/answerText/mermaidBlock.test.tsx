@@ -18,29 +18,20 @@ import {
   useMarkdownComponents,
 } from "@/lib/timeline/chat/message/messageComponents/markdownUtils";
 import { downloadFile } from "@/lib/download";
-import { setUpMermaidPage } from "@tests/setup/mermaidTestUtils";
+import {
+  dompurifyLoad,
+  freshSource,
+  setUpMermaidPage,
+} from "@tests/setup/mermaidTestUtils";
 
-jest.mock("mermaid", () => ({
-  __esModule: true,
-  default: { initialize: jest.fn(), render: jest.fn() },
-}));
+jest.mock("mermaid", () =>
+  jest.requireActual("@tests/setup/mermaidTestUtils").mermaidModuleMock()
+);
+jest.mock("dompurify", () =>
+  jest.requireActual("@tests/setup/mermaidTestUtils").dompurifyModuleMock()
+);
 
 jest.mock("@/lib/download", () => ({ downloadFile: jest.fn() }));
-
-const mockDompurifyLoad = { fail: false };
-jest.mock("dompurify", () => {
-  const actual = jest.requireActual("dompurify");
-  return {
-    __esModule: true,
-    get default() {
-      if (mockDompurifyLoad.fail) {
-        mockDompurifyLoad.fail = false;
-        throw new Error("chunk failed to load");
-      }
-      return actual.default ?? actual;
-    },
-  };
-});
 
 const mockScrollContainer: {
   current:
@@ -88,13 +79,6 @@ class MockIntersectionObserver {
   takeRecords() {
     return [];
   }
-}
-
-let sourceCount = 0;
-/** Source no other test rendered, so the shared render cache misses. */
-function freshSource(extra = ""): string {
-  sourceCount += 1;
-  return `flowchart TD\n  A${sourceCount} --> B${extra}`;
 }
 
 function fence(source: string): string {
@@ -311,12 +295,41 @@ test("invalid syntax shows the code with a notice and Mermaid's message", async 
 });
 
 test("a render that fails to load shows the notice without a message", async () => {
-  mockDompurifyLoad.fail = true;
+  dompurifyLoad.fail = true;
   render(<AnswerMarkdown content={fence(freshSource())} />);
 
   const notice = await screen.findByRole("status");
   expect(notice).toHaveTextContent(/^Could not show this diagram$/);
   await waitForHighlightedCode("mermaid");
+});
+
+test("a theme error shows the notice without its developer message", async () => {
+  const border = document.documentElement.style.getPropertyValue("--border-02");
+  document.documentElement.style.removeProperty("--border-02");
+  try {
+    render(<AnswerMarkdown content={fence(freshSource())} />);
+
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent(/^Could not show this diagram$/);
+    await waitForHighlightedCode("mermaid");
+  } finally {
+    document.documentElement.style.setProperty("--border-02", border);
+  }
+});
+
+test("find in chat skips a diagram but searches a fence that is still open", async () => {
+  const source = freshSource();
+  const { container, rerender } = render(
+    <AnswerMarkdown content={"```mermaid\n" + source} streaming />
+  );
+  const block = () =>
+    container.querySelector("[data-testid=answer-code-block] > div");
+  expect(block()).not.toHaveAttribute("data-chat-find-ignore");
+
+  rerender(<AnswerMarkdown content={fence(source)} streaming />);
+
+  expect(block()).toHaveAttribute("data-chat-find-ignore");
+  await screen.findByRole("img", { name: "Diagram" });
 });
 
 test("a remounted diagram shows from the cache without rendering again", async () => {

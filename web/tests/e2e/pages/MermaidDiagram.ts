@@ -83,6 +83,18 @@ export class MermaidDiagram {
     expect(handlers).toEqual([]);
   }
 
+  /** The diagram's box contains its layout and paint, inline and in the large view. */
+  async expectContained(label: string): Promise<void> {
+    await expect(this.diagram(label).locator("xpath=..")).toHaveCSS(
+      "contain",
+      "layout paint"
+    );
+    await this.openByClick();
+    await expect(this.viewerCanvas).toHaveCSS("contain", "layout paint");
+    await this.page.keyboard.press("Escape");
+    await expect(this.viewer).toBeHidden();
+  }
+
   /** Every style rule in the diagram's SVG applies only inside it. */
   async expectScopedCss(label: string): Promise<void> {
     const unscoped = await this.diagram(label)

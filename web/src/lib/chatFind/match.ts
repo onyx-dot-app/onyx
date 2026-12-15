@@ -146,8 +146,11 @@ export function answerFindSegments(
     joinInline?: boolean;
   } = {}
 ): string[] {
+  const markdown = prepareAnswerMarkdown(stripPartialCitations(content));
+  // `remarkMermaidFences` reads the source.
   const tree: MarkdownAstNode = answerParser.runSync(
-    answerParser.parse(prepareAnswerMarkdown(stripPartialCitations(content)))
+    answerParser.parse(markdown),
+    markdown
   );
   const segments: string[] = [];
   let text = "";

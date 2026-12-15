@@ -203,12 +203,14 @@ def build_chat_prompt(
     preferred_tool: ToolPreference | None = None,
     called_name: Callable[[str], str] = str,
     code_mode_run_name: str | None = None,
+    renders_diagrams: bool = False,
     timezone: str = "UTC",
 ) -> ChatPrompt:
     """Select instructions and reminders before assembling conversation history.
     `called_name` gives the name that the model calls a tool by (in code
     mode, its program function), and `code_mode_run_name` names the code
-    mode run tool when code mode applies. The date is on the clock of
+    mode run tool when code mode applies. `renders_diagrams`: the turn's
+    client renders Mermaid code blocks. The date is on the clock of
     `timezone`, the user's. The user details and memory are a system message
     for every model: Anthropic joins consecutive user messages into one turn,
     so as a user message they joined the user's first message, and Claude
@@ -242,6 +244,7 @@ def build_chat_prompt(
             append_datetime_if_aware=append_datetime,
             should_cite_documents=citations,
             append_citation_if_missing=False,
+            renders_diagrams=renders_diagrams,
             timezone=timezone,
         )
         return rendered
@@ -261,6 +264,7 @@ def build_chat_prompt(
             include_user_info=False,
             called_name=called_name,
             code_mode_run_name=code_mode_run_name,
+            renders_diagrams=renders_diagrams,
             timezone=timezone,
         )
         user_info = build_user_information_prompt(memory).strip()
@@ -553,6 +557,7 @@ def build_system_prompt(
     all_guidance_sandbox: bool = False,
     called_name: Callable[[str], str] = str,
     code_mode_run_name: str | None = None,
+    renders_diagrams: bool = False,
     timezone: str = "UTC",
 ) -> str:
     """Should only be called with the default behavior system prompt.
@@ -566,7 +571,9 @@ def build_system_prompt(
     code mode applies. With `all_guidance_family`, the prompt is a token
     estimate: it has every piece of that guidance, with tools named as that
     tool family names them, and with `all_guidance_sandbox` the family's
-    environment section and sandbox tools' lines.
+    environment section and sandbox tools' lines. `renders_diagrams`: the
+    turn's client renders Mermaid code blocks (the estimate counts that
+    guidance too).
 
     With include_user_info=False the per-user block is left out so the result is
     byte-identical across users of one time zone (the date is on the clock of
@@ -580,6 +587,7 @@ def build_system_prompt(
         should_cite_documents=should_cite_documents,
         include_all_guidance=all_guidance_family is not None,
         append_citation_if_missing=True,
+        renders_diagrams=renders_diagrams,
         timezone=timezone,
     )
 

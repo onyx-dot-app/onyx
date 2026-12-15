@@ -107,6 +107,7 @@ mermaidTest(
     await diagram.expectDiagram("Diagram", "Next");
     await diagram.expectInert("Diagram");
     await diagram.expectScopedCss("Diagram");
+    await diagram.expectContained("Diagram");
     await diagram.openByClick();
     await diagram.viewerCanvas.getByText("Next").click();
     await page.keyboard.press("Escape");

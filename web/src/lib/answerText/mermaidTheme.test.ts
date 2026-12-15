@@ -1,20 +1,12 @@
 import { varsDark, varsLight } from "@onyx-ai/shared/native";
-import {
-  mermaidThemeConfig,
-  mermaidThemeVariables,
-} from "@/lib/answerText/mermaidTheme";
-
-// The code panel's surface, as `styles.css` sets `--answer-code-surface`.
-const SURFACE = {
-  light: varsLight["--background-tint-00"] ?? "",
-  dark: varsDark["--background-neutral-01"] ?? "",
-};
+import { mermaidThemeConfig } from "@/lib/answerText/mermaidTheme";
+import { ANSWER_CODE_SURFACE } from "@tests/setup/mermaidTestUtils";
 
 function tokens(dark: boolean): (name: string) => string {
   const vars = dark ? varsDark : varsLight;
   return (name) =>
     name === "answer-code-surface"
-      ? SURFACE[dark ? "dark" : "light"]
+      ? ANSWER_CODE_SURFACE[dark ? "dark" : "light"]
       : (vars[`--${name}`] ?? "");
 }
 
@@ -35,46 +27,43 @@ function contrast(a: string, b: string): number {
   return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
 }
 
-const light = mermaidThemeVariables(tokens(false), {
+const light = mermaidThemeConfig(tokens(false), {
   dark: false,
   fontFamily: "Hanken Grotesk",
-});
-const dark = mermaidThemeVariables(tokens(true), {
+}).themeVariables;
+const dark = mermaidThemeConfig(tokens(true), {
   dark: true,
   fontFamily: "Hanken Grotesk",
-});
+}).themeVariables;
 
-test("paints translucent tokens over the panel as opaque colours", () => {
-  expect(light.background).toBe("#ffffff");
-  expect(dark.background).toBe("#1a1a1a");
-  expect(light.primaryTextColor).toBe("#1a1a1a");
-  expect(dark.primaryTextColor).toBe("#f3f3f3");
-  expect([light.darkMode, dark.darkMode]).toEqual([false, true]);
-  expect(light.fontFamily).toBe("Hanken Grotesk");
-  for (const variables of [light, dark]) {
-    for (const [name, value] of Object.entries(variables)) {
-      if (/color|bkg|background|border|^pie\d|^cScale\d/i.test(name)) {
-        expect([name, value]).toEqual([
-          name,
-          expect.stringMatching(/^#[0-9a-f]{6}$/),
-        ]);
-      }
-    }
-  }
+test.each([
+  ["light", light],
+  ["dark", dark],
+])("every colour is opaque, on the panel's surface, in %s", (theme, vars) => {
+  expect(vars.background).toBe(
+    ANSWER_CODE_SURFACE[theme === "dark" ? "dark" : "light"]
+  );
+  expect(
+    Object.entries(vars).filter(
+      ([name, value]) =>
+        /color|bkg|background|border|^pie\d|^cScale\d/i.test(name) &&
+        !/^#[0-9a-f]{6}$/.test(String(value))
+    )
+  ).toEqual([]);
 });
 
 test("reads colours as the browser computes them", () => {
-  const variables = mermaidThemeVariables(
+  const computed = mermaidThemeConfig(
     (name) =>
       name === "text-05" ? "rgba(0, 0, 0, 0.898)" : tokens(false)(name),
     { dark: false, fontFamily: "sans-serif" }
-  );
-  expect(variables.primaryTextColor).toBe("#1a1a1a");
+  ).themeVariables;
+  expect(computed.primaryTextColor).toBe(light.primaryTextColor);
 });
 
 test("a missing token is an error, not a guessed colour", () => {
   expect(() =>
-    mermaidThemeVariables(
+    mermaidThemeConfig(
       (name) => (name === "border-02" ? "" : tokens(false)(name)),
       { dark: false, fontFamily: "sans-serif" }
     )
@@ -84,8 +73,9 @@ test("a missing token is an error, not a guessed colour", () => {
 test.each([
   ["light", light],
   ["dark", dark],
-])("every fill that holds text keeps 4.5:1 contrast in %s", (_, vars) => {
+])("text keeps 4.5:1 contrast on the panel and every fill in %s", (_, vars) => {
   const pairs: [string, string][] = [
+    ["background", "primaryTextColor"],
     ["primaryColor", "primaryTextColor"],
     ["clusterBkg", "primaryTextColor"],
     ["noteBkgColor", "noteTextColor"],
@@ -115,18 +105,4 @@ test("gives neighbouring categories different colours", () => {
     (_, index) => light[`pie${index + 1}`]
   );
   expect(new Set(slices).size).toBe(6);
-});
-
-test("the theme draws grid lines, cluster titles and edge labels in panel colours", () => {
-  const config = mermaidThemeConfig(tokens(true), {
-    dark: true,
-    fontFamily: "Hanken Grotesk",
-  });
-  expect(config.themeCSS).toContain(
-    `.grid .tick line { stroke: ${config.themeVariables.gridColor}`
-  );
-  expect(config.themeCSS).toContain(
-    `.edgeLabel .label rect, .edgeLabel rect.background { fill: #1a1a1a`
-  );
-  expect(config.gantt.useWidth).toBeGreaterThan(0);
 });

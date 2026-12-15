@@ -6,14 +6,14 @@ import { parseCodeFence } from "@/lib/answerText/codeFence";
  * How the answer shows a Mermaid fence: `closed` as a diagram, `open` as
  * code until its closing fence arrives.
  */
-export type MermaidFenceState = "open" | "closed";
+type MermaidFenceState = "open" | "closed";
 
 type CodeNode = MarkdownAstNode & {
   lang?: string | null;
   meta?: string | null;
   position?: {
-    start: { line: number };
-    end: { line: number; column: number };
+    start: { line: number; offset?: number };
+    end: { line: number; offset?: number };
   };
 };
 
@@ -28,31 +28,50 @@ export function readMermaidFenceState(
  * Marks each Mermaid fence with `data-mermaid`: its language, read as for
  * any code block (` ```mermaid `, ` ```Mermaid `, ` ```mermaid:flow.mmd `,
  * ` ```flow.mermaid `), and whether a closing fence ended it. Every reader of
- * a fence (rendering, find in chat) takes the state from here.
+ * a fence (rendering, find in chat) takes the state from here. Reads the
+ * source text, so a caller passes it along with the tree.
  */
 export function remarkMermaidFences() {
-  return (tree: MarkdownAstNode) => {
+  return (tree: MarkdownAstNode, file: { value: unknown }) => {
+    const source = file.value;
+    if (typeof source !== "string") {
+      if (process.env.NODE_ENV !== "production")
+        throw new Error("remarkMermaidFences needs the markdown source");
+      return;
+    }
     const visit = (node: CodeNode) => {
       node.children?.forEach(visit);
+      const start = node.position?.start;
+      const end = node.position?.end;
       if (
         node.type !== "code" ||
-        !node.position ||
+        start?.offset === undefined ||
+        end?.offset === undefined ||
         parseCodeFence(
           node.lang ?? undefined,
           node.meta ?? undefined
         ).language?.toLowerCase() !== "mermaid"
       )
         return;
-      const { start, end } = node.position;
+      const opener = /`{3,}|~{3,}/y;
+      opener.lastIndex = start.offset;
+      const marker = opener.exec(source)?.[0] ?? "```";
+      // The last line, without its block quote markers and indent.
+      const lastLine = source
+        .slice(source.lastIndexOf("\n", end.offset - 1) + 1, end.offset)
+        .replace(/^(?:[ \t]*>)*[ \t]*/, "");
+      const closer = /^(`+|~+)[ \t]*\r?$/.exec(lastLine)?.[1];
       const contentLines = node.value
         ? node.value.split(/\r\n|\r|\n/).length
         : 0;
-      // Remark leaves the closing fence out of the value: a closed fence
-      // spans its opening line, its content and a closing line with text.
-      const state: MermaidFenceState =
-        end.column > 1 && end.line - start.line + 1 === contentLines + 2
-          ? "closed"
-          : "open";
+      // A closing fence ends it: its last line is one, and remark kept that
+      // line out of the content (a deeper indented one is content).
+      const closed =
+        closer !== undefined &&
+        closer[0] === marker[0] &&
+        closer.length >= marker.length &&
+        end.line - start.line + 1 === contentLines + 2;
+      const state: MermaidFenceState = closed ? "closed" : "open";
       node.data = {
         ...node.data,
         hProperties: { ...node.data?.hProperties, dataMermaid: state },

@@ -95,29 +95,30 @@ export function scopedDiagramCss(
     .join("\n");
 }
 
-const cache = new Map<
-  string,
-  { promise: Promise<MermaidRender>; result?: MermaidRender }
->();
+// Renders by source and theme, for the interface font they were drawn in.
+const cache = {
+  font: "",
+  entries: new Map<
+    string,
+    { promise: Promise<MermaidRender>; result?: MermaidRender }
+  >(),
+};
 // Mermaid keeps global state while it renders, so one render runs at a time.
 let queue: Promise<unknown> = Promise.resolve();
+// The latest `mermaid.render`, which can outlast our time limit: Mermaid
+// runs its renders one at a time too, so the next one waits for it.
+let mermaidRender: Promise<unknown> = Promise.resolve();
 let renderCount = 0;
-// The interface font of the latest render request.
-let lastFont = "";
+// A render that ran out of time: not a property of the source, so the next
+// request tries again.
+const TIMED_OUT = new Error("The diagram took too long to render");
 
-function cacheKey(source: string, theme: MermaidTheme, font: string): string {
-  return `${theme}\n${font}\n${source}`;
-}
-
-/**
- * The finished render of `source` in `theme`, if one is cached for the
- * interface font of the latest request. Only reads.
- */
+/** The finished render of `source` in `theme`, if one is cached. Only reads. */
 export function cachedMermaid(
   source: string,
   theme: MermaidTheme
 ): MermaidRender | undefined {
-  return cache.get(cacheKey(source, theme, lastFont))?.result;
+  return cache.entries.get(`${theme}\n${source}`)?.result;
 }
 
 async function renderNow(
@@ -139,14 +140,12 @@ async function renderNow(
     : "light";
   const style = getComputedStyle(document.documentElement);
   // Token values can be any CSS colour (`gray`, `#fff9`): the browser
-  // computes each one to rgb() on a probe.
+  // computes each one to rgb() on a probe. A theme error rejects, like a
+  // failed import: it is not a property of the source.
   const probe = document.body.appendChild(document.createElement("span"));
-
-  renderCount += 1;
-  const id = `onyx-mermaid-${renderCount}`;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let config: ReturnType<typeof mermaidThemeConfig>;
   try {
-    const config = mermaidThemeConfig(
+    config = mermaidThemeConfig(
       (name) => {
         const value = style.getPropertyValue(`--${name}`).trim();
         if (!value) return "";
@@ -155,39 +154,46 @@ async function renderNow(
       },
       { dark: theme === "dark", fontFamily }
     );
+  } finally {
     probe.remove();
-    mermaid.initialize({
-      ...config,
-      startOnLoad: false,
-      securityLevel: "strict",
-      suppressErrorRendering: true,
-      // SVG text, so the sanitizer keeps every label.
-      htmlLabels: false,
-      // A source's `%%{init}%%` cannot change these: script, HTML labels and
-      // its own CSS would reach the page, and the rest keeps the Onyx look.
-      secure: [
-        "secure",
-        "securityLevel",
-        "startOnLoad",
-        "maxTextSize",
-        "suppressErrorRendering",
-        "maxEdges",
-        "htmlLabels",
-        "themeCSS",
-        "themeVariables",
-        "theme",
-        "look",
-        "fontFamily",
-        "altFontFamily",
-      ],
-    });
+  }
+  await mermaidRender;
+  mermaid.initialize({
+    ...config,
+    startOnLoad: false,
+    securityLevel: "strict",
+    suppressErrorRendering: true,
+    // SVG text, so the sanitizer keeps every label.
+    htmlLabels: false,
+    // A source's `%%{init}%%` cannot change these: script, HTML labels and
+    // its own CSS would reach the page, and the rest keeps the Onyx look.
+    secure: [
+      "secure",
+      "securityLevel",
+      "startOnLoad",
+      "maxTextSize",
+      "suppressErrorRendering",
+      "maxEdges",
+      "htmlLabels",
+      "themeCSS",
+      "themeVariables",
+      "theme",
+      "look",
+      "fontFamily",
+      "altFontFamily",
+    ],
+  });
+
+  renderCount += 1;
+  const id = `onyx-mermaid-${renderCount}`;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const rendering = mermaid.render(id, source);
+    mermaidRender = rendering.catch(() => undefined);
     const { svg } = await Promise.race([
-      mermaid.render(id, source),
+      rendering,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error("")),
-          MERMAID_RENDER_TIMEOUT_MS
-        );
+        timer = setTimeout(() => reject(TIMED_OUT), MERMAID_RENDER_TIMEOUT_MS);
       }),
     ]);
     // The sanitizer drops HTML labels (math, some diagram types): showing
@@ -213,26 +219,35 @@ async function renderNow(
           node.removeAttributeNode(attribute);
       }
     }
+    // Best effort on Mermaid's markup, which can change: each fix applies
+    // only where the markup has the shape it expects.
     const labelY = (label: Element) =>
-      /translate\([^,]*,\s*([^)]+)\)/.exec(
+      /^translate\([^,]*,\s*([^)]+)\)$/.exec(
         label.getAttribute("transform") ?? ""
-      )?.[1] ?? "0";
+      )?.[1];
     // Mermaid sets a state's label at the start of its box: centre it.
     for (const label of Array.from(
       element.querySelectorAll(".statediagram-state > g.label")
     )) {
-      label.setAttribute("transform", `translate(0, ${labelY(label)})`);
+      const y = labelY(label);
+      if (y === undefined) continue;
+      label.setAttribute("transform", `translate(0, ${y})`);
       for (const text of Array.from(label.querySelectorAll("text, tspan")))
         text.setAttribute("text-anchor", "middle");
     }
     // A subgraph's title sits at its top start, out of the way of the edges
     // that enter the subgraph's middle.
     for (const cluster of Array.from(element.querySelectorAll(".cluster"))) {
-      const box = cluster.querySelector(":scope > rect");
+      const left = Number(
+        cluster.querySelector(":scope > rect")?.getAttribute("x") ?? NaN
+      );
       const label = cluster.querySelector(":scope > .cluster-label");
-      if (!box || !label) continue;
-      const x = Number(box.getAttribute("x") ?? 0) + CLUSTER_TITLE_INSET;
-      label.setAttribute("transform", `translate(${x}, ${labelY(label)})`);
+      const y = label && labelY(label);
+      if (!label || y === undefined || Number.isNaN(left)) continue;
+      label.setAttribute(
+        "transform",
+        `translate(${left + CLUSTER_TITLE_INSET}, ${y})`
+      );
     }
     for (const sheet of Array.from(element.querySelectorAll("style"))) {
       const parsed = new CSSStyleSheet();
@@ -267,6 +282,7 @@ async function renderNow(
       theme,
     };
   } catch (error) {
+    if (error === TIMED_OUT) throw error;
     const message =
       error instanceof Error
         ? error.message
@@ -285,7 +301,6 @@ async function renderNow(
     };
   } finally {
     clearTimeout(timer);
-    probe.remove();
     // Mermaid leaves its scratch nodes in the body when a render fails.
     for (const scratch of [id, `d${id}`, `i${id}`]) {
       document.getElementById(scratch)?.remove();
@@ -296,8 +311,10 @@ async function renderNow(
 /**
  * Renders `source` to SVG with Mermaid, which loads on first use. Renders
  * run one at a time, each in its own task and for at most
- * `MERMAID_RENDER_TIMEOUT_MS`. They are cached by source, theme and
- * interface font, so a remount or a second view never renders again.
+ * `MERMAID_RENDER_TIMEOUT_MS` of its own time; one that runs out of time
+ * rejects and is not cached. Renders are cached by source and theme, and
+ * the cache empties when the interface font changes, so a remount or a
+ * second view never renders again.
  */
 export function renderMermaid(
   source: string,
@@ -307,12 +324,15 @@ export function renderMermaid(
     getComputedStyle(document.documentElement)
       .getPropertyValue("--font-interface")
       .trim() || "sans-serif";
-  lastFont = fontFamily;
-  const key = cacheKey(source, theme, fontFamily);
-  const cached = cache.get(key);
+  if (fontFamily !== cache.font) {
+    cache.entries.clear();
+    cache.font = fontFamily;
+  }
+  const key = `${theme}\n${source}`;
+  const cached = cache.entries.get(key);
   if (cached) {
-    cache.delete(key);
-    cache.set(key, cached);
+    cache.entries.delete(key);
+    cache.entries.set(key, cached);
     return cached.promise;
   }
   const task = () => renderNow(source, fontFamily);
@@ -321,21 +341,18 @@ export function renderMermaid(
   const entry: { promise: Promise<MermaidRender>; result?: MermaidRender } = {
     promise: run.then(({ render }) => render),
   };
-  cache.set(key, entry);
-  run.then(
-    (done) => {
-      entry.result = done.render;
-      // Drawn in another theme than asked for: not this key's render.
-      if (done.theme !== theme && cache.get(key) === entry) cache.delete(key);
-    },
-    // A failed import is not a property of the source: try again next time.
-    () => {
-      if (cache.get(key) === entry) cache.delete(key);
-    }
-  );
-  const oldest = cache.keys().next().value;
-  if (cache.size > MERMAID_CACHE_LIMIT && oldest !== undefined) {
-    cache.delete(oldest);
+  const forget = () => {
+    if (cache.entries.get(key) === entry) cache.entries.delete(key);
+  };
+  cache.entries.set(key, entry);
+  run.then((done) => {
+    entry.result = done.render;
+    // Drawn in another theme than asked for: not this key's render.
+    if (done.theme !== theme) forget();
+  }, forget);
+  const oldest = cache.entries.keys().next().value;
+  if (cache.entries.size > MERMAID_CACHE_LIMIT && oldest !== undefined) {
+    cache.entries.delete(oldest);
   }
   return entry.promise;
 }

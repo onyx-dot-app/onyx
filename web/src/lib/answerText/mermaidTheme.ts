@@ -16,8 +16,6 @@ const DARK_HUE_WEIGHT = 0.42;
 
 /** Design tokens for each colour role, as `[light, dark]`. */
 const ROLE_TOKENS = {
-  // The code panel's surface (`styles.css`).
-  surface: ["answer-code-surface", "answer-code-surface"],
   text: ["text-05", "text-05"],
   mutedText: ["text-04", "text-04"],
   line: ["text-03", "text-03"],
@@ -37,15 +35,17 @@ const RGB_COLOR =
   /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+)(%?))?\s*\)$/i;
 
 /**
- * Mermaid `base` theme variables built from Onyx design tokens: `token`
- * gives a token's colour by name, without `--`, as `#hex` or as a browser
- * computes it (`rgb()`, `rgba()`). Diagrams use the app's surfaces, borders,
- * text colours and font. A missing token is an error.
+ * Mermaid's theme, CSS and type settings for Onyx, built from the design
+ * tokens: `token` gives a token's colour by name, without `--`, as `#hex`
+ * or as a browser computes it (`rgb()`, `rgba()`); a missing token is an
+ * error. Diagrams use the app's surfaces, borders, text colours and font,
+ * one text size and one title style across diagram types, and wide types
+ * lay out to the chat column.
  */
-export function mermaidThemeVariables(
+export function mermaidThemeConfig(
   token: (name: string) => string,
   { dark, fontFamily }: { dark: boolean; fontFamily: string }
-): Record<string, string | boolean> {
+) {
   const value = (name: string): string => {
     const found = token(name).trim();
     if (!found) throw new Error(`The design token --${name} has no value`);
@@ -71,7 +71,8 @@ export function mermaidThemeVariables(
         : digits;
     return (full.match(/../g) ?? []).map((pair) => parseInt(pair, 16));
   };
-  const backdrop = channels(value(ROLE_TOKENS.surface[dark ? 1 : 0]));
+  // The surface of a code panel in answer text (`styles.css`).
+  const backdrop = channels(value("answer-code-surface"));
   // Opaque, painted over the panel at `weight`: Mermaid derives shades from
   // its colours, which goes wrong for translucent ones such as the text
   // tokens.
@@ -96,7 +97,7 @@ export function mermaidThemeVariables(
       : color(`theme-${name}-02`);
   const accent = (name: string) => color(`theme-${name}-05`);
 
-  const background = role("surface");
+  const background = color("answer-code-surface");
   const text = role("text");
   const mutedText = role("mutedText");
   const line = role("line");
@@ -116,7 +117,7 @@ export function mermaidThemeVariables(
     categories[`fillType${index}`] = hue(name);
   }
 
-  return {
+  const themeVariables: Record<string, string | boolean> = {
     darkMode: dark,
     background,
     fontFamily,
@@ -214,20 +215,7 @@ export function mermaidThemeVariables(
     pieOuterStrokeWidth: "1px",
     pieOpacity: "1",
   };
-}
-
-/**
- * Mermaid's theme, CSS and type settings for Onyx: colours from the design
- * tokens (see `mermaidThemeVariables`), the app's font, one text size and
- * one title style across diagram types, and wide types laid out to the chat
- * column.
- */
-export function mermaidThemeConfig(
-  token: (name: string) => string,
-  { dark, fontFamily }: { dark: boolean; fontFamily: string }
-) {
-  const themeVariables = mermaidThemeVariables(token, { dark, fontFamily });
-  const { background, titleColor, lineColor, gridColor } = themeVariables;
+  const { titleColor, lineColor, gridColor } = themeVariables;
   return {
     theme: "base",
     look: "neo",

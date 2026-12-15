@@ -577,8 +577,9 @@
   fence renders as a diagram in the code panel (`lib/answerText/mermaidBlock.tsx`),
   in every view built on `lib/answerText/remarkPlugins.ts:markdownRemarkPlugins`:
   answers, deep research reports, markdown file previews and `MinimalMarkdown`.
-  Each view gets its own plugin list, because unified merges a plugin's
-  repeated options into the shared object. `remarkMermaidFences` is the one
+  A plugin list never names the same plugin twice, because unified merges
+  the second options into the first object; a view that needs other math
+  options builds its own list with `markdownRemarkPlugins(...)`. `remarkMermaidFences` is the one
   place that decides a fence is Mermaid (its parsed language, so
   `mermaid:flow.mmd` and `flow.mermaid` count) and whether a closing fence
   ended it (from remark's own node); `AnswerCodeBlock` and find in chat read
@@ -590,16 +591,19 @@
   pan, zoom (wheel, pinch, buttons, + / - / 0, arrow keys) and Download SVG;
   it opens no smaller than the inline diagram. `lib/answerText/mermaid.ts`
   imports `mermaid` on first use, renders one diagram per task with a time
-  limit, keeps `%%{init}%%` from changing security, HTML labels, theme or CSS,
-  drops a diagram that needs HTML labels (it shows as code with a notice),
-  sanitizes the SVG (DOMPurify, no outside links), keeps only CSS rules
-  scoped to the diagram (`scopedDiagramCss`), and keeps the 64 most recently
-  requested renders by source, theme and interface font.
+  limit (a render that runs out of time is not cached), keeps `%%{init}%%`
+  from changing security, HTML labels, theme or CSS, drops a diagram that
+  needs HTML labels (it shows as code with a notice), sanitizes the SVG
+  (DOMPurify, no outside links), keeps only CSS rules scoped to the diagram
+  (`scopedDiagramCss`), and keeps the 64 most recently requested renders by
+  source and theme; the cache empties when the interface font changes.
   `lib/answerText/mermaidTheme.ts` maps the design tokens and the panel
   surface (`--answer-code-surface` in `lib/answerText/styles.css`) to the
-  Mermaid theme. Message copy keeps the source as a code block. The default
-  system prompt (`backend/onyx/prompts/chat_prompts.py`) tells the model that
-  Mermaid blocks render.
+  Mermaid theme. Message copy keeps the source as a code block. In a turn from the web
+  app or the Chrome extension, the default system prompt's
+  `{{DIAGRAM_GUIDANCE}}` (`backend/onyx/prompts/chat_prompts.py`) tells the
+  model that Mermaid blocks render (`backend/onyx/chat/agent.py:DIAGRAM_CLIENT_ORIGINS`);
+  other clients show the source as code and get nothing.
 - **A user rates, copies or shares an answer.** Copy renders rich text from the answer Markdown
   so code and tables keep their structure without chat controls. Its plain text
   uses tabs between table cells so a spreadsheet keeps the columns. Each answer table

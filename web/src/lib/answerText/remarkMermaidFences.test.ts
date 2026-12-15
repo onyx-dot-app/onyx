@@ -16,7 +16,7 @@ function fenceStates(markdown: string): (string | boolean | undefined)[] {
     if (node.type === "code") states.push(node.data?.hProperties?.dataMermaid);
     node.children?.forEach(visit);
   };
-  visit(parser.runSync(parser.parse(markdown)));
+  visit(parser.runSync(parser.parse(markdown), markdown));
   return states;
 }
 
@@ -64,6 +64,16 @@ test.each([
   ["a closing fence with a CRLF", "```mermaid\r\na\r\n```\r\n", ["closed"]],
   // Its block quote ended it without a closing fence.
   ["a fence that its container ends", "> ```mermaid\n> a\n\nAfter", ["open"]],
+  [
+    "a quoted fence with a blank quoted line",
+    "> ```mermaid\n> flowchart LR\n>   A-->B\n>\n",
+    ["open"],
+  ],
+  [
+    "a fence in a list in a block quote",
+    "> - ```mermaid\n>   flowchart LR\n>   A-->B\n>\n",
+    ["open"],
+  ],
   ["only the opening line", "```mermaid", ["open"]],
   ["a fence still streaming", "```mermaid\ngraph TD\n  A --", ["open"]],
   ["a fence ending in a newline", "```mermaid\ngraph TD\n", ["open"]],
@@ -78,4 +88,11 @@ test.each([
   ["other languages", "```ts\nconst x", [undefined]],
 ])("%s", (_name, markdown, expected) => {
   expect(fenceStates(markdown)).toEqual(expected);
+});
+
+test("without the source it fails loudly", () => {
+  const markdown = "```mermaid\na\n```";
+  expect(() => parser.runSync(parser.parse(markdown))).toThrow(
+    "remarkMermaidFences needs the markdown source"
+  );
 });

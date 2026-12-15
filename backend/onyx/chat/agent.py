@@ -217,6 +217,7 @@ class ChatFeature(AgentFeature):
         question_tool: Callable[[QuestionShape], QuestionTool] | None = None,
         schedule_tools: Callable[[ScheduleShape, str], list[Tool]] | None = None,
         shows_command_approvals: bool = False,
+        renders_diagrams: bool = False,
         timezone: str = "UTC",
         attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
         agent_types: Sequence[AgentType] = (),
@@ -229,7 +230,8 @@ class ChatFeature(AgentFeature):
         model's tool family (LLMConfig.tool_family) selects the shapes of the
         code mode tools, the agent tools, the question tool and the scheduled
         task tools. `shows_command_approvals`: a client streams this agent's
-        progress (`ToolContext`). `timezone` is the user's IANA time zone,
+        progress (`ToolContext`). `renders_diagrams`: that client renders
+        Mermaid code blocks, so the prompt says so. `timezone` is the user's IANA time zone,
         for the date in the prompt and for new tasks. `agent_types`: the
         typed agents the spawn tool can start. `definition`: the agent's own
         type, which bounds its tools and steps and gives its prompt. Its
@@ -239,6 +241,7 @@ class ChatFeature(AgentFeature):
         if definition is not None:
             tools = [tool for tool in tools if definition.offers(_names(tool.name))]
         self.shows_command_approvals = shows_command_approvals
+        self.renders_diagrams = renders_diagrams
         self.timezone = timezone
         tool_family = llm.config.tool_family
         agent_shape = AGENT_SHAPES[tool_family]
@@ -578,6 +581,7 @@ class ChatFeature(AgentFeature):
             session_files_prompt=self.session_files_prompt,
             request_context=self.additional_context,
             reminders_enabled=self.reminders_enabled,
+            renders_diagrams=self.renders_diagrams,
             timezone=self.timezone,
             elapsed_seconds=max(0.0, time.monotonic() - self.started),
             citation_sources=self.citation_processor.citation_to_doc,
@@ -717,6 +721,7 @@ class ChatFeature(AgentFeature):
             preferred_tool=self.preferred_tool,
             called_name=self.called_name,
             code_mode_run_name=self.code_mode_run_name,
+            renders_diagrams=self.renders_diagrams,
             timezone=self.timezone,
         )
         input_messages = list(received.messages)
@@ -840,6 +845,14 @@ class ChatFeature(AgentFeature):
         return self.code_cells.suspend(results)
 
 
+# Clients that render Mermaid code blocks in answers: the web chat, also in
+# the Chrome extension. The desktop launcher, mobile, the Slack and Discord
+# bots, the widget and API callers show the source as code.
+DIAGRAM_CLIENT_ORIGINS = frozenset(
+    {MessageOrigin.WEBAPP, MessageOrigin.CHROME_EXTENSION}
+)
+
+
 def build_chat_agent(
     state: AgentState,
     agent_id: str | None,
@@ -918,6 +931,9 @@ def build_chat_agent(
         shows_command_approvals=setup.new_msg_req.stream
         and not is_subagent
         and setup.new_msg_req.origin is not MessageOrigin.DESKTOP,
+        # A subagent's answer goes to its parent, not to a client.
+        renders_diagrams=not is_subagent
+        and setup.new_msg_req.origin in DIAGRAM_CLIENT_ORIGINS,
     )
     agent = feature.agent(
         state,
