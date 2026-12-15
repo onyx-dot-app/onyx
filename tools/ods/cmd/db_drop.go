@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
@@ -70,10 +71,18 @@ func resolveDBContainerTarget() (devstack.Target, string, *postgres.Config, erro
 		return target, "", nil, err
 	}
 	config := postgres.NewConfigFromEnvironment(append(fileEnv, os.Environ()...))
+	// The stack's state names the database of an own-data stack, as for its
+	// migrations; .vscode/.env can be stale or edited.
+	if database := target.Data["POSTGRES_DB"]; database != "" {
+		config.Database = database
+	}
+	if port := target.Ports["POSTGRES_HOST_PORT"]; target.Data != nil && port > 0 {
+		config.Port = strconv.Itoa(port)
+	}
 	if !target.Managed && !postgres.IsLoopbackHost(config.Host) {
 		return target, "", nil, fmt.Errorf("POSTGRES_HOST in the checkout environment selects a network database; container-only drop, dump and restore are not supported")
 	}
-	container, err := docker.FindPostgresContainer(target.Project)
+	container, err := docker.FindPostgresContainer(target.ContainerProject())
 	if err != nil {
 		return target, "", nil, fatalErrorf("Failed to find PostgreSQL container: %w", err)
 	}

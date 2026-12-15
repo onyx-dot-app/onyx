@@ -12,8 +12,11 @@ import (
 )
 
 func runtimeMode() devstack.Mode {
-	if rootIsolated {
+	switch {
+	case rootIsolated:
 		return devstack.Isolated
+	case rootOwnData:
+		return devstack.OwnData
 	}
 	return devstack.Shared
 }
@@ -24,6 +27,16 @@ func resolveRuntimeTarget() (devstack.Target, error) {
 		return devstack.Target{}, err
 	}
 	return devstack.ResolveTarget(cwd, flagProjectName(), runtimeMode())
+}
+
+// requireOwnContainers refuses a command that changes or reads the
+// containers of the target's own project when the target is an own-data
+// stack, which has none.
+func requireOwnContainers(target devstack.Target) error {
+	if target.Mode == devstack.OwnData {
+		return fmt.Errorf("own-data stacks have no containers of their own; they share the servers project %s, which 'ods --own-data stack up' manages", devstack.ServersProject)
+	}
+	return nil
 }
 
 func stackForTarget(target devstack.Target) *devstack.Stack {

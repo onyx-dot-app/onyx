@@ -42,3 +42,19 @@ func TestLoadAndUpsert(t *testing.T) {
 		t.Error("missing file did not error")
 	}
 }
+
+func TestRemoveDropsOnlyTheKeys(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".env")
+	if err := os.WriteFile(path, []byte("A=1\nAB=2\nB=3\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Remove(path, "A", "B"); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(path); string(data) != "AB=2\n" {
+		t.Errorf("after remove: %q", data)
+	}
+	if err := Remove(filepath.Join(t.TempDir(), "missing.env"), "A"); err == nil {
+		t.Error("remove from a missing file succeeded")
+	}
+}

@@ -223,3 +223,44 @@ func TestDBMutationsRejectAnotherManagedOwner(t *testing.T) {
 		})
 	}
 }
+
+func TestDBDropOfAnOwnDataStackUsesItsDatabaseOnTheServers(t *testing.T) {
+	binDir := dbSetup(t)
+	rootIsolated, rootOwnData = false, true
+	t.Cleanup(func() { rootOwnData = false })
+	root, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stack, err := devstack.Open(root, "", devstack.OwnData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stack.WriteState(&devstack.State{Servers: devstack.ServersProject, RedisDB: 16, Ports: map[string]int{"POSTGRES_HOST_PORT": 5600}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, ".vscode"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".vscode", ".env"), []byte("POSTGRES_DB=stale_db\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, calls := dbFakeDocker(t, binDir, "")
+	if err := runDBDrop(&DBDropOptions{Yes: true}); err != nil {
+		t.Fatal(err)
+	}
+	database := strings.ReplaceAll(stack.Project, "-", "_")
+	execs := dbDockerExecs(calls())
+	if len(execs) == 0 {
+		t.Fatal("no database statements ran")
+	}
+	for _, call := range execs {
+		line := strings.Join(call, " ")
+		if !strings.Contains(line, devstack.ServersProject+"-relational_db-1") || strings.Contains(line, "stale_db") {
+			t.Fatalf("drop did not target the stack's database on the servers: %v", call)
+		}
+	}
+	if last := strings.Join(execs[len(execs)-1], " "); !strings.Contains(last, "CREATE DATABASE "+database) {
+		t.Fatalf("recreated %q, want %s", last, database)
+	}
+}

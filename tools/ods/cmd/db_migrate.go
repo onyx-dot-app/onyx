@@ -104,8 +104,11 @@ func lockStoppedMigrationTarget(target devstack.Target, mutating bool) (func(), 
 				if service.PID > 0 || service.PGID > 0 {
 					release()
 					prefix := "ods"
-					if target.Mode == devstack.Isolated {
+					switch target.Mode {
+					case devstack.Isolated:
 						prefix += " --isolated"
+					case devstack.OwnData:
+						prefix += " --own-data"
 					}
 					return nil, fmt.Errorf("project %s has managed services; run '%s stack stop' before manual migrations, or use '%s stack up' for a safe upgrade", target.Project, prefix, prefix)
 				}

@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/devstack"
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/docker"
+	"github.com/onyx-dot-app/onyx/tools/ods/internal/dotenv"
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/paths"
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/prompt"
 )
@@ -58,6 +58,9 @@ func runEnv(dryRun bool) error {
 	if err != nil {
 		return err
 	}
+	if err := requireOwnContainers(target); err != nil {
+		return err
+	}
 	release, err := lockRuntimeTarget(target, false)
 	if err != nil {
 		return err
@@ -102,7 +105,7 @@ func runEnv(dryRun bool) error {
 	}
 	// Dev runs the object store only, so a legacy endpoint left by an earlier
 	// ods would only make the app fail over to a MinIO that never starts.
-	if err := removeEnvKey(envPath, legacyEndpointVar); err != nil {
+	if err := dotenv.Remove(envPath, legacyEndpointVar); err != nil {
 		return fatalErrorf("Failed to update %s: %w", envPath, err)
 	}
 
@@ -138,21 +141,4 @@ func queryContainerPorts(projName string, modelServerPort int) *docker.ResolvedP
 	}
 
 	return resolved
-}
-
-// removeEnvKey drops every "KEY=" line from a dotenv file.
-func removeEnvKey(envPath, key string) error {
-	data, err := os.ReadFile(envPath)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", envPath, err)
-	}
-
-	prefix := key + "="
-	var kept []string
-	for _, line := range strings.Split(string(data), "\n") {
-		if !strings.HasPrefix(line, prefix) {
-			kept = append(kept, line)
-		}
-	}
-	return os.WriteFile(envPath, []byte(strings.Join(kept, "\n")), 0644)
 }

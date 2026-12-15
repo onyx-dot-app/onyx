@@ -28,10 +28,11 @@ func ModelServerProject(image string) string {
 	return modelServerProjectPrefix + hex.EncodeToString(sum[:])[:8]
 }
 
-// modelServerDir holds the lock and is the lease owner of a shared model
-// server. It is the infrastructure lock directory of the project, so
+// sharedProjectDir holds the lock and is the lease owner of a project that
+// stacks share, such as a shared model server or the shared servers. It is
+// the infrastructure lock directory of the project, so
 // `ods stack down --project` takes the same lock.
-func modelServerDir(registry *Registry, project string) string {
+func sharedProjectDir(registry *Registry, project string) string {
 	return filepath.Join(registry.Dir, projectsDirName, ProjectName(project))
 }
 
@@ -76,7 +77,7 @@ func (s *Stack) useModelServer(ctx context.Context, p Provider, st *State, opts 
 			return err
 		}
 	}
-	dir := modelServerDir(s.Registry, project)
+	dir := sharedProjectDir(s.Registry, project)
 	release, err := (&Stack{StateDir: dir}).Lock(ctx, "model server lifecycle", opts.LockWait)
 	if err != nil {
 		return err
@@ -85,25 +86,13 @@ func (s *Stack) useModelServer(ctx context.Context, p Provider, st *State, opts 
 	// Another stack can start or stop the server until this lock is held.
 	_, req, healthy = p.ModelServer()
 	running := req.Fixed > 0
-	// The server owns its leased port while stacks use it, because their
-	// running services call that port. It moves only when it has no users.
-	req.Running = true
+	var users []*State
 	if !running {
-		users, err := modelServerUsers(s.Registry, project, s.StateDir)
-		if err != nil {
+		if users, err = stackUsers(s.Registry, s.StateDir, usesModelServer(project), false); err != nil {
 			return err
-		}
-		leases, err := s.Registry.Leases()
-		if err != nil {
-			return err
-		}
-		for _, lease := range leases {
-			if len(users) > 0 && lease.Root == dir && lease.Name == req.Name {
-				req.Fixed = lease.Port
-			}
 		}
 	}
-	ports, err := s.Registry.LeaseFor(dir, dir, []PortRequest{req})
+	ports, err := s.Registry.leaseShared(dir, []PortRequest{req}, len(users) > 0)
 	if err != nil {
 		return err
 	}
@@ -120,41 +109,55 @@ func (s *Stack) useModelServer(ctx context.Context, p Provider, st *State, opts 
 // stack that only stopped its application keeps its containers, so it keeps
 // the server. The record stays until this succeeds, so a retry finds it.
 func (s *Stack) leaveModelServer(ctx context.Context, st *State, down ComposeDownFunc, wait time.Duration) error {
-	project := st.ModelServer
-	if project == "" {
+	if st.ModelServer == "" {
 		return nil
 	}
-	dir := modelServerDir(s.Registry, project)
-	release, err := (&Stack{StateDir: dir}).Lock(ctx, "model server lifecycle", wait)
-	if err != nil {
+	if err := s.leaveShared(ctx, st.ModelServer, usesModelServer(st.ModelServer), down, wait); err != nil {
 		return err
-	}
-	defer release()
-	users, err := modelServerUsers(s.Registry, project, s.StateDir)
-	if err != nil {
-		return err
-	}
-	if len(users) == 0 {
-		if err := down(ctx, project, false); err != nil {
-			return err
-		}
-		if err := s.Registry.Release(dir); err != nil {
-			return err
-		}
 	}
 	st.ModelServer = ""
 	return s.WriteState(st)
 }
 
-// modelServerUsers lists the projects of the stacks, other than the one in
-// exceptStateDir, that record the shared model server project and whose
-// containers run. Like `ods stack ls`, it skips a record it cannot read.
-func modelServerUsers(registry *Registry, project, exceptStateDir string) ([]string, error) {
+// leaveShared stops a shared project and releases its leases when no stack
+// other than s uses it. It holds the project's lock.
+func (s *Stack) leaveShared(ctx context.Context, project string, uses func(*State) (bool, error), down ComposeDownFunc, wait time.Duration) error {
+	dir := sharedProjectDir(s.Registry, project)
+	release, err := (&Stack{StateDir: dir}).Lock(ctx, "shared project lifecycle", wait)
+	if err != nil {
+		return err
+	}
+	defer release()
+	users, err := stackUsers(s.Registry, s.StateDir, uses, false)
+	if err != nil || len(users) > 0 {
+		return err
+	}
+	if err := down(ctx, project, false); err != nil {
+		return err
+	}
+	return s.Registry.Release(dir)
+}
+
+// usesModelServer reports whether a stack records the shared model server
+// project and the containers that serve the stack run.
+func usesModelServer(project string) func(*State) (bool, error) {
+	return func(st *State) (bool, error) {
+		if st.ModelServer != project {
+			return false, nil
+		}
+		return projectContainersRunning(st.infraProject())
+	}
+}
+
+// stackUsers returns the states of the stacks, other than the one in
+// exceptStateDir, for which uses reports true. Like `ods stack ls`, it skips
+// a record it cannot read, unless strict is set.
+func stackUsers(registry *Registry, exceptStateDir string, uses func(*State) (bool, error), strict bool) ([]*State, error) {
 	owners, err := readOwners(registry)
 	if err != nil {
 		return nil, err
 	}
-	var users []string
+	var users []*State
 	for _, owner := range owners {
 		err := owner.Err
 		if err == nil && owner.StateDir == exceptStateDir {
@@ -164,20 +167,42 @@ func modelServerUsers(registry *Registry, project, exceptStateDir string) ([]str
 		if err == nil {
 			user, err = (&Stack{StateDir: owner.StateDir}).ReadState()
 		}
+		if err != nil && strict {
+			return nil, fmt.Errorf("read the stack record %s: %w", owner.Path, err)
+		}
 		if err != nil {
-			log.Warnf("Skipping a stack record while checking the users of %s: %v", project, err)
+			log.Warnf("Skipping a stack record while checking the users of a shared project: %v", err)
 			continue
 		}
-		if user == nil || user.ModelServer != project {
+		if user == nil {
 			continue
 		}
-		running, err := projectContainersRunning(user.Project)
+		used, err := uses(user)
 		if err != nil {
 			return nil, err
 		}
-		if running {
-			users = append(users, user.Project)
+		if used {
+			users = append(users, user)
 		}
 	}
 	return users, nil
+}
+
+// leaseShared leases the ports of a shared project to its directory. While
+// stacks use the project, it keeps its leased ports, because their running
+// services call those ports. The ports move only when it has no users.
+func (r *Registry) leaseShared(dir string, reqs []PortRequest, inUse bool) (map[string]int, error) {
+	leases, err := r.Leases()
+	if err != nil {
+		return nil, err
+	}
+	for i := range reqs {
+		reqs[i].Running = true
+		for _, lease := range leases {
+			if inUse && reqs[i].Fixed == 0 && lease.Root == dir && lease.Name == reqs[i].Name {
+				reqs[i].Fixed = lease.Port
+			}
+		}
+	}
+	return r.LeaseFor(dir, dir, reqs)
 }

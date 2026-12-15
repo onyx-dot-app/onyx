@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -47,10 +48,21 @@ const (
 	Shared   Mode = "shared"
 	Isolated Mode = "isolated"
 	Frontend Mode = "frontend"
+	// OwnData runs the application of one checkout on the shared servers,
+	// with its own database, index names, object-store bucket and Redis
+	// databases.
+	OwnData Mode = "own-data"
 	// SharedModelServer marks the inventory row of a model server project
 	// that stacks share. It is not a mode of a worktree stack.
 	SharedModelServer Mode = "model-server"
+	// SharedServers marks the inventory row of the servers project that
+	// own-data stacks share. It is not a mode of a worktree stack.
+	SharedServers Mode = "servers"
 )
+
+// dataProjectName matches a project that can name a database, an index
+// prefix and an object-store bucket.
+var dataProjectName = regexp.MustCompile(`^[a-z][a-z0-9_-]{1,61}[a-z0-9]$`)
 
 // Stack identifies a checkout and its selected lifecycle state.
 type Stack struct {
@@ -68,7 +80,7 @@ type Stack struct {
 
 // Open resolves the selected mode and retains its saved project unless overridden.
 func Open(dir, project string, mode Mode) (*Stack, error) {
-	if mode != Shared && mode != Isolated && mode != Frontend {
+	if mode != Shared && mode != Isolated && mode != Frontend && mode != OwnData {
 		return nil, fmt.Errorf("unknown stack mode %q", mode)
 	}
 	root, err := gitOutput(dir, "rev-parse", "--show-toplevel")
@@ -94,8 +106,11 @@ func Open(dir, project string, mode Mode) (*Stack, error) {
 			return nil, err
 		}
 		projectRoot = root
-		if mode == Frontend {
+		switch mode {
+		case Frontend:
 			stateDir += "-frontend"
+		case OwnData:
+			stateDir += "-own-data"
 		}
 	}
 	s := &Stack{Root: root, StateDir: stateDir, Mode: mode, ProjectExplicit: project != ""}
@@ -104,13 +119,24 @@ func Open(dir, project string, mode Mode) (*Stack, error) {
 		return nil, err
 	}
 	if project == "" {
-		if st != nil && st.Project != "" {
+		switch {
+		case st != nil && st.Project != "":
 			project = st.Project
-		} else {
+		case mode == OwnData:
+			// The prefix keeps the project apart from the isolated project
+			// of the same worktree. The hash comes first, so the names stay
+			// unique when a tool shortens them, as the integration tests do
+			// for their database templates.
+			name := ProjectName(projectRoot)
+			project = "data-" + name[len(name)-8:] + "-" + name[:len(name)-9]
+		default:
 			project = ProjectName(projectRoot)
 		}
 	}
 	s.Project = docker.NormalizeProjectName(project)
+	if mode == OwnData && !dataProjectName.MatchString(s.Project) {
+		return nil, fmt.Errorf("project %q cannot name own data: use 3 to 63 lowercase letters, digits, '-' or '_', starting with a letter and ending with a letter or digit", s.Project)
+	}
 	return s, nil
 }
 
@@ -158,9 +184,33 @@ type State struct {
 	Errors        []string        `json:"errors,omitempty"`
 	// ModelServer is the Compose project of the shared model server that the
 	// stack's services use, or "" when the stack uses none.
-	ModelServer string            `json:"model_server,omitempty"`
-	UpdatedAt   time.Time         `json:"updated_at"`
-	Extra       map[string]string `json:"extra,omitempty"`
+	ModelServer string `json:"model_server,omitempty"`
+	// Servers is the Compose project of the shared servers that hold the
+	// data of an own-data stack, or "" when the stack runs its own
+	// containers or is down.
+	Servers string `json:"servers,omitempty"`
+	// RedisDB is the first of the three Redis databases of an own-data
+	// stack on the shared servers.
+	RedisDB   int               `json:"redis_db,omitempty"`
+	UpdatedAt time.Time         `json:"updated_at"`
+	Extra     map[string]string `json:"extra,omitempty"`
+}
+
+// dataEnv names the data of an own-data stack on the shared servers, or is
+// nil when the stack has none there.
+func (st *State) dataEnv() map[string]string {
+	if st.Servers == "" || st.RedisDB < redisFirstDB {
+		return nil
+	}
+	return ownDataEnv(st.Project, st.RedisDB)
+}
+
+// infraProject is the Compose project whose containers serve the stack.
+func (st *State) infraProject() string {
+	if st.Servers != "" {
+		return st.Servers
+	}
+	return st.Project
 }
 
 // ReadState returns the persisted state, or nil when the stack has none.

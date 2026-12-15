@@ -20,7 +20,9 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/alembic"
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/devstack"
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/docker"
+	"github.com/onyx-dot-app/onyx/tools/ods/internal/dotenv"
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/paths"
+	"github.com/onyx-dot-app/onyx/tools/ods/internal/postgres"
 )
 
 // exitHook ends the process with a code after the status was printed. It
@@ -43,7 +45,9 @@ migrations, and the application services from .vscode/launch.json.
 
 Start with "ods stack status" for this worktree, or "ods stack ls" for every
 stack on this machine. Each command prints the next command to run.
-Worktrees share infrastructure by default; add --isolated for separate data.
+Worktrees share infrastructure and data by default. Add --own-data to run this
+worktree beside others with its own data on shared servers, or --isolated for
+its own containers.
 See tools/ods/README.md for profiles, ports and ownership.`,
 		Example: `  ods stack status
   ods stack ls
@@ -255,13 +259,16 @@ func openStack(cmd *cobra.Command) (*devstack.Stack, *stackProvider) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	mode := devstack.Shared
-	if rootIsolated {
-		mode = devstack.Isolated
-	}
-	stack, err := devstack.Open(cwd, flagProjectName(), mode)
+	stack, err := devstack.Open(cwd, flagProjectName(), runtimeMode())
 	if err != nil {
 		log.Fatal(err)
+	}
+	if stack.Mode != devstack.OwnData {
+		if own, err := devstack.Open(cwd, "", devstack.OwnData); err == nil {
+			if st, err := own.ReadState(); err == nil && st != nil && st.Servers != "" {
+				log.Warnf("This worktree has an own-data stack (%s); add --own-data to run this command on it", st.Project)
+			}
+		}
 	}
 	stack.Registry = &devstack.Registry{Dir: filepath.Join(paths.DataDir(), "stack")}
 	return stack, &stackProvider{stack: stack}
@@ -280,6 +287,9 @@ func printStackStatus(status *devstack.Status, asJSON bool) {
 	fmt.Printf("checkout: %s\n", status.Root)
 	if status.ModelServer != "" {
 		fmt.Printf("shared model server: %s\n", status.ModelServer)
+	}
+	if status.Servers != "" {
+		fmt.Printf("shared servers: %s (database %s)\n", status.Servers, status.Data["POSTGRES_DB"])
 	}
 	names := make([]string, 0, len(status.URLs))
 	for name := range status.URLs {
@@ -386,13 +396,13 @@ var stackModelServers = []string{docker.InferenceModelServer.Name, docker.Indexi
 
 // InfraPorts requests one durable host port per exposed infrastructure
 // port. A container that already runs keeps its mapped port.
-func (p *stackProvider) InfraPorts() ([]devstack.PortRequest, error) {
+func (p *stackProvider) InfraPorts(project string) ([]devstack.PortRequest, error) {
 	var reqs []devstack.PortRequest
 	for _, svc := range docker.InfraServices {
 		if slices.Contains(stackModelServers, svc.Name) {
 			continue
 		}
-		container := docker.ContainerName(p.stack.Project, svc.Name)
+		container := docker.ContainerName(project, svc.Name)
 		for _, spec := range svc.Ports {
 			req := devstack.PortRequest{Name: spec.ComposeVar, Preferred: spec.DefaultHost}
 			if port, err := docker.GetHostPort(container, spec.ContainerPort); err == nil {
@@ -447,7 +457,7 @@ func (p *stackProvider) ComposeUp(_ context.Context, ports map[string]int) error
 		return err
 	}
 	// The dev stack runs the object store only.
-	return removeEnvKey(filepath.Join(p.stack.Root, ".vscode", ".env"), legacyEndpointVar)
+	return dotenv.Remove(filepath.Join(p.stack.Root, ".vscode", ".env"), legacyEndpointVar)
 }
 
 // ModelServer keys the shared project by image, so stacks with different
@@ -495,6 +505,76 @@ func (p *stackProvider) ModelServerUp(_ context.Context, project string, port in
 	}
 	log.Infof("Starting the shared model server %s on port %d", project, port)
 	return execDockerComposeOutput(append(up, "--force-recreate", docker.InferenceModelServer.Name), env, os.Stderr)
+}
+
+// serversOverride raises the Postgres connection limit and the number of
+// Redis databases of the shared servers, because they serve many stacks.
+var serversOverride = fmt.Sprintf(`services:
+  relational_db:
+    command: -c max_connections=1000
+  cache:
+    command: redis-server --save "" --appendonly no --databases %d
+`, devstack.ServersRedisDatabases)
+
+// ServersUp starts the shared servers from this checkout's Compose files. It
+// keeps a container that exists, so the servers keep serving the stacks of
+// other checkouts, whose Compose files can differ.
+func (p *stackProvider) ServersUp(_ context.Context, project string, ports map[string]int) error {
+	override, err := os.CreateTemp("", "ods-servers-*.yml")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(override.Name()) }()
+	_, writeErr := override.WriteString(serversOverride)
+	if err := errors.Join(writeErr, override.Close()); err != nil {
+		return err
+	}
+	args := append(baseArgs("dev", project), "-f", override.Name(), "up", "-d", "--wait", "--no-recreate")
+	var env []string
+	for _, svc := range docker.InfraServices {
+		if slices.Contains(stackModelServers, svc.Name) {
+			continue
+		}
+		args = append(args, svc.Name)
+		for _, spec := range svc.Ports {
+			env = append(env, fmt.Sprintf("%s=%d", spec.ComposeVar, ports[spec.ComposeVar]))
+		}
+	}
+	log.Infof("Starting the shared servers %s", project)
+	return execDockerComposeOutput(args, env, os.Stderr)
+}
+
+// PrepareData creates the stack's database on the shared servers, as the
+// Postgres user of this checkout, and empties its Redis databases.
+func (p *stackProvider) PrepareData(_ context.Context, project string, data map[string]string, flushRedis bool) error {
+	fileEnv, err := devstack.LoadEnvFile(filepath.Join(p.stack.Root, ".vscode", ".env"))
+	if err != nil {
+		return err
+	}
+	config := postgres.NewConfigFromEnvironment(append(fileEnv, os.Environ()...))
+	db := docker.ContainerName(project, docker.RelationalDB.Name)
+	name := data["POSTGRES_DB"]
+	psql := []string{"psql", "-U", config.User, "-d", "postgres", "-tAc"}
+	exists, err := docker.ExecOutput(db, append(psql, fmt.Sprintf("SELECT 1 FROM pg_database WHERE datname = '%s'", name))...)
+	if err != nil {
+		return fmt.Errorf("check database %s: %w", name, err)
+	}
+	if strings.TrimSpace(exists) != "1" {
+		log.Infof("Creating database %s on the shared servers", name)
+		if _, err := docker.ExecOutput(db, append(psql, "CREATE DATABASE "+name)...); err != nil {
+			return fmt.Errorf("create database %s: %w", name, err)
+		}
+	}
+	if !flushRedis {
+		return nil
+	}
+	cache := docker.ContainerName(project, "cache")
+	for _, key := range []string{"REDIS_DB_NUMBER", "REDIS_DB_NUMBER_CELERY_RESULT_BACKEND", "REDIS_DB_NUMBER_CELERY"} {
+		if _, err := docker.ExecOutput(cache, "redis-cli", "-n", data[key], "FLUSHDB"); err != nil {
+			return fmt.Errorf("empty Redis database %s: %w", data[key], err)
+		}
+	}
+	return nil
 }
 
 func (p *stackProvider) ComposeDown(context.Context) error {

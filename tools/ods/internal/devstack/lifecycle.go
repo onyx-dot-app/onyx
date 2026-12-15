@@ -9,10 +9,13 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	log "github.com/sirupsen/logrus"
+
+	"github.com/onyx-dot-app/onyx/tools/ods/internal/dotenv"
 )
 
 // Provider supplies the environment-specific steps of a lifecycle: the tool
@@ -21,9 +24,10 @@ import (
 type Provider interface {
 	// Prepare installs dependencies and checks the host tools.
 	Prepare(ctx context.Context) error
-	// InfraPorts lists the infrastructure host ports to lease. A request is
-	// Fixed when the worktree's container already runs on a port.
-	InfraPorts() ([]PortRequest, error)
+	// InfraPorts lists the infrastructure host ports of a Compose project to
+	// lease. A request is Fixed when the project's container already runs on
+	// a port.
+	InfraPorts(project string) ([]PortRequest, error)
 	// AppPorts lists the application host ports to lease for the plan.
 	AppPorts(opts Options) []PortRequest
 	// ComposeUp starts the infrastructure containers on the leased ports.
@@ -41,6 +45,13 @@ type Provider interface {
 	// is recreated only when the wait fails. It runs only when the server
 	// does not serve.
 	ModelServerUp(ctx context.Context, project string, port int, running bool) error
+	// ServersUp starts the shared servers on ports, without recreating a
+	// container that exists, and waits until they are healthy.
+	ServersUp(ctx context.Context, project string, ports map[string]int) error
+	// PrepareData creates the database that data names on the shared
+	// servers, when it does not exist. With flushRedis, it also empties the
+	// Redis databases that data names.
+	PrepareData(ctx context.Context, project string, data map[string]string, flushRedis bool) error
 	// Migrate runs the database migrations with env.
 	Migrate(ctx context.Context, env []string) error
 	MigrationsPending(ctx context.Context, env []string) (bool, error)
@@ -200,6 +211,9 @@ func (s *Stack) runLocked(ctx context.Context, p Provider, opts Options, infra, 
 	st.Profile = opts.Profile
 	st.SettleTime = opts.SettleTime
 	st.Errors = nil
+	if s.Mode == OwnData && !infra && st.dataEnv() == nil {
+		return nil, s.fail(st, errors.New("no shared servers recorded; run 'ods --own-data stack up' first"))
+	}
 	if restart {
 		if err := s.clearNextDevCache(); err != nil {
 			return nil, s.fail(st, err)
@@ -220,11 +234,14 @@ func (s *Stack) runLocked(ctx context.Context, p Provider, opts Options, infra, 
 
 	var requests []PortRequest
 	if infra {
-		infraRequests, err := p.InfraPorts()
-		if err != nil {
-			return nil, s.fail(st, err)
+		// An own-data stack uses the ports of the shared servers.
+		if s.Mode != OwnData {
+			infraRequests, err := p.InfraPorts(s.Project)
+			if err != nil {
+				return nil, s.fail(st, err)
+			}
+			requests = append(requests, infraRequests...)
 		}
-		requests = append(requests, infraRequests...)
 	} else if len(st.Ports) == 0 {
 		return nil, s.fail(st, errors.New("no infrastructure ports recorded; run `ods stack up` first"))
 	}
@@ -269,7 +286,12 @@ func (s *Stack) runLocked(ctx context.Context, p Provider, opts Options, infra, 
 		if err := s.WriteState(st); err != nil {
 			return nil, err
 		}
-		if err := p.ComposeUp(ctx, st.Ports); err != nil {
+		if s.Mode == OwnData {
+			err = s.useServers(ctx, p, st, opts)
+		} else {
+			err = p.ComposeUp(ctx, st.Ports)
+		}
+		if err != nil {
 			return nil, s.fail(st, err)
 		}
 		// The stack's own containers run first, so a concurrent release
@@ -279,7 +301,7 @@ func (s *Stack) runLocked(ctx context.Context, p Provider, opts Options, infra, 
 		}
 	}
 
-	env, fileEnv, err := s.serviceEnv(p, st.Ports, opts)
+	env, fileEnv, err := s.serviceEnv(p, st, opts)
 	if err != nil {
 		return nil, s.fail(st, err)
 	}
@@ -360,7 +382,7 @@ func (s *Stack) runLocked(ctx context.Context, p Provider, opts Options, infra, 
 		if err := s.leasePorts(st, retry); err != nil {
 			return nil, s.fail(st, err)
 		}
-		if env, _, err = s.serviceEnv(p, st.Ports, opts); err != nil {
+		if env, _, err = s.serviceEnv(p, st, opts); err != nil {
 			return nil, s.fail(st, err)
 		}
 	}
@@ -488,23 +510,56 @@ func (e Env) With(layers ...[]string) []string {
 	return MergeEnv(env, e.Overrides)
 }
 
-func (s *Stack) serviceEnv(p Provider, ports map[string]int, opts Options) (Env, []string, error) {
-	values := p.InfraEnv(ports)
+// serviceEnv writes the infrastructure settings of st to .vscode/.env, so
+// tools run in the checkout reach the same servers and data, and returns
+// the service environment.
+func (s *Stack) serviceEnv(p Provider, st *State, opts Options) (Env, []string, error) {
+	values := p.InfraEnv(st.Ports)
+	data := st.dataEnv()
+	for key, value := range data {
+		values[key] = value
+	}
 	envPath := filepath.Join(s.Root, ".vscode", ".env")
 	if err := UpsertEnvFile(envPath, values); err != nil {
 		return Env{}, nil, err
+	}
+	if data == nil {
+		// Settings that the own-data stack of this checkout wrote would
+		// select its data. A value that it did not write stays.
+		own, err := Open(s.Root, "", OwnData)
+		if err != nil {
+			return Env{}, nil, err
+		}
+		current, err := LoadEnvFile(envPath)
+		if err != nil {
+			return Env{}, nil, err
+		}
+		redisDB, _ := strconv.Atoi(EnvValue(current, "REDIS_DB_NUMBER"))
+		written := ownDataEnv(own.Project, redisDB)
+		ownDatabase := EnvValue(current, "POSTGRES_DB") == written["POSTGRES_DB"]
+		var stale []string
+		for _, key := range ownDataKeys {
+			// A Redis number is the stack's only next to the stack's database.
+			if EnvValue(current, key) == written[key] && (ownDatabase || !strings.HasPrefix(key, "REDIS_")) {
+				stale = append(stale, key)
+			}
+		}
+		if err := dotenv.Remove(envPath, stale...); err != nil {
+			return Env{}, nil, err
+		}
 	}
 	fileEnv, err := LoadEnvFile(envPath)
 	if err != nil {
 		return Env{}, nil, err
 	}
-	envPorts := make(map[string]int, len(ports))
-	for name, port := range ports {
+	envPorts := make(map[string]int, len(st.Ports))
+	for name, port := range st.Ports {
 		if name != "model" || opts.LocalModelServer {
 			envPorts[name] = port
 		}
 	}
 	env := HostServiceEnv(s.Project, envPorts)
+	env.Overrides = MergeEnv(env.Overrides, mapToEnv(data))
 	return env, fileEnv, nil
 }
 
@@ -690,13 +745,18 @@ func (s *Stack) Down(ctx context.Context, p Provider, opts Options) error {
 	if s.Mode == Frontend {
 		return nil
 	}
-	if err := p.ComposeDown(ctx); err != nil {
-		return err
+	if s.Mode != OwnData {
+		if err := p.ComposeDown(ctx); err != nil {
+			return err
+		}
 	}
 	if err := s.releaseLeases(st, true); err != nil {
 		return err
 	}
 	if st, err = s.ReadState(); err != nil || st == nil {
+		return err
+	}
+	if err := s.leaveServers(ctx, st, ComposeDownProject, opts.LockWait); err != nil {
 		return err
 	}
 	return s.leaveModelServer(ctx, st, ComposeDownProject, opts.LockWait)
@@ -759,6 +819,10 @@ type Status struct {
 	// ModelServer is the Compose project of the shared model server that
 	// the services use.
 	ModelServer string `json:"model_server,omitempty"`
+	// Servers is the Compose project of the shared servers that hold the
+	// data of an own-data stack, and Data names that data on them.
+	Servers string            `json:"servers,omitempty"`
+	Data    map[string]string `json:"data,omitempty"`
 
 	// healthyNow is Ready without the phase condition, for the readiness
 	// wait while the phase is still starting.
@@ -793,6 +857,8 @@ func (s *Stack) statusCtx(ctx context.Context, st *State, probe bool) *Status {
 		Errors:      st.Errors,
 		StateDir:    s.StateDir,
 		ModelServer: st.ModelServer,
+		Servers:     st.Servers,
+		Data:        st.dataEnv(),
 	}
 	if out.Errors == nil {
 		out.Errors = []string{}
