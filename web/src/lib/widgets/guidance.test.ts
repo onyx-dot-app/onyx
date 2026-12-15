@@ -24,9 +24,20 @@ function guidanceText(): string {
 
 test("the guidance names exactly the web's widget variables", () => {
   expect(existsSync(GUIDANCE_DIR)).toBe(true);
+  const text = guidanceText();
+  // A template such as `--color-series-${i}` names a prefix, not a variable.
   const named = new Set(
-    guidanceText().match(/--(?:color|font|radius)[a-z0-9-]*/g) ?? []
+    (text.match(/--(?:color|font|radius)[a-z0-9-]*/g) ?? []).filter(
+      (name) => !name.endsWith("-")
+    )
   );
+  // "`--color-series-1` … `--color-series-8`" names the whole range.
+  for (const [, prefix, first, last] of text.matchAll(
+    /`(--[a-z-]+-)(\d+)` … `\1(\d+)`/g
+  )) {
+    for (let i = Number(first); i <= Number(last); i++)
+      named.add(`${prefix}${i}`);
+  }
   expect([...named].sort()).toEqual(Object.keys(WIDGET_VARIABLE_TOKENS).sort());
 });
 

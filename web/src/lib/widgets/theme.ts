@@ -17,10 +17,7 @@ export interface WidgetTheme {
 export const WIDGET_VARIABLE_TOKENS = {
   "--color-text": "text-05",
   "--color-text-muted": "text-03",
-  "--color-background": {
-    light: "background-tint-00",
-    dark: "background-neutral-01",
-  },
+  "--color-background": "answer-code-surface",
   "--color-surface": {
     light: "background-tint-02",
     dark: "background-neutral-02",

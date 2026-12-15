@@ -89,7 +89,9 @@
   --answer-code-surface: var(--background-neutral-01);
 }
 
-.opal-code-panel:has(> :is(.answer-code-source, .answer-mermaid, .answer-widget)) {
+.opal-code-panel:has(
+  > :is(.answer-code-source, .answer-mermaid, .answer-widget)
+) {
   background: var(--answer-code-surface);
 }
 

@@ -10,8 +10,9 @@ import {
 describe("widgetThemeVariables", () => {
   const tokens: Record<string, string> = {
     "text-05": "#000000e6",
-    "background-tint-00": "#ffffff",
-    "background-neutral-01": "#1a1a1a",
+    "answer-code-surface": "#ffffff",
+    "background-tint-02": "#f5f5f5",
+    "background-neutral-02": "#1a1a1a",
     "theme-blue-05": "#286df8",
     "font-interface": '"Hanken Grotesk", sans-serif',
     "radius-08": "0.5rem",
@@ -23,12 +24,13 @@ describe("widgetThemeVariables", () => {
     expect(widgetThemeVariables(token, "light")).toEqual({
       "--color-text": "#000000e6",
       "--color-background": "#ffffff",
+      "--color-surface": "#f5f5f5",
       "--color-accent": "#286df8",
       "--color-series-1": "#286df8",
       "--font-sans": '"Hanken Grotesk", sans-serif',
       "--radius": "0.5rem",
     });
-    expect(widgetThemeVariables(token, "dark")["--color-background"]).toBe(
+    expect(widgetThemeVariables(token, "dark")["--color-surface"]).toBe(
       "#1a1a1a"
     );
   });
