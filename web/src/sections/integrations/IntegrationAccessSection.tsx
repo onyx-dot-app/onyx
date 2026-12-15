@@ -2,7 +2,7 @@
 
 import { useState, type Ref } from "react";
 import { useTranslations } from "next-intl";
-import { MessageCard, Tag } from "@opal/components";
+import { Tag } from "@opal/components";
 import { toast } from "@opal/layouts";
 import { SvgUser } from "@opal/icons";
 import useShareableGroups from "@/hooks/useShareableGroups";
@@ -39,6 +39,14 @@ const AVAILABILITY_OF = {
   Exclude<PluginInstallationPolicy, "DEFAULT">,
   IntegrationAvailability
 >;
+
+/** The order of the settings, as the server ranks install settings
+ * (`db/plugin_access.py:_POLICY_RANK`). */
+const ACCESS_RANK: Record<IntegrationAvailability, number> = {
+  off: 0,
+  available: 1,
+  required: 2,
+};
 
 export const EMPTY_ACCESS_DRAFT: IntegrationAccessDraft = {
   policy: null,
@@ -79,6 +87,33 @@ function groupRowsOf(
       .filter(([groupId]) => !storedIds.has(groupId))
       .map(([, row]) => row),
   ].filter((row): row is GroupSettingRow => !!row);
+}
+
+/** The setup is not done and a Save of the draft gives more access than
+ * the stored access, which the server then refuses
+ * (`integrations/service.py:set_availability__no_commit`): a higher
+ * organization setting, a group setting above the group's stored one (a
+ * group with no setting of its own has the organization setting: the stored
+ * one before, the saved one after), or a new user grant. */
+function widensAccess(
+  stored: StoredAccess & Pick<AdminIntegrationDetail, "state" | "setup_reason">,
+  draft: IntegrationAccessDraft
+): boolean {
+  if (stored.setup_reason === null) return false;
+  const policy = draft.policy ?? stored.state;
+  const storedGroups = new Map(
+    stored.group_settings.map((setting) => [setting.group_id, setting.state])
+  );
+  const changes = accessChanges(stored, draft);
+  return (
+    ACCESS_RANK[policy] > ACCESS_RANK[stored.state] ||
+    changes.group_settings.some(
+      (change) =>
+        ACCESS_RANK[change.state ?? policy] >
+        ACCESS_RANK[storedGroups.get(change.group_id) ?? stored.state]
+    ) ||
+    changes.added_user_ids.length > 0
+  );
 }
 
 /** The group settings and the user grants that a write sends for the
@@ -136,7 +171,6 @@ type StoredIntegration = Pick<
   | "name"
   | "state"
   | "setup_reason"
-  | "organization_status"
   | "group_settings"
   | "user_grants"
   | "access_scope"
@@ -172,7 +206,6 @@ export default function IntegrationAccessSection({
     name: create.name,
     state: create.canSetCompanyAccess ? "available" : "off",
     setup_reason: null,
-    organization_status: null,
     group_settings: [],
     user_grants: [],
     access_scope: {
@@ -283,15 +316,6 @@ export default function IntegrationAccessSection({
             }
       }
     >
-      {/* While the organization connection is not set up, the server refuses
-      a change that gives more access. A missing client or header template
-      keeps it not set up in each sign-in mode. */}
-      {!readOnly &&
-        (stored.setup_reason === "missing_client" ||
-          stored.setup_reason === "missing_header_template" ||
-          stored.organization_status?.state === "not_set_up") && (
-          <MessageCard variant="default" title={t("needsSetup")} />
-        )}
       <IntegrationAccessFields
         name={stored.name}
         policy={policy}
@@ -301,6 +325,20 @@ export default function IntegrationAccessSection({
             : undefined
         }
         createSignIn={create?.signIn}
+        widens={(edit) =>
+          widensAccess(
+            stored,
+            "policy" in edit
+              ? { ...draft, policy: edit.policy }
+              : {
+                  ...draft,
+                  groupEdits: new Map(draft.groupEdits).set(
+                    edit.groupId,
+                    edit.row
+                  ),
+                }
+          )
+        }
         disabled={disabled}
         groups={{
           rows: groupRows,
@@ -359,6 +397,18 @@ export default function IntegrationAccessSection({
                 })
               }
               onRemoveUser={removeStagedUser}
+              // A new grant gives the integration to more people.
+              userBlockedReason={(userId) =>
+                widensAccess(stored, {
+                  ...draft,
+                  stagedUsers: [
+                    ...draft.stagedUsers,
+                    { id: userId, email: "" },
+                  ],
+                })
+                  ? t("needsSetup")
+                  : undefined
+              }
               onAddGroup={() => undefined}
               onRemoveGroup={() => undefined}
             />

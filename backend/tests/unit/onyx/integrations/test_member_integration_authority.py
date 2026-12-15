@@ -376,6 +376,91 @@ def test_a_personal_integration_cannot_change_to_organization_credentials(
             save.assert_called_once()
 
 
+def test_a_personal_integration_takes_no_organization_key_on_update() -> None:
+    user = MagicMock()
+    integration = _own_off_integration(user.id)
+    integration.auth_mode = IntegrationAuthMode.INDIVIDUAL
+    integration.auth_method = IntegrationAuthMethod.API_KEY
+    with (
+        patch.object(member_api, "lock_integration__no_commit", create=True),
+        patch.object(
+            member_api, "get_manageable_integration", return_value=integration
+        ),
+        patch.object(member_api, "update_integration__no_commit") as save,
+        pytest.raises(OnyxError) as error,
+    ):
+        member_api.update_own_integration(
+            7,
+            IntegrationUpdate(organization_fields={"api_key": "k"}),
+            user,
+            MagicMock(),
+        )
+    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
+    save.assert_not_called()
+
+
+def test_an_update_saves_the_organization_key_with_the_sign_in() -> None:
+    user, db_session = MagicMock(), MagicMock()
+    integration = MagicMock()
+    order = MagicMock()
+    with (
+        patch.object(
+            admin_api, "update_integration__no_commit", return_value=integration
+        ) as update,
+        patch.object(admin_api, "check_api_key_fields") as check,
+        patch.object(admin_api, "save_connection_fields__no_commit") as save,
+        patch.object(admin_api, "load_unloaded_mcp_actions") as load,
+        patch.object(admin_api, "admin_detail"),
+    ):
+        order.attach_mock(update, "update")
+        order.attach_mock(load, "load")
+        order.attach_mock(check, "check")
+        order.attach_mock(save, "save")
+        order.attach_mock(db_session.commit, "commit")
+        request = IntegrationUpdate(
+            auth_mode="shared",
+            auth_method="api_key",
+            organization_fields={"api_key": "k"},
+        )
+        admin_api.update_integration(7, request, user, db_session)
+    assert [name for name, *_ in order.mock_calls] == [
+        "update",
+        "check",
+        "save",
+        "commit",
+        "load",
+    ]
+    check.assert_called_once_with(integration, None, {"api_key": "k"}, db_session)
+    save.assert_called_once_with(integration, None, {"api_key": "k"}, db_session)
+
+
+def test_an_update_with_a_refused_organization_key_saves_nothing() -> None:
+    user, db_session = MagicMock(), MagicMock()
+    with (
+        patch.object(admin_api, "update_integration__no_commit"),
+        patch.object(
+            admin_api,
+            "check_api_key_fields",
+            side_effect=OnyxError(OnyxErrorCode.CREDENTIAL_INVALID, "refused"),
+        ),
+        patch.object(admin_api, "save_connection_fields__no_commit") as save,
+        pytest.raises(OnyxError) as error,
+    ):
+        admin_api.update_integration(
+            7,
+            IntegrationUpdate(
+                auth_mode="shared",
+                auth_method="api_key",
+                organization_fields={"api_key": "bad"},
+            ),
+            user,
+            db_session,
+        )
+    assert error.value.error_code is OnyxErrorCode.CREDENTIAL_INVALID
+    save.assert_not_called()
+    db_session.commit.assert_not_called()
+
+
 def test_the_configuration_of_an_own_integration_shows_its_header() -> None:
     user, db_session = MagicMock(), MagicMock()
     integration = _own_off_integration(user.id)

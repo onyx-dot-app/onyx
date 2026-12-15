@@ -19010,6 +19010,10 @@ export interface components {
             oauth_client?: components["schemas"]["OAuthClientInput"] | null;
             /** Config */
             config?: (components["schemas"]["McpServerConfigInput"] | components["schemas"]["OpenApiConfigInput"] | components["schemas"]["GraphQLConfigInput"]) | null;
+            /** Organization Fields */
+            organization_fields?: {
+                [key: string]: string;
+            } | null;
         };
         /** IntegrationUserGrantView */
         IntegrationUserGrantView: {

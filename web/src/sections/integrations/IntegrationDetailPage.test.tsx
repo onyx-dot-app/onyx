@@ -1193,7 +1193,6 @@ test("while setup is not done, an admin removes users and lowers access", async 
   open("configuration");
   const view = await inPanel();
 
-  expect(await view.findByText(copy.access.needsSetup)).toBeInTheDocument();
   await u.click(
     await view.findByRole("button", { name: "Remove bo@example.com" })
   );
@@ -1215,8 +1214,18 @@ test("while setup is not done, an admin removes users and lowers access", async 
   );
 });
 
+/** Opens a select or a group pill and returns its option. */
+async function accessOption(
+  u: ReturnType<typeof user>,
+  trigger: HTMLElement,
+  name: RegExp
+): Promise<HTMLElement> {
+  await u.click(trigger);
+  return screen.getByRole("option", { name });
+}
+
 test.each([
-  ["missing_client", null, true],
+  ["missing_client", null],
   [
     "organization_not_connected",
     {
@@ -1224,7 +1233,6 @@ test.each([
       reason: null,
       uses_organization_connection: false,
     } as const,
-    true,
   ],
   [
     "organization_not_connected",
@@ -1233,30 +1241,182 @@ test.each([
       reason: null,
       uses_organization_connection: false,
     } as const,
-    false,
   ],
-  ["needs_own_client", null, false],
+  ["needs_own_client", null],
 ] as const)(
-  "with setup reason %s and organization status %o, the access says that setup limits it: %s",
-  async (setupReason, organizationStatus, limited) => {
-    const fetchMock = mockFetch({ [USERS]: [] });
+  "with setup reason %s and organization status %o, more access is off with its reason, with no notice",
+  async (setupReason, organizationStatus) => {
+    mockGlobalHolder = true;
+    mockFetch({ [USERS]: [] });
+    const u = user();
     render(
       <IntegrationAccessSection
         integration={makeDetail({
+          state: "available",
           setup_reason: setupReason,
           organization_status: organizationStatus,
         })}
       />
     );
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    if (limited)
-      expect(screen.getByText(copy.access.needsSetup)).toBeInTheDocument();
-    else
-      expect(
-        screen.queryByText(copy.access.needsSetup)
-      ).not.toBeInTheDocument();
+    const access = await screen.findByRole("combobox", {
+      name: "Access of Linear",
+    });
+
+    expect(
+      screen.queryByText("You can give more access after the setup is done.")
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(copy.access.needsSetup)).not.toBeInTheDocument();
+    const required = await accessOption(u, access, /^Required/);
+    expect(required).toHaveAttribute("aria-disabled", "true");
+    expect(
+      screen.getByRole("option", { name: /^Restricted/ })
+    ).not.toHaveAttribute("aria-disabled", "true");
+    await u.hover(required);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      copy.access.needsSetup
+    );
   }
 );
+
+test("after the setup, every access choice is on", async () => {
+  mockGlobalHolder = true;
+  mockFetch({ [USERS]: [] });
+  const u = user();
+  render(
+    <IntegrationAccessSection
+      integration={makeDetail({ state: "available", setup_reason: null })}
+    />
+  );
+  const access = await screen.findByRole("combobox", {
+    name: "Access of Linear",
+  });
+
+  const required = await accessOption(u, access, /^Required/);
+  expect(required).not.toHaveAttribute("aria-disabled", "true");
+});
+
+test("while setup is not done, a group gets no more than its saved setting, and a new user grant is off", async () => {
+  mockGlobalHolder = true;
+  mockGroups = [{ id: 3, name: "Sales" }];
+  mockFetch({ [USERS]: [{ id: "u2", email: "al@example.com" }] });
+  const u = user();
+  render(
+    <IntegrationAccessSection
+      integration={makeDetail({
+        state: "off",
+        setup_reason: "missing_client",
+        group_settings: [{ group_id: 3, group_name: "Sales", state: "off" }],
+      })}
+    />
+  );
+
+  const sales = await screen.findByRole("button", { name: /^Sales · / });
+  const available = await accessOption(u, sales, /^Available/);
+  expect(available).toHaveAttribute("aria-disabled", "true");
+  await u.hover(available);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(
+    copy.access.needsSetup
+  );
+  await u.keyboard("{Escape}");
+
+  await u.type(await screen.findByPlaceholderText(copy.access.users.add), "al");
+  expect(
+    await screen.findByRole("option", { name: /al@example.com/ })
+  ).toHaveAttribute("aria-disabled", "true");
+});
+
+test("while setup is not done, a group remove that would give more access has no remove button", async () => {
+  mockGlobalHolder = true;
+  mockGroups = [{ id: 3, name: "Sales" }];
+  mockFetch({ [USERS]: [] });
+  render(
+    <IntegrationAccessSection
+      integration={makeDetail({
+        state: "available",
+        setup_reason: "missing_client",
+        group_settings: [
+          { group_id: 3, group_name: "Sales", state: "off" },
+          { group_id: 4, group_name: "Ops", state: "required" },
+        ],
+      })}
+    />
+  );
+
+  await screen.findByRole("button", { name: /^Sales · / });
+  expect(
+    screen.queryByRole("button", { name: /^Remove Sales/ })
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /^Remove Ops/ })).toBeEnabled();
+});
+
+test("while setup is not done, a new group starts Restricted under a Restricted organization setting", async () => {
+  mockGlobalHolder = true;
+  mockGroups = [{ id: 3, name: "Sales" }];
+  mockFetch({ [USERS]: [] });
+  const u = user();
+  render(
+    <IntegrationAccessSection
+      integration={makeDetail({ state: "off", setup_reason: "missing_client" })}
+    />
+  );
+
+  await u.click(await screen.findByPlaceholderText(copy.access.groups.add));
+  await u.click(await screen.findByRole("option", { name: /^Sales/ }));
+
+  expect(
+    screen.getByRole("button", { name: "Sales · Restricted" })
+  ).toBeInTheDocument();
+});
+
+test("while setup is not done, a user whose saved grant is removed can be added back", async () => {
+  mockGlobalHolder = true;
+  mockFetch({ [USERS]: [{ id: "u1", email: "bo@example.com" }] });
+  const u = user();
+  render(
+    <IntegrationAccessSection
+      integration={makeDetail({
+        state: "off",
+        setup_reason: "missing_client",
+        user_grants: [{ user_id: "u1", email: "bo@example.com" }],
+      })}
+    />
+  );
+
+  await u.click(
+    await screen.findByRole("button", { name: "Remove bo@example.com" })
+  );
+  await u.type(screen.getByPlaceholderText(copy.access.users.add), "bo");
+
+  expect(
+    await screen.findByRole("option", { name: /bo@example.com/ })
+  ).not.toHaveAttribute("aria-disabled", "true");
+});
+
+test("while setup is not done, an organization setting that would give a removed group more access is off", async () => {
+  mockGlobalHolder = true;
+  mockGroups = [{ id: 3, name: "Sales" }];
+  mockFetch({ [USERS]: [] });
+  const u = user();
+  render(
+    <IntegrationAccessSection
+      integration={makeDetail({
+        state: "available",
+        setup_reason: "missing_client",
+        group_settings: [{ group_id: 3, group_name: "Sales", state: "off" }],
+      })}
+    />
+  );
+  const access = await screen.findByRole("combobox", {
+    name: "Access of Linear",
+  });
+  await u.click(access);
+  await u.click(screen.getByRole("option", { name: /^Restricted/ }));
+  await u.click(screen.getByRole("button", { name: /^Remove Sales/ }));
+
+  // Without its own setting, Sales would get Available.
+  const available = await accessOption(u, access, /^Available/);
+  expect(available).toHaveAttribute("aria-disabled", "true");
+});
 
 test("deletes the integration after a confirmation", async () => {
   const fetchMock = mockFetch({
@@ -3448,13 +3608,17 @@ test("blocks Save while a schema file is read", async () => {
   ).toHaveValue("type Query { b: Int }");
 });
 
-test("connects the organization account with an API key", async () => {
+const KEY_SIGN_IN = {
+  auth_method: "api_key" as const,
+  oauth_client: null,
+  header_template: { Authorization: "Bearer {api_key}" },
+  credential_fields: [{ key: "api_key", label: "API Key", secret: true }],
+};
+
+test("an organization key that is not connected is the key field, with Save under it only after typing", async () => {
   const shared = makeDetail({
+    ...KEY_SIGN_IN,
     auth_mode: "shared",
-    auth_method: "api_key",
-    oauth_client: null,
-    header_template: { Authorization: "Bearer {api_key}" },
-    credential_fields: [{ key: "api_key", label: "API Key", secret: true }],
     organization_status: {
       state: "not_set_up",
       reason: null,
@@ -3464,31 +3628,208 @@ test("connects the organization account with an API key", async () => {
   });
   const fetchMock = mockFetch({
     [URL_DETAIL]: shared,
-    [`PUT ${URL_DETAIL}/organization-connection`]: {
-      state: "connected",
-      reason: null,
+    [`PATCH ${URL_DETAIL}`]: shared,
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  const section = view.getByRole("region", { name: copy.signIn.title });
+  const key = await within(section).findByLabelText("API Key");
+  expect(within(section).queryByText("Not connected")).not.toBeInTheDocument();
+  expect(
+    within(section).queryByText("Connect the organization account.")
+  ).not.toBeInTheDocument();
+  expect(
+    within(section).queryByRole("group", {
+      name: detailCopy.configuration.organization.title,
+    })
+  ).not.toBeInTheDocument();
+  expect(
+    within(section).queryByRole("button", {
+      name: detailCopy.configuration.organization.connect,
+    })
+  ).not.toBeInTheDocument();
+  expect(
+    within(section).queryByRole("button", { name: "Save the sign-in" })
+  ).not.toBeInTheDocument();
+
+  await u.type(key, "secret-1");
+  await u.click(
+    within(section).getByRole("button", { name: "Save the sign-in" })
+  );
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toEqual({
+      organization_fields: { api_key: "secret-1" },
+    })
+  );
+});
+
+test("a switch of an API key to Organization shows the key field at once and saves the key with the sign-in", async () => {
+  let current = makeDetail({ ...KEY_SIGN_IN, auth_mode: "individual" });
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: () => current,
+    [`PATCH ${URL_DETAIL}`]: () => {
+      current = {
+        ...current,
+        auth_mode: "shared",
+        organization_status: {
+          state: "not_set_up",
+          reason: null,
+          uses_organization_connection: false,
+        },
+        setup_reason: "organization_not_connected",
+      };
+      return current;
     },
     "/api/admin/integrations": [],
   });
   const u = user();
   open("configuration");
   const view = await inPanel();
-  const key = await view.findByLabelText("API Key");
-  expect(view.getByText("Not connected")).toBeInTheDocument();
-  expect(
-    view.getByText("Connect the organization account.")
-  ).toBeInTheDocument();
+  await view.findByRole("tab", { name: "Each User" });
+  expect(view.queryByLabelText("API Key")).not.toBeInTheDocument();
+
+  await u.click(view.getByRole("tab", { name: "Organization" }));
+  const key = view.getByLabelText("API Key");
   await u.type(key, "secret-1");
-  await u.click(
-    view.getByRole("button", {
-      name: detailCopy.configuration.organization.connect,
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toMatchObject({
+      auth_mode: "shared",
+      auth_method: "api_key",
+      organization_fields: { api_key: "secret-1" },
     })
   );
-  await waitFor(() =>
-    expect(
-      requestBody(fetchMock, "PUT", `${URL_DETAIL}/organization-connection`)
-    ).toEqual({ fields: { api_key: "secret-1" } })
+  const writes = fetchMock.mock.calls.filter(
+    ([, init]) => init?.method && init.method !== "GET"
   );
+  expect(writes).toHaveLength(1);
+});
+
+test("a refused key on a switch to Organization saves nothing and shows the reason under the key field", async () => {
+  const toastError = jest.spyOn(toast, "error");
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: makeDetail({ ...KEY_SIGN_IN, auth_mode: "individual" }),
+    [`PATCH ${URL_DETAIL}`]: new Response(
+      JSON.stringify({
+        detail: "Linear refused the key. Check it and try again.",
+        error_code: "CREDENTIAL_INVALID",
+      }),
+      { status: 400 }
+    ),
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  await u.click(await view.findByRole("tab", { name: "Organization" }));
+  await u.type(view.getByLabelText("API Key"), "wrong");
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
+
+  expect(await view.findByText(copy.signIn.keyRefused)).toBeInTheDocument();
+  expect(toastError).not.toHaveBeenCalled();
+  const writes = fetchMock.mock.calls.filter(
+    ([, init]) => init?.method && init.method !== "GET"
+  );
+  expect(writes).toHaveLength(1);
+  // The switch stays a draft: nothing was saved.
+  expect(view.getByRole("tab", { name: "Organization" })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  );
+  expect(view.getByLabelText("API Key")).toHaveValue("wrong");
+  expect(
+    view.getByRole("button", { name: "Save the sign-in" })
+  ).toBeInTheDocument();
+});
+
+test("a switch to Organization asks for the key before it saves", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: makeDetail({ ...KEY_SIGN_IN, auth_mode: "individual" }),
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  await u.click(await view.findByRole("tab", { name: "Organization" }));
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+
+  expect(await view.findByText(copy.signIn.keyRequired)).toBeInTheDocument();
+  expect(
+    fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")
+  ).toBe(false);
+});
+
+test.each([
+  ["an API key for each user", { ...KEY_SIGN_IN, auth_mode: "individual" }],
+  ["an organization key", { ...KEY_SIGN_IN, auth_mode: "shared" }],
+] as const)(
+  "with %s saved, the check of the server does not say that the server needs sign-in",
+  async (_label, signIn) => {
+    mockProbe.mockResolvedValue({ kind: "auth_unknown", transport: null });
+    mockFetch({
+      [URL_DETAIL]: makeDetail({ can_manage: true, ...signIn }),
+      "/api/admin/integrations": [],
+    });
+    open("configuration");
+    const view = await inPanel();
+    await waitFor(() => expect(mockProbe).toHaveBeenCalled());
+    await view.findByRole("combobox", { name: METHOD });
+
+    expect(
+      view.queryByText(copy.add.mcp.probe.authUnknown)
+    ).not.toBeInTheDocument();
+  }
+);
+
+test("a switch of the draft to No sign-in brings back the notice that the server needs sign-in", async () => {
+  mockProbe.mockResolvedValue({ kind: "auth_unknown", transport: null });
+  mockFetch({
+    [URL_DETAIL]: makeDetail({
+      can_manage: true,
+      ...KEY_SIGN_IN,
+      auth_mode: "individual",
+    }),
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  await waitFor(() => expect(mockProbe).toHaveBeenCalled());
+  await view.findByRole("combobox", { name: METHOD });
+  expect(
+    view.queryByText(copy.add.mcp.probe.authUnknown)
+  ).not.toBeInTheDocument();
+
+  await chooseSignIn(u, view, "No sign-in");
+
+  expect(
+    await view.findByText(copy.add.mcp.probe.authUnknown)
+  ).toBeInTheDocument();
+});
+
+test("with no sign-in saved, the check of the server says that the server needs sign-in", async () => {
+  mockProbe.mockResolvedValue({ kind: "auth_unknown", transport: null });
+  mockFetch({
+    [URL_DETAIL]: makeDetail({
+      can_manage: true,
+      auth_mode: "none",
+      auth_method: null,
+      oauth_client: null,
+    }),
+    "/api/admin/integrations": [],
+  });
+  open("configuration");
+  const view = await inPanel();
+
+  expect(
+    await view.findByText(copy.add.mcp.probe.authUnknown)
+  ).toBeInTheDocument();
 });
 
 test("Custom header template on Configuration shows the header fields", async () => {
@@ -3520,7 +3861,7 @@ test("Custom header template on Configuration shows the header fields", async ()
   ).toHaveValue("Bearer {api_key}");
 });
 
-test("a new header for the same key keeps the unsaved organization key", async () => {
+test("a new header saves the typed organization key with it", async () => {
   const shared = makeDetail({
     auth_mode: "shared",
     auth_method: "api_key",
@@ -3558,10 +3899,8 @@ test("a new header for the same key keeps the unsaved organization key", async (
   await waitFor(() =>
     expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toMatchObject({
       header_template: { "X-Api-Key": "{api_key}" },
+      organization_fields: { api_key: "secret-1" },
     })
-  );
-  await waitFor(() =>
-    expect(view.getByLabelText("API Key")).toHaveValue("secret-1")
   );
 });
 
@@ -5635,7 +5974,7 @@ describe("the organization account", () => {
     );
   });
 
-  test("a refused organization key reads Needs reconnect, with one Reconnect", async () => {
+  test("a refused organization key reads Needs reconnect, and the key field says why", async () => {
     mockFetch({
       [URL_DETAIL]: orgKey("needs_reconnect"),
       "/api/admin/integrations": [],
@@ -5644,6 +5983,7 @@ describe("the organization account", () => {
     const view = await inPanel();
 
     expect(await screen.findAllByText("Needs reconnect")).not.toHaveLength(0);
+    expect(await view.findByLabelText("API Key")).toBeInTheDocument();
     expect(
       view.getByText("The service refused the key. Connect it again.")
     ).toBeInTheDocument();
@@ -5652,8 +5992,8 @@ describe("the organization account", () => {
       view.queryByText("The service refused the sign-in. Connect it again.")
     ).not.toBeInTheDocument();
     expect(
-      view.getByRole("button", { name: configCopy.organization.reconnect })
-    ).toBeInTheDocument();
+      view.queryByRole("button", { name: configCopy.organization.reconnect })
+    ).not.toBeInTheDocument();
     expect(
       view.queryByRole("button", { name: configCopy.organization.connect })
     ).not.toBeInTheDocument();
@@ -5662,27 +6002,11 @@ describe("the organization account", () => {
     ).not.toBeInTheDocument();
   });
 
-  test("a not connected organization account says what to do once", async () => {
-    mockFetch({
-      [URL_DETAIL]: orgKey("not_set_up"),
-      "/api/admin/integrations": [],
-    });
-    open("configuration");
-    const view = await inPanel();
-
-    expect(
-      await view.findByText("Connect the organization account.")
-    ).toBeInTheDocument();
-    expect(
-      view.queryByText("Connect the account of the organization.")
-    ).not.toBeInTheDocument();
-  });
-
   test("a refused organization key shows under the key field", async () => {
     const toastError = jest.spyOn(toast, "error");
     mockFetch({
       [URL_DETAIL]: orgKey("not_set_up"),
-      [`PUT ${URL_DETAIL}/organization-connection`]: new Response(
+      [`PATCH ${URL_DETAIL}`]: new Response(
         JSON.stringify({
           detail: "Linear refused the key. Check it and try again.",
           error_code: "CREDENTIAL_INVALID",
@@ -5696,9 +6020,7 @@ describe("the organization account", () => {
     const view = await inPanel();
 
     await u.type(await view.findByLabelText("API Key"), "wrong");
-    await u.click(
-      view.getByRole("button", { name: configCopy.organization.connect })
-    );
+    await u.click(view.getByRole("button", { name: "Save the sign-in" }));
 
     expect(await view.findByText(copy.signIn.keyRefused)).toBeInTheDocument();
     expect(toastError).not.toHaveBeenCalled();
@@ -5708,23 +6030,24 @@ describe("the organization account", () => {
     let current = orgKey("not_set_up");
     mockFetch({
       [URL_DETAIL]: () => current,
-      [`PATCH ${URL_DETAIL}`]: () => current,
-      [`PUT ${URL_DETAIL}/organization-connection`]: new Response(
-        JSON.stringify({
-          detail: "Linear refused the key. Check it and try again.",
-          error_code: "CREDENTIAL_INVALID",
-        }),
-        { status: 400 }
-      ),
+      // The key is refused; another save goes through.
+      [`PATCH ${URL_DETAIL}`]: (init?: RequestInit) =>
+        String(init?.body).includes("organization_fields")
+          ? new Response(
+              JSON.stringify({
+                detail: "Linear refused the key. Check it and try again.",
+                error_code: "CREDENTIAL_INVALID",
+              }),
+              { status: 400 }
+            )
+          : current,
       "/api/admin/integrations": [],
     });
     const u = user();
     open("configuration");
     const view = await inPanel();
     await u.type(await view.findByLabelText("API Key"), "wrong");
-    await u.click(
-      view.getByRole("button", { name: configCopy.organization.connect })
-    );
+    await u.click(view.getByRole("button", { name: "Save the sign-in" }));
     expect(await view.findByText(copy.signIn.keyRefused)).toBeInTheDocument();
 
     // Another admin moves the integration to another server.

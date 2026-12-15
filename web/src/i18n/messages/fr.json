@@ -10098,8 +10098,7 @@
         "mcp": "Serveurs MCP",
         "api": "Applications",
         "label": "Filtrer par type",
-        "all": "Tous les types",
-        "onyx": "Fournies par Onyx"
+        "all": "Tous les types"
       },
       "columns": {
         "name": "Nom",
@@ -10243,7 +10242,7 @@
             "ownSavedConnect": "{method, select, api_key {Enregistré. Connectez-vous maintenant avec votre clé.} other {Enregistré. Connectez-vous maintenant avec votre compte.}}",
             "confirm": {
               "title": "Modifier la connexion ?",
-              "description": "{target, select, shared {Les utilisateurs agissent alors avec un seul compte de l'organisation. Connectez-le après l'enregistrement ; d'ici là, personne ne peut utiliser {name}.} machine {Onyx se connecte alors à {name} par lui-même. Personne n'a besoin de se connecter.} none {Onyx appelle alors {name} sans connexion. Personne n'a besoin de se connecter.} onyx_login {Chaque utilisateur agit alors avec sa connexion Onyx. Personne n'a besoin de se connecter.} other {Chaque utilisateur doit reconnecter {name} avant de pouvoir l'utiliser.}}",
+              "description": "{target, select, shared {Les utilisateurs agissent alors avec un seul compte de l'organisation. Connectez-le après l'enregistrement ; d'ici là, personne ne peut utiliser {name}.} api_shared {Les utilisateurs agissent alors avec une seule clé de l'organisation. Onyx connecte la clé à l'enregistrement.} machine {Onyx se connecte alors à {name} par lui-même. Personne n'a besoin de se connecter.} none {Onyx appelle alors {name} sans connexion. Personne n'a besoin de se connecter.} onyx_login {Chaque utilisateur agit alors avec sa connexion Onyx. Personne n'a besoin de se connecter.} other {Chaque utilisateur doit reconnecter {name} avant de pouvoir l'utiliser.}}",
               "submit": "Modifier la connexion",
               "ownDescription": "Onyx déconnecte votre compte {name}. Connectez-vous à nouveau après l'enregistrement.",
               "ownNoSignIn": "Onyx supprime votre clé ou votre connexion enregistrée. Il appelle ensuite {name} sans connexion."
@@ -10368,7 +10367,7 @@
         "off": "Seuls les groupes et utilisateurs que vous ajoutez peuvent le connecter.",
         "available": "Les membres peuvent la connecter.",
         "required": "Chaque membre doit la connecter avant d'utiliser le chat.",
-        "needsSetup": "Vous pourrez donner plus d'accès une fois la configuration terminée.",
+        "needsSetup": "Terminez d'abord la configuration.",
         "everyone": "Accès",
         "groups": {
           "title": "Groupes",

@@ -10098,8 +10098,7 @@
         "mcp": "MCP-Server",
         "api": "Apps",
         "label": "Nach Typ filtern",
-        "all": "Alle Typen",
-        "onyx": "Von Onyx bereitgestellt"
+        "all": "Alle Typen"
       },
       "columns": {
         "name": "Name",
@@ -10243,7 +10242,7 @@
             "ownSavedConnect": "{method, select, api_key {Gespeichert. Verbinden Sie sich jetzt mit Ihrem Schlüssel.} other {Gespeichert. Melden Sie sich jetzt mit Ihrem Konto an.}}",
             "confirm": {
               "title": "Anmeldung ändern?",
-              "description": "{target, select, shared {Alle Benutzer handeln dann mit einem Organisationskonto. Verbinden Sie es nach dem Speichern; bis dahin kann niemand {name} verwenden.} machine {Onyx meldet sich dann selbst bei {name} an. Niemand muss sich verbinden.} none {Onyx ruft {name} dann ohne Anmeldung auf. Niemand muss sich verbinden.} onyx_login {Jeder Benutzer handelt dann mit seiner Onyx-Anmeldung. Niemand muss sich verbinden.} other {Jeder Benutzer muss {name} erneut verbinden, bevor er es verwenden kann.}}",
+              "description": "{target, select, shared {Alle Benutzer handeln dann mit einem Organisationskonto. Verbinden Sie es nach dem Speichern; bis dahin kann niemand {name} verwenden.} api_shared {Alle Benutzer handeln dann mit einem Organisationsschlüssel. Onyx verbindet den Schlüssel beim Speichern.} machine {Onyx meldet sich dann selbst bei {name} an. Niemand muss sich verbinden.} none {Onyx ruft {name} dann ohne Anmeldung auf. Niemand muss sich verbinden.} onyx_login {Jeder Benutzer handelt dann mit seiner Onyx-Anmeldung. Niemand muss sich verbinden.} other {Jeder Benutzer muss {name} erneut verbinden, bevor er es verwenden kann.}}",
               "submit": "Anmeldung ändern",
               "ownDescription": "Onyx trennt Ihr {name}-Konto. Verbinden Sie es nach dem Speichern erneut.",
               "ownNoSignIn": "Onyx löscht Ihren gespeicherten Schlüssel oder Ihre Anmeldung. Danach ruft Onyx {name} ohne Anmeldung auf."
@@ -10368,7 +10367,7 @@
         "off": "Nur die Gruppen und Benutzer, die Sie hinzufügen, können es verbinden.",
         "available": "Mitglieder können sie verbinden.",
         "required": "Jedes Mitglied muss sie verbinden, bevor es den Chat verwenden kann.",
-        "needsSetup": "Mehr Zugriff können Sie geben, wenn die Einrichtung abgeschlossen ist.",
+        "needsSetup": "Schließen Sie zuerst die Einrichtung ab.",
         "everyone": "Zugriff",
         "groups": {
           "title": "Gruppen",

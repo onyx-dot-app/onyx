@@ -10098,8 +10098,7 @@
         "mcp": "Servidores MCP",
         "api": "Apps",
         "label": "Filtrar por tipo",
-        "all": "Todos los tipos",
-        "onyx": "Proporcionadas por Onyx"
+        "all": "Todos los tipos"
       },
       "columns": {
         "name": "Nombre",
@@ -10243,7 +10242,7 @@
             "ownSavedConnect": "{method, select, api_key {Guardado. Conéctate ahora con tu clave.} other {Guardado. Inicia sesión ahora con tu cuenta.}}",
             "confirm": {
               "title": "¿Cambiar el inicio de sesión?",
-              "description": "{target, select, shared {Los usuarios actuarán entonces con una cuenta de la organización. Conéctela después de guardar; hasta entonces, nadie puede usar {name}.} machine {Onyx iniciará sesión en {name} por sí mismo. Nadie necesita conectarse.} none {Onyx llamará a {name} sin inicio de sesión. Nadie necesita conectarse.} onyx_login {Cada usuario actuará con su inicio de sesión de Onyx. Nadie necesita conectarse.} other {Cada usuario debe volver a conectar {name} antes de poder usarlo.}}",
+              "description": "{target, select, shared {Los usuarios actuarán entonces con una cuenta de la organización. Conéctela después de guardar; hasta entonces, nadie puede usar {name}.} api_shared {Los usuarios actuarán entonces con una clave de la organización. Onyx conecta la clave al guardar.} machine {Onyx iniciará sesión en {name} por sí mismo. Nadie necesita conectarse.} none {Onyx llamará a {name} sin inicio de sesión. Nadie necesita conectarse.} onyx_login {Cada usuario actuará con su inicio de sesión de Onyx. Nadie necesita conectarse.} other {Cada usuario debe volver a conectar {name} antes de poder usarlo.}}",
               "submit": "Cambiar inicio de sesión",
               "ownDescription": "Onyx desconecta tu cuenta de {name}. Vuelve a conectarla después de guardar.",
               "ownNoSignIn": "Onyx elimina tu clave o inicio de sesión guardados. Después llama a {name} sin inicio de sesión."
@@ -10368,7 +10367,7 @@
         "off": "Solo los grupos y usuarios que añada pueden conectarlo.",
         "available": "Los miembros pueden conectarla.",
         "required": "Cada miembro debe conectarla antes de usar el chat.",
-        "needsSetup": "Puedes dar más acceso cuando termine la configuración.",
+        "needsSetup": "Primero termine la configuración.",
         "everyone": "Acceso",
         "groups": {
           "title": "Grupos",

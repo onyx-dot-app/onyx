@@ -10098,8 +10098,7 @@
         "mcp": "MCP 服务器",
         "api": "应用",
         "label": "按类型筛选",
-        "all": "所有类型",
-        "onyx": "Onyx 提供"
+        "all": "所有类型"
       },
       "columns": {
         "name": "名称",
@@ -10243,7 +10242,7 @@
             "ownSavedConnect": "{method, select, api_key {已保存。现在请用您的密钥连接。} other {已保存。现在请用您的账户登录。}}",
             "confirm": {
               "title": "更改登录方式？",
-              "description": "{target, select, shared {之后用户将使用一个组织账户。请在保存后连接该账户；在此之前，任何人都无法使用 {name}。} machine {之后 Onyx 将自行登录 {name}。无需任何人连接。} none {之后 Onyx 将在不登录的情况下调用 {name}。无需任何人连接。} onyx_login {之后每位用户将使用自己的 Onyx 登录。无需任何人连接。} other {每位用户必须重新连接 {name} 后才能使用。}}",
+              "description": "{target, select, shared {之后用户将使用一个组织账户。请在保存后连接该账户；在此之前，任何人都无法使用 {name}。} api_shared {之后用户将使用一个组织密钥。保存时 Onyx 会连接该密钥。} machine {之后 Onyx 将自行登录 {name}。无需任何人连接。} none {之后 Onyx 将在不登录的情况下调用 {name}。无需任何人连接。} onyx_login {之后每位用户将使用自己的 Onyx 登录。无需任何人连接。} other {每位用户必须重新连接 {name} 后才能使用。}}",
               "submit": "更改登录方式",
               "ownDescription": "Onyx 会断开您的 {name} 账户。保存后请重新连接。",
               "ownNoSignIn": "Onyx 会删除您保存的密钥或登录。然后它会在不登录的情况下调用 {name}。"
@@ -10368,7 +10367,7 @@
         "off": "只有您添加的群组和用户可以连接它。",
         "available": "成员可以连接。",
         "required": "每位成员必须先连接才能使用聊天。",
-        "needsSetup": "设置完成后，您可以授予更多访问权限。",
+        "needsSetup": "请先完成设置。",
         "everyone": "访问权限",
         "groups": {
           "title": "群组",

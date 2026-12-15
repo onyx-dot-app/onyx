@@ -968,7 +968,7 @@ export default function AddIntegrationForm({
                 shape={shape}
                 showErrors={showErrors && ready}
                 disabled={busy}
-                keyValues={keyValues}
+                keyValues={needsKeys ? keyValues : undefined}
                 probe={
                   ready && found?.shape === "mcp_server"
                     ? found.probe

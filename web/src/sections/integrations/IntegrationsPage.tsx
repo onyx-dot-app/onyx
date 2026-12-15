@@ -135,9 +135,7 @@ export default function IntegrationsPage() {
   const hasRequested = requested.total > 0 || requested.failed;
   const integrations = sortIntegrations(data ?? [], locale).filter(
     (integration) =>
-      (kind === null ||
-        integration.kind === kind ||
-        (kind === "onyx" && integration.catalog_key !== null)) &&
+      (kind === null || integration.kind === kind) &&
       `${integration.name} ${integration.description ?? ""}`
         .toLocaleLowerCase()
         .includes(search)
@@ -387,7 +385,6 @@ export default function IntegrationsPage() {
                 options={[
                   { value: "mcp", title: t("filters.mcp") },
                   { value: "api", title: t("filters.api") },
-                  { value: "onyx", title: t("filters.onyx") },
                 ]}
                 onChange={setKind}
               />,

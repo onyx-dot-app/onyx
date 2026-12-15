@@ -189,7 +189,8 @@ export function useSaveIntegration(
   const refresh = useRefreshIntegration(id);
   return async (update) => {
     const saved = await updateIntegration(id, update, own);
-    if (update.config)
+    // A new config or a connected organization key loads the actions.
+    if (update.config || update.organization_fields)
       await mutate(
         own
           ? SWR_KEYS.integrationActionPolicies(id)

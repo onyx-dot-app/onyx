@@ -1949,6 +1949,70 @@ def test_refresh_of_an_individual_mcp_server_uses_the_admin_connection(
         discover.assert_not_called()
 
 
+def test_a_switch_to_an_organization_key_saves_the_key_with_it_or_nothing(
+    db_session: Session, admin: User, member: User, created: Created
+) -> None:
+    with patch(
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
+    ):
+        integration_id = created.add(
+            admin_api.create_integration(
+                IntegrationCreate(
+                    name=f"mcp-{uuid4().hex[:8]}",
+                    auth_mode=IntegrationAuthMode.INDIVIDUAL,
+                    auth_method=IntegrationAuthMethod.API_KEY,
+                    header_template={"Authorization": "Bearer {api_key}"},
+                    config=McpServerConfigInput(
+                        server_url="https://mcp.example.com/mcp"
+                    ),
+                ),
+                admin,
+                db_session,
+            ).id
+        )
+    _member_connection(db_session, integration_id, member)
+    switch = IntegrationUpdate(
+        auth_mode=IntegrationAuthMode.SHARED,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        organization_fields={"api_key": "wrong-key"},
+    )
+
+    with (
+        patch(
+            "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+            side_effect=_unauthorized(401),
+        ),
+        pytest.raises(OnyxError) as error,
+    ):
+        admin_api.update_integration(integration_id, switch, admin, db_session)
+    assert error.value.error_code is OnyxErrorCode.CREDENTIAL_INVALID
+    db_session.rollback()
+    db_session.expire_all()
+    integration = db_session.get(Integration, integration_id)
+    assert integration is not None
+    assert integration.auth_mode is IntegrationAuthMode.INDIVIDUAL
+    assert (
+        _connection_status(db_session, integration_id, member)
+        is IntegrationConnectionStatus.CONNECTED
+    )
+    assert get_connection(db_session, integration_id, None) is None
+
+    with patch(
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
+    ):
+        detail = admin_api.update_integration(
+            integration_id,
+            switch.model_copy(update={"organization_fields": {"api_key": "key"}}),
+            admin,
+            db_session,
+        )
+    assert detail.auth_mode is IntegrationAuthMode.SHARED
+    db_session.expire_all()
+    assert get_connection(db_session, integration_id, None) is not None
+
+
 def test_member_connect_refuses_a_key_that_the_mcp_server_rejects(
     db_session: Session, admin: User, member: User, created: Created
 ) -> None:

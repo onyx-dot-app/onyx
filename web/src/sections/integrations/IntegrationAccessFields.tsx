@@ -35,6 +35,12 @@ export const POLICY_OF = {
   required: "REQUIRED",
 } as const satisfies Record<IntegrationAvailability, PluginInstallationPolicy>;
 
+/** One edit of the access: the organization setting, or one group's row
+ * (null removes the group's setting). */
+export type AccessEdit =
+  | { policy: IntegrationAvailability }
+  | { groupId: number; row: GroupSettingRow | null };
+
 /** The organization setting that Add sends with the sign-in: Required waits
  * until the setup is done. */
 export function availabilityAfterAdd(
@@ -54,6 +60,9 @@ interface IntegrationAccessFieldsProps {
   /** On create, the sign-in that Add saves with the access. Required is
    * off while that sign-in leaves the setup pending. */
   createSignIn?: SignInDraft;
+  /** The draft with the edit gives more access than the saved access while
+   * the setup is not done. The server refuses it, so the choice is off. */
+  widens?: (edit: AccessEdit) => boolean;
   disabled: boolean;
   groups?: {
     rows: GroupSettingRow[];
@@ -80,6 +89,7 @@ export default function IntegrationAccessFields({
   policy,
   onPolicyChange,
   createSignIn,
+  widens,
   disabled,
   groups,
   users,
@@ -87,14 +97,20 @@ export default function IntegrationAccessFields({
   const t = useTranslations("admin.integrations.access");
   const requiredBlocked =
     createSignIn !== undefined && setupPendingAfterAdd(createSignIn);
-  const policyOptions = useIntegrationPolicyOptions().map((option) => {
-    const blocked = requiredBlocked && option.value === "required";
-    return {
-      ...option,
-      disabled: blocked,
-      tooltip: blocked ? t("requiredAfterSetup") : undefined,
-    };
-  });
+  const settingOptions = useIntegrationPolicyOptions();
+  const policyOptionsOf = (
+    editOf: (value: IntegrationAvailability) => AccessEdit
+  ) =>
+    settingOptions.map((option) => {
+      const tooltip =
+        requiredBlocked && option.value === "required"
+          ? t("requiredAfterSetup")
+          : widens?.(editOf(option.value))
+            ? t("needsSetup")
+            : undefined;
+      return { ...option, disabled: !!tooltip, tooltip };
+    });
+  const policyOptions = policyOptionsOf((value) => ({ policy: value }));
   const shownPolicy = createSignIn
     ? availabilityAfterAdd(policy, createSignIn)
     : policy;
@@ -176,13 +192,22 @@ export default function IntegrationAccessFields({
                       icon={SvgUsers}
                       title={title}
                       onClick={() => undefined}
-                      onRemove={() => groups.onEdit(row.group_id, null)}
+                      onRemove={
+                        // Without its own setting, the group gets the
+                        // organization setting.
+                        widens?.({ groupId: row.group_id, row: null })
+                          ? undefined
+                          : () => groups.onEdit(row.group_id, null)
+                      }
                     />
                   </Dropdown.Trigger>
                   <Dropdown.Data
                     label={t("groups.select", { name: row.group_name })}
                     value={setting?.value ?? ""}
-                    items={policyOptions.map((option) => ({
+                    items={policyOptionsOf((value) => ({
+                      groupId: row.group_id,
+                      row: { ...row, choice: POLICY_OF[value] },
+                    })).map((option) => ({
                       kind: "option" as const,
                       ...option,
                     }))}
@@ -215,14 +240,22 @@ export default function IntegrationAccessFields({
                   onAddUser={() => undefined}
                   onRemoveUser={() => undefined}
                   onRemoveGroup={() => undefined}
-                  // A new group gets Available, so Save works at once.
-                  onAddGroup={(group) =>
-                    groups.onEdit(group.id, {
+                  // A new group gets Available, so Save works at once. While
+                  // the setup is not done, it gets no more than the
+                  // organization setting.
+                  onAddGroup={(group) => {
+                    const row = {
                       group_id: group.id,
                       group_name: group.name,
                       choice: POLICY_OF.available,
-                    })
-                  }
+                    };
+                    groups.onEdit(
+                      group.id,
+                      widens?.({ groupId: group.id, row })
+                        ? { ...row, choice: POLICY_OF.off }
+                        : row
+                    );
+                  }}
                 />
               )
             }
