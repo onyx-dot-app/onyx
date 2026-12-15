@@ -41,6 +41,7 @@ from onyx.agents.tools import (
 )
 from onyx.chat.tool_results import merged_chat_files
 from onyx.context.search.models import SearchDocsResponse
+from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal, cancellation_scope
 from onyx.llm.models import (
     Message,
@@ -1715,12 +1716,13 @@ class CodeCell:
         reference = ref.strip()
         with self._lock:
             # A chat file does not change, so a repeated ID reuses its image;
-            # a VM file can change, so each call reads it again.
+            # a VM file can change, so each call reads its path again.
             known = next(
                 (
                     image.image.file_id
                     for image in self._images
-                    if image.reference == reference and not image.image.saved
+                    if image.image.file_id == reference
+                    or (image.reference == reference and not image.image.saved)
                 ),
                 None,
             )
@@ -1740,17 +1742,22 @@ class CodeCell:
                 sandbox_read_file=reader,
                 cancellation=self._stopping,
             )
-        except FileReferenceError as error:
-            raise ValueError(str(error)) from error
-        except AgentCancelled as error:
-            raise RuntimeError(CANCELLED_CALL_MESSAGE) from error
-        finally:
+        except BaseException as error:
             with self._lock:
                 self._reading_images -= 1
+            if isinstance(error, FileReferenceError):
+                raise ValueError(str(error)) from error
+            if isinstance(error, AgentCancelled):
+                raise RuntimeError(CANCELLED_CALL_MESSAGE) from error
+            raise
         with self._lock:
+            # The read gives its slot to its image in one step, so a parallel
+            # call cannot take the slot.
+            self._reading_images -= 1
             # A stopped program, or one that ended without awaiting the call,
             # shows nothing more.
-            if not self._stopping.cancelled and all(
+            shown = not self._stopping.cancelled
+            if shown and all(
                 image.image.file_id != found.file_id for image in self._images
             ):
                 self._images.append(
@@ -1762,6 +1769,9 @@ class CodeCell:
                         ),
                     )
                 )
+        if not shown and found.saved_from_vm:
+            # The chat's delete finds only the files that its images list.
+            get_default_file_store().delete_file(found.file_id, error_on_missing=False)
         return found.file_id
 
     def _call(self, external: ExternalCall) -> object:

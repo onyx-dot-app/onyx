@@ -4,6 +4,7 @@ import threading
 import time
 from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
 
@@ -63,6 +64,7 @@ from tests.unit.onyx.tools.code_mode.fakes import (
     echo,
     fake_image_files,
     fake_saves,
+    read_vm_file,
     search,
     until,
 )
@@ -1202,6 +1204,50 @@ def test_stop_while_image_reads_ends_the_program_and_shows_nothing(
     gate.set()
     # The stopped cell reported its end, so no closing record shows images.
     assert response.finish() == {}
+
+
+def test_a_vm_image_saved_after_its_program_stopped_is_deleted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gate = threading.Event()
+    looked_up = fake_image_files(monkeypatch, gate, saved_from_vm=True)
+    deleted: list[str] = []
+    monkeypatch.setattr(
+        cells_module,
+        "get_default_file_store",
+        lambda: SimpleNamespace(
+            delete_file=lambda file_id, **_kwargs: deleted.append(file_id)
+        ),
+    )
+    response = Response(chat_session_id=CHAT_SESSION_ID)
+    response.run("await image('img-chart')\n", yield_time_ms=100)
+    until(lambda: looked_up == ["img-chart"])
+
+    assert _details(response.wait(1, terminate=True)).images == []
+    gate.set()
+
+    until(lambda: deleted == ["img-chart-file"])
+
+
+def test_a_shown_file_id_is_shown_again_at_the_image_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_saves(monkeypatch)
+    response = Response(chat_session_id=CHAT_SESSION_ID)
+
+    details = _details(
+        response.run(
+            "ids = []\n"
+            f"for _ in range({MAX_SHOWN_IMAGES}):\n"
+            "    ids.append(await image('out/chart.png'))\n"
+            "print(await image(ids[0]))\n",
+            context=ToolContext(sandbox_read_file=read_vm_file),
+        )
+    )
+
+    assert details.status == "completed", details.error
+    assert details.stdout == "saved-1\n"
+    assert len(details.images) == MAX_SHOWN_IMAGES
 
 
 def test_image_reads_a_vm_path_again_each_time_it_is_shown(

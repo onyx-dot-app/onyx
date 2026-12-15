@@ -320,11 +320,14 @@ def read_vm_file(path: str, max_bytes: int) -> bytes:
 
 
 def fake_image_files(
-    monkeypatch: pytest.MonkeyPatch, gate: threading.Event | None = None
+    monkeypatch: pytest.MonkeyPatch,
+    gate: threading.Event | None = None,
+    saved_from_vm: bool = False,
 ) -> list[str]:
     """Give image() the chat's images without a database: each reference that
     starts with "img-" is one, any other is no image. Returns the references
-    that image() looked up, in order; with `gate`, each lookup waits for it."""
+    that image() looked up, in order; with `gate`, each lookup waits for it.
+    With `saved_from_vm`, each image is a file saved from the VM."""
     looked_up: list[str] = []
 
     def image_file(
@@ -343,7 +346,7 @@ def fake_image_files(
             raise FileReferenceError(f"{reference!r} is not an image.")
         # A reference after a `#` names the same file another way.
         return ImageFile(
-            file_id=f"{reference.partition('#')[0]}-file", saved_from_vm=False
+            file_id=f"{reference.partition('#')[0]}-file", saved_from_vm=saved_from_vm
         )
 
     monkeypatch.setattr(cells_module, "image_file", image_file)
