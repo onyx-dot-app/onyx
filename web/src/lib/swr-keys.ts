@@ -120,10 +120,11 @@ export const SWR_KEYS = {
     `/api/chat/chat-session/${encodeURIComponent(sessionId)}/shared-status`,
   chatSessionStatus: (sessionId: string) =>
     `/api/chat/chat-session/${sessionId}/status`,
-  chatSessionAgents: (sessionId: string) =>
-    `/api/chat/chat-session/${sessionId}/agents`,
-  chatSubagentHistory: (sessionId: string, agentId: string) =>
-    `/api/chat/chat-session/${sessionId}/agents/${agentId}/history`,
+  // `shared`: a reader's view of a shared chat's agents
+  chatSessionAgents: (sessionId: string, shared = false) =>
+    `/api/chat/chat-session/${sessionId}/agents${shared ? "?is_shared=True" : ""}`,
+  chatSubagentHistory: (sessionId: string, agentId: string, shared = false) =>
+    `/api/chat/chat-session/${sessionId}/agents/${agentId}/history${shared ? "?is_shared=True" : ""}`,
   pendingChatMessages: (sessionId: string) =>
     `/api/chat/chat-session/${sessionId}/pending-messages`,
   maxSelectedDocumentTokens: (personaId: number) =>

@@ -574,7 +574,8 @@ export interface paths {
         };
         /**
          * Get Chat Session Agents
-         * @description The background agents on the selected branch, newest first.
+         * @description The background agents on the selected branch, newest first. With
+         *     ``is_shared``, for any reader of a public shared chat.
          */
         get: operations["get_chat_session_agents"];
         put?: never;
@@ -595,7 +596,9 @@ export interface paths {
         /**
          * Get Chat Subagent History
          * @description A background agent's saved conversation, in the chat page's format,
-         *     with the live stream of its running response.
+         *     with the live stream of its running response. With ``is_shared``, any
+         *     reader of a public shared chat gets it, redacted as ``get-chat-session``
+         *     redacts a shared read.
          */
         get: operations["get_chat_subagent_history"];
         put?: never;
@@ -616,7 +619,7 @@ export interface paths {
         /**
          * Stream Chat Subagent
          * @description Replay a background agent's live stream from ``cursor`` and tail it,
-         *     as ``resume-stream`` does for the root turn.
+         *     as ``resume-stream`` does for the root turn, also for a shared reader.
          */
         get: operations["stream_chat_subagent"];
         put?: never;
@@ -30084,6 +30087,7 @@ export interface operations {
     get_chat_session_agents: {
         parameters: {
             query?: {
+                is_shared?: boolean;
                 tenant_id?: string | null;
             };
             header?: never;
@@ -30117,6 +30121,7 @@ export interface operations {
     get_chat_subagent_history: {
         parameters: {
             query?: {
+                is_shared?: boolean;
                 tenant_id?: string | null;
             };
             header?: never;
@@ -30153,6 +30158,7 @@ export interface operations {
             query: {
                 stream_id: number;
                 cursor?: number;
+                is_shared?: boolean;
                 tenant_id?: string | null;
             };
             header?: never;

@@ -28,6 +28,8 @@ import ChatScrollContainer, {
 import { useUser } from "@/providers/UserProvider";
 import { Agent } from "@/lib/agents/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
+import { useSubagentNavigation } from "@/lib/chat/subagents";
+import { SubagentView } from "@/sections/chat/SubagentView";
 import { useSharedChatDocumentTitle } from "@/lib/app/hooks";
 import { MinimalOnyxDocument } from "@/lib/search/types";
 import useOnMount from "@/hooks/useOnMount";
@@ -86,6 +88,8 @@ export default function SharedAppPage({
         })
       : null
   );
+  // An agent of the chat that the URL names shows in the chat's place
+  const { shownId: shownSubagentId } = useSubagentNavigation();
   // The sidebar lists the shared chats opened in this page load
   const rememberSharedChat = useOpenedSharedChats((state) => state.remember);
   const sharedChatId = chatSession?.chat_session_id;
@@ -308,44 +312,56 @@ export default function SharedAppPage({
             <ChatShell
               inChat
               jumpToLatest={{
-                show: showScrollButton,
+                // An agent's view scrolls itself
+                show: showScrollButton && !shownSubagentId,
                 onClick: () => scrollRef.current?.scrollToBottom(),
               }}
               top={
                 <Section justifyContent="start" gap={0}>
-                  <ChatScrollContainer
-                    ref={scrollRef}
-                    // The shared view keeps its place apart from the owner's
-                    // view of the same chat.
-                    sessionId={`shared:${chatSession.chat_session_id}`}
-                    // The chat opens at its latest turn whatever the
-                    // viewer's auto-scroll setting, as the owner's does.
-                    anchorSelector={anchorSelector}
-                    autoScroll={user?.preferences?.auto_scroll !== false}
-                    isStreaming={isStreaming}
-                    onScrollButtonVisibilityChange={setShowScrollButton}
-                    footer={<ChatComposerSpacer />}
-                  >
-                    {isMounted ? (
-                      <ChatUI
-                        activeAgent={persona}
-                        source={source}
-                        anchorNodeId={anchorMessage?.nodeId}
-                        llmProviders={llmProviders}
-                        setPresentingDocument={presentDocument}
-                      />
-                    ) : (
-                      <Section
-                        justifyContent="start"
-                        height="auto"
-                        gap={0}
-                        padding={4}
-                        className="flex-1 min-h-0"
-                      >
-                        <ChatHistoryLoader className={CHAT_COLUMN_ROW} />
-                      </Section>
-                    )}
-                  </ChatScrollContainer>
+                  {shownSubagentId ? (
+                    // One of the chat's agents, read-only as the chat is
+                    <SubagentView
+                      key={shownSubagentId}
+                      sessionId={chatSession.chat_session_id}
+                      agentId={shownSubagentId}
+                      parentTitle={chatSession.description || null}
+                      setPresentingDocument={presentDocument}
+                    />
+                  ) : (
+                    <ChatScrollContainer
+                      ref={scrollRef}
+                      // The shared view keeps its place apart from the owner's
+                      // view of the same chat.
+                      sessionId={`shared:${chatSession.chat_session_id}`}
+                      // The chat opens at its latest turn whatever the
+                      // viewer's auto-scroll setting, as the owner's does.
+                      anchorSelector={anchorSelector}
+                      autoScroll={user?.preferences?.auto_scroll !== false}
+                      isStreaming={isStreaming}
+                      onScrollButtonVisibilityChange={setShowScrollButton}
+                      footer={<ChatComposerSpacer />}
+                    >
+                      {isMounted ? (
+                        <ChatUI
+                          activeAgent={persona}
+                          source={source}
+                          anchorNodeId={anchorMessage?.nodeId}
+                          llmProviders={llmProviders}
+                          setPresentingDocument={presentDocument}
+                        />
+                      ) : (
+                        <Section
+                          justifyContent="start"
+                          height="auto"
+                          gap={0}
+                          padding={4}
+                          className="flex-1 min-h-0"
+                        >
+                          <ChatHistoryLoader className={CHAT_COLUMN_ROW} />
+                        </Section>
+                      )}
+                    </ChatScrollContainer>
+                  )}
                 </Section>
               }
               composer={

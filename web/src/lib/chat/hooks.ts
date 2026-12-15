@@ -26,6 +26,7 @@ import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { PacketType } from "@/app/app/services/streamingModels";
 import type {
   CurrentStreamInfo,
+  SharedChatStatus,
   ToolQuestionAnswer,
 } from "@onyx-ai/shared/api";
 import { SUBMIT_MESSAGE_TYPES } from "@/lib/extension/constants";
@@ -113,7 +114,7 @@ import type {
 import { processRawChatHistory } from "@/app/app/services/lib";
 import { handleSSEStream } from "@/lib/search/streamingUtils";
 import { SharedChatContext } from "@/lib/chat/sharedChat";
-import { SubagentPathContext } from "@/lib/chat/subagents";
+import { isLiveSubagent, SubagentPathContext } from "@/lib/chat/subagents";
 import { connectTarget } from "@/lib/chat/toolQuestions";
 import {
   APPROVAL_PENDING_ERROR_CODE,
@@ -1252,10 +1253,25 @@ export const MAX_LISTED_SUBAGENTS = 128;
  */
 export function useChatSubagents(sessionId: string | null): ChatSubagents {
   const t = useTranslations("chat.activity.agents");
-  const { data: status, mutate: reloadStatus } =
-    useChatSessionStatus(sessionId);
+  // A reader of a shared chat has the chat's shared status, not the owner's:
+  // it says that the chat runs, and the list says which agents still do.
+  const shared = useAppPosition().sharedChat() === sessionId;
+  const { data: ownStatus, mutate: reloadStatus } = useChatSessionStatus(
+    shared ? null : sessionId
+  );
+  const { data: sharedStatus } = useSWR<SharedChatStatus, Error>(
+    shared && sessionId ? SWR_KEYS.sharedChatStatus(sessionId) : null,
+    errorHandlingFetcher,
+    { refreshInterval: SERVER_WORK_POLL_MS }
+  );
+  const status = shared
+    ? sharedStatus && {
+        has_active_subagents: sharedStatus.is_processing,
+        latest_response_id: sharedStatus.latest_message_id ?? null,
+      }
+    : ownStatus;
   const active = status?.has_active_subagents ?? false;
-  const url = sessionId ? SWR_KEYS.chatSessionAgents(sessionId) : "";
+  const url = sessionId ? SWR_KEYS.chatSessionAgents(sessionId, shared) : "";
   const {
     data,
     error,
@@ -1265,7 +1281,12 @@ export function useChatSubagents(sessionId: string | null): ChatSubagents {
     status && sessionId ? [url, active, status.latest_response_id] : null,
     () => errorHandlingFetcher<ChatSubagent[]>(url),
     {
-      refreshInterval: active ? SERVER_WORK_POLL_MS : 0,
+      // A shared chat's agents can outlive its turn: the list is read
+      // while one of them runs
+      refreshInterval: (latest) =>
+        active || (shared && latest?.some(isLiveSubagent))
+          ? SERVER_WORK_POLL_MS
+          : 0,
       keepPreviousData: true,
       onErrorRetry: skipRetryOnAuthError,
     }
@@ -1594,10 +1615,11 @@ async function* followSubagentStream(
   agentId: string,
   streamId: number,
   cursor: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  shared: boolean
 ): AsyncGenerator<Packet | StreamCursor, void, unknown> {
   const response = await fetch(
-    `/api/chat/chat-session/${sessionId}/agents/${agentId}/stream?stream_id=${streamId}&cursor=${cursor}`,
+    `/api/chat/chat-session/${sessionId}/agents/${agentId}/stream?stream_id=${streamId}&cursor=${cursor}${shared ? "&is_shared=True" : ""}`,
     { signal }
   );
   if (!response.ok)
@@ -1633,7 +1655,8 @@ export function useSubagentTranscript(
   streamId: number | null,
   runId: number | null
 ): SubagentTranscript {
-  const url = SWR_KEYS.chatSubagentHistory(sessionId, agentId);
+  const shared = useAppPosition().sharedChat() === sessionId;
+  const url = SWR_KEYS.chatSubagentHistory(sessionId, agentId, shared);
   const { data, error, isLoading, mutate } = useSWR<SubagentHistory, Error>(
     [url, runId],
     () => errorHandlingFetcher<SubagentHistory>(url),
@@ -1681,7 +1704,8 @@ export function useSubagentTranscript(
             agentId,
             followed,
             cursor,
-            controller.signal
+            controller.signal,
+            shared
           )) {
             if (!isPacket(item)) {
               cursor = item.next_cursor;

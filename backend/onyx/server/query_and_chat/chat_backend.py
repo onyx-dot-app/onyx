@@ -1945,12 +1945,17 @@ def get_chat_session_agents(
     user: User = Depends(
         require_permission(Permission.READ_CHAT, allow_anonymous=True)
     ),
+    is_shared: bool = False,
 ) -> list[ChatSubagent]:
-    """The background agents on the selected branch, newest first."""
+    """The background agents on the selected branch, newest first. With
+    ``is_shared``, for any reader of a public shared chat."""
     with get_session_with_current_tenant() as db_session:
         try:
             get_chat_session_by_id(
-                chat_session_id=session_id, user_id=user.id, db_session=db_session
+                chat_session_id=session_id,
+                user_id=user.id,
+                db_session=db_session,
+                is_shared=is_shared,
             )
         except ValueError as error:
             raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND) from error
@@ -2003,17 +2008,39 @@ def get_chat_session_agents(
     return subagents
 
 
-def _authorized_agent(session_id: UUID, agent_id: UUID, user: User) -> None:
-    """404 unless the agent is below the root of the user's chat."""
+def _authorized_agent(
+    session_id: UUID, agent_id: UUID, user: User, *, is_shared: bool = False
+) -> None:
+    """404 unless the agent is below the root of the user's chat or, with
+    ``is_shared``, of a public shared chat."""
     with get_session_with_current_tenant() as db_session:
         try:
             get_chat_session_by_id(
-                chat_session_id=session_id, user_id=user.id, db_session=db_session
+                chat_session_id=session_id,
+                user_id=user.id,
+                db_session=db_session,
+                is_shared=is_shared,
             )
         except ValueError as error:
             raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND) from error
         if not agent_subtree_ids(db_session, session_id, agent_id):
             raise OnyxError(OnyxErrorCode.NOT_FOUND, "Agent not found")
+
+
+def _still_shared(session_id: UUID, user: User) -> bool:
+    """A reader of the shared chat may still read it: the owner can make the
+    chat private while a reader's stream is open."""
+    with get_session_with_current_tenant() as db_session:
+        try:
+            get_chat_session_by_id(
+                chat_session_id=session_id,
+                user_id=user.id,
+                db_session=db_session,
+                is_shared=True,
+            )
+        except ValueError:
+            return False
+    return True
 
 
 def _live_response_id(latest: ChatMessage | None) -> int | None:
@@ -2033,10 +2060,13 @@ def get_chat_subagent_history(
     user: User = Depends(
         require_permission(Permission.READ_CHAT, allow_anonymous=True)
     ),
+    is_shared: bool = False,
 ) -> ChatSubagentHistory:
     """A background agent's saved conversation, in the chat page's format,
-    with the live stream of its running response."""
-    _authorized_agent(session_id, agent_id, user)
+    with the live stream of its running response. With ``is_shared``, any
+    reader of a public shared chat gets it, redacted as ``get-chat-session``
+    redacts a shared read."""
+    _authorized_agent(session_id, agent_id, user, is_shared=is_shared)
     with get_session_with_current_tenant() as db_session:
         # One agent can answer on several branches after an edit; show only
         # the selected one, as the agent list does.
@@ -2060,6 +2090,12 @@ def get_chat_subagent_history(
             message_ids=selected_agent_message_ids(db_session, branch, agent_id),
             root_session_id=session_id,
         )
+    if is_shared:
+        messages = [detail.model_copy(update={"mentions": []}) for detail in messages]
+        packets = [
+            [_redact_shared_packet(packet) for packet in response_packets]
+            for response_packets in packets
+        ]
     return ChatSubagentHistory(
         messages=messages,
         packets=packets,
@@ -2080,10 +2116,11 @@ def stream_chat_subagent(
     user: User = Depends(
         require_permission(Permission.READ_CHAT, allow_anonymous=True)
     ),
+    is_shared: bool = False,
 ) -> StreamingResponse:
     """Replay a background agent's live stream from ``cursor`` and tail it,
-    as ``resume-stream`` does for the root turn."""
-    _authorized_agent(session_id, agent_id, user)
+    as ``resume-stream`` does for the root turn, also for a shared reader."""
+    _authorized_agent(session_id, agent_id, user, is_shared=is_shared)
     with get_session_with_current_tenant() as db_session:
         selected, branch = get_selected_branch(db_session, session_id)
         latest = (
@@ -2104,7 +2141,17 @@ def stream_chat_subagent(
 
     if not live():
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "No live stream for this agent")
-    return _tail_stream_buffer(cache, agent_id, stream_id, cursor, live)
+    return _tail_stream_buffer(
+        cache,
+        agent_id,
+        stream_id,
+        cursor,
+        live,
+        transform_block=_redact_shared_lines if is_shared else None,
+        reader_allowed=(
+            (lambda: _still_shared(session_id, user)) if is_shared else None
+        ),
+    )
 
 
 @router.get("/chat-session/{session_id}/resume-stream", tags=PUBLIC_API_TAGS)
@@ -2146,20 +2193,6 @@ def resume_chat_stream(
         raise OnyxError(
             OnyxErrorCode.NOT_FOUND, "No resumable stream for this chat session"
         )
-
-    def still_shared() -> bool:
-        with get_session_with_current_tenant() as db_session:
-            try:
-                get_chat_session_by_id(
-                    chat_session_id=session_id,
-                    user_id=user.id,
-                    db_session=db_session,
-                    is_shared=True,
-                )
-            except ValueError:
-                return False
-        return True
-
     return _tail_stream_buffer(
         cache,
         session_id,
@@ -2169,7 +2202,9 @@ def resume_chat_stream(
         replays_response=stream.resumed,
         transform_block=_redact_shared_lines if is_shared else None,
         # The owner can make the chat private while a reader's stream is open.
-        reader_allowed=still_shared if is_shared else None,
+        reader_allowed=(
+            (lambda: _still_shared(session_id, user)) if is_shared else None
+        ),
     )
 
 
