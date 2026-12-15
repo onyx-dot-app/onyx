@@ -2017,6 +2017,78 @@ test("a visual that streams shows no step line, only itself", async () => {
   }
 });
 
+test("a refused visual shows its error step and no visual, as on replay", async () => {
+  seedSessionAwaitingAnswer();
+  const at = { turn_index: 1 };
+  const packets: Packet[] = [
+    {
+      placement: at,
+      obj: {
+        type: PacketType.TOOL_CALL_ARGUMENT_DELTA,
+        tool_type: "show_widget",
+        tool_id: "call-1",
+        argument_deltas: { title: "Bad title", widget_code: "<p>Rev" },
+      },
+    },
+    {
+      placement: at,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_START,
+        tool_name: "show_widget",
+        display_name: "Visuals",
+        tool_id: 7,
+      },
+    },
+    {
+      placement: at,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_ARGS,
+        tool_name: "show_widget",
+        tool_args: { title: "Bad title" },
+      },
+    },
+    {
+      placement: at,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_DELTA,
+        tool_name: "show_widget",
+        response_type: "json",
+        error: {
+          is_auth_error: false,
+          is_unreachable: false,
+          status_code: null,
+          message: "title must be a snake_case ID",
+        },
+      },
+    },
+    { placement: at, obj: { type: PacketType.SECTION_END } },
+    ...answerPackets.map((packet) => ({
+      ...packet,
+      placement: { turn_index: 2 },
+    })),
+  ];
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    await screen.findByText("A quick answer.");
+    expect(screen.queryByTestId("widget-card")).toBeNull();
+    expect(document.querySelectorAll('[data-run-step-id^="1-"]')).toHaveLength(
+      1
+    );
+    expect(screen.getByText("Failed")).toBeVisible();
+  } finally {
+    view.unmount();
+  }
+});
+
 test("a visual has no step and sits between its introduction and the answer", async () => {
   seedSessionAwaitingAnswer();
   const text = (turn: number, content: string): Packet[] => [

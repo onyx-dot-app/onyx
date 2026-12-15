@@ -336,6 +336,7 @@ function handleOutputPacket(state: ProcessorState, packet: Packet): void {
     obj.type !== PacketType.IMAGE_GENERATION_TOOL_DELTA &&
     obj.type !== PacketType.STOP &&
     obj.type !== PacketType.SHOW_WIDGET_START &&
+    obj.type !== PacketType.CUSTOM_TOOL_START &&
     obj.type !== PacketType.ERROR &&
     obj.type !== PacketType.SECTION_END &&
     !isWidgetDelta
@@ -390,6 +391,16 @@ function handleOutputPacket(state: ProcessorState, packet: Packet): void {
       output.subTurnIndex === at.subTurnIndex
   );
   const current = state.placedOutputs[index];
+  // The server refused the call and shows it as a generic tool step, as on
+  // replay: the step returns and the visual goes.
+  if (obj.type === PacketType.CUSTOM_TOOL_START) {
+    if (current?.kind !== "widget") return;
+    state.placedOutputs = state.placedOutputs.filter((_, i) => i !== index);
+    const groupKeys = new Set(state.widgetGroupKeys);
+    groupKeys.delete(getToolKey(at.turnIndex, at.tabIndex));
+    state.widgetGroupKeys = groupKeys;
+    return;
+  }
   const widget: PlacedWidget =
     current?.kind === "widget"
       ? current
@@ -421,7 +432,9 @@ function handleOutputPacket(state: ProcessorState, packet: Packet): void {
     return;
   }
   if (index === -1 && at.subTurnIndex === null) {
-    state.widgetGroupKeys.add(getToolKey(at.turnIndex, at.tabIndex));
+    state.widgetGroupKeys = new Set(state.widgetGroupKeys).add(
+      getToolKey(at.turnIndex, at.tabIndex)
+    );
   }
   // A new array, so memoized consumers see the change
   state.placedOutputs =
