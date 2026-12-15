@@ -35,15 +35,12 @@ export function widgetContentPolicy(origin: string): string {
 
 /**
  * The part of a visual's code that can show while the model still writes
- * it: without scripts or inline event handlers, which run and bind only
- * once the code is complete, and without a last tag that is not closed yet.
+ * it: without scripts, which run only once the code is complete, and
+ * without a last tag that is not closed yet. The bridge removes inline
+ * event handlers from what it parses.
  */
 export function partialWidgetMarkup(code: string): string {
-  const markup = code
-    .replace(/<script\b[\s\S]*?(?:<\/script\s*>|$)/gi, "")
-    .replace(/<[^>]*>/g, (tag) =>
-      tag.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    );
+  const markup = code.replace(/<script\b[\s\S]*?(?:<\/script\s*>|$)/gi, "");
   const lastTag = markup.lastIndexOf("<");
   return lastTag > markup.lastIndexOf(">") ? markup.slice(0, lastTag) : markup;
 }
@@ -137,13 +134,11 @@ body { color: var(--color-text); font: 400 14px/1.5 var(--font-sans); overflow-w
 `;
 
 interface WidgetDocumentOptions {
-  /** The visual's code, written in full or in part. */
+  /** The visual's code, written in full. */
   code: string;
-  /** `code` is written in full: its scripts run. */
-  complete: boolean;
   /**
-   * The document starts empty and takes its content from `render` messages
-   * as the model writes it.
+   * The document starts empty and takes its content from `render` messages:
+   * a visual that is still being written, or one that stopped part way.
    */
   live: boolean;
   theme: WidgetTheme;
@@ -165,7 +160,6 @@ interface WidgetDocumentOptions {
  */
 export function buildWidgetDocument({
   code,
-  complete,
   live,
   theme,
   origin,
@@ -181,7 +175,7 @@ export function buildWidgetDocument({
   const morph = live
     ? `<script src="${origin}${WIDGET_LIBRARY_PATH}${WIDGET_MORPH_LIBRARY}"></script>`
     : "";
-  const body = live ? "" : complete ? code : partialWidgetMarkup(code);
+  const body = live ? "" : code;
   return (
     `<!DOCTYPE html><html data-theme="${theme.mode}"><head>` +
     `<meta charset="utf-8">` +

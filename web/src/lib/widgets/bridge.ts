@@ -182,6 +182,13 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       "<!DOCTYPE html><body>" + code + "</body>",
       "text/html"
     ).body;
+    // Inline handlers bind only on the final render, with the scripts.
+    if (!final)
+      next.querySelectorAll("*").forEach(function (element) {
+        Array.prototype.slice.call(element.attributes).forEach(function (attribute) {
+          if (/^on/i.test(attribute.name)) element.removeAttribute(attribute.name);
+        });
+      });
     var added = [];
     morph(document.body, next, {
       childrenOnly: true,

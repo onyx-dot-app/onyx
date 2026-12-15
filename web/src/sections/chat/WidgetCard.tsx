@@ -128,11 +128,10 @@ export const WidgetCard = memo(function WidgetCard({
     rendered.current = null;
     setMount({
       secret,
-      live: state === "streaming",
+      live: state !== "complete",
       srcDoc: buildWidgetDocument({
         code,
-        complete: state === "complete",
-        live: state === "streaming",
+        live: state !== "complete",
         theme: {
           mode,
           variables: widgetThemeVariables(readThemeTokens(), mode),

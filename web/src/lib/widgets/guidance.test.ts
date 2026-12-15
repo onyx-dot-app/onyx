@@ -85,7 +85,6 @@ test("each helper class that the guidance teaches has a base style", () => {
   classes.delete("tone-");
   const style = buildWidgetDocument({
     code: "",
-    complete: true,
     live: false,
     secret: "s",
     theme: { mode: "light", variables: {} },

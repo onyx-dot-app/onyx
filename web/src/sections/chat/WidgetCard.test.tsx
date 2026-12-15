@@ -189,13 +189,19 @@ describe("a visual that is complete when it first shows", () => {
     expect(srcDoc).toContain(SVG);
   });
 
-  test("a stopped visual shows the markup it has, without scripts", () => {
+  test("a stopped visual draws the markup it has, without scripts", () => {
     renderCard({
       code: "<p>Rev</p><script>x()</script><rect",
       state: "stopped",
     });
-    expect(frame()!.getAttribute("srcdoc")).toContain(
-      "<body><p>Rev</p></body>"
+    const srcDoc = frame()!.getAttribute("srcdoc")!;
+    expect(srcDoc).toContain("<body></body>");
+    expect(srcDoc).toContain("/widget-libs/morphdom.js");
+    const post = jest.spyOn(frame()!.contentWindow!, "postMessage");
+    fromBridge({ type: "ready" });
+    expect(post).toHaveBeenLastCalledWith(
+      { type: "render", code: "<p>Rev</p>", final: false },
+      "*"
     );
     expect(screen.getByRole("status")).toHaveTextContent("Stopped");
   });

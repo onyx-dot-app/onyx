@@ -202,6 +202,23 @@ test("draws partial markup in place, then runs the scripts once, in order", () =
   expect(document.getElementById("b")?.textContent).toBe("Q1");
   expect(log).toEqual([]);
 
+  // Inline handlers wait for the final render, also where a regex would
+  // miss them.
+  fromParent({
+    type: "render",
+    code:
+      '<p id="a">Revenue</p><p id="b">Q1</p>' +
+      '<button title="a>b" onclick="go()">Go</button><a/onclick="go()">Link</a>' +
+      '<img src="data:," ONERROR="go()">',
+    final: false,
+  });
+  expect(
+    Array.from(document.body.querySelectorAll("*"), (element) =>
+      element.getAttributeNames().filter((name) => /^on/i.test(name))
+    ).flat()
+  ).toEqual([]);
+  expect(document.querySelector("button")?.getAttribute("title")).toBe("a>b");
+
   const final =
     '<p id="a">Revenue</p><p id="b">Q1</p>' +
     "<script>log.push('one')</script>" +

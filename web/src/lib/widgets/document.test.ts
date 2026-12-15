@@ -17,7 +17,7 @@ const THEME: WidgetTheme = {
   },
 };
 
-const FULL = { complete: true, live: false, secret: SECRET };
+const FULL = { live: false, secret: SECRET };
 
 function parse(html: string): Document {
   return new DOMParser().parseFromString(html, "text/html");
@@ -39,16 +39,6 @@ describe("partialWidgetMarkup", () => {
         '<p>a</p><script>run()</script><p>b</p><script src="/widget-libs/d3.js"></script><script>half'
       )
     ).toBe("<p>a</p><p>b</p>");
-  });
-
-  test("leaves out inline event handlers, which bind on the final render", () => {
-    expect(
-      partialWidgetMarkup(
-        `<button onclick="go()" class="primary">Go</button><img src="data:," onerror='x()' ONLOAD=y()><p>on the way</p>`
-      )
-    ).toBe(
-      '<button class="primary">Go</button><img src="data:,"><p>on the way</p>'
-    );
   });
 
   test("drops a last tag that is not closed yet", () => {
@@ -181,7 +171,6 @@ describe("buildWidgetDocument", () => {
     const document = parse(
       buildWidgetDocument({
         code: "<p>Rev",
-        complete: false,
         live: true,
         secret: SECRET,
         theme: THEME,
@@ -194,20 +183,5 @@ describe("buildWidgetDocument", () => {
         script.getAttribute("src")
       )
     ).toEqual([`${ORIGIN}/widget-libs/morphdom.js`, null]);
-  });
-
-  test("a stopped visual's document shows its markup without scripts", () => {
-    const document = parse(
-      buildWidgetDocument({
-        code: "<p>Rev</p><script>run()</script><div cl",
-        complete: false,
-        live: false,
-        secret: SECRET,
-        theme: THEME,
-        origin: ORIGIN,
-      })
-    );
-    expect(document.body.innerHTML).toBe("<p>Rev</p>");
-    expect(document.head.querySelectorAll("script")).toHaveLength(1);
   });
 });
