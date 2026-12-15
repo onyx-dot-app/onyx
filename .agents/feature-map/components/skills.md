@@ -1053,7 +1053,14 @@ publishes.
     skill page's Contents tab and the plugin page's
     `web/src/sections/modals/skills/SkillVersionsTab.tsx`, both through
     `web/src/sections/skills/useSkillVersionActions.tsx`; a plugin version
-    preview shows its skills and needs.
+    preview shows its skills and needs. A version row's menu on the plugin
+    page opens `sections/modals/skills/VersionFilesModal.tsx` (its files, or
+    its changes from the current version) and downloads its ZIP. The file
+    list and the file view come from
+    `sections/skills/VersionFiles.tsx:useVersionFiles`, which the review
+    dialog and the plugin page's Files tab also use;
+    `GET /plugins/{id}/versions/{version_id}/changes` compares with
+    `base_version_id`, or with the published version when that is left out.
 18. `publishing-review` **The Publishing setting governs every publish by
     authors.** Only the author or global `MANAGE_PLUGINS` publishes
     (`db/skill.py:ensure_can_edit_org_visibility`); an editor saves versions

@@ -16674,6 +16674,16 @@
         "denied": {
           "notice": "Version {number} was not approved.",
           "noticeWithReason": "Version {number} was not approved: {reason}"
+        },
+        "menu": {
+          "label": "More for version {number}",
+          "viewFiles": "View files",
+          "compare": "Compare with current"
+        },
+        "files": {
+          "title": "{name} v{number}",
+          "compareTitle": "v{number} compared with v{current} (current)",
+          "compareDescription": "What v{number} adds, changes and removes from v{current}, the current version."
         }
       }
     },
@@ -16961,7 +16971,8 @@
         "tabs": {
           "overview": "Overview",
           "skills": "Skills",
-          "versions": "Versions"
+          "versions": "Versions",
+          "files": "Files"
         },
         "overview": {
           "owner": "Owner",

@@ -18,7 +18,16 @@ import {
 } from "@opal/components";
 import { Section, type SettingsTrailItem } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { SvgEdit, SvgShare, SvgTrash, SvgUploadCloud } from "@opal/icons";
+import {
+  SvgDownload,
+  SvgEdit,
+  SvgShare,
+  SvgTrash,
+  SvgUploadCloud,
+} from "@opal/icons";
+import { MENTION_TRIGGER } from "@/lib/chat/mentions";
+import { downloadPluginVersion } from "@/lib/skills/api";
+import { useVersionFiles } from "@/sections/skills/VersionFiles";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
 import { skillIcon } from "@/sections/customize/skillIcon";
@@ -98,7 +107,7 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
   const chatNames = (plugin?.skills ?? [])
     .map((skill) => chatSkillName(entry.skill.id, skill.path))
     .filter((name) => name !== null)
-    .map((name) => `@${name}`);
+    .map((name) => `${MENTION_TRIGGER}${name}`);
   const [chatName] = chatNames;
   const author = manifest?.author?.name ?? manifest?.author?.email ?? null;
   const link = manifest?.homepage ?? manifest?.repository ?? null;
@@ -177,7 +186,7 @@ function SkillsTab({ pluginId, plugin, onOpenSkill }: SkillsTabProps) {
     return name === null
       ? skill.description
       : customizeCopy("skills.subtitle", {
-          source: t("inChat", { name: `@${name}` }),
+          source: t("inChat", { name: `${MENTION_TRIGGER}${name}` }),
           description: skill.description,
         });
   }
@@ -201,6 +210,38 @@ function SkillsTab({ pluginId, plugin, onOpenSkill }: SkillsTabProps) {
           </Section>
         )}
       </PagedList>
+    </Section>
+  );
+}
+
+interface FilesTabProps {
+  pluginId: string;
+  name: string;
+  versionId: string;
+  versionNumber: number;
+}
+
+/** The files of the plugin's current version, for a user who can edit it. */
+function FilesTab({ pluginId, name, versionId, versionNumber }: FilesTabProps) {
+  const reviewCopy = useTranslations("skills.reviewRequests");
+  const files = useVersionFiles({ pluginId, versionId, compare: null });
+  return (
+    <Section gap={2} alignItems="stretch" height="auto">
+      <Section flexDirection="row" justifyContent="end" height="auto">
+        <Button
+          prominence="tertiary"
+          icon={SvgDownload}
+          onClick={() =>
+            downloadPluginVersion(pluginId, name, {
+              id: versionId,
+              version_number: versionNumber,
+            })
+          }
+        >
+          {reviewCopy("download")}
+        </Button>
+      </Section>
+      {files.node}
     </Section>
   );
 }
@@ -412,6 +453,23 @@ export default function MemberPluginDetailPage({
               },
             ]
           : []),
+        ...(skill && canEdit && isCustomSkill(skill) && skill.current_version_id
+          ? [
+              {
+                value: "files" as const,
+                label: t("tabs.files"),
+                content: (
+                  <FilesTab
+                    key={skill.current_version_id}
+                    pluginId={skill.id}
+                    name={skill.name}
+                    versionId={skill.current_version_id}
+                    versionNumber={skill.current_version_number ?? 1}
+                  />
+                ),
+              },
+            ]
+          : []),
         ...(skill && canEdit && isCustomSkill(skill)
           ? [
               {
@@ -536,7 +594,9 @@ export default function MemberPluginDetailPage({
             </Text>
             {openSkillChatName !== null && (
               <Text as="p" font="secondary-mono" color="text-03">
-                {skillCopy("inChat", { name: `@${openSkillChatName}` })}
+                {skillCopy("inChat", {
+                  name: `${MENTION_TRIGGER}${openSkillChatName}`,
+                })}
               </Text>
             )}
             {entry.skill.can_toggle && (

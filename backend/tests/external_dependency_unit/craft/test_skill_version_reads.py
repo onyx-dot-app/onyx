@@ -13,7 +13,7 @@ import zipfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
@@ -31,8 +31,11 @@ from onyx.db.skill import (
     set_skill_installation_policy,
 )
 from onyx.db.users import delete_user_from_db__no_commit
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.server.features.skill.api import (
+    diff_custom_skill_version,
     fetch_custom_skill_for_edit,
     list_skills_for_current_user,
     preview_skill_for_current_user,
@@ -322,3 +325,45 @@ def test_a_file_edit_reports_its_own_version_when_another_save_follows(
     latest = _current_version_id(published_skill.skill.id, db_session)
     assert edit_version and response.current_version_id == edit_version[0]
     assert latest != edit_version[0]
+
+
+def test_changes_compare_a_version_with_the_published_one_or_a_named_base(
+    db_session: Session, published_skill: _PublishedSkill
+) -> None:
+    def changes(version_id: UUID, base_version_id: UUID | None) -> set[tuple[str, str]]:
+        return {
+            (change.path, change.status)
+            for change in diff_custom_skill_version(
+                published_skill.skill.id,
+                version_id,
+                base_version_id=base_version_id,
+                user=published_skill.author,
+                db_session=db_session,
+            )
+        }
+
+    both_modified = {("SKILL.md", "modified"), ("notes.md", "modified")}
+    first, current = (
+        published_skill.first_version_id,
+        published_skill.current_version_id,
+    )
+
+    # The organization runs the first version, so that is the default base.
+    assert changes(current, None) == both_modified
+    assert changes(first, None) == set()
+    assert changes(first, current) == both_modified
+    assert changes(current, current) == set()
+
+
+def test_changes_refuse_a_base_that_is_no_version_of_the_skill(
+    db_session: Session, published_skill: _PublishedSkill
+) -> None:
+    with pytest.raises(OnyxError) as raised:
+        diff_custom_skill_version(
+            published_skill.skill.id,
+            published_skill.current_version_id,
+            base_version_id=uuid4(),
+            user=published_skill.author,
+            db_session=db_session,
+        )
+    assert raised.value.error_code == OnyxErrorCode.NOT_FOUND

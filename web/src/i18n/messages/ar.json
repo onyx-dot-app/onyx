@@ -16674,6 +16674,16 @@
         "denied": {
           "notice": "لم تتم الموافقة على الإصدار {number}.",
           "noticeWithReason": "لم تتم الموافقة على الإصدار {number}: {reason}"
+        },
+        "menu": {
+          "label": "المزيد للإصدار {number}",
+          "viewFiles": "عرض الملفات",
+          "compare": "مقارنة بالإصدار الحالي"
+        },
+        "files": {
+          "title": "{name} v{number}",
+          "compareTitle": "v{number} مقارنةً بـ v{current} (الحالي)",
+          "compareDescription": "ما يضيفه v{number} ويغيّره ويحذفه مقارنةً بالإصدار الحالي v{current}."
         }
       }
     },
@@ -16961,7 +16971,8 @@
         "tabs": {
           "overview": "نظرة عامة",
           "skills": "المهارات",
-          "versions": "الإصدارات"
+          "versions": "الإصدارات",
+          "files": "الملفات"
         },
         "overview": {
           "owner": "المالك",

@@ -16674,6 +16674,16 @@
         "denied": {
           "notice": "La version {number} n'a pas été approuvée.",
           "noticeWithReason": "La version {number} n'a pas été approuvée : {reason}"
+        },
+        "menu": {
+          "label": "Plus pour la version {number}",
+          "viewFiles": "Voir les fichiers",
+          "compare": "Comparer avec l'actuelle"
+        },
+        "files": {
+          "title": "{name} v{number}",
+          "compareTitle": "v{number} comparée à v{current} (actuelle)",
+          "compareDescription": "Ce que v{number} ajoute, modifie et supprime par rapport à v{current}, la version actuelle."
         }
       }
     },
@@ -16961,7 +16971,8 @@
         "tabs": {
           "overview": "Aperçu",
           "skills": "Compétences",
-          "versions": "Versions"
+          "versions": "Versions",
+          "files": "Fichiers"
         },
         "overview": {
           "owner": "Propriétaire",

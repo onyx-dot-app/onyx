@@ -16674,6 +16674,16 @@
         "denied": {
           "notice": "Version {number} wurde nicht genehmigt.",
           "noticeWithReason": "Version {number} wurde nicht genehmigt: {reason}"
+        },
+        "menu": {
+          "label": "Mehr für Version {number}",
+          "viewFiles": "Dateien anzeigen",
+          "compare": "Mit aktueller vergleichen"
+        },
+        "files": {
+          "title": "{name} v{number}",
+          "compareTitle": "v{number} im Vergleich zu v{current} (aktuell)",
+          "compareDescription": "Was v{number} gegenüber v{current}, der aktuellen Version, hinzufügt, ändert und entfernt."
         }
       }
     },
@@ -16961,7 +16971,8 @@
         "tabs": {
           "overview": "Übersicht",
           "skills": "Skills",
-          "versions": "Versionen"
+          "versions": "Versionen",
+          "files": "Dateien"
         },
         "overview": {
           "owner": "Eigentümer",

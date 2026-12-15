@@ -1011,14 +1011,14 @@ test("a plugin shows the name that picks each of its skills in chat", async () =
 
   // Only the skill that chat offers has a name.
   expect(
-    await screen.findByText("@onyx:deep-research:run")
+    await screen.findByText("/onyx:deep-research:run")
   ).toBeInTheDocument();
   expect(
-    screen.getByRole("button", { name: "Copy @onyx:deep-research:run" })
+    screen.getByRole("button", { name: "Copy /onyx:deep-research:run" })
   ).toBeInTheDocument();
   await user.click(await screen.findByRole("tab", { name: /Skills/ }));
   expect(
-    await screen.findByText("In chat: @onyx:deep-research:run · Research.")
+    await screen.findByText("In chat: /onyx:deep-research:run · Research.")
   ).toBeInTheDocument();
   expect(screen.getByText("Draft.")).toBeInTheDocument();
 });

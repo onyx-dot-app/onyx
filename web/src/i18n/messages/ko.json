@@ -16674,6 +16674,16 @@
         "denied": {
           "notice": "버전 {number}이(가) 승인되지 않았습니다.",
           "noticeWithReason": "버전 {number}이(가) 승인되지 않았습니다: {reason}"
+        },
+        "menu": {
+          "label": "버전 {number} 더 보기",
+          "viewFiles": "파일 보기",
+          "compare": "현재 버전과 비교"
+        },
+        "files": {
+          "title": "{name} v{number}",
+          "compareTitle": "v{number}과(와) v{current}(현재) 비교",
+          "compareDescription": "현재 버전 v{current} 대비 v{number}이(가) 추가, 변경, 삭제하는 내용입니다."
         }
       }
     },
@@ -16961,7 +16971,8 @@
         "tabs": {
           "overview": "개요",
           "skills": "스킬",
-          "versions": "버전"
+          "versions": "버전",
+          "files": "파일"
         },
         "overview": {
           "owner": "소유자",

@@ -1,5 +1,11 @@
 import { FetchError } from "@/lib/fetcher";
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import {
+  render,
+  screen,
+  setupUser,
+  waitFor,
+  within,
+} from "@tests/setup/test-utils";
 import SkillVersionsTab from "@/sections/modals/skills/SkillVersionsTab";
 import type { SkillVersion } from "@/lib/skills/types";
 import { customFixture } from "@/lib/skills/__fixtures__/picker";
@@ -112,6 +118,58 @@ describe("SkillVersionsTab", () => {
     expect(screen.getByText("v2")).toBeVisible();
     expect(screen.getByText("v1")).toBeVisible();
     expect(screen.queryByText("v12")).not.toBeInTheDocument();
+  });
+
+  it("a version's menu shows its files, and an older version compares with the current one", async () => {
+    const user = setupUser();
+    mockFetch.mockImplementation(async (url: string) => {
+      const answers: Record<string, unknown> = {
+        "/api/plugins/skill-1/versions": VERSIONS,
+        "/api/plugins/skill-1/versions/version-2": {
+          description: "Older description",
+          instructions_markdown: "Older instructions.",
+          files: [{ path: "notes.md", size: 12 }],
+          plugin: null,
+        },
+        "/api/plugins/skill-1/versions/version-2/changes?base_version_id=version-3":
+          [{ path: "notes.md", status: "modified", size: 12 }],
+        "/api/plugins/skill-1/versions/version-2/file?path=SKILL.md": {
+          text: "Older instructions.",
+          published_text: null,
+        },
+      };
+      if (url in answers) return answers[url];
+      throw new Error(`unexpected ${url}`);
+    });
+    renderTab();
+    await screen.findByText("v3");
+
+    // The current version has nothing to compare with.
+    await user.click(
+      screen.getByRole("button", { name: "More for version 3" })
+    );
+    expect(
+      screen.getAllByRole("menuitem").map((item) => item.textContent)
+    ).toEqual(["View files", "Download ZIP"]);
+    await user.keyboard("{Escape}");
+
+    await user.click(
+      screen.getByRole("button", { name: "More for version 2" })
+    );
+    await user.click(
+      screen.getByRole("menuitem", { name: "Compare with current" })
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveAccessibleName(/^v2 compared with v3 \(current\)/);
+    expect(await within(dialog).findByText("notes.md")).toBeVisible();
+    expect(within(dialog).getByText("Modified")).toBeVisible();
+    expect(mockFetch).toHaveBeenCalledWith(
+      "/api/plugins/skill-1/versions/version-2/changes?base_version_id=version-3"
+    );
+
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("lists versions with their author and offers Restore for every older version", async () => {

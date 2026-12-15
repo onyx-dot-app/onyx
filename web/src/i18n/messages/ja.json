@@ -16674,6 +16674,16 @@
         "denied": {
           "notice": "バージョン {number} は承認されませんでした。",
           "noticeWithReason": "バージョン {number} は承認されませんでした: {reason}"
+        },
+        "menu": {
+          "label": "バージョン {number} のその他の操作",
+          "viewFiles": "ファイルを表示",
+          "compare": "現在のバージョンと比較"
+        },
+        "files": {
+          "title": "{name} v{number}",
+          "compareTitle": "v{number} と v{current}（現在）の比較",
+          "compareDescription": "現在のバージョン v{current} に対して v{number} が追加、変更、削除する内容です。"
         }
       }
     },
@@ -16961,7 +16971,8 @@
         "tabs": {
           "overview": "概要",
           "skills": "スキル",
-          "versions": "バージョン"
+          "versions": "バージョン",
+          "files": "ファイル"
         },
         "overview": {
           "owner": "所有者",

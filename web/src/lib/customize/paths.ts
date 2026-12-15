@@ -66,6 +66,7 @@ export type PluginPageTab =
   | "skills"
   | "integrations"
   | "hooks"
+  | "files"
   | "versions";
 
 /** Which panel a shared skill or plugin page sits in. */
@@ -133,6 +134,7 @@ export function parsePluginPageTab(value: string | null): PluginPageTab {
   return value === "skills" ||
     value === "integrations" ||
     value === "hooks" ||
+    value === "files" ||
     value === "versions"
     ? value
     : "overview";
