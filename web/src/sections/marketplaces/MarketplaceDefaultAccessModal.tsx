@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Button, InputSingleSelect, Modal } from "@opal/components";
 import { InputVertical, toast } from "@opal/layouts";
 import { SvgUsers } from "@opal/icons";
+import type { RichStr } from "@opal/types";
 import { fetchErrorDetail } from "@/lib/fetcher";
 import { usePolicyOptions, useRefreshPluginLists } from "@/lib/skills/hooks";
 import type { SkillInstallationPolicy } from "@/lib/skills/types";
@@ -13,7 +14,7 @@ interface MarketplaceDefaultAccessModalProps<
   TPolicy extends SkillInstallationPolicy,
 > {
   /** Says whose default the dialog sets. */
-  description: string;
+  description: string | RichStr;
   /** Null only for a personal marketplace, which has no default. */
   value: TPolicy | null;
   /** The levels that the marketplace takes. The first shows when `value` is
