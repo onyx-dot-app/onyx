@@ -124,9 +124,8 @@ If your Slack instance is an [Enterprise Grid](https://slack.com/help/articles/3
 <Steps>
   <Step title="Create a new Slack app">
     On [https://api.slack.com/apps](https://api.slack.com/apps), click **Create New App** → **Paste a manifest**.
-    Under **Workspace**,
-    select **any** workspace inside your Grid org as the development workspace (the manifest below promotes the app to
-    org-level on install).
+    Under **Workspace**, select **any** workspace in your Grid org as the development workspace.
+    The manifest below makes the app an org-level app when you install it.
   </Step>
   <Step title="Use the Grid manifest">
     Paste the following manifest. The two differences from the single-workspace manifest are `org_deploy_enabled:
@@ -207,10 +206,10 @@ Onyx then indexes the private channels of every workspace that the bot is deploy
 <Steps>
   <Step title="Get permission to manage private channels">
     Onyx finds private channels with the account of the Org Admin who installs the app.
-    That admin needs the **Manage private channels at the org level** and **Manage public channels at the org level**
-    permissions. By default, only the Org Primary Owner has them.
-    The Primary Owner can give them to Org Owners and Org Admins: in the org admin dashboard,
-    open **Roles & permissions** → **Account types** and edit each permission.
+    That admin needs two permissions:
+    **Manage private channels at the org level** and **Manage public channels at the org level**. By default,
+    only the Org Primary Owner has them. The Primary Owner can give them to Org Owners and Org Admins:
+    in the org admin dashboard, open **Roles & permissions** → **Account types** and edit each permission.
     See [Manage permissions for channel management tools](https://slack.com/help/articles/360052445454).
   </Step>
 
@@ -256,12 +255,14 @@ How Onyx adds the bot:
 - Onyx adds the bot to a private channel when the index attempt gets to that channel.
   Slack shows the channel members that the bot was added.
 - Permission sync and pruning also list the private channels and add the bot.
-  If someone removes the bot from a private channel, Onyx adds it again in the next permission sync, pruning run,
-  or index attempt that starts a new channel list. When Onyx adds the bot again,
+  If someone removes the bot from a private channel, Onyx adds it again. This happens in the next permission sync,
+  pruning run, or index attempt that starts a new channel list. When Onyx adds the bot again,
   pruning keeps the channel's messages in the index. If Slack refuses to add the bot again,
-  or rejects the Org Admin token, pruning removes the channel's messages from the index.
+  or rejects the Org Admin token, pruning removes the channel's messages.
   If **Channels** names the channel exactly (not with a regex), pruning stops with an error and keeps the messages.
-  To stop indexing a channel, add it to **Channels to Exclude**.
+- To stop indexing a channel, add it to **Channels to Exclude**.
+  If **Channels** names the channel exactly, also remove it from **Channels**.
+  Onyx checks the exact entries before it applies **Channels to Exclude**.
 - The first index attempt reads each private channel from **Index Documents After**, or from its first message.
   A later attempt reads only the messages since the last successful attempt, with a 30-minute overlap.
   If Onyx adds the bot to a channel later, it does not read that channel's older messages.
