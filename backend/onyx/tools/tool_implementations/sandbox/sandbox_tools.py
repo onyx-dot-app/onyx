@@ -70,7 +70,6 @@ from onyx.tools.interface import (
 )
 from onyx.tools.models import (
     CodeModeExposure,
-    CodeModeFunctionName,
     CodeModeResultKind,
     CodeModeResultSpec,
     CustomToolCallSummary,
@@ -839,24 +838,15 @@ class _LibraryTool(SandboxTool):
     rank = ToolRank.PUBLISHED_FILES
 
     RUNS_AGAIN = True
-    CODE_MODE_NAMESPACE = "library"
-    CODE_MODE_NAMESPACE_DESCRIPTION = (
+    code_mode_namespace = "library"
+    code_mode_namespace_description = (
         "Find and read the user's published files, copy them into this chat, "
         "add versions to them, and change or delete them; create a file here "
         "to give it to the user."
     )
-    CODE_MODE_NAME: str
     RESULT: type[BaseModel]
 
     code_mode_exposure = CodeModeExposure.DEFERRED
-
-    @property
-    def code_mode_function_name(self) -> CodeModeFunctionName:
-        return CodeModeFunctionName(
-            name=self.CODE_MODE_NAME,
-            namespace=self.CODE_MODE_NAMESPACE,
-            namespace_description=self.CODE_MODE_NAMESPACE_DESCRIPTION,
-        )
 
     @property
     def code_mode_result(self) -> CodeModeResultSpec:
@@ -907,7 +897,7 @@ class _LibraryTool(SandboxTool):
 
 class LibraryListTool(_LibraryTool):
     NAME = "library_list"
-    CODE_MODE_NAME = "list"
+    code_mode_function = "list"
     DESCRIPTION = LIBRARY_LIST_DESCRIPTION
     arguments = LibraryListArguments
     RESULT = ArtifactList
@@ -916,7 +906,7 @@ class LibraryListTool(_LibraryTool):
 
 class LibraryPrepareMaterializeTool(_LibraryTool):
     NAME = "library_prepare_materialize"
-    CODE_MODE_NAME = "prepare_materialize"
+    code_mode_function = "prepare_materialize"
     DESCRIPTION = LIBRARY_PREPARE_MATERIALIZE_DESCRIPTION
     arguments = LibraryPrepareMaterializeArguments
     RESULT = MaterializedItems
@@ -925,7 +915,7 @@ class LibraryPrepareMaterializeTool(_LibraryTool):
 
 class LibraryReadTool(_LibraryTool):
     NAME = "library_read"
-    CODE_MODE_NAME = "read"
+    code_mode_function = "read"
     DESCRIPTION = LIBRARY_READ_DESCRIPTION
     arguments = LibraryReadArguments
     RESULT = ArtifactsRead
@@ -934,7 +924,7 @@ class LibraryReadTool(_LibraryTool):
 
 class LibraryFindTool(_LibraryTool):
     NAME = "library_find"
-    CODE_MODE_NAME = "find"
+    code_mode_function = "find"
     DESCRIPTION = LIBRARY_FIND_DESCRIPTION
     arguments = LibraryFindArguments
     RESULT = ArtifactsFound
@@ -948,7 +938,7 @@ class LibraryCreateLibraryFileTool(_LibraryTool, _FileTool):
     that a lost server left running is not run again."""
 
     NAME = "library_create_library_file"
-    CODE_MODE_NAME = "create_library_file"
+    code_mode_function = "create_library_file"
     DESCRIPTION = LIBRARY_CREATE_LIBRARY_FILE_DESCRIPTION
     arguments = LibraryCreateLibraryFileArguments
     RESULT = ArtifactPublished
@@ -964,7 +954,7 @@ class LibraryReplaceLibraryFileTool(_LibraryTool, _FileTool):
     running is not run again."""
 
     NAME = "library_replace_library_file"
-    CODE_MODE_NAME = "replace_library_file"
+    code_mode_function = "replace_library_file"
     DESCRIPTION = LIBRARY_REPLACE_LIBRARY_FILE_DESCRIPTION
     arguments = LibraryReplaceLibraryFileArguments
     RESULT = ArtifactPublished
@@ -981,7 +971,7 @@ class LibraryManageLibraryTool(_LibraryTool, _FileTool):
     lost server left running is not run again."""
 
     NAME = "library_manage_library"
-    CODE_MODE_NAME = "manage_library"
+    code_mode_function = "manage_library"
     DESCRIPTION = LIBRARY_MANAGE_LIBRARY_DESCRIPTION
     arguments = ManageLibraryArguments
     RESULT = ManageResults
@@ -992,7 +982,7 @@ class LibraryManageLibraryTool(_LibraryTool, _FileTool):
 
 class LibrarySearchTool(_LibraryTool):
     NAME = "library_search"
-    CODE_MODE_NAME = "search"
+    code_mode_function = "search"
     DESCRIPTION = LIBRARY_SEARCH_DESCRIPTION
     arguments = LibrarySearchArguments
     RESULT = LibrarySearchResult
@@ -1011,12 +1001,12 @@ class ArtifactTool(_LibraryTool, _FileTool):
     `artifact.artifact`, in its own group."""
 
     NAME = "artifact"
-    CODE_MODE_NAMESPACE = "artifact"
-    CODE_MODE_NAMESPACE_DESCRIPTION = (
+    code_mode_namespace = "artifact"
+    code_mode_namespace_description = (
         "Give files from the VM to the user, and find, read, copy, change and "
         "delete the files published in this chat and the user's other chats."
     )
-    CODE_MODE_NAME = "artifact"
+    code_mode_function = "artifact"
     DESCRIPTION = ARTIFACT_DESCRIPTION
     arguments = ArtifactArguments
     # The generic card of list and read; publish has the publish card.

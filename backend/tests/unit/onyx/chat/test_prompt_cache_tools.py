@@ -3,8 +3,9 @@ and the prompt cache"): what can change during a chat changes only the
 deferred functions, never the direct tool definitions or the run tool's
 description."""
 
+import json
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from typing import NamedTuple
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
@@ -13,25 +14,36 @@ import pytest
 
 from onyx.chat import execution
 from onyx.chat.agent import ChatFeature
+from onyx.chat.files import determine_search_params
 from onyx.configs.chat_configs import SESSION_FILE_LIST_MAX_FILES
+from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.models import User
 from onyx.file_store.models import ExtractedContextFiles, SessionFile, SessionFileSource
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.skills.models import ChatSkill
+from onyx.tools.constants import (
+    EXECUTE_CODE_TOOL_NAME,
+    IMAGE_GENERATION_TOOL_ID,
+    OPEN_URL_TOOL_ID,
+    SEARCH_TOOL_ID,
+    WEB_SEARCH_TOOL_ID,
+)
 from onyx.tools.interface import Tool
-from onyx.tools.models import SearchToolUsage
+from onyx.tools.tool_implementations.images.image_generation_tool import (
+    ImageGenerationTool,
+)
+from onyx.tools.tool_implementations.knowledge_graph.knowledge_graph_tool import (
+    KnowledgeGraphTool,
+)
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
+from onyx.tools.tool_implementations.search.search_tool import SearchTool
+from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
+from shared_configs.enums import WebSearchProviderType
 from tests.unit.onyx.agents.fakes import ScriptedLLM
 from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool, echo
-
-# Inputs that the user changes on purpose, so a change of the definitions is
-# accepted: the chat's tool toggles (web search, open_url, internal search
-# options) and whether the sandbox is available. The test holds the toggles
-# and checks each sandbox setting on its own.
-ACCEPTED_EXCEPTIONS = ("tool toggles", "sandbox availability")
 
 
 class Chat(NamedTuple):
@@ -44,11 +56,13 @@ class Chat(NamedTuple):
     many_files: bool
     chrome_connected: bool
     skills: list[ChatSkill]
+    # The project's files fit in the prompt.
+    project_files_fit: bool
 
 
 STATES = [
-    Chat({}, False, False, False, []),
-    Chat({"acme": ["list-tickets"]}, False, False, True, []),
+    Chat({}, False, False, False, [], True),
+    Chat({"acme": ["list-tickets"]}, False, False, True, [], False),
     Chat(
         {"acme": ["list-tickets", "get-ticket"], "beta": ["search"]},
         True,
@@ -59,8 +73,17 @@ STATES = [
                 name="notes", folder="notes", description="Notes.", version_id=uuid4()
             )
         ],
+        True,
     ),
-    Chat({"beta": ["search"]}, True, False, True, []),
+    Chat({"beta": ["search"]}, True, False, True, [], False),
+]
+# The agent's built-in tools, by in-code tool ID.
+BUILT_IN_TOOL_IDS = [
+    SEARCH_TOOL_ID,
+    WEB_SEARCH_TOOL_ID,
+    OPEN_URL_TOOL_ID,
+    IMAGE_GENERATION_TOOL_ID,
+    KnowledgeGraphTool.__name__,
 ]
 
 
@@ -68,25 +91,66 @@ STATES = [
 def _no_database(mcp_tools: list[Tool]) -> Iterator[None]:
     """The turn's tools without a database: the integrations' tools are
     `mcp_tools`."""
-    with (
-        patch("onyx.tools.tool_constructor.get_session_with_current_tenant_if_none"),
-        patch("onyx.tools.tool_constructor.get_current_search_settings"),
-        patch("onyx.tools.tool_constructor.get_default_document_index"),
-        patch("onyx.tools.tool_constructor.integration_chat_request"),
-        patch("onyx.tools.tool_constructor.get_builtin_tool"),
-        patch(
-            "onyx.tools.tool_constructor.build_integration_chat_tools",
-            return_value=mcp_tools,
-        ),
-        patch.object(execution, "_plugin_hook_attacher", return_value=None),
-        patch(
-            "onyx.tools.tool_implementations.skills.skill_tools.get_session_with_current_tenant"
-        ),
-        patch(
-            "onyx.tools.tool_implementations.skills.skill_tools.unavailable_need_names",
-            return_value=[],
-        ),
-    ):
+    with ExitStack() as stack:
+        for patcher in (
+            patch(
+                "onyx.tools.tool_constructor.get_session_with_current_tenant_if_none"
+            ),
+            patch("onyx.tools.tool_constructor.get_current_search_settings"),
+            patch("onyx.tools.tool_constructor.get_default_document_index"),
+            patch("onyx.tools.tool_constructor.integration_chat_request"),
+            patch("onyx.tools.tool_constructor.get_builtin_tool"),
+            patch(
+                "onyx.tools.tool_constructor.build_integration_chat_tools",
+                return_value=mcp_tools,
+            ),
+            patch.object(execution, "_plugin_hook_attacher", return_value=None),
+            patch.object(SearchTool, "is_available", return_value=True),
+            patch.object(WebSearchTool, "is_available", return_value=True),
+            patch.object(ImageGenerationTool, "is_available", return_value=True),
+            patch.object(KnowledgeGraphTool, "is_available", return_value=True),
+            patch(
+                "onyx.tools.tool_implementations.web_search.web_search_tool.get_session_with_current_tenant"
+            ),
+            patch(
+                "onyx.tools.tool_implementations.web_search.web_search_tool.fetch_active_web_search_provider",
+                return_value=MagicMock(
+                    provider_type=WebSearchProviderType.EXA.value,
+                    api_key=None,
+                    config={},
+                ),
+            ),
+            patch(
+                "onyx.tools.tool_implementations.web_search.web_search_tool.provider_requires_api_key",
+                return_value=False,
+            ),
+            patch(
+                "onyx.tools.tool_implementations.web_search.web_search_tool.build_search_provider_from_config"
+            ),
+            patch(
+                "onyx.tools.tool_implementations.open_url.open_url_tool.get_default_content_provider"
+            ),
+            patch("onyx.tools.tool_constructor.fetch_default_image_model"),
+            patch(
+                "onyx.tools.tool_constructor.can_user_generate_images",
+                return_value=True,
+            ),
+            patch(
+                "onyx.tools.tool_constructor.resolve_image_model",
+                return_value=MagicMock(provider_name="openai", model="gpt-image-1"),
+            ),
+            patch(
+                "onyx.tools.tool_implementations.images.image_generation_tool.get_image_generation_provider"
+            ),
+            patch(
+                "onyx.tools.tool_implementations.skills.skill_tools.get_session_with_current_tenant"
+            ),
+            patch(
+                "onyx.tools.tool_implementations.skills.skill_tools.unavailable_need_names",
+                return_value=[],
+            ),
+        ):
+            stack.enter_context(patcher)
         yield
 
 
@@ -97,17 +161,33 @@ def _definitions(
     setup = MagicMock()
     setup.responses[0].llm = llm
     setup.responses[0].message_id = 1
-    setup.tool_configuration.tools = []
-    setup.tool_configuration.persona_id = 0
-    setup.enable_memory_tool = False
+    setup.tool_configuration.tools = [
+        MagicMock(id=index, in_code_tool_id=tool_id, enabled=True)
+        for index, tool_id in enumerate(BUILT_IN_TOOL_IDS, start=1)
+    ]
+    setup.tool_configuration.persona_id = DEFAULT_PERSONA_ID
+    setup.tool_configuration.search = None
+    setup.enable_memory_tool = True
+    setup.use_memories = True
     setup.new_msg_req.internal_search_filters = None
     setup.new_msg_req.tool_options = None
     setup.new_msg_req.timezone = "UTC"
-    setup.search_params.project_id_filter = None
-    setup.search_params.persona_id_filter = None
-    setup.search_params.search_usage = SearchToolUsage.AUTO
+    # A default-agent project chat; the project's files fit or not.
+    setup.search_params = determine_search_params(
+        DEFAULT_PERSONA_ID,
+        7,
+        ExtractedContextFiles(
+            file_texts=["Project notes."] if chat.project_files_fit else [],
+            image_files=[],
+            use_as_search_filter=not chat.project_files_fit,
+            total_token_count=0,
+            file_metadata=[],
+            uncapped_token_count=100 if chat.project_files_fit else 900_000,
+        ),
+        code_mode=True,
+    )
     setup.slack_context = None
-    setup.persona_id = 0
+    setup.persona_id = DEFAULT_PERSONA_ID
     setup.chat_session_id = chat_session_id
     setup.user_message_id = 1
     setup.custom_tool_additional_headers = {}
@@ -193,9 +273,11 @@ def test_direct_tool_definitions_stay_the_same_while_the_chat_changes(
     family: ToolFamily, sandbox: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Integrations connect and disconnect, their actions change, the chat
-    gets files, Chrome connects and disconnects, and the user gets a first
-    skill: the direct tools and the run tool's description stay the same,
-    byte for byte. ACCEPTED_EXCEPTIONS stay fixed here."""
+    gets files, the project's files stop fitting the prompt, Chrome connects
+    and disconnects, and the user gets a first skill: the direct tools and
+    the run tool's description stay the same, byte for byte. The accepted
+    exceptions (backend/AGENTS.md) stay fixed, and each sandbox setting is
+    checked on its own."""
     monkeypatch.setattr(execution, "CODE_MODE_ENABLED", True)
     user = User(id=uuid4())
     chat_session_id = str(uuid4())
@@ -204,6 +286,10 @@ def test_direct_tool_definitions_stay_the_same_while_the_chat_changes(
         _definitions(chat, family, sandbox, user, chat_session_id) for chat in STATES
     ]
 
+    # The agent's built-in tools are functions of every state's programs.
+    run_description = json.loads(first[EXECUTE_CODE_TOOL_NAME])["description"]
+    for function in ("internal_search", "postgres_query", "generate_image"):
+        assert f"async def {function}(" in run_description, function
     for chat, other in zip(STATES[1:], others, strict=True):
         assert list(other) == list(first), chat
         assert [name for name in first if other[name] != first[name]] == [], chat

@@ -403,9 +403,9 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         every artifact function is deferred, so only the
                                         deferred namespace message names its group (`library`,
                                         or `artifact` for Claude models), with the line
-                                        that _LibraryTool.CODE_MODE_NAMESPACE_DESCRIPTION
+                                        that _LibraryTool.code_mode_namespace_description
                                         or, for `artifact`,
-                                        ArtifactTool.CODE_MODE_NAMESPACE_DESCRIPTION
+                                        ArtifactTool.code_mode_namespace_description
                                         gives (what the group does, no tool names);
                                         immediate text
                                         (skills included) names the operation, such as

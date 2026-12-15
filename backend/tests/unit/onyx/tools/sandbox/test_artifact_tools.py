@@ -139,7 +139,7 @@ def test_code_mode_defers_the_artifact_tools_in_their_group() -> None:
 
     [library] = stubs.deferred_namespaces
     assert library.name == "library"
-    assert library.description == LibraryListTool.CODE_MODE_NAMESPACE_DESCRIPTION
+    assert library.description == LibraryListTool.code_mode_namespace_description
     assert set(library.functions) == {
         name for name, function in stubs.functions.items() if function.deferred
     }
@@ -218,7 +218,7 @@ def test_the_namespace_message_says_what_the_library_group_is_for() -> None:
         code_tool.functions.stubs.deferred_namespaces, OPENAI_CODE_MODE
     )
     assert listing is not None
-    assert f"\n- library: {LibraryListTool.CODE_MODE_NAMESPACE_DESCRIPTION}" in listing
+    assert f"\n- library: {LibraryListTool.code_mode_namespace_description}" in listing
 
 
 class _Listed(BaseModel):

@@ -1314,12 +1314,12 @@ def construct_chat_tools(
         # user's current skills. In code mode every signed-in user's chat has
         # them, so a first skill does not change the functions that the run
         # tool lists. An anonymous user never has skills.
-        family_skills = llm.config.tool_family if setup.connector_tools else None
+        family_skills = (llm.config.tool_family,) if setup.connector_tools else ()
         # The skills of this run: a built-in for one family's connector
         # functions, such as plugin-management, comes only with those
         # functions.
         run_has_skills = any(
-            skill_tool_family(skill) in (None, family_skills)
+            skill_tool_family(skill) in (None, *family_skills)
             for skill in setup.chat_skills
         )
         if run_has_skills or (CODE_MODE_ENABLED and not user.is_anonymous):
@@ -1328,13 +1328,13 @@ def construct_chat_tools(
                     user,
                     SKILL_READ_SHAPES[llm.config.tool_family],
                     with_sandbox=setup.sandbox_tools,
-                    tool_family=family_skills,
+                    tool_families=family_skills,
                 ),
                 SkillsReadTool(
                     user,
                     SKILL_READ_SHAPES[llm.config.tool_family],
                     with_sandbox=setup.sandbox_tools,
-                    tool_family=family_skills,
+                    tool_families=family_skills,
                 ),
             ]
         # The user's own turn can create and change the user's skills, in the

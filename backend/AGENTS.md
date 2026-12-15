@@ -37,9 +37,9 @@ description or schema), the provider reads the whole prompt again. A change to t
   and its tool configuration, the model family, the chat's user and whether that user is
   signed in, and the deployment's settings. Each tool's `code_mode_exposure` is a class
   attribute.
-- Two exceptions are accepted, because the user changes them on purpose: the chat's tool
-  toggles (web search, open_url and the internal search options) and whether the sandbox is
-  available.
+- These exceptions are accepted, because the user changes them on purpose: the chat's tool
+  toggles (web search, open_url and the internal search options), whether the sandbox is
+  available, the number of selected models, and the user's memory-tool setting.
 - Every other tool that can appear or disappear during a chat is DEFERRED: tools that depend
   on files, connections, integration tool lists, the browser extension or the user's skills.
   The model learns about the change from a message that the chat appends, never from a

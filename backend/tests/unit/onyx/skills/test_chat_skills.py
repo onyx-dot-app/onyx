@@ -273,7 +273,7 @@ def test_the_catalog_lists_the_skills_that_the_turn_loaded() -> None:
                     User(id=uuid4()),
                     SKILL_READ_SHAPES[ToolFamily.OPENAI],
                     with_sandbox=False,
-                    tool_family=ToolFamily.OPENAI,
+                    tool_families=(ToolFamily.OPENAI,),
                 )
             ],
             skills,

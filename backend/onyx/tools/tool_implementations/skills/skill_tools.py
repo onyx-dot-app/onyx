@@ -1,7 +1,7 @@
 """Tools that list the user's skills and read their instructions. Each call
 reads the user's current skills, as Codex reads the current files."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Final, NamedTuple
 
 from pydantic import BaseModel, Field
@@ -113,15 +113,15 @@ class _SkillTool(Tool):
         read_shape: SkillReadShape,
         *,
         with_sandbox: bool,
-        tool_family: ToolFamily | None = None,
+        tool_families: Collection[ToolFamily] = (),
     ) -> None:
-        """`tool_family`: the family whose built-ins the turn lists, in a turn
-        with that family's connector functions (BuiltInSkillDefinition.tool_family);
-        None lists none of them."""
+        """`tool_families`: the families whose built-ins the tools list, in a
+        turn with those families' connector functions
+        (BuiltInSkillDefinition.tool_family); none lists none of them."""
         self.user = user
         self.with_sandbox = with_sandbox
         self.read_shape = read_shape
-        self.tool_family = tool_family
+        self.tool_families = tool_families
 
     def tool_definition(self) -> ToolDefinition:
         return tool_definition_from_arguments(
@@ -152,7 +152,7 @@ class SkillsListTool(_SkillTool):
                 db_session,
                 self.user,
                 with_sandbox=self.with_sandbox,
-                tool_family=self.tool_family,
+                tool_families=self.tool_families,
             )
         if not skills:
             return ToolResult(content="The user has no skills yet.")
@@ -186,10 +186,10 @@ class SkillsReadTool(_SkillTool):
         read_shape: SkillReadShape,
         *,
         with_sandbox: bool,
-        tool_family: ToolFamily | None = None,
+        tool_families: Collection[ToolFamily] = (),
     ) -> None:
         super().__init__(
-            user, read_shape, with_sandbox=with_sandbox, tool_family=tool_family
+            user, read_shape, with_sandbox=with_sandbox, tool_families=tool_families
         )
         self.arguments = read_shape.arguments
 
@@ -207,7 +207,7 @@ class SkillsReadTool(_SkillTool):
                 db_session,
                 self.user,
                 with_sandbox=self.with_sandbox,
-                tool_family=self.tool_family,
+                tool_families=self.tool_families,
             )
             if skill is None:
                 raise ToolCallException(
@@ -257,7 +257,7 @@ def skills_catalog(
     skills = [
         skill
         for skill in skills
-        if skill_tool_family(skill) in (None, list_tool.tool_family)
+        if skill_tool_family(skill) in (None, *list_tool.tool_families)
     ]
     text = render_skills_catalog(
         skills,

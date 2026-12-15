@@ -26,7 +26,7 @@ Callers normally control the transaction boundary so multi-step operations can
 roll back atomically.
 """
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from typing import Any, Literal
 from uuid import UUID, uuid4
@@ -442,12 +442,12 @@ def list_chat_skills(
     user: User,
     *,
     with_sandbox: bool,
-    tool_family: ToolFamily | None = None,
+    tool_families: Collection[ToolFamily] = (),
 ) -> list[ChatSkill]:
     """Without the sandbox tools (``with_sandbox`` False), only the built-ins
     that need none. A built-in for one model family's chats only is listed
-    for that ``tool_family``; with None, as in the user's own pickers, it is
-    not."""
+    when ``tool_families`` has that family; with none, as in the user's own
+    pickers, it is not. Sorted by name."""
     if user.is_anonymous:
         return []
     selection = _user_skill_selection(user, db_session)
@@ -456,7 +456,7 @@ def list_chat_skills(
         built_in_skill_id = built_in.built_in_skill_id or ""
         definition = BUILT_IN_SKILLS[built_in_skill_id]
         if (with_sandbox or not definition.needs_sandbox) and (
-            definition.tool_family in (None, tool_family)
+            definition.tool_family is None or definition.tool_family in tool_families
         ):
             skills += _built_in_chat_skills(built_in.id, built_in_skill_id)
     plugin_by_version = {
@@ -496,7 +496,7 @@ def find_chat_skill(
     user: User,
     *,
     with_sandbox: bool,
-    tool_family: ToolFamily | None = None,
+    tool_families: Collection[ToolFamily] = (),
 ) -> ChatSkill | None:
     """The user's chat skill with this name (``onyx.skills.naming``), as
     ``list_chat_skills`` lists it."""
@@ -504,7 +504,7 @@ def find_chat_skill(
         (
             skill
             for skill in list_chat_skills(
-                db_session, user, with_sandbox=with_sandbox, tool_family=tool_family
+                db_session, user, with_sandbox=with_sandbox, tool_families=tool_families
             )
             if skill.name == name
         ),

@@ -194,14 +194,14 @@ def test_each_model_run_of_a_turn_gets_its_familys_built_in_skills(
     user, session = chat
     claude = ChatLLM([Delta(content="Done.")], family=ToolFamily.CLAUDE)
     openai = ChatLLM([Delta(content="Done.")], family=ToolFamily.OPENAI)
-    lists: dict[ToolFamily, ToolFamily | None] = {}
+    lists: dict[ToolFamily, tuple[ToolFamily, ...] | None] = {}
 
     def construct(setup: Any, *args: Any, **kwargs: Any) -> Any:
         result = original(setup, *args, **kwargs)
         family = setup.responses[args[1]].llm.config.tool_family
         lists[family] = next(
             (
-                tool.tool_family
+                tuple(tool.tool_families)
                 for tool in result[0]
                 if isinstance(tool, SkillsListTool)
             ),
@@ -222,8 +222,8 @@ def test_each_model_run_of_a_turn_gets_its_familys_built_in_skills(
         send(session.id, user, claude, "Hi")
     # Each run lists the built-ins of its own family only.
     assert lists == {
-        ToolFamily.CLAUDE: ToolFamily.CLAUDE,
-        ToolFamily.OPENAI: ToolFamily.OPENAI,
+        ToolFamily.CLAUDE: (ToolFamily.CLAUDE,),
+        ToolFamily.OPENAI: (ToolFamily.OPENAI,),
     }
 
 

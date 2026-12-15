@@ -1197,7 +1197,10 @@ def test_the_plugin_management_skill_is_listed_for_openai_chats_only(
         return {
             skill.name
             for skill in list_chat_skills(
-                db_session, user, with_sandbox=False, tool_family=family
+                db_session,
+                user,
+                with_sandbox=False,
+                tool_families=() if family is None else (family,),
             )
             if skill.built_in_skill_id is not None
         }

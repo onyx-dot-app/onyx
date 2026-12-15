@@ -84,7 +84,7 @@ from onyx.chat.run_store import (
     resume_failure,
 )
 from onyx.chat.stream_buffer import ChatStream
-from onyx.configs.chat_configs import CHAT_RESPONSE_WAIT_TIMEOUT_S
+from onyx.configs.chat_configs import CHAT_RESPONSE_WAIT_TIMEOUT_S, CODE_MODE_ENABLED
 from onyx.configs.constants import (
     DEFAULT_PERSONA_ID,
     MessageType,
@@ -890,18 +890,13 @@ def prepare_chat_turn(
             # functions of each selected model's family; each model run gets
             # only its own family's (chat/execution.py). The pickers and
             # mentions list only the built-ins for every family.
-            turn_skills = list(
-                {
-                    (skill.version_id, skill.path): skill
-                    for family in (
-                        {llm.config.tool_family for llm, _ in selected_models}
-                        if connector_tools
-                        else {None}
-                    )
-                    for skill in list_chat_skills(
-                        db_session, user, with_sandbox=sandbox_tools, tool_family=family
-                    )
-                }.values()
+            turn_skills = list_chat_skills(
+                db_session,
+                user,
+                with_sandbox=sandbox_tools,
+                tool_families={llm.config.tool_family for llm, _ in selected_models}
+                if connector_tools
+                else (),
             )
             chat_skills = [
                 skill for skill in turn_skills if skill_tool_family(skill) is None
@@ -1319,7 +1314,9 @@ def prepare_chat_turn(
             ),
         )
         refresh_admission()
-        search_params = determine_search_params(persona_id, project_id, extracted_files)
+        search_params = determine_search_params(
+            persona_id, project_id, extracted_files, code_mode=CODE_MODE_ENABLED
+        )
         preferred_tool = (
             new_msg_req.tool_options.preferred if new_msg_req.tool_options else None
         )

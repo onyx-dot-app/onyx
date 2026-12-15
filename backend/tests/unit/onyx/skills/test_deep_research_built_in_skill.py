@@ -15,9 +15,14 @@ from onyx.db.models import Base, Skill, User
 from onyx.db.skill import list_chat_skills
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.server.features.skill.response_helpers import skill_preview_response
 from onyx.server.settings.models import Settings
-from onyx.skills.built_in import BUILT_IN_SKILLS, builtin_skill_files
+from onyx.skills.built_in import (
+    BUILT_IN_SKILLS,
+    PLUGIN_MANAGEMENT_SKILL_ID,
+    builtin_skill_files,
+)
 from onyx.skills.bundle import SKILL_MD_NAME
 from onyx.skills.chat import (
     DEEP_RESEARCH_SKILL_NAME,
@@ -233,3 +238,39 @@ def test_it_ships_a_researcher_that_only_searches_and_reads() -> None:
     assert f"`{_RESEARCHER}`" in read_builtin_skill_instructions(
         _DEFINITION, _SKILL_PATH
     )
+
+
+@pytest.mark.usefixtures("load_settings")
+@pytest.mark.parametrize(
+    ("families", "listed"),
+    [
+        ((), False),
+        ((ToolFamily.CLAUDE,), False),
+        ((ToolFamily.CLAUDE, ToolFamily.OPENAI), True),
+    ],
+)
+def test_one_listing_gives_the_built_ins_of_each_family(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    families: tuple[ToolFamily, ...],
+    listed: bool,
+) -> None:
+    """A turn that compares models of several families lists its skills
+    once; a built-in for one family comes when that family is among them."""
+    monkeypatch.setattr(
+        "onyx.db.skill.BUILT_IN_SKILLS",
+        {
+            name: BUILT_IN_SKILLS[name]
+            for name in (_SKILL_ID, PLUGIN_MANAGEMENT_SKILL_ID)
+        },
+    )
+
+    skills = list_chat_skills(
+        db_session, User(id=uuid4()), with_sandbox=False, tool_families=families
+    )
+
+    assert {skill.built_in_skill_id for skill in skills} == {
+        _SKILL_ID,
+        *([PLUGIN_MANAGEMENT_SKILL_ID] if listed else []),
+    }
+    assert [skill.name for skill in skills] == sorted(skill.name for skill in skills)

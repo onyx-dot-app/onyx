@@ -10,10 +10,12 @@ import onyx.tools.tool_implementations as tool_implementations
 from onyx.tools.interface import Tool
 from onyx.tools.models import CodeModeExposure
 from onyx.tools.ordering import ToolRank
+from onyx.tools.tool_implementations.api_app.rest_tool import ApiTool
 from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
     CodeModeTool,
     WaitCodeTool,
 )
+from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.subagents.subagent_tools import (
     InterruptAgentTool,
@@ -122,3 +124,28 @@ def test_direct_tools_are_declared_with_their_reason() -> None:
     )
     stale = sorted(cls.__qualname__ for cls in DIRECT_TOOLS.keys() - direct)
     assert not stale, f"DIRECT_TOOLS lists tools that are not DIRECT: {stale}"
+
+
+# The tools whose namespace depends on the instance: an integration's.
+INSTANCE_NAMESPACES = {MCPTool, ApiTool}
+
+
+def test_tools_group_through_the_namespace_class_attributes() -> None:
+    """A tool's namespace and function name are class attributes
+    (`code_mode_namespace`, `code_mode_function`), so the base class builds
+    each called name the same way."""
+    overriding = sorted(
+        cls.__qualname__
+        for cls in _tool_classes()
+        if not issubclass(cls, tuple(INSTANCE_NAMESPACES))
+        and any(
+            "code_mode_function_name" in vars(base)
+            for base in cls.__mro__
+            if base is not Tool
+        )
+    )
+    assert not overriding, (
+        f"{overriding} override code_mode_function_name; set "
+        "`code_mode_namespace`, `code_mode_namespace_description` and, for a "
+        "name other than the tool's, `code_mode_function` instead."
+    )
