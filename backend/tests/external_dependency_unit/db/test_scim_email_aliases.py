@@ -17,7 +17,7 @@ from onyx.access.models import ExternalAccess
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import Document as ConnectorDocument
 from onyx.connectors.models import IndexAttemptMetadata, TextSection
-from onyx.db.enums import AccessType, AccountType
+from onyx.db.enums import AccessType, AccountType, ConnectorCredentialPairStatus
 from onyx.db.models import (
     ConnectorCredentialPair,
     Document,
@@ -118,6 +118,8 @@ class Seed:
 def _seed(db_session: Session, source: DocumentSource) -> Generator[Seed, None, None]:
     cc_pair = make_cc_pair(db_session, source=source)
     cc_pair.access_type = AccessType.SYNC
+    # Paused, so a running stack's beat does not index or sync it.
+    cc_pair.status = ConnectorCredentialPairStatus.PAUSED
     db_session.commit()
     seed = Seed(db_session, cc_pair)
     try:
