@@ -925,6 +925,7 @@ def reserve_child_response__no_commit(
         message_type=MessageType.ASSISTANT,
         response_status=RunStatus.RUNNING,
         model_display_name=parent.model_display_name,
+        trace_id=root.trace_id,
     )
     session.add(response)
     session.flush()

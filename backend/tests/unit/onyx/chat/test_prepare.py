@@ -2160,3 +2160,132 @@ def test_a_queued_deep_research_question_is_checked_with_nothing_pending(
     )
     assert research_check.kwargs["pending_amount"] == 0
     setup.admission.release()
+
+
+# The trace of the message that the parent response's work answers.
+MESSAGE_TRACE = "trace_message"
+
+
+def _prepare_with_branch(
+    branch: list[ChatMessage], request: SendMessageRequest, **kwargs: Any
+) -> tuple[ChatTurnSetup, Mock]:
+    """Prepare a turn on `branch`; the mock records the reservation."""
+    with (
+        patch(
+            "onyx.chat.process_message.load_message_branch",
+            return_value=(branch, branch[-1]),
+        ),
+        patch(
+            "onyx.chat.process_message.reserve_chat_response_ids", return_value=[6]
+        ) as reserve,
+        patch("onyx.chat.process_message.accept_queued_turn__no_commit"),
+        patch("onyx.chat.process_message.set_response_model_names__no_commit"),
+        patch("onyx.chat.process_message.has_global_permission", return_value=True),
+        patch("onyx.chat.process_message.check_token_rate_limits"),
+        patch("onyx.chat.process_message.check_usage_and_raise"),
+        patch("onyx.chat.process_message.reserve_stream_id", return_value=1),
+        patch(
+            "onyx.chat.process_message.parked_response_settings",
+            return_value=(None, None),
+        ),
+        patch(
+            "onyx.chat.process_message.response_trace_id",
+            return_value=MESSAGE_TRACE,
+        ),
+        patch("onyx.chat.process_message.parked_response_browser", return_value=None),
+    ):
+        setup = prepare_chat_turn(
+            request,
+            User(id=uuid4(), email="reader@example.com"),
+            llm_overrides=None,
+            **kwargs,
+        )
+    setup.admission.release()
+    return setup, reserve
+
+
+def _answer(response_id: int, trace_id: str | None) -> ChatMessage:
+    return ChatMessage(
+        id=response_id,
+        message_type=MessageType.ASSISTANT,
+        is_clarification=False,
+        mentions=[],
+        trace_id=trace_id,
+    )
+
+
+@pytest.mark.parametrize(
+    "parent",
+    [
+        # A new question after an answer of an earlier message.
+        _answer(1, MESSAGE_TRACE),
+        # A regeneration answers the saved question again.
+        ChatMessage(id=2, message_type=MessageType.USER, mentions=[]),
+    ],
+    ids=["question", "regeneration"],
+)
+def test_an_answer_starts_a_new_message_trace(
+    chat_session: ChatSession, _mock_chat_preparation: None, parent: ChatMessage
+) -> None:
+    setup, reserve = _prepare_with_branch(
+        [parent],
+        SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+    )
+    trace_id = reserve.call_args.kwargs["trace_id"]
+    assert trace_id not in (None, MESSAGE_TRACE)
+    assert setup.message_trace.trace_id == trace_id
+    assert setup.message_trace.root_trace_id is None
+
+
+def test_a_results_turn_continues_the_trace_of_the_response_it_follows(
+    chat_session: ChatSession, _mock_chat_preparation: None
+) -> None:
+    setup, reserve = _prepare_with_branch(
+        [_answer(1, MESSAGE_TRACE)],
+        SendMessageRequest(message="", chat_session_id=chat_session.id),
+        queued_turn=QueuedChatTurn(parent_response_id=1, message=None),
+    )
+    # The new response keeps the trace, so the turns after it continue it too.
+    assert reserve.call_args.kwargs["trace_id"] == MESSAGE_TRACE
+    assert setup.message_trace.trace_id is None
+    assert setup.message_trace.root_trace_id == MESSAGE_TRACE
+
+
+def test_a_resume_continues_the_trace_of_its_response(
+    chat_session: ChatSession, _mock_chat_preparation: None
+) -> None:
+    """The second answer of a multi-model turn resumes in the message's trace."""
+    question = ChatMessage(id=2, message_type=MessageType.USER, mentions=[])
+    setup, _ = _prepare_with_branch(
+        [question, _answer(4, MESSAGE_TRACE)],
+        SendMessageRequest(message="", chat_session_id=chat_session.id),
+        resumed_response_id=4,
+    )
+    assert setup.message_trace.trace_id is None
+    assert setup.message_trace.root_trace_id == MESSAGE_TRACE
+
+
+def test_an_agent_host_continues_the_trace_of_the_agent_it_hosts(
+    chat_session: ChatSession, _mock_chat_preparation: None
+) -> None:
+    """Not the trace of the selected response, which can answer a later message."""
+    setup, _ = _prepare_with_branch(
+        [_answer(1, "trace_later_message")],
+        SendMessageRequest(message="", chat_session_id=chat_session.id),
+        agent_host=True,
+        parked_agent_response_id=9,
+    )
+    assert setup.message_trace.root_trace_id == MESSAGE_TRACE
+
+
+def test_work_after_a_response_without_a_trace_starts_one(
+    chat_session: ChatSession, _mock_chat_preparation: None
+) -> None:
+    """A response saved before traces were recorded has no message trace."""
+    setup, _ = _prepare_with_branch(
+        [_answer(1, None)],
+        SendMessageRequest(message="", chat_session_id=chat_session.id),
+        queued_turn=QueuedChatTurn(parent_response_id=1, message=None),
+    )
+    assert setup.message_trace.trace_id is not None
+    assert setup.message_trace.root_trace_id is None

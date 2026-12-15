@@ -65,6 +65,7 @@ from onyx.chat.models import (
     ChatResponseOutcome,
     ChatTurnSetup,
     CreateChatSessionID,
+    MessageTrace,
     PersonaPromptConfig,
     QueuedChatTurn,
     ReservedChatResponse,
@@ -84,7 +85,6 @@ from onyx.chat.run_store import (
     resume_failure,
 )
 from onyx.chat.stream_buffer import ChatStream
-from onyx.chat.tracing import message_answer_id, message_trace
 from onyx.configs.chat_configs import CHAT_RESPONSE_WAIT_TIMEOUT_S
 from onyx.configs.constants import (
     DEFAULT_PERSONA_ID,
@@ -101,6 +101,7 @@ from onyx.db.chat import (
     load_message_branch,
     reserve_chat_response_ids,
     reserve_stream_id,
+    response_trace_id,
     save_chat_session_argument_headers__no_commit,
     set_chat_session_use_chrome,
     set_response_model_names__no_commit,
@@ -205,6 +206,7 @@ from onyx.tools.models import CapabilityEntry, SearchToolUsage
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.skills.skill_tools import SKILL_READ_SHAPES
 from onyx.tracing.framework.scope import Scope
+from onyx.tracing.framework.util import gen_trace_id
 from onyx.utils.fleet_query_telemetry import QueryObservation, telemetry_chat
 from onyx.utils.logger import setup_logger
 from onyx.utils.telemetry import mt_cloud_telemetry
@@ -398,6 +400,11 @@ def prepare_chat_turn(
     # conversation is all history.
     parent_is_history = agent_host or request_rebuild
     results_turn = queued_turn is not None and queued_turn.message is None
+    # A turn that answers a user message starts the message's work. Each later
+    # turn of that work continues the message's trace.
+    starts_message = not (
+        results_turn or parent_is_history or resumed_response_id is not None
+    )
     server_started = (
         queued_turn is not None or parent_is_history or resumed_response_id is not None
     )
@@ -519,6 +526,16 @@ def prepare_chat_turn(
                 db_session,
                 any_branch=resumed_response_id is not None or agent_host,
             )
+            # A later turn reads the message's trace from the response that it
+            # continues: a host from the agent that it hosts, which can
+            # belong to an earlier message than the selected response.
+            message_trace_id = (
+                gen_trace_id()
+                if starts_message
+                else parent_message.trace_id
+                if parked_agent_response_id is None
+                else response_trace_id(db_session, parked_agent_response_id)
+            )
             if (
                 not server_started
                 and parent_message.response_status == RunStatus.SUSPENDED
@@ -567,6 +584,7 @@ def prepare_chat_turn(
                     # The picks are accepted later. A refused pick fails the
                     # answer, which takes the mark off.
                     deep_research=picks_deep_research(new_msg_req.mentions),
+                    trace_id=message_trace_id,
                 )
                 # Write access can end while a message waits; the error response
                 # pauses the queue instead of retrying the turn.
@@ -1023,6 +1041,7 @@ def prepare_chat_turn(
                     parent_message_id=user_message.id,
                     model_display_names=[name for _, name in selected_models],
                     deep_research=researching,
+                    trace_id=message_trace_id,
                 )
                 # A content-free question has no saved text to continue from,
                 # so its failure stays a rejected send.
@@ -1061,12 +1080,7 @@ def prepare_chat_turn(
                 )
             persona = chat_session.persona
             response_parent_id = chat_history[-1].id
-            user_message_id = (
-                None
-                if results_turn or parent_is_history or resumed_response_id is not None
-                else response_parent_id
-            )
-            answer_id = message_answer_id(chat_history)
+            user_message_id = response_parent_id if starts_message else None
             context_files = resolve_context_user_files(
                 persona, chat_session.project_id, user.id, db_session
             )
@@ -1313,6 +1327,7 @@ def prepare_chat_turn(
                     parent_message_id=response_parent_id,
                     model_display_names=[name for _, name in selected_models],
                     deep_research=researching,
+                    trace_id=message_trace_id,
                 )
             if changed_use_chrome is not None:
                 tenant_id = get_current_tenant_id()
@@ -1356,11 +1371,8 @@ def prepare_chat_turn(
             schedule_tools=schedule_tools,
             checkpoint=checkpoint,
             user_message_id=user_message_id,
-            # Only a turn that answers a user message starts its work.
-            message_trace=message_trace(
-                chat_session_id,
-                response_ids[0] if answer_id is None else answer_id,
-                continues=user_message_id is None,
+            message_trace=MessageTrace.of(
+                message_trace_id, continues=not starts_message
             ),
             auto_name=auto_name,
             mentions=mentions,

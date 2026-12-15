@@ -4178,6 +4178,11 @@ class ChatMessage(Base):
     is_multi_model_response: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )
+    # The trace of the user message whose work this response is. Its first
+    # turn records the trace; each later turn continues it
+    # (`Trace.root_trace_id`). None for a response saved before traces were
+    # recorded.
+    trace_id: Mapped[str | None] = mapped_column(String, nullable=True)
     # Duration in seconds for processing this message (assistant messages only)
     processing_duration_seconds: Mapped[float | None] = mapped_column(
         Float, nullable=True

@@ -40,7 +40,6 @@ from onyx.chat.mention_models import (
     RecordedSkillMention,
 )
 from onyx.chat.research_models import ResearchConfiguration
-from onyx.chat.tracing import MessageTrace
 from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
@@ -115,6 +114,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
 from onyx.tools.tool_implementations.search.models import SearchContext
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.tools.tool_name import model_tool_name
+from onyx.tracing.framework.util import gen_trace_id
 
 MAX_DISCOVERED_AGENTS = 128
 _MESSAGE_ADAPTER = TypeAdapter(Message)
@@ -1085,6 +1085,32 @@ class ReservedChatResponse(BaseModel):
     llm: LLM
     message_id: int
     display_name: str
+
+
+class MessageTrace(BaseModel):
+    """The trace that a turn records. The work that answers a user message
+    can run in turns on different pods: the turn that answers the message,
+    then turns that resume its parked response, answer its agents' results,
+    or host its agents. The first turn records the message's trace, and each
+    later turn records a trace that continues it (`Trace.root_trace_id`), so
+    exporters show one trace for the message. ChatMessage.trace_id keeps the
+    message's trace with each of its responses."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # Set for the first turn only.
+    trace_id: str | None
+    # Set for each later turn only.
+    root_trace_id: str | None
+
+    @classmethod
+    def of(cls, message_trace_id: str | None, *, continues: bool) -> "MessageTrace":
+        if message_trace_id is None:
+            # A response saved before traces were recorded has no message trace.
+            return cls(trace_id=gen_trace_id(), root_trace_id=None)
+        if continues:
+            return cls(trace_id=None, root_trace_id=message_trace_id)
+        return cls(trace_id=message_trace_id, root_trace_id=None)
 
 
 class ChatTurnSetup(BaseModel):

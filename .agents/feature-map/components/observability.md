@@ -204,13 +204,18 @@ and starts the Kubernetes collection in a thread. Each piece has 90 s.
    locally owned child work drains, including background agents after the
    browser stream closes. Ending the trace earlier loses provider parent
    links and per-trace content controls for later spans.
-   One user message records one trace in Braintrust and Langfuse. The turns
-   that continue a message's work (a resumed response, a results turn, an
-   agent host) open `chat/tracing.py:chat_trace` with the message's
-   `ChatTurnSetup.message_trace`. Each such turn has its own trace ID, so
-   processors keep apart parts that overlap in one process, and sets
-   `Trace.root_trace_id` to the message's first trace. Exporters log it inside
-   that root, which another pod may have logged.
+   One user message records one trace in Braintrust and Langfuse. The work
+   for a message can run in more than one turn: the turn that answers the
+   message, then turns that resume a parked response, answer agent results
+   or host agents. These turns can run on different pods. The first turn
+   makes the message's trace ID, and `db/models.py:ChatMessage.trace_id`
+   keeps it on each response of that work. A later turn reads it from the
+   response that it continues and sets `Trace.root_trace_id` to it
+   (`chat/models.py:MessageTrace`). Each turn keeps its own trace ID, because
+   processors key their state on it and two turns can run in one process at
+   the same time. Braintrust logs a later turn as a child of the root span.
+   Langfuse logs it as a second root observation in the same trace, so the
+   trace input and output come from the turn that ends last.
 2. `tag-llm-flow` **Tag each new LLM, embedding, rerank, image or voice call
    with an `LLMFlow`.** Set `GenerationContext.flow` on `invoke` or `stream`,
    or use `tracing/llm_utils.py:llm_generation_span` or

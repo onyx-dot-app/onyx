@@ -7,6 +7,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from langfuse import Langfuse
 
 from onyx.tracing.framework.span_data import FunctionSpanData, GenerationSpanData
 from onyx.tracing.langfuse_tracing_processor import LangfuseTracingProcessor
@@ -96,6 +97,22 @@ def test_on_trace_start_coerces_non_string_user_id() -> None:
         processor.on_trace_start(_make_trace(metadata))
 
     assert propagate.call_args.kwargs["user_id"] == "7"
+
+
+def test_a_continuing_trace_joins_the_langfuse_trace_of_its_root() -> None:
+    """The root and a later part, each logged by its own process, start
+    observations in one Langfuse trace."""
+    langfuse_trace_ids = []
+    for trace_id, root_trace_id in (("trace_root", None), ("trace_part", "trace_root")):
+        client, _ = _make_client_with_observation()
+        trace = _make_trace({})
+        trace.trace_id = trace_id
+        trace.root_trace_id = root_trace_id
+        LangfuseTracingProcessor(client=client).on_trace_start(trace)
+        langfuse_trace_ids.append(
+            client.start_observation.call_args.kwargs["trace_context"]["trace_id"]
+        )
+    assert langfuse_trace_ids == [Langfuse.create_trace_id(seed="trace_root")] * 2
 
 
 def test_child_spans_repeat_the_trace_attributes() -> None:

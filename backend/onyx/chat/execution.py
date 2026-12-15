@@ -62,7 +62,6 @@ from onyx.chat.session_naming import name_new_chat_session
 from onyx.chat.stop_signal_checker import clear_stop, is_stop_requested
 from onyx.chat.stream_buffer import ChatDelivery, ChatStream, StreamBufferWriter
 from onyx.chat.tool_approvals import StorelessAutoApprovals
-from onyx.chat.tracing import chat_trace
 from onyx.configs.chat_configs import (
     CHAT_EXECUTION_TIMEOUT_S,
     MAX_LLM_CYCLES,
@@ -149,6 +148,7 @@ from onyx.tools.tool_implementations.skills.skill_tools import (
     SkillsListTool,
     SkillsReadTool,
 )
+from onyx.tracing.framework.create import ChatTraceMetadata, trace
 from onyx.utils.audit import (
     AuditAction,
     AuditOutcome,
@@ -424,10 +424,15 @@ class ChatTurnExecution:
                 self._stopped_models.add(packet.placement.model_index or 0)
 
     def run(self, *, startup_error: BaseException | None = None) -> None:
-        with chat_trace(
-            self.setup.message_trace,
-            chat_session_id=self.setup.chat_session_id,
-            user_id=self.setup.user_identity.user_id,
+        with trace(
+            "chat",
+            trace_id=self.setup.message_trace.trace_id,
+            root_trace_id=self.setup.message_trace.root_trace_id,
+            group_id=str(self.setup.chat_session_id),
+            metadata=ChatTraceMetadata(
+                chat_session_id=str(self.setup.chat_session_id),
+                user_id=self.setup.user_identity.user_id,
+            ).model_dump(),
         ):
             try:
                 self.delivery.events.start()
@@ -1118,10 +1123,15 @@ def host_agent_work(
     thread until the agents it started release their leases.
     """
     # The trace makes hosted model calls count toward usage records and limits.
-    with chat_trace(
-        setup.message_trace,
-        chat_session_id=setup.chat_session_id,
-        user_id=setup.user_identity.user_id,
+    with trace(
+        "chat",
+        trace_id=setup.message_trace.trace_id,
+        root_trace_id=setup.message_trace.root_trace_id,
+        group_id=str(setup.chat_session_id),
+        metadata=ChatTraceMetadata(
+            chat_session_id=str(setup.chat_session_id),
+            user_id=setup.user_identity.user_id,
+        ).model_dump(),
     ):
         try:
             response = setup.responses[0]

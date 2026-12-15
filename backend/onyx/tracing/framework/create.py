@@ -41,6 +41,7 @@ def trace(
     metadata: dict[str, Any] | None = None,
     disabled: bool = False,
     content_mode: TraceContentMode = TraceContentMode.FULL,
+    *,
     root_trace_id: str | None = None,
 ) -> Trace:
     """
