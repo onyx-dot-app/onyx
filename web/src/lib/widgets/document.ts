@@ -276,6 +276,7 @@ ${svgDefaults([`:where(${RAMP_CLASSES}) > :where(text.ts, text ~ text)`], { fill
 :where(.option:not(:has(strong))) { flex-direction: column; justify-content: center; gap: 8px; min-width: 96px; padding: 16px; font-weight: 500; }
 :where(.option:hover) { border-color: color-mix(in srgb, var(--color-text) 30%, transparent); }
 :where(.option:has(input:checked)) { border-color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); }
+:where(button[aria-pressed="true"]) { border-color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); }
 :where(.option:has(input:focus-visible)) { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 :where(.option > input) { position: absolute; opacity: 0; pointer-events: none; }
 :where(.option svg) { width: 32px; height: 32px; flex: none; }

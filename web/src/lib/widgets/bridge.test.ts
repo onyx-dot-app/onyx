@@ -346,6 +346,7 @@ test("applies the Onyx chart theme as CSS colours and colours datasets without c
   onyx().applyChartTheme(Chart);
   onyx().applyChartTheme(Chart);
   expect(plugins.map((plugin) => plugin.id)).toEqual([
+    "onyxHeight",
     "onyxTable",
     "onyxSeries",
   ]);
@@ -382,7 +383,7 @@ test("applies the Onyx chart theme as CSS colours and colours datasets without c
     { datasetIndex: 0, fillStyle: "line", strokeStyle: "line", lineWidth: 0 },
   ]);
 
-  const series = plugins[1]!;
+  const series = plugins.find((plugin) => plugin.id === "onyxSeries")!;
   const own = { data: [1], backgroundColor: "red" };
   const bars = { data: [1, 2] };
   series.beforeUpdate!({

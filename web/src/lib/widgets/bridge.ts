@@ -53,20 +53,30 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     '<marker id="onyx-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse">' +
     '<path d="M2 1.5L9 5L2 8.5" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>';
   root.appendChild(defs);
-  // A canvas paints a CSS variable or color-mix() as black: each colour that
-  // a canvas takes resolves through a probe element first, once per theme.
-  var colorCache = {};
+  // A canvas paints a CSS variable, color-mix() or light-dark() as black:
+  // each colour that a canvas takes resolves through a probe element first,
+  // once per theme. A variable resolves where the canvas is, so a canvas in
+  // a tone takes that tone's variables.
+  var colorCache = new WeakMap();
   var colorProbe = document.createElement("i");
   colorProbe.style.display = "none";
   root.appendChild(colorProbe);
-  function resolveColor(value) {
-    if (typeof value !== "string" || !/var\\(|color-mix\\(/.test(value)) return value;
-    if (!colorCache[value]) {
+  function resolveColor(value, canvas) {
+    if (typeof value !== "string" || !/var\\(|color-mix\\(|light-dark\\(/.test(value)) return value;
+    var place = (canvas && canvas.isConnected && canvas.parentNode) || root;
+    var colors = colorCache.get(place);
+    if (!colors) {
+      colors = {};
+      colorCache.set(place, colors);
+    }
+    if (!colors[value]) {
+      place.appendChild(colorProbe);
       colorProbe.style.color = "";
       colorProbe.style.color = value;
-      colorCache[value] = getComputedStyle(colorProbe).color;
+      colors[value] = getComputedStyle(colorProbe).color;
+      root.appendChild(colorProbe);
     }
-    return colorCache[value];
+    return colors[value];
   }
   // Absent only where nothing draws, such as a test document.
   if (window.CanvasRenderingContext2D && window.CanvasGradient) {
@@ -80,7 +90,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         configurable: true,
         get: property.get,
         set: function (value) {
-          property.set.call(this, resolveColor(value));
+          property.set.call(this, resolveColor(value, this.canvas));
         }
       });
     });
@@ -1277,6 +1287,30 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     d.plugins.tooltip.padding = 8;
     d.plugins.tooltip.cornerRadius = 8;
     d.plugins.tooltip.boxPadding = 4;
+    // A chart fills its container, which then needs a height of its own. In
+    // a container whose height follows its content, such as a card, the
+    // chart keeps its canvas's own height, or 260px, instead of growing.
+    Chart.register({
+      id: "onyxHeight",
+      beforeInit: function (chart) {
+        var canvas = chart.canvas, parent = canvas && canvas.parentNode;
+        if (!parent || !parent.getBoundingClientRect) return;
+        var display = canvas.style.display;
+        var withCanvas = parent.getBoundingClientRect().height;
+        canvas.style.display = "none";
+        var without = parent.getBoundingClientRect().height;
+        canvas.style.display = display;
+        if (Math.abs(withCanvas - without) < 1) return;
+        var style = getComputedStyle(parent);
+        var width = parent.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        var ratio = Math.max(1, width / (parseFloat(canvas.style.height) || 260));
+        // The chart's own options, which each update resolves again.
+        [chart.config.options, chart.options].forEach(function (options) {
+          options.maintainAspectRatio = true;
+          options.aspectRatio = ratio;
+        });
+      }
+    });
     Chart.register({
       id: "onyxTable",
       afterInit: addTableView,
@@ -1376,7 +1410,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     root.setAttribute("data-theme", data.mode);
     root.setAttribute("data-mode", data.mode);
     theme = { mode: data.mode, variables: variables };
-    colorCache = {};
+    colorCache = new WeakMap();
     chartLibraries.forEach(function (Chart) {
       Object.keys(Chart.instances).forEach(function (id) {
         Chart.instances[id].update();

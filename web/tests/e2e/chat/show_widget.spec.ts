@@ -945,6 +945,58 @@ visualTest(
   }
 );
 
+// Canvas pixels in light-dark() and in a tone's variable, a chart straight
+// in a card, and a pressed button.
+const CANVAS_WIDGET = `<div class="tone-3" id="toned"><canvas id="tone" width="10" height="10"></canvas></div>
+<canvas id="scheme" width="10" height="10"></canvas>
+<div class="card"><h3>Bare</h3><canvas id="bare"></canvas></div>
+<button id="pressed" aria-pressed="true">On</button><button id="plain">Off</button>
+<p id="result"></p>
+<script src="/widget-libs/chart.js"></script>
+<script>
+  const pixel = (id, colour) => {
+    const ctx = document.getElementById(id).getContext("2d");
+    ctx.fillStyle = "#000000";
+    ctx.fillStyle = colour;
+    ctx.fillRect(0, 0, 10, 10);
+    return Array.from(ctx.getImageData(5, 5, 1, 1).data.slice(0, 3)).join(",");
+  };
+  onyx.applyChartTheme(Chart);
+  new Chart(document.getElementById("bare"), { type: "bar", data: { labels: ["A", "B"], datasets: [{ data: [1, 2] }] } });
+  document.getElementById("result").textContent = JSON.stringify({
+    tone: pixel("tone", "var(--tone-fill)"),
+    scheme: pixel("scheme", "light-dark(#ff0000, #0000ff)"),
+  });
+</script>`;
+
+visualTest(
+  "a canvas paints tones and light-dark(), a bare chart keeps its height, and a pressed button shows it",
+  async ({ chatPage, sessionId }) => {
+    await chatPage.goto(sessionId);
+    await askForVisual(chatPage, "canvas", CANVAS_WIDGET);
+    const visual = new ChatVisual(chatPage.aiMessage(0));
+    await expect(visual.frameText("#result")).not.toBeEmpty();
+    const result = JSON.parse(
+      (await visual.frameText("#result").textContent())!
+    ) as { tone: string; scheme: string };
+    // The page is light: light-dark() takes its first colour.
+    expect(result.scheme).toBe("255,0,0");
+    // A tone's fill, which is undefined at the root and painted black there.
+    expect(result.tone).not.toBe("0,0,0");
+    const height = await visual
+      .frameText("#bare")
+      .evaluate((canvas) => canvas.getBoundingClientRect().height);
+    expect(height).toBeGreaterThan(200);
+    expect(height).toBeLessThan(320);
+    const ring = (id: string) =>
+      visual
+        .frameText(id)
+        .evaluate((button) => getComputedStyle(button).boxShadow);
+    expect(await ring("#pressed")).toContain("inset");
+    expect(await ring("#plain")).not.toContain("inset");
+  }
+);
+
 visualTest(
   "a chart that loads Chart.js from a public CDN draws with the frame's copy",
   async ({ chatPage, sessionId }) => {
