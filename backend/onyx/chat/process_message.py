@@ -156,7 +156,7 @@ from onyx.natural_language_processing.utils import get_tokenizer
 from onyx.onyxbot.slack.models import SlackContext
 from onyx.prompts.prompt_utils import substitute_user_placeholders
 from onyx.server.query_and_chat.models import (
-    RICH_ANSWER_ORIGINS,
+    OTHER_SURFACE_ORIGINS,
     MessageOrigin,
     MessageResponseIDInfo,
     ModelResponseSlot,
@@ -468,13 +468,11 @@ def prepare_chat_turn(
                 if resumed_response_id is not None
                 else parked_agent_response_id
             )
-            parked_model, parked_options, parked_origin = (
+            parked_model, parked_options = (
                 parked_response_settings(db_session, parked_response_id)
                 if parked_response_id is not None
-                else (None, None, None)
+                else (None, None)
             )
-            if parked_origin is not None:
-                new_msg_req = new_msg_req.model_copy(update={"origin": parked_origin})
             saved_options = parked_options or chat_session.tool_options
             if server_started and saved_options is not None:
                 new_msg_req = new_msg_req.model_copy(
@@ -1168,6 +1166,12 @@ def prepare_chat_turn(
             chat_session_id = chat_session.id
             project_id = chat_session.project_id
             incognito_record_mode = chat_session.incognito_record_mode
+            # Rich answers belong to the Onyx chat session, whichever Onyx
+            # client sent the turn; a bot's session lives in Slack.
+            renders_rich_answers = (
+                not chat_session.onyxbot_flow
+                and new_msg_req.origin not in OTHER_SURFACE_ORIGINS
+            )
             persona_id = persona.id
             persona_prompt = PersonaPromptConfig(
                 system_prompt=persona.system_prompt,
@@ -1355,7 +1359,7 @@ def prepare_chat_turn(
             copy_vm_chat_files=placed_chat_files is not None,
             question_tool=question_tool,
             schedule_tools=schedule_tools,
-            renders_rich_answers=new_msg_req.origin in RICH_ANSWER_ORIGINS,
+            renders_rich_answers=renders_rich_answers,
             checkpoint=checkpoint,
             user_message_id=user_message_id,
             auto_name=auto_name,
@@ -1716,9 +1720,6 @@ def dispatch_pending_chat_messages(
                         mentions=queued_turn.message.mentions
                         if queued_turn.message is not None
                         else [],
-                        origin=queued_turn.message.origin
-                        if queued_turn.message is not None
-                        else MessageOrigin.UNSET,
                         timezone=timezone,
                         # Turns the server starts deliver their follow-ups through
                         # the chat, so they offer agent tools. The pending route

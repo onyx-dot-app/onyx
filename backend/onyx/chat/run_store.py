@@ -162,7 +162,6 @@ from onyx.integrations.access import mentionable_integrations
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import CancelReason
 from onyx.llm.models import Message, ToolCall, ToolResult, UserMessage
-from onyx.server.query_and_chat.models import MessageOrigin
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
 from onyx.skills.chat import accept_picks
 from onyx.tools.interface import Tool
@@ -530,7 +529,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         temperature: float | None = None,
         tool_options: ToolOptions | None = None,
         browser_target: BrowserTarget | None = None,
-        origin: MessageOrigin | None = None,
         approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
         auto_approval_llm: AutoApprovalClientFactory | None = None,
     ) -> None:
@@ -545,7 +543,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         self._temperature = temperature
         self._tool_options = tool_options
         self._browser_target = browser_target
-        self._origin = origin
         self._answers_agent_results = answers_agent_results
         self._capped_runs: set[str] = set()
         self._tool_ids = {tool.name: tool.id for tool in tools}
@@ -1967,7 +1964,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 temperature=self._temperature,
                 tool_options=self._tool_options,
                 browser_target=self._browser_target,
-                origin=self._origin,
             )
             owned.run.handoff(expected_revision=captured.run_state.revision, save=save)
         except BaseException:

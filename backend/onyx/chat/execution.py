@@ -1064,7 +1064,6 @@ def bind_run_store(
         # them with its own, and None would fall back to the chat's options.
         tool_options=setup.new_msg_req.tool_options or ToolOptions(),
         browser_target=setup.browser_target,
-        origin=setup.new_msg_req.origin,
         approval_mode=setup.approval_mode,
         auto_approval_llm=partial(
             get_auto_approval_client,
@@ -1249,8 +1248,8 @@ def construct_chat_tools(
         # tool does.
         if not session_files_fit_in_prompt(setup.session_files):
             tools.append(ListFilesTool(setup.chat_session_id, setup.session_files))
-        # A client that renders rich answers shows visuals, whatever the
-        # agent's tool selection.
+        # An Onyx chat session shows visuals, whatever the agent's tool
+        # selection.
         if setup.renders_rich_answers:
             widget_shape = WIDGET_SHAPES[llm.config.tool_family]
             tools += [WidgetGuideTool(widget_shape), ShowWidgetTool(widget_shape)]

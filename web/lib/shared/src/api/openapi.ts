@@ -20382,8 +20382,7 @@ export interface components {
          * MessageOrigin
          * @description Origin of a chat message, for telemetry. The Slack and Discord bot
          *     origins also keep the sandbox tools out of the turn, and
-         *     RICH_ANSWER_ORIGINS decides which turns get rich answers. A turn that
-         *     the server starts takes the origin of the client that caused it.
+         *     OTHER_SURFACE_ORIGINS keeps rich answers out of it.
          * @enum {string}
          */
         MessageOrigin: "webapp" | "chrome_extension" | "api" | "slackbot" | "widget" | "discordbot" | "mobile" | "desktop" | "unknown" | "unset";
@@ -21408,8 +21407,6 @@ export interface components {
             llm_override?: components["schemas"]["LLMOverride"] | null;
             /** Mentions */
             mentions: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
-            /** @default unset */
-            origin: components["schemas"]["MessageOrigin"];
         };
         /** PendingChatMessageRequest */
         PendingChatMessageRequest: {
@@ -21435,11 +21432,6 @@ export interface components {
              * @description What the user tagged in this message with `/`. A `skill` mention names a chat skill; its SKILL.md, as it is when the message is accepted, goes to the model after the message, both when a turn starts with it and when a running response accepts a send. Skills the user cannot use are ignored.
              */
             mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
-            /**
-             * @description The client that sends the message. A queued or interrupting message's turn runs as a turn of that client. A send into a running response ignores it.
-             * @default unset
-             */
-            origin: components["schemas"]["MessageOrigin"];
         };
         /**
          * PendingCheck

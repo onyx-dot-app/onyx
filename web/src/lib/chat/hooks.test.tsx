@@ -320,55 +320,6 @@ describe("useChatSessionQueue", () => {
       .createSession(sessionId, { chatState: "input" });
   }
 
-  it("queues a message as a turn of this client", async () => {
-    startChat("queue-session");
-    const fetchMock = jest
-      .spyOn(global, "fetch")
-      .mockImplementation(async (input, init) => {
-        const url = String(input);
-        const body = url.endsWith("/pending-messages")
-          ? init?.method === "POST"
-            ? {
-                id: "p1",
-                message: "Next",
-                delivery: "queue",
-                target_response_id: null,
-                llm_override: null,
-                mentions: [],
-              }
-            : []
-          : {
-              is_processing: true,
-              current_stream: null,
-              has_startable_input: false,
-              has_active_subagents: false,
-              latest_response_id: null,
-              approvals_version: "",
-            };
-        return new Response(JSON.stringify(body), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
-      });
-
-    const { result } = renderHook(() => useChatSessionQueue(true));
-    await act(async () => {
-      await result.current.submit({ message: "Next", mentions: [] }, "queue", {
-        llmOverride: null,
-      });
-    });
-
-    const posted = fetchMock.mock.calls.find(
-      ([input, init]) =>
-        String(input).endsWith("/pending-messages") && init?.method === "POST"
-    );
-    expect(JSON.parse(String(posted?.[1]?.body))).toMatchObject({
-      message: "Next",
-      delivery: "queue",
-      origin: "webapp",
-    });
-  });
-
   it("does not refresh a started chat that has no approval request", async () => {
     startChat("clean-session");
     const fetchMock = serveStatus("");

@@ -64,7 +64,6 @@ import {
 import { postChatApprovalDecision, postQuestionAnswers } from "@/lib/chat/svc";
 import type { ApprovalSubmitDecision } from "@/lib/approvals/types";
 import { requestMentions } from "@/lib/chat/mentions";
-import { messageOrigin } from "@/lib/extension/utils";
 import type {
   ChatSessionQueue,
   ChatSessionStatus,
@@ -907,7 +906,6 @@ export function useChatSessionQueue(
                     .targetResponseId,
                   llm_override: turn.llmOverride,
                   mentions: requestMentions(mentions),
-                  origin: messageOrigin(),
                 }),
               }
             );

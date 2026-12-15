@@ -639,7 +639,7 @@ def test_a_parked_response_continues_with_the_tool_options_of_its_checkpoint(
     db_session.add(ChatResponseCheckpoint(chat_message_id=response.id, state=state))
     db_session.commit()
 
-    _model, parked_options, _origin = parked_response_settings(db_session, response.id)
+    _model, parked_options = parked_response_settings(db_session, response.id)
 
     assert parked_options == options
 

@@ -4397,10 +4397,6 @@ class ChatInput(Base):
     argument_headers: Mapped[dict[str, str] | None] = mapped_column(
         postgresql.JSONB(), nullable=True
     )
-    # The MessageOrigin value of the client that sent a queued or
-    # interrupting message; its turn renders for that client. That enum's
-    # module imports this one, so the column is a string.
-    origin: Mapped[str | None] = mapped_column(String, nullable=True)
     max_steps: Mapped[int | None] = mapped_column(Integer, nullable=True)
     total_timeout_s: Mapped[float | None] = mapped_column(Float, nullable=True)
     invoking_tool_call: Mapped["ToolCall | None"] = relationship(

@@ -8,8 +8,11 @@ from uuid import UUID, uuid4
 
 import httpx2
 import pytest
+from sqlalchemy import update
 
 from onyx.agents.models import MessageDelivery
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.models import ChatSession
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.override_models import LLMOverride
 from onyx.prompts.chat_prompts import DIAGRAM_GUIDANCE
@@ -26,7 +29,6 @@ from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.mock_llm import MockLLMScript
-from tests.integration.common_utils.managers.pat import PATManager
 from tests.integration.common_utils.managers.persona import PersonaManager
 from tests.integration.common_utils.test_models import DATestLLMProvider, DATestUser
 from tests.integration.mock_services.mock_llm_server.models import (
@@ -235,21 +237,25 @@ def _rich_answers(request: RecordedRequest | None) -> bool:
     return offered
 
 
-# A raw API caller sends no origin (UNSET).
+# Rich answers belong to an Onyx chat session, whichever Onyx client sends
+# the turn; a raw API request sends no origin (UNSET). Turns of another
+# surface get neither the visuals nor the Mermaid line.
 @pytest.mark.parametrize(
     ("origin", "rich"),
     [
         (MessageOrigin.WEBAPP, True),
         (MessageOrigin.CHROME_EXTENSION, True),
-        (MessageOrigin.UNSET, False),
-        (MessageOrigin.UNKNOWN, False),
-        (MessageOrigin.API, False),
+        (MessageOrigin.MOBILE, True),
+        (MessageOrigin.UNSET, True),
+        (MessageOrigin.UNKNOWN, True),
         (MessageOrigin.SLACKBOT, False),
-        (MessageOrigin.MOBILE, False),
+        (MessageOrigin.DISCORDBOT, False),
+        (MessageOrigin.WIDGET, False),
         (MessageOrigin.DESKTOP, False),
+        (MessageOrigin.API, False),
     ],
 )
-def test_only_the_web_chat_gets_visuals_and_the_mermaid_line(
+def test_onyx_chat_sessions_get_visuals_and_the_mermaid_line(
     admin_user: DATestUser,
     mock_llm: MockLLMScript,
     origin: MessageOrigin,
@@ -267,19 +273,63 @@ def test_only_the_web_chat_gets_visuals_and_the_mermaid_line(
     assert _rich_answers(_chat_request(mock_llm, nonce)) == rich
 
 
-@pytest.mark.parametrize(
-    ("origin", "rich"), [(MessageOrigin.WEBAPP, True), (MessageOrigin.MOBILE, False)]
-)
-def test_a_resumed_response_keeps_the_client_of_its_turn(
+def test_a_bot_session_gets_no_rich_answers_whatever_the_origin(
+    admin_user: DATestUser, mock_llm: MockLLMScript
+) -> None:
+    nonce = uuid4().hex
+    session = ChatSessionManager.create(user_performing_action=admin_user)
+    with get_session_with_current_tenant() as db_session:
+        db_session.execute(
+            update(ChatSession)
+            .where(ChatSession.id == session.id)
+            .values(onyxbot_flow=True)
+        )
+        db_session.commit()
+    try:
+        response = ChatSessionManager.send_message(
+            session.id, f"Hello. {nonce}", admin_user, origin=MessageOrigin.WEBAPP
+        )
+        assert response.error is None, response.error
+    finally:
+        ChatSessionManager.delete(session, admin_user)
+    assert not _rich_answers(_chat_request(mock_llm, nonce))
+
+
+def test_a_phone_turn_and_a_web_turn_of_one_chat_get_the_same_tools(
+    admin_user: DATestUser, mock_llm: MockLLMScript
+) -> None:
+    nonces = [uuid4().hex, uuid4().hex]
+    session = ChatSessionManager.create(user_performing_action=admin_user)
+    try:
+        for nonce, origin in zip(
+            nonces, [MessageOrigin.MOBILE, MessageOrigin.WEBAPP], strict=True
+        ):
+            response = ChatSessionManager.send_message(
+                session.id, f"Hello. {nonce}", admin_user, origin=origin
+            )
+            assert response.error is None, response.error
+    finally:
+        ChatSessionManager.delete(session, admin_user)
+    # The web turn's history holds the phone turn's question too.
+    phone = next(
+        request
+        for request in mock_llm.requests
+        if nonces[0] in request.prompt_text and not request.is_tool_free
+    )
+    web = _chat_request(mock_llm, nonces[1])
+    assert _rich_answers(phone) and _rich_answers(web)
+    assert web is not None and set(phone.tools) == set(web.tools)
+
+
+@pytest.mark.parametrize("origin", [MessageOrigin.WEBAPP, MessageOrigin.MOBILE])
+def test_a_resumed_response_keeps_its_rich_answers(
     admin_user: DATestUser,
     mock_llm: MockLLMScript,
     streaming_api: str,
     origin: MessageOrigin,
-    rich: bool,
 ) -> None:
     """The model asks a question; the answer resumes the parked response as
-    a turn that the server starts, for the client that sent the question's
-    turn."""
+    a turn that the server starts, in the same Onyx chat session."""
     nonce = uuid4().hex
     mock_llm.conversation(
         nonce,
@@ -338,27 +388,12 @@ def test_a_resumed_response_keeps_the_client_of_its_turn(
     finally:
         ChatSessionManager.delete(session, admin_user)
     first, resumed = mock_llm.requests_in(nonce)
-    assert _rich_answers(first) == rich
-    assert _rich_answers(resumed) == rich
+    assert _rich_answers(first)
+    assert _rich_answers(resumed)
 
 
-# A queued message without an origin runs as an UNSET turn. A message that
-# a personal access token queues runs as an API turn, whatever origin it names.
-@pytest.mark.parametrize(
-    ("origin", "through_token", "rich"),
-    [
-        (MessageOrigin.WEBAPP, False, True),
-        (MessageOrigin.MOBILE, False, False),
-        (None, False, False),
-        (MessageOrigin.WEBAPP, True, False),
-    ],
-)
-def test_a_queued_turn_runs_as_a_turn_of_the_client_that_queued_it(
-    admin_user: DATestUser,
-    mock_llm: MockLLMScript,
-    origin: MessageOrigin | None,
-    through_token: bool,
-    rich: bool,
+def test_a_queued_turn_of_a_web_chat_gets_rich_answers(
+    admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
     nonce = uuid4().hex
     mock_llm.conversation(
@@ -367,12 +402,6 @@ def test_a_queued_turn_runs_as_a_turn_of_the_client_that_queued_it(
         Reply(text="Queued."),
         conditions=RequestConditions(prompt_contains=[nonce]),
     )
-    queued = PendingChatMessageRequest(message="Queued", delivery=MessageDelivery.QUEUE)
-    headers = admin_user.headers
-    token = None
-    if through_token:
-        token = PATManager.create(f"queue-{nonce}", None, admin_user)
-        headers = {**headers, **PATManager.get_auth_headers(token.token or "")}
     session = ChatSessionManager.create(user_performing_action=admin_user)
     try:
         sent = ChatSessionManager.send_message(
@@ -381,21 +410,19 @@ def test_a_queued_turn_runs_as_a_turn_of_the_client_that_queued_it(
         assert sent.error is None, sent.error
         client.post(
             f"{API_SERVER_URL}/chat/chat-session/{session.id}/pending-messages",
-            json=queued.model_dump(mode="json", exclude={"origin"})
-            if origin is None
-            else queued.model_copy(update={"origin": origin}).model_dump(mode="json"),
-            headers=headers,
+            json=PendingChatMessageRequest(
+                message="Queued", delivery=MessageDelivery.QUEUE
+            ).model_dump(mode="json"),
+            headers=admin_user.headers,
         ).raise_for_status()
         mock_llm.wait_for_requests(
             nonce, 2, timeout=60, failure_message="the queued turn did not start"
         )
     finally:
         ChatSessionManager.delete(session, admin_user)
-        if token is not None:
-            PATManager.revoke(token.id, admin_user)
-    first, queued_turn = mock_llm.requests_in(nonce)
+    first, queued = mock_llm.requests_in(nonce)
     assert _rich_answers(first)
-    assert _rich_answers(queued_turn) == rich
+    assert _rich_answers(queued)
 
 
 def test_a_custom_agent_without_any_tools_gets_the_visuals_on_the_web(

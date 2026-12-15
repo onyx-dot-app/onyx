@@ -73,7 +73,6 @@ from onyx.llm.override_models import LLMOverride
 from onyx.onyxbot.slack.models import SlackContext
 from onyx.prompts.skill_prompts import MENTIONED_INTEGRATION_PROMPT
 from onyx.server.query_and_chat.models import (
-    MessageOrigin,
     MessageResponseIDInfo,
     MultiModelMessageResponseIDInfo,
     SendMessageRequest,
@@ -130,7 +129,6 @@ class PendingChatMessage(BaseModel):
     deep_research: bool = False
     llm_override: LLMOverride | None = None
     mentions: Mentions
-    origin: MessageOrigin = MessageOrigin.UNSET
 
 
 class AgentStreamPointer(BaseModel):
@@ -1115,7 +1113,7 @@ class ChatTurnSetup(BaseModel):
     copy_vm_chat_files: bool
     question_tool: bool = False
     schedule_tools: bool = False
-    # The turn's client renders rich answers (RICH_ANSWER_ORIGINS): its root
+    # The turn's chat session is an Onyx chat (OTHER_SURFACE_ORIGINS): its root
     # agent's prompt has the Mermaid line, and it gets the visuals tools.
     renders_rich_answers: bool
     checkpoint: CompactionCheckpoint | None
@@ -1235,9 +1233,6 @@ class ResponseCheckpoint(BaseModel):
     # The browser that the response's browser tools drive; a parked response
     # resumes on it, so an approved call never moves to another browser.
     browser_target: BrowserTarget | None = None
-    # The client that sent the response's turn; a parked response resumes as
-    # a turn of that client.
-    origin: MessageOrigin | None = None
 
 
 class SavedCheckpoint(BaseModel):

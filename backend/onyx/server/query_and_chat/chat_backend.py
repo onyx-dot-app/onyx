@@ -1011,23 +1011,6 @@ def _reject_while_user_input_waits(db_session: Session, chat_session_id: UUID) -
         raise OnyxError(OnyxErrorCode.APPROVAL_PENDING, USER_INPUT_PENDING)
 
 
-def _request_origin(request: Request, origin: MessageOrigin) -> MessageOrigin:
-    """The origin of a message that a request sends. An API key or a PAT
-    always sends as the API, or as the Discord bot for the bot's service key:
-    the client's value would pollute telemetry and could ask for a web
-    client's turn."""
-    if not (
-        get_hashed_api_key_from_request(request) or get_hashed_pat_from_request(request)
-    ):
-        return origin
-    # Authentication identifies the Discord bot's service API key, not a
-    # request field.
-    discord_bot = getattr(  # ods: ignore[getattr]
-        request.state, "discord_bot_api_key", False
-    )
-    return MessageOrigin.DISCORDBOT if discord_bot else MessageOrigin.API
-
-
 # NOTE: This endpoint is extremely central to the application, any changes to it should be reviewed and approved by an experienced
 # team member. It is very important to 1. avoid bloat and 2. that this remains backwards compatible across versions.
 @router.post(
@@ -1117,16 +1100,22 @@ def handle_send_chat_message(
         event=MilestoneRecordType.RAN_QUERY,
     )
 
-    chat_message_req.origin = _request_origin(request, chat_message_req.origin)
+    # Authentication identifies the Discord bot's service API key, not a
+    # request field.
+    discord_bot = getattr(  # ods: ignore[getattr]
+        request.state, "discord_bot_api_key", False
+    )
+    # Override origin to API when authenticated via API key or PAT
+    # to prevent clients from polluting telemetry data
+    if get_hashed_api_key_from_request(request) or get_hashed_pat_from_request(request):
+        chat_message_req.origin = (
+            MessageOrigin.DISCORDBOT if discord_bot else MessageOrigin.API
+        )
 
     # Discord cannot show approval requests, so a turn of the Discord bot's
     # service API key is not offered an action that would ask.
     approval_mode = (
-        ApprovalMode.NO_APPROVER
-        if getattr(  # ods: ignore[getattr]
-            request.state, "discord_bot_api_key", False
-        )
-        else ApprovalMode.INTERACTIVE
+        ApprovalMode.NO_APPROVER if discord_bot else ApprovalMode.INTERACTIVE
     )
 
     # Multi-model streaming path: 2-3 LLMs in parallel (streaming only)
@@ -2378,7 +2367,6 @@ def submit_pending_chat_message(
         deep_research=body.deep_research,
         llm_override=body.llm_override,
         mentions=body.mentions,
-        origin=_request_origin(request, body.origin),
         # The turn that takes the message uses this request's values.
         argument_headers=override_header_values(
             db_session, chat_session, dict(request.headers)

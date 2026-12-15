@@ -47,9 +47,7 @@
   A pending message carries the skills picked in it with `/`
   ([[skills]]): sent into the running response, they apply to that response.
   Pending submission takes no attached files and is unavailable in incognito
-  and for anonymous users. It sends the page's origin
-  (`lib/extension/utils.ts:messageOrigin`, as a normal send does), so the
-  message's turn renders for that client.
+  and for anonymous users.
 - **A user drives the chat from the keyboard.** Cmd/Ctrl+Shift+O starts a
   new session, Cmd/Ctrl+Shift+S folds the sidebar, Cmd/Ctrl+Shift+E opens or closes the shown chat's right panel (only while a chat is shown: the store keeps the last chat on other windows), Cmd/Ctrl+/ opens or closes the
   model picker, Alt+Up and Alt+Down open the previous or next Recents chat,
@@ -601,11 +599,11 @@
   source and theme; the cache empties when the interface font changes.
   `lib/answerText/mermaidTheme.ts` maps the design tokens and the panel
   surface (`--answer-code-surface` in `lib/answerText/styles.css`) to the
-  Mermaid theme. Message copy keeps the source as a code block. In a turn from the web
-  app or the Chrome extension, the default system prompt's
+  Mermaid theme. Message copy keeps the source as a code block. In a turn of an Onyx chat
+  session, the default system prompt's
   `{{DIAGRAM_GUIDANCE}}` (`backend/onyx/prompts/chat_prompts.py`) tells the
-  model that Mermaid blocks render (`backend/onyx/server/query_and_chat/models.py:RICH_ANSWER_ORIGINS`);
-  other clients show the source as code and get nothing.
+  model that Mermaid blocks render; turns of another surface (`backend/onyx/server/query_and_chat/models.py:OTHER_SURFACE_ORIGINS`)
+  get nothing, and the mobile app shows the source as code.
 - **A user sees a visual that the model drew.** A `show_widget` call has
   no timeline step: `ProcessorState.steplessGroupKeys` keeps
   its group out of `toolTurnGroups`, and its visual is placed by its turn

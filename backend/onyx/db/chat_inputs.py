@@ -70,7 +70,6 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.models import UserMessage
 from onyx.llm.override_models import LLMOverride
-from onyx.server.query_and_chat.models import MessageOrigin
 from onyx.tools.tool_implementations.subagents.models import AgentWaitDetails
 from onyx.utils.logger import setup_logger
 from onyx.utils.postgres_sanitization import sanitize_string
@@ -243,7 +242,6 @@ def _pending_human_message(row: ChatInput) -> PendingChatMessage:
         deep_research=row.deep_research,
         llm_override=row.llm_override,
         mentions=row.mentions,
-        origin=MessageOrigin.UNSET if row.origin is None else MessageOrigin(row.origin),
     )
 
 
@@ -273,7 +271,6 @@ def submit_human_message__no_commit(
     llm_override: LLMOverride | None = None,
     mentions: list[Mention],
     argument_headers: dict[str, str] | None = None,
-    origin: MessageOrigin = MessageOrigin.UNSET,
 ) -> PendingChatMessage:
     """Store text after authorization. Only `send` binds to a running response.
 
@@ -339,7 +336,6 @@ def submit_human_message__no_commit(
         llm_override=llm_override,
         mentions=mentions,
         argument_headers=argument_headers,
-        origin=origin.value,
     )
     session.add(row)
     update_chat_session_updated_at_timestamp(chat_session_id, session)

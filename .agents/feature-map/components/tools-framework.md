@@ -335,9 +335,9 @@ guide (`WidgetGuideTool`) and `show_widget` (`ShowWidgetTool`), both in
 `chat/execution.py:construct_chat_tools` adds both, in the shape of the
 model's family (`WIDGET_SHAPES`), whatever the agent's tools and the turn's
 tool options, when `ChatTurnSetup.renders_rich_answers` is set:
-`chat/process_message.py` sets it when the turn's origin is in
-`backend/onyx/server/query_and_chat/models.py:RICH_ANSWER_ORIGINS` (`webapp`
-and `chrome_extension`), the same value that gives the Mermaid line
+`chat/process_message.py` sets it for every turn of an Onyx chat session:
+not a bot session (`ChatSession.onyxbot_flow`) and not a turn of another
+surface (`backend/onyx/server/query_and_chat/models.py:OTHER_SURFACE_ORIGINS`), the same value that gives the Mermaid line
 ([[context-assembly]]). Both tools are `CodeModeExposure.DIRECT` and
 root-only ([[#root-agent-only]]). The guide joins Markdown files from
 `tools/tool_implementations/widgets/guidance/` (core, then the requested modules); the

@@ -44,8 +44,7 @@ AUTO_PLACE_AFTER_LATEST_MESSAGE = -1
 class MessageOrigin(str, Enum):
     """Origin of a chat message, for telemetry. The Slack and Discord bot
     origins also keep the sandbox tools out of the turn, and
-    RICH_ANSWER_ORIGINS decides which turns get rich answers. A turn that
-    the server starts takes the origin of the client that caused it."""
+    OTHER_SURFACE_ORIGINS keeps rich answers out of it."""
 
     WEBAPP = "webapp"
     CHROME_EXTENSION = "chrome_extension"
@@ -59,10 +58,20 @@ class MessageOrigin(str, Enum):
     UNSET = "unset"
 
 
-# The clients whose chat renders rich answers: Mermaid code blocks and inline
-# visuals. The desktop launcher, mobile, the Slack and Discord bots, the
-# widget and API callers show the source as code.
-RICH_ANSWER_ORIGINS = frozenset({MessageOrigin.WEBAPP, MessageOrigin.CHROME_EXTENSION})
+# Turns of a chat that another surface shows: the website widget, the Slack and
+# Discord bots, the desktop launcher's quick answers and API callers. They get
+# no rich answers (Mermaid diagrams and visuals). Every other turn belongs to
+# an Onyx chat session, which the web app, the extension and the desktop app
+# render, so a user who moves between phone and web gets the same answers.
+OTHER_SURFACE_ORIGINS = frozenset(
+    {
+        MessageOrigin.WIDGET,
+        MessageOrigin.SLACKBOT,
+        MessageOrigin.DISCORDBOT,
+        MessageOrigin.DESKTOP,
+        MessageOrigin.API,
+    }
+)
 
 
 class MessageResponseIDInfo(BaseModel):
@@ -373,14 +382,6 @@ class PendingChatMessageRequest(BaseModel):
             "accepted, goes to the model after the message, both when a turn "
             "starts with it and when a running response accepts a send. Skills "
             "the user cannot use are ignored."
-        ),
-    )
-    origin: MessageOrigin = Field(
-        default=MessageOrigin.UNSET,
-        description=(
-            "The client that sends the message. A queued or interrupting "
-            "message's turn runs as a turn of that client. A send into a "
-            "running response ignores it."
         ),
     )
 
