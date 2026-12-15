@@ -348,7 +348,9 @@ quiet notice near the visual with Retry, and the text is kept.
 - The frame's body is transparent, so the page background shows through, and
   `--color-background` is that page background. A base style sheet in
   `:where()` makes plain HTML read as Onyx (font, headings, buttons, fields,
-  sliders, tables, and the `card`, `label`, `stat` and `grid` classes).
+  sliders, tables, and helper classes for cards, stat tiles, charts, slider
+  rows, tones, diagram nodes and edges, and form options). A chart in a card
+  gets a chart/table switch from the frame.
 - Diagrams and visuals share one palette (`web/src/lib/appearance/answerPalette.ts`):
   role tokens and category colours that hold 3:1 against the page in both
   modes.

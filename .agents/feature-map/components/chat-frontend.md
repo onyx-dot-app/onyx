@@ -624,8 +624,13 @@
   `lib/widgets/document.ts` builds the document: a fixed prologue (doctype, a
   CSP that names the page's absolute origin and allows only inline code and
   `/widget-libs/` scripts, the theme variables and a base style sheet in
-  `:where()` that styles plain HTML and the `card`/`label`/`stat`/`grid`
-  classes, and the bridge script of `lib/widgets/bridge.ts`), then the code.
+  `:where()` that styles plain HTML and the helper classes that the guide's core
+  table lists (cards, tiles, charts, slider rows, tones, diagram
+  nodes and edges, form options; `lib/widgets/guidance.test.ts` checks the
+  two agree), and the bridge script of `lib/widgets/bridge.ts`), then the
+  code. The bridge adds the `#onyx-arrow` marker outside the body, and
+  resolves `var()` and `color-mix()` colours that a canvas takes through a
+  probe element, cached per theme.
   The bridge holds a per-frame secret in its closure and removes its own
   element; `lib/widgets/messages.ts:parseWidgetMessage` accepts only messages
   from that frame, origin `"null"`, with the secret, in a known shape. The
@@ -633,7 +638,10 @@
   `leaving`, 5 s without `alive` on a visible page, or two documents without
   `ready` in 5 s each remove the frame with a quiet notice. A runtime error
   shows a generic notice. A theme change posts `theme`; the bridge's
-  `onyx.applyChartTheme(Chart)` themes Chart.js and recolors it then. A
+  `onyx.applyChartTheme(Chart)` themes Chart.js with CSS colours, so a
+  theme change only clears the colour cache and updates each chart. A chart
+  in a `.card` with 1–40 labels gets a chart/table switch (`onyxTable`
+  plugin; `options.plugins.onyxTable: false` opts out). A
   visual's `sendPrompt` sends at once when the frame has focus, at most once
   a second, with invisible characters removed and blank runs collapsed,
   through `WidgetSendContext`, which `views/AppPage.tsx` provides as a stable
