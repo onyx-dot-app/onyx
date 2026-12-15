@@ -253,13 +253,20 @@ def _open_offer(
         if invocation.in_program
         else invocation.call_id
     )
+    # The run that made the call owns its requests, a subagent's included, so
+    # replay shows each card on that run's call.
+    response_id = (
+        int(invocation.nested_calls.run_id)
+        if invocation.nested_calls is not None
+        else turn.response_id
+    )
     with get_session_with_current_tenant() as db_session:
         for request_id, question in requests.items():
             create_question_request__no_commit(
                 db_session,
                 question_request_id=UUID(request_id),
                 chat_session_id=turn.chat_session_id,
-                chat_message_id=turn.response_id,
+                chat_message_id=response_id,
                 tool_call_id=tool_call_id,
                 questions=[question.model_dump(mode="json")],
             )

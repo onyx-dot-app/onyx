@@ -180,26 +180,24 @@ test("a search with no match says so", () => {
   expect(screen.getByText("No apps match.")).toBeVisible();
 });
 
-test("an open offer shows only its step, named after the apps", () => {
-  renderStep(call("suggest_plugins", OFFER, ["c"]));
-  expect(titles()).toEqual(["Suggested Linear"]);
-});
-
-test("a sign-in request names the app", () => {
-  renderStep(call("request_connector_auth", OFFER, ["c"]));
-  expect(titles()).toEqual(["Asked you to sign in to Linear"]);
-});
+test.each(["suggest_plugins", "SuggestConnectors", "request_connector_auth"])(
+  "an open offer of %s adds no step",
+  (toolName) => {
+    renderStep(call(toolName, OFFER, ["c"]));
+    expect(screen.queryAllByTestId("step")).toEqual([]);
+  }
+);
 
 test("Not now on an offer adds a line at the offer, saved or answered here", () => {
   const view = renderStep([
     ...call("SuggestConnectors", OFFER, ["c"]),
     answered("c", "Not now"),
   ]);
-  expect(titles()).toEqual(["Suggested Linear", "Didn't connect Linear"]);
+  expect(titles()).toEqual(["Didn't connect Linear"]);
   view.unmount();
 
   renderStep(call("SuggestConnectors", OFFER, ["c"]));
-  expect(titles()).toEqual(["Suggested Linear"]);
+  expect(screen.queryAllByTestId("step")).toEqual([]);
   act(() =>
     useToolRequestUi.getState().recordAnswer("c", {
       kind: "answered",
@@ -207,7 +205,7 @@ test("Not now on an offer adds a line at the offer, saved or answered here", () 
       message: null,
     })
   );
-  expect(titles()).toEqual(["Suggested Linear", "Didn't connect Linear"]);
+  expect(titles()).toEqual(["Didn't connect Linear"]);
 });
 
 test("Connect on an offer adds no line at the offer", () => {
@@ -215,13 +213,15 @@ test("Connect on an offer adds no line at the offer", () => {
     ...call("SuggestConnectors", OFFER, ["c"]),
     answered("c", "Connect"),
   ]);
-  expect(titles()).toEqual(["Suggested Linear"]);
+  expect(screen.queryAllByTestId("step")).toEqual([]);
 });
 
-test("a refused call says so and shows why", () => {
-  renderStep(call("suggest_plugins", { error: "No app has the id x." }));
-  expect(titles()).toEqual(["Could not suggest apps"]);
-  expect(screen.getByText("No app has the id x.")).toBeVisible();
+test("a refused search says so and shows why", () => {
+  renderStep(
+    call("search_plugins", { error: "The directory is unavailable." })
+  );
+  expect(titles()).toEqual(["Could not search apps"]);
+  expect(screen.getByText("The directory is unavailable.")).toBeVisible();
 });
 
 test("a connection that a step read shows as Connected <App>", () => {

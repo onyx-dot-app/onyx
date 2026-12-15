@@ -13091,18 +13091,6 @@
             "doneUnnamed": "Apps pesquisados",
             "failed": "Não foi possível pesquisar apps"
           },
-          "suggest": {
-            "running": "Sugerindo apps",
-            "done": "{names} sugerido",
-            "doneUnnamed": "Apps sugeridos",
-            "failed": "Não foi possível sugerir apps"
-          },
-          "auth": {
-            "running": "Pedindo um login",
-            "done": "Pediu seu login em {names}",
-            "doneUnnamed": "Pediu seu login",
-            "failed": "Não foi possível pedir um login"
-          },
           "noApps": "Nenhum app corresponde.",
           "state": {
             "connected": "Conectado",

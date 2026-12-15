@@ -13091,18 +13091,6 @@
             "doneUnnamed": "Apps gesucht",
             "failed": "Apps konnten nicht gesucht werden"
           },
-          "suggest": {
-            "running": "Apps werden vorgeschlagen",
-            "done": "{names} vorgeschlagen",
-            "doneUnnamed": "Apps vorgeschlagen",
-            "failed": "Apps konnten nicht vorgeschlagen werden"
-          },
-          "auth": {
-            "running": "Anmeldung wird angefragt",
-            "done": "Anmeldung bei {names} angefragt",
-            "doneUnnamed": "Anmeldung angefragt",
-            "failed": "Anmeldung konnte nicht angefragt werden"
-          },
           "noApps": "Keine passenden Apps.",
           "state": {
             "connected": "Verbunden",

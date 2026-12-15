@@ -66,6 +66,7 @@ from onyx.tools.tool_implementations.question.models import (
     NOT_CONNECTED_LABEL,
     ToolQuestionAnswer,
 )
+from onyx.tools.tool_implementations.skills.skill_tools import SkillsListTool
 from tests.common.models import CI_OPENAI_MODEL
 from tests.external_dependency_unit.code_mode_helpers import (
     ChatLLM,
@@ -165,6 +166,48 @@ def test_an_interactive_turn_gets_its_familys_connector_functions(
         "SuggestConnectors",
     } - functions
     assert not others & set(built)
+
+
+def test_each_model_run_of_a_turn_gets_its_familys_built_in_skills(
+    chat: tuple[User, ChatSession],
+) -> None:
+    """In a turn that compares a Claude and an OpenAI model, only the OpenAI
+    run lists plugin-management, an OpenAI-only built-in, even when the turn
+    has no other skill: the turn offers the skill tools for that run."""
+    user, session = chat
+    claude = ChatLLM([Delta(content="Done.")], family=ToolFamily.CLAUDE)
+    openai = ChatLLM([Delta(content="Done.")], family=ToolFamily.OPENAI)
+    lists: dict[ToolFamily, ToolFamily | None] = {}
+
+    def construct(setup: Any, *args: Any, **kwargs: Any) -> Any:
+        result = original(setup, *args, **kwargs)
+        family = setup.responses[args[1]].llm.config.tool_family
+        lists[family] = next(
+            (
+                tool.tool_family
+                for tool in result[0]
+                if isinstance(tool, SkillsListTool)
+            ),
+            None,
+        )
+        return result
+
+    original = execution.construct_chat_tools
+    with (
+        patch.object(execution, "construct_chat_tools", construct),
+        # The turn has no skill for every family.
+        patch("onyx.chat.process_message.list_chat_skills", return_value=[]),
+        patch(
+            "onyx.chat.process_message._select_models",
+            return_value=[(claude, "Claude"), (openai, "GPT")],
+        ),
+    ):
+        send(session.id, user, claude, "Hi")
+    # Each run lists the built-ins of its own family only.
+    assert lists == {
+        ToolFamily.CLAUDE: ToolFamily.CLAUDE,
+        ToolFamily.OPENAI: ToolFamily.OPENAI,
+    }
 
 
 def _request() -> Request:

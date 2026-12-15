@@ -347,3 +347,21 @@ def test_an_auth_failure_names_the_ids_of_each_familys_functions() -> None:
 
 def test_the_plugin_management_skill_is_for_openai_models_only() -> None:
     assert BUILT_IN_SKILLS[PLUGIN_MANAGEMENT_SKILL_ID].tool_family is ToolFamily.OPENAI
+
+
+def test_a_subagents_offer_belongs_to_the_subagents_run() -> None:
+    """Replay shows a card on the call of the run that saved it, so an offer
+    that a subagent makes is saved under the subagent's response."""
+    turn = ConnectorTurn(MagicMock(), uuid4(), 10, {2})
+    invocation = _invocation({"uuids": ["integration:1"]})
+    invocation.nested_calls = MagicMock(run_id="42")
+    with (
+        patch.object(ConnectorTurn, "entries", return_value=ENTRIES),
+        patch(f"{CONNECTOR_TOOLS}.get_session_with_current_tenant"),
+        patch(f"{CONNECTOR_TOOLS}.create_question_request__no_commit") as create,
+    ):
+        result = SuggestConnectorsTool(turn).run(invocation, ToolContext())
+    assert isinstance(result, ToolResult) and not result.is_error
+    [call] = create.call_args_list
+    assert call.kwargs["chat_message_id"] == 42
+    assert call.kwargs["chat_session_id"] == turn.chat_session_id

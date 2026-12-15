@@ -1,5 +1,5 @@
 import { type ComponentProps, useEffect } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
@@ -94,11 +94,10 @@ function refusal(data: JsonValue | undefined): string | null {
 }
 
 /**
- * A connector directory call as its own step: a search of the apps, or an
- * offer of apps to connect. The offer's cards wait in the requests dock, so
- * the step shows the app names only. An app that the user chose not to
- * connect adds a line after the step, from the card's answer: the saved one,
- * or this client's own until the saved one arrives.
+ * A connector directory call: a search of the apps shows as its own step. An
+ * offer of apps to connect shows nothing until the user chooses not to
+ * connect an app, which adds a line at the offer, from the card's answer: the
+ * saved one, or this client's own until the saved one arrives.
  */
 export function ConnectorToolRenderer({
   packets,
@@ -107,7 +106,6 @@ export function ConnectorToolRenderer({
 }: ComponentProps<MessageRenderer<CustomToolPacket, {}>>) {
   const t = useTranslations("chat.messages.timeline.connectors");
   const tConnect = useTranslations("chat.messages.toolConnect");
-  const format = useFormatter();
   const kind = connectorTool(packets) ?? "search";
   const { failed: callFailed, isComplete } = readCustomToolCall(packets);
   let data: JsonValue | undefined;
@@ -130,15 +128,6 @@ export function ConnectorToolRenderer({
   useEffect(() => {
     if (isComplete) onComplete();
   }, [isComplete, onComplete]);
-
-  const names = format.list(apps.map((app) => app.name));
-  const done = failed
-    ? t(`${kind}.failed`)
-    : kind === "search"
-      ? t("search.doneUnnamed")
-      : apps.length === 0
-        ? t(`${kind}.doneUnnamed`)
-        : t(`${kind}.done`, { names });
 
   const dismissed = offers.flatMap(({ entry, target }): RendererResult[] => {
     const local = localAnswers.get(entry.request.question_request_id);
@@ -163,12 +152,19 @@ export function ConnectorToolRenderer({
     ];
   });
 
+  // An offer adds no step: its cards wait in the requests dock, and only the
+  // user's choice shows, as "Didn't connect" here or "Connected" where the
+  // agent read the connection.
+  if (kind !== "search") return children(dismissed);
   return children([
     {
       icon: STEP_ICONS.connect,
-      status: t(`${kind}.running`),
+      status: t("search.running"),
       // A call that never ended keeps its running title.
-      doneStatus: isComplete || failed ? done : null,
+      doneStatus:
+        isComplete || failed
+          ? t(failed ? "search.failed" : "search.doneUnnamed")
+          : null,
       supportsCollapsible: true,
       timelineLayout: "timeline",
       content:

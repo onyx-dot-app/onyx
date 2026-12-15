@@ -13091,18 +13091,6 @@
             "doneUnnamed": "已搜索应用",
             "failed": "无法搜索应用"
           },
-          "suggest": {
-            "running": "正在推荐应用",
-            "done": "已推荐 {names}",
-            "doneUnnamed": "已推荐应用",
-            "failed": "无法推荐应用"
-          },
-          "auth": {
-            "running": "正在请求登录",
-            "done": "已请求你登录 {names}",
-            "doneUnnamed": "已请求你登录",
-            "failed": "无法请求登录"
-          },
           "noApps": "没有匹配的应用。",
           "state": {
             "connected": "已连接",

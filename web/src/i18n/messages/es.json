@@ -13091,18 +13091,6 @@
             "doneUnnamed": "Se buscaron apps",
             "failed": "No se pudieron buscar apps"
           },
-          "suggest": {
-            "running": "Sugiriendo apps",
-            "done": "Se sugirió {names}",
-            "doneUnnamed": "Se sugirieron apps",
-            "failed": "No se pudieron sugerir apps"
-          },
-          "auth": {
-            "running": "Solicitando un inicio de sesión",
-            "done": "Se te pidió iniciar sesión en {names}",
-            "doneUnnamed": "Se te pidió iniciar sesión",
-            "failed": "No se pudo solicitar un inicio de sesión"
-          },
           "noApps": "Ninguna app coincide.",
           "state": {
             "connected": "Conectada",

@@ -13091,18 +13091,6 @@
             "doneUnnamed": "Searched apps",
             "failed": "Could not search apps"
           },
-          "suggest": {
-            "running": "Suggesting apps",
-            "done": "Suggested {names}",
-            "doneUnnamed": "Suggested apps",
-            "failed": "Could not suggest apps"
-          },
-          "auth": {
-            "running": "Asking for a sign-in",
-            "done": "Asked you to sign in to {names}",
-            "doneUnnamed": "Asked you to sign in",
-            "failed": "Could not ask for a sign-in"
-          },
           "noApps": "No apps match.",
           "state": {
             "connected": "Connected",

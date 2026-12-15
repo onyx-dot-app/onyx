@@ -13091,18 +13091,6 @@
             "doneUnnamed": "アプリを検索しました",
             "failed": "アプリを検索できませんでした"
           },
-          "suggest": {
-            "running": "アプリを提案しています",
-            "done": "{names} を提案しました",
-            "doneUnnamed": "アプリを提案しました",
-            "failed": "アプリを提案できませんでした"
-          },
-          "auth": {
-            "running": "サインインを依頼しています",
-            "done": "{names} へのサインインを依頼しました",
-            "doneUnnamed": "サインインを依頼しました",
-            "failed": "サインインを依頼できませんでした"
-          },
           "noApps": "一致するアプリはありません。",
           "state": {
             "connected": "接続済み",

@@ -13091,18 +13091,6 @@
             "doneUnnamed": "앱 검색함",
             "failed": "앱을 검색할 수 없음"
           },
-          "suggest": {
-            "running": "앱 제안 중",
-            "done": "{names} 제안함",
-            "doneUnnamed": "앱 제안함",
-            "failed": "앱을 제안할 수 없음"
-          },
-          "auth": {
-            "running": "로그인 요청 중",
-            "done": "{names} 로그인 요청함",
-            "doneUnnamed": "로그인 요청함",
-            "failed": "로그인을 요청할 수 없음"
-          },
           "noApps": "일치하는 앱이 없습니다.",
           "state": {
             "connected": "연결됨",
