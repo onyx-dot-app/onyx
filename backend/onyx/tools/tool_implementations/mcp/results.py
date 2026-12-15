@@ -311,23 +311,21 @@ def _save_file_fields(
             value = map_field(value, path, field)
         return value
 
-    # The Python SDKs send each item of a wrapped list as its own text block,
-    # one block for each item, in order.
+    # The MCP Python SDK also wraps lists in {"result": [...]} but does
+    # not mark the schema. It sends one text block per non-null item.
     prefix = parse_field_path("result[]")
     item_paths = [
         path[len(prefix) :] for path in paths if path[: len(prefix)] == prefix
     ]
-    listed = (
-        result.structured_content.get("result")
-        if wrapped and isinstance(result.structured_content, dict)
-        else None
-    )
-    texts = [block for block in result.content if isinstance(block, TextContent)]
-    items: list[Any] = (
-        listed
-        if isinstance(listed, list) and item_paths and len(listed) == len(texts)
-        else []
-    )
+    structured = result.structured_content
+    items: list[JsonValue] = []
+    if item_paths and isinstance(structured, dict) and structured.keys() == {"result"}:
+        listed = structured["result"]
+        if isinstance(listed, list):
+            if not wrapped:
+                listed = [item for item in listed if item is not None]
+            if len(listed) == sum(isinstance(b, TextContent) for b in result.content):
+                items = listed
     content: list[ContentBlock] = []
     text_index = 0
     for block in result.content:
@@ -338,7 +336,10 @@ def _save_file_fields(
             # An item that is null, a number or a boolean is no file.
             item = items[text_index] if items else None
             text_index += 1
-            if isinstance(item, str | list | dict):
+            # An unmarked result can also be an ordinary object with a note.
+            if isinstance(item, str | list | dict) and (
+                wrapped or _same_json(value, item)
+            ):
                 for path in item_paths:
                     changed = map_field(changed, path, field)
             if changed != value:

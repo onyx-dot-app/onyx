@@ -856,8 +856,9 @@ def test_a_file_field_keeps_the_other_types_that_it_takes(
     ],
     ids=["objects", "strings", "lists"],
 )
+@pytest.mark.parametrize("marked", [True, False])
 def test_each_item_text_of_a_wrapped_list_gets_references(
-    saved: Saved, items: list[JsonValue], path: tuple[str, ...]
+    saved: Saved, items: list[JsonValue], path: tuple[str, ...], marked: bool
 ) -> None:
     """The Python SDKs send each item of a list result as its own text
     block (a string item as raw text), with {"result": [...]} as the
@@ -872,12 +873,44 @@ def test_each_item_text_of_a_wrapped_list_gets_references(
         structured_content={"result": items},
     )
 
-    view = _view(result, path, output_schema={FASTMCP_WRAP_RESULT_KEY: True})
+    view = _view(
+        result, path, output_schema={FASTMCP_WRAP_RESULT_KEY: True} if marked else {}
+    )
 
     assert len(saved) == 2
     for content in [_b64(PDF), _b64(b"%PDF-1.4 second")]:
         assert content not in json.dumps(view.payload)
         assert content not in json.dumps(view.call_result)
+
+
+def test_sdk_omits_text_for_null_list_items(saved: Saved) -> None:
+    item = {"name": "report.pdf", "content": _b64(PDF)}
+    result = MCPCallResult(
+        content=[TextContent(type="text", text=json.dumps(item))],
+        structured_content={"result": [None, item]},
+    )
+
+    view = _view(result, ("result", "[]", "content"))
+
+    assert [content for content, _, _ in saved] == [PDF]
+    assert _structured(view)["result"][0] is None
+    assert view.payload["structured_content"] == _structured(view)
+    assert _b64(PDF) not in json.dumps(view.payload)
+    assert _b64(PDF) not in json.dumps(view.call_result)
+
+
+def test_unmarked_list_with_as_many_notes_as_items_keeps_the_notes(
+    saved: Saved,
+) -> None:
+    result = MCPCallResult(
+        content=[TextContent(type="text", text="Done")],
+        structured_content={"result": [_b64(PDF)]},
+    )
+
+    view = _view(result, ("result", "[]"))
+
+    assert [content for content, _, _ in saved] == [PDF]
+    assert view.payload["text"] == "Done"
 
 
 def test_a_null_item_of_a_wrapped_list_stays_null(saved: Saved) -> None:
