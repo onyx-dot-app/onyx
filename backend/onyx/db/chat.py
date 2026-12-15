@@ -3324,6 +3324,39 @@ def latest_chat_response(
     return response
 
 
+def nearest_user_message_id(session: Session, message_id: int) -> int | None:
+    """The message, or the closest message above it, that is a user message."""
+    ancestors = (
+        select(
+            ChatMessage.id,
+            ChatMessage.parent_message_id,
+            ChatMessage.message_type,
+            literal(0).label("depth"),
+        )
+        .where(ChatMessage.id == message_id)
+        .cte("message_ancestors", recursive=True)
+    )
+    ancestors = ancestors.union_all(
+        select(
+            ChatMessage.id,
+            ChatMessage.parent_message_id,
+            ChatMessage.message_type,
+            ancestors.c.depth + 1,
+        )
+        .join(ancestors, ChatMessage.id == ancestors.c.parent_message_id)
+        .where(
+            ancestors.c.message_type != MessageType.USER,
+            ancestors.c.depth < MAX_CONVERSATION_MESSAGES,
+        )
+    )
+    return session.scalar(
+        select(ancestors.c.id)
+        .where(ancestors.c.message_type == MessageType.USER)
+        .order_by(ancestors.c.depth)
+        .limit(1)
+    )
+
+
 def get_selected_branch(
     session: Session, chat_session_id: UUID
 ) -> tuple[ChatMessage | None, ChatBranch]:

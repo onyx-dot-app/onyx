@@ -58,7 +58,6 @@ from onyx.chat.incognito import (
 )
 from onyx.chat.incognito_context import incognito_session_ended
 from onyx.chat.mention_models import AcceptedPicks
-from onyx.chat.message_trace import keep_message_trace, read_message_trace
 from onyx.chat.models import (
     AnswerStream,
     ChatFullResponse,
@@ -101,6 +100,7 @@ from onyx.db.chat import (
     get_chat_session_file_descriptors,
     get_chat_session_user_files,
     load_message_branch,
+    nearest_user_message_id,
     reserve_chat_response_ids,
     reserve_stream_id,
     save_chat_session_argument_headers__no_commit,
@@ -528,19 +528,6 @@ def prepare_chat_turn(
                 new_msg_req.parent_message_id,
                 db_session,
                 any_branch=resumed_response_id is not None or agent_host,
-            )
-            # A later turn reads the message's trace from the response that it
-            # continues: a host from the root of the agent that it hosts,
-            # which can answer an earlier message than the selected response.
-            continued_trace_id = (
-                None
-                if starts_message
-                else read_message_trace(
-                    chat_session.id,
-                    parent_message.id
-                    if parked_agent is None
-                    else parked_agent.root_response_id,
-                )
             )
             if (
                 not server_started
@@ -1085,6 +1072,29 @@ def prepare_chat_turn(
             persona = chat_session.persona
             response_parent_id = chat_history[-1].id
             user_message_id = response_parent_id if starts_message else None
+            # The turn's work belongs to the user message that caused it: the
+            # message above the turn in the conversation, or for an agent
+            # host the message above the response that started the agent,
+            # which can be earlier than the selected response.
+            cause_id = (
+                next(
+                    (
+                        message.id
+                        for message in reversed(chat_history)
+                        if message.message_type == MessageType.USER
+                    ),
+                    None,
+                )
+                if parked_agent is None
+                else nearest_user_message_id(db_session, parked_agent.root_response_id)
+            )
+            message_trace = (
+                MessageTrace.of_message(
+                    chat_session.id, cause_id, continues=not starts_message
+                )
+                if cause_id is not None
+                else MessageTrace(message_trace_id=gen_trace_id(), continues=False)
+            )
             context_files = resolve_context_user_files(
                 persona, chat_session.project_id, user.id, db_session
             )
@@ -1357,15 +1367,6 @@ def prepare_chat_turn(
             )
         ]
         is_multi = bool(llm_overrides)
-        message_trace = MessageTrace(
-            message_trace_id=continued_trace_id or gen_trace_id(),
-            continues=continued_trace_id is not None,
-        )
-        # An agent host and a rebuild answer no response of their own.
-        if not parent_is_history:
-            keep_message_trace(
-                chat_session_id, response_ids, message_trace.message_trace_id
-            )
         return ChatTurnSetup(
             new_msg_req=new_msg_req,
             chat_session_id=chat_session_id,
