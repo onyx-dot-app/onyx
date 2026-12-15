@@ -41,7 +41,7 @@ test.describe("Voice STT without TTS (ENG-3927)", () => {
 
     await sendMessage(page, "Say hello");
 
-    // Read aloud stays in the toolbar, off: no text-to-speech model is set
-    await expect(page.getByTestId("AgentMessage/tts-button")).toBeDisabled();
+    // No text-to-speech model is set, so the toolbar has no read-aloud button
+    await expect(page.getByTestId("AgentMessage/tts-button")).toHaveCount(0);
   });
 });

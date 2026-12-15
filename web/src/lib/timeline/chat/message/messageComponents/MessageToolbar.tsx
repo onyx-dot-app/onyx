@@ -12,14 +12,7 @@ import { messageModelName } from "@/lib/timeline/chat/message/multiModel";
 import MessageSwitcher from "@/lib/timeline/chat/message/MessageSwitcher";
 import { useIncognitoOptional } from "@/providers/IncognitoProvider";
 import { Button, CopyButton, SelectButton } from "@opal/components";
-import {
-  SvgPlayCircle,
-  SvgRefreshCw,
-  SvgThumbsDown,
-  SvgThumbsUp,
-} from "@opal/icons";
-import { Disabled } from "@opal/core";
-import { useNoModelsTooltip } from "@/lib/common/hooks";
+import { SvgRefreshCw, SvgThumbsDown, SvgThumbsUp } from "@opal/icons";
 import { LlmManager } from "@/lib/hooks";
 import { RegenerationFactory } from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
 import useFeedbackController from "@/hooks/useFeedbackController";
@@ -110,7 +103,6 @@ export default function MessageToolbar({
   const showFeedback = !incognitoEnabled && !shared && llmManager !== null;
 
   const { ttsEnabled } = useVoiceStatus();
-  const noModelsTooltip = useNoModelsTooltip();
 
   const { handleFeedbackChange } = useFeedbackController();
   const modal = useCreateModal();
@@ -240,26 +232,7 @@ export default function MessageToolbar({
                   />
                 </>
               )}
-              {ttsEnabled ? (
-                <TTSButton getText={getSpokenText} />
-              ) : (
-                // No text-to-speech model is set: the button stays, off, and
-                // says what to do (`useNoModelsTooltip`). The tooltip can hold a
-                // link, so it is `Disabled`'s.
-                <Disabled
-                  disabled
-                  tooltip={noModelsTooltip("voice")}
-                  tooltipSide="top"
-                >
-                  <Button
-                    icon={SvgPlayCircle}
-                    prominence="tertiary"
-                    size="sm"
-                    aria-label={t("tts.playButton.tooltip")}
-                    data-testid="AgentMessage/tts-button"
-                  />
-                </Disabled>
-              )}
+              {ttsEnabled && <TTSButton getText={getSpokenText} />}
 
               {/* A read-only model label where regenerate is unavailable. */}
               {readOnlyModelName && (

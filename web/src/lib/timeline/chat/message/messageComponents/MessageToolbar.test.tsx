@@ -148,15 +148,10 @@ test("the read-only model label is the toolbar's last control", () => {
   expect(toolbarButtons().at(-1)).toHaveTextContent("GPT-5");
 });
 
-test("with no text-to-speech model, read aloud stays, off, and says why", async () => {
+test("with no text-to-speech model, the toolbar has no read-aloud button", () => {
   renderToolbar({ messageId: 2 });
 
-  const play = screen.getByTestId("AgentMessage/tts-button");
-  expect(play).toBeDisabled();
-  await setupUser().hover(play);
-  expect(await screen.findByRole("tooltip")).toHaveTextContent(
-    "No voice models found. Ask your admin to set one up first."
-  );
+  expect(screen.queryByTestId("AgentMessage/tts-button")).toBeNull();
 });
 
 test("a read-only toolbar offers no feedback", () => {
