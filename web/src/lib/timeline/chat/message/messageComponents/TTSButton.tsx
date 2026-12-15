@@ -10,12 +10,12 @@ import { useVoiceMode } from "@/providers/VoiceModeProvider";
 import { toast } from "@opal/layouts";
 
 interface TTSButtonProps {
-  text: string;
+  getText: () => string;
   voice?: string;
   speed?: number;
 }
 
-function TTSButton({ text, voice, speed }: TTSButtonProps) {
+function TTSButton({ getText, voice, speed }: TTSButtonProps) {
   const t = useTranslations("chat.messages");
   const { isPlaying, isLoading, error, play, pause, stop } = useVoicePlayback();
   const { isTTSPlaying, isTTSLoading, isAwaitingAutoPlaybackStart, stopTTS } =
@@ -38,7 +38,7 @@ function TTSButton({ text, voice, speed }: TTSButtonProps) {
       try {
         // Ensure no voice-mode stream is active before starting manual playback.
         stopTTS();
-        await play(text, voice, speed);
+        await play(getText(), voice, speed);
       } catch (err) {
         console.error("TTS playback failed:", err);
         toast.error(t("tts.playbackError.toast"));
@@ -48,7 +48,7 @@ function TTSButton({ text, voice, speed }: TTSButtonProps) {
     isGlobalTTSActive,
     isPlaying,
     isButtonLoading,
-    text,
+    getText,
     voice,
     speed,
     play,
@@ -80,6 +80,8 @@ function TTSButton({ text, voice, speed }: TTSButtonProps) {
     <Button
       icon={icon}
       onClick={handleClick}
+      // A red stop while it plays.
+      variant={isButtonPlaying ? "danger" : "default"}
       prominence="tertiary"
       size="sm"
       tooltip={tooltip}

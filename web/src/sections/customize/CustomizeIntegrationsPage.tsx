@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { richNodes } from "@opal/utils";
 import { SvgUnPlugged } from "@opal/illustrations";
+import { toast } from "@opal/layouts";
 import {
   useNavigation,
   useParams,
@@ -16,124 +18,180 @@ import {
   sortByName,
 } from "@/lib/customize/catalog";
 import {
-  integrationCardDescription,
-  integrationSearchText,
-  listIntegrations,
-  type IntegrationRow,
-} from "@/lib/customize/integrations";
-import {
-  addIntegrationHref,
   integrationHref,
   customizeTabHref,
+  setUpCatalogEntryHref,
 } from "@/lib/customize/paths";
-import { useMemberIntegrations } from "@/lib/integrations/hooks";
-import { integrationDetailHref } from "@/lib/integrations/utils";
-import type { MemberIntegration } from "@/lib/integrations/types";
+import {
+  useIntegrationCatalog,
+  useMemberIntegrations,
+} from "@/lib/integrations/hooks";
+import type {
+  CatalogIntegrationView,
+  MemberIntegration,
+} from "@/lib/integrations/types";
+import { canSetUpCatalogEntry } from "@/lib/integrations/utils";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { useUser } from "@/providers/UserProvider";
 import { Permission } from "@/lib/types";
 import AddIntegrationMenu from "@/sections/integrations/AddIntegrationMenu";
 import AddIntegrationPage from "@/sections/integrations/AddIntegrationPage";
-import { integrationLogo } from "@/sections/integrations/integrationLogo";
 import {
-  useIntegrationCatalog,
-  type IntegrationCatalogApp,
-} from "@/sections/integrations/useIntegrationCatalog";
+  integrationLogo,
+  catalogLogo,
+} from "@/sections/integrations/integrationLogo";
+import { integrationSearchText } from "@/lib/customize/integrations";
+import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import { useIntegrationDescription } from "@/lib/customize/hooks";
 import CustomizeIntegrationPage from "@/sections/customize/CustomizeIntegrationPage";
-import { IntegrationCardControl } from "@/sections/customize/IntegrationAccessControls";
+import {
+  CatalogEntryCardControl,
+  IntegrationCardControl,
+} from "@/sections/customize/IntegrationAccessControls";
 import {
   CustomizeCatalog,
   CustomizeEmpty,
-  InstallControl,
   useCatalogQuery,
   type CatalogCard,
 } from "@/sections/customize/CustomizeList";
 
-/** A card of the Integrations catalog: an integration, or an app that Onyx
- * provides and nobody added yet. */
+/** A card of the Integrations list: an integration, or a catalog entry that
+ * the user can set up as their own. */
 type IntegrationCatalogItem =
-  | ({ type: "integration" } & IntegrationRow)
-  | { type: "app"; app: IntegrationCatalogApp };
+  | { type: "integration"; integration: MemberIntegration }
+  | { type: "entry"; entry: CatalogIntegrationView };
+
+const isConnected = (item: IntegrationCatalogItem) =>
+  item.type === "integration" && item.integration.access.state === "connected";
 
 export default function CustomizeIntegrationsPage() {
   const t = useTranslations("customize.integrations");
   const locale = useLocale();
   const describe = useIntegrationDescription();
-  const navigation = useNavigation();
+  const stateCopy = useIntegrationStateCopy();
   const params = useParams<{ integrationId?: string }>();
   const pathname = usePathname();
   const openAdd = pathname.endsWith("/new");
   const selected = Number(params.integrationId);
   const { data, error, isLoading } = useMemberIntegrations();
-  const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
-    Permission.MANAGE_ACTIONS
+  const catalog = useIntegrationCatalog();
+  const createAuthority = usePermissionAuthority(
+    Permission.CREATE_INTEGRATIONS
   );
-  const canAdd = isGlobalHolder || isScopedManager;
+  // The member add route needs create:integrations outright. A group manager
+  // sets up integrations for their groups on the admin page.
+  const canAdd = createAuthority.isGlobalHolder;
+  const { isUserLoading } = useUser();
+  const navigation = useNavigation();
+  // The add page opened by its URL: a user who cannot add goes to the list.
+  const refuseAdd = openAdd && !canAdd && !isUserLoading;
+  useEffect(() => {
+    if (!refuseAdd) return;
+    // Strict Mode runs the effect twice; the id keeps one toast.
+    toast.error(t("cannotAdd"), { id: "customize-cannot-add" });
+    navigation.go(customizeTabHref("integrations"), { replace: true });
+  }, [refuseAdd, navigation, t]);
+  const manageAuthority = usePermissionAuthority(Permission.MANAGE_ACTIONS);
+  const canManage =
+    manageAuthority.isGlobalHolder || manageAuthority.isScopedManager;
   const [query, setQuery] = useCatalogQuery("integrations");
   // A sign-in that continues in this tab returns to the list as it shows.
   const returnPath = locationKey(
     customizeTabHref("integrations"),
     useSearchParams()
   );
-  // Ready-made apps that nobody set up show only to users who can set
-  // them up.
-  const catalog = useIntegrationCatalog(canAdd);
 
-  // The integrations the member sees and the apps to set up, by name.
-  const items = useMemo(
-    () =>
-      sortByName<IntegrationCatalogItem>(
-        [
-          ...listIntegrations(data ?? []).map((row) => ({
-            type: "integration" as const,
-            ...row,
-          })),
-          ...catalog.items.map((app) => ({ type: "app" as const, app })),
-        ],
-        (item) => (item.type === "app" ? item.app.name : item.integration.name),
-        locale
-      ),
-    [data, catalog.items, locale]
+  const entries = useMemo(
+    () => new Map((catalog.data ?? []).map((entry) => [entry.key, entry])),
+    [catalog.data]
   );
+
+  // Every integration that the member sees, and each catalog entry that the
+  // user can set up as their own and does not see a usable integration of
+  // yet, by name. A second card for the same app reads as a duplicate, but
+  // an integration that the user has no access to cannot replace the setup.
+  const items = useMemo(() => {
+    const shownKeys = new Set(
+      (data ?? [])
+        .filter(
+          (integration) =>
+            !(
+              integration.access.state === "not_available" &&
+              integration.access.reason === "no_access"
+            )
+        )
+        .map((integration) => integration.catalog_key)
+    );
+    return sortByName<IntegrationCatalogItem>(
+      [
+        ...(data ?? []).map((integration) => ({
+          type: "integration" as const,
+          integration,
+        })),
+        ...(catalog.data ?? [])
+          .filter(
+            (entry) =>
+              canSetUpCatalogEntry(entry, "customize") &&
+              !shownKeys.has(entry.key)
+          )
+          .map((entry) => ({ type: "entry" as const, entry })),
+      ],
+      (item) =>
+        item.type === "entry" ? item.entry.name : item.integration.name,
+      locale
+    );
+  }, [data, catalog.data, locale]);
 
   // An integration and the add form are subpages in place of the catalog.
   if (Number.isInteger(selected) && selected > 0)
     return <CustomizeIntegrationPage key={selected} integrationId={selected} />;
-  if (openAdd) return <AddIntegrationPage />;
+  if (openAdd) return canAdd ? <AddIntegrationPage /> : null;
+
+  // A user who gets Set up reads what the item is, not "Ask your admin".
+  function description(item: IntegrationCatalogItem): string | undefined {
+    if (item.type === "entry") return item.entry.description;
+    const { access } = item.integration;
+    return (
+      (access.can_manage && stateCopy.needsSetup(access)
+        ? null
+        : stateCopy.memberReason(access)) ?? describe(item.integration)
+    );
+  }
 
   function card(item: IntegrationCatalogItem): CatalogCard {
-    if (item.type === "app") {
-      const href = addIntegrationHref({ kind: "preset", id: item.app.id });
+    if (item.type === "entry") {
+      const { entry } = item;
       return {
-        id: item.app.id,
-        icon: item.app.icon,
-        title: item.app.name,
-        description: describe({ preset_id: item.app.id }),
-        href,
-        control: (
-          <InstallControl
-            state="setUp"
-            name={item.app.name}
-            onInstall={() => navigation.go(href)}
-          />
-        ),
+        id: `catalog:${entry.key}`,
+        icon: catalogLogo(entry),
+        title: entry.name,
+        description: description(item),
+        href: setUpCatalogEntryHref(entry.key, "customize"),
+        control: <CatalogEntryCardControl entry={entry} />,
       };
     }
-    const { integration, state } = item;
+    const { integration } = item;
+    const text = description(item);
+    const entry =
+      integration.catalog_key === null
+        ? undefined
+        : entries.get(integration.catalog_key);
     return {
       id: String(integration.id),
-      icon: integrationLogo(integration),
+      icon: entry ? catalogLogo(entry) : integrationLogo(integration),
       title: integration.name,
-      description: integrationCardDescription(item, describe),
-      // One that waits for setup opens its admin page, which sets it up.
-      href:
-        state === "needsSetup"
-          ? integrationDetailHref(integration.id)
-          : integrationHref(integration.id),
+      badge: isConnected(item)
+        ? { title: stateCopy.memberLabel("connected"), color: "success" }
+        : undefined,
+      description:
+        text === stateCopy.memberReason(integration.access)
+          ? richNodes(<MemberReasonText access={integration.access} />)
+          : text,
+      href: integrationHref(integration.id),
       control: (
         <IntegrationCardControl
           integration={integration}
-          state={state}
           returnPath={returnPath}
         />
       ),
@@ -141,22 +199,31 @@ export default function CustomizeIntegrationsPage() {
   }
   const sections = groupBySection(
     searchItems(items, query, locale, (item) =>
-      item.type === "app"
-        ? `${item.app.name}\n${describe({ preset_id: item.app.id }) ?? ""}`
-        : integrationSearchText(item, describe)
+      item.type === "entry"
+        ? `${item.entry.name}\n${description(item) ?? ""}`
+        : integrationSearchText(item.integration, description(item))
     ),
     (item) => ({
-      // The user's own integration is "Created by you" even when everyone
-      // can use it; any other is the organization's.
+      // Created by you holds each integration that the user added, also one
+      // from the catalog. From Onyx holds the catalog entries and the other
+      // integrations from them.
       category:
-        item.type === "app"
-          ? "builtin"
-          : item.integration.access.is_owner
-            ? "mine"
+        item.type === "integration" && item.integration.created_by_you
+          ? "mine"
+          : item.type === "entry" || item.integration.catalog_key !== null
+            ? "builtin"
             : "organization",
     }),
     locale
-  ).map((section) => ({ ...section, items: section.items.map(card) }));
+  ).map((section) => ({
+    ...section,
+    // Created by you shows the connected integrations first. The sort is
+    // stable, so each group keeps the name order.
+    items: (section.id === "mine"
+      ? [...section.items].sort((a, b) => +isConnected(b) - +isConnected(a))
+      : section.items
+    ).map(card),
+  }));
 
   return (
     <CustomizeCatalog
@@ -164,6 +231,8 @@ export default function CustomizeIntegrationsPage() {
       query={query}
       onQueryChange={setQuery}
       sections={sections}
+      // Discover and Created by you, as on Skills and Plugins, for a user
+      // who can add integrations.
       canCreate={canAdd}
       empty={items.length === 0}
       emptyState={
@@ -175,9 +244,11 @@ export default function CustomizeIntegrationsPage() {
           }
         />
       }
-      loading={isLoading || catalog.loading}
-      error={error || catalog.failed ? t("loadFailed") : false}
-      adminLink={canAdd}
+      // The catalog only adds setup cards: while it loads or after it fails,
+      // the integrations show without them.
+      loading={isLoading}
+      error={error ? t("loadFailed") : false}
+      adminLink={canManage}
       controls={canAdd && <AddIntegrationMenu from="customize" />}
     />
   );

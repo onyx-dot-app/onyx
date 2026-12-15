@@ -1,5 +1,7 @@
 import asyncio
+import secrets
 import uuid
+from time import monotonic
 
 import aiohttp
 import httpx
@@ -35,10 +37,12 @@ from ee.onyx.server.tenants.schema_management import (
     drop_schema,
     run_alembic_migrations,
 )
+from ee.onyx.server.tenants.signup_cap import playground_signup_slot
 from onyx.auth.free_mail_email_validator import is_free_mail_email
 from onyx.configs.app_configs import (
     ANTHROPIC_DEFAULT_API_KEY,
     AUTO_PROVISION_DEFAULT_LLM_PROVIDERS,
+    CLOUD_SIGNUP_CODES,
     COHERE_DEFAULT_API_KEY,
     CONTROL_PLANE_API_BASE_URL,
     DEV_MODE,
@@ -108,6 +112,9 @@ logger = setup_logger()
 # Matches billing.py. Without it a hung control plane pins the caller forever.
 _CONTROL_PLANE_TIMEOUT_S = 30
 
+# An inline build past this many seconds is logged as a warning.
+_SLOW_BUILD_WARN_SECONDS = 120
+
 
 async def get_or_provision_tenant(
     email: str,
@@ -116,6 +123,7 @@ async def get_or_provision_tenant(
     oauth_name: str | None = None,
     account_id: str | None = None,
     start_new_team: bool = False,
+    signup_code: str | None = None,
 ) -> str:
     """
     Get existing tenant ID for an email or create a new tenant if none exists.
@@ -127,6 +135,9 @@ async def get_or_provision_tenant(
 
     On the playground `start_new_team` says the person chose to start a new team
     although a team from their domain has a running trial.
+
+    `signup_code` is the code from a sign-up link. A new tenant needs one when
+    `CLOUD_SIGNUP_CODES` is set.
     """
     if not MULTI_TENANT:
         return POSTGRES_DEFAULT_SCHEMA
@@ -138,10 +149,19 @@ async def get_or_provision_tenant(
     if tenant_id:
         return tenant_id
 
-    # Before the try below: a refusal must reach the person, not become a 500.
+    # Before the provisioning below: a refusal must reach the person, not
+    # become a 500.
+    check_cloud_signup_code(signup_code)
     if IS_PLAYGROUND:
         await check_playground_sign_up(email, start_new_team)
 
+    async with playground_signup_slot():
+        return await _provision_new_tenant(email, referral_source)
+
+
+async def _provision_new_tenant(email: str, referral_source: str | None) -> str:
+    """Takes a tenant from the pool, or builds one when the pool is empty, and
+    registers it with the control plane."""
     try:
         tenant_id = await get_available_tenant()
 
@@ -174,7 +194,11 @@ async def get_or_provision_tenant(
                 "Assigned pre-provisioned tenant %s to user %s", tenant_id, email
             )
         else:
+            started = monotonic()
             tenant_id = await create_tenant(email, referral_source)
+            took = monotonic() - started
+            if took > _SLOW_BUILD_WARN_SECONDS:
+                logger.warning("Tenant built at sign-up in %.0f s", took)
 
     except Exception as e:
         error_msg = "Failed to provision tenant"
@@ -229,6 +253,34 @@ async def register_tenant_with_control_plane(
     raise OnyxError(
         OnyxErrorCode.INTERNAL_ERROR,
         "Failed to provision tenant. Please try again later.",
+    )
+
+
+# No code, or a code that is not in CLOUD_SIGNUP_CODES. The web shows a page.
+CLOUD_SIGNUP_CODE_REQUIRED_CODE = "CLOUD_SIGNUP_CODE_REQUIRED"
+
+
+def check_cloud_signup_code(signup_code: str | None) -> None:
+    """Refuses a new tenant unless the sign-up carries a code from
+    `CLOUD_SIGNUP_CODES`. Passes when no codes are set.
+
+    Runs only after the address resolved to no tenant, so members and invited
+    users of a tenant never need a code.
+    """
+    if not CLOUD_SIGNUP_CODES:
+        return
+    given = (signup_code or "").strip().encode("utf-8")
+    if given and any(
+        secrets.compare_digest(given, code.encode("utf-8"))
+        for code in CLOUD_SIGNUP_CODES
+    ):
+        return
+    logger.info(
+        "Cloud sign-up refused: %s sign-up code",
+        "unknown" if given else "no",
+    )
+    raise OnyxError(
+        OnyxErrorCode.REGISTRATION_DISABLED, CLOUD_SIGNUP_CODE_REQUIRED_CODE
     )
 
 

@@ -21,15 +21,16 @@ type IntegrationConfig struct {
 	OpenAPIDocument *string `json:"openapi_document,omitempty"`
 }
 
-// IntegrationCreate mirrors IntegrationCreate.
+// IntegrationCreate mirrors IntegrationCreate. Onyx makes the integration
+// available when State is nil.
 type IntegrationCreate struct {
-	ForOrganization bool              `json:"for_organization"`
-	Name            string            `json:"name"`
-	Description     *string           `json:"description"`
-	AuthMode        string            `json:"auth_mode"`
-	AuthMethod      *string           `json:"auth_method"`
-	HeaderTemplate  map[string]string `json:"header_template,omitempty"`
-	Config          IntegrationConfig `json:"config"`
+	State          *string           `json:"state,omitempty"`
+	Name           string            `json:"name"`
+	Description    *string           `json:"description"`
+	AuthMode       string            `json:"auth_mode"`
+	AuthMethod     *string           `json:"auth_method"`
+	HeaderTemplate map[string]string `json:"header_template,omitempty"`
+	Config         IntegrationConfig `json:"config"`
 }
 
 // IntegrationUpdate mirrors IntegrationUpdate. Onyx changes only the fields
@@ -61,13 +62,9 @@ type Integration struct {
 	Shape              string             `json:"shape"`
 	Name               string             `json:"name"`
 	AuthMode           string             `json:"auth_mode"`
-	InstallationPolicy string             `json:"installation_policy"`
-	ID                 int64              `json:"id"`
-	Enabled            bool               `json:"enabled"`
-}
-
-type integrationInstallationPolicy struct {
-	InstallationPolicy string `json:"installation_policy"`
+	// State is the company availability: off, available or required.
+	State string `json:"state"`
+	ID    int64  `json:"id"`
 }
 
 type connectionFields struct {
@@ -104,21 +101,11 @@ func (c *Client) UpdateIntegration(ctx context.Context, id int64, req Integratio
 	return &integration, nil
 }
 
-// UpdateIntegrationEnabled turns the integration on or off for every user.
-func (c *Client) UpdateIntegrationEnabled(ctx context.Context, id int64, enabled bool) (*Integration, error) {
-	var integration Integration
-	body := map[string]bool{"enabled": enabled}
-	if err := c.doJSON(ctx, http.MethodPatch, fmt.Sprintf("/admin/integrations/%d", id), body, &integration); err != nil {
-		return nil, err
-	}
-	return &integration, nil
-}
-
-// SetIntegrationInstallationPolicy sets the company install setting. Setting
-// AVAILABLE on a private integration publishes it to the organization.
-func (c *Client) SetIntegrationInstallationPolicy(ctx context.Context, id int64, policy string) error {
-	path := fmt.Sprintf("/admin/integrations/%d/installation-policy", id)
-	return c.doJSON(ctx, http.MethodPut, path, integrationInstallationPolicy{InstallationPolicy: policy}, nil)
+// SetIntegrationAvailability sets the company availability: off, available
+// or required. Onyx keeps the group settings and the user grants.
+func (c *Client) SetIntegrationAvailability(ctx context.Context, id int64, state string) error {
+	path := fmt.Sprintf("/admin/integrations/%d/availability", id)
+	return c.doJSON(ctx, http.MethodPut, path, map[string]string{"state": state}, nil)
 }
 
 // SaveIntegrationOrganizationConnection stores the connection fields of the

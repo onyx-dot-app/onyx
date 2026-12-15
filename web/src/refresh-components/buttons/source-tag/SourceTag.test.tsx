@@ -23,3 +23,29 @@ test("hovering an inline citation shows its details card", async () => {
 
   expect((await screen.findAllByText(source.title)).length).toBeGreaterThan(0);
 });
+
+test("a citation in a paragraph keeps its full title and terms in reading order", async () => {
+  const user = setupUser();
+  const onSourceClick = jest.fn();
+  render(
+    <p>
+      Read{" "}
+      <SourceTag
+        variant="inlineCitation"
+        displayName={source.title}
+        sources={[source, { ...source, id: "doc-2" }]}
+        onSourceClick={onSourceClick}
+      />{" "}
+      for details.
+    </p>
+  );
+
+  const citation = screen.getByRole("button", {
+    name: `${source.title} +1`,
+  });
+  expect(citation.querySelector("div")).toBeNull();
+  await user.tab();
+  expect(citation).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(onSourceClick).toHaveBeenCalledTimes(1);
+});

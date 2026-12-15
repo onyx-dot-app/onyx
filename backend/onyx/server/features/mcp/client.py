@@ -6,11 +6,12 @@ and handles connection initialization, session management, and protocol communic
 """
 
 import re
+import time
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
 from contextlib import AsyncExitStack, asynccontextmanager
 from enum import Enum
 from types import TracebackType
-from typing import Any, Dict, Self, TypeVar, cast
+from typing import Annotated, Any, Dict, Self, TypeVar, cast
 
 import anyio
 import mcp.client.sse as mcp_sse
@@ -21,12 +22,14 @@ from httpx2 import (
     EventSource,
     HTTPStatusError,
     Response,
+    StreamError,
     Timeout,
     TransportError,
 )
 from mcp import Client, ClientSession
 from mcp.client._transport import ReadStream, TransportStreams
 from mcp.client.auth import OAuthClientProvider
+from mcp.client.auth.utils import extract_field_from_www_auth
 from mcp.client.client import ConnectMode
 from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
@@ -35,17 +38,26 @@ from mcp.shared.exceptions import MCPError
 from mcp.shared.message import SessionMessage
 from mcp.types import (
     HEADER_MISMATCH,
+    INTERNAL_ERROR,
     INVALID_REQUEST,
+    PARSE_ERROR,
     REQUEST_TIMEOUT,
     CallToolRequest,
     CallToolRequestParams,
+    ClientCapabilities,
+    DiscoverResult,
+    ElicitationCapability,
+    FormElicitationCapability,
     Implementation,
+    InputRequiredResult,
+    InputResponses,
     JSONRPCResponse,
     ListToolsResult,
     PaginatedRequestParams,
     RequestParamsMeta,
 )
-from pydantic import BaseModel, JsonValue
+from mcp.types.version import MODERN_PROTOCOL_VERSIONS
+from pydantic import BaseModel, Discriminator, JsonValue, Tag, TypeAdapter
 
 from onyx import __version__
 from onyx.configs.app_configs import MCP_TOOL_CALL_TIMEOUT_SECONDS
@@ -60,7 +72,7 @@ from onyx.server.features.mcp.models import (
     MCPCallResult,
     MCPToolListing,
 )
-from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
+from onyx.server.features.mcp.ssrf import ResponseBudget, mcp_ssrf_httpx_client_factory
 from onyx.utils.fleet_telemetry import MCPFailure, count_failure, error_category
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import (
@@ -186,6 +198,33 @@ class _StructuredContentStash(ReadStream[SessionMessage | Exception]):
         return await self._inner.__aexit__(exc_type, exc_val, exc_tb)
 
 
+class _FormElicitationSession(ClientSession):
+    """Declares form elicitation on 2026-07-28 connections only. There a
+    tool call returns its form (InputRequiredResult) and MCPTool asks the
+    user; an older server keeps the session requests that it gets today.
+    The SDK declares URL elicitation too with its callback, so the
+    declaration is made here."""
+
+    def _build_capabilities(self, version: str) -> ClientCapabilities:
+        capabilities = super()._build_capabilities(version)
+        if version in MODERN_PROTOCOL_VERSIONS:
+            capabilities.elicitation = ElicitationCapability(
+                form=FormElicitationCapability()
+            )
+        return capabilities
+
+
+class _FormElicitationClient(Client):
+    """The SDK Client with `_FormElicitationSession` sessions."""
+
+    async def _build_session(self, exit_stack: AsyncExitStack) -> ClientSession:
+        session = await super()._build_session(exit_stack)
+        # The SDK builds a plain ClientSession; this subclass only adds the
+        # form elicitation declaration.
+        session.__class__ = _FormElicitationSession
+        return session
+
+
 def _create_mcp_client_function_runner(
     function: Callable[[ClientSession], Coroutine[Any, Any, T]],
     server_url: str,
@@ -248,12 +287,15 @@ def _create_mcp_client_function_runner(
         ) as streams:
             yield streams
 
-    def new_client(mode: ConnectMode) -> Client:
+    def new_client(
+        mode: ConnectMode, prior_discover: DiscoverResult | None = None
+    ) -> Client:
         # Onyx caches tool listings in its database, so the SDK response cache
         # is off.
-        return Client(
+        return _FormElicitationClient(
             open_transport(),
             mode=mode,
+            prior_discover=prior_discover,
             read_timeout_seconds=MCP_TOOL_CALL_TIMEOUT_SECONDS,
             client_info=ONYX_MCP_CLIENT_INFO,
             cache=None,
@@ -271,11 +313,32 @@ def _create_mcp_client_function_runner(
                 # connection.
                 _LEGACY_SERVERS.discard(server_key)
                 last_rpc_response.clear()
+        discovered = _DISCOVERED_SERVERS.get(server_key)
+        if discovered is not None and discovered.expires_at > time.monotonic():
+            # The server's public answer to server/discover still holds, so the
+            # session adopts it with no round trip.
+            return await stack.enter_async_context(
+                new_client(discovered.version, discovered.result)
+            )
         # mode="auto" sends server/discover (2026-07-28) and falls back to the
         # initialize handshake on older servers.
         mcp_client = await stack.enter_async_context(new_client("auto"))
-        if mcp_client.session.initialize_result is not None:
+        session = mcp_client.session
+        if session.initialize_result is not None:
             _LEGACY_SERVERS.add(server_key)
+        elif (
+            (result := session.discover_result) is not None
+            and session.protocol_version is not None
+            and result.cache_scope == "public"
+            and result.ttl_ms > 0
+        ):
+            if len(_DISCOVERED_SERVERS) >= _MAX_DISCOVERED_SERVERS:
+                _DISCOVERED_SERVERS.clear()
+            _DISCOVERED_SERVERS[server_key] = _DiscoveredServer(
+                result=result,
+                version=session.protocol_version,
+                expires_at=time.monotonic() + result.ttl_ms / 1000,
+            )
         return mcp_client
 
     async def run_client_function() -> T:
@@ -300,6 +363,22 @@ def _create_mcp_client_function_runner(
 _LEGACY_SERVERS: set[tuple[MCPTransport, str]] = set()
 
 
+class _DiscoveredServer(BaseModel):
+    """A 2026-07-28 server's public answer to server/discover, the version
+    that the session chose from it, and when the answer expires
+    (`time.monotonic()`)."""
+
+    result: DiscoverResult
+    version: str
+    expires_at: float
+
+
+# A 2026-07-28 server is probed once while its public discover answer lasts
+# (its ttlMs). A private answer can differ by credential, so it is not kept.
+_DISCOVERED_SERVERS: dict[tuple[MCPTransport, str], _DiscoveredServer] = {}
+_MAX_DISCOVERED_SERVERS = 1024
+
+
 def _handshake_rejected(
     error: BaseException, last_rpc_response: list[Response]
 ) -> bool:
@@ -315,6 +394,10 @@ def _handshake_rejected(
     )
 
 
+# 4xx answers that a retry can pass: a timeout, a conflict, too early and
+# a rate limit.
+_PASSING_CLIENT_ERRORS = frozenset({408, 409, 425, 429})
+
 # The SDK raises this for an HTTP error answer that has no JSON-RPC error body.
 _HTTP_ERROR_STAND_IN = "Server returned an error response"
 
@@ -325,7 +408,9 @@ def _transport_error(
     """The transport failure behind an SDK MCPError: the HTTP error answer to
     the last JSON-RPC POST, or a timeout. A JSON-RPC error that the server
     sent with a 4xx answer stays, except for 401 and 403, which mean the
-    server refused the credential, and 429, which asks the client to wait."""
+    server refused the credential, and a 4xx that a retry can pass, such as
+    429. A 5xx answer always gives its status: the server failed, whatever
+    its body says."""
     mcp_error = next(
         (item for item in _chained_errors(error) if isinstance(item, MCPError)), None
     )
@@ -333,7 +418,9 @@ def _transport_error(
         return None
     response = last_rpc_response[0] if last_rpc_response else None
     if response is not None and (
-        response.status_code in (401, 403, 429)
+        response.status_code in (401, 403)
+        or response.status_code in _PASSING_CLIENT_ERRORS
+        or response.status_code >= 500
         or (response.status_code >= 400 and mcp_error.message == _HTTP_ERROR_STAND_IN)
     ):
         return HTTPStatusError(
@@ -344,6 +431,26 @@ def _transport_error(
     if mcp_error.code == REQUEST_TIMEOUT:
         return TimeoutError(mcp_error.message)
     return None
+
+
+def is_insufficient_scope_response(response: Response) -> bool:
+    """A 403 whose WWW-Authenticate challenge says ``insufficient_scope``:
+    the token lacks a scope that only the user can grant."""
+    return (
+        response.status_code == 403
+        and extract_field_from_www_auth(response, "error") == "insufficient_scope"
+    )
+
+
+def has_insufficient_scope_response(error: BaseException) -> bool:
+    """Whether the server refused the call for a missing scope
+    (``is_insufficient_scope_response``), as a call with no OAuth provider,
+    such as over SSE, sees it."""
+    return any(
+        isinstance(current, HTTPStatusError)
+        and is_insufficient_scope_response(current.response)
+        for current in _chained_errors(error)
+    )
 
 
 def has_unauthorized_response(error: BaseException) -> bool:
@@ -405,6 +512,113 @@ def is_unreachable_error(error: BaseException) -> bool:
     )
 
 
+# A server's own text reaches the user, so it is cut to this length.
+MAX_SERVER_MESSAGE_CHARS = 300
+
+# The SDK writes these JSON-RPC errors itself when the server sent none: an
+# HTTP error with no JSON-RPC body, a lost connection or an unreadable answer.
+# A lost connection has the code -32000, which servers also use, so its
+# message tells it apart.
+_SDK_ERROR_CODES = frozenset({PARSE_ERROR, REQUEST_TIMEOUT})
+_SDK_ERROR_MESSAGE = re.compile(
+    rf"^(?:{re.escape(_HTTP_ERROR_STAND_IN)}$|Not Found$|Session terminated$"
+    r"|Connection closed$"
+    r"|Unexpected content type:|Redirect to |server answered a request with 202)"
+)
+
+
+def _is_server_rpc_error(error: BaseException) -> bool:
+    """Whether the error is a JSON-RPC error that the server sent."""
+    return (
+        isinstance(error, MCPError)
+        and error.code not in _SDK_ERROR_CODES
+        and not _SDK_ERROR_MESSAGE.match(error.message)
+    )
+
+
+def _error_body_message(response: Response) -> str | None:
+    """The message of a JSON error body that the client already read: a
+    JSON-RPC error, an OAuth ``error_description``, or a plain
+    ``message``."""
+    try:
+        body = response.json()
+    # A deeply nested body exceeds the recursion limit of the JSON parser.
+    except (StreamError, ValueError, RecursionError):
+        return None
+    if not isinstance(body, dict):
+        return None
+    error = body.get("error")
+    # A string "error" is an OAuth error code, not a reason.
+    rpc_message = error.get("message") if isinstance(error, dict) else None
+    return next(
+        (
+            value
+            for value in (
+                body.get("error_description"),
+                rpc_message,
+                body.get("message"),
+            )
+            if isinstance(value, str) and value.strip()
+        ),
+        None,
+    )
+
+
+def server_message(error: BaseException) -> str | None:
+    """The reason that the server gave when it refused a request, as one
+    line of plain text of at most MAX_SERVER_MESSAGE_CHARS: the
+    ``error_description`` of its WWW-Authenticate challenge, the message of
+    its JSON error body, or its JSON-RPC error. None when the server gave no
+    reason, for example when it did not answer."""
+    for current in _chained_errors(error):
+        text: str | None = None
+        if isinstance(current, HTTPStatusError):
+            text = (
+                extract_field_from_www_auth(current.response, "error_description") or ""
+            ).strip() or _error_body_message(current.response)
+        elif isinstance(current, MCPError) and _is_server_rpc_error(current):
+            text = current.message
+        line = plain_line(text or "")
+        if line is not None:
+            return line
+    return None
+
+
+def plain_line(text: str) -> str | None:
+    """Untrusted text from a server as one line of at most
+    MAX_SERVER_MESSAGE_CHARS. None when the text is blank."""
+    line = " ".join(text.split())
+    if not line:
+        return None
+    if len(line) <= MAX_SERVER_MESSAGE_CHARS:
+        return line
+    return line[: MAX_SERVER_MESSAGE_CHARS - 1].rstrip() + "…"
+
+
+# JSON-RPC reserves these codes for the server's own errors, which are often
+# passing, such as an overload or a lost session.
+_SERVER_ERROR_CODES = range(-32099, -31999)
+
+
+def is_server_refusal(error: BaseException) -> bool:
+    """Whether the server answered and refused the request: an HTTP 4xx
+    answer that a retry cannot pass, or a JSON-RPC error of its own that is
+    not an internal or server error. No answer, a timeout, a 5xx or a rate
+    limit can pass, so none of them is a refusal."""
+    status = http_status(error)
+    if status is not None:
+        return 400 <= status < 500 and status not in _PASSING_CLIENT_ERRORS
+    if is_unreachable_error(error):
+        return False
+    return any(
+        isinstance(current, MCPError)
+        and _is_server_rpc_error(current)
+        and current.code != INTERNAL_ERROR
+        and current.code not in _SERVER_ERROR_CODES
+        for current in _chained_errors(error)
+    )
+
+
 def _chained_errors(error: BaseException) -> Iterator[BaseException]:
     """The error, the errors of its groups, and the errors that caused it."""
     pending = [error]
@@ -443,10 +657,17 @@ def _call_mcp_client_function_sync(
     transport: MCPTransport = MCPTransport.STREAMABLE_HTTP,
     auth: OAuthClientProvider | None = None,
     cancellation: CancellationSignal | None = None,
+    httpx_client_factory: McpHttpClientFactory | None = None,
     **kwargs: Any,
 ) -> T:
     run_client_function = _create_mcp_client_function_runner(
-        function, server_url, connection_headers, transport, auth, **kwargs
+        function,
+        server_url,
+        connection_headers,
+        transport,
+        auth,
+        httpx_client_factory=httpx_client_factory,
+        **kwargs,
     )
     try:
         if cancellation is None:
@@ -489,30 +710,53 @@ async def call_mcp_client_function_async(
     return await run_client_function()
 
 
+def _call_result_type(value: Any) -> str:
+    if isinstance(value, InputRequiredResult) or (
+        isinstance(value, dict) and value.get("resultType") == "input_required"
+    ):
+        return "input_required"
+    return "complete"
+
+
+# A tools/call answer: the result, or a form that needs the user's input
+# (2026-07-28).
+_CALL_RESULT: TypeAdapter[MCPCallResult | InputRequiredResult] = TypeAdapter(
+    Annotated[
+        Annotated[MCPCallResult, Tag("complete")]
+        | Annotated[InputRequiredResult, Tag("input_required")],
+        Discriminator(_call_result_type),
+    ]
+)
+
+
 def _call_mcp_tool(
     tool_name: str,
     arguments: dict[str, Any],
     meta: dict[str, JsonValue] | None = None,
-) -> MCPClientFunction[MCPCallResult]:
-    async def call_tool(session: ClientSession) -> MCPCallResult:
+    input_responses: InputResponses | None = None,
+    request_state: str | None = None,
+) -> MCPClientFunction[MCPCallResult | InputRequiredResult]:
+    async def call_tool(session: ClientSession) -> MCPCallResult | InputRequiredResult:
         # Not `session.call_tool`: its output check fetches tools/list for a
         # tool that this session did not list (python-sdk#3513).
         request = CallToolRequest(
             params=CallToolRequestParams(
                 name=tool_name,
                 arguments=arguments,
+                input_responses=input_responses,
+                request_state=request_state,
                 meta=None if meta is None else cast(RequestParamsMeta, meta),
             )
         )
         try:
-            return await session.send_request(request, MCPCallResult)
+            return await session.send_request(request, _CALL_RESULT)
         except MCPError as error:
             if error.code != HEADER_MISMATCH:
                 raise
             # A 2026-07-28 tool can mirror arguments in Mcp-Param-* headers.
             # The session learns them from tools/list, as the SDK Client does.
             await _list_all_tools(session)
-            return await session.send_request(request, MCPCallResult)
+            return await session.send_request(request, _CALL_RESULT)
 
     return call_tool
 
@@ -526,11 +770,15 @@ def call_mcp_tool(
     auth: OAuthClientProvider | None = None,
     cancellation: CancellationSignal | None = None,
     meta: dict[str, JsonValue] | None = None,
-) -> MCPCallResult:
-    """Call a tool until it completes or the caller cancels the request.
-    `meta` is the request's MCP _meta."""
+    input_responses: InputResponses | None = None,
+    request_state: str | None = None,
+) -> MCPCallResult | InputRequiredResult:
+    """Call a tool until it completes, needs the user's input, or the caller
+    cancels the request. `meta` is the request's MCP _meta. A call that
+    gives the user's input to a form sends the form's `request_state`
+    back with `input_responses`."""
     return _call_mcp_client_function_sync(
-        _call_mcp_tool(tool_name, arguments, meta),
+        _call_mcp_tool(tool_name, arguments, meta, input_responses, request_state),
         server_url,
         connection_headers,
         transport,
@@ -548,6 +796,7 @@ async def connect_mcp_client(
     connection_headers: dict[str, str] | None = None,
     transport: MCPTransport = MCPTransport.STREAMABLE_HTTP,
     auth: OAuthClientProvider | None = None,
+    httpx_client_factory: McpHttpClientFactory | None = None,
 ) -> None:
     """Open a connection and negotiate a protocol version, then close it."""
     await call_mcp_client_function_async(
@@ -556,16 +805,23 @@ async def connect_mcp_client(
         connection_headers,
         transport,
         auth,
+        httpx_client_factory=httpx_client_factory,
     )
 
 
 # Code mode shows the first line, so a longer text is cut here, before it is
 # stored.
 MAX_SERVER_INSTRUCTIONS_CHARS = 4_000
+# A server's own name starts the model names of its tools, which stop at 64
+# characters.
+MAX_SERVER_NAME_CHARS = 48
 
 
 # A server that pages its tool list longer than this is broken or hostile.
 MAX_TOOL_LIST_PAGES = 100
+# A member can add any server URL, and the page and event limits alone let one
+# listing read gigabytes. A listing of thousands of tools is a few MB.
+MAX_TOOL_LIST_BYTES = 16 * 1024 * 1024
 # Each page has its own read timeout; this bounds the whole list.
 MAX_TOOL_LIST_SECONDS = 300
 
@@ -619,10 +875,16 @@ async def _discover_mcp_tools(session: ClientSession) -> MCPToolListing:
     )
     pages = await _list_all_tools(session)
     instructions = (session.instructions or "").strip()
+    info = session.server_info
     return MCPToolListing(
         tools=[tool for page in pages for tool in page.tools],
         instructions=instructions[:MAX_SERVER_INSTRUCTIONS_CHARS] or None,
         refresh_ttl_seconds=_listing_ttl_seconds(pages),
+        server_name=(
+            (info.title or info.name).strip()[:MAX_SERVER_NAME_CHARS] or None
+            if info
+            else None
+        ),
     )
 
 
@@ -662,6 +924,17 @@ def discover_mcp_tools(
     """
     Synchronous wrapper for discovering MCP tools.
     """
+    budget = ResponseBudget(MAX_TOOL_LIST_BYTES)
+
+    def bounded_client_factory(
+        headers: dict[str, str] | None = None,
+        timeout: Timeout | None = None,
+        auth: Auth | None = None,
+    ) -> AsyncClient:
+        return budget.attach(
+            mcp_ssrf_httpx_client_factory(headers=headers, timeout=timeout, auth=auth)
+        )
+
     try:
         return _call_mcp_client_function_sync(
             _discover_mcp_tools,
@@ -669,9 +942,17 @@ def discover_mcp_tools(
             connection_headers,
             transport,
             auth,
+            httpx_client_factory=bounded_client_factory,
         )
     except Exception as error:
         count_failure(_discovery_failure(error))
+        # The SDK can log a failed read and report a different error, so the
+        # budget itself tells whether the limit stopped the listing.
+        if budget.read > budget.max_bytes:
+            raise MCPToolListIncomplete(
+                "The server's tool list is larger than "
+                f"{MAX_TOOL_LIST_BYTES // (1024 * 1024)} MB."
+            ) from error
         if has_unauthorized_response(error):
             raise OnyxError(
                 OnyxErrorCode.UNAUTHENTICATED,

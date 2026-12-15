@@ -28,7 +28,7 @@ from onyx.db.enums import (
     IntegrationAuthMode,
     MCPTransport,
 )
-from onyx.db.integration import list_integration_actions
+from onyx.db.integration import list_integration_actions, list_mcp_servers
 from onyx.db.models import User
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations import service
@@ -39,8 +39,14 @@ from onyx.integrations.models import CallCredentials, EffectivePolicy
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolResult
 from onyx.server.features.integrations import admin_api, api
-from onyx.server.features.integrations.models import ConnectionFieldsRequest
+from onyx.server.features.integrations.models import (
+    ConnectionFieldsRequest,
+    IntegrationCreate,
+    IntegrationUpdate,
+    McpServerConfigInput,
+)
 from onyx.server.features.mcp.client import call_mcp_tool
+from onyx.server.features.mcp.models import MCPCallResult
 from onyx.server.security.models import SSRFProtectionLevel
 from onyx.tools.models import ToolContext
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -190,16 +196,60 @@ def _keys(integration_id: int, db_session: Session) -> list[str]:
     )
 
 
+def test_a_server_added_by_url_is_named_as_it_names_itself(
+    db_session: Session, admin: User, created: list[int], paged_fastmcp_url: str
+) -> None:
+    integration = service.create_integration__no_commit(
+        admin,
+        IntegrationCreate(
+            name="My tools",
+            auth_mode=IntegrationAuthMode.NONE,
+            config=McpServerConfigInput(server_url=paged_fastmcp_url),
+        ),
+        db_session,
+    )
+    db_session.commit()
+    created.append(integration.id)
+
+    (server,) = list_mcp_servers(integration.id, db_session)
+    assert server.name == "Paged test server"
+    # Its tools take its name; a rename of the integration keeps it.
+    service.update_integration__no_commit(
+        admin, integration.id, IntegrationUpdate(name="Renamed"), db_session
+    )
+    db_session.commit()
+    db_session.refresh(server)
+    assert server.name == "Paged test server"
+
+    # A change of another server setting keeps the name too.
+    service.update_integration__no_commit(
+        admin,
+        integration.id,
+        IntegrationUpdate(
+            config=McpServerConfigInput(
+                server_url=paged_fastmcp_url, transport=MCPTransport.SSE
+            )
+        ),
+        db_session,
+    )
+    db_session.commit()
+    db_session.refresh(server)
+    assert server.name == "Paged test server"
+
+
 def test_a_refresh_saves_the_tools_of_every_page(
     db_session: Session, admin: User, created: list[int], paged_fastmcp_url: str
 ) -> None:
-    integration, _ = make_mcp_integration(
+    integration, server = make_mcp_integration(
         db_session, server_url=paged_fastmcp_url, tools=("tool_24",)
     )
     created.append(integration.id)
     give_access(db_session, [integration])
     set_policy(
-        db_session, integration.id, "tool_24", IntegrationActionPolicyValue.BLOCKED
+        db_session,
+        integration.id,
+        "tool_24",
+        IntegrationActionPolicyValue.BLOCKED,
     )
     action_id = next(
         action.id
@@ -303,6 +353,31 @@ def test_a_members_refresh_adds_no_tools_on_a_per_user_server(
     # member sees the catalog, so the chat refresh does not add it.
     service._refresh_mcp_actions(integration_id, "alice-refresh")
     assert _keys(integration_id, db_session) == ["shared"]
+
+
+def test_a_connection_test_keeps_the_tools_that_its_account_does_not_list(
+    db_session: Session, admin: User, created: list[int], per_user_url: str
+) -> None:
+    integration_id = _individual_integration(
+        db_session, admin, per_user_url, tools=("shared", "export")
+    )
+    created.append(integration_id)
+    set_policy(
+        db_session, integration_id, "export", IntegrationActionPolicyValue.BLOCKED
+    )
+
+    # The admin's key lists only "shared".
+    result = admin_api.test_integration_connection(
+        integration_id, None, admin, db_session
+    )
+
+    assert (result.outcome, result.action_count) == ("passed", 1)
+    actions = admin_api.get_integration_actions(
+        integration_id, admin, db_session
+    ).actions
+    by_key = {action.key: action for action in actions}
+    assert sorted(by_key) == ["export", "shared"]
+    assert by_key["export"].admin_policy is EffectivePolicy.BLOCKED
 
 
 def test_a_tool_that_the_users_server_does_not_list_fails_its_call(
@@ -426,6 +501,7 @@ def test_a_tool_result_over_one_mib_arrives() -> None:
     server = Server("Large result server", on_call_tool=call_tool)
     with serve_asgi(lowlevel_http_app(server)) as base:
         result = call_mcp_tool(f"{base}/mcp", "large", {})
+        assert isinstance(result, MCPCallResult)
 
     [content] = result.content
     assert isinstance(content, TextContent)
@@ -442,6 +518,7 @@ def test_a_tool_result_over_one_mib_arrives_over_legacy_sse() -> None:
 
     with serve_asgi(mcp.http_app(path="/sse", transport="sse")) as base:
         result = call_mcp_tool(f"{base}/sse", "large", {}, transport=MCPTransport.SSE)
+        assert isinstance(result, MCPCallResult)
 
     [content] = result.content
     assert isinstance(content, TextContent)

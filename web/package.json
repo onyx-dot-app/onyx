@@ -4,7 +4,8 @@
   "private": true,
   "workspaces": [
     "lib/opal",
-    "lib/shared"
+    "lib/shared",
+    "tools/openapi-types"
   ],
   "scripts": {
     "dev": "node tools/prepare-pdf-assets.cjs && next dev",
@@ -66,6 +67,7 @@
     "linguist-languages": "^9.3.1",
     "lodash": "^4.18.1",
     "lucide-react": "^1.25.0",
+    "mermaid": "^12.4.1",
     "mime": "^4.1.0",
     "motion": "^12.42.2",
     "next": "16.4.5",

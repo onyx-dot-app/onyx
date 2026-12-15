@@ -107,7 +107,7 @@ export default function CustomizeSkillPage({
   const state =
     listed &&
     skillInstallState({ ...listed, enabled: enablement.enabledOf(listed) });
-  const requiredBadge = useRequiredBadge(state);
+  const requiredBadge = useRequiredBadge(state === "required");
   const isPlugin = listed?.kind === "plugin";
   const canEdit =
     !isPlugin &&
@@ -261,7 +261,7 @@ export default function CustomizeSkillPage({
             kind: "action" as const,
             id: "edit",
             icon: SvgEdit,
-            title: t("edit"),
+            title: detailCopy("edit"),
             onSelect: () => setEditing(true),
           },
         ]
@@ -348,6 +348,7 @@ export default function CustomizeSkillPage({
                   instructions,
                   files,
                 })}
+                fileUrl={(path) => SWR_KEYS.userSkillFile(skillId, path)}
                 edit={
                   canEdit && detail.data
                     ? {

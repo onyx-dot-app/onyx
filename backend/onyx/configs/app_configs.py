@@ -1910,6 +1910,15 @@ CONTROL_PLANE_API_BASE_URL = os.environ.get(
     "CONTROL_PLANE_API_BASE_URL", "http://localhost:8082"
 )
 
+# Multi-tenant only. Codes that let a sign-up create a new workspace, comma
+# separated. A sign-up link carries one as `?signup_code=`. Empty keeps sign-up
+# open. Members and invited users of a workspace never need a code.
+CLOUD_SIGNUP_CODES = frozenset(
+    code.strip()
+    for code in os.environ.get("CLOUD_SIGNUP_CODES", "").split(",")
+    if code.strip()
+)
+
 OAUTH_SLACK_CLIENT_ID = os.environ.get("OAUTH_SLACK_CLIENT_ID", "")
 OAUTH_SLACK_CLIENT_SECRET = os.environ.get("OAUTH_SLACK_CLIENT_SECRET", "")
 OAUTH_CONFLUENCE_CLOUD_CLIENT_ID = os.environ.get(
@@ -1974,6 +1983,11 @@ DEV_MODE = os.environ.get("DEV_MODE", "").lower() == "true"
 
 INTEGRATION_TESTS_MODE = os.environ.get("INTEGRATION_TESTS_MODE", "").lower() == "true"
 
+# Tests only: the path of an integration catalog file that replaces the bundled
+# onyx/integrations/integration_catalog.json, so the catalog's products are the
+# servers of a mock MCP vendor. Never set it in a deployment.
+TEST_INTEGRATION_CATALOG_PATH = os.environ.get("TEST_INTEGRATION_CATALOG_PATH") or None
+
 #####
 # Captcha Configuration (for cloud signup protection)
 #####
@@ -2017,6 +2031,11 @@ MAX_EMBEDDING_RATE_LIMIT_PERIOD_SECONDS = 24 * 60 * 60
 
 TARGET_AVAILABLE_TENANTS = int(os.environ.get("TARGET_AVAILABLE_TENANTS", "5"))
 
+# Playground only: new workspaces per UTC day. A value that is not an integer
+# counts as 0. The API server refuses to start on the playground without a
+# positive value.
+PLAYGROUND_DAILY_SIGNUP_CAP = _int_env("PLAYGROUND_DAILY_SIGNUP_CAP", 0) or 0
+
 # Master switch for the tenant work-gating feature. Controls the `enabled`
 # axis only — flipping this True puts the feature in shadow mode (compute
 # the gate, log skip counts, but do not actually skip). The `enforce` axis
@@ -2024,14 +2043,6 @@ TARGET_AVAILABLE_TENANTS = int(os.environ.get("TARGET_AVAILABLE_TENANTS", "5"))
 # cannot cause real tenants to be skipped. Default off.
 ENABLE_TENANT_WORK_GATING = (
     os.environ.get("ENABLE_TENANT_WORK_GATING", "").lower() == "true"
-)
-
-# Master switch for query-time cc-pair access filtering. Controls the `enabled`
-# axis only: True puts the filter in shadow mode (search keeps the old ACL
-# filter and logs where the cc-pair filter disagrees). The `enforce` axis is
-# cache-only (Redis, or the Postgres cache) with a hard-coded default of False.
-ENABLE_CC_PAIR_ACCESS_FILTER = (
-    os.environ.get("ENABLE_CC_PAIR_ACCESS_FILTER", "").lower() == "true"
 )
 
 # Turns on behavior that needs the connector checks UI (today: the first index
@@ -2227,35 +2238,18 @@ AUTO_PROVISION_DEFAULT_LLM_PROVIDERS = (
     os.environ.get("AUTO_PROVISION_DEFAULT_LLM_PROVIDERS", "true").lower() == "true"
 )
 
-# Auto-create Onyx-managed built-in external app rows (disabled, Onyx-owned creds)
-# per tenant. Default False; set True on cloud so tenants can enable built-ins
-# without registering their own OAuth app.
-AUTO_PROVISION_DEFAULT_EXTERNAL_APPS = (
-    os.environ.get("AUTO_PROVISION_DEFAULT_EXTERNAL_APPS", "false").lower() == "true"
+# Onyx's own OAuth client for each vendor of the integration catalog, for
+# cloud (MULTI_TENANT) tenants that do not bring their own. Empty: tenants enter their own client.
+ONYX_OAUTH_GOOGLE_CLIENT_ID = os.environ.get("ONYX_OAUTH_GOOGLE_CLIENT_ID", "")
+ONYX_OAUTH_GOOGLE_CLIENT_SECRET = os.environ.get("ONYX_OAUTH_GOOGLE_CLIENT_SECRET", "")
+ONYX_OAUTH_SLACK_CLIENT_ID = os.environ.get("ONYX_OAUTH_SLACK_CLIENT_ID", "")
+ONYX_OAUTH_SLACK_CLIENT_SECRET = os.environ.get("ONYX_OAUTH_SLACK_CLIENT_SECRET", "")
+ONYX_OAUTH_GITHUB_CLIENT_ID = os.environ.get("ONYX_OAUTH_GITHUB_CLIENT_ID", "")
+ONYX_OAUTH_GITHUB_CLIENT_SECRET = os.environ.get("ONYX_OAUTH_GITHUB_CLIENT_SECRET", "")
+ONYX_OAUTH_HUBSPOT_CLIENT_ID = os.environ.get("ONYX_OAUTH_HUBSPOT_CLIENT_ID", "")
+ONYX_OAUTH_HUBSPOT_CLIENT_SECRET = os.environ.get(
+    "ONYX_OAUTH_HUBSPOT_CLIENT_SECRET", ""
 )
-
-EXT_APP_SLACK_CLIENT_ID = os.environ.get("EXT_APP_SLACK_CLIENT_ID", "")
-EXT_APP_SLACK_CLIENT_SECRET = os.environ.get("EXT_APP_SLACK_CLIENT_SECRET", "")
-EXT_APP_GMAIL_CLIENT_ID = os.environ.get("EXT_APP_GMAIL_CLIENT_ID", "")
-EXT_APP_GMAIL_CLIENT_SECRET = os.environ.get("EXT_APP_GMAIL_CLIENT_SECRET", "")
-EXT_APP_GOOGLE_CALENDAR_CLIENT_ID = os.environ.get(
-    "EXT_APP_GOOGLE_CALENDAR_CLIENT_ID", ""
-)
-EXT_APP_GOOGLE_CALENDAR_CLIENT_SECRET = os.environ.get(
-    "EXT_APP_GOOGLE_CALENDAR_CLIENT_SECRET", ""
-)
-EXT_APP_GOOGLE_DRIVE_CLIENT_ID = os.environ.get("EXT_APP_GOOGLE_DRIVE_CLIENT_ID", "")
-EXT_APP_GOOGLE_DRIVE_CLIENT_SECRET = os.environ.get(
-    "EXT_APP_GOOGLE_DRIVE_CLIENT_SECRET", ""
-)
-EXT_APP_LINEAR_CLIENT_ID = os.environ.get("EXT_APP_LINEAR_CLIENT_ID", "")
-EXT_APP_LINEAR_CLIENT_SECRET = os.environ.get("EXT_APP_LINEAR_CLIENT_SECRET", "")
-EXT_APP_GITHUB_CLIENT_ID = os.environ.get("EXT_APP_GITHUB_CLIENT_ID", "")
-EXT_APP_GITHUB_CLIENT_SECRET = os.environ.get("EXT_APP_GITHUB_CLIENT_SECRET", "")
-EXT_APP_HUBSPOT_CLIENT_ID = os.environ.get("EXT_APP_HUBSPOT_CLIENT_ID", "")
-EXT_APP_HUBSPOT_CLIENT_SECRET = os.environ.get("EXT_APP_HUBSPOT_CLIENT_SECRET", "")
-EXT_APP_NOTION_CLIENT_ID = os.environ.get("EXT_APP_NOTION_CLIENT_ID", "")
-EXT_APP_NOTION_CLIENT_SECRET = os.environ.get("EXT_APP_NOTION_CLIENT_SECRET", "")
 
 INSTANCE_TYPE = (
     "managed"

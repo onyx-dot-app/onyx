@@ -1,12 +1,12 @@
-export const SCHEDULED_TASKS_PATH = "/app/scheduled-tasks";
+export const SCHEDULED_TASKS_PATH = "/app/automations";
 
-export const NEW_SCHEDULED_TASK_PATH = "/app/scheduled-tasks/new";
+export const NEW_SCHEDULED_TASK_PATH = "/app/automations/new";
 
 /** The new-task form, filled from a suggestion on the scheduled tasks page. */
 export function newScheduledTaskFromTemplateHref(
   templateId: string
-): `/app/scheduled-tasks/new?template=${string}` {
-  return `/app/scheduled-tasks/new?template=${templateId}`;
+): `/app/automations/new?template=${string}` {
+  return `/app/automations/new?template=${templateId}`;
 }
 
 export type ScheduledTaskPageTab = "runs" | "overview";
@@ -14,14 +14,14 @@ export type ScheduledTaskPageTab = "runs" | "overview";
 export function scheduledTaskHref(
   taskId: string,
   tab?: ScheduledTaskPageTab
-): `/app/scheduled-tasks/${string}` {
+): `/app/automations/${string}` {
   return tab && tab !== "runs"
-    ? `/app/scheduled-tasks/${taskId}?tab=${tab}`
-    : `/app/scheduled-tasks/${taskId}`;
+    ? `/app/automations/${taskId}?tab=${tab}`
+    : `/app/automations/${taskId}`;
 }
 
 export function editScheduledTaskHref(
   taskId: string
-): `/app/scheduled-tasks/${string}/edit` {
-  return `/app/scheduled-tasks/${taskId}/edit`;
+): `/app/automations/${string}/edit` {
+  return `/app/automations/${taskId}/edit`;
 }

@@ -2,7 +2,7 @@
 
 > The shared machinery for every tool the chat model can call: the `Tool`
 > interface, the built-in tool registry, per-model tool construction and gating,
-> and research subagents. Concrete tools live in their own
+> and subagents. Concrete tools live in their own
 > components; this one owns the rules that they all depend on.
 
 **Verified against:** `6bac4e012f` (2026-10-29)
@@ -27,13 +27,10 @@ The interface is `tools/interface.py:Tool`, which returns
   [[code-execution]], [[mcp-and-custom-tools]], [[chat-preferences]]
   (`MemoryTool`) and [[file-store-and-user-files]] (`read_file`).
 - **[[core-chat-loop]]** calls `construct_tools` once per model response and
-  gives the tools to `chat/agent.py:ChatFeature` or
-  `deep_research/agent.py:DeepResearchFeature`. `ChatFeature.bind` binds them
+  gives the tools to `chat/agent.py:ChatFeature`. `ChatFeature.bind` binds them
   with its own `ToolContext` for each run.
-- **The sub-agents** run on the same runtime. `DeepResearchFeature` binds
-  `skills_list` and the family's skill read tool in its research phase, and gets the skills
-  catalog ([[skills]]). It passes the tools to each
-  `deep_research/research_agent.py:ResearchFeature` child, which binds them with
+- **The sub-agents** run on the same runtime. Each is a `ChatFeature` that
+  `chat/agent.py:chat_subagent_factory` builds, and it binds the tools with
   its own `ToolContext` for each run.
 - **[[citations]]** gets a block of citation numbers per search-like call.
 
@@ -42,7 +39,7 @@ The interface is `tools/interface.py:Tool`, which returns
 ## Scope
 
 This component owns the `Tool` interface and `ToolContext`, tool construction
-and its gates, the built-in tool registry, and the research-agent features.
+and its gates, and the built-in tool registry.
 
 Neighbours own the rest:
 - Each concrete tool belongs to the component listed in Callers.
@@ -69,7 +66,7 @@ chat/process_message.py:prepare_chat_turn    capture_persona_tool_configuration
                                              (db/tools.py) -> PersonaToolConfiguration
 chat/execution.py:construct_chat_tools       per model response
   construct_tools                            -> {Tool row id: [Tool instances]}
-  ChatFeature.bind / ResearchFeature.bind    per run: Tool.bind(_tool_context) -> AgentTool
+  ChatFeature.bind                           per run: Tool.bind(_tool_context) -> AgentTool
 agents/runtime.py                            a model step returns tool calls
   agents/tool_execution.py:ToolBatch         merge -> run in parallel -> finalize
     Tool.run -> _invoke_tool -> Tool._run    trace, convert errors, check cancel
@@ -80,7 +77,8 @@ chat/presentation.py:ResponsePresenter       tool events -> chat/renderer.py:Too
 **Captured configuration.** `db/tools.py:capture_persona_tool_configuration`
 copies the agent's built-in `Tool` rows into frozen `ToolConfiguration` models,
 and its `persona__integration` rows into `IntegrationLinkConfiguration` models
-(integration id and parsed `action_settings`), before the run starts. The MCP and OpenAPI
+(integration id and `ActionSettings` by action id,
+`db/integration_policy.py:list_persona_link_settings`), before the run starts. The MCP and OpenAPI
 `Tool` rows of the agent are not copied. `construct_tools` opens its own short
 DB session, so no session stays open for a turn that can last minutes.
 
@@ -94,12 +92,22 @@ order and applies these gates:
 2. `tool_options.allowed` (`tools/models.py:ToolOptions`), the per-message
    choice that the client sends or the chat saved. A capability entry keeps a
    built-in tool by its id. An integration entry keeps the integration, and
-   its optional `actions` keep only those action keys
-   (`tools/models.py:IntegrationChatRequest.allowed_integrations`). The options
+   its optional `action_ids` keep only those actions
+   (`tools/models.py:ToolOptions.allowed_integrations`). The deprecated name
+   form (`actions` on an integration entry, and a preference with
+   `integration_id` and `action`) is read only at the request boundary:
+   `integrations/actions.py:resolve_action_names` turns each name into the id
+   of the one action of that integration with that key, and a name that
+   matches no action or more than one is `INVALID_INPUT`. An id that is no
+   longer an action of its integration (a refresh deleted it) drops out, as
+   does a preference of such an action, and a preference by id gets its
+   `integration_id`. The send route
+   (`handle_send_chat_message`) and `PATCH .../tool-options` call it, so no
+   saved or later option holds a name. The options
    only pick integrations and actions: the settings of the agent link of
    an integration still apply, so a request cannot drop a Blocked link.
    NULL keeps every tool and integration of the agent. The web composer
-   (`web/src/lib/tools/hooks.ts`) sends a saved `actions` list back unchanged,
+   (`web/src/lib/tools/hooks.ts`) sends a saved action list back unchanged,
    and it does not rewrite the allow-list while a plugin catalog request has
    failed.
 3. `is_available(db_session)`. An exception counts as "not available" and is
@@ -121,9 +129,10 @@ Two tools are added outside the built-in loop. `SearchTool` is added when the
 request forces search on (`SearchToolUsage.ENABLED`), `DISABLE_VECTOR_DB` is
 off, and the loop did not build it. `MemoryTool` is added when the
 user's `enable_memory_tool` preference is set ([[#memory-tool-bypasses-filters]]). MCP and
-OpenAPI actions receive stable qualified names with the integration id
-(`mcp__<integration id>__<name>__<tool>`, `custom__<integration id>__<operationId>`),
-independent of the other selected tools, and have `id = None`.
+OpenAPI actions receive one name format, `mcp__<server or app name>__<tool or operation>`
+(`tools/tool_name.py:model_tool_name`), with a short hash only when two tools of
+the turn share a name (`model_tool_names`), and have `id = None`.
+A server or app name too long to leave 24 characters for the tool becomes its start and a short hash of it, whatever the tool, so `model_tool_name(name, "")` starts each tool name of that server or app; then a tool name that does not fit is cut.
 
 **Tool order.** The construction order does not reach the model. Each concrete
 `Tool` class sets `rank` (`tools/ordering.py:ToolRank`), and
@@ -160,13 +169,14 @@ can raise `AgentCancelled`; do not catch it. An update sent after `_run`
 returns is dropped, and a result that arrives after the run closes is
 discarded.
 Per-request data, such as chat files, memory and the next citation number,
-comes in `tools/models.py:ToolContext`. `ChatFeature._tool_context` and
-`ResearchFeature._tool_context` build it when the call starts.
+comes in `tools/models.py:ToolContext`. `ChatFeature._tool_context`
+builds it when the call starts.
 
 Code mode reads these `Tool` members: `code_mode_exposure` (abstract: `DIRECT`,
 `IMMEDIATE` or `DEFERRED`; a tool with `result_from_children` must be
-`DIRECT`), `code_mode_function_name` (MCP tools add their server as a
-namespace and the integration's description as `namespace_description`)
+`DIRECT`), `code_mode_function_name` (an MCP tool gives its per-turn model
+name as `qualified_name`, and its integration as the namespace that groups it,
+with the integration's description as `namespace_description`)
 and `code_mode_result` (the value and stub type a program receives); see
 [[code-execution]]. A tool that must not run twice sets `interrupted_result`:
 on restore, the runtime saves it as the result of a call that a lost
@@ -182,7 +192,8 @@ offered tool for a name of another tool family's shapes.
 
 A tool whose calls can wait for the user's approval sets `approval`
 (`tools/models.py:ToolApprovalScope`): an integration action that its policy
-asks for, or a built-in tool's `onyx:<operation>` action with no integration.
+asks for (`integration_id` and `integration_action_id`), or a built-in tool's
+`onyx:<operation>` key (`builtin_action`) with no integration.
 `approval_details(arguments)` gives each call's card (headline and payload), or
 None for a call that runs without asking; it runs before any database work and
 must not raise. The default shows the display name and the arguments. See
@@ -261,14 +272,12 @@ chat agent's configured tools when the turn's user has a chat skill
 ([[skills]]): the agent's tools and the request's tool options do not
 remove them. Restored and child agents receive them with the other configured
 tools. The tools hold the user and `with_sandbox` (the turn's `sandbox_tools`;
-chat built-ins need the VM) and read the user's current chat skills on each
+the chat built-ins with `needs_sandbox` need the VM) and read the user's current chat skills on each
 call; the read tool checks that the user can still see the skill and
 returns its SKILL.md, frontmatter included, up to 32,000 characters per call
 (`SKILL_READ_MAX_CHARS`). A longer text ends with a note that gives the
 `start_char` offset of the next call. `skills_read` copies no files; the
-sandbox tool `load_skill` copies a skill into the VM. The Deep Research orchestrator binds
-both in its research phase, its research agents bind both, and each gets the
-skills catalog. The two tools have no
+sandbox tool `load_skill` copies a skill into the VM. The two tools have no
 tool catalog rows. A direct read (`skills_read` or `skill`) or `load_skill`
 call renders as a skill step with the skill icon, titled "Read skill {name}"
 or "Loaded skill {name}"
@@ -281,8 +290,7 @@ functions that return text (`tools.skills_list`, `tools.skills_read` or
 `tools.skill`), and the
 chat agent's skills catalog names them so. SKILL.md text that the program
 prints or returns goes into its `code_mode_delta` packets; the web timeline
-does not show program output ([[chat-frontend]]). Deep Research does not use
-code mode and calls them directly.
+does not show program output ([[chat-frontend]]).
 
 **Chat sandbox tools.** `chat/execution.py:construct_chat_tools` also adds
 `exec_command`, `write_stdin` and the file tools (`apply_patch`, or `edit` and
@@ -294,7 +302,7 @@ backend on; for Firecracker with `SANDBOX_RUNTIME=auto` a live registered
 node must report the template, checked from the cache and reused per
 process for 15 s; a resumed parked run skips the node check,
 `sandbox_tools_configured`), the user is not anonymous, the
-chat is not incognito, the turn has one response and is not Deep Research,
+chat is not incognito, the turn has one response,
 and no Slack or Discord bot sent it (`SendMessageRequest.origin`). The agent's tools and
 `allowed_tool_ids` do not remove them. They have no tool catalog rows, so no
 admin switch, picker entry or forced-tool request reaches them.
@@ -323,7 +331,7 @@ delivers follow-up responses, the request sets `accepts_follow_ups`, as the web 
 the turn has one model.
 Mobile, the CLI and other API clients omit the flag. Incognito chats and one-shot callers
 (`chat/process_message.py:run_chat_turn`, used by Slack, evals and the non-streaming API)
-omit these controls. Preparation also rejects deep research in incognito before it saves
+omit these controls. Preparation also rejects the `deep_research` option in incognito before it saves
 the user message (`chat/process_message.py:prepare_chat_turn`). These controls have no
 catalog rows or persona switches. `chat/agent.py:chat_subagent_factory` builds children
 with `build_chat_agent`, the same builder that restores saved children.
@@ -397,11 +405,11 @@ with every chosen label in the question's order,
 or the text that the user typed, after the query hook and with nothing added
 (`chat/tool_questions.py:question_answer`).
 
-**Subagents.** `DeepResearchFeature` spawns a `ResearchFeature` child and returns
-`ChildRunWait`. The runtime calls `result_from_children` when the child ends.
-Research control functions, such as `generate_report`,
-are plain `AgentTool` objects with no `Tool` row, and
-`chat/renderer.py:HIDDEN_TOOLS` keeps them out of the stream.
+**Subagents.** A tool that starts a foreground child returns `ChildRunWait`,
+and the runtime calls `result_from_children` when the child ends. No product
+tool does. Saved deep research responses hold calls of control functions, such
+as `generate_report`, that have no `Tool` row, and
+`chat/renderer.py:HIDDEN_TOOLS` keeps them out of the replay.
 
 ---
 
@@ -550,13 +558,13 @@ are plain `AgentTool` objects with no `Tool` row, and
    `chat/execution.py:ChatTurnExecution._run_response` find tools by name, so
    two tools with one name make one unreachable. OpenAI and Bedrock accept only
    `[a-zA-Z0-9_-]`. Tools that take user-supplied names, such as MCP and OpenAPI
-   tools, use `tools/tool_name.py:normalize_external_tool_name`. MCP names are
-   `mcp__<server id>__<server name>__<tool>`; OpenAPI names are
-   `custom__<tool id>__<operation>`. The ID comes first, so a user-chosen name
-   cannot make two tools collide. Saved calls keep the name, so a renamed
+   tools, use `tools/tool_name.py:model_tool_name`: `mcp__<server or app
+   name>__<tool or operation>`. `integrations/chat_tools.py` passes the names of a
+   turn through `model_tool_names`, which adds a short stable hash only to a
+   name that two tools share. Saved calls keep the name, so a renamed
    tool needs its old name in `chat/renderer.py:ToolRenderer` too, or its
    saved calls replay as a generic card (`add_memory` is one).
-   Names fit 64 characters; sanitation and truncation add a stable hash.
+   Names fit 64 characters. A server or app name too long to leave 24 characters for the tool becomes its start and a short hash of it, whatever the tool, so `model_tool_name(name, "")` starts each tool name of that server or app; then a tool name that does not fit is cut.
    Execution retains the original upstream name. Users see the tool's
    `display_name`. Each call's `ToolExecutionRecord.display_name` keeps it,
    and `tool_call.display_name` saves it, so replay reads it from the call.
@@ -621,9 +629,10 @@ are plain `AgentTool` objects with no `Tool` row, and
   waits for `Run.wait_for_idle`, so the stream stays open and the session
   rejects new messages until the thread exits. Use I/O timeouts, and call
   `invocation.cancellation.check()` in long loops.
-- **A step with more than 64 tool calls fails the run.**
-  `agents/tool_execution.py:ToolBatch` raises `ValueError` above
-  `MAX_TOOL_CALLS_PER_STEP`.
+- **A step with more than 64 tool calls runs none of them.** Above
+  `MAX_TOOL_CALLS_PER_STEP`, `agents/tool_execution.py:ToolBatch` gives each
+  call an error result that states the limit, and the run continues. A step
+  that repeats a call ID still fails the run with `ValueError`.
 - **`tools/utils.py:is_image_generation_available` has no caller,** and its
   rule differs from the image tool's ([[image-generation]]).
 
@@ -679,10 +688,6 @@ are plain `AgentTool` objects with no `Tool` row, and
      packets.
   7. Add its ID to `web/src/lib/tools/constants.ts` and
      `mobile/src/chat/tools.ts`.
-  8. Deep research uses only the tools whose names are in the allowed set of
-     `deep_research/research_agent.py:ResearchFeature.__init__`, which includes
-     the skill tools (`SKILL_TOOL_NAMES`). Add a search tool there if deep research must use it.
-     Nothing reports a tool that is left out.
 - `gate-a-tool` **Gate a tool.** Pick the narrowest gate that matches who decides:
 
   | Who decides | Gate |
@@ -707,8 +712,9 @@ are plain `AgentTool` objects with no `Tool` row, and
   issues).
 - `force-tool-call` **Prefer an Action for the current request.** Send
   `tool_options.preferred` with the message: a capability (a built-in tool id) or
-  an action (an integration id and an action key, matched by
-  `Tool.integration_action`).
+  an action (`{"type": "action", "action_id": <id>}`, matched by
+  `Tool.integration_action.action_id`). The action views of the integrations
+  API give the id.
   The trailing reminder names that Action's
   operations on every model step. The model may call another tool or answer directly;
   the preference does not change tool definitions or execution permissions.

@@ -30,9 +30,9 @@ export default function ChatHistoryLoader({
       containerClassName={cn("w-full flex-1", className)}
       className="flex-1 min-h-0 overflow-y-hidden"
     >
-      <Section gap={12} height="fit">
+      <Section gap={8} height="fit">
         {Array.from({ length: 8 }, (_, turn) => (
-          <Section key={turn} gap={12} height="fit">
+          <Section key={turn} gap={3} height="fit">
             <ChatMessageLoader orientation="end" />
             <ChatMessageLoader orientation="start" />
           </Section>

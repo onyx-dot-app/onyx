@@ -16,10 +16,11 @@ from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.file import FileManager
+from tests.integration.common_utils.managers.mock_llm import MockLLMScript
 from tests.integration.common_utils.managers.persona import PersonaManager
 from tests.integration.common_utils.managers.project import ProjectManager
 from tests.integration.common_utils.managers.tool import ToolManager
-from tests.integration.common_utils.test_models import DATestLLMProvider, DATestUser
+from tests.integration.common_utils.test_models import DATestUser
 
 FILE_READER_TOOL_ID = "FileReaderTool"
 
@@ -42,14 +43,12 @@ def _wait_for_file_processed(
 
 
 def test_chat_with_small_project_file(
-    admin_user: DATestUser,
-    llm_provider: DATestLLMProvider,  # noqa: ARG001
+    admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
     """Upload a small text file to a project and send a chat message.
 
     The file is small enough to fit in the LLM context window, so the LLM
-    should see the file content directly and be able to answer questions
-    about it.
+    gets the file content directly.
     """
     project = ProjectManager.create(
         name="test-no-vectordb-small", user_performing_action=admin_user
@@ -84,16 +83,17 @@ def test_chat_with_small_project_file(
     )
 
     assert response.error is None, f"Chat returned an error: {response.error}"
-    assert "PINEAPPLE-42" in response.full_message, (
-        f"Expected the LLM to reference the file content. Got: {response.full_message}"
-    )
+    assert any(
+        "The secret code is PINEAPPLE-42." in request.prompt_text
+        for request in mock_llm.requests
+    ), "Expected the LLM request to contain the file content"
 
 
 def test_persona_with_user_files_chat(
-    admin_user: DATestUser,
-    llm_provider: DATestLLMProvider,  # noqa: ARG001
+    admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
-    """Create a persona with attached user files and verify chat works."""
+    """Create a persona with attached user files and verify that the LLM gets
+    the file content."""
     # Upload a file first
     file_content = b"Quarterly revenue was $42 million."
     file_obj = io.BytesIO(file_content)
@@ -150,11 +150,10 @@ def test_persona_with_user_files_chat(
     )
 
     assert response.error is None, f"Chat returned an error: {response.error}"
-    # The LLM should be able to answer about the revenue (either from direct
-    # context injection or via the FileReaderTool)
-    assert "$42 million" in response.full_message or "42" in response.full_message, (
-        f"Expected the LLM to reference the file content. Got: {response.full_message}"
-    )
+    assert any(
+        "Quarterly revenue was $42 million." in request.prompt_text
+        for request in mock_llm.requests
+    ), "Expected the LLM request to contain the file content"
 
 
 def _base_persona_body(**overrides: object) -> dict:

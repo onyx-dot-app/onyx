@@ -1127,7 +1127,7 @@ def test_a_file_that_an_older_cleanup_deleted_is_copied_by_the_next_turn(
         _wait_until(deleting.is_set)
         listed = len(node.agent.list_requests)
         new_turn(chat_files)
-        _wait_until(lambda: len(node.agent.list_requests) == listed + 4)
+        _wait_until(lambda: len(node.agent.list_requests) == listed + 5)
     finally:
         release.set()
     _wait_until(idle)
@@ -1165,6 +1165,7 @@ def test_the_models_own_trees_in_attachments_are_not_listed(
         ("attachments", False),
         ("attachments/project", False),
         ("attachments/agent", False),
+        ("attachments/tools", False),
     ]
 
 

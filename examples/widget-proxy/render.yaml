@@ -1,0 +1,20 @@
+# Render Blueprint: in Render, choose New > Blueprint and select the repository
+# that holds this folder. Render asks for the values marked `sync: false`.
+services:
+  - type: web
+    name: onyx-widget-proxy
+    runtime: docker
+    rootDir: widget-proxy
+    plan: starter
+    healthCheckPath: /healthz
+    envVars:
+      - key: ONYX_API_URL
+        value: https://cloud.onyx.app/api
+      - key: ONYX_API_KEY
+        sync: false
+      - key: ONYX_AGENT_ID
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: PROXY_HOOKS_MODULE
+        value: ./src/hooks.ts

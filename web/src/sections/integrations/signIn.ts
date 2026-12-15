@@ -1,37 +1,23 @@
 import type {
   AdminIntegrationDetail,
-  AuthMethod,
-  AuthMode,
+  IntegrationAuthMethod,
+  IntegrationAuthMode,
+  DetectedSignIn,
   IntegrationCreate,
-  IntegrationPreset,
   IntegrationShape,
   OAuthClientInput,
-  OAuthProviderMode,
+  IntegrationOAuthProviderMode,
+  OAuthTokenEndpointAuthMethod,
 } from "@/lib/integrations/types";
 
-/** A preset takes its methods from `IntegrationPreset.auth_methods`. */
 export const SIGN_IN_METHODS: Record<
-  Exclude<IntegrationShape, "preset">,
-  readonly AuthMethod[]
+  IntegrationShape,
+  readonly IntegrationAuthMethod[]
 > = {
   mcp_server: ["oauth2", "client_credentials", "api_key", "onyx_login"],
   openapi: ["oauth2", "api_key", "onyx_login"],
   graphql: ["oauth2", "api_key", "onyx_login"],
-  custom: ["api_key"],
 };
-
-/** The methods that fit a sign-in mode. Onyx login sends each user's own
- * login, so the server accepts it only with `individual`. Client credentials
- * are one Onyx sign-in, so only with `shared`. */
-export function methodsForMode(
-  methods: readonly AuthMethod[],
-  mode: AuthMode
-): AuthMethod[] {
-  if (mode === "none") return [];
-  const other: AuthMethod =
-    mode === "individual" ? "client_credentials" : "onyx_login";
-  return methods.filter((method) => method !== other);
-}
 
 /** The method uses the client fields: a manual OAuth client, or client
  * credentials, which have no authorization URL. */
@@ -42,19 +28,15 @@ export function usesClientFields(draft: SignInDraft): boolean {
   );
 }
 
-export function presetAuthMethods(preset: IntegrationPreset): AuthMethod[] {
-  return preset.auth_methods.flatMap((method) => (method ? [method] : []));
-}
-
+/** The modes that an admin picks from. Onyx's own client is the choice of
+ * a catalog integration, not of this list. */
 export const PROVIDER_MODES: Record<
   IntegrationShape,
-  readonly OAuthProviderMode[]
+  readonly Exclude<IntegrationOAuthProviderMode, "onyx">[]
 > = {
   mcp_server: ["manual", "discovery"],
   openapi: ["manual"],
   graphql: ["manual"],
-  custom: ["manual"],
-  preset: ["preset"],
 };
 
 export interface HeaderDraft {
@@ -63,11 +45,11 @@ export interface HeaderDraft {
 }
 
 export interface SignInDraft {
-  authMode: AuthMode;
-  authMethod: AuthMethod | null;
+  authMode: IntegrationAuthMode;
+  authMethod: IntegrationAuthMethod | null;
   /** The header template, one row for each header, in the order shown. */
   headers: HeaderDraft[];
-  providerMode: OAuthProviderMode;
+  providerMode: IntegrationOAuthProviderMode;
   authorizationUrl: string;
   tokenUrl: string;
   scopes: string;
@@ -76,11 +58,15 @@ export interface SignInDraft {
   hasClientSecret: boolean;
   additionalParams: Record<string, string> | null;
   pkce: boolean | null;
+  tokenEndpointAuthMethod: OAuthTokenEndpointAuthMethod;
 }
 
-export type SignInPayload = Pick<
-  IntegrationCreate,
-  "auth_mode" | "auth_method" | "header_template" | "oauth_client"
+/** Each sign-in field, so a save replaces all of the stored ones. */
+export type SignInPayload = Required<
+  Pick<
+    IntegrationCreate,
+    "auth_mode" | "auth_method" | "header_template" | "oauth_client"
+  >
 >;
 
 export type SignInError =
@@ -105,14 +91,33 @@ export const DEFAULT_SIGN_IN: SignInDraft = {
   hasClientSecret: false,
   additionalParams: null,
   pkce: null,
+  tokenEndpointAuthMethod: "client_secret_post",
 };
 
-/** Without `user_email`. */
-function placeholders(headers: Record<string, string>): string[] {
+export function signInDraftFromDetected(s: DetectedSignIn): SignInDraft {
+  const headers = Object.entries(s.header_template ?? {});
+  return {
+    ...DEFAULT_SIGN_IN,
+    // A key is one for everyone; OAuth signs in each user.
+    authMode: s.auth_method === "api_key" ? "shared" : "individual",
+    authMethod: s.auth_method,
+    headers: headers.length
+      ? headers.map(([name, value]) => ({ name, value }))
+      : DEFAULT_SIGN_IN.headers,
+    authorizationUrl: httpsOrBlank(s.authorization_url),
+    tokenUrl: httpsOrBlank(s.token_url),
+    scopes: s.scopes.join(" "),
+  };
+}
+
+/** The placeholders of header values that a person fills, in order and
+ * without `user_email`. `{{` and `}}` are literal braces, as the server
+ * reads them. */
+export function headerPlaceholders(values: string[]): string[] {
   return [
     ...new Set(
-      Object.values(headers).flatMap((value) =>
-        [...value.matchAll(/\{([^}]+)\}/g)].flatMap((match) =>
+      values.flatMap((value) =>
+        [...value.matchAll(/\{\{|\}\}|\{([^{}]+)\}/g)].flatMap((match) =>
           match[1] && match[1] !== "user_email" ? [match[1]] : []
         )
       )
@@ -137,6 +142,18 @@ export function normalizedUrl(value: string): string | null {
   }
 }
 
+/** The server takes only https endpoints for an OAuth client that a person
+ * enters. */
+export function isHttpsUrl(value: string): boolean {
+  return normalizedUrl(value)?.startsWith("https:") ?? false;
+}
+
+/** The URL when it is https, else blank. The server rejects an http
+ * endpoint for a client that a person enters, so it is not filled in. */
+export function httpsOrBlank(value: string | null | undefined): string {
+  return value && isHttpsUrl(value) ? value : "";
+}
+
 export function signInErrors(draft: SignInDraft): SignInError[] {
   if (draft.authMode === "none") return [];
   const errors: SignInError[] = [];
@@ -148,14 +165,14 @@ export function signInErrors(draft: SignInDraft): SignInError[] {
       errors.push("headerName");
     else if (new Set(names).size !== names.length)
       errors.push("headerDuplicate");
-    if (placeholders(headerTemplate(draft)).length === 0)
+    if (headerPlaceholders(Object.values(headerTemplate(draft))).length === 0)
       errors.push("headerValue");
   }
   if (draft.authMethod === "oauth2" && draft.providerMode === "manual") {
-    if (!normalizedUrl(draft.authorizationUrl)) errors.push("authorizationUrl");
+    if (!isHttpsUrl(draft.authorizationUrl)) errors.push("authorizationUrl");
   }
   if (usesClientFields(draft)) {
-    if (!normalizedUrl(draft.tokenUrl)) errors.push("tokenUrl");
+    if (!isHttpsUrl(draft.tokenUrl)) errors.push("tokenUrl");
     if (!draft.clientId.trim()) errors.push("clientId");
   }
   // Onyx signs in with the secret, so it is required.
@@ -185,6 +202,10 @@ export function signInPayload(draft: SignInDraft): SignInPayload {
             : null,
           additional_params: draft.additionalParams,
           pkce: draft.pkce,
+          // A client without the client fields follows the server's metadata.
+          token_endpoint_auth_method: usesClientFields(draft)
+            ? draft.tokenEndpointAuthMethod
+            : null,
           client_id: draft.clientId.trim() || null,
           client_secret: draft.clientSecret || null,
         }
@@ -214,7 +235,9 @@ export function signInDraftFromDetail(
         ? [{ name: "", value: "" }]
         : DEFAULT_SIGN_IN.headers,
     providerMode:
-      client && providerModes.includes(client.provider_mode)
+      client &&
+      (client.provider_mode === "onyx" ||
+        providerModes.some((mode) => mode === client.provider_mode))
         ? client.provider_mode
         : (providerModes[0] ?? DEFAULT_SIGN_IN.providerMode),
     authorizationUrl: client?.authorization_url ?? "",
@@ -225,5 +248,8 @@ export function signInDraftFromDetail(
     hasClientSecret: client?.has_client_secret ?? false,
     additionalParams: client?.additional_params ?? null,
     pkce: client?.pkce ?? null,
+    tokenEndpointAuthMethod:
+      client?.token_endpoint_auth_method ??
+      DEFAULT_SIGN_IN.tokenEndpointAuthMethod,
   };
 }

@@ -24,7 +24,6 @@ import {
   useScheduledTaskFormat,
 } from "@/lib/scheduledTasks/hooks";
 import { scheduledTaskHref } from "@/lib/scheduledTasks/paths";
-import { approvalStoppedCall } from "@/lib/chat/toolApprovals";
 import { SCHEDULE_TOOLS, type ScheduleToolKind } from "@onyx-ai/shared/utils";
 
 /** The built-in tools have no tool row, so their start packet has no
@@ -125,12 +124,11 @@ export function ScheduledTaskToolRenderer({
     if (call.isComplete) onComplete();
   }, [call.isComplete, onComplete]);
 
-  // A call whose approval did not pass never ran, and a call that a Stop
-  // ended before its result has no result.
+  // A call that a Stop ended before its result has no result.
   const phase: Phase = call.isComplete
     ? call.failed
       ? "failed"
-      : hasResult && !approvalStoppedCall(packets)
+      : hasResult
         ? "done"
         : "canceled"
     : stopPacketSeen

@@ -1,5 +1,6 @@
 import json
 import re
+from collections.abc import Collection
 from enum import Enum
 from typing import Annotated, Any, Final, Literal
 from uuid import UUID
@@ -89,6 +90,46 @@ class SkillDocument(BaseModel):
     metadata: SkillMetadata
     instructions_markdown: str
     frontmatter: dict[str, Any]
+
+
+class AgentDefinition(BaseModel):
+    """A kind of chat subagent, from a plugin's ``agents/<name>.md``: the
+    frontmatter fields that Onyx honors and the Markdown body as the prompt.
+    Other fields of the Claude Code format are ignored."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore", populate_by_name=True)
+
+    # The name a spawn call gives (``onyx.skills.naming``).
+    address: str
+    name: SkillName
+    description: str = Field(min_length=1)
+    prompt: str = Field(min_length=1)
+    # The tools the agent keeps, by Onyx tool name. None: all of the chat's.
+    tools: frozenset[str] | None = None
+    disallowed_tools: frozenset[str] = Field(
+        default=frozenset(), alias="disallowedTools"
+    )
+    max_turns: int | None = Field(default=None, alias="maxTurns", ge=1)
+
+    @field_validator("tools", "disallowed_tools", mode="before")
+    @classmethod
+    def _tool_names(cls, value: object) -> object:
+        # The format takes a comma-separated string or a list.
+        names = value.split(",") if isinstance(value, str) else value
+        if not isinstance(names, list):
+            return value
+        return [
+            name.strip() if isinstance(name, str) else name
+            for name in names
+            if name != ""
+        ]
+
+    def offers(self, tool_names: Collection[str]) -> bool:
+        """Whether the agent keeps a tool that has any of ``tool_names``, its
+        names across the tool families."""
+        if not self.disallowed_tools.isdisjoint(tool_names):
+            return False
+        return self.tools is None or not self.tools.isdisjoint(tool_names)
 
 
 class SkillBundleFile(BaseModel):
@@ -261,32 +302,45 @@ class ActivePluginHook(BaseModel):
     hook: PluginHook
 
 
+# An MCP server of an integration: (integration ID, mcp_server ID), or
+# (integration ID, None) for each server of the integration, as a URL that an
+# admin linked to the integration names.
+ServerKey = tuple[int, int | None]
+
+
 class PluginServers(BaseModel):
     """The names that the hook plugins give MCP servers, matched to the
-    user's integrations. Every integration that shares a need's URL gets
+    servers of the user's integrations. Every server at a need's URL gets
     the name, since chat can use any one."""
 
     model_config = ConfigDict(frozen=True)
 
     # Plugin version ID to the server name of each of its needs, with the
-    # integrations whose server it is (none for an unsupported need).
-    by_version: dict[UUID, dict[str, frozenset[int]]] = {}
-    # Integration ID to the names that any hook plugin gives its server.
-    names: dict[int, frozenset[str]] = {}
+    # servers that it names (none for an unsupported need).
+    by_version: dict[UUID, dict[str, frozenset[ServerKey]]] = {}
+    # Each server to the names that any hook plugin gives it.
+    names: dict[ServerKey, frozenset[str]] = {}
 
     @classmethod
     def from_versions(
-        cls, by_version: dict[UUID, dict[str, frozenset[int]]]
+        cls, by_version: dict[UUID, dict[str, frozenset[ServerKey]]]
     ) -> "PluginServers":
-        names: dict[int, set[str]] = {}
+        names: dict[ServerKey, set[str]] = {}
         for servers in by_version.values():
-            for name, integration_ids in servers.items():
-                for integration_id in integration_ids:
-                    names.setdefault(integration_id, set()).add(name)
+            for name, keys in servers.items():
+                for key in keys:
+                    names.setdefault(key, set()).add(name)
         return cls(
             by_version=by_version,
             names={key: frozenset(value) for key, value in names.items()},
         )
+
+    def names_of(self, integration_id: int, mcp_server_id: int | None) -> set[str]:
+        """The names of one server: its own, and those of its integration."""
+        return {
+            *self.names.get((integration_id, mcp_server_id), ()),
+            *self.names.get((integration_id, None), ()),
+        }
 
 
 class ToolPresets(BaseModel):
@@ -402,7 +456,7 @@ class CustomSkillBundleContents(BaseModel):
 
 class ChatSkill(BaseModel):
     """A skill that chat offers the user: a custom skill at the version the
-    user runs, or a built-in, whose ``version_id`` is its Skill row id. Each
+    user runs, or a built-in, whose ``version_id`` is its id. Each
     description is one line: runs of whitespace become one space."""
 
     model_config = ConfigDict(frozen=True)

@@ -31,7 +31,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeExecutionResult,
 )
 from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
-from onyx.tools.tool_name import normalize_external_tool_name
+from onyx.tools.tool_implementations.mcp.results import IMAGE_NOTE
 from tests.external_dependency_unit.answer.stream_test_utils import final_answer
 from tests.external_dependency_unit.code_mode_helpers import (
     ChatLLM,
@@ -47,6 +47,7 @@ from tests.external_dependency_unit.integration_helpers import (
     link_persona,
     make_mcp_integration,
     set_policy,
+    stored_action_id,
 )
 from tests.external_dependency_unit.mcp_test_servers import (
     raw_results_app,
@@ -147,7 +148,7 @@ def _delete_integrations(db_session: Session) -> Generator[None, None, None]:
 def _persona(
     db_session: Session, user: User, server_url: str, tools: Sequence[str]
 ) -> tuple[Persona, str]:
-    integration, _ = make_mcp_integration(
+    integration, server = make_mcp_integration(
         db_session,
         server_url=server_url,
         name="raw",
@@ -184,9 +185,14 @@ def _persona(
     db_session.flush()
     link_persona(db_session, persona.id, integration.id)
     for name in tools:
-        set_policy(db_session, integration.id, name, IntegrationActionPolicyValue.ALLOW)
+        set_policy(
+            db_session,
+            integration.id,
+            stored_action_id(db_session, integration.id, name, mcp_server_id=server.id),
+            IntegrationActionPolicyValue.ALLOW,
+        )
     db_session.commit()
-    return persona, f"mcp__{integration.id}__raw"
+    return persona, f"mcp__{integration.name}"
 
 
 def _call(
@@ -206,7 +212,7 @@ def _call(
     llm = ChatLLM(
         [
             tool_step(
-                normalize_external_tool_name(f"{namespace}__{tool}"),
+                f"{namespace}__{tool}",
                 "c",
                 {},
             ),
@@ -232,6 +238,18 @@ def _call(
     return last_tool_text(llm, "c"), live, reloaded
 
 
+def _saved(file: ToolResultFile, kind: str) -> dict[str, JsonValue]:
+    return {
+        "file_id": file.file_id,
+        "name": file.name,
+        "mime_type": file.mime_type,
+        "note": IMAGE_NOTE
+        if kind == "image"
+        else f"The tool returned this {kind}. Onyx saved it as a chat file, "
+        "which the user can open. Its content is not shown to you.",
+    }
+
+
 def test_media_become_chat_files_that_only_the_chats_readers_open(
     db_session: Session, make_test_user: MakeTestUser, server_url: str
 ) -> None:
@@ -245,12 +263,6 @@ def test_media_become_chat_files_that_only_the_chats_readers_open(
         "Here is the chart.\n\n[resource file:///notes.txt]\nSales rose.\n\n"
         "link: https://example.com/q2 title: q2 description: The full report"
     )
-    assert model_view["media"] == [
-        "image image/png saved as the file 'media-2.png', which the user can open",
-        "audio audio/mpeg saved as the file 'media-3.mp3', which the user can open",
-        "resource application/pdf saved as the file 'q2.pdf', which the user can "
-        "open from file:///reports/q2.pdf",
-    ]
     # Host-only metadata stays out of the model's context.
     assert "secret-trace-id" not in text
 
@@ -260,6 +272,13 @@ def test_media_become_chat_files_that_only_the_chats_readers_open(
         ("media-2.png", "image/png"),
         ("media-3.mp3", "audio/mpeg"),
         ("q2.pdf", "application/pdf"),
+    ]
+    # The model reads the name, type and ID of each file, and no content.
+    image, audio, pdf = delta.files
+    assert model_view["media"] == [
+        _saved(image, "image"),
+        _saved(audio, "audio"),
+        {"uri": "file:///reports/q2.pdf", **_saved(pdf, "resource")},
     ]
     assert delta.file_ids == [f.file_id for f in delta.files]
     assert delta.data == model_view
@@ -287,17 +306,6 @@ def test_media_become_chat_files_that_only_the_chats_readers_open(
         pytest.param(
             "wrapped", {"structured_content": [1, 2]}, id="fastmcp-wrapped-value"
         ),
-        pytest.param(
-            "voice",
-            {
-                "tool_result": "",
-                "media": [
-                    "audio audio/wav saved as the file 'voice-1.wav', which the "
-                    "user can open"
-                ],
-            },
-            id="audio-file-extension",
-        ),
     ],
 )
 def test_structured_content_reaches_the_model_once(
@@ -313,6 +321,19 @@ def test_structured_content_reaches_the_model_once(
 
     assert json.loads(text) == expected
     assert [delta.data for delta in reloaded] == [expected]
+
+
+def test_an_audio_file_gets_the_extension_of_its_type(
+    db_session: Session, make_test_user: MakeTestUser, server_url: str
+) -> None:
+    user = make_test_user("typed-voice")
+
+    text, _live, _reloaded = _call(db_session, user, server_url, "voice")
+
+    model_view = json.loads(text)
+    assert model_view["tool_result"] == ""
+    [entry] = model_view["media"]
+    assert (entry["name"], entry["mime_type"]) == ("voice-1.wav", "audio/wav")
 
 
 def test_a_result_that_does_not_match_its_output_schema_succeeds(
@@ -378,7 +399,7 @@ def test_a_hard_deleted_chat_deletes_its_mcp_files(
     direct = ChatLLM(
         [
             tool_step(
-                normalize_external_tool_name(f"{namespace}__media"),
+                f"{namespace}__media",
                 "c",
                 {},
             ),

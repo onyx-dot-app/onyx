@@ -8,8 +8,6 @@ interface MessageSwitcherProps {
   handlePrevious: () => void;
   handleNext: () => void;
   disableForStreaming?: boolean;
-  /** Matches the row it sits in. `sm` also uses the larger body font. */
-  size: "xs" | "sm";
 }
 
 export default function MessageSwitcher({
@@ -18,31 +16,21 @@ export default function MessageSwitcher({
   handlePrevious,
   handleNext,
   disableForStreaming,
-  size,
 }: MessageSwitcherProps) {
   const t = useTranslations("chat.messages");
   const disabledTooltip = t("messageSwitcher.disabledWhileStreaming.tooltip");
-  const handle = (num: number, callback: () => void) =>
-    disableForStreaming
-      ? undefined
-      : currentPage === num
-        ? undefined
-        : callback;
-  const previous = handle(1, handlePrevious);
-  const next = handle(totalPages, handleNext);
-  const font = size === "sm" ? "main-ui-body" : "secondary-body";
-
   return (
     <div
       className="flex flex-row items-center gap-1"
       data-testid="MessageSwitcher/container"
     >
       <Button
-        disabled={disableForStreaming}
+        disabled={disableForStreaming || currentPage <= 1}
+        aria-label={t("messageSwitcher.previousButton.tooltip")}
         icon={SvgChevronLeft}
-        onClick={previous}
+        onClick={handlePrevious}
         prominence="tertiary"
-        size={size}
+        size="sm"
         tooltip={
           disableForStreaming
             ? disabledTooltip
@@ -51,23 +39,24 @@ export default function MessageSwitcher({
       />
 
       <div className="flex flex-row items-center justify-center">
-        <Text as="p" font={font} color="text-03">
+        <Text as="p" font="main-ui-body" color="text-03">
           {String(currentPage)}
         </Text>
-        <Text as="p" font={font} color="text-03">
+        <Text as="p" font="main-ui-body" color="text-03">
           /
         </Text>
-        <Text as="p" font={font} color="text-03">
+        <Text as="p" font="main-ui-body" color="text-03">
           {String(totalPages)}
         </Text>
       </div>
 
       <Button
-        disabled={disableForStreaming}
+        disabled={disableForStreaming || currentPage >= totalPages}
+        aria-label={t("messageSwitcher.nextButton.tooltip")}
         icon={SvgChevronRight}
-        onClick={next}
+        onClick={handleNext}
         prominence="tertiary"
-        size={size}
+        size="sm"
         tooltip={
           disableForStreaming
             ? disabledTooltip

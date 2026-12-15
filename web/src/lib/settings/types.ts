@@ -8,6 +8,8 @@ export enum ApplicationStatus {
   GATED_ACCESS = "gated_access",
   ACTIVE = "active",
   SEAT_LIMIT_EXCEEDED = "seat_limit_exceeded",
+  // Playground only: the week after the trial, before the data is deleted.
+  READ_ONLY = "read_only",
 }
 
 export enum QueryHistoryType {
@@ -115,6 +117,13 @@ export interface Settings {
   is_playground?: boolean;
   // The features the playground restricts. Empty off the playground.
   playground_restrictions?: PlaygroundRestrictedFeature[];
+  // The playground trial: when it ends and when the data is deleted after the
+  // read-only week (ISO 8601), the cal.com booking link for "Talk to sales",
+  // and whether a lead can be emailed. Unset off the playground.
+  playground_trial_end?: string | null;
+  playground_delete_at?: string | null;
+  playground_sales_cal_link?: string | null;
+  playground_sales_email_enabled?: boolean;
 
   version?: string | null;
   commit?: string | null;

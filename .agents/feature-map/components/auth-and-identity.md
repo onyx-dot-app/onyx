@@ -22,7 +22,8 @@ Business tier.
   email with no SSO, so the page cannot be used to find workspaces.
 - **The first person to register** in a new deployment or workspace becomes its
   admin. Later signups may need an invite, an allowed email domain or a
-  captcha.
+  captcha. On Onyx Cloud a new workspace can need a sign-up link from Onyx;
+  see "Sign-up codes" in [[multi-tenancy]].
 - **A session ends** in a way the user can tell apart. With the default Redis
   session store, log out, an admin password reset and an expired session each
   show a "session ended" message with its reason. A password change signs out
@@ -120,6 +121,27 @@ workspace, by membership first and verified domain second, and returns a
 short-lived signed workspace token that pins the next authorize call to that
 tenant. Mobile SSO puts its parameters in the signed OAuth state and returns a
 one-time PKCE-bound code to the app (`auth/mobile_sso/`, [[mobile-app]]).
+
+The OAuth and OIDC callback routes in the web app use one helper to call the
+backend and send the browser on
+(`web/src/app/auth/ssoCallbackSS.ts:finishSsoCallback`).
+
+On the playground, a Google sign-in can build a new workspace, and that takes
+minutes. So the Google sign-in shows a progress page first:
+
+1. When the sign-in starts, the backend adds a flag to the signed state
+   (`onyx/auth/users.py:PROGRESS_PAGE_STATE_KEY`).
+2. When Google sends the browser back, the callback route sees the flag. It
+   keeps Google's code and state in a cookie for five minutes and sends the
+   browser to `/auth/oauth/finishing`.
+3. That page shows the progress screen and calls the callback route again. The
+   route finishes the sign-in with the kept code and state.
+
+The code and state wait in a cookie, not in the page URL, because analytics
+records page URLs. Each sign-in gets its own cookie, so two tabs do not mix. If
+the code and state are too long for a cookie, the sign-in skips the progress
+page.
+
 The custom login's token refresh
 (`backend/ee/onyx/server/enterprise_settings/api.py:refresh_access_token`) sits
 in the enterprise settings router, but it is an identity rule: `_caller_owns_subject`
@@ -153,7 +175,12 @@ Onyx long term. Below the `lg` breakpoint the panel hides and the form shows a
 short facts line and the long-term links. The link opens a web page
 (`web/src/app/auth/magic-link/MagicLinkRedeem.tsx`) that POSTs the token once,
 so a mail scanner that fetches the link cannot use it up; it shows the
-playground's join-or-new question itself. The request sets an HttpOnly cookie in
+playground's join-or-new question itself. While the POST runs, the playground
+page says the workspace is being set up, because a sign-up without a ready
+tenant builds one inside the request
+(`web/src/sections/auth/SignInProgress.tsx`). On the playground a gateway
+timeout opens `PLAYGROUND_STILL_BUILDING` on `/auth/error` (`web/src/lib/auth/utils.ts:signInFailureCode`), because the
+build goes on on the server. The request sets an HttpOnly cookie in
 the asking browser and the record keeps its hash
 (`onyx/auth/magic_link.py:opened_where_requested`). Redeeming in that browser
 signs in at once; anywhere else the route answers `confirm_email` without using

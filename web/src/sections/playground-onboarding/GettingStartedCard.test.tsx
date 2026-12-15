@@ -108,8 +108,8 @@ describe("getting started card", () => {
     expect(href("Connect a source")).toBe("/admin/connectors");
     expect(href("Ask a question")).toBe("/app");
     expect(href("Build an agent")).toBe("/app/agents");
-    expect(href("Schedule a weekly task")).toBe(
-      "/app/scheduled-tasks/new?template=teamUpdate"
+    expect(href("Schedule a weekly automation")).toBe(
+      "/app/automations/new?template=teamUpdate"
     );
     expect(href("Invite a teammate")).toBe("/admin/users");
     const file = new URL(href("Make a file") ?? "", "http://localhost");
@@ -133,8 +133,8 @@ describe("getting started card", () => {
     expect(
       screen.getByText("A Friday digest of customer feedback")
     ).toBeVisible();
-    expect(href("Schedule a weekly task")).toBe(
-      "/app/scheduled-tasks/new?template=customerFeedback"
+    expect(href("Schedule a weekly automation")).toBe(
+      "/app/automations/new?template=customerFeedback"
     );
   });
 

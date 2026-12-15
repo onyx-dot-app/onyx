@@ -73,12 +73,6 @@ const nextConfig = {
   },
   async rewrites() {
     return [
-      // Integration OAuth apps are registered with this redirect URI, so it
-      // stays. Proxy still sees this path.
-      {
-        source: "/craft/v1/apps/oauth/callback",
-        destination: "/mcp/oauth/callback",
-      },
       // The chat browser's websocket: in dev the page's
       // origin passes the upgrade and the auth cookie on to the backend
       {
@@ -125,6 +119,20 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      // Scheduled tasks are now automations. Notifications and saved links
+      // still use the old pages; an automation keeps its id.
+      {
+        source: "/app/scheduled-tasks/:path*",
+        destination: "/app/automations/:path*",
+        permanent: false,
+      },
+      // A shared chat opens in the chat's page. Share links sent before the
+      // change keep working; the query (a file link's artifact) carries over.
+      {
+        source: "/app/shared/:chatId",
+        destination: "/app?sharedChatId=:chatId",
+        permanent: false,
+      },
       {
         source: "/chat",
         destination: "/app",
@@ -229,28 +237,28 @@ const nextConfig = {
         destination: "/app/customize/integrations",
         permanent: false,
       },
-      // Craft was removed. Its task pages go to Scheduled Tasks (a task keeps
+      // Craft was removed. Its task pages go to Automations (a task keeps
       // its id), its skill and plugin pages to Customize, its app pages to
       // Integrations, its admin pages to Chat Preferences, and the rest to
-      // chat. The OAuth callback above is a rewrite and must not redirect.
+      // chat.
       {
         source: "/craft/v1/tasks",
-        destination: "/app/scheduled-tasks",
+        destination: "/app/automations",
         permanent: false,
       },
       {
         source: "/craft/v1/tasks/new",
-        destination: "/app/scheduled-tasks/new",
+        destination: "/app/automations/new",
         permanent: false,
       },
       {
         source: "/craft/v1/tasks/:taskId",
-        destination: "/app/scheduled-tasks/:taskId",
+        destination: "/app/automations/:taskId",
         permanent: false,
       },
       {
         source: "/craft/v1/tasks/:taskId/edit",
-        destination: "/app/scheduled-tasks/:taskId/edit",
+        destination: "/app/automations/:taskId/edit",
         permanent: false,
       },
       {
@@ -269,7 +277,7 @@ const nextConfig = {
         permanent: false,
       },
       {
-        source: "/craft/:path((?!v1/apps/oauth/callback$).*)",
+        source: "/craft/:path*",
         destination: "/app",
         permanent: false,
       },

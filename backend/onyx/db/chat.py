@@ -166,6 +166,18 @@ def session_descendants(root_id: UUID | None = None) -> CTE:
     )
 
 
+def get_latest_chat_message_id(
+    chat_session_id: UUID, db_session: Session
+) -> int | None:
+    """The id of the session's newest message, on any branch. It rises with
+    each question, answer and regeneration."""
+    return db_session.scalar(
+        select(func.max(ChatMessage.id)).where(
+            ChatMessage.chat_session_id == chat_session_id
+        )
+    )
+
+
 def get_chat_session_by_id(
     chat_session_id: UUID,
     user_id: UUID | None,
@@ -1045,7 +1057,12 @@ def add_chats_to_session_from_slack_thread(
             chat_session_id=new_chat_session_id,
             parent_message=new_root_message,
             message=chat_message.message,
-            files=chat_message.files,
+            # The copy has no tool calls, and each chat's delete deletes the
+            # tool files that it lists, so the copy lists none.
+            files=[
+                file for file in chat_message.files or [] if not file.get("tool_output")
+            ]
+            or None,
             error=chat_message.error,
             token_count=chat_message.token_count,
             message_type=chat_message.message_type,
@@ -2458,6 +2475,27 @@ def _raise_tool_options_too_large() -> NoReturn:
     )
 
 
+def check_tool_options_size(tool_options: ToolOptions) -> None:
+    """Refuse tool options with a list or a JSON form over the limits."""
+    filters = tool_options.internal_search_filters
+    item_lists = [
+        tool_options.allowed,
+        *(
+            items
+            for entry in tool_options.allowed or []
+            if isinstance(entry, IntegrationEntry)
+            for items in (entry.action_ids, entry.actions)
+        ),
+        filters.source_type if filters else None,
+        filters.document_set if filters else None,
+        filters.tags if filters else None,
+    ]
+    if any(len(items) > MAX_TOOL_OPTIONS_ITEMS for items in item_lists if items):
+        _raise_tool_options_too_large()
+    if len(tool_options.model_dump_json().encode()) > MAX_TOOL_OPTIONS_BYTES:
+        _raise_tool_options_too_large()
+
+
 def get_saved_tool_options(
     db_session: Session, chat_session_id: UUID
 ) -> ToolOptions | None:
@@ -2488,20 +2526,8 @@ def set_chat_session_tool_options__no_commit(
         chat_session.incognito_record_mode
     ):
         return None
+    check_tool_options_size(tool_options)
     filters = tool_options.internal_search_filters
-    item_lists = [
-        tool_options.allowed,
-        *(
-            entry.actions
-            for entry in tool_options.allowed or []
-            if isinstance(entry, IntegrationEntry)
-        ),
-        filters.source_type if filters else None,
-        filters.document_set if filters else None,
-        filters.tags if filters else None,
-    ]
-    if any(len(items) > MAX_TOOL_OPTIONS_ITEMS for items in item_lists if items):
-        _raise_tool_options_too_large()
     require_document_set_access(
         db_session, filters.document_set if filters else None, user
     )
@@ -2591,6 +2617,9 @@ def create_new_chat_message(
     commit: bool = True,
     reserved_message_id: int | None = None,
     reasoning_tokens: str | None = None,
+    # False for a queued message that becomes its turn's message: its
+    # submission already moved the chat, and a later chat must stay newer.
+    update_recency: bool = True,
 ) -> ChatMessage:
     if reserved_message_id is not None:
         existing_message = db_session.query(ChatMessage).get(reserved_message_id)
@@ -2627,6 +2656,10 @@ def create_new_chat_message(
     db_session.flush()
 
     parent_message.latest_child_message_id = new_chat_message.id
+    # A user's message is the chat's activity: the sidebar orders chats by it
+    # (`time_updated`). Other writes to the chat, such as a rename, leave it.
+    if message_type == MessageType.USER and update_recency:
+        update_chat_session_updated_at_timestamp(chat_session_id, db_session)
     if commit:
         db_session.commit()
 
@@ -2941,8 +2974,9 @@ def update_chat_session_updated_at_timestamp(
     chat_session_id: UUID, db_session: Session
 ) -> None:
     """
-    Explicitly update the timestamp on a chat session without modifying other fields.
-    This is useful when adding messages to a chat session to reflect recent activity.
+    Set a chat session's `time_updated` to now: its last activity, by which the
+    sidebar orders chats. A new user message, sent or queued, calls it; nothing
+    else moves it.
     """
 
     # Direct SQL update to avoid loading the entire object if it's not already loaded
@@ -3144,9 +3178,7 @@ def reserve_stream_id(db_session: Session) -> int:
     continues a suspended response. It comes from the message ID sequence, so
     it never equals another stream's ID, which is a message ID."""
     stream_id = db_session.scalar(
-        select(
-            func.nextval(func.pg_get_serial_sequence(ChatMessage.__tablename__, "id"))
-        )
+        select(ChatMessage.__table__.c.id.default.next_value())
     )
     if stream_id is None:
         raise RuntimeError("The message ID sequence returned no value")
@@ -3506,6 +3538,13 @@ def response_invocation(response: ChatMessage) -> ToolCall | None:
     return question.invoking_tool_call if question is not None else None
 
 
+# Correlates with the enclosing query's ChatMessage.
+_DELIVERS_RESULT = exists().where(
+    ChatInput.source == InputSource.AGENT_RESULT,
+    ChatInput.source_response_id == ChatMessage.id,
+)
+
+
 def _response_ancestry_select() -> Select:
     question = aliased(ChatMessage)
     spawning_response = aliased(ChatMessage)
@@ -3518,6 +3557,7 @@ def _response_ancestry_select() -> Select:
             spawning_response.chat_session_id.label("parent_session_id"),
             ToolCall.parent_chat_message_id.label("parent_response_id"),
             question.parent_message_id.label("previous_response_id"),
+            _DELIVERS_RESULT.label("delivers_result"),
         )
         .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
         .outerjoin(question, question.id == ChatMessage.parent_message_id)
@@ -3559,6 +3599,34 @@ def response_invocation_chain(
     if rows and rows[-1].spawned_by_message_id is not None:
         raise ValueError("Child response is missing its invocation")
     return rows
+
+
+def foreground_tree_response_ids(
+    db_session: Session, response_ids: Collection[int]
+) -> set[int]:
+    """The responses, and the responses that their tool calls started, at any
+    depth, except background runs and the responses below them.
+
+    It reads the invocation links of `response_invocation_chain` in the other
+    direction. They are saved when a child run starts, so the tree includes
+    the agents of a run that still runs.
+    """
+    tree = (
+        _response_ancestry_select()
+        .where(ChatMessage.id.in_(response_ids))
+        .cte("foreground_tree", recursive=True)
+    )
+    # UNION stops the walk if corrupt links repeat a row.
+    tree = tree.union(
+        _response_ancestry_select()
+        .join(tree, ToolCall.parent_chat_message_id == tree.c.message_id)
+        .where(
+            ChatSession.spawned_by_message_id.is_not(None),
+            ChatMessage.id > tree.c.message_id,
+            ~_DELIVERS_RESULT,
+        )
+    )
+    return set(db_session.scalars(select(tree.c.message_id)))
 
 
 def ownership_root_id(db_session: Session, response_id: int) -> int | None:

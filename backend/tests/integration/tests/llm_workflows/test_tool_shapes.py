@@ -271,10 +271,18 @@ def test_each_family_calls_agents_skills_and_pages_by_its_own_shape(
 
     # Agents: each family's names and arguments; only the default family
     # has a wait tool, and only its root prompt names one.
-    assert _arguments(openai_tools, "spawn_agent") == {"task_name", "message"}
+    assert _arguments(openai_tools, "spawn_agent") == {
+        "task_name",
+        "message",
+        "agent_type",
+    }
     assert _arguments(openai_tools, "send_message") == {"target", "message", "delivery"}
     assert _arguments(openai_tools, "wait_agent") == {"targets"}
-    assert _arguments(claude_tools, "agent") == {"description", "prompt"}
+    assert _arguments(claude_tools, "agent") == {
+        "description",
+        "prompt",
+        "subagent_type",
+    }
     assert _arguments(claude_tools, "send_message") == {"to", "message", "delivery"}
     assert "Call `wait_agent` to wait for them." in openai_request.prompt_text
     assert "wait_agent" not in claude_request.prompt_text

@@ -1414,6 +1414,41 @@ describe("connector page status cards", () => {
     ).toBeInTheDocument();
   });
 
+  it("shrinks the header and back link to the column width when the Activities panel is hidden", async () => {
+    const user = setupUser();
+    await renderPage();
+    await loaded();
+    await settle();
+
+    const hide = copy("admin.connector.statusCard.actions.hideActivities");
+    const show = copy("admin.connector.statusCard.actions.showActivities");
+    const header = screen
+      .getByLabelText("admin-page-title")
+      .closest('[class~="z-settings-header"]');
+    expect(header).not.toBeNull();
+    const backLink = screen.getByRole("link", { name: /All Connectors/ });
+    const columnCap = "@min-[53rem]/settings-page:max-w-(--app-container-sm)";
+
+    expect(header).not.toHaveClass(columnCap);
+    expect(backLink.closest(`[class~="${columnCap}"]`)).toBeNull();
+
+    const [indexingCard] = await screen.findAllByTestId("status-card");
+    await user.click(within(indexingCard!).getByRole("button", { name: hide }));
+
+    await waitFor(() => expect(header).toHaveClass(columnCap));
+    expect(header).toHaveClass("mx-auto");
+    expect(backLink.closest(`[class~="${columnCap}"]`)).not.toBeNull();
+
+    await user.click(
+      within(screen.getAllByTestId("status-card")[0]!).getByRole("button", {
+        name: show,
+      })
+    );
+
+    await waitFor(() => expect(header).not.toHaveClass(columnCap));
+    expect(backLink.closest(`[class~="${columnCap}"]`)).toBeNull();
+  });
+
   it("Back to the plain address returns to the default tab with no run open", async () => {
     const { rerenderPage } = await renderPage({
       runs: [indexRun(1), indexRun(2)],

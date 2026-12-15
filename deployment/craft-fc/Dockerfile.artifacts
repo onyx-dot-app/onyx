@@ -12,8 +12,8 @@
 
 ARG BASE_IMAGE_REGISTRY=docker.io
 
-ARG KERNEL_TAG=kernel6.18-6.18.62-127.179.amzn2023
-ARG KERNEL_COMMIT=b7522fb67989bd879de78486e9e253fd2f21f1dd
+ARG KERNEL_TAG=kernel6.18-6.18.65-133.194.amzn2023
+ARG KERNEL_COMMIT=7201440c2ae0295ea489720b5328b52efe6e785d
 ARG KERNEL_REPO=https://github.com/amazonlinux/linux.git
 
 ARG FC_VERSION=v1.17.0
@@ -72,7 +72,7 @@ COPY kernel/config-fragment /src/config-fragment
 
 # olddefconfig silently drops a fragment setting whose dependencies are not met,
 # so check that every fragment line is in the final .config.
-# LOCALVERSION is set but empty, so the release is 6.18.62, not 6.18.62+ (the
+# LOCALVERSION is set but empty, so the release is 6.18.65, not 6.18.65+ (the
 # "+" marks a git tree that is not at a release tag).
 FROM kernel-source AS kernel
 ARG BUILDARCH

@@ -3,13 +3,16 @@ import { unified } from "unified";
 import remarkParse from "remark-parse";
 import type { Message } from "@/app/app/types";
 import { PacketType } from "@/app/app/services/streamingModels";
-import { prepareAnswerMarkdown } from "@/lib/answerText/utils";
+import {
+  prepareAnswerMarkdown,
+  stripPartialCitations,
+} from "@/lib/answerText/utils";
 import { ANSWER_REMARK_PLUGINS } from "@/lib/answerText/remarkPlugins";
+import { readMermaidFenceState } from "@/lib/answerText/remarkMermaidFences";
 import type { MarkdownAstNode } from "@/lib/answerText/remarkGithubAlerts";
-import { stripPartialCitations } from "@/lib/timeline/chat/message/messageComponents/markdownUtils";
 import { getMultiModelChildren } from "@/lib/timeline/chat/message/multiModel";
 import { messageRowId } from "@/lib/chat/rowIds";
-import { MENTION_TRIGGER, placeMentions } from "@/lib/chat/mentions";
+import { userMessageParts } from "@/lib/chat/userMessageParts";
 import type { ComposedMention } from "@/lib/chat/types";
 import { readToolQuestions } from "@/lib/chat/toolQuestions";
 import { extractChatImageFileId } from "@/app/app/components/files/images/utils";
@@ -132,19 +135,22 @@ function isLinkWithoutText(node: MarkdownAstNode): boolean {
 export function answerFindSegments(
   content: string,
   {
-    includeMath = false,
+    includeRenderedSource = false,
     joinInline = false,
   }: {
-    /** Keep math source as text (find skips it). */
-    includeMath?: boolean;
+    /** Keep the source of math and diagrams as text (find skips them). */
+    includeRenderedSource?: boolean;
     /** A skipped inline node (a citation) does not split the run, and a
      * space before it goes when punctuation follows: "Done [1]." reads
      * "Done.". */
     joinInline?: boolean;
   } = {}
 ): string[] {
+  const markdown = prepareAnswerMarkdown(stripPartialCitations(content));
+  // `remarkMermaidFences` reads the source.
   const tree: MarkdownAstNode = answerParser.runSync(
-    answerParser.parse(prepareAnswerMarkdown(stripPartialCitations(content)))
+    answerParser.parse(markdown),
+    markdown
   );
   const segments: string[] = [];
   let text = "";
@@ -154,12 +160,12 @@ export function answerFindSegments(
     text = "";
   };
   const visit = (node: MarkdownAstNode) => {
-    if (includeMath && node.type === "inlineMath") {
+    if (includeRenderedSource && node.type === "inlineMath") {
       text += (node.value ?? "").replace(/\r?\n/g, " ");
       return;
     }
     // Block math is its own run, so two formulas never merge.
-    if (includeMath && node.type === "math") {
+    if (includeRenderedSource && node.type === "math") {
       flush();
       text += (node.value ?? "").replace(/\r?\n/g, " ");
       flush();
@@ -181,8 +187,14 @@ export function answerFindSegments(
     }
     if (node.type === "code") {
       flush();
+      // A closed Mermaid fence shows as a diagram, which find skips like math.
+      if (
+        !includeRenderedSource &&
+        readMermaidFenceState(node.data?.hProperties?.dataMermaid) === "closed"
+      )
+        return;
       // A code block shows one row per line.
-      for (const line of (node.value ?? "").split("\n")) {
+      for (const line of (node.value ?? "").split(/\r\n?|\n/)) {
         if (line) segments.push(line);
       }
       return;
@@ -209,10 +221,13 @@ export function answerFindSegments(
   return segments;
 }
 
-/** An answer as one line of the text it shows, for a summary. Math keeps
- * its source, which reads better than nothing. */
+/** An answer as one line of the text it shows, for a summary. Math and
+ * diagrams keep their source, which reads better than nothing. */
 export function answerPlainText(content: string): string {
-  return answerFindSegments(content, { includeMath: true, joinInline: true })
+  return answerFindSegments(content, {
+    includeRenderedSource: true,
+    joinInline: true,
+  })
     .join(" ")
     .replace(/\s+/g, " ")
     .trim();
@@ -232,17 +247,24 @@ function userSegments(
   text: string,
   mentions: readonly ComposedMention[] | undefined
 ): string[] {
-  const segments: string[] = [];
-  let start = 0;
-  for (const mention of placeMentions(text, mentions ?? [])) {
-    segments.push(text.slice(start, mention.index));
-    segments.push(mention.name);
-    start = mention.index + MENTION_TRIGGER.length + mention.name.length;
-  }
-  segments.push(text.slice(start));
-  return segments
-    .map((segment) => segment.replace(/\r?\n/g, " "))
-    .filter((segment) => segment.length > 0);
+  return userMessageParts(text, mentions).flatMap((part) => {
+    if (part.kind === "code")
+      return part.text.split(/\r\n?|\n/).filter(Boolean);
+    return part.inline.map((run) =>
+      typeof run === "string" ? run.replace(/\r\n?|\n/g, " ") : run.name
+    );
+  });
+}
+
+// A new assistant packet can rebuild the find index while all earlier prompts are unchanged.
+const userSegmentsByMessage = new WeakMap<Message, string[]>();
+
+function cachedUserSegments(message: Message): string[] {
+  const cached = userSegmentsByMessage.get(message);
+  if (cached) return cached;
+  const segments = userSegments(message.message, message.mentions);
+  userSegmentsByMessage.set(message, segments);
+  return segments;
 }
 
 /**
@@ -376,7 +398,7 @@ export function chatFindTexts(
         scopeKey: chatFindTextKey("user", message.nodeId),
         rowId,
         messageIndex,
-        segments: userSegments(message.message, message.mentions),
+        segments: cachedUserSegments(message),
       });
       const answers = messageTree
         ? getMultiModelChildren(message, messageTree)

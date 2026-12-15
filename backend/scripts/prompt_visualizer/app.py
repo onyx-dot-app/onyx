@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from difflib import unified_diff
 from pathlib import Path
 from trace import Trace
-from typing import Literal, NamedTuple
+from typing import NamedTuple
 from urllib.parse import urlencode
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -19,11 +19,6 @@ from scripts.prompt_visualizer.preview import (
     MCP_LOOKUP,
     STAGES,
     preview,
-)
-from scripts.prompt_visualizer.research import (
-    RESEARCH_SOURCES,
-    RESEARCH_STAGES,
-    research_preview,
 )
 
 from onyx.agents.compaction import (
@@ -191,25 +186,6 @@ SAMPLE_FLOWS = (
         ),
     ),
 )
-RESEARCH_FLOWS = (
-    SampleFlow(
-        "Research a question",
-        (
-            SamplePath("Start with a question", 0, {}),
-            SamplePath(
-                "Plan after a clarification",
-                1,
-                {"Planning route": "After user clarification"},
-            ),
-            SamplePath(
-                "Inspect a web search result",
-                3,
-                {"Research sources": "Web only", "Worker step": "After search"},
-            ),
-            SamplePath("Report at the time limit", 4, {"Report trigger": "Time limit"}),
-        ),
-    ),
-)
 SOURCES = (
     (
         combine_chat_instructions,
@@ -288,38 +264,30 @@ def logotype() -> FileResponse:
 @app.get("/", response_class=HTMLResponse)
 async def viewer(
     request: Request,
-    harness: Literal["chat", "research"] = "chat",
     stage: int = Query(0, ge=0),
     final: bool = False,
     setting: str | None = None,
 ) -> HTMLResponse:
-    is_chat = harness == "chat"
-    stages = STAGES if is_chat else RESEARCH_STAGES
-    if stage >= len(stages):
-        raise HTTPException(422, detail="Unknown stage for the selected harness")
-    build = preview if is_chat else research_preview
-    source_groups = SOURCES if is_chat else RESEARCH_SOURCES
+    if stage >= len(STAGES):
+        raise HTTPException(422, detail="Unknown stage")
     graph_groups = [
         {
             key: options
             for key, options in group.items()
             if key not in ENABLED_VALUES and key != "Code mode"
         }
-        for _, _, group in stages
+        for _, _, group in STAGES
     ]
-    options = {key: values for _, _, group in stages for key, values in group.items()}
+    options = {key: values for _, _, group in STAGES for key, values in group.items()}
     choices = selected_choices(request.query_params, options)
     defaults = {key: values[0] for key, values in options.items()}
     overrides = {key: value for key, value in choices.items() if value != defaults[key]}
-    sample_flows = SAMPLE_FLOWS if is_chat else RESEARCH_FLOWS
     scenario = {key: value for key, value in overrides.items() if key != "Code mode"}
 
     def sample_path_url(path: SamplePath) -> str:
         params = {"stage": str(path.stage), **path.settings}
-        if is_chat and "Code mode" in overrides:
+        if "Code mode" in overrides:
             params["Code mode"] = overrides["Code mode"]
-        if not is_chat:
-            params["harness"] = harness
         if path.final_tools:
             params["final"] = "true"
         return "?" + urlencode(params) + ("#tools" if path.final_tools else "")
@@ -327,7 +295,7 @@ async def viewer(
     active_flow, active_path = next(
         (
             (flow, path)
-            for flow in sample_flows
+            for flow in SAMPLE_FLOWS
             for path in flow.paths
             if path.settings == scenario
         ),
@@ -346,8 +314,6 @@ async def viewer(
         final: bool = final,
     ) -> str:
         params = {"stage": str(stage)}
-        if not is_chat:
-            params["harness"] = harness
         if setting is not None and setting in graph_groups[stage]:
             params["setting"] = setting
         if final:
@@ -368,11 +334,11 @@ async def viewer(
 
     trace = Trace(count=True, trace=False)
     # Complete the synchronous preview in this local server before handling another request.
-    viewed_stage = len(stages) - 1 if final else stage
-    messages, tools, config, options = trace.runfunc(build, viewed_stage, choices)
+    viewed_stage = len(STAGES) - 1 if final else stage
+    messages, tools, config, options = trace.runfunc(preview, viewed_stage, choices)
     counts = trace.results().counts
     sources = []
-    for func in source_groups[viewed_stage]:
+    for func in SOURCES[viewed_stage]:
         lines, start = inspect.getsourcelines(func)
         path = inspect.getfile(func)
         sources.append(
@@ -403,13 +369,13 @@ async def viewer(
         request_fields["parallel_tool_calls"] = True
     changes = []
     if viewed_stage:
-        previous = message_payloads(build(viewed_stage - 1, choices)[0])
+        previous = message_payloads(preview(viewed_stage - 1, choices)[0])
         changes = list(
             unified_diff(
                 message_lines(previous),
                 message_lines(rendered),
-                fromfile=stages[viewed_stage - 1][0],
-                tofile=stages[viewed_stage][0],
+                fromfile=STAGES[viewed_stage - 1][0],
+                tofile=STAGES[viewed_stage][0],
                 n=1,
                 lineterm="",
             )
@@ -417,10 +383,7 @@ async def viewer(
     code_tool = next((tool for tool in tools if isinstance(tool, CodeModeTool)), None)
     return HTMLResponse(
         TEMPLATES.get_template("viewer.html").render(
-            stages=stages,
-            harness=harness,
-            chat_url="?",
-            research_url="?harness=research",
+            stages=STAGES,
             sample_path_url=sample_path_url,
             path_url=path_url,
             selected_setting=selected_setting,
@@ -428,14 +391,14 @@ async def viewer(
             enabled_values=ENABLED_VALUES,
             toggle_group={
                 key: options
-                for key, options in stages[stage][2].items()
+                for key, options in STAGES[stage][2].items()
                 if key in ENABLED_VALUES
             },
             stage=stage,
             final=final,
             choices=choices,
             overrides=overrides,
-            sample_flows=sample_flows,
+            sample_flows=SAMPLE_FLOWS,
             active_flow=active_flow,
             active_path=active_path,
             sources=sources,

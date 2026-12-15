@@ -41,6 +41,7 @@ from onyx.llm.constants import LlmProviderNames
 from onyx.onyxbot.slack.listener import process_message
 from onyx.onyxbot.slack.models import ChannelType
 from onyx.tools.built_in_tools import SearchTool
+from tests.common.models import CI_OPENAI_MODEL
 from tests.external_dependency_unit.conftest import create_test_user
 from tests.utils.secret_names import TestSecret
 
@@ -306,6 +307,12 @@ class TestSlackBotFederatedSearch:
             patch("onyx.context.search.federated.slack_search.query_slack"),
             patch("onyx.onyxbot.slack.listener.get_channel_type_from_id"),
             patch("onyx.context.search.utils.get_query_embeddings"),
+            # Isolate from Connector rows left in the shared DB by earlier tests
+            # so auto-detected source scope cannot exclude federated Slack search.
+            patch(
+                "onyx.tools.tool_implementations.search.search_tool.fetch_unique_document_sources",
+                return_value=[],
+            ),
         ]
 
         started_patches = [p.start() for p in patches]
@@ -441,10 +448,10 @@ class TestSlackBotFederatedSearch:
                 is_public=True,
                 model_configurations=[
                     ModelConfigurationUpsertRequest(
-                        name="gpt-6-luna",
+                        name=CI_OPENAI_MODEL,
                         is_enabled=True,
                         max_input_tokens=None,
-                        display_name="gpt-6-luna",
+                        display_name=CI_OPENAI_MODEL,
                     ),
                 ],
             ),
@@ -455,7 +462,7 @@ class TestSlackBotFederatedSearch:
             db_session=db_session,
             role=ModelRole.CHAT,
             provider_id=provider_view.id,
-            model_name="gpt-6-luna",
+            model_name=CI_OPENAI_MODEL,
         )
 
     def _teardown_common_mocks(self, patches: list) -> None:

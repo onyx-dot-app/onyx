@@ -10,7 +10,6 @@ from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import IntegrationKind
 from onyx.db.integration import get_integration_by_id
 from onyx.db.users import fetch_user_by_id
-from onyx.external_apps.matching.engine import GatedTarget
 from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connections import ConnectionProblem
 from onyx.sandbox_proxy.credential_injection import (
@@ -18,6 +17,7 @@ from onyx.sandbox_proxy.credential_injection import (
     CredentialUnavailableError,
 )
 from onyx.sandbox_proxy.logging_utils import short_log_id
+from onyx.sandbox_proxy.matching import GatedTarget
 from onyx.sandbox_proxy.mcp_jsonrpc import classify_mcp_request
 from onyx.sandbox_proxy.models import InjectionContext, McpRpcKind
 from onyx.sandbox_proxy.resolvers.mcp_matching import (
@@ -120,7 +120,7 @@ class IntegrationResolver(CredentialResolver):
     ) -> dict[str, str]:
         with get_session_with_tenant(tenant_id=sandbox.tenant_id) as db:
             integration = get_integration_by_id(target.integration_id, db)
-            if integration is None or not integration.enabled:
+            if integration is None:
                 raise CredentialUnavailableError(
                     f"integration {target.integration_id} is no longer available",
                     sandbox_detail=f'"{target.app_name}" is no longer available.',

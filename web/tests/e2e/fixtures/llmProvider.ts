@@ -20,7 +20,7 @@
  * - Cleans up the provider after all tests in the file complete
  */
 
-import { test as base, expect } from "@playwright/test";
+import { test as base, expect } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 

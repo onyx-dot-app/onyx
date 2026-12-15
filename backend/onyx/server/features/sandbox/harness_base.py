@@ -84,6 +84,7 @@ AGENT_FILES_DIR = f"{CHAT_FILES_DIR}/agent"
 # clean it up.
 ARTIFACT_FILES_DIR = f"{CHAT_FILES_DIR}/artifacts"
 SEARCH_FILES_DIR = f"{CHAT_FILES_DIR}/search"
+TOOL_FILES_DIR = f"{CHAT_FILES_DIR}/tools"
 # The longest file name, in UTF-8 bytes, of the VM's file system.
 _MAX_NAME_BYTES = 255
 _MAX_NAME_CHARS = 200

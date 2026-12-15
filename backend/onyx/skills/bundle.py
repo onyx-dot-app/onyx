@@ -258,6 +258,12 @@ def read_stored_bundle_text(zip_bytes: bytes, path: str) -> str | None:
             raise OnyxError(
                 OnyxErrorCode.INTERNAL_ERROR, f"Stored file '{path}' is unreadable."
             ) from exc
+    return shown_file_text(data)
+
+
+def shown_file_text(data: bytes) -> str | None:
+    """A file's text as a skill page shows it. None when the file is binary.
+    The caller checks ``SHOWN_FILE_MAX_BYTES`` before it reads the file."""
     if b"\x00" in data:
         return None
     try:

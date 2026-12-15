@@ -680,7 +680,7 @@ def test_provider_context_rejection_preserves_execution_settings(
             stall_timeout_s=23,
             total_timeout_s=71,
             user_identity=identity,
-            flow=LLMFlow.RESEARCH_AGENT,
+            flow=LLMFlow.CHAT_RESPONSE,
             content_mode=TraceContentMode.METADATA_ONLY,
         ),
         feature=RunHooks(prepare_step=prepare),
@@ -700,9 +700,9 @@ def test_provider_context_rejection_preserves_execution_settings(
     assert ends[0].message.thinking == ""
     assert prepared == [0]
     assert [context.flow for context in model.contexts] == [
-        LLMFlow.RESEARCH_AGENT,
+        LLMFlow.CHAT_RESPONSE,
         LLMFlow.CHAT_HISTORY_SUMMARIZATION,
-        LLMFlow.RESEARCH_AGENT,
+        LLMFlow.CHAT_RESPONSE,
     ]
     for context in model.contexts:
         assert context.cancellation is run.cancellation_signal
@@ -722,7 +722,7 @@ def test_provider_context_rejection_preserves_execution_settings(
 
     assert agent.generation_context.cancellation is default_signal
     assert agent.generation_context.stall_timeout_s == 23
-    assert agent.generation_context.flow == LLMFlow.RESEARCH_AGENT
+    assert agent.generation_context.flow == LLMFlow.CHAT_RESPONSE
 
 
 def test_step_timeout_override_does_not_change_later_steps() -> None:

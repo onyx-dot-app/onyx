@@ -40,7 +40,7 @@ export function builtinFixture(over: Partial<BuiltinSkill> = {}): BuiltinSkill {
     needed_count: 0,
     integration_ids: [],
     plugin: null,
-    marketplace: null,
+    marketplace: ONYX_MARKETPLACE,
     content_locked: false,
     ...over,
   };
@@ -90,6 +90,15 @@ export function customFixture(over: Partial<CustomSkill> = {}): CustomSkill {
     ...over,
   };
 }
+
+/** The marketplace of every built-in. */
+export const ONYX_MARKETPLACE: SkillMarketplace = {
+  id: "onyx",
+  name: "Onyx",
+  kind: "onyx",
+  repository: null,
+  personal: false,
+};
 
 /** The Organization library, as `GET /api/plugins` names it. */
 export const ORGANIZATION_LIBRARY: SkillMarketplace = {

@@ -12,19 +12,20 @@ Both paddings move together. A card inside a modal, popover or toast uses `outer
 
 ## Props
 
-| Prop             | Type                                                                    | Default     | Description                                                                                |
-| ---------------- | ----------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------ |
-| `variant`        | `"default" \| "info" \| "success" \| "warning" \| "pending" \| "queued" \| "error"` | `"default"` | Visual variant (controls background, border, and icon)                                     |
-| `icon`           | `IconFunctionComponent`                                                 | per variant | Override the default variant icon                                                          |
-| `title`          | `string \| RichStr`                                                     | —           | Main title text                                                                            |
-| `description`    | `string \| RichStr`                                                     | —           | Description below the title                                                                |
-| `outerPadding`   | `1 \| 2`                                                                | `2`         | Padding around the outer card, as a spacing step (`N / 4` rem). Narrowed to two densities. |
-| `innerPadding`   | `1 \| 2`                                                                | `2`         | Padding around the header Content area, as a spacing step (`N / 4` rem). Narrowed to two densities. |
-| `contentPadding` | `0 \| 0.5 \| 1 \| 2`                                                     | `0`         | Padding of the `ContentAction` itself, inside `innerPadding`, as a spacing step.            |
-| `shadow`         | `ShadowVariants`                                                        | `"none"`    | Drop-shadow depth of the card, passed to `Card` (`"none"`, `"sm"`, `"md"`, `"lg"`).          |
-| `bottomChildren` | `ReactNode`                                                             | —           | Content below a divider, under the main content                                            |
-| `rightChildren`  | `ReactNode`                                                             | —           | Content on the right side. Mutually exclusive with `onClose`.                              |
-| `onClose`        | `() => void`                                                            | —           | Close button callback. When omitted, no close button is rendered.                          |
+| Prop             | Type                                                                                | Default     | Description                                                                                         |
+| ---------------- | ----------------------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------- |
+| `variant`        | `"default" \| "info" \| "success" \| "warning" \| "pending" \| "queued" \| "error"` | `"default"` | Visual variant (controls background, border, and icon)                                              |
+| `icon`           | `IconFunctionComponent`                                                             | per variant | Override the default variant icon                                                                   |
+| `title`          | `string \| RichStr`                                                                 | —           | Main title text                                                                                     |
+| `description`    | `string \| RichStr`                                                                 | —           | Description below the title                                                                         |
+| `outerPadding`   | `1 \| 2`                                                                            | `2`         | Padding around the outer card, as a spacing step (`N / 4` rem). Narrowed to two densities.          |
+| `innerPadding`   | `1 \| 2`                                                                            | `2`         | Padding around the header Content area, as a spacing step (`N / 4` rem). Narrowed to two densities. |
+| `contentPadding` | `0 \| 0.5 \| 1 \| 2`                                                                | `0`         | Padding of the `ContentAction` itself, inside `innerPadding`, as a spacing step.                    |
+| `center`         | `boolean`                                                                           | `false`     | Centers the title and `rightChildren` on the row, as `ContentAction`'s `center` does.               |
+| `shadow`         | `ShadowVariants`                                                                    | `"none"`    | Drop-shadow depth of the card, passed to `Card` (`"none"`, `"sm"`, `"md"`, `"lg"`).                 |
+| `bottomChildren` | `ReactNode`                                                                         | —           | Content below a divider, under the main content                                                     |
+| `rightChildren`  | `ReactNode`                                                                         | —           | Content on the right side. Mutually exclusive with `onClose`.                                       |
+| `onClose`        | `() => void`                                                                        | —           | Close button callback. When omitted, no close button is rendered.                                   |
 
 ## Usage
 

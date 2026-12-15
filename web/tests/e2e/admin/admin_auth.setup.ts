@@ -1,4 +1,4 @@
-import { test as setup } from "@playwright/test";
+import { test as setup } from "@tests/e2e/fixtures/base";
 
 setup("authenticate as admin", async ({ browser }) => {
   const context = await browser.newContext({ storageState: "admin_auth.json" });

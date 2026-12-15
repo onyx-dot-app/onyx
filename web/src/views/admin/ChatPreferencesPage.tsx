@@ -789,7 +789,13 @@ export default function ChatPreferencesPage() {
                 const response = await fetch("/api/admin/default-assistant", {
                   method: "PATCH",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ system_prompt }),
+                  body: JSON.stringify({
+                    system_prompt:
+                      system_prompt ===
+                      defaultAgentConfig?.default_system_prompt
+                        ? null
+                        : system_prompt,
+                  }),
                 });
                 if (!response.ok) {
                   throw new Error(
@@ -839,6 +845,9 @@ export default function ChatPreferencesPage() {
                               <Button
                                 icon={SvgRefreshCw}
                                 tooltip={t("systemPrompt.modal.restoreTooltip")}
+                                aria-label={t(
+                                  "systemPrompt.modal.restoreTooltip"
+                                )}
                                 prominence="internal"
                                 onClick={handleRestore}
                               />

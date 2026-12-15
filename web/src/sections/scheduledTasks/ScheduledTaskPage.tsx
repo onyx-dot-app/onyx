@@ -14,7 +14,6 @@ import {
 } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import TaskActionPoliciesSummary from "@/sections/scheduledTasks/TaskActionPoliciesSummary";
-import TaskIntegrationAlert from "@/sections/scheduledTasks/TaskIntegrationAlert";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import {
   TASK_REFRESH_INTERVAL_MS,
@@ -131,7 +130,6 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
           : undefined
       }
       description={schedule}
-      status={task && <TaskIntegrationAlert task={task} />}
       loading={isLoading}
       notFound={notFound ? t("notFound") : false}
       error={!notFound && error && !task ? t("loadFailed") : false}

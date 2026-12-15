@@ -11,6 +11,7 @@ import React, {
 } from "react";
 import { ScrollContainerProvider } from "@/lib/chatScroll/components/ScrollContainerContext";
 import { cn, prefersReducedMotion } from "@opal/utils";
+import { FOLD_OPEN_MS } from "@opal/components";
 import { CHAT_GUTTER } from "@/lib/chat/layout";
 import { getChatScrollMemory } from "@/lib/chatScroll/scrollMemory";
 
@@ -20,6 +21,10 @@ const DEFAULT_BUTTON_THRESHOLD_PX = 32; // 2rem
 // the scrollend event).
 const GLIDE_TIMEOUT_MS = 800;
 /** How far below the top a glide to a tall turn leaves its user message. */
+/** The share of what is still hidden that a reveal scrolls each frame. */
+const REVEAL_EASE_SHARE = 0.1;
+/** A reveal stops after this long, in case the row never comes into view. */
+const REVEAL_EASE_MAX_MS = 1500;
 const TURN_TOP_OFFSET_PX = 16;
 
 /**
@@ -150,8 +155,38 @@ function footerHeight(contentWrapper: HTMLElement | null): number {
   return height;
 }
 
+/** The bottom fade ends at the composer's top, not the view's bottom: the
+ *  composer is laid over the view, and its model row has no fill, so content
+ *  that faded only behind the composer showed through that row. */
 function buildContentMask(): string {
-  return `linear-gradient(to bottom, transparent 0%, transparent 0rem, black ${TOP_FADE_HEIGHT}, black calc(100% - ${BOTTOM_FADE_HEIGHT}), transparent 100%)`;
+  const composerTop = "calc(100% - var(--app-composer-height, 0px))";
+  return `linear-gradient(to bottom, transparent 0%, transparent 0rem, black ${TOP_FADE_HEIGHT}, black calc(100% - var(--app-composer-height, 0px) - ${BOTTOM_FADE_HEIGHT}), transparent ${composerTop}, transparent 100%)`;
+}
+
+/** The mask is on the scroll element, so it would fade the scrollbar too.
+ *  A solid strip at each side edge keeps it clear; the strips lie in the
+ *  view's gutters (the scrollbar is at the left in a right-to-left layout). */
+const SCROLLBAR_STRIP = "var(--chat-scrollbar-strip)";
+// Narrower below `sm`, where the view's gutter is 0.5rem and a message
+// bubble reaches further out: a wider strip would leave its edge unfaded.
+const SCROLLBAR_STRIP_CLASS =
+  "[--chat-scrollbar-strip:0.5rem] sm:[--chat-scrollbar-strip:1rem]";
+
+function buildContentMaskStyle(): React.CSSProperties {
+  const solid = "linear-gradient(black, black)";
+  const image = `${buildContentMask()}, ${solid}, ${solid}`;
+  const size = `100% 100%, ${SCROLLBAR_STRIP} 100%, ${SCROLLBAR_STRIP} 100%`;
+  const position = "0 0, 0 0, 100% 0";
+  return {
+    maskImage: image,
+    maskSize: size,
+    maskPosition: position,
+    maskRepeat: "no-repeat",
+    WebkitMaskImage: image,
+    WebkitMaskSize: size,
+    WebkitMaskPosition: position,
+    WebkitMaskRepeat: "no-repeat",
+  };
 }
 
 const ChatScrollContainer = React.memo(
@@ -204,6 +239,17 @@ const ChatScrollContainer = React.memo(
     // on the view (a scrollbar drag). Only read, never acted on directly.
     const userInputAtRef = useRef(-Infinity);
     const scrollInputRevisionRef = useRef(0);
+    // The reveal that is easing a row into view: its own scroll steps are
+    // layout, not the user's, also right after the click that opened the
+    // row. A newer reveal or the user's scroll input takes it away.
+    const revealEasingRef = useRef<{
+      reveal: {
+        restoreFollowing: boolean;
+        inputRevision: number;
+        container: Element;
+      };
+      moved: boolean;
+    } | null>(null);
     const pointerHeldRef = useRef(false);
     // A catch-up deferred until the user's scroll input settles.
     const settleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -490,53 +536,121 @@ const ChatScrollContainer = React.memo(
         return;
       }
       const previous = pendingRevealRef.current;
+      // A reveal that eases without a move yet also passes on its restore.
+      const easing = revealEasingRef.current;
       const inputRevision = scrollInputRevisionRef.current;
+      const inherits = (other: typeof previous) =>
+        other?.container === container &&
+        other.inputRevision === inputRevision &&
+        other.restoreFollowing;
       const reveal = {
         restoreFollowing:
           modeRef.current === "following" ||
-          (previous?.container === container &&
-            previous.inputRevision === inputRevision &&
-            previous.restoreFollowing),
+          inherits(previous) ||
+          (!!easing && !easing.moved && inherits(easing.reveal)),
         inputRevision,
         container,
       };
       pendingRevealRef.current = reveal;
       modeRef.current = "reading";
+      // The returned action eases the row into view while its fold opens:
+      // each frame it scrolls a share of what is still hidden, so the row and
+      // the view move together. Scroll input, another reveal, a change of
+      // mode or a closed row stops it.
+      let frame: number | null = null;
+      const token = { reveal, moved: false };
+      const owned = () => revealEasingRef.current === token;
+      const restore = () => {
+        if (reveal.restoreFollowing) modeRef.current = "following";
+      };
+      const stillOurs = () =>
+        scrollContainerRef.current === container &&
+        scrollInputRevisionRef.current === inputRevision &&
+        modeRef.current === "reading";
       return (cancelled = false) => {
+        if (frame !== null) {
+          if (cancelled) {
+            cancelAnimationFrame(frame);
+            frame = null;
+            if (owned()) {
+              revealEasingRef.current = null;
+              if (!token.moved && stillOurs()) restore();
+            }
+          }
+          return;
+        }
         if (pendingRevealRef.current !== reveal) return;
         pendingRevealRef.current = null;
-        if (
-          scrollContainerRef.current !== container ||
-          scrollInputRevisionRef.current !== inputRevision ||
-          modeRef.current !== "reading"
-        )
-          return;
+        if (!stillOurs()) return;
         // A step whose card closed sits in an inert fold until it unmounts.
         if (cancelled || !row.isConnected || row.closest("[inert]")) {
-          if (reveal.restoreFollowing) modeRef.current = "following";
+          restore();
           return;
         }
-        const viewport = container.getBoundingClientRect();
-        const rect = row.getBoundingClientRect();
-        const hiddenBelow =
-          rect.bottom -
-          (viewport.bottom - footerHeight(contentWrapperRef.current));
-        const roomAbove = rect.top - viewport.top - TURN_TOP_OFFSET_PX;
-        const delta = Math.min(hiddenBelow, roomAbove);
-        if (delta <= 0) {
-          if (reveal.restoreFollowing) modeRef.current = "following";
+        const measure = () => {
+          const viewport = container.getBoundingClientRect();
+          const rect = row.getBoundingClientRect();
+          const hiddenBelow =
+            rect.bottom -
+            (viewport.bottom - footerHeight(contentWrapperRef.current));
+          const roomAbove = rect.top - viewport.top - TURN_TOP_OFFSET_PX;
+          return { hiddenBelow, delta: Math.min(hiddenBelow, roomAbove) };
+        };
+        // Following again would scroll a row that does not fit past its top.
+        const restoreIfFits = (hiddenBelow: number) => {
+          if (hiddenBelow <= 0.5) restore();
+        };
+        if (prefersReducedMotion()) {
+          const { hiddenBelow, delta } = measure();
+          if (delta > 0) container.scrollTop += delta;
+          else restoreIfFits(hiddenBelow);
           return;
         }
-        container.scrollBy({
-          top: delta,
-          behavior: prefersReducedMotion() ? "instant" : "smooth",
-        });
+        const start = performance.now();
+        const stop = () => {
+          frame = null;
+          if (owned()) revealEasingRef.current = null;
+        };
+        revealEasingRef.current = token;
+        const ease = (now: number) => {
+          // A held pointer (dragging the scrollbar) is the user's: stop.
+          if (
+            !owned() ||
+            !stillOurs() ||
+            pointerHeldRef.current ||
+            !row.isConnected ||
+            row.closest("[inert]")
+          ) {
+            stop();
+            return;
+          }
+          frame = null;
+          const { hiddenBelow, delta } = measure();
+          const elapsed = now - start;
+          if (delta > 0.5 && elapsed < REVEAL_EASE_MAX_MS) {
+            // At least a pixel, so the browser's rounding does not stall it.
+            container.scrollTop += Math.min(
+              delta,
+              Math.max(1, delta * REVEAL_EASE_SHARE)
+            );
+            token.moved = true;
+          } else if (elapsed > FOLD_OPEN_MS || elapsed >= REVEAL_EASE_MAX_MS) {
+            stop();
+            // A row that fits needed no move: the view follows again.
+            if (!token.moved) restoreIfFits(hiddenBelow);
+            return;
+          }
+          frame = requestAnimationFrame(ease);
+        };
+        frame = requestAnimationFrame(ease);
       };
     }, []);
 
     const releaseFollowing = useCallback(() => {
       cancelGlide();
       pendingRevealRef.current = null;
+      // A reveal that eases now must not restore following after this.
+      revealEasingRef.current = null;
       modeRef.current = "reading";
     }, [cancelGlide]);
 
@@ -597,7 +711,7 @@ const ChatScrollContainer = React.memo(
       // pointer is held.
       const anchoring = Math.abs(endDistance - endDistanceRef.current) < 1;
       endDistanceRef.current = endDistance;
-      if (userIsScrolling() && !anchoring) {
+      if (userIsScrolling() && !anchoring && !revealEasingRef.current) {
         // A fling keeps moving past its last input; each step stays the
         // user's. It also ends a glide.
         userInputAtRef.current = performance.now();
@@ -634,9 +748,12 @@ const ChatScrollContainer = React.memo(
       const markInput = () => {
         userInputAtRef.current = performance.now();
       };
+      // Scroll input takes the view from a reveal's ease, so its scroll
+      // event sets the mode.
       const markScrollInput = () => {
         markInput();
         scrollInputRevisionRef.current++;
+        revealEasingRef.current = null;
       };
       const onKeyDown = (event: KeyboardEvent) => {
         // Keys typed into a field inside the view do not scroll it.
@@ -826,7 +943,7 @@ const ChatScrollContainer = React.memo(
       updateScrollState,
     ]);
 
-    const contentMask = buildContentMask();
+    const contentMaskStyle = buildContentMaskStyle();
 
     return (
       <div
@@ -855,6 +972,7 @@ const ChatScrollContainer = React.memo(
                 // over the view.
                 "flex flex-col flex-1 min-h-0 overflow-y-auto overflow-x-hidden [container-type:size] scroll-pb-(--app-composer-height)",
                 hideScrollbar ? "no-scrollbar" : "default-scrollbar",
+                fadeEdges && SCROLLBAR_STRIP_CLASS,
                 // The wide width (and every width below md) drops the
                 // reserved gutters so content gets the room; the reading
                 // width keeps both-edges to avoid shift.
@@ -865,14 +983,7 @@ const ChatScrollContainer = React.memo(
               handleScroll();
               savePosition();
             }}
-            style={
-              fadeEdges
-                ? {
-                    maskImage: contentMask,
-                    WebkitMaskImage: contentMask,
-                  }
-                : undefined
-            }
+            style={fadeEdges ? contentMaskStyle : undefined}
           >
             <div
               ref={contentWrapperRef}

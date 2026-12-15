@@ -405,6 +405,9 @@ class RunProgress(BaseModel):
     action: RunAction = RunAction.PREPARE
     options: GenerationOptions | None = None
     tools: list[ToolDefinition] = Field(default_factory=list)
+    # The binding (AgentTool.binding) of each declared tool that has one, by
+    # tool name.
+    tool_bindings: dict[str, str] = Field(default_factory=dict)
     allowed_tool_names: frozenset[str] | None = None
     previous_options: GenerationOptions | None = None
     finalized_tool_call_ids: set[str] = Field(default_factory=set)
@@ -502,6 +505,9 @@ class RunHooks(BaseModel):
     # The feature's tools for this run, bound to its live state; the agent's
     # own tools come first.
     tools: tuple[AgentTool, ...] = ()
+    # Lowers `max_steps` when a run starts. As with `max_steps`, a run can
+    # take one extra answer step, and a resumed run keeps its saved limit.
+    step_limit: int | None = Field(default=None, ge=1)
     prepare_step: Callable[[StepInput], PreparedStep] | None = None
     after_step: Callable[[StepResult], bool] | None = None
     before_tool_call: (

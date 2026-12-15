@@ -14,10 +14,10 @@ import tempfile
 import httpx2
 import pytest
 
+from tests.common.models import CI_ANTHROPIC_MODEL
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.test_models import DATestLLMProvider, DATestPAT
 from tests.integration.tests.gateway_clients.conftest import (
-    ANTHROPIC_MODEL_NAME,
     cli_path,
     parse_trailing_json,
     run_cli,
@@ -30,7 +30,7 @@ pytestmark = pytest.mark.secrets(TestSecret.ANTHROPIC_API_KEY)
 def _claude_env(
     pat: DATestPAT, provider: DATestLLMProvider, tmp_home: str
 ) -> dict[str, str]:
-    model = f"{provider.id}/{ANTHROPIC_MODEL_NAME}"
+    model = f"{provider.id}/{CI_ANTHROPIC_MODEL}"
     return {
         "PATH": cli_path(),
         "HOME": tmp_home,
@@ -104,7 +104,7 @@ def test_web_search_server_tool(
         f"{API_SERVER_URL}/gateway/v1/messages",
         headers={"Authorization": f"Bearer {gateway_pat.token}"},
         json={
-            "model": f"{anthropic_provider.id}/{ANTHROPIC_MODEL_NAME}",
+            "model": f"{anthropic_provider.id}/{CI_ANTHROPIC_MODEL}",
             "max_tokens": 1024,
             "messages": [
                 {
@@ -128,7 +128,7 @@ def test_count_tokens_matches_usage(
     gateway_pat: DATestPAT, anthropic_provider: DATestLLMProvider
 ) -> None:
     messages = [{"role": "user", "content": "Say hello in exactly one word."}]
-    model = f"{anthropic_provider.id}/{ANTHROPIC_MODEL_NAME}"
+    model = f"{anthropic_provider.id}/{CI_ANTHROPIC_MODEL}"
     headers = {"Authorization": f"Bearer {gateway_pat.token}"}
 
     count_response = httpx2.post(
@@ -157,7 +157,7 @@ def test_mcp_servers_refused(
         f"{API_SERVER_URL}/gateway/v1/messages",
         headers={"Authorization": f"Bearer {gateway_pat.token}"},
         json={
-            "model": f"{anthropic_provider.id}/{ANTHROPIC_MODEL_NAME}",
+            "model": f"{anthropic_provider.id}/{CI_ANTHROPIC_MODEL}",
             "max_tokens": 32,
             "messages": [{"role": "user", "content": "hi"}],
             "mcp_servers": [

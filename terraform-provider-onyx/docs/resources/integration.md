@@ -28,6 +28,7 @@ resource "onyx_integration" "weather" {
   header_template                     = { Authorization = "Bearer {api_key}" }
   organization_credentials_wo         = { api_key = var.weather_api_key }
   organization_credentials_wo_version = 1
+  availability                        = "required"
 }
 
 # An HTTP API from an OpenAPI document. Each user signs in with their own key.
@@ -53,10 +54,9 @@ resource "onyx_integration" "tickets" {
 > **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
 - `auth_method` (String) How to sign in: `api_key` or `onyx_login`. Required unless `auth_mode` is `none`. This resource cannot set OAuth client settings, so set up OAuth sign-in in the Admin Panel.
+- `availability` (String) Who gets the integration in the company: `off`, `available` (the default) or `required`. With `off`, only the groups and users that an admin gives it to in the Admin Panel get it. With `available`, each member can connect it. With `required`, it is on for each member.
 - `description` (String) Description that users and the model see.
-- `enabled` (Boolean) When `false`, no user can use the integration. Onyx sets `true` on create.
 - `header_template` (Map of String) HTTP headers sent on each call. Values can use `{placeholder}` fields, for example `{ Authorization = "Bearer {api_key}" }`. The connection supplies the field values.
-- `installation_policy` (String) Company install setting: `REQUIRED`, `DEFAULT`, `AVAILABLE` (the default) or `NOT_AVAILABLE`. With `NOT_AVAILABLE`, the integration is private: only the API key's user and the integration's shares can use it.
 - `openapi_document` (String) OpenAPI document of the HTTP API, as JSON or YAML text, for example `file("openapi.yaml")`. Each operation becomes an action. Onyx does not return the document as sent, so the provider keeps the configured text and a refresh does not detect changes made outside Terraform. An import reads the document Onyx stored, so the first apply after an import can update the integration in place.
 - `organization_credentials_wo` (Map of String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Values of the `header_template` fields for the organization connection, for example `{ api_key = var.api_key }`. Use with `auth_mode = "shared"`. Terraform sends them on create and stores nothing. Raise `organization_credentials_wo_version` to send new values. Needs Terraform 1.11 or later.
 - `organization_credentials_wo_version` (Number) Rotation counter for `organization_credentials_wo`. Terraform never stores a write-only value and so cannot tell that the secret changed; raise this number to make the next apply send the current one. Do not derive it from the secret itself — unlike the secret, this number is kept in state.

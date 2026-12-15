@@ -16,11 +16,13 @@ import {
 } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { useOverflow } from "@opal/hooks";
+import MessageNavigation from "./MessageNavigation";
 import FileDisplay from "./FileDisplay";
-import MessageTime, {
-  MESSAGE_FOOTER_REVEAL,
-} from "@/lib/timeline/chat/message/MessageTime";
-import { placeMentions, MENTION_TRIGGER } from "@/lib/chat/mentions";
+import { Hoverable } from "@opal/core";
+import MessageFooter from "@/lib/timeline/chat/message/MessageFooter";
+import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
+import { userMessageParts } from "@/lib/chat/userMessageParts";
+import { useIsSharedChat } from "@/lib/chat/hooks";
 import type { ComposedMention, MessageEdit, Mention } from "@/lib/chat/types";
 import type { IconFunctionComponent } from "@opal/types";
 import { useTranslations } from "next-intl";
@@ -57,91 +59,104 @@ export function HumanMessageBubble({
     return () =>
       textElement.removeEventListener(CHAT_FIND_UNFOLD_EVENT, unfold);
   }, [textElement]);
-  const body = useMemo(() => {
-    if (!mentions?.length) return content;
-    const parts: React.ReactNode[] = [];
-    let textStart = 0;
-    for (const mention of placeMentions(content, mentions)) {
-      parts.push(
-        content.slice(textStart, mention.index),
-        // A rich tile, so a copy reads it as its `@name` (`selectedTileText`).
+  const parts = useMemo(
+    () => userMessageParts(content, mentions),
+    [content, mentions]
+  );
+  const body = parts.map((part, index) => {
+    if (part.kind === "code")
+      return (
+        <CodeBlockBody
+          key={index}
+          code={part.text}
+          language={part.language}
+          fileName={part.fileName}
+        />
+      );
+    const inline = part.inline.map((run) =>
+      typeof run === "string" ? (
+        run
+      ) : (
         <span
-          key={mention.index}
+          key={run.index}
           data-testid="mention-chip"
-          data-mention-type={mention.type}
+          data-mention-type={run.type}
           data-rich-tile=""
-          data-text={content.slice(
-            mention.index,
-            mention.index + MENTION_TRIGGER.length + mention.name.length
-          )}
+          data-text={run.token}
           className="inline-block align-middle"
         >
           <Badge
-            icon={MENTION_CHIP_ICONS[mention.type]}
-            title={mention.name}
+            icon={MENTION_CHIP_ICONS[run.type]}
+            title={run.name}
             color="info"
             size={5}
           />
         </span>
-      );
-      textStart = mention.index + MENTION_TRIGGER.length + mention.name.length;
-    }
-    parts.push(content.slice(textStart));
-    return richNodes(parts);
-  }, [content, mentions]);
+      )
+    );
+    return (
+      <div key={index} className="whitespace-break-spaces">
+        <Text
+          dir="auto"
+          font="main-content-body"
+          color="text-04"
+          wordWrap="wrap-anywhere"
+        >
+          {richNodes(inline)}
+        </Text>
+      </div>
+    );
+  });
 
   return (
-    <div data-testid="human-message-bubble" className="md:max-w-150">
-      <div
-        className={
-          "max-w-120 md:max-w-150 whitespace-break-spaces break-anywhere rounded-t-16 rounded-es-16 bg-background-tint-02 py-2 px-3"
+    <div
+      data-testid="human-message-bubble"
+      className="min-w-0 max-w-[min(84%,37.5rem)] break-anywhere rounded-16 bg-background-tint-02 px-4 py-2.5"
+      onCopy={(e) => {
+        const selection = window.getSelection();
+        if (selection) {
+          e.preventDefault();
+          const raw = selectedTileText(e.currentTarget) ?? selection.toString();
+          const text = parts.some((part) => part.kind === "code")
+            ? raw
+            : raw.replace(/\n{2,}/g, "\n").trim();
+          e.clipboardData.setData("text/plain", text);
         }
-        onCopy={(e) => {
-          const selection = window.getSelection();
-          if (selection) {
-            e.preventDefault();
-            const text = (
-              selectedTileText(e.currentTarget) ?? selection.toString()
-            )
-              .replace(/\n{2,}/g, "\n")
-              .trim();
-            e.clipboardData.setData("text/plain", text);
-          }
-        }}
-      >
-        <div
-          ref={setTextElement}
-          data-chat-find-fold={clipped && !expanded ? "closed" : undefined}
-          className={cn(
-            !expanded && "max-h-72 overflow-hidden",
-            clipped &&
-              "[mask-image:linear-gradient(to_bottom,black_70%,transparent)]"
-          )}
-        >
-          <div
-            className="inline-block align-middle"
-            data-chat-find-text={findKey}
-          >
-            {/* Not a `p`: the chips' badges are blocks. */}
-            <Text dir="auto" font="main-content-body" color="text-04">
-              {body}
-            </Text>
-          </div>
-        </div>
-        {(clipped || expanded) && (
-          <Button
-            prominence="tertiary"
-            size="sm"
-            rightIcon={expanded ? SvgChevronUp : SvgChevronDown}
-            aria-expanded={expanded}
-            onClick={() => setExpanded((value) => !value)}
-          >
-            {expanded
-              ? t("foldButton.collapseLabel")
-              : t("foldButton.expandLabel")}
-          </Button>
+      }}
+    >
+      <div
+        ref={setTextElement}
+        data-chat-find-fold={clipped && !expanded ? "closed" : undefined}
+        className={cn(
+          !expanded && "max-h-72 overflow-hidden",
+          clipped &&
+            "[mask-image:linear-gradient(to_bottom,black_70%,transparent)]"
         )}
+      >
+        <Section
+          alignItems="stretch"
+          justifyContent="start"
+          height="fit"
+          gap={2}
+          className="min-w-0"
+          data-chat-find-text={findKey}
+        >
+          {body}
+        </Section>
       </div>
+      {(clipped || expanded) && (
+        <Button
+          prominence="tertiary"
+          size="sm"
+          rightIcon={expanded ? SvgChevronUp : SvgChevronDown}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded
+            ? t("foldButton.collapseLabel")
+            : t("foldButton.expandLabel")}
+        </Button>
+      )}
     </div>
   );
 }
@@ -165,24 +180,6 @@ interface HumanMessageProps {
   disableSwitchingForStreaming?: boolean;
 }
 
-function arePropsEqual(
-  prev: HumanMessageProps,
-  next: HumanMessageProps
-): boolean {
-  return (
-    prev.content === next.content &&
-    prev.nodeId === next.nodeId &&
-    prev.messageId === next.messageId &&
-    prev.files === next.files &&
-    prev.setPresentingDocument === next.setPresentingDocument &&
-    prev.mentions === next.mentions &&
-    prev.timeSent === next.timeSent &&
-    prev.disableSwitchingForStreaming === next.disableSwitchingForStreaming &&
-    prev.otherMessagesCanSwitchTo === next.otherMessagesCanSwitchTo &&
-    prev.onEdit === next.onEdit
-  );
-}
-
 const HumanMessage = React.memo(function HumanMessage({
   content,
   files,
@@ -194,124 +191,92 @@ const HumanMessage = React.memo(function HumanMessage({
   otherMessagesCanSwitchTo,
   onEdit,
   onMessageSelection,
-  stopGenerating = () => null,
+  stopGenerating,
   disableSwitchingForStreaming = false,
 }: HumanMessageProps) {
   const t = useTranslations("chat.messages");
+  const actionsId = React.useId();
+  // Only the owner edits a question or switches its versions.
+  const shared = useIsSharedChat();
 
-  const indexInSiblings = otherMessagesCanSwitchTo?.indexOf(nodeId);
-  const currentMessageInd =
-    indexInSiblings !== undefined && indexInSiblings !== -1
-      ? indexInSiblings
-      : undefined;
-
-  const getPreviousMessage = () => {
-    if (
-      currentMessageInd !== undefined &&
-      currentMessageInd > 0 &&
-      otherMessagesCanSwitchTo
-    ) {
-      return otherMessagesCanSwitchTo[currentMessageInd - 1];
-    }
-    return undefined;
-  };
-
-  const getNextMessage = () => {
-    if (
-      currentMessageInd !== undefined &&
-      currentMessageInd < (otherMessagesCanSwitchTo?.length || 0) - 1 &&
-      otherMessagesCanSwitchTo
-    ) {
-      return otherMessagesCanSwitchTo[currentMessageInd + 1];
-    }
-    return undefined;
+  const siblingIndex = otherMessagesCanSwitchTo?.indexOf(nodeId) ?? -1;
+  const selectSibling = (index: number) => {
+    const sibling = otherMessagesCanSwitchTo?.[index];
+    if (sibling === undefined) return;
+    stopGenerating?.();
+    onMessageSelection?.(sibling);
   };
 
   return (
-    <Section
-      id="onyx-human-message"
-      justifyContent="end"
-      alignItems="stretch"
-      height="fit"
-      gap={0}
-      className="group/message relative"
-    >
-      <FileDisplay
-        files={files || []}
-        setPresentingDocument={setPresentingDocument}
-      />
-      <Section flexDirection="row" justifyContent="end" height="fit" gap={0}>
+    <Hoverable.Root group="message">
+      <Section
+        id="onyx-human-message"
+        justifyContent="start"
+        alignItems="end"
+        height="fit"
+        gap={0}
+        className="relative"
+      >
+        <MessageNavigation speaker="user" actionsId={actionsId} />
+        <FileDisplay
+          files={files || []}
+          setPresentingDocument={setPresentingDocument}
+        />
         <HumanMessageBubble
           content={content}
           mentions={mentions}
           findKey={chatFindTextKey("user", nodeId)}
         />
-      </Section>
-      <Section
-        flexDirection="row"
-        justifyContent="end"
-        alignItems="center"
-        height="fit"
-        gap={0.5}
-        padding={[1, 0, 0, 0]}
-        className={MESSAGE_FOOTER_REVEAL}
-      >
-        {currentMessageInd !== undefined &&
-          onMessageSelection &&
-          otherMessagesCanSwitchTo &&
-          otherMessagesCanSwitchTo.length > 1 && (
-            <MessageSwitcher
-              size="xs"
-              disableForStreaming={disableSwitchingForStreaming}
-              currentPage={currentMessageInd + 1}
-              totalPages={otherMessagesCanSwitchTo.length}
-              handlePrevious={() => {
-                stopGenerating();
-                const prevMessage = getPreviousMessage();
-                if (prevMessage !== undefined) {
-                  onMessageSelection(prevMessage);
-                }
-              }}
-              handleNext={() => {
-                stopGenerating();
-                const nextMessage = getNextMessage();
-                if (nextMessage !== undefined) {
-                  onMessageSelection(nextMessage);
-                }
-              }}
+        <MessageFooter
+          align="end"
+          timeSent={timeSent}
+          id={actionsId}
+          // The bubble's fill makes the space under it look smaller than under
+          // a reply's bare text, so this band moves down 0.25rem. A translate
+          // leaves the layout, so messages stay 4rem apart.
+          className="translate-y-1"
+        >
+          {siblingIndex >= 0 &&
+            !shared &&
+            onMessageSelection &&
+            otherMessagesCanSwitchTo &&
+            otherMessagesCanSwitchTo.length > 1 && (
+              <MessageSwitcher
+                disableForStreaming={disableSwitchingForStreaming}
+                currentPage={siblingIndex + 1}
+                totalPages={otherMessagesCanSwitchTo.length}
+                handlePrevious={() => selectSibling(siblingIndex - 1)}
+                handleNext={() => selectSibling(siblingIndex + 1)}
+              />
+            )}
+          <CopyButton
+            getCopyText={() => content}
+            prominence="tertiary"
+            size="sm"
+            data-testid="HumanMessage/copy-button"
+          />
+          {onEdit && !shared && messageId != null && (
+            <Button
+              icon={SvgEdit}
+              prominence="tertiary"
+              size="sm"
+              aria-label={t("humanMessage.editButton.tooltip")}
+              tooltip={t("humanMessage.editButton.tooltip")}
+              onClick={() =>
+                onEdit({
+                  messageId,
+                  message: content,
+                  mentions: mentions ?? [],
+                  files: files ?? [],
+                })
+              }
+              data-testid="HumanMessage/edit-button"
             />
           )}
-        <CopyButton
-          getCopyText={() => content}
-          prominence="tertiary"
-          size="xs"
-          data-testid="HumanMessage/copy-button"
-        />
-        {onEdit && messageId != null && (
-          <Button
-            icon={SvgEdit}
-            prominence="tertiary"
-            size="xs"
-            tooltip={t("humanMessage.editButton.tooltip")}
-            onClick={() =>
-              onEdit({
-                messageId,
-                message: content,
-                mentions: mentions ?? [],
-                files: files ?? [],
-              })
-            }
-            data-testid="HumanMessage/edit-button"
-          />
-        )}
-        {timeSent && (
-          <div className="px-1">
-            <MessageTime timeSent={timeSent} size="xs" />
-          </div>
-        )}
+        </MessageFooter>
       </Section>
-    </Section>
+    </Hoverable.Root>
   );
-}, arePropsEqual);
+});
 
 export default HumanMessage;

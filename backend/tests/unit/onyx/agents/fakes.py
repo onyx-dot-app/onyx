@@ -261,16 +261,19 @@ class FakeModelClient(LLM):
         self,
         reply: Callable[[GenerationRequest, CancellationSignal], AssistantMessage],
         family: ToolFamily = ToolFamily.OPENAI,
+        # Small, so that a test of context limits needs little text.
+        max_input_tokens: int = 4096,
     ) -> None:
         self.reply = reply
         self.family = family
+        self.max_input_tokens = max_input_tokens
 
     @property
     def config(self) -> LLMConfig:
         return LLMConfig(
             model_provider="openai",
             model_name=TEST_MODEL_NAMES[self.family],
-            max_input_tokens=4096,
+            max_input_tokens=self.max_input_tokens,
             temperature=0,
         )
 

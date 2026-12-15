@@ -20,7 +20,7 @@
  * correct Playwright pattern — never navigate then decide to skip.
  */
 
-import { test as base, expect } from "@playwright/test";
+import { test as base, expect } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 
 export const test = base.extend<{

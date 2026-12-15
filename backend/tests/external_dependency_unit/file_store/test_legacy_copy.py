@@ -600,7 +600,7 @@ def test_retire_refuses_while_an_older_release_still_writes(
     def older_release_writes(_seconds: float) -> None:
         written.append(save(old_release, b"written by a pod on the older release"))
 
-    with patch.object(legacy_copy.time, "sleep", side_effect=older_release_writes):
+    with patch.object(legacy_copy, "sleep", side_effect=older_release_writes):
         with pytest.raises(RuntimeError, match="MinIO stays in use"):
             legacy_copy.retire_legacy_store()
 
@@ -633,9 +633,7 @@ def test_replay_covers_a_bucket_created_while_minio_was_down(
             )
 
     try:
-        with patch.object(
-            legacy_copy.time, "sleep", side_effect=retire_on_the_second_pass
-        ):
+        with patch.object(legacy_copy, "sleep", side_effect=retire_on_the_second_pass):
             legacy_copy.replay_legacy_writes()
 
         mirrored = source.get_object(Bucket=bucket, Key=key)["Body"].read()
@@ -665,7 +663,7 @@ def test_replay_mirrors_a_write_that_failed_after_the_copy(
         elif sleeps > 2:
             raise AssertionError("the replay kept running after MinIO was retired")
 
-    with patch.object(legacy_copy.time, "sleep", side_effect=retire_on_the_second_pass):
+    with patch.object(legacy_copy, "sleep", side_effect=retire_on_the_second_pass):
         legacy_copy.replay_legacy_writes()
 
     assert sleeps == 2

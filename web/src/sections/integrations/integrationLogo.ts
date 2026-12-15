@@ -22,6 +22,7 @@ import {
   SvgGong,
   SvgGoogle,
   SvgGoogleCalendar,
+  SvgGoogleDocs,
   SvgGoogleDrive,
   SvgHubSpot,
   SvgJira,
@@ -43,8 +44,11 @@ import {
 } from "@opal/logos";
 import { tintedIcon } from "@opal/components";
 import type { IconFunctionComponent } from "@opal/types";
-import { appType, getAppTypeLogo } from "@/lib/integrations/registry";
-import type { IntegrationShape } from "@/lib/integrations/types";
+import type {
+  IntegrationShape,
+  CatalogIntegrationView,
+  CatalogEntryProduct,
+} from "@/lib/integrations/types";
 import { stableTint } from "@/sections/customize/skillIcon";
 import { INTEGRATION_SHAPE_ICONS } from "@/sections/integrations/integrationLabels";
 
@@ -116,6 +120,7 @@ const BRANDS: readonly Brand[] = [
   { icon: SvgGmail, hosts: ["gmail.googleapis.com"], names: ["gmail"] },
   { icon: SvgGoogleCalendar, hosts: [], names: ["google calendar"] },
   { icon: SvgGoogleDrive, hosts: [], names: ["google drive"] },
+  { icon: SvgGoogleDocs, hosts: [], names: ["google docs"] },
   {
     icon: SvgGoogle,
     hosts: ["googleapis.com", "google.com"],
@@ -137,9 +142,7 @@ const BRANDS: readonly Brand[] = [
 interface LogoSource {
   name: string;
   shape: IntegrationShape;
-  preset_id: string | null;
   server_url?: string | null;
-  service_urls?: readonly string[];
 }
 
 /** The brand icon of a server host, then of a brand word in the name. */
@@ -167,17 +170,38 @@ function brandIcon(
 export function integrationLogo(
   integration: LogoSource
 ): IconFunctionComponent {
-  const preset = appType(integration.preset_id);
-  if (preset !== "CUSTOM") return getAppTypeLogo(preset);
   return (
-    brandIcon(integration.name, [
-      integration.server_url,
-      ...(integration.service_urls ?? []),
-    ]) ??
+    brandIcon(integration.name, [integration.server_url]) ??
     tintedIcon(
       INTEGRATION_SHAPE_ICONS[integration.shape],
       stableTint(integration.name)
     )
+  );
+}
+
+/** The logo of a catalog entry: its brand, from its name or the URL of its
+ * first product. */
+export function catalogLogo(
+  entry: Pick<CatalogIntegrationView, "name" | "products">
+): IconFunctionComponent {
+  return (
+    brandIcon(entry.name, [entry.products[0]?.url]) ??
+    tintedIcon(INTEGRATION_SHAPE_ICONS.mcp_server, stableTint(entry.name))
+  );
+}
+
+/** The logo of a product of a catalog entry. A short product name takes the
+ * first word of the entry's name, so Drive of Google Workspace is Google
+ * Drive. The product URLs share the vendor's host, so they give no brand. */
+export function catalogProductLogo(
+  entry: Pick<CatalogIntegrationView, "name" | "products">,
+  product: Pick<CatalogEntryProduct, "name">
+): IconFunctionComponent {
+  const vendor = entry.name.split(" ")[0] ?? "";
+  return (
+    brandIcon(product.name, []) ??
+    brandIcon(`${vendor} ${product.name}`, []) ??
+    catalogLogo(entry)
   );
 }
 

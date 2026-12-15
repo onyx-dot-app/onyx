@@ -110,6 +110,7 @@ function SelectFeedbackType({
         {t("filters.feedbackType.label")}
       </Text>
       <InputSingleSelect
+        readingAid
         value={value}
         onValueChange={onValueChange as (value: string) => void}
         defaultOption="all"

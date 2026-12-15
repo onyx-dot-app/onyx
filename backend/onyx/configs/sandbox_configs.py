@@ -97,10 +97,6 @@ SANDBOX_FIRECRACKER_ENABLED = (
 SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS = int(
     os.environ.get("SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS", "180")
 )
-# Margin a client-side wait must add over the approval window so a decision
-# landing at the wire never races the client's own timeout. The skill
-# guidance adds it to the approval window.
-SANDBOX_APPROVAL_WAIT_MARGIN_SECONDS = 20
 SANDBOX_RESOURCE_GRACE_SECONDS = int(
     os.environ.get("SANDBOX_RESOURCE_GRACE_SECONDS", str(15 * 60))
 )
@@ -108,11 +104,6 @@ SANDBOX_RESOURCE_GRACE_SECONDS = int(
 
 SANDBOX_NAMESPACE = os.environ.get("SANDBOX_NAMESPACE", "onyx-sandboxes")
 
-
-# Gates the built-in `browser` skill. Defaults on to match the sandbox image's
-# build-time ENABLE_BROWSER ARG (also on); a browserless sandbox build must set
-# this false too, else the skill is advertised without its runtime.
-ENABLE_BROWSER = os.environ.get("ENABLE_BROWSER", "true").lower() == "true"
 
 # Complete Onyx API base URL reachable from the sandbox, including any path
 # prefix. Must be set when SANDBOX_BACKEND=kubernetes.

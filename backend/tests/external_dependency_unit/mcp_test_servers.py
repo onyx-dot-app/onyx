@@ -17,6 +17,10 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from tests.integration.mock_services.mcp_test_server.run_mcp_server_confirm import (
+    ConfirmRound,
+)
+
 
 @contextmanager
 def serve_asgi(app: ASGIApp) -> Generator[str, None, None]:
@@ -66,11 +70,13 @@ def request_header(ctx: ServerRequestContext[Any], name: str) -> str | None:
 def raw_results_app(
     results: Mapping[str, dict[str, Any]],
     output_schemas: Mapping[str, dict[str, Any]] | None = None,
+    calls: list[dict[str, Any]] | None = None,
 ) -> Starlette:
     """A stateless MCP server that answers JSON, at ``/mcp``. ``tools/call``
     of a name returns ``results[name]`` as it is, so a test can send what the
     SDK types cannot build, such as structured content that is an array.
-    ``tools/list`` declares ``output_schemas[name]`` for a name."""
+    ``tools/list`` declares ``output_schemas[name]`` for a name. ``calls``
+    gets the params of each ``tools/call``."""
 
     async def handle(request: Request) -> Response:
         message = await request.json()
@@ -99,6 +105,8 @@ def raw_results_app(
                 ]
             }
         elif method == "tools/call":
+            if calls is not None:
+                calls.append(message["params"])
             result = results[message["params"]["name"]]
         else:
             return JSONResponse(
@@ -111,3 +119,14 @@ def raw_results_app(
         return JSONResponse({"jsonrpc": "2.0", "id": message["id"], "result": result})
 
     return Starlette(routes=[Route("/mcp", handle, methods=["POST"])])
+
+
+class ConfirmServer:
+    """A running `confirm_app` and the requests that it got."""
+
+    def __init__(self, url: str, rounds: list[ConfirmRound]) -> None:
+        self.url = url
+        self.rounds = rounds
+
+    def round_dumps(self) -> list[dict[str, Any]]:
+        return [entry.model_dump(mode="json") for entry in self.rounds]

@@ -13,6 +13,7 @@ from onyx.db.chat import (
     visible_chat_messages_filter,
 )
 from onyx.db.models import ChatMessage, ChatMessageFeedback, ChatSession, TaskQueueState
+from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.db.tasks import get_all_tasks_with_prefix
 
 
@@ -113,7 +114,7 @@ def get_page_of_chat_sessions(
             & visible_chat_messages_filter(),
         )
         .options(
-            joinedload(ChatSession.user),
+            joinedload(ChatSession.user).options(*SKIP_USER_PERMISSIONS),
             joinedload(ChatSession.persona),
             contains_eager(ChatSession.messages).joinedload(
                 ChatMessage.chat_message_feedbacks
@@ -188,7 +189,7 @@ def fetch_chat_sessions_eagerly_by_time(
             & visible_chat_messages_filter(),
         )
         .options(
-            joinedload(ChatSession.user),
+            joinedload(ChatSession.user).options(*SKIP_USER_PERMISSIONS),
             joinedload(ChatSession.persona),
             contains_eager(ChatSession.messages).joinedload(
                 ChatMessage.chat_message_feedbacks

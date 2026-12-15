@@ -8,6 +8,16 @@ export function setCursorToEnd(element: HTMLElement): void {
   selection.addRange(range);
 }
 
+export function setCursorToStart(element: HTMLElement): void {
+  const selection = window.getSelection();
+  if (!selection) return;
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  range.collapse(true);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
 export function setCursorAfterNode(node: Node): void {
   const selection = window.getSelection();
   if (!selection) return;
@@ -72,6 +82,46 @@ export function getTextAroundCursor(element: HTMLElement): CaretText | null {
     before: read((range) => range.setEnd(node, offset)),
     after,
   };
+}
+
+/**
+ * Whether a collapsed caret in `element` sits on its first line (`"top"`) or
+ * its last (`"bottom"`), where ArrowUp or ArrowDown would leave the text. A
+ * line break before (or after) the caret rules it out; on one logical line,
+ * the caret's box against the text's first (or last) box tells a wrapped
+ * line apart.
+ */
+export function caretOnEdgeLine(
+  element: HTMLElement,
+  edge: "top" | "bottom"
+): boolean {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) {
+    return false;
+  }
+  const caret = selection.getRangeAt(0);
+  if (!element.contains(caret.startContainer)) return false;
+  const side = document.createRange();
+  side.selectNodeContents(element);
+  if (edge === "top") side.setEnd(caret.startContainer, caret.startOffset);
+  else side.setStart(caret.startContainer, caret.startOffset);
+  const container = document.createElement("div");
+  container.appendChild(side.cloneContents());
+  container
+    .querySelectorAll("[data-rich-tile]")
+    .forEach((tile) => tile.replaceWith(TILE_PLACEHOLDER));
+  if (getTextContent(container).includes("\n")) return false;
+
+  const caretBox = caret.getBoundingClientRect();
+  if (caretBox.height === 0) return true;
+  const whole = document.createRange();
+  whole.selectNodeContents(element);
+  const boxes = whole.getClientRects();
+  if (boxes.length === 0) return true;
+  const half = caretBox.height / 2;
+  return edge === "top"
+    ? caretBox.top - boxes[0]!.top < half
+    : boxes[boxes.length - 1]!.bottom - caretBox.bottom < half;
 }
 
 export function insertTextAtCursor(element: HTMLElement, text: string): string {
@@ -355,13 +405,14 @@ export function selectedTileText(root: HTMLElement): string | null {
     return null;
   const range = selection.getRangeAt(0);
   if (!root.contains(range.commonAncestorContainer)) return null;
+  const tiles = Array.from(root.querySelectorAll("[data-rich-tile]")).filter(
+    (tile) => range.intersectsNode(tile)
+  );
+  if (!tiles.length) return null;
   const selected = document.createElement("div");
   selected.appendChild(range.cloneContents());
   // The clone holds one copy of each tile the range touches, in order.
   const clones = selected.querySelectorAll("[data-rich-tile]");
-  const tiles = Array.from(root.querySelectorAll("[data-rich-tile]")).filter(
-    (tile) => range.intersectsNode(tile)
-  );
   const tileRange = document.createRange();
   tiles.forEach((tile, i) => {
     tileRange.selectNodeContents(tile);

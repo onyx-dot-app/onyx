@@ -11,6 +11,7 @@ from onyx.agents.tools import PendingToolInput
 from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import BaseFilters, PersonaSearchInfo, SearchDoc
+from onyx.db.enums import IntegrationKind
 from onyx.file_store.models import (
     SessionFile,
     install_lazy_content_loader,
@@ -279,8 +280,8 @@ class IntegrationChatRequest(BaseModel):
     # Request header values for argument overrides, by lowercase name.
     argument_headers: dict[str, str] = {}
     # From the tool options: the integrations to use, each with the action
-    # keys to keep (None keeps each). None uses each integration.
-    allowed_integrations: dict[int, frozenset[str] | None] | None = None
+    # ids to keep (None keeps each). None uses each integration.
+    allowed_integrations: dict[int, frozenset[int] | None] | None = None
     # From the tool options: the chat's approval mode is Auto.
     chat_auto: bool = False
 
@@ -311,27 +312,44 @@ class CapabilityEntry(BaseModel):
 
 
 class IntegrationEntry(BaseModel):
-    """An integration of the agent. ``actions`` names the action keys to
-    keep; None keeps each action."""
+    """An integration of the agent. ``action_ids`` names the actions to
+    keep; None keeps each action. ``actions`` is the deprecated name form,
+    which the request boundary turns into ids (``resolve_action_names``)."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     type: Literal["integration"] = "integration"
     integration_id: int
-    actions: list[str] | None = None
+    action_ids: list[int] | None = None
+    actions: Annotated[list[str] | None, OMITTED_WHEN_NONE] = None
 
 
 class ActionPreference(BaseModel):
-    """One action of an integration, by its action key."""
+    """One integration action, by its id; ``integration_id`` names its
+    integration, so a client can drop a preference of an integration that is
+    off. ``integration_id`` with ``action`` and no id is the deprecated name
+    form, which the request boundary turns into the id
+    (``resolve_action_names``)."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     type: Literal["action"] = "action"
-    integration_id: int
-    action: str
+    action_id: Annotated[int | None, OMITTED_WHEN_NONE] = None
+    integration_id: Annotated[int | None, OMITTED_WHEN_NONE] = None
+    action: Annotated[str | None, OMITTED_WHEN_NONE] = None
+
+    @model_validator(mode="after")
+    def _names_one_action(self) -> Self:
+        if (self.action_id is None) == (self.action is None) or (
+            self.action is not None and self.integration_id is None
+        ):
+            raise ValueError(
+                "A preferred action needs action_id, or integration_id with action"
+            )
+        return self
 
     def __str__(self) -> str:
-        return f"action {self.action} of integration {self.integration_id}"
+        return f"action {self.action_id if self.action_id is not None else self.action}"
 
 
 class ChatApprovalMode(str, Enum):
@@ -400,31 +418,39 @@ class ToolOptions(BaseModel):
         """The chat's approval mode is Auto."""
         return self.approval_mode is ChatApprovalMode.AUTO
 
-    def allowed_integrations(self) -> dict[int, frozenset[str] | None] | None:
-        """The allowed integrations, each with the action keys to keep (None
+    def allowed_integrations(self) -> dict[int, frozenset[int] | None] | None:
+        """The allowed integrations, each with the action ids to keep (None
         keeps each); None allows each integration."""
         if self.allowed is None:
             return None
-        integrations: dict[int, frozenset[str] | None] = {}
+        integrations: dict[int, frozenset[int] | None] = {}
         for entry in self.allowed:
             if not isinstance(entry, IntegrationEntry):
                 continue
+            if entry.actions is not None:
+                raise RuntimeError("Bug: tool options with unresolved action names")
             kept = integrations.get(entry.integration_id, frozenset())
             integrations[entry.integration_id] = (
                 None
-                if entry.actions is None or kept is None
-                else kept | frozenset(entry.actions)
+                if entry.action_ids is None or kept is None
+                else kept | frozenset(entry.action_ids)
             )
         return integrations
 
 
 class IntegrationActionRef(BaseModel):
-    """The integration action that a chat tool calls."""
+    """The integration action that a chat tool calls. ``action_id`` is the
+    identity that outlives the turn; ``key`` is the action's name, for
+    model-facing names and plugin hook matchers."""
 
     model_config = ConfigDict(frozen=True)
 
     integration_id: int
-    action: str
+    action_id: int
+    key: str
+    # The MCP server of an MCP tool, which plugin hooks name; None for
+    # another action.
+    mcp_server_id: int | None = None
 
 
 class ToolCallException(Exception):
@@ -478,9 +504,15 @@ class CustomToolCallSummary(BaseModel):
         union_mode="left_to_right"
     )
     error: CustomToolErrorInfo | None = None
+    # The HTTP status of an API integration's response. Live only: the admin
+    # connection test reads it.
+    status_code: int | None = Field(default=None, exclude=True)
     # The integration of an app tool, which has no tool row. The chat reads
     # it to open the sign-in of the integration after an auth error.
     integration_id: Annotated[int | None, OMITTED_WHEN_NONE] = None
+    # The kind of that integration: the chat shows an MCP tool's payload
+    # without its wrapper.
+    integration_kind: Annotated[IntegrationKind | None, OMITTED_WHEN_NONE] = None
     # The MCP server's CallToolResult as the server sent it (`content`,
     # `structuredContent`, `isError`), which code mode programs receive in
     # place of `tool_result`. Live only: `tool_result` and `files` keep what
@@ -515,22 +547,18 @@ class DynamicSchemaInfo(BaseModel):
     user_email: str | None = None
 
 
-def is_builtin_action(integration_id: int | None, action_id: str) -> bool:
-    """Whether an approval scope or request is a built-in Onyx action's. A
-    request of a deleted integration also has no integration, but an
-    integration's action key."""
-    return integration_id is None and action_id.startswith(BUILTIN_ACTION_PREFIX)
-
-
 class ToolApprovalScope(BaseModel):
-    """The gated action of a tool whose calls wait for the user's approval."""
+    """The gated action of a tool whose calls wait for the user's approval:
+    an integration action (``integration_id`` and ``integration_action_id``)
+    or a built-in Onyx action (``builtin_action``), which no action policy
+    covers."""
 
     model_config = ConfigDict(frozen=True)
 
-    # None for a built-in Onyx action, which no action policy covers; its
-    # action key starts with BUILTIN_ACTION_PREFIX.
-    integration_id: int | None
-    action_id: str
+    integration_id: int | None = None
+    integration_action_id: int | None = None
+    # A key that starts with BUILTIN_ACTION_PREFIX.
+    builtin_action: str | None = None
     # The policy is Auto: the Auto Approve Model decides each call first
     # (chat/auto_approval.py).
     auto: bool = False
@@ -539,12 +567,20 @@ class ToolApprovalScope(BaseModel):
     read_only: bool | None = None
 
     @model_validator(mode="after")
-    def builtin_action_has_builtin_key(self) -> Self:
-        if self.integration_id is None and not self.action_id.startswith(
-            BUILTIN_ACTION_PREFIX
-        ):
+    def names_one_action(self) -> Self:
+        if self.builtin_action is not None:
+            if (
+                self.integration_id is not None
+                or self.integration_action_id is not None
+            ):
+                raise ValueError("A built-in action has no integration")
+            if not self.builtin_action.startswith(BUILTIN_ACTION_PREFIX):
+                raise ValueError(
+                    f"A built-in action needs a {BUILTIN_ACTION_PREFIX} key"
+                )
+        elif self.integration_id is None or self.integration_action_id is None:
             raise ValueError(
-                f"An action with no integration needs a {BUILTIN_ACTION_PREFIX} key"
+                "An approval scope names an integration action or a built-in action"
             )
         return self
 
@@ -554,8 +590,8 @@ class ToolApprovalDetails(BaseModel):
 
     display_name: str
     payload: dict[str, JsonValue] | None = None
-    # Per-call action key that replaces the scope's, e.g. one site.
-    action_id: str | None = None
+    # Per-call built-in action key that replaces the scope's, e.g. one site.
+    builtin_action: str | None = None
     # A PreToolUse plugin hook asked to confirm the call: the user decides
     # it, also when a session grant covers the action.
     ask_reason: str | None = None
@@ -657,6 +693,12 @@ class ToolContext(BaseModel):
     # memory, so a tool with a large full value keeps less.
     program_call: bool = False
     sandbox_search_files: SearchFileOffer | None = None
+    # A file at a path in the chat's VM, relative to the working directory or
+    # absolute inside it, of at most the given bytes. Raises the errors of
+    # HarnessSandbox.read_file.
+    sandbox_read_file: Callable[[str, int], bytes] | None = Field(
+        default=None, exclude=True
+    )
     called_name: Callable[[str], str] = Field(default=str, exclude=True)
     # A client shows the call's progress as it streams, so an app request of
     # a VM command can wait for an approval card (sandbox/command_approvals.py).
@@ -681,7 +723,8 @@ class ToolCallInfo(BaseModel):
     search_docs: list[SearchDoc] | None = None
     generated_images: list[GeneratedImage] | None = None
     generated_files: list[PythonExecutionFile] | None = None
-    generated_file_ids: list[str] | None = None
+    # The files that the call's MCP results saved in the chat.
+    tool_files: list[ToolResultFile] | None = None
     published_files: list[PublishedFile] | None = None
 
     @property
@@ -811,9 +854,14 @@ class CodeModeFunctionName(BaseModel):
     # MCP integration's description. The run tool description lists
     # the first line beside each deferred namespace.
     namespace_description: str | None = None
+    # The whole name when the tool has one of its own, such as the model name
+    # of an integration's tool; the namespace then only groups.
+    qualified_name: str | None = None
 
     @property
     def qualified(self) -> str:
+        if self.qualified_name is not None:
+            return self.qualified_name
         return self.name if self.namespace is None else f"{self.namespace}__{self.name}"
 
 

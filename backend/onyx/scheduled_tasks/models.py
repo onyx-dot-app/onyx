@@ -10,7 +10,6 @@ from uuid import UUID
 from pydantic import BaseModel, StringConstraints
 
 from onyx.db.enums import (
-    ExternalAppType,
     ScheduledTaskRunStatus,
     ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
@@ -141,7 +140,6 @@ class _ScheduledTaskBase(BaseModel):
     status: ScheduledTaskStatus
     next_run_at: datetime | None
     last_run: RunSummary | None
-    integration_problems: list[TaskIntegrationProblem]
     created_at: datetime
     updated_at: datetime
 
@@ -156,6 +154,8 @@ class ScheduledTaskDetail(_ScheduledTaskBase):
     """One task with its next fires and integrations."""
 
     next_runs: list[datetime]
+    # The integrations of the task that a run cannot use now, for the editor.
+    integration_problems: list[TaskIntegrationProblem]
     integrations: list[IntegrationLinkConfiguration]
 
 
@@ -169,14 +169,16 @@ class ApprovalIntegration(BaseModel):
 
     id: int
     name: str
-    app_type: ExternalAppType | None
+    # Always null. Released mobile builds refuse a view without the key
+    # (TECH-DEBT.md#app-type-null-in-task-views).
+    app_type: None = None
     # The user must sign in (again) before a run can use it.
     needs_sign_in: bool
 
 
 class ApprovalSkill(BaseModel):
-    """A skill as the Customize page names it: a built-in by its Skill row
-    id, a custom skill by its plugin id."""
+    """A skill as the Customize page names it: a built-in by its id, a custom
+    skill by its plugin id."""
 
     id: UUID
     source: Literal["builtin", "custom"]

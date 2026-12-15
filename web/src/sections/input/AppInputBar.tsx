@@ -1,9 +1,10 @@
 "use client";
 
-import Keycap from "@/refresh-components/Keycap";
+import { useMicBlocked } from "@/lib/voice/hooks";
+import { useNoModelsTooltip } from "@/lib/common/hooks";
 import useBrowserInfo from "@/hooks/useBrowserInfo";
 
-import { useNavigation } from "@opal/navigation";
+import { useKeptPageShown, useNavigation } from "@opal/navigation";
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import React, {
@@ -64,11 +65,7 @@ import { Disabled } from "@opal/core";
 import { useUser } from "@/providers/UserProvider";
 import { useSettings } from "@/lib/settings/hooks";
 import { useProjectsContext } from "@/lib/projects/providers";
-import {
-  useActiveProject,
-  useHeldUploadsSettled,
-  useProjects,
-} from "@/lib/projects/hooks";
+import { useHeldUploadsSettled } from "@/lib/projects/hooks";
 import { FileCard } from "@/sections/cards/FileCard";
 import {
   cancelUpload,
@@ -86,14 +83,10 @@ import FilePickerPopover from "@/refresh-components/popovers/FilePickerPopover";
 import ChatApprovalModeMenu from "@/sections/approvals/ChatApprovalModeMenu";
 import { ToolsPopover } from "@/lib/tools/components";
 import IntegrationConnectPrompt from "@/sections/plugins/IntegrationConnectPrompt";
-import {
-  getIconForAction,
-  hasSearchToolsAvailable,
-} from "@/app/app/services/actionUtils";
+import { getIconForAction } from "@/app/app/services/actionUtils";
 import {
   SvgArrowUp,
   SvgGlobe,
-  SvgHourglass,
   SvgMicrophone,
   SvgPaperclip,
   SvgSearch,
@@ -101,7 +94,15 @@ import {
   SvgX,
   SvgRefreshCw,
 } from "@opal/icons";
-import { Button, SelectButton, Spacer, Text } from "@opal/components";
+import {
+  Button,
+  Keycap,
+  MessageCard,
+  Presence,
+  SelectButton,
+  Spacer,
+  Text,
+} from "@opal/components";
 import { useQueryController } from "@/providers/QueryControllerProvider";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import MicrophoneButton from "@/sections/input/MicrophoneButton";
@@ -114,9 +115,17 @@ import {
   useCurrentMessageTree,
   useCurrentResponseStopped,
 } from "@/app/app/stores/useChatSessionStore";
-import { useAnswerWithMessage, useWaitingQuestionIds } from "@/lib/chat/hooks";
+import {
+  useAnswerWithMessage,
+  useComposerHistory,
+  useWaitingQuestionIds,
+} from "@/lib/chat/hooks";
+import { usePlaygroundReadOnly } from "@/lib/playground-trial/hooks";
+import { useSalesHandoff } from "@/lib/playground-sales/hooks";
+import { withSalesTail } from "@/lib/playground-sales/utils";
 import QueuedMessageBar from "@/sections/input/QueuedMessageBar";
 import { handleInputNavKeys } from "@/sections/input/inputBarKeys";
+import { shouldStopOnEscape } from "@/lib/chat/typeToFocus";
 import { customizeTabHref } from "@/lib/customize/paths";
 
 export interface AppInputBarHandle {
@@ -128,6 +137,9 @@ export interface AppInputBarHandle {
   paste: (data: DataTransfer) => void;
   /** Loads a sent question into the composer and sets the draft aside. */
   editMessage: (edit: MessageEdit) => void;
+  /** Up or Down pressed on the page: focuses the composer and recalls the
+   *  sent question before or after the one it shows. */
+  recall: (direction: "previous" | "next") => void;
 }
 
 /** What the composer sends. An edit names the sent question it replaces. */
@@ -149,11 +161,19 @@ export interface AppInputBarProps {
   activeAgent: MinimalAgent | undefined;
 
   handleFileUpload: (files: File[]) => void;
-  deepResearchEnabled: boolean;
   setPresentingDocument?: (document: MinimalOnyxDocument) => void;
-  toggleDeepResearch: () => void;
   isMultiModelActive?: boolean;
-  disabled: boolean;
+  /**
+   * Locks the composer: it shows as usual under a mask, takes no input and
+   * does not write the shared attachments or the chat's draft.
+   */
+  disabled?: boolean;
+  /**
+   * Why the locked composer is locked, shown on hover. Without it, the
+   * tooltip shows only for a missing model or the playground's read-only
+   * week.
+   */
+  lockedTooltip?: string;
   /**
    * Owned by the surface rather than read here, because the send path reads
    * the same one and two instances would drift.
@@ -222,6 +242,9 @@ function isChatDraftEmpty(draft: StoredChatDraft): boolean {
  */
 let attachmentsScope: string | null = null;
 
+const NO_FILES: ProjectFile[] = [];
+const keepFiles: React.Dispatch<React.SetStateAction<ProjectFile[]>> = () => {};
+
 const AppInputBar = React.memo(function AppInputBar({
   initialContent = null,
   persistDraft = true,
@@ -231,11 +254,10 @@ const AppInputBar = React.memo(function AppInputBar({
   activeAgent,
   handleFileUpload,
   llmManager,
-  deepResearchEnabled,
-  toggleDeepResearch,
   isMultiModelActive,
   setPresentingDocument,
-  disabled,
+  disabled = false,
+  lockedTooltip,
   toolConfiguration,
   ref,
   tabReadingEnabled,
@@ -246,11 +268,8 @@ const AppInputBar = React.memo(function AppInputBar({
   const t = useTranslations("chat.input");
   const { incognitoEnabled, incognitoSessionId } = useIncognito();
   const [isRecording, setIsRecording] = useState(false);
-  const [recordingCycleCount, setRecordingCycleCount] = useState(0);
-  const [isMuted, setIsMuted] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
   const stopRecordingRef = useRef<(() => Promise<string | null>) | null>(null);
-  const setMutedRef = useRef<((muted: boolean) => void) | null>(null);
   const currentSessionId = useChatSessionStore(
     (state) => state.currentSessionId
   );
@@ -264,8 +283,27 @@ const AppInputBar = React.memo(function AppInputBar({
   const responseStopped = useCurrentResponseStopped();
   const canStopGeneration = responding && !responseStopped;
   const tReadiness = useTranslations("chat.readiness");
-  const tAdminModels = useTranslations("admin.languageModels");
+  const noModelsTooltip = useNoModelsTooltip();
   const queuedMessages = queue.messages;
+
+  // Escape stops the running response, as Stop does, unless something took
+  // the key first: an edit, the mention picker, a queue highlight or an open
+  // dialog or menu.
+  const stopOnEscape = useRef<() => void>(() => {});
+  stopOnEscape.current = () => {
+    stopTTS({ manual: true });
+    stopGenerating();
+  };
+  // A kept chat page stays mounted, hidden, while another page shows.
+  const pageShown = useKeptPageShown();
+  useEffect(() => {
+    if (!canStopGeneration || !pageShown) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (shouldStopOnEscape(event, inputRef.current)) stopOnEscape.current();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [canStopGeneration, pageShown]);
   // Typing during an edit's withdrawal would collide with the returned text.
   const [editWithdrawalSession, setEditWithdrawalSession] = useState<
     string | null
@@ -274,6 +312,10 @@ const AppInputBar = React.memo(function AppInputBar({
     editWithdrawalSession !== null &&
     editWithdrawalSession === currentSessionId;
   const [editing, setEditing] = useState<DraftEdit | null>(null);
+  // The queue's last error stays on its card through the card's exit.
+  const [shownQueueError, setShownQueueError] = useState(queue.error ?? "");
+  if (queue.error && queue.error !== shownQueueError)
+    setShownQueueError(queue.error);
   const editingRef = useRef(editing);
   useEffect(() => {
     editingRef.current = editing;
@@ -284,6 +326,12 @@ const AppInputBar = React.memo(function AppInputBar({
     ? "interrupt"
     : "send";
   const inputWrapperRef = useRef<HTMLDivElement>(null);
+  // Composer history is made below, from this hook's output.
+  const composerEditedRef = useRef<() => void>(() => {});
+  const handleContentChange = useCallback(
+    () => composerEditedRef.current(),
+    []
+  );
   const {
     ref: inputRef,
     message,
@@ -310,6 +358,7 @@ const AppInputBar = React.memo(function AppInputBar({
     initialContent: "",
     wrapperRef: inputWrapperRef,
     pasteTilesEnabled: user?.preferences?.paste_as_tile ?? true,
+    onContentChange: handleContentChange,
     disabled,
   });
 
@@ -320,9 +369,10 @@ const AppInputBar = React.memo(function AppInputBar({
     (): ComposedMessage => ({ message, mentions }),
     [message, mentions]
   );
-  // Built-ins need the sandbox tools, which these turns do not get.
+  // These turns get no sandbox tools, which most built-ins need. The menu
+  // also leaves out deep research there, though the server still lists it.
   const chatSkills = useChatSkills({
-    builtIns: !deepResearchEnabled && !isMultiModelActive && !incognitoEnabled,
+    builtIns: !isMultiModelActive && !incognitoEnabled,
   });
   // The `/` menu offers the agent's connected integrations after the skills.
   const integrationCatalog = useAgentChatIntegrations(activeAgent?.id);
@@ -406,7 +456,7 @@ const AppInputBar = React.memo(function AppInputBar({
     toggleTTSMute,
   } = useVoiceMode();
   const { sttEnabled } = useVoiceStatus();
-  const showMicButton = sttEnabled || isAdmin;
+  const micBlocked = useMicBlocked();
   const isVoicePlaybackActive =
     isTTSPlaying || isTTSLoading || isAwaitingAutoPlaybackStart;
   const isVoicePlaybackControllable = isVoicePlaybackActive && !isRecording;
@@ -418,21 +468,22 @@ const AppInputBar = React.memo(function AppInputBar({
   const isSearchMode = (isNewSession && appMode === "search") || isSearchActive;
   const combinedSettingsData = useSettings();
   // Without a model the composer is locked; its tooltip says who can fix it.
-  const providerAuthority = usePermissionAuthority(Permission.MANAGE_LLMS);
+  // In the playground's read-only week it is locked too, with that reason.
   const noModels = !llmManager.isLoadingProviders && !llmManager.hasAnyProvider;
+  const readOnly = usePlaygroundReadOnly();
+  const readOnlyHandoff = useSalesHandoff("read-only");
   // Always given, so the lock's tooltip stays mounted and a change of
-  // state never remounts the composer; it shows only without models.
-  const lockedTooltip =
-    providerAuthority.isGlobalHolder || providerAuthority.isScopedManager
-      ? markdown(
-          tAdminModels("sections.chat.empty", {
-            url: ADMIN_ROUTES.AI_PROVIDERS.path,
-          })
-        )
-      : t("appInputBar.noModels.askAdminTooltip");
+  // state never remounts the composer; it shows only with a given reason,
+  // without models or in the read-only week.
+  const lockReason = lockedTooltip
+    ? lockedTooltip
+    : readOnly
+      ? withSalesTail(t("appInputBar.readOnly.tooltip"), readOnlyHandoff)
+      : noModelsTooltip("chat");
 
-  const activePlaceholder =
-    queuedMessages.length > 0 && !message
+  const activePlaceholder = readOnly
+    ? t("appInputBar.input.readOnlyPlaceholder")
+    : queuedMessages.length > 0 && !message
       ? t("appInputBar.input.queuedPlaceholder")
       : isRecording
         ? t("appInputBar.input.listeningPlaceholder")
@@ -460,7 +511,11 @@ const AppInputBar = React.memo(function AppInputBar({
     ? draftKey("chat", `${draftOwner}:${draftConversation}`)
     : null;
   const composerScope =
-    !persistDraft || incognitoEnabled || isSearchMode || initialContent
+    !persistDraft ||
+    disabled ||
+    incognitoEnabled ||
+    isSearchMode ||
+    initialContent
       ? null
       : chatDraftStorageKey;
   const editorScope = JSON.stringify([
@@ -481,7 +536,16 @@ const AppInputBar = React.memo(function AppInputBar({
     storage: "local",
     debounceMs: 0,
   });
-  const { currentMessageFiles, setCurrentMessageFiles } = useProjectsContext();
+  // The attachment list belongs to the open chat's composer. A locked
+  // composer, such as a shared chat's beside the kept-alive chat page,
+  // neither shows nor changes it.
+  const projects = useProjectsContext();
+  const currentMessageFiles = disabled
+    ? NO_FILES
+    : projects.currentMessageFiles;
+  const setCurrentMessageFiles = disabled
+    ? keepFiles
+    : projects.setCurrentMessageFiles;
   const draftSeededRef = useRef(false);
   const skipNextDraftSaveRef = useRef(false);
   const previousScopeRef = useRef(editorScope);
@@ -512,13 +576,13 @@ const AppInputBar = React.memo(function AppInputBar({
   useEffect(() => {
     if (previousScopeRef.current === editorScope) return;
     previousScopeRef.current = editorScope;
-    attachmentsScope = editorScope;
+    if (!disabled) attachmentsScope = editorScope;
     setHeldSendKey(null);
     dropHeldUploads(editingRef.current?.stash.files ?? []);
     setEditing(null);
     clearMessage();
     setCurrentMessageFiles([]);
-  }, [editorScope, clearMessage, setCurrentMessageFiles]);
+  }, [editorScope, disabled, clearMessage, setCurrentMessageFiles]);
 
   // A link's content fills the composer once it takes input and the `/`
   // menu offers each skill it picks, with the caret at its end. It runs
@@ -578,33 +642,8 @@ const AppInputBar = React.memo(function AppInputBar({
     setCurrentMessageFiles,
   ]);
 
-  useEffect(() => {
-    if (
-      !chatDraftLoaded ||
-      !draftSeededRef.current ||
-      draftGeneration !== getChatDraftGeneration()
-    )
-      return;
-    if (skipNextDraftSaveRef.current) {
-      skipNextDraftSaveRef.current = false;
-      return;
-    }
-    saveChatDraft(toStoredChatDraft(composed, currentMessageFiles, editing));
-  }, [
-    composed,
-    currentMessageFiles,
-    chatDraftLoaded,
-    draftGeneration,
-    saveChatDraft,
-    editing,
-  ]);
-
   const handleRecordingChange = useCallback((nextIsRecording: boolean) => {
-    const wasRecording = isRecordingRef.current;
     isRecordingRef.current = nextIsRecording;
-    if (!wasRecording && nextIsRecording) {
-      setRecordingCycleCount((count) => count + 1);
-    }
     setIsRecording(nextIsRecording);
   }, []);
 
@@ -626,7 +665,7 @@ const AppInputBar = React.memo(function AppInputBar({
     setEditing({
       messageId,
       stash: editing?.stash ?? {
-        ...composedRef.current,
+        ...(composerHistory.heldDraft ?? composedRef.current),
         files: currentMessageFiles,
       },
     });
@@ -662,6 +701,52 @@ const AppInputBar = React.memo(function AppInputBar({
   // as shown.
   const messageTree = useCurrentMessageTree();
   const messageHistory = useCurrentMessageHistory();
+  // The chat's sent questions, oldest first, which Up and Down recall.
+  const sentQuestions = useMemo(
+    () =>
+      messageHistory
+        .filter((entry) => entry.type === "user")
+        .map((entry) => ({
+          nodeId: entry.nodeId,
+          message: entry.message,
+          mentions: entry.mentions ?? [],
+        })),
+    [messageHistory]
+  );
+  const composerHistory = useComposerHistory({
+    scope: editorScope,
+    history: sentQuestions,
+    composed,
+    setMessage,
+    inputRef,
+  });
+  useEffect(() => {
+    composerEditedRef.current = composerHistory.markEdited;
+  });
+  // A recalled message is not the draft: the draft stays what the user
+  // typed before the first Up.
+  const draftToSave = composerHistory.heldDraft ?? composed;
+
+  useEffect(() => {
+    if (
+      !chatDraftLoaded ||
+      !draftSeededRef.current ||
+      draftGeneration !== getChatDraftGeneration()
+    )
+      return;
+    if (skipNextDraftSaveRef.current) {
+      skipNextDraftSaveRef.current = false;
+      return;
+    }
+    saveChatDraft(toStoredChatDraft(draftToSave, currentMessageFiles, editing));
+  }, [
+    draftToSave,
+    currentMessageFiles,
+    chatDraftLoaded,
+    draftGeneration,
+    saveChatDraft,
+    editing,
+  ]);
   const editedMessageId = editing?.messageId;
   const editedMessageShown = useMemo(() => {
     if (editedMessageId === undefined || !messageTree) return true;
@@ -747,6 +832,12 @@ const AppInputBar = React.memo(function AppInputBar({
       setCursorToEnd();
       pasteClipboard(data);
     },
+    recall: (direction: "previous" | "next") => {
+      if (disabled || editing || mentionPicker.open) return;
+      inputRef.current?.focus();
+      setCursorToEnd();
+      composerHistory.recall(direction);
+    },
     editMessage: (edit: MessageEdit) => {
       if (disabled || chatState !== "input" || withdrawingForEdit) return;
       beginEdit(
@@ -756,11 +847,6 @@ const AppInputBar = React.memo(function AppInputBar({
       );
     },
   }));
-
-  const shouldShowRecordingWaveformBelow =
-    isRecording &&
-    !isVoicePlaybackActive &&
-    (isNewSession || recordingCycleCount === 1);
 
   // A new chat starts empty, unless a link fills it.
   const fromLink = initialContent !== null;
@@ -779,8 +865,6 @@ const AppInputBar = React.memo(function AppInputBar({
   });
   const preferredToolId =
     preference?.type === "capability" ? preference.tool_id : null;
-  const { isLoading: isLoadingProjects } = useProjects();
-  const activeProject = useActiveProject();
 
   // A file isn't queryable until processing completes, so gate send on it.
   const hasPendingFiles = useMemo(
@@ -916,7 +1000,6 @@ const AppInputBar = React.memo(function AppInputBar({
         { ...composed, message: composed.message.trim() },
         delivery,
         {
-          deepResearch: deepResearchEnabled && showDeepResearch,
           llmOverride: {
             model_provider: llmManager.currentLlm.name,
             model_version: llmManager.currentLlm.modelName,
@@ -1054,33 +1137,6 @@ const AppInputBar = React.memo(function AppInputBar({
     return currentMessageFiles.length > 1;
   }, [currentMessageFiles]);
 
-  const showDeepResearch = useMemo(() => {
-    const deepResearchGloballyEnabled =
-      combinedSettingsData?.deep_research_enabled ?? true;
-
-    // Resolved from the chat, not the URL. `projectId` is dropped once a chat
-    // opens (`PARAMS_TO_SKIP` in `app/app/services/lib.tsx`), so a project
-    // chat carries no project context in its URL — reading the search param
-    // hid the toggle on the project page and left it showing in the one place
-    // it actually breaks.
-    // Loading counts as "unknown", and unknown withholds: an unloaded
-    // projects list makes a project chat look like a normal one.
-    const isProjectWorkflow = isLoadingProjects || activeProject !== null;
-
-    // TODO(@yuhong): Re-enable Deep Research in Projects workflow once it is fully supported.
-    // https://linear.app/onyx-app/issue/ENG-3818/re-enable-deep-research-in-projects
-    return (
-      !isProjectWorkflow &&
-      deepResearchGloballyEnabled &&
-      hasSearchToolsAvailable(activeAgent?.tools || [])
-    );
-  }, [
-    activeAgent?.tools,
-    combinedSettingsData?.deep_research_enabled,
-    activeProject,
-    isLoadingProjects,
-  ]);
-
   const chatControls = (
     <div
       {...(isSearchMode ? { inert: true } : {})}
@@ -1133,18 +1189,20 @@ const AppInputBar = React.memo(function AppInputBar({
             controlsLoading && "invisible"
           )}
         >
-          {activeAgent && (
-            // Keyed, so switching agents starts clean rather than carrying
-            // the previous agent's open panel and search term across.
-            <ToolsPopover
-              key={activeAgent.id}
-              agent={activeAgent}
-              toolConfiguration={toolConfiguration}
-              disabled={disabled}
-              onPickIntegration={appendIntegrationMention}
-            />
-          )}
-          {onToggleTabReading ? (
+          {/* An anonymous user has no actions of their own to manage. */}
+          {activeAgent &&
+            !user?.is_anonymous_user && (
+              // Keyed, so switching agents starts clean rather than carrying
+              // the previous agent's open panel and search term across.
+              <ToolsPopover
+                key={activeAgent.id}
+                agent={activeAgent}
+                toolConfiguration={toolConfiguration}
+                disabled={disabled}
+                onPickIntegration={appendIntegrationMention}
+              />
+            )}
+          {onToggleTabReading && (
             <SelectButton
               disabled={disabled}
               icon={SvgGlobe}
@@ -1163,26 +1221,6 @@ const AppInputBar = React.memo(function AppInputBar({
                   : t("appInputBar.tabReadingButton.readingLabel")
                 : t("appInputBar.tabReadingButton.readLabel")}
             </SelectButton>
-          ) : (
-            showDeepResearch && (
-              <SelectButton
-                disabled={disabled || isMultiModelActive || incognitoEnabled}
-                variant="select-light"
-                icon={SvgHourglass}
-                onClick={toggleDeepResearch}
-                state={deepResearchEnabled ? "selected" : "empty"}
-                foldable={!deepResearchEnabled}
-                tooltip={
-                  incognitoEnabled
-                    ? t("appInputBar.deepResearchButton.incognitoTooltip")
-                    : isMultiModelActive
-                      ? t("appInputBar.deepResearchButton.disabledTooltip")
-                      : undefined
-                }
-              >
-                {t("appInputBar.deepResearchButton.label")}
-              </SelectButton>
-            )
           )}
 
           {!isSearchMode && !controlsLoading && activeAgent && (
@@ -1290,7 +1328,7 @@ const AppInputBar = React.memo(function AppInputBar({
         </Section>
       )}
 
-      <div className="flex flex-row items-center gap-1">
+      <div className="flex flex-row items-center gap-1 min-w-0">
         {/* No gap: the approvals menu sits against the voice button. */}
         <div className="flex flex-row items-center">
           {activeAgent && !controlsLoading && (
@@ -1299,45 +1337,46 @@ const AppInputBar = React.memo(function AppInputBar({
               disabled={disabled}
             />
           )}
-          {showMicButton &&
-            (sttEnabled ? (
-              <MicrophoneButton
-                // The transcript follows the text that was there when
-                // recording started, so the tiles in that text keep their
-                // places.
-                onTranscription={(text) =>
-                  setMessage(text, composedRef.current.mentions)
-                }
-                disabled={disabled || chatState === "streaming"}
-                autoSend={user?.preferences?.voice_auto_send ?? false}
-                autoListen={user?.preferences?.voice_auto_playback ?? false}
-                isNewSession={isNewSession}
-                chatState={chatState}
-                onRecordingChange={handleRecordingChange}
-                stopRecordingRef={stopRecordingRef}
-                currentMessage={message}
-                onRecordingStart={() => {}}
-                // Like `setMessage`, keep only the mentions whose `/name`
-                // is still in the text.
-                onAutoSend={(text) =>
-                  submitMessage({
-                    message: text,
-                    mentions: placeMentions(text, composedRef.current.mentions),
-                  })
-                }
-                onMuteChange={setIsMuted}
-                setMutedRef={setMutedRef}
-                onAudioLevel={setAudioLevel}
-              />
-            ) : (
+          {sttEnabled &&
+            micBlocked && (
+              // The browser never asks again once the user blocks the site, so
+              // a click could only fail.
               <Button
                 disabled
                 icon={SvgMicrophone}
-                aria-label={t("appInputBar.voiceSetupButton.ariaLabel")}
+                aria-label={t("microphoneButton.startRecording.ariaLabel")}
                 prominence="tertiary"
-                tooltip={t("appInputBar.voiceSetupButton.tooltip")}
+                tooltip={t("microphoneButton.blocked.tooltip")}
               />
-            ))}
+            )}
+          {sttEnabled && !micBlocked && (
+            <MicrophoneButton
+              // The transcript follows the text that was there when
+              // recording started, so the tiles in that text keep their
+              // places.
+              onTranscription={(text) =>
+                setMessage(text, composedRef.current.mentions)
+              }
+              disabled={disabled || chatState === "streaming"}
+              autoSend={user?.preferences?.voice_auto_send ?? false}
+              autoListen={user?.preferences?.voice_auto_playback ?? false}
+              isNewSession={isNewSession}
+              chatState={chatState}
+              onRecordingChange={handleRecordingChange}
+              stopRecordingRef={stopRecordingRef}
+              currentMessage={message}
+              onRecordingStart={() => {}}
+              // Like `setMessage`, keep only the mentions whose `/name`
+              // is still in the text.
+              onAutoSend={(text) =>
+                submitMessage({
+                  message: text,
+                  mentions: placeMentions(text, composedRef.current.mentions),
+                })
+              }
+              onAudioLevel={setAudioLevel}
+            />
+          )}
         </div>
 
         {/* The main button sends the text, so Stop stays here. */}
@@ -1451,6 +1490,16 @@ const AppInputBar = React.memo(function AppInputBar({
 
   return (
     <>
+      {/* The microphone, under the model row and above the composer, at its
+          full width. Presence plays the entry and the exit. */}
+      <Presence
+        show={isRecording && !isTTSActuallySpeaking && !isVoicePlaybackActive}
+        grow
+      >
+        <div className="pb-1.5">
+          <Waveform variant="recording" isActive audioLevel={audioLevel} />
+        </div>
+      </Presence>
       <QueuedMessageBar
         messages={queuedMessages}
         highlightedId={queueNav.highlightedId}
@@ -1460,28 +1509,43 @@ const AppInputBar = React.memo(function AppInputBar({
         disabled={queue.busy || disabled}
         canEdit={!message.trim() && !editing}
       />
-      {editing && <EditMessageBanner onCancel={() => endEdit(editing.stash)} />}
-      {queue.error && (
-        <Section padding={1} width="full" height="fit">
-          <Text font="secondary-body" color="text-03">
-            {queue.error}
-          </Text>
-        </Section>
-      )}
+      <Presence show={editing !== null} grow>
+        <EditMessageBanner
+          onCancel={() => {
+            // The banner stays through its exit, after the edit has ended.
+            if (editing) endEdit(editing.stash);
+          }}
+        />
+      </Presence>
+      <Presence show={queue.error !== null} grow>
+        <MessageCard
+          variant="error"
+          outerPadding={1}
+          innerPadding={1}
+          title={shownQueueError}
+        />
+      </Presence>
       <Disabled
         disabled={disabled}
-        tooltip={lockedTooltip}
-        tooltipHidden={!noModels}
+        tooltip={lockReason}
+        tooltipHidden={!lockedTooltip && !noModels && !readOnly}
         tooltipSide="top"
         tooltipAlign="follow"
       >
         <div
           ref={containerRef}
           id="onyx-chat-input"
+          // A locked composer shows as usual, but nothing in it takes the
+          // pointer, focus or keys.
+          {...(disabled ? { inert: true } : {})}
+          data-locked={disabled || undefined}
           data-chat-state={chatState}
           data-accepts-send={acceptsSend}
           className={cn(
-            "relative w-full flex flex-col shadow-box-01 bg-background-neutral-00 rounded-16"
+            "relative w-full flex flex-col shadow-box-01 bg-background-neutral-00 rounded-16",
+            // Locked: the bar's content blurs inside the bar's own rounded
+            // box, which keeps its edge and shadow.
+            disabled && "isolate overflow-hidden *:blur-xs"
             // # Note (from @raunakab):
             //
             // `shadow-box-01` extends ~14px below the element (2px offset + 12px blur).
@@ -1494,32 +1558,6 @@ const AppInputBar = React.memo(function AppInputBar({
             // modes. See the corresponding note there for details.
           )}
         >
-          {/* Voice waveform overlay (positioned outside normal flow to avoid resizing input) */}
-          {isTTSActuallySpeaking ? (
-            <div className="absolute bottom-full mb-1 start-1 z-10">
-              <Waveform
-                variant="speaking"
-                isActive={isTTSActuallySpeaking}
-                isMuted={isTTSMuted}
-                onMuteToggle={toggleTTSMute}
-              />
-            </div>
-          ) : isRecording &&
-            !isVoicePlaybackActive &&
-            !shouldShowRecordingWaveformBelow ? (
-            <div className="absolute bottom-full mb-1 start-1 end-1 z-10">
-              <Waveform
-                variant="recording"
-                isActive={isRecording}
-                isMuted={isMuted}
-                audioLevel={audioLevel}
-                onMuteToggle={() => {
-                  setMutedRef.current?.(!isMuted);
-                }}
-              />
-            </div>
-          ) : null}
-
           <div
             ref={filesWrapperRef}
             {...(!showFiles ? { inert: true } : {})}
@@ -1547,7 +1585,7 @@ const AppInputBar = React.memo(function AppInputBar({
           <div className="flex flex-row items-center w-full">
             <div
               ref={inputWrapperRef}
-              className="px-3 py-2 flex-1 flex h-11 overflow-hidden"
+              className="px-3 pb-2 pt-3 flex-1 flex h-11 overflow-hidden"
             >
               <div
                 ref={inputRef}
@@ -1574,7 +1612,7 @@ const AppInputBar = React.memo(function AppInputBar({
                 onInput={handleContentEditableInput}
                 onCompositionStart={handleCompositionStart}
                 onCompositionEnd={handleCompositionEnd}
-                className="p-[2px] w-full h-full outline-hidden bg-transparent whitespace-pre-wrap wrap-break-word overflow-y-auto"
+                className="w-full h-full outline-hidden bg-transparent whitespace-pre-wrap wrap-break-word overflow-y-auto"
                 tabIndex={disabled ? -1 : 0}
                 style={{
                   scrollbarWidth: "thin",
@@ -1587,6 +1625,12 @@ const AppInputBar = React.memo(function AppInputBar({
                 data-empty={!message ? "" : undefined}
                 onKeyDown={(event) => {
                   if (handleInputNavKeys(event, queueNav, handleTileKeyDown))
+                    return;
+                  if (
+                    !mentionPicker.open &&
+                    !editing &&
+                    composerHistory.handleKeyDown(event)
+                  )
                     return;
 
                   if (
@@ -1659,20 +1703,6 @@ const AppInputBar = React.memo(function AppInputBar({
 
           {chatControls}
 
-          {/* First recording cycle waveform below input */}
-          {shouldShowRecordingWaveformBelow && (
-            <div className="absolute top-full mt-1 start-1 end-1 z-10">
-              <Waveform
-                variant="recording"
-                isActive={isRecording}
-                isMuted={isMuted}
-                audioLevel={audioLevel}
-                onMuteToggle={() => {
-                  setMutedRef.current?.(!isMuted);
-                }}
-              />
-            </div>
-          )}
           {tilePopover && (
             <PasteTilePopover
               text={tilePopover.text}

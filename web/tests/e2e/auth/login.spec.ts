@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import {
   TEST_ADMIN_CREDENTIALS,
   workerUserCredentials,

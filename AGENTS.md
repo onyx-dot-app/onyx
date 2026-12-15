@@ -26,6 +26,48 @@ This file holds what a check cannot know.
 The configured Claude Code and Codex hooks run these checks when a turn ends. Run the relevant
 test suites separately.
 
+## Renames and removals
+
+- Delete the old name in code. Do not keep an alias or a re-export. A name that is stored or set
+  outside the code (a database value, an environment variable, a public API route, a Celery task
+  name) needs a migration or a customer-facing change. See **Docs** under Judgment.
+- Run the full type checks and fix each error that they list.
+  - Backend, tests included: `uv run --frozen ty check` from the repo root.
+  - Web: `cd web && bun run types:check`. Mobile: `cd mobile && bun run typecheck`.
+    `web/lib/shared`: `bun run typecheck` in that directory.
+- Search one time for the old strings that the type checks cannot see: tool names, JSON keys,
+  routes, i18n keys, environment variables, `patch()` targets, fixtures and docs. Include each
+  case form: `rg -n --hidden 'old_name|oldName|OldName|OLD_NAME|old-name'`.
+- Use `ast-grep` for mechanical rewrites. If it is not installed, run it as
+  `uvx --from ast-grep-cli ast-grep`. It changes code, not strings or comments. The commands
+  below show the diff. Add `-U` to write it, then run `prek` on the changed files to format them.
+  - Python, a name that no other symbol, attribute or parameter uses:
+    `ast-grep run -l python -p old_name -r new_name backend`.
+  - TSX, one prop of one component:
+
+    ```sh
+    ast-grep scan --inline-rules '
+    id: rename-prop
+    language: tsx
+    rule:
+      kind: property_identifier
+      regex: ^icon$
+      inside:
+        kind: jsx_attribute
+        inside: { has: { field: name, regex: ^InputTypeIn$ } }
+    fix: leftIcon' web/src
+    ```
+
+  - A pattern such as `f($$$A, old=$V, $$$B)` leaves a stray comma when `$$$A` is empty. Match
+    only the name node with a rule, as in the TSX example. A TypeScript name pattern does not match
+    type references. The type checks find those.
+- Last, run the tests that the change reaches, one time.
+- When the old import can still resolve (a module that stays, or a package that is still
+  installed), add it to a ban list with the replacement in its message:
+  `[tool.ruff.lint.flake8-tidy-imports.banned-api]` in `pyproject.toml` (application code only,
+  not tests), or `no-restricted-imports` in `web/.oxlintrc.json` (also in each override that
+  sets the rule again) or `mobile/eslint.config.js`.
+
 ## Sub-project guides
 
 Read the guide for the area you change: `backend/AGENTS.md`, `web/AGENTS.md` (also `desktop/`),

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"text/tabwriter"
@@ -31,10 +30,12 @@ Docker, the project owner records, the stack state files and the port
 leases. It takes no locks and changes nothing.
 
 Statuses:
-  orphaned     no worktree owns the stack any more: stop it with
+  orphaned     no worktree owns the stack any more, or no running stack
+               uses the shared model server: stop it with
                'ods stack down --project NAME' or 'ods stack prune', or
                delete the volumes it left with 'ods stack prune --volumes'
-  active       application processes run
+  active       application processes run, or stacks use the shared
+               model server
   app-stopped  infrastructure runs, 'ods stack stop' stopped the app
   infra-only   infrastructure runs, no application process does
   stopped      nothing runs (shown with --all)
@@ -174,7 +175,7 @@ pruned stack again.`,
 				if !orphan {
 					opts.IdleCutoff = now.Add(-idle)
 				}
-				result, err := devstack.CleanupRow(context.Background(), registry, row, composeDownProject, opts)
+				result, err := devstack.CleanupRow(context.Background(), registry, row, devstack.ComposeDownProject, opts)
 				if errors.Is(err, devstack.ErrNotIdle) {
 					log.Infof("%s: skipped, it had activity after it was listed", stackRowName(row))
 					continue
@@ -244,7 +245,7 @@ func runProjectLifecycle(name, project string, opts devstack.ProjectOptions) {
 	var result *devstack.ProjectResult
 	var err error
 	if name == "down" {
-		result, err = devstack.DownProject(context.Background(), registry, project, composeDownProject, opts)
+		result, err = devstack.DownProject(context.Background(), registry, project, devstack.ComposeDownProject, opts)
 	} else {
 		result, err = devstack.StopProject(context.Background(), registry, project, opts)
 	}
@@ -295,23 +296,6 @@ func logProjectResult(result *devstack.ProjectResult) {
 	log.Infof("%s: %s", stackRowName(result.Row), strings.Join(parts, ", "))
 }
 
-// composeDownProject runs Compose down by project name alone, so it works
-// when the checkout that started the project is gone.
-func composeDownProject(ctx context.Context, project string, volumes bool) error {
-	args := []string{"compose", "-p", project, "down"}
-	if volumes {
-		args = append(args, "--volumes")
-	}
-	cmd := exec.CommandContext(ctx, "docker", args...)
-	// A neutral directory keeps Compose from loading an unrelated compose file.
-	cmd.Dir = os.TempDir()
-	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("docker %s: %w", strings.Join(args, " "), err)
-	}
-	return nil
-}
-
 func printJSON(value any) {
 	data, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
@@ -346,6 +330,9 @@ func printStackRows(out io.Writer, rows []devstack.StackRow, now time.Time) {
 		for _, e := range row.Errors {
 			_, _ = fmt.Fprintf(w, "  error: %s\t\t\t\t\t\t\n", e)
 		}
+		if len(row.Users) > 0 {
+			_, _ = fmt.Fprintf(w, "  used by: %s\t\t\t\t\t\t\n", strings.Join(row.Users, ", "))
+		}
 	}
 	_ = w.Flush()
 	for _, row := range rows {
@@ -363,8 +350,11 @@ func stackRowName(row devstack.StackRow) string {
 	if name == "" {
 		name = "-"
 	}
-	if row.Mode == devstack.Frontend {
+	switch row.Mode {
+	case devstack.Frontend:
 		name += " (frontend)"
+	case devstack.SharedModelServer:
+		name += " (shared model server)"
 	}
 	return name
 }

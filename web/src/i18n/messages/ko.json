@@ -179,16 +179,16 @@
     },
     "policyToggle": {
       "always": {
-        "label": "허용"
-      },
-      "auto": {
-        "label": "자동"
+        "label": "허용",
+        "description": "허용: Onyx가 묻지 않고 작업을 실행합니다."
       },
       "ask": {
-        "label": "확인 요청"
+        "label": "확인 요청",
+        "description": "확인: Onyx가 호출할 때마다 물어봅니다."
       },
       "deny": {
-        "label": "차단"
+        "label": "차단",
+        "description": "차단됨: Onyx가 이 작업을 실행하지 않습니다."
       }
     },
     "switchList": {
@@ -4018,7 +4018,6 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "언어 모델을 찾을 수 없습니다. 계속하기 전에 [AI 제공자]({url}) 페이지에서 먼저 설정하세요.",
           "label": "재정의 추가"
         },
         "description": "모델별 협상 요금을 **100만 token당 USD** 단위로 설정합니다. 이 값은 사용 비용 계산에서 기본 가격표를 재정의합니다.",
@@ -5488,10 +5487,6 @@
       }
     },
     "indexSettings": {
-      "advanced": {
-        "title": "고급 옵션",
-        "description": "이 설정은 {appName}이(가) 검색에서 문서 권한을 적용하는 효율을 바꿉니다. 각 사용자가 볼 수 있는 문서는 바뀌지 않습니다. Onyx 팀의 명시적인 안내 없이 변경하지 마세요."
-      },
       "actions": {
         "applyForward": {
           "label": "새 문서와 업데이트된 문서에 적용"
@@ -5540,11 +5535,15 @@
         }
       },
       "cancelReindexModal": {
-        "description": "취소하면 이전 embedding 모델로 되돌아가며 재인덱싱 진행 상황은 모두 사라집니다.",
-        "submit": {
-          "label": "취소"
+        "cancel": {
+          "label": "재인덱싱 계속"
         },
-        "title": "재인덱싱 취소"
+        "description": "재인덱싱이 중지되고 설정이 이전 값으로 되돌아갑니다.",
+        "submit": {
+          "label": "취소 및 되돌리기"
+        },
+        "title": "진행 중인 재인덱싱 취소",
+        "warning": "새로 재인덱싱된 문서는 삭제되며, 이전에 삭제된 인덱스는 복구할 수 없습니다."
       },
       "captioningModel": {
         "description": "이 모델은 인덱싱 중 이미지를 분석하는 데 사용됩니다.",
@@ -6000,61 +5999,6 @@
         "e5SmallV2": "E5 모델 계열 중 가장 작고 빠른 버전입니다. 리소스가 제한된 시스템에서 {appName}를 실행한다면 좋은 선택입니다.",
         "multilingualE5Base": "영어 이외의 언어로 된 코퍼스에는 이 모델을 선택하세요.",
         "multilingualE5Small": "영어 이외의 언어로 된 코퍼스이면서 리소스가 제한된 시스템이라면 이 모델을 선택하세요."
-      },
-      "ccPairIdsBackfill": {
-        "complete": {
-          "description": {
-            "enforce": "검색 인덱스의 모든 청크에 커넥터 ID가 있습니다. 검색은 커넥터 수준 액세스를 사용합니다.",
-            "off": "검색 인덱스의 모든 청크에 커넥터 ID가 있습니다. 검색은 문서 액세스 목록을 사용합니다. 커넥터 수준 액세스는 꺼져 있습니다.",
-            "shadow": "검색 인덱스의 모든 청크에 커넥터 ID가 있습니다. 검색은 문서 액세스 목록을 사용하고 커넥터 수준 액세스와 비교합니다."
-          },
-          "title": "커넥터 액세스 업데이트 완료."
-        },
-        "notStarted": {
-          "description": "백그라운드 작업이 검색 인덱스의 기존 청크에 커넥터 ID를 추가합니다. 몇 분 안에 시작됩니다.",
-          "title": "커넥터 액세스 업데이트가 시작되지 않았습니다."
-        },
-        "progress": {
-          "ariaLabel": "커넥터 액세스 업데이트 진행률"
-        },
-        "running": {
-          "description": "백그라운드 작업이 검색 인덱스의 기존 청크에 커넥터 ID를 추가하고 있습니다. 커넥터 수준 검색 액세스는 작업이 완료된 후에만 적용할 수 있습니다.",
-          "title": "커넥터 액세스를 위해 검색 인덱스를 업데이트하는 중…"
-        },
-        "status": {
-          "connectors": "커넥터 {total, number}개 중 {done, number}개 완료",
-          "connectorsLeft": "{count, plural, one {커넥터 #개 남음} other {커넥터 #개 남음}}",
-          "current": "현재 커넥터: {name}",
-          "documentsLeft": "{count, plural, one {문서 #개 남음} other {문서 #개 남음}}"
-        },
-        "mode": {
-          "description": "사용자가 볼 수 있는 문서를 검색이 결정하는 방식입니다.",
-          "enforcePending": "적용이 설정되어 있으며 업데이트가 완료되면 시작됩니다.",
-          "enforceUnavailable": "검색 인덱스 업데이트가 완료된 후 사용할 수 있습니다.",
-          "label": "검색 액세스 모드",
-          "options": {
-            "enforce": {
-              "description": "검색은 커넥터 수준 액세스를 사용합니다.",
-              "title": "적용"
-            },
-            "off": {
-              "description": "검색은 문서 액세스 목록을 사용합니다.",
-              "title": "끔"
-            },
-            "shadow": {
-              "description": "검색은 문서 액세스 목록을 사용하고, 커넥터 수준 액세스의 결과가 다른 경우를 기록합니다.",
-              "title": "섀도"
-            }
-          },
-          "placeholder": "모드 선택",
-          "toasts": {
-            "error": "검색 액세스 모드를 업데이트할 수 없습니다."
-          }
-        },
-        "loadError": {
-          "description": "페이지를 새로 고쳐 다시 시도하세요.",
-          "title": "커넥터 액세스 업데이트를 불러올 수 없습니다."
-        }
       },
       "embeddingRateLimit": {
         "title": "임베딩 요청 한도",
@@ -6712,7 +6656,6 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "라우터 모델을 찾을 수 없습니다. 계속하기 전에 [AI 제공자]({url}) 페이지에서 먼저 설정하세요.",
           "noRoutersError": "라우터 모델을 찾을 수 없어 사용자가 Auto를 선택할 수 없습니다. 게이트웨이 공급자에서 라우터 모델을 활성화하세요.",
           "disable": {
             "label": "자동 모드 사용 안 함"
@@ -6786,19 +6729,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "채팅 모델을 찾을 수 없습니다. 계속하기 전에 [AI 제공자]({url}) 페이지에서 먼저 설정하세요.",
           "title": "채팅"
         },
         "decisions": {
-          "title": "결정",
-          "empty": "결정 모델을 찾을 수 없습니다. 계속하기 전에 [AI 제공자]({url}) 페이지에서 먼저 설정하세요."
+          "title": "결정"
         },
         "imageGeneration": {
-          "empty": "이미지 모델을 찾을 수 없습니다. 계속하기 전에 [AI 제공자]({url}) 페이지에서 먼저 설정하세요.",
           "title": "이미지 생성"
         },
         "voice": {
-          "empty": "음성 모델을 찾을 수 없습니다. 계속하기 전에 [AI 제공자]({url}) 페이지에서 먼저 설정하세요.",
           "title": "음성"
         }
       }
@@ -8926,6 +8865,10 @@
           "ariaLabel": "이메일로 사용자 검색",
           "placeholder": "이메일로 사용자 검색…"
         }
+      },
+      "playgroundNote": {
+        "title": "플레이그라운드의 모델 비용은 Onyx가 부담합니다",
+        "description": "지출은 팀의 사용량이 이 모델들로 얼마가 될지를 보여줍니다. 자체 Onyx에서는 사용자와 그룹별로 예산을 정합니다."
       }
     },
     "users": {
@@ -9098,8 +9041,7 @@
         "toasts": {
           "inviteFailed": "사용자를 초대하지 못했습니다",
           "invited": "{count, plural, one {사용자 #명을 초대했습니다} other {사용자 #명을 초대했습니다}}",
-          "noValidEmails": "유효한 이메일 주소를 하나 이상 추가하세요",
-          "talkToSales": "영업팀에 문의"
+          "noValidEmails": "유효한 이메일 주소를 하나 이상 추가하세요"
         }
       },
       "modals": {
@@ -9984,21 +9926,24 @@
     },
     "integrations": {
       "title": "연동",
-      "description": "MCP 서버와 앱을 연결합니다.",
+      "description": "MCP 서버와 API를 연결하여 채팅과 에이전트가 해당 작업을 사용할 수 있게 합니다.",
       "search": "연동 검색",
       "open": "{name} 열기",
       "loadFailed": "연동을 불러올 수 없습니다.",
       "add": {
+        "personal": "{share, select, yes {본인만 사용할 수 있습니다. 나중에 공유할 수 있습니다.} other {본인만 사용할 수 있습니다.}}",
+        "personalDescription": "{flow, select, mcp_server {URL로 원격 MCP 서버를 연결합니다.} other {REST 또는 GraphQL API를 연결합니다. Onyx가 URL 또는 사양에서 엔드포인트를 찾습니다.}} {share, select, yes {본인만 사용할 수 있습니다. 나중에 공유할 수 있습니다.} other {본인만 사용할 수 있습니다.}}",
         "label": "추가",
         "created": "{name}을(를) 추가했습니다.",
         "createFailed": "연동을 추가할 수 없습니다.",
-        "preset": {
-          "credentialRequired": "이 값을 입력하세요."
-        },
         "name": {
           "title": "이름",
           "placeholder": "이름 입력",
           "required": "이름을 입력하세요."
+        },
+        "description": {
+          "title": "설명",
+          "placeholder": "이 연동의 기능과 사용 시점을 설명하세요"
         },
         "mcp": {
           "url": {
@@ -10009,22 +9954,17 @@
           "probe": {
             "public": "{count, plural, one {도구 #개} other {도구 #개}}를 찾았습니다. 이 서버는 로그인이 필요 없습니다.",
             "oauth": "이 서버는 OAuth 로그인을 사용합니다.",
+            "oauthNoAnswer": "서버가 OAuth 로그인을 사용하지만 로그인 서버가 응답하지 않습니다. 클라이언트 정보를 입력하거나 나중에 다시 시도하세요.",
             "authUnknown": "이 서버는 로그인이 필요합니다. API 키 헤더 또는 OAuth를 추가하세요.",
             "unreachable": "Onyx가 이 서버에 연결할 수 없습니다. URL을 확인하세요.",
-            "forbidden": "추가하기 전에 이 서버를 확인할 수 있는 사람은 관리자뿐입니다. 그래도 추가할 수 있습니다."
+            "forbidden": "추가하기 전에 이 서버를 확인할 수 있는 사람은 관리자뿐입니다. 그래도 추가할 수 있습니다.",
+            "forbiddenCannotAdd": "관리자만 이 서버를 확인할 수 있습니다. 통합을 추가할 수 없습니다. 관리자에게 문의하세요."
           },
           "transport": {
             "title": "전송 방식",
             "streamableHttp": "Streamable HTTP",
             "sse": "서버 전송 이벤트(SSE)"
           }
-        },
-        "owner": {
-          "title": "소유자",
-          "personal": "나만 사용",
-          "organization": "조직용",
-          "personalDescription": "회원님만 이 통합을 사용할 수 있습니다. 나중에 공유할 수 있습니다.",
-          "organizationDescription": "조직의 모든 사용자가 이 통합을 켤 수 있습니다."
         },
         "submit": "추가",
         "adding": "추가 중…",
@@ -10044,14 +9984,29 @@
           "baseUrl": {
             "title": "기본 URL",
             "placeholder": "https://api.example.com",
-            "required": "기본 URL을 추가하세요."
+            "required": "기본 URL을 추가하세요.",
+            "guessed": "Onyx가 이 URL을 추측했습니다. 확인하세요.",
+            "variable": "{variable}을(를) 실제 값으로 바꾸세요."
           },
           "endpoints": {
             "title": "엔드포인트",
-            "description": "한 줄에 엔드포인트 하나씩 입력하세요: 메서드, 경로, 선택적 쿼리 매개변수, 이름. 각 엔드포인트는 작업이 됩니다.",
+            "description": "각 엔드포인트가 작업이 됩니다. '{id}' 같은 경로 매개변수와 ?status&limit 같은 선택적 쿼리 매개변수를 추가하세요.",
             "placeholder": "GET /tickets?status&limit 티켓 목록",
             "required": "엔드포인트를 하나 이상 추가하세요.",
-            "lineError": "{line}번째 줄 ({text}): {message}"
+            "lineError": "{line}번째 줄 ({text}): {message}",
+            "selectRequired": "엔드포인트를 하나 이상 선택하세요.",
+            "methodLabel": "메서드",
+            "pathLabel": "경로",
+            "nameLabel": "작업 이름",
+            "method": "엔드포인트 {index}의 메서드",
+            "path": "엔드포인트 {index}의 경로",
+            "name": "엔드포인트 {index}의 이름",
+            "pathPlaceholder": "/tickets?status&limit",
+            "namePlaceholder": "티켓 목록 조회",
+            "add": "엔드포인트 추가",
+            "remove": "엔드포인트 {index} 제거",
+            "editAsText": "텍스트로 편집",
+            "structuredView": "구조화 보기"
           }
         },
         "graphql": {
@@ -10064,7 +10019,10 @@
             "title": "스키마",
             "description": "GraphQL SDL 스키마를 붙여넣거나, .graphql 파일을 업로드하거나, 엔드포인트에서 불러옵니다. 각 쿼리와 뮤테이션이 작업이 됩니다.",
             "upload": ".graphql 파일 업로드",
-            "required": "스키마를 추가하세요."
+            "required": "스키마를 추가하세요.",
+            "needsKey": "Onyx가 스키마를 읽으려면 키가 필요합니다. 스키마를 업로드하거나, 지금 키 하나를 추가해 스키마를 읽으세요.",
+            "needsSharedKey": "Onyx가 스키마를 읽으려면 키가 필요합니다. 스키마를 업로드하거나, “{option}”을(를) 선택해 스키마를 읽으세요.",
+            "needsOwnKey": "Onyx가 스키마를 읽으려면 키가 필요합니다. 스키마를 업로드하거나, 내 API 키를 추가해 스키마를 읽으세요."
           },
           "introspect": {
             "submit": "엔드포인트에서 불러오기",
@@ -10075,8 +10033,8 @@
         "menu": {
           "mcpServer": "MCP 서버",
           "customApi": "사용자 지정 API",
-          "fromCatalog": "카탈로그에서",
-          "searchCatalog": "카탈로그 앱 검색"
+          "browse": "디렉터리 둘러보기",
+          "browseDescription": "GitHub나 Slack처럼 Onyx가 아는 앱을 설정합니다."
         },
         "modal": {
           "mcp_server": {
@@ -10110,42 +10068,45 @@
         },
         "detected": {
           "openapi": "REST API, {count, plural, other {엔드포인트 #개}}",
-          "openapiSkipped": "REST API, {count, plural, other {엔드포인트 #개}}. {skipped}개 건너뜀.",
           "skippedTitle": "건너뛴 엔드포인트",
           "rest": "사양이 없는 REST API입니다. 아래에 엔드포인트를 추가하세요.",
-          "restUnreachable": "Onyx가 URL에 연결할 수 없습니다: {detail} 사양이 없는 REST API로 추가할 수는 있습니다. 아래에 엔드포인트를 추가하세요.",
+          "restUnreachable": "Onyx가 이 URL에 연결할 수 없습니다. 아래에 엔드포인트를 추가하세요.",
+          "restBlocked": "{detail} 아래에 엔드포인트를 추가하세요.",
           "restTooLarge": "Onyx가 URL의 사양을 확인할 수 없습니다: {detail} 사양이 없는 REST API로 추가하거나 더 작은 사양 파일을 업로드할 수 있습니다. 아래에 엔드포인트를 추가하세요.",
+          "notFound": "Onyx가 이 URL에서 API를 찾지 못했습니다. URL을 확인하세요.",
+          "addByHand": "엔드포인트 직접 추가",
+          "unreachable": "Onyx가 이 URL에 연결할 수 없습니다. URL을 확인하세요.",
+          "restNotFound": "Onyx가 이 URL에서 API 사양을 찾지 못했습니다. 아래에 엔드포인트를 추가하세요.",
+          "tryAgain": "다시 시도",
           "graphql": "GraphQL API, {queries, plural, other {쿼리 #개}} 및 {mutations, plural, other {뮤테이션 #개}}",
-          "preset": "기본 제공 앱. Onyx가 해당 API를 호출합니다."
+          "graphqlNeedsKey": "키가 필요한 GraphQL API로 보입니다. 키를 추가하거나 스키마를 업로드하세요.",
+          "skipped": "{count}개 건너뜀"
         },
         "continue": "계속",
-        "back": "뒤로",
         "detecting": "URL 확인 중…",
-        "advanced": "고급",
-        "setup": {
-          "title": "{name} 설정",
-          "callbackUrl": "콜백 URL",
-          "copyCallbackUrl": "콜백 URL 복사",
-          "scopes": "범위",
-          "open": "{name} 열기"
-        },
+        "locked": "먼저 URL을 입력하고 계속을 선택하세요.",
+        "advanced": "추가 옵션",
         "useExisting": {
           "title": "이미 {name}이(가) 있습니다",
           "description": "새 통합을 추가하지 않고 이 서버에 사용하세요.",
           "action": "{name} 사용",
           "done": "이제 플러그인이 이 서버에 {name}을(를) 사용합니다.",
           "failed": "{name}을(를) 연결하지 못했습니다."
-        }
+        },
+        "foundTitle": "Onyx가 찾은 항목",
+        "useCatalogTitle": "{name}은(는) 디렉터리에 있습니다",
+        "useCatalogDescription": "앱 페이지에서 설정하세요. 해당 페이지에 공급업체 단계, 리디렉션 URI, 올바른 로그인 방법이 표시됩니다."
       },
       "filters": {
         "mcp": "MCP 서버",
         "api": "앱",
         "label": "유형으로 필터링",
-        "all": "모든 유형"
+        "all": "모든 유형",
+        "onyx": "Onyx 제공"
       },
       "columns": {
         "name": "이름",
-        "installation": "설치 설정"
+        "state": "상태"
       },
       "empty": {
         "title": "연동이 없습니다",
@@ -10156,32 +10117,12 @@
       "shape": {
         "mcp_server": "MCP 서버",
         "openapi": "REST 앱",
-        "preset": "앱",
-        "custom": "URL 패턴 앱",
         "graphql": "GraphQL 앱"
       },
       "signInSummary": "{mode, select, none {로그인 없음} shared {{method, select, oauth2 {조직 계정(OAuth)} api_key {조직 API 키} onyx_login {Onyx 로그인} managed {Onyx에서 관리} other {조직 계정}}} individual {{method, select, oauth2 {각 사용자(OAuth)} api_key {각 사용자(API 키)} onyx_login {Onyx 로그인} managed {Onyx에서 관리} other {각 사용자}}} other {알 수 없음}}",
-      "status": {
-        "needsSetup": "설정 필요",
-        "off": "꺼짐",
-        "needsReconnect": "재연결 필요",
-        "ready": "준비됨"
-      },
       "signIn": {
-        "mode": {
-          "title": "로그인 모드",
-          "description": "서비스에 로그인할 주체를 선택하세요.",
-          "none": "로그인 없음",
-          "shared": "조직 공용 계정 하나",
-          "individual": "각 사용자가 로그인"
-        },
         "method": {
-          "title": "로그인 방법",
-          "oauth2": "OAuth",
-          "apiKey": "API 키",
-          "onyxLogin": "Onyx 로그인",
-          "managed": "Onyx에서 관리",
-          "clientCredentials": "클라이언트 자격 증명(머신 간)"
+          "title": "로그인 방법"
         },
         "header": {
           "name": {
@@ -10204,12 +10145,14 @@
             "title": "OAuth 클라이언트",
             "manual": "클라이언트 정보 입력",
             "discovery": "클라이언트 자동 등록",
-            "preset": "프리셋의 클라이언트 사용"
+            "unsupported": "로그인 서버에서 Onyx가 클라이언트를 등록할 수 없습니다. 클라이언트 정보를 입력하세요.",
+            "noAnswer": "로그인 서버가 응답하지 않아 Onyx가 클라이언트를 등록할 수 없습니다. 클라이언트 정보를 입력하세요."
           },
           "authorizationUrl": "인증 URL",
           "tokenUrl": "토큰 URL",
           "urlPlaceholder": "https://",
           "urlError": "올바른 URL을 입력하세요.",
+          "httpsError": "https URL을 사용하세요.",
           "clientId": "클라이언트 ID",
           "clientIdPlaceholder": "클라이언트 ID 입력",
           "clientIdError": "클라이언트 ID를 입력하세요.",
@@ -10217,6 +10160,12 @@
           "clientSecretPlaceholder": "클라이언트 시크릿 입력",
           "clientSecretSaved": "저장되었습니다. 바꾸려면 새 시크릿을 입력하세요.",
           "clientSecretError": "클라이언트 시크릿을 입력하세요.",
+          "clientAuthentication": {
+            "title": "클라이언트 인증",
+            "description": "서버가 클라이언트 ID와 시크릿을 Authorization 헤더로 요구하면 HTTP Basic을 선택하세요.",
+            "basic": "HTTP Basic",
+            "body": "요청 본문"
+          },
           "scopes": {
             "title": "범위",
             "description": "범위는 공백으로 구분하세요.",
@@ -10225,7 +10174,20 @@
         },
         "clientCredentials": {
           "description": "Onyx가 클라이언트 ID와 시크릿으로 토큰 URL에서 자체 액세스 토큰을 받고, 만료 전에 갱신합니다. 아무도 로그인하지 않습니다."
-        }
+        },
+        "sendAsTitle": "전송 형식",
+        "sendAsOption": "{as, select, bearer {Authorization: Bearer} plain {Authorization(접두사 없음)} header {사용자 지정 헤더} other {사용자 지정 헤더 템플릿}}",
+        "keyTitle": "API 키",
+        "keyRequired": "키를 추가하세요.",
+        "optionTitle": "{option, select, none {로그인 없음} api_shared {API 키, 모두에게 하나의 키} api_individual {API 키, 각 사용자가 자신의 키 추가} oauth_individual {OAuth, 각 사용자가 로그인} oauth_shared {OAuth, 조직에 하나의 계정} machine {OAuth, 머신 간} onyx_login {Onyx 로그인} other {}}",
+        "optionDescription": "{option, select, none {Onyx가 자격 증명 없이 서비스를 호출합니다.} api_shared {지금 키 하나를 붙여넣습니다. 모두가 사용합니다.} api_individual {각 사용자가 연결할 때 키를 입력합니다.} oauth_individual {각 사용자가 자신의 계정을 연결합니다.} oauth_shared {한 번 로그인합니다. 모두가 그 계정을 사용합니다.} machine {Onyx가 클라이언트 ID와 시크릿으로 자체 토큰을 받습니다.} onyx_login {Onyx가 각 사용자의 Onyx 로그인을 보냅니다.} other {}}",
+        "detected": "감지됨",
+        "keyRefused": "서비스가 이 키를 거부했습니다. 키를 확인하고 다시 시도하세요.",
+        "personalOptionTitle": "{option, select, none {로그인 없음} api_individual {내 API 키} oauth_individual {OAuth로 로그인} other {}}",
+        "personalOptionDescription": "{option, select, none {Onyx가 자격 증명 없이 서비스를 호출합니다.} api_individual {지금 내 키를 붙여 넣습니다. Onyx는 나를 위해서만 사용합니다.} oauth_individual {추가한 후 내 계정으로 로그인합니다.} other {}}",
+        "personalSavedOptionDescription": "{option, select, none {Onyx는 자격 증명 없이 서비스를 호출합니다.} api_individual {저장한 다음 내 키로 연결하세요.} oauth_individual {저장한 다음 내 계정으로 로그인하세요.} other {}}",
+        "personalKeyTitle": "API 키",
+        "advanced": "고급"
       },
       "detail": {
         "title": "연동",
@@ -10240,42 +10202,49 @@
           "readOnly": "이 연동을 볼 수는 있지만 변경할 수는 없습니다.",
           "signIn": "로그인",
           "createdBy": "추가한 사람",
-          "needsSetup": "설정 필요",
-          "needsSetupDefault": "구성 탭에서 로그인 설정을 완료하세요.",
           "delete": {
-            "label": "제거",
-            "confirmTitle": "{name}을(를) 제거할까요?",
-            "confirmDescription": "Onyx는 통합과 그 연결 및 작업 설정을 제거하고 각 에이전트와 작업에서 제거합니다. 이 작업은 되돌릴 수 없습니다.",
-            "confirm": "제거"
+            "label": "삭제",
+            "confirmTitle": "{name}을(를) 삭제할까요?",
+            "confirmDescription": "Onyx는 통합과 그 연결 및 작업 설정을 제거하고 각 에이전트와 자동화에서 제거합니다. 이 작업은 되돌릴 수 없습니다.",
+            "confirm": "삭제"
           },
-          "deleted": "{name}을(를) 제거했습니다.",
-          "deleteFailed": "연동을 제거할 수 없습니다.",
+          "deleted": "{name}을(를) 삭제했습니다.",
+          "deleteFailed": "통합을 삭제할 수 없습니다.",
           "saveFailed": "변경 사항을 저장할 수 없습니다.",
           "menu": "추가 작업",
-          "owner": "소유자",
-          "urlPatternApp": {
-            "title": "이 앱은 URL 패턴을 사용합니다",
-            "description": "Onyx는 더 이상 URL 패턴 앱을 추가하지 않습니다. 이 앱을 대체하려면 URL 패턴이 대상으로 하는 각 호스트마다 사용자 지정 REST 앱을 추가하세요. 이 앱을 삭제하기 전에 문서의 설정 단계를 수행하세요."
-          },
-          "turnOn": "켜기",
           "linkedUrls": {
             "title": "연결된 플러그인 서버",
             "remove": "{url} 제거",
             "removeFailed": "연결을 제거하지 못했습니다."
           },
-          "menuFor": "{name} 추가 작업"
+          "menuFor": "{name} 추가 작업",
+          "descriptionPlaceholder": "이 통합이 수행하는 작업과 사용 시기를 설명하세요",
+          "descriptionSaved": "설명을 저장했습니다."
         },
         "configuration": {
           "readOnly": "이 연동을 볼 수는 있지만 변경할 수는 없습니다.",
           "connection": {
             "title": "연결",
             "serverUrl": "서버 URL",
-            "serverUrlError": "올바른 서버 URL을 입력하세요."
+            "serverUrlError": "올바른 서버 URL을 입력하세요.",
+            "confirm": {
+              "title": "주소를 변경하시겠습니까?",
+              "description": "{who, select, organization {{name}의 조직 계정을 다시 연결해야 합니다.} other {각 사용자는 {name}을(를) 사용하기 전에 다시 연결해야 합니다.}}",
+              "submit": "주소 변경"
+            }
           },
           "signIn": {
-            "title": "로그인",
             "description": "로그인 방법, 클라이언트, URL 또는 범위를 변경하면 각 사용자가 다시 연결해야 합니다.",
-            "clientCredentialsDescription": "로그인 설정 변경 사항을 저장하면 Onyx가 새 토큰을 받습니다. 사용자는 연결할 필요가 없습니다."
+            "clientCredentialsDescription": "로그인 설정 변경 사항을 저장하면 Onyx가 새 토큰을 받습니다. 사용자는 연결할 필요가 없습니다.",
+            "ownDescription": "로그인 방식, 클라이언트, URL 또는 범위를 바꾸면 다시 연결해야 합니다.",
+            "ownSavedConnect": "{method, select, api_key {저장했습니다. 지금 키로 연결하세요.} other {저장했습니다. 지금 계정으로 로그인하세요.}}",
+            "confirm": {
+              "title": "로그인을 변경할까요?",
+              "description": "각 사용자는 {name}을(를) 사용하기 전에 다시 연결해야 합니다.",
+              "submit": "로그인 변경",
+              "ownDescription": "Onyx가 {name} 계정 연결을 해제합니다. 저장한 후 다시 연결하세요.",
+              "ownNoSignIn": "Onyx가 저장된 키 또는 로그인을 삭제합니다. 그런 다음 로그인 없이 {name}을(를) 호출합니다."
+            }
           },
           "alwaysAllow": {
             "title": "사용자의 \"항상 허용\" 저장 허용",
@@ -10283,7 +10252,7 @@
           },
           "save": "저장",
           "saving": "저장 중…",
-          "saved": "구성을 저장했습니다.",
+          "saved": "{part, select, name {이름을 저장했습니다.} other {구성을 저장했습니다.}}",
           "saveFailed": "구성을 저장할 수 없습니다.",
           "organization": {
             "title": "조직 연결",
@@ -10293,13 +10262,15 @@
             "connected": "조직 계정을 연결했습니다.",
             "disconnected": "조직 계정의 연결을 해제했습니다.",
             "failed": "조직 연결을 변경할 수 없습니다.",
-            "newToken": "새 토큰 받기"
+            "newToken": "새 토큰 받기",
+            "requiredNoDisconnect": "필수 통합의 조직 계정은 연결을 해제할 수 없습니다. 먼저 액세스를 변경하세요.",
+            "confirmDisconnect": {
+              "title": "조직 계정의 연결을 해제할까요?",
+              "description": "계정을 다시 연결할 때까지 모든 멤버가 {name}에 액세스할 수 없습니다."
+            },
+            "reconnect": "다시 연결"
           },
-          "preset": {
-            "title": "계정 설정",
-            "description": "저장된 계정 설정과 OAuth 클라이언트를 바꾸려면 새 값을 입력하세요. 유지하려면 필드를 비워 두세요.",
-            "credentialRequired": "계정 설정을 바꾸려면 모든 필드를 입력하세요."
-          }
+          "saveLabel": "{card, select, name {이름 저장} connection {연결 저장} signIn {로그인 저장} apps {앱 저장} other {저장}}"
         },
         "actions": {
           "loadFailed": "액션을 불러올 수 없습니다.",
@@ -10330,22 +10301,22 @@
             "title": "먼저 서버를 연결하세요",
             "description": "Onyx는 MCP 서버가 연결된 후 해당 서버의 액션을 불러옵니다.",
             "open": "구성 열기",
-            "individualDescription": "각 사용자가 이 서버에 로그인합니다. 통합 페이지에서 본인 계정을 연결한 다음 새로고침을 클릭하세요.",
-            "openIntegration": "통합 열기"
+            "individualTitle": "작업을 보려면 계정을 연결하세요."
           }
-        }
+        },
+        "testActionPassed": "테스트 호출에 성공했습니다.",
+        "testResult": "{outcome, select, passed {연결되었습니다. {count, plural, other {작업 #개}}를 사용할 수 있습니다.} failed {{status, select, none {테스트 호출이 실패했습니다.} other {테스트 호출이 HTTP {status}(으)로 실패했습니다.}}} not_connected {이 통합을 테스트하려면 계정을 연결하세요.} other {Onyx가 테스트할 작업을 찾지 못했습니다. Onyx는 입력이 필요 없는 읽기 전용 작업만 테스트할 수 있습니다.}}",
+        "testRun": "테스트",
+        "myAccount": {
+          "connect": "내 계정 연결",
+          "disconnect": "내 계정 연결 해제"
+        },
+        "testRefused": "{method, select, api_key {{name}에서 키를 거부했습니다. 다시 연결하세요.} other {{name}에서 로그인을 거부했습니다. 다시 연결하세요.}}",
+        "testForbidden": "{method, select, api_key {{name}에서 이 요청을 거부했습니다. 키에 이 요청에 대한 권한이 없을 수 있습니다.} other {{name}에서 이 요청을 거부했습니다. 로그인에 이 요청에 대한 권한이 없을 수 있습니다.}}",
+        "testOrganizationFirst": "먼저 조직 계정을 연결하세요.",
+        "testRunLabel": "{name} 연결 테스트",
+        "testActionLabel": "{action} 테스트"
       },
-      "installation": {
-        "select": "{name}의 설치 설정",
-        "saved": "{name}이(가) 이제 {policy}입니다.",
-        "saveFailed": "설치 설정을 저장할 수 없습니다.",
-        "title": "설치 설정",
-        "description": "조직에서 이 통합을 받는 사람입니다.",
-        "notAvailable": "비공개입니다. 소유자와 공유받은 사람만 사용합니다.",
-        "required": "자신의 계정으로 로그인하는 멤버는 채팅을 사용하기 전에 연결해야 합니다.",
-        "needsSetup": "설정이 끝날 때까지 사용할 수 없습니다."
-      },
-      "ownedBy": "소유자: {owner}",
       "groupAccess": {
         "saved": "{name}의 그룹 설정을 저장했습니다.",
         "saveFailed": "그룹 설정을 저장할 수 없습니다."
@@ -10360,19 +10331,102 @@
         "retry": "다시 시도"
       },
       "bulk": {
-        "deleteTitle": "{count, plural, other {통합 #개를 제거할까요?}}",
-        "deleted": "{count, plural, other {통합 #개를 제거했습니다}}",
-        "deleteFailure": "{count, plural, other {통합 #개를 제거하지 못했습니다}}"
+        "deleteTitle": "{count, plural, other {통합 #개를 삭제할까요?}}",
+        "deleted": "{count, plural, other {통합 #개 삭제됨}}",
+        "deleteFailure": "{count, plural, other {통합 #개를 삭제할 수 없음}}"
       },
       "select": "{name} 선택",
       "selectReason": {
-        "notManaged": "본인의 비공개 통합만 삭제할 수 있습니다.",
-        "onyxProvided": "Onyx에서 제공하는 앱이므로 삭제할 수 없습니다."
+        "notManaged": "관리하는 통합만 삭제할 수 있습니다.",
+        "onyxProvided": "Onyx에서 제공하는 앱이므로 삭제할 수 없습니다.",
+        "catalogEntry": "Onyx 카탈로그의 항목이며 연동이 아닙니다."
+      },
+      "access": {
+        "title": "액세스",
+        "description": "조직에서 이 통합을 연결할 수 있는 사람.",
+        "select": "{name}의 액세스",
+        "saved": "{name}의 액세스를 저장했습니다.",
+        "saveFailed": "액세스를 저장할 수 없습니다.",
+        "off": "그룹 설정이나 사용자 부여로 액세스를 받지 않으면 멤버는 연결할 수 없습니다.",
+        "available": "멤버가 연결할 수 있습니다.",
+        "required": "각 멤버는 채팅을 사용하기 전에 연결해야 합니다.",
+        "needsSetup": "설정이 완료되면 더 많은 접근 권한을 줄 수 있습니다.",
+        "inherit": "조직과 같음",
+        "inheritDescription": "그룹은 조직 설정을 사용합니다.",
+        "everyone": "조직",
+        "users": {
+          "title": "사용자",
+          "description": "조직 설정과 관계없이 이 사용자들은 연결할 수 있습니다.",
+          "empty": "사용자가 없습니다.",
+          "remove": "{name} 제거",
+          "add": "사용자 추가"
+        },
+        "save": "저장",
+        "saving": "저장 중...",
+        "audience": {
+          "off": "나만 연결할 수 있습니다. 나중에 그룹과 사용자에게 액세스를 줄 수 있습니다.",
+          "available": "모든 멤버가 연결할 수 있습니다."
+        }
+      },
+      "catalog": {
+        "setUp": "설정",
+        "setUpLabel": "{name} 설정",
+        "title": "{name} 설정",
+        "loadFailed": "Onyx 카탈로그를 불러올 수 없습니다.",
+        "retry": "다시 시도",
+        "notFound": "Onyx 카탈로그에 이 항목이 없습니다.",
+        "cannotSetUp": "Onyx 카탈로그에서 연동을 설정할 수 없습니다.",
+        "askAdmin": "{name}에는 관리자가 등록하는 OAuth 앱이 필요합니다. 관리자에게 설정을 요청하세요.",
+        "ownSignIn": "Onyx가 새 탭에서 {name}을(를) 엽니다. 본인의 {name} 계정으로 로그인하고 액세스를 승인합니다.",
+        "steps": {
+          "title": "OAuth 앱 만들기",
+          "description": "공급업체 콘솔에서 이 단계를 수행한 다음 클라이언트를 입력하세요.",
+          "open": "열기",
+          "redirectUri": "리디렉션 URI",
+          "copyRedirectUri": "리디렉션 URI 복사",
+          "enableCommand": "API를 사용 설정하는 명령",
+          "copyEnableCommand": "명령 복사",
+          "beforeConnectTitle": "사용자가 연결하기 전에",
+          "beforeConnectDescription": "{name} 작업 공간에서 승인된 앱만 허용하는 경우 작업 공간 관리자 또는 소유자가 Onyx를 승인합니다.",
+          "scopes": "Onyx가 요청할 범위",
+          "copyScopes": "범위 복사",
+          "scopesLoading": "공급업체에서 범위를 읽는 중...",
+          "scopesFailed": "공급업체에서 범위를 읽을 수 없습니다. 페이지를 새로 고쳐 다시 시도하세요."
+        },
+        "client": {
+          "id": "클라이언트 ID",
+          "secret": "클라이언트 시크릿",
+          "required": "클라이언트 ID를 입력하세요."
+        },
+        "ownClient": {
+          "title": "자체 OAuth 앱 사용",
+          "description": "조직의 OAuth 앱으로 로그인합니다. 더 많은 액세스가 필요한 제품을 사용할 수 있게 됩니다."
+        },
+        "submit": "설정",
+        "submitting": "설정 중...",
+        "created": "{name} 설정이 완료되었습니다.",
+        "createFailed": "{name}을(를) 설정할 수 없습니다.",
+        "category": "{category, select, all {전체} productivity {생산성} development {개발} communication {커뮤니케이션} sales {영업} other {기타}}",
+        "added": "추가됨",
+        "refused": {
+          "title": "{name}에는 관리자가 필요합니다",
+          "inAdminTitle": "관리자 패널에서 {name} 설정",
+          "inAdmin": "관리자 패널에서 조직용으로 {name}을(를) 설정할 수 있습니다. 그런 다음 여기에서 연결하세요.",
+          "back": "뒤로",
+          "openAdmin": "관리자 패널 열기"
+        },
+        "products": {
+          "title": "앱",
+          "description": "추가할 앱을 선택합니다.",
+          "summary": "{count, plural, other {앱 #개}}",
+          "required": "앱을 하나 이상 선택하세요.",
+          "needsAdminClient": "관리자가 등록한 OAuth 앱이 필요합니다."
+        }
       }
     },
     "plugins": {
       "title": "플러그인",
-      "description": "Claude Code 및 Codex 플러그인을 업로드하고 GitHub에서 마켓플레이스를 동기화합니다. 플러그인은 스킬 묶음이며, 해당 스킬에 필요한 통합을 나열합니다."
+      "description": "플러그인을 업로드하거나 GitHub 마켓플레이스에서 동기화하세요. 플러그인은 스킬을 추가하며 통합이 필요할 수 있습니다."
     },
     "serviceStatus": {
       "page": {
@@ -10812,7 +10866,7 @@
           "title": "기타 작업의 기본값"
         },
         "description": "에이전트에 통합을 추가합니다. 다른 설정을 고르지 않으면 각 작업은 통합 설정을 사용합니다.",
-        "effective": "{policy, select, allow {허용} auto {안전한 호출을 자동 승인} ask {확인} other {차단}} ({source, select, integration {통합 설정} agentDefault {에이전트 기본값} other {에이전트 설정}})",
+        "effective": "{policy, select, allow {허용} ask {확인} other {차단}} ({source, select, integration {통합 설정} agentDefault {에이전트 기본값} other {에이전트 설정}})",
         "empty": "사용할 수 있는 통합이 없습니다.",
         "loadFailed": "통합을 불러오지 못했습니다.",
         "lock": {
@@ -10840,8 +10894,7 @@
         },
         "openIntegration": {
           "label": "{integration} 작업 열기"
-        },
-        "sharedWider": "이 에이전트를 사용할 수 있는 일부 사용자는 {integration}을(를) 사용할 수 없습니다. 이들의 채팅은 이 통합 없이 실행됩니다. 액세스 권한을 주려면 {integration}을(를) 공유하세요."
+        }
       }
     },
     "filters": {
@@ -11171,11 +11224,15 @@
       "accessRestrictionIssue": {
         "description": "계정 액세스 제한 또는 권한 문제"
       },
+      "cloudSignupHeading": {
+        "title": "새 워크스페이스에는 가입 링크가 필요합니다"
+      },
       "cloudSupportPrompt": {
         "text": "문제가 계속되면 <link>support@onyx.app</link>으로 Onyx 팀에 문의하세요"
       },
       "code": {
         "accessDenied": "ID 공급자가 액세스를 거부했습니다.",
+        "cloudSignupCodeRequired": "이 이메일 주소는 Onyx Cloud 워크스페이스에 속해 있지 않습니다. 워크스페이스를 만들려면 Onyx 팀이 보낸 가입 링크를 여세요. 팀의 워크스페이스에 참여하려면 관리자에게 초대를 요청하세요.",
         "consentRequired": "계속하려면 ID 공급자의 동의가 필요합니다.",
         "interactionRequired": "ID 공급자와의 추가 상호작용이 필요합니다.",
         "invalidScope": "요청한 권한을 사용할 수 없습니다.",
@@ -11190,6 +11247,8 @@
         "playgroundEmailUsed": "플레이그라운드 액세스를 이미 사용했습니다.",
         "playgroundFreeMail": "회사 이메일을 사용하세요.",
         "playgroundLimitReached": "귀사는 플레이그라운드 액세스를 이미 사용했습니다.",
+        "playgroundSignupFull": "오늘 가입 인원이 마감되었습니다. 이메일을 보내 드렸습니다. 내일 다시 방문해 주세요.",
+        "playgroundStillBuilding": "평소보다 시간이 더 걸리고 있습니다. 워크스페이스가 준비되면 이메일로 알려 드립니다. 이 페이지를 닫아도 됩니다.",
         "serverError": "ID 공급자에서 오류가 발생했습니다. 다시 시도하세요.",
         "staleSignIn": "이 로그인 링크가 만료되었거나 더 이상 유효하지 않습니다. 다시 로그인하세요.",
         "temporarilyUnavailable": "ID 공급자를 일시적으로 사용할 수 없습니다. 나중에 다시 시도하세요."
@@ -11371,9 +11430,6 @@
       "differentEmailButton": {
         "label": "다른 이메일 사용"
       },
-      "redeeming": {
-        "text": "로그인하는 중…"
-      },
       "requestButton": {
         "label": "이메일로 링크 받기"
       },
@@ -11531,6 +11587,16 @@
         "label": "Google로 계속하기"
       }
     },
+    "signInProgress": {
+      "settingUp": {
+        "description": "보통 몇 초면 완료됩니다. 새 워크스페이스는 최대 3분이 걸릴 수 있습니다.",
+        "hint": "이 페이지를 닫아도 됩니다. 시간이 더 걸리면 워크스페이스가 준비되었을 때 이메일로 알려 드립니다.",
+        "title": "워크스페이스를 준비하는 중"
+      },
+      "signingIn": {
+        "text": "로그인하는 중…"
+      }
+    },
     "signup": {
       "cloudSignupHeading": {
         "title": "가입 완료하기"
@@ -11579,6 +11645,10 @@
       },
       "referralQuestion": {
         "label": "저희를 어떻게 알게 되셨나요?"
+      },
+      "signupCodeNotice": {
+        "description": "워크스페이스를 만들려면 Onyx 팀이 보낸 가입 링크를 열거나 [영업팀에 문의]({salesUrl})하세요. 팀의 워크스페이스에 참여하려면 관리자가 초대한 이메일 주소로 가입하세요.",
+        "title": "새 워크스페이스에는 가입 링크가 필요합니다"
       },
       "subtitle": {
         "text": "{appName} 시작하기"
@@ -11711,10 +11781,18 @@
         "ariaLabel": "사이드바 열기"
       },
       "share": {
-        "label": "공유…"
+        "label": "공유"
       },
       "shareMenu": {
         "label": "공유 또는 내보내기"
+      },
+      "sharedChat": {
+        "copyLink": {
+          "label": "링크 복사",
+          "failed": {
+            "message": "링크를 복사하지 못했습니다."
+          }
+        }
       }
     },
     "banners": {
@@ -11832,11 +11910,6 @@
         "attachFilesButton": {
           "tooltip": "파일 첨부"
         },
-        "deepResearchButton": {
-          "disabledTooltip": "다중 모델 모드에서는 Deep Research를 사용할 수 없습니다",
-          "incognitoTooltip": "시크릿 모드에서는 Deep Research를 사용할 수 없습니다",
-          "label": "Deep Research"
-        },
         "incognitoNotice": {
           "text": "이 채팅은 기록에 표시되지 않으며 메모리에도 사용되지 않습니다."
         },
@@ -11849,7 +11922,8 @@
           "placeholder": "무엇을 도와드릴까요?",
           "queuedPlaceholder": "위쪽 방향키를 눌러 대기 중인 메시지를 편집하세요",
           "searchPlaceholder": "연결된 소스 검색",
-          "speakingPlaceholder": "{appName}가 말하는 중..."
+          "speakingPlaceholder": "{appName}가 말하는 중...",
+          "readOnlyPlaceholder": "읽기 전용"
         },
         "sendButton": {
           "processingFilesTooltip": "첨부 파일 처리가 끝나기를 기다리는 중",
@@ -11859,10 +11933,6 @@
         "tabReadingButton": {
           "readLabel": "이 탭 읽기",
           "readingLabel": "탭 읽는 중..."
-        },
-        "voiceSetupButton": {
-          "ariaLabel": "음성 설정",
-          "tooltip": "음성이 구성되지 않았습니다. 관리자 설정에서 구성하세요."
         },
         "pendingMessages": {
           "keyboardHint": "Enter로 전송 · Ctrl 또는 Command + Enter로 대기열에 추가",
@@ -11880,8 +11950,8 @@
           "ctrlKey": "Ctrl"
         },
         "questionAttachmentsHint": "에이전트의 질문에 대한 답변에는 파일을 포함할 수 없습니다. 답변하려면 파일을 제거하세요.",
-        "noModels": {
-          "askAdminTooltip": "채팅이 아직 준비되지 않았습니다. 관리자에게 AI 모델 연결을 요청하면 바로 시작할 수 있습니다."
+        "readOnly": {
+          "tooltip": "플레이그라운드는 읽기 전용입니다. 체험 기간이 끝났습니다."
         }
       },
       "baseInputBar": {
@@ -11934,6 +12004,9 @@
         },
         "stopRecording": {
           "ariaLabel": "녹음 중지"
+        },
+        "blocked": {
+          "tooltip": "마이크 액세스가 차단되었습니다. 계속하기 전에 브라우저의 사이트 설정에서 허용하세요."
         }
       },
       "pasteTilePopover": {
@@ -11964,7 +12037,7 @@
           "ariaLabel": "대기 중인 메시지 삭제: {message}"
         },
         "editHint": {
-          "label": "편집 ·"
+          "label": "편집"
         },
         "removeHint": {
           "label": "제거"
@@ -11979,15 +12052,7 @@
           "ariaLabel": "지금 보내기: {message}"
         },
         "sendHint": {
-          "label": "지금 전송 ·"
-        }
-      },
-      "sharedAppInputBar": {
-        "input": {
-          "placeholder": "오늘 {appName}가 무엇을 도와드릴까요"
-        },
-        "startSessionButton": {
-          "label": "새 세션 시작"
+          "label": "지금 전송"
         }
       },
       "pendingMessages": {
@@ -12021,13 +12086,11 @@
         "modes": {
           "auto": {
             "title": "자동",
-            "description": "안전한 작업은 모델이 승인합니다. 나머지는 직접 승인합니다.",
-            "noModel": "먼저 관리자가 자동 승인 모델을 설정해야 합니다.",
-            "noModelLink": "자동 승인 모델을 찾을 수 없습니다. 계속하기 전에 [기본 모델]({url}) 페이지에서 먼저 설정하세요."
+            "description": "안전한 작업은 모델이 승인합니다. 나머지는 직접 승인합니다."
           },
           "default": {
-            "title": "기본값",
-            "description": "각 작업은 해당 정책을 따릅니다."
+            "title": "수동",
+            "description": "승인이 필요한 모든 작업을 직접 승인합니다."
           }
         }
       }
@@ -12035,7 +12098,7 @@
     "messages": {
       "agentMessage": {
         "stoppedGeneration": {
-          "text": "사용자가 생성을 중지했습니다"
+          "text": "사용자가 생성을 중지함"
         },
         "timedOut": {
           "text": "응답이 시간 제한에 도달하여 중지되었습니다."
@@ -12189,7 +12252,24 @@
         },
         "validationError": {
           "title": "검증 오류"
+        },
+        "saveError": {
+          "title": "저장 오류"
+        },
+        "streamInterrupted": {
+          "title": "스트림 중단됨"
+        },
+        "startupError": {
+          "title": "시작 오류"
+        },
+        "agentError": {
+          "title": "에이전트 오류"
         }
+      },
+      "navigation": {
+        "user": "사용자 메시지",
+        "assistant": "어시스턴트 답변",
+        "actions": "메시지 작업으로 이동"
       },
       "humanMessage": {
         "editButton": {
@@ -12223,9 +12303,21 @@
           "withAlt": "{alt} · 이미지를 사용할 수 없습니다"
         }
       },
+      "scrollableEquation": {
+        "label": "가로로 스크롤할 수 있는 수식"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "가로로 스크롤할 수 있는 표"
+        },
         "copyButton": {
           "label": "표 복사"
+        },
+        "expandButton": {
+          "label": "표 확대"
+        },
+        "expandedDialog": {
+          "title": "확대된 표"
         }
       },
       "memoizedLink": {
@@ -12234,6 +12326,42 @@
         },
         "artifactError": {
           "message": "이 파일을 사용할 수 없습니다."
+        }
+      },
+      "mermaidDiagram": {
+        "label": "다이어그램",
+        "viewToggle": {
+          "showCode": "코드 보기",
+          "showDiagram": "다이어그램 보기"
+        },
+        "expandButton": {
+          "label": "다이어그램 확대"
+        },
+        "renderError": {
+          "title": "다이어그램을 표시할 수 없습니다"
+        },
+        "loading": "다이어그램을 불러오는 중…",
+        "viewer": {
+          "canvas": {
+            "label": "다이어그램 영역"
+          },
+          "zoomIn": {
+            "label": "확대",
+            "tooltip": "확대 (+)"
+          },
+          "zoomOut": {
+            "label": "축소",
+            "tooltip": "축소 (-)"
+          },
+          "zoomLevel": "{scale, number, percent}",
+          "fit": {
+            "label": "보기에 맞추기",
+            "tooltip": "보기에 맞추기 (0)"
+          },
+          "download": "SVG 다운로드"
+        },
+        "scrollArea": {
+          "label": "스크롤 가능한 다이어그램"
         }
       },
       "messageSwitcher": {
@@ -12248,7 +12376,7 @@
         }
       },
       "messageTime": {
-        "yesterdayLabel": "어제 {time}"
+        "label": "{time}, {date}"
       },
       "multiModelPanel": {
         "deselectButton": {
@@ -12275,7 +12403,7 @@
       },
       "rateLimitBanner": {
         "playground": {
-          "text": "이것은 플레이그라운드 제한입니다. 자체 Onyx에는 없습니다. <link>영업팀에 문의</link>"
+          "text": "이것은 플레이그라운드 제한입니다. 자체 Onyx에는 없습니다."
         },
         "defaultError": {
           "text": "사용량 한도에 도달했습니다."
@@ -12298,10 +12426,7 @@
       },
       "resubmit": {
         "regenerateButton": {
-          "label": "다시 생성"
-        },
-        "responseError": {
-          "text": "응답에 오류가 발생했습니다."
+          "label": "다시 시도"
         }
       },
       "text": {
@@ -12872,19 +12997,19 @@
         },
         "scheduledTasks": {
           "create": {
-            "status": "{phase, select, running {예약된 작업 만드는 중} failed {예약된 작업을 만들 수 없음} canceled {취소됨} other {예약된 작업을 만듦}}"
+            "status": "{phase, select, running {자동화 만드는 중} failed {자동화를 만들 수 없음} canceled {취소됨} other {자동화를 만듦}}"
           },
           "update": {
-            "status": "{phase, select, running {예약된 작업 업데이트 중} failed {예약된 작업을 업데이트할 수 없음} canceled {취소됨} other {예약된 작업을 업데이트함}}"
+            "status": "{phase, select, running {자동화 업데이트 중} failed {자동화를 업데이트할 수 없음} canceled {취소됨} other {자동화를 업데이트함}}"
           },
           "delete": {
-            "status": "{phase, select, running {예약된 작업 삭제 중} failed {예약된 작업을 삭제할 수 없음} canceled {취소됨} other {예약된 작업을 삭제함}}"
+            "status": "{phase, select, running {자동화 삭제 중} failed {자동화를 삭제할 수 없음} canceled {취소됨} other {자동화를 삭제함}}"
           },
           "list": {
-            "status": "{phase, select, running {예약된 작업 확인 중} failed {예약된 작업을 확인할 수 없음} canceled {취소됨} other {예약된 작업을 확인함}}"
+            "status": "{phase, select, running {자동화 확인 중} failed {자동화를 확인할 수 없음} canceled {취소됨} other {자동화를 확인함}}"
           },
           "runNow": {
-            "status": "{phase, select, running {예약된 작업 실행 시작 중} failed {예약된 작업을 시작할 수 없음} canceled {취소됨} other {예약된 작업 실행을 시작함}}"
+            "status": "{phase, select, running {자동화 실행 시작 중} failed {자동화를 시작할 수 없음} canceled {취소됨} other {자동화 실행을 시작함}}"
           },
           "task": {
             "nextRun": "{schedule} · 다음 실행 {time} · {timeZone}",
@@ -12892,11 +13017,18 @@
             "paused": "{schedule} · 일시 중지됨",
             "open": "열기"
           }
+        },
+        "request": {
+          "waitingForApproval": "승인을 기다리는 중...",
+          "waitingForAnswer": "답변을 기다리는 중",
+          "waitingForOwnerApproval": "소유자의 승인을 기다리는 중",
+          "waitingForOwnerAnswer": "소유자의 답변을 기다리는 중",
+          "notRun": {
+            "rejected": "실행 안 됨: 거부됨",
+            "disabled": "실행 안 됨: 정책으로 차단됨",
+            "cancelled": "실행 안 됨: 취소됨"
+          }
         }
-      },
-      "toolApproval": {
-        "agentRequest": "{agent}이(가) {tool}을(를) 실행하려고 합니다",
-        "autoApprovedReason": "자동 승인 모델: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -12907,9 +13039,8 @@
           "label": "계속"
         },
         "card": {
-          "title": "계속하려면 {name}을(를) 연결하세요",
+          "title": "{requester}에서 {name}을(를) 연결하려고 합니다",
           "description": "연결하면 응답이 계속됩니다.",
-          "adminTitle": "{name}에 관리자 조치가 필요합니다",
           "adminDescription": "관리자가 설정하거나, 켜거나, 접근 권한을 부여해야 합니다. 그런 다음 여기에서 계속하거나 나중에를 선택하세요."
         },
         "notNow": {
@@ -12924,7 +13055,7 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, =1 {에이전트의 질문이 있습니다} other {에이전트의 질문이 #개 있습니다}}",
+        "agentRequest": "{agent}이(가) 답변을 요청합니다",
         "other": {
           "placeholder": "기타: 직접 답변 입력",
           "ariaLabel": "{header}에 대한 기타 답변"
@@ -12939,12 +13070,20 @@
           "unanswered": "{count, plural, one {보내려면 질문 {numbers}에 답하세요.} other {보내려면 질문 {numbers}에 답하세요.}}"
         },
         "submitError": "답변을 보내지 못했습니다. 다시 시도하세요.",
+        "elicitation": {
+          "header": "{server}에서 입력을 요청합니다",
+          "decline": "거부",
+          "skippedTime": "이 시간은 현재 시간대에 존재하지 않습니다. 다른 시간을 입력하세요."
+        },
         "record": {
           "answeredCount": "{count, plural, other {질문 #개에 답변함}}",
           "answeredInChat": "채팅에서 답변함",
           "cancelled": "답변하지 않음",
-          "closed": "더 이상 대기하지 않음",
+          "declined": "거부됨",
           "optionAndNote": "{option} ({note})"
+        },
+        "step": {
+          "name": "{count, plural, other {질문 #개}}"
         }
       },
       "toolbar": {
@@ -13044,9 +13183,6 @@
         "cancelButton": {
           "label": "취소"
         },
-        "copyLinkButton": {
-          "label": "링크 복사"
-        },
         "createLinkButton": {
           "label": "공유 링크 만들기"
         },
@@ -13057,12 +13193,9 @@
           "message": "오류가 발생했습니다"
         },
         "header": {
-          "description": "이 채팅의 기존 메시지와 이후 메시지가 모두 공유됩니다.",
-          "sharedTitle": "채팅이 공유됨",
-          "title": "이 채팅 공유"
-        },
-        "linkCopiedToast": {
-          "message": "공유 링크를 클립보드에 복사했습니다!"
+          "description": "비공개 채팅은 나만 볼 수 있습니다. 공유하면 링크가 있는 조직 내 누구나, 이후에 추가하는 메시지까지 읽을 수 있습니다. 답장은 할 수 없습니다.",
+          "title": "채팅 공유",
+          "descriptionAnonymous": "비공개 채팅은 나만 볼 수 있습니다. 공유하면 링크가 있는 누구나, 로그인 여부와 관계없이, 이후에 추가하는 메시지까지 읽을 수 있습니다. 답장은 할 수 없습니다."
         },
         "linkInput": {
           "copyTooltip": "링크 복사"
@@ -13073,8 +13206,8 @@
         "makePrivateErrorToast": {
           "message": "채팅을 비공개로 전환하지 못했습니다"
         },
-        "nowPrivateToast": {
-          "message": "채팅이 비공개로 전환되었습니다"
+        "manualCopyToast": {
+          "message": "채팅을 공유했습니다. 링크를 선택하여 직접 복사하세요."
         },
         "organizationOption": {
           "description": "조직의 모든 구성원이 이 채팅을 볼 수 있습니다.",
@@ -13563,14 +13696,25 @@
         "description": "공유된 채팅에 메시지가 없습니다."
       },
       "header": {
-        "owner": {
-          "text": "{name} 작성"
+        "shared": {
+          "label": "공유됨"
         },
         "sharedOn": {
           "text": "{date}에 공유됨"
         },
         "untitledChat": {
           "title": "새 채팅"
+        },
+        "sharedOnBy": {
+          "text": "{date}에 {name} 님이 공유함"
+        }
+      },
+      "inputBar": {
+        "startSessionButton": {
+          "label": "새 세션 시작"
+        },
+        "locked": {
+          "tooltip": "이 채팅의 소유자만 메시지를 보낼 수 있습니다."
         }
       },
       "newChatButton": {
@@ -13579,6 +13723,14 @@
       "notFound": {
         "description": "지정한 ID의 공유 채팅을 찾을 수 없습니다.",
         "title": "공유 채팅을 찾을 수 없음"
+      },
+      "modelSelector": {
+        "locked": {
+          "tooltip": "이 채팅의 소유자만 모델을 변경할 수 있습니다."
+        }
+      },
+      "documentTitle": {
+        "text": "{name} (공유됨)"
       }
     },
     "welcome": {
@@ -13906,6 +14058,16 @@
         "year": "지난 12개월"
       },
       "noMatch": "일치하는 출처가 없습니다."
+    },
+    "requestsDock": {
+      "label": "응답을 기다리는 요청",
+      "resolvedElsewhere": {
+        "toast": "이 요청은 이미 다른 곳에서 답변되었습니다."
+      },
+      "announce": "새 요청: {name}",
+      "questionName": "질문",
+      "previous": "이전 요청 ({count}개 중 {position}번째)",
+      "next": "다음 요청 ({count}개 중 {position}번째)"
     }
   },
   "common": {
@@ -14435,30 +14597,119 @@
     },
     "playground": {
       "caps": {
-        "connectorsTooltip": "플레이그라운드 커넥터 한도에 도달했습니다. 하나를 제거하거나 영업팀에 문의하세요.",
+        "connectorsTooltip": "플레이그라운드 커넥터 한도에 도달했습니다. 하나를 제거해야 다른 하나를 추가할 수 있습니다.",
         "title": "플레이그라운드 제한",
-        "connectors": "커넥터: {limit}개 중 {used}개 설정됨. 자체 Onyx에는 이 제한이 없습니다. [영업팀에 문의]({salesUrl})",
-        "connectorsReached": "팀이 플레이그라운드 커넥터 한도 {limit}개에 도달했습니다. 하나를 제거하거나 [영업팀에 문의]({salesUrl})하여 한도를 늘리세요.",
+        "connectors": "커넥터: {limit}개 중 {used}개 설정됨. 자체 Onyx에는 이 제한이 없습니다.",
+        "connectorsReached": "팀이 플레이그라운드 커넥터 한도 {limit}개에 도달했습니다. 하나를 제거해야 다른 하나를 추가할 수 있습니다.",
         "sitemapPages": "플레이그라운드에서는 웹 커넥터의 사이트맵에 최대 {limit}개 페이지까지 나열할 수 있습니다. 자체 Onyx에는 이 제한이 없습니다.",
         "connectorFileSize": "플레이그라운드에서는 업로드하는 각 파일이 최대 {limit}MB까지이며, zip 안의 파일은 각각 따로 계산됩니다. 자체 Onyx에는 이 제한이 없습니다.",
         "mcpServers": "MCP 서버: {limit}개 중 {used}개 추가됨.",
         "customApis": "사용자 지정 API(OpenAPI 또는 GraphQL): {limit}개 중 {used}개 추가됨.",
-        "integrationsFooter": "한도에 도달하면 하나를 제거해야 다른 하나를 추가할 수 있습니다. 자체 Onyx에는 이러한 한도가 없습니다. [영업팀에 문의]({salesUrl})",
-        "mcpServersTooltip": "플레이그라운드의 MCP 서버 한도에 도달했습니다. 하나를 제거하거나 영업팀에 문의하세요.",
-        "customApisTooltip": "플레이그라운드의 사용자 지정 API 한도에 도달했습니다. 하나를 제거하거나 영업팀에 문의하세요."
+        "integrationsFooter": "한도에 도달하면 하나를 제거해야 다른 하나를 추가할 수 있습니다. 자체 Onyx에는 이러한 한도가 없습니다.",
+        "mcpServersTooltip": "플레이그라운드의 MCP 서버 한도에 도달했습니다. 하나를 제거해야 다른 하나를 추가할 수 있습니다.",
+        "customApisTooltip": "플레이그라운드의 사용자 지정 API 한도에 도달했습니다. 하나를 제거해야 다른 하나를 추가할 수 있습니다."
       },
       "restricted": {
         "enterprise": {
-          "description": "이 기능은 Enterprise 기능입니다. 플레이그라운드에서는 사용할 수 없습니다. 자체 Onyx에서는 사용할 수 있습니다. [영업팀에 문의]({salesUrl})"
+          "description": "이 기능은 Enterprise 기능입니다. 플레이그라운드에서는 사용할 수 없습니다. 자체 Onyx에서는 사용할 수 있습니다."
+        },
+        "ownBudgets": {
+          "description": "플레이그라운드의 한도는 Onyx가 정합니다. 자체 Onyx에서는 여기에서 워크스페이스, 그룹, 사용자별 예산을 정합니다."
         },
         "ownKeys": {
-          "description": "기능을 사용해 보실 수 있도록 자체 모델 키를 설정해 두었습니다. 자체 Onyx에서는 고객님의 키로 실행됩니다. [영업팀에 문의]({salesUrl})"
+          "description": "기능을 사용해 보실 수 있도록 자체 모델 키를 설정해 두었습니다. 자체 Onyx에서는 고객님의 키로 실행됩니다."
         },
         "switchedOff": {
-          "description": "이 기능은 플레이그라운드에서 꺼져 있습니다. 자체 Onyx에서는 사용할 수 있습니다. [영업팀에 문의]({salesUrl})"
+          "description": "이 기능은 플레이그라운드에서 꺼져 있습니다. 자체 Onyx에서는 사용할 수 있습니다."
         },
         "title": "플레이그라운드 제한",
         "tooltip": "플레이그라운드에서는 사용할 수 없습니다. 자체 Onyx에서는 사용할 수 있습니다."
+      },
+      "trial": {
+        "daysLeft": {
+          "title": "{count, plural, one {#일 남음} other {#일 남음}}",
+          "tooltip": "평가판 종료일: {date}"
+        },
+        "lastDay": {
+          "title": "마지막 날",
+          "tooltip": "평가판이 오늘 종료됩니다"
+        },
+        "ended": {
+          "title": "평가판 종료",
+          "tooltip": "평가판이 {date}에 종료되었습니다"
+        }
+      },
+      "sales": {
+        "button": {
+          "label": "영업팀에 문의"
+        },
+        "panel": {
+          "title": "영업팀에 문의",
+          "description": "Onyx가 회사 전체에서 어떻게 작동하는지 확인하세요. 귀사의 소스, 귀사의 모델, 제한 없음."
+        },
+        "choose": {
+          "call": {
+            "title": "30분 통화 예약",
+            "description": "편한 시간을 선택하세요."
+          },
+          "email": {
+            "title": "이메일로 문의",
+            "description": "영업일 기준 하루 안에 답변합니다."
+          }
+        },
+        "email": {
+          "emailLabel": "이메일",
+          "messageLabel": "무엇이 궁금하신가요?",
+          "messagePlaceholder": "예: Onyx를 SharePoint 및 Slack과 연결하는 방법",
+          "send": "보내기",
+          "sending": "보내는 중…",
+          "sendFailed": "메시지를 보내지 못했습니다. 다시 시도하세요."
+        },
+        "sent": {
+          "title": "감사합니다. 이메일로 답변드리겠습니다.",
+          "description": "영업일 기준 하루 안에 {email}(으)로 답변드립니다. 그동안 플레이그라운드를 계속 사용할 수 있습니다."
+        },
+        "back": "뒤로",
+        "call": {
+          "loadFailed": "예약 페이지를 불러오지 못했습니다.",
+          "openPage": "예약 페이지 열기"
+        },
+        "handoff": {
+          "talkToSales": "영업팀에 문의하세요.",
+          "askAdmin": "관리자에게 문의하세요.",
+          "withTail": "{sentence} {tail}"
+        },
+        "booked": {
+          "title": "통화가 예약되었습니다",
+          "description": "캘린더 초대가 {email}(으)로 발송됩니다."
+        },
+        "done": "Onyx로 돌아가기"
+      },
+      "readOnly": {
+        "card": {
+          "title": "읽기 전용",
+          "tomorrow": "내일 삭제됨",
+          "today": "오늘 삭제됨",
+          "daysLeft": "{count, plural, other {워크스페이스 삭제까지 #일}}",
+          "deletedOn": "워크스페이스는 {date}에 삭제됩니다"
+        },
+        "explainer": {
+          "title": "읽기 전용",
+          "description": "체험 기간이 끝났습니다. 아직 연장할 수 있습니다.",
+          "stillWorks": {
+            "title": "계속 사용 가능",
+            "chats": "채팅 열기",
+            "agents": "에이전트와 설정 보기",
+            "copy": "필요한 내용 복사"
+          },
+          "paused": {
+            "title": "일시 중지됨",
+            "messages": "새 메시지와 검색",
+            "uploads": "업로드와 새 소스",
+            "changes": "초대와 변경"
+          },
+          "continue": "읽기 전용으로 계속"
+        }
       }
     },
     "placeholders": {
@@ -14582,19 +14833,14 @@
         "ariaLabel": "이 작업 거부",
         "button": "거부"
       },
-      "record": {
-        "approved": "승인됨: {headline}",
-        "closed": "더 이상 대기하지 않음: {headline}",
-        "disabled": "비활성화됨: {headline}",
-        "expired": "시간 초과: {headline}",
-        "rejected": "승인되지 않음: {headline}",
-        "approvedForChat": "이 채팅에서 승인됨: {headline}",
-        "approvedForCommand": "이 명령에 대해 승인됨: {headline}",
-        "approvedForSession": "이 세션에서 승인됨: {headline}",
-        "autoApproved": "자동 승인됨: {headline}"
-      },
       "submitError": "결정을 제출할 수 없습니다. 다시 시도하세요.",
-      "actionWithDescription": "{action}: {description}"
+      "actionWithDescription": "{action}: {description}",
+      "title": "{requester}에서 {headline}을(를) 실행하려고 합니다",
+      "defaultRequester": "Onyx"
+    },
+    "noModels": {
+      "admin": "{kind, select, language {언어 모델을 찾을 수 없습니다.} router {라우터 모델을 찾을 수 없습니다.} chat {채팅 모델을 찾을 수 없습니다.} decision {결정 모델을 찾을 수 없습니다.} image {이미지 모델을 찾을 수 없습니다.} voice {음성 모델을 찾을 수 없습니다.} other {언어 모델을 찾을 수 없습니다.}} 계속하기 전에 [AI 제공자]({url}) 페이지에서 먼저 설정하세요.",
+      "member": "{kind, select, language {언어 모델을 찾을 수 없습니다.} router {라우터 모델을 찾을 수 없습니다.} chat {채팅 모델을 찾을 수 없습니다.} decision {결정 모델을 찾을 수 없습니다.} image {이미지 모델을 찾을 수 없습니다.} voice {음성 모델을 찾을 수 없습니다.} other {언어 모델을 찾을 수 없습니다.}} 먼저 관리자에게 설정을 요청하세요."
     }
   },
   "outputPanel": {
@@ -15037,7 +15283,7 @@
             }
           },
           "scheduledTask": {
-            "title": "주간 작업 예약",
+            "title": "주간 자동화 예약",
             "hint": {
               "hr": "팀이 한 일을 정리하는 금요일 업데이트",
               "engineering": "출시된 내용을 정리하는 금요일 업데이트",
@@ -15400,6 +15646,7 @@
         "placeholder": "너비 선택"
       },
       "responseFont": {
+        "serif": "세리프 (IBM Plex Serif)",
         "default": "기본값",
         "match": "인터페이스와 동일",
         "title": "응답 글꼴",
@@ -15455,7 +15702,7 @@
       },
       "defaultBrowser": {
         "chromeOption": "내 Chrome",
-        "description": "새 채팅이 시작할 때 사용하는 브라우저입니다. 각 채팅은 자체 내 Chrome 스위치를 유지합니다. 사이드 패널 채팅은 Chrome이 연결되어 있을 때 내 Chrome을 사용합니다. 내 Chrome에는 Onyx 확장 프로그램이 필요합니다. 다른 채팅에서는 Chrome이 연결되어 있지 않으면 에이전트가 연결을 요청합니다. 멀티 모델 및 Deep Research 응답은 브라우저를 사용하지 않습니다.",
+        "description": "새 채팅이 시작할 때 사용하는 브라우저입니다. 각 채팅은 자체 내 Chrome 스위치를 유지합니다. 사이드 패널 채팅은 Chrome이 연결되어 있을 때 내 Chrome을 사용합니다. 내 Chrome에는 Onyx 확장 프로그램이 필요합니다. 다른 채팅에서는 Chrome이 연결되어 있지 않으면 에이전트가 연결을 요청합니다. 멀티 모델 응답은 브라우저를 사용하지 않습니다.",
         "sandboxOption": "샌드박스 브라우저",
         "title": "기본 브라우저"
       },
@@ -15975,7 +16222,7 @@
         "label": "채팅"
       },
       "scheduled": {
-        "label": "예약됨"
+        "label": "자동화"
       }
     },
     "appSidebar": {
@@ -16012,6 +16259,9 @@
       },
       "customize": {
         "label": "사용자 지정"
+      },
+      "shared": {
+        "title": "공유됨"
       }
     },
     "chatButton": {
@@ -16507,7 +16757,8 @@
         "refreshFailed": "{name}이(가) 업데이트되었지만 스킬 목록을 새로고침할 수 없습니다.",
         "listRefreshFailed": "스킬 목록을 새로고침할 수 없습니다. 페이지를 다시 불러와 변경 사항을 확인하세요.",
         "pluginInstalled": "{name} 플러그인을 설치했습니다"
-      }
+      },
+      "description": "어시스턴트에게 작업을 가르치는 스킬을 만들고 업로드하며, 사용할 수 있는 사람을 선택하세요."
     },
     "sections": {
       "bundlePicker": {
@@ -16560,7 +16811,6 @@
       "private": "{count, plural, =1 {나만 이 스킬에 액세스할 수 있습니다.} other {나만 이 스킬들에 액세스할 수 있습니다.}}"
     },
     "bulk": {
-      "adminDescription": "조직 전체의 스킬과 액세스를 관리합니다.",
       "selected": "{count, plural, one {#개 선택됨} other {#개 선택됨}}",
       "share": "공유",
       "delete": "제거",
@@ -16686,7 +16936,7 @@
       }
     },
     "adminTable": {
-      "label": "사용자 지정 스킬",
+      "label": "스킬",
       "columns": {
         "name": "이름",
         "source": "출처",
@@ -16702,6 +16952,7 @@
       "delete": "삭제",
       "select": "{name} 선택",
       "selectReason": {
+        "builtIn": "Onyx에서 제공하므로 변경할 수 없습니다.",
         "pluginSkill": "{plugin} 플러그인의 일부입니다. 플러그인 페이지에서 플러그인을 선택하세요.",
         "noEditAccess": "{kind, select, plugin {소유하거나 편집할 수 있는 플러그인만 변경할 수 있습니다.} other {소유하거나 편집할 수 있는 스킬만 변경할 수 있습니다.}}"
       },
@@ -16733,7 +16984,9 @@
           "notUsed": "Onyx에서 사용하지 않음",
           "localServers": "로컬 MCP 서버 ({count})",
           "remoteServers": "Onyx에서 사용할 수 없는 원격 MCP 서버 ({count})",
-          "skippedHooks": "Onyx가 건너뛰는 훅 ({count})"
+          "skippedHooks": "Onyx가 건너뛰는 훅 ({count})",
+          "inChat": "채팅에서 사용",
+          "copyChatName": "{name} 복사"
         },
         "skills": {
           "readAriaLabel": "{name} 스킬 읽기",
@@ -16742,7 +16995,10 @@
           "sourceSynced": "{plugin}의 일부 · GitHub에서 동기화됨",
           "editUploaded": "{plugin}의 일부입니다. 변경하려면 {plugin}의 새 버전을 업로드하세요.",
           "editSynced": "GitHub의 {repository}에서 동기화되었습니다. 변경은 GitHub에서 하세요.",
-          "installNotice": "이 스킬은 {plugin} 플러그인 전체와 함께 설치되고 제거됩니다."
+          "installNotice": "이 스킬은 {plugin} 플러그인 전체와 함께 설치되고 제거됩니다.",
+          "sourceBuiltIn": "{plugin}의 일부 · Onyx 기본 제공",
+          "editBuiltIn": "Onyx에 기본 제공되는 {plugin}의 일부입니다. 변경할 수 없습니다.",
+          "inChat": "채팅에서: {name}"
         },
         "actions": {
           "share": "공유",
@@ -16760,7 +17016,6 @@
         }
       },
       "connection": {
-        "askAdmin": "관리자에게 문의하세요",
         "connected": "{name}을(를) 연결했습니다.",
         "disconnected": "{name} 연결을 해제했습니다.",
         "failed": "연결할 수 없습니다. 다시 시도하세요.",
@@ -16769,19 +17024,18 @@
           "label": "연결",
           "ariaLabel": "{name} 연결"
         },
-        "reconnect": {
-          "label": "다시 연결",
-          "ariaLabel": "{name} 다시 연결"
-        },
         "disconnect": {
           "label": "연결 해제",
           "ariaLabel": "{name} 연결 해제"
         },
-        "redirectRefused": "브라우저가 {name} 로그인 탭을 차단했습니다. 이 사이트의 팝업을 허용한 다음 다시 시도하세요."
+        "menuLabel": "{name} 더 보기",
+        "redirectRefused": "브라우저가 {name} 로그인 탭을 차단했습니다. 이 사이트의 팝업을 허용한 다음 다시 시도하세요.",
+        "usedBy": "{plugins}에서 사용 중",
+        "usedByTooltip": "이 통합의 연결을 끊으려면 {plugins}을(를) 제거하세요."
       },
       "credentials": {
         "title": "{name} 연결",
-        "description": "자격 증명을 입력하세요. 본인만 사용합니다.",
+        "description": "{fields, select, api_key {API 키를 입력하세요. 본인만 사용합니다.} other {자격 증명을 입력하세요. 본인만 사용합니다.}}",
         "required": "이 값을 입력하세요.",
         "failed": "자격 증명을 저장할 수 없습니다. 다시 시도하세요.",
         "submit": {
@@ -16843,12 +17097,12 @@
         }
       },
       "connectPrompt": {
-        "tooltip": "계정을 연결하기 전까지 에이전트는 이 통합을 사용할 수 없습니다.",
+        "tooltip": "연결하기 전까지 에이전트는 이 통합을 사용할 수 없습니다.",
         "title": "통합 연결",
-        "description": "이 채팅에서 이 통합을 사용하려면 로그인하세요.",
+        "description": "이 채팅에서 사용하려면 이 통합을 연결하세요.",
         "hint": "계속 채팅할 수 있습니다. 연결하기 전까지 에이전트는 통합을 사용하지 않습니다.",
         "trigger": {
-          "label": "{count, plural, other {통합 #개에 로그인이 필요합니다}}"
+          "label": "{count, plural, other {통합 #개 연결 안 됨}}"
         },
         "done": {
           "label": "완료"
@@ -16856,40 +17110,15 @@
       }
     },
     "needs": {
-      "intro": "플러그인은 통합에 대한 액세스 권한을 주지 않습니다. 각 행은 통합에 대한 내 상태를 보여 줍니다. 켜져 있지 않은 통합이 없어도 플러그인은 작동합니다.",
-      "state": {
-        "on": "켜짐",
-        "turn_on": "꺼짐",
-        "sign_in": "로그인 안 됨",
-        "no_access": "액세스 권한 없음",
-        "turned_off": "관리자가 끔",
-        "not_added": "추가되지 않음",
-        "not_supported": "지원되지 않음"
-      },
-      "note": {
-        "askAdmin": "관리자에게 문의하세요"
-      },
+      "intro": "{name}은(는) 연결되지 않은 앱 없이도 작동합니다.",
       "localServer": "로컬 서버. Onyx는 로컬(stdio) MCP 서버를 실행하지 않습니다.",
       "noUrl": "서버 URL 없음",
-      "turnOn": {
-        "label": "켜기",
-        "ariaLabel": "{name} 켜기",
-        "failed": "{name}을(를) 켤 수 없습니다."
-      },
-      "add": {
-        "label": "통합 추가",
-        "ariaLabel": "{name} 통합 추가"
-      },
       "urlProblem": {
         "variable": "URL에 변수가 있습니다. Onyx는 변수를 채우지 않습니다.",
         "credential": "URL에 자격 증명이 있습니다. Onyx는 이를 저장하지 않습니다.",
         "invalid": "URL이 유효한 http 또는 https URL이 아닙니다."
       },
-      "label": "통합",
-      "columns": {
-        "name": "이름",
-        "status": "상태"
-      }
+      "label": "통합"
     },
     "upload": {
       "title": "플러그인 업로드",
@@ -16925,7 +17154,7 @@
         "warnings": "경고",
         "hooks": "훅 · {count}"
       },
-      "integrationsNote": "저장하면 이미 사용할 수 있는 통합이 켜집니다. 플러그인은 통합에 대한 액세스 권한을 주지 않습니다.",
+      "integrationsNote": "저장하면 이미 사용할 수 있는 앱이 켜집니다.",
       "integrationsNoteOff": "저장 후에도 플러그인이 꺼져 있으므로 통합이 켜지지 않습니다.",
       "unusedParts": {
         "commands": "명령",
@@ -16949,9 +17178,8 @@
       }
     },
     "turnOn": {
-      "title": "{name}이(가) 켜졌습니다",
-      "description": "이 플러그인에 필요한 일부 통합을 사용할 수 없습니다.",
-      "note": "플러그인은 이 통합 없이도 작동합니다. 플러그인은 통합에 대한 액세스 권한을 주지 않습니다.",
+      "title": "{name}의 앱 연결",
+      "note": "{name}은(는) 앱 없이도 작동합니다. 앱을 연결하면 {name}이(가) 앱의 도구를 사용할 수 있습니다.",
       "done": "완료"
     },
     "marketplaces": {
@@ -17166,73 +17394,12 @@
     }
   },
   "integrations": {
-    "connectionState": "{state, select, connected {연결됨} not_connected {연결 안 됨} needs_reconnect {재연결 필요} not_set_up {설정되지 않음} other {알 수 없음}}",
-    "share": {
-      "title": "{name} 공유",
-      "description": "특정 사용자에게 이 통합을 사용할 수 있는 권한을 줍니다. 공유는 사용 권한만 줍니다.",
-      "sharedSignIn": "{name}은(는) 하나의 계정을 사용합니다. 액세스 권한이 있는 사용자는 회원님이 연결한 계정을 사용합니다.",
-      "loadFailed": "액세스 권한이 있는 사람을 불러올 수 없습니다.",
-      "empty": "회원님만 액세스할 수 있습니다.",
-      "remove": {
-        "label": "{name} 제거"
-      },
-      "cancel": {
-        "label": "취소"
-      },
-      "submit": {
-        "label": "저장",
-        "pendingLabel": "저장 중..."
-      },
-      "saved": "{name}의 액세스 권한을 저장했습니다.",
-      "failed": "액세스 권한을 저장할 수 없습니다."
-    },
-    "memberState": {
-      "on": {
-        "label": "켜짐"
-      },
-      "turn_on": {
-        "label": "켜기"
-      },
-      "sign_in": {
-        "label": "로그인"
-      },
-      "no_access": {
-        "label": "액세스 권한 없음",
-        "reason": "액세스 권한 없음: 이 통합은 회원님과 공유되지 않았습니다.",
-        "reasonOwner": "액세스 권한 없음: {owner}님이 공유하지 않았습니다."
-      },
-      "turned_off": {
-        "label": "꺼짐",
-        "reason": "관리자가 껐습니다."
-      }
-    },
-    "menu": {
-      "label": "{name} 추가 작업",
-      "share": "공유",
-      "publish": {
-        "label": "조직에 게시",
-        "blocked": "조직 전체 작업 관리 권한이 있는 사용자만 통합을 게시할 수 있습니다.",
-        "confirmTitle": "{name}을(를) 조직에 게시할까요?",
-        "confirmMessage": "그러면 조직의 모든 사용자가 켤 수 있습니다. 설치 설정은 관리자가 정합니다. 공유한 사용자는 액세스 권한을 유지합니다.",
-        "done": "이제 조직에서 {name}을(를) 사용할 수 있습니다.",
-        "failed": "통합을 게시하지 못했습니다."
-      },
-      "toggle": {
-        "off": "제거",
-        "failed": "통합을 변경할 수 없습니다.",
-        "onLabel": "{name} 설치",
-        "offLabel": "{name} 제거"
-      },
-      "disconnect": "연결 해제"
-    },
     "requiredGate": {
       "title": "업무 도구 연결",
       "description": "관리자가 이 통합을 필수로 지정했습니다. 계속하려면 각각 연결하세요.",
-      "adminDescription": "멤버는 Onyx를 사용하기 전에 이 연동을 연결해야 합니다. 관리자이므로 연결하지 않고 계속할 수 있습니다.",
-      "connected": "연결됨",
+      "adminDescription": "Onyx를 사용하려면 먼저 이 연동을 연결해야 합니다. 필수 연동을 변경하려면 관리자 패널을 여세요.",
+      "adminPanel": "관리자 패널 열기",
       "progress": "{total}개 중 {connected}개 연결됨",
-      "askAdmin": "{name}에 연결할 수 없나요? 관리자에게 도움을 요청하세요. 지금은 건너뛸 수 있습니다.",
-      "skip": "지금은 건너뛰기",
       "continue": "계속",
       "signOut": "로그아웃",
       "signOutFailed": "로그아웃하지 못했습니다. 다시 시도하세요."
@@ -17242,11 +17409,22 @@
         "label": "공유 계정",
         "tooltip": "공유 계정을 사용하며, 해당 계정의 권한 범위 안에서 작동합니다"
       },
-      "individual": {
-        "label": "본인 계정",
-        "tooltip": "각 구성원이 자신의 계정으로 로그인하며, 해당 구성원의 권한 범위 안에서만 작동합니다"
+      "none": "로그인 필요 없음",
+      "yourKey": {
+        "label": "내 키",
+        "tooltip": "Onyx가 내 키로 서비스를 호출하므로 내 키가 허용하는 작업만 할 수 있습니다"
       },
-      "none": "로그인 필요 없음"
+      "yourAccount": {
+        "label": "내 계정",
+        "tooltip": "Onyx가 내 계정으로 서비스를 호출하므로 내가 할 수 있는 작업만 할 수 있습니다"
+      }
+    },
+    "state": {
+      "member": "{state, select, not_available {사용할 수 없음} not_connected {연결 안 됨} connected {연결됨} other {알 수 없음}}",
+      "admin": "{state, select, needs_setup {설정 필요} needs_reconnect {다시 연결 필요} off {사용 불가} available {사용 가능} required {필수} other {알 수 없음}}",
+      "memberReason": "{reason, select, not_set_up {관리자에게 설정을 요청하세요.} no_access {관리자에게 액세스를 요청하세요.} organization_not_connected {관리자에게 수정을 요청하세요.} sign_in_expired {로그인이 만료되었습니다.} sign_in_revoked {로그인이 취소되었습니다.} sign_in_settings_changed {로그인 설정이 변경되었습니다.} needs_more_access {더 많은 액세스를 주려면 다시 연결하세요.} onyx_login_unavailable {이 통합은 싱글 사인온을 사용합니다. 사용하려면 Onyx에서 로그아웃한 후 SSO로 다시 로그인하세요.} not_supported {Onyx는 이 서버를 사용할 수 없습니다.} product_off {이 플러그인이 사용하는 제품이 꺼져 있습니다.} other {}}",
+      "adminReason": "{reason, select, not_set_up {설정을 완료하세요.} missing_client {OAuth 클라이언트 ID와 시크릿을 추가하세요.} missing_header_template {헤더 템플릿을 추가하세요.} organization_not_connected {조직 계정을 연결하세요.} needs_own_client {자체 OAuth 앱이 필요합니다.} tools_not_loaded {도구는 첫 로그인 후에 로드됩니다.} other {}}",
+      "reconnectReason": "{method, select, api_key {서비스가 키를 거부했습니다. 다시 연결하세요.} other {서비스가 로그인을 거부했습니다. 다시 연결하세요.}}"
     }
   },
   "customize": {
@@ -17298,6 +17476,7 @@
     "integrations": {
       "title": "통합",
       "loadFailed": "통합을 불러오지 못했습니다.",
+      "cannotAdd": "통합을 추가할 수 없습니다. 관리자에게 요청하세요.",
       "empty": {
         "title": "아직 통합이 없습니다",
         "description": "관리자에게 통합 추가를 요청하세요.",
@@ -17308,40 +17487,17 @@
         "description": "다른 검색어를 사용해 보세요.",
         "clear": "검색 지우기"
       },
-      "row": {
-        "status": {
-          "notSetUp": "관리자를 기다리는 중",
-          "off": "설치되지 않음",
-          "forYou": "회원님에게 설치됨",
-          "forOrganization": "관리자가 설치함",
-          "signIn": "<warning>{problem, select, expired {로그인 만료됨} other {로그인하지 않음}}</warning> · {fix, select, install {설치하여 로그인} signIn {로그인하여 사용} onyxAgain {Onyx에 다시 로그인} onyxSso {싱글 사인온으로 Onyx에 로그인} other {관리자를 기다리는 중}}",
-          "why": "{problem, select, expired {로그인이 만료된 이유} other {로그인하지 않은 이유}}"
-        }
-      },
       "adminSettings": "조직의 통합 관리",
       "showAll": "모두 보기 ({count})",
       "showLess": "간단히 보기",
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
-        "graphql": "GraphQL",
-        "preset": "앱",
-        "custom": "앱"
+        "graphql": "GraphQL"
       },
       "description": "어시스턴트가 다른 도구를 사용할 수 있게 하는 MCP 서버 및 API 연결입니다.",
       "search": "통합 검색",
-      "kindAt": "{kind} · {host}",
-      "presetDescriptions": {
-        "SLACK": "Slack 메시지를 검색하고 채널에 게시합니다.",
-        "GOOGLE_CALENDAR": "Google 캘린더 일정을 찾고, 만들고, 수정합니다.",
-        "GOOGLE_DRIVE": "Google Drive 파일을 검색하고 읽습니다.",
-        "GMAIL": "Gmail 이메일을 검색하고, 읽고, 초안을 작성합니다.",
-        "LINEAR": "Linear 이슈와 프로젝트를 찾고, 만들고, 수정합니다.",
-        "GITHUB": "GitHub 저장소, 이슈, 풀 리퀘스트를 다룹니다.",
-        "HUBSPOT": "HubSpot 연락처, 회사, 거래를 조회하고 수정합니다.",
-        "NOTION": "Notion 페이지와 데이터베이스를 검색하고, 읽고, 편집합니다.",
-        "ZENDESK": "Zendesk 티켓을 검색하고 수정합니다."
-      }
+      "kindAt": "{kind} · {host}"
     },
     "plugins": {
       "loadFailed": "플러그인을 불러오지 못했습니다.",
@@ -17374,7 +17530,13 @@
         "title": "문제",
         "unavailable": "{kind, select, plugin {이 플러그인을 켜거나 끌 수 없습니다.} other {이 스킬을 켜거나 끌 수 없습니다.}}",
         "invalid": "{kind, select, plugin {이 플러그인의 현재 버전에 오류가 있습니다. 소유자가 수정할 때까지 실행되지 않으며 켜거나 끌 수 없습니다.} other {이 스킬의 현재 버전에 오류가 있습니다. 소유자가 수정할 때까지 실행되지 않으며 켜거나 끌 수 없습니다.}}"
-      }
+      },
+      "editDescription": "편집",
+      "addDescription": "설명 추가",
+      "save": "저장",
+      "saving": "저장 중…",
+      "cancel": "취소",
+      "edit": "편집"
     },
     "skillPage": {
       "title": "스킬",
@@ -17384,7 +17546,6 @@
       "ownerOrganization": "조직에서 만듦",
       "share": "공유",
       "menu": "더 보기",
-      "edit": "편집",
       "loadFailed": "이 스킬을 사용할 수 없습니다.",
       "tabs": {
         "overview": "개요",
@@ -17399,7 +17560,6 @@
         "addFile": "파일 추가",
         "removeFile": "{name} 제거",
         "editorLabel": "SKILL.md",
-        "noPreview": "Onyx는 SKILL.md의 텍스트만 표시합니다. 이 파일은 스킬의 일부입니다.",
         "addedFile": "버전 저장을 누르면 이 파일이 스킬에 추가됩니다.",
         "notText": "Onyx는 1MB 이하의 텍스트 파일만 표시합니다. 이 파일은 스킬의 일부입니다.",
         "fileLoadFailed": "이 파일을 불러올 수 없습니다.",
@@ -17426,10 +17586,7 @@
       "overview": {
         "type": "유형",
         "signIn": "로그인",
-        "url": "서버 URL",
-        "owner": "소유자",
-        "you": "나",
-        "organization": "조직"
+        "url": "서버 URL"
       },
       "usedBy": {
         "title": "{count, plural, other {플러그인 #개}}에서 사용 중",
@@ -17437,8 +17594,11 @@
       },
       "tabs": {
         "overview": "개요",
-        "actions": "작업"
-      }
+        "actions": "작업",
+        "configuration": "구성"
+      },
+      "configurationLoadFailed": "구성을 불러올 수 없습니다.",
+      "lockedNote": "{reason, select, permission {지금은 통합을 추가할 수 없으므로 관리자만 이 통합을 변경할 수 있습니다.} manager {이 통합은 다른 사용자에게 제공됩니다. 관리자 패널에서 변경하세요.} other {관리자가 이 통합을 공유했으므로 관리자만 변경할 수 있습니다.}}"
     },
     "pluginPage": {
       "tabs": {
@@ -17451,7 +17611,9 @@
     "installed": {
       "title": "설치됨",
       "search": "설치된 항목 검색",
-      "skillCount": "{count, plural, other {스킬 #개}}"
+      "skillCount": "{count, plural, other {스킬 #개}}",
+      "connectedTitle": "연결됨",
+      "connectedSearch": "연결된 항목 검색"
     },
     "catalog": {
       "marketplace": "{scope, select, personal {{name} (개인)} other {{name}}}",
@@ -17473,25 +17635,25 @@
       "state": {
         "installLabel": "{name} 설치",
         "required": "필수",
-        "setUp": "설정",
-        "setUpLabel": "{name} 설정",
         "menuLabel": "{name} 더보기",
         "tryInChat": "채팅에서 사용해 보기",
         "uninstall": "제거",
-        "needsSetup": "설정 필요",
-        "alwaysOn": "항상 켜짐",
-        "signIn": "로그인",
-        "signInLabel": "{name}에 로그인"
+        "alwaysOn": "항상 켜짐"
       },
       "discoverEmpty": "아직 조직에서 제공한 항목이 없습니다.",
       "marketplaceFrom": "마켓플레이스 · {repository}",
       "marketplaceHint": "마켓플레이스"
     },
     "adminSource": {
-      "all": "모든 출처",
+      "all": "모든 마켓플레이스",
       "library": "조직 라이브러리",
-      "upload": "사용자 업로드",
-      "label": "출처로 필터링"
+      "upload": "구성원이 만든 항목",
+      "label": "마켓플레이스로 필터링",
+      "organizationAll": "전체",
+      "builtin": "Onyx 라이브러리",
+      "libraryDescription": "조직에 게시된 스킬과 플러그인입니다.",
+      "uploadDescription": "구성원이 만들거나 업로드한 비공개 스킬과 플러그인입니다.",
+      "builtinDescription": "Onyx에서 제공하는 스킬과 플러그인입니다."
     },
     "builtinNames": {
       "pptx": "프레젠테이션"
@@ -17510,7 +17672,7 @@
       "weekly": "{days} {time}"
     },
     "list": {
-      "new": "새 작업"
+      "new": "새 자동화"
     },
     "actions": {
       "runNow": "한 번 실행",
@@ -17522,16 +17684,16 @@
       "toasts": {
         "runQueued": "\"{name}\" 실행을 시작했습니다.",
         "runFailed": "실행을 시작하지 못했습니다.",
-        "resumed": "작업을 재개했습니다.",
-        "paused": "작업을 일시 중지했습니다.",
-        "completed": "이 작업은 남은 실행이 없으므로 완료되었습니다.",
-        "statusFailed": "작업 상태를 변경하지 못했습니다.",
+        "resumed": "자동화를 재개했습니다.",
+        "paused": "자동화를 일시 중지했습니다.",
+        "completed": "이 자동화는 남은 실행이 없으므로 완료되었습니다.",
+        "statusFailed": "자동화 상태를 변경하지 못했습니다.",
         "deleted": "\"{name}\"을(를) 삭제했습니다.",
-        "deleteFailed": "작업을 삭제하지 못했습니다."
+        "deleteFailed": "자동화를 삭제하지 못했습니다."
       },
       "confirmDelete": {
         "title": "\"{name}\"을(를) 삭제할까요?",
-        "description": "작업 실행이 중지됩니다. 이전 실행의 채팅은 유지됩니다.",
+        "description": "자동화 실행이 중지됩니다. 이전 실행의 채팅은 유지됩니다.",
         "submit": "삭제"
       }
     },
@@ -17544,10 +17706,11 @@
       "markAllViewed": "모두 확인함으로 표시",
       "markAllViewedFailed": "실행을 확인함으로 표시하지 못했습니다. 다시 시도하세요.",
       "trigger": "{source, select, MANUAL_RUN_NOW {한 번 실행} other {일정}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {취소됨: 다음 예약 실행이 이 실행을 대체했습니다.} approval_timeout {취소됨: 24시간 이내에 아무도 승인에 응답하지 않았습니다.} user_cancelled {사용자가 중지했습니다.} agent_permission_required {작업에 승인이 필요했습니다.} agent_exception {실패: 실행 중 오류가 발생했습니다.} stuck {실패: 실행이 제때 시작되지 않았습니다.} timeout {실패: 실행이 1시간 제한에 도달했습니다.} chat_deleted {취소됨: 이 실행의 채팅이 삭제되었습니다.} owner_cannot_chat {실패: 더 이상 채팅할 수 없어 작업이 일시 중지되었습니다.} rate_limited {실패: 사용 한도에 도달했습니다.} integration_wait_timeout {취소됨: 통합이 7일 동안 작동하지 않아 작업을 일시 중지했습니다.} other {실패: {errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {취소됨: 다음 예약 실행이 이 실행을 대체했습니다.} approval_timeout {취소됨: 24시간 이내에 아무도 승인에 응답하지 않았습니다.} user_cancelled {사용자가 중지했습니다.} agent_permission_required {작업에 승인이 필요했습니다.} agent_exception {실패: 실행 중 오류가 발생했습니다.} stuck {실패: 실행이 제때 시작되지 않았습니다.} timeout {실패: 실행이 1시간 제한에 도달했습니다.} chat_deleted {취소됨: 이 실행의 채팅이 삭제되었습니다.} owner_cannot_chat {실패: 더 이상 채팅할 수 없어 자동화가 일시 중지되었습니다.} rate_limited {실패: 사용 한도에 도달했습니다.} integration_wait_timeout {취소됨: 통합이 7일 동안 작동하지 않아 자동화를 일시 중지했습니다.} needs_integration {실패: 통합에 로그인해야 합니다.} other {실패: {errorClass}}}",
       "skipReason": "{reason, select, needs_sign_in {건너뜀: 이전 실행이 통합을 기다리고 있습니다.} prior_in_flight {건너뜀: 이전 실행이 아직 진행 중이었습니다.} other {건너뜀.}}",
       "retiredDetail": "더 이상 사용할 수 없음",
       "errorDetail": "실패: {detail}",
+      "needsIntegration": "실패: 이 실행을 완료하려면 실행 채팅에서 {names}을(를) 연결하세요.",
       "columns": {
         "started": "시작",
         "status": "상태",
@@ -17558,19 +17721,19 @@
       "closed": {
         "queued": "이 실행은 아직 시작되지 않아 열 채팅이 없습니다.",
         "skipped": "이 실행은 건너뛰어 열 채팅이 없습니다.",
-        "noChat": "이 실행에는 열 수 있는 채팅이 없습니다. 채팅이 시작되기 전에 끝났거나, 예약된 작업이 채팅으로 옮겨지기 전의 실행입니다.",
+        "noChat": "이 실행에는 열 수 있는 채팅이 없습니다. 채팅이 시작되기 전에 끝났거나, 자동화가 채팅으로 옮겨지기 전의 실행입니다.",
         "deleted": "이 실행의 채팅이 삭제되어 열 수 있는 채팅이 없습니다.",
-        "retired": "이 실행은 더 이상 사용할 수 없습니다. 예약된 작업이 채팅으로 옮겨지기 전의 실행은 열 수 없습니다."
+        "retired": "이 실행은 더 이상 사용할 수 없습니다. 자동화가 채팅으로 옮겨지기 전의 실행은 열 수 없습니다."
       },
       "empty": {
         "title": "아직 실행이 없습니다",
-        "description": "작업이 실행될 때마다 실행 기록이 추가됩니다. 지금 시작하려면 한 번 실행을 사용하세요."
+        "description": "자동화가 실행될 때마다 실행 기록이 추가됩니다. 지금 시작하려면 한 번 실행을 사용하세요."
       }
     },
     "detail": {
-      "title": "작업",
-      "back": "예약됨",
-      "loadFailed": "이 예약된 작업을 불러오지 못했습니다.",
+      "title": "자동화",
+      "back": "자동화",
+      "loadFailed": "이 자동화를 불러오지 못했습니다.",
       "tabs": {
         "runs": "실행",
         "overview": "개요"
@@ -17586,14 +17749,14 @@
         "never": "없음"
       },
       "menu": "추가 작업",
-      "notFound": "이 예약 작업은 삭제되었거나 다른 사용자의 작업입니다."
+      "notFound": "이 자동화는 삭제되었거나 다른 사용자의 자동화입니다."
     },
     "editor": {
-      "newTitle": "새 작업",
+      "newTitle": "새 자동화",
       "userLoadFailed": "계정을 불러올 수 없습니다. 페이지를 새로 고쳐 다시 시도하세요.",
-      "editTitle": "작업 편집",
+      "editTitle": "자동화 편집",
       "description": "각 실행은 기본 에이전트와 함께 새 채팅으로 프롬프트를 보냅니다.",
-      "loadFailed": "이 예약된 작업을 불러오지 못했습니다.",
+      "loadFailed": "이 자동화를 불러오지 못했습니다.",
       "save": "저장",
       "saveAndRun": "저장하고 지금 실행",
       "errors": {
@@ -17602,10 +17765,10 @@
         "tooLong": "{max, number}자 이하로 입력하세요."
       },
       "toasts": {
-        "created": "예약된 작업을 만들었습니다.",
-        "createdAndRun": "예약된 작업을 만들었습니다. 첫 번째 실행이 시작되었습니다.",
-        "updated": "예약된 작업을 업데이트했습니다.",
-        "saveFailed": "예약된 작업을 저장하지 못했습니다."
+        "created": "자동화를 만들었습니다.",
+        "createdAndRun": "자동화를 만들었습니다. 첫 번째 실행이 시작되었습니다.",
+        "updated": "자동화를 업데이트했습니다.",
+        "saveFailed": "자동화를 저장하지 못했습니다."
       },
       "fields": {
         "name": {
@@ -17620,9 +17783,9 @@
         "schedule": {
           "label": "일정",
           "timeZone": "시간대: {timeZone}",
-          "timeZoneChange": "이 작업은 {taskTimeZone} 기준으로 실행됩니다. 저장하면 사용자 시간대인 {timeZone}(으)로 바뀝니다.",
+          "timeZoneChange": "이 자동화는 {taskTimeZone} 기준으로 실행됩니다. 저장하면 사용자 시간대인 {timeZone}(으)로 바뀝니다.",
           "readOnly": "편집기에서 이 일정을 표시할 수 없습니다. 저장해도 일정은 유지됩니다.",
-          "completed": "이 작업은 완료되었습니다. 일정에 남은 실행이 없습니다.",
+          "completed": "이 자동화는 완료되었습니다. 일정에 남은 실행이 없습니다.",
           "nextRuns": "다음 실행({timeZone}): {runs}"
         }
       }
@@ -17631,24 +17794,24 @@
       "title": "{task}의 예약 실행",
       "inFlight": "{status, select, AWAITING_APPROVAL {이 실행은 아래에서 사용자를 기다리고 있습니다.} other {이 실행은 진행 중입니다.}}",
       "startedAt": "{time}에 시작됨",
-      "viewTask": "작업 보기"
+      "viewTask": "자동화 보기"
     },
     "home": {
-      "title": "예약됨",
-      "explore": "작업 둘러보기",
-      "search": "작업 검색",
-      "empty": "작업",
+      "title": "자동화",
+      "explore": "자동화 둘러보기",
+      "search": "자동화 검색",
+      "empty": "자동화",
       "sections": {
-        "mine": "내 작업",
+        "mine": "내 자동화",
         "suggested": "추천"
       },
       "row": {
         "nextRun": "{schedule} · 다음 실행 {time}",
         "suggestion": "{schedule} · {description}"
       },
-      "sidebarTitle": "작업",
-      "noTasks": "예약된 작업이 없습니다",
-      "loadFailed": "작업을 불러올 수 없습니다.",
+      "sidebarTitle": "자동화",
+      "noTasks": "자동화가 없습니다",
+      "loadFailed": "자동화를 불러올 수 없습니다.",
       "retry": "다시 시도"
     },
     "templates": {
@@ -17733,8 +17896,8 @@
     },
     "approval": {
       "headline": {
-        "create": "예약 작업 만들기",
-        "resume": "예약 작업 다시 시작"
+        "create": "자동화 만들기",
+        "resume": "자동화 다시 시작"
       },
       "scheduleLine": "{schedule} · {timeZone}",
       "resumeLine": "{name} · {schedule} · {timeZone}",
@@ -17742,7 +17905,7 @@
         "count": "{count, plural, one {통합 #개} other {통합 #개}}",
         "countNeedsSignIn": "{count, plural, =1 {통합 #개, 로그인 필요} other {통합 #개, 일부 로그인 필요}}",
         "loadFailed": "통합을 불러올 수 없습니다",
-        "removeHint": "{count, plural, other {이 작업은 통합 #개를 사용할 수 있습니다.}} 필요 없는 통합은 작업 페이지에서 제거하세요."
+        "removeHint": "{count, plural, other {이 자동화는 통합 #개를 사용할 수 있습니다.}} 필요 없는 통합은 자동화 페이지에서 제거하세요."
       },
       "skills": {
         "count": "{count, plural, one {스킬 #개} other {스킬 #개}}",
@@ -17751,43 +17914,37 @@
       "approve": {
         "create": {
           "button": "만들기",
-          "ariaLabel": "이 예약 작업 만들기"
+          "ariaLabel": "이 자동화 만들기"
         },
         "resume": {
           "button": "다시 시작",
-          "ariaLabel": "이 예약 작업 다시 시작"
+          "ariaLabel": "이 자동화 다시 시작"
         }
       },
-      "openTask": "작업 열기"
+      "openTask": "자동화 열기",
+      "title": {
+        "create": "{requester}에서 자동화를 만들려고 합니다",
+        "resume": "{requester}에서 자동화를 재개하려고 합니다"
+      }
     },
     "integrationProblems": {
       "kind": {
         "needs_sign_in": "{name}에 로그인해야 합니다.",
         "needs_admin": "{name}은(는) 관리자가 다시 연결해야 합니다.",
-        "disabled": "관리자가 {name}을(를) 껐습니다.",
         "no_access": "{name}을(를) 더 이상 사용할 수 없습니다.",
         "removed": "{name}이(가) 삭제되었습니다."
       },
-      "title": {
-        "waits": "이 통합을 사용하는 실행은 작동할 때까지 기다립니다",
-        "without": "이 통합 없이 실행이 계속됩니다"
-      },
-      "fix": "편집기에서 수정",
-      "removeFromTask": "작업에서 제거",
-      "removeLabel": "이 작업에서 {name} 제거",
+      "removeFromTask": "자동화에서 제거",
+      "removeLabel": "이 자동화에서 {name} 제거",
       "removeFailed": "제거할 수 없습니다. 다시 시도하세요."
     },
     "connectIntegrations": {
       "title": "통합 연결",
-      "description": "통합을 켜거나 로그인하세요. 이 작업에 추가되며 편집 내용은 유지됩니다.",
+      "description": "통합을 켜거나 로그인하세요. 이 자동화에 추가되며 편집 내용은 유지됩니다.",
       "loading": "통합을 불러오는 중…",
       "empty": "연결할 수 있는 다른 통합이 없습니다.",
       "browse": "사용자 지정에서 모두 보기",
       "done": "완료",
-      "turnOn": "켜기",
-      "turnOnLabel": "{name} 켜기",
-      "turnOnFailed": "{name}을(를) 켤 수 없습니다.",
-      "askAdmin": "관리자에게 문의하세요",
       "state": {
         "off": "사용자 지정에서 꺼짐",
         "signIn": "로그인 필요"
@@ -17840,7 +17997,7 @@
   "actionPolicies": {
     "appTitle": "{name} 승인 설정",
     "title": "승인 설정",
-    "taskDescription": "이 작업에서 사용할 수 있는 통합과 각 작업의 실행 방식을 선택하세요. 변경 사항은 이 작업에만 적용됩니다.",
+    "taskDescription": "이 자동화에서 사용할 수 있는 통합과 각 작업의 실행 방식을 선택하세요. 변경 사항은 이 자동화에만 적용됩니다.",
     "userManagement": "사용자가 승인 설정을 관리하도록 허용",
     "userManagementDescription": "사용자는 사용 가능한 작업의 승인 설정을 변경할 수 있습니다.",
     "loading": "승인 설정 로드 중…",
@@ -17849,14 +18006,14 @@
     "saving": "저장 중…",
     "cancel": "취소",
     "emptyActions": "알려진 작업이 없습니다. 알 수 없는 작업은 승인이 필요합니다.",
-    "agentPermissionRequired": "작업에 승인이 필요하여 실행이 중지되었습니다. 권한을 검토한 후 다시 실행하세요.",
-    "enableAppForTask": "이 작업에서 {app} 활성화",
-    "disabledForTask": "이 작업에서 비활성화됨",
+    "agentPermissionRequired": "작업에 승인이 필요하여 실행이 중지되었습니다. 권한을 검토한 후 자동화를 다시 실행하세요.",
+    "enableAppForTask": "이 자동화에서 {app} 활성화",
+    "disabledForTask": "이 자동화에서 비활성화됨",
     "taskAppsTitle": "통합",
     "taskAccessTitle": "통합 액세스",
-    "noEnabledApps": "이 작업에 켜진 통합이 없습니다.",
+    "noEnabledApps": "이 자동화에 켜진 통합이 없습니다.",
     "actionPolicies": "승인 설정",
-    "taskModalDescription": "변경 사항은 예약 작업을 저장할 때 적용됩니다. 워크스페이스 제한은 항상 적용됩니다.",
+    "taskModalDescription": "변경 사항은 자동화를 저장할 때 적용됩니다. 워크스페이스 제한은 항상 적용됩니다.",
     "searchActions": "작업 검색",
     "setPermissions": "권한 설정",
     "applyMatching": "일치하는 편집 가능한 작업 {count}개",
@@ -17864,11 +18021,10 @@
     "saveChanges": "변경 사항 저장",
     "resetDefaults": "통합 설정으로 재설정",
     "needsSignIn": "{name}에 로그인해야 합니다.",
-    "taskPolicyCounts": "허용 {allow} · 자동 {auto} · 확인 {ask} · 차단 {blocked}",
+    "taskPolicyCounts": "허용 {allow} ·확인 {ask} · 차단 {blocked}",
     "actionSetting": "{action} 설정",
     "lockedAllow": "이 작업에는 워크스페이스 설정이 적용되므로 허용은 효과가 없습니다.",
-    "lockedAuto": "이 작업에는 워크스페이스 설정이 적용되므로 자동은 효과가 없습니다.",
-    "newTaskIntegrationsDescription": "이 작업에서 사용할 수 있는 연결된 통합을 선택하세요. 변경하기 전까지 각 작업은 통합 설정을 사용합니다.",
+    "newTaskIntegrationsDescription": "이 자동화에서 사용할 수 있는 연결된 통합을 선택하세요. 변경하기 전까지 각 작업은 통합 설정을 사용합니다.",
     "emptyIntegrations": "연결된 통합이 없습니다.",
     "notRunnable": "{name}은(는) 지금 실행할 수 없습니다. 이를 사용하는 실행은 작동할 때까지 기다립니다.",
     "moreIntegrations": {
@@ -17881,6 +18037,6 @@
       "write": "쓰기"
     },
     "adminBlocked": "{count, plural, other {작업 #개가 관리자에 의해 차단되었습니다.}}",
-    "taskPolicyCountsOffInChats": "허용 {allow} · 자동 {auto} · 확인 {ask} · 차단 {blocked} · 채팅에서 꺼짐"
+    "taskPolicyCountsOffInChats": "허용 {allow} ·확인 {ask} · 차단 {blocked} · 채팅에서 꺼짐"
   }
 }

@@ -21,7 +21,6 @@ import { useChatSessionQueue } from "@/lib/chat/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { Button } from "@opal/components";
 import type { ToolSnapshot } from "@/lib/tools/types";
-import { SEARCH_TOOL_ID } from "@/lib/tools/constants";
 import type { ChatState, Message } from "@/app/app/types";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { SYSTEM_NODE_ID } from "@/app/app/services/messageTree";
@@ -39,6 +38,12 @@ import {
   type ComposedMessage,
   type PendingChatMessage,
 } from "@/lib/chat/types";
+import type { SalesHandoff } from "@/lib/playground-sales/types";
+import {
+  ASK_ADMIN_HANDOFF,
+  NO_HANDOFF,
+  panelHandoff,
+} from "@tests/setup/salesHandoffTestUtils";
 
 function memberTool(overrides: Partial<ToolSnapshot> = {}): ToolSnapshot {
   return {
@@ -71,7 +76,11 @@ const storedMcpTool = memberTool({
 jest.mock("@/lib/hooks", () => ({
   useLlmManager: () => ({ isLoadingProviders: true }),
 }));
-let mockUser: { id: string; preferences: object } | null = null;
+let mockUser: {
+  id: string;
+  preferences: object;
+  is_anonymous_user?: boolean;
+} | null = null;
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
     user: mockUser,
@@ -124,8 +133,13 @@ jest.mock("@/sections/input/MicrophoneButton", () => ({
     return null;
   },
 }));
+let mockSettings: Record<string, unknown> = { appName: "Onyx" };
 jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({ appName: "Onyx" }),
+  useSettings: () => mockSettings,
+}));
+let mockHandoff: SalesHandoff = NO_HANDOFF;
+jest.mock("@/lib/playground-sales/hooks", () => ({
+  useSalesHandoff: () => mockHandoff,
 }));
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -166,13 +180,6 @@ const mockProjectsContext: {
 jest.mock("@/lib/projects/providers", () => ({
   useProjectsContext: () => mockProjectsContext,
 }));
-jest.mock("@/lib/projects/hooks", () => ({
-  ...jest.requireActual<typeof import("@/lib/projects/hooks")>(
-    "@/lib/projects/hooks"
-  ),
-  useProjects: () => ({ isLoading: false }),
-  useActiveProject: () => null,
-}));
 jest.mock("@/lib/connectors/hooks", () => ({
   useAvailableSources: () => ({ isLoading: true }),
 }));
@@ -189,7 +196,7 @@ jest.mock("@/lib/tools/components", () => ({
     onPickIntegration: (integration: MemberIntegration) => void;
   }) => {
     mockOnPickIntegration = onPickIntegration;
-    return null;
+    return <span data-testid="tools-popover" />;
   },
 }));
 
@@ -219,6 +226,7 @@ function Composer({
   onSubmit = jest.fn(),
   queueOverride,
   initialContent,
+  lockedTooltip,
 }: {
   agentId?: number;
   tools?: MinimalAgent["tools"];
@@ -228,6 +236,7 @@ function Composer({
   onSubmit?: AppInputBarProps["onSubmit"];
   queueOverride?: ChatSessionQueue;
   initialContent?: ComposedMessage;
+  lockedTooltip?: string;
 }) {
   const configuration = useToolConfiguration(agentId);
   const llmManager = useLlmManager();
@@ -253,12 +262,11 @@ function Composer({
         stopGenerating={jest.fn()}
         onSubmit={onSubmit}
         handleFileUpload={jest.fn()}
-        deepResearchEnabled={false}
-        toggleDeepResearch={jest.fn()}
         chatState={chatState}
         disabled={disabled}
         queue={queue}
         initialContent={initialContent}
+        lockedTooltip={lockedTooltip}
       />
     </>
   );
@@ -277,21 +285,8 @@ beforeEach(() => {
   mockProjectsContext.currentMessageFiles = [];
   mockProjectsContext.setCurrentMessageFiles.mockClear();
   mockChatId = null;
-});
-
-test("incognito greys out Deep Research and explains why", async () => {
-  mockIncognitoEnabled = true;
-  render(
-    <Composer
-      tools={[memberTool({ id: 1, in_code_tool_id: SEARCH_TOOL_ID })]}
-    />
-  );
-  const button = screen.getByRole("button", { name: "Deep Research" });
-  expect(button).toBeDisabled();
-  await setupUser().hover(button);
-  expect(await screen.findByRole("tooltip")).toHaveTextContent(
-    "Deep Research isn't available in incognito mode"
-  );
+  mockSettings = { appName: "Onyx" };
+  mockHandoff = NO_HANDOFF;
 });
 
 test("a large paste becomes a tile when the preference is not set", async () => {
@@ -474,7 +469,6 @@ describe("edit a sent message in the composer", () => {
       message: "queued text",
       delivery: "queue",
       target_response_id: null,
-      deep_research: false,
       llm_override: null,
       mentions: [],
     };
@@ -654,6 +648,62 @@ describe("edit a sent message in the composer", () => {
     act(() => useChatSessionStore.getState().setCurrentSession(null));
   });
 
+  describe("while Up recalls a sent message", () => {
+    function startRecall() {
+      const sent: Message = {
+        nodeId: 5,
+        messageId: 5,
+        type: "user",
+        message: "recalled question",
+        files: [],
+        toolCall: null,
+        packets: [],
+        parentNodeId: null,
+        childrenNodeIds: [],
+        latestChildNodeId: null,
+      };
+      const store = useChatSessionStore.getState();
+      store.createSession("recall-session", {
+        messageTree: new Map([[5, sent]]),
+      });
+      store.setCurrentSession("recall-session");
+      return startEdit([]);
+    }
+    afterEach(() =>
+      act(() => useChatSessionStore.getState().setCurrentSession(null))
+    );
+
+    test("a paste makes the recalled text the draft", async () => {
+      const { inputBarRef } = startRecall();
+      const user = setupUser();
+      await user.type(screen.getByRole("textbox"), "my draft");
+      act(() => inputBarRef.current?.recall("previous"));
+      expect(screen.getByRole("textbox")).toHaveTextContent(
+        "recalled question"
+      );
+
+      await user.paste(" and more");
+      act(() => inputBarRef.current?.recall("next"));
+
+      const textbox = screen.getByRole("textbox");
+      expect(textbox).toHaveTextContent("and more");
+      expect(textbox).toHaveTextContent("recalled question");
+    });
+
+    test("an edit sets the draft aside, not the recalled text", async () => {
+      const { inputBarRef } = startRecall();
+      const user = setupUser();
+      await user.type(screen.getByRole("textbox"), "my draft");
+      act(() => inputBarRef.current?.recall("previous"));
+
+      act(() => inputBarRef.current?.editMessage(edit));
+      expect(screen.getByRole("textbox")).toHaveTextContent("sent question");
+      await user.keyboard("{Escape}");
+
+      expect(screen.getByRole("textbox")).toHaveTextContent("my draft");
+    });
+  });
+
   test("a reload keeps an edit of a message older than the loaded page", () => {
     const newer: Message = {
       nodeId: 30,
@@ -767,7 +817,11 @@ describe("edit a sent message in the composer", () => {
         makeMemberIntegration({
           id: 11,
           name: "Weather",
-          status: { state: "connected", reason: null },
+          status: {
+            state: "connected",
+            reason: null,
+            uses_organization_connection: false,
+          },
         })
       )
     );
@@ -1187,6 +1241,109 @@ describe("`/` skill mentions", () => {
     }
   });
 
+  test.each([
+    {
+      name: "opens on a `/` query typed before the chat skills load",
+      integrations: [],
+      leave: "none",
+      opens: true,
+    },
+    {
+      name: "opens on a `/` query typed while only other entries have loaded",
+      integrations: [
+        makeMemberIntegration({
+          id: 7,
+          name: "Google Calendar",
+          status: {
+            state: "connected",
+            reason: null,
+            uses_organization_connection: false,
+          },
+        }),
+      ],
+      leave: "none",
+      opens: true,
+    },
+    {
+      name: "stays closed when the input lost the focus and got it back before the skills load",
+      integrations: [],
+      leave: "focus",
+      opens: false,
+    },
+    {
+      name: "stays closed when the caret moved away and back before the skills load",
+      integrations: [],
+      leave: "caret",
+      opens: false,
+    },
+  ] as const)("$name", async ({ integrations, leave, opens }) => {
+    mockChatSkills = null;
+    mockIntegrations = [...integrations];
+    const skills = deferred<Response>();
+    const fetchSpy = jest
+      .spyOn(global, "fetch")
+      .mockImplementation(async (url) =>
+        url === "/api/plugins/chat-skills"
+          ? skills.promise
+          : new Response(JSON.stringify([]))
+      );
+    try {
+      render(<Composer />);
+      await waitFor(() =>
+        expect(fetchSpy).toHaveBeenCalledWith("/api/plugins/chat-skills")
+      );
+      const user = setupUser();
+      await user.type(screen.getByRole("textbox"), "use /co");
+      expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
+      if (leave === "caret") {
+        clickAt(0);
+        // A browser reports each caret move before the next one.
+        fireEvent(document, new Event("selectionchange"));
+        clickAt("use /co".length);
+      }
+      if (leave === "focus") {
+        // A browser keeps the editor's selection while a button has the
+        // focus; jsdom moves it, so put it back.
+        const selection = window.getSelection();
+        const caret = selection?.getRangeAt(0).cloneRange();
+        act(() =>
+          screen.getByRole("button", { name: "Prefer selected tool" }).focus()
+        );
+        act(() => screen.getByRole("textbox").focus());
+        if (caret) {
+          selection?.removeAllRanges();
+          selection?.addRange(caret);
+        }
+      }
+
+      await act(async () => {
+        skills.resolve(
+          new Response(
+            JSON.stringify([
+              {
+                name: "code-review",
+                source: null,
+                description: "Review code",
+                short_description: null,
+                version_id: "v1",
+                path: "",
+                built_in_skill_id: null,
+                plugin_id: null,
+              } satisfies ChatSkill,
+            ])
+          )
+        );
+      });
+      if (opens)
+        expect(
+          await screen.findByTestId("skill-picker-row-code-review")
+        ).toBeVisible();
+      else expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
+
   test("keeps the input focus handler while the chat skills fetch", async () => {
     mockChatSkills = null;
     const response = deferred<Response>();
@@ -1532,6 +1689,22 @@ describe("`/` skill mentions", () => {
     expect(await screen.findByTestId("skill-picker-popover")).toBeVisible();
   });
 
+  test("stays closed after an outside click when the skills change", async () => {
+    const { rerender } = render(<Composer />);
+    const user = setupUser();
+    await user.type(screen.getByRole("textbox"), "use /co");
+    await screen.findByTestId("skill-picker-popover");
+    // The menu listens for outside pointer downs after it opens.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
+    mockChatSkills = { ...NO_SKILLS, ...mockChatSkills };
+    rerender(<Composer />);
+    await act(async () => {});
+    expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
+  });
+
   test("a pick by Enter replaces the whole word around the caret", async () => {
     const onSubmit = jest.fn();
     render(<Composer onSubmit={onSubmit} />);
@@ -1576,7 +1749,11 @@ describe("`/` skill mentions", () => {
       makeMemberIntegration({
         id: 7,
         name: "Google Calendar",
-        status: { state: "connected", reason: null },
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
       }),
       makeMemberIntegration({ id: 8, name: "Calendly" }),
     ];
@@ -1614,7 +1791,11 @@ describe("`/` skill mentions", () => {
     const calendar = makeMemberIntegration({
       id: 7,
       name: "Google Calendar",
-      status: { state: "connected", reason: null },
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
     });
     const onSubmit = jest.fn();
     render(<Composer onSubmit={onSubmit} />);
@@ -1650,7 +1831,11 @@ describe("`/` skill mentions", () => {
       makeMemberIntegration({
         id,
         name: `App ${id}`,
-        status: { state: "connected", reason: null },
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
       });
     const mentionTiles = () =>
       screen.getByRole("textbox").querySelectorAll("[data-mention-type]");
@@ -1897,3 +2082,101 @@ test("a locked composer takes no focus on mount or from the page", () => {
   act(() => inputBarRef.current?.focus());
   expect(screen.getByRole("textbox")).not.toHaveFocus();
 });
+
+// A shared chat's locked composer mounts beside the kept-alive chat page, so
+// it must leave that page's attachments and draft as they are.
+test("a locked composer is masked and inert, and writes no files or drafts", () => {
+  const key = draftKey("chat", ":test-user:chat-a");
+  const draft = JSON.stringify({
+    message: "owner draft",
+    mentions: [],
+    files: [projectFile("draft-file")],
+  });
+  localStorage.setItem(key, draft);
+  mockChatId = "chat-a";
+  mockProjectsContext.currentMessageFiles = [projectFile("owner-file")];
+  const { rerender } = render(<Composer disabled />);
+
+  const textbox = screen.getByRole("textbox");
+  expect(textbox.closest("[inert]")).toHaveAttribute("data-locked");
+  expect(textbox).toHaveAttribute("contenteditable", "false");
+  expect(textbox).toBeEmptyDOMElement();
+  expect(screen.queryByText("owner-file.txt")).toBeNull();
+
+  mockChatId = "chat-b";
+  rerender(<Composer disabled />);
+  act(() => window.dispatchEvent(new Event("pagehide")));
+
+  expect(mockProjectsContext.setCurrentMessageFiles).not.toHaveBeenCalled();
+  expect(localStorage.getItem(key)).toBe(draft);
+  expect(
+    localStorage.getItem(draftKey("chat", ":test-user:chat-b"))
+  ).toBeNull();
+});
+
+// The disabled region carries the not-allowed cursor and the tooltip.
+test("a locked composer with a reason shows it on hover", async () => {
+  render(<Composer disabled lockedTooltip="Only the owner can send." />);
+  const region = screen.getByRole("textbox").closest("[data-opal-disabled]");
+  if (!(region instanceof HTMLElement)) throw new Error("no disabled region");
+  await setupUser().hover(region);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(
+    "Only the owner can send."
+  );
+});
+
+test("an unlocked composer has no mask", () => {
+  render(<Composer />);
+  expect(screen.getByRole("textbox").closest("[data-locked]")).toBeNull();
+  expect(screen.getByRole("textbox").closest("[inert]")).toBeNull();
+});
+
+describe("the playground's read-only week", () => {
+  beforeEach(() => {
+    mockSettings = {
+      appName: "Onyx",
+      is_playground: true,
+      application_status: "read_only",
+    };
+  });
+
+  test("an admin reads why the composer is locked and the way to sales", async () => {
+    mockHandoff = panelHandoff(jest.fn());
+    render(<Composer disabled />);
+
+    expect(screen.getByRole("textbox")).toHaveAttribute(
+      "data-placeholder",
+      "Read-only"
+    );
+    await setupUser().hover(screen.getByRole("textbox"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "The playground is read-only: its trial has ended. Talk to sales."
+    );
+  });
+
+  test("a member is sent to their admin", async () => {
+    mockHandoff = ASK_ADMIN_HANDOFF;
+    render(<Composer disabled />);
+
+    await setupUser().hover(screen.getByRole("textbox"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "The playground is read-only: its trial has ended. Contact your admin."
+    );
+  });
+});
+
+test.each([
+  [false, true],
+  [true, false],
+])(
+  "Manage Actions shows only for a signed-in user (anonymous %s)",
+  (anonymous, shown) => {
+    mockUser = {
+      id: "test-user",
+      preferences: {},
+      is_anonymous_user: anonymous,
+    };
+    render(<Composer />);
+    expect(screen.queryByTestId("tools-popover") !== null).toBe(shown);
+  }
+);

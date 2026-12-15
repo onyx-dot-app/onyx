@@ -139,6 +139,7 @@ function renderActivity(showFiles?: boolean) {
         page: { current: null },
         panelToggleSlot: null,
         activitySlot: document.body,
+        headerTitleSlot: null,
       }}
     >
       <ChatActivity sessionId="s" showFiles={showFiles} />
@@ -371,6 +372,7 @@ test("an empty list cached from an earlier visit does not open the card for agen
         page: { current: null },
         panelToggleSlot: null,
         activitySlot: document.body,
+        headerTitleSlot: null,
       }}
     >
       <ChatActivity sessionId="s" />
@@ -446,6 +448,7 @@ test("a page without subagent links, as the extension's, opens no agent from its
           page: { current: null },
           panelToggleSlot: null,
           activitySlot: document.body,
+          headerTitleSlot: null,
         }}
       >
         <ChatActivity sessionId="s" />
@@ -607,6 +610,7 @@ describe("the user's Chrome", () => {
           page: { current: null },
           panelToggleSlot: null,
           activitySlot: document.body,
+          headerTitleSlot: null,
         }}
       >
         <ChatActivity sessionId="s" />

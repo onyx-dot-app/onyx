@@ -171,6 +171,47 @@ export function humanReadableFormatWithTime(
   }).format(new Date(datetimeString));
 }
 
+/** A message's time, as `messageTime` gives it. */
+export interface MessageTimeParts {
+  /** The clock time, e.g. "3:23 PM". */
+  time: string;
+  /** The date, e.g. "Dec 9, 2026", for a message before today; null today. */
+  date: string | null;
+  /** The full date and time, for a tooltip. */
+  full: string;
+  /** The instant as ISO 8601, for a `<time dateTime>`. */
+  iso: string;
+}
+
+/**
+ * The parts of a chat message's time in the active locale, or null for an
+ * unparseable date: the clock time, and the date for a message before today.
+ * The caller words them, so a translation can order the two.
+ */
+export function messageTime(
+  dateString: string,
+  locale: string,
+  now: Date = new Date()
+): MessageTimeParts | null {
+  const date = new Date(dateString);
+  if (Number.isNaN(date.getTime())) return null;
+  const today =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  return {
+    time: new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(date),
+    date: today
+      ? null
+      : new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(date),
+    full: new Intl.DateTimeFormat(locale, {
+      dateStyle: "full",
+      timeStyle: "short",
+    }).format(date),
+    iso: date.toISOString(),
+  };
+}
+
 export type TimeFilter = "day" | "week" | "month" | "year";
 
 /**

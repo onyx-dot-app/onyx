@@ -339,15 +339,17 @@ describe("admin SkillsPage", () => {
     render(<SkillsPage />);
     const user = setupUser();
 
-    const source = screen.getByRole("combobox", { name: "Filter by source" });
-    expect(source).toHaveValue("All sources");
+    const source = screen.getByRole("combobox", {
+      name: "Filter by marketplace",
+    });
+    expect(source).toHaveValue("All marketplaces");
     await user.click(source);
     await user.click(
-      screen.getByRole("option", { name: "Organization library" })
+      screen.getByRole("option", { name: /^Organization library/ })
     );
     // The filter keeps its name after a pick.
     expect(
-      screen.getByRole("combobox", { name: "Filter by source" })
+      screen.getByRole("combobox", { name: "Filter by marketplace" })
     ).toHaveValue("Organization library");
     expect(
       screen.getByRole("row", { name: "Open library-skill" })
@@ -383,10 +385,10 @@ describe("admin SkillsPage", () => {
     const { rerender } = render(<SkillsPage />);
     const user = setupUser();
     await user.click(
-      screen.getByRole("combobox", { name: "Filter by source" })
+      screen.getByRole("combobox", { name: "Filter by marketplace" })
     );
     await user.click(
-      screen.getByRole("option", { name: "Organization library" })
+      screen.getByRole("option", { name: /^Organization library/ })
     );
     await user.click(screen.getByRole("combobox", { name: "Filter by group" }));
     await user.click(screen.getByRole("option", { name: "Sales" }));
@@ -398,7 +400,7 @@ describe("admin SkillsPage", () => {
     rerender(<SkillsPage />);
 
     expect(
-      screen.getByRole("combobox", { name: "Filter by source" })
+      screen.getByRole("combobox", { name: "Filter by marketplace" })
     ).toHaveValue("Organization library");
     expect(
       screen.getByRole("combobox", { name: "Filter by group" })
@@ -437,25 +439,43 @@ describe("admin SkillsPage", () => {
     expect(screen.queryByText("Publish requests list")).not.toBeInTheDocument();
   });
 
-  it("does not include built-in skills on the admin page", () => {
-    skillsData.builtins = [builtinSkill()];
-    render(<SkillsPage />);
-    expect(
-      screen.queryByRole("row", { name: "Open Browser" })
-    ).not.toBeInTheDocument();
-  });
-
-  it("shows the empty state with no custom skills", () => {
+  it("lists the built-in skills on the admin page, also with no custom skill", () => {
     skillsData.builtins = [builtinSkill()];
     skillsData.customs = [];
     render(<SkillsPage />);
+    expect(screen.getByRole("row", { name: "Open Browser" })).toBeVisible();
+    expect(screen.queryByText("No custom skills yet")).not.toBeInTheDocument();
+  });
+
+  it("shows a built-in by its shown name, and finds it by that name", async () => {
+    skillsData.builtins = [{ ...builtinSkill(), name: "pptx" }];
+    render(<SkillsPage />);
+    expect(
+      screen.getByRole("row", { name: "Open Presentations" })
+    ).toBeVisible();
+    await setupUser().type(screen.getByRole("searchbox"), "Presentations");
+    expect(
+      screen.getByRole("row", { name: "Open Presentations" })
+    ).toBeVisible();
+  });
+
+  it("shows the empty state with no skill at all", () => {
+    skillsData.builtins = [];
+    skillsData.customs = [];
+    render(<SkillsPage />);
     expect(screen.getByText("No custom skills yet")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Start from scratch" })
+    ).toBeInTheDocument();
   });
 
   it("shows the admin description on the admin page", () => {
     render(<SkillsPage />);
     expect(
-      screen.getByText("Manage skills and access across your organization.")
+      screen.getByText(
+        "Create and upload skills that teach the assistant a task, and choose who can use them."
+      )
     ).toBeInTheDocument();
   });
 
@@ -473,7 +493,9 @@ describe("admin SkillsPage", () => {
     expect(screen.getByText("2 selected")).toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: "Select all" }));
     expect(screen.queryByText(/^\d+ selected$/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "More actions" })).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "More actions" })
+    ).not.toBeInTheDocument();
   });
 
   it("drops a staged bulk share when the selection changes", async () => {
@@ -557,13 +579,16 @@ describe("admin SkillsPage", () => {
     );
   });
 
-  it("clears selection when search changes so hidden skills are not changed", async () => {
+  it("a search keeps only the selected skills that stay visible", async () => {
     render(<SkillsPage />);
     const user = setupUser();
     await user.click(screen.getByRole("checkbox", { name: "Select all" }));
-    await user.type(screen.getByPlaceholderText("Search skills..."), "first");
-    expect(screen.queryByText(/^\d+ selected$/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "More actions" })).toBeDisabled();
+    const search = screen.getByPlaceholderText("Search skills...");
+    await user.type(search, "first");
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    // A hidden skill does not come back selected.
+    await user.clear(search);
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
     expect(mockBulkUpdateSkills).not.toHaveBeenCalled();
   });
 
@@ -645,7 +670,7 @@ describe("admin SkillsPage", () => {
     expect(
       screen.queryByRole("row", { name: "Open first-skill" })
     ).not.toBeInTheDocument();
-    expect(screen.queryByText(/^\d+ selected$/)).not.toBeInTheDocument();
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
 
     await user.type(screen.getByPlaceholderText("Search skills..."), "first");
     expect(screen.getByText("No matching skills")).toBeInTheDocument();

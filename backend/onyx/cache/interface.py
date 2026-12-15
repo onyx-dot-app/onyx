@@ -124,6 +124,14 @@ class CacheBackend(abc.ABC):
         raise NotImplementedError
 
     @abc.abstractmethod
+    def decr(self, key: str) -> int:
+        """Atomically subtract 1 from an integer counter and return the new count.
+
+        A missing or expired key counts from 0. The key keeps its TTL.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
     def delete(self, key: str) -> None:
         raise NotImplementedError
 

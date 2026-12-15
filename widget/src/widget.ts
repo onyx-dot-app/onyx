@@ -12,6 +12,7 @@ import {
   WidgetConfig,
   ChatMessage,
   MessageFeedback,
+  HeadersProvider,
   TokenProvider,
 } from "./types/widget-types";
 import {
@@ -147,6 +148,10 @@ export class OnyxChatWidget extends LitElement {
   // Takes precedence over `api-key` and keeps the credential out of the markup.
   @property({ attribute: false }) tokenProvider?: TokenProvider;
 
+  // Extra headers for each request, for example a value that an Onyx tool
+  // reads with a `{{header.<Name>}}` template.
+  @property({ attribute: false }) headersProvider?: HeadersProvider;
+
   @state() private isOpen = false;
   @state() private chatSessionId?: string;
   @state() private messages: ChatMessage[] = [];
@@ -258,8 +263,10 @@ export class OnyxChatWidget extends LitElement {
 
     // Initialize API service. Auth is read at request time so a `tokenProvider`
     // assigned after the element mounts is still picked up.
-    this.apiService = new ApiService(this.config.backendUrl, () =>
-      resolveAuthToken(this.tokenProvider, this.config.apiKey)
+    this.apiService = new ApiService(
+      this.config.backendUrl,
+      () => resolveAuthToken(this.tokenProvider, this.config.apiKey),
+      () => this.headersProvider?.() ?? {}
     );
 
     if (this.config.mode === "inline") {

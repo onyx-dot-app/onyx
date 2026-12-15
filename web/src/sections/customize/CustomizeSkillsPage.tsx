@@ -51,6 +51,7 @@ import {
 import { skillIcon } from "@/sections/customize/skillIcon";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import SkillReviewRequests from "@/sections/skills/SkillReviewRequests";
+import { useCanCreatePlugins } from "@/lib/plugins/hooks";
 
 export default function CustomizeSkillsPage() {
   const t = useTranslations("customize.skills");
@@ -66,6 +67,7 @@ export default function CustomizeSkillsPage() {
   const { isGlobalHolder: canManageOrgSkills } = usePermissionAuthority(
     Permission.MANAGE_PLUGINS
   );
+  const canCreate = useCanCreatePlugins();
   const { data, error, isLoading, refresh } = useUserSkills();
   const [query, setQuery] = useCatalogQuery("skills");
   const chatBuiltInIds = useChatBuiltInSkillIds();
@@ -82,8 +84,11 @@ export default function CustomizeSkillsPage() {
       if (!hrefs.has(key)) hrefs.set(key, skillChatHref(name));
     };
     for (const skill of chatSkills.entries.skills) {
-      if (skill.builtInSkillId)
+      const own = skill.name.slice(skill.name.lastIndexOf(":") + 1);
+      if (skill.builtInSkillId) {
         add(`builtin:${skill.builtInSkillId}`, skill.name);
+        add(`builtin:${skill.builtInSkillId}:${own}`, skill.name);
+      }
       if (skill.pluginId) {
         add(`plugin:${skill.pluginId}`, skill.name);
         add(`plugin:${skill.pluginId}:${skill.path}`, skill.name);
@@ -155,7 +160,9 @@ export default function CustomizeSkillsPage() {
             state={state}
             name={name}
             chatHref={chatHrefs.get(
-              `plugin:${item.plugin.id}:${item.entry.path}`
+              item.plugin.source === "builtin"
+                ? `builtin:${item.plugin.name}:${item.entry.name}`
+                : `plugin:${item.plugin.id}:${item.entry.path}`
             )}
           />
         ),
@@ -186,9 +193,11 @@ export default function CustomizeSkillsPage() {
   const sections = groupBySection(
     search(items),
     (item) =>
-      item.type === "pluginSkill"
+      // A built-in plugin's skill is from Onyx, not from a plugin the user
+      // installed.
+      item.type === "pluginSkill" && item.plugin.source === "custom"
         ? { category: "plugins" }
-        : skillSection(item.skill),
+        : skillSection(item.type === "skill" ? item.skill : item.plugin),
     locale
   ).map((section) => ({
     ...section,
@@ -208,7 +217,7 @@ export default function CustomizeSkillsPage() {
       query={query}
       onQueryChange={setQuery}
       sections={sections}
-      canCreate
+      canCreate={canCreate}
       empty={items.length === 0}
       emptyState={
         <CustomizeEmpty
@@ -216,12 +225,14 @@ export default function CustomizeSkillsPage() {
           title={t("empty.title")}
           description={t("empty.description")}
           action={
-            <Button
-              icon={SvgPlus}
-              onClick={() => navigation.go(newSkillHref())}
-            >
-              {t("add.create")}
-            </Button>
+            canCreate && (
+              <Button
+                icon={SvgPlus}
+                onClick={() => navigation.go(newSkillHref())}
+              >
+                {t("add.create")}
+              </Button>
+            )
           }
         />
       }
@@ -245,7 +256,7 @@ export default function CustomizeSkillsPage() {
         )
       }
       adminLink={isAdmin}
-      controls={<AddSkillMenu />}
+      controls={canCreate && <AddSkillMenu />}
       loading={isLoading}
       error={error ? t("loadFailed") : false}
     >

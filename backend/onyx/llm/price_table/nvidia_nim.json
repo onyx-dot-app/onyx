@@ -261,7 +261,7 @@
         "output": 0
       },
       "limit": {
-        "context": 128000,
+        "context": 8192,
         "output": 8192
       },
       "modalities": {
@@ -751,7 +751,7 @@
         "output": 0
       },
       "limit": {
-        "context": 262144,
+        "context": 131072,
         "output": 32768
       },
       "modalities": {
@@ -1016,7 +1016,7 @@
       },
       "family": "nemotron-safety",
       "limit": {
-        "context": 128000,
+        "context": 131072,
         "output": 8192
       },
       "modalities": {
@@ -1544,6 +1544,34 @@
       "reasoning": true,
       "release_date": "2026-09-16",
       "structured_output": false,
+      "temperature": true,
+      "tool_call": true
+    },
+    "thinkingmachines/inkling-2-mini": {
+      "attachment": false,
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "family": "inkling-mini",
+      "limit": {
+        "context": 1048576,
+        "output": 65536
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Inkling 2 Mini",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-11-20",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },

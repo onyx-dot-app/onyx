@@ -15,9 +15,9 @@ from onyx.chat.citation_utils import (
     message_citation_sources,
     result_cites_documents,
 )
+from onyx.chat.research_models import ResearchAgentCallResult
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import SearchDoc
-from onyx.deep_research.models import ResearchAgentCallResult
 from onyx.llm.models import ToolResultMessage
 
 

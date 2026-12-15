@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import { dragElementAbove, dragElementBelow } from "@tests/e2e/utils/dragUtils";
 import { loginAsRandomUser } from "@tests/e2e/utils/auth";
 import { createAgent, pinAgentByName } from "@tests/e2e/utils/agentUtils";

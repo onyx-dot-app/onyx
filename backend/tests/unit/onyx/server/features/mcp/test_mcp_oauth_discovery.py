@@ -4,6 +4,7 @@ import httpx2
 import pytest
 from mcp.client.auth.exceptions import OAuthRegistrationError
 
+from onyx.db.enums import OAuthTokenEndpointAuthMethod
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.mcp import oauth_discovery
@@ -87,6 +88,52 @@ def test_discovery_reads_capabilities_without_registration(
     assert result.supports_client_metadata is client_metadata
     assert result.authorization_endpoint == "https://issuer.example/authorize"
     assert len(requests) == (4 if cimd else 3)
+
+
+@pytest.mark.parametrize(
+    ("supported", "expected"),
+    [
+        (["client_secret_basic"], OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC),
+        (
+            ["client_secret_basic", "client_secret_post"],
+            OAuthTokenEndpointAuthMethod.CLIENT_SECRET_POST,
+        ),
+        (["client_secret_post"], OAuthTokenEndpointAuthMethod.CLIENT_SECRET_POST),
+        (None, OAuthTokenEndpointAuthMethod.CLIENT_SECRET_POST),
+    ],
+    ids=["basic_only", "both", "post_only", "no_list"],
+)
+def test_discovery_fills_in_the_client_authentication(
+    monkeypatch: pytest.MonkeyPatch,
+    supported: list[str] | None,
+    expected: OAuthTokenEndpointAuthMethod,
+) -> None:
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/mcp":
+            return httpx2.Response(401)
+        if request.url.path.startswith("/.well-known/oauth-authorization-server"):
+            return httpx2.Response(
+                200,
+                json={
+                    "issuer": "https://mcp.example",
+                    "authorization_endpoint": "https://mcp.example/authorize",
+                    "token_endpoint": "https://mcp.example/token",
+                    "response_types_supported": ["code"],
+                    "token_endpoint_auth_methods_supported": supported,
+                },
+            )
+        return httpx2.Response(404)
+
+    monkeypatch.setattr(
+        oauth_discovery,
+        "mcp_ssrf_httpx_client_factory",
+        lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
+    )
+    result = asyncio.run(
+        oauth_discovery.discover_oauth_capabilities("https://mcp.example/mcp")
+    )
+    assert result.status == "metadata_found"
+    assert result.token_endpoint_auth_method is expected
 
 
 def test_private_instance_skips_client_metadata(
@@ -311,7 +358,7 @@ def test_discovery_route_authorizes_in_worker_and_closes_session_before_http(
     from fastapi.testclient import TestClient
     from sqlalchemy.orm import Session
 
-    from onyx.db.models import Integration, MCPServer, User
+    from onyx.db.models import MCPServer, User
     from onyx.error_handling.error_codes import OnyxErrorCode
     from onyx.error_handling.exceptions import (
         OnyxError,
@@ -351,12 +398,13 @@ def test_discovery_route_authorizes_in_worker_and_closes_session_before_http(
             raise ValueError("not found")
         return cast(
             MCPServer,
-            SimpleNamespace(id=42, server_url="https://example.com/mcp", name="MCP"),
+            SimpleNamespace(
+                id=42,
+                integration_id=7,
+                server_url="https://example.com/mcp",
+                name="MCP",
+            ),
         )
-
-    def integration_of(_column: object, server_id: int, _db: Session) -> Integration:
-        assert server_id == 42
-        return cast(Integration, SimpleNamespace(id=7))
 
     def can_manage(_user: User, integration_id: int, _db: Session) -> None:
         assert integration_id == 7
@@ -372,7 +420,6 @@ def test_discovery_route_authorizes_in_worker_and_closes_session_before_http(
 
     monkeypatch.setattr(api, "get_session_with_current_tenant", session)
     monkeypatch.setattr(api, "get_mcp_server_by_id", lookup)
-    monkeypatch.setattr(api, "get_integration_by_kind_row", integration_of)
     monkeypatch.setattr(api, "get_manageable_integration", can_manage)
     monkeypatch.setattr(api, "discover_oauth_capabilities", discover)
     with TestClient(app) as client:

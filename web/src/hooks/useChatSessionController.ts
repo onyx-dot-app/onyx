@@ -68,7 +68,6 @@ interface UseChatSessionControllerProps {
   onSubmit: (
     params: ComposedMessage & {
       currentMessageFiles: ProjectFile[];
-      deepResearch: boolean;
       isSeededChat?: boolean;
     }
   ) => Promise<void>;
@@ -128,8 +127,10 @@ export default function useChatSessionController({
   const { incognitoEnabled, setIncognitoEnabled, setIncognitoSessionId } =
     useIncognito();
   const { user } = useUser();
+  // A saved message moves its chat to the top of the sidebar.
   const queue = useChatSessionQueue(
-    !incognitoEnabled && !user?.is_anonymous_user
+    !incognitoEnabled && !user?.is_anonymous_user,
+    refreshChatSessions
   );
 
   // A chat that is already loaded shows in the render that follows the click;
@@ -203,7 +204,6 @@ export default function useChatSessionController({
             message: firstMessage || "",
             mentions: [],
             currentMessageFiles: [],
-            deepResearch: false,
           });
         }
         return;
@@ -354,14 +354,16 @@ export default function useChatSessionController({
         currentStream
       );
       const newMessageHistory = getLatestMessageChain(newMessageMap);
+      const localTip = localMessages
+        ? getLatestMessageChain(localMessages).at(-1)
+        : undefined;
 
-      // Update message history except for edge where where
-      // last message is an error and we're on a new chat.
-      // This corresponds to a "renaming" of chat, which occurs after first message
-      // stream
+      // A new chat whose first turn failed keeps the error this tab shows.
+      // Check the local tip, not the saved one: a saved chat that ends in an
+      // error must still load, or the next send has no parent and branches
+      // from the root, hiding the conversation.
       if (
-        (newMessageHistory[newMessageHistory.length - 1]?.type !== "error" ||
-          loadedSessionId != null) &&
+        (localTip?.type !== "error" || loadedSessionId != null) &&
         !(
           currentChatState == "toolBuilding" ||
           currentChatState == "streaming" ||
@@ -435,7 +437,6 @@ export default function useChatSessionController({
           mentions: seeded.mentions ?? [],
           isSeededChat: true,
           currentMessageFiles: [],
-          deepResearch: false,
         });
         if (!chatSession.description) {
           await nameChatSession(existingChatSessionId);

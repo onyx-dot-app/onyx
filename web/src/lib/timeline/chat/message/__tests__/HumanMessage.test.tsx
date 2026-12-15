@@ -15,12 +15,24 @@ test("edit hands the message, its mentions and its files to the composer", async
       files={files}
       nodeId={1}
       messageId={7}
+      timeSent="2026-12-10T02:01:00Z"
       onEdit={onEdit}
       setPresentingDocument={jest.fn()}
     />
   );
 
-  await setupUser().click(screen.getByTestId("HumanMessage/edit-button"));
+  expect(
+    screen.getByRole("heading", { name: "User message" })
+  ).toBeInTheDocument();
+  await setupUser().click(
+    screen.getByRole("button", { name: "Jump to message actions" })
+  );
+  expect(screen.getByTestId("HumanMessage/copy-button")).toHaveFocus();
+  expect(screen.getByRole("time")).toHaveAttribute(
+    "datetime",
+    "2026-12-10T02:01:00.000Z"
+  );
+  await setupUser().click(screen.getByRole("button", { name: "Edit" }));
 
   expect(onEdit).toHaveBeenCalledWith({
     messageId: 7,
@@ -136,4 +148,79 @@ test("copying a selection that holds one whole mention and ends inside another r
   fireEvent.copy(text, { clipboardData: { setData } });
 
   expect(setData).toHaveBeenCalledWith("text/plain", "use @alice and bo");
+});
+
+test("renders a user fence and copies selected source with blank lines while surrounding markup stays literal", () => {
+  const source = "  a < b\n\n  c";
+  const content = [
+    "# Ask /review",
+    "",
+    "```text",
+    source,
+    "```",
+    "",
+    "  <img src=x>",
+  ].join("\n");
+  render(
+    <HumanMessage
+      content={content}
+      mentions={[{ type: "skill", name: "review" }]}
+      nodeId={1}
+      setPresentingDocument={jest.fn()}
+    />
+  );
+  const bubble = screen.getByTestId("human-message-bubble");
+  expect(screen.getByTestId("mention-chip")).toHaveTextContent("review");
+  expect(bubble.querySelector("h1, img")).toBeNull();
+  expect(bubble).toHaveTextContent("<img src=x>");
+  const code = bubble.querySelector("pre code");
+  expect(code?.textContent).toBe(source);
+  const panel = code?.closest(".opal-code-panel");
+  expect(panel?.previousElementSibling?.textContent).toBe("# Ask review");
+  expect(panel?.nextElementSibling?.textContent).toBe("  <img src=x>");
+  const range = document.createRange();
+  range.selectNodeContents(code!);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+  const setData = jest.fn();
+  fireEvent.copy(code!, { clipboardData: { setData } });
+  expect(setData).toHaveBeenCalledWith("text/plain", source);
+});
+
+test("places an unindexed mention in prose even if its name occurs first in pasted code", () => {
+  render(
+    <HumanMessage
+      content={["```", "/review", "```", "use /review now"].join("\n")}
+      mentions={[{ type: "skill", name: "review" }]}
+      nodeId={1}
+      setPresentingDocument={jest.fn()}
+    />
+  );
+  expect(screen.getByTestId("mention-chip")).toHaveTextContent("review");
+  expect(
+    screen.getByTestId("human-message-bubble").querySelector("pre code")
+  ).toHaveTextContent("/review");
+});
+
+test("uses the current branch actions when only the callbacks change", async () => {
+  const props = {
+    content: "question",
+    nodeId: 1,
+    otherMessagesCanSwitchTo: [1, 2],
+    setPresentingDocument: jest.fn(),
+  };
+  const { rerender } = render(<HumanMessage {...props} />);
+  const onMessageSelection = jest.fn();
+  const stopGenerating = jest.fn();
+  rerender(
+    <HumanMessage
+      {...props}
+      onMessageSelection={onMessageSelection}
+      stopGenerating={stopGenerating}
+    />
+  );
+  await setupUser().click(screen.getByRole("button", { name: "Next" }));
+  expect(onMessageSelection).toHaveBeenCalledWith(2);
+  expect(stopGenerating).toHaveBeenCalledTimes(1);
 });

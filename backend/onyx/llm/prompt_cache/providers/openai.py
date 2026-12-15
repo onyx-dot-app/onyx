@@ -115,7 +115,10 @@ def explicit_cache_breakpoints(
             marked_content: JsonValue | None = [
                 _marked_text({"type": "input_text", "text": content})
             ]
-        elif role == "user" and original.get(CACHE_BREAKPOINT_FLAG) is True:
+        elif role == "tool" or (
+            role == "user" and original.get(CACHE_BREAKPOINT_FLAG) is True
+        ):
+            # A tool result with images converts like user content.
             marked_content = _marked_user_content(content)
         else:
             continue

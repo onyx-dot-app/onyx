@@ -116,6 +116,7 @@ def vector_usage_percent(vector_bytes: int, file_cache_bytes: int) -> float:
 # One update-by-query can touch thousands of chunks, so it gets longer than the
 # client's default request timeout.
 _UPDATE_BY_QUERY_TIMEOUT_S = 5 * 60
+_DELETE_BY_QUERY_MAX_PASSES = 5
 # Set the logging level to WARNING to ignore INFO and DEBUG logs from
 # opensearch. By default it emits INFO-level logs for every request.
 # The opensearch-py library uses "opensearch" as the logger name for HTTP
@@ -1627,6 +1628,11 @@ class OpenSearchIndexClient(OpenSearchClient):
     ) -> int:
         """Deletes documents by a query.
 
+        A chunk that another writer changes while the delete runs (a version
+        conflict) is not deleted in that pass. The index is then refreshed and
+        the delete runs again, so a concurrent update cannot keep a chunk
+        alive.
+
         Args:
             query_body: The body of the query to delete documents by.
             refresh: Refresh the affected shards once the delete completes, so an
@@ -1637,7 +1643,8 @@ class OpenSearchIndexClient(OpenSearchClient):
                 match set; the caller re-runs until the match set is empty.
 
         Raises:
-            Exception: There was an error deleting the documents.
+            Exception: There was an error deleting the documents, or chunks
+                still conflicted after the last pass.
 
         Returns:
             The number of documents deleted.
@@ -1646,32 +1653,45 @@ class OpenSearchIndexClient(OpenSearchClient):
             "Trying to delete documents by query for index %s.",
             self._index_name,
         )
-        params: dict[str, Any] = {"index": self._index_name, "body": query_body}
+        params: dict[str, Any] = {
+            "index": self._index_name,
+            "body": query_body,
+            "conflicts": "proceed",
+        }
         if refresh:
             params["refresh"] = True
-        if max_docs is not None:
-            params["max_docs"] = max_docs
-        try:
-            result = self._client.delete_by_query(**params)
-        except TransportError as e:
-            _raise_summarized_by_query_error(e, self._index_name)
-        if result.get("timed_out", False):
+        num_deleted = 0
+        version_conflicts = 0
+        for _ in range(_DELETE_BY_QUERY_MAX_PASSES):
+            if max_docs is not None:
+                params["max_docs"] = max_docs - num_deleted
+            try:
+                result = self._client.delete_by_query(**params)
+            except TransportError as e:
+                _raise_summarized_by_query_error(e, self._index_name)
+            if result.get("timed_out", False):
+                raise RuntimeError(
+                    f"Delete by query timed out for index {self._index_name}."
+                )
+            if failures := result.get("failures"):
+                raise RuntimeError(
+                    f"Failed to delete some or all of the documents for index {self._index_name}: "
+                    f"{_summarize_write_errors(failures)}"
+                )
+            num_deleted += result.get("deleted", 0)
+            version_conflicts = result.get("version_conflicts", 0)
+            if not version_conflicts or (
+                max_docs is not None and num_deleted >= max_docs
+            ):
+                break
+            # The next pass searches only refreshed chunks, and must see the
+            # versions the concurrent writer left.
+            self.refresh_index()
+        else:
             raise RuntimeError(
-                f"Delete by query timed out for index {self._index_name}."
-            )
-        if failures := result.get("failures"):
-            raise RuntimeError(
-                f"Failed to delete some or all of the documents for index {self._index_name}: "
-                f"{_summarize_write_errors(failures)}"
-            )
-
-        num_deleted = result.get("deleted", 0)
-        num_processed = result.get("total", 0)
-        if num_deleted != num_processed:
-            raise RuntimeError(
-                f"Failed to delete some or all of the documents for index {self._index_name}. "
-                f"{num_deleted} documents were deleted out of {num_processed} documents that were "
-                "processed."
+                f"Delete by query for index {self._index_name} still had "
+                f"{version_conflicts} version conflicts after "
+                f"{_DELETE_BY_QUERY_MAX_PASSES} passes."
             )
 
         logger.debug(

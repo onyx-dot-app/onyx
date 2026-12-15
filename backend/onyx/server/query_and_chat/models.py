@@ -426,21 +426,24 @@ class ApprovalDecisionResponse(BaseModel):
 
 class ChatQuestionAnswersRequest(BaseModel):
     """The user's answers to a question request's questions, from its card, or
-    a message that the user typed in the chat instead, which answers every
-    question of the response that waits."""
+    a message that the user typed in the chat instead, which answers the
+    questions that `QuestionAnswersResponse.answered_question_request_ids`
+    names. `decline` declines the form of an
+    MCP server from its card."""
 
     model_config = ConfigDict(extra="forbid")
 
     answers: list[ToolQuestionAnswer] | None = None
     message: str | None = None
+    decline: Literal[True] | None = None
     # Headers for the MCP servers that the response's continuation calls;
     # they are not saved.
     mcp_headers: dict[str, str] | None = None
 
     @model_validator(mode="after")
     def require_one_answer(self) -> "ChatQuestionAnswersRequest":
-        if (self.answers is None) == (self.message is None):
-            raise ValueError("Give either answers or a message")
+        if [self.answers, self.message, self.decline].count(None) != 2:
+            raise ValueError("Give either answers, a message or a decline")
         if self.message is not None and not sanitize_string(self.message).strip():
             raise ValueError("A message must contain text")
         return self
@@ -448,6 +451,9 @@ class ChatQuestionAnswersRequest(BaseModel):
 
 class QuestionAnswersResponse(BaseModel):
     question_request_id: UUID
+    # The questions that the answer answered: the request's own for answers
+    # from its card, or every question that a typed message answered.
+    answered_question_request_ids: list[UUID]
     # The stream that continues the question's response, when the answer
     # started it or found it running; None while the response still waits.
     continuation: CurrentStreamInfo | None = None
@@ -546,6 +552,18 @@ class ChatSessionProcessingStatus(BaseModel):
     # while the chat has no request: a client that loaded nothing compares
     # against the empty version.
     approvals_version: str = ""
+
+
+class SharedChatStatus(BaseModel):
+    """What a reader of a shared chat may know between loads: whether a
+    response runs and when the chat last got a message. The owner's status
+    (``ChatSessionProcessingStatus``) says more than a reader may see."""
+
+    is_processing: bool
+    time_updated: datetime
+    # Rises with each question, answer and regeneration. A regeneration
+    # leaves ``time_updated`` as it is.
+    latest_message_id: int | None = None
 
 
 class ChatSubagent(BaseModel):
