@@ -489,8 +489,15 @@ pre[class*="language-"] {
   }
 }
 
+/* It takes the focus after each send: a ring only for the keyboard. */
 .answer-widget:focus {
   outline: none;
+}
+
+.answer-widget:focus-visible {
+  outline: 2px solid var(--action-selection-05);
+  outline-offset: 2px;
+  border-radius: var(--radius-08);
 }
 
 .answer-widget-notice {

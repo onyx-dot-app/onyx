@@ -51,7 +51,7 @@ Onyx sets these CSS variables on `:root` and updates them when the user switches
 | `--radius` | Corner radius of cards |
 
 - CSS and SVG attributes read the variables directly: `fill="var(--color-series-1)"`.
-- A canvas accepts the variables as colors too, such as `ctx.fillStyle = "var(--color-series-1)"`. A canvas that you draw yourself redraws in `window.onyx.onThemeChange(callback)`. Everything else updates by itself and keeps its state.
+- A canvas accepts the variables as colors too, such as `ctx.fillStyle = "var(--color-series-1)"`. They resolve against the theme variables on `:root`, so canvas code uses those names. A canvas that you draw yourself redraws in `window.onyx.onThemeChange(callback)`. Everything else updates by itself and keeps its state.
 
 ## Environment
 
