@@ -25,6 +25,7 @@ from onyx.connectors.exceptions import (
     InconclusiveValidationError,
     InsufficientPermissionsError,
     NothingToCheckError,
+    UnexpectedValidationError,
     UnreachableValidationError,
 )
 from onyx.connectors.slack.capability_checks import (
@@ -340,7 +341,9 @@ class TestSignInAsOrgAdmin:
             _context(gateway, access_type=AccessType.PUBLIC),
         )
 
-        assert search.status != CapabilityCheckStatus.PASSED
+        gateway.search_org_private_channels.assert_called()
+        assert search.status == CapabilityCheckStatus.INCOMPLETE
+        assert search.error_type == UnexpectedValidationError.__name__
         assert [advisory.message for advisory in sign_in.advisories] == [
             _PRIVATE_EXPOSURE_ADVISORY
         ]
