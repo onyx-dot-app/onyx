@@ -86,17 +86,12 @@ def _cite(
     chat: ChatSession,
     *,
     from_the_web: bool = False,
-    opened_from_the_web: bool = False,
+    document_id: str | None = None,
     cited: bool = True,
 ) -> None:
-    """An answer in ``chat`` that cites one document, or none. A page opened
-    from the web by its URL is not marked as internet."""
+    """An answer in ``chat`` that cites one document, or none."""
     document = SearchDoc(
-        document_id=(
-            f"{WEB_SEARCH_PREFIX}https://example.com/{uuid4().hex}"
-            if opened_from_the_web
-            else f"doc-{uuid4().hex}"
-        ),
+        document_id=document_id or f"doc-{uuid4().hex}",
         chunk_ind=0,
         semantic_id="Handbook",
         link=None,
@@ -300,10 +295,31 @@ def test_web_citations_uncited_answers_bots_and_other_people_do_not_count(
     someone_else = make_test_user("checklist_cited_other")
 
     _cite(db_session, _chat(db_session, user), from_the_web=True)
-    _cite(db_session, _chat(db_session, user), opened_from_the_web=True)
+    # A page opened from the web by its URL is not marked as internet.
+    _cite(
+        db_session,
+        _chat(db_session, user),
+        document_id=f"{WEB_SEARCH_PREFIX}https://example.com/{uuid4().hex}",
+    )
     _cite(db_session, _chat(db_session, user), cited=False)
     _cite(db_session, _chat(db_session, user, bot=True))
     _cite(db_session, _chat(db_session, someone_else))
 
     assert not has_cited_own_document(db_session, user.id)
     assert has_cited_own_document(db_session, someone_else.id)
+
+
+def test_a_document_id_like_the_web_prefix_still_counts(
+    db_session: Session, make_test_user: MakeTestUser
+) -> None:
+    """The web prefix is matched as text, so its underscores match only
+    underscores."""
+    user = make_test_user("checklist_cited_prefix")
+
+    _cite(
+        db_session,
+        _chat(db_session, user),
+        document_id=f"WEB-SEARCH-DOC-{uuid4().hex}",
+    )
+
+    assert has_cited_own_document(db_session, user.id)

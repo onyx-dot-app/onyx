@@ -58,7 +58,7 @@ def has_cited_own_document(db_session: Session, user_id: UUID) -> bool:
         ChatMessage__SearchDoc.search_doc_id == SearchDoc.id,
         SearchDoc.is_internet.is_not(True),
         # A page opened from the web by its URL is not marked as internet.
-        SearchDoc.document_id.not_like(f"{WEB_SEARCH_PREFIX}%"),
+        ~SearchDoc.document_id.startswith(WEB_SEARCH_PREFIX, autoescape=True),
         # The citations map each citation number to a document id. A message
         # with none stores JSON null, where the path finds nothing.
         func.jsonb_path_exists(
