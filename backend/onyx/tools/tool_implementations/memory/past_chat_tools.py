@@ -42,6 +42,7 @@ from onyx.tools.interface import (
 )
 from onyx.tools.models import (
     PAST_CHAT_SEARCH_RESULTS,
+    CallToolResultBuilder,
     CodeModeExposure,
     CodeModeResultKind,
     CodeModeResultSpec,
@@ -439,26 +440,24 @@ class PersonalContextSearchTool(_PastChatTool):
     STRICT = True
     display_name = "Search Personal Context"
 
+    RESULT = CallToolResultBuilder(
+        PersonalContext,
+        returns="A CallToolResult: `structuredContent` holds `messages`, each "
+        "with its `author_role` and `content`, and `error` when the search "
+        "failed (then `isError` is true); `content` holds the same as JSON "
+        "text.",
+    )
+
     @property
     def code_mode_result(self) -> CodeModeResultSpec:
-        return CodeModeResultSpec(
-            kind=CodeModeResultKind.CALL_TOOL_RESULT,
-            output_schema=PersonalContext.model_json_schema(),
-            returns="A CallToolResult: `structuredContent` holds `messages`, each "
-            "with its `author_role` and `content`, and `error` when the search "
-            "failed (then `isError` is true); `content` holds the same as JSON "
-            "text.",
-        )
+        return self.RESULT.spec
 
     @override
     def _error(self, message: str) -> ToolResult:
         # The error is in the structured content too, as the function's
         # result type has it.
-        failed = PersonalContext(error=message, messages=[])
-        return ToolResult(
-            content=failed.model_dump_json(),
-            structured_content=failed.model_dump(mode="json"),
-            is_error=True,
+        return self.RESULT.result(
+            PersonalContext(error=message, messages=[]), is_error=True
         )
 
     def _read(
@@ -503,11 +502,7 @@ class PersonalContextSearchTool(_PastChatTool):
                 ),
             ]
         )
-        return ToolResult(
-            content=found.model_dump_json(),
-            structured_content=found.model_dump(mode="json"),
-            details=self._step(args.query),
-        )
+        return self.RESULT.result(found, details=self._step(args.query))
 
 
 # The past-chat tools of each tool family. Each takes the user, the chat, the

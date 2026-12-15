@@ -140,17 +140,39 @@ def search_chat_sessions(
 
 
 _NEGATED_WORD = re.compile(r"(?:^|\s)-\S*")
-# The Markdown markup that an excerpt's cut can split, such as the closing
-# `**` of "**The Sparrow**": emphasis, code, strikethrough, heading and quote
-# marks, and the brackets and targets of links and images. A model that reads
-# half of a pair repeats it, so search excerpts leave out the markup.
-_MARKDOWN_MARKUP = re.compile(
-    # A `*` between digits is multiplication, and a `[` that does not open a
-    # link (one cut off at the end included) is text.
-    r"(?<!\d)\*{1,3}|\*{1,3}(?!\d)|_{2,3}|~~|`+|^\s*#{1,6}\s+|^\s*>\s?"
-    r"|!?\[(?=[^\]\n]*(?:\]\(|$))|\]\([^)\s]*\)?",
-    re.MULTILINE,
-)
+# An emphasis, strikethrough or code marker.
+_MARKER = re.compile(r"\*{1,3}|_{1,3}|~~|`+")
+_FRAGMENT_DELIMITER = " … "
+
+
+def _without_cut_markers(fragment: str) -> str:
+    """The fragment without a marker whose pair the excerpt's cut left out,
+    such as the closing `**` of "Sparrow** by Mary Doria Russell". Such a
+    marker is the fragment's first marker of its kind, closing a span (text
+    before it, a space or punctuation after it), or its last, opening one. A
+    model that reads half of a pair repeats it. Other text stays verbatim:
+    `2**10`, `__init__`, `a * b`, code and links."""
+    matches = list(_MARKER.finditer(fragment))
+    cut: list[re.Match[str]] = []
+    for marker in {match.group() for match in matches}:
+        same = [match for match in matches if match.group() == marker]
+        if len(same) % 2 == 0:
+            continue
+        first, last = same[0], same[-1]
+        before = fragment[first.start() - 1 : first.start()]
+        after = fragment[first.end() : first.end() + 1]
+        if before.strip() and not after.isalnum():
+            cut.append(first)
+            continue
+        before = fragment[last.start() - 1 : last.start()]
+        after = fragment[last.end() : last.end() + 1]
+        if not before.isalnum() and after.strip():
+            cut.append(last)
+    for match in sorted(cut, key=lambda match: -match.start()):
+        fragment = fragment[: match.start()] + fragment[match.end() :]
+    return fragment
+
+
 # Shorter messages come back whole; longer ones as excerpts around the match.
 _WHOLE_MESSAGE_CHARS = 300
 
@@ -171,6 +193,7 @@ def _own_chat_messages(
     user_id: UUID,
     text: ColumnElement[str] | InstrumentedAttribute[str],
     include_scheduled_runs: bool = False,
+    include_incognito: bool = False,
 ) -> Select[tuple[int, UUID, str | None, datetime, MessageType, str]]:
     return (
         select(
@@ -187,6 +210,7 @@ def _own_chat_messages(
                 user_id,
                 include_deleted=False,
                 include_scheduled_runs=include_scheduled_runs,
+                include_incognito=include_incognito,
             )
         )
         .where(visible_chat_messages_filter())
@@ -198,13 +222,14 @@ def search_past_messages(
     user_id: UUID,
     query: str,
     db_session: Session,
-    exclude_chat_session_id: UUID | None,
+    current_chat_session_id: UUID | None,
     limit: int,
     within_chat_session_id: UUID | None = None,
 ) -> list[OwnChatMessage]:
     """Best-ranked excerpts of the messages in the user's other chats, or in
-    only `within_chat_session_id` (which can be the excluded chat). Any query
-    word can match; a quoted phrase must match whole."""
+    only `within_chat_session_id`. The current chat is searched only when
+    `within_chat_session_id` names it, and then in any incognito mode. Any
+    query word can match; a quoted phrase must match whole."""
     # With any word matching, `-word` would match every message without the
     # word, so leave such words out.
     query = _NEGATED_WORD.sub(" ", query)
@@ -226,13 +251,22 @@ def search_past_messages(
             ChatMessage.message,
             ts_query,
             "MaxFragments=4, MinWords=20, MaxWords=80, "
-            'FragmentDelimiter=" … ", StartSel="", StopSel=""',
+            f'FragmentDelimiter="{_FRAGMENT_DELIMITER}", StartSel="", StopSel=""',
         ),
     )
     stmt = (
         # A scheduled task's runs are the user's chats too. Dreams leave them
         # out: a run's user message is the task's prompt, not the user.
-        _own_chat_messages(user_id, excerpt, include_scheduled_runs=True)
+        _own_chat_messages(
+            user_id,
+            excerpt,
+            include_scheduled_runs=True,
+            include_incognito=within_chat_session_id is not None
+            and within_chat_session_id == current_chat_session_id,
+        )
+        .add_columns(
+            (func.length(ChatMessage.message) > _WHOLE_MESSAGE_CHARS).label("cut")
+        )
         .where(message_tsv.op("@@")(ts_query))
         .order_by(
             desc(func.ts_rank(message_tsv, ts_query, 1)), desc(ChatMessage.time_sent)
@@ -241,11 +275,19 @@ def search_past_messages(
     )
     if within_chat_session_id is not None:
         stmt = stmt.where(ChatSession.id == within_chat_session_id)
-    elif exclude_chat_session_id is not None:
-        stmt = stmt.where(ChatSession.id != exclude_chat_session_id)
+    elif current_chat_session_id is not None:
+        stmt = stmt.where(ChatSession.id != current_chat_session_id)
     return [
         OwnChatMessage.model_validate(
-            {**row._mapping, "text": _MARKDOWN_MARKUP.sub("", row.text)}
+            {
+                **row._mapping,
+                "text": _FRAGMENT_DELIMITER.join(
+                    _without_cut_markers(fragment)
+                    for fragment in row.text.split(_FRAGMENT_DELIMITER)
+                )
+                if row.cut
+                else row.text,
+            }
         )
         for row in db_session.execute(stmt)
     ]

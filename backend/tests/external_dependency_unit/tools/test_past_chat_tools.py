@@ -230,26 +230,30 @@ def test_long_message_is_excerpted(user: User, db_session: Session) -> None:
     assert len(hit["excerpt"]) < 800
 
 
-def test_search_excerpts_leave_out_markdown_markup(
+def test_search_keeps_whole_messages_verbatim_and_cleans_cut_markers(
     user: User, db_session: Session
 ) -> None:
+    short = (
+        "## Sparrow notes\n> **Sparrow** is 2**10 good, `__init__` runs, "
+        "a * b holds, see [Sparrow](https://example.com/sparrow)"
+    )
+    create_chat(db_session, user.id, short)
+    # A bold span longer than an excerpt: the excerpt keeps its opening `**`
+    # and cuts off its closing one.
     long = (
         ("Some filler about other books. " * 30)
-        + "I recommend **The Sparrow** by *Mary Doria Russell* and "
-        + "[Blindsight](https://example.com/blindsight) by `Peter Watts`. "
-        + ("More filler about other topics. " * 30)
+        + "**Sparrow "
+        + ("is a long bold passage about first contact. " * 30)
+        + "**"
     )
     create_chat(db_session, user.id, long)
-    create_chat(db_session, user.id, "## Sparrow notes\n> **Sparrow** is 2*3 good")
 
     excerpts = [hit["excerpt"] for hit in _search(user.id, "Sparrow")]
 
-    assert len(excerpts) == 2
-    for excerpt in excerpts:
-        for markup in ("*", "[", "](", "`", "#", ">"):
-            assert markup not in excerpt.replace("2*3", ""), excerpt
-    assert any("The Sparrow by Mary Doria Russell" in e for e in excerpts)
-    assert any("Sparrow is 2*3 good" in e for e in excerpts)
+    assert short in excerpts
+    [cut] = [excerpt for excerpt in excerpts if excerpt != short]
+    assert "Sparrow" in cut
+    assert "**" not in cut
 
 
 def test_search_finds_scheduled_task_runs_but_dreams_do_not(
@@ -298,6 +302,28 @@ def test_within_conversation_id_searches_one_chat_even_the_current_one(
     ):
         hits = _search(user.id, "kayak", current, within_conversation_id=str(chat))
         assert [hit["excerpt"] for hit in hits] == excerpts
+
+
+@pytest.mark.parametrize(
+    "incognito", [None, IncognitoRecordMode.USAGE_ONLY], ids=["normal", "incognito"]
+)
+def test_within_the_current_chat_searches_it_in_any_incognito_mode(
+    user: User, db_session: Session, incognito: IncognitoRecordMode | None
+) -> None:
+    current = create_chat(
+        db_session, user.id, "The kayak is blue.", incognito=incognito
+    )
+    other = create_chat(
+        db_session,
+        user.id,
+        "The kayak is green.",
+        incognito=IncognitoRecordMode.USAGE_ONLY,
+    )
+
+    within = _search(user.id, "kayak", current, within_conversation_id=str(current))
+    assert [hit["excerpt"] for hit in within] == ["The kayak is blue."]
+    # Another incognito chat stays hidden.
+    assert _search(user.id, "kayak", current, within_conversation_id=str(other)) == []
 
 
 def test_read_conversation_opens_at_a_hit_with_its_question(

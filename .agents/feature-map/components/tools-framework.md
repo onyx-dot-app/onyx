@@ -279,15 +279,17 @@ as the prompt's clock): times without a zone in `recent_chats` are read in it,
 and result times are shown in it. `personal_context_search` returns a
 `CallToolResult` to programs: a tool whose result kind is
 `CodeModeResultKind.CALL_TOOL_RESULT` hands its structured value in
-`ToolResult.structured_content`, and
+`ToolResult.structured_content` (`tools/models.py:CallToolResultBuilder` makes
+its result spec and each call's ToolResult), and
 `tools/tool_implementations/code_mode/stubs.py:program_value` builds
 `{content, structuredContent?, isError?}` from its text, that value and its
 error flag, also for a failed call. Hits carry a `page_token` (the message id)
 that `read_conversation` opens at; `"current"`, or this chat's own id, reads
 this chat's branch through the turn's response
 (`db/chat.py:branch_message_ids`) in any incognito mode. Search, list and read
-include scheduled task runs. Search excerpts leave out Markdown markup
-(`backend/onyx/db/chat_search.py:_MARKDOWN_MARKUP`), which a cut can split. They render as memory steps (`MemoryToolStart`
+include scheduled task runs. Search returns whole messages verbatim; in an
+excerpt it leaves out only an emphasis or code marker whose pair the cut left
+out (`backend/onyx/db/chat_search.py:_without_cut_markers`). They render as memory steps (`MemoryToolStart`
 with `command` `search_past_chats`, `search_personal_context`,
 `recent_chats` or `read_chat`); saved calls of the earlier `search_chats` tool
 still render with `search_chats`. A finished run of past-chat steps is

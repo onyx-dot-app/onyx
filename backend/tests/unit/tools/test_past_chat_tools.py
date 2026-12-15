@@ -1,14 +1,21 @@
 """Each tool family's past-chat functions: names, arguments, code mode
 exposure, stubs and result types."""
 
+import json
 from uuid import uuid4
 
 import pytest
 from pydantic import JsonValue
 
+from onyx.db.chat_search import _without_cut_markers
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
-from onyx.tools.models import CodeModeExposure
+from onyx.tools.models import (
+    CALL_TOOL_RESULT_RETURNS,
+    CallToolResultBuilder,
+    CodeModeExposure,
+    CodeModeResultKind,
+)
 from onyx.tools.tool_implementations.code_mode.shapes import CODE_MODE_SHAPES
 from onyx.tools.tool_implementations.code_mode.stubs import (
     build_tool_stubs,
@@ -173,3 +180,39 @@ def test_search_memory_ranks_lines_by_matched_words() -> None:
     ]
     assert search_memory("the and of", files, 10) == []
     assert search_memory("kayak", files, 10) == []
+
+
+@pytest.mark.parametrize(
+    "fragment, cleaned",
+    [
+        # A cut left one marker of a pair: the closing one at the start, the
+        # opening one at the end.
+        ("Sparrow** by Mary Doria Russell", "Sparrow by Mary Doria Russell"),
+        ("I recommend **The Spar", "I recommend The Spar"),
+        ("Mary* by **Peter** Watts", "Mary by **Peter** Watts"),
+        ("ends with `cod", "ends with cod"),
+        # Code, math, names and links stay verbatim.
+        ("2**10 is big", "2**10 is big"),
+        ("`__init__` and a * b", "`__init__` and a * b"),
+        ("x = my_var + 1", "x = my_var + 1"),
+        ("[Sparrow](https://example.com/a_b)", "[Sparrow](https://example.com/a_b)"),
+        ("**The Sparrow** by *Mary*", "**The Sparrow** by *Mary*"),
+    ],
+)
+def test_an_excerpt_loses_only_the_markers_its_cut_left_unpaired(
+    fragment: str, cleaned: str
+) -> None:
+    assert _without_cut_markers(fragment) == cleaned
+
+
+def test_the_call_tool_result_builder_makes_the_spec_and_each_result() -> None:
+    builder = CallToolResultBuilder(PersonalContext)
+    value = PersonalContext(error="Too slow", messages=[])
+
+    assert builder.spec.kind is CodeModeResultKind.CALL_TOOL_RESULT
+    assert builder.spec.output_schema == PersonalContext.model_json_schema()
+    assert builder.spec.returns == CALL_TOOL_RESULT_RETURNS
+    result = builder.result(value, is_error=True)
+    assert result.is_error
+    assert json.loads(result.content) == value.model_dump(mode="json")
+    assert result.structured_content == value.model_dump(mode="json")

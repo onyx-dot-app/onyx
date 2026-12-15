@@ -23,6 +23,7 @@ from onyx.integrations.models import (
     ActionSettings,
     ApprovalMode,
 )
+from onyx.llm.models import ToolResult
 from onyx.tools.constants import FILE_READER_MAX_CHARS
 from onyx.tools.tool_implementations.sandbox.models import (
     PublishedFile,
@@ -968,3 +969,34 @@ class CodeModeResultSpec(BaseModel):
 
 
 DEFAULT_CODE_MODE_RESULT = CodeModeResultSpec(kind=CodeModeResultKind.AUTO)
+
+CALL_TOOL_RESULT_RETURNS = (
+    "A CallToolResult: `structuredContent` holds the result, `content` holds "
+    "the same as JSON text, and `isError` is true when the call failed."
+)
+
+
+class CallToolResultBuilder[M: BaseModel]:
+    """The CallToolResult of an Onyx tool whose result is a `model`: its code
+    mode result (CALL_TOOL_RESULT, with the model's schema) and the
+    ToolResult of each call, which code mode/stubs.py:program_value turns
+    into the program's CallToolResult."""
+
+    def __init__(self, model: type[M], returns: str = CALL_TOOL_RESULT_RETURNS) -> None:
+        self.spec = CodeModeResultSpec(
+            kind=CodeModeResultKind.CALL_TOOL_RESULT,
+            output_schema=model.model_json_schema(),
+            returns=returns,
+        )
+
+    def result(
+        self, value: M, *, is_error: bool = False, details: BaseModel | None = None
+    ) -> ToolResult:
+        """The model reads the value as JSON; a program gets it as
+        `structuredContent`."""
+        return ToolResult(
+            content=value.model_dump_json(),
+            structured_content=value.model_dump(mode="json"),
+            is_error=is_error,
+            details=details,
+        )
