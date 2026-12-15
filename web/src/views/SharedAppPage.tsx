@@ -326,6 +326,7 @@ export default function SharedAppPage({
                       agentId={shownSubagentId}
                       parentTitle={chatSession.description || null}
                       setPresentingDocument={presentDocument}
+                      persona={persona}
                     />
                   ) : (
                     <ChatScrollContainer
