@@ -58,6 +58,39 @@ const TONES = Array.from({ length: 8 }, (_, i) => `.tone-${i + 1}`).join(", ");
  * it fills the width. The `onyx-` rules style what the frame adds itself.
  */
 const BASE_STYLE = `
+:root {
+  --surface-0: color-mix(in srgb, var(--color-text) 4%, var(--color-background));
+  --surface-1: var(--color-background);
+  --surface-2: light-dark(#ffffff, color-mix(in srgb, var(--color-text) 6%, var(--color-background)));
+  --bg-neutral: var(--color-surface);
+  --bg-accent: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  --bg-danger: color-mix(in srgb, var(--color-negative) 14%, transparent);
+  --bg-success: color-mix(in srgb, var(--color-positive) 14%, transparent);
+  --bg-warning: color-mix(in srgb, var(--color-warning) 14%, transparent);
+  --text-primary: var(--color-text);
+  --text-secondary: var(--color-text-muted);
+  --text-muted: color-mix(in srgb, var(--color-text-muted) 80%, transparent);
+  --text-accent: var(--color-accent);
+  --text-danger: var(--color-negative);
+  --text-success: var(--color-positive);
+  --text-warning: var(--color-warning);
+  --border: var(--color-border);
+  --border-strong: var(--color-series-muted);
+  --border-stronger: color-mix(in srgb, var(--color-text) 35%, transparent);
+  --border-accent: color-mix(in srgb, var(--color-accent) 45%, transparent);
+  --border-danger: color-mix(in srgb, var(--color-negative) 45%, transparent);
+  --border-success: color-mix(in srgb, var(--color-positive) 45%, transparent);
+  --border-warning: color-mix(in srgb, var(--color-warning) 45%, transparent);
+  --pad-sm: 8px; --pad-md: 12px; --pad-lg: 16px; --pad-xl: 24px;
+  --gap-xs: 4px; --gap-sm: 8px; --gap-md: 12px; --gap-lg: 16px; --gap-xl: 24px;
+  --fill-accent: var(--color-accent);
+  --fill-ghost-hover: color-mix(in srgb, var(--color-text) 6%, transparent);
+  --p: var(--text-primary);
+  --s: color-mix(in srgb, var(--color-text-muted) 55%, var(--color-text));
+  --t: var(--text-muted);
+  --bg2: var(--bg-neutral);
+  --b: var(--border);
+}
 html, body { margin: 0; padding: 0; background: transparent; }
 body { display: flow-root; color: var(--color-text); font: 400 14px/1.5 var(--font-sans); overflow-wrap: break-word; -webkit-font-smoothing: antialiased; }
 :where(*, ::before, ::after) { box-sizing: border-box; }
@@ -185,7 +218,7 @@ export function buildWidgetDocument({
     : "";
   const body = live ? "" : code;
   return (
-    `<!DOCTYPE html><html data-theme="${theme.mode}"><head>` +
+    `<!DOCTYPE html><html data-theme="${theme.mode}" data-mode="${theme.mode}"><head>` +
     `<meta charset="utf-8">` +
     `<meta http-equiv="Content-Security-Policy" content="${widgetContentPolicy(origin)}">` +
     `<meta name="referrer" content="no-referrer">` +

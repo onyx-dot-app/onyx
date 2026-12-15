@@ -190,6 +190,7 @@ test("takes messages only from the window that was its parent", () => {
   const root = document.documentElement;
   expect(root.style.getPropertyValue("--color-text")).toBe("#ffffff");
   expect(root.getAttribute("data-theme")).toBe("dark");
+  expect(root.getAttribute("data-mode")).toBe("dark");
   expect(root.style.colorScheme).toBe("dark");
   expect(callback).toHaveBeenCalledWith(theme);
   expect(onyx().theme).toEqual(theme);

@@ -57,9 +57,19 @@ export const WIDGET_VARIABLE_TOKENS = {
   "--radius": "radius-12",
 } as const satisfies Record<string, PaletteToken>;
 
+/**
+ * Variables that the guidance does not teach, which the frame's aliases for
+ * compatibility with Claude models read: the serif response font.
+ */
+export const WIDGET_COMPAT_TOKENS = {
+  "--font-voice": "font-ibm-plex-serif",
+} as const satisfies Record<string, PaletteToken>;
+
+const WIDGET_TOKENS = { ...WIDGET_VARIABLE_TOKENS, ...WIDGET_COMPAT_TOKENS };
+
 /** Widget variable name, such as `--color-text`, to its value. */
 export type WidgetVariables = Partial<
-  Record<keyof typeof WIDGET_VARIABLE_TOKENS, string>
+  Record<keyof typeof WIDGET_TOKENS, string>
 >;
 
 // A value goes into the visual's style sheet: one that could end its rule or
@@ -76,10 +86,10 @@ export function widgetThemeVariables(
 ): WidgetVariables {
   const variables: WidgetVariables = {};
   // SAFETY: the keys of a constant object literal.
-  for (const name of Object.keys(WIDGET_VARIABLE_TOKENS) as Array<
-    keyof typeof WIDGET_VARIABLE_TOKENS
+  for (const name of Object.keys(WIDGET_TOKENS) as Array<
+    keyof typeof WIDGET_TOKENS
   >) {
-    const value = token(paletteTokenName(WIDGET_VARIABLE_TOKENS[name], mode));
+    const value = token(paletteTokenName(WIDGET_TOKENS[name], mode));
     if (value && !UNSAFE_CSS_VALUE.test(value)) variables[name] = value;
   }
   return variables;
@@ -96,7 +106,7 @@ let fontFaceCache: { fonts: string; rules: string } | null = null;
  */
 export function readWidgetFontFaces(): string {
   const token = readThemeTokens();
-  const fonts = `${token("font-interface")}|${token("font-dm-mono")}`;
+  const fonts = `${token("font-interface")}|${token("font-dm-mono")}|${token("font-ibm-plex-serif")}`;
   if (fontFaceCache?.fonts === fonts) return fontFaceCache.rules;
   const families = new Set(
     fonts

@@ -1193,6 +1193,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     });
     root.style.colorScheme = data.mode;
     root.setAttribute("data-theme", data.mode);
+    root.setAttribute("data-mode", data.mode);
     theme = { mode: data.mode, variables: variables };
     colorCache = {};
     chartLibraries.forEach(function (Chart) {

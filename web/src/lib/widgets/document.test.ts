@@ -222,3 +222,37 @@ describe("the base style sheet", () => {
     document.body.innerHTML = "";
   });
 });
+
+describe("names for compatibility with Claude models", () => {
+  test("alias the theme variables and mark the mode", () => {
+    const html = buildWidgetDocument({
+      ...FULL,
+      code: "",
+      theme: THEME,
+      origin: ORIGIN,
+    });
+    const document = parse(html);
+    expect(document.documentElement.getAttribute("data-mode")).toBe("dark");
+    const css = document.head.querySelector("style")!.textContent!;
+    for (const [alias, source] of [
+      ["--text-primary", "var(--color-text)"],
+      ["--text-secondary", "var(--color-text-muted)"],
+      ["--surface-1", "var(--color-background)"],
+      ["--border", "var(--color-border)"],
+      ["--p", "var(--text-primary)"],
+      ["--b", "var(--border)"],
+    ])
+      expect(css).toContain(`${alias}: ${source};`);
+    for (const alias of [
+      "--bg-accent",
+      "--border-strong",
+      "--pad-md",
+      "--gap-xl",
+      "--fill-ghost-hover",
+      "--s",
+      "--t",
+      "--bg2",
+    ])
+      expect(css).toContain(`${alias}:`);
+  });
+});
