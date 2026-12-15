@@ -700,7 +700,9 @@ repos:
 
       - id: docs-connector-grid
         name: documentation connector grid is current
-        entry: python3 documentation/scripts/build_connector_grid.py --check
         language: system
+        entry: uv run --no-active
+        args: ["--frozen", "--only-group", "ods", "ods", "docs", "connector-grid", "--check"]
         pass_filenames: false
-        files: ^documentation/(docs\.json|scripts/(build_connector_grid\.py|generated_assets\.json)|admins/connectors/.*\.mdx)$
+        # pyproject.toml pins ods, and the ods version sets the snippet header.
+        files: ^(pyproject\.toml|documentation/(docs\.json|scripts/generated_assets\.json|snippets/connector-grid\.mdx|admins/connectors/.*\.mdx))$

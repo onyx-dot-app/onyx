@@ -195,7 +195,7 @@ Every page must be in `docs.json` or reachable by a `redirects` entry. Removed p
 Run from `documentation/`:
 
 ```bash
-scripts/generate.sh                      # builds the opal SVGs and openapi.json (not committed)
+uv run --frozen ods docs generate        # builds the opal SVGs and openapi.json (not committed)
 bunx mint@4.2.1159 format                # formats every MDX file; the format-docs hook runs it
 mint broken-links
 prek run --files <changed files>

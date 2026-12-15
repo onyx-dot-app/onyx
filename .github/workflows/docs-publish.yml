@@ -102,8 +102,19 @@ jobs:
       - name: Install web dependencies
         working-directory: ./web
         run: bun install --frozen-lockfile
+      # Tags without ods docs generate in their pinned ods ship
+      # documentation/scripts/generate.sh. ods goes into the venv that has the
+      # backend, so ods docs generate imports the backend with the python on PATH.
       - name: Generate logos, icons and openapi.json
-        run: documentation/scripts/generate.sh
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/venv
+        run: |
+          if [ -f documentation/scripts/generate.sh ]; then
+            documentation/scripts/generate.sh
+          else
+            uv sync --frozen --no-install-project --only-group ods --inexact
+            ods docs generate
+          fi
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # ratchet:actions/upload-artifact@v4
         with:
@@ -137,9 +148,16 @@ jobs:
           pattern: v*
           path: ${{ runner.temp }}/versions
 
+      - name: Setup uv
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # ratchet:astral-sh/setup-uv@v10.0.1
+        with:
+          version: "0.13.8"
+          enable-cache: false
+      - name: Install ods from uv.lock
+        run: uv sync --frozen --no-install-project --only-group ods
       - name: Combine the versions
         run: |
-          python3 documentation/scripts/combine_versions.py "$RUNNER_TEMP/versions" "$RUNNER_TEMP/site"
+          uv run --no-sync ods docs combine "$RUNNER_TEMP/versions" "$RUNNER_TEMP/site"
           rm -rf documentation
           mv "$RUNNER_TEMP/site" documentation
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38

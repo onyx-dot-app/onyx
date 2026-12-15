@@ -971,9 +971,6 @@ ods docs combine <versions_dir> <out_dir>
   release goes at the site root. Each older release goes under its `vX.Y/`
   folder and shows in the version picker. `<out_dir>` must not exist.
 
-Until an `onyx-devtools` release includes `docs`, run it from source at the
-repository root: `go -C tools/ods run . docs check`.
-
 ### `check-lazy-imports` - Verify Lazy Import Compliance
 
 Check that specified modules are only lazily imported (used for keeping backend startup fast).
