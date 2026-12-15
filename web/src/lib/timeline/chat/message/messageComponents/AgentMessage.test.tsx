@@ -1979,6 +1979,73 @@ test("a generated image shows once, before the later steps and the answer", asyn
   }
 });
 
+test("the text cursor hides while a visual draws and returns with text", async () => {
+  seedSessionAwaitingAnswer();
+  const drawing: Packet[] = [
+    {
+      placement: { turn_index: 1 },
+      obj: {
+        type: PacketType.TOOL_CALL_ARGUMENT_DELTA,
+        tool_type: "show_widget",
+        tool_id: "call-1",
+        argument_deltas: { title: "sales_chart", widget_code: "<p>Rev" },
+      },
+    },
+  ];
+  const lastAnchor = () =>
+    Array.from(document.querySelectorAll("[data-response-cursor]"))
+      .at(-1)
+      ?.getAttribute("data-response-cursor");
+  const message = (packets: Packet[]) => (
+    <AgentMessage
+      rawPackets={packets}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  const view = render(message(drawing));
+  try {
+    await screen.findByTestId("widget-card");
+    expect(lastAnchor()).toBe("hidden");
+
+    view.rerender(
+      message([
+        ...drawing,
+        {
+          placement: { turn_index: 1 },
+          obj: {
+            type: PacketType.SHOW_WIDGET_START,
+            title: "sales_chart",
+            widget_code: "<p>Revenue</p>",
+            complete: true,
+          },
+        },
+        { placement: { turn_index: 1 }, obj: { type: PacketType.SECTION_END } },
+        {
+          placement: { turn_index: 2 },
+          obj: {
+            type: PacketType.MESSAGE_START,
+            id: "after",
+            content: "",
+            final_documents: null,
+          },
+        },
+        {
+          placement: { turn_index: 2 },
+          obj: { type: PacketType.MESSAGE_DELTA, content: "Q4 leads." },
+        },
+      ])
+    );
+    await screen.findByText(/Q4 leads/);
+    expect(lastAnchor()).not.toBe("hidden");
+  } finally {
+    view.unmount();
+  }
+});
+
 test("a visual that streams shows no step line, only itself", async () => {
   seedSessionAwaitingAnswer();
   const packets: Packet[] = [

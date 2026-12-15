@@ -718,6 +718,21 @@ const AgentMessage = React.memo(function AgentMessage({
                 const { section, segments: sectionSegments } = entry;
                 const isLastSection = sectionIndex === sections.length - 1;
                 const sectionKey = section.userMessage?.id ?? "initial";
+                // A visual that draws in last is the turn's progress: the
+                // cursor hides until text streams again.
+                const lastSegment = sectionSegments.findLast(
+                  (s) =>
+                    s.kind !== "extras" &&
+                    s.kind !== "files" &&
+                    !(s.kind === "run" && s.turnGroups.length === 0)
+                );
+                const lastOutput =
+                  lastSegment?.kind === "outputs"
+                    ? lastSegment.outputs.at(-1)
+                    : undefined;
+                const visualDraws =
+                  lastOutput?.kind === "widget" &&
+                  lastOutput.state === "streaming";
                 const question: ResponseItem[] = section.userMessage
                   ? [
                       {
@@ -972,7 +987,7 @@ const AgentMessage = React.memo(function AgentMessage({
                   !stopPacketSeen &&
                   awaitingUser === null &&
                   endsWithRun(sectionSegments)
-                    ? [responseCursorItem()]
+                    ? [responseCursorItem({ hidden: visualDraws })]
                     : []),
                   ...statusLines(isLastSection),
                 ];
