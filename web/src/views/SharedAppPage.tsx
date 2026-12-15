@@ -91,10 +91,27 @@ export default function SharedAppPage({
   const sharedChatId = chatSession?.chat_session_id;
   const sharedChatTitle =
     chatSession?.description || t("header.untitledChat.title");
+  // The shared chat's read carries no update time: its latest message's time
+  // is when it last changed.
+  const sharedChatUpdated =
+    chatSession?.messages.at(-1)?.time_sent ?? chatSession?.time_created ?? "";
+  const sharedChatRunning =
+    !!chatSession?.is_processing || !!chatSession?.current_stream;
   useEffect(() => {
     if (sharedChatId)
-      rememberSharedChat({ id: sharedChatId, title: sharedChatTitle });
-  }, [sharedChatId, sharedChatTitle, rememberSharedChat]);
+      rememberSharedChat({
+        id: sharedChatId,
+        title: sharedChatTitle,
+        timeUpdated: sharedChatUpdated,
+        running: sharedChatRunning,
+      });
+  }, [
+    sharedChatId,
+    sharedChatTitle,
+    sharedChatUpdated,
+    sharedChatRunning,
+    rememberSharedChat,
+  ]);
   // The page keeps the panel's state: a shared chat has no chat store entry
   const [rightPanel, dispatchRightPanel] = useReducer(
     rightPanelReducer,

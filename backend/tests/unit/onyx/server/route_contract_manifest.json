@@ -158,6 +158,7 @@
   "GET /chat/chat-session/{session_id}/agents/{agent_id}/stream": "read:chat +anonymous",
   "GET /chat/chat-session/{session_id}/pending-messages": "read:chat",
   "GET /chat/chat-session/{session_id}/resume-stream": "read:chat +anonymous",
+  "GET /chat/chat-session/{session_id}/shared-status": "read:chat +anonymous",
   "GET /chat/chat-session/{session_id}/status": "read:chat +anonymous",
   "GET /chat/file/{file_id:path}": "basic",
   "GET /chat/get-chat-session/{session_id}": "read:chat +anonymous",

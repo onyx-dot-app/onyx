@@ -178,12 +178,18 @@ def test_shared_reader_resumes_only_a_public_chat(
                 # A private chat has no shared readers.
                 with reader.stream("GET", f"{resume_url}&is_shared=True") as refused:
                     assert refused.status_code == 404
+                status_url = f"/chat/chat-session/{session.id}/shared-status"
+                assert reader.get(status_url).status_code == 404
 
                 shared = owner.patch(
                     f"/chat/chat-session/{session.id}",
                     json={"sharing_status": "public"},
                 )
                 shared.raise_for_status()
+                # A reader sees that the shared chat's answer runs.
+                running = reader.get(status_url)
+                running.raise_for_status()
+                assert running.json()["is_processing"] is True
                 # The share link does not make the reader an owner.
                 with reader.stream("GET", resume_url) as not_owner:
                     assert not_owner.status_code == 404

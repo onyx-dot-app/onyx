@@ -580,15 +580,23 @@
   read-only copy. The page needs a session, so a visitor with none goes to
   sign-in.
 - **A user reads a shared chat**
-  (`/app?sharedChatId={id}`: `/app`'s page renders `sections/chat/SharedChatLoader.tsx`,
-  which loads the chat on the server for `views/SharedAppPage.tsx`;
-  `AppChrome` hides the kept chat page for this query, and `next.config.js`
-  redirects the old `/app/shared/{id}`). The tab reads
+  (`/app?sharedChatId={id}`: `AppChrome` mounts `views/SharedAppPageLoader.tsx`
+  for this query and hides the kept chat page. The loader reads the chat on
+  the client with SWR, as links within /app only rewrite the query, and
+  renders `views/SharedAppPage.tsx`; `next.config.js` redirects the old
+  `/app/shared/{id}`). The tab reads
   `{chat title} (shared) | {app name}` (`useSharedChatDocumentTitle`). The sidebar lists the
   shared chats opened in this page load in a Shared section between Projects
   and Recents (`useOpenedSharedChats` in `lib/chat/sharedChat.ts`, in memory
   only: the server keeps no list of the chats shared with a user). Its rows
-  are links, not drop targets. The app chrome's header
+  (`sections/sidebar/SharedChatButton.tsx`) read as a chat's own row: the
+  time, a mark while unread and a menu to copy the link, mark and export. Each
+  row polls `GET /chat/chat-session/{id}/shared-status` (any reader of a public
+  shared chat; running or not, the last update time and the newest message's id): its title shimmers
+  while the owner's answer runs, and a chat that is not open becomes unread
+  when it gets a message, an answer is regenerated or its answer ends (`observe` in
+  `lib/chat/sharedChat.ts`). Opening the chat clears the mark. The rows are not
+  drop targets. The app chrome's header
   shows `Shared / {chat title}`, then "Shared on {date} by {owner}" on a wide
   screen, and at its end the owner's share menu for a reader: Copy Link and the
   exports, read from the shared copy. The page portals `TitleCrumbs`
@@ -616,7 +624,7 @@
   scroller keeps its place under `shared:{id}`, apart from the owner's view of
   the chat.
 - **A user shares or exports a chat.** The header's share button opens a menu
-  with **Share…** and the two exports. Each chat's menu in the sidebar and on
+  with **Share** and the two exports. Each chat's menu in the sidebar and on
   the project page has **Export As…** with the same formats
   (`web/src/lib/chat/hooks.ts:useChatExportMenu`). An export downloads the
   user and assistant turns as Markdown or plain text

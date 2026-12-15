@@ -527,6 +527,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/chat-session/{session_id}/shared-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Shared Chat Status
+         * @description The status of a public shared chat, for any reader: 404 for a chat
+         *     that is not shared. It starts no work, unlike the owner's status.
+         */
+        get: operations["get_shared_chat_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/chat-session/{session_id}/status": {
         parameters: {
             query?: never;
@@ -24342,6 +24363,23 @@ export interface components {
              */
             opensearch_indexing_enabled: boolean;
         };
+        /**
+         * SharedChatStatus
+         * @description What a reader of a shared chat may know between loads: whether a
+         *     response runs and when the chat last got a message. The owner's status
+         *     (``ChatSessionProcessingStatus``) says more than a reader may see.
+         */
+        SharedChatStatus: {
+            /** Is Processing */
+            is_processing: boolean;
+            /**
+             * Time Updated
+             * Format: date-time
+             */
+            time_updated: string;
+            /** Latest Message Id */
+            latest_message_id?: number | null;
+        };
         /** SimilarCredentialSnapshot */
         SimilarCredentialSnapshot: {
             /** Credential Json */
@@ -28830,6 +28868,7 @@ export type SessionType = components['schemas']['SessionType'];
 export type SetGroupManagerRequest = components['schemas']['SetGroupManagerRequest'];
 export type SetPreferredResponseRequest = components['schemas']['SetPreferredResponseRequest'];
 export type Settings = components['schemas']['Settings'];
+export type SharedChatStatus = components['schemas']['SharedChatStatus'];
 export type SimilarCredentialSnapshot = components['schemas']['SimilarCredentialSnapshot'];
 export type SimpleKnownModel = components['schemas']['SimpleKnownModel'];
 export type SkillAccessLevel = components['schemas']['SkillAccessLevel'];
@@ -29963,6 +30002,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatSearchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_shared_chat_status: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedChatStatus"];
                 };
             };
             /** @description Validation Error */

@@ -416,7 +416,11 @@ test("an opened shared chat is listed once for the sidebar", async () => {
   await screen.findByRole("button", { name: "Start New Session" });
 
   expect(useOpenedSharedChats.getState().chats).toEqual([
-    { id: "shared", title: "Shared chat" },
+    expect.objectContaining({
+      id: "shared",
+      title: "Shared chat",
+      unread: false,
+    }),
   ]);
 });
 

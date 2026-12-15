@@ -1,8 +1,16 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import AppPage from "@/views/AppPage";
+import SharedAppPageLoader from "@/views/SharedAppPageLoader";
 import {
   RootLayout,
   RootLayoutRightPanelSlotContext,
@@ -527,17 +535,33 @@ export interface AppChromeProps {
 
 const CHAT_PATH = "/app";
 
+/** /app shows a chat: the user's own, or with `sharedChatId` a shared one. */
+function useOnChatPath(): boolean {
+  return useUrlPathname() === CHAT_PATH;
+}
+
 /**
  * The chat page lives here, not in /app's page: it stays mounted, hidden,
- * while another window shows, so going back to the chat shows it at once
- * instead of building it again. A shared chat has the chat's path, but /app's
- * page renders it.
+ * while another window or a shared chat shows, so going back to the chat
+ * shows it at once instead of building it again.
  */
-function useOnChatPath(): boolean {
-  const pathname = useUrlPathname();
+function useOnOwnChat(): boolean {
+  const onChatPath = useOnChatPath();
   const query = useUrlQuery();
-  return pathname === CHAT_PATH && !namesSharedChat(query);
+  return onChatPath && !namesSharedChat(query);
 }
+
+/**
+ * A shared chat, which the URL's query names; see `SharedAppPageLoader`.
+ * Memoized: the page registers its right panel with the chrome, and a chrome
+ * render that rendered the page again would register it again, without end.
+ */
+const SharedChatPage = memo(function SharedChatPage() {
+  const onChatPath = useOnChatPath();
+  const query = useUrlQuery();
+  if (!onChatPath || !namesSharedChat(query)) return null;
+  return <SharedAppPageLoader />;
+});
 
 /** The other pages of /app. Hidden at once when the URL names the chat. */
 function RoutedPages({ children }: { children: ReactNode }) {
@@ -546,7 +570,7 @@ function RoutedPages({ children }: { children: ReactNode }) {
 }
 
 function KeptAppPage() {
-  const onChat = useOnChatPath();
+  const onChat = useOnOwnChat();
   const searchParams = useSearchParams();
   const firstMessage = searchParams.get("firstMessage") ?? undefined;
   // The first mount waits for Next's URL: the page reads its chat from it.
@@ -713,6 +737,7 @@ export default function AppChrome({ children }: AppChromeProps) {
               <Header titleSlotRef={setHeaderTitleSlot} />
               <RootLayout.MainContent>
                 <KeptAppPage />
+                <SharedChatPage />
                 <RoutedPages>
                   <PendingRoute base="/app" loader={<AppChromeLoader />}>
                     {/* Reading a chat is the point of the read-only week; the
