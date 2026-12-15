@@ -157,6 +157,10 @@ class AppPosition {
     return this.linkTo({ location: "chat", id: chatSessionId });
   }
 
+  linkToSharedChat(chatSessionId: string): AppLinkProps {
+    return this.linkTo({ location: "shared-chat", id: chatSessionId });
+  }
+
   linkToAgent(agentId: number): AppLinkProps {
     return this.linkTo({ location: "agent", id: agentId });
   }
@@ -217,6 +221,11 @@ class AppPosition {
 
   chat(): string | null {
     return this.value.location === "chat" ? this.value.id : null;
+  }
+
+  /** The shared chat that shows, or null. */
+  sharedChat(): string | null {
+    return this.value.location === "shared-chat" ? this.value.id : null;
   }
 
   /** The scheduled task whose run the open chat is, or null. */

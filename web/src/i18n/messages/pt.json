@@ -16223,6 +16223,9 @@
       },
       "customize": {
         "label": "Personalizar"
+      },
+      "shared": {
+        "title": "Compartilhados"
       }
     },
     "chatButton": {

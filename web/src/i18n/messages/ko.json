@@ -16223,6 +16223,9 @@
       },
       "customize": {
         "label": "사용자 지정"
+      },
+      "shared": {
+        "title": "공유됨"
       }
     },
     "chatButton": {

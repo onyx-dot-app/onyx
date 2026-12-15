@@ -584,7 +584,11 @@
   which loads the chat on the server for `views/SharedAppPage.tsx`;
   `AppChrome` hides the kept chat page for this query, and `next.config.js`
   redirects the old `/app/shared/{id}`). The tab reads
-  `{chat title} (shared) | {app name}` (`useSharedChatDocumentTitle`). The app chrome's header
+  `{chat title} (shared) | {app name}` (`useSharedChatDocumentTitle`). The sidebar lists the
+  shared chats opened in this page load in a Shared section between Projects
+  and Recents (`useOpenedSharedChats` in `lib/chat/sharedChat.ts`, in memory
+  only: the server keeps no list of the chats shared with a user). Its rows
+  are links, not drop targets. The app chrome's header
   shows `Shared / {chat title}`, with the share date and owner at its end on a
   wide screen: the page portals `TitleCrumbs`
   (`layouts/chromes/TitleCrumbs.tsx`, also the chat title's renderer) into the

@@ -16223,6 +16223,9 @@
       },
       "customize": {
         "label": "自定义"
+      },
+      "shared": {
+        "title": "已共享"
       }
     },
     "chatButton": {
