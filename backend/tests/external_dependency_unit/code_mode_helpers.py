@@ -129,6 +129,8 @@ def send(
     parts: list[AnswerStreamPart] = []
     with (
         patch("onyx.chat.agent.CODE_MODE_ENABLED", code_mode),
+        patch("onyx.chat.execution.CODE_MODE_ENABLED", code_mode),
+        patch("onyx.chat.process_message.CODE_MODE_ENABLED", code_mode),
         patch("onyx.chat.process_message.get_llm_for_persona", return_value=llm),
         # The test MCP server listens on loopback, which only Disabled allows.
         patch(
