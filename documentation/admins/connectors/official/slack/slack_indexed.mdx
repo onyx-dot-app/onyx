@@ -161,8 +161,8 @@ If your Slack instance is an [Enterprise Grid](https://slack.com/help/articles/3
   </Step>
   <Step title="Install to the organization">
     Under **Settings**, open **Install App** and click **Install to organization**, followed by your org name.
-    Do not click **Install to**, followed by a workspace name. Slack refuses that install for an org-ready app.
-    Approve the request as an Org Admin. On the approval page,
+    Do not click **Install to**, followed by a workspace name. That install gives tokens for one workspace,
+    and this setup needs tokens for the whole org. Approve the request as an Org Admin. On the approval page,
     use **Add to specific workspaces now** to deploy the bot to up to 5 workspaces.
   </Step>
   <Step title="Deploy the bot to each workspace you want indexed">
@@ -256,8 +256,10 @@ How Onyx adds the bot:
 - Onyx adds the bot to a private channel when the index attempt gets to that channel.
   Slack shows the channel members that the bot was added.
 - Permission sync and pruning also list the private channels and add the bot.
-  If someone removes the bot from a private channel, Onyx adds it again in the next index attempt, permission sync,
-  or pruning run. Pruning keeps the channel's messages in the index. To stop indexing a channel,
+  If someone removes the bot from a private channel, Onyx adds it again in the next permission sync, pruning run,
+  or index attempt that starts a new channel list. When Onyx adds the bot again,
+  pruning keeps the channel's messages in the index. If Slack refuses to add the bot again,
+  or rejects the Org Admin token, pruning removes the channel's messages from the index. To stop indexing a channel,
   add it to **Channels to Exclude**.
 - The first index attempt reads each private channel from **Index Documents After**, or from its first message.
   A later attempt reads only the messages since the last successful attempt, with a 30-minute overlap.
@@ -302,7 +304,7 @@ This table applies when **Document Access** is set to **Sync with Slack**.
 
     Then open the credential checks and find the row that fails:
 
-    - **Sign in as Org Admin**: The user token must start with `xoxp-`, have both admin scopes, and come from an install on the whole org. The bot token and the user token must come from the same Grid org.
+    - **Sign in as Org Admin**: The user token must start with `xoxp-`, have both admin scopes, and come from an install on the whole org. The bot token and the user token must come from the same Grid org. The bot token must have `groups:read` and `groups:history`, so that the bot can read the private channels that Onyx adds it to.
     **Workspace is not on Enterprise Grid** means that the workspace cannot use this option. Use **Bot Token**.
     - **Search private channels**: The admin cannot manage private channels.
     Give the admin permission to manage public and private channels, or install the app as the Org Primary Owner.
