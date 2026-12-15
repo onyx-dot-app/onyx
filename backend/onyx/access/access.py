@@ -26,6 +26,7 @@ from onyx.db.access import (
 )
 from onyx.db.connector_credential_pair import (
     get_cc_pair_access_sets_for_user,
+    get_connector_credential_pair,
     has_guarded_cc_pairs,
 )
 from onyx.db.document import (
@@ -175,14 +176,24 @@ def get_censoring_enabled_sources() -> set[DocumentSource]:
     )()
 
 
-def fetch_email_aliases(db_session: Session) -> dict[str, str]:
-    """Lowercased addresses that synced permissions name, each mapped to the
-    email of the user it belongs to. Empty without EE."""
+def fetch_email_aliases(
+    db_session: Session, connector_id: int, credential_id: int
+) -> dict[str, str]:
+    """Lowercased addresses that the pair's synced permissions name, each mapped
+    to the email of the user it belongs to. Empty without EE, or for a pair
+    whose permissions are not synced."""
+    cc_pair = get_connector_credential_pair(db_session, connector_id, credential_id)
+    if cc_pair is None or not cc_pair.access_type.is_perm_synced():
+        return {}
     fetch_aliases = cast(
-        Callable[[Session], dict[str, str]],
-        fetch_ee_implementation_or_noop("onyx.db.scim", "fetch_scim_email_aliases", {}),
+        Callable[[Session, int], dict[str, str]],
+        fetch_ee_implementation_or_noop(
+            "onyx.external_permissions.email_aliases",
+            "fetch_email_aliases_for_pair",
+            {},
+        ),
     )
-    return fetch_aliases(db_session)
+    return fetch_aliases(db_session, cc_pair.id)
 
 
 def source_should_fetch_permissions_during_indexing(source: DocumentSource) -> bool:

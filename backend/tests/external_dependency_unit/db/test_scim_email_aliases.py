@@ -11,6 +11,12 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.scim import fetch_scim_email_aliases
+from ee.onyx.external_permissions.email_aliases import (
+    delete_email_aliases_sync_state,
+    email_aliases_need_full_resync,
+    mark_email_aliases_synced,
+    mark_full_resync_pending,
+)
 from ee.onyx.server.scim.models import ScimEmail
 from ee.onyx.server.scim.providers.base import serialize_emails
 from onyx.access.models import ExternalAccess
@@ -139,6 +145,7 @@ def _seed(db_session: Session, source: DocumentSource) -> Generator[Seed, None, 
         )
         delete_test_user(db_session, *seed.users)
         db_session.commit()
+        delete_email_aliases_sync_state(cc_pair.id)
         cleanup_cc_pair(db_session, cc_pair)
 
 
@@ -193,3 +200,24 @@ def test_a_renamed_users_only_address_is_not_given_to_another_user(
     seed.db_session.commit()
 
     assert old_address.lower() not in fetch_scim_email_aliases(seed.db_session)
+
+
+def test_a_doc_sync_rereads_everything_until_a_full_sync_with_the_current_aliases(
+    seed: Seed,
+) -> None:
+    cc_pair_id = seed.cc_pair.id
+    assert not email_aliases_need_full_resync(cc_pair_id, {})
+
+    address = _address()
+    user = seed.new_user(address)
+    seed.index_doc_naming(address)
+    # The IdP drops the address again before any doc sync ran.
+    seed.list_addresses(user)
+    assert email_aliases_need_full_resync(cc_pair_id, {})
+
+    mark_email_aliases_synced(cc_pair_id, {})
+    assert not email_aliases_need_full_resync(cc_pair_id, {})
+
+    # A doc sync that stops part way leaves the mark it set before writing.
+    mark_full_resync_pending(cc_pair_id)
+    assert email_aliases_need_full_resync(cc_pair_id, {})

@@ -714,11 +714,17 @@ def _delete_replaced_files(
 
 
 def _apply_email_aliases(
-    documents: list[Document], db_session: Session
+    documents: list[Document],
+    index_attempt_metadata: IndexAttemptMetadata,
+    db_session: Session,
 ) -> list[Document]:
     if not any(doc.external_access for doc in documents):
         return documents
-    aliases = fetch_email_aliases(db_session)
+    aliases = fetch_email_aliases(
+        db_session,
+        index_attempt_metadata.connector_id,
+        index_attempt_metadata.credential_id,
+    )
     if not aliases:
         return documents
     return [
@@ -752,7 +758,7 @@ def index_doc_batch_prepare(
     `post_index` still writes the row's timestamps and chunk count, and chunk
     enrichment still reads the live rows, so chunks stay correct."""
     documents = _apply_email_aliases(
-        sanitize_documents_for_postgres(documents), db_session
+        sanitize_documents_for_postgres(documents), index_attempt_metadata, db_session
     )
 
     # Create a trimmed list of docs that don't have a newer updated at
