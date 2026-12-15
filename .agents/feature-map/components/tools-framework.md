@@ -338,7 +338,7 @@ A migration attaches the row to the default agent; custom agents opt in. The
 `webapp`, `chrome_extension`, `unset` and `unknown` origins, the clients that
 render a sandboxed iframe. Both tools are `CodeModeExposure.DIRECT` and
 root-only ([[#root-agent-only]]). The guide joins Markdown files from
-`tools/tool_implementations/widgets/guidance/` (core, the platform, then the requested modules); the
+`tools/tool_implementations/widgets/guidance/` (core, then the requested modules); the
 files name `show_widget` and never the guide, so the guide's output is the
 same for every family. `show_widget` validates the title and the code size and
 returns one short line; the visual itself replays from the saved call
