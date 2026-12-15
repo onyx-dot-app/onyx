@@ -149,7 +149,7 @@ export function HumanMessageBubble({
         className={cn(
           !expanded && "max-h-72 overflow-hidden",
           clipped &&
-            "[mask-image:linear-gradient(to_bottom,black_70%,transparent)]"
+            "[mask-image:linear-gradient(to_bottom,black_calc(100%-3rem),transparent)]"
         )}
       >
         <Section
@@ -164,17 +164,20 @@ export function HumanMessageBubble({
         </Section>
       </div>
       {(clipped || expanded) && (
-        <Button
-          prominence="tertiary"
-          size="sm"
-          rightIcon={expanded ? SvgChevronUp : SvgChevronDown}
-          aria-expanded={expanded}
-          onClick={() => setExpanded((value) => !value)}
-        >
-          {expanded
-            ? t("foldButton.collapseLabel")
-            : t("foldButton.expandLabel")}
-        </Button>
+        // The button's own padding would set its label in from the text.
+        <div className="-ms-2 mt-1">
+          <Button
+            prominence="tertiary"
+            size="sm"
+            rightIcon={expanded ? SvgChevronUp : SvgChevronDown}
+            aria-expanded={expanded}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {expanded
+              ? t("foldButton.collapseLabel")
+              : t("foldButton.expandLabel")}
+          </Button>
+        </div>
       )}
     </div>
   );
