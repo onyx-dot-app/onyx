@@ -1309,9 +1309,10 @@ def construct_chat_tools(
             tools += [WidgetGuideTool(widget_shape), ShowWidgetTool(widget_shape)]
         # Every user with a chat skill when the turn starts gets the skill
         # tools, whatever the agent's tool selection; each call reads the
-        # user's current skills. In code mode every chat has them, so a first
-        # skill does not change the functions that the run tool lists.
-        if setup.has_chat_skills or CODE_MODE_ENABLED:
+        # user's current skills. In code mode every signed-in user's chat has
+        # them, so a first skill does not change the functions that the run
+        # tool lists. An anonymous user never has skills.
+        if setup.has_chat_skills or (CODE_MODE_ENABLED and not user.is_anonymous):
             # A built-in for one family's connector functions, such as
             # plugin-management, comes only with those functions.
             family_skills = llm.config.tool_family if setup.connector_tools else None

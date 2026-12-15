@@ -747,7 +747,7 @@ content, and current access decides whether it is read.
 tool, `skills_read` or `skill` for Claude models
 (`tools/tool_implementations/skills/skill_tools.py`) when the user has a chat
 skill when the turn starts (`ChatTurnSetup.has_chat_skills`), and in every
-code mode chat, so a first skill does not change the run tool's functions,
+code mode chat of a signed-in user, so a first skill does not change the run tool's functions,
 whatever the agent's tool selection; restored and child agents get them with the other
 configured tools. The tools hold only the user: each
 call reads the user's current chat skills (`list_chat_skills`), and

@@ -313,7 +313,7 @@ turn; its researcher agents do not, as their type offers only `internal_search`,
 and the family's skill read tool, `skills_read` or `skill`
 (`tools/tool_implementations/skills/skill_tools.py`), to the
 chat agent's configured tools when the turn's user has a chat skill, and in
-every code mode chat ([[skills]]): the agent's tools and the request's tool
+every code mode chat of a signed-in user ([[skills]]): the agent's tools and the request's tool
 options do not remove them. Without a skill, `skills_list` says that the user
 has none, and the agent's prompt gets no catalog (`SkillsListTool.has_skills`),
 so the catalog reads no skills. Restored and child agents receive them with the other configured

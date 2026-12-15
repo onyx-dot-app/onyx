@@ -2,7 +2,7 @@ import datetime
 from collections.abc import Callable, Iterator
 from functools import partial
 from unittest.mock import MagicMock, Mock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from pydantic import JsonValue
@@ -16,6 +16,7 @@ from onyx.chat.mention_models import (
     SkillMention,
 )
 from onyx.chat.models import mention_messages
+from onyx.configs.constants import ANONYMOUS_USER_UUID
 from onyx.db.enums import IntegrationKind
 from onyx.db.models import User
 from onyx.llm.cancellation import CancellationSignal
@@ -254,12 +255,15 @@ def test_a_chat_without_skills_reads_no_catalog() -> None:
         assert skills_catalog_message([tool], 200_000) is None
 
 
+@pytest.mark.parametrize("anonymous", [False, True])
 @pytest.mark.parametrize("code_mode", [True, False])
-def test_every_code_mode_chat_has_the_skill_tools(
-    code_mode: bool, monkeypatch: pytest.MonkeyPatch
+def test_every_signed_in_code_mode_chat_has_the_skill_tools(
+    code_mode: bool, anonymous: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """In code mode the skill tools are IMMEDIATE functions of every chat, so
-    a first skill does not change the run tool's description."""
+    """In code mode the skill tools are IMMEDIATE functions of every chat of
+    a signed-in user, so a first skill does not change the run tool's
+    description. An anonymous user never has skills."""
+    user = User(id=UUID(ANONYMOUS_USER_UUID) if anonymous else uuid4())
     setup = MagicMock()
     setup.responses[0].llm.config.tool_family = ToolFamily.OPENAI
     setup.has_chat_skills = False
@@ -277,12 +281,14 @@ def test_every_code_mode_chat_has_the_skill_tools(
         patch.object(execution, "_plugin_hook_attacher", return_value=None),
     ):
         tools, _, _ = execution.construct_chat_tools(
-            setup, User(id=uuid4()), 0, CancellationSignal(), False
+            setup, user, 0, CancellationSignal(), False
         )
 
     shape = SKILL_READ_SHAPES[ToolFamily.OPENAI]
     offered = {tool.name for tool in tools}
-    assert ({SkillsListTool.name, shape.name} <= offered) == code_mode
+    assert ({SkillsListTool.name, shape.name} & offered) == (
+        {SkillsListTool.name, shape.name} if code_mode and not anonymous else set()
+    )
 
 
 def test_chat_skill_descriptions_are_one_line() -> None:
