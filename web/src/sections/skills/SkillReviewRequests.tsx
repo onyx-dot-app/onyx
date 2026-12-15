@@ -43,7 +43,7 @@ import {
   firstLines,
   MAX_SHOWN_LINES,
 } from "@/sections/customize/SkillFileView";
-import { LIST_PAGE_SIZE } from "@/lib/customize/catalog";
+import PagedList from "@/sections/customize/PagedList";
 
 type ReviewDecision = "approve" | "deny";
 
@@ -77,6 +77,7 @@ export default function SkillReviewRequests({
   const [listOpen, setListOpen] = useState(false);
   const [reviewing, setReviewing] = useState<SkillReviewRequest | null>(null);
   const [busy, setBusy] = useState(false);
+  const [listPage, setListPage] = useState(1);
   const {
     data: requests,
     error,
@@ -223,16 +224,26 @@ export default function SkillReviewRequests({
               onClose={() => setListOpen(false)}
             />
             <Modal.Body>
-              <Section alignItems="stretch" height="auto">
-                <Table
-                  appearance="list"
-                  label={t("title")}
+              <Section alignItems="stretch" height="auto" gap={2}>
+                {/* The list closes while one request is in review, so the
+                    page lives here and the list comes back on it. */}
+                <PagedList
                   items={requests}
-                  columns={columns}
-                  getRowId={(row) => row.version_id}
-                  pageSize={LIST_PAGE_SIZE}
-                  size={2.25}
-                />
+                  page={listPage}
+                  onPageChange={setListPage}
+                >
+                  {(shown) => (
+                    <Table
+                      appearance="list"
+                      label={t("title")}
+                      items={[...shown]}
+                      columns={columns}
+                      getRowId={(row) => row.version_id}
+                      pageSize={false}
+                      size={2.25}
+                    />
+                  )}
+                </PagedList>
               </Section>
             </Modal.Body>
           </Modal.Content>

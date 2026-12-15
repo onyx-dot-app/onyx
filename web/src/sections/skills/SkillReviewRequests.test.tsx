@@ -370,6 +370,47 @@ describe("SkillReviewRequests", () => {
     );
   });
 
+  it("comes back to the page of the list that the review was opened from", async () => {
+    const user = setupUser();
+    const many = Array.from({ length: 12 }, (_, index) =>
+      request({
+        skill_id: `skill-${index + 1}`,
+        name: `skill-${String(index + 1).padStart(2, "0")}`,
+        version_id: `version-${index + 1}`,
+      })
+    );
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === "/api/plugins/review-requests") return many;
+      if (url === "/api/plugins/skill-12/versions/version-12")
+        return {
+          description: "",
+          instructions_markdown: "Instructions.",
+          files: [],
+          plugin: null,
+        };
+      if (url.startsWith("/api/plugins/skill-12/versions/version-12/file"))
+        return { text: "Instructions.", published_text: null };
+      throw new Error(`unexpected ${url}`);
+    });
+    render(<SkillReviewRequests onReviewed={jest.fn()} />);
+    await openRequests();
+    expect(await screen.findByText("skill-10")).toBeVisible();
+    expect(screen.queryByText("skill-12")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Review skill-12" })
+    );
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Close",
+      })
+    );
+
+    expect(await screen.findByText("skill-12")).toBeVisible();
+    expect(screen.queryByText("skill-10")).not.toBeInTheDocument();
+  });
+
   it("goes back from the deny step to the review", async () => {
     const user = setupUser();
     render(<SkillReviewRequests onReviewed={jest.fn()} />);
