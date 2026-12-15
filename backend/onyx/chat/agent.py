@@ -305,18 +305,30 @@ class ChatFeature(AgentFeature):
         # them, and code mode applies per agent.
         self.configured_tools = list(tools)
         self.code_mode = code_mode
+        # Only the root gets the scheduled task tools; code mode offers them
+        # as it offers the configured tools.
+        schedule = (
+            schedule_tools(SCHEDULE_SHAPES[tool_family], self.timezone)
+            if schedule_tools is not None and not is_subagent
+            else []
+        )
+        self.has_schedule_tools = bool(schedule)
+        # Before code mode builds the program stubs, which leave out the
+        # arguments that the plugins' presets set.
+        if attach_tool_hooks is not None:
+            attach_tool_hooks(schedule)
         # Each agent instance has its own cells, so a restored run has none open;
         # a later run of this instance reopens them at its first step.
         self.application_tools, self.code_cells = (
             with_code_mode(
-                self.configured_tools,
+                [*self.configured_tools, *schedule],
                 CODE_MODE_SHAPES[tool_family],
                 None
                 if chat_session_id is None
                 else partial(image_file, chat_session_id, MAX_MCP_IMAGE_BYTES),
             )
             if code_mode
-            else (list(self.configured_tools), None)
+            else ([*self.configured_tools, *schedule], None)
         )
         code_tool = next(
             (t for t in self.application_tools if isinstance(t, CodeModeTool)), None
@@ -456,11 +468,6 @@ class ChatFeature(AgentFeature):
             self.application_tools = [
                 *self.application_tools,
                 question_tool(QUESTION_SHAPES[tool_family]),
-            ]
-        if schedule_tools is not None and not is_subagent:
-            self.application_tools = [
-                *self.application_tools,
-                *schedule_tools(SCHEDULE_SHAPES[tool_family], self.timezone),
             ]
         # The PreToolUse plugin hooks also cover the tools added here, and
         # the agents that this turn restores get them too.
@@ -729,6 +736,7 @@ class ChatFeature(AgentFeature):
             reminders_enabled=self.reminders_enabled,
             renders_diagrams=self.renders_diagrams,
             timezone=self.timezone,
+            schedule_tools=self.has_schedule_tools,
             elapsed_seconds=max(0.0, time.monotonic() - self.started),
             citation_sources=self.citation_processor.citation_to_doc,
             citation_mapping=self.citation_mapping,

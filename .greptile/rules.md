@@ -75,3 +75,7 @@ Never use `locator.getAttribute()`, `locator.textContent()`, `locator.count()`, 
 ## Docs Updates
 
 Customer docs live in `documentation/` (see `documentation/AGENTS.md`). When a PR adds or changes something a customer sees or configures (a UI flow, an admin setting, a connector, an environment variable, a public API, or a deployment step), the same PR should update the matching page in `documentation/`, including screenshots of changed UI. If it does not, leave one comment that names the page to update, or ask the author to state that no docs change is needed. Do not ask for docs on internal refactors, tests, CI, or changes that only affect multi-tenant cloud operations (for example `backend/ee/onyx/server/tenants/`, `backend/alembic_tenants/`, or code that runs only when `MULTI_TENANT` is set). Customers cannot use those.
+
+## Tool Exposure and the Prompt Cache
+
+Tool definitions come first in the prompt, so a change to the DIRECT tools or to the `execute_code` description during a chat loses the whole prompt cache. Apply "Tool exposure and the prompt cache" in `backend/AGENTS.md`. Flag a change that adds a DIRECT tool (`CodeModeExposure.DIRECT`), that makes the DIRECT tools or the IMMEDIATE set depend on state that can change during a chat (connection states, integration tool lists, files, search results), or that puts per-turn data (dates, counts, user data, file lists) in a tool description or schema. Ask for an IMMEDIATE or DEFERRED code mode function, and for an appended message to tell the model about a change.

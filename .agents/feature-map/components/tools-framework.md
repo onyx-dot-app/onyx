@@ -152,7 +152,7 @@ the token estimate too. The search guidance, which covers every search tool and 
 no heading, opens the tools section, followed by URL reading after a web search,
 the sandbox tools' lines and the code mode section.
 A new tool class must set `rank`;
-`backend/tests/unit/onyx/tools/test_tool_ranks.py` fails for a tool class
+`backend/tests/unit/onyx/tools/test_tool_classes.py` fails for a tool class
 without one.
 
 **Execution.** A tool implements `_run(invocation, context)` and returns a
@@ -176,7 +176,10 @@ builds it when the call starts.
 
 Code mode reads these `Tool` members: `code_mode_exposure` (abstract: `DIRECT`,
 `IMMEDIATE` or `DEFERRED`; a tool with `result_from_children` must be
-`DIRECT`), `code_mode_function_name` (by default the tool's name; a tool
+`DIRECT`; which tools can be `DIRECT` is in backend/AGENTS.md "Tool exposure
+and the prompt cache", and
+`backend/tests/unit/onyx/tools/test_tool_classes.py` checks it),
+`code_mode_function_name` (by default the tool's name; a tool
 that sets the class attributes `code_mode_namespace` and
 `code_mode_namespace_description` is grouped in that namespace and still
 called by its own name, as `memory_delete` is; an MCP tool, whose namespace

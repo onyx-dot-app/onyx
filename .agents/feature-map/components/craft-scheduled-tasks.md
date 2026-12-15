@@ -265,13 +265,15 @@ root chat agent one tool per operation in the shape of its tool family
 (`SCHEDULE_SHAPES`; [[tools-framework]] "Tool shapes"): `CronCreate`,
 `CronList`, `CronDelete` for Claude models, and `automations_create`,
 `automations_update`, `automations_peek`, `automations_run_now` for the
-others. Cron input converts with `schedule.cron_schedule_rrule` (not
+others. In code mode each is a DEFERRED function of the `scheduled_tasks`
+group, called by its tool name. Cron input converts with `schedule.cron_schedule_rrule` (not
 recurring: `COUNT=1` at the first match after the model's call); RRULE or
 VEVENT text with `schedule.calendar_schedule_rrule` (a `TZID` on `DTSTART`
 sets the zone, no `DTSTART` starts when the card is made). The approval card
 carries the compiled `rrule`; after the approval, the create saves the task
-of the card, with its rule and only its integrations (`db/approval_request.py:approved_call_request`: the approved
-request of the call in its root response, for the action). A one-time task
+of the card, with its rule and only its integrations (`db/approval_request.py:approved_request`: the request
+that `ToolInvocation.approval_id` names, approved for the action; the runtime
+and code mode cells set the ID for a direct call and a program's call). A one-time task
 whose time has passed then creates nothing, and `schedule.validate_rrule`
 asks for a new time. The zone is the call's, else the chat's
 (`SendMessageRequest.timezone`, kept in `ChatFeatureState.timezone` so a
@@ -296,9 +298,12 @@ A list result gives the newest `LIST_MAX_TASKS` tasks, each prompt shortened
 to `LIST_PROMPT_MAX_CHARS`. As for each action that always asks, only a turn with a person to
 ask (`ApprovalMode.INTERACTIVE`) gets the create and update tools; a turn
 with no approver or an eval run (`RUN_WITHOUT_ASKING`) gets only the tools
-that never ask. `ChatFeature` adds the tools to the root only; the turn's
-`adopt_root` (`chat/execution.py`) gates the root's own tools in its run
-store (`ChatRunStore.add_gated_tools`), new or restored. The chat of a
+that never ask. `ChatFeature` adds the tools to the root only, before code
+mode wraps its tools, and saves that it has them
+(`ChatFeatureState.schedule_tools`) so a restored root gets them again; the
+turn's `adopt_root` (`chat/execution.py`) gates the root's own tools and the
+functions of its programs in its run store (`ChatRunStore.add_gated_tools`),
+new or restored. The chat of a
 scheduled run (`get_run_of_chat_session`, read in `prepare_chat_turn`) and an
 anonymous user get no tools, so a run makes no tasks. `operations.update_task`
 compiles a new schedule (an editor payload, or calendar text from a tool) in

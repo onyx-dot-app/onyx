@@ -1125,12 +1125,7 @@ def test_a_resume_with_no_approval_keeps_a_paused_task_paused(
         ).raise_for_status()
         shape = SCHEDULE_SHAPES[ToolFamily.OPENAI]
         assert shape.update is not None
-        tool = ScheduledTaskUpdateTool(
-            shape,
-            shape.update,
-            user_id=UUID(admin_user.id),
-            response_id=0,
-        )
+        tool = ScheduledTaskUpdateTool(shape, shape.update, user_id=UUID(admin_user.id))
         result = tool.run(
             ToolInvocation(
                 call_id="resume",

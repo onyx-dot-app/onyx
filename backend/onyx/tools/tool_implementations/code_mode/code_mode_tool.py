@@ -82,6 +82,7 @@ def require_deferred(tools: Sequence[Tool]) -> None:
 
 class CodeModeTool(Tool):
     rank = ToolRank.CODE_MODE_RUN
+    code_mode_exposure = CodeModeExposure.DIRECT
     DISPLAY_NAME = "Code"
     DESCRIPTION = "Run a Python program that calls tools."
     interrupted_result = INTERRUPTED_PROGRAM_RESULT
@@ -245,10 +246,6 @@ class CodeModeTool(Tool):
         return None
 
     @property
-    def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.DIRECT
-
-    @property
     def name(self) -> str:
         return self.shape.run_name
 
@@ -308,6 +305,7 @@ class CodeModeTool(Tool):
 
 class WaitCodeTool(Tool):
     rank = ToolRank.CODE_MODE_WAIT
+    code_mode_exposure = CodeModeExposure.DIRECT
     DISPLAY_NAME = "Code"
     DESCRIPTION = "Wait for a running code cell."
 
@@ -330,10 +328,6 @@ class WaitCodeTool(Tool):
     @property
     def id(self) -> None:
         return None
-
-    @property
-    def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.DIRECT
 
     @property
     def name(self) -> str:

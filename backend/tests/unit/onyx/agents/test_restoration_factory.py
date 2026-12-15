@@ -32,6 +32,7 @@ from onyx.agents.tools import (
 from onyx.chat.agent import ChatFeature
 from onyx.chat.checkpoint import CheckpointVersionError
 from onyx.chat.models import PersonaPromptConfig
+from onyx.chat.prompt_utils import callable_tools
 from onyx.chat.restoration import restore_chat_agent
 from onyx.chat.run_store import RESUME_UPDATED_MESSAGE, resume_failure
 from onyx.context.models import UserInfo, UserMemoryContext
@@ -55,13 +56,17 @@ from onyx.llm.models import (
 from onyx.skills.models import ChatSkill
 from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME, WAIT_TOOL_NAME
 from onyx.tools.interface import Tool
-from onyx.tools.models import CapabilityEntry, ToolContext
+from onyx.tools.models import CapabilityEntry, CodeModeExposure, ToolContext
 from onyx.tools.tool_implementations.code_mode.shapes import CODE_MODE_SHAPES
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.question.shapes import (
     QUESTION_SHAPES,
     QuestionShape,
 )
+from onyx.tools.tool_implementations.scheduled_tasks.scheduled_task_tools import (
+    scheduled_task_tools,
+)
+from onyx.tools.tool_implementations.scheduled_tasks.shapes import SCHEDULE_TOOL_NAMES
 from onyx.tools.tool_implementations.skills.skill_tools import (
     SKILL_READ_SHAPES,
     SkillsListTool,
@@ -670,6 +675,67 @@ def test_restored_chat_keeps_its_agent_tools_at_its_depth(
     assert ("list_agents" in names) == agent_tools
     assert ("spawn_agent" in names) == (agent_tools and depth < MAX_CHILD_DEPTH)
     assert child_depths == ([depth + 1] if agent_tools else [])
+
+
+@pytest.mark.parametrize("had_them", [True, False])
+@pytest.mark.parametrize("code_mode", [True, False])
+def test_a_restored_root_keeps_its_scheduled_task_tools(
+    code_mode: bool, had_them: bool
+) -> None:
+    """In code mode the scheduled task tools are deferred program functions,
+    so the saved step does not name them; the saved state says that the root
+    had them."""
+    llm = ScriptedLLM([Delta(content="done")])
+    schedule_tools = partial(scheduled_task_tools, user_id=uuid4(), can_ask=True)
+    original = ChatFeature(
+        messages=[],
+        tools=[EchoTool()],
+        code_mode=code_mode,
+        custom_agent_prompt=None,
+        base_system_prompt="Base instructions",
+        context_files=ExtractedContextFiles(
+            file_texts=[],
+            image_files=[],
+            use_as_search_filter=False,
+            total_token_count=0,
+            file_metadata=[],
+            uncapped_token_count=None,
+        ),
+        persona=None,
+        user_memory_context=None,
+        llm=llm,
+        schedule_tools=schedule_tools if had_them else None,
+    )
+    offered = {tool.name for tool in original.application_tools}
+    scheduled = {
+        tool.name: tool
+        for tool in callable_tools(original.application_tools)
+        if tool.name in SCHEDULE_TOOL_NAMES
+    }
+    assert bool(scheduled) == had_them
+    if code_mode:
+        assert not offered & SCHEDULE_TOOL_NAMES
+        assert {tool.code_mode_exposure for tool in scheduled.values()} <= {
+            CodeModeExposure.DEFERRED
+        }
+    state = original.capture_state().model_dump(mode="json")
+
+    rebuilt = restore_chat_agent(
+        _suspended(original.agent(AgentState()), state),
+        0,
+        llm=llm,
+        tools=[EchoTool()],
+        user_identity=None,
+        subagent_factory=lambda _depth: pytest.fail("No agent tools"),
+        schedule_tools=schedule_tools,
+    )
+    rebuilt_feature = rebuilt.feature
+    assert isinstance(rebuilt_feature, ChatFeature)
+    assert {
+        tool.name
+        for tool in callable_tools(rebuilt_feature.application_tools)
+        if tool.name in SCHEDULE_TOOL_NAMES
+    } == scheduled.keys()
 
 
 @pytest.mark.parametrize("use_memories", [True, False])

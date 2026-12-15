@@ -306,6 +306,7 @@ class ToolInvocation:
         in_program: bool = False,
         input_requests: InputRequests | None = None,
         run_id: str | None = None,
+        approval_id: str | None = None,
     ) -> None:
         self.call_id = call_id
         # The run that made the call, a program's call included; None outside
@@ -320,6 +321,9 @@ class ToolInvocation:
         self.arguments_prepared = arguments_prepared
         # A code mode program made the call and reads its result as a value.
         self.in_program = in_program
+        # The request that the user approved for this call; None when the
+        # call waited for no approval. A tool reads the approved card by it.
+        self.approval_id = approval_id
         self.cancellation = cancellation
         self.update = update
         # The model's view of the conversation, after compaction: the run's

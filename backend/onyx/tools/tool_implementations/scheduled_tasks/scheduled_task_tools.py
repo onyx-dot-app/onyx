@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolInvocation
 from onyx.configs.app_configs import WEB_DOMAIN
-from onyx.db.approval_request import approved_call_request
+from onyx.db.approval_request import approved_request
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     ScheduledTaskErrorClass,
@@ -56,6 +56,7 @@ from onyx.tools.interface import (
 )
 from onyx.tools.models import (
     CodeModeExposure,
+    CodeModeFunctionName,
     IntegrationLinkConfiguration,
     ToolApprovalDetails,
     ToolApprovalScope,
@@ -216,11 +217,17 @@ def _owner_session(user_id: UUID) -> Iterator[tuple[Session, User]]:
 
 class _ScheduledTaskTool[R](Tool):
     """One operation of a tool family's shape, for the chat's user. Calls
-    run in the user's tenant."""
+    run in the user's tenant. In code mode each is a deferred function of the
+    `scheduled_tasks` group, called by its tool name."""
 
     rank = ToolRank.SCHEDULED_TASKS
     id = None
-    code_mode_exposure = CodeModeExposure.DIRECT
+    code_mode_exposure = CodeModeExposure.DEFERRED
+    CODE_MODE_NAMESPACE = "scheduled_tasks"
+    CODE_MODE_NAMESPACE_DESCRIPTION = (
+        "Create, find, change, run and delete the user's scheduled tasks, which "
+        "run a prompt later or on a schedule."
+    )
 
     def __init__(
         self,
@@ -240,6 +247,15 @@ class _ScheduledTaskTool[R](Tool):
     @property
     def description(self) -> str:
         return self._operation.description
+
+    @property
+    def code_mode_function_name(self) -> CodeModeFunctionName:
+        return CodeModeFunctionName(
+            name=self.name,
+            namespace=self.CODE_MODE_NAMESPACE,
+            namespace_description=self.CODE_MODE_NAMESPACE_DESCRIPTION,
+            qualified_name=self.name,
+        )
 
     def tool_definition(self) -> ToolDefinition:
         return tool_definition_from_arguments(
@@ -283,11 +299,9 @@ class ScheduledTaskCreateTool(_ScheduledTaskTool[CreateRequest]):
         shape: ScheduleShape,
         *,
         user_id: UUID,
-        response_id: int,
         timezone: str,
     ) -> None:
         super().__init__(shape, shape.create, user_id=user_id)
-        self._response_id = response_id
         # The chat's time zone; a call can name another.
         self._timezone = timezone
 
@@ -327,11 +341,8 @@ class ScheduledTaskCreateTool(_ScheduledTaskTool[CreateRequest]):
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
         with _owner_session(self._user_id) as (db_session, user):
-            approved = approved_call_request(
-                db_session,
-                self._response_id,
-                invocation.call_id,
-                SCHEDULED_TASK_CREATE_APPROVAL,
+            approved = approved_request(
+                db_session, invocation.approval_id, SCHEDULED_TASK_CREATE_APPROVAL
             )
             if approved is None:
                 # The call asked for no approval because its arguments give
@@ -423,10 +434,8 @@ class ScheduledTaskUpdateTool(_ScheduledTaskTool[UpdateRequest]):
         operation: ScheduleOperation[UpdateRequest],
         *,
         user_id: UUID,
-        response_id: int,
     ) -> None:
         super().__init__(shape, operation, user_id=user_id)
-        self._response_id = response_id
 
     def _update(self, request: UpdateRequest) -> TaskUpdate:
         return TaskUpdate(
@@ -479,11 +488,8 @@ class ScheduledTaskUpdateTool(_ScheduledTaskTool[UpdateRequest]):
                 lock=True,
             )
             if request.enabled and locked.status == ScheduledTaskStatus.PAUSED:
-                approved = approved_call_request(
-                    db_session,
-                    self._response_id,
-                    invocation.call_id,
-                    SCHEDULED_TASK_RESUME_APPROVAL,
+                approved = approved_request(
+                    db_session, invocation.approval_id, SCHEDULED_TASK_RESUME_APPROVAL
                 )
                 card = (
                     None
@@ -537,37 +543,21 @@ class ScheduledTaskDeleteTool(_ScheduledTaskTool[TaskRequest]):
 
 
 def scheduled_task_tools(
-    response_id: int,
     shape: ScheduleShape,
     timezone: str,
     *,
     user_id: UUID,
     can_ask: bool,
 ) -> list[Tool]:
-    """The tools of the shape's operations for the user in the root response
-    `response_id`, whose approval requests they read; `timezone` is the
-    chat's, for new tasks. A new task and an update that
+    """The tools of the shape's operations for the user's root agent;
+    `timezone` is the chat's, for new tasks. A new task and an update that
     turns a paused task on wait for the user's approval, so a turn with
     nobody to ask (`can_ask` False) gets neither tool."""
     tools: list[Tool] = [ScheduledTaskFindTool(shape, shape.find, user_id=user_id)]
     if can_ask:
-        tools.append(
-            ScheduledTaskCreateTool(
-                shape,
-                user_id=user_id,
-                response_id=response_id,
-                timezone=timezone,
-            )
-        )
+        tools.append(ScheduledTaskCreateTool(shape, user_id=user_id, timezone=timezone))
         if shape.update is not None:
-            tools.append(
-                ScheduledTaskUpdateTool(
-                    shape,
-                    shape.update,
-                    user_id=user_id,
-                    response_id=response_id,
-                )
-            )
+            tools.append(ScheduledTaskUpdateTool(shape, shape.update, user_id=user_id))
     if shape.run_now is not None:
         tools.append(ScheduledTaskRunNowTool(shape, shape.run_now, user_id=user_id))
     if shape.delete is not None:

@@ -111,7 +111,7 @@ def restore_chat_agent(
     on_root_drained: Callable[[], None] | None = None,
     on_root_restored: Callable[[ChatFeature], None] | None = None,
     question_tool: Callable[[int, QuestionShape], QuestionTool] | None = None,
-    schedule_tools: Callable[[int, ScheduleShape, str], list[Tool]] | None = None,
+    schedule_tools: Callable[[ScheduleShape, str], list[Tool]] | None = None,
     use_memories: bool = True,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
     chat_session_id: UUID | None = None,
@@ -128,9 +128,8 @@ def restore_chat_agent(
     Onyx was updated when the code ships none. A root chat agent gets
     `on_root_drained` as its on_drained hook, and the question tool
     (`question_tool(response_id, shape)`) when its saved step declared one,
-    and the scheduled task tools (`schedule_tools(response_id, shape,
-    zone)`) when its saved step declared any, in the saved time zone of the
-    turn.
+    and the scheduled task tools (`schedule_tools(shape, zone)`) when it
+    had them, in the saved time zone of the turn.
     `on_root_restored` receives the feature of a restored root before its
     agent is built.
 
@@ -188,9 +187,9 @@ def restore_chat_agent(
         if question_tool is not None
         and any(tool.name in QUESTION_TOOL_NAMES for tool in snapshot.progress.tools)
         else None,
-        schedule_tools=partial(schedule_tools, int(snapshot.run_id))
-        if schedule_tools is not None
-        and any(tool.name in SCHEDULE_TOOL_NAMES for tool in snapshot.progress.tools)
+        schedule_tools=schedule_tools
+        if state.schedule_tools
+        or any(tool.name in SCHEDULE_TOOL_NAMES for tool in snapshot.progress.tools)
         else None,
         timezone=state.timezone,
         attach_tool_hooks=attach_tool_hooks,

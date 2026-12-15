@@ -52,6 +52,7 @@ from onyx.chat.models import (
 from onyx.chat.persistence import ChatResponsePersistence
 from onyx.chat.plugin_hook_events import run_turn_start_hooks
 from onyx.chat.presentation import ResponsePresenter, overall_stop
+from onyx.chat.prompt_utils import callable_tools
 from onyx.chat.restoration import restore_chat_agent, restore_subagent
 from onyx.chat.run_store import (
     RETRYABLE_START_ERRORS,
@@ -760,7 +761,7 @@ class ChatTurnExecution:
             def adopt_root(feature: ChatFeature) -> None:
                 """Adopt a new or restored root, once its run store is bound."""
                 if store is not None:
-                    store.add_gated_tools(feature.application_tools)
+                    store.add_gated_tools(callable_tools(feature.application_tools))
                 # Persistence saves only the calls of the tools the root offers.
                 persistence.tool_ids = {
                     tool.name: tool.id for tool in feature.application_tools
@@ -1450,7 +1451,7 @@ def _attach_plugin_hooks(
 
 def _schedule_tools(
     setup: ChatTurnSetup, user: User
-) -> Callable[[int, ScheduleShape, str], list[Tool]]:
+) -> Callable[[ScheduleShape, str], list[Tool]]:
     """Builds the scheduled task tools of the user's root agent in a root
     response. The tools whose calls can ask always ask, so only a turn with a
     person to ask gets them."""
@@ -1507,11 +1508,7 @@ def create_chat_agent(
         )
         if setup.question_tool
         else None,
-        schedule_tools=partial(
-            _schedule_tools(setup, user), setup.responses[response_index].message_id
-        )
-        if setup.schedule_tools
-        else None,
+        schedule_tools=_schedule_tools(setup, user) if setup.schedule_tools else None,
         preferred_tool=preferred_tool,
         attach_tool_hooks=attach_tool_hooks,
         connections=_chat_connections(

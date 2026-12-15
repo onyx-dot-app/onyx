@@ -239,6 +239,36 @@ def test_only_calls_that_require_approval_are_asked(
     assert sorted(executed) == (["read-1", "send-1"] if outcome is None else ["read-1"])
 
 
+@pytest.mark.parametrize("asks", [True, False], ids=["approved_request", "grant"])
+def test_an_approved_call_gets_the_id_of_its_request(asks: bool) -> None:
+    """The tool reads the card that the user approved by the request's ID;
+    a call that a grant lets run has no request."""
+    approval_ids: list[str | None] = []
+
+    def execute(invocation: ToolInvocation) -> ToolResult:
+        approval_ids.append(invocation.approval_id)
+        return ToolResult(content="send ran")
+
+    run = _run(
+        [ToolCall(id="send-1", name="send", arguments={})],
+        [
+            AgentTool(
+                definition=ToolDefinition(name="send", description="", parameters={}),
+                execute=execute,
+                approval_required=["send"],
+            )
+        ],
+        Approvals({"send": _request("send-request") if asks else None}),
+    )
+    if asks:
+        _until_pending(run, "send-request")
+        run.submit(_approve("send-request"))
+
+    assert run.result(timeout=5).output.text == "done"
+    assert run.wait_for_idle(5)
+    assert approval_ids == ["send-request" if asks else None]
+
+
 def test_a_run_without_approvals_cannot_ask() -> None:
     executed: list[str] = []
     run = _run(

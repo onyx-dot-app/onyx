@@ -203,7 +203,7 @@ class ToolBatch:
         self,
         calls: list[ToolCall],
         *,
-        approved: bool = False,
+        approval_id: str | None = None,
         children: list[RunState] | None = None,
         nested_answers: list[NestedInputAnswer] | None = None,
         merged_arguments: dict[str, JsonValue] | None = None,
@@ -212,7 +212,7 @@ class ToolBatch:
         def operation() -> ToolOutcome:
             outcome = self._execute_tool(
                 calls=calls,
-                approved=approved,
+                approval_id=approval_id,
                 children=children,
                 nested_answers=nested_answers,
                 merged_arguments=merged_arguments,
@@ -376,7 +376,7 @@ class ToolBatch:
                 ToolResult(content=UNAVAILABLE_CALL_MESSAGE, is_error=True), [call]
             )
         elif isinstance(pending, PendingToolInput):
-            self._start([call], approved=True)
+            self._start([call], approval_id=pending.request_id)
         else:
             self._start(
                 [call],
@@ -527,12 +527,12 @@ class ToolBatch:
         self,
         *,
         calls: list[ToolCall],
-        approved: bool = False,
+        approval_id: str | None = None,
         children: list[RunState] | None = None,
         nested_answers: list[NestedInputAnswer] | None = None,
         merged_arguments: dict[str, JsonValue] | None = None,
     ) -> ToolOutcome:
-        """`approved` starts a call whose request the user approved.
+        """`approval_id` starts a call whose request the user approved.
         `nested_answers` continue a call that waited for the requests of calls
         that its tool made.
 
@@ -579,14 +579,16 @@ class ToolBatch:
                 is_error=True,
             )
         if children is None and nested_answers is None:
-            outcome = self._prepared_arguments(tool, call, approved=approved)
+            outcome = self._prepared_arguments(
+                tool, call, approved=approval_id is not None
+            )
             if isinstance(outcome, ToolResult):
                 return outcome
             prepared = outcome
         else:
             # A continuation runs with the arguments that its call started with.
             prepared = self.run.executed_arguments(call)
-        if not approved and children is None and nested_answers is None:
+        if approval_id is None and children is None and nested_answers is None:
             decision = self._decide_prepared(call, prepared)
             if decision is not None:
                 return decision
@@ -634,6 +636,7 @@ class ToolBatch:
             run_work=self.run.work,
             input_requests=_InputRequests(self, call, self.message_id, self.step.index),
             run_id=self.run.id,
+            approval_id=approval_id,
         )
         try:
             if children is not None:

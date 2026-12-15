@@ -1136,6 +1136,9 @@ class ChatFeatureState(BaseModel):
     # A checkpoint without this field resumes without the diagram line.
     renders_diagrams: bool = False
     timezone: str = "UTC"
+    # The root offers the scheduled task tools. A checkpoint without this
+    # field has them when its saved step offered them.
+    schedule_tools: bool = False
 
     elapsed_seconds: float
     citation_sources: dict[int, SearchDoc]

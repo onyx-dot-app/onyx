@@ -232,6 +232,8 @@ class Agents:
         self.steps = steps
         self.reply = reply
         self.sent: list[JsonValue] = []
+        # The approved request of each `send` call.
+        self.approval_ids: list[str | None] = []
         self.sent_once = threading.Event()
         self.parameters = parameters
         # Builds agents without the `send` tool, as after its server is removed.
@@ -260,6 +262,7 @@ class Agents:
 
     def send(self, invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
         self.sent.append(invocation.arguments["value"])
+        self.approval_ids.append(invocation.approval_id)
         self.sent_once.set()
         return ToolResult(content=json.dumps({"sent": invocation.arguments["value"]}))
 
@@ -376,6 +379,8 @@ def test_a_program_parks_and_another_agent_continues_it(approved: bool) -> None:
     assert "before" in output
     if approved:
         assert agents.sent == ["x"]
+        # The tool reads the card that the user approved by this ID.
+        assert agents.approval_ids == [REQUEST_ID]
         assert "sent {'sent': 'x'}" in output
     else:
         assert agents.sent == []
