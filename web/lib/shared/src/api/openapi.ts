@@ -24367,6 +24367,8 @@ export interface components {
              * Format: date-time
              */
             time_updated: string;
+            /** Latest Message Id */
+            latest_message_id?: number | null;
         };
         /** SimilarCredentialSnapshot */
         SimilarCredentialSnapshot: {

@@ -125,6 +125,7 @@ from onyx.db.chat import (
     get_chat_session_by_id,
     get_chat_sessions_by_user,
     get_incognito_session_ids_for_user,
+    get_latest_chat_message_id,
     get_owned_chat_session,
     get_selected_branch,
     response_invocation_chain,
@@ -1787,11 +1788,13 @@ def get_shared_chat_status(
         except ValueError as error:
             raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND) from error
         time_updated = chat_session.time_updated
+        latest_message_id = get_latest_chat_message_id(session_id, db_session)
     cache = get_cache_backend(operation_timeout_s=ADMISSION_CACHE_TIMEOUT_S)
     return SharedChatStatus(
         is_processing=get_processing_stream(session_id, cache) is not None
         or is_chat_session_processing(session_id, cache),
         time_updated=time_updated,
+        latest_message_id=latest_message_id,
     )
 
 
