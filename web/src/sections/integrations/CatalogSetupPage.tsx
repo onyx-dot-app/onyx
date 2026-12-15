@@ -53,7 +53,10 @@ import CatalogProductPicker, {
 } from "@/sections/integrations/CatalogProductPicker";
 import { catalogLogo } from "@/sections/integrations/integrationLogo";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
-import { AudienceCard } from "@/sections/integrations/IntegrationAccessSetting";
+import IntegrationAccessFields, {
+  availabilityAfterAdd,
+} from "@/sections/integrations/IntegrationAccessFields";
+import IntegrationSection from "@/sections/integrations/IntegrationSection";
 import IntegrationNameField from "@/sections/integrations/IntegrationNameField";
 import IntegrationSignInCard from "@/sections/integrations/IntegrationSignInFields";
 import {
@@ -177,6 +180,7 @@ interface CatalogSetupFormProps {
 function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
   const t = useTranslations("admin.integrations.catalog");
   const addCopy = useTranslations("admin.integrations.add");
+  const accessCopy = useTranslations("admin.integrations.access");
   const organizationCopy = useTranslations(
     "admin.integrations.detail.configuration.organization"
   );
@@ -205,10 +209,7 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
   const [selectedProducts, setSelectedProducts] = useState<ReadonlySet<string>>(
     () => new Set(entry.products.map((product) => product.key))
   );
-  const [access, setAccess] =
-    useState<Extract<IntegrationAvailability, "off" | "available">>(
-      "available"
-    );
+  const [access, setAccess] = useState<IntegrationAvailability>("available");
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -243,7 +244,10 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
       const created = await createIntegration(
         {
           // A scoped manager's integration starts Off, given to the manager.
-          state: isGlobalHolder && !own ? access : undefined,
+          state:
+            isGlobalHolder && !own
+              ? availabilityAfterAdd(access, signIn)
+              : undefined,
           name: name.trim(),
           description: entry.description,
           ...payload,
@@ -383,7 +387,15 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
         </Text>
       )}
       {!own && isGlobalHolder && (
-        <AudienceCard value={access} onChange={setAccess} disabled={busy} />
+        <IntegrationSection title={accessCopy("title")}>
+          <IntegrationAccessFields
+            name={name.trim()}
+            policy={access}
+            onPolicyChange={setAccess}
+            createSignIn={signIn}
+            disabled={busy}
+          />
+        </IntegrationSection>
       )}
       {error && (
         <Section role="alert" height="auto" alignItems="start">

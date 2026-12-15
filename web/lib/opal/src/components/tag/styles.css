@@ -19,7 +19,15 @@
   gap: 2px;
 }
 
-.opal-tag.interactive[data-fixed-color] > [data-content-color] {
+.opal-tag-trigger {
+  @apply flex flex-row items-center self-stretch cursor-pointer outline-none;
+  min-width: 0;
+}
+
+.opal-tag.interactive[data-fixed-color] > [data-content-color],
+.opal-tag.interactive[data-fixed-color]
+  > .opal-tag-trigger
+  > [data-content-color] {
   --content-foreground-icon: var(--opal-tag-icon-color);
 }
 
@@ -27,13 +35,22 @@
   max-width: 160px;
 }
 
-.opal-tag.interactive[data-removable][data-interactive-variant][data-interactive-prominence]:focus-within {
+/* A trigger chip takes the selected look only from the keyboard, not from
+   the focus a click leaves on its title. */
+.opal-tag.interactive[data-removable]:not(
+  [data-trigger]
+)[data-interactive-variant][data-interactive-prominence]:focus-within,
+.opal-tag.interactive[data-trigger][data-interactive-variant][data-interactive-prominence]:has(
+  :focus-visible
+) {
   @apply border-border-05 bg-background-tint-inverted-03 ring-2 ring-background-tint-04;
   --interactive-foreground: var(--text-inverted-05);
   --interactive-foreground-icon: var(--text-inverted-05);
 }
 
-.opal-tag.interactive[data-removable]:focus-within
+.opal-tag.interactive[data-removable]:not([data-trigger]):focus-within
+  .interactive[data-opal-tag-remove][data-interactive-variant],
+.opal-tag.interactive[data-trigger]:has(:focus-visible)
   .interactive[data-opal-tag-remove][data-interactive-variant] {
   @apply bg-transparent;
   --interactive-foreground: var(--text-inverted-05);

@@ -175,7 +175,7 @@ test.each([
   }
 );
 
-test("Disconnect and Delete in the header have one size and different styles", async () => {
+test("Disconnect and the Delete icon button in the header have one size and different styles", async () => {
   open(
     makeMemberIntegration({
       created_by_you: true,
@@ -192,7 +192,8 @@ test("Disconnect and Delete in the header have one size and different styles", a
     Array.from(button.classList).filter((name) => name.startsWith("h-"));
   expect(height(disconnect)).toEqual(height(remove));
   expect(disconnect).toHaveAttribute("data-interactive-variant", "default");
-  expect(remove).toHaveAttribute("data-interactive-variant", "danger");
+  expect(remove).toHaveAttribute("data-interactive-prominence", "tertiary");
+  expect(remove).toHaveTextContent("");
 });
 
 test("an integration the user cannot see says it is not available, under the list's crumb", async () => {

@@ -253,3 +253,9 @@ export function signInDraftFromDetail(
       DEFAULT_SIGN_IN.tokenEndpointAuthMethod,
   };
 }
+
+/** One organization OAuth account signs in only after Add, so the setup
+ * stays pending, and the server refuses Required until it is done. */
+export function setupPendingAfterAdd(draft: SignInDraft): boolean {
+  return draft.authMode === "shared" && draft.authMethod === "oauth2";
+}

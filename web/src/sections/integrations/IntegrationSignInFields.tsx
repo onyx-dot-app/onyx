@@ -562,6 +562,10 @@ function SignInMethodFields({
               value: mode,
               title: t(`oauth.providerMode.${mode}`),
               disabled: mode === "discovery" && !!registrationUnavailable,
+              tooltip:
+                mode === "discovery" && registrationUnavailable
+                  ? t(`oauth.providerMode.${registrationUnavailable}`)
+                  : undefined,
             }))}
             onValueChange={(value) => {
               const mode = providerModes.find((option) => option === value);

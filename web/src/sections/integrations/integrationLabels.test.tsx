@@ -163,7 +163,7 @@ describe("useIntegrationStateCopy", () => {
       (["needs_setup", "off", "available", "required"] as const).map(
         copy.adminLabel
       )
-    ).toEqual(["Needs setup", "Not available", "Available", "Required"]);
+    ).toEqual(["Needs setup", "Restricted", "Available", "Required"]);
   });
 
   it("has copy or a deliberate blank for every reason code", () => {

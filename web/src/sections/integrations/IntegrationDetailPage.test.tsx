@@ -23,6 +23,7 @@ import {
 } from "@tests/setup/memberIntegrationTestUtils";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type {
+  AdminIntegrationDetail,
   GraphQLConfig,
   IntegrationConfigView,
   CatalogIntegrationView,
@@ -152,7 +153,7 @@ test("shows the overview with no on/off switch", async () => {
 const USERS =
   "/api/users?include_api_keys=false&manageable_for=manage%3Aactions";
 
-test("Overview holds who gets the integration, and Save stores it in one request", async () => {
+test("Configuration holds who gets the integration, and Save stores it in one request", async () => {
   mockGlobalHolder = true;
   const fetchMock = mockFetch({
     [URL_DETAIL]: makeDetail({
@@ -168,7 +169,7 @@ test("Overview holds who gets the integration, and Save stores it in one request
     "/api/integrations": [],
   });
   const u = user();
-  open();
+  open("configuration");
   const view = await inPanel();
 
   await u.click(
@@ -177,17 +178,13 @@ test("Overview holds who gets the integration, and Save stores it in one request
   expect(
     (await screen.findAllByRole("option")).map((option) => option.textContent)
   ).toEqual([
-    `Not available${copy.access.off}`,
+    `Restricted${copy.access.off}`,
     `Available${copy.access.available}`,
     `Required${copy.access.required}`,
   ]);
   await u.click(screen.getByRole("option", { name: /^Required/ }));
-  await u.click(view.getByRole("button", { name: /Remove Sales/ }));
-  await u.click(
-    view.getByRole("button", {
-      name: copy.access.users.remove.replace("{name}", "bo@example.com"),
-    })
-  );
+  await u.click(view.getByRole("button", { name: /^Remove Sales/ }));
+  await u.click(view.getByRole("button", { name: "Remove bo@example.com" }));
   await u.type(view.getByPlaceholderText(copy.access.users.add), "ana");
   await u.click(await screen.findByRole("option", { name: /ana@example.com/ }));
   // Nothing saves before Save.
@@ -209,7 +206,7 @@ test("Overview holds who gets the integration, and Save stores it in one request
   expect(
     fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT")
   ).toHaveLength(1);
-  // The Overview tab holds the access.
+  // The Configuration tab holds the access.
   expect(
     screen.queryByRole("button", { name: "Share" })
   ).not.toBeInTheDocument();
@@ -231,22 +228,20 @@ test("a scoped manager changes only the groups and users in scope, with no acces
     { id: 4, name: "Ops" },
   ];
   const u = user();
-  open();
+  open("configuration");
   const view = await inPanel();
 
-  await u.click(
-    await view.findByRole("combobox", {
-      name: messages.skills.modals.share.groupAccess.add,
-    })
-  );
+  await u.click(await view.findByPlaceholderText(copy.access.groups.add));
   expect(
     (await screen.findAllByRole("option")).map((option) => option.textContent)
-  ).toEqual(["Sales"]);
+  ).toEqual([
+    `Sales${messages.chat.modals.share.addPeople.groupSuggestion.description}`,
+  ]);
   expect(
     view.queryByRole("combobox", { name: "Access of Linear" })
   ).not.toBeInTheDocument();
-  await u.click(screen.getByRole("option", { name: "Sales" }));
-  await u.click(view.getByRole("combobox", { name: "Setting for Sales" }));
+  await u.click(screen.getByRole("option", { name: /^Sales/ }));
+  await u.click(view.getByRole("button", { name: /^Sales · / }));
   await u.click(screen.getByRole("option", { name: /^Available/ }));
   await u.click(view.getByRole("button", { name: copy.access.save }));
 
@@ -285,7 +280,7 @@ test("a scoped manager reads the groups and users out of scope and cannot change
     { id: 4, name: "Ops" },
   ];
   const u = user();
-  open();
+  open("configuration");
   const view = await inPanel();
 
   await waitFor(() =>
@@ -297,19 +292,20 @@ test("a scoped manager reads the groups and users out of scope and cannot change
     view.queryByRole("button", { name: "Remove al@example.com" })
   ).not.toBeInTheDocument();
   expect(view.getByText("al@example.com")).toBeInTheDocument();
+  // An out-of-scope group is a static pill: no menu and no remove.
   expect(
-    view.getByRole("combobox", { name: "Setting for Ops" })
-  ).toBeDisabled();
-  expect(view.getByRole("combobox", { name: "Setting for Ops" })).toHaveValue(
-    "Not available"
-  );
+    view.getByText("Ops · Restricted").closest(".opal-tag")
+  ).not.toBeNull();
   expect(
-    view.queryByRole("button", { name: "Remove Ops" })
+    view.queryByRole("button", { name: /^Ops · / })
   ).not.toBeInTheDocument();
-  expect(view.getByRole("button", { name: "Remove Sales" })).toBeEnabled();
+  expect(
+    view.queryByRole("button", { name: /^Remove Ops/ })
+  ).not.toBeInTheDocument();
+  expect(view.getByRole("button", { name: /^Remove Sales/ })).toBeEnabled();
 
   await u.click(view.getByRole("button", { name: "Remove bo@example.com" }));
-  await u.click(view.getByRole("combobox", { name: "Setting for Sales" }));
+  await u.click(view.getByRole("button", { name: /^Sales · / }));
   await u.click(screen.getByRole("option", { name: /^Available/ }));
   await u.click(view.getByRole("button", { name: copy.access.save }));
 
@@ -346,15 +342,11 @@ test("a group-only Save keeps the access for everyone that another admin changed
   );
   expect(
     screen.getByRole("combobox", { name: "Access of Linear" })
-  ).toHaveValue("Not available");
+  ).toHaveValue("Restricted");
 
-  await u.click(
-    screen.getByRole("combobox", {
-      name: messages.skills.modals.share.groupAccess.add,
-    })
-  );
-  await u.click(await screen.findByRole("option", { name: "Sales" }));
-  await u.click(screen.getByRole("combobox", { name: "Setting for Sales" }));
+  await u.click(screen.getByPlaceholderText(copy.access.groups.add));
+  await u.click(await screen.findByRole("option", { name: /^Sales/ }));
+  await u.click(screen.getByRole("button", { name: /^Sales · / }));
   await u.click(screen.getByRole("option", { name: /^Available/ }));
   await u.click(screen.getByRole("button", { name: copy.access.save }));
 
@@ -384,15 +376,11 @@ test("a group added under Access is Available, so Save works at once", async () 
     <IntegrationAccessSection integration={makeDetail({ state: "off" })} />
   );
 
-  await u.click(
-    screen.getByRole("combobox", {
-      name: messages.skills.modals.share.groupAccess.add,
-    })
-  );
-  await u.click(await screen.findByRole("option", { name: "Sales" }));
+  await u.click(screen.getByPlaceholderText(copy.access.groups.add));
+  await u.click(await screen.findByRole("option", { name: /^Sales/ }));
   expect(
-    screen.getByRole("combobox", { name: "Setting for Sales" })
-  ).toHaveValue("Available");
+    screen.getByRole("button", { name: "Sales · Available" })
+  ).toBeInTheDocument();
   await u.click(screen.getByRole("button", { name: copy.access.save }));
 
   await waitFor(() =>
@@ -433,7 +421,7 @@ test("a Save sends only this admin's group and user edits over a refetch", async
   const { rerender } = render(
     <IntegrationAccessSection integration={stored} />
   );
-  await u.click(screen.getByRole("combobox", { name: "Setting for Sales" }));
+  await u.click(screen.getByRole("button", { name: /^Sales · / }));
   await u.click(screen.getByRole("option", { name: /^Available/ }));
   await u.click(
     await screen.findByRole("button", { name: "Remove bo@example.com" })
@@ -455,12 +443,12 @@ test("a Save sends only this admin's group and user edits over a refetch", async
       })}
     />
   );
-  expect(screen.getByRole("combobox", { name: "Setting for Ops" })).toHaveValue(
-    "Available"
-  );
   expect(
-    screen.getByRole("combobox", { name: "Setting for Sales" })
-  ).toHaveValue("Available");
+    screen.getByRole("button", { name: "Ops · Available" })
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Sales · Available" })
+  ).toBeInTheDocument();
   expect(screen.queryByText("bo@example.com")).not.toBeInTheDocument();
   expect(screen.getByText("al@example.com")).toBeInTheDocument();
   await u.click(screen.getByRole("button", { name: copy.access.save }));
@@ -555,8 +543,147 @@ test("a user removed and then added back keeps the grant", async () => {
   );
 });
 
-test("Overview offers a group Same as organization, Not available, Available or Required", async () => {
+test.each<[string, Partial<AdminIntegrationDetail>, boolean]>([
+  ["Available", { state: "available" }, false],
+  ["Required", { state: "required" }, false],
+  ["Restricted", { state: "off" }, true],
+  [
+    "Available with a group at Restricted",
+    {
+      state: "available",
+      group_settings: [{ group_id: 3, group_name: "Sales", state: "off" }],
+    },
+    true,
+  ],
+  [
+    "Required with a user grant",
+    {
+      state: "required",
+      user_grants: [{ user_id: "u1", email: "bo@example.com" }],
+    },
+    true,
+  ],
+])(
+  "with access %s, Access shows Users only when a grant changes access",
+  async (_label, overrides, shown) => {
+    mockGlobalHolder = true;
+    const fetchMock = mockFetch({ [USERS]: [] });
+    render(<IntegrationAccessSection integration={makeDetail(overrides)} />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(screen.queryByText(copy.access.users.title) !== null).toBe(shown);
+    expect(screen.queryByPlaceholderText(copy.access.users.add) !== null).toBe(
+      shown
+    );
+  }
+);
+
+test("Access shows Users once the organization access is Restricted", async () => {
   mockGlobalHolder = true;
+  mockFetch({ [USERS]: [] });
+  const u = user();
+  render(
+    <IntegrationAccessSection
+      integration={makeDetail({ state: "available" })}
+    />
+  );
+  expect(screen.queryByText(copy.access.users.title)).toBeNull();
+  await u.click(screen.getByRole("combobox", { name: "Access of Linear" }));
+  await u.click(screen.getByRole("option", { name: /^Restricted/ }));
+  expect(screen.getByText(copy.access.users.title)).toBeInTheDocument();
+  expect(
+    screen.getByPlaceholderText(copy.access.users.add)
+  ).toBeInTheDocument();
+});
+
+test("the access field reads Access, and No users and the user pills share one slot above Add users", async () => {
+  mockGlobalHolder = true;
+  mockFetch({
+    [USERS]: [
+      { id: "u1", email: "bo@example.com" },
+      { id: "u2", email: "ana@example.com" },
+    ],
+  });
+  const u = user();
+  render(
+    <IntegrationAccessSection
+      integration={makeDetail({
+        state: "off",
+        user_grants: [{ user_id: "u1", email: "bo@example.com" }],
+      })}
+    />
+  );
+  const access = screen.getByRole("region", { name: copy.access.title });
+  // The field reads Access, not the Organization of the sign-in tabs.
+  expect(within(access).getByText("Access")).toBeVisible();
+  expect(within(access).queryByText("Organization")).not.toBeInTheDocument();
+  // One row of pills tall, so the empty text and the first pill take the
+  // same room.
+  const slot = screen.getByRole("group", { name: copy.access.users.title });
+  expect(slot).toHaveStyle({ minHeight: "1.5rem" });
+  const picker = screen.getByPlaceholderText(copy.access.users.add);
+  expect(
+    slot.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+
+  // A saved and a staged user are the same compact chip.
+  const pillOf = (email: string) =>
+    within(slot).getByText(email).closest(".opal-tag");
+  expect(pillOf("bo@example.com")).not.toBeNull();
+  await u.type(picker, "ana");
+  await u.click(await screen.findByRole("option", { name: /ana@example.com/ }));
+  expect(screen.getByRole("group", { name: copy.access.users.title })).toBe(
+    slot
+  );
+  expect(pillOf("ana@example.com")).not.toBeNull();
+  expect(
+    pillOf("ana@example.com")?.contains(
+      within(slot).getByRole("button", { name: "Remove ana@example.com" })
+    )
+  ).toBe(true);
+
+  await u.click(
+    within(slot).getByRole("button", { name: "Remove ana@example.com" })
+  );
+  await u.click(
+    within(slot).getByRole("button", { name: "Remove bo@example.com" })
+  );
+  const empty = within(slot).getByText(copy.access.users.empty);
+  expect(empty).toBeVisible();
+  expect(empty.closest(".opal-tag")).toBeNull();
+  expect(slot.querySelectorAll(".opal-tag")).toHaveLength(0);
+});
+
+test("the Access, Groups and Users labels share one field-label style", async () => {
+  mockGlobalHolder = true;
+  mockGroups = [{ id: 3, name: "Sales" }];
+  const fetchMock = mockFetch({ [USERS]: [] });
+  render(
+    <IntegrationAccessSection integration={makeDetail({ state: "off" })} />
+  );
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  const access = screen.getByRole("region", { name: copy.access.title });
+  const labels = [
+    copy.access.everyone,
+    copy.access.groups.title,
+    copy.access.users.title,
+  ].map((label) => within(access).getByText(label));
+  const descriptions = [
+    copy.access.description,
+    copy.access.groups.description,
+    copy.access.users.description,
+  ].map((description) => within(access).getByText(description));
+  for (const label of labels) {
+    expect(label).toHaveClass("font-main-ui-action");
+    expect(label.className).toBe(labels[0]?.className);
+  }
+  for (const description of descriptions) {
+    expect(description.className).toBe(descriptions[0]?.className);
+  }
+});
+
+test("a group pill opens Restricted, Available and Required, and a pick changes its setting", async () => {
+  mockGlobalHolder = true;
+  mockGroups = [{ id: 3, name: "Sales" }];
   mockFetch({
     [URL_DETAIL]: makeDetail({
       group_settings: [{ group_id: 3, group_name: "Sales", state: "required" }],
@@ -564,48 +691,245 @@ test("Overview offers a group Same as organization, Not available, Available or 
     [USERS]: [],
   });
   const u = user();
-  open();
+  open("configuration");
   const view = await inPanel();
 
-  const setting = await view.findByRole("combobox", {
-    name: "Setting for Sales",
-  });
-  expect(setting).toHaveValue("Required");
-  await u.click(setting);
-  expect(
-    (await screen.findAllByRole("option")).map((option) => option.textContent)
-  ).toEqual([
-    `Same as organization${copy.access.inheritDescription}`,
-    `Not available${copy.access.off}`,
+  const pill = await view.findByRole("button", { name: "Sales · Required" });
+  expect(pill.closest(".opal-tag")).not.toBeNull();
+  await u.click(pill);
+  const options = await screen.findAllByRole("option");
+  expect(options.map((option) => option.textContent)).toEqual([
+    `Restricted${copy.access.off}`,
     `Available${copy.access.available}`,
     `Required${copy.access.required}`,
   ]);
+  // A group setting replaces the organization one, also a stricter one.
+  expect(
+    options.filter((option) => option.getAttribute("aria-disabled") === "true")
+  ).toEqual([]);
+  await u.click(screen.getByRole("option", { name: /^Restricted/ }));
+  expect(
+    view.getByRole("button", { name: "Sales · Restricted" })
+  ).toBeInTheDocument();
+  await u.click(
+    view.getByRole("button", { name: "Remove Sales · Restricted" })
+  );
+  expect(view.queryByText(/^Sales · /)).not.toBeInTheDocument();
+  expect(
+    within(
+      view.getByRole("group", { name: copy.access.groups.title })
+    ).getByText(copy.access.groups.empty)
+  ).toBeVisible();
 });
 
-test("the overview names the group settings and users for a user who cannot change them", async () => {
+test("Groups and Users share one structure: a label, a one-pill-tall slot of pills or empty text, and the picker below", async () => {
+  mockGlobalHolder = true;
+  mockGroups = [{ id: 3, name: "Sales" }];
+  const fetchMock = mockFetch({
+    [USERS]: [{ id: "u1", email: "bo@example.com" }],
+  });
+  const u = user();
+  render(
+    <IntegrationAccessSection integration={makeDetail({ state: "off" })} />
+  );
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  const lists = [
+    {
+      slot: screen.getByRole("group", { name: copy.access.groups.title }),
+      empty: copy.access.groups.empty,
+      picker: screen.getByPlaceholderText(copy.access.groups.add),
+    },
+    {
+      slot: screen.getByRole("group", { name: copy.access.users.title }),
+      empty: copy.access.users.empty,
+      picker: screen.getByPlaceholderText(copy.access.users.add),
+    },
+  ];
+  const [groups, users] = lists;
+  expect(groups?.slot.className).toBe(users?.slot.className);
+  for (const { slot, empty, picker } of lists) {
+    expect(slot).toHaveStyle({ minHeight: "1.5rem" });
+    const text = within(slot).getByText(empty);
+    expect(text.tagName).toBe("P");
+    expect(text).toHaveClass("font-secondary-body", "text-text-03");
+    expect(
+      slot.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  }
+  expect(
+    within(groups!.slot).getByText(copy.access.groups.empty).className
+  ).toBe(within(users!.slot).getByText(copy.access.users.empty).className);
+
+  await u.click(groups!.picker);
+  await u.click(await screen.findByRole("option", { name: /^Sales/ }));
+  await u.type(users!.picker, "bo");
+  await u.click(await screen.findByRole("option", { name: /bo@example.com/ }));
+  const groupPill = within(groups!.slot)
+    .getByText("Sales · Available")
+    .closest(".opal-tag");
+  const userPill = within(users!.slot)
+    .getByText("bo@example.com")
+    .closest(".opal-tag");
+  expect(groupPill).not.toBeNull();
+  expect(userPill).not.toBeNull();
+  // The same remove control on both.
+  const groupRemove = within(groups!.slot).getByRole("button", {
+    name: "Remove Sales · Available",
+  });
+  const userRemove = within(users!.slot).getByRole("button", {
+    name: "Remove bo@example.com",
+  });
+  expect(groupPill?.contains(groupRemove)).toBe(true);
+  expect(userPill?.contains(userRemove)).toBe(true);
+  expect(groupRemove.className).toBe(userRemove.className);
+
+  await u.click(groupRemove);
+  await u.click(userRemove);
+  expect(
+    within(groups!.slot).getByText(copy.access.groups.empty)
+  ).toBeVisible();
+  expect(within(users!.slot).getByText(copy.access.users.empty)).toBeVisible();
+});
+
+test("a Required organization setting keeps the groups, and a new group starts Available", async () => {
+  mockGlobalHolder = true;
+  mockGroups = [{ id: 3, name: "Sales" }];
+  mockFetch({ [USERS]: [] });
+  const u = user();
+  render(
+    <IntegrationAccessSection integration={makeDetail({ state: "required" })} />
+  );
+  await u.click(screen.getByPlaceholderText(copy.access.groups.add));
+  await u.click(await screen.findByRole("option", { name: /^Sales/ }));
+  expect(
+    screen.getByRole("button", { name: "Sales · Available" })
+  ).toBeInTheDocument();
+});
+
+test("unsaved access edits ask before the page unloads", async () => {
+  mockGlobalHolder = true;
+  mockFetch({ [USERS]: [] });
+  const u = user();
+  render(
+    <IntegrationAccessSection
+      integration={makeDetail({ state: "available" })}
+    />
+  );
+  const leaveIsBlocked = () => {
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    return unload.defaultPrevented;
+  };
+  expect(leaveIsBlocked()).toBe(false);
+  await u.click(screen.getByRole("combobox", { name: "Access of Linear" }));
+  await u.click(screen.getByRole("option", { name: /^Restricted/ }));
+  expect(leaveIsBlocked()).toBe(true);
+});
+
+test("the overview sums up the access, and Edit access opens Configuration", async () => {
   mockFetch({
     [URL_DETAIL]: makeDetail({
-      can_manage: false,
       user_grants: [{ user_id: "u1", email: "bo@example.com" }],
       group_settings: [
         { group_id: 3, group_name: "Sales", state: "required" },
-        {
-          group_id: 4,
-          group_name: "Ops",
-          state: "off",
-        },
-        { group_id: 5, group_name: "Design", state: "available" },
+        { group_id: 4, group_name: "Ops", state: "off" },
       ],
+    }),
+    [USERS]: [],
+  });
+  const u = user();
+  open();
+  const view = await inPanel();
+  expect(
+    await view.findByText("Available · 2 group settings · 1 user")
+  ).toBeInTheDocument();
+  // The overview has no access form and no user list.
+  expect(view.queryByText("bo@example.com")).not.toBeInTheDocument();
+  expect(
+    view.queryByRole("button", { name: copy.access.save })
+  ).not.toBeInTheDocument();
+
+  await u.click(view.getByRole("button", { name: copy.access.edit }));
+  expect(window.location.search).toBe("?tab=configuration");
+  expect(
+    (await inPanel()).getByRole("combobox", { name: "Access of Linear" })
+  ).toBeInTheDocument();
+});
+
+test("a user who cannot change the access reads the summary with no Edit access", async () => {
+  mockFetch({
+    [URL_DETAIL]: makeDetail({
+      can_manage: false,
+      group_settings: [{ group_id: 3, group_name: "Sales", state: "required" }],
     }),
   });
   open();
   const view = await inPanel();
   expect(
-    await view.findByText(
-      "Sales: Required, Ops: Not available, and Design: Available"
-    )
+    await view.findByText("Available · 1 group setting")
   ).toBeInTheDocument();
-  expect(view.getByText("bo@example.com")).toBeInTheDocument();
+  expect(
+    view.queryByRole("button", { name: copy.access.edit })
+  ).not.toBeInTheDocument();
+});
+
+test("Configuration sections have names and no visible titles", async () => {
+  mockFetch({ [URL_DETAIL]: makeDetail(), [USERS]: [] });
+  open("configuration");
+  const view = await inPanel();
+  expect(
+    await view.findByRole("region", { name: copy.access.title })
+  ).toBeInTheDocument();
+  // Access shows once: the label of its access field, not a card title.
+  expect(view.getAllByText(copy.access.title)).toHaveLength(1);
+});
+
+test("a user who cannot change the access reads the groups and users on Configuration", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: makeDetail({
+      can_manage: false,
+      group_settings: [{ group_id: 3, group_name: "Sales", state: "required" }],
+      user_grants: [{ user_id: "u1", email: "bo@example.com" }],
+    }),
+  });
+  open("configuration");
+  const view = await inPanel();
+  const access = await view.findByRole("region", { name: copy.access.title });
+  expect(
+    within(access).getByText("Sales · Required").closest(".opal-tag")
+  ).not.toBeNull();
+  expect(
+    within(access).queryByRole("button", { name: /^Sales · / })
+  ).not.toBeInTheDocument();
+  expect(
+    within(access).queryByPlaceholderText(copy.access.groups.add)
+  ).not.toBeInTheDocument();
+  expect(
+    within(access).getByText("bo@example.com").closest(".opal-tag")
+  ).not.toBeNull();
+  // Groups and Users are one block: one line sets them apart, none between.
+  expect(access.querySelectorAll(".opal-divider-line")).toHaveLength(1);
+  expect(
+    within(access).queryByRole("button", { name: /^Remove Sales/ })
+  ).not.toBeInTheDocument();
+  expect(
+    within(access).queryByRole("button", { name: "Remove bo@example.com" })
+  ).not.toBeInTheDocument();
+  expect(
+    within(access).queryByRole("button", { name: copy.access.save })
+  ).not.toBeInTheDocument();
+  // A viewer cannot give access, so the page loads no users to pick.
+  expect(
+    fetchMock.mock.calls.some(([url]) => String(url).startsWith("/api/users"))
+  ).toBe(false);
+});
+
+test("the header test button reads Test Connection", async () => {
+  mockFetch({ [URL_DETAIL]: makeDetail() });
+  open();
+  expect(
+    await screen.findByRole("button", { name: "Test the connection of Linear" })
+  ).toHaveTextContent(detailCopy.testConnection);
 });
 
 test("an integration that is off has Delete and no Turn on", async () => {
@@ -658,7 +982,7 @@ test("while setup is not done, an admin removes users and lowers access", async 
   });
   mockGroups = [{ id: 3, name: "Sales" }];
   const u = user();
-  open();
+  open("configuration");
   const view = await inPanel();
 
   expect(await view.findByText(copy.access.needsSetup)).toBeInTheDocument();
@@ -667,8 +991,8 @@ test("while setup is not done, an admin removes users and lowers access", async 
   );
   await u.click(view.getByRole("combobox", { name: "Access of Linear" }));
   await u.click(screen.getByRole("option", { name: /^Available/ }));
-  await u.click(view.getByRole("combobox", { name: "Setting for Sales" }));
-  await u.click(screen.getByRole("option", { name: /^Not available/ }));
+  await u.click(view.getByRole("button", { name: /^Sales · / }));
+  await u.click(screen.getByRole("option", { name: /^Restricted/ }));
   await u.click(view.getByRole("button", { name: copy.access.save }));
 
   await waitFor(() =>
@@ -736,7 +1060,13 @@ test("deletes the integration after a confirmation", async () => {
   open();
   const view = await inPanel();
   await view.findByText("Manage issues");
-  await u.click(screen.getByRole("button", { name: "Delete" }));
+  const remove = screen.getByRole("button", { name: "Delete" });
+  // An icon button: the trash icon, with the label in the tooltip.
+  expect(remove).toHaveTextContent("");
+  expect(remove.querySelector("svg")).not.toBeNull();
+  await u.hover(remove);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent("Delete");
+  await u.click(remove);
   const dialog = within(await screen.findByRole("dialog"));
   expect(dialog.getByText("Delete Linear?")).toBeInTheDocument();
   await u.click(dialog.getByRole("button", { name: "Delete" }));
@@ -971,13 +1301,17 @@ test("a saved Onyx login stays a choice until another method is picked", async (
   // only an organization-wide manager is offered it again.
   await u.click(view.getByRole("radio", { name: "OAuth, each user signs in" }));
   await u.click(
-    view.getByRole("radio", { name: "OAuth, one account for the organization" })
+    view.getByRole("radio", {
+      name: "OAuth, one account for the organization",
+    })
   );
   expect(
     view.queryByRole("radio", { name: "Onyx login" })
   ).not.toBeInTheDocument();
   expect(
-    view.getByRole("radio", { name: "OAuth, one account for the organization" })
+    view.getByRole("radio", {
+      name: "OAuth, one account for the organization",
+    })
   ).toHaveAttribute("aria-checked", "true");
 });
 
@@ -3495,10 +3829,7 @@ test("edits and clears the description on Overview when manageable", async () =>
   expect(input).toHaveValue("Manage issues");
   await u.clear(input);
   await u.type(input, "Track engineering bugs");
-  // The Access section below has a Save button too.
-  await u.click(
-    view.getAllByRole("button", { name: detailCopyCommon.save })[0]!
-  );
+  await u.click(view.getByRole("button", { name: detailCopyCommon.save }));
 
   await waitFor(() =>
     expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toEqual({
@@ -3514,10 +3845,7 @@ test("edits and clears the description on Overview when manageable", async () =>
   await u.clear(
     view.getByRole("textbox", { name: detailCopyCommon.description })
   );
-  // The Access section below has a Save button too.
-  await u.click(
-    view.getAllByRole("button", { name: detailCopyCommon.save })[0]!
-  );
+  await u.click(view.getByRole("button", { name: detailCopyCommon.save }));
   await waitFor(() =>
     expect(
       view.getByRole("button", { name: detailCopyCommon.addDescription })
@@ -4127,6 +4455,26 @@ describe("the admin's own account", () => {
     expect(
       screen.queryByRole("button", { name: myCopy.disconnect })
     ).not.toBeInTheDocument();
+  });
+
+  test("Disconnect my account is a neutral button with no icon", async () => {
+    mockFetch({
+      [URL_DETAIL]: PERSONAL,
+      [URL_ACTIONS]: NO_ACTIONS,
+      "/api/integrations": [member("connected")],
+      "/api/admin/integrations": [],
+    });
+    open();
+
+    const disconnect = await screen.findByRole("button", {
+      name: myCopy.disconnect,
+    });
+    expect(disconnect).toHaveAttribute("data-interactive-variant", "default");
+    expect(disconnect).toHaveAttribute(
+      "data-interactive-prominence",
+      "secondary"
+    );
+    expect(disconnect.querySelector("svg")).toBeNull();
   });
 
   test("a Test that needs the admin's own sign-in is informational and offers Connect", async () => {

@@ -44,6 +44,7 @@ import {
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import { integrationDetailHref } from "@/lib/integrations/utils";
+import IntegrationAccessSection from "@/sections/integrations/IntegrationAccessSection";
 import IntegrationSignInCard from "@/sections/integrations/IntegrationSignInFields";
 import CatalogClientFields, {
   ownClientRequired,
@@ -851,6 +852,7 @@ export default function IntegrationConfigurationTab({
           </Section>
         </Card>
       )}
+      {!own && <IntegrationAccessSection integration={integration} />}
       {confirming === "disconnect" && (
         <ConfirmationModalLayout
           icon={SvgXCircle}

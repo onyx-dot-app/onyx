@@ -1,7 +1,8 @@
 "use client";
 
-import { useFormatter, useTranslations } from "next-intl";
-import { Text } from "@opal/components";
+import { useTranslations } from "next-intl";
+import { LinkButton, Text } from "@opal/components";
+import { richNodes } from "@opal/utils";
 import { Section } from "@opal/layouts";
 import { useSaveIntegrationDescription } from "@/lib/integrations/hooks";
 import type { AdminIntegrationDetail } from "@/lib/integrations/types";
@@ -12,23 +13,23 @@ import {
 } from "@/sections/integrations/integrationLabels";
 import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
 import LinkedServerUrls from "@/sections/integrations/LinkedServerUrls";
-import IntegrationAccessSection from "@/sections/integrations/IntegrationAccessSection";
 
 interface IntegrationOverviewTabProps {
   integration: AdminIntegrationDetail;
+  /** Opens the Configuration tab, which holds the access. */
+  onEditAccess: () => void;
 }
 
-/** The description beside the facts of the integration, who gets it, and
- * the plugins that use it. A user who manages it changes who gets it here. */
+/** The description beside the facts of the integration, a summary of who
+ * gets it, and the plugins that use it. */
 export default function IntegrationOverviewTab({
   integration,
+  onEditAccess,
 }: IntegrationOverviewTabProps) {
   const t = useTranslations("admin.integrations.detail.overview");
   const labels = useIntegrationLabels();
   const access = useTranslations("admin.integrations.access");
   const stateCopy = useIntegrationStateCopy();
-  const groupCopy = useTranslations("skills.groups");
-  const format = useFormatter();
   const saveDescription = useSaveIntegrationDescription(integration.id);
 
   return (
@@ -60,39 +61,31 @@ export default function IntegrationOverviewTab({
                 },
               ]
             : []),
-          ...(integration.can_manage
-            ? []
-            : [
-                {
-                  label: access("title"),
-                  value: stateCopy.adminLabel(integration.state),
-                },
-              ]),
-          ...(!integration.can_manage && integration.group_settings.length > 0
-            ? [
-                {
-                  label: groupCopy("title"),
-                  value: format.list(
-                    integration.group_settings.map((setting) =>
-                      groupCopy("entry", {
-                        name: setting.group_name,
-                        policy: stateCopy.adminLabel(setting.state),
-                      })
-                    )
-                  ),
-                },
-              ]
-            : []),
-          ...(!integration.can_manage && integration.user_grants.length > 0
-            ? [
-                {
-                  label: access("users.title"),
-                  value: format.list(
-                    integration.user_grants.map((user) => user.email)
-                  ),
-                },
-              ]
-            : []),
+          {
+            label: access("title"),
+            value: richNodes(
+              <Section
+                flexDirection="row"
+                justifyContent="start"
+                alignItems="center"
+                gap={1}
+                height="auto"
+              >
+                <Text font="main-ui-body" color="text-04">
+                  {access("summary", {
+                    state: stateCopy.adminLabel(integration.state),
+                    groups: integration.group_settings.length,
+                    users: integration.user_grants.length,
+                  })}
+                </Text>
+                {integration.can_manage && (
+                  <LinkButton external={false} onClick={onEditAccess}>
+                    {access("edit")}
+                  </LinkButton>
+                )}
+              </Section>
+            ),
+          },
           ...(integration.setup_reason !== null
             ? [
                 {
@@ -105,9 +98,6 @@ export default function IntegrationOverviewTab({
             : []),
         ]}
       />
-      {integration.can_manage && (
-        <IntegrationAccessSection integration={integration} />
-      )}
       <UsedByPlugins integrationId={integration.id} panel="admin" />
       <LinkedServerUrls integration={integration} />
     </Section>

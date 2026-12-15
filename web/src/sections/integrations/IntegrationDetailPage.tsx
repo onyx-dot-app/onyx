@@ -108,7 +108,12 @@ export default function IntegrationDetailPage({
           value: "overview",
           label: t("tabs.overview"),
           keepMounted: true,
-          content: <IntegrationOverviewTab integration={data} />,
+          content: (
+            <IntegrationOverviewTab
+              integration={data}
+              onEditAccess={() => selectTab("configuration")}
+            />
+          ),
         },
         {
           value: "configuration",
@@ -185,7 +190,7 @@ export default function IntegrationDetailPage({
                 aria-label={t("testRunLabel", { name: data.name })}
                 onClick={() => void connectionTest.run()}
               >
-                {t("testRun")}
+                {t("testConnection")}
               </Button>
             )}
             <IntegrationAdminMenu

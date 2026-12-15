@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, type DropdownMenuItem } from "@opal/components";
 import { ConfirmationModalLayout, toast } from "@opal/layouts";
-import { SvgArrowUpRight, SvgXCircle } from "@opal/icons";
+import { SvgArrowUpRight, SvgTrash, SvgXCircle } from "@opal/icons";
 import { deleteIntegration } from "@/lib/integrations/svc";
 import type { AdminIntegration } from "@/lib/integrations/types";
 import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
@@ -81,13 +81,13 @@ export default function IntegrationAdminMenu({
         <>
           {integration.can_delete && (
             <Button
-              variant="danger"
-              prominence="secondary"
+              prominence="tertiary"
+              icon={SvgTrash}
               disabled={busy}
+              aria-label={t("delete.label")}
+              tooltip={t("delete.label")}
               onClick={() => setConfirmDelete(true)}
-            >
-              {t("delete.label")}
-            </Button>
+            />
           )}
         </>
       ) : (

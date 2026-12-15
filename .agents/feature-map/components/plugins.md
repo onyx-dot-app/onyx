@@ -35,7 +35,7 @@ Group or user restriction needs EE.
   `AdminIntegration.setup_reason` or for a catalog entry, which opens the
   Configuration tab or the entry's setup page; for a user who cannot set it up,
   the Needs setup badge; else the access select of `AdminIntegration.state`
-  (`sections/integrations/IntegrationAccessSetting.tsx`: Not available (the
+  (`sections/integrations/IntegrationAccessSetting.tsx`: Restricted (the
   state `off`), Available or Required; a global action manager changes it through
   `PUT /admin/integrations/{id}/availability`). The sort applies to the
   integrations and puts the rows that need setup first; the catalog entry
@@ -136,8 +136,9 @@ Group or user restriction needs EE.
   `oauth_client` with provider mode `onyx`, on sends provider mode
   `discovery` with the client; an entry with no client to choose sends none,
   and the sign-in registers one); and, for a global action manager, the
-  access select (a scoped manager's integration starts Off, given to that
-  manager). Set up posts
+  access select (`IntegrationAccessFields`; Required is off while one
+  organization account signs in after Add; a scoped manager's integration
+  starts Off, given to that manager). Set up posts
   `POST /admin/integrations`
   with `config.catalog_key` and `config.products` and opens the Actions tab. The
   admin integration page (`sections/integrations/IntegrationDetailPage.tsx`)
@@ -145,21 +146,29 @@ Group or user restriction needs EE.
   place of the list; `web/src/app/admin/integrations/layout.tsx` keeps that
   page mounted; its header shows the admin state badge. Every integration is
   the organization's: only action managers add one, and the add form has no
-  owner choice. A plugin holds skills only. For a user who manages it, the
-  Overview tab holds who gets the integration
-  (`sections/integrations/IntegrationAccessSection.tsx`): the access for
-  everyone (only when `access_scope.can_set_company_access`), Group Access
-  (`SkillGroupAccess`, whose skill sharing choices the section maps to the
-  availability states; the groups that `access_scope.group_ids` allows) and
-  the users that get it as Available (`AddPeoplePicker`, from
+  owner choice. A plugin holds skills only. The Overview tab sums up the
+  access, with Edit access to Configuration for a user who manages it. The
+  Configuration tab ends with who gets the integration
+  (`sections/integrations/IntegrationAccessSection.tsx`, its own Save and
+  `useUnsavedChangesGuard`, over
+  `IntegrationAccessFields`): the access for everyone (only when
+  `access_scope.can_set_company_access`), Groups and Users. Both are one
+  `IntegrationAccessFields:AccessList`: a label, a slot one pill row tall
+  that holds opal `Tag`s or the empty text, and an `AddPeoplePicker` below.
+  A group pill reads "Sales · Available" and opens a `Dropdown` picker of
+  Restricted, Available and Required; its remove button drops the setting.
+  The groups that `access_scope.group_ids` allows can be added. A user pill
+  is the email, for each stored or staged grant (`AddPeoplePicker`, from
   `GET /users?manageable_for=manage:actions`: a scoped manager gets itself
-  and the members of the groups it manages). A scoped manager sees the
-  group rows and user grants outside its scope read-only
-  (`SkillGroupAccess` `readOnlyGroupIds`), and Save keeps them. Save sends
+  and the members of the groups it manages; shown only while the access for
+  everyone or a group is Restricted, or a grant is stored or staged). A
+  scoped manager sees the group pills and user grants outside its scope
+  read-only, with no remove or menu, and Save keeps them. Save sends
   `PUT /admin/integrations/{id}/availability` `{state, group_settings,
   added_user_ids, removed_user_ids}` in one write, with only this admin's
-  own changes (`state` only when Everyone changed); a user who cannot
-  change them reads them as facts. While the organization connection is not set up (a missing client
+  own changes (`state` only when Everyone changed). A user who can see the
+  integration but cannot manage it gets the section read-only: the same group
+  and user pills, with no Save and no user or group fetch. While the organization connection is not set up (a missing client
   or header template, or a shared sign-in with no organization connection),
   the section says that more access comes after the setup, and its controls
   stay on: the server refuses only a change that gives more access than now,
@@ -771,7 +780,7 @@ only the configuration of a chat that does not exist yet.
    admin default row and the agent's `default` setting.
 7. `no-workspace-enable-from-url` **A URL never turns an integration on.**
    The admin access write (`PUT /admin/integrations/{id}/availability`,
-   from the State select and the Overview tab's access section) changes who
+   from the State select and the Configuration tab's Access section) changes who
    can use the integration. A member's sign-in and the member's switch turn
    it on or off for that member. A query flag alone must never enable tools
    for the whole workspace.

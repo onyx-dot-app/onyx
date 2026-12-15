@@ -70,15 +70,16 @@ type TagRemovableProps = TagBaseProps & {
 /**
  * Clickable chip: a button. As a popover or dropdown trigger it shows the
  * hover look while open, as `Button` does; with `aria-pressed` it is a filter
- * toggle, inverted while pressed.
+ * toggle, inverted while pressed. With `onRemove`, the title is the button
+ * and the remove button follows it, so a chip can open a menu and be removed.
  */
 type TagButtonProps = TagBaseProps & {
   ref?: React.Ref<HTMLButtonElement>;
   onClick: React.MouseEventHandler<HTMLButtonElement>;
   /** A trigger stays operable. */
   disabled?: never;
-  onRemove?: never;
-  removeInTabOrder?: never;
+  onRemove?: () => void;
+  removeInTabOrder?: boolean;
 };
 
 type TagProps = TagStaticProps | TagRemovableProps | TagButtonProps;
@@ -127,35 +128,37 @@ function Tag(props: TagProps) {
         } as React.CSSProperties)
       : undefined;
 
+  const label = (
+    <Content
+      font="secondary-action"
+      width="fit"
+      color="interactive"
+      icon={icon}
+      title={title}
+      titleMaxLines={1}
+      auxIcon={error ? "warning" : undefined}
+    />
+  );
+  const removeButton = removable && !disabled && (
+    <Button
+      data-opal-tag-remove=""
+      icon={SvgX}
+      prominence="internal"
+      size="2xs"
+      tabIndex={props.removeInTabOrder === false ? -1 : undefined}
+      aria-label={
+        typeof title === "string" ? strings.removeItem(title) : strings.remove
+      }
+      onClick={(event) => {
+        event.stopPropagation();
+        onRemove();
+      }}
+    />
+  );
   const content = (
     <>
-      <Content
-        font="secondary-action"
-        width="fit"
-        color="interactive"
-        icon={icon}
-        title={title}
-        titleMaxLines={1}
-        auxIcon={error ? "warning" : undefined}
-      />
-      {removable && !disabled && (
-        <Button
-          data-opal-tag-remove=""
-          icon={SvgX}
-          prominence="internal"
-          size="2xs"
-          tabIndex={props.removeInTabOrder === false ? -1 : undefined}
-          aria-label={
-            typeof title === "string"
-              ? strings.removeItem(title)
-              : strings.remove
-          }
-          onClick={(event) => {
-            event.stopPropagation();
-            onRemove();
-          }}
-        />
-      )}
+      {label}
+      {removeButton}
     </>
   );
 
@@ -169,6 +172,35 @@ function Tag(props: TagProps) {
       : "rest";
     const pressed = rest["aria-pressed"];
     const { ref: buttonRef, onClick } = props;
+    if (removable) {
+      return (
+        <Tooltip tooltip={tooltip} side="top">
+          <Interactive.Stateless
+            variant="default"
+            prominence="secondary"
+            interaction={interaction}
+          >
+            <div
+              className="opal-tag"
+              style={iconColorStyle}
+              data-trigger=""
+              {...dataAttrs}
+            >
+              <button
+                ref={buttonRef}
+                type="button"
+                {...rest}
+                className="opal-tag-trigger"
+                onClick={onClick}
+              >
+                {label}
+              </button>
+              {removeButton}
+            </div>
+          </Interactive.Stateless>
+        </Tooltip>
+      );
+    }
     const button = (
       <button
         ref={buttonRef}
