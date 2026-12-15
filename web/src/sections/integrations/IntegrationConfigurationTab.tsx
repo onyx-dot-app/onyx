@@ -343,7 +343,8 @@ export default function IntegrationConfigurationTab({
       if (config) setSelectedProducts(null);
       if (part === "advanced") {
         setTransport(null);
-        setAdvanced(null);
+        // With a new client, the Sign-in save sends the Advanced values.
+        if (signInFields) setAdvanced(null);
       }
       if (signInPart) {
         setSignIn(null);

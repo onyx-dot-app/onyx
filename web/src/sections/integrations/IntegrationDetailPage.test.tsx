@@ -3691,6 +3691,76 @@ test("a new Machine to Machine client ID saves with the Advanced scopes", async 
   );
 });
 
+test("a transport save keeps the Advanced scopes of a new client for the sign-in save", async () => {
+  const detail = makeDetail({
+    auth_mode: "shared",
+    auth_method: "client_credentials",
+    oauth_client: {
+      provider_mode: "manual",
+      authorization_url: "",
+      token_url: "https://auth.example.com/token",
+      scopes: ["mcp:tools"],
+      additional_params: null,
+      pkce: null,
+      token_endpoint_auth_method: null,
+      client_id: "client-1",
+      client_secret: "abcd...wxyz",
+    },
+    header_template: null,
+    credential_fields: [],
+    organization_status: {
+      state: "connected",
+      reason: null,
+      uses_organization_connection: false,
+    },
+  });
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: detail,
+    [`PATCH ${URL_DETAIL}`]: detail,
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  const clientId = await view.findByRole("textbox", {
+    name: copy.signIn.oauth.clientId,
+  });
+  await u.clear(clientId);
+  await u.type(clientId, "client-2");
+  await openAdvanced(u, view);
+  const scopes = view.getByRole("textbox", {
+    name: copy.signIn.oauth.scopes.title,
+  });
+  await u.clear(scopes);
+  await u.type(scopes, "mcp:admin");
+  await u.click(
+    view.getByRole("combobox", { name: copy.add.mcp.transport.title })
+  );
+  await u.click(
+    screen.getByRole("option", { name: copy.add.mcp.transport.sse })
+  );
+  await u.click(
+    view.getByRole("button", { name: "Save the advanced settings" })
+  );
+  const patches = () =>
+    fetchMock.mock.calls
+      .filter(
+        ([input, init]) =>
+          String(input) === URL_DETAIL && init?.method === "PATCH"
+      )
+      .map(([, init]) => JSON.parse(String(init?.body)));
+  await waitFor(() => expect(patches()).toHaveLength(1));
+  expect(patches()[0]).not.toHaveProperty("oauth_client");
+
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
+
+  await waitFor(() => expect(patches()).toHaveLength(2));
+  expect(patches()[1]).toMatchObject({
+    oauth_client: { client_id: "client-2", scopes: ["mcp:admin"] },
+  });
+});
+
 test("client credentials get a new organization token and cannot disconnect", async () => {
   const shared = makeDetail({
     auth_mode: "shared",

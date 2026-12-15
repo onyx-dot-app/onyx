@@ -365,7 +365,8 @@ export default function IntegrationActionsTab({
               ? t("alwaysAsks")
               : row.description || undefined
           }
-          descriptionMaxLines={2}
+          descriptionMaxLines={1}
+          descriptionOverflowTooltip
           badge={
             row.action.read_only === true
               ? { title: t("badge.readOnly") }
