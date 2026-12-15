@@ -244,7 +244,7 @@ class ImageResolverTests(unittest.TestCase):
                 "unknown",
                 "Could not read the current stable Chrome version",
             ),
-            ("stale browser", "matching", "158.0.0.0", "is not current stable"),
+            ("stale browser", "matching", "158.0.0.0", "is older than current stable"),
         ):
             with self.subTest(name):
                 result = audit_browser(
@@ -257,6 +257,24 @@ class ImageResolverTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn(diagnostic, result.stderr)
                 self.assertNotIn("grype ran", result.stderr)
+
+    def test_the_stable_chrome_check_accepts_stable_or_newer(self) -> None:
+        for stable, passes in (
+            ("157.0.8103.38", True),
+            ("157.0.8103.9", True),
+            ("156.0.9999.99", True),
+            ("157.0.8103.40", False),
+            ("158.0.0.0", False),
+        ):
+            with self.subTest(stable=stable):
+                result = audit_browser(
+                    "157.0.8103.38",
+                    SANDBOX_BROWSER,
+                    "--require-stable",
+                    stable=stable,
+                )
+                self.assertEqual(result.returncode == 0, passes, result.stderr)
+                self.assertEqual("grype ran" in result.stderr, passes)
 
     def test_the_stable_chrome_check_is_opt_in(self) -> None:
         for flags, passes in (((), True), (("--require-stable",), False)):
