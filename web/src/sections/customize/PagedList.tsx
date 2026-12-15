@@ -10,10 +10,6 @@ interface PagedListProps<TItem> {
   pageSize?: number;
   /** A new value goes back to the first page, as a new search does. */
   resetKey?: string;
-  /** The shown page, for a caller that keeps it while the list is away.
-   * Left out, the list keeps its own. */
-  page?: number;
-  onPageChange?: (page: number) => void;
   /** Renders the items of the shown page. */
   children: (items: readonly TItem[]) => ReactNode;
 }
@@ -24,8 +20,6 @@ export default function PagedList<TItem>({
   items,
   pageSize = LIST_PAGE_SIZE,
   resetKey,
-  page,
-  onPageChange,
   children,
 }: PagedListProps<TItem>) {
   const [shown, setShown] = useState({ page: 1, resetKey });
@@ -34,8 +28,8 @@ export default function PagedList<TItem>({
   if (shown.resetKey !== resetKey) setShown({ page: 1, resetKey });
   const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
   // The list can shrink under the shown page, as a search narrows it.
-  const ownPage = shown.resetKey === resetKey ? shown.page : 1;
-  const currentPage = Math.min(page ?? ownPage, totalPages);
+  const currentPage =
+    shown.resetKey === resetKey ? Math.min(shown.page, totalPages) : 1;
   const start = (currentPage - 1) * pageSize;
   return (
     <>
@@ -48,10 +42,7 @@ export default function PagedList<TItem>({
           totalPages={totalPages}
           pageSize={pageSize}
           totalItems={items.length}
-          onChange={(next) => {
-            setShown({ page: next, resetKey });
-            onPageChange?.(next);
-          }}
+          onChange={(page) => setShown({ page, resetKey })}
         />
       )}
     </>

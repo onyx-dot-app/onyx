@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { render, screen, setupUser } from "@tests/setup/test-utils";
 import PagedList from "@/sections/customize/PagedList";
 
@@ -52,32 +51,6 @@ test("a list that shrinks under the shown page falls back to its last page", asy
   rerender(<List items={names(12)} />);
 
   expect(shownNames()).toEqual(["plugin-11", "plugin-12"]);
-});
-
-test("a caller that keeps the page gets the list back on it", async () => {
-  const user = setupUser();
-  function Kept({ open }: { open: boolean }) {
-    const [page, setPage] = useState(1);
-    return open ? (
-      <PagedList items={names(25)} page={page} onPageChange={setPage}>
-        {(shown) => (
-          <ul>
-            {shown.map((name) => (
-              <li key={name}>{name}</li>
-            ))}
-          </ul>
-        )}
-      </PagedList>
-    ) : null;
-  }
-  const { rerender } = render(<Kept open />);
-  await user.click(screen.getByRole("button", { name: "Next page" }));
-  expect(shownNames()).toEqual(names(25).slice(10, 20));
-
-  rerender(<Kept open={false} />);
-  rerender(<Kept open />);
-
-  expect(shownNames()).toEqual(names(25).slice(10, 20));
 });
 
 test("a new search goes back to the first page", async () => {

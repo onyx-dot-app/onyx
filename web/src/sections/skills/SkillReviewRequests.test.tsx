@@ -401,14 +401,40 @@ describe("SkillReviewRequests", () => {
     await user.click(
       await screen.findByRole("button", { name: "Review skill-12" })
     );
-    await user.click(
-      within(await screen.findByRole("dialog")).getByRole("button", {
-        name: "Close",
-      })
-    );
+    const review = await screen.findByRole("dialog");
+    // A review beside the list closes the list with it in a browser, which
+    // jsdom does not show. Stacked on the list, it leaves the list open.
+    expect(review).toHaveAttribute("data-nested");
+    await user.click(within(review).getByRole("button", { name: "Close" }));
 
     expect(await screen.findByText("skill-12")).toBeVisible();
     expect(screen.queryByText("skill-10")).not.toBeInTheDocument();
+  });
+
+  it("sorts every request, not only the shown page", async () => {
+    const user = setupUser();
+    const many = Array.from({ length: 12 }, (_, index) =>
+      request({
+        skill_id: `skill-${index + 1}`,
+        name: `skill-${String(index + 1).padStart(2, "0")}`,
+        version_id: `version-${index + 1}`,
+      })
+    );
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === "/api/plugins/review-requests") return many;
+      throw new Error(`unexpected ${url}`);
+    });
+    render(<SkillReviewRequests onReviewed={jest.fn()} />);
+    await openRequests();
+    expect(await screen.findByText("skill-01")).toBeVisible();
+
+    // One click sorts up, which is the given order. A second sorts down.
+    const header = screen.getByRole("columnheader", { name: /Skill/ });
+    await user.click(within(header).getByRole("button"));
+    await user.click(within(header).getByRole("button"));
+
+    expect(await screen.findByText("skill-12")).toBeVisible();
+    expect(screen.queryByText("skill-01")).not.toBeInTheDocument();
   });
 
   it("goes back from the deny step to the review", async () => {
