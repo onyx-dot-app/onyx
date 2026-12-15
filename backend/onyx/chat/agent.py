@@ -1,6 +1,7 @@
 import time
 from collections.abc import Callable, Mapping, Sequence
 from functools import partial
+from uuid import UUID
 
 from pydantic import JsonValue
 
@@ -224,6 +225,7 @@ class ChatFeature(AgentFeature):
         attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
         agent_types: Sequence[AgentType] = (),
         definition: AgentDefinition | None = None,
+        chat_session_id: UUID | None = None,
     ) -> None:
         """`messages` is the history that the agent starts with. Only a root
         agent gets a question tool and the scheduled task tools:
@@ -237,8 +239,10 @@ class ChatFeature(AgentFeature):
         for the date in the prompt and for new tasks. `agent_types`: the
         typed agents the spawn tool can start. `definition`: the agent's own
         type, which bounds its tools and steps and gives its prompt. Its
-        children are not bounded by it."""
+        children are not bounded by it. `chat_session_id`: the chat whose
+        files the tools can use (`ToolContext.chat_session_id`)."""
         self.llm = llm
+        self.chat_session_id = chat_session_id
         self.definition = definition
         if definition is not None:
             tools = [tool for tool in tools if definition.offers(_names(tool.name))]
@@ -653,6 +657,7 @@ class ChatFeature(AgentFeature):
             sandbox_read_file=self.sandbox_turn.read_vm_file
             if self.sandbox_turn is not None
             else None,
+            chat_session_id=self.chat_session_id,
             shows_command_approvals=self.shows_command_approvals,
             ask_to_connect=self._ask_to_connect,
         )
@@ -898,6 +903,7 @@ def build_chat_agent(
         if with_subagents
         else (),
         definition=definition,
+        chat_session_id=setup.chat_session_id,
         can_spawn=depth < MAX_CHILD_DEPTH,
         is_subagent=is_subagent,
         messages=state.messages,

@@ -8,16 +8,20 @@ observer.
 """
 
 import json
+import posixpath
 import threading
 import time
 import weakref
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from concurrent.futures import Future
 from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from functools import partial
+from io import BytesIO
 from typing import Literal, cast
 
 import pydantic_monty
+from PIL import Image
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from onyx.agents.models import ReleaseFailed, ToolResultAmendment
@@ -40,6 +44,8 @@ from onyx.agents.tools import (
 )
 from onyx.chat.tool_results import merged_chat_files
 from onyx.context.search.models import SearchDocsResponse
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.file_store.utils import save_chat_output_file
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal, cancellation_scope
 from onyx.llm.models import (
     Message,
@@ -88,6 +94,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     SavedCodeCell,
     SavedObserver,
     SavedProgram,
+    ShownImage,
     StoreCommit,
     StoreSnapshot,
     code_mode_results,
@@ -105,6 +112,7 @@ from onyx.tools.tool_implementations.code_mode.sandbox import (
     AWAITS_INPUT,
     BUSY_MESSAGE,
     CHECKOUT_POLL_SECONDS,
+    IMAGE_FUNCTION,
     MAX_RUNNING_CELLS,
     StdoutCollector,
     execute_program,
@@ -126,6 +134,13 @@ from onyx.tools.tool_implementations.code_mode.stubs import (
     program_value,
     tool_arguments,
 )
+from onyx.tools.tool_implementations.mcp.file_references import (
+    MCP_FILE_MAX_BYTES,
+    FileReferenceError,
+    chat_file_record,
+    read_file_reference,
+)
+from onyx.tools.tool_implementations.mcp.results import MAX_MCP_IMAGES_PER_REQUEST
 from onyx.tools.tool_implementations.sandbox.models import (
     CommandApprovalRequest,
     CommandApprovalResolved,
@@ -764,6 +779,11 @@ class CodeCell:
         # next observer while none is attached.
         self._window = 0
         self._stdout = self._collector()
+        # The images that image() showed in the window.
+        self._images: list[ShownImage] = []
+        # The image() calls of the program in this process; their number
+        # bounds the threads that they start.
+        self._image_calls = 0
         self._events: list[CellEvent] = []
         self._progress_events = 0
         self._pending_stdout: list[str] = []
@@ -842,6 +862,7 @@ class CodeCell:
         self._saved_chars = saved.saved_chars
         self._window = saved.window
         self._stdout.write(saved.stdout)
+        self._images = list(saved.images)
         self._observations = saved.observations
         if saved.observer is not None:
             self._waiting = CellObserver(
@@ -903,6 +924,7 @@ class CodeCell:
                 requests=dict(self._requests),
                 saved_chars=self._saved_chars,
                 stdout=self._stdout.text,
+                images=list(self._images),
                 lost_store_writes=self._lost_store_writes,
                 store=store.snapshot,
                 store_writes=store.writes,
@@ -1181,6 +1203,7 @@ class CodeCell:
             calls=self._window_calls(final=True),
             commit=self._commit,
             tool_call_count=len(self._calls),
+            images=self._images,
             result=None if ended is None else ended.result,
             error=None if ended is None else ended.error,
         )
@@ -1329,6 +1352,7 @@ class CodeCell:
             calls=self._window_calls(final=final),
             commit=self._commit,
             tool_call_count=len(self._calls),
+            images=self._images,
             lost_store_writes=self._lost_store_writes if observer.number == 0 else None,
         )
         cut = ObservationCut(
@@ -1343,6 +1367,7 @@ class CodeCell:
         )
         self._window += 1
         self._stdout = self._collector()
+        self._images = []
         self._progress_events = 0
         self._observer = None
         if end is not None or final:
@@ -1500,7 +1525,10 @@ class CodeCell:
                 stubs=program.stubs.program_text(program.code),
                 function_names=frozenset(program.stubs.functions),
                 plain_functions=store.functions,
-                async_functions=program.stubs.async_functions,
+                async_functions={
+                    **program.stubs.async_functions,
+                    IMAGE_FUNCTION: self._image,
+                },
                 global_values=program.stubs.global_values,
                 handler=self._call,
                 cancellation=self._stopping,
@@ -1675,6 +1703,81 @@ class CodeCell:
             if self._observer is not None:
                 self._yielded = self._take(self._observer, final=False)
                 self._changed.notify_all()
+
+    def _image(self, ref: object) -> Future[str]:
+        """Answer a program's image() call: the model gets the image that
+        `ref` names with the observation of the window in which it is shown.
+        A file of the chat shows as it is; a file in the VM is saved as a
+        chat file first. The reads run on a thread of their own."""
+        if not isinstance(ref, str) or not ref.strip():
+            raise TypeError(
+                "image() takes the ID of a file of this chat or the path of a "
+                "file in your VM, as a str."
+            )
+        if self._image_calls >= MAX_MCP_IMAGES_PER_REQUEST:
+            raise ValueError(
+                f"A program can show at most {MAX_MCP_IMAGES_PER_REQUEST} images."
+            )
+        self._image_calls += 1
+        reference = ref.strip()
+        with self._lock:
+            context = self._context
+
+        def show() -> str:
+            chat_session_id = context.chat_session_id
+            if chat_session_id is None:
+                raise ValueError("This chat cannot keep files, so it shows no images.")
+            content = b""
+            try:
+                with get_session_with_current_tenant() as db_session:
+                    record = chat_file_record(reference, chat_session_id, db_session)
+                    found = (
+                        None if record is None else (record.file_id, record.file_type)
+                    )
+                if found is None:
+                    content = read_file_reference(
+                        reference,
+                        MCP_FILE_MAX_BYTES,
+                        chat_session_id=None,
+                        sandbox_read_file=context.sandbox_read_file,
+                    )
+            except FileReferenceError as error:
+                raise ValueError(str(error)) from error
+            mime_type = ""
+            if found is not None:
+                mime_type = found[1]
+            else:
+                try:
+                    with Image.open(BytesIO(content)) as opened:
+                        mime_type = Image.MIME.get(opened.format or "", "")
+                except OSError:
+                    pass
+            if not mime_type.startswith("image/"):
+                raise ValueError(
+                    f"{reference!r} is not an image"
+                    + (f" but a {mime_type} file." if mime_type else ".")
+                )
+            shown = (
+                ShownImage(file_id=found[0])
+                if found is not None
+                else ShownImage(
+                    file_id=save_chat_output_file(
+                        content,
+                        display_name=posixpath.basename(reference),
+                        file_type=mime_type,
+                        chat_session_id=chat_session_id,
+                    ),
+                    saved=True,
+                )
+            )
+            with self._lock:
+                if not self._closed and all(
+                    image.file_id != shown.file_id for image in self._images
+                ):
+                    self._images.append(shown)
+            return shown.file_id
+
+        return start_thread_future(show, name="code-mode-image")
 
     def _call(self, external: ExternalCall) -> object:
         with self._lock:

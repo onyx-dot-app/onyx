@@ -1078,6 +1078,7 @@ def bind_run_store(
             restore_chat_agent,
             llm=llm,
             tools=tools,
+            chat_session_id=setup.chat_session_id,
             user_identity=setup.user_identity,
             use_memories=setup.use_memories,
             on_root_drained=on_root_drained,

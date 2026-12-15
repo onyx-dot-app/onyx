@@ -221,6 +221,16 @@ class DiscardedWrites(BaseModel):
         return f"Store writes discarded because {self.reason}: {', '.join(self.keys)}."
 
 
+class ShownImage(BaseModel):
+    """An image that a program showed to the model with image()."""
+
+    model_config = ConfigDict(frozen=True)
+
+    file_id: str
+    # image() saved the file from the VM, so the chat's delete deletes it.
+    saved: bool = False
+
+
 class CellWindow(BaseModel):
     """What a cell did in one time window."""
 
@@ -236,6 +246,9 @@ class CellWindow(BaseModel):
     # that is not JSON data or is too large gives `error` instead.
     result: str | None = None
     error: str | None = None
+    # The images that the program showed with image() in the window, in
+    # order. The model gets them with the observation (chat/tool_images.py).
+    images: list[ShownImage] = Field(default_factory=list)
 
 
 # `suspended`: the run paused, for example to wait for a subagent.
@@ -645,6 +658,7 @@ class SavedCodeCell(BaseModel):
     requests: dict[int, NestedInputRequest]
     saved_chars: int
     stdout: str
+    images: list[ShownImage] = Field(default_factory=list)
     lost_store_writes: LostStoreWrites | None
     # The store that the program started with, and its writes since.
     store: StoreSnapshot

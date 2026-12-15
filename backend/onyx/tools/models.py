@@ -699,6 +699,8 @@ class ToolContext(BaseModel):
     sandbox_read_file: Callable[[str, int], bytes] | None = Field(
         default=None, exclude=True
     )
+    # The chat whose files a tool can name by ID; None outside a chat.
+    chat_session_id: UUID | None = None
     called_name: Callable[[str], str] = Field(default=str, exclude=True)
     # A client shows the call's progress as it streams, so an app request of
     # a VM command can wait for an approval card (sandbox/command_approvals.py).

@@ -19,11 +19,14 @@ from collections.abc import Callable, Iterable
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy.orm import Session
+
 from onyx.chat.files import chat_session_stored_file_ids
 from onyx.db.access import is_chat_output_file_of_session
 from onyx.db.chat import get_chat_session_by_id
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.file_record import get_filerecord_by_file_id_optional
+from onyx.db.models import FileRecord
 from onyx.db.user_file import get_file_id_by_user_file_id
 from onyx.file_store.file_store import get_default_file_store
 from onyx.server.features.sandbox.harness_base import (
@@ -322,34 +325,41 @@ def _shown(reference: str) -> str:
     return reference[: _SHOWN_REFERENCE_CHARS - 1] + "…"
 
 
+def chat_file_record(
+    reference: str, chat_session_id: UUID, db_session: Session
+) -> FileRecord | None:
+    """The record of a file of the chat: a tool output file with the chat's
+    session stamp, a file that the chat published, or a file of
+    `chat_session_stored_file_ids`. None for any other reference."""
+    try:
+        chat_session = get_chat_session_by_id(
+            chat_session_id, user_id=None, db_session=db_session
+        )
+    except ValueError as e:
+        raise FileReferenceError(
+            "This chat is deleted, so Onyx cannot read its files."
+        ) from e
+    if len(reference) > _MAX_FILE_ID_CHARS:
+        return None
+    stored_id = get_file_id_by_user_file_id(reference, db_session) or reference
+    return (
+        get_filerecord_by_file_id_optional(stored_id, db_session)
+        if is_chat_output_file_of_session(db_session, stored_id, chat_session.id)
+        or stored_id
+        in chat_session_stored_file_ids(
+            chat_session, db_session, attachments_only=False
+        )
+        else None
+    )
+
+
 def _read_chat_file(
     reference: str, chat_session_id: UUID, max_bytes: int
 ) -> bytes | None:
-    """A file of the chat: a tool output file with the chat's session stamp,
-    a file that the chat published, or a file of
-    `chat_session_stored_file_ids`. None for any other reference."""
+    """The content of a file of the chat (`chat_file_record`), or None."""
     store = get_default_file_store()
     with get_session_with_current_tenant() as db_session:
-        try:
-            chat_session = get_chat_session_by_id(
-                chat_session_id, user_id=None, db_session=db_session
-            )
-        except ValueError as e:
-            raise FileReferenceError(
-                "This chat is deleted, so Onyx cannot read its files."
-            ) from e
-        if len(reference) > _MAX_FILE_ID_CHARS:
-            return None
-        stored_id = get_file_id_by_user_file_id(reference, db_session) or reference
-        record = (
-            get_filerecord_by_file_id_optional(stored_id, db_session)
-            if is_chat_output_file_of_session(db_session, stored_id, chat_session.id)
-            or stored_id
-            in chat_session_stored_file_ids(
-                chat_session, db_session, attachments_only=False
-            )
-            else None
-        )
+        record = chat_file_record(reference, chat_session_id, db_session)
         if record is None:
             return None
         stored_id = record.file_id

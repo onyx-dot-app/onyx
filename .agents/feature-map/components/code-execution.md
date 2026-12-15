@@ -36,7 +36,11 @@
   cells and wait calls stay hidden. A call that is still running when
   its cell yields shows as running until it ends or the response stops it.
   While a program works between calls, the timeline header reads "Working".
-  Images that a program generates show above the answer. Each program starts
+  Images that a program generates show above the answer. A program shows an
+  image to the model with `await image(ref)`: a chat file ID, such as an MCP
+  tool's `fileId` or a generated image's `file_id`, or a VM path. The images
+  of the tools that a program calls go to the model only through image().
+  Each program starts
   fresh; a program keeps JSON values for later programs of the chat, also in
   later messages, with `store()` and `load()`.
 - **Python runs only in the sandbox.** The Code Interpreter service, its
@@ -220,7 +224,10 @@ run / wait tools (code mode; a cell per program, a store per chat)
                                         MAX_CONCURRENT_TOOL_CALLS per cell and
                                         an equal share of MAX_TOOL_CALL_THREADS per process
                                         at once (the rest queue); store()/load()/yield_control() answered at
-                                        once; a sleep is a deadline in the run, no thread
+                                        once; image() (CodeCell._image) answers with a Future: it
+                                        reads and saves on its own thread, and the await waits
+                                        for it (at most MAX_MCP_IMAGES_PER_REQUEST per program);
+                                        a sleep is a deadline in the run, no thread
         FutureSnapshot                  no call or sleep finished: keep the worker and wait on
                                         an event (a call ends, a thread frees up, the cell's
                                         cancellation, a waiting program claims this worker);
@@ -1264,7 +1271,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     the program's stubs declare as `class tools`, so the type checker checks
     each call. Bare names stay free for the program's own functions, and a
     model does not read the functions as tools that it can call directly.
-    `store`, `load`, `yield_control`, the `ToolMatch` type and the shape's
+    `store`, `load`, `yield_control`, `image`, the `ToolMatch` type and the shape's
     search and describe functions (`tool_search` in the OpenAI shape;
     `search_tools` and `describe_tool` in the Claude shape) stay globals; a
     function can take one of their names, and only the result types that the
@@ -1290,7 +1297,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     `revised_prompt`), and the user sees the images without the program
     printing them; the observation lists each image's `file_id` and revised
     prompt (`tools/tool_implementations/code_mode/prompt.py:images_note`), so
-    a later message can edit it. Action preferences are advisory:
+    a later message can edit it, and `image(file_id)` shows it to the model. Action preferences are advisory:
     `build_chat_prompt` asks each offered tool for `Tool.operation_names`, and
     `CodeModeTool` answers with its functions, so the reminder names a nested
     tool as a function of the run tool (`execute_code`).
@@ -1372,10 +1379,21 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     `CustomToolCallSummary.call_result` carries the CallToolResult live, and is
     not saved or streamed; `tool_result` and `files` keep what the chat shows.
     It leaves out the bytes of image, audio and blob content
-    (`tools/tool_implementations/mcp/results.py:program_call_result`): a
-    program cannot show media to the model. In their place, each such block
-    has in `note` the same note as the direct call's `"media"`: the saved
-    file's name, or why the file was left out. `result_view` makes both, so
+    (`tools/tool_implementations/mcp/results.py:program_call_result`). In
+    their place, each such block has the saved file's ID in `fileId`, or in
+    `note` why Onyx did not save the file. `image(ref)`
+    (`tools/tool_implementations/code_mode/cells.py:CodeCell._image`) checks
+    `ref` with `tools/tool_implementations/mcp/file_references.py:chat_file_record`,
+    the check of MCP file arguments, so a program names only files of its
+    chat (`ToolContext.chat_session_id`). Another ref is a VM path: it is read
+    through `ToolContext.sandbox_read_file` and saved as a chat output file.
+    A file that is not an image raises ValueError in the program. The window
+    keeps each shown image as a `ShownImage` (`CellWindow.images`, and
+    `SavedCodeCell.images` while the program parks). `chat/tool_images.py:tool_images`
+    gives them to the model with the observation, or with the message that
+    the closing record amends, with the cap, markers and placement of tool
+    images. The chat's delete deletes a file that image() saved from the VM
+    (`db/chat.py:_tool_result_file_ids`). `result_view` makes both, so
     they agree. A program parked before a change to these values stops on
     resume (`tools/tool_implementations/code_mode/cells.py:PROGRAM_VERSION`, Monty version plus
     `_HOST_INTERFACE_VERSION`); bump that number with such a change. The stub types an MCP function as `CallToolResult`,

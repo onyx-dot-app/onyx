@@ -3,15 +3,22 @@
 import json
 import time
 from collections.abc import Callable
+from contextlib import nullcontext
 from datetime import datetime
+from io import BytesIO
+from types import SimpleNamespace
+from uuid import UUID
 
+import pytest
 from mcp.types import ElicitResult
+from PIL import Image
 from pydantic import JsonValue
 
 from onyx.agents.tools import ToolExecutionMode, ToolInvocation, ToolOutcome
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
 from onyx.llm.models import ToolDefinition, ToolResult
+from onyx.server.features.sandbox.harness_base import SandboxFileNotFoundError
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
     CodeModeExposure,
@@ -21,6 +28,7 @@ from onyx.tools.models import (
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
+from onyx.tools.tool_implementations.code_mode import cells as cells_module
 from onyx.tools.tool_implementations.code_mode.models import (
     SandboxLimits,
 )
@@ -275,3 +283,53 @@ def until(condition: Callable[[], bool], timeout: float = 10.0) -> None:
     while not condition():
         assert time.monotonic() < deadline, "the condition did not hold in time"
         time.sleep(0.01)
+
+
+CHAT_SESSION_ID = UUID(int=1)
+# The files of the chat for image(), by ID, with their MIME types.
+CHAT_FILE_TYPES = {"red-id": "image/png", "sales-id": "text/csv"}
+
+
+def _png() -> bytes:
+    buffer = BytesIO()
+    Image.new("RGB", (4, 4), "red").save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+VM_FILES = {"chart.png": _png(), "notes.txt": b"not an image"}
+
+
+def _read_vm_file(path: str, _max_bytes: int) -> bytes:
+    if path not in VM_FILES:
+        raise SandboxFileNotFoundError(path)
+    return VM_FILES[path]
+
+
+CHAT_CONTEXT = ToolContext(
+    chat_session_id=CHAT_SESSION_ID, sandbox_read_file=_read_vm_file
+)
+
+
+def patch_chat_files(monkeypatch: pytest.MonkeyPatch) -> list[tuple[bytes, str, str]]:
+    """Give image() the chat's files without a database; returns the
+    (content, name, MIME type) of each file that image() saves."""
+    saved: list[tuple[bytes, str, str]] = []
+
+    def record(
+        reference: str, chat_session_id: UUID, _db_session: object
+    ) -> SimpleNamespace | None:
+        if chat_session_id != CHAT_SESSION_ID or reference not in CHAT_FILE_TYPES:
+            return None
+        return SimpleNamespace(file_id=reference, file_type=CHAT_FILE_TYPES[reference])
+
+    def save(
+        content: bytes, *, display_name: str, file_type: str, chat_session_id: UUID
+    ) -> str:
+        assert chat_session_id == CHAT_SESSION_ID
+        saved.append((content, display_name, file_type))
+        return f"saved-{len(saved)}"
+
+    monkeypatch.setattr(cells_module, "get_session_with_current_tenant", nullcontext)
+    monkeypatch.setattr(cells_module, "chat_file_record", record)
+    monkeypatch.setattr(cells_module, "save_chat_output_file", save)
+    return saved

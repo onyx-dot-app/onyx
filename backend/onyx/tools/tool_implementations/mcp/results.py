@@ -64,8 +64,10 @@ MCP_IMAGE_EVICTION_STEP = 5
 FASTMCP_WRAP_RESULT_KEY = "x-fastmcp-wrap-result"
 _NAME_KEYS = ("filename", "fileName", "file_name", "name", "title")
 _MIME_KEYS = ("mimeType", "mime_type", "contentType", "content_type")
-# What the model reads about a saved image. It is saved and replayed to any
-# later model, so it does not say whether that model sees the image.
+# What the model reads about a saved image in the result of a direct call; a
+# program gets the file ID in `fileId` and shows the image with image(). It is
+# saved and replayed to any later model, so it does not say whether that model
+# sees the image.
 IMAGE_NOTE = (
     "The tool returned this image. Onyx saved it as a chat file, which the user "
     "can open. After the tool results comes the image, or a line that says why "
@@ -478,8 +480,8 @@ def program_call_result(
     block_notes: Mapping[int, str] | None = None,
 ) -> dict[str, JsonValue]:
     """The CallToolResult that code mode programs get, without media bytes
-    (a program cannot show media to the model) and without `_meta`, which is
-    for clients, not for the model. A media block that Onyx saved has the
+    (a program shows a saved image to the model with image(fileId)) and
+    without `_meta`, which is for clients, not for the model. A media block that Onyx saved has the
     saved file's ID in ``fileId``, by its index in ``block_file_ids``. A media
     block that Onyx did not save has the reason in ``note``, by its index in
     ``block_notes``. A null

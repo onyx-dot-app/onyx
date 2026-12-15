@@ -41,6 +41,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     ParkedProgram,
     SandboxLimits,
     SandboxResult,
+    ShownImage,
 )
 from onyx.tools.tool_implementations.code_mode.sandbox import BUSY_MESSAGE
 from onyx.tools.tool_implementations.code_mode.shapes import (
@@ -51,10 +52,13 @@ from onyx.tools.tool_implementations.sandbox.models import CommandApprovalReques
 from onyx.utils.threadpool_concurrency import start_thread_future
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 from tests.unit.onyx.tools.code_mode.fakes import (
+    CHAT_CONTEXT,
     LIMITS,
+    VM_FILES,
     FakeTool,
     FakeWebSearchTool,
     echo,
+    patch_chat_files,
     search,
     until,
 )
@@ -1062,3 +1066,79 @@ def test_a_cell_that_ends_after_its_closing_record_commits_nothing(
     ]
     restored = Response(history=saved)
     assert _details(restored.run("[load('a'), load('b')]\n")).result == "[None, 2]"
+
+
+def test_image_shows_a_chat_image_with_the_observation_and_returns_its_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    saved_files = patch_chat_files(monkeypatch)
+    response = Response()
+
+    details = _details(
+        response.run("print(await image('red-id'))\n", context=CHAT_CONTEXT)
+    )
+
+    assert details.stdout == "red-id\n"
+    assert details.images == [ShownImage(file_id="red-id")]
+    assert saved_files == []
+
+
+def test_image_saves_an_image_of_the_vm_as_a_chat_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    saved_files = patch_chat_files(monkeypatch)
+    response = Response()
+
+    details = _details(
+        response.run(
+            "print(await image('chart.png'))\n"
+            "try:\n    await image('notes.txt')\n"
+            "except ValueError as error:\n    print(error)\n",
+            context=CHAT_CONTEXT,
+        )
+    )
+
+    assert details.stdout == "saved-1\n'notes.txt' is not an image.\n"
+    assert details.images == [ShownImage(file_id="saved-1", saved=True)]
+    assert saved_files == [(VM_FILES["chart.png"], "chart.png", "image/png")]
+
+
+def test_image_raises_for_a_file_that_is_not_an_image_of_the_chat(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    saved_files = patch_chat_files(monkeypatch)
+    response = Response()
+
+    details = _details(
+        response.run(
+            "for ref in ['sales-id', 'other-chat-id']:\n"
+            "    try:\n        await image(ref)\n"
+            "    except ValueError as error:\n        print(error)\n",
+            context=CHAT_CONTEXT,
+        )
+    )
+
+    first, second = details.stdout.splitlines()
+    assert first == "'sales-id' is not an image but a text/csv file."
+    assert second.startswith(
+        "No file of this chat or the VM has the reference 'other-chat-id'."
+    )
+    assert details.images == []
+    assert saved_files == []
+
+
+def test_an_image_shown_after_the_last_observation_goes_in_the_closing_record(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    patch_chat_files(monkeypatch)
+    response = Response()
+    first = response.run(
+        "yield_control()\nawait image('red-id')\n", context=CHAT_CONTEXT
+    )
+    assert _details(first).images == []
+    until(lambda: response.ended(1))
+
+    closing = _details(response.finish()["call_1"]).closing
+
+    assert closing is not None
+    assert closing.images == [ShownImage(file_id="red-id")]

@@ -102,6 +102,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     CellClosing,
     CodeModeExecutionResult,
     SavedCodeCell,
+    ShownImage,
 )
 from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
@@ -112,7 +113,13 @@ from onyx.tools.tool_implementations.question.models import (
 )
 from onyx.tracing.flows import LLMFlow
 from tests.unit.onyx.agents.fakes import FakeModelClient
-from tests.unit.onyx.tools.code_mode.fakes import LIMITS, FakeTool, until
+from tests.unit.onyx.tools.code_mode.fakes import (
+    CHAT_CONTEXT,
+    LIMITS,
+    FakeTool,
+    patch_chat_files,
+    until,
+)
 
 # The default memory limit: a dump fits within its share of it.
 PARKING_LIMITS = LIMITS.model_copy(update={"max_memory_bytes": 128 * 1024 * 1024})
@@ -239,6 +246,7 @@ class Agents:
         self.overrides: ResolvedArgumentOverrides | None = None
         # The integration action that `send` runs.
         self.send_action: IntegrationActionRef | None = None
+        self.context = ToolContext()
 
     def send(self, invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
         self.sent.append(invocation.arguments["value"])
@@ -278,8 +286,8 @@ class Agents:
             agent_id="agent",
             state=state,
             tools=[
-                execute.bind(ToolContext),
-                WaitCodeTool(cells, execute.program).bind(ToolContext),
+                execute.bind(lambda: self.context),
+                WaitCodeTool(cells, execute.program).bind(lambda: self.context),
             ],
             feature=CellsFeature(
                 cells, before_tool_call=_ask_for_send, prepare_tool_result=self.prepare
@@ -351,6 +359,37 @@ def test_a_program_parks_and_another_agent_continues_it(approved: bool) -> None:
     else:
         assert agents.sent == []
         assert "rejected" in output
+
+
+def test_an_image_shown_before_a_park_stays_with_its_observation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    patch_chat_files(monkeypatch)
+    agents = Agents(
+        _execute(
+            "program",
+            "await image('red-id')\nr = await tools.send(value='x')\nprint(r)",
+        )
+    )
+    agents.context = CHAT_CONTEXT
+    run = agents.agent().start(max_steps=3, messages=[UserMessage(content="Go")])
+    _suspended(run)
+
+    checkpoint = _transferred(run)
+    agent = agents.agent(checkpoint.agent_state)
+    resumed = agent.resume(
+        checkpoint.run_state, answers=[_answer(InputDecision.APPROVE)]
+    )
+    resumed.result(timeout=20)
+    assert resumed.wait_for_idle(10)
+
+    [details] = [
+        message.details
+        for message in agent.state.messages
+        if isinstance(message, ToolResultMessage) and message.tool_call_id == "program"
+    ]
+    assert isinstance(details, CodeModeExecutionResult)
+    assert details.images == [ShownImage(file_id="red-id")]
 
 
 def test_parking_waits_for_a_running_call_of_the_program() -> None:

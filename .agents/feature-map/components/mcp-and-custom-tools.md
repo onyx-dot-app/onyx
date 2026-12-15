@@ -1377,8 +1377,8 @@ default agent, is Blocked.
     (`file_store/utils.py:save_chat_output_file`, stamped with the chat
     session, so only the chat's readers open them); `"media"` gives the model
     the name, type and ID of each file, and `CustomToolCallSummary.files`
-    lists them. Each request gives the images to a model with vision, or a
-    marker to one without, in the tool result on routes that take images
+    lists them. Each request gives the images of a direct call to a model
+    with vision, or a marker to one without, in the tool result on routes that take images
     there and after the step's tool results on others
     (`chat/tool_images.py`, see [[context-assembly]]); the image note
     (`IMAGE_NOTE`) is saved, so it does not depend on the model. A text resource blob (`server/query_and_chat/chat_utils.py:
@@ -1389,7 +1389,8 @@ default agent, is Blocked.
     `CHAT_IMAGE_GEN` file that is not text as `ChatFileType.BINARY`
     (`tool_output_chat_file_type`), so no reader decodes audio as text. A
     code mode program gets each saved file's ID in its block's `fileId`
-    (`program_call_result`). A tool file is the chat's at once, by its stamp
+    (`program_call_result`), and the model sees the image only when the
+    program shows it with `image(fileId)` (see [[code-execution]]). A tool file is the chat's at once, by its stamp
     (`db/access.py:is_chat_output_file_of_session`), and so is a file that
     the chat published, by its artifact: the session file endpoint,
     `read_file` and MCP file references accept it in the same turn and after

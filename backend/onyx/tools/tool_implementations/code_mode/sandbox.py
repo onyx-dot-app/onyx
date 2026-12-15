@@ -161,10 +161,19 @@ YIELD_CONTROL_FUNCTION = "yield_control"
 YIELD_CONTROL_STUB = '''def yield_control() -> None:
     """Return the output printed so far to the model now; the program keeps running."""
     ...'''
+IMAGE_FUNCTION = "image"
+IMAGE_STUB = '''async def image(ref: str) -> str:
+    """Show an image to you after this result, and return its chat file ID.
+    `ref` is the ID of a file of this chat, such as the `fileId` of an MCP
+    tool's image or the `file_id` of a generated image, or the path of an
+    image file in your VM."""
+    ...'''
 # A host function of one program, answered at once on the driver thread: a plain
 # one such as store() returns its value, an async one returns it when
-# awaited. Its signature binds the program's arguments; TypeError and
-# ValueError are raised inside the program.
+# awaited. An async one that blocks, such as on file reads, returns a Future
+# instead, so the driver does not wait for it; the program's await does. Its
+# signature binds the program's arguments; TypeError and ValueError are raised
+# inside the program.
 HostFunction = Callable[..., object]
 
 # Standard library modules that every program has imported, as it has `tools`;
@@ -213,7 +222,7 @@ _SYNC_SLEEP = "system.sleep"
 # Global names the sandbox gives every program; the result types that the stubs
 # declare must not shadow them.
 SANDBOX_NAMES: frozenset[str] = frozenset(
-    {*IMPORTABLE_MODULES, TOOLS_NAMESPACE, YIELD_CONTROL_FUNCTION}
+    {*IMPORTABLE_MODULES, TOOLS_NAMESPACE, YIELD_CONTROL_FUNCTION, IMAGE_FUNCTION}
 )
 _IMPORT_STUBS = "import_stubs"
 _IMPORT_CALLS: frozenset[str] = frozenset({"import", _IMPORT_STUBS})
@@ -434,6 +443,17 @@ def _sandbox_exception(error: BaseException) -> Exception:
     if type(error).__module__ == "builtins" and isinstance(error, Exception):
         return error
     return RuntimeError(str(error))
+
+
+def _settled(future: Future[object]) -> ExternalReturnValue | ExternalException:
+    """The result of an ended Future as the program gets it; a BaseException
+    that is not an Exception raises."""
+    error = future.exception()
+    if error is None:
+        return ExternalReturnValue(return_value=future.result())
+    if isinstance(error, Exception):
+        return ExternalException(exception=_sandbox_exception(error))
+    raise error
 
 
 def _sleep_seconds(call: FunctionSnapshot) -> float:
@@ -775,8 +795,9 @@ class _Run:
             name: (function, inspect.signature(function))
             for name, function in async_functions.items()
         }
-        # Results of async host function calls, until the program awaits them.
-        self.host_results: dict[int, ExternalSettledResult] = {}
+        # Results of async host function calls, or the Futures of those that
+        # block, until the program awaits them.
+        self.host_results: dict[int, ExternalSettledResult | Future[object]] = {}
         self.host_names = frozenset(functions) | frozenset(async_functions)
         # Globals that hold data, such as `ALL_TOOLS`.
         self.global_values = dict(global_values or {})
@@ -889,9 +910,15 @@ class _Run:
         if name in self.plain_functions:
             return _call_host(name, *self.plain_functions[name], call)
         if name in self.async_functions:
-            self.host_results[call.call_id] = _call_host(
-                name, *self.async_functions[name], call
-            )
+            answer = _call_host(name, *self.async_functions[name], call)
+            value = answer.get("return_value")
+            if isinstance(value, Future):
+                value.add_done_callback(lambda _future: self.wake.set())
+                if self.on_call_started is not None:
+                    self.on_call_started(value)
+                self.host_results[call.call_id] = value
+            else:
+                self.host_results[call.call_id] = answer
             return ExternalFuture(future=...)
         prefix, _, name = name.rpartition(".")
         if prefix != TOOLS_NAMESPACE or name not in self.function_names:
@@ -986,7 +1013,8 @@ class _Run:
         if call_id in self.sleeps:
             return self.sleeps[call_id] <= time.monotonic()
         if call_id in self.host_results:
-            return True
+            result = self.host_results[call_id]
+            return not isinstance(result, Future) or result.done()
         pending = self.calls.get(call_id)
         return pending is None or (
             pending.future is not None
@@ -1102,20 +1130,14 @@ class _Run:
                 results[call_id] = ExternalReturnValue(return_value=None)
                 continue
             if call_id in self.host_results:
-                results[call_id] = self.host_results.pop(call_id)
+                result = self.host_results.pop(call_id)
+                results[call_id] = (
+                    _settled(result) if isinstance(result, Future) else result
+                )
                 continue
             future = self.calls.pop(call_id).future
-            if future is None:
-                continue
-            error = future.exception()
-            if error is None:
-                results[call_id] = ExternalReturnValue(return_value=future.result())
-            elif isinstance(error, Exception):
-                results[call_id] = ExternalException(
-                    exception=_sandbox_exception(error)
-                )
-            else:
-                raise error
+            if future is not None:
+                results[call_id] = _settled(future)
         return results
 
     def unawaited_calls(self) -> tuple[ExternalCall, ...]:
@@ -1458,7 +1480,8 @@ def execute_program(
     `cancellation` stops the program at once, also while it computes or waits.
     `on_print` receives the printed text and `on_yield` each yield_control() call,
     both on the driver thread. `on_call_started` receives the future of each
-    tool call thread, on the driver thread, as the thread starts. Nothing carries over from earlier programs; plain
+    tool call thread, on the driver thread, as the thread starts, and each
+    Future that an async host function returns. Nothing carries over from earlier programs; plain
     functions such as load() give a program outside state.
     The program waits at each await on unfinished tool calls or sleeps, and at
     each synchronous sleep. It keeps its worker while it waits, until another
