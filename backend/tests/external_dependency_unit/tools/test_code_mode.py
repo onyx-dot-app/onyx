@@ -1172,9 +1172,8 @@ def test_a_program_finds_a_deferred_mcp_function_with_tool_search(
         for message in llm.requests[0]["prompt"]
         if message.role == "system" and f"\n- {namespace}: " in message.content
     ]
-    assert f"Deferred tool namespaces:\n- {namespace}: Greets people by name." in (
-        listing
-    )
+    assert listing.startswith("Deferred tool namespaces:\n")
+    assert f"\n- {namespace}: Greets people by name.\n" in f"{listing}\n"
     assert "Sends no email." not in listing
     assert namespace not in description
     assert f"{namespace}__hello" not in description
