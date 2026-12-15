@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
   Badge,
@@ -97,6 +97,14 @@ export default function RestEndpointFields({
   // True from a file pick until its text arrives, so an empty or unreadable
   // file is told apart from the clear button, which also reports "".
   const readingFileRef = useRef(false);
+  // A Cancel mounts the fields again; an answer to the old fields is dropped.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const variable = serverVariable(draft.baseUrl);
   const variableHint =
     variable !== null ? t("baseUrl.variable", { variable }) : undefined;
@@ -107,6 +115,7 @@ export default function RestEndpointFields({
     onImportingChange(true);
     try {
       const view = await importOpenApiSpec(body);
+      if (!mounted.current) return;
       setSkipped(view.skipped);
       // Saving a spec with no endpoints would drop every current action.
       if (view.endpoints.length === 0) {
@@ -129,6 +138,7 @@ export default function RestEndpointFields({
       onImportErrorChange(null);
       toast.success(t("import.done", { count: view.endpoints.length }));
     } catch (error) {
+      if (!mounted.current) return;
       setErrorSource("spec_url" in body ? "url" : "file");
       onImportErrorChange(fetchErrorDetail(error) ?? t("import.failed"));
     } finally {

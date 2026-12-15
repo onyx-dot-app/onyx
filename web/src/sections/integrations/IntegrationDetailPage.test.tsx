@@ -2449,6 +2449,44 @@ test("a refused REST upload blocks Save until a spec imports", async () => {
   expect(save()).toBeEnabled();
 });
 
+test("Cancel during a REST import discards the import when it answers", async () => {
+  let answerImport: () => void = () => undefined;
+  mockFetch({
+    [URL_DETAIL]: makeDetail({
+      kind: "api",
+      shape: "openapi",
+      auth_mode: "none",
+      auth_method: null,
+      oauth_client: null,
+      config: OPENAPI_VIEW,
+    }),
+    "POST /api/integrations/openapi": () =>
+      new Promise((resolve) => {
+        answerImport = () => resolve(NEW_SPEC);
+      }),
+  });
+  const u = user();
+  open();
+  const view = await inPanel();
+  await u.type(
+    await view.findByRole("textbox", { name: copy.add.rest.baseUrl.title }),
+    "/v2"
+  );
+  await u.type(
+    view.getByRole("textbox", { name: copy.add.rest.import.url }),
+    "https://pets.example.com/openapi.json"
+  );
+  await u.click(
+    view.getByRole("button", { name: copy.add.rest.import.submit })
+  );
+  await u.click(view.getByRole("button", { name: copy.add.cancel }));
+  await act(async () => answerImport());
+
+  expect(
+    view.queryByRole("button", { name: "Save the endpoints" })
+  ).not.toBeInTheDocument();
+});
+
 test("a refused REST upload can be discarded to keep the current spec", async () => {
   mockFetch({
     [URL_DETAIL]: makeDetail({

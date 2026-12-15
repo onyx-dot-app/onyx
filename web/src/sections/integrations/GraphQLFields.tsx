@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -49,6 +49,14 @@ export default function GraphQLFields({
   // True from a file pick until its text arrives, so an empty file is told
   // apart from the clear button, which also reports "".
   const readingFileRef = useRef(false);
+  // A Cancel mounts the fields again; an answer to the old fields is dropped.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   // An upload over the limit; `importError` shows its error until it is removed.
   const [rejected, setRejected] = useState(false);
 
@@ -66,8 +74,10 @@ export default function GraphQLFields({
     onLoadingChange(true);
     try {
       const view = await introspectGraphQL(draft.endpoint_url);
+      if (!mounted.current) return;
       if (setSchema(view.graphql_schema)) toast.success(t("introspect.done"));
     } catch (error) {
+      if (!mounted.current) return;
       onImportErrorChange(fetchErrorDetail(error) ?? t("introspect.failed"));
     } finally {
       onLoadingChange(false);

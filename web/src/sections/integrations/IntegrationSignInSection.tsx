@@ -47,6 +47,7 @@ import {
   ownClientRequired,
 } from "@/lib/integrations/utils";
 import { oauthFailureMessage } from "@/lib/oauth/launch";
+import type { RichStr } from "@opal/types";
 import CredentialFieldInputs from "@/sections/integrations/CredentialFieldInputs";
 import IntegrationSection, {
   type IntegrationSectionSave,
@@ -902,7 +903,7 @@ interface CopyFieldProps {
   value: string;
   /** What the copy button copies, when it differs from the shown value. */
   copyText?: string;
-  description?: string;
+  description?: string | RichStr;
 }
 
 /** A value to paste into the vendor's console, in a muted block apart from

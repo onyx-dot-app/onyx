@@ -6,6 +6,7 @@ import { Button, Card, Presence, Text } from "@opal/components";
 import { Hoverable } from "@opal/core";
 import { SvgEdit } from "@opal/icons";
 import { Section } from "@opal/layouts";
+import type { RichStr } from "@opal/types";
 
 export interface IntegrationSectionSave {
   /** The section has unsaved changes. The footer shows only then. */
@@ -121,7 +122,7 @@ export default function IntegrationSection({
 }
 
 interface IntegrationSectionRowProps {
-  label: string;
+  label: string | RichStr;
   /** The pencil that shows on hover or focus of the row, at its end. */
   edit?: { label: string; onClick: () => void };
   children: ReactNode;
