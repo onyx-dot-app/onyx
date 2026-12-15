@@ -65,6 +65,7 @@ from onyx.connectors.exceptions import (
     RateLimitedValidationError,
     UnexpectedValidationError,
     UnreachableValidationError,
+    ValidationError,
 )
 from onyx.connectors.models import CheckRowText, counted
 from onyx.connectors.slack.config import SlackConnectorConfig
@@ -315,6 +316,23 @@ def _error_slug(e: Exception) -> str:
     if not isinstance(e, SlackApiError):
         return type(e).__name__
     return str(e.response.get("error", "")) if e.response is not None else ""
+
+
+# The errors that end a private channel search part way: the Slack calls, and
+# the validation errors that the check helpers (``_auth_test``,
+# ``_grid_workspaces``) raise for a failed bot call.
+_SEARCH_ERRORS = (SlackApiError, ValidationError, *SLACK_CONNECTION_ERRORS)
+
+
+def _search_error_name(e: Exception) -> str:
+    """The Slack error code or connection error class behind ``e``, also when
+    a check helper raised it as a validation error."""
+    cause: BaseException | None = e
+    while cause is not None:
+        if isinstance(cause, (SlackApiError, *SLACK_CONNECTION_ERRORS)):
+            return _error_slug(cause)
+        cause = cause.__cause__
+    return type(e).__name__
 
 
 def _raise_for_slack_api_error(
@@ -752,6 +770,9 @@ class _OrgAdminTokenAuthCheck(_SlackCheck):
         super().__init__(
             check_id=_ORG_ADMIN_AUTH_CHECK_ID,
             display_name="Sign in as Org Admin",
+            # Not applicable to a bot-only credential, so it holds the form
+            # only for the Org Admin method.
+            validates_binding=True,
             remediation=(
                 "Slack Enterprise Grid only. Install the Slack app on the whole "
                 "Enterprise Grid org as an Org Admin or Owner, with the "
@@ -1603,8 +1624,8 @@ class _ConfiguredChannelsVisibleCheck(_SlackCheck):
                     )
                     if not unresolved:
                         break
-            except (SlackApiError, *SLACK_CONNECTION_ERRORS) as e:
-                search_error = _error_slug(e)
+            except _SEARCH_ERRORS as e:
+                search_error = _search_error_name(e)
                 logger.warning(
                     "Org Admin channel search failed in the configured channels "
                     "check: %s",
@@ -1691,8 +1712,8 @@ def _iter_org_private_channels(
                 channel={**channel, "name": channel.get("name") or channel["id"]},
                 workspace=_PRIVATE_CHANNEL_DETAIL,
             )
-    except (SlackApiError, *SLACK_CONNECTION_ERRORS) as e:
-        search_errors.append(_error_slug(e))
+    except _SEARCH_ERRORS as e:
+        search_errors.append(_search_error_name(e))
         logger.warning(
             "Org Admin channel search failed in the channel listing: %s",
             search_errors[-1],

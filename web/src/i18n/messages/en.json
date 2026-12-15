@@ -4220,7 +4220,7 @@
           "zendeskOAuthClient": "The connector signs in with an OAuth client from Zendesk Admin Center. Set the client kind to Confidential. Provide the client ID and secret.",
           "zendeskApiToken": "The connector signs in with an agent's email and API token. Zendesk stops accepting API tokens on April 30, 2027. Use an OAuth client for new connectors.",
           "slackBotToken": "The connector signs in with the bot token of a Slack app. The bot joins public channels by itself. To index a private channel, invite the bot to it.",
-          "slackOrgAdmin": "Slack Enterprise Grid only. The connector reads channels with the bot token. It uses the Org Admin token to find every private channel in its scope and add the bot to it, so no one has to invite the bot. Channel members see the bot join. Set Document Access to Sync with Slack so that only channel members can search private messages."
+          "slackOrgAdmin": "Slack Enterprise Grid only. The connector reads channels with the bot token. It uses the Org Admin token to find every private channel in its scope and add the bot to it, so no one has to invite the bot. Channel members see the bot join. Set Document Access to Sync with Slack so that only channel members can search private messages. Membership changes apply at the next permission sync."
         }
       },
       "oauth": {

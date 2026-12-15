@@ -4220,7 +4220,7 @@
           "zendeskOAuthClient": "O conector entra com um cliente OAuth da Central de administração do Zendesk. Defina o tipo de cliente como Confidencial. Informe o ID e o segredo do cliente.",
           "zendeskApiToken": "O conector entra com o e-mail e o token de API de um agente. O Zendesk deixa de aceitar tokens de API em 30 de abril de 2027. Use um cliente OAuth para novos conectores.",
           "slackBotToken": "O conector entra com o token do bot de um app do Slack. O bot entra sozinho nos canais públicos. Para indexar um canal privado, convide o bot para ele.",
-          "slackOrgAdmin": "Somente para Slack Enterprise Grid. O conector lê os canais com o token do bot. Com o token de administrador da organização, ele encontra cada canal privado no seu escopo e adiciona o bot, então ninguém precisa convidar o bot. Os membros do canal veem o bot entrar. Defina Acesso aos documentos como Sincronizar com Slack para que só os membros do canal possam pesquisar as mensagens privadas."
+          "slackOrgAdmin": "Somente para Slack Enterprise Grid. O conector lê os canais com o token do bot. Com o token de administrador da organização, ele encontra cada canal privado no seu escopo e adiciona o bot, então ninguém precisa convidar o bot. Os membros do canal veem o bot entrar. Defina Acesso aos documentos como Sincronizar com Slack para que só os membros do canal possam pesquisar as mensagens privadas. As alterações de membros se aplicam na próxima sincronização de permissões."
         }
       },
       "oauth": {

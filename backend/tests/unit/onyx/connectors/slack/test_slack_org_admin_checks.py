@@ -540,6 +540,53 @@ class TestChannelChecksWithOrgAdmin:
         (advisory,) = output.advisories
         assert f"(`{_slug(error())}`)" in advisory.message
 
+    @staticmethod
+    def _bot_sign_in_fails_in_the_search(gateway: MagicMock, error: str) -> None:
+        """The bot sign-in passes, then fails when the search reads it again.
+        The check helper raises that failure as a validation error."""
+        bot_auth = gateway.check_auth.return_value
+
+        def check_auth() -> SlackAuthTestResponse:
+            if gateway.check_org_admin_auth.called:
+                raise slack_error(error)
+            return bot_auth
+
+        gateway.check_auth.side_effect = check_auth
+
+    @pytest.mark.parametrize("error", ["ratelimited", "internal_error"])
+    def test_a_failed_bot_sign_in_in_the_search_leaves_the_channels_unverified(
+        self, error: str
+    ) -> None:
+        gateway = self._gateway()
+        self._bot_sign_in_fails_in_the_search(gateway, error)
+        context = _context(
+            gateway, connector_specific_config={"channels": ["general", "secret"]}
+        )
+
+        with pytest.raises(InconclusiveValidationError) as raised:
+            _run("slack_configured_channels_visible", context)
+        assert raised.value.description is not None
+        assert f"(`{error}`)" in raised.value.description
+        assert raised.value.description.endswith(
+            "Not verified: secret. Re-run the checks."
+        )
+
+    @pytest.mark.parametrize("error", ["ratelimited", "internal_error"])
+    def test_a_failed_bot_sign_in_in_the_search_keeps_the_public_channels(
+        self, error: str
+    ) -> None:
+        gateway = self._gateway()
+        self._bot_sign_in_fails_in_the_search(gateway, error)
+
+        output = _run("slack_readable_channel_listing", _context(gateway))
+
+        assert output is not None
+        (finding,) = output.findings
+        assert isinstance(finding, OptionsFinding)
+        assert [o.value for o in finding.options] == ["C1"]
+        (advisory,) = output.advisories
+        assert f"(`{error}`)" in advisory.message
+
     @pytest.mark.parametrize("error", _SEARCH_ERRORS)
     def test_a_search_that_stops_part_way_says_the_list_can_miss_channels(
         self, error: Callable[[], Exception]

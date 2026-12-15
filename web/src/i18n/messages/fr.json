@@ -4220,7 +4220,7 @@
           "zendeskOAuthClient": "Le connecteur se connecte avec un client OAuth du Centre d'administration Zendesk. Définissez le type de client sur Confidentiel. Indiquez l'ID et le secret du client.",
           "zendeskApiToken": "Le connecteur se connecte avec l'e-mail et le jeton d'API d'un agent. Zendesk n'accepte plus les jetons d'API à partir du 30 avril 2027. Utilisez un client OAuth pour les nouveaux connecteurs.",
           "slackBotToken": "Le connecteur se connecte avec le jeton du bot d'une app Slack. Le bot rejoint seul les canaux publics. Pour indexer un canal privé, invitez le bot dans ce canal.",
-          "slackOrgAdmin": "Uniquement pour Slack Enterprise Grid. Le connecteur lit les canaux avec le jeton du bot. Avec le jeton d'administrateur d'organisation, il trouve chaque canal privé de son périmètre et y ajoute le bot : personne n'a besoin d'inviter le bot. Les membres du canal voient le bot rejoindre le canal. Réglez Accès aux documents sur Synchroniser avec Slack pour que seuls les membres du canal puissent rechercher les messages privés."
+          "slackOrgAdmin": "Uniquement pour Slack Enterprise Grid. Le connecteur lit les canaux avec le jeton du bot. Avec le jeton d'administrateur d'organisation, il trouve chaque canal privé de son périmètre et y ajoute le bot : personne n'a besoin d'inviter le bot. Les membres du canal voient le bot rejoindre le canal. Réglez Accès aux documents sur Synchroniser avec Slack pour que seuls les membres du canal puissent rechercher les messages privés. Les changements de membres s'appliquent à la prochaine synchronisation des autorisations."
         }
       },
       "oauth": {

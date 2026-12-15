@@ -114,8 +114,10 @@ response body, so a failed check shows them as Error Details.
    the `org_admin` method or a credential with no method. The search always
    names the bot's workspaces: a search without `team_ids` covers the whole org.
    A refused add skips the channel, and a rejected token or a connection error
-   (`SLACK_CONNECTION_ERRORS`) stops the adds for the attempt; neither raises,
-   so a checkpoint cannot loop on one channel. After a failed add, the bot can
+   (`SLACK_CONNECTION_ERRORS`) stops the adds for the attempt. In the crawl,
+   neither raises, so a checkpoint cannot loop on one channel; the slim
+   listing raises on a retryable error
+   ([[#slim-lists-org-admin-channels]]). After a failed add, the bot can
    still be in the channel: a read that returns `is_member` keeps the channel,
    `channel_not_found` skips it, and another read error raises, as the read of
    a listed channel does. A channel that Onyx adds after the first full index
