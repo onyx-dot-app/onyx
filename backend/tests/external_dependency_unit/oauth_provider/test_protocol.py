@@ -360,14 +360,18 @@ async def test_complete_consent_exchange_refresh_and_revoke(
         response = await _exchange(protocol_client, client_id, code, verifier)
         assert response.status_code == 200, response.text
         tokens = response.json()
-        assert tokens["scope"] == "read:search read:chat"
+        assert tokens["scope"] == "read:search read:chat write:chat"
         bearer = {"Authorization": f"Bearer {tokens['access_token']}"}
         introspected = await protocol_client.get(
             "/oauth-provider/introspect", headers=bearer
         )
         assert introspected.status_code == 200, introspected.text
         assert introspected.json()["resource"] == _RESOURCE
-        assert introspected.json()["scopes"] == ["read:search", "read:chat"]
+        assert introspected.json()["scopes"] == [
+            "read:search",
+            "read:chat",
+            "write:chat",
+        ]
         assert "token" not in introspected.json()
         searched = await protocol_client.post("/search", headers=bearer)
         assert searched.status_code == 200, searched.text
@@ -932,7 +936,7 @@ async def test_private_key_jwt_metadata_client_completes_public_flow(
             protocol_client, client_id, code, verifier, redirect_uri
         )
         assert response.status_code == 200, response.text
-        assert response.json()["scope"] == "read:search read:chat"
+        assert response.json()["scope"] == "read:search read:chat write:chat"
     finally:
         _cimd_fetcher.cache_clear()
 

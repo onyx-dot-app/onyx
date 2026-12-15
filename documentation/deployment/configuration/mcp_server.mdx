@@ -21,7 +21,7 @@ Set `WEB_DOMAIN` to the public HTTPS address users visit, for example `https://o
 | Public Onyx address | `https://onyx.example.com` |
 | MCP connection URL | `https://onyx.example.com/mcp/` |
 | OAuth issuer | `https://onyx.example.com/api/oauth-provider` |
-| OAuth scopes | `read:search` and `read:chat` |
+| OAuth scopes | `read:search`, `read:chat` and `write:chat` |
 
 OAuth is available automatically when `WEB_DOMAIN` is a valid HTTPS URL. HTTP is accepted only for loopback development addresses such as `http://localhost:3000`. A non-loopback HTTP address does not enable the OAuth provider. There is no separate OAuth enablement flag.
 
@@ -135,7 +135,7 @@ Without credentials, expect `401 Unauthorized` and a `WWW-Authenticate` challeng
 
 ## Authentication and access
 
-OAuth lets a user sign in to Onyx in their browser and approve an app's access without copying a token into that app. Each approval grants `read:search` and `read:chat`, even when the client asks for only one of them. Together they give the client the signed-in user's search access and let it query their chat history. OAuth does not grant administrator access or bypass document permissions. To authorize an OAuth connection, the user must have an active standard account with **Search** and **Create User Access Token** permissions. Check these permissions if a user cannot approve a connection.
+OAuth lets a user sign in to Onyx in their browser and approve an app's access without copying a token into that app. Each approval grants `read:search`, `read:chat` and `write:chat`, even when the client asks for only some of them. Together they give the client the signed-in user's search access, let it query their chat history, and let it run the user's skills in new chats. A skill run uses the agent's actions, but an OAuth client is not offered the actions that ask for approval. Connections approved before `write:chat` was added keep their scopes until the user connects again. OAuth does not grant administrator access or bypass document permissions. To authorize an OAuth connection, the user must have an active standard account with **Search** and **Create User Access Token** permissions. Check these permissions if a user cannot approve a connection.
 
 For clients that accept bearer tokens instead of OAuth, use a [personal access token](/developers/overview#personal-access-tokens) or an [API key](/admins/user_management/api_keys). A personal token is appropriate when access should follow an individual user. If the Onyx API is down, a personal access token or API key request returns `503`, so the client can retry. It does not return `401`.
 
@@ -189,7 +189,7 @@ The Helm chart supplies the MCP service's API URL. Configure an override only wh
 | Callback fails or reaches the MCP service | Route `/mcp/oauth/callback` to the web app and verify the external client's registered redirect URI. |
 | `401 Unauthorized` after previously working | Reconnect if credentials expired or were revoked; check that the client saved the latest rotated refresh token. |
 | `402 Payment Required` | Check the deployment's billing or license restrictions. Repeated sign-in does not remove these restrictions. |
-| `403 Forbidden` | Check user permissions and the requested scope; OAuth supports `read:search` and `read:chat`. |
+| `403 Forbidden` | Check user permissions and the requested scope; OAuth supports `read:search`, `read:chat` and `write:chat`. A connection approved before `write:chat` was added cannot run skills until the user connects again. |
 | `403 Forbidden` from a browser app | The request `Origin` is not `WEB_DOMAIN` and not in `MCP_SERVER_CORS_ORIGINS`. Add the origin to the setting. |
 | `503 Service Unavailable` | Check API availability and the MCP service's API connection. During sign-in, a `503` can also mean Onyx could not fetch the client's Client ID Metadata Document. |
 | Search succeeds but expected documents are absent | Check indexing status and that the connected user has permission to those documents. |

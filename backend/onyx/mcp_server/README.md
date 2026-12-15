@@ -14,9 +14,10 @@ All access controls are managed within the main Onyx application.
 Provide an Onyx Personal Access Token or API Key in the `Authorization` header as a Bearer token.
 The MCP server quickly validates and passes through the token on every request.
 
-For full functionality, scope the token to `read:search` and `read:chat`. `read:search` covers
-every tool, including the listings of indexed sources and document sets that a search may be
-filtered by. An unscoped token
+For full functionality, scope the token to `read:search` and `write:chat` (which includes
+`read:chat`). `read:search` covers every tool except `run_skill` and the chat-history tables of
+`query_metadata`, including the listings of indexed sources and document sets that a search may be
+filtered by. `run_skill` needs `write:chat`, and the `skills` resource needs `read:chat`. An unscoped token
 carries the user's full access, so prefer a scoped one.
 
 OAuth-capable MCP clients can connect through the public web URL when `WEB_DOMAIN` is HTTPS (or HTTP on a loopback host). PAT and API-key authentication remain available.
@@ -31,7 +32,7 @@ Apply the database migrations first. Cloud deployments need both the catalog and
 
 Onyx supports public clients using authorization codes with S256 PKCE. Clients can register dynamically or use an HTTPS client metadata document. Client-secret and private-key authentication are not supported. Redirect URLs must match the registered URL exactly. HTTPS and loopback HTTP callbacks are accepted. Wildcards are not accepted.
 
-Approval requires `read:search` and `create:user_api_keys` permissions. Every grant carries `read:search` and `read:chat`, whatever scope the client requests. The app can search documents the user can access, query their metadata, use web search, and open web pages. Grants made before `read:chat` was added keep `read:search` only until the user reconnects. Existing document permissions and workspace policy still apply. The token cannot create API keys, approve other apps, or call unrelated Onyx APIs.
+Approval requires `read:search` and `create:user_api_keys` permissions. Every grant carries `read:search`, `read:chat` and `write:chat`, whatever scope the client requests. The app can search documents the user can access, query their metadata, use web search, open web pages, and run the user's skills in new chats. Grants made before a scope was added keep their older scopes until the user reconnects. A chat turn of an OAuth token runs with no approver: actions that ask for approval are not offered, and the agent cannot ask the user questions. Existing document permissions and workspace policy still apply. The token cannot create API keys, approve other apps, or call unrelated Onyx APIs.
 
 Consent requires a signed-in standard user, not a service account, PAT, or API key. Cloud users must remain active members of the approving workspace.
 
@@ -125,8 +126,8 @@ Most MCP clients support HTTP transport with custom headers. Refer to your clien
 
 ### Tools
 
-The server provides four read-only tools. Each has a title and MCP annotations
-(`readOnlyHint`; `openWorldHint` only on the web tools). A failed call returns
+The server provides four read-only tools and `run_skill`. Each has a title and MCP annotations
+(`readOnlyHint`; `openWorldHint` only on the web tools and `run_skill`). A failed call returns
 `isError: true` with a JSON `{"error": ...}` body as its text. A call that finds
 nothing is a successful, empty result.
 
@@ -152,6 +153,11 @@ Exact counts and listings over the metadata of the user's accessible documents a
 4. `open_urls`
 Retrieve the complete text content from specific web URLs. Useful for fetching full page content after finding relevant URLs via `search_web`. Like `search_indexed_documents`, the result is one JSON text block with no `structuredContent` copy, because it holds full page text.
 
+5. `run_skill`
+Run one of the user's chat skills on a message, as one new chat turn through `POST /chat/send-chat-message` with a `skill` mention and `stream=false`. Pass `agent` to run the chat as that agent, resolved as for `search_indexed_documents`. Returns `answer`, `citations` (`number`, `title`, `url`), `chat_session_id` and `chat_url`, with an output schema. Its annotations are not read-only and not idempotent, because the skill can use the agent's actions.
+
+The skill name is checked against `GET /plugins/chat-skills`, the list of the chat `/` picker, because chat ignores a mention of a skill the user cannot use. An unknown name fails with the available names when there are 10 or fewer. A turn that stops for an approval or a question (a PAT caller) fails with `chat_url`, where the user continues it. The call to the API waits up to `CHAT_RESPONSE_WAIT_TIMEOUT_S` (1 hour), and the tool sends a progress notification every 15 seconds when the client sent a progress token, so a proxy does not close a silent response.
+
 ### Resources
 
 1. `indexed_sources`
@@ -163,7 +169,10 @@ Lists the Document Sets accessible to the user. Use the returned `name` values w
 3. `agents`
 Lists the Onyx agents accessible to the user (`id`, `name`, `description`). Use a returned `name` with the `agent` filter of `search_indexed_documents`.
 
-4. `document` (template `onyx://documents/{document_id}`)
+4. `skills`
+Lists the chat skills the user can run (`name`, `description`), from `GET /plugins/chat-skills`. Use a returned `name` as the `skill` of `run_skill`.
+
+5. `document` (template `onyx://documents/{document_id}`)
 The indexed text of one document, as JSON with `document_id`, `title`, `link`, `source_type`, `updated_at`, `metadata`, `content` and `truncated`. Take the URI from the `uri` field of a search result. The `document_id` is percent-encoded, because ids often hold `/`. Content over 100,000 characters is cut, and `truncated` is set.
 
 A read calls `GET /document/content` with the caller's token. It applies the same document permissions as search. A document the user cannot search, a hidden document and an unknown id all return the MCP error `-32002` (resource not found), so a read does not show that a document exists. The server keeps no cache, and each read gets the current indexed text. The server does not support subscriptions, change notifications or argument completion. The template is not in `resources/list`, because the documents of a user are too many to list.

@@ -220,6 +220,7 @@ from onyx.llm.models import (
     ReasoningEffort,
     parse_user_selectable_reasoning_effort,
 )
+from onyx.oauth_provider.auth import get_oauth_provider_token_info
 from onyx.secondary_llm_flows.chat_session_naming import (
     DEFAULT_CHAT_SESSION_NAME,
 )
@@ -1105,17 +1106,26 @@ def handle_send_chat_message(
     discord_bot = getattr(  # ods: ignore[getattr]
         request.state, "discord_bot_api_key", False
     )
-    # Override origin to API when authenticated via API key or PAT
-    # to prevent clients from polluting telemetry data
-    if get_hashed_api_key_from_request(request) or get_hashed_pat_from_request(request):
+    # An OAuth provider token is an MCP client, which cannot show approval
+    # requests or questions.
+    mcp_oauth_client = get_oauth_provider_token_info(request) is not None
+    # Override origin to API when authenticated via API key, PAT or OAuth
+    # token to prevent clients from polluting telemetry data
+    if (
+        get_hashed_api_key_from_request(request)
+        or get_hashed_pat_from_request(request)
+        or mcp_oauth_client
+    ):
         chat_message_req.origin = (
             MessageOrigin.DISCORDBOT if discord_bot else MessageOrigin.API
         )
 
-    # Discord cannot show approval requests, so a turn of the Discord bot's
-    # service API key is not offered an action that would ask.
+    # Discord and MCP clients cannot show approval requests, so their turns
+    # are not offered an action that would ask.
     approval_mode = (
-        ApprovalMode.NO_APPROVER if discord_bot else ApprovalMode.INTERACTIVE
+        ApprovalMode.NO_APPROVER
+        if discord_bot or mcp_oauth_client
+        else ApprovalMode.INTERACTIVE
     )
 
     # Multi-model streaming path: 2-3 LLMs in parallel (streaming only)

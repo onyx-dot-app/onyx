@@ -650,6 +650,11 @@ async def test_access_token_does_not_resolve_in_other_tenant(
 @pytest.mark.parametrize(
     ("approved", "granted"),
     [
+        (
+            ["read:search", "read:chat", "write:chat"],
+            ("read:search", "read:chat", "write:chat"),
+        ),
+        # A consent page opened before write:chat was added.
         (["read:search", "read:chat"], ("read:search", "read:chat")),
         # A consent page opened before read:chat was added.
         (["read:search"], ("read:search",)),

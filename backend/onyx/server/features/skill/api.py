@@ -363,7 +363,7 @@ def list_skills_for_current_user(
 
 @plugin_router.get("/chat-skills")
 def list_chat_skills_for_current_user(
-    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    user: User = Depends(require_permission(Permission.READ_CHAT)),
     db_session: Session = Depends(get_session),
 ) -> list[ChatSkill]:
     """The skills that the user's chat agents get, for the `/` picker. The

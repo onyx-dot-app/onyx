@@ -23,7 +23,7 @@ from onyx.context.search.models import Tag
 from onyx.mcp_server.api import mcp_server
 from onyx.mcp_server.models import QueryMetadataOutput, WebSearchOutput
 from onyx.mcp_server.utils import (
-    AgentEntry,
+    NamedEntryT,
     api_url,
     document_uri,
     get_accessible_agents,
@@ -63,6 +63,7 @@ async def _post_model(
     url: str,
     body: BaseModel,
     access_token: AccessToken,
+    timeout_seconds: float | None = None,
 ) -> httpx.Response:
     """POST a Pydantic model as JSON to the Onyx backend."""
     return await get_http_client().post(
@@ -73,7 +74,8 @@ async def _post_model(
             "Content-Type": "application/json",
         },
         timeout=httpx.Timeout(
-            float(MCP_SERVER_API_REQUEST_TIMEOUT_SECONDS), connect=10.0
+            timeout_seconds or float(MCP_SERVER_API_REQUEST_TIMEOUT_SECONDS),
+            connect=10.0,
         ),
     )
 
@@ -143,13 +145,13 @@ def _as_tool_result(payload: dict[str, Any]) -> ToolResult:
 _MAX_NAMES_IN_ERROR = 10
 
 
-def _match_agents(agent: str, agents: list[AgentEntry]) -> list[AgentEntry]:
-    """Match an agent by name, preferring an exact hit over a case-fold one."""
-    exact = [entry for entry in agents if entry.name == agent]
+def _match_by_name(name: str, entries: list[NamedEntryT]) -> list[NamedEntryT]:
+    """Match entries by name, preferring an exact hit over a case-fold one."""
+    exact = [entry for entry in entries if entry.name == name]
     if exact:
         return exact
-    folded = agent.casefold()
-    return [entry for entry in agents if entry.name.casefold() == folded]
+    folded = name.casefold()
+    return [entry for entry in entries if entry.name.casefold() == folded]
 
 
 def _unknown_value_error(
@@ -196,7 +198,7 @@ class _NoIndexedSources(Exception):
 async def _resolve_agent(agent: str, access_token: AccessToken) -> int:
     """Resolve an agent name to its persona id."""
     accessible_agents = await get_accessible_agents(access_token)
-    matches = _match_agents(agent, accessible_agents)
+    matches = _match_by_name(agent, accessible_agents)
     if not matches:
         raise _FilterError(
             _unknown_value_error(

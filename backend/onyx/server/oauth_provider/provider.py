@@ -70,7 +70,7 @@ from onyx.utils.audit import AuditAction, AuditActor, AuditOutcome, emit_audit_e
 from shared_configs.contextvars import get_current_tenant_id
 
 _PKCE_CHALLENGE = re.compile(OAUTH_PROVIDER_SECRET_PATTERN)
-_UNSUPPORTED_SCOPE = "Only read:search and read:chat access are supported"
+_UNSUPPORTED_SCOPE = "Only read:search, read:chat and write:chat access are supported"
 
 
 def _matches_loopback_redirect(requested: AnyUrl, registered: list[AnyUrl]) -> bool:
