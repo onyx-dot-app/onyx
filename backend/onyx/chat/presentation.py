@@ -250,9 +250,12 @@ def message_presentation(metadata: BaseModel | None) -> MessageRendering:
         return metadata.model_copy(deep=True)
     presentation = MessageRendering()
     if isinstance(metadata, ChatMessageMetadata):
+        if metadata.narrates:
+            presentation.mode = PresentationMode.RESEARCH
+        # Thinking shows no citations, so narration drops its markers.
         presentation.citation_mode = (
             CitationMode.HYPERLINK
-            if metadata.include_citations
+            if metadata.include_citations and not metadata.narrates
             else CitationMode.REMOVE
         )
         presentation.citation_documents = {

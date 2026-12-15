@@ -288,7 +288,14 @@ every shape), and the prompt of the tools in `chat/renderer.py:PROMPT_ARGUMENT_T
 mode run tool of every shape is `execute_code` (backend
 `tools/constants.py:EXECUTE_CODE_TOOL_NAME`), the type that clients know (client `CODE_MODE_TOOL_TYPE`). The image step shows
 the prompt until the revised prompts arrive. Native model reasoning streams
-as reasoning packets.
+as reasoning packets. So does the root's text in a step that starts while
+agents that the user's latest message started still work
+(`chat/models.py:ChatMessageMetadata.narrates`, from
+`agents/agent_coordination.py:AgentCoordinator.current_turn_agents_active`).
+That narration is not the answer, and it shows no citations: the answer comes
+after the agents' results. The last step of a run always answers. An agent
+that the root does not wait for, or one that does not end, also makes the
+root narrate.
 
 Each call's streamed arguments report at most once per
 `chat/renderer.py:ARGUMENT_REPORT_INTERVAL_SECONDS`

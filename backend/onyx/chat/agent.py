@@ -7,6 +7,7 @@ from pydantic import JsonValue
 from onyx.agents.agent_coordination import MAX_CHILD_DEPTH
 from onyx.agents.models import (
     AgentState,
+    AgentStep,
     InputMessageMetadata,
     InputSource,
     PreparedStep,
@@ -150,6 +151,9 @@ from onyx.tools.tool_implementations.subagents.subagent_tools import (
 )
 from onyx.tools.tool_implementations.web_search.utils import extract_url_snippet_map
 from onyx.tracing.flows import LLMFlow
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
 
 # What the model reads when a Stop hook makes its turn go on.
 STOP_HOOK_INPUT = (
@@ -243,6 +247,7 @@ class ChatFeature(AgentFeature):
         self.shows_command_approvals = shows_command_approvals
         self.renders_diagrams = renders_diagrams
         self.timezone = timezone
+        self._narrates_while: Callable[[], bool] | None = None
         tool_family = llm.config.tool_family
         agent_shape = AGENT_SHAPES[tool_family]
         # The fixed system block for the agent's role: a subagent, or a root
@@ -519,6 +524,23 @@ class ChatFeature(AgentFeature):
             step_limit=None if self.definition is None else self.definition.max_turns,
         )
 
+    def narrate_while(self, agents_active: Callable[[], bool]) -> None:
+        """Make the root's steps narrate while `agents_active`: agents that the
+        user's latest message started still work, so the message's answer
+        comes after their results (ChatMessageMetadata.narrates)."""
+        self._narrates_while = agents_active
+
+    def _narrates(self, step: AgentStep) -> bool:
+        # The last step must answer, so it never narrates.
+        if self._narrates_while is None or step.is_last:
+            return False
+        try:
+            return self._narrates_while()
+        except Exception:
+            # Narration only changes how the step shows; the step goes on.
+            logger.exception("Could not read whether the turn's agents work")
+            return False
+
     def _unknown_tool_hint(self, name: str) -> str | None:
         """What a call of `name`, a tool that the agent does not offer, says
         to call instead: a program function from a program, the agent's own
@@ -748,6 +770,7 @@ class ChatFeature(AgentFeature):
                 ),
                 include_citations=self.include_citations,
                 elapsed_seconds=time.monotonic() - self.started,
+                narrates=self._narrates(state.step),
             ),
             assemble_messages=partial(
                 prepare_prompt,

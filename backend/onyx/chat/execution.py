@@ -148,6 +148,7 @@ from onyx.tools.tool_implementations.skills.skill_tools import (
     SkillsListTool,
     SkillsReadTool,
 )
+from onyx.tools.tool_implementations.subagents.shapes import AGENT_START_TOOL_NAMES
 from onyx.tracing.framework.create import ChatTraceMetadata, trace
 from onyx.utils.audit import (
     AuditAction,
@@ -756,6 +757,11 @@ class ChatTurnExecution:
                 }
                 persistence.initial_citations = dict(feature.initial_citations)
                 self._timezone = feature.timezone
+                if any(
+                    tool.name in AGENT_START_TOOL_NAMES
+                    for tool in feature.application_tools
+                ):
+                    feature.narrate_while(coordinator.current_turn_agents_active)
 
             new_root = (
                 create_chat_agent(
