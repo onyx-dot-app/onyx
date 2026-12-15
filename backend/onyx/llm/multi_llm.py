@@ -64,6 +64,7 @@ from onyx.llm.model_capabilities import (
     OPENAI_API_PROVIDERS,
     PROVIDERS_WITHOUT_NONE_TOOL_CHOICE,
     ReasoningParamStyle,
+    anthropic_identity_binds_thinking_to_conversation,
     anthropic_identity_is_always_thinking,
     anthropic_identity_turns_thinking_off_between_tools,
     anthropic_omits_sampling_params,
@@ -515,6 +516,12 @@ def _normalize_content(raw: JsonValue) -> str:
         )
     return str(raw)
 
+
+# A bound thinking block whose earlier messages changed fails the request
+# unless it is dropped. Anthropic takes the setting only under the beta header.
+_DROP_MISMATCHED_THINKING = {"prefix_mismatch_behavior": "drop_block"}
+_THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01"
+_ANTHROPIC_BETA_HEADER = "anthropic-beta"
 
 # Providers not in this set forward the unknown `thinking_blocks` key verbatim,
 # so strip it for them.
@@ -1407,7 +1414,14 @@ class LitellmLLM(LLM):
                     optional_kwargs["output_config"] = {
                         "effort": ANTHROPIC_ADAPTIVE_REASONING_EFFORT[reasoning_effort],
                     }
-                    optional_kwargs["thinking"] = {"type": "adaptive"}
+                    optional_kwargs["thinking"] = (
+                        {"type": "adaptive", "block_binding": _DROP_MISMATCHED_THINKING}
+                        if self.config.model_provider == LlmProviderNames.ANTHROPIC
+                        and anthropic_identity_binds_thinking_to_conversation(
+                            model_identity_names
+                        )
+                        else {"type": "adaptive"}
+                    )
                 else:
                     budget_tokens: int | None = ANTHROPIC_REASONING_EFFORT_BUDGET.get(
                         reasoning_effort
@@ -1529,6 +1543,23 @@ class LitellmLLM(LLM):
             model_kwargs=dict(self._model_kwargs),
             user_identity=user_identity,
         )
+
+        thinking = optional_kwargs.get("thinking")
+        if isinstance(thinking, dict) and "block_binding" in thinking:
+            headers = passthrough_kwargs.get("extra_headers") or {}
+            if not isinstance(headers, dict):
+                raise ValueError("Provider headers must be a JSON object")
+            betas = [
+                beta.strip()
+                for beta in str(headers.get(_ANTHROPIC_BETA_HEADER, "")).split(",")
+                if beta.strip()
+            ]
+            if _THINKING_BINDING_BETA not in betas:
+                betas.append(_THINKING_BINDING_BETA)
+            passthrough_kwargs["extra_headers"] = {
+                **headers,
+                _ANTHROPIC_BETA_HEADER: ",".join(betas),
+            }
 
         base_url = passthrough_kwargs.pop("base_url", self._api_base) or None
         # `include` is sent once: a configured list keeps its entries ahead of

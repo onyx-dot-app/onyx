@@ -37,6 +37,7 @@ from onyx.chat.models import (
 from onyx.chat.prompt_utils import (
     SearchPassageCache,
     build_chat_prompt,
+    build_step_context,
     callable_tools,
     prepare_prompt,
 )
@@ -55,6 +56,10 @@ from onyx.context.search.models import SearchDoc, new_or_changed
 from onyx.db.memory import MEMORY_INDEX_PATH
 from onyx.file_store.models import ExtractedContextFiles, FileToolMetadata
 from onyx.llm.interfaces import LLM, GenerationContext, LLMUserIdentity
+from onyx.llm.model_capabilities import (
+    anthropic_identity_binds_thinking_to_conversation,
+    model_identity_names,
+)
 from onyx.llm.model_request import estimate_text_tokens
 from onyx.llm.models import (
     AssistantMessage,
@@ -177,6 +182,11 @@ _SHAPED_TOOL_NAMES: tuple[frozenset[str], ...] = (
     SCHEDULE_CREATE_TOOL_NAMES,
     SCHEDULE_FIND_TOOL_NAMES,
 )
+
+
+def _step_index(message_id: str) -> int | None:
+    _, _, index = message_id.rpartition(":")
+    return int(index) if index.isdigit() else None
 
 
 def _names(tool_name: str) -> frozenset[str]:
@@ -353,6 +363,16 @@ class ChatFeature(AgentFeature):
         self.persona = persona
         self.base_system_prompt = base_system_prompt
         self.reminders_enabled = reminders_enabled
+        # A thinking block of these models is valid only while everything sent
+        # before it is unchanged, so the run sends each step's context again.
+        self.replays_step_context = anthropic_identity_binds_thinking_to_conversation(
+            model_identity_names(
+                llm.config.model_name,
+                llm.config.deployment_name,
+                llm.config.base_model,
+            )
+        )
+        self._step_contexts: dict[int, list[Message]] = {}
 
         if create_subagent is not None:
             # A new list: code mode can return the configured tools themselves.
@@ -671,6 +691,7 @@ class ChatFeature(AgentFeature):
                     self._update_tool_context([message])
             # Query expansion applies to the current turn only.
             self.has_called_search_tool = False
+            self._step_contexts = {}
         received = remap_received_citations(
             state.received_inputs, self.citation_processor.citation_to_doc
         )
@@ -724,6 +745,16 @@ class ChatFeature(AgentFeature):
             renders_diagrams=self.renders_diagrams,
             timezone=self.timezone,
         )
+        request_context_message = (
+            UserMessage(
+                content=ADDITIONAL_CONTEXT_PROMPT.format(
+                    additional_context=self.additional_context
+                ),
+                metadata=PromptMetadata(is_reminder=True),
+            )
+            if self.additional_context
+            else None
+        )
         input_messages = list(received.messages)
         if self._stop_hook_reason is not None:
             input_messages.append(
@@ -733,6 +764,36 @@ class ChatFeature(AgentFeature):
                 )
             )
             self._stop_hook_reason = None
+        step_context = build_step_context(
+            [*state.history, *state.input_messages, *state.messages, *input_messages],
+            reminder_message=prompt.reminder,
+            context_files=self.context_files,
+            token_counter=estimate_text_tokens,
+            request_context_message=request_context_message,
+            all_injected_file_metadata=dict(self.file_metadata)
+            if self.file_metadata
+            else None,
+            available_tool_names=available_tool_names,
+        )
+        earlier_step_context: dict[str, list[Message]] | None = None
+        replayed_thinking_ids: frozenset[str] | None = None
+        if self.replays_step_context:
+            self._step_contexts[state.step.index] = step_context
+            run_message_ids = [
+                message.id
+                for message in state.messages
+                if isinstance(message, AssistantMessage) and message.id
+            ]
+            # The runtime names a step's message "<run id>:<step index>".
+            earlier_step_context = {
+                message_id: self._step_contexts[step_index]
+                for message_id in run_message_ids
+                if (step_index := _step_index(message_id)) in self._step_contexts
+            }
+            # A thinking block of an earlier turn was sent with context that
+            # history no longer holds. Dropping the oldest blocks keeps the
+            # later ones valid.
+            replayed_thinking_ids = frozenset(run_message_ids)
         return PreparedStep(
             input_messages=input_messages,
             allowed_tool_names=allowed_tool_names,
@@ -758,26 +819,17 @@ class ChatFeature(AgentFeature):
                 skills_catalog_message=self.skills_catalog_message,
                 custom_agent_prompt=prompt.custom_prompt,
                 session_files_message=self.session_files_message,
-                reminder_message=prompt.reminder,
-                request_context_message=UserMessage(
-                    content=ADDITIONAL_CONTEXT_PROMPT.format(
-                        additional_context=self.additional_context
-                    ),
-                    metadata=PromptMetadata(is_reminder=True),
-                )
-                if self.additional_context
-                else None,
+                reminder_message=None,
                 context_files=self.context_files,
                 context_file_citations={
                     doc.document_id: number
                     for number, doc in self.initial_citations.items()
                 },
                 token_counter=estimate_text_tokens,
-                all_injected_file_metadata=dict(self.file_metadata)
-                if self.file_metadata
-                else None,
                 llm_config=self.llm.config,
-                available_tool_names=available_tool_names,
+                step_context=step_context,
+                earlier_step_context=earlier_step_context,
+                replayed_thinking_ids=replayed_thinking_ids,
             ),
         )
 

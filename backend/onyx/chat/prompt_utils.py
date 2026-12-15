@@ -39,6 +39,7 @@ from onyx.llm.models import (
     AssistantMessage,
     Message,
     SystemMessage,
+    ThinkingContent,
     ToolResultMessage,
     UserMessage,
 )
@@ -752,6 +753,68 @@ def _deduplicate_search_passages(
             message.content = content
 
 
+def build_step_context(
+    history: Sequence[Message],
+    *,
+    reminder_message: Message | None,
+    context_files: ExtractedContextFiles | None,
+    token_counter: Callable[[str], int],
+    request_context_message: Message | None = None,
+    all_injected_file_metadata: dict[str, FileToolMetadata] | None = None,
+    available_tool_names: set[str] | None = None,
+) -> list[Message]:
+    """The messages after the history that one step sends: request context,
+    file notices and the reminder. They change between steps, so they stay
+    outside the cacheable prefix."""
+    context: list[Message] = []
+    if request_context_message is not None:
+        context.append(
+            request_context_message.model_copy(
+                update={
+                    "cacheable": False,
+                    "metadata": prompt_metadata(request_context_message).model_copy(
+                        update={"should_cache": False}
+                    ),
+                }
+            )
+        )
+    if context_files and context_files.file_metadata_for_tool:
+        context.append(
+            _create_file_tool_metadata_message(
+                context_files.file_metadata_for_tool,
+                token_counter,
+                available_tool_names,
+            )
+        )
+    present_files = {prompt_metadata(message).file_id for message in history}
+    omitted_files = [
+        metadata
+        for file_id, metadata in (all_injected_file_metadata or {}).items()
+        if file_id not in present_files
+    ]
+    if omitted_files:
+        context.append(
+            _create_file_tool_metadata_message(
+                omitted_files, token_counter, available_tool_names
+            )
+        )
+    if reminder_message is not None:
+        context.append(reminder_message.model_copy())
+    return context
+
+
+def _without_thinking(message: AssistantMessage) -> AssistantMessage:
+    return message.model_copy(
+        update={
+            "content": [
+                part
+                for part in message.content
+                if not isinstance(part, ThinkingContent)
+            ]
+        }
+    )
+
+
 def prepare_prompt(
     messages: Sequence[Message],
     *,
@@ -770,18 +833,48 @@ def prepare_prompt(
     llm_config: LLMConfig | None = None,
     available_tool_names: set[str] | None = None,
     context_file_citations: Mapping[str, int] | None = None,
+    step_context: Sequence[Message] | None = None,
+    earlier_step_context: Mapping[str, Sequence[Message]] | None = None,
+    replayed_thinking_ids: frozenset[str] | None = None,
 ) -> list[Message]:
     """Assemble prompt messages without changing the input messages. Pass the
     agent's `search_passage_cache` so that each step's search results are
-    deduplicated once."""
+    deduplicated once.
+
+    `step_context` replaces the context built from the reminder, request
+    context and file arguments. `earlier_step_context` puts the context that
+    an earlier step sent back before that step's assistant message, by message
+    id. With `replayed_thinking_ids`, only those assistant messages keep their
+    thinking."""
     # Each message is a shallow copy; nested payloads stay shared and read-only.
-    history = [message.model_copy() for message in messages]
+    history = [
+        _without_thinking(message)
+        if isinstance(message, AssistantMessage)
+        and replayed_thinking_ids is not None
+        and message.id not in replayed_thinking_ids
+        and message.thinking_blocks
+        else message.model_copy()
+        for message in messages
+    ]
     _deduplicate_search_passages(history, search_passage_cache)
     for message in history:
         metadata = prompt_metadata(message).model_copy()
         message.metadata = metadata
         metadata.token_count = count_message_tokens(message, token_counter)
         metadata.should_cache = not metadata.is_reminder
+    if earlier_step_context:
+        history = [
+            replayed
+            for message in history
+            for replayed in (
+                *(
+                    earlier_step_context.get(message.id, ())
+                    if isinstance(message, AssistantMessage) and message.id
+                    else ()
+                ),
+                message,
+            )
+        ]
     result: list[Message] = []
     if system_prompt is not None:
         result.append(system_prompt.model_copy())
@@ -806,42 +899,19 @@ def prepare_prompt(
             update={"should_cache": True}
         )
     result.extend(history)
-    if request_context_message is not None:
-        result.append(
-            request_context_message.model_copy(
-                update={
-                    "cacheable": False,
-                    "metadata": prompt_metadata(request_context_message).model_copy(
-                        update={"should_cache": False}
-                    ),
-                }
-            )
+    result.extend(
+        step_context
+        if step_context is not None
+        else build_step_context(
+            messages,
+            reminder_message=reminder_message,
+            context_files=context_files,
+            token_counter=token_counter,
+            request_context_message=request_context_message,
+            all_injected_file_metadata=all_injected_file_metadata,
+            available_tool_names=available_tool_names,
         )
-
-    # Tool-dependent file notices change between rounds, so keep them after
-    # the stable history and before the reminder, outside the cacheable prefix.
-    if context_files and context_files.file_metadata_for_tool:
-        result.append(
-            _create_file_tool_metadata_message(
-                context_files.file_metadata_for_tool,
-                token_counter,
-                available_tool_names,
-            )
-        )
-    present_files = {prompt_metadata(message).file_id for message in history}
-    omitted_files = [
-        metadata
-        for file_id, metadata in (all_injected_file_metadata or {}).items()
-        if file_id not in present_files
-    ]
-    if omitted_files:
-        result.append(
-            _create_file_tool_metadata_message(
-                omitted_files, token_counter, available_tool_names
-            )
-        )
-    if reminder_message is not None:
-        result.append(reminder_message.model_copy())
+    )
     return (
         prepare_model_messages(result, llm_config, token_counter=token_counter)
         if llm_config

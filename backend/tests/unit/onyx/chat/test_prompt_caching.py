@@ -4,13 +4,21 @@ import pytest
 
 from onyx.chat.models import PersonaPromptConfig, PromptMetadata
 from onyx.chat.prompt_formatting import prompt_metadata
-from onyx.chat.prompt_utils import build_chat_prompt, prepare_prompt
+from onyx.chat.prompt_utils import (
+    build_chat_prompt,
+    build_step_context,
+    prepare_prompt,
+)
 from onyx.file_store.models import ExtractedContextFiles, FileToolMetadata
+from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import (
     AssistantMessage,
     Message,
     SystemMessage,
+    TextContent,
+    ThinkingBlock,
+    ThinkingContent,
     ToolResultMessage,
     UserMessage,
 )
@@ -299,3 +307,75 @@ def test_memory_section_stays_out_of_the_users_turn(
     assert [turn["role"] for turn in turns] == ["user"]
     assert [block["text"] for block in turns[0]["content"]] == ["Question"]
     assert any("- Keeps bees" in block["text"] for block in request["system"])
+
+
+def test_thinking_model_keeps_each_step_context_in_place() -> None:
+    config = LLMConfig(
+        model_provider="anthropic",
+        model_name="claude-fable-5-2",
+        temperature=0,
+        max_input_tokens=200_000,
+    )
+
+    def thinking(text: str) -> ThinkingContent:
+        return ThinkingContent(
+            text="", blocks=[ThinkingBlock(thinking="", signature=text)]
+        )
+
+    def reminder(text: str) -> list[Message]:
+        return build_step_context(
+            [],
+            reminder_message=UserMessage(
+                content=text, metadata=PromptMetadata(is_reminder=True)
+            ),
+            context_files=None,
+            token_counter=len,
+        )
+
+    def assemble(
+        messages: list[Message],
+        step_context: list[Message],
+        earlier: dict[str, list[Message]],
+    ) -> list[tuple[str, str]]:
+        prepared = prepare_prompt(
+            messages,
+            system_prompt=SystemMessage(content="System"),
+            custom_agent_prompt=None,
+            reminder_message=None,
+            context_files=None,
+            token_counter=len,
+            search_passage_cache={},
+            llm_config=config,
+            step_context=step_context,
+            earlier_step_context=earlier,
+            replayed_thinking_ids=frozenset(earlier),
+        )
+        return [
+            (message.role, message.model_dump_json(include={"content"}))
+            for message in prepared
+        ]
+
+    earlier_turn = AssistantMessage(
+        id="earlier-run:0",
+        content=[thinking("earlier"), TextContent(text="Earlier answer")],
+    )
+    turn: list[Message] = [UserMessage(content="Earlier question"), earlier_turn]
+    turn.append(UserMessage(content="Question"))
+    first_context = reminder("First reminder")
+    first = assemble(turn, first_context, {})
+    step = AssistantMessage(
+        id="run:0", content=[thinking("first step"), TextContent(text="Checking")]
+    )
+    second = assemble(
+        [*turn, step, ToolResultMessage(tool_call_id="c", tool_name="t", content="R")],
+        reminder("Second reminder"),
+        {"run:0": first_context},
+    )
+
+    # Every message a step's thinking was produced after is sent again unchanged.
+    assert second[: len(first)] == first
+    assert "First reminder" in second[len(first) - 1][1]
+    assert "first step" in second[len(first)][1]
+    # An earlier turn's thinking went with context history no longer holds.
+    assert all('earlier"' not in content for _, content in first)
+    assert any("Earlier answer" in content for _, content in first)
