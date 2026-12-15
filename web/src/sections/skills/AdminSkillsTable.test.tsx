@@ -1,5 +1,11 @@
 import { useState, type ComponentProps } from "react";
-import { render, screen, setupUser, within } from "@tests/setup/test-utils";
+import {
+  render,
+  screen,
+  setupUser,
+  waitFor,
+  within,
+} from "@tests/setup/test-utils";
 import AdminSkillsTable, {
   NO_ADMIN_SKILLS_FILTERS,
 } from "@/sections/skills/AdminSkillsTable";
@@ -729,4 +735,38 @@ test("the Skills table has no Capabilities column", () => {
   expect(
     screen.getByRole("columnheader", { name: "Marketplace" })
   ).toBeInTheDocument();
+});
+
+test("a row takes no second installation choice while the first one saves", async () => {
+  const user = setupUser();
+  mockIsManager = true;
+  let finish: (skill: Skill) => void = () => {};
+  mockUpdatePluginShares.mockReturnValue(
+    new Promise<Skill>((resolve) => {
+      finish = resolve;
+    })
+  );
+  renderTable([published]);
+  const openMenu = () =>
+    user.click(screen.getByRole("button", { name: "More for weekly-report" }));
+
+  await openMenu();
+  await user.click(screen.getByRole("menuitem", { name: /^Installation/ }));
+  await user.click(screen.getByRole("menuitem", { name: /^Available/ }));
+
+  await openMenu();
+  const installation = () =>
+    screen.getByRole("menuitem", { name: /^Installation/ });
+  expect(installation()).toHaveAttribute("aria-disabled", "true");
+
+  // The rows draw again when the save and the reload end, which closes the
+  // open menu.
+  finish(published);
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("menuitem", { name: /^Installation/ })
+    ).not.toBeInTheDocument()
+  );
+  await openMenu();
+  expect(installation()).not.toHaveAttribute("aria-disabled", "true");
 });

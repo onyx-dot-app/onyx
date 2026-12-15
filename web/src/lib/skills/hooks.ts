@@ -960,27 +960,38 @@ export function useAdminRowMenu({
   const menuCopy = useTranslations("customize.skills.menu");
   const shareCopy = useTranslations("skills.modals.share");
   const policyCopy = useInstallationPolicyCopy();
+  const listCopy = useTranslations("skills");
   const { describeError } = useSkillLimitCopy();
-  const refresh = useRefreshPluginLists();
+  const { mutate, cache } = useSWRConfig();
   const { isGlobalHolder: isOrganizationManager } = usePermissionAuthority(
     Permission.MANAGE_PLUGINS
   );
+  // The rows whose install setting saves or loads again. A row shows its old
+  // level until the lists load, so its menu takes no other choice until then.
+  const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
 
   async function setInstallation(
     skill: CustomSkill,
     policy: SkillInstallationPolicy | null
   ): Promise<void> {
     if (policy === skill.installation_policy) return;
+    setSaving((current) => new Set([...current, skill.id]));
     try {
       await updatePluginShares(skill.id, { installation_policy: policy });
+      toast.success(t("installation.saved", { name: skill.name }));
+      if (!(await refreshSkillListsChecked(mutate, cache)))
+        toast.error(listCopy("page.toasts.listRefreshFailed"));
     } catch (error) {
       toast.error(
         describeError(error, t("installation.failed", { name: skill.name }))
       );
-      return;
+    } finally {
+      setSaving((current) => {
+        const next = new Set(current);
+        next.delete(skill.id);
+        return next;
+      });
     }
-    toast.success(t("installation.saved", { name: skill.name }));
-    refresh();
   }
 
   function installationView(skill: CustomSkill): DropdownView {
@@ -1070,6 +1081,7 @@ export function useAdminRowMenu({
         title: shareCopy("installation.title"),
         description:
           effective === null ? undefined : policyCopy.label(effective),
+        disabled: saving.has(skill.id),
         onSelect: (views) => views.push(installationView(skill)),
       });
     if (shares)
