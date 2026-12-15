@@ -43,7 +43,6 @@ The actions button opens a menu where you force or block actions for the current
 - [**Internal Search**](/overview/core_features/internal_search): Searches the knowledge indexed from [Connectors](/overview/core_features/connectors). Hover over **Internal Search** or select **Select Search Sources** to choose which sources to search.
 - [**Web Search**](/overview/core_features/web_search): Searches the internet. Appears after an admin connects a search engine.
 - [**Image Generation**](/overview/core_features/image_generation): Creates images. Appears after an admin connects an image provider.
-- **Visuals**: Draws charts, diagrams, and interactive tools in the answer. See [Visuals](#visuals).
 
 When the deployment runs chat sandboxes, the LLM can also run commands in your sandbox. It uses them to run Python for calculations, data analysis, charts, and file conversions. The sandbox has common data libraries, for example pandas, NumPy, Matplotlib, and openpyxl. These sandbox tools are not in the actions menu. Chats without a sandbox cannot run code.
 
@@ -163,8 +162,6 @@ A visual runs in an isolated frame. It cannot use your Onyx session.
 Some visuals ask for your input, for example a budget range or a priority order. When you select the send button in the visual, the visual sends your choices as your next message. If Onyx is still responding, the message waits in the queue. A visual in a shared chat does not send messages.
 
 Visuals show in the web app, the desktop app, and the Chrome extension. The mobile app shows the name of a visual and asks you to open the chat on the web. Answers in Slack, in Discord, and through the API do not include visuals.
-
-The default agent can draw visuals. A custom agent can draw them when its editor turns on **Visuals**. An admin can turn **Visuals** off for all agents, and you can turn it off for a chat in the actions menu.
 
 ## Activity
 
