@@ -176,7 +176,6 @@ def test_search_plugins_gives_a_program_a_call_tool_result(
     value = program_value(stubs.functions["search_plugins"], result)
     assert value == {
         "content": [{"type": "text", "text": result.content}],
-        "isError": False,
         "structuredContent": {
             "plugins": [
                 {

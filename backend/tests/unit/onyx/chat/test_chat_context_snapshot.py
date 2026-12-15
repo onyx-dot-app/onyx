@@ -176,7 +176,8 @@ def _run_description(request: dict[str, Any]) -> str:
         (
             ToolFamily.CLAUDE,
             "The following deferred tools are now available as functions in "
-            "`execute_code` programs:\n- mcp__acme: Acme ticket desk.\n"
+            "`execute_code` programs:\n"
+            "- mcp__acme (server_id: integration:1): Acme ticket desk.\n"
             "  mcp__acme__hello",
         ),
     ],
@@ -244,7 +245,8 @@ def _connect_during_the_turn(
             ToolFamily.CLAUDE,
             "The following deferred tools are now available as functions in "
             "`execute_code` programs:\n"
-            "- mcp__acme: Acme ticket desk.\n  mcp__acme__hello",
+            "- mcp__acme (server_id: integration:1): Acme ticket desk.\n"
+            "  mcp__acme__hello",
         ),
     ],
 )

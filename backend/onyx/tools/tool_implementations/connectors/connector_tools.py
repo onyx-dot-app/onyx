@@ -53,7 +53,6 @@ from onyx.tools.interface import (
 from onyx.tools.models import (
     CONNECTION_OFFER_RESPONSE_TYPE,
     CodeModeExposure,
-    CodeModeFunctionName,
     CodeModeResultKind,
     CodeModeResultSpec,
     ConnectorAuthFailure,
@@ -145,28 +144,20 @@ def _result(
     *,
     offer: ConnectionOffer | None = None,
     is_error: bool = False,
-    call_tool_result: bool,
 ) -> ToolResult:
-    """A result whose content is `value` as JSON. `offer`: the connect card
-    that the call shows. `call_tool_result`: a program receives an MCP
-    CallToolResult with `value` as its structured content."""
-    text = json.dumps(value, ensure_ascii=False)
+    """A result whose content is `value` as JSON, which a program of a
+    CALL_TOOL_RESULT tool also receives as structured content. `offer`: the
+    apps that the call offered."""
     return ToolResult(
-        content=text,
+        content=json.dumps(value, ensure_ascii=False),
         is_error=is_error,
+        structured_content=value,
         details=CustomToolCallSummary(
             tool_name=tool_name,
             response_type=CONNECTION_OFFER_RESPONSE_TYPE
             if offer is not None
             else "json",
             tool_result=offer.model_dump(mode="json") if offer is not None else value,
-            call_result={
-                "content": [{"type": "text", "text": text}],
-                "structuredContent": value,
-                "isError": is_error,
-            }
-            if call_tool_result
-            else None,
         ),
     )
 
@@ -304,19 +295,11 @@ class _PluginTool(ConnectorTool):
 
     STRICT = True
     code_mode_exposure = CodeModeExposure.DEFERRED
+    code_mode_namespace = PLUGINS_NAMESPACE
+    code_mode_namespace_description = PLUGINS_NAMESPACE_DESCRIPTION
     code_mode_result = CodeModeResultSpec(
-        kind=CodeModeResultKind.MCP, returns=_CALL_TOOL_RESULT
+        kind=CodeModeResultKind.CALL_TOOL_RESULT, returns=_CALL_TOOL_RESULT
     )
-
-    @property
-    @override
-    def code_mode_function_name(self) -> CodeModeFunctionName:
-        return CodeModeFunctionName(
-            name=self.name,
-            namespace=PLUGINS_NAMESPACE,
-            namespace_description=PLUGINS_NAMESPACE_DESCRIPTION,
-            qualified_name=self.name,
-        )
 
     def _shown(
         self,
@@ -334,9 +317,7 @@ class _PluginTool(ConnectorTool):
             search_name=SEARCH_PLUGINS_TOOL_NAME,
         )
         if isinstance(offered, str):
-            return _result(
-                self.name, {"error": offered}, is_error=True, call_tool_result=True
-            )
+            return _result(self.name, {"error": offered}, is_error=True)
         if proactive:
             self.turn.offered_unprompted.update(entry.id for entry in offered)
         offer = _open_offer(self.turn, invocation, offered, scopes)
@@ -353,7 +334,6 @@ class _PluginTool(ConnectorTool):
                 "informed when the user connects.",
             },
             offer=offer,
-            call_tool_result=True,
         )
 
 
@@ -384,7 +364,6 @@ class SearchPluginsTool(_PluginTool):
                     for entry in entries
                 ]
             },
-            call_tool_result=True,
         )
 
 
@@ -425,7 +404,6 @@ class RequestConnectorAuthTool(_PluginTool):
                     "connector authentication error."
                 },
                 is_error=True,
-                call_tool_result=True,
             )
         if args.requested_scopes:
             # The next sign-in asks for the scopes that the connection lacks,
@@ -469,7 +447,6 @@ class SearchMcpRegistryTool(ConnectorTool):
         return _result(
             self.name,
             {"results": [_registry_entry(entry) for entry in entries]},
-            call_tool_result=False,
         )
 
 
@@ -490,14 +467,11 @@ class SuggestConnectorsTool(ConnectorTool):
             search_name=SEARCH_MCP_REGISTRY_TOOL_NAME,
         )
         if isinstance(offered, str):
-            return _result(
-                self.name, {"error": offered}, is_error=True, call_tool_result=False
-            )
+            return _result(self.name, {"error": offered}, is_error=True)
         return _result(
             self.name,
             {"connectors": [_registry_entry(entry) for entry in offered]},
             offer=_open_offer(self.turn, invocation, offered, ()),
-            call_tool_result=False,
         )
 
 
