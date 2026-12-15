@@ -5,6 +5,7 @@ import pytest
 from onyx.chat.models import PersonaPromptConfig, PromptMetadata
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.chat.prompt_utils import (
+    StepReplay,
     build_chat_prompt,
     build_step_context,
     prepare_prompt,
@@ -336,6 +337,7 @@ def test_thinking_model_keeps_each_step_context_in_place() -> None:
         messages: list[Message],
         step_context: list[Message],
         earlier: dict[str, list[Message]],
+        history_length: int | None = None,
     ) -> list[tuple[str, str]]:
         prepared = prepare_prompt(
             messages,
@@ -346,9 +348,14 @@ def test_thinking_model_keeps_each_step_context_in_place() -> None:
             token_counter=len,
             search_passage_cache={},
             llm_config=config,
-            step_context=step_context,
-            earlier_step_context=earlier,
-            replayed_thinking_ids=frozenset(earlier),
+            step_replay=StepReplay(
+                history_length=len(messages)
+                if history_length is None
+                else history_length,
+                context=step_context,
+                earlier_context=earlier,
+                thinking_ids=frozenset(earlier),
+            ),
         )
         return [
             (message.role, message.model_dump_json(include={"content"}))
@@ -379,3 +386,13 @@ def test_thinking_model_keeps_each_step_context_in_place() -> None:
     # An earlier turn's thinking went with context history no longer holds.
     assert all('earlier"' not in content for _, content in first)
     assert any("Earlier answer" in content for _, content in first)
+
+    # A compacted history no longer matches the context, so no thinking is sent.
+    compacted = assemble(
+        [UserMessage(content="Question"), step],
+        reminder("Second reminder"),
+        {"run:0": first_context},
+        history_length=6,
+    )
+    assert all("first step" not in content for _, content in compacted)
+    assert all("First reminder" not in content for _, content in compacted)

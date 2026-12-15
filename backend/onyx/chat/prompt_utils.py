@@ -4,7 +4,7 @@ import json
 from collections.abc import Callable, Mapping, Sequence
 from uuid import UUID
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy.orm import Session
 
 from onyx.chat.citation_utils import result_cites_documents
@@ -803,6 +803,20 @@ def build_step_context(
     return context
 
 
+class StepReplay(BaseModel):
+    """What a run that binds thinking to the conversation resends: each
+    earlier step's context before that step's message, by message id, and
+    the thinking of `thinking_ids` only."""
+
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+    # The length of the history the contexts were built from. A shorter
+    # history was compacted, so its messages no longer match the thinking.
+    history_length: int
+    context: list[Message]
+    earlier_context: dict[str, list[Message]]
+    thinking_ids: frozenset[str]
+
+
 def _without_thinking(message: AssistantMessage) -> AssistantMessage:
     return message.model_copy(
         update={
@@ -811,6 +825,17 @@ def _without_thinking(message: AssistantMessage) -> AssistantMessage:
                 for part in message.content
                 if not isinstance(part, ThinkingContent)
             ]
+        }
+    )
+
+
+def _cacheable(message: Message) -> Message:
+    return message.model_copy(
+        update={
+            "cacheable": True,
+            "metadata": prompt_metadata(message).model_copy(
+                update={"should_cache": True}
+            ),
         }
     )
 
@@ -833,23 +858,23 @@ def prepare_prompt(
     llm_config: LLMConfig | None = None,
     available_tool_names: set[str] | None = None,
     context_file_citations: Mapping[str, int] | None = None,
-    step_context: Sequence[Message] | None = None,
-    earlier_step_context: Mapping[str, Sequence[Message]] | None = None,
-    replayed_thinking_ids: frozenset[str] | None = None,
+    step_replay: StepReplay | None = None,
 ) -> list[Message]:
     """Assemble prompt messages without changing the input messages. Pass the
     agent's `search_passage_cache` so that each step's search results are
-    deduplicated once.
-
-    `step_context` replaces the reminder, request context and file arguments.
-    `earlier_step_context` resends a step's context before its message, and
-    only `replayed_thinking_ids` messages keep their thinking."""
+    deduplicated once."""
+    replay = (
+        step_replay
+        if step_replay is not None and len(messages) == step_replay.history_length
+        else None
+    )
+    kept_thinking = replay.thinking_ids if replay is not None else frozenset()
     # Each message is a shallow copy; nested payloads stay shared and read-only.
     history = [
         _without_thinking(message)
         if isinstance(message, AssistantMessage)
-        and replayed_thinking_ids is not None
-        and message.id not in replayed_thinking_ids
+        and step_replay is not None
+        and message.id not in kept_thinking
         and message.thinking_blocks
         else message.model_copy()
         for message in messages
@@ -860,15 +885,18 @@ def prepare_prompt(
         message.metadata = metadata
         metadata.token_count = count_message_tokens(message, token_counter)
         metadata.should_cache = not metadata.is_reminder
-    if earlier_step_context:
+    if replay is not None:
         history = [
             replayed
             for message in history
             for replayed in (
                 *(
-                    earlier_step_context.get(message.id, ())
-                    if isinstance(message, AssistantMessage) and message.id
-                    else ()
+                    _cacheable(context)
+                    for context in (
+                        replay.earlier_context.get(message.id, ())
+                        if isinstance(message, AssistantMessage) and message.id
+                        else ()
+                    )
                 ),
                 message,
             )
@@ -898,8 +926,8 @@ def prepare_prompt(
         )
     result.extend(history)
     result.extend(
-        step_context
-        if step_context is not None
+        replay.context
+        if replay is not None
         else build_step_context(
             messages,
             reminder_message=reminder_message,

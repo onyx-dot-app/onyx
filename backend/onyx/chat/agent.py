@@ -36,6 +36,7 @@ from onyx.chat.models import (
 )
 from onyx.chat.prompt_utils import (
     SearchPassageCache,
+    StepReplay,
     build_chat_prompt,
     build_step_context,
     callable_tools,
@@ -764,35 +765,44 @@ class ChatFeature(AgentFeature):
                 )
             )
             self._stop_hook_reason = None
-        step_context = build_step_context(
-            [*state.history, *state.input_messages, *state.messages, *input_messages],
-            reminder_message=prompt.reminder,
-            context_files=self.context_files,
-            token_counter=estimate_text_tokens,
-            request_context_message=request_context_message,
-            all_injected_file_metadata=dict(self.file_metadata)
-            if self.file_metadata
-            else None,
-            available_tool_names=available_tool_names,
+        all_injected_file_metadata = (
+            dict(self.file_metadata) if self.file_metadata else None
         )
-        earlier_step_context: dict[str, list[Message]] | None = None
-        replayed_thinking_ids: frozenset[str] | None = None
+        step_replay: StepReplay | None = None
         if self.replays_step_context:
-            self._step_contexts[state.step.index] = step_context
-            run_message_ids = [
-                message.id
+            history = [*state.history, *state.input_messages, *state.messages]
+            history.extend(input_messages)
+            context = build_step_context(
+                history,
+                reminder_message=prompt.reminder,
+                context_files=self.context_files,
+                token_counter=estimate_text_tokens,
+                request_context_message=request_context_message,
+                all_injected_file_metadata=all_injected_file_metadata,
+                available_tool_names=available_tool_names,
+            )
+            self._step_contexts[state.step.index] = context
+            # The runtime names a step's message "<run id>:<step index>".
+            run_steps = {
+                message.id: _step_index(message.id)
                 for message in state.messages
                 if isinstance(message, AssistantMessage) and message.id
-            ]
-            # The runtime names a step's message "<run id>:<step index>".
-            earlier_step_context = {
-                message_id: self._step_contexts[step_index]
-                for message_id in run_message_ids
-                if (step_index := _step_index(message_id)) in self._step_contexts
             }
-            # Earlier turns' thinking was sent with context that history no
-            # longer holds, so only this run's messages keep their thinking.
-            replayed_thinking_ids = frozenset(run_message_ids)
+            earlier_context = {
+                message_id: self._step_contexts[index]
+                for message_id, index in run_steps.items()
+                if index in self._step_contexts
+            }
+            # Earlier turns' thinking, and a resumed run's, was sent with
+            # context that this agent does not hold, so it is not replayed.
+            step_replay = StepReplay(
+                history_length=len(history),
+                context=context,
+                earlier_context=earlier_context,
+                thinking_ids=frozenset(run_steps)
+                if len(earlier_context) == len(run_steps)
+                else frozenset(),
+            )
         return PreparedStep(
             input_messages=input_messages,
             allowed_tool_names=allowed_tool_names,
@@ -818,17 +828,18 @@ class ChatFeature(AgentFeature):
                 skills_catalog_message=self.skills_catalog_message,
                 custom_agent_prompt=prompt.custom_prompt,
                 session_files_message=self.session_files_message,
-                reminder_message=None,
+                reminder_message=prompt.reminder,
+                request_context_message=request_context_message,
                 context_files=self.context_files,
                 context_file_citations={
                     doc.document_id: number
                     for number, doc in self.initial_citations.items()
                 },
                 token_counter=estimate_text_tokens,
+                all_injected_file_metadata=all_injected_file_metadata,
                 llm_config=self.llm.config,
-                step_context=step_context,
-                earlier_step_context=earlier_step_context,
-                replayed_thinking_ids=replayed_thinking_ids,
+                available_tool_names=available_tool_names,
+                step_replay=step_replay,
             ),
         )
 
