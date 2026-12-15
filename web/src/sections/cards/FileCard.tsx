@@ -31,7 +31,7 @@ function Removable({ onRemove, children }: RemovableProps) {
       <div className="relative">
         <div
           className={cn(
-            "absolute -start-2 -top-2 z-10",
+            "absolute -start-1 -top-1 z-10",
             "pointer-events-none focus-within:pointer-events-auto"
           )}
         >
@@ -123,7 +123,10 @@ function ImageFileCard({
       <FileThumbnail
         className={cn(
           sizeClass,
-          "rounded-08 border border-border-01",
+          // `block`: an inline box adds the line's descender space below it.
+          // The box clips the image, so the image follows the inner edge of
+          // the border.
+          "block overflow-hidden rounded-08 border border-border-01",
           isProcessing && "bg-background-neutral-02",
           onFileClick && !isProcessing && "cursor-pointer hover:opacity-90"
         )}
@@ -148,7 +151,7 @@ function ImageFileCard({
           <img
             src={imageUrl}
             alt={file.name}
-            className="h-full w-full object-cover rounded-08"
+            className="h-full w-full object-cover"
             onError={() => setImgError(true)}
           />
         )}
