@@ -12371,6 +12371,23 @@
           "label": "Scrollable diagram"
         }
       },
+      "widget": {
+        "label": "Visual",
+        "drawing": "Drawing",
+        "notice": {
+          "stopped": "Stopped",
+          "failed": "Could not draw this visual",
+          "unavailable": "This visual could not be shown",
+          "runtimeError": "This visual has an error"
+        },
+        "sendFailed": "Could not send the visual's message",
+        "retry": "Retry",
+        "link": {
+          "title": "Open this link?",
+          "open": "Open link",
+          "cancel": "Cancel"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "Wait for agent message to complete"

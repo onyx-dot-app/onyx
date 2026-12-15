@@ -12371,6 +12371,23 @@
           "label": "可滚动的图表"
         }
       },
+      "widget": {
+        "label": "可视化",
+        "drawing": "正在绘制",
+        "notice": {
+          "stopped": "已停止",
+          "failed": "无法绘制此可视化",
+          "unavailable": "无法显示此可视化",
+          "runtimeError": "此可视化有错误"
+        },
+        "sendFailed": "无法发送可视化的消息",
+        "retry": "重试",
+        "link": {
+          "title": "打开此链接？",
+          "open": "打开链接",
+          "cancel": "取消"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "请等待智能体消息完成"

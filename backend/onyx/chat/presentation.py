@@ -718,8 +718,9 @@ def replay_response(
                 record.tool_id if record is not None else None,
                 execution.display_name if execution is not None else None,
             )
-            packets.extend(renderer_of_call.start())
             waits = result is None and response.status == RunStatus.SUSPENDED
+            renderer_of_call.ended_without_result = result is None and not waits
+            packets.extend(renderer_of_call.start())
             # A parked program has saved no result that names its waiting
             # call: the call shows as the live stream started it.
             started_calls: set[int] = set()

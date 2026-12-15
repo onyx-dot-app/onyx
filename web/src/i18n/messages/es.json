@@ -12371,6 +12371,23 @@
           "label": "Diagrama desplazable"
         }
       },
+      "widget": {
+        "label": "Visual",
+        "drawing": "Dibujando",
+        "notice": {
+          "stopped": "Detenido",
+          "failed": "No se pudo dibujar este visual",
+          "unavailable": "No se pudo mostrar este visual",
+          "runtimeError": "Este visual tiene un error"
+        },
+        "sendFailed": "No se pudo enviar el mensaje del visual",
+        "retry": "Reintentar",
+        "link": {
+          "title": "¿Abrir este enlace?",
+          "open": "Abrir enlace",
+          "cancel": "Cancelar"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "Espera a que el mensaje del agente termine"

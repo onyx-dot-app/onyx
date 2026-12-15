@@ -599,11 +599,77 @@
   source and theme; the cache empties when the interface font changes.
   `lib/answerText/mermaidTheme.ts` maps the design tokens and the panel
   surface (`--answer-code-surface` in `lib/answerText/styles.css`) to the
-  Mermaid theme. Message copy keeps the source as a code block. In a turn from the web
-  app or the Chrome extension, the default system prompt's
+  Mermaid theme. Message copy keeps the source as a code block. In a turn of an Onyx chat
+  session, the default system prompt's
   `{{DIAGRAM_GUIDANCE}}` (`backend/onyx/prompts/chat_prompts.py`) tells the
-  model that Mermaid blocks render (`backend/onyx/chat/agent.py:DIAGRAM_CLIENT_ORIGINS`);
-  other clients show the source as code and get nothing.
+  model that Mermaid blocks render; turns of another surface (`backend/onyx/server/query_and_chat/models.py:OTHER_SURFACE_ORIGINS`)
+  get nothing, and the mobile app shows the source as code.
+- **A user sees a visual that the model drew.** A `show_widget` call has
+  no timeline step: `ProcessorState.steplessGroupKeys` keeps
+  its group out of `toolTurnGroups`, and its visual is placed by its turn
+  (`ProcessorState.placedOutputs`), between the text before and after it.
+  `sections/chat/WidgetCard.tsx` draws it on the page background at the
+  column's width, in `<iframe srcdoc sandbox="allow-scripts" csp=…>`. A card
+  that first renders while the arguments stream (`tool_call_argument_delta`
+  with `tool_type: "show_widget"`) mounts at once with an empty live document
+  and posts `render` messages: `lib/widgets/document.ts:partialWidgetMarkup`
+  (no scripts, no unclosed last tag), and the full code once
+  `show_widget_start` has `complete: true`. The bridge morphs the body with
+  morphdom (new elements fade in) and runs the scripts once, in order, on the
+  final render. Other cards mount near the view (the transcript's
+  `observeNearViewport`) with their code in the document; a stopped or failed
+  call keeps its markup without scripts and a quiet notice.
+  `lib/widgets/document.ts` builds the document: a fixed prologue (doctype, a
+  CSP that names the page's absolute origin and allows only inline code and
+  `/widget-libs/` scripts, the theme variables and a base style sheet in
+  `:where()` that styles plain HTML and the helper classes that the guide's core
+  table lists (cards, tiles, charts, slider rows, tones, diagram
+  nodes and edges, form options; `lib/widgets/guidance.test.ts` checks the
+  two agree), and the bridge script of `lib/widgets/bridge.ts`), then the
+  code. After each render the bridge lays out diagrams: it centers node
+  texts, routes `.edge` paths named by `data-from`/`data-to` (and any edge
+  through a box that is not one of its ends) around the boxes with
+  orthogonal segments, keeps edge labels clear of boxes, edges and
+  arrowheads, and fits the `viewBox` to the content on the final render.
+  For compatibility with Claude models the frame also takes common names:
+  CSS variable aliases and `data-mode`, SVG classes (`t`, `ts`, `th`, `box`,
+  `arr`, `leader`, `c-*` ramps), `.elicit-*` forms that send their answers
+  without a script, Chart.js and D3 CDN script tags
+  (`lib/widgets/document.ts:compatibleWidgetCode`), Tabler `ti` icons, a
+  global `sendPrompt`, and `openLink` or web link clicks, which the card
+  opens only after the user confirms them.
+  The bridge adds the `#onyx-arrow` marker outside the body, and
+  resolves `var()` and `color-mix()` colours that a canvas takes through a
+  probe element, cached per theme.
+  The bridge holds a per-frame secret in its closure and removes its own
+  element; `lib/widgets/messages.ts:parseWidgetMessage` accepts only messages
+  from that frame, origin `"null"`, with the secret, in a known shape. The
+  bridge says `alive` each second and `leaving` on `pagehide`/`beforeunload`;
+  `leaving`, 5 s without `alive` on a visible page, or two documents without
+  `ready` in 5 s each remove the frame with a quiet notice. A runtime error
+  shows a generic notice. A theme change posts `theme`; the bridge's
+  `onyx.applyChartTheme(Chart)` themes Chart.js with CSS colours, so a
+  theme change only clears the colour cache and updates each chart. A chart
+  in a `.card` with 1–40 labels gets a chart/table switch (`onyxTable`
+  plugin; `options.plugins.onyxTable: false` opts out). A
+  visual's `sendPrompt` sends once per trusted pointer or key action in the
+  frame (the bridge keeps that state), and the page accepts it only while the
+  frame has focus and the page's user activation is active, at most once a
+  second, with invisible characters removed and blank runs collapsed,
+  through `WidgetSendContext`, which `views/AppPage.tsx` and the extension's
+  `app/nrf/NRFPage.tsx` provide from
+  `web/src/lib/chat/submitUserText.ts:useWidgetSend`, a stable callback over
+  `useSubmitUserText`, the entry the composer also uses (answer a waiting question, send, or queue). It sends with
+  `OnSubmitProps.returnTo`, so the composer's draft stays; a refused send
+  shows a notice with Retry. Shared chats provide no context, so their visuals
+  send nothing. Colours come from `web/src/lib/appearance/answerPalette.ts`, which
+  Mermaid's theme also reads. The guide call (`widget_guide_start`) is a
+  silent setup call: its group is in `steplessGroupKeys` too, so the
+  timeline shows nothing for it. `web/tools/prepare-public-assets.cjs` copies the
+  Chart.js, D3 and morphdom UMD builds into the gitignored `/widget-libs/`
+  folder of the web app's public files before `dev` and `build`;
+  `next.config.js` serves the font files with `Access-Control-Allow-Origin: *`
+  so the frame can load them.
 - **A user rates, copies or shares an answer.** Copy renders rich text from the answer Markdown
   so code and tables keep their structure without chat controls. Its plain text
   uses tabs between table cells so a spreadsheet keeps the columns. Each answer table
@@ -863,7 +929,9 @@ step. `MESSAGE_START` makes an answer group. Debug and control packets
 that arrive first do not decide the kind. `buildGroupsFromKeys` drops a group with no packet in
 `CONTENT_PACKET_TYPES_SET`. Citation and stop packets update state instead of
 making their own step. Generated images accumulate across tool steps, unique
-by file ID, and render once, inline right after the step that made them
+by file ID, and render once, inline right after the step that made them; a
+visual, one per `show_widget` call, has no step and is placed by its turn
+(`ProcessorState.placedOutputs`)
 (`web/src/lib/timeline/chat/message/messageComponents/AgentMessage.tsx:buildSectionSegments`), as soon as they arrive. An image
 ends its step's run, so a later step starts a new run card. Later tool
 calls do not hide them. An image call does not mark the answer as final;

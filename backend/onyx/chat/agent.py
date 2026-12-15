@@ -149,6 +149,7 @@ from onyx.tools.tool_implementations.subagents.subagent_tools import (
     WaitAgentTool,
 )
 from onyx.tools.tool_implementations.web_search.utils import extract_url_snippet_map
+from onyx.tools.tool_implementations.widgets.shapes import WIDGET_GUIDE_TOOL_NAMES
 from onyx.tracing.flows import LLMFlow
 
 # What the model reads when a Stop hook makes its turn go on.
@@ -176,6 +177,7 @@ _SHAPED_TOOL_NAMES: tuple[frozenset[str], ...] = (
     QUESTION_TOOL_NAMES,
     SCHEDULE_CREATE_TOOL_NAMES,
     SCHEDULE_FIND_TOOL_NAMES,
+    WIDGET_GUIDE_TOOL_NAMES,
 )
 
 
@@ -240,6 +242,8 @@ class ChatFeature(AgentFeature):
         self.definition = definition
         if definition is not None:
             tools = [tool for tool in tools if definition.offers(_names(tool.name))]
+        if is_subagent:
+            tools = [tool for tool in tools if not tool.root_agent_only]
         self.shows_command_approvals = shows_command_approvals
         self.renders_diagrams = renders_diagrams
         self.timezone = timezone
@@ -845,14 +849,6 @@ class ChatFeature(AgentFeature):
         return self.code_cells.suspend(results)
 
 
-# Clients that render Mermaid code blocks in answers: the web chat, also in
-# the Chrome extension. The desktop launcher, mobile, the Slack and Discord
-# bots, the widget and API callers show the source as code.
-DIAGRAM_CLIENT_ORIGINS = frozenset(
-    {MessageOrigin.WEBAPP, MessageOrigin.CHROME_EXTENSION}
-)
-
-
 def build_chat_agent(
     state: AgentState,
     agent_id: str | None,
@@ -932,8 +928,7 @@ def build_chat_agent(
         and not is_subagent
         and setup.new_msg_req.origin is not MessageOrigin.DESKTOP,
         # A subagent's answer goes to its parent, not to a client.
-        renders_diagrams=not is_subagent
-        and setup.new_msg_req.origin in DIAGRAM_CLIENT_ORIGINS,
+        renders_diagrams=not is_subagent and setup.renders_rich_answers,
     )
     agent = feature.agent(
         state,

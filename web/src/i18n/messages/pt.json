@@ -12371,6 +12371,23 @@
           "label": "Diagrama rolável"
         }
       },
+      "widget": {
+        "label": "Visual",
+        "drawing": "Desenhando",
+        "notice": {
+          "stopped": "Interrompido",
+          "failed": "Não foi possível desenhar este visual",
+          "unavailable": "Não foi possível mostrar este visual",
+          "runtimeError": "Este visual tem um erro"
+        },
+        "sendFailed": "Não foi possível enviar a mensagem do visual",
+        "retry": "Tentar novamente",
+        "link": {
+          "title": "Abrir este link?",
+          "open": "Abrir link",
+          "cancel": "Cancelar"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "Aguarde a mensagem do agente terminar"

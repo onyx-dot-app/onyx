@@ -12371,6 +12371,23 @@
           "label": "스크롤 가능한 다이어그램"
         }
       },
+      "widget": {
+        "label": "시각 자료",
+        "drawing": "그리는 중",
+        "notice": {
+          "stopped": "중지됨",
+          "failed": "이 시각 자료를 그릴 수 없습니다",
+          "unavailable": "이 시각 자료를 표시할 수 없습니다",
+          "runtimeError": "이 시각 자료에 오류가 있습니다"
+        },
+        "sendFailed": "시각 자료의 메시지를 보낼 수 없습니다",
+        "retry": "다시 시도",
+        "link": {
+          "title": "이 링크를 여시겠습니까?",
+          "open": "링크 열기",
+          "cancel": "취소"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "에이전트 메시지가 완료될 때까지 기다리세요"

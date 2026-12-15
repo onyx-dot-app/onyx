@@ -12371,6 +12371,23 @@
           "label": "スクロールできる図"
         }
       },
+      "widget": {
+        "label": "ビジュアル",
+        "drawing": "描画中",
+        "notice": {
+          "stopped": "停止しました",
+          "failed": "このビジュアルを描画できませんでした",
+          "unavailable": "このビジュアルを表示できませんでした",
+          "runtimeError": "このビジュアルにエラーがあります"
+        },
+        "sendFailed": "ビジュアルのメッセージを送信できませんでした",
+        "retry": "再試行",
+        "link": {
+          "title": "このリンクを開きますか？",
+          "open": "リンクを開く",
+          "cancel": "キャンセル"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "エージェントのメッセージが完了するまでお待ちください"

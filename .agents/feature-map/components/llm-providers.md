@@ -475,6 +475,20 @@ voice row holds the Scribe model.
     sections. A new write path that adds flows must check `row_flow_types`.
     A row that holds a voice model or a voice default cannot be limited to
     agents.
+18. `claude-eager-input-streaming` **Claude streams tool input only with
+    `eager_input_streaming`.** Without it, the Claude API holds a tool's input
+    until it validates it, so the browser gets a visual's or a program's code
+    at the end (`chat/renderer.py` streams it). `_completion` sets the field
+    on every tool of a request for Claude 4.6 or later
+    (`llm/model_capabilities.py:anthropic_identity_streams_tool_input_eagerly`;
+    older deployments can reject it) to the Claude API, Bedrock, Vertex AI or
+    Azure AI Foundry (`llm/multi_llm.py:_EAGER_INPUT_STREAMING_PROVIDERS`), and
+    `llm/litellm_singleton/monkey_patches.py:_patch_anthropic_eager_input_streaming`
+    stops LiteLLM from dropping it. Gateways that serve the Messages API do not
+    get it, and Bedrock's Converse route drops it. The API then sends input
+    that it has not validated: JSON that does not parse, or that a token
+    limit cuts off, ends as a call with `argument_error`, and the model gets an
+    error result.
 
 ---
 

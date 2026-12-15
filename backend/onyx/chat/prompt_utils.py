@@ -116,6 +116,10 @@ from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
 from onyx.tools.tool_implementations.sandbox.shapes import SHELL_TOOL_NAMES
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
+from onyx.tools.tool_implementations.widgets.shapes import (
+    WIDGET_GUIDE_DESCRIPTION,
+    WIDGET_SHAPES,
+)
 from onyx.utils.logger import setup_logger
 from onyx.utils.timing import log_function_time
 
@@ -385,6 +389,8 @@ def calculate_reserved_tokens(
         ImageGenerationTool.DESCRIPTION,
         MEMORY_SHAPES[tool_family].description,
         SearchChatsTool.description,
+        WIDGET_GUIDE_DESCRIPTION,
+        WIDGET_SHAPES[tool_family].show_description,
         *(
             tool.describe_in(sandbox.shell, str)
             for tool in sandbox.tools

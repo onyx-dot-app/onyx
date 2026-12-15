@@ -123,6 +123,12 @@ export interface OnSubmitProps extends ComposedMessage {
   additionalContext?: string;
   /** When 2+ models, triggers multi-model parallel generation via backend. */
   selectedModels?: SelectedModel[];
+  /**
+   * Text from outside the composer, such as a visual's message: the send
+   * leaves the composer as it is, and a send that fails before it starts
+   * gives the text back here instead of to the composer.
+   */
+  returnTo?: (unsent: UnsentMessage) => void;
 }
 
 interface RegenerationRequest {
@@ -365,13 +371,18 @@ export default function useChatController({
       regenerationRequest,
       additionalContext,
       selectedModels,
+      returnTo,
     }: OnSubmitProps) => {
       const submissionStore = useChatSessionStore.getState();
       if (
         (submissionStore.sessions.get(getCurrentSessionId())?.chatState ??
           "input") !== "input"
-      )
+      ) {
+        // A busy chat sends nothing; text from outside the composer goes
+        // back to its sender.
+        returnTo?.({ message, mentions, files: currentMessageFiles });
         return;
+      }
       const newSessionAtSubmit = getNewSessionNavigation();
       const stillOnComposer = () =>
         getNewSessionNavigation() === newSessionAtSubmit;
@@ -391,7 +402,7 @@ export default function useChatController({
         };
         if (messageIdToResend !== undefined && !regenerationRequest)
           unsent.messageIdToResend = messageIdToResend;
-        restoreInputBar(unsent);
+        (returnTo ?? restoreInputBar)(unsent);
       };
       const isMultiModel =
         !regenerationRequest && (selectedModels?.length ?? 0) >= 2;
@@ -780,7 +791,7 @@ export default function useChatController({
         completeMessageTreeOverride: currentMessageTreeLocal,
         chatSessionId: frozenSessionId,
       });
-      if (stillOnComposer() && !messageToResend) resetInputBar();
+      if (stillOnComposer() && !messageToResend && !returnTo) resetInputBar();
       // The server saved nothing for this turn: drop its nodes, restore the
       // links of the node they hung from, and give the text back for a retry.
       // Other live changes, such as a preference pick, stay.

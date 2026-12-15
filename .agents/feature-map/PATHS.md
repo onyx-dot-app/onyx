@@ -279,7 +279,7 @@ covers new files that match it.
 | `web/src/lib/timeline/` | chat-frontend |
 | `web/src/lib/outputPanel/`, `web/src/sections/output-panel/` | chat-frontend |
 | `web/src/lib/rehypeStreamingCursor.ts` | chat-frontend |
-| `web/src/lib/answerText/`, `web/src/lib/codeHighlight/` | chat-frontend |
+| `web/src/lib/answerText/`, `web/src/lib/codeHighlight/`, `web/src/lib/widgets/` | chat-frontend |
 | `web/src/lib/app/hooks.ts` | chat-frontend, whitelabelling-and-theme |
 | `web/src/providers/IncognitoProvider.tsx` | chat-frontend, chat-persistence |
 | `web/src/sections/model-selector/` | chat-frontend, llm-providers |
@@ -313,7 +313,7 @@ covers new files that match it.
 
 | Path | Component(s) |
 |---|---|
-| `web/tools/prepare-pdf-assets.cjs` | chat-frontend |
+| `web/tools/prepare-public-assets.cjs` | chat-frontend |
 | `web/src/lib/docx/` | chat-frontend |
 | `web/src/lib/csv.ts` | chat-frontend |
 | `web/src/app/app/automations/`, `web/src/sections/scheduledTasks/`, `web/src/lib/scheduledTasks/`, `web/src/lib/timeline/chat/renderers/scheduledTasks/` | craft-scheduled-tasks |

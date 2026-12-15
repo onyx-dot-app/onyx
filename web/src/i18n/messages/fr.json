@@ -12371,6 +12371,23 @@
           "label": "Diagramme défilant"
         }
       },
+      "widget": {
+        "label": "Visuel",
+        "drawing": "Dessin en cours",
+        "notice": {
+          "stopped": "Arrêté",
+          "failed": "Impossible de dessiner ce visuel",
+          "unavailable": "Impossible d’afficher ce visuel",
+          "runtimeError": "Ce visuel contient une erreur"
+        },
+        "sendFailed": "Impossible d’envoyer le message du visuel",
+        "retry": "Réessayer",
+        "link": {
+          "title": "Ouvrir ce lien ?",
+          "open": "Ouvrir le lien",
+          "cancel": "Annuler"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "Attendez la fin du message de l'agent"

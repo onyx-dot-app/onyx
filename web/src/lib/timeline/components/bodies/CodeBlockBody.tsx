@@ -26,6 +26,11 @@ interface CodeBlockBodyProps {
    * has no wrap toggle, and the code is not highlighted.
    */
   view?: React.ReactNode;
+  /**
+   * With `view`: the code shows too, after it, with a wrap toggle and
+   * highlighting. The caller hides its view, which stays mounted.
+   */
+  codeShown?: boolean;
 }
 
 /**
@@ -42,12 +47,14 @@ export function CodeBlockBody({
   controls,
   notice,
   view,
+  codeShown = false,
 }: CodeBlockBodyProps) {
   const t = useTranslations("chat.messages.codeBlock.wrapButton");
   const [wrap, setWrap] = useState(true);
+  const showsCode = !view || codeShown;
   const highlight = useHighlightedLines(
     code,
-    view ? undefined : language,
+    showsCode ? language : undefined,
     streaming
   );
   const html = highlight?.lines;
@@ -71,7 +78,7 @@ export function CodeBlockBody({
         rightChildren={
           <>
             {controls}
-            {!view && (
+            {showsCode && (
               <Button
                 icon={SvgTextWrap}
                 size="2xs"
@@ -85,7 +92,8 @@ export function CodeBlockBody({
         }
       />
       {notice}
-      {view ?? (
+      {view}
+      {showsCode && (
         <pre
           dir="ltr"
           className="answer-code-source"

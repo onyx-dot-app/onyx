@@ -183,11 +183,23 @@ mentions none.
 `backend/onyx/chat/README.md` has worked examples of the fixed
 preamble and growing history.
 
+**Rich answers.** `ChatTurnSetup.renders_rich_answers` decides whether a
+turn gets rich answers: the root agent's Mermaid line and the widget tools
+([[tools-framework]]) follow that one value; subagents get neither. It
+belongs to the chat session, not to the client that sent the turn, so a user
+who moves between phone and web in one chat gets the same answers.
+`chat/process_message.py:prepare_chat_turn` sets it once, false only for a bot
+session (`ChatSession.onyxbot_flow`) or a turn whose `SendMessageRequest.origin`
+is in `backend/onyx/server/query_and_chat/models.py:OTHER_SURFACE_ORIGINS` (the website widget, the Slack and Discord bots, the desktop
+launcher and `api`; a request that an API key or a PAT authenticates always
+sends as `api`, or `discordbot` for the Discord bot's key). Every other turn
+gets them: the web app, the extension, mobile, and the turns that the server
+starts (queued, resumed, scheduled), which send no origin (`unset`).
+
 **System prompt.** `chat/prompt_utils.py:build_system_prompt` resolves the
 `{{CURRENT_DATETIME}}`, `{{CITATION_GUIDANCE}}`, `{{REMINDER_TAG_DESCRIPTION}}`
 and `{{DIAGRAM_GUIDANCE}}` tags (the last has text only when the turn's
-client renders Mermaid diagrams, `chat/agent.py:DIAGRAM_CLIENT_ORIGINS`,
-and in token estimates), adds the shared user-information framing and company context, then adds
+turn gets rich answers, see the note above, and in token estimates), adds the shared user-information framing and company context, then adds
 a `# Tools` section with the guidance that spans tools: the search guidance,
 open a URL after a web search, the sandbox tools and code mode. With sandbox
 tools, a `# Environment` section with the VM's facts ends the prompt; it is the

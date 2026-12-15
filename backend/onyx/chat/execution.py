@@ -148,6 +148,11 @@ from onyx.tools.tool_implementations.skills.skill_tools import (
     SkillsListTool,
     SkillsReadTool,
 )
+from onyx.tools.tool_implementations.widgets.shapes import WIDGET_SHAPES
+from onyx.tools.tool_implementations.widgets.widget_tools import (
+    ShowWidgetTool,
+    WidgetGuideTool,
+)
 from onyx.tracing.framework.create import ChatTraceMetadata, trace
 from onyx.utils.audit import (
     AuditAction,
@@ -1243,6 +1248,11 @@ def construct_chat_tools(
         # tool does.
         if not session_files_fit_in_prompt(setup.session_files):
             tools.append(ListFilesTool(setup.chat_session_id, setup.session_files))
+        # An Onyx chat session shows visuals, whatever the agent's tool
+        # selection.
+        if setup.renders_rich_answers:
+            widget_shape = WIDGET_SHAPES[llm.config.tool_family]
+            tools += [WidgetGuideTool(widget_shape), ShowWidgetTool(widget_shape)]
         # Every user with a chat skill when the turn starts gets the skill
         # tools, whatever the agent's tool selection; each call reads the
         # user's current skills.

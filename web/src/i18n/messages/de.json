@@ -12371,6 +12371,23 @@
           "label": "Scrollbares Diagramm"
         }
       },
+      "widget": {
+        "label": "Visualisierung",
+        "drawing": "Wird gezeichnet",
+        "notice": {
+          "stopped": "Gestoppt",
+          "failed": "Diese Visualisierung konnte nicht gezeichnet werden",
+          "unavailable": "Diese Visualisierung konnte nicht angezeigt werden",
+          "runtimeError": "Diese Visualisierung hat einen Fehler"
+        },
+        "sendFailed": "Die Nachricht der Visualisierung konnte nicht gesendet werden",
+        "retry": "Erneut versuchen",
+        "link": {
+          "title": "Diesen Link öffnen?",
+          "open": "Link öffnen",
+          "cancel": "Abbrechen"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "Warten Sie, bis die Agentennachricht abgeschlossen ist"

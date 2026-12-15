@@ -514,9 +514,11 @@ describe("usePacketProcessor", () => {
 
       const { result } = renderHook(() => usePacketProcessor(packets, 1));
 
-      expect(result.current.generatedImages.map((i) => i.file_id)).toEqual([
-        "img1",
-      ]);
+      expect(
+        result.current.placedOutputs.flatMap((output) =>
+          output.kind === "image" ? [output.file_id] : []
+        )
+      ).toEqual(["img1"]);
       expect(result.current.toolTurnGroups).toHaveLength(1);
       expect(result.current.finalAnswerComing).toBe(true);
       expect(result.current.displayGroups.length).toBe(1);
@@ -538,10 +540,11 @@ describe("usePacketProcessor", () => {
 
       const { result } = renderHook(() => usePacketProcessor(packets, 1));
 
-      expect(result.current.generatedImages.map((i) => i.file_id)).toEqual([
-        "reloaded-0",
-        "reloaded-1",
-      ]);
+      expect(
+        result.current.placedOutputs.flatMap((output) =>
+          output.kind === "image" ? [output.file_id] : []
+        )
+      ).toEqual(["reloaded-0", "reloaded-1"]);
       expect(result.current.toolTurnGroups).toHaveLength(1);
       expect(result.current.displayGroups.length).toBe(0);
       expect(result.current.stopPacketSeen).toBe(true);

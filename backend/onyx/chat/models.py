@@ -1113,6 +1113,9 @@ class ChatTurnSetup(BaseModel):
     copy_vm_chat_files: bool
     question_tool: bool = False
     schedule_tools: bool = False
+    # The turn's chat session is an Onyx chat (OTHER_SURFACE_ORIGINS): its root
+    # agent's prompt has the Mermaid line, and it gets the visuals tools.
+    renders_rich_answers: bool
     checkpoint: CompactionCheckpoint | None
     user_message_id: int | None
     mentions: list[RecordedMention]

@@ -690,6 +690,10 @@ _ANTHROPIC_THINKING_MIN_VERSION = (3, 7)
 
 _ANTHROPIC_ALWAYS_THINKING_TIERS = ("fable", "mythos")
 
+# Fine-grained tool streaming (`eager_input_streaming`) lists Claude 4.6 and
+# later; older deployments can reject the field.
+_ANTHROPIC_EAGER_INPUT_STREAMING_MIN_VERSION = (4, 6)
+
 _ANTHROPIC_OPUS_ALWAYS_THINKING_MIN_VERSION = (5, 5)
 
 _ANTHROPIC_SONNET_BETWEEN_TOOLS_MIN_VERSION = (5, 5)
@@ -780,6 +784,13 @@ def _deciding_claude_name(model_names: Sequence[str]) -> str | None:
 def anthropic_identity_is_always_thinking(model_names: Sequence[str]) -> bool:
     name = _deciding_claude_name(model_names)
     return name is not None and anthropic_thinking_is_always_on(name)
+
+
+def anthropic_identity_streams_tool_input_eagerly(model_names: Sequence[str]) -> bool:
+    name = _deciding_claude_name(model_names)
+    return name is not None and _anthropic_meets_version(
+        name, _ANTHROPIC_EAGER_INPUT_STREAMING_MIN_VERSION
+    )
 
 
 def anthropic_identity_turns_thinking_off_between_tools(

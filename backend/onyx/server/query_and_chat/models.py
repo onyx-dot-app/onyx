@@ -43,7 +43,8 @@ AUTO_PLACE_AFTER_LATEST_MESSAGE = -1
 
 class MessageOrigin(str, Enum):
     """Origin of a chat message, for telemetry. The Slack and Discord bot
-    origins also keep the sandbox tools out of the turn."""
+    origins also keep the sandbox tools out of the turn, and
+    OTHER_SURFACE_ORIGINS keeps rich answers out of it."""
 
     WEBAPP = "webapp"
     CHROME_EXTENSION = "chrome_extension"
@@ -55,6 +56,22 @@ class MessageOrigin(str, Enum):
     DESKTOP = "desktop"
     UNKNOWN = "unknown"
     UNSET = "unset"
+
+
+# Turns of a chat that another surface shows: the website widget, the Slack and
+# Discord bots, the desktop launcher's quick answers and API callers. They get
+# no rich answers (Mermaid diagrams and visuals). Every other turn belongs to
+# an Onyx chat session, which the web app, the extension and the desktop app
+# render, so a user who moves between phone and web gets the same answers.
+OTHER_SURFACE_ORIGINS = frozenset(
+    {
+        MessageOrigin.WIDGET,
+        MessageOrigin.SLACKBOT,
+        MessageOrigin.DISCORDBOT,
+        MessageOrigin.DESKTOP,
+        MessageOrigin.API,
+    }
+)
 
 
 class MessageResponseIDInfo(BaseModel):

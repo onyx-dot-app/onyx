@@ -65,6 +65,8 @@ export interface OAuthCompletion {
 }
 
 interface DesktopBridge {
+  /** The desktop app's token for opening another origin's page; see `loadPage`. */
+  handoffToken?: string;
   oauthInBrowser?: boolean;
   oauthCallbackWindow?: boolean;
   /** Called by the shell with a deep-linked callback URL; true when this page completes it. */
