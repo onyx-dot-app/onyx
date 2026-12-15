@@ -12769,7 +12769,8 @@
           "skill": "{count, plural, one {a utilisé une compétence} other {a utilisé # compétences}}",
           "tool": "{count, plural, one {a utilisé un outil} other {a utilisé # outils}}",
           "image": "a créé des images",
-          "memory": "a mis à jour la mémoire"
+          "memory": "a mis à jour la mémoire",
+          "memoryRead": "a vérifié la mémoire"
         },
         "stepFailed": {
           "label": "Échec"

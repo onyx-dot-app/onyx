@@ -12769,7 +12769,8 @@
           "skill": "{count, plural, one {استخدم مهارة} other {استخدم # مهارات}}",
           "tool": "{count, plural, one {استخدم أداة} other {استخدم # أدوات}}",
           "image": "أنشأ صورًا",
-          "memory": "حدّث الذاكرة"
+          "memory": "حدّث الذاكرة",
+          "memoryRead": "تحقّق من الذاكرة"
         },
         "stepFailed": {
           "label": "فشل"

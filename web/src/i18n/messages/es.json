@@ -12769,7 +12769,8 @@
           "skill": "{count, plural, one {usó una habilidad} other {usó # habilidades}}",
           "tool": "{count, plural, one {usó una herramienta} other {usó # herramientas}}",
           "image": "creó imágenes",
-          "memory": "actualizó la memoria"
+          "memory": "actualizó la memoria",
+          "memoryRead": "comprobó la memoria"
         },
         "stepFailed": {
           "label": "Falló"

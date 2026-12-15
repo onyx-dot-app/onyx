@@ -33,6 +33,13 @@ class ToolRank(IntEnum):
     IMAGE_GENERATION = auto()
     WIDGET_GUIDE = auto()
     SHOW_WIDGET = auto()
+    # The Claude family's memory functions, in the order of its trained shape.
+    MEMORY_LIST = auto()
+    MEMORY_READ = auto()
+    MEMORY_WRITE = auto()
+    MEMORY_STR_REPLACE = auto()
+    MEMORY_APPEND = auto()
+    MEMORY_DELETE = auto()
     MEMORY = auto()
     KNOWLEDGE_GRAPH = auto()
     SKILLS_LIST = auto()

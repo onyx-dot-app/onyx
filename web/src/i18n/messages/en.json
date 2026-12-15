@@ -12769,7 +12769,8 @@
           "skill": "{count, plural, one {used a skill} other {used # skills}}",
           "tool": "{count, plural, one {used a tool} other {used # tools}}",
           "image": "made images",
-          "memory": "updated memory"
+          "memory": "updated memory",
+          "memoryRead": "checked memory"
         },
         "stepFailed": {
           "label": "Failed"

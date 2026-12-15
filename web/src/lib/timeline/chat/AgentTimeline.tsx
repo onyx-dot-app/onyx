@@ -167,6 +167,8 @@ export const AgentTimeline = React.memo(function AgentTimeline({
       if (kind) counts.set(kind, (counts.get(kind) ?? 0) + 1);
     }
     if (counts.size === 0) return undefined;
+    // A run that changed memory says so, whatever it also read.
+    if (counts.has("memory")) counts.delete("memoryRead");
     // A run of only knowledge-base queries says so. Among other kinds, the
     // queries count as commands, as they always have.
     if (counts.size > 1 && counts.has("query")) {

@@ -19,6 +19,7 @@ from onyx.tools.models import (
     ToolCallException,
     ToolContext,
 )
+from onyx.tools.ordering import tool_order
 from onyx.tools.tool_implementations.code_mode.models import DeferredNamespace
 from onyx.tools.tool_implementations.code_mode.shapes import CODE_MODE_SHAPES
 from onyx.tools.tool_implementations.code_mode.stubs import build_tool_stubs
@@ -337,3 +338,17 @@ def test_a_plan_is_made_once_per_call(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     assert isinstance(result, ToolResult) and not result.is_error
     assert planner.call_count == 1
+
+
+def test_claude_memory_functions_keep_the_trained_order() -> None:
+    """The model reads them in the order of the trained shape, whatever the
+    order of their names."""
+    tools = sorted(_claude_tools(), key=tool_order)
+    assert [tool.name for tool in tools] == [
+        "memory_list",
+        "memory_read",
+        "memory_write",
+        "memory_str_replace",
+        "memory_append",
+        "memory_delete",
+    ]

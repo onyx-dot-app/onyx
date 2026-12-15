@@ -430,6 +430,7 @@ class MemoryTool(Tool):
 
 
 class MemoryListTool(MemoryTool):
+    rank = ToolRank.MEMORY_LIST
     STEP_COMMAND = "list"
     NAME = "memory_list"
     DESCRIPTION = MEMORY_LIST_DESCRIPTION
@@ -497,6 +498,7 @@ class MemoryListTool(MemoryTool):
 
 
 class MemoryReadTool(MemoryTool):
+    rank = ToolRank.MEMORY_READ
     STEP_COMMAND = "read"
     NAME = "memory_read"
     DESCRIPTION = MEMORY_READ_DESCRIPTION
@@ -609,6 +611,7 @@ class MemoryChangeTool(MemoryTool):
 
 
 class MemoryWriteTool(MemoryChangeTool):
+    rank = ToolRank.MEMORY_WRITE
     STEP_COMMAND = "write"
     NAME = "memory_write"
     DESCRIPTION = MEMORY_WRITE_DESCRIPTION
@@ -617,6 +620,7 @@ class MemoryWriteTool(MemoryChangeTool):
 
 
 class MemoryStrReplaceTool(MemoryChangeTool):
+    rank = ToolRank.MEMORY_STR_REPLACE
     STEP_COMMAND = "str_replace"
     NAME = "memory_str_replace"
     DESCRIPTION = MEMORY_STR_REPLACE_DESCRIPTION
@@ -625,6 +629,7 @@ class MemoryStrReplaceTool(MemoryChangeTool):
 
 
 class MemoryAppendTool(MemoryChangeTool):
+    rank = ToolRank.MEMORY_APPEND
     STEP_COMMAND = "append"
     NAME = "memory_append"
     DESCRIPTION = MEMORY_APPEND_DESCRIPTION
@@ -632,6 +637,7 @@ class MemoryAppendTool(MemoryChangeTool):
 
 
 class MemoryDeleteTool(MemoryChangeTool):
+    rank = ToolRank.MEMORY_DELETE
     STEP_COMMAND = "delete"
     NAME = "memory_delete"
     DESCRIPTION = MEMORY_DELETE_DESCRIPTION
