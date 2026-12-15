@@ -4,37 +4,37 @@ Interactive visuals let the user explore: calculators, simulations, explainers w
 
 ### Structure
 
-- Put the controls first and the result right under them, so the user sees the effect of each change.
-- Keep state in one JavaScript object, and write one `render()` function that updates the page from it. Every control changes the state and calls `render()`. This keeps the visual consistent and easy to read.
-- Run `render()` once at the start with sensible default values, so the visual shows a useful result before the user acts.
-- Update on `input` events for sliders and text fields, so results follow the user's hand.
+- Put the controls first and the results right under them, so the user sees the effect of each change.
+- Keep state in one JavaScript object, and write one `render()` function that updates the page from it. Every control changes the state and calls `render()`.
+- Run `render()` once at the start with sensible defaults, so the visual shows a useful result before the user acts.
+- Update on `input` events, so results follow the user's hand.
 
 ### Controls
 
-- Use native elements: `<input type="range">`, `<input type="number">`, `<select>`, `<button>`, checkboxes and radio groups. They work with the keyboard and screen readers.
-- Give each control a `<label>` and show its current value next to it, with the unit.
-- Style controls with the theme: `accent-color: var(--color-accent)` for ranges and checkboxes, and a `--color-surface` background with a `--color-border` border for fields.
+- Native elements already look like Onyx: `<input type="range">` is a thin track with an accent thumb, and number, date and select fields have a 1px border. They work with the keyboard and screen readers.
+- Lay out a slider row as a three-column grid: the label on the left, the slider, and the current value with its unit on the right, in `--color-text` at weight 500.
+- Show results as stat tiles: a `grid` of tiles with a `--color-surface` fill, the `--radius` corner, a `label` and a `stat` value.
+- A split or share reads well as one thin bar (8px, fully rounded) in two series colors, with a small legend under it.
 - Format numbers for people: `toLocaleString()`, currency, percent and fixed decimals.
 
 ### Animation
 
 - Use `requestAnimationFrame` for animation and simulations, with a Play/Pause button.
-- Respect the user's motion setting: when `matchMedia("(prefers-reduced-motion: reduce)").matches` is true, show the final state, or step only on a click.
+- When `matchMedia("(prefers-reduced-motion: reduce)").matches` is true, show the final state, or step on a click.
 
 ```html
 <style>
-  .calc { font: 14px var(--font-sans); color: var(--color-text); display: grid; gap: 12px; }
-  .calc label { display: grid; grid-template-columns: 140px 1fr 90px; align-items: center; gap: 12px; }
-  .calc input { accent-color: var(--color-accent); }
-  .out { padding: 12px 16px; border-radius: var(--radius); background: var(--color-surface);
-         border: 1px solid var(--color-border); }
-  .out strong { font-size: 22px; }
+  .row { display: grid; grid-template-columns: 120px 1fr 96px; align-items: center; gap: 16px; padding: 6px 0; }
+  .row output { text-align: right; font-weight: 500; }
+  .tile { background: var(--color-surface); border-radius: var(--radius); padding: 14px 16px; }
+  .tiles { margin-top: 16px; }
 </style>
-<div class="calc">
-  <label>Loan amount <input id="amount" type="range" min="50000" max="1000000" step="5000" value="400000"><span id="amountV"></span></label>
-  <label>Interest rate <input id="rate" type="range" min="1" max="10" step="0.1" value="6"><span id="rateV"></span></label>
-  <label>Term (years) <input id="years" type="range" min="5" max="30" step="5" value="30"><span id="yearsV"></span></label>
-  <div class="out" aria-live="polite">Monthly payment <strong id="pay"></strong></div>
+<label class="row"><span class="label">Loan amount</span><input id="amount" type="range" min="50000" max="1000000" step="5000" value="400000"><output id="amountV"></output></label>
+<label class="row"><span class="label">Interest rate</span><input id="rate" type="range" min="1" max="10" step="0.1" value="6"><output id="rateV"></output></label>
+<label class="row"><span class="label">Term</span><input id="years" type="range" min="5" max="30" step="5" value="30"><output id="yearsV"></output></label>
+<div class="grid tiles" aria-live="polite">
+  <div class="tile"><div class="label">Monthly payment</div><div class="stat" id="pay"></div></div>
+  <div class="tile"><div class="label">Total interest</div><div class="stat" id="interest"></div></div>
 </div>
 <script>
   const state = { amount: 400000, rate: 6, years: 30 };
@@ -42,10 +42,12 @@ Interactive visuals let the user explore: calculators, simulations, explainers w
   const show = (id, text) => (document.getElementById(id).textContent = text);
   function render() {
     const r = state.rate / 100 / 12, n = state.years * 12;
+    const pay = (state.amount * r) / (1 - Math.pow(1 + r, -n));
     show("amountV", money(state.amount));
     show("rateV", state.rate.toFixed(1) + "%");
-    show("yearsV", state.years);
-    show("pay", money((state.amount * r) / (1 - Math.pow(1 + r, -n))));
+    show("yearsV", state.years + " years");
+    show("pay", money(pay));
+    show("interest", money(pay * n - state.amount));
   }
   for (const key of Object.keys(state)) {
     document.getElementById(key).addEventListener("input", (e) => {

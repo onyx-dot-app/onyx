@@ -12,15 +12,15 @@ Art covers illustrations, icons, patterns, generative pieces and decorative scen
 ### Color
 
 - Build the palette from the theme: `--color-series-1` … `--color-series-8`, `--color-accent`, and `--color-text` for line work. The piece then fits Onyx in both modes.
-- Vary opacity (`fill-opacity`, `globalAlpha`) and blend modes for depth instead of adding new colors.
-- An art piece can fill its own frame with a background. Give it `border-radius: var(--radius)`, and use a theme color or a gradient between two series colors.
+- Vary opacity (`fill-opacity`, `globalAlpha`) and blend modes for depth, with the same few colors.
+- An art piece can fill its own area with a background: a flat theme color with `border-radius: var(--radius)`.
 - A canvas reads colors with `getComputedStyle`; redraw it in `window.onyx.onThemeChange`.
 
 ### Composition
 
 - Choose a focal point and leave quiet space around it.
 - Use a limited set of shapes and sizes, and repeat them with variation.
-- A wide format (about 2:1) fits the chat column best. A square piece is good at up to about 480 px high.
+- A wide format (about 2:1) fits the chat column best. A square piece is good at up to about 480px high.
 
 ### Motion
 

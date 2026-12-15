@@ -1,7 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { WIDGET_VARIABLE_TOKENS } from "@/lib/widgets/theme";
-import { WIDGET_LIBRARY_PATH } from "@/lib/widgets/document";
+import {
+  WIDGET_LIBRARY_PATH,
+  WIDGET_MORPH_LIBRARY,
+} from "@/lib/widgets/document";
 
 // The model's guidance for visuals teaches the widget variables and the
 // library paths; this keeps it and the web in step.
@@ -41,13 +44,18 @@ test("the guidance names exactly the web's widget variables", () => {
   expect([...named].sort()).toEqual(Object.keys(WIDGET_VARIABLE_TOKENS).sort());
 });
 
-test("the guidance loads exactly the libraries that the build serves", () => {
+test("the guidance and the frame load exactly the libraries that the build serves", () => {
   const named = new Set(
     Array.from(
       guidanceText().matchAll(/\/widget-libs\/([A-Za-z0-9._-]+)/g),
       ([, name]) => `${WIDGET_LIBRARY_PATH}${name}`
     )
   );
+  // The model never loads the morph library: each live frame does.
+  expect(named.has(`${WIDGET_LIBRARY_PATH}${WIDGET_MORPH_LIBRARY}`)).toBe(
+    false
+  );
+  named.add(`${WIDGET_LIBRARY_PATH}${WIDGET_MORPH_LIBRARY}`);
   expect([...named].sort()).toEqual(
     Object.keys(WIDGET_LIBRARIES)
       .map((name) => `${WIDGET_LIBRARY_PATH}${name}`)
