@@ -70,15 +70,13 @@
           "key": "gmail",
           "name": "Gmail",
           "url": "https://gmailmcp.googleapis.com/mcp/v1",
-          "former_urls": ["https://gmailmcp.googleapis.com/mcp/v1self"],
-          "confirms_actions": true
+          "former_urls": ["https://gmailmcp.googleapis.com/mcp/v1self"]
         },
         {
           "key": "drive",
           "name": "Drive",
           "url": "https://drivemcp.googleapis.com/mcp/v1",
           "former_urls": ["https://drivemcp.googleapis.com/mcp/v1self"],
-          "confirms_actions": true,
           "file_fields": {
             "create_file": {"arguments": ["base64Content", "content"]},
             "upload_file_revision": {"arguments": ["base64Content"]},
@@ -90,7 +88,6 @@
           "name": "Docs",
           "url": "https://docsmcp.googleapis.com/mcp/v1",
           "former_urls": ["https://docsmcp.googleapis.com/mcp/v1self"],
-          "confirms_actions": true,
           "onyx_client": true
         },
         {
@@ -98,7 +95,6 @@
           "name": "Sheets",
           "url": "https://sheetsmcp.googleapis.com/mcp/v1",
           "former_urls": ["https://sheetsmcp.googleapis.com/mcp/v1self"],
-          "confirms_actions": true,
           "onyx_client": true
         },
         {
@@ -106,7 +102,6 @@
           "name": "Slides",
           "url": "https://slidesmcp.googleapis.com/mcp/v1",
           "former_urls": ["https://slidesmcp.googleapis.com/mcp/v1self"],
-          "confirms_actions": true,
           "onyx_client": true
         },
         {
@@ -114,7 +109,6 @@
           "name": "Calendar",
           "url": "https://calendarmcp.googleapis.com/mcp/v1",
           "former_urls": ["https://calendarmcp.googleapis.com/mcp/v1self"],
-          "confirms_actions": true,
           "onyx_client": true
         },
         {
@@ -122,7 +116,6 @@
           "name": "Tasks",
           "url": "https://tasksmcp.googleapis.com/mcp/v1",
           "former_urls": ["https://tasksmcp.googleapis.com/mcp/v1self"],
-          "confirms_actions": true,
           "onyx_client": true
         }
       ],

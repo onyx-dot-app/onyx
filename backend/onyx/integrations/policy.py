@@ -59,7 +59,6 @@ from onyx.db.integration_policy import (
 )
 from onyx.db.models import Integration, IntegrationAction
 from onyx.db.persona import user_can_access_persona
-from onyx.integrations.integration_catalog import confirms_actions
 from onyx.integrations.models import (
     ALWAYS_ASK_BUILTIN_ACTIONS,
     OTHER_REQUEST_ACTION_KEY,
@@ -131,16 +130,10 @@ def stored_default_policy(
     """The default of an action. A request with no stored action, and an
     action that no listing has confirmed since its server changed, ask: an
     old catalog default never makes a call less strict. An action with no
-    stored default takes the rule of its MCP server
-    (``default_action_policy``)."""
+    stored default takes the read-only rule (``default_action_policy``)."""
     if action is None or action.available is False:
         return IntegrationActionPolicyValue.ASK
-    server = action.mcp_server if action.default_policy is None else None
-    return default_action_policy(
-        action.read_only,
-        server is not None and confirms_actions(server.server_url),
-        stored=action.default_policy,
-    )
+    return default_action_policy(action.read_only, stored=action.default_policy)
 
 
 def action_default_policy(action: IntegrationAction | None) -> EffectivePolicy:

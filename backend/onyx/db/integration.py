@@ -423,9 +423,7 @@ def _more_cautious(spec: IntegrationActionSpec, action: IntegrationAction) -> bo
     return (action.read_only is True and spec.read_only is not True) or (
         _DEFAULT_POLICY_CAUTION[spec.default_policy]
         > _DEFAULT_POLICY_CAUTION[
-            default_action_policy(
-                action.read_only, spec.confirms_actions, stored=action.default_policy
-            )
+            default_action_policy(action.read_only, stored=action.default_policy)
         ]
     )
 

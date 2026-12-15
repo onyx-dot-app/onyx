@@ -101,7 +101,7 @@ def _use_openapi_tool(
         IntegrationAction(
             id=action_id,
             available=True,
-            **action.model_dump(exclude={"confirms_actions"}),
+            **action.model_dump(),
         )
         for action_id, action in enumerate(
             HANDLER.discover_actions(integration, DB), start=1
