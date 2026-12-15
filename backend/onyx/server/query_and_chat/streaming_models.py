@@ -60,6 +60,7 @@ class StreamingType(Enum):
     MESSAGE_START = "message_start"
     MESSAGE_DELTA = "message_delta"
     USER_MESSAGE = "user_message"
+    INTEGRATION_CONNECTED = "integration_connected"
     SEARCH_TOOL_START = "search_tool_start"
     SEARCH_TOOL_QUERIES_DELTA = "search_tool_queries_delta"
     SEARCH_TOOL_FILTER_DELTA = "search_tool_filter_delta"
@@ -161,6 +162,16 @@ class UserMessagePacket(BaseObj):
     id: str
     message: str
     mentions: list[RecordedMention]
+
+
+# The user connected an app from a connect card, and the step after this
+# packet is the first that knows of it.
+class IntegrationConnected(BaseObj):
+    type: Literal["integration_connected"] = StreamingType.INTEGRATION_CONNECTED.value
+    # The ID of the connection input that the step read.
+    id: str
+    integration_id: int
+    name: str
 
 
 class ReasoningStart(BaseObj):
@@ -661,6 +672,7 @@ class ToolQuestionResolved(BaseObj):
 
 PacketObj = Union[
     UserMessagePacket,
+    IntegrationConnected,
     OverallStop,
     SectionEnd,
     PacketException,

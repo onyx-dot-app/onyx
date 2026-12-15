@@ -89,7 +89,17 @@ def _namespace_lines(
     only the namespace names that fit, in order, and count the rest in a
     last line."""
     remaining = budget - len(f"{heading}\n".encode())
-    names = [namespace.name or _CLAUDE_UNGROUPED for namespace in namespaces]
+    # The Claude form names the connector id of an integration's namespace
+    # beside it: SuggestConnectors takes it.
+    names = [
+        (namespace.name or _CLAUDE_UNGROUPED)
+        + (
+            f" (server_id: {namespace.server_id})"
+            if functions and namespace.server_id is not None
+            else ""
+        )
+        for namespace in namespaces
+    ]
     required = [
         f"- {name}"
         + (

@@ -13084,20 +13084,38 @@
             "disabled": "Nicht ausgeführt: durch Richtlinie blockiert",
             "cancelled": "Nicht ausgeführt: abgebrochen"
           }
+        },
+        "connectors": {
+          "search": {
+            "running": "Apps werden gesucht",
+            "doneUnnamed": "Apps gesucht",
+            "failed": "Apps konnten nicht gesucht werden"
+          },
+          "suggest": {
+            "running": "Apps werden vorgeschlagen",
+            "done": "{names} vorgeschlagen",
+            "doneUnnamed": "Apps vorgeschlagen",
+            "failed": "Apps konnten nicht vorgeschlagen werden"
+          },
+          "auth": {
+            "running": "Anmeldung wird angefragt",
+            "done": "Anmeldung bei {names} angefragt",
+            "doneUnnamed": "Anmeldung angefragt",
+            "failed": "Anmeldung konnte nicht angefragt werden"
+          },
+          "noApps": "Keine passenden Apps.",
+          "state": {
+            "connected": "Verbunden",
+            "not_connected": "Nicht verbunden",
+            "not_available": "Nicht verfügbar",
+            "not_set_up": "Nicht eingerichtet"
+          }
         }
       },
       "toolConnect": {
         "refresh": {
           "error": "Die Verbindung konnte nicht geprüft werden.",
           "retry": "Erneut versuchen"
-        },
-        "continue": {
-          "label": "Weiter"
-        },
-        "card": {
-          "title": "{requester} möchte {name} verbinden",
-          "description": "Die Antwort wird fortgesetzt, sobald Sie verbunden sind.",
-          "adminDescription": "Ein Administrator muss die Integration einrichten, einschalten oder Ihnen Zugriff geben. Fahren Sie dann hier fort, oder wählen Sie Nicht jetzt."
         },
         "notNow": {
           "label": "Nicht jetzt"
@@ -13107,7 +13125,22 @@
           "connected": "{name} verbunden",
           "notConnected": "{name} wurde nicht verbunden",
           "adminWaiting": "Warten, bis ein Administrator {name} behebt",
-          "adminConnected": "{name} funktioniert jetzt"
+          "adminConnected": "{name} funktioniert jetzt",
+          "dismissed": "{name} nicht verbunden"
+        },
+        "offer": {
+          "title": "{requester} schlägt vor, {name} zu verbinden",
+          "description": "Verbinde {name}, um es in diesem Chat zu nutzen. Die Antwort läuft weiter, während du entscheidest.",
+          "adminDescription": "Bitte deinen Admin, {name} für dich verfügbar zu machen.",
+          "setUpDescription": "{name} ist noch nicht eingerichtet. Richte es ein, damit deine Organisation es im Chat nutzen kann.",
+          "setUp": {
+            "label": "Einrichten"
+          },
+          "manageDescription": "Du verwaltest {name}. Mache es in seinen Einstellungen verfügbar.",
+          "manage": {
+            "label": "Verwalten"
+          },
+          "scopesDescription": "Verbinde {name} erneut, damit es auch Folgendes nutzen kann: {scopes}. Die Antwort läuft weiter, während du entscheidest."
         }
       },
       "toolQuestion": {

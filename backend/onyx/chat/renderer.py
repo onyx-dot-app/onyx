@@ -84,6 +84,7 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
     RUN_TOOL_NAMES,
     WAIT_TOOL_NAMES,
 )
+from onyx.tools.tool_implementations.connectors.models import OpenedConnectRequests
 from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileReaderTool
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
@@ -824,7 +825,7 @@ class ToolRenderer:
         if isinstance(event, ToolEndEvent):
             return self.complete(event.result)
         if not event.request.approval:
-            return self._connect_request(event)
+            return self._form_request(event)
         obj: packets.ToolApprovalRequest | packets.ToolApprovalResolved
         if isinstance(event, InputRequiredEvent):
             call = event.nested_call or self.call
@@ -853,13 +854,12 @@ class ToolRenderer:
         """Where an approval request or a question of the call shows."""
         return self.placement
 
-    def _connect_request(
+    def _form_request(
         self, event: InputRequiredEvent | InputEndedEvent
     ) -> list[packets.Packet]:
-        """The card of a call that waits for the user to connect its
-        integration (tool_questions.py:open_connect_request), or for the
-        user's answer to its MCP server's form, which carries its questions.
-        No other request of a tool's own has a card."""
+        """The card of a call that waits for the user's answer to its MCP
+        server's form, which carries its questions. No other request of a
+        tool's own has a card."""
         shown = event.request.display_arguments
         if event.request.mode != InputMode.RESULT or shown is None:
             return []
@@ -1153,6 +1153,19 @@ class ToolRenderer:
                         auto_reason=details.reason,
                     ),
                 )
+            ]
+        if isinstance(details, OpenedConnectRequests):
+            # Live only: replay shows the saved requests and their answers.
+            return [
+                packets.Packet(
+                    placement=self.placement,
+                    obj=packets.ToolQuestionRequest(
+                        question_request_id=request_id,
+                        tool_call_id=details.tool_call_id,
+                        questions=[question],
+                    ),
+                )
+                for request_id, question in details.requests.items()
             ]
         if isinstance(details, CommandApprovalRequest):
             self._open_command_approvals[details.approval_id] = None

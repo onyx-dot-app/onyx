@@ -634,6 +634,9 @@ class DeferredNamespace(BaseModel):
     description: str | None
     # The names that programs call the functions by, in tool order.
     functions: tuple[str, ...]
+    # The connector id of the namespace's integration
+    # (CodeModeFunctionName.namespace_server_id).
+    server_id: str | None = None
 
 
 class CellCallRecord(BaseModel):

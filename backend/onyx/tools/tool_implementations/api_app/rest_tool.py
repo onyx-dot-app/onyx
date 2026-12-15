@@ -14,7 +14,7 @@ from onyx.agents.tools import ToolInvocation
 from onyx.configs.constants import FileOrigin
 from onyx.file_store.file_store import get_default_file_store
 from onyx.integrations.connections import ConnectionProblem
-from onyx.integrations.models import CallCredentials
+from onyx.integrations.models import INTEGRATION_ENTRY_ID_PREFIX, CallCredentials
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.server.features.mcp.models import merge_mcp_headers
 from onyx.tools.interface import Tool
@@ -24,6 +24,8 @@ from onyx.tools.models import (
     USER_EMAIL_PLACEHOLDER,
     USER_ID_PLACEHOLDER,
     CodeModeExposure,
+    CodeModeFunctionName,
+    ConnectorAuthFailure,
     CustomToolCallSummary,
     CustomToolErrorInfo,
     CustomToolUserFileSnapshot,
@@ -34,6 +36,9 @@ from onyx.tools.models import (
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
+from onyx.tools.tool_implementations.api_app.connect_tool import (
+    with_connector_auth_note,
+)
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     REQUEST_BODY,
     MethodSpec,
@@ -107,10 +112,14 @@ class ApiTool(Tool):
         credentials: CallCredentials,
         acting_user_id: UUID | None = None,
         member_private: bool = False,
+        namespace_description: str | None = None,
     ) -> None:
         self.approval = approval
         self._member_private = member_private
         self._integration_id = integration_id
+        self._integration_name = name_parts[0]
+        self._namespace_description = namespace_description
+        self._action_key = action_key
         self.integration_action = IntegrationActionRef(
             integration_id=integration_id, action_id=action_id, key=action_key
         )
@@ -140,6 +149,18 @@ class ApiTool(Tool):
     @property
     def code_mode_exposure(self) -> CodeModeExposure:
         return CodeModeExposure.DEFERRED
+
+    @property
+    def code_mode_function_name(self) -> CodeModeFunctionName:
+        # A program calls the tool by its model name. The namespace groups
+        # the tools of one app, as an MCP server's.
+        return CodeModeFunctionName(
+            name=self._action_key,
+            namespace=model_tool_name(self._integration_name, "").removesuffix("__"),
+            namespace_description=self._namespace_description,
+            qualified_name=self._name,
+            namespace_server_id=f"{INTEGRATION_ENTRY_ID_PREFIX}{self._integration_id}",
+        )
 
     @property
     def name(self) -> str:
@@ -202,14 +223,23 @@ class ApiTool(Tool):
             is_auth_error=is_auth_error,
         )
 
-    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
+    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
         method, url, request_body = self._request(invocation.arguments)
         credentials = fresh_call_credentials(self._credentials, self._acting_user_id)
+        auth = ConnectorAuthFailure(
+            integration_id=self._integration_id,
+            integration_name=self._integration_name,
+            connection_id=self._credentials.connection_id,
+        )
         if isinstance(credentials, ConnectionProblem):
-            return self._failed_response(
-                status_code=None,
-                message=f"{self._name} cannot authenticate: {credentials.reason}",
-                is_auth_error=True,
+            return with_connector_auth_note(
+                self._failed_response(
+                    status_code=None,
+                    message=f"{self._name} cannot authenticate: {credentials.reason}",
+                    is_auth_error=True,
+                ),
+                context,
+                auth,
             )
         self._credentials = credentials
         try:
@@ -280,7 +310,7 @@ class ApiTool(Tool):
             .decode()
         )
 
-        return ToolResult(
+        result = ToolResult(
             details=CustomToolCallSummary(
                 tool_name=self._name,
                 integration_id=self._integration_id,
@@ -291,6 +321,11 @@ class ApiTool(Tool):
             ),
             content=content,
             is_error=not response.ok or self._failed(tool_result),
+        )
+        return (
+            with_connector_auth_note(result, context, auth)
+            if error_info is not None
+            else result
         )
 
     def _failed(self, tool_result: CustomToolUserFileSnapshot | JsonValue) -> bool:  # noqa: ARG002
@@ -315,6 +350,7 @@ class RestTool(ApiTool):
         credentials: CallCredentials,
         acting_user_id: UUID | None = None,
         member_private: bool = False,
+        namespace_description: str | None = None,
     ) -> None:
         super().__init__(
             integration_id=integration_id,
@@ -330,6 +366,7 @@ class RestTool(ApiTool):
             credentials=credentials,
             acting_user_id=acting_user_id,
             member_private=member_private,
+            namespace_description=namespace_description,
         )
         self._method_spec = method_spec
 
@@ -379,6 +416,7 @@ def build_rest_tools(
     approval_for: Callable[[int], ToolApprovalScope | None] | None = None,
     acting_user_id: UUID | None = None,
     member_private: bool = False,
+    namespace_description: str | None = None,
 ) -> list[RestTool]:
     """Build RestTool instances from an OpenAPI schema.
 
@@ -440,6 +478,7 @@ def build_rest_tools(
                 credentials=credentials,
                 acting_user_id=acting_user_id,
                 member_private=member_private,
+                namespace_description=namespace_description,
             )
         )
     return tools

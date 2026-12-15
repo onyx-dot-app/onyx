@@ -1,0 +1,540 @@
+"""Real chat turns with a scripted model: an interactive turn gets the
+connector directory functions of its model family; an offer opens a connect
+request for each app, which outlives its turn; the card's Connect tells the
+chat, and after the turn it starts a hidden follow-up turn; Not now dismisses
+the card."""
+
+from collections.abc import Generator
+from typing import Any
+from unittest.mock import patch
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from starlette.requests import Request
+
+from onyx.agents.models import InputSource, RunStatus
+from onyx.chat import execution
+from onyx.chat.execution import chat_turn_work
+from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
+from onyx.db.chat import delete_messages_and_files_from_chat_session
+from onyx.db.chat_inputs import (
+    connected_integration_id,
+    enqueue_connection__no_commit,
+    pause_chat_queue__no_commit,
+    read_chat_inbox,
+)
+from onyx.db.enums import (
+    IntegrationAuthMethod,
+    IntegrationAuthMode,
+    QuestionAnsweredVia,
+    QuestionOutcome,
+)
+from onyx.db.model_configuration import fetch_model_configuration_by_name_and_provider
+from onyx.db.models import (
+    ChatInput,
+    ChatMessage,
+    ChatSession,
+    Integration,
+    QuestionRequest,
+    User,
+)
+from onyx.db.question_request import resolve_question_requests__no_commit
+from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations.connection_models import ConnectionSecret
+from onyx.llm.constants import LlmProviderNames
+from onyx.llm.interfaces import LLMConfig
+from onyx.llm.model_capabilities import ToolFamily
+from onyx.llm.model_response import Delta
+from onyx.server.query_and_chat.chat_backend import (
+    _session_messages_and_packets,
+    answer_questions,
+)
+from onyx.server.query_and_chat.models import ChatQuestionAnswersRequest
+from onyx.server.query_and_chat.streaming_models import (
+    CodeModeStart,
+    IntegrationConnected,
+    Packet,
+    ToolQuestionRequest,
+    ToolQuestionResolved,
+)
+from onyx.tools.tool_implementations.code_mode.shapes import CLAUDE_CODE_MODE
+from onyx.tools.tool_implementations.question.models import (
+    CONNECT_QUESTION_ID,
+    CONNECTED_LABEL,
+    NOT_CONNECTED_LABEL,
+    ToolQuestionAnswer,
+)
+from tests.common.models import CI_OPENAI_MODEL
+from tests.external_dependency_unit.code_mode_helpers import (
+    ChatLLM,
+    code_step,
+    send,
+    tool_step,
+)
+from tests.external_dependency_unit.conftest import MakeTestUser
+from tests.external_dependency_unit.integration_helpers import (
+    delete_integrations,
+    give_access,
+    make_openapi_integration,
+)
+from tests.external_dependency_unit.integrations.conftest import add_connection
+
+ORDERS_SPEC = {
+    "openapi": "3.0.0",
+    "info": {"title": "Orders", "description": "Orders", "version": "1"},
+    "servers": [{"url": "https://orders.example.com"}],
+    "paths": {"/orders": {"get": {"operationId": "listOrders", "summary": "List"}}},
+}
+
+
+@pytest.fixture(autouse=True)
+def _tenant(tenant_context: None) -> None:  # noqa: ARG001
+    return None
+
+
+@pytest.fixture
+def chat(
+    db_session: Session, make_test_user: MakeTestUser
+) -> Generator[tuple[User, ChatSession], None, None]:
+    user = make_test_user("connector_turns")
+    session = ChatSession(
+        id=uuid4(), user_id=user.id, persona_id=DEFAULT_PERSONA_ID, description=""
+    )
+    db_session.add(session)
+    db_session.commit()
+    chat_id = session.id
+    try:
+        yield user, session
+    finally:
+        try:
+            assert chat_turn_work.wait_idle(timeout=30)
+        finally:
+            db_session.rollback()
+            delete_messages_and_files_from_chat_session(chat_id, db_session)
+
+
+@pytest.fixture
+def orders(db_session: Session) -> Generator[Integration, None, None]:
+    integration, _ = make_openapi_integration(
+        db_session,
+        openapi_schema=ORDERS_SPEC,
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"X-Key": "{api_key}"},
+    )
+    give_access(db_session, [integration])
+    db_session.commit()
+    try:
+        yield integration
+    finally:
+        delete_integrations(db_session, [integration.id])
+
+
+@pytest.mark.parametrize(
+    ("family", "functions"),
+    [
+        (
+            ToolFamily.OPENAI,
+            {"search_plugins", "suggest_plugins", "request_connector_auth"},
+        ),
+        (ToolFamily.CLAUDE, {"SearchMcpRegistry", "SuggestConnectors"}),
+    ],
+)
+def test_an_interactive_turn_gets_its_familys_connector_functions(
+    chat: tuple[User, ChatSession], family: ToolFamily, functions: set[str]
+) -> None:
+    user, session = chat
+    built: list[str] = []
+
+    def construct(*args: Any, **kwargs: Any) -> Any:
+        result = original(*args, **kwargs)
+        built.extend(tool.name for tool in result[0])
+        return result
+
+    original = execution.construct_chat_tools
+    with patch.object(execution, "construct_chat_tools", construct):
+        send(session.id, user, ChatLLM([Delta(content="Done.")], family=family), "Hi")
+    assert functions <= set(built)
+    others = {
+        "search_plugins",
+        "suggest_plugins",
+        "request_connector_auth",
+        "SearchMcpRegistry",
+        "SuggestConnectors",
+    } - functions
+    assert not others & set(built)
+
+
+def _request() -> Request:
+    return Request({"type": "http", "headers": []})
+
+
+def _suggest(integration: Integration) -> Delta:
+    return tool_step(
+        "suggest_plugins",
+        "offer",
+        {"intent": "required", "plugin_ids": [f"integration:{integration.id}"]},
+    )
+
+
+def _offer(db_session: Session, session: ChatSession) -> QuestionRequest:
+    db_session.expire_all()
+    [offer] = db_session.scalars(
+        select(QuestionRequest).where(QuestionRequest.chat_session_id == session.id)
+    ).all()
+    return offer
+
+
+def _answer(
+    db_session: Session, user: User, offer: QuestionRequest, label: str
+) -> None:
+    answer_questions(
+        offer.id,
+        ChatQuestionAnswersRequest(
+            answers=[
+                ToolQuestionAnswer(
+                    question_id=CONNECT_QUESTION_ID, option_labels=[label]
+                )
+            ]
+        ),
+        _request(),
+        user,
+        db_session,
+    )
+
+
+def _replayed(db_session: Session, user: User, session: ChatSession) -> list[Packet]:
+    db_session.expire_all()
+    _, packets = _session_messages_and_packets(db_session, session.id, user.id)
+    return [packet for response in packets for packet in response]
+
+
+def _inputs(db_session: Session, session: ChatSession) -> list[str]:
+    return list(
+        db_session.scalars(
+            select(ChatInput.message_id).where(
+                ChatInput.recipient_session_id == session.id
+            )
+        ).all()
+    )
+
+
+def test_an_offer_opens_a_card_that_outlives_its_turn(
+    db_session: Session, chat: tuple[User, ChatSession], orders: Integration
+) -> None:
+    user, session = chat
+    parts = send(
+        session.id,
+        user,
+        ChatLLM([_suggest(orders), Delta(content="Connect it first.")]),
+        "Show my orders",
+        code_mode=False,
+    )
+
+    # The card shows while the turn goes on.
+    [live] = [
+        part.obj
+        for part in parts
+        if isinstance(part, Packet) and isinstance(part.obj, ToolQuestionRequest)
+    ]
+    [question] = live.questions
+    assert question.connect is not None
+    assert (question.connect.integration_id, question.connect.name) == (
+        orders.id,
+        orders.name,
+    )
+    assert live.tool_call_id == "offer"
+
+    # The turn's end and a typed message leave it open.
+    offer = _offer(db_session, session)
+    assert offer.outcome is None
+    assert str(offer.id) == live.question_request_id
+    assert (
+        resolve_question_requests__no_commit(
+            db_session,
+            QuestionOutcome.ANSWERED,
+            chat_message_ids=[offer.chat_message_id],
+            answered_via=QuestionAnsweredVia.MESSAGE,
+            message="Never mind",
+        )
+        == []
+    )
+    db_session.commit()
+    assert _offer(db_session, session).outcome is None
+
+    # A reload shows the open card.
+    replayed = _replayed(db_session, user, session)
+    assert [
+        packet.obj.question_request_id
+        for packet in replayed
+        if isinstance(packet.obj, ToolQuestionRequest)
+    ] == [live.question_request_id]
+    assert not any(isinstance(packet.obj, ToolQuestionResolved) for packet in replayed)
+
+
+def test_an_offer_in_a_program_shows_its_card_on_the_programs_call(
+    db_session: Session, chat: tuple[User, ChatSession], orders: Integration
+) -> None:
+    user, session = chat
+    parts = send(
+        session.id,
+        user,
+        ChatLLM(
+            [
+                code_step(
+                    CLAUDE_CODE_MODE,
+                    "program",
+                    f"await tools.SuggestConnectors(uuids=['integration:{orders.id}'])\n",
+                ),
+                Delta(content="Connect it first."),
+            ],
+            family=ToolFamily.CLAUDE,
+        ),
+        "Show my orders",
+    )
+    live = [
+        part
+        for part in parts
+        if isinstance(part, Packet) and isinstance(part.obj, ToolQuestionRequest)
+    ]
+    replayed = _replayed(db_session, user, session)
+    for packets in (live, replayed):
+        [request] = [
+            packet for packet in packets if isinstance(packet.obj, ToolQuestionRequest)
+        ]
+        [start] = [
+            packet
+            for packet in (parts if packets is live else replayed)
+            if isinstance(packet, Packet) and isinstance(packet.obj, CodeModeStart)
+        ]
+        # On the program's first call.
+        assert request.placement == start.placement.model_copy(
+            update={"sub_turn_index": 0}
+        )
+        assert isinstance(request.obj, ToolQuestionRequest)
+        assert request.obj.tool_call_id == "program"
+
+
+class _NamedModel(ChatLLM):
+    """A scripted model with a model configuration, as a real one has."""
+
+    configuration_id: int | None = None
+
+    @property
+    def config(self) -> LLMConfig:
+        return super().config.model_copy(
+            update={"model_configuration_id": self.configuration_id}
+        )
+
+
+def test_connect_after_the_turn_starts_a_follow_up_with_the_connected_line(
+    db_session: Session,
+    chat: tuple[User, ChatSession],
+    orders: Integration,
+    default_llm_provider: None,  # noqa: ARG001
+) -> None:
+    user, session = chat
+    configuration = fetch_model_configuration_by_name_and_provider(
+        db_session, CI_OPENAI_MODEL, LlmProviderNames.OPENAI
+    )
+    assert configuration is not None
+    configuration.display_name = "Orders Model"
+    db_session.commit()
+    llm = _NamedModel(
+        [_suggest(orders), Delta(content="Connect it first."), Delta(content="Here.")]
+    )
+    llm.configuration_id = configuration.id
+    send(session.id, user, llm, "Show my orders", code_mode=False)
+    offer = _offer(db_session, session)
+
+    # A sign-in that does not work tells the chat nothing, and the card
+    # stays.
+    with pytest.raises(OnyxError):
+        _answer(db_session, user, offer, CONNECTED_LABEL)
+    db_session.rollback()
+    assert _offer(db_session, session).outcome is None
+    assert _inputs(db_session, session) == []
+
+    add_connection(
+        db_session, orders, user.id, ConnectionSecret(fields={"api_key": "k"})
+    )
+    db_session.commit()
+    with (
+        patch("onyx.chat.agent.CODE_MODE_ENABLED", True),
+        patch("onyx.chat.process_message.get_llm_for_persona", return_value=llm),
+    ):
+        _answer(db_session, user, offer, CONNECTED_LABEL)
+        assert chat_turn_work.wait_idle(timeout=60)
+
+    # The follow-up turn's model read that the integration is connected.
+    assert len(llm.requests) == 3
+    notice = f"{orders.name} is connected."
+    assert any(notice in str(message) for message in llm.requests[2]["prompt"])
+    assert _offer(db_session, session).outcome == QuestionOutcome.ANSWERED
+    assert _inputs(db_session, session) == []
+    questions = db_session.scalars(
+        select(ChatMessage.message_type).where(
+            ChatMessage.chat_session_id == session.id,
+            ChatMessage.message_type.in_((MessageType.USER, MessageType.AGENT_RESULTS)),
+        )
+    ).all()
+    # The transcript shows the user's one message; the follow-up's question
+    # is hidden.
+    assert sorted(questions) == sorted([MessageType.USER, MessageType.AGENT_RESULTS])
+    # The follow-up names its model as the model picker does.
+    follow_up_response = db_session.scalars(
+        select(ChatMessage)
+        .where(
+            ChatMessage.chat_session_id == session.id,
+            ChatMessage.message_type == MessageType.ASSISTANT,
+        )
+        .order_by(ChatMessage.id.desc())
+    ).first()
+    assert follow_up_response is not None
+    assert follow_up_response.model_display_name == "Orders Model"
+
+    # The follow-up shows the connected app before its first step, and the
+    # offer shows no line of its own.
+    _, packets = _session_messages_and_packets(db_session, session.id, user.id)
+    line = packets[1][0].obj
+    assert isinstance(line, IntegrationConnected)
+    assert (line.integration_id, line.name) == (orders.id, orders.name)
+    [resolved] = [
+        packet.obj
+        for packet in packets[0]
+        if isinstance(packet.obj, ToolQuestionResolved)
+    ]
+    assert resolved.answers == [
+        ToolQuestionAnswer(
+            question_id=CONNECT_QUESTION_ID, option_labels=[CONNECTED_LABEL]
+        )
+    ]
+
+
+def test_not_now_dismisses_the_card(
+    db_session: Session, chat: tuple[User, ChatSession], orders: Integration
+) -> None:
+    user, session = chat
+    send(
+        session.id,
+        user,
+        ChatLLM([_suggest(orders), Delta(content="Connect it first.")]),
+        "Show my orders",
+        code_mode=False,
+    )
+    _answer(db_session, user, _offer(db_session, session), NOT_CONNECTED_LABEL)
+    assert chat_turn_work.wait_idle(timeout=30)
+
+    offer = _offer(db_session, session)
+    assert (offer.outcome, offer.answered_via) == (
+        QuestionOutcome.ANSWERED,
+        QuestionAnsweredVia.CARD,
+    )
+    assert _inputs(db_session, session) == []
+    [resolved] = [
+        packet.obj
+        for packet in _replayed(db_session, user, session)
+        if isinstance(packet.obj, ToolQuestionResolved)
+    ]
+    assert resolved.answers == [
+        ToolQuestionAnswer(
+            question_id=CONNECT_QUESTION_ID, option_labels=[NOT_CONNECTED_LABEL]
+        )
+    ]
+
+
+def test_connect_is_refused_for_an_app_that_the_chat_does_not_use(
+    db_session: Session, chat: tuple[User, ChatSession], orders: Integration
+) -> None:
+    user, session = chat
+    send(
+        session.id,
+        user,
+        ChatLLM([_suggest(orders), Delta(content="Connect it first.")]),
+        "Show my orders",
+        code_mode=False,
+    )
+    add_connection(
+        db_session, orders, user.id, ConnectionSecret(fields={"api_key": "k"})
+    )
+    db_session.commit()
+    with patch(
+        "onyx.server.query_and_chat.chat_backend.chat_loads_integration",
+        return_value=False,
+    ):
+        with pytest.raises(OnyxError):
+            _answer(db_session, user, _offer(db_session, session), CONNECTED_LABEL)
+    db_session.rollback()
+    assert _inputs(db_session, session) == []
+    assert _offer(db_session, session).outcome is None
+
+
+def test_a_connection_waits_once_for_each_integration(
+    db_session: Session, chat: tuple[User, ChatSession]
+) -> None:
+    _, session = chat
+    assert enqueue_connection__no_commit(db_session, session.id, 7, "A is connected.")
+    assert not enqueue_connection__no_commit(
+        db_session, session.id, 7, "A is connected."
+    )
+    assert enqueue_connection__no_commit(db_session, session.id, 8, "B is connected.")
+    db_session.commit()
+    ids = db_session.scalars(
+        select(ChatInput.message_id).where(
+            ChatInput.recipient_session_id == session.id,
+            ChatInput.source == InputSource.CONNECTION,
+        )
+    ).all()
+    assert sorted(
+        integration_id
+        for message_id in ids
+        if (integration_id := connected_integration_id(message_id)) is not None
+    ) == [7, 8]
+
+
+def _answered(
+    db_session: Session, user: User, session: ChatSession, status: RunStatus
+) -> None:
+    """A turn that the chat answered, which ended with `status`."""
+    send(session.id, user, ChatLLM([Delta(content="Done.")]), "Hi")
+    response = db_session.scalars(
+        select(ChatMessage).where(
+            ChatMessage.chat_session_id == session.id,
+            ChatMessage.message_type == MessageType.ASSISTANT,
+        )
+    ).one()
+    response.response_status = status
+    db_session.commit()
+
+
+def _starts_a_turn(db_session: Session, session: ChatSession) -> bool:
+    db_session.expire_all()
+    turn = read_chat_inbox(db_session, session.id).next_turn
+    return turn is not None and turn.message is None
+
+
+def test_a_connection_before_a_stop_waits_and_one_after_it_starts_a_turn(
+    db_session: Session, chat: tuple[User, ChatSession]
+) -> None:
+    user, session = chat
+    _answered(db_session, user, session, RunStatus.CANCELLED)
+    enqueue_connection__no_commit(db_session, session.id, 7, "A is connected.")
+    pause_chat_queue__no_commit(db_session, session.id)
+    db_session.commit()
+    assert not _starts_a_turn(db_session, session)
+
+    enqueue_connection__no_commit(db_session, session.id, 8, "B is connected.")
+    db_session.commit()
+    assert _starts_a_turn(db_session, session)
+
+
+def test_a_connection_after_a_failed_turn_waits_for_the_users_next_turn(
+    db_session: Session, chat: tuple[User, ChatSession]
+) -> None:
+    user, session = chat
+    _answered(db_session, user, session, RunStatus.ERROR)
+    enqueue_connection__no_commit(db_session, session.id, 7, "A is connected.")
+    db_session.commit()
+    assert not _starts_a_turn(db_session, session)

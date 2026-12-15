@@ -174,8 +174,8 @@ Blocked. A chat Ask from a foreground command that a client streams waits
 for an approval card (see the command approvals below); a command grant of
 the command also covers an Ask after its call stops waiting; any other chat
 Ask gets `approval_needs_tool`. Its detail names
-the chat tools to call instead, and the connect tool for a user with no
-sign-in, or says that the app has no tool for the request (`sandbox_proxy/addons/gate.py:_chat_tool_hint`, a best effort that names each action's tool with `tools/tool_name.py:model_tool_name`; `GatedTarget.kind` tells an MCP server). `AllMatchedActions` sorts actions
+the chat tools to call instead, and that the connector directory functions
+offer an app that the user has not connected, or says that the app has no tool for the request (`sandbox_proxy/addons/gate.py:_chat_tool_hint`, a best effort that names each action's tool with `tools/tool_name.py:model_tool_name`; `GatedTarget.kind` tells an MCP server). `AllMatchedActions` sorts actions
 strictest first, and `governing_action` decides the verdict.
 
 **Approvals.** For an Ask verdict, `GateAddon._apply_session_grant` first looks

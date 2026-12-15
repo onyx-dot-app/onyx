@@ -13084,20 +13084,38 @@
             "disabled": "未运行：被策略阻止",
             "cancelled": "未运行：已取消"
           }
+        },
+        "connectors": {
+          "search": {
+            "running": "正在搜索应用",
+            "doneUnnamed": "已搜索应用",
+            "failed": "无法搜索应用"
+          },
+          "suggest": {
+            "running": "正在推荐应用",
+            "done": "已推荐 {names}",
+            "doneUnnamed": "已推荐应用",
+            "failed": "无法推荐应用"
+          },
+          "auth": {
+            "running": "正在请求登录",
+            "done": "已请求你登录 {names}",
+            "doneUnnamed": "已请求你登录",
+            "failed": "无法请求登录"
+          },
+          "noApps": "没有匹配的应用。",
+          "state": {
+            "connected": "已连接",
+            "not_connected": "未连接",
+            "not_available": "不可用",
+            "not_set_up": "未设置"
+          }
         }
       },
       "toolConnect": {
         "refresh": {
           "error": "无法检查连接。",
           "retry": "重试"
-        },
-        "continue": {
-          "label": "继续"
-        },
-        "card": {
-          "title": "{requester} 想要连接 {name}",
-          "description": "连接后回复将继续。",
-          "adminDescription": "管理员必须设置它、启用它或授予您访问权限。之后在此继续，或选择“暂不”。"
         },
         "notNow": {
           "label": "暂不"
@@ -13107,7 +13125,22 @@
           "connected": "已连接 {name}",
           "notConnected": "未连接 {name}",
           "adminWaiting": "正在等待管理员修复 {name}",
-          "adminConnected": "{name} 现在可用"
+          "adminConnected": "{name} 现在可用",
+          "dismissed": "未连接 {name}"
+        },
+        "offer": {
+          "title": "{requester} 建议连接 {name}",
+          "description": "连接 {name} 即可在此聊天中使用。在你决定期间，回复会继续进行。",
+          "adminDescription": "请让管理员为你开通 {name}。",
+          "setUpDescription": "还没有人设置 {name}。设置后，你的组织即可在聊天中使用它。",
+          "setUp": {
+            "label": "设置"
+          },
+          "manageDescription": "你管理 {name}。请在其设置中开通它。",
+          "manage": {
+            "label": "管理"
+          },
+          "scopesDescription": "重新连接 {name}，使其也可以使用：{scopes}。在你决定期间，回复会继续。"
         }
       },
       "toolQuestion": {

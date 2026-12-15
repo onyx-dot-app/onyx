@@ -13084,20 +13084,38 @@
             "disabled": "Not run: blocked by policy",
             "cancelled": "Not run: cancelled"
           }
+        },
+        "connectors": {
+          "search": {
+            "running": "Searching apps",
+            "doneUnnamed": "Searched apps",
+            "failed": "Could not search apps"
+          },
+          "suggest": {
+            "running": "Suggesting apps",
+            "done": "Suggested {names}",
+            "doneUnnamed": "Suggested apps",
+            "failed": "Could not suggest apps"
+          },
+          "auth": {
+            "running": "Asking for a sign-in",
+            "done": "Asked you to sign in to {names}",
+            "doneUnnamed": "Asked you to sign in",
+            "failed": "Could not ask for a sign-in"
+          },
+          "noApps": "No apps match.",
+          "state": {
+            "connected": "Connected",
+            "not_connected": "Not connected",
+            "not_available": "Not available",
+            "not_set_up": "Not set up"
+          }
         }
       },
       "toolConnect": {
         "refresh": {
           "error": "Could not check the connection.",
           "retry": "Try again"
-        },
-        "continue": {
-          "label": "Continue"
-        },
-        "card": {
-          "title": "{requester} wants to connect {name}",
-          "description": "The response continues when you connect.",
-          "adminDescription": "An admin must set it up, turn it on, or give you access. Then continue here, or select Not now."
         },
         "notNow": {
           "label": "Not now"
@@ -13107,7 +13125,22 @@
           "connected": "Connected {name}",
           "notConnected": "{name} was not connected",
           "adminWaiting": "Waiting for an admin to fix {name}",
-          "adminConnected": "{name} works now"
+          "adminConnected": "{name} works now",
+          "dismissed": "Didn't connect {name}"
+        },
+        "offer": {
+          "title": "{requester} suggests connecting {name}",
+          "description": "Connect {name} to use it in this chat. The response goes on while you decide.",
+          "adminDescription": "Ask your admin to make {name} available to you.",
+          "setUpDescription": "Nobody has set up {name} yet. Set it up so that your organization can use it in chat.",
+          "setUp": {
+            "label": "Set up"
+          },
+          "manageDescription": "You manage {name}. Make it available in its settings.",
+          "manage": {
+            "label": "Manage"
+          },
+          "scopesDescription": "Reconnect {name} so that it can also use: {scopes}. The response goes on while you decide."
         }
       },
       "toolQuestion": {

@@ -648,35 +648,96 @@ action. The
 setting, chat grant or run mode makes it Allow, it is Blocked with no person to
 answer, and its card offers no approval for the whole chat. `ApiTool` (REST and GraphQL) sends through `tools/tool_implementations/http_request.py:send_tool_request`,
 which refuses redirects and caps the response. An MCP server or a REST or GraphQL app whose
-credential does not resolve gives one `AppConnectTool` (`tools/tool_implementations/api_app/connect_tool.py`, `mcp__<app name>__connect`).
-The default agent also gets that tool for an integration that it does not use
-because the user saved no on/off choice (Available, never turned on), when the
-user can connect from the card and has no usable sign-in
-(`integrations/policy.py:unchosen_chat_integrations`). An integration with a
-shared account, or with a sign-in that the card cannot make, is not one of
-these, so the turn resolves no credential for it.
-The sign-in from the card turns the integration on for the user, as each
-sign-in does (`integrations/access.py:set_member_on__no_commit`), so the
-resumed run uses it. The accepted "Connect" answer also saves "on" for an
-integration that still has no saved choice, as when the user signed in
-before (`integrations/access.py:turn_on_after_connect__no_commit`). A
-sign-in from any agent turns the integration on. This rule gives no tool for a saved "off", to
-another agent or in a scheduled run's chat; another agent still gets the tool
-for an integration of its links. The agent's link settings and the chat's tool
-options narrow these integrations as they narrow the others, so a link that
-blocks each action, or an allow-list that leaves out the integration or each
-of its actions, gives no such tool.
-Its call waits for the user to connect (`ask_to_connect_or`), and so does an
-`MCPTool` call whose sign-in the server rejects: the wait is a connect request, a
-question row that the server writes (`chat/tool_questions.py:open_connect_request`,
-`ToolQuestion.connect`), so the run parks and resumes as for a question. The
-root agent of a turn that can ask questions gives its tools the wait
-(`ToolContext.ask_to_connect`); a subagent, a program's call, a run with no
-person and a shared sign-in get the auth error and the sign-in card
-(`web/src/lib/timeline/chat/message/messageComponents/CustomToolAuthCard.tsx`), which connects in place where the user can and
-links to the integration's page where only that page can fix the sign-in. In
-code mode an `AppConnectTool` that the user can connect is a DIRECT tool, so
-its call is the model's own and waits.
+credential does not resolve gives no tool, in an interactive chat and in a
+scheduled run's chat alike. The agent finds it with its connector directory
+functions and offers it on a connect card that does not pause the turn (see
+**Connector directory** below). Saved chats keep the `mcp__<app name>__connect`
+calls and connect requests (`ToolQuestion.connect`) of earlier versions; they
+render and read as other calls and questions.
+An integration call that fails to authenticate ends with the ids of
+the agent's connector functions
+(`tools/tool_implementations/api_app/connect_tool.py:with_connector_auth_note`, `ToolContext.connector_auth_note`,
+which the agent sets only when it has those functions): for OpenAI models
+`connector_id` (`integration:<id>`), `link_id` (`connection:<connection id>`,
+or `connection:none` with no stored connection) and the missing scopes that
+`call_credentials.scope_step_up` returns; for Claude models the `server_id`
+(`integration:<id>`) and that `SuggestConnectors` with it shows the connect
+card. A program reads them in the error, or in the text blocks of the
+server's CallToolResult. The chat also shows the sign-in card
+(`web/src/lib/timeline/chat/message/messageComponents/CustomToolAuthCard.tsx`),
+which connects in place where the user can and links to the integration's
+page where only that page can fix the sign-in.
+The sign-in turns the integration on for the user, as each sign-in does
+(`integrations/access.py:set_member_on__no_commit`). The Connect answer of a
+connection offer's card (`POST /chat/question-requests/{id}/answers`) also
+saves "on" for an integration that the default agent offers but that has no
+saved choice (`integrations/policy.py:unchosen_chat_integrations`,
+`integrations/access.py:turn_on_after_connect__no_commit`).
+
+**Connector directory.** A signed-in user's interactive turn, a scheduled run's included
+(`ChatTurnSetup.connector_tools`) gets the connector directory functions of
+the model's family (`tools/tool_implementations/connectors/connector_tools.py:CONNECTOR_SHAPES`):
+OpenAI models `search_plugins`, `suggest_plugins` and `request_connector_auth`
+(DEFERRED, in the `plugins` namespace, called by their plain names, CallToolResult
+results), Claude models `SearchMcpRegistry` and `SuggestConnectors` (IMMEDIATE,
+JSON results). Building them reads nothing; each call reads the directory
+(`integrations/directory.py:directory_entries`): the integrations of the
+member list that the user may see, and for an organization-wide action manager
+also the catalog entries that no integration matches. Each entry has the
+member state (`DirectoryState`: `not_set_up` for a catalog entry), whether
+the turn loads its tools (`enabled_in_chat`) and whether the agent may offer
+it unprompted (the user can connect it, or as an admin set it up; the chat
+does not load it; no saved or earlier call of the turn offered it
+unprompted, `suggested_unprompted_ids` over `db/tools.py:list_saved_call_arguments`). `rank_entries` ranks with the code
+mode BM25 scorer (`tools/tool_implementations/code_mode/tool_search.py:Bm25`): more matched terms first.
+An offer opens a connect request for each app that needs an action
+(`tools/tool_implementations/connectors/connector_tools.py:_open_offer`): an app that is connected and loaded in the
+chat gets none. Each is a `question_request` row of the turn's response
+(`ConnectorTurn.response_id`) with one question, `CONNECT_QUESTION_ID`, the
+options Connect and Not now, and a `ConnectTarget` (integration or catalog
+key, whether only an admin can help, the scopes of a Reconnect). The call does
+not wait for them. Its progress reports them (`OpenedConnectRequests`), so the
+stream shows their `ToolQuestionRequest` packets at the call (a program's call
+at its index) while the turn goes on. Its result is a `CustomToolCallSummary`
+with the `connection_offer` response type
+(`tools/models.py:CONNECTION_OFFER_RESPONSE_TYPE`) whose `ConnectionOffer`
+names the requests, by which replay places a program call's requests
+(`chat/presentation.py:_program_calls_by_request`). The rows stay open after
+the turn: a run's end and a typed message do not resolve them, and no parked
+run waits for them (`db/question_request.py:HOLDS_RESPONSE`). The chat's
+requests dock shows a card for each open row, with Connect or Reconnect, Ask
+your admin, Manage (for a user who manages it, `IntegrationAccess.can_manage`)
+or Set up, and Not now. Not now answers the row; the transcript then shows
+"Didn't connect <App>" at the offer's call. `suggest_plugins` takes one to three ids;
+with `intent="proactive"`, one id that may be offered unprompted.
+`request_connector_auth` with missing scopes sets the connection to Needs
+reconnect when its next sign-in asks for more (`integrations/directory.py:request_scope_step_up`,
+`scope_step_up`), so the card offers Reconnect. MCP and API app tools carry
+their app as code mode namespace, and the Claude namespace list names the
+`server_id`. The OpenAI family also gets the `plugin-management` built-in
+skill (`BuiltInSkillDefinition.tool_family`) in turns with the connector
+functions.
+Once the card sees the sign-in, it answers Connect
+(`server/query_and_chat/chat_backend.py:answer_questions`). The answer is
+refused for an app that does not work for the user (`check_chat_can_use`) and
+for an integration that the chat's turns do not load
+(`integrations/chat_tools.py:chat_loads_integration`). It turns the integration
+on, resumes a scheduled run that failed for it
+(`resume_needs_integration_run__no_commit`), and writes a connection input for
+the chat's root ([[chat-persistence]]). The root's next step adds a new
+integration's tools as deferred code mode functions
+(`chat/connections.py:ChatConnections`, `ChatFeature._take_connections`,
+`ChatFeature.add_deferred_tools`), and the input tells the model that the
+integration is connected, also for one that the agent already loads (a
+reconnect). The agent deletes an input of an integration that it told the
+model of, and one whose sign-in no longer works; without code mode it leaves
+a new integration's input for the chat's next turn. The step that reads the
+input shows "Connected <App>" before it (`IntegrationConnected`, from the
+step's inputs in `chat/presentation.py:user_message_packets`), live and on
+replay: after the step that ran when the user connected, or before a hidden
+follow-up turn's first step. The answer's status read follows that follow-up
+turn live, as it follows other server turns.
+
 **MCP forms (elicitation).** The client declares form elicitation only on
 2026-07-28 connections (`server/features/mcp/client.py:_FormElicitationSession`,
 which `_FormElicitationClient` gives each SDK `Client`).
@@ -732,7 +793,7 @@ run builds the integration's tools. The
 mobile app shows the request as a plain question. Each integration tool is
 `mcp__<server or app name>__<tool or operation>` (`tools/tool_name.py:model_tool_name`;
 `model_tool_names` adds a short hash only to a name that two tools of the turn
-share), the connect tool is `mcp__<app name>__connect`, no code reads a kind from a
+share), a scheduled run's connect tool is `mcp__<app name>__connect`, no code reads a kind from a
 name, and each tool has `id = None`. A server or app name too long to leave 24 characters for the tool becomes its start and a short hash of it, whatever the tool, so `model_tool_name(name, "")` starts each tool name of that server or app; then a tool name that does not fit is cut.
 A failed `MCPTool` call returns `failed_tool_result` like the API tools, so
 its `CustomToolErrorInfo` marks a 401 or 403 as an auth error (with the reconnect
@@ -929,8 +990,8 @@ because it is the user's only way to make an agent's Allow ask again.
   callback deletes the connection and the sign-in fails with the server's
   reason; no answer, a timeout, a 5xx or a 429 keeps the sign-in.
   These listings only add
-  and update. Until then the chat offers such a server's connect tool unless
-  its default policy is Blocked. No code reads MCP
+  and update. Until then a scheduled run offers such a server's connect tool
+  unless its default policy is Blocked. No code reads MCP
   `tool` rows.
 - Agents: `PersonaUpsertRequest.integrations` replaces the
   `persona__integration` links (null keeps them). An editor adds only an

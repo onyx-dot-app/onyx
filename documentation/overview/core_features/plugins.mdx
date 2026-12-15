@@ -466,7 +466,16 @@ Some actions always ask, in each mode. An action that your admin locks at **Ask*
 
 If Chat shows **integrations need sign-in**, click it and connect the listed integrations. Until you connect an integration, the agent does not get its actions. You can continue chatting with other tools.
 
-If the agent needs an integration that is not connected, or whose sign-in stopped working, the answer waits and a card shows above the message box. Click **Connect** or **Reconnect** on the card and sign in. The answer then continues without a new message. Click **Not now** to let the answer continue without the integration. An integration that uses an organization account shows no card. Ask your admin to fix its sign-in.
+If the agent needs an integration that is not connected, or whose sign-in stopped working, it can show a card for the integration above the message box. The answer does not wait for the card, and the card stays until you act on it. Each card shows one of these:
+
+| Card | What to do |
+| --- | --- |
+| **Connect** or **Reconnect** | Click it and sign in. The answer shows **Connected** _integration_, and the agent then uses the integration, also in an answer that is still running. If the answer already ended, Onyx continues the chat with a new answer. |
+| **Ask your admin** | Only an admin can make the integration available to you or fix its sign-in. |
+| **Manage** | You manage this integration. Click it to open its settings and make it available. |
+| **Set up** (admins) | Nobody has set up this catalog integration. Click it to set it up for your organization. |
+
+Click **Not now** to remove a card. The answer shows **Didn't connect** _integration_, and the agent is not told. In an automation's run chat, a card that you sign in from continues the run. See [Automations](/overview/core_features/automations).
 
 ### Approve tool calls
 

@@ -54,6 +54,8 @@ class ToolRank(IntEnum):
     WAIT_AGENT = auto()
     QUESTION = auto()
     SCHEDULED_TASKS = auto()
+    # The connector directory and its connect cards.
+    CONNECTORS = auto()
     INTEGRATION = auto()
 
 

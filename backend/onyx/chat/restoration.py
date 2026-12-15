@@ -13,6 +13,7 @@ from onyx.agents.models import AgentState, ExecutionCheckpoint, RunState
 from onyx.agents.runtime import Agent
 from onyx.chat.agent import ChatFeature, build_chat_agent
 from onyx.chat.checkpoint import CheckpointVersionError
+from onyx.chat.connections import ChatConnections
 from onyx.chat.models import (
     ChatFeatureState,
     ChatMessageMetadata,
@@ -112,6 +113,7 @@ def restore_chat_agent(
     use_memories: bool = True,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
     chat_session_id: UUID | None = None,
+    connections: ChatConnections | None = None,
 ) -> Agent:
     """Build feature code and resources; Agent.resume restores saved execution state.
 
@@ -191,6 +193,8 @@ def restore_chat_agent(
         timezone=state.timezone,
         attach_tool_hooks=attach_tool_hooks,
         chat_session_id=chat_session_id,
+        # A continued root takes the integrations that the user connects.
+        connections=connections if is_root else None,
     )
     if is_root and on_root_restored is not None:
         on_root_restored(chat)

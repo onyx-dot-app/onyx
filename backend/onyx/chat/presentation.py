@@ -65,13 +65,16 @@ from onyx.chat.tool_results import (
     tool_result_sources,
 )
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
+from onyx.db.chat_inputs import connected_integration_id
 from onyx.db.enums import ApprovalDecidedVia
 from onyx.integrations.policy import always_asks
 from onyx.llm.models import AssistantMessage, ToolCall, ToolResultMessage, UserMessage
+from onyx.prompts.connector_tools import CONNECTED_NOTICE
 from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import (
     APPROVAL_EXPIRED,
     AWAITING_USER,
+    IntegrationConnected,
     OverallStop,
     Packet,
     ReplayEnd,
@@ -80,6 +83,7 @@ from onyx.server.query_and_chat.streaming_models import (
     UserMessagePacket,
 )
 from onyx.tools.models import (
+    CONNECTION_OFFER_RESPONSE_TYPE,
     CustomToolCallSummary,
     LlmPythonExecutionResult,
     ToolCallInfo,
@@ -88,6 +92,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeExecutionResult,
     nested_call_index,
 )
+from onyx.tools.tool_implementations.connectors.models import ConnectionOffer
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
 from onyx.tools.tool_implementations.question.models import ElicitationPrompt
 from onyx.tools.tool_implementations.sandbox.models import PublishedFiles
@@ -405,12 +410,34 @@ def user_message_packets(
     layout: ResponseLayout,
     parent: Placement | None,
 ) -> list[Packet]:
+    """The step inputs that the transcript shows, before the step that read
+    them: the user's messages, and a line for each app that the user
+    connected from a connect card."""
     packets: list[Packet] = []
     for message in messages:
-        if (
-            not isinstance(message.metadata, InputMessageMetadata)
-            or message.metadata.source != InputSource.HUMAN
-        ):
+        if not isinstance(message.metadata, InputMessageMetadata):
+            continue
+        integration_id = (
+            connected_integration_id(message.id)
+            if message.metadata.source == InputSource.CONNECTION
+            else None
+        )
+        if integration_id is not None:
+            packets.append(
+                Packet(
+                    placement=layout.next_section(parent),
+                    obj=IntegrationConnected(
+                        id=message.id or "",
+                        integration_id=integration_id,
+                        # The input's text is CONNECTED_NOTICE.
+                        name=message.text.removesuffix(
+                            CONNECTED_NOTICE.format(name="")
+                        ),
+                    ),
+                )
+            )
+            continue
+        if message.metadata.source != InputSource.HUMAN:
             continue
         if message.id is None:
             raise ValueError("Accepted user message has no identity")
@@ -568,11 +595,11 @@ def overall_stop(status: RunStatus, failure: RunFailure | None) -> OverallStop:
 
 
 def _program_calls_by_request(response: ResponseRecord) -> dict[str, int]:
-    """The index of each code mode program call that asked for approval or
-    asked a question, by its request's ID. A program that a wait call
-    continued reports its later calls in the wait call's result, while their
-    requests can belong to the call that started the program, so every
-    observation of the response counts."""
+    """The index of each code mode program call that asked for approval,
+    asked a question or opened connect requests, by its request's ID. A
+    program that a wait call continued reports its later calls in the wait
+    call's result, while their requests can belong to the call that started
+    the program, so every observation of the response counts."""
     asking: dict[str, int] = {}
     for step in response.steps:
         for execution in step.tools.values():
@@ -582,9 +609,18 @@ def _program_calls_by_request(response: ResponseRecord) -> dict[str, int]:
                 continue
             closing = details.closing.calls if details.closing is not None else []
             for program_call in (*details.calls, *closing):
+                offer = program_call.details
                 for request_id in (
                     *([program_call.approval_id] if program_call.approval_id else []),
                     *program_call.question_request_ids,
+                    *(
+                        ConnectionOffer.model_validate(
+                            offer.tool_result
+                        ).question_request_ids
+                        if isinstance(offer, CustomToolCallSummary)
+                        and offer.response_type == CONNECTION_OFFER_RESPONSE_TYPE
+                        else []
+                    ),
                 ):
                     asking[request_id] = program_call.index
     return asking

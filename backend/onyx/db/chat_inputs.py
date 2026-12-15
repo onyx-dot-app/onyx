@@ -6,7 +6,17 @@ A row is pending until a step or a new run consumes it; consuming deletes it.
 from collections.abc import Callable, Collection, Iterable
 from uuid import UUID, uuid4
 
-from sqlalchemy import Select, and_, delete, exists, func, or_, select, type_coerce
+from sqlalchemy import (
+    Select,
+    and_,
+    delete,
+    exists,
+    func,
+    or_,
+    select,
+    type_coerce,
+    update,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, aliased, selectinload
 from sqlalchemy.sql.elements import ColumnElement
@@ -119,8 +129,17 @@ def can_start_input(
 
 
 def pause_chat_queue__no_commit(session: Session, chat_session_id: UUID) -> None:
-    """Record a Stop: queued turns wait until the next turn starts."""
+    """Record a Stop: queued turns wait until the next turn starts, and so do
+    the integrations connected before the Stop."""
     lock_agent(session, str(chat_session_id)).queue_paused_at = func.now()
+    session.execute(
+        update(ChatInput)
+        .where(
+            ChatInput.recipient_session_id == chat_session_id,
+            ChatInput.source == InputSource.CONNECTION,
+        )
+        .values(delivery=MessageDelivery.QUEUE)
+    )
 
 
 def agent_queue_paused(latest_status: RunStatus | None) -> bool:
@@ -447,6 +466,26 @@ def next_queued_turn(
             parent_response_id=parent_response_id,
             message=_pending_human_message(row),
         )
+    # A connect card does not pause the turn, so an integration that the user
+    # connected after the turn ended starts a hidden follow-up turn. One
+    # connected before a Stop (`queue`) waits for the user's next turn, and
+    # so does every one after a failed turn, so a failed follow-up does not
+    # start again.
+    if (
+        status is not None
+        and status.is_terminal
+        and status != RunStatus.ERROR
+        and session.scalar(
+            select(
+                exists().where(
+                    ChatInput.recipient_session_id == chat_session_id,
+                    ChatInput.source == InputSource.CONNECTION,
+                    ChatInput.delivery == MessageDelivery.SEND,
+                )
+            )
+        )
+    ):
+        return QueuedChatTurn(parent_response_id=parent_response_id, message=None)
     root_results = [
         result for result in results if result.recipient_id == chat_session_id
     ]
@@ -937,14 +976,19 @@ def read_run_inputs(
     result_branch: Collection[int] | None,
     *,
     follow_up: bool = False,
+    with_connections: bool = False,
 ) -> tuple[list[UserMessage], list[AgentResultState]]:
     """Read messages sent to a run and, with `result_branch`, its unread child results.
 
     One query reads both. Results are returned as states; the caller reads the
     output of finished ones. A root `follow_up` that answers unread results
-    leaves results that an open wait holds for the wait's own follow-up.
+    leaves results that an open wait holds for the wait's own follow-up. A
+    root `with_connections` also reads the integrations that the user
+    connected from a connect card of the chat.
     """
     reads = _sends(int(run_id), root_branch)
+    if with_connections and root_branch is not None:
+        reads = or_(reads, ChatInput.source == InputSource.CONNECTION)
     if result_branch is not None:
         reads = or_(reads, _results_on_branch(result_branch))
     rows = session.execute(
@@ -1039,7 +1083,11 @@ def consume_inputs__no_commit(
         .where(
             ChatInput.recipient_session_id == response.chat_session_id,
             ChatInput.message_id.in_(pending_ids),
-            or_(_results_on_branch(visible_ids), _sends(run_id, visible_ids)),
+            or_(
+                _results_on_branch(visible_ids),
+                _sends(run_id, visible_ids),
+                ChatInput.source == InputSource.CONNECTION,
+            ),
         )
         .returning(ChatInput.message_id)
     ).all()
@@ -1209,5 +1257,67 @@ def fail_inbox_start__no_commit(
             ChatInput.recipient_session_id == UUID(agent_id),
             ChatInput.root_response_id.in_(branch.message_ids),
             work,
+        )
+    )
+
+
+CONNECTION_MESSAGE_PREFIX = "connection:"
+
+
+def connected_integration_id(message_id: str | None) -> int | None:
+    """The integration of a connection input's message ID
+    (`connection:<integration id>:<unique suffix>`); None for another input."""
+    if message_id is None or not message_id.startswith(CONNECTION_MESSAGE_PREFIX):
+        return None
+    integration, _, _ = message_id.removeprefix(CONNECTION_MESSAGE_PREFIX).partition(
+        ":"
+    )
+    return int(integration) if integration.isdigit() else None
+
+
+def enqueue_connection__no_commit(
+    session: Session, chat_session_id: UUID, integration_id: int, content: str
+) -> bool:
+    """Tell the chat's root agent that the user connected the integration:
+    its running turn reads the input at its next step, and a chat with no
+    running turn starts a hidden follow-up turn for it. One input waits for
+    each integration; False when one already waited, which now starts a turn
+    too."""
+    lock_agent(session, str(chat_session_id))
+    prefix = f"{CONNECTION_MESSAGE_PREFIX}{integration_id}:"
+    waiting = session.scalar(
+        select(ChatInput).where(
+            ChatInput.recipient_session_id == chat_session_id,
+            ChatInput.source == InputSource.CONNECTION,
+            ChatInput.message_id.startswith(prefix, autoescape=True),
+        )
+    )
+    if waiting is not None:
+        waiting.delivery = MessageDelivery.SEND
+        session.flush()
+        return False
+    session.add(
+        ChatInput(
+            recipient_session_id=chat_session_id,
+            # Unique, so a reader can delete it by ID alone.
+            message_id=f"{prefix}{uuid4().hex}",
+            source=InputSource.CONNECTION,
+            delivery=MessageDelivery.SEND,
+            content=content,
+        )
+    )
+    session.flush()
+    return True
+
+
+def drop_connection_inputs__no_commit(
+    session: Session, message_ids: Collection[str]
+) -> None:
+    """Delete connection inputs that the agent reads and ignores: it was
+    already told of the integration, or its sign-in no longer works."""
+    session.execute(
+        delete(ChatInput).where(
+            ChatInput.source == InputSource.CONNECTION,
+            ChatInput.message_id.in_(message_ids),
         )
     )

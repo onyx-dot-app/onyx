@@ -13,6 +13,7 @@ interface BaseObj {
 
 export enum PacketType {
   USER_MESSAGE = "user_message",
+  INTEGRATION_CONNECTED = "integration_connected",
   MESSAGE_START = "message_start",
   MESSAGE_DELTA = "message_delta",
   MESSAGE_END = "message_end",
@@ -128,6 +129,15 @@ export interface UserMessage extends BaseObj {
   id: string;
   message: string;
   mentions: RecordedMention[];
+}
+
+/** The user connected an app from a connect card, and the step after this
+ * packet read it: the agent learned of it there. */
+export interface IntegrationConnected extends BaseObj {
+  type: "integration_connected";
+  id: string;
+  integration_id: number;
+  name: string;
 }
 
 export interface MessageStart extends BaseObj {
@@ -914,12 +924,16 @@ export interface ToolQuestionOption {
   description: string;
 }
 
-/** The integration that a connect request asks the user to connect. */
+/** The app that a connect card offers: an integration, or a catalog entry
+ * that nobody set up (`catalog_key`). */
 export interface ConnectTarget {
-  integration_id: number;
+  integration_id: number | null;
+  catalog_key?: string | null;
   name: string;
   /** Only an admin can make the integration usable: no sign-in button. */
   needs_admin?: boolean;
+  /** The scopes that the next sign-in asks for. */
+  scopes?: string[];
 }
 
 export interface ToolQuestion {
@@ -979,6 +993,7 @@ export type ToolQuestionObj = ToolQuestionRequest | ToolQuestionResolved;
 // Union type for all possible streaming objects
 export type ObjTypes =
   | UserMessage
+  | IntegrationConnected
   | ToolCallDebug
   | ChatObj
   | NewToolObj

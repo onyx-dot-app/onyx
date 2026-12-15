@@ -547,3 +547,41 @@ class McpServerPlan(BaseModel):
     name: str
     url: str
     enabled: bool
+
+
+# The ids of the connector directory: an integration that someone set up,
+# and a catalog entry that nobody set up.
+INTEGRATION_ENTRY_ID_PREFIX = "integration:"
+CATALOG_ENTRY_ID_PREFIX = "catalog:"
+
+
+class DirectoryState(str, Enum):
+    """The state of a directory entry for the user who reads it: the member
+    state of an integration (``MemberIntegrationState``), or ``not_set_up``
+    for a catalog entry that nobody set up."""
+
+    CONNECTED = "connected"
+    NOT_CONNECTED = "not_connected"
+    NOT_AVAILABLE = "not_available"
+    NOT_SET_UP = "not_set_up"
+
+
+class DirectoryEntry(BaseModel):
+    """One app of the connector directory (integrations/directory.py)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # `integration:<id>` or `catalog:<key>`.
+    id: str
+    name: str
+    description: str
+    # The names of its stored actions; empty when none are known.
+    sample_tools: list[str]
+    state: DirectoryState
+    # This chat's agent link and tool options load its tools.
+    enabled_in_chat: bool
+    # The user can act alone, the chat does not load it, and the agent did
+    # not offer it unprompted before in the chat.
+    may_suggest_unprompted: bool
+    integration_id: int | None = None
+    catalog_key: str | None = None

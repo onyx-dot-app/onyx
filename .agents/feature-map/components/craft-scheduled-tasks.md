@@ -73,37 +73,28 @@ runs is recorded as skipped. There are no automatic retries. When the last 5
 non-skipped runs of an active task failed, `mark_run_status` pauses the task and
 notifies the owner (`_pause_after_failures__no_commit`; no Celery task).
 
-A run starts without a check of its integrations. When it calls an
-integration of the task that it cannot use (the owner must sign in, only an
-admin can fix the sign-in, or an admin turned it off or made it not
-available), the call waits at a connect card in the run's chat. The run fails
-(`ScheduledTaskErrorClass.NEEDS_INTEGRATION`, its `error_detail` is only the
-integration names; the run history and the chat tool build the sentence) and
-the owner gets one "needs an integration" notification; the next fires run as
-usual. The card stays live: `answer_questions` moves the run back to RUNNING
-(`resume_needs_integration_run__no_commit`) once no connect card of the
-response is open, and the sync follows the resumed response. A suspended
-response with no request that waits for the owner is resuming after an
-answer, so for `ANSWER_RESUME_GRACE` (2 minutes) after the last answer the
+A run starts without a check of its integrations. Its chat has the connector
+directory functions, so when it needs an integration of the task that it
+cannot use (the owner must sign in, only an admin can fix the sign-in, or an
+admin turned it off or made it not available), the agent shows a connect card
+in the run's chat and finishes without it. A response that ends after it
+showed a connect card fails the run
+(`db/tools.py:list_connect_card_names`, `ScheduledTaskErrorClass.NEEDS_INTEGRATION`,
+its `error_detail` is only the app names; the run history and the chat tool
+build the sentence) and the owner gets one "needs an integration"
+notification; the next fires run as usual. The card stays open in the chat's
+requests dock after the run. Its Connect answer (the card sees the sign-in)
+moves the run back to RUNNING (`resume_needs_integration_run__no_commit`, refused with a
+400 while another run of the task is queued, running or awaiting approval,
+under the task row lock as run-now) and starts the hidden follow-up turn of the
+chat; the run's response is then that follow-up's
+(`db/scheduled_task.py:get_run_response`: the prompt's response, or a later
+response to a hidden `AGENT_RESULTS` question), and the sync follows it. A
+suspended response with no request that waits for the owner is resuming after
+an answer, so for `ANSWER_RESUME_GRACE` (2 minutes) after the last answer the
 sync keeps the run status; after that it parks the run, so a continuation that
-never started (over the usage limit) still ends at the next fire or expiry. The answer is refused with a 400
-while another run of the task is queued, running or awaiting approval, under
-the task row lock as run-now; a 409 would make the card show as closed.
-`_cancel_parked_runs` (fire and approval expiry) syncs a parked run whose
-response moved on to a connect card instead of cancelling it, and a fire
-queues nothing when that sync paused the task. In a scheduled run, `AppConnectTool` waits also for a fix that
-only an admin can make (`ConnectTarget.needs_admin`: the card has no sign-in,
-only **Not now**), and `integrations/chat_tools.py:_unavailable_task_integration_tools`
-gives a task integration that the owner lost a connect tool (none for a link
-that blocks each action). A run asks once per integration: after any answer
-the resumed turn gets no connect tool for it
-(`db/question_request.py:answered_connect_integration_ids`). The answer
-endpoint accepts **Connect** only when the integration is on, the user has
-access, the run's task still links it and its sign-in resolves. A sign-in
-continues the run; **Not now** continues it without the integration. An MCP call whose
-shared sign-in the server rejects during the call does not wait
-(`tools/tool_implementations/mcp/mcp_tool.py:_sign_in_failed` has no task-run flag): it fails, and the next
-run fails at the needs-admin card. Older rows can hold the retired
+never started (over the usage limit) still ends at the next fire or expiry.
+Older rows can hold the retired
 `INTEGRATION_WAIT_TIMEOUT` error class and `NEEDS_SIGN_IN` skip reason. A run never calls an integration it does not need, so an unused
 disconnected integration does not stop it. A deleted integration does not
 stop the run: the run goes on without it. Only the task form shows the

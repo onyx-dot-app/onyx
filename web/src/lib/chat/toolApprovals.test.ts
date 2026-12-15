@@ -76,6 +76,37 @@ function question(questionRequestId: string, turnIndex = 1): Packet {
   };
 }
 
+function connectOffer(questionRequestId: string): Packet {
+  return {
+    placement: { turn_index: 1, tab_index: 0 },
+    obj: {
+      type: PacketType.TOOL_QUESTION_REQUEST,
+      agent_name: null,
+      question_request_id: questionRequestId,
+      tool_call_id: `call-${questionRequestId}`,
+      questions: [
+        {
+          id: "connect",
+          header: "Connect",
+          question: "Connect Linear?",
+          options: [
+            { label: "Connect", description: "" },
+            { label: "Not now", description: "" },
+          ],
+          multi_select: false,
+          connect: {
+            integration_id: 4,
+            catalog_key: null,
+            name: "Linear",
+            needs_admin: false,
+            scopes: [],
+          },
+        },
+      ],
+    },
+  };
+}
+
 function answered(questionRequestId: string): Packet {
   return {
     placement: { turn_index: 1, tab_index: 0 },
@@ -229,6 +260,29 @@ describe("readWaitingToolRequests", () => {
     ).toEqual(["first", "later"]);
   });
 
+  it("lists an open offer to connect an app as a connect request", () => {
+    const tree = new Map(
+      [
+        message(1, "user", [], null),
+        message(2, "assistant", [connectOffer("c")], 1, null),
+      ].map((item) => [item.nodeId, item])
+    );
+    expect(
+      readWaitingToolRequests(tree, NO_LOCAL_DECISIONS).map((item) => [
+        item.id,
+        item.kind,
+      ])
+    ).toEqual([["c", "connect"]]);
+    expect(
+      readWaitingToolRequests(tree, {
+        localStatuses: new Map(),
+        localAnswers: new Map([
+          ["c", { kind: "answered", answers: null, message: null }],
+        ]),
+      })
+    ).toEqual([]);
+  });
+
   it("leaves out the requests that this client decided or answered", () => {
     const tree = new Map(
       [
@@ -371,6 +425,14 @@ describe("stepRequestState", () => {
     expect(stepState([request("a"), resolved("a", "disabled")])).toEqual({
       kind: "notRun",
       reason: "disabled",
+    });
+  });
+
+  it("lets an offer to connect an app wait only in the dock", () => {
+    expect(stepState([connectOffer("c")])).toBeNull();
+    expect(stepState([connectOffer("c"), question("q")])).toEqual({
+      kind: "waiting",
+      awaits: "answer",
     });
   });
 

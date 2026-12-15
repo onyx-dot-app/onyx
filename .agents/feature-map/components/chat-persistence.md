@@ -317,7 +317,21 @@ its spawner but records `STOPPED_BY_USER`, so it wakes no agent either; the spaw
 reads it as a notice at its next step. A child that finishes, or reaches its deadline, after the route
 returns and before its owner's control poll reads the Stop, records the Stop too:
 `ChatRunStore._save_output` reads the Stop key before it saves a terminal child. Agent messages to the root have no target run; a root run
-reads them at its next step, and dispatch never starts a root run for them. The runtime suspends a subagent before
+reads them at its next step, and dispatch never starts a root run for them.
+A `connection` row (`db/chat_inputs.py:enqueue_connection__no_commit`, one
+pending row for each integration, with a unique message ID
+`connection:<integration id>:<suffix>`) tells the root that the user connected
+an integration from a connect card. A running root reads it at its next step;
+it keeps no run going (`ChatRunStore.has_unread_inputs`). A row that no step
+took starts a hidden follow-up turn under an `AGENT_RESULTS` question when the
+chat is idle (`db/chat_inputs.py:next_queued_turn`), whose first step reads it.
+A Stop sets the pending rows to `queue` (`pause_chat_queue__no_commit`), and
+after a failed turn no row starts a turn: they wait for the user's next turn,
+so a failed follow-up does not start again; a row written after the Stop
+(`send`) starts one. The transcript shows no user message for it: the step
+that read it shows a "Connected <App>" line before it
+(`chat/presentation.py:user_message_packets`, `IntegrationConnected`; the name
+comes from the input's `CONNECTED_NOTICE` text). The runtime suspends a subagent before
 completion while its unread results include running children
 (`RunOwnership.delegated_runs`).
 Cancelled and failed parents do not restart automatically.
@@ -577,7 +591,9 @@ Community downgrade clears it ([[billing]]).
    caller. Tool approval records replay from `approval_request` rows through
    the stream's outcome mapping, `chat/renderer.py:approval_outcome`, and
    tool questions from `question_request` rows through
-   `chat/renderer.py:question_resolved`
+   `chat/renderer.py:question_resolved`. A connection offer's requests show
+   live from the call's progress (`OpenedConnectRequests`) and on replay from
+   their rows only
    ([[mcp-and-custom-tools#chat-approval-records-replay]]).
    Runtime replay uses `chat/presentation.py:overall_stop`: a `CANCELLED`
    response with a `DEADLINE` failure gets `timed_out`, and one with an

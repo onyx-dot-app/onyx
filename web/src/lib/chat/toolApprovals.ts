@@ -22,6 +22,7 @@ import type { Message } from "@/app/app/types";
 import type { ApprovalDecisionResponse } from "@/lib/chat/types";
 import { type CachedRead, readOnce } from "@/lib/chat/packetReads";
 import {
+  connectTarget,
   readToolQuestions,
   type ToolQuestionStatus,
 } from "@/lib/chat/toolQuestions";
@@ -116,7 +117,9 @@ export type ToolRequestEntry = {
       outcome: ToolApprovalResolved["outcome"] | null;
     }
   | {
-      kind: "question";
+      /** "connect": a card that offers an app to connect. It does not pause
+       * its response: only the requests dock shows it. */
+      kind: "question" | "connect";
       request: ToolQuestionRequest;
       outcome: ToolQuestionResolved["outcome"] | null;
     }
@@ -145,7 +148,7 @@ export function readToolRequests(packets: Packet[]): ToolRequestEntry[] {
     ),
     ...readToolQuestions(packets).entries.map(
       (entry): ToolRequestEntry => ({
-        kind: "question",
+        kind: connectTarget(entry.request) === null ? "question" : "connect",
         id: entry.request.question_request_id,
         turnIndex: entry.turnIndex,
         agentName: entry.request.agent_name,
@@ -207,7 +210,7 @@ export function toolRequestState(
   entry: Pick<ToolRequestEntry, "kind" | "outcome">,
   local: LocalDecision | undefined
 ): ToolRequestState {
-  if (entry.kind === "question")
+  if (entry.kind !== "approval")
     return entry.outcome !== null
       ? RAN
       : local === undefined
@@ -262,7 +265,7 @@ export function stepRequestState(
   // The step's latest decided approval request, if none waits.
   let decided: StepRequestState = null;
   for (const entry of entries) {
-    if (entry.agentName !== null) continue;
+    if (entry.agentName !== null || entry.kind === "connect") continue;
     const state = states.get(entry.id);
     if (state?.kind === "waiting") {
       if (entry.kind !== "approval")
@@ -329,9 +332,9 @@ export type WaitingToolRequest = ToolRequestEntry & {
 };
 
 /**
- * Every approval request and question on the selected branch that waits for
- * the user, the replies' own and their background subagents', oldest
- * response first and by turn within a response. With no local decisions it
+ * Every approval request, question and app offer on the selected branch that
+ * waits for the user, the replies' own and their background subagents',
+ * oldest response first and by turn within a response. With no local decisions it
  * lists every request that the server has not resolved.
  */
 export function readWaitingToolRequests(

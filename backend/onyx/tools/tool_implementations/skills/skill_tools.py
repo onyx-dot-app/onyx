@@ -82,11 +82,18 @@ class SkillReadShape(NamedTuple):
 
     name: str
     arguments: type[ToolArguments[SkillReadRequest]]
+    # The family whose chats list the skills: a built-in can be for one
+    # family only (BuiltInSkillDefinition.tool_family).
+    family: ToolFamily
 
 
 SKILL_READ_SHAPES: Mapping[ToolFamily, SkillReadShape] = {
-    ToolFamily.OPENAI: SkillReadShape(SKILLS_READ_TOOL_NAME, SkillsReadArguments),
-    ToolFamily.CLAUDE: SkillReadShape(SKILL_TOOL_NAME, SkillArguments),
+    ToolFamily.OPENAI: SkillReadShape(
+        SKILLS_READ_TOOL_NAME, SkillsReadArguments, ToolFamily.OPENAI
+    ),
+    ToolFamily.CLAUDE: SkillReadShape(
+        SKILL_TOOL_NAME, SkillArguments, ToolFamily.CLAUDE
+    ),
 }
 SKILLS_READ_TOOL_NAMES = frozenset(shape.name for shape in SKILL_READ_SHAPES.values())
 
@@ -100,11 +107,20 @@ class _SkillTool(Tool):
     arguments: type[BaseModel]
 
     def __init__(
-        self, user: User, read_shape: SkillReadShape, *, with_sandbox: bool
+        self,
+        user: User,
+        read_shape: SkillReadShape,
+        *,
+        with_sandbox: bool,
+        tool_family: ToolFamily | None = None,
     ) -> None:
+        """`tool_family`: the family whose built-ins the turn lists, in a turn
+        with that family's connector functions (BuiltInSkillDefinition.tool_family);
+        None lists none of them."""
         self.user = user
         self.with_sandbox = with_sandbox
         self.read_shape = read_shape
+        self.tool_family = tool_family
 
     def tool_definition(self) -> ToolDefinition:
         return tool_definition_from_arguments(
@@ -132,7 +148,10 @@ class SkillsListTool(_SkillTool):
         request = parse_tool_arguments(SkillsListArguments, invocation.arguments)
         with get_session_with_current_tenant() as db_session:
             skills = list_chat_skills(
-                db_session, self.user, with_sandbox=self.with_sandbox
+                db_session,
+                self.user,
+                with_sandbox=self.with_sandbox,
+                tool_family=self.tool_family,
             )
         page = skills[request.offset : request.offset + SKILLS_PER_PAGE]
         lines = [
@@ -159,9 +178,16 @@ class SkillsReadTool(_SkillTool):
     )
 
     def __init__(
-        self, user: User, read_shape: SkillReadShape, *, with_sandbox: bool
+        self,
+        user: User,
+        read_shape: SkillReadShape,
+        *,
+        with_sandbox: bool,
+        tool_family: ToolFamily | None = None,
     ) -> None:
-        super().__init__(user, read_shape, with_sandbox=with_sandbox)
+        super().__init__(
+            user, read_shape, with_sandbox=with_sandbox, tool_family=tool_family
+        )
         self.arguments = read_shape.arguments
 
     @property
@@ -174,7 +200,11 @@ class SkillsReadTool(_SkillTool):
         ).request()
         with get_session_with_current_tenant() as db_session:
             skill = find_chat_skill(
-                request.name, db_session, self.user, with_sandbox=self.with_sandbox
+                request.name,
+                db_session,
+                self.user,
+                with_sandbox=self.with_sandbox,
+                tool_family=self.tool_family,
             )
             if skill is None:
                 raise ToolCallException(
@@ -221,7 +251,10 @@ def skills_catalog(
         return None
     with get_session_with_current_tenant() as db_session:
         skills = list_chat_skills(
-            db_session, list_tool.user, with_sandbox=list_tool.with_sandbox
+            db_session,
+            list_tool.user,
+            with_sandbox=list_tool.with_sandbox,
+            tool_family=list_tool.tool_family,
         )
         text = render_skills_catalog(
             skills,

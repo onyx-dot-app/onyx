@@ -19,13 +19,13 @@ from onyx.agents.models import (
     ToolResultContext,
 )
 from onyx.agents.runtime import Agent, AgentFeature
-from onyx.agents.tools import PendingToolInput
 from onyx.chat.citation_processor import DynamicCitationProcessor
 from onyx.chat.citation_utils import (
     build_context_file_citation_mapping,
     message_citation_sources,
     remap_received_citations,
 )
+from onyx.chat.connections import ChatConnections
 from onyx.chat.context_snapshot import step_context
 from onyx.chat.errors import build_empty_llm_response_error
 from onyx.chat.models import (
@@ -49,7 +49,6 @@ from onyx.chat.prompt_utils import (
     prepare_prompt,
     prompt_has_user_info,
 )
-from onyx.chat.tool_questions import open_connect_request
 from onyx.chat.tool_results import (
     merged_chat_files,
     tool_result_parts,
@@ -61,6 +60,11 @@ from onyx.configs.chat_configs import (
 )
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import SearchDoc, new_or_changed
+from onyx.db.chat_inputs import (
+    connected_integration_id,
+    drop_connection_inputs__no_commit,
+)
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.file_store.models import ExtractedContextFiles, FileToolMetadata
 from onyx.llm.interfaces import LLM, GenerationContext, LLMUserIdentity
 from onyx.llm.model_capabilities import (
@@ -91,6 +95,7 @@ from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
     ChatFile,
+    ConnectorAuthFailure,
     CustomToolCallSummary,
     ToolContext,
     ToolPreference,
@@ -114,6 +119,10 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
     CODE_MODE_SHAPES,
     RUN_TOOL_NAMES,
     WAIT_TOOL_NAMES,
+)
+from onyx.tools.tool_implementations.connectors.connector_tools import (
+    CONNECTOR_SHAPES,
+    ConnectorTool,
 )
 from onyx.tools.tool_implementations.mcp.file_references import image_file
 from onyx.tools.tool_implementations.mcp.results import MAX_MCP_IMAGE_BYTES
@@ -165,11 +174,14 @@ from onyx.tools.tool_implementations.subagents.subagent_tools import (
 from onyx.tools.tool_implementations.web_search.utils import extract_url_snippet_map
 from onyx.tools.tool_implementations.widgets.shapes import WIDGET_GUIDE_TOOL_NAMES
 from onyx.tracing.flows import LLMFlow
+from onyx.utils.logger import setup_logger
 
 # What the model reads when a Stop hook makes its turn go on.
 STOP_HOOK_INPUT = (
     "A plugin hook asks you to keep going before you end your turn: {reason}"
 )
+
+logger = setup_logger()
 
 
 def _offered_preference(
@@ -244,6 +256,7 @@ class ChatFeature(AgentFeature):
         agent_types: Sequence[AgentType] = (),
         definition: AgentDefinition | None = None,
         chat_session_id: UUID | None = None,
+        connections: ChatConnections | None = None,
     ) -> None:
         """`messages` is the history that the agent starts with. Only a root
         agent gets a question tool and the scheduled task tools:
@@ -317,6 +330,17 @@ class ChatFeature(AgentFeature):
         )
         self.skills_catalog = skills_catalog(
             self.configured_tools, llm.config.max_input_tokens, self.called_name
+        )
+        # An integration's authentication failure names the ids that the
+        # agent's connector functions take to show the user a connect card.
+        self._connector_auth_note: Callable[[ConnectorAuthFailure], str] | None = (
+            (
+                lambda failure: CONNECTOR_SHAPES[tool_family].auth_note(
+                    failure, self.called_name
+                )
+            )
+            if any(isinstance(tool, ConnectorTool) for tool in self.configured_tools)
+            else None
         )
         self.max_steps = MAX_LLM_CYCLES
         self.include_citations = include_citations
@@ -432,18 +456,11 @@ class ChatFeature(AgentFeature):
                     if definition is None or definition.offers(_names(tool.name))
                 ),
             ]
-        self._ask_to_connect: (
-            Callable[[str, int, str, bool], PendingToolInput] | None
-        ) = None
         if question_tool is not None and not is_subagent:
-            asks = question_tool(QUESTION_SHAPES[tool_family])
-            self.application_tools = [*self.application_tools, asks]
-            self._ask_to_connect = partial(
-                open_connect_request,
-                tenant_id=asks.tenant_id,
-                chat_session_id=asks.chat_session_id,
-                response_id=asks.response_id,
-            )
+            self.application_tools = [
+                *self.application_tools,
+                question_tool(QUESTION_SHAPES[tool_family]),
+            ]
         if schedule_tools is not None and not is_subagent:
             self.application_tools = [
                 *self.application_tools,
@@ -452,6 +469,11 @@ class ChatFeature(AgentFeature):
         # The PreToolUse plugin hooks also cover the tools added here, and
         # the agents that this turn restores get them too.
         self.attach_tool_hooks = attach_tool_hooks
+        # The integrations that the user connects during the turn; None where
+        # the agent takes no connection, as in a subagent.
+        self._connections = connections
+        # The integrations whose connection the model was told of.
+        self._announced_connections: set[int] = set()
         if attach_tool_hooks is not None:
             attach_tool_hooks(self.application_tools)
         # A call of a tool that the agent does not offer can say what to call
@@ -587,6 +609,59 @@ class ChatFeature(AgentFeature):
         self._code_tool.add_deferred_tools(tools)
         return True
 
+    def _take_connections(self, received: Sequence[UserMessage]) -> list[UserMessage]:
+        """`received` without the connection inputs that this step does not
+        tell the model of. A connection of an integration whose tools the
+        agent has, as after a reconnect, tells the model; one of a new
+        integration adds its tools as deferred code mode functions first. The
+        agent deletes a connection that it already told the model of, and one
+        whose sign-in no longer works. An agent that cannot take tools during
+        a run leaves the input for the chat's next turn, which loads the
+        integration."""
+        loaded = {
+            tool.integration_action.integration_id
+            for tool in self.configured_tools
+            if tool.integration_action is not None
+        }
+        kept: list[UserMessage] = []
+        ignored: list[str] = []
+        for message in received:
+            integration_id = (
+                connected_integration_id(message.id)
+                if isinstance(message.metadata, InputMessageMetadata)
+                and message.metadata.source is InputSource.CONNECTION
+                else None
+            )
+            if integration_id is None:
+                kept.append(message)
+                continue
+            if integration_id in self._announced_connections:
+                ignored.append(message.id or "")
+                continue
+            if integration_id not in loaded:
+                if self._connections is None or self._code_tool is None:
+                    continue
+                tools = self._connections.tools(integration_id)
+                if not tools:
+                    ignored.append(message.id or "")
+                    continue
+                try:
+                    self.add_deferred_tools(tools)
+                except ValueError:
+                    logger.exception(
+                        "Could not add the tools of connected integration %s",
+                        integration_id,
+                    )
+                    ignored.append(message.id or "")
+                    continue
+            self._announced_connections.add(integration_id)
+            kept.append(message)
+        if ignored:
+            with get_session_with_current_tenant() as db_session:
+                drop_connection_inputs__no_commit(db_session, ignored)
+                db_session.commit()
+        return kept
+
     @property
     def code_mode_run_name(self) -> str | None:
         """The code mode run tool's name; None without code mode."""
@@ -701,7 +776,7 @@ class ChatFeature(AgentFeature):
             if self.sandbox_turn is not None
             else None,
             shows_command_approvals=self.shows_command_approvals,
-            ask_to_connect=self._ask_to_connect,
+            connector_auth_note=self._connector_auth_note,
         )
 
     def _prepare_step(self, state: StepInput) -> PreparedStep:
@@ -724,7 +799,8 @@ class ChatFeature(AgentFeature):
             self.has_called_search_tool = False
             self._step_contexts = {}
         received = remap_received_citations(
-            state.received_inputs, self.citation_processor.citation_to_doc
+            self._take_connections(state.received_inputs),
+            self.citation_processor.citation_to_doc,
         )
         if received.new_citations:
             self.citation_processor.update_citation_mapping(received.new_citations)
@@ -997,6 +1073,7 @@ def build_chat_agent(
     schedule_tools: Callable[[ScheduleShape, str], list[Tool]] | None = None,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
     definition: AgentDefinition | None = None,
+    connections: ChatConnections | None = None,
 ) -> tuple[Agent, ChatFeature]:
     """Build a chat conversation independently of the current root's feature.
     `definition`: as `ChatFeature` takes it.
@@ -1059,6 +1136,7 @@ def build_chat_agent(
         and setup.new_msg_req.origin is not MessageOrigin.DESKTOP,
         # A subagent's answer goes to its parent, not to a client.
         renders_diagrams=not is_subagent and setup.renders_rich_answers,
+        connections=connections,
     )
     agent = feature.agent(
         state,

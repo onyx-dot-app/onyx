@@ -1185,6 +1185,9 @@ class ChatTurnSetup(BaseModel):
     # The turn's chat session is an Onyx chat (OTHER_SURFACE_ORIGINS): its root
     # agent's prompt has the Mermaid line, and it gets the visuals tools.
     renders_rich_answers: bool
+    # The turn offers the connector directory functions
+    # (tools/tool_implementations/connectors/connector_tools.py).
+    connector_tools: bool = False
     checkpoint: CompactionCheckpoint | None
     user_message_id: int | None
     mentions: list[RecordedMention]

@@ -1,0 +1,349 @@
+"""The connector directory functions of each model family: their exposure in
+code mode, their results, the connect card that does not pause the turn, the
+refusal of an unprompted offer, and the ids of an authentication failure."""
+
+import json
+from collections.abc import Iterator
+from unittest.mock import MagicMock, patch
+from uuid import uuid4
+
+import pytest
+
+from onyx.agents.tools import PendingToolInput, ToolInvocation
+from onyx.integrations.directory import rank_entries
+from onyx.integrations.models import DirectoryEntry, DirectoryState
+from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.model_capabilities import ToolFamily
+from onyx.llm.models import ToolResult
+from onyx.skills.built_in import BUILT_IN_SKILLS, PLUGIN_MANAGEMENT_SKILL_ID
+from onyx.tools.interface import parse_tool_arguments
+from onyx.tools.models import (
+    CONNECTION_OFFER_RESPONSE_TYPE,
+    CodeModeExposure,
+    ConnectorAuthFailure,
+    CustomToolCallSummary,
+    ToolCallException,
+    ToolContext,
+)
+from onyx.tools.tool_implementations.code_mode.shapes import (
+    CLAUDE_CODE_MODE,
+    OPENAI_CODE_MODE,
+)
+from onyx.tools.tool_implementations.code_mode.stubs import (
+    build_tool_stubs,
+    program_value,
+)
+from onyx.tools.tool_implementations.connectors.connector_tools import (
+    CONNECTOR_SHAPES,
+    PLUGINS_NAMESPACE,
+    ConnectorTurn,
+    SearchMcpRegistryTool,
+    SearchPluginsTool,
+    SuggestConnectorsTool,
+    SuggestPluginsTool,
+)
+from onyx.tools.tool_implementations.connectors.models import SuggestPluginsArguments
+
+CONNECTOR_TOOLS = "onyx.tools.tool_implementations.connectors.connector_tools"
+
+
+def _entry(
+    entry_id: str,
+    name: str,
+    state: DirectoryState,
+    *,
+    description: str = "",
+    sample_tools: list[str] | None = None,
+    enabled: bool = False,
+    may_suggest: bool = False,
+) -> DirectoryEntry:
+    return DirectoryEntry(
+        id=entry_id,
+        name=name,
+        description=description,
+        sample_tools=sample_tools or [],
+        state=state,
+        enabled_in_chat=enabled,
+        may_suggest_unprompted=may_suggest,
+        integration_id=int(entry_id.split(":")[1])
+        if entry_id.startswith("integration:")
+        else None,
+        catalog_key=entry_id.split(":")[1] if entry_id.startswith("catalog:") else None,
+    )
+
+
+GITHUB = _entry(
+    "integration:1",
+    "GitHub",
+    DirectoryState.NOT_CONNECTED,
+    description="Issues and pull requests",
+    sample_tools=["search_issues"],
+    may_suggest=True,
+)
+LINEAR = _entry(
+    "integration:2",
+    "Linear",
+    DirectoryState.CONNECTED,
+    description="Issues and projects",
+    enabled=True,
+)
+JIRA = _entry("catalog:jira", "Jira", DirectoryState.NOT_SET_UP, may_suggest=True)
+ENTRIES = [GITHUB, LINEAR, JIRA]
+
+
+def _invocation(arguments: dict) -> ToolInvocation:
+    return ToolInvocation(
+        call_id="call",
+        arguments=arguments,
+        cancellation=CancellationSignal(),
+        update=lambda _: None,
+    )
+
+
+@pytest.fixture
+def turn() -> Iterator[ConnectorTurn]:
+    # No saved response: the offers open no connect requests.
+    directory = ConnectorTurn(MagicMock(), uuid4(), None, {2})
+    with patch.object(ConnectorTurn, "entries", return_value=ENTRIES):
+        yield directory
+
+
+def _tools(family: ToolFamily, turn: ConnectorTurn) -> list:
+    return [tool(turn) for tool in CONNECTOR_SHAPES[family].tools]
+
+
+def test_openai_models_get_deferred_plugin_functions_by_plain_names(
+    turn: ConnectorTurn,
+) -> None:
+    tools = _tools(ToolFamily.OPENAI, turn)
+    assert [tool.name for tool in tools] == [
+        "search_plugins",
+        "suggest_plugins",
+        "request_connector_auth",
+    ]
+    assert {tool.code_mode_exposure for tool in tools} == {CodeModeExposure.DEFERRED}
+    stubs = build_tool_stubs(OPENAI_CODE_MODE, tools)
+    assert sorted(stubs.functions) == [
+        "request_connector_auth",
+        "search_plugins",
+        "suggest_plugins",
+    ]
+    [namespace] = stubs.deferred_namespaces
+    assert (namespace.name, namespace.description) == (
+        PLUGINS_NAMESPACE,
+        "Search the plugin directory, suggest useful plugins to the user, and "
+        "manage connections.",
+    )
+    parameters = tools[0].tool_definition().parameters["properties"]
+    assert parameters["limit"]["anyOf"][0] == {
+        "maximum": 50,
+        "minimum": 1,
+        "type": "integer",
+    }
+    assert (
+        tools[1].tool_definition().parameters["properties"]["plugin_ids"]["maxItems"]
+        == 3
+    )
+
+
+def test_claude_models_get_immediate_registry_functions(turn: ConnectorTurn) -> None:
+    tools = _tools(ToolFamily.CLAUDE, turn)
+    assert [tool.name for tool in tools] == ["SearchMcpRegistry", "SuggestConnectors"]
+    assert {tool.code_mode_exposure for tool in tools} == {CodeModeExposure.IMMEDIATE}
+    stubs = build_tool_stubs(CLAUDE_CODE_MODE, tools)
+    assert sorted(stubs.functions) == ["SearchMcpRegistry", "SuggestConnectors"]
+    assert stubs.deferred_namespaces == ()
+    keywords = tools[0].tool_definition().parameters["properties"]["keywords"]
+    assert (keywords["minItems"], keywords["maxItems"]) == (1, 8)
+    uuids = tools[1].tool_definition().parameters["properties"]["uuids"]
+    assert (uuids["minItems"], uuids["maxItems"]) == (1, 32)
+
+
+def test_a_search_ranks_entries_that_match_more_terms_first() -> None:
+    assert rank_entries(ENTRIES, "issues projects", 10) == [LINEAR, GITHUB]
+    assert rank_entries(ENTRIES, "github", 10) == [GITHUB]
+    assert rank_entries(ENTRIES, "calendar", 10) == []
+    assert rank_entries(ENTRIES, "issues", 1) == [GITHUB]
+
+
+def test_search_plugins_gives_a_program_a_call_tool_result(
+    turn: ConnectorTurn,
+) -> None:
+    tool = SearchPluginsTool(turn)
+    result = tool.run(_invocation({"query": "github", "limit": None}), ToolContext())
+    assert isinstance(result, ToolResult) and not result.is_error
+    stubs = build_tool_stubs(OPENAI_CODE_MODE, [tool])
+    value = program_value(stubs.functions["search_plugins"], result)
+    assert value == {
+        "content": [{"type": "text", "text": result.content}],
+        "isError": False,
+        "structuredContent": {
+            "plugins": [
+                {
+                    "id": "integration:1",
+                    "name": "GitHub",
+                    "description": "Issues and pull requests",
+                    "tool_names": ["search_issues"],
+                    "state": "not_connected",
+                    "enabled_in_chat": False,
+                    "can_proactively_suggest": True,
+                }
+            ]
+        },
+    }
+
+
+def test_search_mcp_registry_gives_the_registry_fields(turn: ConnectorTurn) -> None:
+    result = SearchMcpRegistryTool(turn).run(
+        _invocation({"keywords": ["linear", "projects"]}), ToolContext()
+    )
+    assert isinstance(result, ToolResult)
+    assert json.loads(result.content) == {
+        "results": [
+            {
+                "directoryUuid": "integration:2",
+                "name": "Linear",
+                "description": "Issues and projects",
+                "toolNames": [],
+                "installState": "connected",
+                "enabledInChat": True,
+            }
+        ]
+    }
+
+
+def test_an_offer_shows_a_card_and_does_not_pause_the_turn(
+    turn: ConnectorTurn,
+) -> None:
+    for tool, arguments in (
+        (
+            SuggestPluginsTool(turn),
+            {"intent": "required", "plugin_ids": ["integration:2", "catalog:jira"]},
+        ),
+        (SuggestConnectorsTool(turn), {"uuids": ["integration:2", "catalog:jira"]}),
+    ):
+        result = tool.run(_invocation(arguments), ToolContext())
+        assert not isinstance(result, PendingToolInput)
+        assert isinstance(result, ToolResult) and not result.is_error
+        assert isinstance(result.details, CustomToolCallSummary)
+        assert result.details.response_type == CONNECTION_OFFER_RESPONSE_TYPE
+        # Linear is connected and loaded in this chat: no card for it.
+        assert result.details.tool_result == {
+            "apps": [JIRA.model_dump(mode="json")],
+            "scopes": [],
+            "question_request_ids": [],
+        }
+
+
+def test_an_offer_of_only_loaded_apps_shows_no_card(turn: ConnectorTurn) -> None:
+    for tool, arguments in (
+        (
+            SuggestPluginsTool(turn),
+            {"intent": "required", "plugin_ids": ["integration:2"]},
+        ),
+        (SuggestConnectorsTool(turn), {"uuids": ["integration:2"]}),
+    ):
+        result = tool.run(_invocation(arguments), ToolContext())
+        assert isinstance(result, ToolResult) and not result.is_error
+        assert isinstance(result.details, CustomToolCallSummary)
+        assert result.details.response_type != CONNECTION_OFFER_RESPONSE_TYPE
+        # The payload still resolves the connector.
+        assert "integration:2" in result.content
+
+
+def test_suggest_plugins_takes_one_to_three_ids_and_one_unprompted(
+    turn: ConnectorTurn,
+) -> None:
+    tool = SuggestPluginsTool(turn)
+    with pytest.raises(ToolCallException):
+        parse_tool_arguments(
+            SuggestPluginsArguments, {"intent": "required", "plugin_ids": []}
+        )
+    refused = tool.run(
+        _invocation(
+            {"intent": "proactive", "plugin_ids": ["integration:1", "catalog:jira"]}
+        ),
+        ToolContext(),
+    )
+    assert isinstance(refused, ToolResult) and refused.is_error
+    assert turn.offered_unprompted == set()
+
+
+def test_an_unprompted_offer_needs_an_entry_that_may_be_offered_unprompted(
+    turn: ConnectorTurn,
+) -> None:
+    tool = SuggestPluginsTool(turn)
+    refused = tool.run(
+        _invocation({"intent": "proactive", "plugin_ids": ["integration:2"]}),
+        ToolContext(),
+    )
+    assert isinstance(refused, ToolResult) and refused.is_error
+    assert "can_proactively_suggest: false" in refused.content
+    assert isinstance(refused.details, CustomToolCallSummary)
+    assert refused.details.response_type != CONNECTION_OFFER_RESPONSE_TYPE
+
+    shown = tool.run(
+        _invocation({"intent": "proactive", "plugin_ids": ["integration:1"]}),
+        ToolContext(),
+    )
+    assert isinstance(shown, ToolResult) and not shown.is_error
+    # The turn remembers it, so the next search no longer offers it.
+    assert turn.offered_unprompted == {"integration:1"}
+
+
+def test_an_offer_refuses_an_id_that_the_directory_does_not_have(
+    turn: ConnectorTurn,
+) -> None:
+    result = SuggestConnectorsTool(turn).run(
+        _invocation({"uuids": ["integration:99"]}), ToolContext()
+    )
+    assert isinstance(result, ToolResult) and result.is_error
+    assert "integration:99" in result.content
+
+
+def test_request_connector_auth_shows_the_card_with_the_missing_scopes(
+    turn: ConnectorTurn,
+) -> None:
+    [_, _, request_auth] = _tools(ToolFamily.OPENAI, turn)
+    with patch(f"{CONNECTOR_TOOLS}.request_scope_step_up") as step_up:
+        result = request_auth.run(
+            _invocation(
+                {
+                    "connector_id": "integration:1",
+                    "target_link_id": "connection:7",
+                    "requested_scopes": ["repo"],
+                }
+            ),
+            ToolContext(),
+        )
+    # The next sign-in asks for the missing scopes, so the card offers
+    # Reconnect.
+    step_up.assert_called_once_with(turn.user, 1)
+    assert isinstance(result, ToolResult) and not result.is_error
+    assert isinstance(result.details, CustomToolCallSummary)
+    assert result.details.tool_result == {
+        "apps": [GITHUB.model_dump(mode="json")],
+        "scopes": ["repo"],
+        "question_request_ids": [],
+    }
+
+
+def test_an_auth_failure_names_the_ids_of_each_familys_functions() -> None:
+    failure = ConnectorAuthFailure(
+        integration_id=4,
+        integration_name="GitHub",
+        connection_id=7,
+        missing_scopes=["repo"],
+    )
+    openai = CONNECTOR_SHAPES[ToolFamily.OPENAI].auth_note(failure, str)
+    assert 'connector_id "integration:4"' in openai
+    assert 'link_id "connection:7"' in openai
+    assert '["repo"]' in openai
+    assert "request_connector_auth(" in openai
+    claude = CONNECTOR_SHAPES[ToolFamily.CLAUDE].auth_note(failure, str)
+    assert 'server_id: "integration:4"' in claude
+    assert 'SuggestConnectors(uuids=["integration:4"])' in claude
+
+
+def test_the_plugin_management_skill_is_for_openai_models_only() -> None:
+    assert BUILT_IN_SKILLS[PLUGIN_MANAGEMENT_SKILL_ID].tool_family is ToolFamily.OPENAI

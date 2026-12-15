@@ -8,7 +8,6 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
-from onyx.agents.tools import PendingToolInput
 from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import BaseFilters, PersonaSearchInfo, SearchDoc
@@ -47,6 +46,9 @@ class ToolArguments[R](BaseModel):
 
 # The response type of a generic card's call that failed without details.
 CUSTOM_TOOL_ERROR_RESPONSE_TYPE = "error"
+# The response type of a tool result that shows connect cards; its
+# `tool_result` holds the offered apps (connectors/models.py:ConnectionOffer).
+CONNECTION_OFFER_RESPONSE_TYPE = "connection_offer"
 
 
 class CustomToolErrorInfo(BaseModel):
@@ -723,6 +725,19 @@ class ChatFile(BaseModel):
         return object.__getattribute__(self, name)
 
 
+class ConnectorAuthFailure(BaseModel):
+    """An integration call that failed to authenticate: the integration, the
+    user's connection that the call used, and the scopes that a new sign-in
+    asks for."""
+
+    model_config = ConfigDict(frozen=True)
+
+    integration_id: int
+    integration_name: str
+    connection_id: int | None
+    missing_scopes: list[str] = []
+
+
 class ToolContext(BaseModel):
     """Application data available to each tool in an agent step."""
 
@@ -755,7 +770,10 @@ class ToolContext(BaseModel):
     # A client shows the call's progress as it streams, so an app request of
     # a VM command can wait for an approval card (sandbox/command_approvals.py).
     shows_command_approvals: bool = False
-    ask_to_connect: Callable[[str, int, str, bool], PendingToolInput] | None = Field(
+    # The text that an integration's authentication failure ends with, which
+    # names the ids that the agent's connector functions take to show the user
+    # a connect card. None for an agent without those functions.
+    connector_auth_note: Callable[[ConnectorAuthFailure], str] | None = Field(
         default=None, exclude=True
     )
 
@@ -909,6 +927,9 @@ class CodeModeFunctionName(BaseModel):
     # The whole name when the tool has one of its own, such as the model name
     # of an integration's tool; the namespace then only groups.
     qualified_name: str | None = None
+    # The id that the connector functions take for the namespace's
+    # integration (`integration:<id>`); None for another namespace.
+    namespace_server_id: str | None = None
 
     @property
     def qualified(self) -> str:

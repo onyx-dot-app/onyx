@@ -830,6 +830,14 @@ export interface paths {
          *     its `value`, and a question that is not required can stay empty. `decline`
          *     declines the form.
          *
+         *     A connect card's request (`connect` on its question) does not hold up its
+         *     response, and only its card answers it. "Connect" says that the user
+         *     connected the app: the chat then uses it, and the agent learns of it, a
+         *     running turn at its next step, where the app's functions join the agent,
+         *     else a hidden follow-up turn; a scheduled run that failed for it runs on.
+         *     It is refused while the app does not work for the user or this chat's
+         *     turns do not get its tools. "Not now" dismisses the card.
+         *
          *     The answer is saved. Once nothing of its response waits, the response
          *     continues under a new stream ID; `continuation` names that stream when
          *     this answer started it or found it running. Only the answer's
@@ -15337,11 +15345,14 @@ export interface components {
         };
         /**
          * ConnectTarget
-         * @description The integration that a connect request asks the user to connect.
+         * @description The app that a connect request asks the user to connect: an
+         *     integration, or a catalog entry that nobody set up.
          */
         ConnectTarget: {
             /** Integration Id */
-            integration_id: number;
+            integration_id?: number | null;
+            /** Catalog Key */
+            catalog_key?: string | null;
             /** Name */
             name: string;
             /**
@@ -15349,6 +15360,8 @@ export interface components {
              * @default false
              */
             needs_admin: boolean;
+            /** Scopes */
+            scopes?: string[];
         };
         /** ConnectionFieldsRequest */
         ConnectionFieldsRequest: {
@@ -18707,7 +18720,7 @@ export interface components {
          * InputSource
          * @enum {string}
          */
-        InputSource: "human" | "agent" | "agent_result";
+        InputSource: "human" | "agent" | "agent_result" | "connection";
         /**
          * InputType
          * @enum {string}
@@ -18846,6 +18859,20 @@ export interface components {
              * @default []
              */
             removed_user_ids: string[];
+        };
+        /** IntegrationConnected */
+        IntegrationConnected: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "integration_connected";
+            /** Id */
+            id: string;
+            /** Integration Id */
+            integration_id: number;
+            /** Name */
+            name: string;
         };
         /**
          * IntegrationCreate
@@ -21326,7 +21353,7 @@ export interface components {
         Packet: {
             placement: components["schemas"]["Placement"];
             /** Obj */
-            obj: components["schemas"]["UserMessagePacket"] | components["schemas"]["OverallStop"] | components["schemas"]["SectionEnd"] | components["schemas"]["PacketException"] | components["schemas"]["ChatHeartbeat"] | components["schemas"]["AgentResponseStart"] | components["schemas"]["AgentResponseDelta"] | components["schemas"]["SearchToolStart"] | components["schemas"]["SearchToolQueriesDelta"] | components["schemas"]["SearchToolFilterDelta"] | components["schemas"]["SearchToolDocumentsDelta"] | components["schemas"]["ImageGenerationToolStart"] | components["schemas"]["ImageGenerationToolHeartbeat"] | components["schemas"]["ImageGenerationFinal"] | components["schemas"]["WidgetGuideStart"] | components["schemas"]["ShowWidgetStart"] | components["schemas"]["OpenUrlStart"] | components["schemas"]["OpenUrlUrls"] | components["schemas"]["OpenUrlDocuments"] | components["schemas"]["PythonToolStart"] | components["schemas"]["PythonToolDelta"] | components["schemas"]["CustomToolStart"] | components["schemas"]["CustomToolArgs"] | components["schemas"]["CustomToolDelta"] | components["schemas"]["ToolApprovalRequest"] | components["schemas"]["ToolApprovalResolved"] | components["schemas"]["ToolQuestionRequest"] | components["schemas"]["ToolQuestionResolved"] | components["schemas"]["ReplayEnd"] | components["schemas"]["FileReaderStart"] | components["schemas"]["FileReaderResult"] | components["schemas"]["MemoryToolStart"] | components["schemas"]["MemoryToolDelta"] | components["schemas"]["MemoryToolNoAccess"] | components["schemas"]["PostgresToolStart"] | components["schemas"]["PostgresToolDocuments"] | components["schemas"]["ReasoningStart"] | components["schemas"]["ReasoningDelta"] | components["schemas"]["ReasoningDone"] | components["schemas"]["CitationInfo"] | components["schemas"]["ToolCallDebug"] | components["schemas"]["ToolCallArgumentDelta"] | components["schemas"]["DeepResearchPlanStart"] | components["schemas"]["DeepResearchPlanDelta"] | components["schemas"]["ResearchAgentStart"] | components["schemas"]["IntermediateReportStart"] | components["schemas"]["IntermediateReportDelta"] | components["schemas"]["IntermediateReportCitedDocs"] | components["schemas"]["CodeModeStart"] | components["schemas"]["CodeModeDelta"] | components["schemas"]["ExecCommandStart"] | components["schemas"]["WriteStdinStart"] | components["schemas"]["ExecOutputDelta"] | components["schemas"]["ExecEnd"] | components["schemas"]["FileToolProgress"] | components["schemas"]["ApplyPatchStart"] | components["schemas"]["ApplyPatchEnd"] | components["schemas"]["PublishFilesStart"] | components["schemas"]["PublishFilesEnd"];
+            obj: components["schemas"]["UserMessagePacket"] | components["schemas"]["IntegrationConnected"] | components["schemas"]["OverallStop"] | components["schemas"]["SectionEnd"] | components["schemas"]["PacketException"] | components["schemas"]["ChatHeartbeat"] | components["schemas"]["AgentResponseStart"] | components["schemas"]["AgentResponseDelta"] | components["schemas"]["SearchToolStart"] | components["schemas"]["SearchToolQueriesDelta"] | components["schemas"]["SearchToolFilterDelta"] | components["schemas"]["SearchToolDocumentsDelta"] | components["schemas"]["ImageGenerationToolStart"] | components["schemas"]["ImageGenerationToolHeartbeat"] | components["schemas"]["ImageGenerationFinal"] | components["schemas"]["WidgetGuideStart"] | components["schemas"]["ShowWidgetStart"] | components["schemas"]["OpenUrlStart"] | components["schemas"]["OpenUrlUrls"] | components["schemas"]["OpenUrlDocuments"] | components["schemas"]["PythonToolStart"] | components["schemas"]["PythonToolDelta"] | components["schemas"]["CustomToolStart"] | components["schemas"]["CustomToolArgs"] | components["schemas"]["CustomToolDelta"] | components["schemas"]["ToolApprovalRequest"] | components["schemas"]["ToolApprovalResolved"] | components["schemas"]["ToolQuestionRequest"] | components["schemas"]["ToolQuestionResolved"] | components["schemas"]["ReplayEnd"] | components["schemas"]["FileReaderStart"] | components["schemas"]["FileReaderResult"] | components["schemas"]["MemoryToolStart"] | components["schemas"]["MemoryToolDelta"] | components["schemas"]["MemoryToolNoAccess"] | components["schemas"]["PostgresToolStart"] | components["schemas"]["PostgresToolDocuments"] | components["schemas"]["ReasoningStart"] | components["schemas"]["ReasoningDelta"] | components["schemas"]["ReasoningDone"] | components["schemas"]["CitationInfo"] | components["schemas"]["ToolCallDebug"] | components["schemas"]["ToolCallArgumentDelta"] | components["schemas"]["DeepResearchPlanStart"] | components["schemas"]["DeepResearchPlanDelta"] | components["schemas"]["ResearchAgentStart"] | components["schemas"]["IntermediateReportStart"] | components["schemas"]["IntermediateReportDelta"] | components["schemas"]["IntermediateReportCitedDocs"] | components["schemas"]["CodeModeStart"] | components["schemas"]["CodeModeDelta"] | components["schemas"]["ExecCommandStart"] | components["schemas"]["WriteStdinStart"] | components["schemas"]["ExecOutputDelta"] | components["schemas"]["ExecEnd"] | components["schemas"]["FileToolProgress"] | components["schemas"]["ApplyPatchStart"] | components["schemas"]["ApplyPatchEnd"] | components["schemas"]["PublishFilesStart"] | components["schemas"]["PublishFilesEnd"];
         };
         /** PacketException */
         PacketException: {
@@ -28649,6 +28676,7 @@ export type IntegrationAuthMethod = components['schemas']['IntegrationAuthMethod
 export type IntegrationAuthMode = components['schemas']['IntegrationAuthMode'];
 export type IntegrationAvailability = components['schemas']['IntegrationAvailability'];
 export type IntegrationAvailabilityUpdate = components['schemas']['IntegrationAvailabilityUpdate'];
+export type IntegrationConnected = components['schemas']['IntegrationConnected'];
 export type IntegrationCreate = components['schemas']['IntegrationCreate'];
 export type IntegrationEnableRequest = components['schemas']['IntegrationEnableRequest'];
 export type IntegrationEntry = components['schemas']['IntegrationEntry'];

@@ -400,13 +400,6 @@ def _waits_on_user(request: PendingToolInput) -> bool:
     return request.approval or _is_question(request)
 
 
-def _is_connect_request(request: PendingToolInput) -> bool:
-    """A question that the server wrote to ask the user to connect an
-    integration (tool_questions.py:open_connect_request). Such a question
-    carries what it shows."""
-    return _is_question(request) and request.input_kind is InputKind.CONNECT
-
-
 def _approves_another_action(
     approval: ApprovalRequest, identities: Mapping[str, int]
 ) -> bool:
@@ -782,6 +775,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 self._root_branch(run),
                 self._input_branch.message_ids,
                 follow_up=self._is_follow_up(run),
+                with_connections=True,
             )
             picks = [
                 message.metadata.content_metadata.mentions
@@ -885,6 +879,8 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         A released wait's follow-up reads every result before it answers, and a
         run whose last read hit the per-step cap reads the rest. Other results
         start the recipient's next run, so an answer the user saw stays saved.
+        A connection input keeps no run going: the run's next step reads it,
+        or the chat's next turn does.
         """
         with self._lock:
             capped = run.id in self._capped_runs
@@ -1619,13 +1615,12 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
     def _submit_saved_answers(self, runs: Sequence[Run]) -> None:
         """Give live runs the answers saved for their waiting requests, so a
         decision applies without a park. A deleted row waits for the run to
-        park; its resume ends the call. So does a connect request: its answer
-        changes the run's tools, and only a resume builds them again."""
+        park; its resume ends the call."""
         waits = [
             (run, request)
             for run in runs
             for request in run.pending_inputs
-            if _waits_on_user(request) and not _is_connect_request(request)
+            if _waits_on_user(request)
         ]
         if not waits:
             return
