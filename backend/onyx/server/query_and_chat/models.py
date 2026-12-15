@@ -43,7 +43,9 @@ AUTO_PLACE_AFTER_LATEST_MESSAGE = -1
 
 class MessageOrigin(str, Enum):
     """Origin of a chat message, for telemetry. The Slack and Discord bot
-    origins also keep the sandbox tools out of the turn."""
+    origins also keep the sandbox tools out of the turn, and only the web app,
+    the Chrome extension and turns with no origin get the widget tools
+    (chat/process_message.py)."""
 
     WEBAPP = "webapp"
     CHROME_EXTENSION = "chrome_extension"

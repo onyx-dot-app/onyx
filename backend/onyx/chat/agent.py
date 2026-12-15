@@ -149,6 +149,7 @@ from onyx.tools.tool_implementations.subagents.subagent_tools import (
     WaitAgentTool,
 )
 from onyx.tools.tool_implementations.web_search.utils import extract_url_snippet_map
+from onyx.tools.tool_implementations.widgets.shapes import WIDGET_GUIDE_TOOL_NAMES
 from onyx.tracing.flows import LLMFlow
 
 # What the model reads when a Stop hook makes its turn go on.
@@ -176,6 +177,7 @@ _SHAPED_TOOL_NAMES: tuple[frozenset[str], ...] = (
     QUESTION_TOOL_NAMES,
     SCHEDULE_CREATE_TOOL_NAMES,
     SCHEDULE_FIND_TOOL_NAMES,
+    WIDGET_GUIDE_TOOL_NAMES,
 )
 
 
@@ -240,6 +242,8 @@ class ChatFeature(AgentFeature):
         self.definition = definition
         if definition is not None:
             tools = [tool for tool in tools if definition.offers(_names(tool.name))]
+        if is_subagent:
+            tools = [tool for tool in tools if not tool.root_agent_only]
         self.shows_command_approvals = shows_command_approvals
         self.renders_diagrams = renders_diagrams
         self.timezone = timezone

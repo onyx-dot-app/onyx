@@ -14,6 +14,7 @@ WEB_SEARCH_TOOL_ID = "WebSearchTool"
 OPEN_URL_TOOL_ID = "OpenURLTool"
 FILE_READER_TOOL_ID = "FileReaderTool"
 MEMORY_TOOL_ID = "MemoryTool"
+SHOW_WIDGET_TOOL_ID = "ShowWidgetTool"
 
 FILE_READER_TOOL_NAME = "read_file"
 
@@ -50,6 +51,10 @@ AUTOMATIONS_CREATE_TOOL_NAME = "automations_create"
 AUTOMATIONS_UPDATE_TOOL_NAME = "automations_update"
 AUTOMATIONS_PEEK_TOOL_NAME = "automations_peek"
 AUTOMATIONS_RUN_NOW_TOOL_NAME = "automations_run_now"
+SHOW_WIDGET_TOOL_NAME = "show_widget"
+# The widget guide's names (widgets/shapes.py WIDGET_SHAPES).
+READ_ME_TOOL_NAME = "read_me"
+READ_WIDGET_GUIDE_TOOL_NAME = "read_widget_guide"
 
 INTERNAL_SEARCH_TOOL_NAME = "internal_search"
 WEB_SEARCH_TOOL_NAME = "web_search"

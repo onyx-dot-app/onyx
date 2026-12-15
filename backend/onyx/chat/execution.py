@@ -1232,6 +1232,7 @@ def construct_chat_tools(
             tool_options=setup.new_msg_req.tool_options,
             search_usage_forcing_setting=setup.search_params.search_usage,
             approval_mode=setup.approval_mode,
+            widget_tools=setup.widget_tools,
         )
         # A user's own setting offers chat search, whatever the agent's tool
         # selection and the memory settings.

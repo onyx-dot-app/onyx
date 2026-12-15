@@ -1113,6 +1113,8 @@ class ChatTurnSetup(BaseModel):
     copy_vm_chat_files: bool
     question_tool: bool = False
     schedule_tools: bool = False
+    # The turn's client shows widgets, so the visuals row gives its tools.
+    widget_tools: bool = False
     checkpoint: CompactionCheckpoint | None
     user_message_id: int | None
     mentions: list[RecordedMention]

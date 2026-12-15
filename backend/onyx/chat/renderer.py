@@ -48,6 +48,7 @@ from onyx.server.query_and_chat import streaming_models as packets
 from onyx.server.query_and_chat.placement import Placement
 from onyx.tools.constants import (
     PYTHON_TOOL_NAME,
+    SHOW_WIDGET_TOOL_NAME,
     SKILL_APPLY_PATCH_TOOL_NAME,
     SKILL_EDIT_TOOL_NAME,
     SKILL_WRITE_TOOL_NAME,
@@ -130,6 +131,11 @@ from onyx.tools.tool_implementations.sandbox.shapes import (
 )
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
+from onyx.tools.tool_implementations.widgets.models import (
+    ShowWidgetArguments,
+    WidgetGuideArguments,
+)
+from onyx.tools.tool_implementations.widgets.shapes import WIDGET_GUIDE_TOOL_NAMES
 from onyx.utils.logger import setup_logger
 from onyx.utils.streaming_json import appended_text, parse_partial_object
 
@@ -148,8 +154,9 @@ HIDDEN_TOOLS = frozenset(
 SPILLED_OUTPUT_NOTE = "Large output: the full result was saved to the sandbox."
 # Tools whose code argument streams to the browser while the model writes it.
 CODE_ARGUMENT_TOOLS = RUN_TOOL_NAMES
-# Tools whose prompt argument streams to the browser while the model writes it.
-PROMPT_ARGUMENT_TOOLS = frozenset({ImageGenerationTool.NAME})
+# Tools whose string arguments stream to the browser as appended text while
+# the model writes them.
+TEXT_ARGUMENT_TOOLS = frozenset({ImageGenerationTool.NAME, SHOW_WIDGET_TOOL_NAME})
 
 
 class FileToolArguments(NamedTuple):
@@ -504,7 +511,7 @@ class MessageRenderer:
             report: Literal["text"] | FileToolName | None = (
                 "text"
                 if event.tool_name in CODE_ARGUMENT_TOOLS
-                or event.tool_name in PROMPT_ARGUMENT_TOOLS
+                or event.tool_name in TEXT_ARGUMENT_TOOLS
                 else event.tool_name
                 if is_file_tool(event.tool_name)
                 else None
@@ -1012,6 +1019,28 @@ class ToolRenderer:
             objects = [packets.PostgresToolStart(query=args)]
         elif name == ImageGenerationTool.NAME:
             objects = [packets.ImageGenerationToolStart()]
+        elif name in WIDGET_GUIDE_TOOL_NAMES:
+            guide = parse_tool_arguments(WidgetGuideArguments, args)
+            objects = [packets.WidgetGuideStart(modules=list(guide.modules))]
+        elif name == SHOW_WIDGET_TOOL_NAME:
+            # A complete call shows only valid arguments, so a visual that
+            # the tool refused does not mount; a stopped call shows its
+            # partial code.
+            if self.call.arguments_complete:
+                widget = parse_tool_arguments(ShowWidgetArguments, args)
+                title, widget_code = widget.title, widget.widget_code
+            else:
+                title = _OPTIONAL_STRING.validate_python(args.get("title")) or ""
+                widget_code = (
+                    _OPTIONAL_STRING.validate_python(args.get("widget_code")) or ""
+                )
+            objects = [
+                packets.ShowWidgetStart(
+                    title=title,
+                    widget_code=widget_code,
+                    complete=self.call.arguments_complete,
+                )
+            ]
         elif name == RESEARCH_AGENT_TOOL_NAME:
             objects = [
                 packets.ResearchAgentStart(
@@ -1235,6 +1264,8 @@ class ToolRenderer:
                 _LEGACY_MEMORY_TOOL_NAME,
                 SearchChatsTool.NAME,
                 PostgresTool.NAME,
+                SHOW_WIDGET_TOOL_NAME,
+                *WIDGET_GUIDE_TOOL_NAMES,
             }
         ):
             objects.append(

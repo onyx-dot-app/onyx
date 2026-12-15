@@ -662,6 +662,15 @@ def prepare_chat_turn(
                 and chat_session.incognito_record_mode is None
                 and len(selected_models) == 1
             )
+            # Widgets need a client that renders a sandboxed iframe: the web
+            # app and the Chrome extension. Turns with no origin (such as
+            # scheduled tasks) open on the web.
+            widget_tools = new_msg_req.origin in (
+                MessageOrigin.WEBAPP,
+                MessageOrigin.CHROME_EXTENSION,
+                MessageOrigin.UNSET,
+                MessageOrigin.UNKNOWN,
+            )
             # Last: with `auto` it reads the node registry (cached). A resumed
             # run skips the node check, so its saved sandbox calls keep their
             # tools.
@@ -1352,6 +1361,7 @@ def prepare_chat_turn(
             copy_vm_chat_files=placed_chat_files is not None,
             question_tool=question_tool,
             schedule_tools=schedule_tools,
+            widget_tools=widget_tools,
             checkpoint=checkpoint,
             user_message_id=user_message_id,
             auto_name=auto_name,
