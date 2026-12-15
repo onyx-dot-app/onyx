@@ -10106,6 +10106,7 @@
       },
       "columns": {
         "name": "이름",
+        "access": "액세스",
         "state": "상태"
       },
       "empty": {
@@ -15488,6 +15489,7 @@
       "shownColumns": "표시된 열",
       "singleItemSelected": "항목 선택됨",
       "sort": "정렬",
+      "sortColumn": "{title} 기준 정렬",
       "sortBy": "정렬 기준",
       "sortingOrder": "정렬 순서",
       "viewSelected": "선택 항목 보기",

@@ -2,7 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Badge, Button, MessageCard, type TableColumn } from "@opal/components";
+import {
+  Badge,
+  Button,
+  MessageCard,
+  type TableCellValue,
+  type TableColumn,
+} from "@opal/components";
 import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import {
@@ -57,11 +63,16 @@ import CustomizeLayout from "@/sections/customize/CustomizeLayout";
 import { AdminSourceFilter } from "@/sections/customize/AdminTable";
 import { CustomizeEmpty } from "@/sections/customize/CustomizeList";
 
+type AdminState = Parameters<
+  ReturnType<typeof useIntegrationStateCopy>["adminLabel"]
+>[0];
+
 /** A row of the admin table: an integration, or a catalog entry that the
- * user can set up. */
-type Row =
+ * user can set up, with its access, or what it waits for. */
+type Row = (
   | { integration: AdminIntegration; entry?: never }
-  | { entry: CatalogIntegrationView; integration?: never };
+  | { entry: CatalogIntegrationView; integration?: never }
+) & { state: AdminState };
 
 function rowId(row: Row): string {
   return row.integration
@@ -144,7 +155,13 @@ export default function IntegrationsPage() {
       .map((integration) => integration.catalog_key)
   );
   const rows: Row[] = [
-    ...integrations.map((integration) => ({ integration })),
+    ...integrations.map((integration) => ({
+      integration,
+      state:
+        integration.setup_reason === null
+          ? integration.state
+          : stateCopy.adminSetupState(integration),
+    })),
     ...(catalog.data ?? [])
       .filter(
         (entry) =>
@@ -155,7 +172,7 @@ export default function IntegrationsPage() {
             .toLocaleLowerCase()
             .includes(search)
       )
-      .map((entry) => ({ entry })),
+      .map((entry) => ({ entry, state: "needs_setup" as const })),
   ];
   const hasAny =
     (data ?? []).length > 0 ||
@@ -205,11 +222,14 @@ export default function IntegrationsPage() {
               : t("selectReason.notManaged"),
     },
     {
-      kind: "display",
+      kind: "data",
       id: "name",
       title: t("columns.name"),
-      width: { weight: 40 },
-      cell: (row) =>
+      value: (row) => (row.integration ? row.integration.name : row.entry.name),
+      weight: 40,
+      minWidth: 200,
+      truncate: true,
+      cell: (_name: TableCellValue, row: Row) =>
         row.integration ? (
           <IntegrationName integration={row.integration} />
         ) : (
@@ -225,11 +245,12 @@ export default function IntegrationsPage() {
       ? []
       : [
           {
-            kind: "display" as const,
-            id: "state",
-            title: t("columns.state"),
-            width: { weight: 20 },
-            cell: (row: Row) => (
+            kind: "data" as const,
+            id: "access",
+            title: t("columns.access"),
+            value: (row: Row) => stateCopy.adminLabel(row.state),
+            weight: 20,
+            cell: (_state: TableCellValue, row: Row) => (
               <Section
                 height="auto"
                 alignItems="stretch"
@@ -249,11 +270,7 @@ export default function IntegrationsPage() {
                       prominence="tertiary"
                       onClick={() => navigation.go(setUpHref(row))}
                     >
-                      {stateCopy.adminLabel(
-                        row.integration
-                          ? stateCopy.adminSetupState(row.integration)
-                          : "needs_setup"
-                      )}
+                      {stateCopy.adminLabel(row.state)}
                     </Button>
                   </Section>
                 ) : (
@@ -263,13 +280,7 @@ export default function IntegrationsPage() {
                     justifyContent="start"
                     height="auto"
                   >
-                    <Badge
-                      {...stateCopy.adminBadge(
-                        row.integration
-                          ? stateCopy.adminSetupState(row.integration)
-                          : "needs_setup"
-                      )}
-                    />
+                    <Badge {...stateCopy.adminBadge(row.state)} />
                   </Section>
                 )}
               </Section>
@@ -279,7 +290,6 @@ export default function IntegrationsPage() {
     {
       kind: "actions",
       showColumnVisibility: false,
-      showSorting: false,
       cell: (row) =>
         row.integration && (
           <IntegrationAdminMenu

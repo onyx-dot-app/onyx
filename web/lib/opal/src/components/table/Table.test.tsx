@@ -252,3 +252,130 @@ describe("Table selection", () => {
     expect(checkbox).toHaveAttribute("aria-disabled", "true");
   });
 });
+
+describe("Table sorting", () => {
+  it("names each sort button, sets aria-sort and keeps the active arrow shown", async () => {
+    const user = userEvent.setup();
+    renderTable({});
+    const header = screen.getByRole("columnheader", { name: "Name" });
+    const sort = screen.getByRole("button", { name: "Sort by Name" });
+    const arrow = sort.closest(".table-head-sort");
+    expect(header).toHaveAttribute("aria-sort", "none");
+    // Unsorted, the arrow shows only on hover.
+    expect(arrow).toHaveClass("opacity-0");
+
+    await user.click(sort);
+    expect(header).toHaveAttribute("aria-sort", "ascending");
+    expect(arrow).not.toHaveClass("opacity-0");
+    expect(
+      screen.getAllByText(/^Row /).map((cell) => cell.textContent)
+    ).toEqual(["Row a", "Row b", "Row c"]);
+
+    await user.click(sort);
+    expect(header).toHaveAttribute("aria-sort", "descending");
+    expect(arrow).not.toHaveClass("opacity-0");
+    expect(
+      screen.getAllByText(/^Row /).map((cell) => cell.textContent)
+    ).toEqual(["Row c", "Row b", "Row a"]);
+  });
+
+  it("sets no aria-sort on a column that does not sort", () => {
+    renderTable({
+      columns: [
+        { kind: "data", field: "name", title: "Name", sortable: false },
+      ],
+    });
+    expect(
+      screen.getByRole("columnheader", { name: "Name" })
+    ).not.toHaveAttribute("aria-sort");
+    expect(
+      screen.queryByRole("button", { name: "Sort by Name" })
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("Table column widths", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("keeps a data column at its minimum width in a narrow table", () => {
+    jest
+      .spyOn(HTMLElement.prototype, "clientWidth", "get")
+      .mockReturnValue(300);
+    render(
+      <Table
+        items={[{ id: "a", name: "Row a", owner: "Ada" }]}
+        columns={[
+          { kind: "data", field: "name", title: "Name", minWidth: 200 },
+          { kind: "data", field: "owner", title: "Owner" },
+        ]}
+        getRowId={(row) => row.id}
+      />
+    );
+    expect(screen.getByRole("columnheader", { name: "Name" })).toHaveStyle({
+      width: "200px",
+    });
+  });
+
+  it("keeps every column at or above its minimum width after rounding", () => {
+    jest
+      .spyOn(HTMLElement.prototype, "clientWidth", "get")
+      .mockReturnValue(493);
+    const columns: [string, number, number][] = [
+      ["A", 23, 88],
+      ["B", 15, 60],
+      ["C", 9, 88],
+      ["D", 16, 120],
+    ];
+    render(
+      <Table
+        items={[{ id: "a", A: "1", B: "2", C: "3", D: "4" }]}
+        columns={columns.map(([title, weight, minWidth]) => ({
+          kind: "data" as const,
+          id: title,
+          title,
+          value: (row: Record<string, string>) => row[title],
+          weight,
+          minWidth,
+        }))}
+        getRowId={(row) => row.id}
+      />
+    );
+    for (const [title, , minWidth] of columns) {
+      const width = parseFloat(
+        screen.getByRole("columnheader", { name: title }).style.width
+      );
+      expect(width).toBeGreaterThanOrEqual(minWidth);
+    }
+  });
+});
+
+describe("Table cells", () => {
+  it("keeps a cell's elements when the caller renders again with new column functions", () => {
+    const columns = (): TableColumn<Row>[] => [
+      {
+        kind: "data",
+        id: "name",
+        title: "Name",
+        value: (row) => row.name,
+        cell: (_value, row) => <span>{row.name}</span>,
+      },
+      {
+        kind: "display",
+        id: "open",
+        title: "Open",
+        width: { weight: 20, minWidth: 80 },
+        cell: (row) => <button type="button">Open {row.name}</button>,
+      },
+    ];
+    const { rerender } = render(
+      <Table items={ROWS} columns={columns()} getRowId={(row) => row.id} />
+    );
+    const name = screen.getByText("Row a");
+    const button = screen.getByRole("button", { name: "Open Row a" });
+    rerender(
+      <Table items={ROWS} columns={columns()} getRowId={(row) => row.id} />
+    );
+    expect(name).toBeInTheDocument();
+    expect(button).toBeInTheDocument();
+  });
+});

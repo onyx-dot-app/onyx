@@ -88,6 +88,7 @@ export default function OpalStringsBridge({
       nextPage: t("pagination.nextPage"),
       goToPage: t("pagination.goToPage"),
       sort: t("table.sort"),
+      sortColumn: (title) => t("table.sortColumn", { title }),
       sortBy: t("table.sortBy"),
       manualOrdering: t("table.manualOrdering"),
       sortingOrder: t("table.sortingOrder"),

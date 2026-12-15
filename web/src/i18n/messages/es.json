@@ -10106,6 +10106,7 @@
       },
       "columns": {
         "name": "Nombre",
+        "access": "Acceso",
         "state": "Estado"
       },
       "empty": {
@@ -15488,6 +15489,7 @@
       "shownColumns": "Columnas visibles",
       "singleItemSelected": "Elemento seleccionado",
       "sort": "Ordenar",
+      "sortColumn": "Ordenar por {title}",
       "sortBy": "Ordenar por",
       "sortingOrder": "Dirección del orden",
       "viewSelected": "Ver seleccionados",

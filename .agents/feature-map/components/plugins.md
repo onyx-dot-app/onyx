@@ -20,7 +20,7 @@ Group or user restriction needs EE.
   is shared (state not `off`); Browse the directory sets an entry up again. Name (the setup
   reason when `setup_reason` is set, else the description) with
   the type chip (`sections/integrations/integrationLabels.ts:useKindBadge`),
-  State and the row menu (`sections/integrations/IntegrationAdminMenu.tsx`,
+  Access and the row menu (`sections/integrations/IntegrationAdminMenu.tsx`,
   also the detail page header menu: View details in a table row, Delete; the
   name is edited on the Configuration tab, and Overview edits the description inline when `can_manage`) (ten to a page through `sections/customize/AdminTable.tsx`, the
   same `SearchableTable` as Admin Skills and Plugins: the search at the start
@@ -30,16 +30,22 @@ Group or user restriction needs EE.
   keeps for the rows that stay visible), and a row the admin cannot delete has a disabled checkbox
   whose tooltip says why; rows use `AdminNameCell`, and an integration with
   no brand logo gets its type icon tinted by
-  `sections/customize/skillIcon.tsx:stableTint`). The State cell is one
+  `sections/customize/skillIcon.tsx:stableTint`). The Access cell is one
   control: Needs setup (a button, no badge) while the server reports a
   `AdminIntegration.setup_reason` or for a catalog entry, which opens the
   Configuration tab or the entry's setup page; for a user who cannot set it up,
   the Needs setup badge; else the access select of `AdminIntegration.state`
   (`sections/integrations/IntegrationAccessSetting.tsx`: Restricted (the
   state `off`), Available or Required; a global action manager changes it through
-  `PUT /admin/integrations/{id}/availability`). The sort applies to the
+  `PUT /admin/integrations/{id}/availability`). Each row's access or setup
+  state is computed once, as `Row.state`; the Access column shows it and sorts
+  by its label. The default order applies to the
   integrations and puts the rows that need setup first; the catalog entry
-  rows follow the integrations. Integrations are deleted with
+  rows follow the integrations. The Name and Access headers sort their column
+  (opal `Table`: a sort button named "Sort by <column>", `aria-sort` on the
+  header, the arrow of the sorted column always shown; ascending, descending,
+  then the default order), the actions header has the sorting menu, and Name
+  resizes against Access. Neither the sort nor the widths are saved. Integrations are deleted with
   Delete. The requested servers view `sections/integrations/RequestedIntegrations.tsx`
   lists `GET /admin/integrations/requested`, from
   `integrations/plugin_needs.py:requested_servers`: the not_added needs of the
@@ -780,7 +786,7 @@ only the configuration of a chat that does not exist yet.
    admin default row and the agent's `default` setting.
 7. `no-workspace-enable-from-url` **A URL never turns an integration on.**
    The admin access write (`PUT /admin/integrations/{id}/availability`,
-   from the State select and the Configuration tab's Access section) changes who
+   from the Access column select and the Configuration tab's Access section) changes who
    can use the integration. A member's sign-in and the member's switch turn
    it on or off for that member. A query flag alone must never enable tools
    for the whole workspace.

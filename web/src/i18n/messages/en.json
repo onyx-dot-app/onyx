@@ -10106,6 +10106,7 @@
       },
       "columns": {
         "name": "Name",
+        "access": "Access",
         "state": "State"
       },
       "empty": {
@@ -15488,6 +15489,7 @@
       "shownColumns": "Shown Columns",
       "singleItemSelected": "Item selected",
       "sort": "Sort",
+      "sortColumn": "Sort by {title}",
       "sortBy": "Sort by",
       "sortingOrder": "Sorting Order",
       "viewSelected": "View selected",

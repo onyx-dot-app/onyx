@@ -10106,6 +10106,7 @@
       },
       "columns": {
         "name": "الاسم",
+        "access": "الوصول",
         "state": "الحالة"
       },
       "empty": {
@@ -15488,6 +15489,7 @@
       "shownColumns": "الأعمدة المعروضة",
       "singleItemSelected": "تم تحديد عنصر",
       "sort": "ترتيب",
+      "sortColumn": "ترتيب حسب {title}",
       "sortBy": "ترتيب حسب",
       "sortingOrder": "اتجاه الترتيب",
       "viewSelected": "عرض المحدد",
