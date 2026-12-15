@@ -272,9 +272,11 @@ sign-in, with either client: for each row that is on, the `scopes` that its
 catalog product declares, else the SDK's selection
 (`get_client_metadata_scopes`: the WWW-Authenticate challenge, else the
 protected resource metadata, else the authorization server's
-`scopes_supported`) from `server/features/mcp/oauth_discovery.py`. The sign-in
-asks for exactly that set (`allowed_scopes`), so the sign-in server's own
-selection adds nothing. Onyx's client serves only products with
+`scopes_supported`) from `server/features/mcp/oauth_discovery.py`. When each
+row declares its scopes, or with Onyx's client, the sign-in asks for exactly
+that set (`allowed_scopes`), so the sign-in server's own selection adds
+nothing. Discovery is best effort, so with an undeclared row the sign-in
+server's own selection can add scopes. Onyx's client serves only products with
 `onyx_client`, so it asks only for their declared scopes. Nothing stores the set. The
 discovery runs with no open database transaction. A 403 `insufficient_scope`
 during a call raises `MCPInsufficientScope` (no SDK step-up), and for an OAuth2

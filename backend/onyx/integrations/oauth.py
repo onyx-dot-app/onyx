@@ -426,10 +426,12 @@ def _start_mcp(
     }
     # The rest calls the servers: no transaction stays open meanwhile.
     db_session.commit()
-    # One consent covers every server that is on, and asks for nothing more.
-    requested_scopes = mcp_sign_in_scopes(
+    # One consent covers every server that is on.
+    requested_scopes, complete = mcp_sign_in_scopes(
         [endpoint.url for endpoint in config.enabled_endpoints]
     )
+    # Onyx's client asks for nothing past its approved scopes.
+    allowed_scopes = requested_scopes if complete or onyx_entry is not None else None
 
     async def discover() -> str:
         provider = make_integration_oauth_provider(
@@ -437,7 +439,7 @@ def _start_mcp(
             storage(),
             authorization_request_handler=persist_attempt,
             requested_scopes=requested_scopes,
-            allowed_scopes=requested_scopes,
+            allowed_scopes=allowed_scopes,
         )
         result = await run_oauth_discovery(
             oauth_provider=provider,

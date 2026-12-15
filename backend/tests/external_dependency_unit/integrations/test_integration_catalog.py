@@ -735,6 +735,22 @@ def test_one_sign_in_serves_two_servers_with_the_union_of_their_scopes(
     ]
 
 
+def test_a_failed_scope_read_keeps_the_scopes_that_the_sign_in_server_asks_for(
+    db_session: Session, admin: User, vendor: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def no_scopes(*_args: object, **_kwargs: object) -> list[str]:
+        return []
+
+    monkeypatch.setattr(
+        "onyx.integrations.connections.discover_servers_scopes", no_scopes
+    )
+    integration = _create(db_session, admin, _products())
+
+    params = _sign_in(db_session, vendor, integration, admin)
+
+    assert params["scope"].split() == ["mock.mail.read"]
+
+
 def test_a_401_from_a_product_that_is_not_the_sign_in_server_asks_to_reconnect(
     db_session: Session, admin: User, vendor: str
 ) -> None:

@@ -514,7 +514,7 @@ def catalog_sign_in_scopes(
             OnyxErrorCode.INVALID_INPUT,
             f"{entry.name} has no product {', '.join(unknown)}.",
         )
-    return mcp_sign_in_scopes([urls[product] for product in chosen], strict=True)
+    return mcp_sign_in_scopes([urls[product] for product in chosen], strict=True)[0]
 
 
 def catalog_views(user: User) -> list[CatalogIntegrationView]:

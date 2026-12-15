@@ -264,7 +264,7 @@ def scope_step_up(
         config = load_mcp_server_config(integration, db_session)
         server_urls = [endpoint.url for endpoint in config.enabled_endpoints]
     # Discovery calls the servers, after the session is closed.
-    requested = mcp_sign_in_scopes(server_urls) if discovery else stored_scopes
+    requested = mcp_sign_in_scopes(server_urls)[0] if discovery else stored_scopes
     if set(parse_scopes(requested) or []) <= granted:
         return False
     return mark_credential_rejected(

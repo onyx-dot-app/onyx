@@ -103,7 +103,7 @@ def test_each_google_product_asks_only_for_its_declared_scopes(
     declared = [f"https://www.googleapis.com/auth/{scope}" for scope in scopes]
     with patch("onyx.integrations.connections.discover_servers_scopes", _published):
         assert catalog_sign_in_scopes(ADMIN, "google_workspace", [product]) == declared
-        assert mcp_sign_in_scopes([GOOGLE_URLS[product]]) == declared
+        assert mcp_sign_in_scopes([GOOGLE_URLS[product]]) == (declared, True)
 
 
 def test_an_own_client_asks_gmail_and_drive_only_for_their_declared_scopes() -> None:
@@ -117,8 +117,9 @@ def test_an_own_client_asks_gmail_and_drive_only_for_their_declared_scopes() -> 
             catalog_sign_in_scopes(ADMIN, "google_workspace", ["gmail", "drive"])
             == declared
         )
-        assert (
-            mcp_sign_in_scopes([GOOGLE_URLS["gmail"], GOOGLE_URLS["drive"]]) == declared
+        assert mcp_sign_in_scopes([GOOGLE_URLS["gmail"], GOOGLE_URLS["drive"]]) == (
+            declared,
+            True,
         )
 
 
@@ -136,10 +137,14 @@ def test_a_product_without_declared_scopes_asks_for_what_its_server_publishes() 
 def test_onyx_client_asks_only_for_the_scopes_of_the_products_it_serves() -> None:
     google = CATALOG["google_workspace"]
     with patch("onyx.integrations.connections.discover_servers_scopes", _published):
-        github = mcp_sign_in_scopes([CATALOG["github"].products[0].url])
-        workspace = mcp_sign_in_scopes(
+        github, github_complete = mcp_sign_in_scopes(
+            [CATALOG["github"].products[0].url]
+        )
+        workspace, workspace_complete = mcp_sign_in_scopes(
             [product.url for product in google.products if product.onyx_client]
         )
+
+    assert github_complete and workspace_complete
 
     # GitHub grants a scope that another requested scope includes under the
     # wider one only, so a request for both never matches the grant.
@@ -187,10 +192,12 @@ def test_a_server_that_cannot_be_read_fails_the_list_but_not_the_sign_in() -> No
         "onyx.server.features.mcp.oauth_discovery._discover_metadata",
         _drive_unreachable,
     ):
-        # The sign-in goes on with the servers that answer.
-        assert mcp_sign_in_scopes([google["gmail"], google["drive"]]) == [
-            "https://mail.google.com/"
-        ]
+        # The sign-in goes on with the servers that answer, and the list may
+        # be incomplete.
+        assert mcp_sign_in_scopes([google["gmail"], google["drive"]]) == (
+            ["https://mail.google.com/"],
+            False,
+        )
         # A list that an admin copies must be complete.
         with pytest.raises(OnyxError, match="Could not read the scopes"):
             catalog_sign_in_scopes(ADMIN, "google_workspace", ["gmail", "drive"])

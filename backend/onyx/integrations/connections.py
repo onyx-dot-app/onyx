@@ -1040,12 +1040,14 @@ def onyx_client_entry_of(
 
 def mcp_sign_in_scopes(
     server_urls: Sequence[str], *, strict: bool = False
-) -> list[str]:
+) -> tuple[list[str], bool]:
     """The scopes that a discovery sign-in of an MCP integration asks for:
     for each server that is on, the scopes that its catalog product declares,
-    else the ones that the server asks for. ``strict``: fail when a server
-    cannot be read (``discover_servers_scopes``). Calls each server with no
-    declared scopes, so the caller holds no database transaction."""
+    else the ones that the server asks for. And whether each server declares
+    its scopes: only then is the list complete, because discovery is best
+    effort. ``strict``: fail when a server cannot be read
+    (``discover_servers_scopes``). Calls each server with no declared scopes,
+    so the caller holds no database transaction."""
     declared: list[str] = []
     undeclared: list[str] = []
     for url in server_urls:
@@ -1057,7 +1059,7 @@ def mcp_sign_in_scopes(
     discovered = run_async_sync_no_cancel(
         discover_servers_scopes(undeclared, strict=strict)
     )
-    return list(dict.fromkeys([*declared, *discovered]))
+    return list(dict.fromkeys([*declared, *discovered])), not undeclared
 
 
 def sign_in_host(integration: Integration, db_session: Session) -> str | None:
