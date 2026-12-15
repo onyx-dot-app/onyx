@@ -638,7 +638,8 @@ function diagramProblems(svg: SVGSVGElement, reach: number) {
     sharedEnds,
     // A side that cuts content off has a negative margin.
     clipped: Math.min(...margins) < -0.005,
-    empty: Math.max(...margins),
+    // The view keeps its width, so only the top and bottom bands fit.
+    empty: Math.max(margins[2]!, margins[3]!),
   };
 }
 
@@ -814,6 +815,133 @@ visualTest(
     } finally {
       await releaseMockLlmGate(gate);
     }
+  }
+);
+
+// A model's own SVG paint and D3's axis attributes, hidden elements, and
+// the frame's defaults for shapes without attributes.
+const SVG_ATTRIBUTES_WIDGET = `<svg viewBox="0 0 680 120">
+<text id="red" x="20" y="30" fill="#ff0000">Red</text>
+<text id="plain" x="120" y="30">Plain</text>
+<g class="node" id="n"><rect id="painted" x="20" y="50" width="160" height="56" fill="#00ff00" rx="2"/><text>Node</text></g>
+<g class="node" id="m"><rect id="default" x="240" y="50" width="160" height="56"/><text>Node</text></g>
+<g id="axis" fill="none" font-size="10" font-family="sans-serif"><g class="tick"><text id="tick" fill="currentColor" x="500" y="30">Q1</text></g></g>
+<text id="script" x="600" y="30">Script</text>
+</svg>
+<p id="gone" hidden>Hidden</p>
+<script>document.getElementById("script").setAttribute("fill", "#0000ff");</script>`;
+
+visualTest(
+  "a visual's SVG attributes win over the frame's defaults, and hidden elements hide",
+  async ({ chatPage, sessionId }) => {
+    await chatPage.goto(sessionId);
+    await askForVisual(chatPage, "attributes", SVG_ATTRIBUTES_WIDGET);
+    const visual = new ChatVisual(chatPage.aiMessage(0));
+    await expect(visual.iframe).toHaveAttribute("data-ready", "true");
+    const style = (selector: string, property: string) =>
+      visual
+        .frameText(selector)
+        .evaluate(
+          (element, name) => getComputedStyle(element).getPropertyValue(name),
+          property
+        );
+    await expect.poll(() => style("#script", "fill")).toBe("rgb(0, 0, 255)");
+    expect(await style("#red", "fill")).toBe("rgb(255, 0, 0)");
+    expect(await style("#plain", "fill")).not.toBe("rgb(0, 0, 0)");
+    expect(await style("#painted", "fill")).toBe("rgb(0, 255, 0)");
+    expect(await style("#painted", "rx")).toBe("2px");
+    expect(await style("#default", "rx")).toBe("10px");
+    expect(await style("#default", "fill")).not.toBe("rgb(0, 0, 0)");
+    // An axis that D3 draws in its own small sans-serif reads as Onyx text.
+    expect(await style("#tick", "font-size")).toBe("11px");
+    expect(await style("#tick", "font-family")).not.toBe("sans-serif");
+    await expect(visual.frameText("#gone")).toBeHidden();
+  }
+);
+
+visualTest(
+  "a narrow diagram keeps its text size when its view fits",
+  async ({ chatPage, sessionId }) => {
+    await chatPage.goto(sessionId);
+    await askForVisual(
+      chatPage,
+      "narrow",
+      '<svg viewBox="0 0 680 400"><g class="node" id="a"><rect x="40" y="160" width="160" height="56"/><text id="name">Small</text></g></svg>'
+    );
+    const visual = new ChatVisual(chatPage.aiMessage(0));
+    await expect(visual.iframe).toHaveAttribute("data-ready", "true");
+    // The 14px name at the drawing's own scale: the frame width over 680.
+    await expect
+      .poll(async () => {
+        const frame = (await visual.iframe.boundingBox())!;
+        const name = await visual
+          .frameText("#name")
+          .evaluate((text) => (text as SVGTextElement).getBBox().height);
+        const shown = await visual
+          .frameText("#name")
+          .evaluate((text) => text.getBoundingClientRect().height);
+        return Math.abs(shown - name * (frame.width / 680)) < 1;
+      })
+      .toBe(true);
+  }
+);
+
+// A diagram with an empty band at the top, whose first boxes draw while
+// the rest is still being written.
+const SHIFTING_DIAGRAM =
+  '<svg viewBox="0 0 680 420">' +
+  '<g class="node" id="first"><rect x="40" y="160" width="160" height="56"/><text>First</text></g>' +
+  Array.from(
+    { length: 6 },
+    (_, i) =>
+      `<g class="node" id="n${i}"><rect x="${240 + (i % 2) * 220}" y="${160 + Math.floor(i / 2) * 70}" width="160" height="56"/><text>Box ${i}</text></g>`
+  ).join("") +
+  "</svg>";
+
+visualTest(
+  "a diagram that draws in keeps its boxes in place when its code completes @code-mode",
+  async ({ chatPage, sessionId }) => {
+    await chatPage.goto(sessionId);
+    const gate = mockLlmNonce();
+    await askForVisual(chatPage, "steady", SHIFTING_DIAGRAM, { pause: gate });
+    try {
+      const visual = new ChatVisual(chatPage.messageRows.last());
+      await expect(visual.card).toHaveAttribute("data-state", "streaming");
+      const first = visual.frameText("#first rect");
+      await expect(first).toBeVisible();
+      const top = async () => {
+        const [frame, box] = await Promise.all([
+          visual.iframe.boundingBox(),
+          first.boundingBox(),
+        ]);
+        return Math.round(box!.y - frame!.y);
+      };
+      await expect.poll(top).toBeLessThan(60);
+      const before = await top();
+      await releaseMockLlmGate(gate);
+      await expect(visual.card).toHaveAttribute("data-state", "complete");
+      await expect.poll(top).toBe(before);
+    } finally {
+      await releaseMockLlmGate(gate);
+    }
+  }
+);
+
+visualTest(
+  "a chart on a time scale draws with the date adapter from a public CDN",
+  async ({ chatPage, sessionId }) => {
+    await chatPage.goto(sessionId);
+    await askForVisual(
+      chatPage,
+      "time_chart",
+      '<div style="position: relative; height: 200px"><canvas id="c"></canvas></div><p id="scale"></p>' +
+        '<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>' +
+        '<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3/dist/chartjs-adapter-date-fns.bundle.min.js"></script>' +
+        "<script>const chart = new Chart(document.getElementById('c'), { type: 'line', data: { datasets: [{ data: [{ x: '2026-01-01', y: 1 }, { x: '2026-02-01', y: 3 }] }] }, options: { scales: { x: { type: 'time', time: { unit: 'month' } } } } });" +
+        "document.getElementById('scale').textContent = chart.scales.x.type + ' ' + chart.scales.x.ticks.length;</script>"
+    );
+    const visual = new ChatVisual(chatPage.aiMessage(0));
+    await expect(visual.frameText("#scale")).toHaveText(/^time [1-9]/);
   }
 );
 

@@ -329,3 +329,16 @@ test("a font that loads after the layout lays the drawing out again", () => {
     "M140 58 H500"
   );
 });
+
+test("a label of an edge inside a zone around its boxes stays beside its edge", () => {
+  draw(
+    '<svg viewBox="0 0 680 220"><rect class="zone" x="20" y="20" width="640" height="180"/>' +
+      '<g class="node" id="a"><rect x="60" y="80" width="160" height="56"/></g>' +
+      '<g class="node" id="b"><rect x="460" y="80" width="160" height="56"/></g>' +
+      '<path class="edge" data-from="a" data-to="b" data-label="calls"/></svg>'
+  );
+  const label = document.querySelector("text[data-onyx-label]")!;
+  const y = Number(label.getAttribute("y"));
+  // The edge runs at y 108; the label sits just beside it, inside the zone.
+  expect(Math.abs(y - 108)).toBeLessThanOrEqual(14);
+});

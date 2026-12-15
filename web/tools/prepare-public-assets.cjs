@@ -14,6 +14,11 @@ const path = require("node:path");
 const WIDGET_LIBRARIES = {
   "chart.js": ["chart.js", "dist/chart.umd.min.js"],
   "d3.js": ["d3", "dist/d3.min.js"],
+  // Chart.js's time scale needs a date adapter; this build bundles date-fns.
+  "chartjs-adapter-date-fns.js": [
+    "chartjs-adapter-date-fns",
+    "dist/chartjs-adapter-date-fns.bundle.min.js",
+  ],
   // The frame's own: it morphs a visual's document as the model writes it.
   "morphdom.js": ["morphdom", "dist/morphdom-umd.min.js"],
 };

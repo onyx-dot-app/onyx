@@ -986,20 +986,17 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         add(boxOf(child, svg));
       });
       if (!content) return;
-      var width = view.r - view.x, height = view.b - view.y, pad = 16;
-      var next = { x: view.x, y: view.y, r: view.r, b: view.b };
-      var spare =
-        content.x - view.x > 0.15 * width ||
-        view.r - content.r > 0.15 * width ||
-        content.y - view.y > 0.15 * height ||
-        view.b - content.b > 0.15 * height;
-      if (final && spare) next = grow(content, pad);
-      else {
-        next.x = Math.min(view.x, content.x - pad);
-        next.y = Math.min(view.y, content.y - pad);
-        next.r = Math.max(view.r, content.r + pad);
-        next.b = Math.max(view.b, content.b + pad);
-      }
+      // The view keeps its width, so the drawing keeps its scale; it only
+      // grows to hold content past a side. An empty band at the top goes as
+      // soon as content shows, so what has drawn stays in place; one at the
+      // bottom goes once the code is complete.
+      var height = view.b - view.y, pad = 16;
+      var next = {
+        x: Math.min(view.x, content.x - pad),
+        y: content.y - view.y > 0.15 * height ? content.y - pad : Math.min(view.y, content.y - pad),
+        r: Math.max(view.r, content.r + pad),
+        b: final && view.b - content.b > 0.15 * height ? content.b + pad : Math.max(view.b, content.b + pad)
+      };
       if (next.x === view.x && next.y === view.y && next.r === view.r && next.b === view.b) return;
       var round = function (v) { return Math.round(v * 10) / 10; };
       svg.setAttribute("viewBox", [next.x, next.y, next.r - next.x, next.b - next.y].map(round).join(" "));

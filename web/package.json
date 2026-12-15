@@ -57,6 +57,7 @@
     "@tanstack/react-table": "^8.21.3",
     "@zip.js/zip.js": "^2.9.0",
     "chart.js": "4.6.3",
+    "chartjs-adapter-date-fns": "3.0.0",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
     "copy-to-clipboard": "^3.3.3",

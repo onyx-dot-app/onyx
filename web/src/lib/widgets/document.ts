@@ -47,13 +47,18 @@ const CDN_LIBRARIES: ReadonlyArray<readonly [RegExp, string]> = [
     "chart.js",
   ],
   [
+    /https?:\/\/(?:cdnjs\.cloudflare\.com\/ajax\/libs\/chartjs-adapter-date-fns\/|(?:cdn\.jsdelivr\.net\/npm|unpkg\.com)\/chartjs-adapter-date-fns(?=[@/"'\s>]))[^"'\s>]*/gi,
+    "chartjs-adapter-date-fns.js",
+  ],
+  [
     /https?:\/\/(?:cdnjs\.cloudflare\.com\/ajax\/libs\/d3\/|(?:cdn\.jsdelivr\.net\/npm|unpkg\.com)\/d3(?=[@/"'\s>]))[^"'\s>]*/gi,
     "d3.js",
   ],
 ];
 
 /**
- * A visual's code with the Chart.js and D3 URLs of public CDNs pointing at
+ * A visual's code with the Chart.js, its date adapter and D3 URLs of public
+ * CDNs pointing at
  * the frame's own copies, and without web font links: the frame already
  * has the interface fonts.
  */
@@ -115,6 +120,24 @@ const RAMP_CLASSES = Object.keys(RAMPS)
   .join(", ");
 
 /**
+ * Default SVG presentation properties, one rule per property. Each rule
+ * applies only to elements without that attribute: any CSS rule beats a
+ * presentation attribute, so this keeps a model's `fill="…"` or D3's
+ * `.attr("fill", …)` in force.
+ */
+function svgDefaults(
+  selectors: string[],
+  declarations: Record<string, string>
+): string {
+  return Object.entries(declarations)
+    .map(
+      ([property, value]) =>
+        `:where(${selectors.map((selector) => `${selector}:not([${property}])`).join(", ")}) { ${property}: ${value}; }`
+    )
+    .join("\n");
+}
+
+/**
  * The frame's base styles, under the visual's own: every rule for the
  * visual's elements is in `:where()`, which adds no specificity. Plain HTML
  * then reads as Onyx, and the helper classes that the guidance teaches give
@@ -158,6 +181,7 @@ const BASE_STYLE = `
 }
 html, body { margin: 0; padding: 0; background: transparent; }
 html { overflow: auto hidden; }
+[hidden] { display: none !important; }
 body { display: flow-root; color: var(--color-text); font: 400 14px/1.5 var(--font-sans); overflow-wrap: break-word; -webkit-font-smoothing: antialiased; }
 :where(*, ::before, ::after) { box-sizing: border-box; }
 :where(body > svg:only-child) { display: block; width: 100%; height: auto; }
@@ -180,32 +204,34 @@ body { display: flow-root; color: var(--color-text); font: 400 14px/1.5 var(--fo
 :where(.tone-5) { --tone: var(--color-series-5); } :where(.tone-6) { --tone: var(--color-series-6); }
 :where(.tone-7) { --tone: var(--color-series-7); } :where(.tone-8) { --tone: var(--color-series-8); }
 :where(${TONES}, ${RAMP_CLASSES}) { --tone-fill: color-mix(in srgb, var(--tone) 13%, var(--color-background)); --tone-line: color-mix(in srgb, var(--tone) 55%, var(--color-background)); --tone-text: color-mix(in srgb, var(--tone) 60%, var(--color-text)); }
-:where(svg text) { fill: currentColor; }
-:where(.swatch ~ text) { font-size: 13px; fill: var(--color-text-muted); }
+${svgDefaults(["svg text"], { fill: "currentColor" })}
+:where(svg [font-family="sans-serif"]) { font-family: var(--font-sans); }
+${svgDefaults(["svg .tick text"], { "font-size": "11px" })}
+${svgDefaults([".swatch ~ text"], { "font-size": "13px", fill: "var(--color-text-muted)" })}
 :where(.swatch) { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--tone, var(--color-text-muted)); }
-:where(svg .swatch) { fill: var(--tone-fill, var(--color-background)); stroke: var(--tone-line, var(--color-series-muted)); rx: 3px; }
-:where(.node > rect) { fill: var(--color-background); stroke: var(--color-series-muted); stroke-width: 1px; rx: 10px; }
-:where(.node > text) { text-anchor: middle; dominant-baseline: central; font-size: 14px; font-weight: 600; fill: var(--color-text); }
-:where(.node > text ~ text) { font-size: 12px; font-weight: 400; fill: var(--color-text-muted); }
-:where(.node:is(${TONES}) > rect) { fill: var(--tone-fill); stroke: var(--tone-line); }
-:where(.node:is(${TONES}) > text) { fill: var(--tone-text); }
-:where(.node:is(${TONES}) > text ~ text) { fill: color-mix(in srgb, var(--tone) 80%, var(--color-text)); }
-:where(.edge) { fill: none; stroke: color-mix(in srgb, var(--color-text) 45%, var(--color-background)); stroke-width: 1.25px; marker-end: url(#onyx-arrow); }
-:where(.edge.dashed) { stroke-dasharray: 4 4; }
-:where(.edge-label) { font-size: 12px; fill: var(--color-text-muted); }
-:where(.edge-label), svg text.onyx-label { paint-order: stroke; stroke: var(--onyx-halo, var(--color-background)); stroke-width: 6px; stroke-linejoin: round; }
+${svgDefaults(["svg .swatch"], { fill: "var(--tone-fill, var(--color-background))", stroke: "var(--tone-line, var(--color-series-muted))", rx: "3px" })}
+${svgDefaults([".node > rect"], { fill: "var(--color-background)", stroke: "var(--color-series-muted)", "stroke-width": "1px", rx: "10px" })}
+${svgDefaults([".node > text"], { "text-anchor": "middle", "dominant-baseline": "central", "font-size": "14px", "font-weight": "600", fill: "var(--color-text)" })}
+${svgDefaults([".node > text ~ text"], { "font-size": "12px", "font-weight": "400", fill: "var(--color-text-muted)" })}
+${svgDefaults([`.node:is(${TONES}) > rect`], { fill: "var(--tone-fill)", stroke: "var(--tone-line)" })}
+${svgDefaults([`.node:is(${TONES}) > text`], { fill: "var(--tone-text)" })}
+${svgDefaults([`.node:is(${TONES}) > text ~ text`], { fill: "color-mix(in srgb, var(--tone) 80%, var(--color-text))" })}
+${svgDefaults([".edge"], { fill: "none", stroke: "color-mix(in srgb, var(--color-text) 45%, var(--color-background))", "stroke-width": "1.25px", "marker-end": "url(#onyx-arrow)" })}
+${svgDefaults([".edge.dashed"], { "stroke-dasharray": "4 4" })}
+${svgDefaults([".edge-label"], { "font-size": "12px", fill: "var(--color-text-muted)", "paint-order": "stroke", stroke: "var(--onyx-halo, var(--color-background))", "stroke-width": "6px", "stroke-linejoin": "round" })}
+svg text.onyx-label { paint-order: stroke; stroke: var(--onyx-halo, var(--color-background)); stroke-width: 6px; stroke-linejoin: round; }
 ${Object.entries(RAMPS)
   .map(([name, colour]) => `:where(.c-${name}) { --tone: ${colour}; }`)
   .join("\n")}
-:where(svg .t) { font-size: 14px; font-weight: 400; fill: var(--color-text); }
-:where(svg .ts) { font-size: 12px; font-weight: 400; fill: var(--color-text-muted); }
-:where(svg .th) { font-size: 14px; font-weight: 500; fill: var(--color-text); }
-:where(svg .box) { fill: var(--color-background); stroke: var(--color-series-muted); }
-:where(svg .arr) { fill: none; stroke: color-mix(in srgb, var(--color-text) 45%, var(--color-background)); stroke-width: 1.5px; marker-end: url(#onyx-arrow); }
-:where(svg .leader) { fill: none; stroke: var(--color-text-muted); stroke-width: 0.5px; stroke-dasharray: 3 3; }
-:where(${RAMP_CLASSES}) > :where(rect, circle, ellipse, polygon), :where(rect, circle, ellipse, polygon):where(${RAMP_CLASSES}) { fill: var(--tone-fill); stroke: var(--tone-line); }
-:where(${RAMP_CLASSES}) > :where(text) { fill: var(--tone-text); }
-:where(${RAMP_CLASSES}) > :where(text.ts, text ~ text) { fill: color-mix(in srgb, var(--tone) 80%, var(--color-text)); }
+${svgDefaults(["svg .t"], { "font-size": "14px", "font-weight": "400", fill: "var(--color-text)" })}
+${svgDefaults(["svg .ts"], { "font-size": "12px", "font-weight": "400", fill: "var(--color-text-muted)" })}
+${svgDefaults(["svg .th"], { "font-size": "14px", "font-weight": "500", fill: "var(--color-text)" })}
+${svgDefaults(["svg .box"], { fill: "var(--color-background)", stroke: "var(--color-series-muted)" })}
+${svgDefaults(["svg .arr"], { fill: "none", stroke: "color-mix(in srgb, var(--color-text) 45%, var(--color-background))", "stroke-width": "1.5px", "marker-end": "url(#onyx-arrow)" })}
+${svgDefaults(["svg .leader"], { fill: "none", stroke: "var(--color-text-muted)", "stroke-width": "0.5px", "stroke-dasharray": "3 3" })}
+${svgDefaults([`:where(${RAMP_CLASSES}) > :where(rect, circle, ellipse, polygon)`, `:where(rect, circle, ellipse, polygon):where(${RAMP_CLASSES})`], { fill: "var(--tone-fill)", stroke: "var(--tone-line)" })}
+${svgDefaults([`:where(${RAMP_CLASSES}) > text`], { fill: "var(--tone-text)" })}
+${svgDefaults([`:where(${RAMP_CLASSES}) > :where(text.ts, text ~ text)`], { fill: "color-mix(in srgb, var(--tone) 80%, var(--color-text))" })}
 :where(svg .node[onclick]) { cursor: pointer; transition: opacity 0.15s; }
 :where(svg .node[onclick]:hover) { opacity: 0.8; }
 :where(.elicit) { display: block; margin: 0; border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; }

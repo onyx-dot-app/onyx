@@ -246,9 +246,9 @@ describe("names for compatibility with Claude models", () => {
       expect(css).toContain(`${alias}: ${source};`);
     for (const rule of [
       ":where(.c-teal) { --tone: var(--color-series-6); }",
-      ":where(svg .ts) {",
-      ":where(svg .arr) {",
-      ":where(svg .leader) {",
+      ":where(svg .ts:not([fill])) {",
+      ":where(svg .arr:not([stroke])) {",
+      ":where(svg .leader:not([stroke])) {",
       ":where(svg .node[onclick]) {",
     ])
       expect(css).toContain(rule);
@@ -275,6 +275,7 @@ describe("compatibleWidgetCode", () => {
       '<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>',
       '<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>',
       '<script src="https://unpkg.com/d3-sankey@0.12"></script>',
+      '<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3/dist/chartjs-adapter-date-fns.bundle.min.js"></script>',
       '<link href="https://fonts.googleapis.com/css2?family=Inter" rel="stylesheet">',
     ].join("\n");
     expect(compatibleWidgetCode(code).split("\n")).toEqual([
@@ -285,6 +286,7 @@ describe("compatibleWidgetCode", () => {
       '<script src="/widget-libs/d3.js"></script>',
       // Not a library the frame serves: the policy blocks it, as before.
       '<script src="https://unpkg.com/d3-sankey@0.12"></script>',
+      '<script src="/widget-libs/chartjs-adapter-date-fns.js"></script>',
       "",
     ]);
   });

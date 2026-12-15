@@ -60,6 +60,8 @@ test("the guidance and the frame load exactly the libraries that the build serve
     false
   );
   named.add(`${WIDGET_LIBRARY_PATH}${WIDGET_MORPH_LIBRARY}`);
+  // Chart.js's date adapter also loads from a CDN link that the frame maps.
+  named.add(`${WIDGET_LIBRARY_PATH}chartjs-adapter-date-fns.js`);
   expect([...named].sort()).toEqual(
     Object.keys(WIDGET_LIBRARIES)
       .map((name) => `${WIDGET_LIBRARY_PATH}${name}`)
