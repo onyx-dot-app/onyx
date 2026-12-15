@@ -27,8 +27,6 @@ export const IMAGE_GENERATION_TOOL_ID = "ImageGenerationTool";
 export const OPEN_URL_TOOL_ID = "OpenURLTool";
 export const KNOWLEDGE_GRAPH_TOOL_ID = "KnowledgeGraphTool";
 export const FILE_READER_TOOL_ID = "FileReaderTool";
-// Visuals need the web app, so mobile turns never offer the tool.
-export const SHOW_WIDGET_TOOL_ID = "ShowWidgetTool";
 
 const TOOL_ICONS: Record<string, IconFunctionComponent> = {
   [SEARCH_TOOL_ID]: SvgSearch,
@@ -65,8 +63,7 @@ export function displayableTools(tools: ToolSnapshot[]): ToolSnapshot[] {
     (t) =>
       t.chat_selectable &&
       t.mcp_server_id == null &&
-      t.in_code_tool_id !== FILE_READER_TOOL_ID &&
-      t.in_code_tool_id !== SHOW_WIDGET_TOOL_ID,
+      t.in_code_tool_id !== FILE_READER_TOOL_ID,
   );
 }
 

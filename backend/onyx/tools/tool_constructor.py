@@ -48,11 +48,6 @@ from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
 from onyx.tools.tool_implementations.postgres.scope import build_document_scope
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
-from onyx.tools.tool_implementations.widgets.shapes import WIDGET_SHAPES
-from onyx.tools.tool_implementations.widgets.widget_tools import (
-    ShowWidgetTool,
-    WidgetGuideTool,
-)
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -189,13 +184,11 @@ def construct_tools(
     search_usage_forcing_setting: SearchToolUsage = SearchToolUsage.AUTO,
     selection_llm_factory: Callable[[], LLM] | None = None,
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
-    widget_tools: bool = False,
 ) -> list[Tool]:
     """Build the built-in tools from captured settings and the tools of the
     integrations the agent can use, with current credentials and policies.
     A Blocked action is never built; ``approval_mode`` decides what an Ask
-    action does. ``widget_tools``: the turn's client can show widgets, so
-    the agent's visuals row gives its tools."""
+    action does."""
     with get_session_with_current_tenant_if_none(db_session) as db_session:
         return _construct_tools_impl(
             configuration=configuration,
@@ -210,7 +203,6 @@ def construct_tools(
             tool_options=tool_options,
             search_usage_forcing_setting=search_usage_forcing_setting,
             approval_mode=approval_mode,
-            widget_tools=widget_tools,
         )
 
 
@@ -227,7 +219,6 @@ def _construct_tools_impl(
     search_usage_forcing_setting: SearchToolUsage = SearchToolUsage.AUTO,
     selection_llm_factory: Callable[[], LLM] | None = None,
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
-    widget_tools: bool = False,
 ) -> list[Tool]:
     tools: list[Tool] = []
 
@@ -373,13 +364,6 @@ def _construct_tools_impl(
                         db_tool_model.id, file_reader_tool_config, custom_tool_config
                     )
                 )
-
-            elif tool_cls.__name__ == ShowWidgetTool.__name__ and widget_tools:
-                widget_shape = WIDGET_SHAPES[llm.config.tool_family]
-                tools += [
-                    WidgetGuideTool(db_tool_model.id, widget_shape),
-                    ShowWidgetTool(db_tool_model.id, widget_shape),
-                ]
 
     if (
         not added_search_tool

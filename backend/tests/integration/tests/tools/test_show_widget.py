@@ -2,17 +2,14 @@
 chat turn, their replay, a switch of tool family in one chat, and the gates
 that decide whether a turn offers the tools."""
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from typing import Any
 from uuid import UUID, uuid4
 
 import httpx2
 import pytest
-from sqlalchemy import update
 
 from onyx.agents.models import MessageDelivery
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.models import Tool
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.override_models import LLMOverride
 from onyx.prompts.chat_prompts import DIAGRAM_GUIDANCE
@@ -31,7 +28,6 @@ from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.mock_llm import MockLLMScript
 from tests.integration.common_utils.managers.pat import PATManager
 from tests.integration.common_utils.managers.persona import PersonaManager
-from tests.integration.common_utils.managers.tool import ToolManager
 from tests.integration.common_utils.test_models import DATestLLMProvider, DATestUser
 from tests.integration.mock_services.mock_llm_server.models import (
     RecordedRequest,
@@ -219,30 +215,6 @@ def test_a_chat_keeps_the_visuals_of_both_families(
     assert first_guide not in second.tools
 
 
-@pytest.fixture
-def visuals_tool_id(admin_user: DATestUser) -> int:
-    tool = ToolManager.get_by_in_code_id("ShowWidgetTool", admin_user)
-    assert tool is not None, "the migration seeds the visuals tool row"
-    return tool.id
-
-
-@pytest.fixture
-def visuals_disabled(visuals_tool_id: int) -> Iterator[None]:
-    with get_session_with_current_tenant() as db_session:
-        db_session.execute(
-            update(Tool).where(Tool.id == visuals_tool_id).values(enabled=False)
-        )
-        db_session.commit()
-    try:
-        yield
-    finally:
-        with get_session_with_current_tenant() as db_session:
-            db_session.execute(
-                update(Tool).where(Tool.id == visuals_tool_id).values(enabled=True)
-            )
-            db_session.commit()
-
-
 def _chat_request(mock_llm: MockLLMScript, nonce: str) -> RecordedRequest | None:
     chat = [
         request
@@ -250,33 +222,6 @@ def _chat_request(mock_llm: MockLLMScript, nonce: str) -> RecordedRequest | None
         if nonce in request.prompt_text and not request.is_tool_free
     ]
     return chat[-1] if chat else None
-
-
-def _offered_tools(
-    admin_user: DATestUser,
-    mock_llm: MockLLMScript,
-    *,
-    origin: MessageOrigin = MessageOrigin.WEBAPP,
-    persona_id: int = 0,
-    tool_options: ToolOptions | None = None,
-) -> set[str]:
-    nonce = uuid4().hex
-    session = ChatSessionManager.create(
-        persona_id=persona_id, user_performing_action=admin_user
-    )
-    try:
-        response = ChatSessionManager.send_message(
-            session.id,
-            f"Hello. {nonce}",
-            admin_user,
-            origin=origin,
-            tool_options=tool_options,
-        )
-        assert response.error is None, response.error
-    finally:
-        ChatSessionManager.delete(session, admin_user)
-    request = _chat_request(mock_llm, nonce)
-    return set(request.tools) if request is not None else set()
 
 
 def _rich_answers(request: RecordedRequest | None) -> bool:
@@ -453,24 +398,26 @@ def test_a_queued_turn_runs_as_a_turn_of_the_client_that_queued_it(
     assert _rich_answers(queued_turn) == rich
 
 
-def test_a_custom_agent_without_the_row_is_not_offered_the_tools(
+def test_a_custom_agent_without_any_tools_gets_the_visuals_on_the_web(
     admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
+    """The visuals have no tool row: a web turn of any agent gets them, also
+    when the agent and the turn's options select no tools."""
     persona = PersonaManager.create(tool_ids=[], user_performing_action=admin_user)
-    tools = _offered_tools(admin_user, mock_llm, persona_id=persona.id)
-    assert not tools & WIDGET_TOOL_NAMES
-
-
-def test_a_turn_whose_options_leave_out_the_row_is_not_offered_the_tools(
-    admin_user: DATestUser, mock_llm: MockLLMScript
-) -> None:
-    tools = _offered_tools(admin_user, mock_llm, tool_options=ToolOptions(allowed=[]))
-    assert not tools & WIDGET_TOOL_NAMES
-
-
-@pytest.mark.usefixtures("visuals_disabled")
-def test_a_disabled_row_is_offered_to_no_agent(
-    admin_user: DATestUser, mock_llm: MockLLMScript
-) -> None:
-    tools = _offered_tools(admin_user, mock_llm)
-    assert not tools & WIDGET_TOOL_NAMES
+    nonce = uuid4().hex
+    session = ChatSessionManager.create(
+        persona_id=persona.id, user_performing_action=admin_user
+    )
+    try:
+        response = ChatSessionManager.send_message(
+            session.id,
+            f"Hello. {nonce}",
+            admin_user,
+            origin=MessageOrigin.WEBAPP,
+            tool_options=ToolOptions(allowed=[]),
+        )
+        assert response.error is None, response.error
+    finally:
+        ChatSessionManager.delete(session, admin_user)
+        PersonaManager.delete(persona, user_performing_action=admin_user)
+    assert _rich_answers(_chat_request(mock_llm, nonce))

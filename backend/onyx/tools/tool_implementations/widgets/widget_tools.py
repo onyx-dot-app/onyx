@@ -1,6 +1,7 @@
 """The widget tools: the widget guide and `show_widget`, which draws a visual
-inline in the chat. One tool row (`ShowWidgetTool`) gives both, so the guide
-never comes without `show_widget`.
+inline in the chat. A turn whose client renders rich answers gets both, so
+the guide never comes without `show_widget` (chat/execution.py). They have no
+tool row.
 
 Every model family gets the same arguments and behavior, for compatibility
 with Claude models. Only the guide's name differs by family (WIDGET_SHAPES):
@@ -58,13 +59,10 @@ class WidgetGuideTool(Tool):
     display_name = "Visuals guide"
     description = WIDGET_GUIDE_DESCRIPTION
 
-    def __init__(self, tool_id: int, shape: WidgetShape) -> None:
-        self._id = tool_id
-        self._shape = shape
+    id = None
 
-    @property
-    def id(self) -> int:
-        return self._id
+    def __init__(self, shape: WidgetShape) -> None:
+        self._shape = shape
 
     @property
     def name(self) -> str:
@@ -100,13 +98,10 @@ class ShowWidgetTool(Tool):
     name = SHOW_WIDGET_TOOL_NAME
     display_name = "Visuals"
 
-    def __init__(self, tool_id: int, shape: WidgetShape) -> None:
-        self._id = tool_id
-        self._shape = shape
+    id = None
 
-    @property
-    def id(self) -> int:
-        return self._id
+    def __init__(self, shape: WidgetShape) -> None:
+        self._shape = shape
 
     @property
     def description(self) -> str:

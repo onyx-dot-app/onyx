@@ -33,7 +33,7 @@ def test_claude_streams_the_code_of_a_visual_while_it_writes_it(
         model_name=CI_ANTHROPIC_EAGER_STREAMING_MODEL,
         max_input_tokens=200000,
     )
-    tool = ShowWidgetTool(1, WIDGET_SHAPES[ToolFamily.CLAUDE]).tool_definition()
+    tool = ShowWidgetTool(WIDGET_SHAPES[ToolFamily.CLAUDE]).tool_definition()
     request = GenerationRequest(
         messages=[
             UserMessage(

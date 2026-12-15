@@ -223,9 +223,6 @@
       "fileReader": {
         "label": "파일 리더"
       },
-      "visuals": {
-        "label": "시각 자료"
-      },
       "addMemory": {
         "label": "메모리"
       }

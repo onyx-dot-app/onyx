@@ -223,9 +223,6 @@
       "fileReader": {
         "label": "ファイルリーダー"
       },
-      "visuals": {
-        "label": "ビジュアル"
-      },
       "addMemory": {
         "label": "メモリ"
       }

@@ -82,7 +82,7 @@ SVG = '<svg viewBox="0 0 10 10" role="img"><title>Dot</title><circle r="4"/></sv
 
 def _widget_tools(family: ToolFamily) -> list[Tool]:
     shape = WIDGET_SHAPES[family]
-    return [WidgetGuideTool(7, shape), ShowWidgetTool(7, shape)]
+    return [WidgetGuideTool(shape), ShowWidgetTool(shape)]
 
 
 def _run(tool: Tool, arguments: dict[str, JsonValue]) -> ToolResult:
@@ -129,7 +129,7 @@ def _feature(family: ToolFamily, *, is_subagent: bool) -> ChatFeature:
 
 def test_show_widget_accepts_a_title_and_code() -> None:
     shown = _run(
-        ShowWidgetTool(7, WIDGET_SHAPES[ToolFamily.OPENAI]),
+        ShowWidgetTool(WIDGET_SHAPES[ToolFamily.OPENAI]),
         {"title": "sales_by_region", "widget_code": SVG},
     )
     assert not shown.is_error
@@ -152,7 +152,7 @@ def test_show_widget_accepts_a_title_and_code() -> None:
 def test_show_widget_refuses_bad_arguments_with_a_fix(
     arguments: dict[str, JsonValue], message: str
 ) -> None:
-    result = _run(ShowWidgetTool(7, WIDGET_SHAPES[ToolFamily.OPENAI]), arguments)
+    result = _run(ShowWidgetTool(WIDGET_SHAPES[ToolFamily.OPENAI]), arguments)
     assert result.is_error
     assert message in result.text
 
@@ -167,7 +167,7 @@ def test_every_module_has_a_guidance_file_and_back() -> None:
 
 
 def test_guide_joins_core_and_modules_in_order_once() -> None:
-    guide = WidgetGuideTool(7, WIDGET_SHAPES[ToolFamily.OPENAI])
+    guide = WidgetGuideTool(WIDGET_SHAPES[ToolFamily.OPENAI])
     text = _run(guide, {"modules": ["elicitation", "chart", "elicitation"]}).text
     assert text == "\n\n".join(
         [
@@ -179,7 +179,7 @@ def test_guide_joins_core_and_modules_in_order_once() -> None:
 
 
 def test_guide_without_modules_lists_them() -> None:
-    text = _run(WidgetGuideTool(7, WIDGET_SHAPES[ToolFamily.OPENAI]), {}).text
+    text = _run(WidgetGuideTool(WIDGET_SHAPES[ToolFamily.OPENAI]), {}).text
     assert text.startswith(WIDGET_GUIDANCE["core"] + "\n\n## Modules")
     assert all(f"`{module}`" in text for module in WIDGET_MODULES)
     assert WIDGET_GUIDANCE["chart"] not in text
@@ -198,7 +198,7 @@ def test_each_family_sees_only_its_own_guide_name(family: ToolFamily) -> None:
     assert own in definitions
     assert not any(other in definitions for other in others)
     guide_text = _run(
-        WidgetGuideTool(7, WIDGET_SHAPES[family]),
+        WidgetGuideTool(WIDGET_SHAPES[family]),
         {"modules": list(WIDGET_MODULES)},
     ).text
     assert not any(name in guide_text for name in WIDGET_GUIDE_TOOL_NAMES)

@@ -223,9 +223,6 @@
       "fileReader": {
         "label": "قارئ الملفات"
       },
-      "visuals": {
-        "label": "العناصر المرئية"
-      },
       "addMemory": {
         "label": "الذاكرة"
       }

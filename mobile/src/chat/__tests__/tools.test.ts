@@ -9,7 +9,6 @@ import {
   hasSearchToolsAvailable,
   KNOWLEDGE_GRAPH_TOOL_ID,
   SEARCH_TOOL_ID,
-  SHOW_WIDGET_TOOL_ID,
   WEB_SEARCH_TOOL_ID,
   type ToolSnapshot,
 } from "@/chat/tools";
@@ -86,13 +85,12 @@ describe("hasSearchToolsAvailable", () => {
 });
 
 describe("displayableTools", () => {
-  it("drops MCP tools, non-selectable tools, the File Reader and Visuals", () => {
+  it("drops MCP tools, non-selectable tools, and the File Reader", () => {
     const list = [
       tool({ id: 1, in_code_tool_id: SEARCH_TOOL_ID }),
       tool({ id: 2, mcp_server_id: 9 }),
       tool({ id: 3, chat_selectable: false }),
       tool({ id: 4, in_code_tool_id: FILE_READER_TOOL_ID }),
-      tool({ id: 5, in_code_tool_id: SHOW_WIDGET_TOOL_ID }),
     ];
     expect(displayableTools(list).map((t) => t.id)).toEqual([1]);
   });

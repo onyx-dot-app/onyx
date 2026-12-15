@@ -1116,7 +1116,7 @@ class ChatTurnSetup(BaseModel):
     question_tool: bool = False
     schedule_tools: bool = False
     # The turn's client renders rich answers (RICH_ANSWER_ORIGINS): its root
-    # agent's prompt has the Mermaid line, and the visuals row gives its tools.
+    # agent's prompt has the Mermaid line, and it gets the visuals tools.
     renders_rich_answers: bool
     checkpoint: CompactionCheckpoint | None
     user_message_id: int | None

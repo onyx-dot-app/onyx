@@ -17212,8 +17212,7 @@ export interface components {
              *       "KnowledgeGraphTool",
              *       "OpenURLTool",
              *       "FileReaderTool",
-             *       "MemoryTool",
-             *       "ShowWidgetTool"
+             *       "MemoryTool"
              *     ]
              */
             builtin_tool_types: string[];

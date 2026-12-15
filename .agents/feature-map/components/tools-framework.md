@@ -329,13 +329,13 @@ The skill, subagent, memory, file reader, knowledge graph, internal search, web
 search, open URL, Python, image generation, and the code mode run
 and wait tools use it.
 
-**Visuals.** One tool row, `ShowWidgetTool` (display name "Visuals"), gives
-two tools: the widget guide (`WidgetGuideTool`) and `show_widget`
-(`ShowWidgetTool`), both in `tools/tool_implementations/widgets/widget_tools.py`.
-A migration attaches the row to the default agent; custom agents opt in. The
-`_construct_tools_impl` branch adds both tools only when
-`ChatTurnSetup.renders_rich_answers` is set: `chat/process_message.py` sets it
-when the turn's origin is in
+**Visuals.** Two code-built tools with no tool row (`id = None`): the widget
+guide (`WidgetGuideTool`) and `show_widget` (`ShowWidgetTool`), both in
+`tools/tool_implementations/widgets/widget_tools.py`.
+`chat/execution.py:construct_chat_tools` adds both, in the shape of the
+model's family (`WIDGET_SHAPES`), whatever the agent's tools and the turn's
+tool options, when `ChatTurnSetup.renders_rich_answers` is set:
+`chat/process_message.py` sets it when the turn's origin is in
 `backend/onyx/server/query_and_chat/models.py:RICH_ANSWER_ORIGINS` (`webapp`
 and `chrome_extension`), the same value that gives the Mermaid line
 ([[context-assembly]]). Both tools are `CodeModeExposure.DIRECT` and

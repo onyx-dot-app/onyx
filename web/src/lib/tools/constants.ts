@@ -1,11 +1,5 @@
 import type { IconProps } from "@opal/types";
-import {
-  SvgBarChart,
-  SvgGlobe,
-  SvgImage,
-  SvgLink,
-  SvgSearch,
-} from "@opal/icons";
+import { SvgGlobe, SvgImage, SvgLink, SvgSearch } from "@opal/icons";
 
 export const OPEN_URL_TOOL_NAME = "open_url";
 
@@ -16,7 +10,6 @@ export const OPEN_URL_TOOL_ID = "OpenURLTool";
 export const FILE_READER_TOOL_ID = "FileReaderTool";
 export const KNOWLEDGE_GRAPH_TOOL_ID = "KnowledgeGraphTool";
 export const MEMORY_TOOL_ID = "MemoryTool";
-export const SHOW_WIDGET_TOOL_ID = "ShowWidgetTool";
 
 export const SYSTEM_TOOL_ICONS: Record<
   string,
@@ -26,7 +19,6 @@ export const SYSTEM_TOOL_ICONS: Record<
   [WEB_SEARCH_TOOL_ID]: SvgGlobe,
   [IMAGE_GENERATION_TOOL_ID]: SvgImage,
   [OPEN_URL_TOOL_ID]: SvgLink,
-  [SHOW_WIDGET_TOOL_ID]: SvgBarChart,
 };
 
 import { ADMIN_ROUTES } from "@/lib/admin-routes";

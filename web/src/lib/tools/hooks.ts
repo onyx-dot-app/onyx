@@ -28,7 +28,6 @@ import {
   IMAGE_GENERATION_TOOL_ID,
   KNOWLEDGE_GRAPH_TOOL_ID,
   MEMORY_TOOL_ID,
-  SHOW_WIDGET_TOOL_ID,
   OPEN_URL_TOOL_ID,
   SEARCH_TOOL_ID,
   WEB_SEARCH_TOOL_ID,
@@ -1165,7 +1164,6 @@ export function useBuiltInToolNames(): Record<string, string> {
       [OPEN_URL_TOOL_ID]: t("toolNames.openUrl.label"),
       [FILE_READER_TOOL_ID]: t("toolNames.fileReader.label"),
       [MEMORY_TOOL_ID]: t("toolNames.addMemory.label"),
-      [SHOW_WIDGET_TOOL_ID]: t("toolNames.visuals.label"),
     }),
     [t]
   );

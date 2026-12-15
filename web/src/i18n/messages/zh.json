@@ -223,9 +223,6 @@
       "fileReader": {
         "label": "文件读取器"
       },
-      "visuals": {
-        "label": "可视化"
-      },
       "addMemory": {
         "label": "记忆"
       }

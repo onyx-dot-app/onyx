@@ -606,8 +606,8 @@
   `{{DIAGRAM_GUIDANCE}}` (`backend/onyx/prompts/chat_prompts.py`) tells the
   model that Mermaid blocks render (`backend/onyx/server/query_and_chat/models.py:RICH_ANSWER_ORIGINS`);
   other clients show the source as code and get nothing.
-- **A user sees a visual that the model drew.** A `show_widget` call (the
-  Visuals tool) has no timeline step: `ProcessorState.widgetGroupKeys` keeps
+- **A user sees a visual that the model drew.** A `show_widget` call has
+  no timeline step: `ProcessorState.widgetGroupKeys` keeps
   its group out of `toolTurnGroups`, and its visual is placed by its turn
   (`ProcessorState.placedOutputs`), between the text before and after it.
   `sections/chat/WidgetCard.tsx` draws it on the page background at the
