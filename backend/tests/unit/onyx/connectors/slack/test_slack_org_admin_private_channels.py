@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 from urllib.error import URLError
 
 import pytest
+from slack_sdk.web.slack_response import SlackResponse
 
 from onyx.access.models import ExternalAccess
 from onyx.connectors.models import (
@@ -142,6 +143,22 @@ def _crawl(connector: SlackConnector) -> SlackCheckpoint:
 
 def _slack_error(error: str, **fields: Any) -> SlackApiError:
     return SlackApiError("slack api error", {"ok": False, "error": error, **fields})
+
+
+def _slack_http_error(status_code: int, error: str) -> SlackApiError:
+    """A non-200 response, as the Slack SDK raises it."""
+    return SlackApiError(
+        "slack api error",
+        SlackResponse(
+            client=None,
+            http_verb="POST",
+            api_url="https://slack.com/api/",
+            req_args={},
+            data={"ok": False, "error": error},
+            headers={},
+            status_code=status_code,
+        ),
+    )
 
 
 def test_first_step_queues_private_channels_in_scope_that_the_bot_is_not_in() -> None:
@@ -385,6 +402,9 @@ def test_the_slim_listing_adds_the_bot_to_private_channels_it_is_not_in() -> Non
 _RETRY_LATER_ERRORS = [
     _slack_error("ratelimited"),
     _slack_error("internal_error"),
+    # A Slack server error whose body has no error code that Onyx knows.
+    _slack_http_error(503, "unexpected_body"),
+    _slack_http_error(429, "unexpected_body"),
     URLError("Slack is unreachable"),
     TimeoutError("The read operation timed out"),
 ]
@@ -463,6 +483,61 @@ def test_a_refused_add_leaves_the_channel_out_of_the_slim_listing(
     _bot_not_in(gateway, "G2")
 
     assert _slim_doc_ids(_connector(gateway)) == ["C1__1.5"]
+
+
+@pytest.mark.parametrize(
+    "error", [_slack_error("restricted_action"), _slack_error("token_revoked")]
+)
+def test_a_refused_add_to_an_exact_selected_channel_stops_the_slim_listing(
+    error: SlackApiError,
+) -> None:
+    """Pruning would remove the documents of a selected channel that the slim
+    listing leaves out, as when the listing cannot find the channel. The crawl
+    skips the channel."""
+    gateway = _gateway(
+        public=[_channel("C1", "general")],
+        private=[],
+        org_private=[{"id": "G2", "name": "secret"}],
+    )
+    _one_message_per_channel(gateway)
+    gateway.add_user_to_org_channel.side_effect = error
+    _bot_not_in(gateway, "G2")
+    selection = ["general", "secret"]
+
+    checkpoint = _crawl(_connector(gateway, channels=selection))
+
+    assert set(checkpoint.channel_completion_map) == {"C1", "G2"}
+    with pytest.raises(RuntimeError, match="'secret'"):
+        _slim_doc_ids(_connector(gateway, channels=selection))
+
+
+@pytest.mark.parametrize(
+    "read_error",
+    [_slack_error("internal_error"), TimeoutError("The read operation timed out")],
+)
+def test_a_failed_read_after_a_failed_add_does_not_skip_the_channel(
+    read_error: Exception,
+) -> None:
+    """Only ``channel_not_found`` or ``is_member`` false says that the bot is
+    not in the channel. Another read error must not count the channel as
+    crawled, or leave it out of the slim listing."""
+    gateway = _gateway(
+        public=[_channel("C1", "general")],
+        private=[],
+        org_private=[{"id": "G2", "name": "secret"}],
+    )
+    gateway.add_user_to_org_channel.side_effect = _slack_error("restricted_action")
+    gateway.fetch_channel_info.side_effect = read_error
+    connector = _connector(gateway)
+
+    _, checkpoint = _step(connector, connector.build_dummy_checkpoint())
+    yielded, checkpoint = _step(connector, checkpoint)
+
+    assert "C1" in checkpoint.channel_completion_map
+    assert "G2" not in checkpoint.channel_completion_map
+    assert any(isinstance(item, ConnectorFailure) for item in yielded)
+    with pytest.raises(type(read_error)):
+        _slim_doc_ids(_connector(gateway))
 
 
 @pytest.mark.parametrize(

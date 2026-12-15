@@ -25,6 +25,7 @@ from onyx.configs.slack_configs import is_slack_host
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
     CredentialExpiredError,
+    InconclusiveValidationError,
     InsufficientPermissionsError,
     UnexpectedValidationError,
 )
@@ -59,6 +60,8 @@ from onyx.connectors.slack.source_operations import (
     SlackAuthTestResponse,
     SlackChannelVariant,
     SlackSourceOperations,
+    SlackTeamsPage,
+    slack_api_error_status,
 )
 from onyx.connectors.slack.utils import (
     SlackTextCleaner,
@@ -179,12 +182,20 @@ def first_grid_team_id(
 ) -> str | None:
     """The first workspace of a Grid org from ``auth.teams.list``. A page can
     be empty and still point to a next page, so this follows the cursor, up to
-    ``_TEAM_LOOKUP_PAGE_LIMIT`` pages. None when it finds no workspace."""
+    ``_TEAM_LOOKUP_PAGE_LIMIT`` pages. None when Slack lists no workspace.
+    Raises ``InconclusiveValidationError`` when the page bound stops the lookup
+    before Slack's last page."""
     pages = slack_client.list_teams(limit=100, fast=fast)
+    page: SlackTeamsPage | None = None
     for page in itertools.islice(pages, _TEAM_LOOKUP_PAGE_LIMIT):
         for team in page.teams:
             if team.get("id"):
                 return str(team["id"])
+    if page is not None and page.response_metadata.next_cursor:
+        raise InconclusiveValidationError(
+            f"`auth.teams.list` returned no workspace in its first "
+            f"{_TEAM_LOOKUP_PAGE_LIMIT} pages, and has more pages."
+        )
     return None
 
 
@@ -1064,6 +1075,10 @@ def _retry_later(e: Exception) -> bool:
     """True when the error does not say that the request cannot succeed."""
     if not isinstance(e, SlackApiError):
         return isinstance(e, SLACK_CONNECTION_ERRORS)
+    # A Slack server error can come with a body that has no error code.
+    status = slack_api_error_status(e)
+    if status is not None and (status == 429 or status >= 500):
+        return True
     return e.response.get("error", "") in _SLACK_RETRY_LATER_ERRORS
 
 
@@ -1580,18 +1595,19 @@ class SlackConnector(
         """Slack hides a private channel from the bot until the bot is a
         member, so the channel is read after the add. When the add fails, the
         bot can still be a member: someone can invite it after the search.
-        None when the bot is not in the channel."""
+        None when the bot is not in the channel. Another read error raises, as
+        the read of a listed channel does."""
         if self._add_bot_to_private_channel(
             slack_client, channel_id, retry_later_raises
         ):
             return _get_channel_by_id(slack_client, channel_id)
         try:
             channel = _get_channel_by_id(slack_client, channel_id)
-        except (SlackApiError, *SLACK_CONNECTION_ERRORS) as e:
-            if retry_later_raises and _retry_later(e):
-                raise
-            # ``channel_not_found``: the bot is not in the channel.
-            return None
+        except SlackApiError as e:
+            # Slack hides a private channel that the bot is not in.
+            if e.response.get("error", "") == "channel_not_found":
+                return None
+            raise
         return channel if channel.get("is_member") else None
 
     def _move_to_next_channel(
@@ -1651,13 +1667,23 @@ class SlackConnector(
         channel that someone removed the bot from is still listed and pruning
         keeps its documents."""
         scope = self._channels_in_scope(slack_client, retry_later_raises=True)
+        # Every channel in scope is one that the config names.
+        exact_selection = bool(self.channels) and not self.channel_regex_enabled
 
         def open_channel(channel: ChannelType) -> ChannelType | None:
             if channel["id"] not in scope.ids_to_join:
                 return channel
-            return self._add_bot_and_read_channel(
+            opened = self._add_bot_and_read_channel(
                 slack_client, channel["id"], retry_later_raises=True
             )
+            if opened is None and exact_selection:
+                # As for a selected channel that the listing cannot find.
+                raise RuntimeError(
+                    f"Onyx cannot add the bot to the selected private channel "
+                    f"'{channel['name']}', so it cannot list the channel's "
+                    "messages."
+                )
+            return opened
 
         yield from _get_all_doc_ids(
             slack_client=slack_client,
@@ -2226,8 +2252,8 @@ class SlackConnector(
             raise UnexpectedValidationError(
                 f"Unexpected Slack error '{slack_error}' during settings validation."
             )
-        except ConnectorValidationError as e:
-            raise e
+        except (ConnectorValidationError, InconclusiveValidationError):
+            raise
         except Exception as e:
             raise UnexpectedValidationError(
                 f"Unexpected error during Slack settings validation: {e}"

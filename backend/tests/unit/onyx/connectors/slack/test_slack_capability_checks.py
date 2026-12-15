@@ -52,6 +52,7 @@ from onyx.connectors.slack.source_operations import (
     SlackChannelsPage,
     SlackChannelVariant,
     SlackHistoryPage,
+    SlackResponseMetadata,
     SlackTeamsPage,
     SlackUsersPage,
 )
@@ -717,7 +718,7 @@ def test_grid_workspace_lookup_follows_the_cursor_past_an_empty_page() -> None:
     gateway = _grid_gateway()
     gateway.list_teams.side_effect = tracked_pages(
         [
-            SlackTeamsPage(teams=[]),
+            _empty_teams_page(next_cursor="next"),
             SlackTeamsPage(teams=[{"id": "T2"}]),
         ],
         [],
@@ -737,17 +738,38 @@ def test_grid_workspace_lookup_follows_the_cursor_past_an_empty_page() -> None:
     assert output.summary == "Found private channel #secret"
 
 
+def _empty_teams_page(next_cursor: str = "") -> SlackTeamsPage:
+    return SlackTeamsPage(
+        teams=[], response_metadata=SlackResponseMetadata(next_cursor=next_cursor)
+    )
+
+
 def test_grid_workspace_lookup_beyond_its_page_bound_is_inconclusive() -> None:
-    """Verifies that a bounded lookup that found no workspace, while Slack has
-    more pages, is not reported as an org without workspaces."""
+    """Verifies that a bounded lookup that found no workspace, while the last
+    page it read points to a next page, is not reported as an org without
+    workspaces, and does not read a page past its bound."""
     gateway = _grid_gateway()
+    consumed: list[Any] = []
     gateway.list_teams.side_effect = tracked_pages(
-        [SlackTeamsPage(teams=[]) for _ in range(_TEAM_COUNT_PAGE_LIMIT)]
+        [_empty_teams_page(next_cursor="next") for _ in range(_TEAM_COUNT_PAGE_LIMIT)]
         + [SlackTeamsPage(teams=[{"id": "T9"}])],
-        [],
+        consumed,
     )
 
     with pytest.raises(InconclusiveValidationError, match="has more pages"):
+        _run("slack_private_channel_listing", _context(gateway))
+    assert len(consumed) == _TEAM_COUNT_PAGE_LIMIT
+
+
+def test_grid_workspace_lookup_ending_on_an_empty_page_finds_no_workspace() -> None:
+    """Verifies that an empty last page without a cursor means that Slack
+    lists no workspace for the org."""
+    gateway = _grid_gateway()
+    gateway.list_teams.side_effect = tracked_pages(
+        [_empty_teams_page(next_cursor="next"), _empty_teams_page()], []
+    )
+
+    with pytest.raises(InconclusiveValidationError, match="no workspaces"):
         _run("slack_private_channel_listing", _context(gateway))
 
 

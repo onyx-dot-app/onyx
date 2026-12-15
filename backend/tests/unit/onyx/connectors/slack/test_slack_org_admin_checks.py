@@ -13,6 +13,7 @@ from onyx.configs.constants import DocumentSource
 from onyx.connectors.capability_checks.models import (
     MAX_FINDING_OPTIONS,
     CapabilityCheckContext,
+    CapabilityCheckStatus,
     CheckOutput,
     OptionsFinding,
 )
@@ -25,7 +26,10 @@ from onyx.connectors.exceptions import (
     InsufficientPermissionsError,
     NothingToCheckError,
 )
-from onyx.connectors.slack.capability_checks import build_slack_indexing_checks
+from onyx.connectors.slack.capability_checks import (
+    _PRIVATE_EXPOSURE_ADVISORY,
+    build_slack_indexing_checks,
+)
 from onyx.connectors.slack.source_operations import (
     SlackAuthTestResponse,
     SlackChannelsPage,
@@ -206,11 +210,16 @@ class TestSignInAsOrgAdmin:
             _run(_AUTH_CHECK_ID, _context(gateway))
         assert "admin.conversations:read`" not in str(raised.value)
 
-    def test_no_scope_header_is_inconclusive(self) -> None:
+    def test_no_scope_header_is_partial(self) -> None:
         gateway = _org_gateway(_admin_auth(granted_scopes=None))
 
-        with pytest.raises(InconclusiveValidationError):
-            _run(_AUTH_CHECK_ID, _context(gateway))
+        output = _run(_AUTH_CHECK_ID, _context(gateway))
+
+        assert output is not None
+        assert output.partial
+        assert output.description is not None
+        assert "Org Admin token" in output.description
+        assert "bot token" not in output.description
 
     def test_passes(self) -> None:
         output = _run(_AUTH_CHECK_ID, _context(_org_gateway()))
@@ -232,12 +241,46 @@ class TestSignInAsOrgAdmin:
         with pytest.raises(InsufficientPermissionsError, match=scope):
             _run(_AUTH_CHECK_ID, _context(gateway))
 
-    def test_no_bot_scope_header_is_inconclusive(self) -> None:
+    def test_no_bot_scope_header_is_partial(self) -> None:
         gateway = _org_gateway()
         gateway.check_auth.return_value = auth_response(enterprise_id="E1")
 
-        with pytest.raises(InconclusiveValidationError, match="bot token"):
-            _run(_AUTH_CHECK_ID, _context(gateway))
+        output = _run(_AUTH_CHECK_ID, _context(gateway))
+
+        assert output is not None
+        assert output.partial
+        assert output.description is not None
+        assert "bot token" in output.description
+        assert "Org Admin token" not in output.description
+
+    @pytest.mark.parametrize("header_missing_for", ["org_admin", "bot"])
+    def test_a_missing_scope_header_keeps_the_access_advisory(
+        self, header_missing_for: str
+    ) -> None:
+        """The private channel search depends on the sign-in, and only the
+        search warns that every user can read the private messages. Slack not
+        reporting the scopes must not skip it."""
+        gateway = _org_gateway(
+            _admin_auth(granted_scopes=None)
+            if header_missing_for == "org_admin"
+            else None
+        )
+        if header_missing_for == "bot":
+            gateway.check_auth.return_value = auth_response(enterprise_id="E1")
+        gateway.search_org_private_channels.side_effect = page_side_effect(
+            SlackOrgChannelsPage(conversations=[], total_count=0)
+        )
+
+        sign_in, search = run_capability_checks(
+            [_CHECKS_BY_ID[_AUTH_CHECK_ID], _CHECKS_BY_ID[_LISTING_CHECK_ID]],
+            _context(gateway, access_type=AccessType.PUBLIC),
+        )
+
+        assert sign_in.status == CapabilityCheckStatus.INCOMPLETE
+        assert search.status == CapabilityCheckStatus.PASSED
+        assert [advisory.message for advisory in search.advisories] == [
+            _PRIVATE_EXPOSURE_ADVISORY
+        ]
 
 
 class TestSearchPrivateChannels:
@@ -426,30 +469,23 @@ class TestChannelChecksWithOrgAdmin:
         gateway.search_org_private_channels.side_effect = pages
 
     @pytest.mark.parametrize("error", _SEARCH_ERRORS)
-    def test_a_search_error_keeps_the_selected_channels_found_before_it(
+    def test_a_search_error_leaves_only_the_missing_channels_unverified(
         self, error: Callable[[], Exception]
     ) -> None:
-        gateway = self._gateway()
-        self._search_fails_after_first_page(gateway, error)
-        context = _context(gateway, connector_specific_config={"channels": ["secret"]})
-
-        output = _run("slack_configured_channels_visible", context)
-
-        assert output is not None
-        assert output.summary == "All 1 selected channel found"
-
-    @pytest.mark.parametrize("error", _SEARCH_ERRORS)
-    def test_a_search_error_leaves_the_missing_channels_unverified(
-        self, error: Callable[[], Exception]
-    ) -> None:
+        """The search finds ``secret`` on its first page and fails on the
+        next one, so only ``later`` is not verified."""
         gateway = self._gateway()
         self._search_fails_after_first_page(gateway, error)
         context = _context(
             gateway, connector_specific_config={"channels": ["secret", "later"]}
         )
 
-        with pytest.raises(InconclusiveValidationError, match="later"):
+        with pytest.raises(InconclusiveValidationError) as raised:
             _run("slack_configured_channels_visible", context)
+        assert raised.value.description is not None
+        assert raised.value.description.endswith(
+            "Not verified: later. The Org Admin rows show why."
+        )
 
     @pytest.mark.parametrize("error", _SEARCH_ERRORS)
     def test_a_failed_search_keeps_the_public_channels(

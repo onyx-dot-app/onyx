@@ -549,6 +549,13 @@ def slack_api_error_detail(error: SlackApiError) -> SourceApiError | None:
     return detail
 
 
+def slack_api_error_status(error: SlackApiError) -> int | None:
+    """The HTTP status of a ``SlackApiError``. None when it carries no
+    ``SlackResponse``."""
+    response = error.response
+    return response.status_code if isinstance(response, SlackResponse) else None
+
+
 _PageT = TypeVar("_PageT", bound=SlackPage)
 _ResponseT = TypeVar("_ResponseT", bound=SlackResponseModel)
 

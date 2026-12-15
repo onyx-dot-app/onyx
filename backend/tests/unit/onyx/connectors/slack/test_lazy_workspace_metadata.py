@@ -15,9 +15,10 @@ import pytest
 
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
+    InconclusiveValidationError,
     InsufficientPermissionsError,
 )
-from onyx.connectors.slack.connector import SlackConnector
+from onyx.connectors.slack.connector import _TEAM_LOOKUP_PAGE_LIMIT, SlackConnector
 from onyx.connectors.slack.source_operations import SlackApiError
 
 _AUTH_NON_GRID = {"url": "https://workspace.slack.com"}
@@ -279,6 +280,24 @@ class TestLazyGridResolution:
 
         with pytest.raises(ConnectorValidationError, match="no workspace"):
             connector.validate_connector_settings()
+        fast_client.conversations_list.assert_not_called()
+
+    def test_validation_beyond_the_team_page_bound_is_inconclusive(self) -> None:
+        """Workspaces can come after the page bound, so validation does not
+        say that the org has none, and sends no request without a
+        ``team_id``."""
+        connector, _, fast_client = _connector()
+        fast_client.auth_test.return_value = _slack_response(
+            {"ok": True, "enterprise_id": "E1"}
+        )
+        fast_client.auth_teams_list.side_effect = [
+            _slack_response({"teams": [], "response_metadata": {"next_cursor": "n"}})
+            for _ in range(_TEAM_LOOKUP_PAGE_LIMIT)
+        ] + [_slack_response({"teams": [{"id": "T9"}]})]
+
+        with pytest.raises(InconclusiveValidationError, match="has more pages"):
+            connector.validate_connector_settings()
+        assert fast_client.auth_teams_list.call_count == _TEAM_LOOKUP_PAGE_LIMIT
         fast_client.conversations_list.assert_not_called()
 
     def test_validation_surfaces_missing_users_scope(self) -> None:
