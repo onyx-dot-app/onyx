@@ -20,10 +20,12 @@ from typing_extensions import override
 from onyx.agents.tools import ToolInvocation, ToolProgress
 from onyx.db.chat import get_chat_session_by_id
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.enums import QuestionOutcome
 from onyx.db.models import User
 from onyx.db.question_request import (
     create_question_request__no_commit,
     list_connect_requests,
+    resolve_question_requests__no_commit,
 )
 from onyx.integrations.chat_tools import chat_integration_ids
 from onyx.integrations.directory import directory_entries, rank_entries
@@ -240,11 +242,14 @@ def _open_offer(
     proactive: bool = False,
 ) -> ConnectionOffer | None:
     """Open a connect request on the response of the run that made the call
-    for each entry that needs an action from the user: not one that is
-    connected and loaded in this chat, nor one whose card the chat already
-    shows. The call does not wait for them; its progress reports them, so
-    that their cards show at once. None when no entry needs a card; a call
-    outside a run opens no requests."""
+    for each entry that needs an action from the user, not one that is
+    connected and loaded in this chat. The new request replaces the chat's
+    open requests of the same app, which end as CANCELLED, so the chat has at
+    most one open card per app, the newest. A replaced card that the task
+    needed keeps the new one needed (not proactive). The call does not wait
+    for them; its progress reports them, so that their cards show at once.
+    None when no entry needs a card; a call outside a run opens no
+    requests."""
     carded = [
         entry
         for entry in entries
@@ -261,13 +266,25 @@ def _open_offer(
         if invocation.in_program
         else invocation.call_id
     )
+    carded_ids = {entry.id for entry in carded}
     with get_session_with_current_tenant() as db_session:
-        shown = {
-            _entry_id(ConnectTarget.model_validate(request.questions[0]["connect"]))
-            for request in list_connect_requests(
-                db_session, turn.chat_session_id, open_only=True
+        replaced: dict[str, list[tuple[UUID, ConnectTarget]]] = {}
+        for request in list_connect_requests(
+            db_session, turn.chat_session_id, open_only=True
+        ):
+            target = ConnectTarget.model_validate(request.questions[0]["connect"])
+            if (entry_id := _entry_id(target)) in carded_ids:
+                replaced.setdefault(entry_id, []).append((request.id, target))
+        if replaced:
+            resolve_question_requests__no_commit(
+                db_session,
+                QuestionOutcome.CANCELLED,
+                question_request_ids=[
+                    request_id
+                    for requests in replaced.values()
+                    for request_id, _ in requests
+                ],
             )
-        }
         requests = {
             str(uuid4()): ToolQuestion(
                 id=CONNECT_QUESTION_ID,
@@ -289,11 +306,13 @@ def _open_offer(
                     name=entry.name,
                     needs_admin=entry.state is DirectoryState.NOT_AVAILABLE,
                     scopes=list(scopes),
-                    proactive=proactive,
+                    proactive=proactive
+                    and all(
+                        target.proactive for _, target in replaced.get(entry.id, [])
+                    ),
                 ),
             )
             for entry in carded
-            if entry.id not in shown
         }
         for request_id, question in requests.items():
             create_question_request__no_commit(
@@ -306,14 +325,11 @@ def _open_offer(
                 questions=[question.model_dump(mode="json")],
             )
         db_session.commit()
-    if requests:
-        invocation.update(
-            ToolProgress(
-                details=OpenedConnectRequests(
-                    tool_call_id=tool_call_id, requests=requests
-                )
-            )
+    invocation.update(
+        ToolProgress(
+            details=OpenedConnectRequests(tool_call_id=tool_call_id, requests=requests)
         )
+    )
     return ConnectionOffer(
         apps=carded, scopes=list(scopes), question_request_ids=list(requests)
     )

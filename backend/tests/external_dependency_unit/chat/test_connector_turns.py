@@ -462,7 +462,7 @@ def test_connect_after_the_turn_starts_a_follow_up_with_the_connected_line(
     ]
 
 
-def test_an_app_with_an_open_card_gets_no_second_card(
+def test_a_new_offer_of_an_app_replaces_its_open_card(
     db_session: Session, chat: tuple[User, ChatSession], orders: Integration
 ) -> None:
     user, session = chat
@@ -478,8 +478,16 @@ def test_an_app_with_an_open_card_gets_no_second_card(
         "Show my orders",
         code_mode=False,
     )
-    # `_offer` finds the chat's one card.
-    assert _offer(db_session, session).tool_call_id == "offer"
+    db_session.expire_all()
+    cards = db_session.scalars(
+        select(QuestionRequest)
+        .where(QuestionRequest.chat_session_id == session.id)
+        .order_by(QuestionRequest.created_at, QuestionRequest.id)
+    ).all()
+    assert [(card.tool_call_id, card.outcome) for card in cards] == [
+        ("offer", QuestionOutcome.CANCELLED),
+        ("again", None),
+    ]
 
 
 def test_connect_answers_the_chats_other_cards_of_the_app(

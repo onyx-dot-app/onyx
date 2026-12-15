@@ -464,6 +464,25 @@ test("waiting approvals and questions show before newer app offers", async () =>
   jest.restoreAllMocks();
 });
 
+test("only the newest card of an app shows", async () => {
+  jest
+    .spyOn(global, "fetch")
+    .mockImplementation(
+      async () => new Response(JSON.stringify([]), { status: 200 })
+    );
+  showChat([
+    question(1, null, [2]),
+    answer(2, 1, [connectOffer("older"), connectOffer("newer")]),
+  ]);
+  renderDock();
+
+  expect(await screen.findByTestId("tool-connect-card")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: /Next/ })
+  ).not.toBeInTheDocument();
+  jest.restoreAllMocks();
+});
+
 test("names the model of each answer in a multi-model turn", () => {
   showChat([
     question(1, null, [2, 3]),

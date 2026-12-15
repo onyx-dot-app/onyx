@@ -698,7 +698,11 @@ An offer of a connectable app that the chat does not load is refused, since
 its Connect would be refused. An offer opens a connect request for each app
 that needs an action
 (`tools/tool_implementations/connectors/connector_tools.py:_open_offer`): an app that is connected and loaded in the
-chat gets none, and neither does an app whose card the chat shows. Each is a
+chat gets none. A new request replaces the chat's open requests of the
+same app, which end as `CANCELLED` and show no step, so the chat has at most
+one open card per app, the newest; it stays needed (not proactive) when a
+replaced card was needed. The requests dock shows only the newest open card
+of each app. Each is a
 `question_request` row of the response of the run that made the call
 (`ToolInvocation.run_id`, which a program's call takes from its program's
 call, so a subagent's card belongs to the subagent's response) with one question, `CONNECT_QUESTION_ID`, the

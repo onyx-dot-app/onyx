@@ -16,6 +16,7 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from onyx.agents.models import RunFailure, RunFailureKind, RunStatus
+from onyx.agents.tools import ToolInvocation
 from onyx.background.celery.tasks.scheduled_tasks.tasks import (
     NO_RESPONSE_OLDER_THAN,
     _cancel_parked_runs,
@@ -87,7 +88,12 @@ from onyx.db.scheduled_task import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.connection_models import ConnectionSecret
-from onyx.integrations.models import ActionSettings, EffectivePolicy
+from onyx.integrations.models import (
+    ActionSettings,
+    DirectoryEntry,
+    DirectoryState,
+    EffectivePolicy,
+)
 from onyx.integrations.policy import (
     chat_integrations,
     chat_session_integrations,
@@ -110,6 +116,10 @@ from onyx.server.query_and_chat.models import (
 )
 from onyx.server.query_and_chat.streaming_models import APPROVAL_EXPIRED
 from onyx.tools.models import IntegrationLinkConfiguration
+from onyx.tools.tool_implementations.connectors.connector_tools import (
+    ConnectorTurn,
+    _open_offer,
+)
 from onyx.tools.tool_implementations.question.models import (
     CONNECT_QUESTION_ID,
     CONNECTED_LABEL,
@@ -1719,6 +1729,65 @@ def test_a_follow_up_turn_fails_while_an_earlier_needed_card_is_unanswered(
     assert run.status == ScheduledTaskRunStatus.FAILED
     assert run.error_class == ScheduledTaskErrorClass.NEEDS_INTEGRATION
     assert run.error_detail == "GitHub"
+
+
+def test_a_new_offer_replaces_the_open_card_of_its_app(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    """A later offer of the app closes the run's open card of it and opens
+    the newest one, which stays needed although the later offer was
+    unprompted; the run fails on that card alone."""
+    task = _task(db_session, owner)
+    run, response = _run_with_response(db_session, task, RunStatus.COMPLETE)
+    db_session.flush()
+    _connect_card(db_session, response, "Linear")
+    db_session.commit()
+    _open_offer(
+        ConnectorTurn(owner, response.chat_session_id, []),
+        ToolInvocation(
+            call_id="again",
+            arguments={},
+            cancellation=CancellationSignal(),
+            update=lambda _: None,
+            run_id=str(response.id),
+        ),
+        [
+            DirectoryEntry(
+                id="integration:1",
+                name="Linear",
+                description="",
+                sample_tools=[],
+                state=DirectoryState.NOT_CONNECTED,
+                enabled_in_chat=False,
+                available_in_chat=True,
+                may_suggest_unprompted=True,
+                integration_id=1,
+                catalog_key=None,
+            )
+        ],
+        [],
+        proactive=True,
+    )
+    sync_chat_run__no_commit(db_session, run)
+    db_session.commit()
+
+    db_session.expire_all()
+    cards = db_session.scalars(
+        select(QuestionRequest)
+        .where(QuestionRequest.chat_session_id == response.chat_session_id)
+        .order_by(QuestionRequest.created_at, QuestionRequest.id)
+    ).all()
+    assert [
+        (card.tool_call_id.startswith("call-"), card.outcome) for card in cards
+    ] == [
+        (True, QuestionOutcome.CANCELLED),
+        (False, None),
+    ]
+    assert not ConnectTarget.model_validate(cards[1].questions[0]["connect"]).proactive
+    assert run.status == ScheduledTaskRunStatus.FAILED
+    assert run.error_detail == "Linear"
 
 
 @pytest.mark.parametrize(

@@ -96,8 +96,8 @@ class PluginOfferResult(BaseModel):
 class ConnectionOffer(BaseModel):
     """The apps that an offer shows a connect card for, the scopes that a
     new sign-in asks for, and the connect requests (`question_request.id`)
-    that it opened. An app whose card the chat already shows gets no new
-    request."""
+    that it opened. Each request replaces the chat's open card of its
+    app."""
 
     apps: list[DirectoryEntry]
     scopes: list[str] = []

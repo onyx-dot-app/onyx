@@ -67,6 +67,7 @@ from onyx.tools.tool_implementations.connectors.connector_tools import (
     SearchPluginsTool,
     SuggestConnectorsTool,
     SuggestPluginsTool,
+    _open_offer,
 )
 from onyx.tools.tool_implementations.connectors.models import SuggestPluginsArguments
 from onyx.tracing.flows import LLMFlow
@@ -176,6 +177,44 @@ def test_an_integration_connected_during_the_turn_counts_as_loaded() -> None:
         tools.add([connected])
         directory.entries()
     assert seen == [set(), {7}]
+
+
+def test_a_new_offer_replaces_the_open_card_of_its_app() -> None:
+    """The chat's open card of the app ends, and the new one stays needed
+    when the old one was, although the new offer is unprompted."""
+    module = "onyx.tools.tool_implementations.connectors.connector_tools"
+    open_card = MagicMock(
+        id=uuid4(),
+        questions=[
+            {"connect": {"integration_id": 1, "name": "GitHub", "proactive": False}}
+        ],
+    )
+    created: list[dict] = []
+    invocation = _invocation({})
+    invocation.run_id = "10"
+    with (
+        patch(
+            f"{module}.get_session_with_current_tenant",
+            return_value=nullcontext(MagicMock()),
+        ),
+        patch(f"{module}.list_connect_requests", return_value=[open_card]),
+        patch(f"{module}.resolve_question_requests__no_commit") as resolve,
+        patch(
+            f"{module}.create_question_request__no_commit",
+            side_effect=lambda *_, questions, **__: created.extend(questions),
+        ),
+    ):
+        _open_offer(
+            ConnectorTurn(MagicMock(), uuid4(), []),
+            invocation,
+            [GITHUB],
+            [],
+            proactive=True,
+        )
+    assert resolve.call_args.kwargs["question_request_ids"] == [open_card.id]
+    [card] = created
+    assert card["connect"]["integration_id"] == 1
+    assert card["connect"]["proactive"] is False
 
 
 def _tools(family: ToolFamily, turn: ConnectorTurn) -> list:

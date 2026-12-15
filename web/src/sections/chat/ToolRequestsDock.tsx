@@ -64,12 +64,21 @@ function ChatRequestsDock({
   const t = useTranslations("chat.requestsDock");
   const waiting = useWaitingToolRequests();
   // A connect card does not pause its response, so the requests that do
-  // come first.
+  // come first. A new offer of an app replaces its older card, so only the
+  // newest card of each app shows, also before the replacement is saved.
   const requests = useMemo(() => {
     const newestFirst = [...waiting].reverse();
+    const apps = new Set<string>();
     return [
       ...newestFirst.filter((request) => request.kind !== "connect"),
-      ...newestFirst.filter((request) => request.kind === "connect"),
+      ...newestFirst.filter((request) => {
+        if (request.kind !== "connect") return false;
+        const target = connectTarget(request.request);
+        const app = `${target?.integration_id ?? ""}:${target?.catalog_key ?? ""}`;
+        if (apps.has(app)) return false;
+        apps.add(app);
+        return true;
+      }),
     ];
   }, [waiting]);
   const ids = requests.map((request) => request.id);
