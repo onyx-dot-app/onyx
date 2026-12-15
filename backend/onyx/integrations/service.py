@@ -497,10 +497,9 @@ def catalog_sign_in_scopes(
     user: User, key: str, product_keys: Sequence[str]
 ) -> list[str]:
     """The scopes that a sign-in with the organization's own client asks
-    for, for these products of a catalog entry. The servers publish them, so
-    this asks the servers, as the sign-in does (`mcp_sign_in_scopes`). An
-    admin copies the list, so a server that cannot be read fails it. Only a
-    user who can set up the entry reads it."""
+    for, for these products of a catalog entry, as the sign-in reads them
+    (`mcp_sign_in_scopes`). An admin copies the list, so a server that cannot
+    be read fails it. Only a user who can set up the entry reads it."""
     entry = _catalog_entry(key)
     if not _can_set_up(user, entry):
         raise OnyxError(
@@ -515,7 +514,7 @@ def catalog_sign_in_scopes(
             OnyxErrorCode.INVALID_INPUT,
             f"{entry.name} has no product {', '.join(unknown)}.",
         )
-    return mcp_sign_in_scopes([urls[product] for product in chosen], None, strict=True)
+    return mcp_sign_in_scopes([urls[product] for product in chosen], strict=True)
 
 
 def catalog_views(user: User) -> list[CatalogIntegrationView]:

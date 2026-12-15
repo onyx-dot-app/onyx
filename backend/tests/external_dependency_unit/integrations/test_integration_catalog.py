@@ -90,6 +90,7 @@ from onyx.integrations.policy import resolve_action_policies
 from onyx.integrations.service import (
     admin_actions,
     admin_detail,
+    catalog_sign_in_scopes,
     catalog_views,
     create_integration__no_commit,
     get_member_integration,
@@ -150,6 +151,7 @@ MOCK_VENDOR_SCRIPT = (
     / "mcp_test_server"
     / "run_mock_mcp_vendor.py"
 )
+SEND_SCOPE = "mock.mail.send"
 CLIENT_ID = "mock-vendor-client"
 CLIENT_SECRET = "mock-vendor-secret"
 GOOGLE = "google_workspace"
@@ -227,7 +229,9 @@ def _google_at_the_vendor(
             update={
                 "products": tuple(
                     product.model_copy(
-                        update={"url": urls.get(product.key, product.url)}
+                        update={"url": urls[product.key], "scopes": None}
+                        if product.key in urls
+                        else {}
                     )
                     for product in google.products
                 )
@@ -365,13 +369,17 @@ def _onyx_google(monkeypatch: pytest.MonkeyPatch, vendor: str) -> None:
         google.model_copy(
             update={
                 "authorization_server": vendor,
-                "onyx_client_scopes": ("mock.mail.read",),
                 "products": tuple(
                     product.model_copy(
                         update={
                             "url": urls.get(product.key, product.url),
                             "default_on": product.key in urls,
                             "onyx_client": product.key == "gmail",
+                            "scopes": (
+                                ("mock.mail.read",)
+                                if product.key == "gmail"
+                                else product.scopes
+                            ),
                         }
                     )
                     for product in google.products
@@ -839,6 +847,72 @@ def test_a_scope_that_no_sign_in_asks_for_gives_an_error_and_no_reconnect(
     )
 
 
+def _declare_scopes(monkeypatch: pytest.MonkeyPatch, **scopes: tuple[str, ...]) -> None:
+    """Give these products of the Google entry the scopes that their tools
+    need."""
+    google = integration_catalog.CATALOG[GOOGLE]
+    _use_google(
+        monkeypatch,
+        google.model_copy(
+            update={
+                "products": tuple(
+                    product.model_copy(
+                        update={"scopes": scopes.get(product.key, product.scopes)}
+                    )
+                    for product in google.products
+                )
+            }
+        ),
+    )
+
+
+def test_an_own_client_asks_for_exactly_the_declared_scopes_that_setup_shows(
+    db_session: Session, admin: User, vendor: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Gmail, the sign-in server, publishes mock.mail.read, which it does not
+    # declare.
+    _declare_scopes(monkeypatch, gmail=("mock.mail.send",), drive=("mock.files.read",))
+    integration = _create(db_session, admin, _products())
+
+    params = _sign_in(db_session, vendor, integration, admin)
+
+    assert params["scope"].split() == ["mock.mail.send", "mock.files.read"]
+    assert catalog_sign_in_scopes(admin, GOOGLE, ["gmail", "drive"]) == [
+        "mock.mail.send",
+        "mock.files.read",
+    ]
+
+
+def test_a_declared_scope_that_the_grant_lacks_asks_for_one_reconnect(
+    db_session: Session, admin: User, vendor: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _declare_scopes(monkeypatch, gmail=("mock.mail.read",), drive=("mock.files.read",))
+    integration = _create(db_session, admin, _products())
+    params = _sign_in(db_session, vendor, integration, admin)
+    assert params["scope"].split() == ["mock.mail.read", "mock.files.read"]
+    _declare_scopes(monkeypatch, gmail=("mock.mail.read", SEND_SCOPE))
+
+    result = _run(
+        _tools(db_session, integration, admin)["Gmail__send_message"],
+        to="a@example.com",
+        body="hi",
+    )
+
+    assert result.is_error
+    assert (
+        _connection_status(db_session, integration, admin)
+        is IntegrationConnectionStatus.NEEDS_RECONNECT
+    )
+    params = _sign_in(db_session, vendor, integration, admin)
+    assert params["scope"].split() == ["mock.mail.read", SEND_SCOPE, "mock.files.read"]
+    result = _run(
+        _tools(db_session, integration, admin)["Gmail__send_message"],
+        to="a@example.com",
+        body="hi",
+    )
+    assert not result.is_error
+
+
 def test_a_product_that_comes_on_loads_the_tools_it_can_with_no_sign_in(
     db_session: Session,
     admin: User,
@@ -1168,15 +1242,16 @@ def test_admin_states_and_the_required_flag(
     assert states()[off_one.id] == (IntegrationAvailability.OFF, None)
     assert member_view(admin, required, db_session).access.required
 
-    # A product that the catalog later takes off Onyx's own client.
+    # A product that the catalog later takes off Onyx's own client, which
+    # still serves another product.
     google = integration_catalog.CATALOG[GOOGLE]
     _use_google(
         monkeypatch,
         google.model_copy(
             update={
                 "products": tuple(
-                    product.model_copy(update={"onyx_client": False})
-                    if product.key == "gmail"
+                    product.model_copy(update={"onyx_client": product.key == "docs"})
+                    if product.key in ("gmail", "docs")
                     else product
                     for product in google.products
                 )

@@ -99,6 +99,20 @@ To change the OAuth client later, open the **Configuration** tab of the app and 
       </Step>
       <Step title="Add the scopes (External apps)">
         If you selected **External**, add the scopes. The setup page lists the **Scopes Onyx Will Request** for the selected apps. Click its copy button. On the **Data Access** page, select **Add or remove scopes**, paste the scopes under **Manually add scopes**, and save. Without them, Google shows users an unverified-app warning. For an **Internal** app, this step is optional. If you change the selected apps, add the scopes again.
+
+        Onyx asks only for the scopes that the tools of each app need:
+
+        | App | Scopes |
+        | --- | --- |
+        | Gmail | `gmail.modify`, `gmail.settings.basic` |
+        | Drive | `drive` |
+        | Docs | `documents` |
+        | Sheets | `spreadsheets` |
+        | Slides | `presentations` |
+        | Calendar | `calendar.events`, `calendar.calendarlist.readonly`, `calendar.freebusy` |
+        | Tasks | `tasks` |
+
+        Each scope starts with `https://www.googleapis.com/auth/`.
       </Step>
       <Step title="Create the OAuth client">
         Create an OAuth client of the **Web application** type, and select **Use this client for an AI-powered agent**. Without this setting, each tool call fails. Add the Onyx redirect URI to the **Authorized redirect URIs** of the client.
