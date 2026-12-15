@@ -793,6 +793,12 @@ test("saves the sign-in settings", async () => {
   expect(
     view.getByPlaceholderText(copy.signIn.oauth.clientSecretSaved)
   ).toBeInTheDocument();
+  // A stored client without a method shows the request body.
+  expect(
+    view.getByRole("combobox", {
+      name: copy.signIn.oauth.clientAuthentication.title,
+    })
+  ).toHaveValue(copy.signIn.oauth.clientAuthentication.body);
   await u.clear(scopes);
   await u.type(scopes, "read write");
   await u.click(
@@ -815,6 +821,7 @@ test("saves the sign-in settings", async () => {
         scopes: ["read", "write"],
         additional_params: null,
         pkce: null,
+        token_endpoint_auth_method: "client_secret_post",
         client_id: "client-1",
         client_secret: null,
       },
@@ -2255,6 +2262,7 @@ test("client credentials get a new organization token and cannot disconnect", as
       scopes: ["mcp:tools"],
       additional_params: null,
       pkce: null,
+      token_endpoint_auth_method: null,
       client_id: "client-1",
       has_client_secret: true,
     },
@@ -2582,6 +2590,7 @@ test("keeps the other headers and the OAuth options in a sign-in change", async 
         ...makeDetail().oauth_client!,
         additional_params: { audience: "api" },
         pkce: true,
+        token_endpoint_auth_method: "client_secret_basic",
       },
     }),
     [`PATCH ${URL_DETAIL}`]: makeDetail(),
@@ -2594,6 +2603,11 @@ test("keeps the other headers and the OAuth options in a sign-in change", async 
   const scopes = await view.findByRole("textbox", {
     name: copy.signIn.oauth.scopes.title,
   });
+  expect(
+    view.getByRole("combobox", {
+      name: copy.signIn.oauth.clientAuthentication.title,
+    })
+  ).toHaveValue(copy.signIn.oauth.clientAuthentication.basic);
   await u.type(scopes, " write");
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
   await confirmSignInChange(u);
@@ -2603,9 +2617,46 @@ test("keeps the other headers and the OAuth options in a sign-in change", async 
         scopes: ["read", "write"],
         additional_params: { audience: "api" },
         pkce: true,
+        token_endpoint_auth_method: "client_secret_basic",
       },
     })
   );
+});
+
+test("a change from HTTP Basic to Request body saves with no reconnect warning", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: makeDetail({
+      oauth_client: {
+        ...makeDetail().oauth_client!,
+        token_endpoint_auth_method: "client_secret_basic",
+      },
+    }),
+    [`PATCH ${URL_DETAIL}`]: makeDetail(),
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  await u.click(
+    await view.findByRole("combobox", {
+      name: copy.signIn.oauth.clientAuthentication.title,
+    })
+  );
+  await u.click(
+    screen.getByRole("option", {
+      name: copy.signIn.oauth.clientAuthentication.body,
+    })
+  );
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toMatchObject({
+      oauth_client: { token_endpoint_auth_method: "client_secret_post" },
+    })
+  );
+  expect(
+    screen.queryByText(detailCopy.configuration.signIn.confirm.title)
+  ).not.toBeInTheDocument();
 });
 
 test("keeps every saved header when the API key header changes", async () => {
@@ -2705,7 +2756,10 @@ const GOOGLE_ENTRY: CatalogIntegrationView = {
   redirect_uri: "https://onyx.example.com/oauth/callback",
   console_url: null,
   apis_to_enable: [],
-  setup_steps: [{ text: "Create an OAuth client.", url: null }],
+  setup_steps: [
+    { text: "Create an OAuth client.", url: null },
+    { text: "Add this redirect URI.", url: null, shows: "redirect_uri" },
+  ],
   enable_command: null,
   can_set_up: false,
   can_set_up_personally: false,
@@ -2732,9 +2786,9 @@ function googleDetail(clientId: string | null) {
           reason: null,
         },
         {
-          key: "chat",
-          name: "Chat",
-          url: "https://chatmcp.googleapis.com/mcp/v1",
+          key: "drive",
+          name: "Drive",
+          url: "https://drivemcp.googleapis.com/mcp/v1",
           enabled: false,
           mcp_server_id: null,
           allowed: clientId !== null,
@@ -2750,11 +2804,34 @@ function googleDetail(clientId: string | null) {
       scopes: null,
       additional_params: null,
       pkce: null,
+      token_endpoint_auth_method: null,
       client_id: clientId,
       has_client_secret: clientId !== null,
     },
   });
 }
+
+const GOOGLE_ENTRY_PRODUCTS: CatalogIntegrationView = {
+  ...GOOGLE_ENTRY,
+  products: [
+    {
+      key: "gmail",
+      name: "Gmail",
+      url: "https://gmailmcp.googleapis.com/mcp/v1",
+      default_on: true,
+      allowed: true,
+      reason: null,
+    },
+    {
+      key: "drive",
+      name: "Drive",
+      url: "https://drivemcp.googleapis.com/mcp/v1",
+      default_on: true,
+      allowed: false,
+      reason: "needs_own_client",
+    },
+  ],
+};
 
 test("a catalog integration on Onyx's own client switches to the organization's own client", async () => {
   const fetchMock = mockFetch({
@@ -2762,7 +2839,7 @@ test("a catalog integration on Onyx's own client switches to the organization's 
     [`PATCH ${URL_DETAIL}`]: googleDetail("own-id"),
     [URL_ACTIONS]: NO_ACTIONS,
     "/api/admin/integrations": [],
-    "/api/integrations/catalog": [GOOGLE_ENTRY],
+    "/api/integrations/catalog": [GOOGLE_ENTRY_PRODUCTS],
   });
   const u = user();
   open("configuration");
@@ -2774,8 +2851,6 @@ test("a catalog integration on Onyx's own client switches to the organization's 
   });
   expect(ownClient).not.toBeChecked();
   expect(view.queryByLabelText(catalogCopy.client.id)).not.toBeInTheDocument();
-  // The page shows the app as one integration, with no product to pick.
-  expect(view.queryByRole("checkbox", { name: "Chat" })).toBeNull();
   expect(
     view.queryByText(copy.signIn.oauth.providerMode.title)
   ).not.toBeInTheDocument();
@@ -2799,7 +2874,11 @@ test("a catalog integration on Onyx's own client switches to the organization's 
 
   await u.type(view.getByLabelText(catalogCopy.client.id), "own-id");
   await u.type(view.getByLabelText(catalogCopy.client.secret), "own-secret");
-  // The own client can serve each product, so each one turns on.
+  // The own client makes Drive available, and the admin selects it.
+  await u.click(view.getByRole("button", { name: /1 app/ }));
+  const drive = view.getByRole("checkbox", { name: "Drive" });
+  expect(drive).not.toBeChecked();
+  await u.click(drive);
   await u.click(save);
   await confirmSignInChange(u);
 
@@ -2814,12 +2893,12 @@ test("a catalog integration on Onyx's own client switches to the organization's 
     config: {
       shape: "mcp_server",
       catalog_key: "google_workspace",
-      products: [{ key: "chat", enabled: true }],
+      products: [{ key: "drive", enabled: true }],
     },
   });
 });
 
-test("a save turns on a product that an older setup left off", async () => {
+test("a sign-in save keeps an app off that the admin left off", async () => {
   const fetchMock = mockFetch({
     [URL_DETAIL]: googleDetail("own-id"),
     [`PATCH ${URL_DETAIL}`]: googleDetail("own-id"),
@@ -2831,14 +2910,14 @@ test("a save turns on a product that an older setup left off", async () => {
   open("configuration");
   const view = await inPanel();
 
-  await u.click(await view.findByRole("button", { name: "Save the sign-in" }));
-
-  await confirmSignInChange(u);
+  await u.type(
+    await view.findByLabelText(copy.catalog.client.secret),
+    "secret-2"
+  );
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
 
   await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
-  expect(patchBodies(fetchMock)[0]).toMatchObject({
-    config: { products: [{ key: "chat", enabled: true }] },
-  });
+  expect(patchBodies(fetchMock)[0]).not.toHaveProperty("config");
 });
 
 test("a catalog integration that goes back to Onyx's own client turns off the products that the client cannot use", async () => {
@@ -2872,9 +2951,9 @@ test("a catalog integration that goes back to Onyx's own client turns off the pr
             reason: null,
           },
           {
-            key: "chat",
-            name: "Chat",
-            url: "https://chatmcp.googleapis.com/mcp/v1",
+            key: "drive",
+            name: "Drive",
+            url: "https://drivemcp.googleapis.com/mcp/v1",
             default_on: false,
             allowed: false,
             reason: "needs_own_client",
@@ -2901,7 +2980,227 @@ test("a catalog integration that goes back to Onyx's own client turns off the pr
     config: {
       shape: "mcp_server",
       catalog_key: "google_workspace",
-      products: [{ key: "chat", enabled: false }],
+      products: [{ key: "drive", enabled: false }],
+    },
+  });
+});
+
+test("an app that the admin left off stays off when the client becomes able to serve it", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: googleDetail(null),
+    [`PATCH ${URL_DETAIL}`]: googleDetail("own-id"),
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": [GOOGLE_ENTRY_PRODUCTS],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+
+  await u.click(
+    await view.findByRole("switch", { name: copy.catalog.ownClient.title })
+  );
+  await u.type(view.getByLabelText(copy.catalog.client.id), "own-id");
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
+
+  await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
+  expect(patchBodies(fetchMock)[0]).not.toHaveProperty("config");
+});
+
+test("a save takes the saved apps, so an app that it turned off stays off after another client change", async () => {
+  const product = (
+    key: string,
+    name: string,
+    enabled: boolean,
+    allowed: boolean
+  ) => ({
+    key,
+    name,
+    url: `https://${key}mcp.googleapis.com/mcp/v1`,
+    enabled,
+    mcp_server_id: enabled ? 1 : null,
+    allowed,
+    reason: allowed ? null : ("needs_own_client" as const),
+  });
+  const withProducts = (
+    detail: ReturnType<typeof googleDetail>,
+    products: ReturnType<typeof product>[]
+  ) =>
+    detail.config.shape === "mcp_server"
+      ? { ...detail, config: { ...detail.config, products } }
+      : detail;
+  const saved = withProducts(googleDetail(null), [
+    product("gmail", "Gmail", true, true),
+    product("docs", "Docs", false, true),
+    product("drive", "Drive", false, false),
+  ]);
+  let current = withProducts(googleDetail("own-id"), [
+    product("gmail", "Gmail", true, true),
+    product("docs", "Docs", true, true),
+    product("drive", "Drive", true, true),
+  ]);
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: () => current,
+    [`PATCH ${URL_DETAIL}`]: () => {
+      current = saved;
+      return saved;
+    },
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": [
+      {
+        ...GOOGLE_ENTRY_PRODUCTS,
+        products: [
+          ...GOOGLE_ENTRY_PRODUCTS.products,
+          {
+            key: "docs",
+            name: "Docs",
+            url: "https://docsmcp.googleapis.com/mcp/v1",
+            default_on: true,
+            allowed: true,
+            reason: null,
+          },
+        ],
+      },
+    ],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+
+  await u.click(await view.findByRole("button", { name: /3 apps/ }));
+  await u.click(view.getByRole("checkbox", { name: "Docs" }));
+  const ownClient = view.getByRole("switch", {
+    name: copy.catalog.ownClient.title,
+  });
+  await u.click(ownClient);
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
+  await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
+
+  // The saved sign-in replaces the card, so find its switch again.
+  const savedSwitch = () =>
+    view.getByRole("switch", { name: copy.catalog.ownClient.title });
+  await waitFor(() => expect(savedSwitch()).not.toBeChecked());
+  await u.click(savedSwitch());
+  expect(savedSwitch()).toBeChecked();
+  expect(
+    await view.findByRole("checkbox", { name: "Drive" })
+  ).not.toBeChecked();
+  expect(view.getByRole("checkbox", { name: "Gmail" })).toBeChecked();
+});
+
+test("the Apps card turns on an app that the admin left off at setup", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: googleDetail("own-id"),
+    [`PATCH ${URL_DETAIL}`]: googleDetail("own-id"),
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": [GOOGLE_ENTRY_PRODUCTS],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+
+  const save = view.getByRole("button", { name: "Save the apps" });
+  await u.click(await view.findByRole("button", { name: /1 app/ }));
+  expect(save).toBeDisabled();
+  await u.click(view.getByRole("checkbox", { name: "Drive" }));
+  expect(view.getByRole("button", { name: /2 apps/ })).toBeInTheDocument();
+  await u.click(save);
+
+  await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
+  expect(patchBodies(fetchMock)[0]).toMatchObject({
+    config: {
+      catalog_key: "google_workspace",
+      products: [{ key: "drive", enabled: true }],
+    },
+  });
+});
+
+test("the Apps Save waits for an unsaved client change, which the sign-in Save sends with the apps", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: googleDetail(null),
+    [`PATCH ${URL_DETAIL}`]: googleDetail("own-id"),
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": [GOOGLE_ENTRY_PRODUCTS],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+
+  await u.click(
+    await view.findByRole("switch", { name: copy.catalog.ownClient.title })
+  );
+  await u.type(view.getByLabelText(copy.catalog.client.id), "own-id");
+  await u.click(view.getByRole("button", { name: /1 app/ }));
+  await u.click(view.getByRole("checkbox", { name: "Drive" }));
+  await u.click(view.getByRole("checkbox", { name: "Gmail" }));
+  expect(view.getByRole("button", { name: "Save the apps" })).toBeDisabled();
+
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
+  await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
+  expect(patchBodies(fetchMock)[0]).toMatchObject({
+    oauth_client: { provider_mode: "discovery", client_id: "own-id" },
+    config: {
+      products: [
+        { key: "gmail", enabled: false },
+        { key: "drive", enabled: true },
+      ],
+    },
+  });
+});
+
+test("a client that serves none of the selected apps asks for an app, and the Apps card offers the ones it serves", async () => {
+  const detail = googleDetail("own-id");
+  if (detail.config.shape !== "mcp_server")
+    throw new Error("not an MCP server");
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: {
+      ...detail,
+      config: {
+        ...detail.config,
+        products: detail.config.products.map((product) => ({
+          ...product,
+          enabled: product.key === "drive",
+        })),
+      },
+    },
+    [`PATCH ${URL_DETAIL}`]: googleDetail(null),
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": [GOOGLE_ENTRY_PRODUCTS],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+
+  await u.click(
+    await view.findByRole("switch", { name: copy.catalog.ownClient.title })
+  );
+  const saveSignIn = view.getByRole("button", { name: "Save the sign-in" });
+  await u.click(saveSignIn);
+  expect(
+    await view.findByText(copy.catalog.products.required)
+  ).toBeInTheDocument();
+  expect(patchBodies(fetchMock)).toHaveLength(0);
+
+  await u.click(view.getByRole("button", { name: /0 apps/ }));
+  await u.click(view.getByRole("checkbox", { name: "Gmail" }));
+  await u.click(saveSignIn);
+  await confirmSignInChange(u);
+
+  await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
+  expect(patchBodies(fetchMock)[0]).toMatchObject({
+    oauth_client: { provider_mode: "onyx" },
+    config: {
+      products: [
+        { key: "gmail", enabled: true },
+        { key: "drive", enabled: false },
+      ],
     },
   });
 });
@@ -3067,28 +3366,34 @@ test("a manual OAuth client on a server that matches the catalog keeps the sign-
 });
 
 test("a client change keeps the saved transport of a catalog integration", async () => {
-  const detail = googleDetail(null);
+  const detail = googleDetail("own-id");
   if (detail.config.shape !== "mcp_server")
     throw new Error("not an MCP server");
   const sse = {
     ...detail,
-    config: { ...detail.config, transport: "SSE" as const },
+    config: {
+      ...detail.config,
+      transport: "SSE" as const,
+      products: detail.config.products.map((product) => ({
+        ...product,
+        enabled: true,
+      })),
+    },
   };
   const fetchMock = mockFetch({
     [URL_DETAIL]: sse,
     [`PATCH ${URL_DETAIL}`]: sse,
     [URL_ACTIONS]: NO_ACTIONS,
     "/api/admin/integrations": [],
-    "/api/integrations/catalog": [GOOGLE_ENTRY],
+    "/api/integrations/catalog": [GOOGLE_ENTRY_PRODUCTS],
   });
   const u = user();
   open("configuration");
   const view = await inPanel();
+  // Onyx's own client cannot serve Drive, so the save turns it off.
   await u.click(
     await view.findByRole("switch", { name: copy.catalog.ownClient.title })
   );
-  await u.type(view.getByLabelText(copy.catalog.client.id), "own-id");
-  await u.type(view.getByLabelText(copy.catalog.client.secret), "own-secret");
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
   await confirmSignInChange(u);
 
@@ -3098,7 +3403,7 @@ test("a client change keeps the saved transport of a catalog integration", async
       shape: "mcp_server",
       catalog_key: "google_workspace",
       transport: "SSE",
-      products: [{ key: "chat", enabled: true }],
+      products: [{ key: "drive", enabled: false }],
     },
   });
 });

@@ -1,3 +1,5 @@
+import type { OAuthTokenEndpointAuthMethod } from "@/lib/integrations/types";
+
 export enum MCPTransportType {
   STDIO = "STDIO",
   STREAMABLE_HTTP = "STREAMABLE_HTTP",
@@ -10,6 +12,7 @@ export interface MCPOAuthDiscovery {
   supports_client_metadata: boolean | null;
   authorization_endpoint: string | null;
   token_endpoint: string | null;
+  token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | null;
 }
 
 export type MCPSetupProbeResult =

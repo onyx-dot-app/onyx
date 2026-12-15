@@ -18,8 +18,8 @@ export default function AddIntegrationPage() {
   const from = usePanel();
   const searchParams = useSearchParams();
   const catalogKey = searchParams.get("catalog");
-  if (searchParams.get("browse") !== null && from === "admin")
-    return <CatalogBrowsePage />;
+  if (searchParams.get("browse") !== null)
+    return <CatalogBrowsePage from={from} />;
   if (catalogKey !== null)
     return (
       <CatalogSetupPage key={catalogKey} catalogKey={catalogKey} from={from} />

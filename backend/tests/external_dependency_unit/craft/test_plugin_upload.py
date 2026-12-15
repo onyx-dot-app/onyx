@@ -34,7 +34,6 @@ from onyx.db.models import (
     UserGroup,
     UserIntegrationPreference,
 )
-from onyx.db.permissions import recompute_user_permissions__no_commit
 from onyx.db.plugin import (
     PluginAccessChange,
     PluginUserGrant,
@@ -1035,9 +1034,8 @@ def test_a_plugin_manager_uploads_a_new_version_of_another_users_plugin(
             grant_source=GrantSource.USER,
         )
     )
-    recompute_user_permissions__no_commit(manager.id, db_session)
     db_session.commit()
-    db_session.refresh(manager)
+    db_session.refresh(manager, ["effective_permissions", "is_group_manager"])
     try:
         assert has_global_permission(manager, Permission.MANAGE_PLUGINS)
         assert not has_global_permission(manager, Permission.FULL_ADMIN_PANEL_ACCESS)
@@ -1083,9 +1081,8 @@ def test_a_group_manager_uploads_a_new_version_of_a_plugin_in_scope(
     db_session.add(
         User__UserGroup(user_id=manager.id, user_group_id=managed.id, is_manager=True)
     )
-    recompute_user_permissions__no_commit(manager.id, db_session)
     db_session.commit()
-    db_session.refresh(manager)
+    db_session.refresh(manager, ["effective_permissions", "is_group_manager"])
     try:
         in_scope_id = _save(
             author, _plugin_zip("scoped-kit", ["one"]), db_session
@@ -1405,14 +1402,23 @@ def test_a_viewer_reads_the_instructions_of_one_skill_in_a_plugin(
     ).raise_first_failure()
     db_session.commit()
 
-    read = api.read_plugin_skill_for_current_user(
-        saved.plugin.id, "skills/two", viewer, db_session
+    read = api.preview_skill_for_current_user(
+        saved.plugin.id, "skills/two", user=viewer, db_session=db_session
+    )
+    notes = api.read_skill_file_for_current_user(
+        saved.plugin.id, "skills/two/notes.md", viewer
     )
 
     assert read.instructions_markdown.strip() == "Steps."
+    assert [file.path for file in read.files] == ["notes.md"]
+    assert notes.text == "two notes"
     with pytest.raises(OnyxError):
-        api.read_plugin_skill_for_current_user(
-            saved.plugin.id, "skills/two", outsider, db_session
+        api.preview_skill_for_current_user(
+            saved.plugin.id, "skills/two", user=outsider, db_session=db_session
+        )
+    with pytest.raises(OnyxError):
+        api.read_skill_file_for_current_user(
+            saved.plugin.id, "skills/two/notes.md", outsider
         )
 
 

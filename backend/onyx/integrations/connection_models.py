@@ -5,6 +5,7 @@ format and clears ``legacy_format``."""
 
 import datetime
 import hashlib
+import re
 from enum import Enum
 from typing import Any
 from uuid import UUID
@@ -133,8 +134,19 @@ def _unix_time(value: object) -> datetime.datetime | None:
         return None
 
 
-def _scopes(value: object) -> list[str] | None:
-    return value.split() if isinstance(value, str) and value else None
+def parse_scopes(value: object) -> list[str] | None:
+    """The scopes of a token answer or of a saved row. RFC 6749 separates
+    scopes with spaces and Slack separates them with commas, so this splits
+    on both. A saved list can hold one such string."""
+    parts = value if isinstance(value, list) else [value]
+    scopes = [
+        scope
+        for part in parts
+        if isinstance(part, str)
+        for scope in re.split(r"[\s,]+", part)
+        if scope
+    ]
+    return list(dict.fromkeys(scopes)) or None
 
 
 def _without(headers: dict[str, str], names: set[str]) -> dict[str, str]:
@@ -168,7 +180,7 @@ def _read_mcp_config(data: dict[str, Any]) -> _LegacyConnection:
             headers=_without(headers, dropped),
         ),
         expires_at=_unix_time(data.get(MCPOAuthKeys.TOKEN_EXPIRES_AT.value)),
-        granted_scopes=_scopes(tokens.get("scope")),
+        granted_scopes=parse_scopes(tokens.get("scope")),
         rejected=bool(data.get("reauth_required")),
     )
 
@@ -181,7 +193,7 @@ def _read_oauth_user_token(data: dict[str, Any]) -> _LegacyConnection:
             token_type=_optional_str(data.get("token_type")),
         ),
         expires_at=_unix_time(data.get("expires_at")),
-        granted_scopes=_scopes(data.get("scope")),
+        granted_scopes=parse_scopes(data.get("scope")),
     )
 
 
@@ -218,7 +230,7 @@ def read_connection(connection: IntegrationConnection) -> ConnectionRecord:
         return ConnectionRecord(
             secret=ConnectionSecret.model_validate(raw),
             expires_at=connection.expires_at,
-            granted_scopes=connection.granted_scopes,
+            granted_scopes=parse_scopes(connection.granted_scopes),
             status=connection.status,
             status_reason=connection.status_reason,
         )
@@ -232,7 +244,7 @@ def read_connection(connection: IntegrationConnection) -> ConnectionRecord:
     return ConnectionRecord(
         secret=legacy.secret,
         expires_at=connection.expires_at or legacy.expires_at,
-        granted_scopes=connection.granted_scopes or legacy.granted_scopes,
+        granted_scopes=parse_scopes(connection.granted_scopes) or legacy.granted_scopes,
         status=status,
         status_reason=status_reason,
     )

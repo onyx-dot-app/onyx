@@ -4018,7 +4018,6 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "未找到语言模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "label": "添加覆盖"
         },
         "description": "按模型设置协商价格，单位为**每 100 万 tokens 美元**。这些价格会在计算使用成本时覆盖内置价格表。",
@@ -5488,10 +5487,6 @@
       }
     },
     "indexSettings": {
-      "advanced": {
-        "title": "高级选项",
-        "description": "这些设置会改变 {appName} 在搜索中应用文档权限的效率，不会改变每个用户可以看到的文档。如无 Onyx 团队的明确指导，请勿更改。"
-      },
       "actions": {
         "applyForward": {
           "label": "应用于新增和更新的文档"
@@ -6004,61 +5999,6 @@
         "e5SmallV2": "E5 系列模型中最小、最快的版本。如果您在资源受限的系统上运行 {appName}，这是一个不错的选择。",
         "multilingualE5Base": "如果语料库包含英语以外的语言，请选择此模型。",
         "multilingualE5Small": "如果语料库包含英语以外的语言，且系统资源受限，请选择此模型。"
-      },
-      "ccPairIdsBackfill": {
-        "complete": {
-          "description": {
-            "enforce": "搜索索引中的每个分块都有其连接器 ID。搜索使用连接器级访问。",
-            "off": "搜索索引中的每个分块都有其连接器 ID。搜索使用文档访问列表。连接器级访问已关闭。",
-            "shadow": "搜索索引中的每个分块都有其连接器 ID。搜索使用文档访问列表，并将其与连接器级访问进行比较。"
-          },
-          "title": "连接器访问更新已完成。"
-        },
-        "notStarted": {
-          "description": "后台任务将为搜索索引中的现有分块添加连接器 ID。它会在几分钟内开始。",
-          "title": "连接器访问更新尚未开始。"
-        },
-        "progress": {
-          "ariaLabel": "连接器访问更新进度"
-        },
-        "running": {
-          "description": "后台任务正在为搜索索引中的现有分块添加连接器 ID。只有在完成后才能强制执行连接器级搜索访问。",
-          "title": "正在为连接器访问更新搜索索引…"
-        },
-        "status": {
-          "connectors": "已完成 {done, number}/{total, number} 个连接器",
-          "connectorsLeft": "{count, plural, one {剩余 # 个连接器} other {剩余 # 个连接器}}",
-          "current": "当前连接器：{name}",
-          "documentsLeft": "{count, plural, one {剩余 # 个文档} other {剩余 # 个文档}}"
-        },
-        "mode": {
-          "description": "搜索如何决定用户可以看到哪些文档。",
-          "enforcePending": "已设置强制，将在更新完成后开始。",
-          "enforceUnavailable": "搜索索引更新完成后可用。",
-          "label": "搜索访问模式",
-          "options": {
-            "enforce": {
-              "description": "搜索使用连接器级访问。",
-              "title": "强制"
-            },
-            "off": {
-              "description": "搜索使用文档访问列表。",
-              "title": "关闭"
-            },
-            "shadow": {
-              "description": "搜索使用文档访问列表，并记录连接器级访问结果不同的情况。",
-              "title": "影子"
-            }
-          },
-          "placeholder": "选择模式",
-          "toasts": {
-            "error": "无法更新搜索访问模式。"
-          }
-        },
-        "loadError": {
-          "description": "请重新加载页面后重试。",
-          "title": "无法加载连接器访问更新。"
-        }
       },
       "embeddingRateLimit": {
         "title": "嵌入请求速率限制",
@@ -6716,7 +6656,6 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "未找到路由模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "noRoutersError": "未找到路由模型，因此用户无法选择 Auto。请在网关提供商上启用路由模型。",
           "disable": {
             "label": "停用自动模式"
@@ -6790,19 +6729,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "未找到聊天模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "title": "聊天"
         },
         "decisions": {
-          "title": "决策",
-          "empty": "未找到决策模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。"
+          "title": "决策"
         },
         "imageGeneration": {
-          "empty": "未找到图像模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "title": "图像生成"
         },
         "voice": {
-          "empty": "未找到语音模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "title": "语音"
         }
       }
@@ -10098,7 +10033,7 @@
         "menu": {
           "mcpServer": "MCP 服务器",
           "customApi": "自定义 API",
-          "browse": "浏览应用",
+          "browse": "浏览目录",
           "browseDescription": "设置 Onyx 已支持的应用，例如 GitHub 或 Slack。"
         },
         "modal": {
@@ -10136,7 +10071,7 @@
           "skippedTitle": "已跳过的端点",
           "rest": "没有规范的 REST API。请在下方添加端点。",
           "restUnreachable": "Onyx 无法访问此 URL。请在下方添加端点。",
-            "restBlocked": "{detail} 请在下方添加端点。",
+          "restBlocked": "{detail} 请在下方添加端点。",
           "restTooLarge": "Onyx 无法检查该 URL 是否有规范：{detail} 你仍然可以将其添加为没有规范的 REST API，或上传更小的规范文件。请在下方添加端点。",
           "notFound": "Onyx 在此 URL 未找到 API。请检查。",
           "addByHand": "手动添加端点",
@@ -10159,7 +10094,7 @@
           "failed": "无法关联 {name}。"
         },
         "foundTitle": "Onyx 的发现",
-        "useCatalogTitle": "{name} 在“浏览应用”中",
+        "useCatalogTitle": "{name} 在目录中",
         "useCatalogDescription": "请在其应用页面中设置。该页面显示供应商步骤、重定向 URI 和正确的登录方式。"
       },
       "filters": {
@@ -10225,6 +10160,12 @@
           "clientSecretPlaceholder": "添加客户端密钥",
           "clientSecretSaved": "已保存。输入新密钥可替换它。",
           "clientSecretError": "请添加客户端密钥。",
+          "clientAuthentication": {
+            "title": "客户端身份验证",
+            "description": "如果服务器要求在 Authorization 标头中提供客户端 ID 和密钥，请选择 HTTP Basic。",
+            "basic": "HTTP Basic",
+            "body": "请求正文"
+          },
           "scopes": {
             "title": "权限范围",
             "description": "用空格分隔各个权限范围。",
@@ -10329,7 +10270,7 @@
             },
             "reconnect": "重新连接"
           },
-          "saveLabel": "{card, select, name {保存名称} connection {保存连接} signIn {保存登录方式} other {保存}}"
+          "saveLabel": "{card, select, name {保存名称} connection {保存连接} signIn {保存登录方式} apps {保存应用} other {保存}}"
         },
         "actions": {
           "loadFailed": "无法加载操作。",
@@ -10444,7 +10385,13 @@
           "redirectUri": "重定向 URI",
           "copyRedirectUri": "复制重定向 URI",
           "enableCommand": "启用 API 的命令",
-          "copyEnableCommand": "复制命令"
+          "copyEnableCommand": "复制命令",
+          "beforeConnectTitle": "在用户连接之前",
+          "beforeConnectDescription": "如果您的 {name} 工作区只允许已批准的应用，工作区管理员或所有者需要批准 Onyx。",
+          "scopes": "Onyx 将请求的范围",
+          "copyScopes": "复制范围",
+          "scopesLoading": "正在从供应商读取范围...",
+          "scopesFailed": "无法从供应商读取范围。请重新加载页面后重试。"
         },
         "client": {
           "id": "客户端 ID",
@@ -10467,6 +10414,13 @@
           "inAdmin": "你可以在管理面板中为组织设置 {name}。然后在这里连接它。",
           "back": "返回",
           "openAdmin": "打开管理面板"
+        },
+        "products": {
+          "title": "应用",
+          "description": "选择要添加的应用。",
+          "summary": "{count, plural, other {# 个应用}}",
+          "required": "请至少选择一个应用。",
+          "needsAdminClient": "需要由管理员注册的 OAuth 应用。"
         }
       }
     },
@@ -11293,6 +11247,8 @@
         "playgroundEmailUsed": "您已使用过 playground 访问权限。",
         "playgroundFreeMail": "请使用您的工作邮箱。",
         "playgroundLimitReached": "贵公司已使用过 playground 访问权限。",
+        "playgroundSignupFull": "今天的注册名额已满。我们已向您发送了电子邮件。请明天再来。",
+        "playgroundStillBuilding": "这比平时花费的时间更长。工作区准备就绪后，我们会发送电子邮件通知您。您可以关闭此页面。",
         "serverError": "您的身份提供方遇到错误。请重试。",
         "staleSignIn": "此登录链接已过期或已失效。请重新登录。",
         "temporarilyUnavailable": "您的身份提供方暂时不可用。请稍后重试。"
@@ -11474,9 +11430,6 @@
       "differentEmailButton": {
         "label": "使用其他邮箱"
       },
-      "redeeming": {
-        "text": "正在登录…"
-      },
       "requestButton": {
         "label": "通过邮件获取链接"
       },
@@ -11632,6 +11585,16 @@
       },
       "google": {
         "label": "使用 Google 继续"
+      }
+    },
+    "signInProgress": {
+      "settingUp": {
+        "description": "通常只需几秒钟。新工作区最多可能需要三分钟。",
+        "hint": "您可以关闭此页面。如果耗时较长，我们会在工作区准备就绪后发送电子邮件通知您。",
+        "title": "正在设置您的工作区"
+      },
+      "signingIn": {
+        "text": "正在登录…"
       }
     },
     "signup": {
@@ -11818,10 +11781,18 @@
         "ariaLabel": "打开侧边栏"
       },
       "share": {
-        "label": "分享…"
+        "label": "分享"
       },
       "shareMenu": {
         "label": "分享或导出"
+      },
+      "sharedChat": {
+        "copyLink": {
+          "label": "复制链接",
+          "failed": {
+            "message": "无法复制链接。"
+          }
+        }
       }
     },
     "banners": {
@@ -11963,10 +11934,6 @@
           "readLabel": "读取此标签页",
           "readingLabel": "正在读取标签页..."
         },
-        "voiceSetupButton": {
-          "ariaLabel": "设置语音",
-          "tooltip": "未配置语音。请在管理员设置中配置。"
-        },
         "pendingMessages": {
           "keyboardHint": "Enter 发送 · Ctrl 或 Command + Enter 加入队列",
           "multiModelHint": "比较模型时无法加入队列。请选择一个模型以使用队列。",
@@ -11983,20 +11950,6 @@
           "ctrlKey": "Ctrl"
         },
         "questionAttachmentsHint": "回答智能体的问题时不能包含文件。请移除文件后再回答。",
-        "noModels": {
-          "askAdminTooltip": "聊天尚未就绪。请让管理员连接一个 AI 模型，然后即可开始使用。"
-        },
-        "stopHint": {
-          "label": "停止"
-        },
-        "historyHint": {
-          "previous": {
-            "label": "上一条"
-          },
-          "next": {
-            "label": "下一条"
-          }
-        },
         "readOnly": {
           "tooltip": "playground 现为只读：试用已结束。"
         }
@@ -12051,6 +12004,9 @@
         },
         "stopRecording": {
           "ariaLabel": "停止录音"
+        },
+        "blocked": {
+          "tooltip": "麦克风访问已被阻止。请先在浏览器的站点设置中允许访问，然后再继续。"
         }
       },
       "pasteTilePopover": {
@@ -12097,14 +12053,6 @@
         },
         "sendHint": {
           "label": "立即发送"
-        }
-      },
-      "sharedAppInputBar": {
-        "input": {
-          "placeholder": "今天 {appName} 能为您做些什么"
-        },
-        "startSessionButton": {
-          "label": "开始新会话"
         }
       },
       "pendingMessages": {
@@ -12378,6 +12326,42 @@
         },
         "artifactError": {
           "message": "此文件不可用。"
+        }
+      },
+      "mermaidDiagram": {
+        "label": "图表",
+        "viewToggle": {
+          "showCode": "显示代码",
+          "showDiagram": "显示图表"
+        },
+        "expandButton": {
+          "label": "展开图表"
+        },
+        "renderError": {
+          "title": "此图表无法显示"
+        },
+        "loading": "正在加载图表…",
+        "viewer": {
+          "canvas": {
+            "label": "图表区域"
+          },
+          "zoomIn": {
+            "label": "放大",
+            "tooltip": "放大 (+)"
+          },
+          "zoomOut": {
+            "label": "缩小",
+            "tooltip": "缩小 (-)"
+          },
+          "zoomLevel": "{scale, number, percent}",
+          "fit": {
+            "label": "适应视图",
+            "tooltip": "适应视图 (0)"
+          },
+          "download": "下载 SVG"
+        },
+        "scrollArea": {
+          "label": "可滚动的图表"
         }
       },
       "messageSwitcher": {
@@ -13199,9 +13183,6 @@
         "cancelButton": {
           "label": "取消"
         },
-        "copyLinkButton": {
-          "label": "复制链接"
-        },
         "createLinkButton": {
           "label": "创建共享链接"
         },
@@ -13212,12 +13193,9 @@
           "message": "发生错误"
         },
         "header": {
-          "description": "此对话中现有和之后的所有消息都将被共享。",
-          "sharedTitle": "对话已共享",
-          "title": "共享此对话"
-        },
-        "linkCopiedToast": {
-          "message": "共享链接已复制到剪贴板！"
+          "description": "私密聊天仅你可见。共享后，组织内任何拥有链接的人都可以阅读它，包括你之后添加的每条消息。他们无法回复。",
+          "title": "共享聊天",
+          "descriptionAnonymous": "私密聊天仅你可见。共享后，任何拥有链接的人，无论是否登录，都可以阅读它，包括你之后添加的每条消息。他们无法回复。"
         },
         "linkInput": {
           "copyTooltip": "复制链接"
@@ -13230,9 +13208,6 @@
         },
         "manualCopyToast": {
           "message": "聊天已共享。请选择链接并手动复制。"
-        },
-        "nowPrivateToast": {
-          "message": "对话现在为私有"
         },
         "organizationOption": {
           "description": "您所在组织的任何人都可以查看此对话。",
@@ -13721,14 +13696,25 @@
         "description": "共享对话中未找到消息。"
       },
       "header": {
-        "owner": {
-          "text": "来自 {name}"
+        "shared": {
+          "label": "已共享"
         },
         "sharedOn": {
           "text": "共享于 {date}"
         },
         "untitledChat": {
           "title": "新对话"
+        },
+        "sharedOnBy": {
+          "text": "由 {name} 共享于 {date}"
+        }
+      },
+      "inputBar": {
+        "startSessionButton": {
+          "label": "开始新会话"
+        },
+        "locked": {
+          "tooltip": "只有此聊天的所有者可以发送消息。"
         }
       },
       "newChatButton": {
@@ -13737,6 +13723,14 @@
       "notFound": {
         "description": "未找到指定 ID 的共享对话。",
         "title": "未找到共享对话"
+      },
+      "modelSelector": {
+        "locked": {
+          "tooltip": "只有此聊天的所有者可以更改模型。"
+        }
+      },
+      "documentTitle": {
+        "text": "{name}（已共享）"
       }
     },
     "welcome": {
@@ -14843,6 +14837,10 @@
       "actionWithDescription": "{action}：{description}",
       "title": "{requester} 想要运行 {headline}",
       "defaultRequester": "Onyx"
+    },
+    "noModels": {
+      "admin": "{kind, select, language {未找到语言模型。} router {未找到路由模型。} chat {未找到聊天模型。} decision {未找到决策模型。} image {未找到图像模型。} voice {未找到语音模型。} other {未找到语言模型。}}请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
+      "member": "{kind, select, language {未找到语言模型。} router {未找到路由模型。} chat {未找到聊天模型。} decision {未找到决策模型。} image {未找到图像模型。} voice {未找到语音模型。} other {未找到语言模型。}}请先让管理员进行设置。"
     }
   },
   "outputPanel": {
@@ -16261,6 +16259,9 @@
       },
       "customize": {
         "label": "自定义"
+      },
+      "shared": {
+        "title": "已共享"
       }
     },
     "chatButton": {
@@ -16935,7 +16936,7 @@
       }
     },
     "adminTable": {
-      "label": "自定义技能",
+      "label": "技能",
       "columns": {
         "name": "名称",
         "source": "来源",
@@ -16951,6 +16952,7 @@
       "delete": "删除",
       "select": "选择 {name}",
       "selectReason": {
+        "builtIn": "此项由 Onyx 提供，因此无法更改。",
         "pluginSkill": "属于 {plugin} 插件。请在“插件”页面选择该插件。",
         "noEditAccess": "{kind, select, plugin {你只能更改你拥有或可编辑的插件。} other {你只能更改你拥有或可编辑的技能。}}"
       },
@@ -17533,7 +17535,8 @@
       "addDescription": "添加描述",
       "save": "保存",
       "saving": "正在保存…",
-      "cancel": "取消"
+      "cancel": "取消",
+      "edit": "编辑"
     },
     "skillPage": {
       "title": "技能",
@@ -17543,7 +17546,6 @@
       "ownerOrganization": "由你的组织",
       "share": "共享",
       "menu": "更多",
-      "edit": "编辑",
       "loadFailed": "你无法使用此技能。",
       "tabs": {
         "overview": "概览",
@@ -17558,7 +17560,6 @@
         "addFile": "添加文件",
         "removeFile": "移除 {name}",
         "editorLabel": "SKILL.md",
-        "noPreview": "Onyx 仅显示 SKILL.md 的文本。此文件是技能的一部分。",
         "addedFile": "“保存版本”会将此文件添加到技能中。",
         "notText": "Onyx 仅显示 1 MB 及以下的文本文件。此文件是技能的一部分。",
         "fileLoadFailed": "无法加载此文件。",
@@ -17644,10 +17645,15 @@
       "marketplaceHint": "市场"
     },
     "adminSource": {
-      "all": "所有来源",
+      "all": "所有市场",
       "library": "组织库",
-      "upload": "用户上传",
-      "label": "按来源筛选"
+      "upload": "成员创建",
+      "label": "按市场筛选",
+      "organizationAll": "全部",
+      "builtin": "Onyx 库",
+      "libraryDescription": "已发布到组织的技能和插件。",
+      "uploadDescription": "成员创建或上传的私有技能和插件。",
+      "builtinDescription": "Onyx 提供的技能和插件。"
     },
     "builtinNames": {
       "pptx": "演示文稿"

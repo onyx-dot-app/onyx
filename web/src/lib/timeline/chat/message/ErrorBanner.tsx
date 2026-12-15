@@ -17,6 +17,7 @@ import { salesHandoffParts } from "@/lib/playground-sales/utils";
 import SalesActionButton from "@/sections/playground-sales/SalesActionButton";
 import MessageFooter from "@/lib/timeline/chat/message/MessageFooter";
 import { useTranslations } from "next-intl";
+import { useIsSharedChat } from "@/lib/chat/hooks";
 
 const COUNTDOWN_TICK_MS = 1_000;
 
@@ -267,7 +268,10 @@ export function ErrorBanner({
   );
   const hasDetails = rateLimited || Boolean(model || toolName || stackTrace);
 
-  const canRegenerate = isRetryable && Boolean(resubmit) && !rateLimited;
+  // Only the owner retries a shared chat's failed answer.
+  const shared = useIsSharedChat();
+  const canRegenerate =
+    isRetryable && Boolean(resubmit) && !rateLimited && !shared;
   // The whole error as text, as a report of it needs: its title, message,
   // model or tool, and stack trace.
   const copyText = [title, error, modelLine, toolLine, stackTrace]

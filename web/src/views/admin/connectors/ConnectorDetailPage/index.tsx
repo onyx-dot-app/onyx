@@ -32,7 +32,7 @@ import {
   toast,
 } from "@opal/layouts";
 import { CardLoader, IconLoader } from "@opal/loaders";
-import { markdown, prefersReducedMotion } from "@opal/utils";
+import { cn, markdown, prefersReducedMotion } from "@opal/utils";
 import { SvgPlugBroken } from "@opal/illustrations";
 import {
   SvgArrowLeft,
@@ -365,7 +365,7 @@ function Main({ ccPairId }: { ccPairId: number }) {
   if (isLoadingCCPair) {
     return (
       <SettingsLayouts.Root width="xl" narrowGutters>
-        <BackToConnectors />
+        <BackToConnectors narrow />
         <PanelPageBody>
           <ConnectorTabs
             value="configurations"
@@ -555,8 +555,9 @@ function Main({ ccPairId }: { ccPairId: number }) {
         />
       </deleteConnectorModal.Provider>
 
-      <BackToConnectors />
+      <BackToConnectors narrow={!activityPanel.open} />
       <SettingsLayouts.Header
+        width={activityPanel.open ? undefined : "sm"}
         icon={getSourceMetadata(source).icon}
         title={ccPair.name}
         editable={canOperate}
@@ -748,7 +749,7 @@ function ConnectorTabs({
 }
 
 /** The back link, in the admin top bar beside the sidebar button while there is one. */
-function BackToConnectors() {
+function BackToConnectors({ narrow = false }: { narrow?: boolean }) {
   const t = useTranslations("admin.connector");
   const navigation = useNavigation();
   const topBar = useAdminTopBar();
@@ -764,15 +765,22 @@ function BackToConnectors() {
   );
   if (topBar !== null) return createPortal(link, topBar);
   return (
-    // Section's padding is inline, so the narrow gutter comes off the margin: 16 px, then 8 below 816 px of page.
     <Section
       alignItems="start"
-      width="auto"
+      width="full"
       height="fit"
-      padding={2}
-      className="m-2 @max-[51rem]/settings-page:mx-0"
+      className={cn(narrow && BESIDE.columnBand)}
     >
-      {link}
+      {/* Section's padding is inline, so the narrow gutter comes off the margin: 16 px, then 8 below 816 px of page. */}
+      <Section
+        alignItems="start"
+        width="auto"
+        height="fit"
+        padding={2}
+        className="m-2 @max-[51rem]/settings-page:mx-0"
+      >
+        {link}
+      </Section>
     </Section>
   );
 }

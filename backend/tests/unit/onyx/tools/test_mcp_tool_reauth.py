@@ -330,6 +330,26 @@ def test_a_failed_call_tells_the_chat_how_it_failed(
     assert "Plugins page" not in response.text
 
 
+@pytest.mark.parametrize("status", [403, 503])
+def test_a_failed_call_shows_the_reason_of_the_server(status: int) -> None:
+    request = httpx2.Request("POST", "https://mcp.example/mcp")
+    error = httpx2.HTTPStatusError(
+        "upstream",
+        request=request,
+        response=httpx2.Response(
+            status, json={"error_description": "App not installed"}, request=request
+        ),
+    )
+    with (
+        patch(f"{MODULE}.call_mcp_tool", side_effect=error),
+        patch(f"{MODULE}.mark_credential_rejected"),
+        patch(f"{MODULE}.record_mcp_client_tool_outcome"),
+    ):
+        response = _run(_tool(_credentials(IntegrationAuthMethod.API_KEY)))
+
+    assert "App not installed" in response.text
+
+
 def test_an_unexplained_failure_is_a_failed_step() -> None:
     with (
         patch(f"{MODULE}.call_mcp_tool", side_effect=ValueError("bad input")),

@@ -2,7 +2,7 @@ import asyncio
 import base64
 import hashlib
 import json
-from typing import Any, Literal
+from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import httpx2
@@ -29,13 +29,12 @@ _REDIRECT_URI = "https://onyx.example.com/mcp/oauth/callback"
 
 def _client_information(
     client_id: str = "client-id",
-    token_endpoint_auth_method: Literal[
-        "client_secret_post", "client_secret_basic"
-    ] = "client_secret_post",
+    token_endpoint_auth_method: str | None = "client_secret_post",
+    client_secret: str | None = "client-id-secret",
 ) -> OAuthClientInformationFull:
     return OAuthClientInformationFull(
         client_id=client_id,
-        client_secret=f"{client_id}-secret",
+        client_secret=client_secret,
         redirect_uris=[_REDIRECT_URI],
         token_endpoint_auth_method=token_endpoint_auth_method,
     )
@@ -60,16 +59,9 @@ class _MemoryTokenStorage:
 
 
 class _RecordingAuthorizationStorage(oauth.IntegrationTokenStorage):
-    def __init__(
-        self,
-        token_endpoint_auth_method: Literal[
-            "client_secret_post", "client_secret_basic"
-        ] = "client_secret_post",
-    ) -> None:
+    def __init__(self, client_info: OAuthClientInformationFull | None = None) -> None:
         self.tokens: OAuthToken | None = None
-        self.client_info = _client_information(
-            token_endpoint_auth_method=token_endpoint_auth_method
-        )
+        self.client_info = client_info or _client_information()
         self.persisted_client_information: OAuthClientInformationFull | None = None
 
     @property
@@ -222,15 +214,102 @@ def test_authorization_request_binds_state_pkce_scope_and_resource() -> None:
     assert query["resource"] == ["https://mcp.example.com/mcp"]
 
 
+# An id and a secret with characters that RFC 6749 2.3.1 form-encodes.
+_CLIENT_ID = "jama client"
+_CLIENT_SECRET = "s3cr:t/+=&"
+_CLIENT_BASIC = base64.b64encode(b"jama%20client:s3cr%3At%2F%2B%3D%26").decode()
+
+# (client, methods the server metadata lists, Basic header, client_secret in
+# the body)
+_TOKEN_AUTH_CASES = {
+    "entered_client_server_lists_only_basic": (
+        _client_information(_CLIENT_ID, None, client_secret=_CLIENT_SECRET),
+        ["client_secret_basic"],
+        _CLIENT_BASIC,
+        None,
+    ),
+    "entered_client_server_lists_basic_and_post": (
+        _client_information(_CLIENT_ID, None, client_secret=_CLIENT_SECRET),
+        ["client_secret_basic", "client_secret_post"],
+        None,
+        _CLIENT_SECRET,
+    ),
+    "entered_client_server_lists_no_methods": (
+        _client_information(_CLIENT_ID, None, client_secret=_CLIENT_SECRET),
+        None,
+        None,
+        _CLIENT_SECRET,
+    ),
+    "public_client": (
+        _client_information(_CLIENT_ID, "none", client_secret=None),
+        ["client_secret_basic"],
+        None,
+        None,
+    ),
+    "registered_post_client_server_lists_only_basic": (
+        _client_information(
+            _CLIENT_ID,
+            "client_secret_post",
+            client_secret=_CLIENT_SECRET,
+        ),
+        ["client_secret_basic"],
+        None,
+        _CLIENT_SECRET,
+    ),
+    "registered_basic_client_server_lists_only_post": (
+        _client_information(
+            _CLIENT_ID,
+            "client_secret_basic",
+            client_secret=_CLIENT_SECRET,
+        ),
+        ["client_secret_post"],
+        _CLIENT_BASIC,
+        None,
+    ),
+}
+
+
+def _with_token_auth_methods(
+    provider: oauth.OnyxOAuthClientProvider, supported: list[str] | None
+) -> oauth.OnyxOAuthClientProvider:
+    provider.context.oauth_metadata = OAuthMetadata(
+        issuer="https://accounts.example.com",
+        authorization_endpoint=_AUTHORIZATION_URL,
+        token_endpoint=_TOKEN_URL,
+        token_endpoint_auth_methods_supported=supported,
+    )
+    return provider
+
+
+def _assert_client_authentication(
+    token_request: httpx2.Request, basic: str | None, posted_secret: str | None
+) -> dict[str, list[str]]:
+    """Checks the client authentication and returns the rest of the body."""
+    if basic is None:
+        assert "Authorization" not in token_request.headers
+    else:
+        assert token_request.headers["Authorization"] == f"Basic {basic}"
+    body = parse_qs(token_request.content.decode())
+    assert body.pop("client_secret", None) == (
+        [posted_secret] if posted_secret is not None else None
+    )
+    assert body.pop("client_id") == [_CLIENT_ID]
+    return body
+
+
 @pytest.mark.parametrize(
-    "token_endpoint_auth_method",
-    ["client_secret_post", "client_secret_basic"],
+    ("client_info", "supported", "basic", "posted_secret"),
+    list(_TOKEN_AUTH_CASES.values()),
+    ids=list(_TOKEN_AUTH_CASES),
 )
-def test_authorization_code_exchange_honors_client_auth_method_and_persists(
+def test_authorization_code_exchange_authenticates_the_client_and_persists(
     monkeypatch: pytest.MonkeyPatch,
-    token_endpoint_auth_method: Literal["client_secret_post", "client_secret_basic"],
+    client_info: OAuthClientInformationFull,
+    supported: list[str] | None,
+    basic: str | None,
+    posted_secret: str | None,
 ) -> None:
-    storage = _RecordingAuthorizationStorage(token_endpoint_auth_method)
+    storage = _RecordingAuthorizationStorage(client_info)
     token_requests: list[httpx2.Request] = []
 
     def handle_token_request(request: httpx2.Request) -> httpx2.Response:
@@ -253,7 +332,7 @@ def test_authorization_code_exchange_honors_client_auth_method_and_persists(
             transport=httpx2.MockTransport(handle_token_request)
         ),
     )
-    provider = _provider(storage)
+    provider = _with_token_auth_methods(_provider(storage), supported)
 
     tokens = asyncio.run(
         provider.complete_authorization_code_exchange("auth-code", "v" * 128)
@@ -261,26 +340,15 @@ def test_authorization_code_exchange_honors_client_auth_method_and_persists(
 
     assert tokens.access_token == "new-access-token"
     assert storage.tokens == tokens
-    assert storage.persisted_client_information == storage.client_info
+    assert storage.persisted_client_information == client_info
     assert len(token_requests) == 1
-    token_request = token_requests[0]
-    expected_body = {
+    assert _assert_client_authentication(token_requests[0], basic, posted_secret) == {
         "grant_type": ["authorization_code"],
         "code": ["auth-code"],
         "redirect_uri": [_REDIRECT_URI],
-        "client_id": ["client-id"],
         "code_verifier": ["v" * 128],
         "resource": ["https://mcp.example.com/mcp"],
     }
-    if token_endpoint_auth_method == "client_secret_post":
-        expected_body["client_secret"] = ["client-id-secret"]
-        assert "Authorization" not in token_request.headers
-    else:
-        expected_credentials = base64.b64encode(b"client-id:client-id-secret").decode()
-        assert token_request.headers["Authorization"] == (
-            f"Basic {expected_credentials}"
-        )
-    assert parse_qs(token_request.content.decode()) == expected_body
 
 
 def test_authorization_code_exchange_accepts_form_encoded_token_response(

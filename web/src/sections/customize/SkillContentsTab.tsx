@@ -66,6 +66,9 @@ interface SkillContentsTabProps {
   /** The supporting files; null when they are not known, such as while
    * they load: the tab then shows SKILL.md with no file list. */
   files: readonly SkillBundleFile[] | null;
+  /** The URL of a file's text in the version the user runs. An editor reads
+   * the files of the version on show instead. */
+  fileUrl: (path: string) => string;
   /** Absent for a user who cannot edit the skill: the tab is read-only. */
   edit?: SkillContentsEdit;
 }
@@ -100,6 +103,7 @@ export default function SkillContentsTab({
   versionNumber,
   instructions,
   files,
+  fileUrl,
   edit,
 }: SkillContentsTabProps) {
   const editing = edit?.editing ?? false;
@@ -188,13 +192,12 @@ export default function SkillContentsTab({
       return loaded;
     },
   });
-  // Only an editor may read the files of a version.
   const filesVersionId = shownVersionId ?? edit?.detail.current_version_id;
   const savedFileUrl =
     edit && filesVersionId
       ? (path: string) =>
           SWR_KEYS.pluginVersionFile(edit.detail.id, filesVersionId, path)
-      : undefined;
+      : fileUrl;
 
   function versionName(version: SkillVersion): string {
     return version.id === edit?.detail.current_version_id

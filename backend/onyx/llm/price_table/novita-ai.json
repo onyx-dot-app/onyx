@@ -701,10 +701,10 @@
           "text"
         ]
       },
-      "name": "Ling 3.1 Flash",
+      "name": "Ling 3.1 Flash 1019",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2026-09-29",
+      "release_date": "2026-10-30",
       "temperature": true,
       "tool_call": true
     },
@@ -2140,6 +2140,37 @@
       "temperature": true,
       "tool_call": true
     },
+    "qwen/qwen4-35b-a3b": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.02,
+        "cache_write": 0.071,
+        "input": 0.057,
+        "output": 0.339
+      },
+      "family": "qwen",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Qwen4 35B-A3B",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-04",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "qwen/qwen4-max": {
       "attachment": true,
       "cost": {
@@ -2198,6 +2229,37 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-05-29",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "stepfun/step-5": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.1,
+        "input": 1,
+        "output": 2.7
+      },
+      "family": "step",
+      "limit": {
+        "context": 1000000,
+        "input": 1000000,
+        "output": 64000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Step 5",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-01",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -2748,7 +2810,7 @@
       "name": "GLM-5.2",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2026-06-13",
+      "release_date": "2026-06-16",
       "structured_output": true,
       "temperature": true,
       "tool_call": true

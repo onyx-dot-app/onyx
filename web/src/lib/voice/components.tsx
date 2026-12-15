@@ -1,5 +1,6 @@
 "use client";
 
+import { useNoModelsTooltip } from "@/lib/common/hooks";
 import { useTranslations } from "next-intl";
 import { SvgSlash } from "@opal/icons";
 import { useSWRConfig } from "swr";
@@ -33,7 +34,7 @@ export function DefaultVoiceModelSetting({
   direction: role,
 }: DefaultVoiceModelSettingProps) {
   const t = useTranslations("admin.voice.defaultModels");
-  const tModels = useTranslations("admin.languageModels");
+  const noModelsTooltip = useNoModelsTooltip();
   const { mutate } = useSWRConfig();
   const {
     defaultStt,
@@ -80,15 +81,7 @@ export function DefaultVoiceModelSetting({
       description={t(`${role}.description`)}
       aria-label={t(`${role}.title`)}
       loading={defaultsLoading || (llmProviders === undefined && !error)}
-      unavailable={
-        noModels
-          ? markdown(
-              tModels("sections.voice.empty", {
-                url: ADMIN_ROUTES.AI_PROVIDERS.path,
-              })
-            )
-          : undefined
-      }
+      unavailable={noModels ? noModelsTooltip("voice") : undefined}
       capabilities={capabilities}
       providers={providers}
       value={value}

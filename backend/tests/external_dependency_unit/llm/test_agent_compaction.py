@@ -78,15 +78,18 @@ def test_compacted_tool_history_preserves_answer_and_source(
                 ],
             )
         )
+        filler = "\n".join(
+            f"Archive record {index}-{entry}: warehouse {entry % 12 + 1} logged routine inventory check #{entry * 37 + index + 100}."
+            for entry in range(100)
+        )
         history.append(
             ToolResultMessage(
                 id=f"result-{index}",
                 tool_call_id=call_id,
                 tool_name="search",
                 content=(
-                    "Source [1], Harbor audited results: actual September revenue was USD 731,000. A forecast of USD 9 million is irrelevant. "
-                    + "Unrelated archive records contain no further revenue evidence. "
-                    * 180
+                    "Source [1], Harbor audited results: actual September revenue was USD 731,000. A forecast of USD 9 million is irrelevant.\n"
+                    + filler
                 ),
             )
         )

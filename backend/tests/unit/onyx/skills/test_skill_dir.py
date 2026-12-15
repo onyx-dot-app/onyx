@@ -5,7 +5,7 @@ import pytest
 from onyx.db.skill import RuntimeSkillFolder
 from onyx.server.features.sandbox.models import CHAT_SKILLS_PATH
 from onyx.skills import skill_files
-from onyx.skills.built_in import BUILTIN_SKILLS_PATH, iter_builtin_skill_files
+from onyx.skills.built_in import BUILTIN_SKILLS_PATH, builtin_skill_files
 from onyx.skills.rendering import resolve_skill_dir_placeholder
 
 _SKILL_DIR = "/var/lib/onyx/skills/report"
@@ -69,7 +69,7 @@ def test_expansion_respects_receiver_file_limit_when_upload_limit_is_higher(
 def test_built_in_skill_content_names_no_runtime_folder() -> None:
     offenders = [
         path.relative_to(BUILTIN_SKILLS_PATH).as_posix()
-        for path in iter_builtin_skill_files(BUILTIN_SKILLS_PATH)
+        for path in builtin_skill_files(BUILTIN_SKILLS_PATH).values()
         if CHAT_SKILLS_PATH.encode() in path.read_bytes()
     ]
     assert not offenders, f"{CHAT_SKILLS_PATH} is hardcoded in {offenders}"

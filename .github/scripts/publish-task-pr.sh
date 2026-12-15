@@ -34,7 +34,11 @@ for path in "${files[@]}"; do
 done
 git switch -C "$BRANCH"
 git add -- "${paths[@]}"
-git commit -m "$PR_TITLE"
+commit_args=(-m "$PR_TITLE")
+if [ -n "${CO_AUTHOR:-}" ]; then
+  commit_args+=(-m "Co-authored-by: ${CO_AUTHOR}")
+fi
+git commit "${commit_args[@]}"
 if [ -n "${DIFF_VALIDATOR:-}" ]; then python3 "$DIFF_VALIDATOR" "origin/$base" HEAD; fi
 notify=true
 if [ -n "$existing" ] && git diff --quiet "$lease" HEAD -- "${files[@]}" \

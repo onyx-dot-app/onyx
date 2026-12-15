@@ -1059,6 +1059,9 @@ class MarketplaceKind(str, PyEnum):
     USER_UPLOADS = "user_uploads"
     ORGANIZATION_LIBRARY = "organization_library"
     GITHUB = "github"
+    # The marketplace of the built-ins. It is code and has no row
+    # (`onyx.skills.built_in.ONYX_MARKETPLACE_ID`).
+    ONYX = "onyx"
 
 
 class PluginPublishingPolicy(str, PyEnum):
@@ -1150,6 +1153,14 @@ class IntegrationOAuthProviderMode(str, PyEnum):
             IntegrationOAuthProviderMode.DISCOVERY,
             IntegrationOAuthProviderMode.ONYX,
         )
+
+
+class OAuthTokenEndpointAuthMethod(str, PyEnum):
+    """How a confidential client authenticates at the token endpoint
+    (RFC 6749 2.3.1)."""
+
+    CLIENT_SECRET_BASIC = "client_secret_basic"
+    CLIENT_SECRET_POST = "client_secret_post"
 
 
 class IntegrationConnectionStatus(str, PyEnum):

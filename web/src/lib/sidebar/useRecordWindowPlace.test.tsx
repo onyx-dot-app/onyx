@@ -92,7 +92,7 @@ test("a run's chat opened by a plain link leaves the Chats place as it was", asy
 
 test("a shared chat is not the user's place in Chats", () => {
   rememberWindowPlace("chat", "/app?chatId=own");
-  at("/app/shared/someone-elses");
+  at("/app?sharedChatId=someone-elses");
   renderHook(() => useRecordWindowPlace());
   expect(getWindowPlaces().chat).toBe("/app?chatId=own");
 });

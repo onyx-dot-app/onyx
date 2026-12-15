@@ -33,7 +33,12 @@
   session detail response. To resume, the caller calls
   `GET /chat/chat-session/{id}/resume-stream?stream_id=<id>&cursor=0`. A 404
   means that nothing can be served at that cursor: no run with that stream ID,
-  or a buffer that is gone or has a gap there. A 200 stream starts with a
+  or a buffer that is gone or has a gap there. Only the owner can resume,
+  unless the call adds `is_shared=True`, as `get-chat-session` does: then any
+  reader of a public shared chat can, and the stream is redacted as a shared
+  read. A private chat with `is_shared=True` returns 404. The tail asks again
+  every 2 seconds whether a shared reader may still read (`reader_allowed`)
+  and ends the stream once the owner made the chat private. A 200 stream starts with a
   `StreamCursor` line. While the turn is in
   preparation, the session reports `is_processing: true` but `current_stream`
   is null, and resume returns 404. Before the next send,
@@ -116,7 +121,9 @@ The two ID lines also carry `mentions`, what the saved question tagged with
 or `integration`. A queued or interrupting turn sends them in the first line
 of its own stream. Session history returns the
 same field on the question. A shared view empties `mentions` on question
-details and on replayed `user_message` packets. Packets and ID lines carry
+details and on replayed `user_message` packets, and a shared resume
+(`is_shared=True`) empties them on live `user_message` packets and ID lines
+(`server/query_and_chat/chat_backend.py:_redact_shared_lines`). Packets and ID lines carry
 only the record of a pick (type, name, version id and skill path), never its skill text. A
 per-model error puts `model_index` in `StreamingError.details`. The resume
 endpoint adds a sixth kind,
@@ -172,7 +179,8 @@ response's call that started the agent, with `agent_name` set
 ([[mcp-and-custom-tools#chat-approval-records-replay]]).
 `app_name` is the action's integration name, live (`chat/tool_approvals.py`)
 and on replay (`db/chat_response.py`), so the card reads "{action} in {app}".
-A shared view clears it (`backend/onyx/server/query_and_chat/chat_backend.py:get_chat_session`): the viewer may
+A shared view clears it (`backend/onyx/server/query_and_chat/chat_backend.py:_redact_shared_packet`,
+for `get_chat_session` and a shared `resume-stream`): the viewer may
 not have access to the integration.
 `can_approve_for_chat` is false for an action that asks each time
 (`integrations/policy.py:always_asks`): the other-request action of an app,

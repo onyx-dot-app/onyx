@@ -2,8 +2,7 @@
 request, and the legacy group PATCH.
 
 Search visibility under the query-time filter is covered in
-tests/external_dependency_unit/document_index/test_cc_pair_access_filter.py,
-because these tests cannot turn on the enforce flag.
+tests/external_dependency_unit/document_index/test_cc_pair_access_filter.py.
 """
 
 import os

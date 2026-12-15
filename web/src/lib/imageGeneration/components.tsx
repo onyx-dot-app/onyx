@@ -1,5 +1,6 @@
 "use client";
 
+import { useNoModelsTooltip } from "@/lib/common/hooks";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import { SvgSlash } from "@opal/icons";
@@ -22,7 +23,7 @@ const IMAGE_CAPABILITIES: readonly ModelCapability[] = ["image"];
  */
 export function DefaultImageModelSetting() {
   const t = useTranslations("admin.languageModels.imageGeneration");
-  const tModels = useTranslations("admin.languageModels");
+  const noModelsTooltip = useNoModelsTooltip();
   const { mutate } = useSWRConfig();
   const { llmProviders, defaultImageGeneration, error } =
     useAdminLanguageModelsWithImageModels();
@@ -71,11 +72,7 @@ export function DefaultImageModelSetting() {
       loading={llmProviders === undefined && !error}
       unavailable={
         llmProviders !== undefined && providers.length === 0
-          ? markdown(
-              tModels("sections.imageGeneration.empty", {
-                url: ADMIN_ROUTES.AI_PROVIDERS.path,
-              })
-            )
+          ? noModelsTooltip("image")
           : undefined
       }
       capabilities={IMAGE_CAPABILITIES}

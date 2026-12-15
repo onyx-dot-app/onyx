@@ -4018,7 +4018,6 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "言語モデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
           "label": "オーバーライドを追加"
         },
         "description": "モデルごとの交渉済み単価を **100 万 tokens あたりの USD** で設定します。この単価は、使用コストの計算で組み込みの価格表より優先されます。",
@@ -5488,10 +5487,6 @@
       }
     },
     "indexSettings": {
-      "advanced": {
-        "title": "詳細オプション",
-        "description": "これらの設定は、{appName} が検索でドキュメントの権限を適用する効率を変更します。各ユーザーが閲覧できるドキュメントは変わりません。Onyx チームからの明示的な指示がない限り、変更しないでください。"
-      },
       "actions": {
         "applyForward": {
           "label": "新規および更新されたドキュメントに適用"
@@ -6004,61 +5999,6 @@
         "e5SmallV2": "E5 系モデルの中で最小かつ最速のバージョン。リソースが限られた環境で {appName} を実行している場合に適しています。",
         "multilingualE5Base": "英語以外の言語のコーパスには、これを選択してください。",
         "multilingualE5Small": "英語以外の言語のコーパスで、かつリソースが限られた環境の場合は、これを選択してください。"
-      },
-      "ccPairIdsBackfill": {
-        "complete": {
-          "description": {
-            "enforce": "検索インデックスのすべてのチャンクにコネクタIDがあります。検索はコネクタ単位のアクセスを使用します。",
-            "off": "検索インデックスのすべてのチャンクにコネクタIDがあります。検索はドキュメントのアクセスリストを使用します。コネクタ単位のアクセスはオフです。",
-            "shadow": "検索インデックスのすべてのチャンクにコネクタIDがあります。検索はドキュメントのアクセスリストを使用し、コネクタ単位のアクセスと比較します。"
-          },
-          "title": "コネクタアクセスの更新が完了しました。"
-        },
-        "notStarted": {
-          "description": "バックグラウンドジョブが検索インデックス内の既存チャンクにコネクタIDを追加します。数分以内に開始されます。",
-          "title": "コネクタアクセスの更新はまだ開始されていません。"
-        },
-        "progress": {
-          "ariaLabel": "コネクタアクセス更新の進行状況"
-        },
-        "running": {
-          "description": "バックグラウンドジョブが検索インデックス内の既存チャンクにコネクタIDを追加しています。コネクタ単位の検索アクセスは、完了後にのみ適用できます。",
-          "title": "コネクタアクセス用に検索インデックスを更新しています…"
-        },
-        "status": {
-          "connectors": "{total, number} 個中 {done, number} 個のコネクタが完了",
-          "connectorsLeft": "{count, plural, one {残り # 個のコネクタ} other {残り # 個のコネクタ}}",
-          "current": "現在のコネクタ: {name}",
-          "documentsLeft": "{count, plural, one {残り # 件のドキュメント} other {残り # 件のドキュメント}}"
-        },
-        "mode": {
-          "description": "ユーザーが閲覧できるドキュメントを検索がどのように判断するか。",
-          "enforcePending": "適用が設定されており、更新の完了時に開始されます。",
-          "enforceUnavailable": "検索インデックスの更新完了後に利用できます。",
-          "label": "検索アクセスモード",
-          "options": {
-            "enforce": {
-              "description": "検索はコネクタ単位のアクセスを使用します。",
-              "title": "適用"
-            },
-            "off": {
-              "description": "検索はドキュメントのアクセスリストを使用します。",
-              "title": "オフ"
-            },
-            "shadow": {
-              "description": "検索はドキュメントのアクセスリストを使用し、コネクタ単位のアクセスで結果が異なる場合を記録します。",
-              "title": "シャドウ"
-            }
-          },
-          "placeholder": "モードを選択",
-          "toasts": {
-            "error": "検索アクセスモードを更新できませんでした。"
-          }
-        },
-        "loadError": {
-          "description": "ページを再読み込みして、もう一度お試しください。",
-          "title": "コネクタアクセスの更新を読み込めませんでした。"
-        }
       },
       "embeddingRateLimit": {
         "title": "埋め込みのレート制限",
@@ -6716,7 +6656,6 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "ルーターモデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
           "noRoutersError": "ルーターモデルが見つからないため、ユーザーは Auto を選べません。ゲートウェイプロバイダーでルーターモデルを有効にしてください。",
           "disable": {
             "label": "自動モードを無効にする"
@@ -6790,19 +6729,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "チャットモデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
           "title": "チャット"
         },
         "decisions": {
-          "title": "判定",
-          "empty": "判定モデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。"
+          "title": "判定"
         },
         "imageGeneration": {
-          "empty": "画像モデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
           "title": "画像生成"
         },
         "voice": {
-          "empty": "音声モデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
           "title": "音声"
         }
       }
@@ -10098,7 +10033,7 @@
         "menu": {
           "mcpServer": "MCP サーバー",
           "customApi": "カスタム API",
-          "browse": "アプリを探す",
+          "browse": "ディレクトリを見る",
           "browseDescription": "GitHub や Slack など、Onyx が対応しているアプリを設定します。"
         },
         "modal": {
@@ -10136,7 +10071,7 @@
           "skippedTitle": "スキップしたエンドポイント",
           "rest": "仕様のない REST API です。下にエンドポイントを追加してください。",
           "restUnreachable": "Onyx はこの URL にアクセスできません。下にエンドポイントを追加してください。",
-            "restBlocked": "{detail} 下にエンドポイントを追加してください。",
+          "restBlocked": "{detail} 下にエンドポイントを追加してください。",
           "restTooLarge": "Onyx は URL の仕様を確認できません: {detail} 仕様のない REST API として追加するか、より小さい仕様ファイルをアップロードしてください。下にエンドポイントを追加してください。",
           "notFound": "この URL に API が見つかりませんでした。URL を確認してください。",
           "addByHand": "エンドポイントを手動で追加",
@@ -10159,7 +10094,7 @@
           "failed": "{name} をリンクできませんでした。"
         },
         "foundTitle": "Onyx が見つけたもの",
-        "useCatalogTitle": "{name} は「アプリを探す」にあります",
+        "useCatalogTitle": "{name} はディレクトリにあります",
         "useCatalogDescription": "アプリのページから設定してください。そのページには、ベンダー側の手順、リダイレクト URI、正しいサインイン方法が表示されます。"
       },
       "filters": {
@@ -10225,6 +10160,12 @@
           "clientSecretPlaceholder": "クライアントシークレットを入力",
           "clientSecretSaved": "保存済みです。置き換えるには新しいシークレットを入力してください。",
           "clientSecretError": "クライアントシークレットを入力してください。",
+          "clientAuthentication": {
+            "title": "クライアント認証",
+            "description": "サーバーがクライアント ID とシークレットを Authorization ヘッダーで求める場合は、HTTP Basic を選択してください。",
+            "basic": "HTTP Basic",
+            "body": "リクエスト本文"
+          },
           "scopes": {
             "title": "スコープ",
             "description": "スコープはスペースで区切ります。",
@@ -10329,7 +10270,7 @@
             },
             "reconnect": "再接続"
           },
-          "saveLabel": "{card, select, name {名前を保存} connection {接続を保存} signIn {サインインを保存} other {保存}}"
+          "saveLabel": "{card, select, name {名前を保存} connection {接続を保存} signIn {サインインを保存} apps {アプリを保存} other {保存}}"
         },
         "actions": {
           "loadFailed": "アクションを読み込めませんでした。",
@@ -10444,7 +10385,13 @@
           "redirectUri": "リダイレクト URI",
           "copyRedirectUri": "リダイレクト URI をコピー",
           "enableCommand": "API を有効にするコマンド",
-          "copyEnableCommand": "コマンドをコピー"
+          "copyEnableCommand": "コマンドをコピー",
+          "beforeConnectTitle": "ユーザーが接続する前に",
+          "beforeConnectDescription": "{name} のワークスペースで承認済みのアプリのみが許可されている場合は、ワークスペースの管理者またはオーナーが Onyx を承認します。",
+          "scopes": "Onyx が要求するスコープ",
+          "copyScopes": "スコープをコピー",
+          "scopesLoading": "ベンダーからスコープを読み込んでいます...",
+          "scopesFailed": "ベンダーからスコープを読み込めませんでした。ページを再読み込みしてもう一度お試しください。"
         },
         "client": {
           "id": "クライアント ID",
@@ -10467,6 +10414,13 @@
           "inAdmin": "管理パネルで組織向けに {name} を設定できます。その後、ここで接続してください。",
           "back": "戻る",
           "openAdmin": "管理パネルを開く"
+        },
+        "products": {
+          "title": "アプリ",
+          "description": "追加するアプリを選択します。",
+          "summary": "{count, plural, other {# 個のアプリ}}",
+          "required": "アプリを 1 つ以上選択してください。",
+          "needsAdminClient": "管理者が登録する OAuth アプリが必要です。"
         }
       }
     },
@@ -11293,6 +11247,8 @@
         "playgroundEmailUsed": "プレイグラウンドへのアクセスはすでに使用済みです。",
         "playgroundFreeMail": "勤務先のメールアドレスを使用してください。",
         "playgroundLimitReached": "貴社はプレイグラウンドへのアクセスをすでに使用済みです。",
+        "playgroundSignupFull": "本日のサインアップ枠は上限に達しました。メールをお送りしました。明日もう一度お越しください。",
+        "playgroundStillBuilding": "通常より時間がかかっています。ワークスペースの準備ができたらメールでお知らせします。このページは閉じてもかまいません。",
         "serverError": "ID プロバイダーでエラーが発生しました。もう一度お試しください。",
         "staleSignIn": "このログインリンクは期限切れか、無効になっています。もう一度ログインしてください。",
         "temporarilyUnavailable": "ID プロバイダーは一時的に利用できません。しばらくしてからもう一度お試しください。"
@@ -11474,9 +11430,6 @@
       "differentEmailButton": {
         "label": "別のメールアドレスを使用"
       },
-      "redeeming": {
-        "text": "サインインしています…"
-      },
       "requestButton": {
         "label": "メールでリンクを受け取る"
       },
@@ -11632,6 +11585,16 @@
       },
       "google": {
         "label": "Google で続行"
+      }
+    },
+    "signInProgress": {
+      "settingUp": {
+        "description": "通常は数秒で完了します。新しいワークスペースの場合は最大3分かかることがあります。",
+        "hint": "このページは閉じてもかまいません。時間がかかる場合は、ワークスペースの準備ができたらメールでお知らせします。",
+        "title": "ワークスペースを準備しています"
+      },
+      "signingIn": {
+        "text": "サインインしています…"
       }
     },
     "signup": {
@@ -11818,10 +11781,18 @@
         "ariaLabel": "サイドバーを開く"
       },
       "share": {
-        "label": "共有…"
+        "label": "共有"
       },
       "shareMenu": {
         "label": "共有またはエクスポート"
+      },
+      "sharedChat": {
+        "copyLink": {
+          "label": "リンクをコピー",
+          "failed": {
+            "message": "リンクをコピーできませんでした。"
+          }
+        }
       }
     },
     "banners": {
@@ -11963,10 +11934,6 @@
           "readLabel": "このタブを読み取る",
           "readingLabel": "タブを読み取り中..."
         },
-        "voiceSetupButton": {
-          "ariaLabel": "音声を設定",
-          "tooltip": "音声が未設定です。管理設定で設定してください。"
-        },
         "pendingMessages": {
           "keyboardHint": "Enterで送信 · CtrlまたはCommand + Enterでキューに追加",
           "multiModelHint": "モデルの比較中はキューに追加できません。キューを使うにはモデルを1つ選んでください。",
@@ -11983,20 +11950,6 @@
           "ctrlKey": "Ctrl"
         },
         "questionAttachmentsHint": "エージェントの質問への回答にはファイルを含められません。回答するにはファイルを削除してください。",
-        "noModels": {
-          "askAdminTooltip": "チャットはまだ準備ができていません。管理者に AI モデルの接続を依頼すれば、すぐに使い始められます。"
-        },
-        "stopHint": {
-          "label": "停止"
-        },
-        "historyHint": {
-          "previous": {
-            "label": "前へ"
-          },
-          "next": {
-            "label": "次へ"
-          }
-        },
         "readOnly": {
           "tooltip": "プレイグラウンドは読み取り専用です。トライアルは終了しました。"
         }
@@ -12051,6 +12004,9 @@
         },
         "stopRecording": {
           "ariaLabel": "録音を停止"
+        },
+        "blocked": {
+          "tooltip": "マイクへのアクセスがブロックされています。続行する前に、ブラウザのサイト設定で許可してください。"
         }
       },
       "pasteTilePopover": {
@@ -12097,14 +12053,6 @@
         },
         "sendHint": {
           "label": "今すぐ送信"
-        }
-      },
-      "sharedAppInputBar": {
-        "input": {
-          "placeholder": "{appName} がお手伝いできることはありますか"
-        },
-        "startSessionButton": {
-          "label": "新しいセッションを開始"
         }
       },
       "pendingMessages": {
@@ -12378,6 +12326,42 @@
         },
         "artifactError": {
           "message": "このファイルは利用できません。"
+        }
+      },
+      "mermaidDiagram": {
+        "label": "図",
+        "viewToggle": {
+          "showCode": "コードを表示",
+          "showDiagram": "図を表示"
+        },
+        "expandButton": {
+          "label": "図を拡大"
+        },
+        "renderError": {
+          "title": "この図を表示できません"
+        },
+        "loading": "図を読み込んでいます…",
+        "viewer": {
+          "canvas": {
+            "label": "図の領域"
+          },
+          "zoomIn": {
+            "label": "拡大",
+            "tooltip": "拡大 (+)"
+          },
+          "zoomOut": {
+            "label": "縮小",
+            "tooltip": "縮小 (-)"
+          },
+          "zoomLevel": "{scale, number, percent}",
+          "fit": {
+            "label": "表示に合わせる",
+            "tooltip": "表示に合わせる (0)"
+          },
+          "download": "SVG をダウンロード"
+        },
+        "scrollArea": {
+          "label": "スクロールできる図"
         }
       },
       "messageSwitcher": {
@@ -13199,9 +13183,6 @@
         "cancelButton": {
           "label": "キャンセル"
         },
-        "copyLinkButton": {
-          "label": "リンクをコピー"
-        },
         "createLinkButton": {
           "label": "共有リンクを作成"
         },
@@ -13212,12 +13193,9 @@
           "message": "エラーが発生しました"
         },
         "header": {
-          "description": "このチャットの既存および今後のすべてのメッセージが共有されます。",
-          "sharedTitle": "チャットを共有しました",
-          "title": "このチャットを共有"
-        },
-        "linkCopiedToast": {
-          "message": "共有リンクをクリップボードにコピーしました！"
+          "description": "非公開のチャットはあなただけのものです。共有すると、リンクを持つ組織内の誰でも、後から追加するメッセージも含めて読むことができます。返信はできません。",
+          "title": "チャットを共有",
+          "descriptionAnonymous": "非公開のチャットはあなただけのものです。共有すると、リンクを持つ人は誰でも、サインインしていなくても、後から追加するメッセージも含めて読むことができます。返信はできません。"
         },
         "linkInput": {
           "copyTooltip": "リンクをコピー"
@@ -13230,9 +13208,6 @@
         },
         "manualCopyToast": {
           "message": "チャットを共有しました。リンクを選択して手動でコピーしてください。"
-        },
-        "nowPrivateToast": {
-          "message": "チャットを非公開にしました"
         },
         "organizationOption": {
           "description": "組織内の全員がこのチャットを閲覧できます。",
@@ -13721,14 +13696,25 @@
         "description": "共有チャットにメッセージがありません。"
       },
       "header": {
-        "owner": {
-          "text": "{name} による"
+        "shared": {
+          "label": "共有"
         },
         "sharedOn": {
           "text": "{date} に共有"
         },
         "untitledChat": {
           "title": "新しいチャット"
+        },
+        "sharedOnBy": {
+          "text": "{date} に {name} が共有"
+        }
+      },
+      "inputBar": {
+        "startSessionButton": {
+          "label": "新しいセッションを開始"
+        },
+        "locked": {
+          "tooltip": "このチャットの所有者だけがメッセージを送信できます。"
         }
       },
       "newChatButton": {
@@ -13737,6 +13723,14 @@
       "notFound": {
         "description": "指定された ID の共有チャットが見つかりませんでした。",
         "title": "共有チャットが見つかりません"
+      },
+      "modelSelector": {
+        "locked": {
+          "tooltip": "このチャットの所有者だけがモデルを変更できます。"
+        }
+      },
+      "documentTitle": {
+        "text": "{name}（共有）"
       }
     },
     "welcome": {
@@ -14843,6 +14837,10 @@
       "actionWithDescription": "{action}: {description}",
       "title": "{requester} が {headline} を実行しようとしています",
       "defaultRequester": "Onyx"
+    },
+    "noModels": {
+      "admin": "{kind, select, language {言語モデルが見つかりません。} router {ルーターモデルが見つかりません。} chat {チャットモデルが見つかりません。} decision {判定モデルが見つかりません。} image {画像モデルが見つかりません。} voice {音声モデルが見つかりません。} other {言語モデルが見つかりません。}}続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
+      "member": "{kind, select, language {言語モデルが見つかりません。} router {ルーターモデルが見つかりません。} chat {チャットモデルが見つかりません。} decision {判定モデルが見つかりません。} image {画像モデルが見つかりません。} voice {音声モデルが見つかりません。} other {言語モデルが見つかりません。}}まず管理者に設定を依頼してください。"
     }
   },
   "outputPanel": {
@@ -16261,6 +16259,9 @@
       },
       "customize": {
         "label": "カスタマイズ"
+      },
+      "shared": {
+        "title": "共有"
       }
     },
     "chatButton": {
@@ -16935,7 +16936,7 @@
       }
     },
     "adminTable": {
-      "label": "カスタムスキル",
+      "label": "スキル",
       "columns": {
         "name": "名前",
         "source": "ソース",
@@ -16951,6 +16952,7 @@
       "delete": "削除",
       "select": "{name} を選択",
       "selectReason": {
+        "builtIn": "Onyx が提供しているため、変更できません。",
         "pluginSkill": "{plugin} プラグインの一部です。プラグインページでプラグインを選択してください。",
         "noEditAccess": "{kind, select, plugin {変更できるのは、自分が所有しているか編集できるプラグインだけです。} other {変更できるのは、自分が所有しているか編集できるスキルだけです。}}"
       },
@@ -17533,7 +17535,8 @@
       "addDescription": "説明を追加",
       "save": "保存",
       "saving": "保存中…",
-      "cancel": "キャンセル"
+      "cancel": "キャンセル",
+      "edit": "編集"
     },
     "skillPage": {
       "title": "スキル",
@@ -17543,7 +17546,6 @@
       "ownerOrganization": "組織が作成",
       "share": "共有",
       "menu": "その他",
-      "edit": "編集",
       "loadFailed": "このスキルは利用できません。",
       "tabs": {
         "overview": "概要",
@@ -17558,7 +17560,6 @@
         "addFile": "ファイルを追加",
         "removeFile": "{name} を削除",
         "editorLabel": "SKILL.md",
-        "noPreview": "Onyx は SKILL.md のテキストのみを表示します。このファイルはスキルの一部です。",
         "addedFile": "「バージョンを保存」でこのファイルがスキルに追加されます。",
         "notText": "Onyx は 1 MB 以下のテキストファイルのみを表示します。このファイルはスキルの一部です。",
         "fileLoadFailed": "このファイルを読み込めませんでした。",
@@ -17644,10 +17645,15 @@
       "marketplaceHint": "マーケットプレイス"
     },
     "adminSource": {
-      "all": "すべての提供元",
+      "all": "すべてのマーケットプレイス",
       "library": "組織ライブラリ",
-      "upload": "ユーザーのアップロード",
-      "label": "提供元で絞り込む"
+      "upload": "メンバーが作成",
+      "label": "マーケットプレイスで絞り込む",
+      "organizationAll": "すべて",
+      "builtin": "Onyx ライブラリ",
+      "libraryDescription": "組織に公開されたスキルとプラグイン。",
+      "uploadDescription": "メンバーが作成またはアップロードした非公開のスキルとプラグイン。",
+      "builtinDescription": "Onyx が提供するスキルとプラグイン。"
     },
     "builtinNames": {
       "pptx": "プレゼンテーション"

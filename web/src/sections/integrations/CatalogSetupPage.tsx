@@ -35,6 +35,7 @@ import {
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import {
+  canSetUpCatalogEntry,
   integrationDetailHref,
   withConnectionTest,
 } from "@/lib/integrations/utils";
@@ -44,8 +45,12 @@ import CustomizePanel, {
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 import CatalogClientFields, {
   ownClientRequired,
+  showsCatalogSetup,
   productAllowed,
 } from "@/sections/integrations/CatalogClientFields";
+import CatalogProductPicker, {
+  chosenProducts,
+} from "@/sections/integrations/CatalogProductPicker";
 import { catalogLogo } from "@/sections/integrations/integrationLogo";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import { AudienceCard } from "@/sections/integrations/IntegrationAccessSetting";
@@ -79,7 +84,7 @@ export default function CatalogSetupPage({
   const own = from === "customize";
   const { data, error, isLoading } = useIntegrationCatalog();
   const entry = data?.find((candidate) => candidate.key === catalogKey);
-  if (entry && (own ? entry.can_set_up_personally : entry.can_set_up))
+  if (entry && canSetUpCatalogEntry(entry, from))
     return <CatalogSetupForm entry={entry} own={own} />;
   if (entry) return <CatalogSetupRefused entry={entry} own={own} />;
   return (
@@ -100,7 +105,7 @@ function CatalogSetupRefused({ entry, own }: CatalogSetupFormProps) {
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   // A manager sets the entry up for the organization in the Admin panel.
-  const inAdmin = own && entry.can_set_up;
+  const inAdmin = own && canSetUpCatalogEntry(entry, "admin");
   const reason = inAdmin
     ? t("refused.inAdmin", { name: entry.name })
     : own && ownClientRequired(entry)
@@ -165,9 +170,10 @@ interface CatalogSetupFormProps {
   own: boolean;
 }
 
-/** The second screen of the add flow for one entry: the name, the sign-in
- * with its OAuth client and who can use it. The user's own integration gets
- * one sign-in line, and its button sets it up and signs in. */
+/** The second screen of the add flow for one entry: the name, the apps of an
+ * entry with more than one, the sign-in with its OAuth client and who can use
+ * it. The user's own integration gets one sign-in line, and its button sets
+ * it up and signs in. */
 function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
   const t = useTranslations("admin.integrations.catalog");
   const addCopy = useTranslations("admin.integrations.add");
@@ -195,6 +201,10 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
     () => !own && ownClientRequired(entry)
   );
   const [client, setClient] = useState<Record<string, string>>({});
+  // Every app starts selected; the client decides which ones it can serve.
+  const [selectedProducts, setSelectedProducts] = useState<ReadonlySet<string>>(
+    () => new Set(entry.products.map((product) => product.key))
+  );
   const [access, setAccess] =
     useState<Extract<IntegrationAvailability, "off" | "available">>(
       "available"
@@ -206,9 +216,9 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
   const clientId = client.client_id?.trim() ?? "";
   const missingClient = ownClient && !clientId;
   const onyxClient = entry.onyx_client_available && !ownClient;
-  // The UI shows an app as one integration: each product that the client
-  // can serve is on.
-  const noProduct = !entry.products.some((product) =>
+  const chosen = chosenProducts(entry, selectedProducts, ownClient);
+  const noProduct = chosen.size === 0;
+  const noAllowedProduct = !entry.products.some((product) =>
     productAllowed(product, ownClient)
   );
 
@@ -245,7 +255,7 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
             transport: "STREAMABLE_HTTP",
             products: entry.products.map((product) => ({
               key: product.key,
-              enabled: productAllowed(product, ownClient),
+              enabled: chosen.has(product.key),
             })),
           },
         },
@@ -295,8 +305,22 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
   const cancelHref = own
     ? customizeTabHref("integrations")
     : browseIntegrationCatalogHref();
+  const productPicker = entry.products.length > 1 && (
+    <CatalogProductPicker
+      entry={entry}
+      ownClient={ownClient}
+      selected={selectedProducts}
+      onSelectedChange={(next) => {
+        setSelectedProducts(next);
+        setError(null);
+      }}
+      own={own}
+      disabled={busy}
+    />
+  );
   const body = (
     <Section gap={4} alignItems="stretch" height="auto">
+      {own && productPicker}
       {own ? (
         // The user's own integration has one sign-in, with nothing to fill.
         <Card padding={4}>
@@ -322,6 +346,7 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
               disabled={busy}
             />
           </Card>
+          {productPicker}
           <IntegrationSignInCard
             draft={signIn}
             onChange={setSignIn}
@@ -331,7 +356,7 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
             disabled={busy}
             requiresSignIn
             oauthClient={
-              entry.needs_oauth_client ? (
+              showsCatalogSetup(entry) ? (
                 <CatalogClientFields
                   entry={entry}
                   ownClient={ownClient}
@@ -343,6 +368,7 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
                   }}
                   disabled={busy}
                   missingClientId={showErrors && missingClient}
+                  selectedProducts={selectedProducts}
                 />
               ) : null
             }
@@ -351,7 +377,9 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
       )}
       {showErrors && noProduct && (
         <Text as="p" font="secondary-body" color="status-error-05">
-          {stateCopy.productReason("needs_own_client") ?? ""}
+          {noAllowedProduct
+            ? (stateCopy.productReason("needs_own_client") ?? "")
+            : t("products.required")}
         </Text>
       )}
       {!own && isGlobalHolder && (

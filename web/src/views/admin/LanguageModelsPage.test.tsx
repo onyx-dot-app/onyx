@@ -27,7 +27,7 @@ jest.mock("@/lib/settings/hooks", () => ({
 }));
 
 jest.mock("@/providers/UserProvider", () => ({
-  useUser: () => ({ isAdmin: false }),
+  useUser: () => ({ isAdmin: false, permissions: [], adminCapabilities: [] }),
 }));
 
 jest.mock("@/lib/analytics/hooks", () => ({

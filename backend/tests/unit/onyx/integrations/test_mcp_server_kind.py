@@ -243,8 +243,11 @@ def test_a_shared_credential_is_rejected_only_when_every_server_refuses_it(
     if other == "accepts":
         listing = mcp_kind.fetch_mcp_actions(integration, None, DB)
         assert listing.listed_server_ids == [other_server.id]
+    elif other == "times_out":
+        # Only a refusal by every server refuses the credential.
+        with pytest.raises(httpx2.ReadTimeout):
+            mcp_kind.fetch_mcp_actions(integration, None, DB)
     else:
-        # The error of the first server, which refused the credential.
         with pytest.raises(OnyxError, match="refused the") as error:
             mcp_kind.fetch_mcp_actions(integration, None, DB)
         assert error.value.error_code is OnyxErrorCode.CREDENTIAL_INVALID

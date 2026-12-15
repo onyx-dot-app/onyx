@@ -17,4 +17,7 @@ export const AppWorkspaceElementsContext = createContext<{
   // In the page column, after its footer: the chat's activity card pins to the
   // column's top end from here
   activitySlot: HTMLElement | null;
+  // In the page header, where the title goes: a shared chat puts its title
+  // here
+  headerTitleSlot: HTMLElement | null;
 } | null>(null);

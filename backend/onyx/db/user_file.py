@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from onyx.configs.constants import USER_FILE_PROCESSING_MAX_ATTEMPTS
 from onyx.db.enums import UserFileStatus
 from onyx.db.models import Persona, Project__UserFile, User, UserFile
+from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.file_store.models import ChatFileInput, FileDescriptor, UserFileMetadata
 from onyx.utils.logger import setup_logger
 
@@ -248,8 +249,8 @@ def fetch_user_files_with_access_relationships(
     When eager_load_groups is True, Persona.groups is also loaded so that
     callers can extract user-group names without a second DB round-trip."""
     persona_sub_options = [
-        selectinload(Persona.users),
-        selectinload(Persona.user),
+        selectinload(Persona.users).options(*SKIP_USER_PERMISSIONS),
+        selectinload(Persona.user).options(*SKIP_USER_PERMISSIONS),
     ]
     if eager_load_groups:
         persona_sub_options.append(selectinload(Persona.groups))
@@ -257,7 +258,7 @@ def fetch_user_files_with_access_relationships(
     return (
         db_session.query(UserFile)
         .options(
-            joinedload(UserFile.user),
+            joinedload(UserFile.user).options(*SKIP_USER_PERMISSIONS),
             selectinload(UserFile.assistants).options(*persona_sub_options),
         )
         .filter(UserFile.id.in_(user_file_ids))

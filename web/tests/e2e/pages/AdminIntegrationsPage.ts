@@ -2,7 +2,10 @@ import { type Locator, type Page, expect } from "@playwright/test";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 
 /** The rows of the Add menu on an integrations list. */
-export type AddIntegrationKind = "Browse apps" | "MCP server" | "Custom API";
+export type AddIntegrationKind =
+  | "Browse the directory"
+  | "MCP server"
+  | "Custom API";
 
 /** The integrations at /admin/integrations and the add form, a page of its
  * own. */

@@ -23,6 +23,7 @@ from onyx.db.enums import (
     MCPOAuthProviderMode,
     MCPServerStatus,
     MCPTransport,
+    OAuthTokenEndpointAuthMethod,
 )
 from onyx.file_store.models import SessionFile
 from onyx.oauth.models import (
@@ -130,6 +131,7 @@ class MCPOAuthDiscoveryResponse(BaseModel):
     supports_client_metadata: bool | None = None
     authorization_endpoint: str | None = None
     token_endpoint: str | None = None
+    token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | None = None
 
 
 class MCPSetupProbeRequest(BaseModel):

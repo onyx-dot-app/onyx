@@ -24,9 +24,10 @@ _BACKFILL_LOCK_TIMEOUT_S = 60 * 5
 
 
 def mark_cc_pair_ids_backfill_complete() -> None:
-    """Marks the cc_pair_ids backfill of the current index as complete. A reset
-    wipes its progress, and the beat task can take minutes to finish it. Holds
-    the backfill's lock, so a running backfill cannot overwrite the result."""
+    """Marks the cc_pair_ids backfill of the current index as complete, so
+    search enforces cc-pair access. A reset wipes its progress, and the beat
+    task can take minutes to finish it. Holds the backfill's lock, so a running
+    backfill cannot overwrite the result."""
     lock = get_redis_client().lock(
         OnyxRedisLocks.CC_PAIR_IDS_BACKFILL_LOCK, timeout=_BACKFILL_LOCK_TIMEOUT_S
     )

@@ -8,6 +8,7 @@ export {
   useUrl,
   subscribeUrl,
   useUrlPathname,
+  useUrlQuery,
   useRenderedPathname,
   useRouteRendering,
   loadPage,

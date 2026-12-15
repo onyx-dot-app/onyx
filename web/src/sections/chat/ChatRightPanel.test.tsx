@@ -174,7 +174,13 @@ function Chat({
     null
   );
   const elements = useMemo(
-    () => ({ workspace, page, panelToggleSlot, activitySlot: null }),
+    () => ({
+      workspace,
+      page,
+      panelToggleSlot,
+      activitySlot: null,
+      headerTitleSlot: null,
+    }),
     [panelToggleSlot]
   );
   return (
@@ -913,7 +919,13 @@ function Chrome({
     null
   );
   const elements = useMemo(
-    () => ({ workspace, page, panelToggleSlot, activitySlot: null }),
+    () => ({
+      workspace,
+      page,
+      panelToggleSlot,
+      activitySlot: null,
+      headerTitleSlot: null,
+    }),
     [panelToggleSlot]
   );
   onRender?.();

@@ -28,6 +28,7 @@ from onyx.integrations.connection_models import (
     SIGN_IN_REJECTED_REASON,
     ConnectionState,
     access_token_fingerprint,
+    parse_scopes,
     read_connection,
     read_connection_secret,
     secret_fingerprint,
@@ -203,7 +204,8 @@ def mcp_oauth_server(
     token during a call, for the sign-in server. A caller copies it with the
     id and URL of the server that it calls, so a 401 of any server asks for a
     new sign-in. None for other methods. The caller leaves it out for SSE,
-    where the refresh before the call (``resolve_connection``) does the job."""
+    where the refresh before the call (``resolve_connection``) does the job,
+    and for a listing that must not renew the token."""
     if credentials.auth_method is not IntegrationAuthMethod.OAUTH2:
         return None
     endpoint = config.sign_in_endpoint
@@ -267,7 +269,7 @@ def scope_step_up(
     requested = (
         mcp_sign_in_scopes(server_urls, onyx_entry) if discovery else stored_scopes
     )
-    if set(requested) <= granted:
+    if set(parse_scopes(requested) or []) <= granted:
         return False
     return mark_credential_rejected(
         credentials,

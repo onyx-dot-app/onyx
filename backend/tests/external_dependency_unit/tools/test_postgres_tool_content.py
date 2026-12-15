@@ -26,6 +26,7 @@ from onyx.access.models import DocumentAccess
 from onyx.agents.tools import ToolInvocation
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import Document
+from onyx.context.search.models import CCPairAccessMode
 from onyx.context.search.preprocessing import access_filters
 from onyx.db.enums import HierarchyNodeType, VectorQuantization
 from onyx.db.models import (
@@ -234,7 +235,11 @@ def content_env(
                 "get_default_document_index",
                 return_value=opensearch_index,
             ),
-            patch.object(access_filters, "get_cc_pair_access_mode", return_value=None),
+            patch.object(
+                access_filters,
+                "get_cc_pair_access_mode",
+                return_value=CCPairAccessMode.BACKFILL_PENDING,
+            ),
         ):
             yield ContentEnv(
                 tag=tag,

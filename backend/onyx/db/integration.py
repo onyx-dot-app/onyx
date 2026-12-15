@@ -15,6 +15,7 @@ from onyx.db.enums import (
     IntegrationKind,
     IntegrationOAuthProviderMode,
     MCPTransport,
+    OAuthTokenEndpointAuthMethod,
     PluginInstallationPolicy,
 )
 from onyx.db.models import (
@@ -767,6 +768,7 @@ def upsert_oauth_client__no_commit(
     scopes: list[str] | None,
     additional_params: dict[str, str] | None,
     pkce: bool | None,
+    token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | None,
     client_id: str | None,
     client_secret: str | None | UnsetType,
     db_session: Session,
@@ -793,6 +795,7 @@ def upsert_oauth_client__no_commit(
     oauth_client.scopes = scopes
     oauth_client.additional_params = additional_params
     oauth_client.pkce = pkce
+    oauth_client.token_endpoint_auth_method = token_endpoint_auth_method
     if client_id != stored.client_id:
         oauth_client.client_id = client_id  # ty: ignore[invalid-assignment]
         oauth_client.registration = None

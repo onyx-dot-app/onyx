@@ -163,6 +163,32 @@ function buildContentMask(): string {
   return `linear-gradient(to bottom, transparent 0%, transparent 0rem, black ${TOP_FADE_HEIGHT}, black calc(100% - var(--app-composer-height, 0px) - ${BOTTOM_FADE_HEIGHT}), transparent ${composerTop}, transparent 100%)`;
 }
 
+/** The mask is on the scroll element, so it would fade the scrollbar too.
+ *  A solid strip at each side edge keeps it clear; the strips lie in the
+ *  view's gutters (the scrollbar is at the left in a right-to-left layout). */
+const SCROLLBAR_STRIP = "var(--chat-scrollbar-strip)";
+// Narrower below `sm`, where the view's gutter is 0.5rem and a message
+// bubble reaches further out: a wider strip would leave its edge unfaded.
+const SCROLLBAR_STRIP_CLASS =
+  "[--chat-scrollbar-strip:0.5rem] sm:[--chat-scrollbar-strip:1rem]";
+
+function buildContentMaskStyle(): React.CSSProperties {
+  const solid = "linear-gradient(black, black)";
+  const image = `${buildContentMask()}, ${solid}, ${solid}`;
+  const size = `100% 100%, ${SCROLLBAR_STRIP} 100%, ${SCROLLBAR_STRIP} 100%`;
+  const position = "0 0, 0 0, 100% 0";
+  return {
+    maskImage: image,
+    maskSize: size,
+    maskPosition: position,
+    maskRepeat: "no-repeat",
+    WebkitMaskImage: image,
+    WebkitMaskSize: size,
+    WebkitMaskPosition: position,
+    WebkitMaskRepeat: "no-repeat",
+  };
+}
+
 const ChatScrollContainer = React.memo(
   React.forwardRef(function ChatScrollContainer(
     {
@@ -917,7 +943,7 @@ const ChatScrollContainer = React.memo(
       updateScrollState,
     ]);
 
-    const contentMask = buildContentMask();
+    const contentMaskStyle = buildContentMaskStyle();
 
     return (
       <div
@@ -946,6 +972,7 @@ const ChatScrollContainer = React.memo(
                 // over the view.
                 "flex flex-col flex-1 min-h-0 overflow-y-auto overflow-x-hidden [container-type:size] scroll-pb-(--app-composer-height)",
                 hideScrollbar ? "no-scrollbar" : "default-scrollbar",
+                fadeEdges && SCROLLBAR_STRIP_CLASS,
                 // The wide width (and every width below md) drops the
                 // reserved gutters so content gets the room; the reading
                 // width keeps both-edges to avoid shift.
@@ -956,14 +983,7 @@ const ChatScrollContainer = React.memo(
               handleScroll();
               savePosition();
             }}
-            style={
-              fadeEdges
-                ? {
-                    maskImage: contentMask,
-                    WebkitMaskImage: contentMask,
-                  }
-                : undefined
-            }
+            style={fadeEdges ? contentMaskStyle : undefined}
           >
             <div
               ref={contentWrapperRef}

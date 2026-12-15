@@ -149,6 +149,7 @@ export {
 } from "@opal/components/text/components";
 export {
   default as CompactMarkdown,
+  MarkdownLink,
   type CompactMarkdownProps,
 } from "@opal/components/text/CompactMarkdown";
 

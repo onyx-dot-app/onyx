@@ -28,6 +28,7 @@ from shared_configs.contextvars import (
     CURRENT_TENANT_ID_CONTEXTVAR,
     get_current_tenant_id,
 )
+from tests.external_dependency_unit.permission_grants import grant_through_group
 
 pytestmark = [
     pytest.mark.asyncio(loop_scope="module"),
@@ -55,6 +56,9 @@ async def test_cloud_token_tenant_wins_over_cookie_without_membership_bypass(
             "oauth_provider_token",
             "api_key",
             "personal_access_token",
+            # User loads derive permissions from memberships and grants.
+            "user__user_group",
+            "permission_grant",
         )
     }
     pending = list(tables)
@@ -114,12 +118,14 @@ async def test_cloud_token_tenant_wins_over_cookie_without_membership_bypass(
                     is_verified=True,
                     is_superuser=False,
                     account_type=AccountType.STANDARD,
-                    effective_permissions=[
-                        Permission.READ_SEARCH.value,
-                        Permission.CREATE_USER_API_KEYS.value,
-                    ],
                 )
                 session.add(user)
+                session.flush()
+                grant_through_group(
+                    session,
+                    user,
+                    [Permission.BASIC_ACCESS, Permission.CREATE_USER_API_KEYS],
+                )
                 session.commit()
                 pair = oauth_provider_db.create_oauth_provider_grant__no_commit(
                     session,

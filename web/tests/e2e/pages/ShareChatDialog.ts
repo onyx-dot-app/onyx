@@ -8,6 +8,7 @@ export class ShareChatDialog {
   readonly privateOption: Locator;
   readonly publicOption: Locator;
   readonly link: Locator;
+  readonly copyLinkButton: Locator;
 
   constructor(private readonly page: Page) {
     this.dialog = page.getByRole("dialog");
@@ -20,6 +21,17 @@ export class ShareChatDialog {
     this.privateOption = this.dialog.getByLabel("share-modal-option-private");
     this.publicOption = this.dialog.getByLabel("share-modal-option-public");
     this.link = this.dialog.getByLabel("share-modal-link-input");
+    this.copyLinkButton = this.dialog.getByLabel("share-modal-copy-link");
+  }
+
+  async copyLink(): Promise<void> {
+    await this.copyLinkButton.click();
+  }
+
+  /** The privacy change and the reload after it are done: a dialog opened
+   * again now starts from the chat's new status. */
+  async expectSettled(): Promise<void> {
+    await expect(this.submit).toHaveAttribute("aria-busy", "false");
   }
 
   async dismiss(): Promise<void> {

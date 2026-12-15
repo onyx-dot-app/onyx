@@ -2744,7 +2744,10 @@ def get_anonymous_user() -> User:
         is_verified=True,
         is_superuser=False,
         account_type=AccountType.ANONYMOUS,
+        # permission-assignment: allow the anonymous user is never saved
         effective_permissions=[Permission.BASIC_ACCESS.value],
+        # permission-assignment: allow the anonymous user is never saved
+        is_group_manager=False,
     )
     return user
 
@@ -3173,6 +3176,10 @@ class OAuth2AuthorizeResponse(BaseModel):
     authorization_url: str
 
 
+# Signed-state key the web callback route reads to show the progress page.
+PROGRESS_PAGE_STATE_KEY = "progress_page"
+
+
 def generate_state_token(
     data: Dict[str, Any],
     secret: SecretType,
@@ -3475,6 +3482,10 @@ def get_oauth_router(
         # Playground: "start a new team" rides the signed state through the IdP.
         if request.query_params.get("start_new_team") == "true":
             state_data["start_new_team"] = "true"
+        # Playground: the web callback first shows a progress page, because the
+        # callback may build a new workspace. A native app needs a plain redirect.
+        if IS_PLAYGROUND and mobile_redirect_uri is None:
+            state_data[PROGRESS_PAGE_STATE_KEY] = "true"
         # No-op for web; for mobile, marks the signed state for complete_mobile_sso.
         apply_mobile_state(
             state_data, mobile_redirect_uri, app_state, app_code_challenge

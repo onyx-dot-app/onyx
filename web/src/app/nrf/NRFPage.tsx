@@ -196,6 +196,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
       page: { current: null },
       panelToggleSlot: null,
       activitySlot,
+      headerTitleSlot: null,
     }),
     [activitySlot]
   );

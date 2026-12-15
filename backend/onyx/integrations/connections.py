@@ -84,6 +84,7 @@ from onyx.integrations.integration_catalog import (
 )
 from onyx.integrations.models import CatalogIntegration, McpServerConfig
 from onyx.oauth.authorization_attempt import canonical_json_fingerprint
+from onyx.oauth.protocol import authenticate_token_request
 from onyx.server.features.integrations.models import CredentialField
 from onyx.server.features.mcp.models import (
     DENYLISTED_MCP_HEADERS,
@@ -868,37 +869,42 @@ def _refresh_with_token_url(
     }
     if client_id:
         data["client_id"] = client_id
-    if client_secret:
-        data["client_secret"] = client_secret
+    data, headers = authenticate_token_request(
+        data,
+        configured=oauth_client.token_endpoint_auth_method,
+        client_id=client_id,
+        client_secret=client_secret,
+    )
     request = httpx.Request(
         "POST",
         oauth_client.token_url,
         data=data,
-        headers={"Accept": "application/json"},
+        headers={**headers, "Accept": "application/json"},
     )
     return _grant_from_token_response(request, mcp=False)
 
 
 def _client_credentials_grant(oauth_client: IntegrationOAuthClient) -> RefreshedGrant:
-    """A new token from the client credentials grant (RFC 6749 4.4), with
-    the client ID and secret in the form body."""
+    """A new token from the client credentials grant (RFC 6749 4.4)."""
     client_id, client_secret = _client_credentials(oauth_client)
     if not oauth_client.token_url or not client_id or not client_secret:
         raise _RefreshPermanentError(
             "Add the token URL, the client ID and the client secret."
         )
-    data = {
-        "grant_type": "client_credentials",
-        "client_id": client_id,
-        "client_secret": client_secret,
-    }
+    data = {"grant_type": "client_credentials", "client_id": client_id}
     if oauth_client.scopes:
         data["scope"] = " ".join(oauth_client.scopes)
+    data, headers = authenticate_token_request(
+        data,
+        configured=oauth_client.token_endpoint_auth_method,
+        client_id=client_id,
+        client_secret=client_secret,
+    )
     request = httpx.Request(
         "POST",
         oauth_client.token_url,
         data=data,
-        headers={"Accept": "application/json"},
+        headers={**headers, "Accept": "application/json"},
     )
     return _grant_from_token_response(request, mcp=True, client_credentials=True)
 
@@ -1032,13 +1038,19 @@ def onyx_client_entry_of(
 
 
 def mcp_sign_in_scopes(
-    server_urls: Sequence[str], onyx_entry: CatalogIntegration | None
+    server_urls: Sequence[str],
+    onyx_entry: CatalogIntegration | None,
+    *,
+    strict: bool = False,
 ) -> list[str]:
     """The scopes that a discovery sign-in of an MCP integration asks for:
     the scopes that each server that is on asks for. With Onyx's own client
-    (``onyx_entry``), only the ones that it is approved for. Calls each
-    server, so the caller holds no database transaction."""
-    scopes = run_async_sync_no_cancel(discover_servers_scopes(server_urls))
+    (``onyx_entry``), only the ones that it is approved for. ``strict``:
+    fail when a server cannot be read (``discover_servers_scopes``). Calls
+    each server, so the caller holds no database transaction."""
+    scopes = run_async_sync_no_cancel(
+        discover_servers_scopes(server_urls, strict=strict)
+    )
     if onyx_entry is None:
         return scopes
     return [scope for scope in scopes if scope in (onyx_entry.onyx_client_scopes or ())]

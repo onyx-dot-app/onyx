@@ -34,9 +34,8 @@ def _create_connector_managers_group(
 ) -> None:
     """Create a non-default group that grants its members manage:connectors.
 
-    User effective permissions are recomputed synchronously when group
-    permissions are set, so this does not need to wait for the slower document
-    index user-group sync marker.
+    Members hold the grant as soon as it commits, so this does not need to wait
+    for the slower document index user-group sync marker.
     """
     group = UserGroupManager.create(
         name=name,

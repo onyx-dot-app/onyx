@@ -1,14 +1,20 @@
+import base64
 from urllib.parse import parse_qs, urlparse
 
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
+from onyx.db.enums import OAuthTokenEndpointAuthMethod
 from onyx.oauth.models import PKCECodeVerifier
 from onyx.oauth.protocol import (
+    authenticate_token_request,
     build_authorization_code_token_body,
     build_authorization_url,
     validate_authorization_params,
 )
+
+_BASIC = OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC
+_POST = OAuthTokenEndpointAuthMethod.CLIENT_SECRET_POST
 
 
 @pytest.mark.parametrize(
@@ -98,7 +104,7 @@ def test_resource_ownership_depends_on_flow(in_endpoint: bool) -> None:
         build(resource="https://another.example")
 
 
-def test_token_body_supports_basic_auth_and_pkce() -> None:
+def test_token_body_supports_pkce() -> None:
     assert build_authorization_code_token_body(
         code="code", redirect_uri="callback"
     ) == {
@@ -110,12 +116,61 @@ def test_token_body_supports_basic_auth_and_pkce() -> None:
         code="code",
         redirect_uri="callback",
         client_id="client",
-        client_secret="secret",
         code_verifier="verifier",
     )
     assert body["client_id"] == "client"
-    assert body["client_secret"] == "secret"
     assert body["code_verifier"] == "verifier"
+
+
+_FORM = {"grant_type": "refresh_token", "client_id": "jama client"}
+_SENT_BASIC = (
+    _FORM,
+    {
+        "Authorization": "Basic "
+        + base64.b64encode(b"jama%20client:s3cr%3At%2F%2B%3D%26").decode()
+    },
+)
+_SENT_BODY = ({**_FORM, "client_secret": "s3cr:t/+=&"}, {})
+
+
+@pytest.mark.parametrize(
+    ("configured", "supported", "sent"),
+    [
+        (None, ["client_secret_basic"], _SENT_BASIC),
+        (None, ["client_secret_basic", "client_secret_post"], _SENT_BODY),
+        (None, None, _SENT_BODY),
+        (_BASIC, ["client_secret_post"], _SENT_BASIC),
+        (_POST, ["client_secret_basic"], _SENT_BODY),
+    ],
+    ids=[
+        "automatic_basic_only",
+        "automatic_both",
+        "automatic_no_list",
+        "basic_overrides_post_only",
+        "post_overrides_basic_only",
+    ],
+)
+def test_token_request_uses_the_admin_choice_else_the_server_list(
+    configured: OAuthTokenEndpointAuthMethod | None,
+    supported: list[str] | None,
+    sent: tuple[dict[str, str], dict[str, str]],
+) -> None:
+    assert (
+        authenticate_token_request(
+            _FORM,
+            configured=configured,
+            supported=supported,
+            client_id="jama client",
+            client_secret="s3cr:t/+=&",
+        )
+        == sent
+    )
+
+
+def test_a_client_without_a_secret_sends_no_credentials() -> None:
+    assert authenticate_token_request(
+        _FORM, configured=_BASIC, client_id="jama client", client_secret=None
+    ) == (_FORM, {})
 
 
 def test_pkce_verifier_rejects_non_protocol_characters() -> None:

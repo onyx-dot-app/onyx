@@ -167,6 +167,7 @@ def restore_chat_agent(
         # waits: this turn's setting wins over the saved one.
         inject_memories_in_prompt=state.inject_memories and use_memories,
         reminders_enabled=state.reminders_enabled,
+        renders_diagrams=state.renders_diagrams,
         create_subagent=subagent_factory(depth + 1)
         if depth > 0
         or any(tool.name == ListAgentsTool.name for tool in snapshot.progress.tools)

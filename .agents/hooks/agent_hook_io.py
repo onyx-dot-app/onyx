@@ -21,7 +21,7 @@ from typing import Any
 _PATCH_FILE_LINE = re.compile(
     r"^\*\*\* (Add|Update|Delete) File: (.+)$|^\*\*\* Move to: (.+)$", re.MULTILINE
 )
-_PATH_KEYS = ("file_path", "path", "target_file", "filePath")
+_PATH_KEYS = ("file_path", "notebook_path", "path", "target_file", "filePath")
 
 
 def read_payload(raw: str) -> dict[str, Any]:
@@ -41,8 +41,13 @@ def repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def edited_files(payload: dict[str, Any]) -> list[tuple[Path, bool]]:
-    """(absolute path, the tool creates the file) for each file the tool call writes."""
+def edited_files(
+    payload: dict[str, Any], include_deleted: bool = False
+) -> list[tuple[Path, bool]]:
+    """(absolute path, the tool creates the file) for each file the tool call writes.
+
+    A patch's deleted files are left out unless `include_deleted` is true.
+    """
     base = Path(str(payload.get("cwd") or repo_root()))
     tool_input = payload.get("tool_input")
     tool_input = tool_input if isinstance(tool_input, dict) else {}
@@ -53,7 +58,7 @@ def edited_files(payload: dict[str, Any]) -> list[tuple[Path, bool]]:
     if isinstance(patch, str) and "*** Begin Patch" in patch:
         files = []
         for action, path, moved_to in _PATCH_FILE_LINE.findall(patch):
-            if action == "Delete":
+            if action == "Delete" and not include_deleted:
                 continue
             target = (moved_to or path).strip()
             files.append(((base / target).resolve(), action == "Add"))
