@@ -3117,7 +3117,13 @@ def translate_db_message_to_chat_message_detail(
         processing_duration_seconds=chat_message.processing_duration_seconds,
         preferred_response_id=chat_message.preferred_response_id,
         model_display_name=chat_message.model_display_name,
-        persona_id=chat_message.persona_id,
+        persona_id=(
+            chat_message.persona_id
+            if chat_message.persona_id is not None
+            or chat_message.message_type != MessageType.ASSISTANT
+            # An answer saved before agent handoff has no agent: the session's
+            else chat_message.chat_session.persona_id
+        ),
         is_multi_model_response=chat_message.is_multi_model_response,
     )
 
