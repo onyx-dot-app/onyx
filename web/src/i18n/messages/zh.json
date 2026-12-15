@@ -11776,6 +11776,14 @@
       },
       "shareMenu": {
         "label": "分享或导出"
+      },
+      "sharedChat": {
+        "copyLink": {
+          "label": "复制链接",
+          "failed": {
+            "message": "无法复制链接。"
+          }
+        }
       }
     },
     "banners": {
@@ -13664,9 +13672,6 @@
         "description": "共享对话中未找到消息。"
       },
       "header": {
-        "owner": {
-          "text": "来自 {name}"
-        },
         "shared": {
           "label": "已共享"
         },
@@ -13675,6 +13680,9 @@
         },
         "untitledChat": {
           "title": "新对话"
+        },
+        "sharedOnBy": {
+          "text": "由 {name} 共享于 {date}"
         }
       },
       "inputBar": {

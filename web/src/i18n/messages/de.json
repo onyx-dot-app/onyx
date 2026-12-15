@@ -11776,6 +11776,14 @@
       },
       "shareMenu": {
         "label": "Teilen oder exportieren"
+      },
+      "sharedChat": {
+        "copyLink": {
+          "label": "Link kopieren",
+          "failed": {
+            "message": "Der Link konnte nicht kopiert werden."
+          }
+        }
       }
     },
     "banners": {
@@ -13664,9 +13672,6 @@
         "description": "Keine Nachrichten im geteilten Chat gefunden."
       },
       "header": {
-        "owner": {
-          "text": "von {name}"
-        },
         "shared": {
           "label": "Geteilt"
         },
@@ -13675,6 +13680,9 @@
         },
         "untitledChat": {
           "title": "Neuer Chat"
+        },
+        "sharedOnBy": {
+          "text": "Geteilt am {date} von {name}"
         }
       },
       "inputBar": {

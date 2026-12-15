@@ -11776,6 +11776,14 @@
       },
       "shareMenu": {
         "label": "共有またはエクスポート"
+      },
+      "sharedChat": {
+        "copyLink": {
+          "label": "リンクをコピー",
+          "failed": {
+            "message": "リンクをコピーできませんでした。"
+          }
+        }
       }
     },
     "banners": {
@@ -13664,9 +13672,6 @@
         "description": "共有チャットにメッセージがありません。"
       },
       "header": {
-        "owner": {
-          "text": "{name} による"
-        },
         "shared": {
           "label": "共有"
         },
@@ -13675,6 +13680,9 @@
         },
         "untitledChat": {
           "title": "新しいチャット"
+        },
+        "sharedOnBy": {
+          "text": "{date} に {name} が共有"
         }
       },
       "inputBar": {

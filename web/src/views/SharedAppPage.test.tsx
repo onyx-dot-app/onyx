@@ -427,7 +427,8 @@ test("a shared chat's title sits in the page header after Shared", async () => {
   expect(await within(header).findByText("Shared")).toBeVisible();
   expect(within(header).getByText("/")).toBeVisible();
   expect(within(header).getByText("Shared chat")).toBeVisible();
-  expect(within(header).getByText("by Ada")).toBeVisible();
+  // One sentence, after the title
+  expect(within(header).getByText(/^Shared on .+ by Ada$/)).toBeVisible();
 });
 
 test("a shared chat's input bar is locked and offers a new session", async () => {

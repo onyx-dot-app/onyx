@@ -921,12 +921,15 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
               {...typeToFocus}
             >
               <ChatShell
-                inChat={appPosition.isChat()}
+                // This page is kept, hidden, while a shared chat shows: it
+                // keeps the chat's layout then, so the composer does not
+                // glide down again on the way back to a chat.
+                inChat={appPosition.isChattable()}
                 wide={wideChatActive}
                 rows={
                   isSearch
                     ? "search"
-                    : appPosition.isChat()
+                    : appPosition.isChattable()
                       ? "chat"
                       : appPosition.isProject()
                         ? "project"
