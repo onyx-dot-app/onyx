@@ -86,7 +86,7 @@ from onyx.prompts.chat_prompts import (
 )
 from onyx.prompts.connector_tools import CONNECTED_NOTICE
 from onyx.server.query_and_chat.models import MessageOrigin
-from onyx.skills.models import AgentDefinition
+from onyx.skills.models import AgentDefinition, ChatSkill
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
@@ -248,6 +248,7 @@ class ChatFeature(AgentFeature):
         shows_command_approvals: bool = False,
         renders_diagrams: bool = False,
         timezone: str = "UTC",
+        chat_skills: Sequence[ChatSkill] = (),
         attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
         agent_types: Sequence[AgentType] = (),
         definition: AgentDefinition | None = None,
@@ -263,7 +264,8 @@ class ChatFeature(AgentFeature):
         task tools. `shows_command_approvals`: a client streams this agent's
         progress (`ToolContext`). `renders_diagrams`: that client renders
         Mermaid code blocks, so the prompt says so. `timezone` is the user's IANA time zone,
-        for the date in the prompt and for new tasks. `agent_types`: the
+        for the date in the prompt and for new tasks. `chat_skills`: the
+        user's skills that the turn loaded, for the skills catalog. `agent_types`: the
         typed agents the spawn tool can start. `definition`: the agent's own
         type, which bounds its tools and steps and gives its prompt. Its
         children are not bounded by it. `chat_session_id`: the chat whose
@@ -337,7 +339,10 @@ class ChatFeature(AgentFeature):
             str if code_tool is None else code_tool.called_name
         )
         self.skills_catalog = skills_catalog(
-            self.configured_tools, llm.config.max_input_tokens, self.called_name
+            self.configured_tools,
+            chat_skills,
+            llm.config.max_input_tokens,
+            self.called_name,
         )
         # An integration's authentication failure names the ids that the
         # agent's connector functions take to show the user a connect card.
@@ -1156,6 +1161,7 @@ def build_chat_agent(
         question_tool=question_tool,
         schedule_tools=schedule_tools,
         timezone=setup.new_msg_req.timezone,
+        chat_skills=setup.chat_skills,
         attach_tool_hooks=attach_tool_hooks,
         # A background agent's progress reaches no client, a non-streaming
         # caller reads only the final response, and the desktop launcher

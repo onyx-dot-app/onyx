@@ -2,7 +2,6 @@
 
 import json
 import re
-from functools import partial
 from typing import Any
 from unittest.mock import MagicMock
 from uuid import uuid4
@@ -26,7 +25,7 @@ from onyx.chat.prompt_utils import build_system_prompt, calculate_reserved_token
 from onyx.chat.renderer import tool_renderer
 from onyx.configs.chat_configs import MAX_LLM_CYCLES
 from onyx.context.search.models import SearchDocsResponse
-from onyx.db.models import StoredToolResult, User
+from onyx.db.models import StoredToolResult
 from onyx.db.postgres_tool_models import DocumentScope
 from onyx.file_store.models import ExtractedContextFiles, FileToolMetadata
 from onyx.llm.model_capabilities import ToolFamily
@@ -94,17 +93,14 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
     CODE_MODE_SHAPES,
     OPENAI_CODE_MODE,
 )
-from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileReaderTool
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
-from onyx.tools.tool_implementations.list_files.list_files_tool import ListFilesTool
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
 )
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
-from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.sandbox.browser_tools import (
     SandboxBrowser,
     build_browser_tools,
@@ -121,23 +117,13 @@ from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
 )
 from onyx.tools.tool_implementations.sandbox.shapes import SHELL_SHAPES
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
-from onyx.tools.tool_implementations.scheduled_tasks.scheduled_task_tools import (
-    scheduled_task_tools,
-)
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
-from onyx.tools.tool_implementations.skills.skill_tools import (
-    SKILL_READ_SHAPES,
-    SkillsListTool,
-    SkillsReadTool,
-)
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
 from onyx.utils.postgres_sanitization import sanitize_json_like
 from tests.unit.onyx.agents.fakes import EchoTool, ScriptedLLM, run_agent
 from tests.unit.onyx.tools.code_mode.fakes import (
     FakeImageGenerationTool,
-    FakeMCPTool,
     FakeWebSearchTool,
-    echo,
     search_doc,
 )
 
@@ -745,84 +731,6 @@ def test_sandbox_tool_definitions_are_the_same_in_every_chat(
     assert first.workdir != second.workdir
     assert definitions(first) == definitions(second)
     assert [text for text in definitions(first) if first.workdir in text] == []
-
-
-@pytest.mark.parametrize("family", list(ToolFamily))
-@pytest.mark.parametrize("scheduled_tasks", [True, False])
-def test_direct_tool_definitions_stay_the_same_while_integrations_change(
-    family: ToolFamily, scheduled_tasks: bool
-) -> None:
-    """Tool definitions open the cached prompt (backend/AGENTS.md, "Tool
-    exposure and the prompt cache"). An integration that connects, that
-    disconnects, or whose actions change, and files that the chat gets,
-    change only the deferred functions: the direct tools and the run tool's
-    description stay the same, byte for byte."""
-    user = User(id=uuid4())
-    read_shape = SKILL_READ_SHAPES[family]
-
-    def definitions(integrations: dict[str, list[str]], files: bool) -> dict[str, str]:
-        file_tools: list[Tool] = (
-            [
-                FileReaderTool(tool_id=1, user_file_ids=[], chat_file_ids=[]),
-                ListFilesTool(uuid4(), []),
-            ]
-            if files
-            else []
-        )
-        mcp_tools: list[Tool] = [
-            FakeMCPTool(
-                action,
-                echo,
-                {"type": "object"},
-                server=server,
-                server_description=f"The {server} app.",
-                integration_id=integration_id,
-                action_id=integration_id * 100 + action_id,
-            )
-            for integration_id, (server, actions) in enumerate(
-                integrations.items(), start=1
-            )
-            for action_id, action in enumerate(actions)
-        ]
-        feature = ChatFeature(
-            messages=[],
-            tools=[
-                FakeImageGenerationTool(),
-                SkillsListTool(user, read_shape, with_sandbox=False, has_skills=False),
-                SkillsReadTool(user, read_shape, with_sandbox=False),
-                *file_tools,
-                *mcp_tools,
-            ],
-            code_mode=True,
-            custom_agent_prompt=None,
-            base_system_prompt="",
-            context_files=_context_files(),
-            persona=None,
-            user_memory_context=None,
-            llm=ScriptedLLM([], family=family),
-            create_subagent=lambda: pytest.fail("No agent starts"),
-            question_tool=lambda shape: QuestionTool(
-                shape, tenant_id="t", chat_session_id=uuid4(), response_id=1
-            ),
-            schedule_tools=partial(scheduled_task_tools, user_id=uuid4(), can_ask=True)
-            if scheduled_tasks
-            else None,
-        )
-        return {
-            tool.name: tool.model_tool_definition().model_dump_json()
-            for tool in feature.application_tools
-        }
-
-    states: list[tuple[dict[str, list[str]], bool]] = [
-        ({}, False),
-        ({"acme": ["list-tickets"]}, False),
-        ({"acme": ["list-tickets", "get-ticket"], "beta": ["search"]}, True),
-        ({"beta": ["search"]}, True),
-    ]
-    first, *others = [definitions(*state) for state in states]
-    for other in others:
-        assert list(other) == list(first)
-        assert [name for name in first if other[name] != first[name]] == []
 
 
 @pytest.mark.parametrize("family", list(ToolFamily))

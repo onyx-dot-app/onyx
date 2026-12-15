@@ -14,13 +14,14 @@ from onyx.integrations.plugin_needs import unavailable_need_names
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.prompts.skill_prompts import SKILLS_UNAVAILABLE_INTEGRATIONS_LINE
+from onyx.skills.built_in import skill_tool_family
 from onyx.skills.chat import (
     record_skill_use,
     render_skills_catalog,
     truncate_catalog_description,
 )
 from onyx.skills.content import read_chat_skills_md
-from onyx.skills.models import SkillsCatalog, SkillsCatalogEntry
+from onyx.skills.models import ChatSkill, SkillsCatalog, SkillsCatalogEntry
 from onyx.tools.constants import (
     SKILL_TOOL_NAME,
     SKILLS_LIST_TOOL_NAME,
@@ -134,19 +135,6 @@ class SkillsListTool(_SkillTool):
     display_name = "List skills"
     arguments = SkillsListArguments
 
-    def __init__(
-        self,
-        user: User,
-        read_shape: SkillReadShape,
-        *,
-        with_sandbox: bool,
-        has_skills: bool,
-    ) -> None:
-        super().__init__(user, read_shape, with_sandbox=with_sandbox)
-        # The user had a skill when the turn started. Code mode chats get the
-        # tool also without one, and their prompt then needs no catalog.
-        self.has_skills = has_skills
-
     @property
     def description(self) -> str:
         return self.describe(str)
@@ -253,32 +241,33 @@ class SkillsReadTool(_SkillTool):
 
 def skills_catalog(
     tools: Sequence[Tool],
+    skills: Sequence[ChatSkill],
     context_window_tokens: int,
     called_name: Callable[[str], str] = str,
 ) -> SkillsCatalog | None:
-    """The catalog of the user's current skills, for the prompt of an agent
-    that has `skills_list`, naming the skill tools by `called_name`. Each
-    chat agent builds it once, when the agent is built; the chat context
-    snapshot (chat/context_snapshot.py) keeps the prompt's catalog the same
-    while a cached prompt can be reused."""
+    """The catalog of `skills`, the user's skills that the turn loaded, for
+    the prompt of an agent that has `skills_list`, naming the skill tools by
+    `called_name`. A built-in for one model family lists only with that
+    family's list tool. Each chat agent builds it once, when the agent is
+    built; the chat context snapshot (chat/context_snapshot.py) keeps the
+    prompt's catalog the same while a cached prompt can be reused."""
     list_tool = next((tool for tool in tools if isinstance(tool, SkillsListTool)), None)
-    if list_tool is None or not list_tool.has_skills:
+    if list_tool is None:
+        return None
+    skills = [
+        skill
+        for skill in skills
+        if skill_tool_family(skill) in (None, list_tool.tool_family)
+    ]
+    text = render_skills_catalog(
+        skills,
+        context_window_tokens,
+        read_tool_name=list_tool.read_shape.name,
+        called_name=called_name,
+    )
+    if text is None:
         return None
     with get_session_with_current_tenant() as db_session:
-        skills = list_chat_skills(
-            db_session,
-            list_tool.user,
-            with_sandbox=list_tool.with_sandbox,
-            tool_family=list_tool.tool_family,
-        )
-        text = render_skills_catalog(
-            skills,
-            context_window_tokens,
-            read_tool_name=list_tool.read_shape.name,
-            called_name=called_name,
-        )
-        if text is None:
-            return None
         unavailable = unavailable_need_names(
             list_tool.user, {skill.version_id for skill in skills}, db_session
         )

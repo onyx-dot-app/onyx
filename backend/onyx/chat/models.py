@@ -84,7 +84,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolApprovalRequest,
     ToolQuestionRequest,
 )
-from onyx.skills.models import AgentDefinition, SkillsCatalog
+from onyx.skills.models import AgentDefinition, ChatSkill, SkillsCatalog
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles, SavedLoadedFile
 from onyx.tools.models import (
     ChatFile,
@@ -1223,9 +1223,11 @@ class ChatTurnSetup(BaseModel):
     use_memories: bool
     enable_memory_tool: bool
     search_past_chats: bool
-    # The turn offers the skill tools when the user had custom skills as it
-    # started; the tools and each agent's catalog read the current skills.
-    has_chat_skills: bool
+    # The user's chat skills when the turn starts, with the built-ins for the
+    # connector functions of the selected models' families. Each agent's
+    # catalog lists those of its model's family; the skill tools read the
+    # current skills on each call.
+    chat_skills: list[ChatSkill]
     # The turn offers the skill authoring tools, which create and change the
     # user's skills (tools/tool_implementations/skills/authoring_tools.py).
     skill_authoring: bool = False

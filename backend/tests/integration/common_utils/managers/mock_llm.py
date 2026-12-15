@@ -61,12 +61,32 @@ def requires_code_mode(enabled: bool) -> pytest.MarkDecorator:
     )
 
 
+def program_call_result(request: RecordedRequest, call_id: str) -> str | None:
+    """The result of the call `call_id` in `request`: the tool result of that
+    id, or with code mode on, what a `tool_call_reply(print_results=True)`
+    program printed for it."""
+    if not CODE_MODE_ENABLED:
+        return request.tool_result(call_id)
+    prefix = f"{call_id} "
+    return next(
+        (
+            line.removeprefix(prefix)
+            for message in request.messages
+            if message.role == "tool"
+            for line in message.content.splitlines()
+            if line.startswith(prefix)
+        ),
+        None,
+    )
+
+
 def tool_call_reply(
     *calls: ToolCall,
     tool_choice: str | None = None,
     required: bool = True,
     conditions: RequestConditions | None = None,
     shape: CodeModeShape = OPENAI_CODE_MODE,
+    print_results: bool = False,
 ) -> Reply:
     """A reply that calls tools the way the server offers them: native tool
     calls, or with code mode on, one program of `shape`'s run tool that awaits
@@ -76,7 +96,9 @@ def tool_call_reply(
     program call takes the first call's id, so a later reply can wait for
     `has_results_for=[calls[0].id]` in both modes. `conditions` holds more
     checks; its offered tools add to the called ones, and `tool_choice`, when
-    set, replaces its tool choice."""
+    set, replaces its tool choice. With `print_results`, the program prints
+    one line per call: its id, then the result as JSON or the error, which
+    `program_call_result` reads; one failed call does not stop the others."""
     base = conditions or RequestConditions()
     if not CODE_MODE_ENABLED:
         return Reply(
@@ -89,11 +111,18 @@ def tool_call_reply(
             ),
             required=required,
         )
-    program = "\n".join(
+    awaited = [
         f"await tools.{re.sub(r'[^0-9A-Za-z_]', '_', call.name)}("
         + ", ".join(f"{name}={value!r}" for name, value in call.arguments.items())
         + ")"
         for call in calls
+    ]
+    program = "\n".join(
+        f"try:\n    print({call.id!r}, json.dumps({line}))\n"
+        f"except Exception as error:\n    print({call.id!r}, error)"
+        if print_results
+        else line
+        for call, line in zip(calls, awaited, strict=True)
     )
     return Reply(
         tool_calls=[

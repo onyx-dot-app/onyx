@@ -341,9 +341,7 @@ class SandboxTool(Tool):
             replace=called_name(LibraryReplaceLibraryFileTool.NAME),
         )
 
-    @property
-    def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.IMMEDIATE
+    code_mode_exposure = CodeModeExposure.IMMEDIATE
 
     def tool_definition(self) -> ToolDefinition:
         return tool_definition_from_arguments(
@@ -850,9 +848,7 @@ class _LibraryTool(SandboxTool):
     CODE_MODE_NAME: str
     RESULT: type[BaseModel]
 
-    @property
-    def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.DEFERRED
+    code_mode_exposure = CodeModeExposure.DEFERRED
 
     @property
     def code_mode_function_name(self) -> CodeModeFunctionName:
@@ -1062,9 +1058,7 @@ class LoadSkillTool(SandboxTool):
     arguments = LoadSkillArguments
     display_name = "Load skill"
 
-    @property
-    def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.DEFERRED
+    code_mode_exposure = CodeModeExposure.DEFERRED
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
         arguments = parse_tool_arguments(LoadSkillArguments, invocation.arguments)

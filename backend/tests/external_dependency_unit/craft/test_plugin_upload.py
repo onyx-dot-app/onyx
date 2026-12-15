@@ -608,9 +608,9 @@ def test_chat_names_the_integrations_a_loaded_plugin_cannot_use(
                 author,
                 SKILL_READ_SHAPES[ToolFamily.OPENAI],
                 with_sandbox=False,
-                has_skills=True,
             )
         ],
+        list_chat_skills(db_session, author, with_sandbox=False),
         200_000,
     )
 

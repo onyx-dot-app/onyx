@@ -315,8 +315,9 @@ and the family's skill read tool, `skills_read` or `skill`
 chat agent's configured tools when the turn's user has a chat skill, and in
 every code mode chat of a signed-in user ([[skills]]): the agent's tools and the request's tool
 options do not remove them. Without a skill, `skills_list` says that the user
-has none, and the agent's prompt gets no catalog (`SkillsListTool.has_skills`),
-so the catalog reads no skills. Restored and child agents receive them with the other configured
+has none, and the agent's prompt gets no catalog. The catalog lists the
+skills that the turn loaded (`ChatTurnSetup.chat_skills`) and reads no
+skills of its own. Restored and child agents receive them with the other configured
 tools. The tools hold the user and `with_sandbox` (the turn's `sandbox_tools`;
 the chat built-ins with `needs_sandbox` need the VM) and read the user's current chat skills on each
 call; the read tool checks that the user can still see the skill and

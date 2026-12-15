@@ -78,4 +78,4 @@ Customer docs live in `documentation/` (see `documentation/AGENTS.md`). When a P
 
 ## Tool Exposure and the Prompt Cache
 
-Tool definitions come first in the prompt, so a change to the DIRECT tools or to the `execute_code` description during a chat loses the whole prompt cache. Apply "Tool exposure and the prompt cache" in `backend/AGENTS.md`. Flag a change that adds a DIRECT tool (`CodeModeExposure.DIRECT`), that makes the DIRECT tools or the IMMEDIATE set depend on state that can change during a chat (connection states, integration tool lists, files, search results), or that puts per-turn data (dates, counts, user data, file lists) in a tool description or schema. Ask for an IMMEDIATE or DEFERRED code mode function, and for an appended message to tell the model about a change.
+Apply "Tool exposure and the prompt cache" in `backend/AGENTS.md`. Flag a change that adds a DIRECT tool, makes the DIRECT tools or the IMMEDIATE set depend on runtime state, or puts per-turn data in a tool description or schema; ask for an IMMEDIATE or DEFERRED function and an appended message.

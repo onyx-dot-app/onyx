@@ -192,7 +192,6 @@ def test_skills_list_shows_the_full_description_capped() -> None:
             User(id=uuid4()),
             SKILL_READ_SHAPES[ToolFamily.OPENAI],
             with_sandbox=False,
-            has_skills=True,
         )._run(
             ToolInvocation(
                 call_id="list",
@@ -208,21 +207,18 @@ def test_skills_list_shows_the_full_description_capped() -> None:
     assert long == "- long: " + "z" * (MAX_CATALOG_DESCRIPTION_CHARS - 3) + "..."
 
 
-def _list_skills(skills: list[ChatSkill]) -> str:
+def test_skills_list_without_skills_says_the_user_has_none() -> None:
     with (
         patch(
             "onyx.tools.tool_implementations.skills.skill_tools.get_session_with_current_tenant"
         ),
         patch(
             "onyx.tools.tool_implementations.skills.skill_tools.list_chat_skills",
-            return_value=skills,
+            return_value=[],
         ),
     ):
         result = SkillsListTool(
-            User(id=uuid4()),
-            SKILL_READ_SHAPES[ToolFamily.OPENAI],
-            with_sandbox=False,
-            has_skills=bool(skills),
+            User(id=uuid4()), SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
         )._run(
             ToolInvocation(
                 call_id="list",
@@ -232,27 +228,42 @@ def _list_skills(skills: list[ChatSkill]) -> str:
             ),
             ToolContext(),
         )
-    return result.content
+    assert result.content == "The user has no skills yet."
 
 
-def test_skills_list_without_skills_says_the_user_has_none() -> None:
-    assert _list_skills([]) == "The user has no skills yet."
-
-
-def test_a_chat_without_skills_reads_no_catalog() -> None:
-    """The turn already knows that the user has no skill, so the catalog
-    makes no query."""
+def test_the_catalog_lists_the_skills_that_the_turn_loaded() -> None:
+    """The catalog reads no skills of its own: a chat without skills makes
+    no query, and one with skills lists the turn's."""
     tool = SkillsListTool(
-        User(id=uuid4()),
-        SKILL_READ_SHAPES[ToolFamily.OPENAI],
-        with_sandbox=False,
-        has_skills=False,
+        User(id=uuid4()), SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
     )
-    with patch(
-        "onyx.tools.tool_implementations.skills.skill_tools.get_session_with_current_tenant",
-        side_effect=AssertionError("The catalog read the database"),
+    with (
+        patch(
+            "onyx.tools.tool_implementations.skills.skill_tools.get_session_with_current_tenant",
+            side_effect=AssertionError("The catalog read the database"),
+        ),
+        patch(
+            "onyx.tools.tool_implementations.skills.skill_tools.list_chat_skills",
+            side_effect=AssertionError("The catalog listed the skills again"),
+        ),
     ):
-        assert skills_catalog_message([tool], 200_000) is None
+        assert skills_catalog_message([tool], [], 200_000) is None
+    with (
+        patch(
+            "onyx.tools.tool_implementations.skills.skill_tools.get_session_with_current_tenant"
+        ),
+        patch(
+            "onyx.tools.tool_implementations.skills.skill_tools.list_chat_skills",
+            side_effect=AssertionError("The catalog listed the skills again"),
+        ),
+        patch(
+            "onyx.tools.tool_implementations.skills.skill_tools.unavailable_need_names",
+            return_value=[],
+        ),
+    ):
+        message = skills_catalog_message([tool], [_skill("notes")], 200_000)
+    assert message is not None
+    assert "- notes: Does a task." in message.content
 
 
 @pytest.mark.parametrize("anonymous", [False, True])
@@ -266,7 +277,7 @@ def test_every_signed_in_code_mode_chat_has_the_skill_tools(
     user = User(id=UUID(ANONYMOUS_USER_UUID) if anonymous else uuid4())
     setup = MagicMock()
     setup.responses[0].llm.config.tool_family = ToolFamily.OPENAI
-    setup.has_chat_skills = False
+    setup.chat_skills = []
     setup.skill_authoring = False
     setup.sandbox_tools = False
     setup.search_past_chats = False

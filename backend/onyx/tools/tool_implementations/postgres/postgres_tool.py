@@ -638,9 +638,7 @@ class PostgresTool(Tool):
         self._user = user
         self._scope = scope
 
-    @property
-    def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.IMMEDIATE
+    code_mode_exposure = CodeModeExposure.IMMEDIATE
 
     @property
     def code_mode_result(self) -> CodeModeResultSpec:

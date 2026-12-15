@@ -43,9 +43,15 @@ PREVIEW_CHARS = 500
 
 class FileReaderTool(Tool):
     rank = ToolRank.READ_FILE
+    NAME = "read_file"
     # A chat can get files, and so this tool, after it starts.
     code_mode_exposure = CodeModeExposure.DEFERRED
-    NAME = "read_file"
+    code_mode_function_name = CodeModeFunctionName(
+        name=NAME,
+        namespace=CHAT_FILES_NAMESPACE,
+        namespace_description=CHAT_FILES_NAMESPACE_DESCRIPTION,
+        qualified_name=NAME,
+    )
     DISPLAY_NAME = "File Reader"
     DESCRIPTION = (
         "Read a section of a user-uploaded file, or of a text file that a "
@@ -70,15 +76,6 @@ class FileReaderTool(Tool):
     @property
     def id(self) -> int:
         return self._id
-
-    @property
-    def code_mode_function_name(self) -> CodeModeFunctionName:
-        return CodeModeFunctionName(
-            name=self.NAME,
-            namespace=CHAT_FILES_NAMESPACE,
-            namespace_description=CHAT_FILES_NAMESPACE_DESCRIPTION,
-            qualified_name=self.NAME,
-        )
 
     @property
     def name(self) -> str:

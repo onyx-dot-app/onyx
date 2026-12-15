@@ -87,29 +87,31 @@ def test_every_tool_class_declares_its_rank() -> None:
 
 
 def test_direct_tools_are_declared_with_their_reason() -> None:
-    """A DIRECT tool definition opens the cached prompt, so a DIRECT tool is a
+    """Tool definitions open the cached prompt, so each tool's exposure is a
     class attribute that no runtime state can change, and each DIRECT tool
     class has its reason in DIRECT_TOOLS."""
-    direct: set[type[Tool]] = set()
-    conditional: list[str] = []
-    for cls in _tool_classes():
-        declared = next(
+    declared = {
+        cls: next(
             vars(base)["code_mode_exposure"]
             for base in cls.__mro__
             if "code_mode_exposure" in vars(base)
         )
-        if declared is CodeModeExposure.DIRECT:
-            direct.add(cls)
-        elif isinstance(declared, property) and declared.fget is not None:
-            if "CodeModeExposure.DIRECT" in inspect.getsource(declared.fget):
-                conditional.append(cls.__qualname__)
-
-    assert not conditional, (
-        f"{conditional} can return DIRECT from a property. A DIRECT tool keeps "
-        "its exposure for the whole chat: declare "
-        "`code_mode_exposure = CodeModeExposure.DIRECT` on the class, or offer "
-        f"the tool as an IMMEDIATE or DEFERRED function. See {RULE}."
+        for cls in _tool_classes()
+    }
+    not_static = sorted(
+        cls.__qualname__
+        for cls, exposure in declared.items()
+        if not isinstance(exposure, CodeModeExposure)
     )
+    assert not not_static, (
+        f"{not_static} do not declare `code_mode_exposure` as a class "
+        "attribute. A tool keeps its exposure for the whole chat: set "
+        "`code_mode_exposure = CodeModeExposure.<value>` on the class. A tool "
+        f"that can appear during a chat is DEFERRED. See {RULE}."
+    )
+    direct = {
+        cls for cls, exposure in declared.items() if exposure is CodeModeExposure.DIRECT
+    }
     undeclared = sorted(cls.__qualname__ for cls in direct - DIRECT_TOOLS.keys())
     assert not undeclared, (
         f"{undeclared} are DIRECT tools with no reason in DIRECT_TOOLS "

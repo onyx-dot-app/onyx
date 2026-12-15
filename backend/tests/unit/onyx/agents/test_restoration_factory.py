@@ -355,9 +355,11 @@ def _chat_feature(
     code_mode: bool = False,
     tools: list[Tool] | None = None,
     create_subagent: Callable[[], Agent] | None = None,
+    chat_skills: list[ChatSkill] | None = None,
 ) -> ChatFeature:
     return ChatFeature(
         create_subagent=create_subagent,
+        chat_skills=chat_skills or [],
         messages=[],
         tools=tools or [EchoTool()],
         code_mode=code_mode,
@@ -563,6 +565,11 @@ def test_a_program_parked_under_one_family_ends_truthfully_under_the_other(
     assert results == [STOPPED_CALL_MESSAGE]
 
 
+_TRIAGE = ChatSkill(
+    name="triage", folder="triage", description="Sort.", version_id=uuid4()
+)
+
+
 @pytest.fixture
 def _user_skills(monkeypatch: pytest.MonkeyPatch) -> User:
     """A user whose current skills are one skill, as the skill tools and
@@ -573,11 +580,7 @@ def _user_skills(monkeypatch: pytest.MonkeyPatch) -> User:
     )
     monkeypatch.setattr(
         "onyx.tools.tool_implementations.skills.skill_tools.list_chat_skills",
-        lambda _session, _user, **_kwargs: [
-            ChatSkill(
-                name="triage", folder="triage", description="Sort.", version_id=uuid4()
-            )
-        ],
+        lambda _session, _user, **_kwargs: [_TRIAGE],
     )
     return User(id=uuid4())
 
@@ -592,7 +595,6 @@ def test_restored_chat_offers_the_skill_tools_once(_user_skills: User) -> None:
                 _user_skills,
                 SKILL_READ_SHAPES[ToolFamily.OPENAI],
                 with_sandbox=False,
-                has_skills=True,
             ),
             SkillsReadTool(
                 _user_skills, SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
@@ -625,12 +627,12 @@ def test_code_mode_offers_the_skill_tools_as_program_functions(
     agent = _chat_feature(
         llm,
         code_mode=True,
+        chat_skills=[_TRIAGE],
         tools=[
             SkillsListTool(
                 _user_skills,
                 SKILL_READ_SHAPES[ToolFamily.OPENAI],
                 with_sandbox=False,
-                has_skills=True,
             ),
             SkillsReadTool(
                 _user_skills, SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False

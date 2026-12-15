@@ -30,7 +30,7 @@ from onyx.skills.metadata import (
     parse_agent_definition,
     parse_skill_document,
 )
-from onyx.skills.models import AgentDefinition, SkillName, SkillUsage
+from onyx.skills.models import AgentDefinition, ChatSkill, SkillName, SkillUsage
 from onyx.skills.naming import built_in_agent_address
 from onyx.tools.constants import AGENT_DEFINITION_TOOL_NAMES
 
@@ -329,3 +329,10 @@ def built_in_agent_definition(address: str) -> AgentDefinition | None:
         ),
         None,
     )
+
+
+def skill_tool_family(skill: ChatSkill) -> ToolFamily | None:
+    """The only model family whose chats get `skill`; None: every family."""
+    if skill.built_in_skill_id is None:
+        return None
+    return BUILT_IN_SKILLS[skill.built_in_skill_id].tool_family

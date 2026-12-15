@@ -66,8 +66,8 @@ class _FamilyTools(BaseModel):
     skill_authoring: list[str]
     agents: list[str]
     question: str
+    # Code mode defers these, so the run tool lists none of them.
     scheduled_tasks: list[str]
-    # Code mode defers them, so the run tool lists none of them.
     past_chats: list[str]
     # The connector directory functions: listed ones and deferred ones.
     connectors: list[str]
@@ -240,7 +240,6 @@ def test_the_model_reads_the_tools_in_rank_order(
             *family.visuals,
             *family.agents,
             family.question,
-            *family.scheduled_tasks,
         ]
         description = definitions[0]["description"]
         listed = [
@@ -262,5 +261,6 @@ def test_the_model_reads_the_tools_in_rank_order(
             *family.deferred_memory,
             *family.past_chats,
             *family.deferred_connectors,
+            *family.scheduled_tasks,
         ]:
             assert f"def {function}(" not in description

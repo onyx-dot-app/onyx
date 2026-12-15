@@ -96,7 +96,9 @@
   browser tools (`browser_open`, `browser_navigate`, `browser_snapshot`,
   `browser_act`, `browser_wait_for`, `browser_evaluate`, `browser_status`,
   `browser_dialog`), which drive the chat's own tabs in the VM's one Chrome;
-  the user can watch the tabs live and take control of one.
+  the user can watch the tabs live and take control of one. In code mode
+  they are DEFERRED functions of the `browser` group, because the Chrome
+  switch and the extension's connection can change during a chat.
 
 ---
 

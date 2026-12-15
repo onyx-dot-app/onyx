@@ -100,6 +100,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolQuestionResolved,
 )
 from onyx.server.settings.store import load_settings
+from onyx.skills.built_in import skill_tool_family
 from onyx.skills.hook_runtime import (
     active_plugin_hooks,
     plugin_servers,
@@ -1100,6 +1101,7 @@ def bind_run_store(
                 response_id=response_id,
             ),
             schedule_tools=_schedule_tools(setup, user),
+            chat_skills=setup.chat_skills,
             attach_tool_hooks=attach_tool_hooks,
             connections=connections,
             subagent_factory=lambda depth: chat_subagent_factory(
@@ -1312,17 +1314,21 @@ def construct_chat_tools(
         # user's current skills. In code mode every signed-in user's chat has
         # them, so a first skill does not change the functions that the run
         # tool lists. An anonymous user never has skills.
-        if setup.has_chat_skills or (CODE_MODE_ENABLED and not user.is_anonymous):
-            # A built-in for one family's connector functions, such as
-            # plugin-management, comes only with those functions.
-            family_skills = llm.config.tool_family if setup.connector_tools else None
+        family_skills = llm.config.tool_family if setup.connector_tools else None
+        # The skills of this run: a built-in for one family's connector
+        # functions, such as plugin-management, comes only with those
+        # functions.
+        run_has_skills = any(
+            skill_tool_family(skill) in (None, family_skills)
+            for skill in setup.chat_skills
+        )
+        if run_has_skills or (CODE_MODE_ENABLED and not user.is_anonymous):
             tools += [
                 SkillsListTool(
                     user,
                     SKILL_READ_SHAPES[llm.config.tool_family],
                     with_sandbox=setup.sandbox_tools,
                     tool_family=family_skills,
-                    has_skills=setup.has_chat_skills,
                 ),
                 SkillsReadTool(
                     user,
@@ -1370,7 +1376,7 @@ def construct_chat_tools(
             for tool in sandbox_tools:
                 tool.approval = None
         tools += sandbox_tools
-        if setup.has_chat_skills and turn is not None:
+        if run_has_skills and turn is not None:
             tools.append(LoadSkillTool(turn))
         attach = _plugin_hook_attacher(user, turn, setup.argument_headers)
         if attach is not None:

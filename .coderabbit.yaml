@@ -13,3 +13,5 @@ reviews:
         message.
     - path: "backend/onyx/chat/**"
       instructions: *tool_exposure
+    - path: "backend/onyx/integrations/**"
+      instructions: *tool_exposure

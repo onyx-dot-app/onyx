@@ -1914,7 +1914,7 @@ class CodeCell:
         approval_id = (
             answered.request.request.request_id
             if isinstance(answered, NestedInputAnswer)
-            and resumed is None
+            and answered.request.request.approval
             and answer is None
             else None
         )
