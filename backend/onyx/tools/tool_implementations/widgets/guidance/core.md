@@ -28,7 +28,7 @@ The page already styles plain HTML this way: the font, headings, tables, `<butto
 | `chart` | A 260px chart area |
 | `slider-row` | Label, slider and value in a row |
 | `tone-1` … `tone-8` | A series tone: `--tone-fill`, `--tone-line`, `--tone-text` |
-| `node`, `edge`, `edge-label`, `swatch` | Diagram boxes, arrows, edge text, legend keys |
+| `node`, `edge`, `swatch` | Diagram boxes, arrows that the page routes between node ids, legend keys |
 | `question`, `options` / `option`, `actions` | Form sections, choice tiles, the button row |
 
 ## Theme
