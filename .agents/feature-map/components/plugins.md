@@ -271,7 +271,8 @@ Group or user restriction needs EE.
   fact, `sections/skills/useSkillAudience.ts`). It has Share, a "..." menu
   (Upload New Version through `sections/plugins/UploadPluginFlow.tsx`,
   Delete Plugin) and Install or Uninstall in its header. An owner or editor
-  also gets a Files tab (the current version, through
+  also gets a Files tab (a version picked from a list, the current one at
+  first, in a view as tall as the window, through
   `sections/skills/VersionFiles.tsx`) and a Versions tab. The Overview
   lists the first five skills and the first three needs under the
   description, each with a Show all link to its tab, and keeps only short

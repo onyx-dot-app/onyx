@@ -28,6 +28,8 @@ interface CodePanelLine {
 interface CodePanelProps {
   /** The panel's parts, top to bottom: a header, lines, output, a footer. */
   children: React.ReactNode;
+  /** No border or background, to fill a pane that has its own. @default false */
+  flush?: boolean;
 }
 
 interface CodePanelHeaderProps {
@@ -100,8 +102,12 @@ interface CodePanelFooterProps {
  * numbers and diff markers, output, and a footer. Each part after the first
  * draws a divider above itself.
  */
-function CodePanelRoot({ children }: CodePanelProps) {
-  return <div className="opal-code-panel">{children}</div>;
+function CodePanelRoot({ children, flush = false }: CodePanelProps) {
+  return (
+    <div className="opal-code-panel" data-flush={flush || undefined}>
+      {children}
+    </div>
+  );
 }
 
 /** The title row: a title, controls, and an optional copy button. */

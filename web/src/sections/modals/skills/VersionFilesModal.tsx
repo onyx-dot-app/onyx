@@ -34,6 +34,8 @@ export default function VersionFilesModal({
     compare: compareWith
       ? { kind: "version", versionId: compareWith.id }
       : null,
+    fill: true,
+    rendered: !compareWith,
   });
   const compared = compareWith && {
     number: version.version_number,
@@ -41,7 +43,7 @@ export default function VersionFilesModal({
   };
   return (
     <Modal open onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <Modal.Content width="xl" height="lg">
+      <Modal.Content width="xl" height="full">
         <Modal.Header
           icon={SvgBlocks}
           title={
@@ -52,7 +54,7 @@ export default function VersionFilesModal({
           description={compared && t("compareDescription", compared)}
           onClose={onClose}
         />
-        <Modal.Body>{files.node}</Modal.Body>
+        <Modal.Body height="full">{files.node}</Modal.Body>
         <Modal.Footer>
           <BasicModalFooter
             left={

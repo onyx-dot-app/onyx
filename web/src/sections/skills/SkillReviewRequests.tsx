@@ -249,6 +249,7 @@ function SkillReviewModal({
     pluginId: skillId,
     versionId,
     compare: isUpdate ? { kind: "published" } : null,
+    fill: true,
   });
   const close = busy ? undefined : onClose;
 
@@ -309,14 +310,14 @@ function SkillReviewModal({
 
   return (
     <Modal open onOpenChange={(isOpen) => !isOpen && close?.()}>
-      <Modal.Content width="xl" height="lg">
+      <Modal.Content width="xl" height="full">
         <Modal.Header
           icon={SvgBlocks}
           title={name}
           description={versionLabel(request)}
           onClose={close}
         />
-        <Modal.Body>{files.node}</Modal.Body>
+        <Modal.Body height="full">{files.node}</Modal.Body>
         <Modal.Footer>
           <BasicModalFooter
             left={

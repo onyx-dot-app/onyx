@@ -10,6 +10,8 @@ import { useLocale, useTranslations } from "next-intl";
 import useSWR from "swr";
 import {
   Button,
+  Card,
+  Dropdown,
   LineItemButton,
   MessageCard,
   Text,
@@ -19,6 +21,7 @@ import {
 import { Section, type SettingsTrailItem } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import {
+  SvgChevronDown,
   SvgDownload,
   SvgEdit,
   SvgShare,
@@ -61,7 +64,12 @@ import {
   usePluginDelete,
   usePluginEnablement,
 } from "@/lib/skills/hooks";
-import type { Skill, SkillPreview } from "@/lib/skills/types";
+import type {
+  CustomSkill,
+  Skill,
+  SkillPreview,
+  SkillVersion,
+} from "@/lib/skills/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
 import { useUser } from "@/providers/UserProvider";
@@ -79,6 +87,7 @@ import PluginNeedList from "@/sections/plugins/PluginNeedList";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import SkillContentsTab from "@/sections/customize/SkillContentsTab";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
+import useSkillVersionActions from "@/sections/skills/useSkillVersionActions";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import CustomizePanel, {
   PanelSection,
@@ -148,6 +157,7 @@ function OverviewTab({
   return (
     <DetailOverview
       description={{ text: entry.skill.description || null }}
+      stackedFacts
       facts={[
         problemFact(entry.skill, entry.state),
         chatName !== undefined && {
@@ -203,11 +213,19 @@ function OverviewTab({
             )
           }
         >
-          <SkillRows
-            pluginId={entry.skill.id}
-            skills={skills.slice(0, OVERVIEW_SKILLS)}
-            onOpenSkill={onOpenSkill}
-          />
+          <Card
+            padding={1}
+            rounding={4}
+            border="solid"
+            color="background-tint-01"
+          >
+            <SkillRows
+              pluginId={entry.skill.id}
+              skills={skills.slice(0, OVERVIEW_SKILLS)}
+              descriptionMaxLines={1}
+              onOpenSkill={onOpenSkill}
+            />
+          </Card>
         </PanelSection>
       )}
       {needs.length > 0 && (
@@ -239,11 +257,18 @@ function OverviewTab({
 interface SkillRowsProps {
   pluginId: string;
   skills: readonly PluginSkillSummary[];
+  /** The most lines of a skill's description that a row shows. */
+  descriptionMaxLines?: number;
   onOpenSkill: (skill: PluginSkillSummary) => void;
 }
 
 /** One row for each skill of a plugin, which opens the skill. */
-function SkillRows({ pluginId, skills, onOpenSkill }: SkillRowsProps) {
+function SkillRows({
+  pluginId,
+  skills,
+  descriptionMaxLines = 3,
+  onOpenSkill,
+}: SkillRowsProps) {
   const t = useTranslations("plugins.member.detail.skills");
   const customizeCopy = useTranslations("customize");
   const chatSkillName = useChatSkillName();
@@ -266,7 +291,7 @@ function SkillRows({ pluginId, skills, onOpenSkill }: SkillRowsProps) {
           title={skill.name}
           titleMaxLines={1}
           description={summary(skill)}
-          descriptionMaxLines={3}
+          descriptionMaxLines={descriptionMaxLines}
           aria-label={t("readAriaLabel", { name: skill.name })}
           onClick={() => onOpenSkill(skill)}
         />
@@ -297,32 +322,89 @@ function SkillsTab({ pluginId, plugin, onOpenSkill }: SkillsTabProps) {
   );
 }
 
+// The rem above and below the files view: the page header, the tabs, the
+// version row and the page's bottom space.
+const FILES_WINDOW_OFFSET = 19;
+
 interface FilesTabProps {
-  pluginId: string;
-  name: string;
-  versionId: string;
-  versionNumber: number;
+  skill: CustomSkill;
+  /** The plugin's current version, which the tab opens on. */
+  current: Pick<SkillVersion, "id" | "version_number">;
 }
 
-/** The files of the plugin's current version, for a user who can edit it. */
-function FilesTab({ pluginId, name, versionId, versionNumber }: FilesTabProps) {
-  const reviewCopy = useTranslations("skills.reviewRequests");
-  const files = useVersionFiles({ pluginId, versionId, compare: null });
+/** The files of one version of the plugin, for a user who can edit it: the
+ * current version, or the one the user picks. The view takes the rest of
+ * the window's height. */
+function FilesTab({ skill, current }: FilesTabProps) {
+  const t = useTranslations("customize.skillPage.contents");
+  const versionsCopy = useTranslations("skills.modals.versions");
+  const { data: versions = [] } = useSWR<SkillVersion[], Error>(
+    SWR_KEYS.pluginVersions(skill.id),
+    errorHandlingFetcher
+  );
+  // Only the labels: this tab does not restore or publish a version.
+  const labels = useSkillVersionActions({
+    skill,
+    versions,
+    canPublish: false,
+    publishSize: "md",
+    onChanged: async () => {},
+    refreshVersions: async () => undefined,
+  });
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const shown = versions.find((version) => version.id === pickedId) ?? current;
+  const files = useVersionFiles({
+    pluginId: skill.id,
+    versionId: shown.id,
+    compare: null,
+    windowOffset: FILES_WINDOW_OFFSET,
+    rendered: true,
+  });
   return (
     <Section gap={2} alignItems="stretch" height="auto">
-      <Section flexDirection="row" justifyContent="end" height="auto">
+      <Section
+        flexDirection="row"
+        justifyContent="between"
+        alignItems="center"
+        height="auto"
+        gap={1}
+      >
+        <Dropdown align="start" width={80}>
+          <Dropdown.Trigger asChild>
+            <Button
+              prominence="secondary"
+              rightIcon={SvgChevronDown}
+              aria-label={t("versionPicker")}
+            >
+              {shown.id === current.id
+                ? t("currentVersion", { number: shown.version_number })
+                : versionsCopy("versionLabel", {
+                    number: shown.version_number,
+                  })}
+            </Button>
+          </Dropdown.Trigger>
+          <Dropdown.Data
+            label={t("versionPicker")}
+            items={versions.map((version) => ({
+              kind: "option" as const,
+              value: version.id,
+              title: versionsCopy("versionLabel", {
+                number: version.version_number,
+              }),
+              tag: labels.badges(version),
+              description: labels.details(version),
+            }))}
+            value={shown.id}
+            onSelect={(option) => setPickedId(option.value)}
+          />
+        </Dropdown>
         <Button
           prominence="tertiary"
           icon={SvgDownload}
-          onClick={() =>
-            downloadPluginVersion(pluginId, name, {
-              id: versionId,
-              version_number: versionNumber,
-            })
-          }
-        >
-          {reviewCopy("download")}
-        </Button>
+          aria-label={t("download")}
+          tooltip={t("download")}
+          onClick={() => downloadPluginVersion(skill.id, skill.name, shown)}
+        />
       </Section>
       {files.node}
     </Section>
@@ -564,10 +646,11 @@ export default function MemberPluginDetailPage({
                 label: t("tabs.files"),
                 content: (
                   <FilesTab
-                    pluginId={skill.id}
-                    name={skill.name}
-                    versionId={skill.current_version_id}
-                    versionNumber={skill.current_version_number}
+                    skill={skill}
+                    current={{
+                      id: skill.current_version_id,
+                      version_number: skill.current_version_number,
+                    }}
                   />
                 ),
               },

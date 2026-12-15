@@ -1,11 +1,11 @@
 import { render, screen, setupUser } from "@tests/setup/test-utils";
-import MemoryFileTree from "@/sections/settings/MemoryFileTree";
+import FileTree from "@/sections/file-preview/FileTree";
 
 test("files group under folders that open and close", async () => {
   const user = setupUser();
   const onSelect = jest.fn();
   render(
-    <MemoryFileTree
+    <FileTree
       paths={["people/dana.md", "people/sam.md", "travel.md"]}
       selected="travel.md"
       onSelect={onSelect}
@@ -20,11 +20,34 @@ test("files group under folders that open and close", async () => {
 
 test("the selected file's folder is open", () => {
   render(
-    <MemoryFileTree
+    <FileTree
       paths={["people/dana.md", "travel.md"]}
       selected="people/dana.md"
       onSelect={jest.fn()}
     />
   );
   expect(screen.getByText("dana.md")).toBeInTheDocument();
+});
+
+test("with openAll every folder starts open, and a file shows its note", async () => {
+  const user = setupUser();
+  render(
+    <FileTree
+      paths={["skills/plan/SKILL.md", "skills/plan/notes.md", "README.md"]}
+      selected="README.md"
+      onSelect={jest.fn()}
+      openAll
+      describe={(path) => (path.endsWith("notes.md") ? "Modified" : undefined)}
+    />
+  );
+  expect(screen.getByRole("button", { name: "plan" })).toHaveAttribute(
+    "aria-expanded",
+    "true"
+  );
+  expect(screen.getByRole("button", { name: /notes\.md/ })).toHaveTextContent(
+    "Modified"
+  );
+
+  await user.click(screen.getByRole("button", { name: "skills" }));
+  expect(screen.queryByText("SKILL.md")).not.toBeInTheDocument();
 });

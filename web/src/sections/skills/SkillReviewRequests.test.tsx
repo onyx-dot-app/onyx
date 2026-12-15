@@ -161,7 +161,10 @@ describe("SkillReviewRequests", () => {
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("license: MIT")).toBeVisible();
     expect(
-      within(dialog).getByRole("button", { name: /templates\/report\.md/ })
+      within(dialog).getByRole("button", { name: "templates" })
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(
+      within(dialog).getByRole("button", { name: "report.md" })
     ).toBeVisible();
     expect(mockFetch).not.toHaveBeenCalledWith(
       "/api/plugins/skill-1/versions/version-1/changes"
@@ -200,16 +203,18 @@ describe("SkillReviewRequests", () => {
     );
 
     const dialog = await screen.findByRole("dialog");
-    // A root SKILL.md the plugin has opens first and is listed once.
+    // A root SKILL.md the plugin has opens first and is listed once, beside
+    // the one in the notes folder.
     expect(
       await within(dialog).findByText("The plugin's root skill.")
     ).toBeVisible();
+    expect(within(dialog).getByText("/SKILL.md")).toBeVisible();
     expect(
-      within(dialog).getAllByRole("button", { name: /^SKILL\.md/ })
-    ).toHaveLength(1);
+      within(dialog).getAllByRole("button", { name: "SKILL.md" })
+    ).toHaveLength(2);
     expect(
-      within(dialog).getByRole("button", { name: /skills\/notes\/SKILL\.md/ })
-    ).toBeVisible();
+      within(dialog).getByRole("button", { name: "notes" })
+    ).toHaveAttribute("aria-expanded", "true");
   });
 
   it("shows at most 2,000 lines of a long file", async () => {

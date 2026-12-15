@@ -15,6 +15,13 @@ export function composeSkillMarkdown(skill: {
   ].join("\n");
 }
 
+const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/;
+
+/** The markdown after its YAML front matter, or all of it when it has none. */
+export function markdownBody(text: string): string {
+  return FRONTMATTER.exec(text)?.[2] ?? text;
+}
+
 export type ParsedSkillMarkdown =
   | { ok: true; name: string; description: string; instructions: string }
   | { ok: false; error: "frontmatter" | "description" };
@@ -76,7 +83,7 @@ function frontmatterFields(block: string): Map<string, string> {
  * The instructions keep their indentation; only blank lines before them and
  * trailing space are dropped. */
 export function parseSkillMarkdown(text: string): ParsedSkillMarkdown {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/.exec(text);
+  const match = FRONTMATTER.exec(text);
   if (!match) return { ok: false, error: "frontmatter" };
   const fields = frontmatterFields(match[1] ?? "");
   const description = fields.get("description")?.trim() ?? "";

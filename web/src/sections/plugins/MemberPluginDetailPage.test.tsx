@@ -467,7 +467,7 @@ function versionedPlugin(permission: "OWNER" | "VIEWER") {
   });
 }
 
-test("the Files tab shows an owner the files of the current version", async () => {
+test("the Files tab shows an owner the files of a version by folder, in a form to read", async () => {
   window.history.replaceState(
     null,
     "",
@@ -475,29 +475,74 @@ test("the Files tab shows an owner the files of the current version", async () =
   );
   const plugin = versionedPlugin("OWNER");
   const manifestPath = ".claude-plugin/plugin.json";
+  const skillPath = "skills/review/SKILL.md";
+  const fileUrl = (versionId: string, path: string) =>
+    `/api/plugins/${PLUGIN_ID}/versions/${versionId}/file?path=${encodeURIComponent(path)}`;
+  const preview = {
+    description: "Review kit",
+    instructions_markdown: "",
+    files: [
+      { path: manifestPath, size: 22 },
+      { path: skillPath, size: 40 },
+    ],
+    plugin: plugin.plugin,
+  };
+  const version = (number: number) => ({
+    id: `version-${number}`,
+    version_number: number,
+    created_at: "2026-12-01T00:00:00Z",
+    created_by_email: "owner@example.com",
+    is_current: number === 2,
+    review_status: "draft",
+    manifest_version: `${number}.0.0`,
+  });
   mockFetch({
     "/api/plugins": { builtins: [], customs: [plugin] },
     [`/api/plugins/${PLUGIN_ID}`]: plugin,
-    [`/api/plugins/${PLUGIN_ID}/versions/version-2`]: {
-      description: "Review kit",
-      instructions_markdown: "",
-      files: [
-        { path: manifestPath, size: 22 },
-        { path: "skills/review/SKILL.md", size: 40 },
-      ],
-      plugin: plugin.plugin,
+    [`/api/plugins/${PLUGIN_ID}/versions`]: [version(2), version(1)],
+    [`/api/plugins/${PLUGIN_ID}/versions/version-2`]: preview,
+    [`/api/plugins/${PLUGIN_ID}/versions/version-1`]: preview,
+    [fileUrl("version-2", manifestPath)]: {
+      text: '{"name":"review-kit","version":"2.0.0"}',
+      published_text: null,
     },
-    [`/api/plugins/${PLUGIN_ID}/versions/version-2/file?path=${encodeURIComponent(manifestPath)}`]:
-      { text: '{"name": "review-kit"}', published_text: null },
+    [fileUrl("version-1", manifestPath)]: {
+      text: '{"name":"review-kit","version":"1.0.0"}',
+      published_text: null,
+    },
+    [fileUrl("version-2", skillPath)]: {
+      text: "---\nname: review\ndescription: Review.\n---\n\n# Review steps\n",
+      published_text: null,
+    },
   });
+  const user = setupUser();
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
   expect(await screen.findByRole("tab", { name: "Files" })).toBeVisible();
+  // Each folder is open, and the first file opens under its path.
+  expect(await screen.findByRole("button", { name: "review" })).toHaveAttribute(
+    "aria-expanded",
+    "true"
+  );
+  expect(await screen.findByText("/.claude-plugin/plugin.json")).toBeVisible();
+  // A JSON file on one line shows one field to a line.
+  expect(await screen.findByText(/"2\.0\.0"/)).toBeVisible();
+  expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(4);
+
+  // A markdown file opens rendered, with no front matter, and has its source.
+  await user.click(screen.getByRole("button", { name: "SKILL.md" }));
   expect(
-    await screen.findByRole("button", { name: /skills\/review\/SKILL\.md/ })
+    await screen.findByRole("heading", { name: "Review steps" })
   ).toBeVisible();
-  // A plugin lists exactly its own files, so the first one opens.
-  expect(await screen.findByText(/"review-kit"/)).toBeVisible();
+  expect(screen.queryByText(/name: review/)).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Raw markdown" }));
+  expect(await screen.findByText(/name: review/)).toBeVisible();
+
+  // The picker shows the files of another version.
+  await user.click(screen.getByRole("button", { name: "Version" }));
+  await user.click(await screen.findByRole("option", { name: /v1/ }));
+  await user.click(await screen.findByRole("button", { name: "plugin.json" }));
+  expect(await screen.findByText(/"1\.0\.0"/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Download ZIP" })).toBeVisible();
 });
 

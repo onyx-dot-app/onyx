@@ -6,6 +6,11 @@
   direction: ltr;
 }
 
+/* Keeps its full height in a flex column, so the pane around it scrolls. */
+.opal-code-panel[data-flush] {
+  @apply shrink-0 overflow-visible rounded-none border-0 bg-transparent;
+}
+
 .opal-code-panel > :not(:first-child) {
   @apply border-t-[0.5px] border-border-01;
 }

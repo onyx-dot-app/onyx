@@ -27,6 +27,12 @@ highlighted markup.
 
 ## Props
 
+### `CodePanel`
+
+| Prop    | Type      | Default | Description                                                                   |
+| ------- | --------- | ------- | ----------------------------------------------------------------------------- |
+| `flush` | `boolean` | `false` | No border, corners or background, for a panel that fills a pane with its own |
+
 ### `CodePanel.Header`
 
 | Prop            | Type                | Default | Description                                                       |

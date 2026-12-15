@@ -170,11 +170,13 @@ describe("SkillVersionsTab", () => {
 
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveAccessibleName(/^v2 compared with v3 \(current\)/);
-    expect(await within(dialog).findByText("notes.md")).toBeVisible();
+    expect(
+      await within(dialog).findByRole("button", { name: /notes\.md/ })
+    ).toBeVisible();
     expect(within(dialog).getByText("Modified")).toBeVisible();
 
-    // A modified file shows its diff from the same file in the current version.
-    await user.click(within(dialog).getByRole("button", { name: /notes\.md/ }));
+    // The comparison opens on the modified file, on its diff from the same
+    // file in the current version.
     expect(await within(dialog).findByText("Older note.")).toBeVisible();
     expect(within(dialog).getByText("Current note.")).toBeVisible();
 

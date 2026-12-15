@@ -1,5 +1,6 @@
 import {
   composeSkillMarkdown,
+  markdownBody,
   parseSkillMarkdown,
 } from "@/lib/customize/skillMarkdown";
 
@@ -65,4 +66,9 @@ test("the instructions keep their indentation", () => {
     "---\nname: hi\ndescription: d\n---\n\n    SELECT 1;\n"
   );
   expect(parsed.ok && parsed.instructions).toBe("    SELECT 1;");
+});
+
+test("the body of a markdown file is the text after its front matter", () => {
+  expect(markdownBody("---\nname: hi\n---\n# Steps\n")).toBe("# Steps\n");
+  expect(markdownBody("# Steps\n\n---\n")).toBe("# Steps\n\n---\n");
 });

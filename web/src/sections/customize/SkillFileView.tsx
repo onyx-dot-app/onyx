@@ -16,6 +16,7 @@ import {
 import type { RichStr } from "@opal/types";
 import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
 import { getLanguageFromPath } from "@/lib/codeHighlight/language";
+import { indentJson } from "@/lib/filePreview/indentJson";
 import {
   readUploadedFileText,
   type PreparedSkillFilesUpload,
@@ -38,6 +39,12 @@ export function firstLines(text: string): [string, boolean] {
 
 export function isMarkdownPath(path: string): boolean {
   return getLanguageFromPath(path) === "markdown";
+}
+
+/** A JSON file that is on one line, indented so that a person can read it.
+ * Any other text as it is. */
+export function readableText(path: string, text: string): string {
+  return getLanguageFromPath(path) === "json" ? indentJson(text) : text;
 }
 
 /** The path in the skill that a link in the file at `from` names. Null for
@@ -223,7 +230,7 @@ interface FileTextProps {
 /** The source highlighted by its extension, or a markdown file rendered. */
 function FileText({ path, text, rendered, links }: FileTextProps) {
   const t = useTranslations("customize.skillPage.contents");
-  const [shown, cut] = firstLines(text);
+  const [shown, cut] = firstLines(readableText(path, text));
   const markdown = rendered && isMarkdownPath(path);
   const lines = useCodeLines(markdown ? "" : shown, getLanguageFromPath(path));
   const truncated = t("truncated", { count: MAX_SHOWN_LINES });

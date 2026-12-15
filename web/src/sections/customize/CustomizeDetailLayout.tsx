@@ -48,78 +48,91 @@ interface FactsCardProps {
   /** A false or null entry is a fact that does not apply. */
   facts: (DetailFact | false | null)[];
   footer?: ReactNode;
+  /** Each label above its value with no card, so a value has the full
+   * width. Without it, a gray card with label and value side by side. */
+  stacked?: boolean;
 }
 
-/** The facts of an item in one gray card: label, then value, in two columns. */
-export function FactsCard({ facts, footer }: FactsCardProps) {
-  return (
-    <Card padding={4} rounding={4} border="solid" color="background-tint-01">
-      <Section gap={4} alignItems="stretch" height="auto">
-        {facts
-          .filter((fact): fact is DetailFact => Boolean(fact))
-          .map((fact, index) => {
-            const font = fact.mono ? "main-ui-mono" : "main-ui-body";
-            const value =
-              fact.oneLine && !isRichNodes(fact.value) ? (
-                <Text font={font} color="text-04" maxLines={1} overflowTooltip>
-                  {fact.value}
-                </Text>
-              ) : (
-                <Text font={font} color="text-04">
-                  {fact.value}
-                </Text>
-              );
-            return (
-              <Hoverable.Root key={index} group={`fact-${index}`}>
+/** The facts of an item: label, then value. */
+export function FactsCard({ facts, footer, stacked = false }: FactsCardProps) {
+  const rows = (
+    <Section gap={4} alignItems="stretch" height="auto">
+      {facts
+        .filter((fact): fact is DetailFact => Boolean(fact))
+        .map((fact, index) => {
+          const font = fact.mono ? "main-ui-mono" : "main-ui-body";
+          const value =
+            fact.oneLine && !isRichNodes(fact.value) ? (
+              <Text font={font} color="text-04" maxLines={1} overflowTooltip>
+                {fact.value}
+              </Text>
+            ) : (
+              <Text font={font} color="text-04">
+                {fact.value}
+              </Text>
+            );
+          return (
+            <Hoverable.Root key={index} group={`fact-${index}`}>
+              <Section
+                flexDirection={stacked ? "column" : "row"}
+                alignItems={stacked ? "stretch" : "start"}
+                height="auto"
+                gap={stacked ? 0.5 : 4}
+              >
                 <Section
-                  flexDirection="row"
                   alignItems="start"
                   height="auto"
-                  gap={4}
+                  {...(!stacked && { grow: 1, basis: 0 })}
                 >
-                  <Section alignItems="start" height="auto" grow={1} basis={0}>
-                    <Text font="main-ui-body" color="text-03">
-                      {fact.label}
-                    </Text>
-                  </Section>
-                  <Section
-                    alignItems="stretch"
-                    height="auto"
-                    grow={1}
-                    basis={0}
-                    className="min-w-0 [overflow-wrap:anywhere]"
+                  <Text
+                    font={stacked ? "secondary-body" : "main-ui-body"}
+                    color="text-03"
                   >
-                    {fact.copy ? (
-                      <Section
-                        flexDirection="row"
-                        justifyContent="start"
-                        alignItems="center"
-                        height="auto"
-                        gap={0.5}
-                      >
-                        {value}
-                        <Hoverable.Item
-                          group={`fact-${index}`}
-                          variant="appear-on-hover"
-                        >
-                          <CopyButton
-                            size="sm"
-                            aria-label={fact.copy.label}
-                            tooltip={fact.copy.label}
-                            getCopyText={() => fact.copy?.text ?? ""}
-                          />
-                        </Hoverable.Item>
-                      </Section>
-                    ) : (
-                      value
-                    )}
-                  </Section>
+                    {fact.label}
+                  </Text>
                 </Section>
-              </Hoverable.Root>
-            );
-          })}
-        {footer}
-      </Section>
+                <Section
+                  alignItems="stretch"
+                  height="auto"
+                  {...(!stacked && { grow: 1, basis: 0 })}
+                  className="min-w-0 [overflow-wrap:anywhere]"
+                >
+                  {fact.copy ? (
+                    <Section
+                      flexDirection="row"
+                      justifyContent="start"
+                      alignItems="center"
+                      height="auto"
+                      gap={0.5}
+                    >
+                      {value}
+                      <Hoverable.Item
+                        group={`fact-${index}`}
+                        variant="appear-on-hover"
+                      >
+                        <CopyButton
+                          size="sm"
+                          aria-label={fact.copy.label}
+                          tooltip={fact.copy.label}
+                          getCopyText={() => fact.copy?.text ?? ""}
+                        />
+                      </Hoverable.Item>
+                    </Section>
+                  ) : (
+                    value
+                  )}
+                </Section>
+              </Section>
+            </Hoverable.Root>
+          );
+        })}
+      {footer}
+    </Section>
+  );
+  if (stacked) return rows;
+  return (
+    <Card padding={4} rounding={4} border="solid" color="background-tint-01">
+      {rows}
     </Card>
   );
 }
@@ -142,6 +155,7 @@ interface DetailOverviewProps {
   };
   facts: FactsCardProps["facts"];
   footer?: ReactNode;
+  stackedFacts?: boolean;
   /** Sections under the description, in the wide column. */
   children?: ReactNode;
 }
@@ -150,6 +164,7 @@ export function DetailOverview({
   description,
   facts,
   footer,
+  stackedFacts,
   children,
 }: DetailOverviewProps) {
   const t = useTranslations("customize.detail");
@@ -277,7 +292,7 @@ export function DetailOverview({
         </Section>
       )}
       <Section height="auto" alignItems="stretch" grow={1} basis={18}>
-        <FactsCard facts={facts} footer={footer} />
+        <FactsCard facts={facts} footer={footer} stacked={stackedFacts} />
       </Section>
     </Section>
   );

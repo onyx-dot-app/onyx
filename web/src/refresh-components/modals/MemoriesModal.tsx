@@ -18,7 +18,7 @@ import { useSettings } from "@/lib/settings/hooks";
 import type { MemoryFile } from "@/lib/types";
 import MemoryFileLines from "@/sections/settings/MemoryFileLines";
 import MemoryEditInput from "@/sections/settings/MemoryEditInput";
-import MemoryFileTree from "@/sections/settings/MemoryFileTree";
+import FileTree from "@/sections/file-preview/FileTree";
 
 const MEMORY_INDEX = "MEMORY.md";
 
@@ -122,7 +122,7 @@ export default function MemoriesModal({
                     onClick={() => setSelected(MEMORY_INDEX)}
                   />
                 )}
-                <MemoryFileTree
+                <FileTree
                   paths={files
                     .map((file) => file.path)
                     .filter((path) => path !== MEMORY_INDEX)}

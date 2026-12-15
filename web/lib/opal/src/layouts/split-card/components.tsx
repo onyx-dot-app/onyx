@@ -28,6 +28,10 @@ interface SplitCardProps {
   minHeight?: number;
   /** Fill the parent's height, with each pane scrolling on its own. */
   fill?: boolean;
+  /** Take the window's height less this many rem, with each pane scrolling
+   * on its own, so the card ends at the bottom of a page. It is never
+   * shorter than `minHeight`. */
+  windowOffset?: number;
   /** Let the user drag the divider to resize the aside. */
   resizable?: boolean;
   /** The divider's accessible name, when `resizable`. */
@@ -42,7 +46,8 @@ function SplitCard({
   aside,
   children,
   minHeight,
-  fill,
+  fill: fillParent,
+  windowOffset,
   resizable,
   resizeLabel,
   asideWidth = DEFAULT_ASIDE_REM,
@@ -50,6 +55,7 @@ function SplitCard({
   const rowRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; rem: number } | null>(null);
   const [asideRem, setAsideRem] = useState(asideWidth);
+  const fill = fillParent || windowOffset !== undefined;
   const scroll = fill ? "min-h-0 overflow-y-auto" : "";
 
   function clamp(rem: number): number {
@@ -89,7 +95,7 @@ function SplitCard({
     setAsideRem((rem) => clamp(rem + endward(step)));
   }
 
-  return (
+  const card = (
     <Card
       border="solid"
       rounding={4}
@@ -156,6 +162,17 @@ function SplitCard({
         </Section>
       </Section>
     </Card>
+  );
+  if (windowOffset === undefined) return card;
+  return (
+    <div
+      style={{
+        height: `calc(100dvh - ${windowOffset}rem)`,
+        minHeight: minHeight === undefined ? undefined : `${minHeight}rem`,
+      }}
+    >
+      {card}
+    </div>
   );
 }
 
