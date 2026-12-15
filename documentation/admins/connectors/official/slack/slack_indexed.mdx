@@ -208,8 +208,8 @@ Onyx then indexes the private channels of every workspace that the bot is deploy
     Onyx finds private channels with the account of the Org Admin who installs the app.
     That admin needs two permissions:
     **Manage private channels at the org level** and **Manage public channels at the org level**. By default,
-    only the Org Primary Owner has them. The Primary Owner can give them to Org Owners and Org Admins:
-    in the org admin dashboard, open **Roles & permissions** → **Account types** and edit each permission.
+    only the Org Primary Owner has them. The Primary Owner can give them to Org Owners and Org Admins.
+    In the org admin dashboard, open **Roles & permissions** → **Account types** and edit each permission.
     See [Manage permissions for channel management tools](https://slack.com/help/articles/360052445454).
   </Step>
 
@@ -263,6 +263,8 @@ How Onyx adds the bot:
 - To stop indexing a channel, add it to **Channels to Exclude**.
   If **Channels** names the channel exactly, also remove it from **Channels**.
   Onyx checks the exact entries before it applies **Channels to Exclude**.
+  If the channel is the only entry in **Channels**, pause or delete the connector instead.
+  An empty **Channels** field indexes every channel, and Onyx then adds the bot to every private channel.
 - The first index attempt reads each private channel from **Index Documents After**, or from its first message.
   A later attempt reads only the messages since the last successful attempt, with a 30-minute overlap.
   If Onyx adds the bot to a channel later, it does not read that channel's older messages.
