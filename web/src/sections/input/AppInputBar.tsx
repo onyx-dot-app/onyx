@@ -1,5 +1,7 @@
 "use client";
 
+import { useMicBlocked } from "@/lib/voice/hooks";
+import { useNoModelsTooltip } from "@/lib/common/hooks";
 import useBrowserInfo from "@/hooks/useBrowserInfo";
 
 import { useKeptPageShown, useNavigation } from "@opal/navigation";
@@ -281,7 +283,7 @@ const AppInputBar = React.memo(function AppInputBar({
   const responseStopped = useCurrentResponseStopped();
   const canStopGeneration = responding && !responseStopped;
   const tReadiness = useTranslations("chat.readiness");
-  const tAdminModels = useTranslations("admin.languageModels");
+  const noModelsTooltip = useNoModelsTooltip();
   const queuedMessages = queue.messages;
 
   // Escape stops the running response, as Stop does, unless something took
@@ -454,7 +456,7 @@ const AppInputBar = React.memo(function AppInputBar({
     toggleTTSMute,
   } = useVoiceMode();
   const { sttEnabled } = useVoiceStatus();
-  const showMicButton = sttEnabled || isAdmin;
+  const micBlocked = useMicBlocked();
   const isVoicePlaybackActive =
     isTTSPlaying || isTTSLoading || isAwaitingAutoPlaybackStart;
   const isVoicePlaybackControllable = isVoicePlaybackActive && !isRecording;
@@ -467,7 +469,6 @@ const AppInputBar = React.memo(function AppInputBar({
   const combinedSettingsData = useSettings();
   // Without a model the composer is locked; its tooltip says who can fix it.
   // In the playground's read-only week it is locked too, with that reason.
-  const providerAuthority = usePermissionAuthority(Permission.MANAGE_LLMS);
   const noModels = !llmManager.isLoadingProviders && !llmManager.hasAnyProvider;
   const readOnly = usePlaygroundReadOnly();
   const readOnlyHandoff = useSalesHandoff("read-only");
@@ -478,13 +479,7 @@ const AppInputBar = React.memo(function AppInputBar({
     ? lockedTooltip
     : readOnly
       ? withSalesTail(t("appInputBar.readOnly.tooltip"), readOnlyHandoff)
-      : providerAuthority.isGlobalHolder || providerAuthority.isScopedManager
-        ? markdown(
-            tAdminModels("sections.chat.empty", {
-              url: ADMIN_ROUTES.AI_PROVIDERS.path,
-            })
-          )
-        : t("appInputBar.noModels.askAdminTooltip");
+      : noModelsTooltip("chat");
 
   const activePlaceholder = readOnly
     ? t("appInputBar.input.readOnlyPlaceholder")
@@ -1342,43 +1337,46 @@ const AppInputBar = React.memo(function AppInputBar({
               disabled={disabled}
             />
           )}
-          {showMicButton &&
-            (sttEnabled ? (
-              <MicrophoneButton
-                // The transcript follows the text that was there when
-                // recording started, so the tiles in that text keep their
-                // places.
-                onTranscription={(text) =>
-                  setMessage(text, composedRef.current.mentions)
-                }
-                disabled={disabled || chatState === "streaming"}
-                autoSend={user?.preferences?.voice_auto_send ?? false}
-                autoListen={user?.preferences?.voice_auto_playback ?? false}
-                isNewSession={isNewSession}
-                chatState={chatState}
-                onRecordingChange={handleRecordingChange}
-                stopRecordingRef={stopRecordingRef}
-                currentMessage={message}
-                onRecordingStart={() => {}}
-                // Like `setMessage`, keep only the mentions whose `/name`
-                // is still in the text.
-                onAutoSend={(text) =>
-                  submitMessage({
-                    message: text,
-                    mentions: placeMentions(text, composedRef.current.mentions),
-                  })
-                }
-                onAudioLevel={setAudioLevel}
-              />
-            ) : (
+          {sttEnabled &&
+            micBlocked && (
+              // The browser never asks again once the user blocks the site, so
+              // a click could only fail.
               <Button
                 disabled
                 icon={SvgMicrophone}
-                aria-label={t("appInputBar.voiceSetupButton.ariaLabel")}
+                aria-label={t("microphoneButton.startRecording.ariaLabel")}
                 prominence="tertiary"
-                tooltip={t("appInputBar.voiceSetupButton.tooltip")}
+                tooltip={t("microphoneButton.blocked.tooltip")}
               />
-            ))}
+            )}
+          {sttEnabled && !micBlocked && (
+            <MicrophoneButton
+              // The transcript follows the text that was there when
+              // recording started, so the tiles in that text keep their
+              // places.
+              onTranscription={(text) =>
+                setMessage(text, composedRef.current.mentions)
+              }
+              disabled={disabled || chatState === "streaming"}
+              autoSend={user?.preferences?.voice_auto_send ?? false}
+              autoListen={user?.preferences?.voice_auto_playback ?? false}
+              isNewSession={isNewSession}
+              chatState={chatState}
+              onRecordingChange={handleRecordingChange}
+              stopRecordingRef={stopRecordingRef}
+              currentMessage={message}
+              onRecordingStart={() => {}}
+              // Like `setMessage`, keep only the mentions whose `/name`
+              // is still in the text.
+              onAutoSend={(text) =>
+                submitMessage({
+                  message: text,
+                  mentions: placeMentions(text, composedRef.current.mentions),
+                })
+              }
+              onAudioLevel={setAudioLevel}
+            />
+          )}
         </div>
 
         {/* The main button sends the text, so Stop stays here. */}

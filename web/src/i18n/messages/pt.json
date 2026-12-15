@@ -4018,7 +4018,6 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "Nenhum modelo de linguagem encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar.",
           "label": "Adicionar substituição"
         },
         "description": "Defina taxas negociadas por modelo em **USD por 1M de tokens**. Elas substituem a tabela de preços integrada no cálculo do custo de uso.",
@@ -6657,7 +6656,6 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "Nenhum modelo de roteamento encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar.",
           "noRoutersError": "Nenhum modelo roteador encontrado, então os usuários não podem selecionar Auto. Ative um modelo roteador em um provedor de gateway.",
           "disable": {
             "label": "Desativar modo automático"
@@ -6731,19 +6729,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "Nenhum modelo de chat encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar.",
           "title": "Chat"
         },
         "decisions": {
-          "title": "Decisões",
-          "empty": "Nenhum modelo de decisão encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar."
+          "title": "Decisões"
         },
         "imageGeneration": {
-          "empty": "Nenhum modelo de imagem encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar.",
           "title": "Geração de imagens"
         },
         "voice": {
-          "empty": "Nenhum modelo de voz encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar.",
           "title": "Voz"
         }
       }
@@ -11931,10 +11925,6 @@
           "readLabel": "Ler esta aba",
           "readingLabel": "Lendo a aba..."
         },
-        "voiceSetupButton": {
-          "ariaLabel": "Configurar voz",
-          "tooltip": "A voz não está configurada. Configure nas configurações de administração."
-        },
         "pendingMessages": {
           "keyboardHint": "Enter para enviar · Ctrl ou Command + Enter para enfileirar",
           "multiModelHint": "Não é possível colocar mensagens na fila ao comparar modelos. Escolha um modelo para usar a fila.",
@@ -11951,9 +11941,6 @@
           "ctrlKey": "Ctrl"
         },
         "questionAttachmentsHint": "As respostas às perguntas do agente não podem incluir arquivos. Remova os arquivos para responder.",
-        "noModels": {
-          "askAdminTooltip": "O chat ainda não está pronto. Peça ao seu administrador para conectar um modelo de IA e você poderá começar."
-        },
         "readOnly": {
           "tooltip": "O playground é só de leitura: a avaliação terminou."
         }
@@ -12008,6 +11995,9 @@
         },
         "stopRecording": {
           "ariaLabel": "Parar gravação"
+        },
+        "blocked": {
+          "tooltip": "O acesso ao microfone está bloqueado. Permita-o primeiro nas configurações do site do seu navegador."
         }
       },
       "pasteTilePopover": {
@@ -14838,6 +14828,10 @@
       "actionWithDescription": "{action}: {description}",
       "title": "{requester} quer executar {headline}",
       "defaultRequester": "Onyx"
+    },
+    "noModels": {
+      "admin": "{kind, select, language {Nenhum modelo de linguagem encontrado.} router {Nenhum modelo de roteamento encontrado.} chat {Nenhum modelo de chat encontrado.} decision {Nenhum modelo de decisão encontrado.} image {Nenhum modelo de imagem encontrado.} voice {Nenhum modelo de voz encontrado.} other {Nenhum modelo de linguagem encontrado.}} Configure um na página [Provedores de IA]({url}) antes de continuar.",
+      "member": "{kind, select, language {Nenhum modelo de linguagem encontrado.} router {Nenhum modelo de roteamento encontrado.} chat {Nenhum modelo de chat encontrado.} decision {Nenhum modelo de decisão encontrado.} image {Nenhum modelo de imagem encontrado.} voice {Nenhum modelo de voz encontrado.} other {Nenhum modelo de linguagem encontrado.}} Peça ao seu administrador para configurar um primeiro."
     }
   },
   "outputPanel": {

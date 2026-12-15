@@ -1,5 +1,6 @@
 "use client";
 
+import { useNoModelsTooltip } from "@/lib/common/hooks";
 import { useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
@@ -468,6 +469,7 @@ function OverrideRow({ override }: OverrideRowProps) {
 
 export default function CostOverridesPanel() {
   const t = useTranslations("admin.costOverrides");
+  const noModels = useNoModelsTooltip();
   const { costOverrides, isLoading, error } = useCostOverrides();
   const { llmProviders, modelPaging } = useAdminLanguageModels();
   const takenIds = new Set(
@@ -496,11 +498,7 @@ export default function CostOverridesPanel() {
         rightChildren={
           <Disabled
             disabled={!hasModels}
-            tooltip={markdown(
-              t("panel.addButton.disabledTooltip", {
-                url: ADMIN_ROUTES.AI_PROVIDERS.path,
-              })
-            )}
+            tooltip={noModels("language")}
             tooltipAlign="follow"
           >
             <Button

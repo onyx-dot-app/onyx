@@ -4018,7 +4018,6 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "Keine Sprach-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "label": "Überschreibung hinzufügen"
         },
         "description": "Legen Sie ausgehandelte Preise pro Modell in **USD pro 1 Mio. Token** fest. Diese überschreiben die integrierte Preisliste bei der Berechnung der Nutzungskosten.",
@@ -6657,7 +6656,6 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "Keine Router-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "noRoutersError": "Keine Router-Modelle gefunden, daher können Nutzer Auto nicht auswählen. Aktivieren Sie ein Router-Modell bei einem Gateway-Anbieter.",
           "disable": {
             "label": "Automatikmodus deaktivieren"
@@ -6731,19 +6729,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "Keine Chat-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "title": "Chat"
         },
         "decisions": {
-          "title": "Entscheidungen",
-          "empty": "Keine Entscheidungsmodelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren."
+          "title": "Entscheidungen"
         },
         "imageGeneration": {
-          "empty": "Keine Bild-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "title": "Bildgenerierung"
         },
         "voice": {
-          "empty": "Keine Sprach-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "title": "Sprache"
         }
       }
@@ -11931,10 +11925,6 @@
           "readLabel": "Diesen Tab lesen",
           "readingLabel": "Tab wird gelesen..."
         },
-        "voiceSetupButton": {
-          "ariaLabel": "Sprachfunktion einrichten",
-          "tooltip": "Sprachfunktion nicht konfiguriert. Richten Sie sie in den Administrator-Einstellungen ein."
-        },
         "pendingMessages": {
           "keyboardHint": "Enter zum Senden · Strg oder Command + Enter zum Einreihen",
           "multiModelHint": "Beim Vergleichen von Modellen ist das Einreihen nicht verfügbar. Wählen Sie ein Modell, um Nachrichten einzureihen.",
@@ -11951,9 +11941,6 @@
           "ctrlKey": "Strg"
         },
         "questionAttachmentsHint": "Antworten auf die Fragen des Agenten können keine Dateien enthalten. Entfernen Sie die Dateien, um zu antworten.",
-        "noModels": {
-          "askAdminTooltip": "Der Chat ist noch nicht bereit. Bitte deinen Admin, ein KI-Modell zu verbinden, dann kann es losgehen."
-        },
         "readOnly": {
           "tooltip": "Der Playground ist schreibgeschützt: Die Testphase ist beendet."
         }
@@ -12008,6 +11995,9 @@
         },
         "stopRecording": {
           "ariaLabel": "Aufnahme stoppen"
+        },
+        "blocked": {
+          "tooltip": "Der Mikrofonzugriff ist blockiert. Erlauben Sie ihn zuerst in den Website-Einstellungen Ihres Browsers."
         }
       },
       "pasteTilePopover": {
@@ -14838,6 +14828,10 @@
       "actionWithDescription": "{action}: {description}",
       "title": "{requester} möchte {headline} ausführen",
       "defaultRequester": "Onyx"
+    },
+    "noModels": {
+      "admin": "{kind, select, language {Keine Sprach-Modelle gefunden.} router {Keine Router-Modelle gefunden.} chat {Keine Chat-Modelle gefunden.} decision {Keine Entscheidungsmodelle gefunden.} image {Keine Bild-Modelle gefunden.} voice {Keine Sprach-Modelle gefunden.} other {Keine Sprach-Modelle gefunden.}} Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
+      "member": "{kind, select, language {Keine Sprach-Modelle gefunden.} router {Keine Router-Modelle gefunden.} chat {Keine Chat-Modelle gefunden.} decision {Keine Entscheidungsmodelle gefunden.} image {Keine Bild-Modelle gefunden.} voice {Keine Sprach-Modelle gefunden.} other {Keine Sprach-Modelle gefunden.}} Bitten Sie Ihren Admin, zuerst eines einzurichten."
     }
   },
   "outputPanel": {

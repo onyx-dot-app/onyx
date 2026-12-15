@@ -4018,7 +4018,6 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "Aucun modèle de langage trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
           "label": "Ajouter un remplacement"
         },
         "description": "Définissez des tarifs négociés par modèle en **USD par million de jetons**. Ils remplacent la grille tarifaire intégrée pour le calcul des coûts d'utilisation.",
@@ -6657,7 +6656,6 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "Aucun modèle de routage trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
           "noRoutersError": "Aucun modèle routeur trouvé : les utilisateurs ne peuvent pas sélectionner Auto. Activez un modèle routeur chez un fournisseur de passerelle.",
           "disable": {
             "label": "Désactiver le mode automatique"
@@ -6731,19 +6729,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "Aucun modèle de chat trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
           "title": "Chat"
         },
         "decisions": {
-          "title": "Décisions",
-          "empty": "Aucun modèle de décision trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer."
+          "title": "Décisions"
         },
         "imageGeneration": {
-          "empty": "Aucun modèle d'image trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
           "title": "Génération d'images"
         },
         "voice": {
-          "empty": "Aucun modèle vocal trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
           "title": "Voix"
         }
       }
@@ -11931,10 +11925,6 @@
           "readLabel": "Lire cet onglet",
           "readingLabel": "Lecture de l'onglet..."
         },
-        "voiceSetupButton": {
-          "ariaLabel": "Configurer la voix",
-          "tooltip": "La voix n'est pas configurée. Configurez-la dans les paramètres d'administration."
-        },
         "pendingMessages": {
           "keyboardHint": "Entrée pour envoyer · Ctrl ou Commande + Entrée pour mettre en attente",
           "multiModelHint": "La file d'attente n'est pas disponible pendant la comparaison de modèles. Choisissez un modèle pour mettre des messages en file.",
@@ -11951,9 +11941,6 @@
           "ctrlKey": "Ctrl"
         },
         "questionAttachmentsHint": "Les réponses aux questions de l'agent ne peuvent pas inclure de fichiers. Retirez les fichiers pour répondre.",
-        "noModels": {
-          "askAdminTooltip": "Le chat n'est pas encore prêt. Demandez à votre administrateur de connecter un modèle d'IA, et vous pourrez commencer."
-        },
         "readOnly": {
           "tooltip": "Le playground est en lecture seule : son essai est terminé."
         }
@@ -12008,6 +11995,9 @@
         },
         "stopRecording": {
           "ariaLabel": "Arrêter l'enregistrement"
+        },
+        "blocked": {
+          "tooltip": "L’accès au microphone est bloqué. Autorisez-le d’abord dans les paramètres du site de votre navigateur."
         }
       },
       "pasteTilePopover": {
@@ -14838,6 +14828,10 @@
       "actionWithDescription": "{action} : {description}",
       "title": "{requester} veut exécuter {headline}",
       "defaultRequester": "Onyx"
+    },
+    "noModels": {
+      "admin": "{kind, select, language {Aucun modèle de langage trouvé.} router {Aucun modèle de routage trouvé.} chat {Aucun modèle de chat trouvé.} decision {Aucun modèle de décision trouvé.} image {Aucun modèle d'image trouvé.} voice {Aucun modèle vocal trouvé.} other {Aucun modèle de langage trouvé.}} Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
+      "member": "{kind, select, language {Aucun modèle de langage trouvé.} router {Aucun modèle de routage trouvé.} chat {Aucun modèle de chat trouvé.} decision {Aucun modèle de décision trouvé.} image {Aucun modèle d'image trouvé.} voice {Aucun modèle vocal trouvé.} other {Aucun modèle de langage trouvé.}} Demandez d’abord à votre administrateur d’en configurer un."
     }
   },
   "outputPanel": {
