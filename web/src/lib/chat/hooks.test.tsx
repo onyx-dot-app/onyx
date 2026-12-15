@@ -506,7 +506,8 @@ describe("useChatSessionStatus", () => {
   function startChat(
     sessionId: string,
     chatState: "input" | "streaming",
-    packets: Packet[]
+    packets: Packet[],
+    responseStatus?: Message["responseStatus"]
   ) {
     useChatSessionStore.setState({
       sessions: new Map(),
@@ -536,6 +537,7 @@ describe("useChatSessionStatus", () => {
             messageId: 2,
             type: "assistant",
             packets,
+            responseStatus,
             parentNodeId: 1,
             latestChildNodeId: null,
           },
@@ -562,6 +564,20 @@ describe("useChatSessionStatus", () => {
     await waitFor(() => expect(statusReads(fetchMock)).toBe(1));
     await passPoll();
     expect(statusReads(fetchMock)).toBe(1);
+  });
+
+  it("keeps polling when a suspended reply already includes the decision", async () => {
+    startChat(
+      "resuming",
+      "input",
+      [request("a", 1), resolved("a", 1)],
+      "suspended"
+    );
+    const fetchMock = serveIdleStatus();
+    renderHook(() => useChatSessionStatus("resuming"), { wrapper: fresh });
+    await waitFor(() => expect(statusReads(fetchMock)).toBe(1));
+    await passPoll();
+    expect(statusReads(fetchMock)).toBeGreaterThan(1);
   });
 
   it("polls while a reply streams", async () => {

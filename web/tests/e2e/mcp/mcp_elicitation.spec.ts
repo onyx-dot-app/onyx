@@ -185,6 +185,30 @@ test.describe("MCP server forms in chat @code-mode", () => {
     );
     const chat = new ChatPage(page);
     await chat.goto();
+    // Re-render the route after navigation, before the server saves the first
+    // turn. An unused preload here would hold the empty chat until the form.
+    await page.route(
+      "**/api/chat/send-chat-message",
+      async (route) => {
+        const { chat_session_id } = route.request().postDataJSON();
+        const navigation = page.waitForResponse(
+          (response) =>
+            new URL(response.url()).searchParams.get("chatId") ===
+              chat_session_id &&
+            response.headers()["content-type"]?.includes("text/x-component") ===
+              true
+        );
+        await page.evaluate(() => {
+          const { next } = window as typeof window & {
+            next: { router: { refresh: () => void } };
+          };
+          next.router.refresh();
+        });
+        await (await navigation).finished();
+        await route.continue();
+      },
+      { times: 1 }
+    );
     const gate = mockLlmNonce();
     const { nonce } = await scriptForm(gate);
     try {

@@ -698,10 +698,10 @@ export function useAnswerWithMessage(): (
 function statusPollInterval(
   current: ChatSessionStatus | undefined,
   streaming: boolean,
-  requestWaits: boolean
+  awaitingContinuation: boolean
 ): number {
   return streaming ||
-    requestWaits ||
+    awaitingContinuation ||
     current?.has_startable_input ||
     current?.has_active_subagents
     ? SERVER_WORK_POLL_MS
@@ -716,21 +716,27 @@ function statusPollInterval(
 export function useChatSessionStatus(
   sessionId: string | null
 ): SWRResponse<ChatSessionStatus, Error> {
-  // Primitives only: the message tree changes on every streamed frame.
-  const { streaming, requestWaits } = useChatSessionStore(
+  // During streaming the tree changes every frame. Only inspect idle trees.
+  const { streaming, idleTree } = useChatSessionStore(
     useShallow((state) => {
       const session = sessionId ? state.sessions.get(sessionId) : undefined;
-      const streaming = session !== undefined && session.chatState !== "input";
       return {
-        streaming,
-        requestWaits:
-          !streaming && session !== undefined
-            ? readWaitingToolRequests(session.messageTree, NO_LOCAL_DECISIONS)
-                .length > 0
-            : false,
+        streaming: session !== undefined && session.chatState !== "input",
+        idleTree:
+          session?.chatState === "input" ? session.messageTree : undefined,
       };
     })
   );
+  const awaitingContinuation = useMemo(() => {
+    if (!idleTree) return false;
+    const chain = getLatestMessageChain(idleTree);
+    // Another tab can answer between the server reading the reply and its
+    // question. The card is gone, but the reply is still suspended.
+    return (
+      chain.at(-1)?.responseStatus === "suspended" ||
+      readWaitingToolRequests(idleTree, NO_LOCAL_DECISIONS, chain).length > 0
+    );
+  }, [idleTree]);
   const key = sessionId ? SWR_KEYS.chatSessionStatus(sessionId) : null;
   // The current status, for the interval below. SWR restarts its poll timer
   // each time `refreshInterval` changes, so the interval is a number that
@@ -743,7 +749,11 @@ export function useChatSessionStatus(
     { onErrorRetry: skipRetryOnAuthError }
   );
   return useSWR<ChatSessionStatus, Error>(key, errorHandlingFetcher, {
-    refreshInterval: statusPollInterval(cached, streaming, requestWaits),
+    refreshInterval: statusPollInterval(
+      cached,
+      streaming,
+      awaitingContinuation
+    ),
     onErrorRetry: skipRetryOnAuthError,
   });
 }
@@ -795,33 +805,23 @@ export function useChatSessionQueue(
   );
   const { data: status } = useChatSessionStatus(statusSessionId);
 
-  // A reader owns a busy session; an idle one attaches to turns the server
-  // started, whichever status read found them.
+  // An idle chat can miss work started elsewhere. Before its first load a
+  // new chat has the empty approvals version, so a clean send keeps its tree.
   const checkFailed = tReadiness("checkFailed");
   useEffect(() => {
     if (!sessionId || !status || !idle) return;
     const session = useChatSessionStore.getState().sessions.get(sessionId);
     if (!session) return;
-    const missingResponse =
-      status.latest_response_id !== null &&
-      !getLatestMessageChain(session.messageTree).some(
-        (message) => message.messageId === status.latest_response_id
-      );
-    if (status.is_processing || missingResponse)
+    if (
+      status.is_processing ||
+      status.approvals_version !== (loadedApprovalsVersion ?? "") ||
+      (status.latest_response_id !== null &&
+        !getLatestMessageChain(session.messageTree).some(
+          (message) => message.messageId === status.latest_response_id
+        ))
+    )
       void refreshChatSession(sessionId, checkFailed);
-  }, [sessionId, status, idle, checkFailed]);
-
-  // Background agents' requests and their resolutions arrive only through a
-  // load. A status version that differs from the loaded one refreshes. A chat
-  // that this browser started loaded nothing, so it compares against the
-  // empty version of a chat with no request: a clean send keeps its streamed
-  // messages, and any request refreshes.
-  const approvalsVersion = status?.approvals_version;
-  useEffect(() => {
-    if (!sessionId || approvalsVersion === undefined || !idle) return;
-    if (approvalsVersion !== (loadedApprovalsVersion ?? ""))
-      void refreshChatSession(sessionId, checkFailed);
-  }, [sessionId, approvalsVersion, loadedApprovalsVersion, idle, checkFailed]);
+  }, [sessionId, status, idle, loadedApprovalsVersion, checkFailed]);
 
   // Every turn saves a new response, so a new latest response means a turn
   // may have taken pending input, whoever started it and whether or not this

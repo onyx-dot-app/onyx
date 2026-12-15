@@ -157,7 +157,7 @@ test("an upload does not discard history or start a stream reader", async () => 
   expect(fetchSettledChatSession).not.toHaveBeenCalled();
 });
 
-test("refreshes respect a branch selection before and during its save", async () => {
+function branchedChat() {
   const question: Message = {
     type: "user",
     nodeId: 1,
@@ -179,11 +179,49 @@ test("refreshes respect a branch selection before and during its save", async ()
     childrenNodeIds: [],
     latestChildNodeId: null,
   };
-  const tree = new Map([
+  return new Map<number, Message>([
     [1, question],
     [2, answer],
     [3, { ...answer, nodeId: 3, messageId: 3 }],
   ]);
+}
+
+test("a branch selection during reopen keeps the selection and loads saved tool options", async () => {
+  const store = useChatSessionStore.getState();
+  const options = {
+    allowed: null,
+    preferred: null,
+    internal_search_filters: null,
+  };
+  store.createSession("session", {
+    isLoaded: true,
+    toolOptions: { ...options, allowed: [] },
+    messageTree: branchedChat(),
+  });
+  const loads = holdHistoryLoads();
+  const { result } = mountController();
+  await waitFor(() => expect(loads).toHaveLength(1));
+  jest.mocked(patchMessageToBeLatest).mockResolvedValueOnce(new Response());
+  await act(async () => result.current.onMessageSelection(3));
+  await act(async () => {
+    loads[0]!.response.resolve(
+      new Response(
+        JSON.stringify({
+          ...backendSession(false),
+          tool_options: options,
+        })
+      )
+    );
+  });
+  const session = useChatSessionStore.getState().sessions.get("session");
+  expect(session?.toolOptions).toEqual(options);
+  expect(session?.messageTree.get(1)?.latestChildNodeId).toBe(3);
+  expect(session?.historyLoad).toBeNull();
+  expect(loads).toHaveLength(1);
+});
+
+test("refreshes respect a branch selection before and during its save", async () => {
+  const tree = branchedChat();
   jest.mocked(processRawChatHistory).mockReturnValue(tree);
   const loads = holdHistoryLoads();
   const { result } = mountController();
@@ -225,6 +263,7 @@ test("refreshes respect a branch selection before and during its save", async ()
 test("only the latest load of the same chat can publish its history", async () => {
   const loads = holdHistoryLoads();
   const earlier = mountController();
+  await waitFor(() => expect(loads).toHaveLength(1));
   mountController();
   await waitFor(() => expect(loads).toHaveLength(2));
   await act(async () => {
@@ -245,17 +284,15 @@ test("only the latest load of the same chat can publish its history", async () =
   expect(processRawChatHistory).toHaveBeenCalledTimes(1);
 });
 
-test("a StrictMode remount cancels the first history load and applies one", async () => {
+test("a StrictMode remount consumes the document preload only once", async () => {
   const loads = holdHistoryLoads();
   mountController(StrictMode);
-  await waitFor(() => expect(loads).toHaveLength(2));
-  expect(loads[0]!.signal?.aborted).toBe(true);
-  expect(loads[1]!.signal?.aborted).toBe(false);
+  await waitFor(() => expect(loads).toHaveLength(1));
+  expect(loads[0]!.signal?.aborted).toBe(false);
   await act(async () => {
-    for (const load of loads)
-      load.response.resolve(
-        new Response(JSON.stringify(backendSession(false)))
-      );
+    loads[0]!.response.resolve(
+      new Response(JSON.stringify(backendSession(false)))
+    );
   });
   await waitFor(() =>
     expect(

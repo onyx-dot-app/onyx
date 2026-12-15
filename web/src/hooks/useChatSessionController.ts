@@ -11,6 +11,7 @@ import {
 } from "@/app/app/services/lib";
 import {
   getLatestMessageChain,
+  type MessageTreeState,
   getMessageByMessageId,
   setMessageAsLatest,
   restoreIncognitoMessages,
@@ -110,9 +111,6 @@ export default function useChatSessionController({
   const [reloadCount, setReloadCount] = useState(0);
   const [sessionFetchError, setSessionFetchError] =
     useState<SessionFetchError>(null);
-  const updateSessionAndMessageTree = useChatSessionStore(
-    (state) => state.updateSessionAndMessageTree
-  );
   const updateSessionMessageTree = useChatSessionStore(
     (state) => state.updateSessionMessageTree
   );
@@ -243,10 +241,10 @@ export default function useChatSessionController({
       const chatLoad = startChatLoad(previous?.messageTree);
       let response: Response;
       try {
-        if (previous?.branchSave) {
-          await previous.branchSave;
-          if (!ownsFetch()) return;
-        }
+        // Yield even without a save. A StrictMode remount can then cancel
+        // this load before it consumes the document's one-use preload.
+        await previous?.branchSave;
+        if (!ownsFetch()) return;
         response = await (takeChatPagePrefetch(existingChatSessionId) ??
           fetch(chatPageUrl(existingChatSessionId), {
             signal: load.signal,
@@ -292,44 +290,32 @@ export default function useChatSessionController({
       setIncognitoEnabled(isIncognito);
       setIncognitoSessionId(isIncognito ? chatSession.chat_session_id : null);
 
-      // Ensure the current session is set to the actual session ID from the response
-      setCurrentSession(chatSession.chat_session_id);
-
       initializeSession(
         chatSession.chat_session_id,
         chatSession,
         toolOptionsVersion
       );
-      const sessionOwner = useChatSessionStore
+      // A branch selection supersedes the page's messages. The session
+      // settings above still apply across branches.
+      const localSession = useChatSessionStore
         .getState()
-        .sessions.get(chatSession.chat_session_id)?.abortController;
+        .sessions.get(existingChatSessionId);
+      if (!localSession || localSession.branchSave !== previous?.branchSave)
+        return;
+      const sessionOwner = localSession.abortController;
       const recovering =
-        useChatSessionStore.getState().sessions.get(chatSession.chat_session_id)
-          ?.chatState === "unconfirmed" ||
-        Boolean(sessionOwner?.signal.aborted);
+        localSession.chatState === "unconfirmed" || sessionOwner.signal.aborted;
       const sessionBusy = Boolean(
         chatSession.is_processing || chatSession.current_stream
       );
-      if (sessionBusy) {
-        const store = useChatSessionStore.getState();
-        if (
-          store.sessions.get(chatSession.chat_session_id)?.chatState !==
-          "cancelling"
-        ) {
-          store.updateChatState(chatSession.chat_session_id, "streaming");
-        }
+      if (sessionBusy && localSession.chatState !== "cancelling") {
+        store.updateChatState(existingChatSessionId, "streaming");
       }
 
-      const localSession = useChatSessionStore
-        .getState()
-        .sessions.get(chatSession.chat_session_id);
-      const localMessages = localSession?.messageTree;
-      let savedMessages = processRawChatHistory(
-        chatSession.messages,
-        chatSession.packets
-      );
+      const localMessages = localSession.messageTree;
+      let savedMessages: MessageTreeState;
       let hasOlderMessages = chatSession.has_older_messages ?? false;
-      if (!recovering && !isIncognito && localSession && localMessages?.size) {
+      if (!recovering && !isIncognito && localMessages.size) {
         // A cached chat keeps the older pages it loaded, so a reopen does not
         // drop the rows its saved scroll position is on. An older page that
         // failed to load is retried.
@@ -340,14 +326,20 @@ export default function useChatSessionController({
         });
         savedMessages = merged.messageTree;
         hasOlderMessages = merged.hasOlderMessages;
-      } else if (recovering && localMessages?.size) {
-        savedMessages = isIncognito
-          ? restoreIncognitoMessages(
-              savedMessages,
-              localMessages,
-              chatSession.current_stream?.response_ids[0]
-            )
-          : preserveFailedMessages(savedMessages, localMessages);
+      } else {
+        savedMessages = processRawChatHistory(
+          chatSession.messages,
+          chatSession.packets
+        );
+        if (recovering && localMessages.size) {
+          savedMessages = isIncognito
+            ? restoreIncognitoMessages(
+                savedMessages,
+                localMessages,
+                chatSession.current_stream?.response_ids[0]
+              )
+            : preserveFailedMessages(savedMessages, localMessages);
+        }
       }
       const currentStream = chatSession.current_stream;
       if (currentStream) {
@@ -364,20 +356,18 @@ export default function useChatSessionController({
         currentStream
       );
       const newMessageHistory = getLatestMessageChain(newMessageMap);
-      const localTip = localMessages
-        ? getLatestMessageChain(localMessages).at(-1)
-        : undefined;
+      const localTip = getLatestMessageChain(localMessages).at(-1);
 
       // A new chat whose first turn failed keeps the error this tab shows.
       // Check the local tip, not the saved one: a saved chat that ends in an
       // error must still load, or the next send has no parent and branches
       // from the root, hiding the conversation.
       if (localTip?.type !== "error" || loadedSessionId != null) {
-        const selected = localSession?.selectedNodeIdForDocDisplay ?? null;
+        const selected = localSession.selectedNodeIdForDocDisplay ?? null;
         const selectedMessageId =
           selected === null
             ? undefined
-            : (localMessages?.get(selected)?.messageId ?? selected);
+            : (localMessages.get(selected)?.messageId ?? selected);
         updateCurrentSelectedNodeForDocDisplay(
           (selectedMessageId === undefined
             ? undefined
@@ -387,7 +377,6 @@ export default function useChatSessionController({
             null
         );
 
-        updateSessionAndMessageTree(chatSession.chat_session_id, newMessageMap);
         useChatSessionStore
           .getState()
           .applyLoadedSession(
@@ -395,6 +384,7 @@ export default function useChatSessionController({
             chatSession,
             chatLoad,
             {
+              messageTree: newMessageMap,
               hasOlderMessages,
               olderMessagesFailed: false,
             }
@@ -405,11 +395,10 @@ export default function useChatSessionController({
       finishLoad();
 
       if (
-        sessionOwner &&
-        (replayStream !== null ||
-          sessionBusy ||
-          (localSession?.chatState !== "input" &&
-            localSession?.chatState !== "uploading"))
+        replayStream !== null ||
+        sessionBusy ||
+        (localSession.chatState !== "input" &&
+          localSession.chatState !== "uploading")
       ) {
         void followChatSession({
           sessionId: chatSession.chat_session_id,

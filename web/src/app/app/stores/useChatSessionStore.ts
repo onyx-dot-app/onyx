@@ -139,10 +139,6 @@ interface ChatSessionStore {
     sessionId: string,
     messageTree: MessageTreeState
   ) => void;
-  updateSessionAndMessageTree: (
-    sessionId: string,
-    messageTree: MessageTreeState
-  ) => void;
 
   updateChatState: (sessionId: string, chatState: ChatState) => void;
   updateRegenerationState: (
@@ -388,31 +384,6 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     get().updateSessionData(sessionId, { messageTree });
   },
 
-  updateSessionAndMessageTree: (
-    sessionId: string,
-    messageTree: MessageTreeState
-  ) => {
-    set((state) => {
-      // Ensure session exists
-      const existingSession = state.sessions.get(sessionId);
-      const session = existingSession || createInitialSessionData(sessionId);
-
-      const updatedSession = {
-        ...session,
-        messageTree,
-        lastAccessed: new Date(),
-      };
-
-      const newSessions = new Map(state.sessions);
-      newSessions.set(sessionId, updatedSession);
-
-      return {
-        currentSessionId: sessionId,
-        sessions: newSessions,
-      };
-    });
-  },
-
   updateChatState: (sessionId: string, chatState: ChatState) => {
     get().updateSessionData(sessionId, { chatState });
   },
@@ -632,9 +603,7 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
   },
 
   trackBranchSave: (sessionId, save) => {
-    get().sessions.get(sessionId)?.historyLoad?.abort();
     get().updateSessionData(sessionId, {
-      historyLoad: null,
       // The caller handles save failures. History can read again either way.
       branchSave: save.then(
         () => {},

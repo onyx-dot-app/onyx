@@ -875,9 +875,11 @@ wrap those in `ShownOnly` or read `useKeptPageShown`, as `AppPage`,
 In that frame, `useChatSessionController` makes a chat the store has loaded the
 current one (`subscribeUrl`). For another chat, a sidebar row requests its page
 when the pointer rests on it or presses it (`lib/chat/prefetch.ts`), and the
-open takes that request. A
-document load of `/app` preloads the requests the chat waits for
-(`lib/chat/preload.ts`). A rule with `:has()` on a page container and `*` as
+open takes that request. Only a document request for `/app` preloads chat data
+(`lib/chat/preload.ts`). Next hides the RSC header from page code, so the
+page checks `Sec-Fetch-Dest`. A preload during navigation can return an empty
+chat when the client refreshes history after a tool asks a question.
+A rule with `:has()` on a page container and `*` as
 its target, or Tailwind's `group-has-*`, makes each DOM or focus change compute
 the style of the whole page again; name the target (`data-activity-room`,
 Opal `Hoverable`'s `.hoverable-item`). Every message's toolbar is a
@@ -1675,12 +1677,10 @@ Opening or deleting the chat clears its record. Signing out clears all records.
    nothing, or as a generic step, and nothing logs an error
    (`RendererComponent` returns an empty block).
 3. `background-keeps-current-session` **Only the active view may move
-   `currentSessionId`.** `updateSessionAndMessageTree` in
-   `web/src/app/app/stores/useChatSessionStore.ts` sets `currentSessionId`.
-   Code that runs in the background, such as a resume tail, must check that
-   its session is still current or use `updateSessionMessageTree`. Otherwise
-   it takes over the chat the user moved to, and their next send goes to the
-   wrong session.
+   `currentSessionId`.** Navigation selects the chat. A history load publishes
+   the tree and approvals version together with `applyLoadedSession`.
+   A stream updates its own chat with `updateSessionMessageTree`. Neither
+   operation changes the chat the user has open.
 4. `stop-does-not-abort-fetch` **Stop does not abort a dispatched fetch.**
    `web/src/lib/chat/stopChatSession.ts:stopChatSession` sets `cancelling`,
    waits for `sendAcknowledged`, posts `stop-chat-session` with that stream ID
