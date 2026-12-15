@@ -26,6 +26,7 @@ export function getLanguageFromPath(
     yml: "yaml",
     md: "markdown",
     sql: "sql",
+    mmd: "mermaid",
   };
 
   // Other extensions pass through; the highlighter resolves or rejects them.

@@ -12329,6 +12329,42 @@
           "message": "このファイルは利用できません。"
         }
       },
+      "mermaidDiagram": {
+        "label": "図",
+        "viewToggle": {
+          "showCode": "コードを表示",
+          "showDiagram": "図を表示"
+        },
+        "expandButton": {
+          "label": "図を拡大"
+        },
+        "renderError": {
+          "title": "この図を表示できません"
+        },
+        "loading": "図を読み込んでいます…",
+        "viewer": {
+          "canvas": {
+            "label": "図の領域"
+          },
+          "zoomIn": {
+            "label": "拡大",
+            "tooltip": "拡大 (+)"
+          },
+          "zoomOut": {
+            "label": "縮小",
+            "tooltip": "縮小 (-)"
+          },
+          "zoomLevel": "{scale, number, percent}",
+          "fit": {
+            "label": "表示に合わせる",
+            "tooltip": "表示に合わせる (0)"
+          },
+          "download": "SVG をダウンロード"
+        },
+        "scrollArea": {
+          "label": "スクロールできる図"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "エージェントのメッセージが完了するまでお待ちください"

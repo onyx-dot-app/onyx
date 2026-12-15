@@ -12329,6 +12329,42 @@
           "message": "هذا الملف غير متاح."
         }
       },
+      "mermaidDiagram": {
+        "label": "مخطط",
+        "viewToggle": {
+          "showCode": "إظهار الرمز",
+          "showDiagram": "إظهار المخطط"
+        },
+        "expandButton": {
+          "label": "توسيع المخطط"
+        },
+        "renderError": {
+          "title": "لا يمكن عرض هذا المخطط"
+        },
+        "loading": "جارٍ تحميل المخطط…",
+        "viewer": {
+          "canvas": {
+            "label": "منطقة المخطط"
+          },
+          "zoomIn": {
+            "label": "تكبير",
+            "tooltip": "تكبير (+)"
+          },
+          "zoomOut": {
+            "label": "تصغير",
+            "tooltip": "تصغير (-)"
+          },
+          "zoomLevel": "{scale, number, percent}",
+          "fit": {
+            "label": "ملاءمة العرض",
+            "tooltip": "ملاءمة العرض (0)"
+          },
+          "download": "تنزيل SVG"
+        },
+        "scrollArea": {
+          "label": "مخطط قابل للتمرير"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "انتظر اكتمال رسالة الوكيل"

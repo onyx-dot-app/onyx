@@ -114,3 +114,16 @@ test("footnotes point to protected, distinct targets across answer blocks", () =
     expect(ids).toContain(node.getAttribute("aria-describedby"));
   }
 });
+
+test("answer copy keeps a mermaid diagram's source as a code block", () => {
+  const source = "graph TD\n  A --> B";
+  const { text, html } = answerToClipboard(
+    ["```mermaid\n" + source + "\n```"],
+    () => null
+  );
+
+  expect(text).toBe("```mermaid\n" + source + "\n```");
+  const body = new DOMParser().parseFromString(html, "text/html").body;
+  expect(body.querySelector("pre > code")?.textContent).toBe(source + "\n");
+  expect(body.querySelector("svg")).toBeNull();
+});

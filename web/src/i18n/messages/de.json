@@ -12329,6 +12329,42 @@
           "message": "Diese Datei ist nicht verfügbar."
         }
       },
+      "mermaidDiagram": {
+        "label": "Diagramm",
+        "viewToggle": {
+          "showCode": "Code anzeigen",
+          "showDiagram": "Diagramm anzeigen"
+        },
+        "expandButton": {
+          "label": "Diagramm vergrößern"
+        },
+        "renderError": {
+          "title": "Dieses Diagramm kann nicht angezeigt werden"
+        },
+        "loading": "Diagramm wird geladen…",
+        "viewer": {
+          "canvas": {
+            "label": "Diagrammbereich"
+          },
+          "zoomIn": {
+            "label": "Vergrößern",
+            "tooltip": "Vergrößern (+)"
+          },
+          "zoomOut": {
+            "label": "Verkleinern",
+            "tooltip": "Verkleinern (-)"
+          },
+          "zoomLevel": "{scale, number, percent}",
+          "fit": {
+            "label": "An Ansicht anpassen",
+            "tooltip": "An Ansicht anpassen (0)"
+          },
+          "download": "SVG herunterladen"
+        },
+        "scrollArea": {
+          "label": "Scrollbares Diagramm"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "Warten Sie, bis die Agentennachricht abgeschlossen ist"

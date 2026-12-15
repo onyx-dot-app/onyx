@@ -1064,6 +1064,8 @@ class ChatFeatureState(BaseModel):
     session_files_prompt: str | None = None
     request_context: str | None = None
     reminders_enabled: bool
+    # A checkpoint without this field resumes without the diagram line.
+    renders_diagrams: bool = False
     timezone: str = "UTC"
 
     elapsed_seconds: float

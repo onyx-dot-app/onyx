@@ -12329,6 +12329,42 @@
           "message": "이 파일을 사용할 수 없습니다."
         }
       },
+      "mermaidDiagram": {
+        "label": "다이어그램",
+        "viewToggle": {
+          "showCode": "코드 보기",
+          "showDiagram": "다이어그램 보기"
+        },
+        "expandButton": {
+          "label": "다이어그램 확대"
+        },
+        "renderError": {
+          "title": "다이어그램을 표시할 수 없습니다"
+        },
+        "loading": "다이어그램을 불러오는 중…",
+        "viewer": {
+          "canvas": {
+            "label": "다이어그램 영역"
+          },
+          "zoomIn": {
+            "label": "확대",
+            "tooltip": "확대 (+)"
+          },
+          "zoomOut": {
+            "label": "축소",
+            "tooltip": "축소 (-)"
+          },
+          "zoomLevel": "{scale, number, percent}",
+          "fit": {
+            "label": "보기에 맞추기",
+            "tooltip": "보기에 맞추기 (0)"
+          },
+          "download": "SVG 다운로드"
+        },
+        "scrollArea": {
+          "label": "스크롤 가능한 다이어그램"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "에이전트 메시지가 완료될 때까지 기다리세요"

@@ -12329,6 +12329,42 @@
           "message": "Ce fichier n'est pas disponible."
         }
       },
+      "mermaidDiagram": {
+        "label": "Diagramme",
+        "viewToggle": {
+          "showCode": "Afficher le code",
+          "showDiagram": "Afficher le diagramme"
+        },
+        "expandButton": {
+          "label": "Agrandir le diagramme"
+        },
+        "renderError": {
+          "title": "Ce diagramme ne peut pas être affiché"
+        },
+        "loading": "Chargement du diagramme…",
+        "viewer": {
+          "canvas": {
+            "label": "Zone du diagramme"
+          },
+          "zoomIn": {
+            "label": "Zoom avant",
+            "tooltip": "Zoom avant (+)"
+          },
+          "zoomOut": {
+            "label": "Zoom arrière",
+            "tooltip": "Zoom arrière (-)"
+          },
+          "zoomLevel": "{scale, number, percent}",
+          "fit": {
+            "label": "Ajuster à la vue",
+            "tooltip": "Ajuster à la vue (0)"
+          },
+          "download": "Télécharger le SVG"
+        },
+        "scrollArea": {
+          "label": "Diagramme défilant"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "Attendez la fin du message de l'agent"

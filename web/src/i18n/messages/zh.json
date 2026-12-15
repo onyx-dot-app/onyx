@@ -12329,6 +12329,42 @@
           "message": "此文件不可用。"
         }
       },
+      "mermaidDiagram": {
+        "label": "图表",
+        "viewToggle": {
+          "showCode": "显示代码",
+          "showDiagram": "显示图表"
+        },
+        "expandButton": {
+          "label": "展开图表"
+        },
+        "renderError": {
+          "title": "此图表无法显示"
+        },
+        "loading": "正在加载图表…",
+        "viewer": {
+          "canvas": {
+            "label": "图表区域"
+          },
+          "zoomIn": {
+            "label": "放大",
+            "tooltip": "放大 (+)"
+          },
+          "zoomOut": {
+            "label": "缩小",
+            "tooltip": "缩小 (-)"
+          },
+          "zoomLevel": "{scale, number, percent}",
+          "fit": {
+            "label": "适应视图",
+            "tooltip": "适应视图 (0)"
+          },
+          "download": "下载 SVG"
+        },
+        "scrollArea": {
+          "label": "可滚动的图表"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "请等待智能体消息完成"

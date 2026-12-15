@@ -12329,6 +12329,42 @@
           "message": "This file is not available."
         }
       },
+      "mermaidDiagram": {
+        "label": "Diagram",
+        "viewToggle": {
+          "showCode": "Show code",
+          "showDiagram": "Show diagram"
+        },
+        "expandButton": {
+          "label": "Expand diagram"
+        },
+        "renderError": {
+          "title": "Could not show this diagram"
+        },
+        "loading": "Loading diagram…",
+        "viewer": {
+          "canvas": {
+            "label": "Diagram area"
+          },
+          "zoomIn": {
+            "label": "Zoom in",
+            "tooltip": "Zoom in (+)"
+          },
+          "zoomOut": {
+            "label": "Zoom out",
+            "tooltip": "Zoom out (-)"
+          },
+          "zoomLevel": "{scale, number, percent}",
+          "fit": {
+            "label": "Fit to view",
+            "tooltip": "Fit to view (0)"
+          },
+          "download": "Download SVG"
+        },
+        "scrollArea": {
+          "label": "Scrollable diagram"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "Wait for agent message to complete"
