@@ -6,11 +6,11 @@ Art covers illustrations, icons, patterns, generative pieces and decorative scen
 
 - **SVG** for illustrations, scenes, icons and patterns of up to a few thousand shapes. It stays crisp at any width, and CSS variables color it directly, so it follows light and dark mode with no script. A drawing whose code is one `<svg>` root fills the column width.
 - **Canvas** for many thousands of particles, pixel effects, noise fields and animation that redraws every frame. It needs a script that sizes it and redraws it on theme changes.
-- **Generated SVG** for patterns from rules: an HTML visual with an empty `svg` and a script that adds the shapes in a loop. A loop of a few lines draws a rich piece and keeps the code small.
+- **Generated SVG** for patterns from rules: an HTML visual with an `svg` that holds its `<title>` and `<desc>`, and a script that adds the shapes in a loop. A script draws geometry without text of its own; any caption or label is markup.
 
 ### The SVG
 
-- `viewBox="0 0 680 H"` with `role="img"`, a `<title>` and a `<desc>` that says what the picture shows.
+- `viewBox="0 0 680 H"` with `role="img"`, a `<title>` and a `<desc>` that says what the picture shows. An art SVG keeps its own `viewBox`: set `H` to the height of the piece, with the drawing filling the view.
 - A wide format fits the chat column best: about 2:1 (680 × 340). A square piece is good at 680 × 680 only when the subject needs it; 480 high is a good limit.
 - Build with `path`, `circle`, `ellipse`, `polygon` and `rect`. Repeat shapes with `<g transform="rotate(…)">` or `translate(…)` for radial and grid patterns, and with `<use href="#id">` for copies of one shape.
 - Texture comes from repetition: parallel lines, dots and hatching, at low opacity.
@@ -26,7 +26,6 @@ Build the palette from the theme, so the piece fits Onyx in both modes:
 - Mix colors toward the background for haze and distance: `color-mix(in srgb, var(--color-series-1) 35%, var(--color-background))`.
 - A scene with real-world colors (sky, sea, grass, skin) writes them with `light-dark(<light>, <dark>)`, so each mode gets a fitting version. The frame sets `color-scheme`, so `light-dark()` follows the user's mode.
 - The piece can have its own background: a `rect` that covers the view, with a theme color or a scene color. Clip the whole piece to a rect with `rx="12"` in a `clipPath`, so its corners match the radius of cards.
-- SVG text takes its color from a class or a `style` attribute, such as `style="fill: var(--color-text-muted)"`.
 
 ### Kinds of pieces
 
@@ -62,7 +61,7 @@ Build the palette from the theme, so the piece fits Onyx in both modes:
 
 - Size the canvas to its container and to `devicePixelRatio`, so it stays sharp: set `canvas.width = clientWidth * dpr` and `canvas.height = clientHeight * dpr`, then `ctx.scale(dpr, dpr)`.
 - Give the canvas its height in CSS (`style="width: 100%; height: 300px; display: block"`), with `role="img"` and an `aria-label` that describes the picture.
-- Colors are CSS strings, also variables: `ctx.fillStyle = "var(--color-series-2)"`. The frame resolves them for the current mode.
+- Colors are CSS strings, as in CSS: variables, tone variables, `color-mix()` and `light-dark()`, such as `ctx.fillStyle = "var(--color-series-2)"`. The frame resolves them for the current mode.
 - Redraw in `window.onyx.onThemeChange(draw)` and in a `ResizeObserver` on the canvas.
 - Text on a canvas takes the font family from the theme: `` ctx.font = `500 14px ${onyx.theme.variables["--font-sans"]}` ``.
 

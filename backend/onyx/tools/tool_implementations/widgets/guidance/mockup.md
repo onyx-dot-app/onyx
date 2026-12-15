@@ -52,7 +52,7 @@ For "compare these plans" or "help me choose between these tools":
 - Each option has a leading icon at 20px that fits it.
 - The recommended option has a `border: 2px solid var(--color-accent)` and a small badge ("Recommended") in its title row, so its rows stay level with the other cards. Its fill is the same as the others.
 - Mark included features with `ti-check` in `--color-positive` and missing ones with `ti-minus` in `--color-text-muted`, with the feature text in both cases.
-- A button per card can hand the choice to the chat: `sendPrompt("Tell me more about the Team plan")`.
+- A button per card can hand the choice to the chat: `sendPrompt("Tell me more about the Team plan")`. It ends with the `ti-arrow-up-right` icon, and reads "Sent" after the send.
 - When a plain comparison table answers the question, write it as a markdown table in the reply.
 
 ### Data records
@@ -72,8 +72,9 @@ For a contact, an order, a ticket or a receipt:
 ### Making it respond
 
 - Controls can respond: tabs switch, toggles flip, menus open. A few lines of script make a mockup easy to evaluate.
-- The first tab's panel is visible markup; the other panels have the `hidden` attribute. Add `[hidden] { display: none !important; }` to the style when a hidden element has a `display` rule.
-- Write a mockup's static content in markup, so it streams in; scripts only switch states.
+- State panels are the one exception to visible markup: the first tab's panel is visible, and the other panels, closed menus and other states start with the `hidden` attribute.
+- A toggle or a segmented control is a `button` with `aria-pressed`; the frame styles `aria-pressed="true"` as pressed.
+- Write a mockup's content in markup, so it streams in; scripts only switch states.
 
 ### Example: compare options
 
@@ -99,7 +100,7 @@ For a contact, an order, a ticket or a receipt:
       <li><i class="ti ti-check" style="color: var(--color-positive)" aria-hidden="true"></i>Community support</li>
       <li style="color: var(--color-text-muted)"><i class="ti ti-minus" aria-hidden="true"></i>Single sign-on</li>
     </ul>
-    <button type="button" data-plan="Starter">Ask about Starter</button>
+    <button type="button" data-plan="Starter">Ask about Starter <i class="ti ti-arrow-up-right" aria-hidden="true"></i></button>
   </div>
   <div class="card plan recommended">
     <h3><i class="ti ti-users" aria-hidden="true"></i> Team <span class="badge">Recommended</span></h3>
@@ -110,7 +111,7 @@ For a contact, an order, a ticket or a receipt:
       <li><i class="ti ti-check" style="color: var(--color-positive)" aria-hidden="true"></i>Email support</li>
       <li style="color: var(--color-text-muted)"><i class="ti ti-minus" aria-hidden="true"></i>Single sign-on</li>
     </ul>
-    <button type="button" class="primary" data-plan="Team">Ask about Team</button>
+    <button type="button" class="primary" data-plan="Team">Ask about Team <i class="ti ti-arrow-up-right" aria-hidden="true"></i></button>
   </div>
   <div class="card plan">
     <h3><i class="ti ti-building" aria-hidden="true"></i> Enterprise</h3>
@@ -121,12 +122,16 @@ For a contact, an order, a ticket or a receipt:
       <li><i class="ti ti-check" style="color: var(--color-positive)" aria-hidden="true"></i>Priority support</li>
       <li><i class="ti ti-check" style="color: var(--color-positive)" aria-hidden="true"></i>Single sign-on</li>
     </ul>
-    <button type="button" data-plan="Enterprise">Ask about Enterprise</button>
+    <button type="button" data-plan="Enterprise">Ask about Enterprise <i class="ti ti-arrow-up-right" aria-hidden="true"></i></button>
   </div>
 </div>
 <script>
   document.querySelectorAll("[data-plan]").forEach((button) =>
-    button.addEventListener("click", () => sendPrompt(`Tell me more about the ${button.dataset.plan} plan and who it suits.`)));
+    button.addEventListener("click", () => {
+      sendPrompt(`Tell me more about the ${button.dataset.plan} plan and who it suits.`);
+      button.textContent = "Sent";
+      button.disabled = true;
+    }));
 </script>
 ```
 
@@ -134,7 +139,6 @@ For a contact, an order, a ticket or a receipt:
 
 ```html
 <style>
-  [hidden] { display: none !important; }
   .stage { background: var(--color-surface); border-radius: var(--radius); padding: 24px; }
   .phone { max-width: 360px; margin: 0 auto; padding: 0; overflow: hidden; border-radius: 24px; background: var(--color-background); }
   .bar { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 8px; }

@@ -133,7 +133,10 @@ def test_show_widget_accepts_a_title_and_code() -> None:
         {"title": "sales_by_region", "widget_code": SVG},
     )
     assert not shown.is_error
-    assert shown.text == "Shown to the user as `sales_by_region`."
+    assert (
+        shown.text
+        == "Shown to the user as `sales_by_region`. Continue the reply: say what it shows."
+    )
 
 
 @pytest.mark.parametrize(
@@ -274,7 +277,9 @@ def test_a_complete_call_renders_the_whole_visual() -> None:
         id="w", name="show_widget", arguments={"title": "dot", "widget_code": SVG}
     )
     packets = ToolRenderer(call, Placement(turn_index=0)).complete(
-        ToolResult(content="Shown to the user as `dot`.")
+        ToolResult(
+            content="Shown to the user as `dot`. Continue the reply: say what it shows."
+        )
     )
     assert [packet.obj for packet in packets] == [
         ShowWidgetStart(title="dot", widget_code=SVG, complete=True),
@@ -410,7 +415,9 @@ def test_the_short_result_is_not_shown_as_tool_output() -> None:
         id="w", name="show_widget", arguments={"title": "dot", "widget_code": SVG}
     )
     packets = ToolRenderer(call, Placement(turn_index=0)).complete(
-        ToolResult(content="Shown to the user as `dot`.")
+        ToolResult(
+            content="Shown to the user as `dot`. Continue the reply: say what it shows."
+        )
     )
     assert not any(isinstance(packet.obj, CustomToolDelta) for packet in packets)
 

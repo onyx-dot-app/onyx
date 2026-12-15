@@ -26,7 +26,7 @@ Local actions (recalculate, sort, filter, toggle, step) run in the script. Actio
 
 **Split bar.** A share or a split reads well as one thin bar: an 8px track with `border-radius: 4px` and `overflow: hidden`, holding one `div` per part with a width in percent and a series color. Under it, a legend of `swatch` keys with the names and values: `<span class="swatch tone-1"></span>`.
 
-**Segmented choice.** A row of radio `option` tiles (see the elicitation module) or a row of buttons where the chosen one has `aria-pressed="true"` and an accent ring. For two to four modes, such as "Monthly" and "Yearly".
+**Segmented choice.** A row of buttons for two to four modes, such as "Monthly" and "Yearly". The frame styles a button with `aria-pressed="true"` as pressed; the click handler sets it on the chosen button and `"false"` on the others. A row of radio `option` tiles (elicitation module) works too.
 
 **Toggle.** A native checkbox with a label. `accent-color` already uses the accent.
 
@@ -34,7 +34,7 @@ Local actions (recalculate, sort, filter, toggle, step) run in the script. Actio
 
 **Sortable table.** A `table` with every row in the markup. Header buttons sort it: the script reorders the existing rows. A search field filters the rows: it shows the matching rows and the count of them.
 
-**Drawing with controls.** An inline `svg` with a `viewBox` 680 wide and `width="100%"`, with sliders under it. The script changes attributes of existing shapes. An inline SVG with nodes or arrows gets the diagram layout of the diagram module.
+**Drawing with controls.** An inline `svg` with a `viewBox` 680 wide and `width="100%"`, with sliders under it. The script changes attributes of existing shapes. The frame lays out `node` and `edge` parts once, when the code completes; parts that move are plain shapes, and the script moves their texts and lines itself.
 
 ### State and rendering
 
@@ -57,8 +57,8 @@ The markup shows before the scripts run, and native controls already respond. So
 A stepper explains a process with stages: a request lifecycle, a build pipeline, a cycle such as an event loop.
 
 1. Write every stage as a visible panel in the markup, in order, each with its title and content. While the visual streams, the stages read as a list.
-2. Write a navigation row after the panels, with the `hidden` attribute: Back, the position text and Next. Add `[hidden] { display: none !important; }` to the style, so that `hidden` also applies to elements that have a `display` rule.
-3. In the script: show the navigation row, hide every panel except the current one, and update the position text and the button states in `render()`.
+2. Write a navigation row after the panels, with the `hidden` attribute: Back, the position text and Next.
+3. In the script: show the navigation row, hide every panel except the current one with `hidden`, and update the position text and the button states in `render()`.
 4. For a cycle, Next on the last stage goes back to the first, and the position says so ("Back to step 1").
 5. Each panel owns its parts: the inputs and outputs of a stage sit in its panel.
 
@@ -71,12 +71,12 @@ A stepper explains a process with stages: a request lifecycle, a build pipeline,
 
 ### Expanded view
 
-When the user asks for a full-screen or larger view, add an "Expand" button that toggles a class on the visual: a taller chart area, larger controls. Change the button text in the same handler. The frame grows with the content.
+When the user asks for a full-screen or larger view, add an "Expand" button that toggles one class on the visual's outer element. The class sets explicit larger heights (`.expanded .chart { height: 480px; }`) on the same elements; the handler changes the button text to "Collapse" in the same step. The frame grows with the content.
 
 ### Follow-ups
 
 - A button can hand the current state to the chat: `sendPrompt("Explain why the total interest is $463,353 for a $400,000 loan at 6.0% over 30 years")`. The message states every value, so it reads well in the chat history.
-- Label it with what it asks: "Explain this result".
+- Label it with what it asks, and end it with the `ti-arrow-up-right` icon: "Explain this result". After the send, it reads "Sent" and is disabled.
 
 ### Example: loan calculator
 
@@ -98,7 +98,7 @@ When the user asks for a full-screen or larger view, add an "Expand" button that
     <span><span class="swatch tone-4"></span> Interest <span id="interestShare"></span></span>
   </div>
 </div>
-<div style="margin-top: 16px"><button id="ask">Explain this result</button></div>
+<div style="margin-top: 16px"><button type="button" id="ask">Explain this result <i class="ti ti-arrow-up-right" aria-hidden="true"></i></button></div>
 <script>
   const state = { amount: 400000, rate: 6, years: 30 };
   const money = (v) => v.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
@@ -126,9 +126,11 @@ When the user asks for a full-screen or larger view, add an "Expand" button that
       render();
     });
   }
-  document.getElementById("ask").addEventListener("click", () => {
+  document.getElementById("ask").addEventListener("click", (e) => {
     const { pay, interest } = totals();
     sendPrompt(`Explain why a ${money(state.amount)} loan at ${state.rate.toFixed(1)}% over ${state.years} years costs ${money(pay)} a month and ${money(interest)} in total interest.`);
+    e.currentTarget.textContent = "Sent";
+    e.currentTarget.disabled = true;
   });
   render();
 </script>
@@ -138,7 +140,6 @@ When the user asks for a full-screen or larger view, add an "Expand" button that
 
 ```html
 <style>
-  [hidden] { display: none !important; }
   .stage h4 { display: flex; align-items: center; gap: 8px; }
   .stage + .stage { margin-top: 16px; }
   .nav { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
@@ -172,7 +173,7 @@ When the user asks for a full-screen or larger view, add an "Expand" button that
 
 1. Controls first, results under them; every control has a label and a starting value in the markup.
 2. One state object and one `render()`; `render()` runs once at the start.
-3. Every panel, row and card is markup; scripts set up steppers and filters after streaming.
+3. Every panel, row, card, label and value is markup; scripts set up steppers and filters after streaming.
 4. Every displayed number is rounded and formatted.
 5. Results update on `input`; results regions have `aria-live="polite"`.
 6. Motion has a pause control and respects reduced motion.

@@ -61,7 +61,10 @@ class ShowWidgetArguments(BaseModel):
         if size > MAX_WIDGET_CODE_BYTES:
             raise ValueError(
                 f"The code is {size // 1024} KB; the limit is "
-                f"{MAX_WIDGET_CODE_BYTES // 1024} KB. Draw a simpler visual, "
-                "or compute repeated parts in a script loop."
+                f"{MAX_WIDGET_CODE_BYTES // 1024} KB. Draw a simpler visual. "
+                "Content is markup: every card, row, tile, node, option, label "
+                "and value the reader reads. A script draws geometry without "
+                "text of its own: pattern cells, particles, marks, sparkline "
+                "paths."
             )
         return widget_code

@@ -8,6 +8,10 @@ For one to four simple multiple-choice questions, the multiple-choice question t
 
 Before you draw a form, read the conversation and any attached files. Ask only for what you cannot determine. When the user already said "for my team of five", the form has no team size question. A form with two good questions beats one with six where four are already answered. When you can infer everything, skip the form and do the task.
 
+### Files
+
+A form has no file field. When you need a document, a spreadsheet or an image, ask the user in your reply to attach it to their next message; the form collects the rest.
+
 ### Questions
 
 Write each prompt as a question from you, in sentence case, not as a field label:
@@ -29,7 +33,7 @@ Write each prompt as a question from you, in sentence case, not as a field label
 ```
 
 - The form is one `card`. A card that holds `question` sections loses its padding, so the sections and the button row run to its edges.
-- Each question is a `question` section: 16px 20px padding, a hairline divider between sections, and an `h4` with the question at 14px, weight 400.
+- Each question is a `question` section: 16px 20px padding, a hairline divider between sections, and an `h4` with the question.
 - The last row is `actions`: a `quiet` Skip button on the left and the `primary` send button on the right, over a hairline.
 - Every button has `type="button"`.
 - Keep this rhythm for every form: question, input, question, input, then the button row. Choose the input of each question to fit its answer.
@@ -47,7 +51,7 @@ Choices are `option` tiles in an `options` row. Each tile is a `label` with a hi
 | A date or a range of dates | Date fields |
 | A quantity or a position on a scale | A slider with labels at both ends |
 | A number with a unit | A number field |
-| Free text | A textarea with a placeholder |
+| Free text | A textarea with a placeholder that gives a real example, and `maxlength="1000"` |
 
 When a form has three or more choice questions, vary the formats: at least one uses tiles with icons or notes. A form where every question is a row of pills reads flat.
 
@@ -84,16 +88,13 @@ When a form has three or more choice questions, vary the formats: at least one u
 - `sendPrompt(text)` sends the text as the user's next message. Call it from the send button's click handler.
 - The message starts with what the form is about, then states every answer with its question in a few words: "Trip details: pace: relaxed; interests: food, museums; dates: 2026-05-02 to 2026-05-09; budget: $2,500 per person."
 - Values are readable: names, not codes; dates and amounts formatted; several selections joined with commas. The chat history then makes sense on its own.
-- Skip sends a clear message too: "Skip the trip details and choose sensible defaults."
-- The text is plain text of up to 4,000 characters.
+- Skip sends a fixed text that you write: "Skip the trip details and choose sensible defaults."
+- The text is plain text of up to 4,000 characters; a longer message is dropped, so each textarea has `maxlength="1000"`.
+- After the send, the send button reads "Sent" and is disabled, and so is Skip.
 
 ### After the call
 
 `show_widget` returns at once, before the user acts. End your reply with one short line that asks the user to answer, such as "Pick what suits you, or skip and I'll choose.", and call no other tool. The user's message starts your next turn: continue from the values that it states. After a skip, go ahead with sensible defaults and say which ones you chose.
-
-### Forms in other markup
-
-The frame also understands forms written with the `elicit` classes and wires them itself, without a script: a `form` with class `elicit` holds an `elicit-header` (the title), `elicit-group` sections with an `elicit-question` label, `elicit-pills` rows of `elicit-pill` buttons (with `data-name` on the row, `data-value` on each pill and `data-multi="true"` for several answers), fields with `data-name`, an `elicit-other` field with `data-for`, `elicit-textarea` fields, and an `elicit-footer` with `elicit-skip` and `elicit-submit` buttons. The send button sends the title, then each answer as "Name: value", joined with " · ". The `question` shell in this module comes first.
 
 ### Example: trip details
 
@@ -118,7 +119,7 @@ The frame also understands forms written with the `elicit` classes and wires the
       <label class="option"><input type="checkbox" name="interest" value="nature"><i class="ti ti-trees" style="font-size: 24px" aria-hidden="true"></i>Nature</label>
       <label class="option"><input type="checkbox" name="interest" value="Other"><i class="ti ti-dots" style="font-size: 24px" aria-hidden="true"></i>Other</label>
     </div>
-    <input class="other" id="otherInterest" type="text" placeholder="What else?" aria-label="Other interest"></section>
+    <input class="other" id="otherInterest" type="text" placeholder="e.g. live music" aria-label="Other interest"></section>
   <section class="question"><h4>Where should you stay?</h4>
     <div class="options">
       <label class="option"><input type="radio" name="stay" value="city center" checked><i class="ti ti-building-skyscraper" style="font-size: 24px" aria-hidden="true"></i><span><strong>City center</strong><small class="label">Walk everywhere</small></span></label>
@@ -130,7 +131,7 @@ The frame also understands forms written with the `elicit` classes and wires the
     <span class="error" id="dateError" aria-live="polite"></span></section>
   <section class="question"><h4>What budget per person should I plan for?</h4>
     <label class="slider-row"><span>Budget</span><input id="budget" type="range" min="500" max="10000" step="250" value="2500"><output id="budgetV">$2,500</output></label></section>
-  <div class="actions"><button type="button" class="quiet" id="skip">Skip</button><button type="button" class="primary" id="send">Send</button></div>
+  <div class="actions"><button type="button" class="quiet" id="skip">Skip</button><button type="button" class="primary" id="send">Send <i class="ti ti-arrow-up-right" aria-hidden="true"></i></button></div>
 </div>
 <script>
   const money = (v) => "$" + Number(v).toLocaleString();
@@ -153,8 +154,16 @@ The frame also understands forms written with the `elicit` classes and wires the
     }
     const interests = picked("interest");
     sendPrompt(`Trip details: pace: ${picked("pace")[0]}; interests: ${interests.length ? interests.join(", ") : "no preference"}; stay: ${picked("stay")[0]}; dates: ${value("start")} to ${value("end")}; budget: ${money(value("budget"))} per person.`);
+    done("send");
   });
-  document.getElementById("skip").addEventListener("click", () => sendPrompt("Skip the trip details and choose sensible defaults."));
+  document.getElementById("skip").addEventListener("click", () => {
+    sendPrompt("Skip the trip details and choose sensible defaults.");
+    done("skip");
+  });
+  function done(id) {
+    document.getElementById(id).textContent = "Sent";
+    for (const b of ["send", "skip"]) document.getElementById(b).disabled = true;
+  }
 </script>
 ```
 

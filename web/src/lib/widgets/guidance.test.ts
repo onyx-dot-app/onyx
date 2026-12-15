@@ -111,7 +111,8 @@ test("each class that the guidance uses has a base style or its own", () => {
   const style = baseStyle();
   const missing = guidanceFiles().flatMap((file) => {
     const used = new Set<string>();
-    const table = file.slice(file.indexOf("| Class |"));
+    const fromTable = file.slice(file.indexOf("| Class |"));
+    const table = fromTable.slice(0, fromTable.indexOf("\n\n"));
     if (file.includes("| Class |"))
       for (const [, cells] of table.matchAll(/^\| (.+?) \|/gm)) {
         for (const [, name] of cells!.matchAll(/`([a-z-]+)`/g)) used.add(name!);
@@ -150,8 +151,12 @@ test("the guidance names each helper class of the base style", () => {
         .matchAll(/\.([a-z][a-z0-9-]*)(?![\w-])/g),
       ([, n]) => n!
     ).filter(
-      // The colour ramp classes are for compatibility only.
-      (name) => !name.startsWith("onyx-") && !name.startsWith("c-")
+      // The frame supports the colour ramp and elicit form classes for
+      // compatibility only; the guidance teaches tones and question forms.
+      (name) =>
+        !name.startsWith("onyx-") &&
+        !name.startsWith("c-") &&
+        !name.startsWith("elicit")
     )
   );
   expect(helpers.size).toBeGreaterThan(30);

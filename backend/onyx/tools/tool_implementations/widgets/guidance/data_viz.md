@@ -1,14 +1,16 @@
 ## Module: data_viz
 
-A good data visual answers one question at a glance. State the question or the finding in the title ("Which region grew fastest?", "Search drives 42% of revenue"), and choose the form that makes the answer obvious. Standard charts use Chart.js (chart module). This module covers the choice of form and custom forms with D3.
+A good data visual answers one question at a glance. State the question or the finding in the title ("Which region grew fastest?", "Search drives 42% of revenue"), and choose the form that makes the answer obvious. Standard charts, stat tiles and dashboards use Chart.js and markup (chart module). This module covers the choice of form and custom forms with D3.
 
 ### The procedure
 
 1. **Name the question** that the visual answers.
 2. **Pick the form** from the tables below. Sometimes the best form is not a chart.
 3. **Assign color by its job:** categorical, sequential, diverging, highlight or status.
-4. **Label directly:** names next to the marks, units in the label line, the answer annotated.
-5. **Check:** values rounded, labels clear of each other, colors readable in both modes.
+4. **Label:** in a D3 visual, names next to the marks for up to 4 series; units in the label line; the answer annotated. Chart.js charts use their legend.
+5. **Check:** real data, values rounded, labels clear of each other, colors readable in both modes.
+
+Plot the data you have: values from the conversation, files or tool results. When values are estimates or illustrative, the label line says so.
 
 ### Choosing the form
 
@@ -46,14 +48,15 @@ Bar charts, lines, scatter plots and doughnuts come from Chart.js. Treemaps, San
 
 - **Categorical.** `--color-series-1` … `--color-series-8` in order, one per category. Eight is the most a reader tells apart; group the rest as "Other", or switch to small multiples. A category keeps its color in every view.
 - **Sequential.** One series color, from light to strong, for magnitude: `color-mix(in srgb, var(--color-series-1) 20%, var(--color-background))` up to 100%. Use 4–6 steps, and show the scale in a small legend.
-- **Diverging.** Two series colors on either side of a neutral middle: `--color-series-1` for below and `--color-series-5` for above, mixed toward `--color-background` near zero. The middle is the background color, not a hue.
+- **Diverging.** Two series colors on either side of a neutral middle: `--color-series-1` for below and `--color-series-5` for above, mixed toward the middle near zero. The middle is `color-mix(in srgb, var(--color-text) 8%, var(--color-background))`, a neutral gray in both modes.
+- **One series is one color.** Bars of one series share one color.
 - **Highlight.** `--color-accent` for the item that matters and `--color-series-muted` for the context. This is the strongest form of emphasis; use it when the story is about one item.
-- **Status.** `--color-positive`, `--color-negative` and `--color-warning`, always with a sign, an arrow icon or a word. Keep status colors apart from categorical series in one chart.
-- **Tones** for filled areas that hold text: `class="tone-2"` on a group, `var(--tone-fill)` for the fill, `var(--tone-line)` for a 1px line and `var(--tone-text)` for the label. A tone reads well in both modes, where a full series color behind text does not.
+- **Status.** `--color-positive`, `--color-negative` and `--color-warning` by meaning (falling churn is positive), always with a sign, an arrow icon or a word. Keep status colors apart from categorical series in one chart.
+- **Tones** for filled areas that hold text: `class="tone-2"` on a group, `var(--tone-fill)` for the fill, `var(--tone-line)` for a 1px line and `var(--tone-text)` for the label. A tone keeps text readable in both modes.
 
 ### Marks
 
-- Bars are at most 24px thick, with 4px rounded ends and a square base. Leave a 2px gap in the background color between touching marks.
+- Bars are at most 20px thick, with 4px rounded ends and a square base. Leave a 2px gap in the background color between touching marks.
 - Lines are 2px, with round joins. A dot at the end of a line marks the latest value.
 - An area fill is the series color at about 15% strength.
 - Grid lines are 1px in `--color-border`, horizontal only for a time axis.
@@ -61,7 +64,7 @@ Bar charts, lines, scatter plots and doughnuts come from Chart.js. Treemaps, San
 
 ### Labeling
 
-- Label the marks directly: the name at the end of a line, the value at the end of a bar. Direct labels beat a legend for up to 4 series.
+- In a D3 visual, label up to 4 series directly: the name at the end of a line, the value at the end of a bar. For more series, add a legend of `swatch` keys. Chart.js charts keep their legend (chart module).
 - Put the unit in the `label` line under the title, or in an axis title.
 - Round values to the precision that matters: "1.2M", "34%", "$4.2k". Separate thousands.
 - Annotate the answer: a short note next to the peak, the outlier or the point where a line crosses the target.
@@ -87,26 +90,32 @@ Small multiples show many similar series as a grid of small charts, all on one s
 
 Load `<script src="/widget-libs/d3.js"></script>` for treemaps, Sankey layouts that you compute from links, heatmaps, force layouts, maps from inline GeoJSON and custom scales.
 
-- The visual is HTML: an `h3` title and a `label` line, then an `svg` with a `viewBox`, `width="100%"` and `role="img"`, then the scripts. Size the `viewBox` 680 wide, so its text renders at true size.
-- D3 writes SVG, so CSS variables style it directly and theme changes need no redraw.
-- Set colors and fonts with `.style(…)`: `.style("fill", "var(--tone-fill)")`. The base styles set the fill of SVG text, and a style takes precedence over an attribute.
-- A D3 axis sets a 10px generic font on its group. Restyle each axis group: `.style("font", "12px var(--font-sans)").style("color", "var(--color-text-muted)")`. Remove the axis line of a value axis with `.call((g) => g.select(".domain").remove())`, so the grid lines carry the scale.
+- Content is markup: the `h3` title, the `label` line and every text that does not depend on the layout. Then an `svg` with a `viewBox`, `width="100%"`, `role="img"`, `<title>` and `<desc>`. Then the data in its own script, then the library tag and the layout script. The reader sees the title and the scope while the layout loads.
+- Size the `viewBox` 680 wide, so its text renders at true size, and as high as the drawing. The SVG keeps its own `viewBox`.
+- D3 writes SVG, so CSS variables style it directly and theme changes need no redraw: `.attr("fill", "var(--tone-fill)")`.
+- D3 axes take the interface font and muted color from the theme. Remove the axis line of a value axis with `.call((g) => g.select(".domain").remove())`, so the grid lines carry the scale.
+- Keep strokes inside the view: inset shapes at the edges by half their stroke width.
 - Tooltips are HTML elements positioned over the SVG, in a `card` with a `--color-background` fill. Every value in a tooltip is also readable without it: in a label, the table view or the reply.
-- Maps: draw only from GeoJSON that you write inline, simplified to a few points per shape. The frame has no network access to load map files, so a regional chart is usually a bar chart or a tile grid of regions.
+- **Maps.** The frame cannot load map borders. Show regional data as sorted bars, or as a tile grid of regions (one equal square per region, placed roughly where it lies). A hand-drawn schematic map has "Schematic" in its label line.
 
 ### Example: treemap with tones
+
+The title, the label line and the SVG's title stream first; the data follows in its own script; the layout script draws the cells and their labels.
 
 ```html
 <h3>Search drives 42% of revenue</h3>
 <div class="label">Revenue share by product, fiscal 2026</div>
 <svg id="share" viewBox="0 0 680 260" width="100%" role="img" style="display: block; margin-top: 12px">
-  <title>Revenue share by product: Search 42%, Chat 31%, Agents 18%, Other 9%</title>
+  <title>Revenue share by product</title>
+  <desc>Search 42%, Chat 31%, Agents 18%, Other 9%.</desc>
 </svg>
-<script src="/widget-libs/d3.js"></script>
 <script>
   const data = { children: [
     { name: "Search", value: 42 }, { name: "Chat", value: 31 },
     { name: "Agents", value: 18 }, { name: "Other", value: 9 } ] };
+</script>
+<script src="/widget-libs/d3.js"></script>
+<script>
   const root = d3.treemap().size([678, 258]).paddingInner(6)(
     d3.hierarchy(data).sum((d) => d.value).sort((a, b) => b.value - a.value));
   const cell = d3.select("#share").selectAll("g").data(root.leaves()).join("g")
@@ -114,7 +123,7 @@ Load `<script src="/widget-libs/d3.js"></script>` for treemaps, Sankey layouts t
     .attr("transform", (d) => `translate(${d.x0 + 1},${d.y0 + 1})`);
   cell.append("rect").attr("rx", 8)
     .attr("width", (d) => d.x1 - d.x0).attr("height", (d) => d.y1 - d.y0)
-    .style("fill", "var(--tone-fill)").style("stroke", "var(--tone-line)");
+    .attr("fill", "var(--tone-fill)").attr("stroke", "var(--tone-line)");
   cell.append("text").attr("x", 14).attr("y", 26)
     .style("fill", "var(--tone-text)").style("font", "500 14px var(--font-sans)")
     .text((d) => d.data.name);
@@ -162,7 +171,8 @@ Each panel is markup with its final name and value; the script draws the lines o
 1. The title states the question or the finding; the label line states the unit and the scope.
 2. The form fits the job of the data; small or exact data is a tile or a table.
 3. Color has one job, and categories keep their colors in every view.
-4. Marks are labeled directly; the answer is annotated.
-5. Categories are sorted, unless their order is natural.
-6. Values are rounded; text is 12px or larger and clear of other text.
-7. The SVG or canvas has `role="img"` and a label that states the key values.
+4. Up to 4 series in a D3 visual are labeled directly; the answer is annotated.
+5. Every text that does not depend on the layout is markup; the data comes before the layout script.
+6. Categories are sorted, unless their order is natural.
+7. The data is real, or labeled as estimates; values are rounded; text is 12px or larger.
+8. The SVG or canvas has `role="img"` and a label that states the key values.
