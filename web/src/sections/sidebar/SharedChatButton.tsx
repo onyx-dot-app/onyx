@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import type { SharedChatStatus } from "@onyx-ai/shared/api";
 import { useLocale, useTranslations } from "next-intl";
@@ -57,7 +57,7 @@ export default function SharedChatButton({ chat }: SharedChatButtonProps) {
   const { data: status } = useSWR<SharedChatStatus>(
     SWR_KEYS.sharedChatStatus(chat.id),
     errorHandlingFetcher,
-    { refreshInterval: STATUS_POLL_MS, shouldRetryOnError: false }
+    { refreshInterval: STATUS_POLL_MS }
   );
   useEffect(() => {
     if (status) observe(chat.id, status, open);
@@ -67,6 +67,19 @@ export default function SharedChatButton({ chat }: SharedChatButtonProps) {
     true
   );
   const [menuOpen, setMenuOpen] = useState(false);
+  // The menu's keys are handled on its trigger, so a menu opened from the
+  // row needs focus there, as a chat's own row gives.
+  const optionsRef = useRef<HTMLDivElement>(null);
+  const focusOptionsOnOpen = useRef(false);
+  useEffect(() => {
+    if (!menuOpen) {
+      focusOptionsOnOpen.current = false;
+      return;
+    }
+    if (!focusOptionsOnOpen.current) return;
+    focusOptionsOnOpen.current = false;
+    optionsRef.current?.querySelector("button")?.focus();
+  }, [menuOpen]);
   const [contextPoint, setContextPoint] = useState<{
     x: number;
     y: number;
@@ -150,6 +163,7 @@ export default function SharedChatButton({ chat }: SharedChatButtonProps) {
           event.preventDefault();
           setContextPoint({ x: event.clientX, y: event.clientY });
           setMenuOpen(true);
+          focusOptionsOnOpen.current = true;
         }}
         interaction={menuOpen ? "hover" : "rest"}
       >
@@ -161,6 +175,7 @@ export default function SharedChatButton({ chat }: SharedChatButtonProps) {
             <>
               <div
                 role="presentation"
+                ref={optionsRef}
                 data-testid="SharedChatButton/options"
                 onClick={noProp()}
               >

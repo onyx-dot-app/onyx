@@ -103,6 +103,13 @@ if (typeof window !== "undefined") {
 
   // jsdom has no CSS.supports. A browser that does not know a feature
   // answers false.
+  if (typeof CSS === "undefined") {
+    Object.defineProperty(globalThis, "CSS", {
+      configurable: true,
+      writable: true,
+      value: {},
+    });
+  }
   Object.defineProperty(CSS, "supports", {
     configurable: true,
     writable: true,
