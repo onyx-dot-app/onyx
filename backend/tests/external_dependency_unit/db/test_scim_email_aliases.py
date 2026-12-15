@@ -181,3 +181,15 @@ def test_an_address_two_users_list_or_an_account_signs_in_with_is_not_matched(
     assert signs_in.email.lower() not in aliases
     assert aliases[owned] == first.email
     assert aliases[placeholder_address] == second.email
+
+
+def test_a_renamed_users_only_address_is_not_given_to_another_user(
+    seed: Seed,
+) -> None:
+    renamed = seed.new_user()
+    old_address = renamed.email
+    renamed.email = _address()
+    seed.new_user(old_address)
+    seed.db_session.commit()
+
+    assert old_address.lower() not in fetch_scim_email_aliases(seed.db_session)

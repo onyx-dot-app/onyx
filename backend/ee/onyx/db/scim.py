@@ -26,7 +26,7 @@ from __future__ import annotations
 from collections import defaultdict
 from uuid import UUID
 
-from sqlalchemy import Select, SQLColumnExpression, func, select
+from sqlalchemy import Select, SQLColumnExpression, func, or_, select
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
@@ -808,8 +808,18 @@ def fetch_scim_email_aliases(db_session: Session) -> dict[str, str]:
         select(User.email, ScimUserMapping.scim_emails_json)  # ty: ignore[no-matching-overload]
         .select_from(ScimUserMapping)
         .join(User, User.id == ScimUserMapping.user_id)
-        # Only a row that holds two entries can list another address.
-        .where(ScimUserMapping.scim_emails_json.like('%"value"%"value"%'))
+        # Skips only a row whose single entry is the sign-in email: it lists
+        # no other address. Another row can list a renamed user's old one.
+        .where(
+            or_(
+                ScimUserMapping.scim_emails_json.like('%"value"%"value"%'),
+                func.strpos(
+                    func.lower(ScimUserMapping.scim_emails_json),
+                    '"' + func.lower(User.email) + '"',
+                )
+                == 0,
+            )
+        )
     ).all()
     owners_by_address: dict[str, set[str]] = defaultdict(set)
     for login_email, emails_json in rows:

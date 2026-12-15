@@ -719,10 +719,12 @@ def connector_permission_sync_generator_task(
                     else sync_started_at
                 ),
             )
-        # A resumed crawl kept the window its chain began with, which may
-        # predate the change, so the next sync compares again.
-        if email_aliases_fingerprint != synced_email_aliases_fingerprint and not (
-            checkpointer and checkpointer.resume
+        # Not after a failed write or a resumed crawl, whose window may predate
+        # the change: the next sync then reads every element again.
+        if (
+            email_aliases_fingerprint != synced_email_aliases_fingerprint
+            and docs_with_errors == 0
+            and not (checkpointer and checkpointer.resume)
         ):
             get_kv_store().store(
                 _email_aliases_kv_key(cc_pair_id), email_aliases_fingerprint
