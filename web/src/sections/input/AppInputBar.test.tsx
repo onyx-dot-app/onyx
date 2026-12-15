@@ -226,6 +226,7 @@ function Composer({
   onSubmit = jest.fn(),
   queueOverride,
   initialContent,
+  lockedTooltip,
 }: {
   agentId?: number;
   tools?: MinimalAgent["tools"];
@@ -235,6 +236,7 @@ function Composer({
   onSubmit?: AppInputBarProps["onSubmit"];
   queueOverride?: ChatSessionQueue;
   initialContent?: ComposedMessage;
+  lockedTooltip?: string;
 }) {
   const configuration = useToolConfiguration(agentId);
   const llmManager = useLlmManager();
@@ -264,6 +266,7 @@ function Composer({
         disabled={disabled}
         queue={queue}
         initialContent={initialContent}
+        lockedTooltip={lockedTooltip}
       />
     </>
   );
@@ -2078,6 +2081,54 @@ test("a locked composer takes no focus on mount or from the page", () => {
   expect(screen.getByRole("textbox")).not.toHaveFocus();
   act(() => inputBarRef.current?.focus());
   expect(screen.getByRole("textbox")).not.toHaveFocus();
+});
+
+// A shared chat's locked composer mounts beside the kept-alive chat page, so
+// it must leave that page's attachments and draft as they are.
+test("a locked composer is masked and inert, and writes no files or drafts", () => {
+  const key = draftKey("chat", ":test-user:chat-a");
+  const draft = JSON.stringify({
+    message: "owner draft",
+    mentions: [],
+    files: [projectFile("draft-file")],
+  });
+  localStorage.setItem(key, draft);
+  mockChatId = "chat-a";
+  mockProjectsContext.currentMessageFiles = [projectFile("owner-file")];
+  const { rerender } = render(<Composer disabled />);
+
+  const textbox = screen.getByRole("textbox");
+  expect(textbox.closest("[inert]")).toHaveAttribute("data-locked");
+  expect(textbox).toHaveAttribute("contenteditable", "false");
+  expect(textbox).toBeEmptyDOMElement();
+  expect(screen.queryByText("owner-file.txt")).toBeNull();
+
+  mockChatId = "chat-b";
+  rerender(<Composer disabled />);
+  act(() => window.dispatchEvent(new Event("pagehide")));
+
+  expect(mockProjectsContext.setCurrentMessageFiles).not.toHaveBeenCalled();
+  expect(localStorage.getItem(key)).toBe(draft);
+  expect(
+    localStorage.getItem(draftKey("chat", ":test-user:chat-b"))
+  ).toBeNull();
+});
+
+// The disabled region carries the not-allowed cursor and the tooltip.
+test("a locked composer with a reason shows it on hover", async () => {
+  render(<Composer disabled lockedTooltip="Only the owner can send." />);
+  const region = screen.getByRole("textbox").closest("[data-opal-disabled]");
+  if (!(region instanceof HTMLElement)) throw new Error("no disabled region");
+  await setupUser().hover(region);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(
+    "Only the owner can send."
+  );
+});
+
+test("an unlocked composer has no mask", () => {
+  render(<Composer />);
+  expect(screen.getByRole("textbox").closest("[data-locked]")).toBeNull();
+  expect(screen.getByRole("textbox").closest("[inert]")).toBeNull();
 });
 
 describe("the playground's read-only week", () => {

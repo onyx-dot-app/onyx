@@ -1,6 +1,6 @@
 from datetime import datetime
 from enum import Enum
-from typing import Annotated, Any, NamedTuple
+from typing import Annotated, Any, Literal, NamedTuple
 from uuid import UUID
 
 from pydantic import (
@@ -418,6 +418,11 @@ class CatalogSetupStep(BaseModel):
 
     text: str
     url: str | None = None
+    # The value that the setup page shows in this step, with a copy button:
+    # the redirect URI of this deployment, the scopes that the sign-in asks
+    # for, or the entry's enable command. A value shows only in a step that
+    # names it.
+    shows: Literal["redirect_uri", "scopes", "enable_command"] | None = None
 
 
 class CatalogSetup(BaseModel):
@@ -429,6 +434,14 @@ class CatalogSetup(BaseModel):
     steps: tuple[CatalogSetupStep, ...] = ()
     apis_to_enable: tuple[str, ...] = ()
     enable_command: str | None = None
+
+    @model_validator(mode="after")
+    def _enable_command_shown_only_when_set(self) -> "CatalogSetup":
+        if self.enable_command is None and any(
+            step.shows == "enable_command" for step in self.steps
+        ):
+            raise ValueError("A step shows the enable command, but none is set.")
+        return self
 
 
 class McpToolFileFields(BaseModel):

@@ -1,5 +1,6 @@
 "use client";
 
+import { useNoModelsTooltip } from "@/lib/common/hooks";
 import { SvgSlash } from "@opal/icons";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useState, useMemo } from "react";
@@ -65,6 +66,7 @@ const route = ADMIN_ROUTES.LLM_MODELS;
 
 export default function LanguageModelsPage() {
   const t = useTranslations("admin.languageModels");
+  const noModels = useNoModelsTooltip();
   const tModelSelector = useTranslations("chat.modelSelector");
   const adminRouteTitle = useAdminRouteTitle();
   const { mutate } = useSWRConfig();
@@ -261,11 +263,7 @@ export default function LanguageModelsPage() {
             />
             <Disabled
               disabled={!hasProviders}
-              tooltip={markdown(
-                t("sections.chat.empty", {
-                  url: ADMIN_ROUTES.AI_PROVIDERS.path,
-                })
-              )}
+              tooltip={noModels("chat")}
               // Above the card: it spans the page, so the side has no room.
               tooltipSide="top"
               tooltipAlign="follow"
@@ -282,11 +280,7 @@ export default function LanguageModelsPage() {
                     unavailable={
                       hasProviders || existingLlmProviders === undefined
                         ? undefined
-                        : markdown(
-                            t("sections.chat.empty", {
-                              url: ADMIN_ROUTES.AI_PROVIDERS.path,
-                            })
-                          )
+                        : noModels("chat")
                     }
                     providers={filterModelConfigurations(
                       existingLlmProviders ?? [],
@@ -371,11 +365,7 @@ export default function LanguageModelsPage() {
                     // the row is locked without a reason to give.
                     unavailable={
                       noRouterModels && !routingEnabled
-                        ? markdown(
-                            t("modelRouting.autoMode.noRoutersTooltip", {
-                              url: ADMIN_ROUTES.AI_PROVIDERS.path,
-                            })
-                          )
+                        ? noModels("router")
                         : undefined
                     }
                     // A router list error still leaves "Disable Auto Mode";
@@ -488,11 +478,7 @@ export default function LanguageModelsPage() {
             />
             <Disabled
               disabled={!hasImageModels}
-              tooltip={markdown(
-                t("sections.imageGeneration.empty", {
-                  url: ADMIN_ROUTES.AI_PROVIDERS.path,
-                })
-              )}
+              tooltip={noModels("image")}
               // Above the card: it spans the page, so the side has no room.
               tooltipSide="top"
               tooltipAlign="follow"
@@ -517,11 +503,7 @@ export default function LanguageModelsPage() {
             {/* Its select offers the chat models, so it waits on them too. */}
             <Disabled
               disabled={!hasProviders}
-              tooltip={markdown(
-                t("sections.chat.empty", {
-                  url: ADMIN_ROUTES.AI_PROVIDERS.path,
-                })
-              )}
+              tooltip={noModels("chat")}
               // Above the card: it spans the page, so the side has no room.
               tooltipSide="top"
               tooltipAlign="follow"
@@ -548,11 +530,7 @@ export default function LanguageModelsPage() {
             />
             <Disabled
               disabled={!hasVoiceModels}
-              tooltip={markdown(
-                t("sections.voice.empty", {
-                  url: ADMIN_ROUTES.AI_PROVIDERS.path,
-                })
-              )}
+              tooltip={noModels("voice")}
               // Above the card: it spans the page, so the side has no room.
               tooltipSide="top"
               tooltipAlign="follow"

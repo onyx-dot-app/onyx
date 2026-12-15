@@ -4,7 +4,6 @@
  * wait in the requests dock above the input bar; the step of the call that
  * asked shows its request's state in place.
  */
-import { createContext } from "react";
 import { create } from "zustand";
 import {
   Packet,
@@ -321,12 +320,6 @@ export type AwaitingUser =
   | "answer"
   | "ownerApproval"
   | "ownerAnswer";
-
-/**
- * Whether this viewer decides the chat's requests. A shared chat's viewer
- * only reads them; the chat's owner decides them.
- */
-export const ToolRequestDeciderContext = createContext(true);
 
 /** A request that waits for the user, and the response that holds it. */
 export type WaitingToolRequest = ToolRequestEntry & {

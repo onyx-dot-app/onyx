@@ -12,8 +12,7 @@ import StandardAiModelConfigs from "/snippets/standard-ai-model-configs.mdx";
 Configure Onyx to use models served through [Portkey](https://portkey.ai/).
 
 <Note>
-  Portkey can route one endpoint to many vendors.
-  Onyx lists the models that your Portkey gateway exposes after you enter a valid base URL and API key.
+  Portkey can route one endpoint to many vendors. Onyx lists the models that your Portkey gateway exposes after you enter a valid base URL and API key.
 </Note>
 
 <Steps>
@@ -30,16 +29,16 @@ Configure Onyx to use models served through [Portkey](https://portkey.ai/).
 
     Select the API that Onyx must call on the gateway:
 
-    - **Chat Completions API** (OpenAI-compatible, default)
-    - **Responses API** (OpenAI-compatible)
-    - **Messages API** (Anthropic-compatible)
+    * **Chat Completions API** (OpenAI-compatible, default)
+    * **Responses API** (OpenAI-compatible)
+    * **Messages API** (Anthropic-compatible)
 
     Onyx fills in the matching Portkey **API Base URL** (`https://api.portkey.ai/v1` for the OpenAI-compatible APIs,
     `https://api.portkey.ai` for the Messages API). Replace it with your own base URL if you self-host Portkey.
 
     Paste your Portkey **API Key**.
 
-    <img className="rounded-image" src="/assets/admins/ai_models/portkey_connect.webp" alt="Set up Portkey dialog with API Base URL, API Key, Display Name, and Models"/>
+    <img className="rounded-image" src="/assets/admins/ai_models/portkey_connect.webp" alt="Set up Portkey dialog with API Base URL, API Key, Display Name, and Models" />
   </Step>
 
   <Step title="Load Your Models">

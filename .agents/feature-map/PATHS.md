@@ -225,7 +225,7 @@ covers new files that match it.
 | `backend/onyx/onyxbot/`, `backend/ee/onyx/onyxbot/`, `backend/onyx/db/slack_bot.py`, `backend/onyx/db/slack_channel_config.py`, `backend/onyx/server/manage/slack_bot.py`, `backend/onyx/server/manage/validate_tokens.py` | slack-bot |
 | `backend/onyx/onyxbot/discord/`, `backend/onyx/db/discord_bot.py`, `backend/onyx/server/manage/discord_bot/` | discord-bot |
 | `backend/onyx/server/onyx_api/` | onyx-api |
-| `backend/scripts/onyx_openapi_schema.py`, `backend/scripts/transform_openapi_for_docs.py`, `backend/scripts/api_inference_sample.py`, `documentation/scripts/generate.sh`, `web/tools/openapi-types/`, `web/lib/shared/src/api/` | onyx-api |
+| `tools/ods/internal/openapi/`, `tools/ods/internal/docs/openapi.go`, `backend/scripts/api_inference_sample.py`, `web/tools/openapi-types/`, `web/lib/shared/src/api/` | onyx-api |
 | `backend/onyx/mcp_server/`, `backend/onyx/mcp_server_main.py`, `backend/onyx/oauth_provider/auth.py`, `extensions/agent-plugin/` | mcp-server |
 | `deployment/tests/test_oauth_proxy.py`, `deployment/tests/test_next_oauth_discovery.py`, `backend/tests/unit/onyx/oauth_provider/test_native_client_cleanup.py`, `backend/tests/unit/onyx/oauth_provider/test_codex_response_reader.py` | mcp-server |
 | `.github/workflows/mcp-compatibility.yml`, `.github/scripts/check-mcp-compatibility.py`, `deployment/tests/test_mcp_compatibility_probe.py` | mcp-server |
@@ -270,7 +270,7 @@ covers new files that match it.
 
 | Path | Component(s) |
 |---|---|
-| `web/src/app/app/`, `web/src/views/AppPage.tsx` | chat-frontend |
+| `web/src/app/app/`, `web/src/views/AppPage.tsx`, `web/src/views/SharedAppPage.tsx`, `web/src/views/SharedAppPage.test.tsx`, `web/src/views/SharedAppPageLoader.tsx`, `web/src/views/SharedAppPageLoader.test.tsx` | chat-frontend |
 | `web/src/app/api/[...path]/route.ts` | chat-frontend |
 | `web/next.config.js` | chat-frontend, plugins |
 | `web/src/hooks/useChatController.ts`, `web/src/hooks/useChatSessionController.ts`, `web/src/hooks/useFeedbackController.ts`, `web/src/hooks/useMultiModelChat.ts`, `web/src/hooks/useChatSessions.ts`, `web/src/hooks/useQueuedMessageNavigation.ts`, `web/src/hooks/useContentEditable.ts` | chat-frontend |

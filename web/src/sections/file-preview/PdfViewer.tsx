@@ -273,7 +273,7 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
             <Section flexDirection="row" width="fit" gap={0.5}>
               <Button
                 icon={SvgZoomOut}
-                size="xs"
+                size="md"
                 prominence="tertiary"
                 aria-label={t("pdf.zoom.out")}
                 disabled={scale <= MIN_ZOOM}
@@ -282,7 +282,7 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
               <Dropdown align="end">
                 <Dropdown.Trigger asChild>
                   <Button
-                    size="xs"
+                    size="md"
                     prominence="tertiary"
                     rightIcon={SvgChevronDown}
                     aria-label={t("pdf.zoom.label")}
@@ -311,7 +311,7 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
               </Dropdown>
               <Button
                 icon={SvgZoomIn}
-                size="xs"
+                size="md"
                 prominence="tertiary"
                 aria-label={t("pdf.zoom.in")}
                 disabled={scale >= MAX_ZOOM}

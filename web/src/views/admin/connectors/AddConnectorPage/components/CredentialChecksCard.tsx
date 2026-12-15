@@ -1,7 +1,10 @@
 "use client";
 
 import type { CredentialRef } from "@/lib/credentials/types";
-import { CHECKS_CARD_ID } from "@/lib/connectors/checks/constants";
+import {
+  CHECKS_CARD_ID,
+  CHECKS_PROMPT_ID,
+} from "@/lib/connectors/checks/constants";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TextColor, TextFont } from "@onyx-ai/shared/contracts";
 import {
@@ -748,7 +751,7 @@ export interface CredentialChecksCardProps {
   credential: CredentialRef | null;
   /** Locks the Start Checks prompt until the credential section is valid. */
   locked: boolean;
-  /** Called when Start Checks starts the first run. */
+  /** Called when the first run starts, from this prompt or the page header. */
   onStart?: () => void;
   /** Set when the form edits this pair: the checks are dry runs of it. */
   ccPairId?: number | null;
@@ -769,6 +772,15 @@ export default function CredentialChecksCard({
   useResetChecksOnCredentialChange({ source, credential });
   const checks = useConnectorChecks({ source, credential, ccPairId });
   useConnectorChecksAutoRun(checks);
+  // The page header can also start the first run, so the start is seen here
+  // and not in the prompt's click handler.
+  const previousStatus = useRef(checks.status);
+  useEffect(() => {
+    const started: boolean =
+      previousStatus.current === "notStarted" && checks.status === "running";
+    previousStatus.current = checks.status;
+    if (started) onStart?.();
+  }, [checks.status, onStart]);
   const cancel = checks.cancel;
   const failureReason: string | undefined =
     checks.failure === null
@@ -781,7 +793,12 @@ export default function CredentialChecksCard({
   }
   if (checks.status === "notStarted") {
     return (
-      <Card border="solid" rounding={4} padding={4}>
+      <Card
+        border="solid"
+        rounding={4}
+        padding={4}
+        data-testid={CHECKS_PROMPT_ID}
+      >
         <ContentAction
           font="main-content-emphasis"
           title={promptT("title")}
@@ -796,10 +813,7 @@ export default function CredentialChecksCard({
               tooltip={
                 locked ? promptT("startButton.disabledTooltip") : undefined
               }
-              onClick={() => {
-                checks.begin();
-                onStart?.();
-              }}
+              onClick={checks.begin}
             >
               {promptT("startButton.label")}
             </Button>

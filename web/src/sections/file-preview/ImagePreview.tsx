@@ -66,7 +66,7 @@ export function ImagePreview({
             <div className="rounded-12 bg-background-tint-00 p-1 shadow-lg">
               <Button
                 prominence="tertiary"
-                size="sm"
+                size="md"
                 icon={actualSize ? SvgZoomOut : SvgZoomIn}
                 aria-pressed={actualSize}
                 onClick={() => setActualSize((value) => !value)}

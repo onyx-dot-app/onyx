@@ -70,6 +70,8 @@ import { handleMoveOperation } from "@/lib/sidebar/svc";
 import { SidebarTab } from "@opal/components";
 import { ChatSession } from "@/app/app/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
+import { useOpenedSharedChats } from "@/lib/chat/sharedChat";
+import SharedChatButton from "@/sections/sidebar/SharedChatButton";
 import { useCreateModal } from "@opal/components";
 import { SvgEditBig, SvgFolderPlus, SvgSearchMenu } from "@opal/icons";
 import ScheduledTasksSidebarContent from "@/sections/scheduledTasks/ScheduledTasksSidebarContent";
@@ -219,6 +221,23 @@ function RecentsSection({
         )}
       </SidebarLayouts.Section>
     </div>
+  );
+}
+
+/**
+ * The shared chats the viewer opened in this page load, so they can move
+ * between them and their own chats. It shows only when there is one.
+ */
+function SharedSection() {
+  const t = useTranslations("sidebar");
+  const chats = useOpenedSharedChats((state) => state.chats);
+  if (chats.length === 0) return null;
+  return (
+    <SidebarLayouts.Section title={t("appSidebar.shared.title")}>
+      {chats.map((chat) => (
+        <SharedChatButton key={chat.id} chat={chat} />
+      ))}
+    </SidebarLayouts.Section>
   );
 }
 
@@ -510,6 +529,8 @@ export default function AppSidebar() {
                       </>
                     )}
                   </SidebarLayouts.Section>
+
+                  <SharedSection />
 
                   <RecentsSection
                     chatSessions={chatSessions}

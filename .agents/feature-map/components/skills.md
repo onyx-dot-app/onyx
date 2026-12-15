@@ -40,8 +40,8 @@
   and the admin table list it, in the catalog under From Onyx
   (`lib/plugins/directory.ts:panelPluginSkills`), its skills are cards under
   From Onyx here, and its plugin page is read-only, with no install button,
-  share, upload, versions or uninstall. `GET /api/plugins/{id}/skill` reads
-  only the skill paths that the built-in lists. A member's panel leaves out
+  share, upload, versions or uninstall. `GET /api/plugins/{id}/preview?path=`
+  reads only the skill folders that the built-in lists. A member's panel leaves out
   a built-in plugin that is not available. A search that matches skills
   of plugins the user has not installed points to Plugins with the query
   (`?q=`). The Customize sidebar lists the installed skills, then the
@@ -64,7 +64,8 @@
   opens under Plugins at `/app/customize/plugins/[id]?skill=<path>`
   (`lib/customize/paths.ts:pluginSkillHref`, `MemberPluginDetailPage`), with
   Install plugin and Uninstall plugin; a built-in opens its own read-only
-  page (Source and Status facts, its SKILL.md on Contents) under its display
+  page (Source and Status facts, its SKILL.md and supporting files on
+  Contents) under its display
   name (`lib/customize/hooks.ts:useSkillName`). A custom
   skill's icon is a themed glyph picked from its name and description
   (`sections/customize/skillIcon.tsx`). The Admin Panel lists custom skills
@@ -238,12 +239,20 @@
   base is the version the edit started from, so a newer save by someone else
   is refused (stale notice with Reload). A finished step leaves the staged
   list, so Save retries only the rest. A selected supporting file shows its
-  text (`sections/customize/SkillFileView.tsx`): a saved file from
-  `/plugins/{id}/versions/{version_id}/file` (owners and editors only; a viewer
-  sees a note), and an added file read in the browser from its upload
+  text (`sections/customize/SkillFileView.tsx`): for an owner or editor, a
+  saved file from `/plugins/{id}/versions/{version_id}/file` (the version on
+  show); for anyone else, from `GET /plugins/{id}/file?path=` (the file of the
+  built-in or of the version the user runs; the route reads the file store
+  after it closes its database session); and an added file read in the
+  browser from its upload
   (`web/src/lib/skills/bundleUpload.ts:readUploadedFileText`), up to 1 MB as the server shows it.
   A ZIP of supporting files lists the files it holds, so each one can show.
-  A markdown file has the same rendered or source toggle as SKILL.md. `SkillEditorPage` only
+  A markdown file has the same rendered or source toggle as SKILL.md. In the
+  rendered view, a link to a file of the skill opens that file
+  (`sections/customize/SkillFileView.tsx:skillFileLinks`), a link with a scheme renders as
+  `CompactMarkdown` renders it (`MarkdownLink`), and any other link is text.
+  A built-in's files come from `skills/built_in.py:builtin_skill_files`, the
+  one map of a built-in's files that the chat VM copy also uses. `SkillEditorPage` only
   creates a skill (`/app/customize/skills/new`, a subpage), in the same files-and-SKILL.md
   card (`web/src/sections/customize/SkillBundleEditor.tsx`). Create merges every
   added upload, without the removed files, into one ZIP
@@ -261,14 +270,18 @@
   `/admin/plugins/{id}?skill=<path>`) has the Customize header (`sections/customize/CustomizeLayout.tsx`;
   Create), then an inventory table
   (`sections/customize/AdminTable.tsx`: an Opal `SearchableTable` of list rows, ten to a
-  page, with the selected count, the search, the source filter, the group filter and the
-  bulk "…" (Edit sharing, Uninstall) in the bar above the rows; `AdminSkillsTable` owns
+  page, with the search, the marketplace filter and the group filter side by side, then the
+  selected count and the bulk "…" (Edit sharing, Uninstall) at the end of the bar above
+  the rows, where they show with no shift of the search or the filters; `AdminSkillsTable` owns
   the filters (the page keeps their selections, so they stay while an item's
   page shows), the search through `lib/customize/catalog.ts:searchItems` and the bulk
-  actions for Admin Skills and Admin Plugins alike. The source filter keys on
-  `skillOrigin` and the marketplace id: the library, the uploads, then each
-  marketplace by its shown title. The group filter offers the
-  groups of the chosen source; Name through `AdminNameCell`,
+  actions for Admin Skills and Admin Plugins alike. Admin Skills also lists
+  the built-in skills, as rows that only open. The marketplace filter keys on
+  `skillOrigin` and the marketplace id, in two titled groups: the
+  organization's library, uploads and GitHub marketplaces by shown title,
+  then Onyx's built-ins. With both groups, a group of several marketplaces
+  starts with a row that keeps all of them. The group filter offers the
+  groups of the chosen marketplace; Name through `AdminNameCell`,
   Version hidden by default, Audience with the group names, row menu with Share and
   Uninstall, which deletes) above which a publish request banner stays (its
   Review opens the requests in a dialog, and a request's Review swaps it for
@@ -1204,8 +1217,11 @@ publishes.
     keeps shares, publishing and user choices. An upload with the files and
     skill folders of the current version adds no version and returns
     `unchanged`. A new upload is saved on.
-    `GET /plugins/{id}/skill?path=` returns one skill's SKILL.md
-    instructions in the version the user runs. `GET /plugins` marks each custom
+    `GET /plugins/{id}/preview?path=skills/<folder>` returns one skill's
+    SKILL.md instructions and supporting files in the version the user runs
+    (for a built-in, only a folder the built-in lists),
+    and the plugin's skill page (`MemberPluginDetailPage`) opens those files
+    through `GET /plugins/{id}/file`. `GET /plugins` marks each custom
     skill `member_visible`: false for one a global `MANAGE_PLUGINS` user sees
     only through that permission; the Customize lists leave those out. The description is the plugin.json description of the version
     the user runs (`db/plugin_access.py:load_plugin_access`), so a draft

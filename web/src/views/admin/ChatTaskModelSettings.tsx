@@ -1,5 +1,6 @@
 "use client";
 
+import { useNoModelsTooltip } from "@/lib/common/hooks";
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { SvgSlash } from "@opal/icons";
@@ -82,7 +83,7 @@ interface TaskModelSettingProps {
 
 function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
   const t = useTranslations("admin.chatPreferences");
-  const tModels = useTranslations("admin.languageModels");
+  const noModelsTooltip = useNoModelsTooltip();
   const settings = useSettings();
   const {
     llmProviders,
@@ -151,14 +152,7 @@ function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
     llmProviders !== undefined &&
     providers.length === 0 &&
     !modelPaging?.hasMore
-      ? markdown(
-          tModels(
-            capabilities.includes("chat")
-              ? "sections.chat.empty"
-              : "sections.decisions.empty",
-            { url: ADMIN_ROUTES.AI_PROVIDERS.path }
-          )
-        )
+      ? noModelsTooltip(capabilities.includes("chat") ? "chat" : "decision")
       : undefined;
 
   return (

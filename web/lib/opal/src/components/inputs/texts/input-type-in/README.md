@@ -17,6 +17,7 @@ Visual states are driven by a `variant` prop; all border, background, and focus 
 | `tooltip`       | `string \| RichStr`                 | —           | Shown on hover, in any state                                                                                                                                                                              |
 | `loading`       | `boolean`                           | `false`     | Work behind the field is running, such as saving its value: a spinner shows at the field's end, before its own controls, and the field stays usable. Use it, not `disabled`, for a field's own short save |
 | `clearButton`   | `boolean`                           | `false`     | Show the clear (×) button when the field has a value; suppressed when `rightChildren` is set                                                                                                              |
+| `monospace`     | `boolean`                           | `false`     | The value is code or a value to copy (a URL, a command): it shows in `font-secondary-mono`, as `Code` does |
 | `open`          | `boolean`                           | `false`     | The list the field opens is open: keeps the focused border while focus is in the list                                                                                                                     |
 | `value`         | `string`                            | —           | Controlled value                                                                                                                                                                                          |
 | `onChange`      | `ChangeEventHandler`                | —           | Change handler                                                                                                                                                                                            |
@@ -35,7 +36,7 @@ disabled.
 | `"internal"` | Borderless, transparent — for inputs embedded inside containers |
 | `"error"`    | Red border, indicates a validation error                        |
 | `"disabled"` | Muted background, not-allowed cursor, non-interactive           |
-| `"readOnly"` | Transparent background, light border, non-editable              |
+| `"readOnly"` | Transparent background, light border, muted text (`text-03`) that ends with an ellipsis when too long, non-editable |
 
 ## Usage
 

@@ -79,13 +79,126 @@
   background: var(--background-neutral-01);
 }
 
-/* Use the same opaque surfaces for code in either speaker's message. */
-.dark .opal-code-panel:has(> .answer-code-source) {
-  background: var(--background-neutral-01);
+/* The surface of code and diagrams in either speaker's message. The panel,
+   a diagram's large view and the diagram theme (`mermaidTheme.ts`) read it. */
+:root {
+  --answer-code-surface: var(--background-tint-00);
 }
 
-.dark .opal-code-panel:has(> .answer-code-source) > .opal-code-panel-header {
+.dark {
+  --answer-code-surface: var(--background-neutral-01);
+}
+
+.opal-code-panel:has(> :is(.answer-code-source, .answer-mermaid)) {
+  background: var(--answer-code-surface);
+}
+
+.dark
+  .opal-code-panel:has(> :is(.answer-code-source, .answer-mermaid))
+  > .opal-code-panel-header {
   background: var(--background-neutral-02);
+}
+
+.answer-mermaid {
+  position: relative;
+}
+
+.answer-mermaid-scroll {
+  padding: 1rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-03) transparent;
+}
+
+/* A wide diagram scrolls sideways: its end edge fades out, as a wide
+   table's does. */
+.answer-mermaid[data-overflows]::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 2rem;
+  pointer-events: none;
+  background: linear-gradient(
+    to right,
+    transparent,
+    var(--answer-code-surface)
+  );
+}
+
+.answer-mermaid-svg {
+  display: contents;
+}
+
+/* Nothing in a diagram's SVG can draw outside its box. */
+.answer-mermaid-image,
+.answer-mermaid-canvas {
+  contain: layout paint;
+}
+
+.answer-mermaid-image {
+  position: relative;
+  margin-inline: auto;
+}
+
+.answer-mermaid-image svg,
+.answer-mermaid-canvas svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.answer-mermaid-open {
+  position: absolute;
+  inset: 0;
+  cursor: zoom-in;
+}
+
+.answer-mermaid-pending {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* The large view shares the panel's surface, which the diagram's colours
+   are built on. */
+.opal-modal-card:has(.answer-mermaid-viewer) {
+  background: var(--answer-code-surface);
+}
+
+.answer-mermaid-viewer {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.answer-mermaid-viewer:active {
+  cursor: grabbing;
+}
+
+.answer-mermaid-viewer:focus-visible {
+  outline: 2px solid var(--border-05);
+  outline-offset: -2px;
+}
+
+.answer-mermaid-canvas {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  transform-origin: 0 0;
+}
+
+.answer-mermaid-canvas svg {
+  height: 100%;
+}
+
+.answer-mermaid-zoom {
+  min-width: 3.5rem;
+  text-align: center;
 }
 
 .answer-code-source {

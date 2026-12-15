@@ -17,6 +17,7 @@ from urllib3.response import HTTPResponse
 
 from onyx.db.enums import (
     IntegrationOAuthProviderMode,
+    OAuthTokenEndpointAuthMethod,
 )
 from onyx.db.integration_connection import upsert_connection__no_commit
 from onyx.db.models import (
@@ -83,6 +84,7 @@ def new_oauth_client(
     pkce: bool | None = None,
     registration: dict[str, Any] | None = None,
     scopes: list[str] | None = None,
+    token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | None = None,
 ) -> IntegrationOAuthClient:
     """An unsaved OAuth client for the ``oauth_client`` argument of the
     integration factories. A manual client gets test endpoints."""
@@ -96,6 +98,7 @@ def new_oauth_client(
         pkce=pkce,
         registration=registration,
         scopes=scopes,
+        token_endpoint_auth_method=token_endpoint_auth_method,
     )
 
 

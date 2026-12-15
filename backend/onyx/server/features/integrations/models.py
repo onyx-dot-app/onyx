@@ -12,6 +12,7 @@ from onyx.db.enums import (
     IntegrationKind,
     IntegrationOAuthProviderMode,
     MCPTransport,
+    OAuthTokenEndpointAuthMethod,
     PluginInstallationPolicy,
 )
 from onyx.integrations.connection_models import IntegrationStatus
@@ -183,6 +184,9 @@ class OAuthClientInput(BaseModel):
     scopes: list[str] | None = None
     additional_params: dict[str, str] | None = None
     pkce: bool | None = None
+    # How an entered client authenticates at the token endpoint. Null:
+    # automatic, from the methods that the server lists.
+    token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | None = None
     client_id: str | None = None
     # On an update, null keeps the stored secret.
     client_secret: str | None = None
@@ -195,6 +199,7 @@ class OAuthClientView(BaseModel):
     scopes: list[str] | None
     additional_params: dict[str, str] | None
     pkce: bool | None
+    token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | None
     client_id: str | None
     has_client_secret: bool
 

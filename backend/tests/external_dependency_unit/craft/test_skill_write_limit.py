@@ -332,7 +332,7 @@ def test_a_file_edit_and_a_toggle_take_locks_in_one_order(
     ingested = _ingest_saved_bundle(skill.name)
     bundle_file_id = ingested.bundle_file_id
     # The helper skill has no stored blob; the locks are what this test checks.
-    monkeypatch.setattr(skill_api, "read_skill_bundle_blob", lambda *_: b"")
+    monkeypatch.setattr("onyx.skills.content.read_skill_bundle_blob", lambda *_: b"")
     errors: list[BaseException] = []
     edit_read_bundle = threading.Event()
 

@@ -5,6 +5,8 @@ import type { ExtraProps } from "react-markdown";
 import type { Element, ElementContent } from "hast";
 import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
 import { parseCodeFence } from "@/lib/answerText/codeFence";
+import { MermaidBlock } from "@/lib/answerText/mermaidBlock";
+import { readMermaidFenceState } from "@/lib/answerText/remarkMermaidFences";
 
 /** The markdown still grows: code blocks keep their last line plain. */
 export const StreamingCodeContext = createContext(false);
@@ -41,14 +43,25 @@ export function AnswerCodeBlock({
     languageClass?.slice("language-".length),
     code?.data?.meta ?? undefined
   );
+  const source = code ? textOf(code.children).replace(/\n$/, "") : "";
+  const mermaid = readMermaidFenceState(code?.properties.dataMermaid);
   return (
     <div data-testid="answer-code-block" className="not-prose">
-      <CodeBlockBody
-        code={code ? textOf(code.children).replace(/\n$/, "") : ""}
-        language={language}
-        fileName={fileName}
-        streaming={streaming}
-      />
+      {mermaid ? (
+        <MermaidBlock
+          source={source}
+          open={mermaid === "open"}
+          streaming={streaming}
+          fileName={fileName}
+        />
+      ) : (
+        <CodeBlockBody
+          code={source}
+          language={language}
+          fileName={fileName}
+          streaming={streaming}
+        />
+      )}
     </div>
   );
 }

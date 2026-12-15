@@ -132,7 +132,7 @@ export class ChatPage {
       '[data-interactive-state="empty"]'
     );
     this.shareMenuButton = page.getByTestId("share-chat-button");
-    this.shareMenu = page.getByRole("menu", { name: "Share or export" });
+    this.shareMenu = page.getByRole("menu", { name: "Share or Export" });
     this.shareDialog = new ShareChatDialog(page);
   }
 
@@ -664,7 +664,7 @@ export class ChatPage {
       { data: { sharing_status: "public" } }
     );
     expect(shared.ok()).toBe(true);
-    await this.page.goto(`/app/shared/${sessionId}`);
+    await this.page.goto(`/app?sharedChatId=${sessionId}`);
   }
 
   /** Opens a new chat with an agent and waits until the chat uses it. A
@@ -1106,7 +1106,9 @@ export class ChatPage {
 
   async openShareModal(): Promise<void> {
     await this.openShareMenu();
-    await this.shareMenu.getByRole("menuitem", { name: "Share…" }).click();
+    await this.shareMenu
+      .getByRole("menuitem", { name: "Share", exact: true })
+      .click();
     await expect(this.shareDialog.dialog).toBeVisible();
   }
 

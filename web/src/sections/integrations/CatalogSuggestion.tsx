@@ -7,6 +7,7 @@ import { usePanel } from "@/lib/customize/hooks";
 import { setUpCatalogEntryHref } from "@/lib/customize/paths";
 import { useIntegrationCatalog } from "@/lib/integrations/hooks";
 import type { CatalogIntegrationView } from "@/lib/integrations/types";
+import { canSetUpCatalogEntry } from "@/lib/integrations/utils";
 import { catalogLogo } from "@/sections/integrations/integrationLogo";
 
 /** The origin, path and query of a URL, without a trailing slash on the
@@ -46,11 +47,7 @@ export default function CatalogSuggestion({
   const panel = usePanel();
   const { data } = useIntegrationCatalog();
   const entry = catalogEntryForServer(data ?? [], serverUrl);
-  if (
-    !entry ||
-    !(panel === "customize" ? entry.can_set_up_personally : entry.can_set_up)
-  )
-    return null;
+  if (!entry || !canSetUpCatalogEntry(entry, panel)) return null;
 
   return (
     <MessageCard

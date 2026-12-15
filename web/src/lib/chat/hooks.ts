@@ -26,6 +26,7 @@ import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { PacketType } from "@/app/app/services/streamingModels";
 import type {
   CurrentStreamInfo,
+  SharedChatStatus,
   ToolQuestionAnswer,
 } from "@onyx-ai/shared/api";
 import { SUBMIT_MESSAGE_TYPES } from "@/lib/extension/constants";
@@ -52,6 +53,8 @@ import {
 } from "@/lib/fetcher";
 import {
   followChatStream,
+  followSharedChat,
+  prepareSavedChat,
   refreshChatSession,
 } from "@/lib/chat/settleChatSession";
 import {
@@ -98,7 +101,6 @@ import {
   readWaitingToolRequests,
   stepRequestState,
   type ToolRequestEntry,
-  ToolRequestDeciderContext,
   type ToolRequestState,
   toolRequestState,
   useToolRequestUi,
@@ -111,10 +113,12 @@ import type {
 } from "@/app/app/services/streamingModels";
 import { processRawChatHistory } from "@/app/app/services/lib";
 import { handleSSEStream } from "@/lib/search/streamingUtils";
-import { SubagentPathContext } from "@/lib/chat/subagents";
+import { SharedChatContext } from "@/lib/chat/sharedChat";
+import { isLiveSubagent, SubagentPathContext } from "@/lib/chat/subagents";
 import { connectTarget } from "@/lib/chat/toolQuestions";
 import {
   APPROVAL_PENDING_ERROR_CODE,
+  type BackendChatSession,
   type BackendMessage,
   type ChatSession,
   type ChatStream,
@@ -237,6 +241,11 @@ export interface StepPresentation {
   neutralTitle?: string;
 }
 
+/** The viewer reads a chat that they do not own (`SharedChatContext`). */
+export function useIsSharedChat(): boolean {
+  return useContext(SharedChatContext);
+}
+
 /**
  * How each step of a run shows. A step whose request waits has the status
  * `waiting`; a call whose approval did not pass stopped. Either way its note
@@ -251,7 +260,7 @@ export function useStepPresentations<S extends { packets: Packet[] }>(
 ): (StepPresentation & { step: S })[] {
   const tRequest = useTranslations("chat.messages.timeline.request");
   const tApproval = useTranslations("common.approvalCard");
-  const viewerDecides = useContext(ToolRequestDeciderContext);
+  const viewerDecides = !useIsSharedChat();
   const stepRequests = useMemo(
     () => steps.map((step) => readToolRequests(step.packets)),
     [steps]
@@ -340,7 +349,7 @@ export function useStepPresentations<S extends { packets: Packet[] }>(
 export function useAwaitingUser(rawPackets: Packet[]): AwaitingUser | null {
   const entries = readToolRequests(rawPackets);
   const states = useToolRequestStates(entries);
-  const viewerDecides = useContext(ToolRequestDeciderContext);
+  const viewerDecides = !useIsSharedChat();
   const resolvedIds = entries
     .filter((entry) => entry.outcome !== null)
     .map((entry) => entry.id)
@@ -1244,10 +1253,25 @@ export const MAX_LISTED_SUBAGENTS = 128;
  */
 export function useChatSubagents(sessionId: string | null): ChatSubagents {
   const t = useTranslations("chat.activity.agents");
-  const { data: status, mutate: reloadStatus } =
-    useChatSessionStatus(sessionId);
+  // A reader of a shared chat has the chat's shared status, not the owner's:
+  // it says that the chat runs, and the list says which agents still do.
+  const shared = useAppPosition().sharedChat() === sessionId;
+  const { data: ownStatus, mutate: reloadStatus } = useChatSessionStatus(
+    shared ? null : sessionId
+  );
+  const { data: sharedStatus } = useSWR<SharedChatStatus, Error>(
+    shared && sessionId ? SWR_KEYS.sharedChatStatus(sessionId) : null,
+    errorHandlingFetcher,
+    { refreshInterval: SERVER_WORK_POLL_MS }
+  );
+  const status = shared
+    ? sharedStatus && {
+        has_active_subagents: sharedStatus.is_processing,
+        latest_response_id: sharedStatus.latest_message_id ?? null,
+      }
+    : ownStatus;
   const active = status?.has_active_subagents ?? false;
-  const url = sessionId ? SWR_KEYS.chatSessionAgents(sessionId) : "";
+  const url = sessionId ? SWR_KEYS.chatSessionAgents(sessionId, shared) : "";
   const {
     data,
     error,
@@ -1257,7 +1281,12 @@ export function useChatSubagents(sessionId: string | null): ChatSubagents {
     status && sessionId ? [url, active, status.latest_response_id] : null,
     () => errorHandlingFetcher<ChatSubagent[]>(url),
     {
-      refreshInterval: active ? SERVER_WORK_POLL_MS : 0,
+      // A shared chat's agents can outlive its turn: the list is read
+      // while one of them runs
+      refreshInterval: (latest) =>
+        active || (shared && latest?.some(isLiveSubagent))
+          ? SERVER_WORK_POLL_MS
+          : 0,
       keepPreviousData: true,
       onErrorRetry: skipRetryOnAuthError,
     }
@@ -1401,7 +1430,9 @@ interface ChatExportOption {
  * Without a session the rows do nothing.
  */
 export function useChatExportMenu(
-  chatSession: ChatSession | null
+  chatSession: Pick<ChatSession, "id" | "name"> | null,
+  // The chat is someone else's, shared: its shared copy is exported.
+  shared = false
 ): ChatExportMenu {
   const t = useTranslations("chat.export");
 
@@ -1411,7 +1442,8 @@ export function useChatExportMenu(
       await exportChatSession(
         chatSession.id,
         chatSession.name || UNNAMED_CHAT,
-        format
+        format,
+        shared
       );
     } catch (error) {
       console.error("Failed to export chat:", error);
@@ -1541,9 +1573,9 @@ interface SpawnedSubagents {
   /** The agent for each name; undefined for an empty or unlisted name. */
   agents: (ChatSubagent | undefined)[];
   /**
-   * The chat has an agents list. Without one (such as a shared chat), an
-   * undefined agent is unknown, not starting. While the list loads, a spawn
-   * still counts as starting, so a running group does not flash done.
+   * The chat has an agents list. Without one, an undefined agent is unknown,
+   * not starting. While the list loads, a spawn still counts as starting, so
+   * a running group does not flash done.
    */
   available: boolean;
   /**
@@ -1561,7 +1593,10 @@ export function useSpawnedSubagents(
   names: readonly string[]
 ): SpawnedSubagents {
   const base = useContext(SubagentPathContext);
-  const sessionId = useChatSessionStore((state) => state.currentSessionId);
+  const shared = useIsSharedChat();
+  const sharedChatId = useAppPosition().sharedChat();
+  const ownSessionId = useChatSessionStore((state) => state.currentSessionId);
+  const sessionId = shared ? sharedChatId : ownSessionId;
   const { agents } = useChatSubagents(sessionId);
   return {
     agents: names.map((name) =>
@@ -1583,10 +1618,11 @@ async function* followSubagentStream(
   agentId: string,
   streamId: number,
   cursor: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  shared: boolean
 ): AsyncGenerator<Packet | StreamCursor, void, unknown> {
   const response = await fetch(
-    `/api/chat/chat-session/${sessionId}/agents/${agentId}/stream?stream_id=${streamId}&cursor=${cursor}`,
+    `/api/chat/chat-session/${sessionId}/agents/${agentId}/stream?stream_id=${streamId}&cursor=${cursor}${shared ? "&is_shared=True" : ""}`,
     { signal }
   );
   if (!response.ok)
@@ -1622,7 +1658,8 @@ export function useSubagentTranscript(
   streamId: number | null,
   runId: number | null
 ): SubagentTranscript {
-  const url = SWR_KEYS.chatSubagentHistory(sessionId, agentId);
+  const shared = useAppPosition().sharedChat() === sessionId;
+  const url = SWR_KEYS.chatSubagentHistory(sessionId, agentId, shared);
   const { data, error, isLoading, mutate } = useSWR<SubagentHistory, Error>(
     [url, runId],
     () => errorHandlingFetcher<SubagentHistory>(url),
@@ -1670,7 +1707,8 @@ export function useSubagentTranscript(
             agentId,
             followed,
             cursor,
-            controller.signal
+            controller.signal,
+            shared
           )) {
             if (!isPacket(item)) {
               cursor = item.next_cursor;
@@ -1847,10 +1885,6 @@ export function useComposerHistory({
   }
 
   return {
-    /** Whether Up has an older message to recall. */
-    hasPrevious: history.length > 0 && (index === null || index > 0),
-    /** Whether a recalled message shows, so Down goes on toward the draft. */
-    hasNext: index !== null,
     /** What the user was typing before the first Up, while a recalled
      *  message shows; null while the draft shows. */
     heldDraft: index === null ? null : draft,
@@ -1891,5 +1925,59 @@ export function useComposerHistory({
       if (direction === "previous") showPrevious(element);
       else showNext(element);
     },
+  };
+}
+
+interface SharedChatView {
+  source: BackendChatSession | null;
+  page: BackendChatSession | null;
+  liveTree: Map<number, Message> | null;
+}
+
+/**
+ * A shared chat's latest page and the message tree to show. While the
+ * owner's answer streams, the tree follows the live stream
+ * (`followSharedChat`); when it ends, the tree is the saved page's.
+ */
+export function useSharedChatSession(initial: BackendChatSession | null): {
+  page: BackendChatSession | null;
+  messageTree: Map<number, Message> | null;
+  /** The owner's answer is running and the view follows it live. */
+  isStreaming: boolean;
+} {
+  const [view, setView] = useState<SharedChatView>({
+    source: initial,
+    page: initial,
+    liveTree: null,
+  });
+  const current: SharedChatView =
+    view.source === initial
+      ? view
+      : { source: initial, page: initial, liveTree: null };
+  useEffect(() => {
+    // A page can name a stream that started after its `is_processing` read
+    if (!initial?.is_processing && !initial?.current_stream) return;
+    const controller = new AbortController();
+    void followSharedChat(initial, controller.signal, (page, liveTree) =>
+      setView({ source: initial, page, liveTree })
+    );
+    return () => controller.abort();
+  }, [initial]);
+  const page = current.page;
+  // A running answer shows its stream, not its saved placeholder.
+  const savedTree = useMemo(
+    () =>
+      page &&
+      prepareSavedChat(
+        processRawChatHistory(page.messages, page.packets),
+        undefined,
+        page.current_stream
+      ).messageTree,
+    [page]
+  );
+  return {
+    page,
+    messageTree: current.liveTree ?? savedTree,
+    isStreaming: current.liveTree !== null,
   };
 }

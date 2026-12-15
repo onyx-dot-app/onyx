@@ -1,5 +1,7 @@
 "use client";
 
+import { useMicBlocked } from "@/lib/voice/hooks";
+import { useNoModelsTooltip } from "@/lib/common/hooks";
 import useBrowserInfo from "@/hooks/useBrowserInfo";
 
 import { useKeptPageShown, useNavigation } from "@opal/navigation";
@@ -78,7 +80,6 @@ import {
   isFilePending,
 } from "@/lib/projects/utils";
 import FilePickerPopover from "@/refresh-components/popovers/FilePickerPopover";
-import { useHeldValue } from "@opal/hooks";
 import ChatApprovalModeMenu from "@/sections/approvals/ChatApprovalModeMenu";
 import { ToolsPopover } from "@/lib/tools/components";
 import IntegrationConnectPrompt from "@/sections/plugins/IntegrationConnectPrompt";
@@ -96,7 +97,6 @@ import {
 import {
   Button,
   Keycap,
-  KeyHints,
   MessageCard,
   Presence,
   SelectButton,
@@ -163,7 +163,17 @@ export interface AppInputBarProps {
   handleFileUpload: (files: File[]) => void;
   setPresentingDocument?: (document: MinimalOnyxDocument) => void;
   isMultiModelActive?: boolean;
-  disabled: boolean;
+  /**
+   * Locks the composer: it shows as usual under a mask, takes no input and
+   * does not write the shared attachments or the chat's draft.
+   */
+  disabled?: boolean;
+  /**
+   * Why the locked composer is locked, shown on hover. Without it, the
+   * tooltip shows only for a missing model or the playground's read-only
+   * week.
+   */
+  lockedTooltip?: string;
   /**
    * Owned by the surface rather than read here, because the send path reads
    * the same one and two instances would drift.
@@ -232,6 +242,9 @@ function isChatDraftEmpty(draft: StoredChatDraft): boolean {
  */
 let attachmentsScope: string | null = null;
 
+const NO_FILES: ProjectFile[] = [];
+const keepFiles: React.Dispatch<React.SetStateAction<ProjectFile[]>> = () => {};
+
 const AppInputBar = React.memo(function AppInputBar({
   initialContent = null,
   persistDraft = true,
@@ -243,7 +256,8 @@ const AppInputBar = React.memo(function AppInputBar({
   llmManager,
   isMultiModelActive,
   setPresentingDocument,
-  disabled,
+  disabled = false,
+  lockedTooltip,
   toolConfiguration,
   ref,
   tabReadingEnabled,
@@ -269,7 +283,7 @@ const AppInputBar = React.memo(function AppInputBar({
   const responseStopped = useCurrentResponseStopped();
   const canStopGeneration = responding && !responseStopped;
   const tReadiness = useTranslations("chat.readiness");
-  const tAdminModels = useTranslations("admin.languageModels");
+  const noModelsTooltip = useNoModelsTooltip();
   const queuedMessages = queue.messages;
 
   // Escape stops the running response, as Stop does, unless something took
@@ -442,7 +456,7 @@ const AppInputBar = React.memo(function AppInputBar({
     toggleTTSMute,
   } = useVoiceMode();
   const { sttEnabled } = useVoiceStatus();
-  const showMicButton = sttEnabled || isAdmin;
+  const micBlocked = useMicBlocked();
   const isVoicePlaybackActive =
     isTTSPlaying || isTTSLoading || isAwaitingAutoPlaybackStart;
   const isVoicePlaybackControllable = isVoicePlaybackActive && !isRecording;
@@ -455,21 +469,17 @@ const AppInputBar = React.memo(function AppInputBar({
   const combinedSettingsData = useSettings();
   // Without a model the composer is locked; its tooltip says who can fix it.
   // In the playground's read-only week it is locked too, with that reason.
-  const providerAuthority = usePermissionAuthority(Permission.MANAGE_LLMS);
   const noModels = !llmManager.isLoadingProviders && !llmManager.hasAnyProvider;
   const readOnly = usePlaygroundReadOnly();
   const readOnlyHandoff = useSalesHandoff("read-only");
   // Always given, so the lock's tooltip stays mounted and a change of
-  // state never remounts the composer; it shows only without models.
-  const lockedTooltip = readOnly
-    ? withSalesTail(t("appInputBar.readOnly.tooltip"), readOnlyHandoff)
-    : providerAuthority.isGlobalHolder || providerAuthority.isScopedManager
-      ? markdown(
-          tAdminModels("sections.chat.empty", {
-            url: ADMIN_ROUTES.AI_PROVIDERS.path,
-          })
-        )
-      : t("appInputBar.noModels.askAdminTooltip");
+  // state never remounts the composer; it shows only with a given reason,
+  // without models or in the read-only week.
+  const lockReason = lockedTooltip
+    ? lockedTooltip
+    : readOnly
+      ? withSalesTail(t("appInputBar.readOnly.tooltip"), readOnlyHandoff)
+      : noModelsTooltip("chat");
 
   const activePlaceholder = readOnly
     ? t("appInputBar.input.readOnlyPlaceholder")
@@ -501,7 +511,11 @@ const AppInputBar = React.memo(function AppInputBar({
     ? draftKey("chat", `${draftOwner}:${draftConversation}`)
     : null;
   const composerScope =
-    !persistDraft || incognitoEnabled || isSearchMode || initialContent
+    !persistDraft ||
+    disabled ||
+    incognitoEnabled ||
+    isSearchMode ||
+    initialContent
       ? null
       : chatDraftStorageKey;
   const editorScope = JSON.stringify([
@@ -522,7 +536,16 @@ const AppInputBar = React.memo(function AppInputBar({
     storage: "local",
     debounceMs: 0,
   });
-  const { currentMessageFiles, setCurrentMessageFiles } = useProjectsContext();
+  // The attachment list belongs to the open chat's composer. A locked
+  // composer, such as a shared chat's beside the kept-alive chat page,
+  // neither shows nor changes it.
+  const projects = useProjectsContext();
+  const currentMessageFiles = disabled
+    ? NO_FILES
+    : projects.currentMessageFiles;
+  const setCurrentMessageFiles = disabled
+    ? keepFiles
+    : projects.setCurrentMessageFiles;
   const draftSeededRef = useRef(false);
   const skipNextDraftSaveRef = useRef(false);
   const previousScopeRef = useRef(editorScope);
@@ -553,13 +576,13 @@ const AppInputBar = React.memo(function AppInputBar({
   useEffect(() => {
     if (previousScopeRef.current === editorScope) return;
     previousScopeRef.current = editorScope;
-    attachmentsScope = editorScope;
+    if (!disabled) attachmentsScope = editorScope;
     setHeldSendKey(null);
     dropHeldUploads(editingRef.current?.stash.files ?? []);
     setEditing(null);
     clearMessage();
     setCurrentMessageFiles([]);
-  }, [editorScope, clearMessage, setCurrentMessageFiles]);
+  }, [editorScope, disabled, clearMessage, setCurrentMessageFiles]);
 
   // A link's content fills the composer once it takes input and the `/`
   // menu offers each skill it picks, with the caret at its end. It runs
@@ -1114,16 +1137,6 @@ const AppInputBar = React.memo(function AppInputBar({
     return currentMessageFiles.length > 1;
   }, [currentMessageFiles]);
 
-  // An uncached chat has no history until its details load: the hints keep
-  // their last state through the gap, so a chat switch does not flash them.
-  const chatLoading = !toolConfiguration.optionsLoaded;
-  const hasPrevious = useHeldValue(composerHistory.hasPrevious, chatLoading);
-  const hasNext = useHeldValue(composerHistory.hasNext, chatLoading);
-  const showHistoryHints =
-    !editing &&
-    !(queuedMessages.length > 0 && !message) &&
-    (hasPrevious || hasNext);
-
   const chatControls = (
     <div
       {...(isSearchMode ? { inert: true } : {})}
@@ -1316,37 +1329,6 @@ const AppInputBar = React.memo(function AppInputBar({
       )}
 
       <div className="flex flex-row items-center gap-1 min-w-0">
-        {/* Escape stops a running response: its hint shows only while it
-            can. Up and Down recall sent questions, also while the user
-            types. Not while a sent question is edited, nor when an empty
-            input's Up goes to the queued messages. */}
-        {(canStopGeneration || showHistoryHints) && (
-          // The hints give way on a narrow composer: they clip, so the
-          // controls after them stay in view.
-          <div className="pe-2 min-w-0 shrink overflow-hidden">
-            <KeyHints
-              hints={[
-                ...(canStopGeneration
-                  ? [{ keys: ["Esc"], label: t("appInputBar.stopHint.label") }]
-                  : []),
-                ...(showHistoryHints
-                  ? [
-                      {
-                        keys: ["↑"],
-                        label: t("appInputBar.historyHint.previous.label"),
-                        disabled: !hasPrevious,
-                      },
-                      {
-                        keys: ["↓"],
-                        label: t("appInputBar.historyHint.next.label"),
-                        disabled: !hasNext,
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-          </div>
-        )}
         {/* No gap: the approvals menu sits against the voice button. */}
         <div className="flex flex-row items-center">
           {activeAgent && !controlsLoading && (
@@ -1355,43 +1337,46 @@ const AppInputBar = React.memo(function AppInputBar({
               disabled={disabled}
             />
           )}
-          {showMicButton &&
-            (sttEnabled ? (
-              <MicrophoneButton
-                // The transcript follows the text that was there when
-                // recording started, so the tiles in that text keep their
-                // places.
-                onTranscription={(text) =>
-                  setMessage(text, composedRef.current.mentions)
-                }
-                disabled={disabled || chatState === "streaming"}
-                autoSend={user?.preferences?.voice_auto_send ?? false}
-                autoListen={user?.preferences?.voice_auto_playback ?? false}
-                isNewSession={isNewSession}
-                chatState={chatState}
-                onRecordingChange={handleRecordingChange}
-                stopRecordingRef={stopRecordingRef}
-                currentMessage={message}
-                onRecordingStart={() => {}}
-                // Like `setMessage`, keep only the mentions whose `/name`
-                // is still in the text.
-                onAutoSend={(text) =>
-                  submitMessage({
-                    message: text,
-                    mentions: placeMentions(text, composedRef.current.mentions),
-                  })
-                }
-                onAudioLevel={setAudioLevel}
-              />
-            ) : (
+          {sttEnabled &&
+            micBlocked && (
+              // The browser never asks again once the user blocks the site, so
+              // a click could only fail.
               <Button
                 disabled
                 icon={SvgMicrophone}
-                aria-label={t("appInputBar.voiceSetupButton.ariaLabel")}
+                aria-label={t("microphoneButton.startRecording.ariaLabel")}
                 prominence="tertiary"
-                tooltip={t("appInputBar.voiceSetupButton.tooltip")}
+                tooltip={t("microphoneButton.blocked.tooltip")}
               />
-            ))}
+            )}
+          {sttEnabled && !micBlocked && (
+            <MicrophoneButton
+              // The transcript follows the text that was there when
+              // recording started, so the tiles in that text keep their
+              // places.
+              onTranscription={(text) =>
+                setMessage(text, composedRef.current.mentions)
+              }
+              disabled={disabled || chatState === "streaming"}
+              autoSend={user?.preferences?.voice_auto_send ?? false}
+              autoListen={user?.preferences?.voice_auto_playback ?? false}
+              isNewSession={isNewSession}
+              chatState={chatState}
+              onRecordingChange={handleRecordingChange}
+              stopRecordingRef={stopRecordingRef}
+              currentMessage={message}
+              onRecordingStart={() => {}}
+              // Like `setMessage`, keep only the mentions whose `/name`
+              // is still in the text.
+              onAutoSend={(text) =>
+                submitMessage({
+                  message: text,
+                  mentions: placeMentions(text, composedRef.current.mentions),
+                })
+              }
+              onAudioLevel={setAudioLevel}
+            />
+          )}
         </div>
 
         {/* The main button sends the text, so Stop stays here. */}
@@ -1542,18 +1527,25 @@ const AppInputBar = React.memo(function AppInputBar({
       </Presence>
       <Disabled
         disabled={disabled}
-        tooltip={lockedTooltip}
-        tooltipHidden={!noModels && !readOnly}
+        tooltip={lockReason}
+        tooltipHidden={!lockedTooltip && !noModels && !readOnly}
         tooltipSide="top"
         tooltipAlign="follow"
       >
         <div
           ref={containerRef}
           id="onyx-chat-input"
+          // A locked composer shows as usual, but nothing in it takes the
+          // pointer, focus or keys.
+          {...(disabled ? { inert: true } : {})}
+          data-locked={disabled || undefined}
           data-chat-state={chatState}
           data-accepts-send={acceptsSend}
           className={cn(
-            "relative w-full flex flex-col shadow-box-01 bg-background-neutral-00 rounded-16"
+            "relative w-full flex flex-col shadow-box-01 bg-background-neutral-00 rounded-16",
+            // Locked: the bar's content blurs inside the bar's own rounded
+            // box, which keeps its edge and shadow.
+            disabled && "isolate overflow-hidden *:blur-xs"
             // # Note (from @raunakab):
             //
             // `shadow-box-01` extends ~14px below the element (2px offset + 12px blur).

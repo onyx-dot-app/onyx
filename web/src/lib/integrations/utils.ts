@@ -1,9 +1,20 @@
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import type { CustomizePanel } from "@/lib/customize/paths";
 import type {
   AdminIntegration,
+  CatalogIntegrationView,
   EffectivePolicy,
   PolicyValue,
 } from "@/lib/integrations/types";
+
+/** Whether the user can set up the catalog entry from a panel: in Customize
+ * as their own private integration, in Admin for the organization. */
+export function canSetUpCatalogEntry(
+  entry: Pick<CatalogIntegrationView, "can_set_up" | "can_set_up_personally">,
+  panel: CustomizePanel
+): boolean {
+  return panel === "customize" ? entry.can_set_up_personally : entry.can_set_up;
+}
 
 export type IntegrationDetailTab = "overview" | "configuration" | "actions";
 

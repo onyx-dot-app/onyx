@@ -23,6 +23,7 @@ import { cn, prefersReducedMotion } from "@opal/utils";
 import { useSWRConfig } from "swr";
 import { CHAT_COLUMN_WIDTH } from "@/lib/chat/layout";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { useIsSharedChat } from "@/lib/chat/hooks";
 
 export interface MultiModelResponseViewProps {
   responses: MultiModelResponse[];
@@ -36,12 +37,6 @@ export interface MultiModelResponseViewProps {
   // Blocks picking while a send is in flight, so an explicit pick can't race
   // the send's preference write and strand it off the backend mainline.
   selectionDisabled?: boolean;
-  /**
-   * Read-only mode for the shared view: every response stays equal-width and
-   * fully visible (no selection carousel), select/hide interactions are
-   * disabled, and nothing persists. The preferred response is still marked.
-   */
-  readOnly?: boolean;
   /** Show each answer's footer at all times (the latest turn). */
   alwaysShowFooter?: boolean;
 }
@@ -89,9 +84,12 @@ export default function MultiModelResponseView({
   onMessageSelection,
   onHiddenPanelsChange,
   selectionDisabled = false,
-  readOnly = false,
   alwaysShowFooter = false,
 }: MultiModelResponseViewProps) {
+  // A shared chat is read-only: every response stays equal-width and fully
+  // visible (no selection carousel), select/hide interactions are disabled,
+  // and nothing persists. The preferred response is still marked.
+  const readOnly = useIsSharedChat();
   // preferredIndex mirrors the tree's preferred_response_id, which the backend
   // pairs with latest_child: it marks the response the flow continued through.
   // A turn never picked from (e.g. a final multi-model turn) stays unhighlighted.

@@ -1,4 +1,5 @@
 import datetime
+import json
 import posixpath
 import time
 from collections.abc import Callable, Generator
@@ -124,6 +125,7 @@ from onyx.db.chat import (
     get_chat_session_by_id,
     get_chat_sessions_by_user,
     get_incognito_session_ids_for_user,
+    get_latest_chat_message_id,
     get_owned_chat_session,
     get_selected_branch,
     response_invocation_chain,
@@ -179,7 +181,6 @@ from onyx.db.integration_policy import list_chat_task_link_settings
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
-    ChatSessionSharedStatus,
     FileRecord,
     Persona,
     User,
@@ -265,6 +266,7 @@ from onyx.server.query_and_chat.models import (
     RenameChatSessionResponse,
     SendMessageRequest,
     SetPreferredResponseRequest,
+    SharedChatStatus,
     StopChatResponse,
     StopSubagentsRequest,
     StopSubagentsResponse,
@@ -512,6 +514,39 @@ def update_chat_session_model(
     db_session.commit()
 
 
+def _redact_shared_packet(packet: Packet) -> Packet:
+    """A shared view shows no skills the owner picked: not on questions and
+    not on messages accepted during a response. It also names no integration
+    on an approval card, as the viewer may not have access."""
+    if isinstance(packet.obj, UserMessagePacket):
+        return packet.model_copy(
+            update={"obj": packet.obj.model_copy(update={"mentions": []})}
+        )
+    if isinstance(packet.obj, ToolApprovalRequest):
+        return packet.model_copy(
+            update={"obj": packet.obj.model_copy(update={"app_name": None})}
+        )
+    return packet
+
+
+def _redact_shared_lines(block: str) -> str:
+    """Redact a block of buffered stream lines for a shared reader: each
+    packet as ``_redact_shared_packet`` does, and the skills on the line that
+    names the turn's question and responses."""
+    lines = block.splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        if '"mentions"' not in line and '"tool_approval_request"' not in line:
+            continue
+        data = json.loads(line)
+        if "obj" in data:
+            lines[index] = get_json_line(
+                _redact_shared_packet(Packet.model_validate(data)).model_dump()
+            )
+        elif "mentions" in data:
+            lines[index] = get_json_line({**data, "mentions": []})
+    return "".join(lines)
+
+
 @router.get("/get-chat-session/{session_id}", tags=PUBLIC_API_TAGS)
 def get_chat_session(
     session_id: UUID,
@@ -555,6 +590,11 @@ def get_chat_session(
             include_deleted=include_deleted,
         )
     except ValueError:
+        if is_shared:
+            # One answer for a chat that is private, deleted or was never
+            # there: a reader of a share link learns nothing about a chat
+            # that is not shared with them.
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "Chat session not found")
         try:
             # If we failed to get a chat session, try to retrieve the session with
             # less restrictive filters in order to identify what exactly mismatched
@@ -572,12 +612,7 @@ def get_chat_session(
         if not include_deleted and existing_chat_session.deleted:
             raise OnyxError(OnyxErrorCode.NOT_FOUND, "Chat session has been deleted")
 
-        if is_shared:
-            if existing_chat_session.shared_status != ChatSessionSharedStatus.PUBLIC:
-                raise OnyxError(
-                    OnyxErrorCode.UNAUTHORIZED, "Chat session is not shared"
-                )
-        elif user_id is not None and existing_chat_session.user_id not in (
+        if user_id is not None and existing_chat_session.user_id not in (
             user_id,
             None,
         ):
@@ -639,26 +674,13 @@ def get_chat_session(
         else None
     )
     if is_shared:
-        # A shared view shows no skills the owner picked: not on questions and
-        # not on messages accepted during a response. It also names no
-        # integration on an approval card, as the viewer may not have access.
+        # A shared view shows no skills the owner picked on questions.
         chat_message_details = [
             detail.model_copy(update={"mentions": []})
             for detail in chat_message_details
         ]
         replay_packet_lists = [
-            [
-                packet.model_copy(
-                    update={"obj": packet.obj.model_copy(update={"mentions": []})}
-                )
-                if isinstance(packet.obj, UserMessagePacket)
-                else packet.model_copy(
-                    update={"obj": packet.obj.model_copy(update={"app_name": None})}
-                )
-                if isinstance(packet.obj, ToolApprovalRequest)
-                else packet
-                for packet in packets
-            ]
+            [_redact_shared_packet(packet) for packet in packets]
             for packets in replay_packet_lists
         ]
 
@@ -1740,6 +1762,39 @@ _RESUME_MAX_CHUNKS_PER_READ = 32
 # How long a reader waits for the final flush of a writer that released its
 # chat; past it, the writer counts as dead.
 _WRITER_FINAL_FLUSH_GRACE_S = 10.0
+# How long a reader of a shared chat keeps a stream after the owner makes the
+# chat private.
+_READER_ACCESS_RECHECK_S = 2.0
+
+
+@router.get("/chat-session/{session_id}/shared-status")
+def get_shared_chat_status(
+    session_id: UUID,
+    user: User = Depends(
+        require_permission(Permission.READ_CHAT, allow_anonymous=True)
+    ),
+) -> SharedChatStatus:
+    """The status of a public shared chat, for any reader: 404 for a chat
+    that is not shared. It starts no work, unlike the owner's status."""
+    with get_session_with_current_tenant() as db_session:
+        try:
+            chat_session = get_chat_session_by_id(
+                chat_session_id=session_id,
+                user_id=user.id,
+                db_session=db_session,
+                is_shared=True,
+            )
+        except ValueError as error:
+            raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND) from error
+        time_updated = chat_session.time_updated
+        latest_message_id = get_latest_chat_message_id(session_id, db_session)
+    cache = get_cache_backend(operation_timeout_s=ADMISSION_CACHE_TIMEOUT_S)
+    return SharedChatStatus(
+        is_processing=get_processing_stream(session_id, cache) is not None
+        or is_chat_session_processing(session_id, cache),
+        time_updated=time_updated,
+        latest_message_id=latest_message_id,
+    )
 
 
 @router.get("/chat-session/{session_id}/status", tags=PUBLIC_API_TAGS)
@@ -1890,12 +1945,17 @@ def get_chat_session_agents(
     user: User = Depends(
         require_permission(Permission.READ_CHAT, allow_anonymous=True)
     ),
+    is_shared: bool = False,
 ) -> list[ChatSubagent]:
-    """The background agents on the selected branch, newest first."""
+    """The background agents on the selected branch, newest first. With
+    ``is_shared``, for any reader of a public shared chat."""
     with get_session_with_current_tenant() as db_session:
         try:
             get_chat_session_by_id(
-                chat_session_id=session_id, user_id=user.id, db_session=db_session
+                chat_session_id=session_id,
+                user_id=user.id,
+                db_session=db_session,
+                is_shared=is_shared,
             )
         except ValueError as error:
             raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND) from error
@@ -1948,17 +2008,39 @@ def get_chat_session_agents(
     return subagents
 
 
-def _authorized_agent(session_id: UUID, agent_id: UUID, user: User) -> None:
-    """404 unless the agent is below the root of the user's chat."""
+def _authorized_agent(
+    session_id: UUID, agent_id: UUID, user: User, *, is_shared: bool = False
+) -> None:
+    """404 unless the agent is below the root of the user's chat or, with
+    ``is_shared``, of a public shared chat."""
     with get_session_with_current_tenant() as db_session:
         try:
             get_chat_session_by_id(
-                chat_session_id=session_id, user_id=user.id, db_session=db_session
+                chat_session_id=session_id,
+                user_id=user.id,
+                db_session=db_session,
+                is_shared=is_shared,
             )
         except ValueError as error:
             raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND) from error
         if not agent_subtree_ids(db_session, session_id, agent_id):
             raise OnyxError(OnyxErrorCode.NOT_FOUND, "Agent not found")
+
+
+def _still_shared(session_id: UUID, user: User) -> bool:
+    """A reader of the shared chat may still read it: the owner can make the
+    chat private while a reader's stream is open."""
+    with get_session_with_current_tenant() as db_session:
+        try:
+            get_chat_session_by_id(
+                chat_session_id=session_id,
+                user_id=user.id,
+                db_session=db_session,
+                is_shared=True,
+            )
+        except ValueError:
+            return False
+    return True
 
 
 def _live_response_id(latest: ChatMessage | None) -> int | None:
@@ -1978,10 +2060,13 @@ def get_chat_subagent_history(
     user: User = Depends(
         require_permission(Permission.READ_CHAT, allow_anonymous=True)
     ),
+    is_shared: bool = False,
 ) -> ChatSubagentHistory:
     """A background agent's saved conversation, in the chat page's format,
-    with the live stream of its running response."""
-    _authorized_agent(session_id, agent_id, user)
+    with the live stream of its running response. With ``is_shared``, any
+    reader of a public shared chat gets it, redacted as ``get-chat-session``
+    redacts a shared read."""
+    _authorized_agent(session_id, agent_id, user, is_shared=is_shared)
     with get_session_with_current_tenant() as db_session:
         # One agent can answer on several branches after an edit; show only
         # the selected one, as the agent list does.
@@ -2005,6 +2090,12 @@ def get_chat_subagent_history(
             message_ids=selected_agent_message_ids(db_session, branch, agent_id),
             root_session_id=session_id,
         )
+    if is_shared:
+        messages = [detail.model_copy(update={"mentions": []}) for detail in messages]
+        packets = [
+            [_redact_shared_packet(packet) for packet in response_packets]
+            for response_packets in packets
+        ]
     return ChatSubagentHistory(
         messages=messages,
         packets=packets,
@@ -2025,10 +2116,11 @@ def stream_chat_subagent(
     user: User = Depends(
         require_permission(Permission.READ_CHAT, allow_anonymous=True)
     ),
+    is_shared: bool = False,
 ) -> StreamingResponse:
     """Replay a background agent's live stream from ``cursor`` and tail it,
-    as ``resume-stream`` does for the root turn."""
-    _authorized_agent(session_id, agent_id, user)
+    as ``resume-stream`` does for the root turn, also for a shared reader."""
+    _authorized_agent(session_id, agent_id, user, is_shared=is_shared)
     with get_session_with_current_tenant() as db_session:
         selected, branch = get_selected_branch(db_session, session_id)
         latest = (
@@ -2049,7 +2141,17 @@ def stream_chat_subagent(
 
     if not live():
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "No live stream for this agent")
-    return _tail_stream_buffer(cache, agent_id, stream_id, cursor, live)
+    return _tail_stream_buffer(
+        cache,
+        agent_id,
+        stream_id,
+        cursor,
+        live,
+        transform_block=_redact_shared_lines if is_shared else None,
+        reader_allowed=(
+            (lambda: _still_shared(session_id, user)) if is_shared else None
+        ),
+    )
 
 
 @router.get("/chat-session/{session_id}/resume-stream", tags=PUBLIC_API_TAGS)
@@ -2057,6 +2159,7 @@ def resume_chat_stream(
     session_id: UUID,
     cursor: int = Query(0, ge=0),
     expected_stream_id: int | None = Query(None, alias="stream_id", gt=0),
+    is_shared: bool = False,
     user: User = Depends(
         require_permission(Permission.READ_CHAT, allow_anonymous=True)
     ),
@@ -2067,7 +2170,8 @@ def resume_chat_stream(
     a buffer that is missing or has a gap there. The client then refetches
     the session. A 200 stream starts with a cursor packet; a stream that ends
     without a stop packet lost its tail, and a resume from its last cursor gets
-    output or 404."""
+    output or 404. With ``is_shared``, any reader of a public shared chat
+    gets the stream, redacted as ``get-chat-session`` redacts a shared read."""
     # Short-lived session: a Depends(get_session) would stay checked out (idle
     # in transaction) for the lifetime of the SSE response.
     with get_session_with_current_tenant() as db_session:
@@ -2076,6 +2180,7 @@ def resume_chat_stream(
                 chat_session_id=session_id,
                 user_id=user.id,
                 db_session=db_session,
+                is_shared=is_shared,
             )
         except ValueError:
             raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND)
@@ -2095,6 +2200,11 @@ def resume_chat_stream(
         cursor,
         lambda: is_chat_session_processing(session_id, cache),
         replays_response=stream.resumed,
+        transform_block=_redact_shared_lines if is_shared else None,
+        # The owner can make the chat private while a reader's stream is open.
+        reader_allowed=(
+            (lambda: _still_shared(session_id, user)) if is_shared else None
+        ),
     )
 
 
@@ -2106,6 +2216,8 @@ def _tail_stream_buffer(
     writer_live: Callable[[], bool],
     *,
     replays_response: bool = False,
+    transform_block: Callable[[str], str] | None = None,
+    reader_allowed: Callable[[], bool] | None = None,
 ) -> StreamingResponse:
     """Replay a stream buffer from ``cursor`` and tail it until the buffer is
     done, which the writer's final flush marks. A writer releases its chat
@@ -2119,7 +2231,10 @@ def _tail_stream_buffer(
     reader attaches. Its ``replay_complete`` waits for the end of the replay
     as well as the backlog, so a client never shows the response with less
     than the saved output. A stream that ends first completes the replay at
-    its end."""
+    its end.
+
+    ``reader_allowed`` is asked again every ``_READER_ACCESS_RECHECK_S``: the
+    stream ends, with no further output, once the reader may not read."""
     first_read = read_stream_chunks(
         cache,
         buffer_session_id,
@@ -2141,6 +2256,7 @@ def _tail_stream_buffer(
         # final flush, which marks the buffer done.
         writer_stopped_at: float | None = None
         last_emit = time.monotonic()
+        access_checked_at = time.monotonic()
         restored = False
 
         def stream_cursor(*, ending: bool = False) -> str:
@@ -2163,8 +2279,16 @@ def _tail_stream_buffer(
 
         yield stream_cursor()
         while True:
+            if (
+                reader_allowed is not None
+                and time.monotonic() - access_checked_at >= _READER_ACCESS_RECHECK_S
+            ):
+                if not reader_allowed():
+                    return
+                access_checked_at = time.monotonic()
             if read.blocks:
-                yield "".join(read.blocks)
+                block = "".join(read.blocks)
+                yield transform_block(block) if transform_block else block
                 chunk_cursor = read.next_cursor
                 yield stream_cursor()
                 # Drain the backlog before sleeping; done is only trusted once

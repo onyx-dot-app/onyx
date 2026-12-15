@@ -15,6 +15,9 @@ export async function refreshLlmProviderCaches(
     mutate(SWR_KEYS.imageGenLlmProviders),
     mutate(SWR_KEYS.llmProviders),
     mutate(SWR_KEYS.llmRouterModels),
+    // The voice defaults are models of these providers: the chat's mic and
+    // read-aloud buttons follow whether one is set.
+    mutate(SWR_KEYS.voiceStatus),
     mutate(
       (key) =>
         typeof key === "string" &&

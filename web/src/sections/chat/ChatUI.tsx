@@ -7,7 +7,8 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Message } from "@/app/app/types";
+import type { ChatState, Message } from "@/app/app/types";
+import type { MessageTreeState } from "@/app/app/services/messageTree";
 import type { ComposedMessage, MessageEdit } from "@/lib/chat/types";
 import { OnyxDocument, MinimalOnyxDocument } from "@/lib/search/types";
 import HumanMessage from "@/lib/timeline/chat/message/HumanMessage";
@@ -23,7 +24,9 @@ import {
 } from "@/lib/timeline/chat/message/multiModel";
 import { SelectedModel } from "@/sections/model-selector/MultiModelSelector";
 import { buildModelProviderLookup } from "@/lib/languageModels/options";
+import type { LLMProviderDescriptor } from "@/lib/languageModels/types";
 import {
+  type SessionError,
   useCurrentChatState,
   useCurrentMessageHistory,
   useCurrentMessageTree,
@@ -41,6 +44,7 @@ import { Section } from "@opal/layouts";
 import { CHAT_COLUMN_WIDTH, groupChatTurns } from "@/lib/chat/layout";
 import { messageRowId } from "@/lib/chat/rowIds";
 import { getChatScrollMemory } from "@/lib/chatScroll/scrollMemory";
+import { useIsSharedChat } from "@/lib/chat/hooks";
 
 /**
  * Rows at the end of the chat mount on the first render. Rows above them
@@ -65,14 +69,44 @@ function setScrollTop(root: HTMLElement, top: number) {
   root.scrollTop = top;
 }
 
+/** The chat that ChatUI shows. The open chat's store entry by default. */
+export interface ChatViewSource {
+  messages: Message[];
+  messageTree: MessageTreeState | undefined;
+  chatState: ChatState;
+  error: SessionError | null;
+  loadError: string | null;
+  hasOlderMessages: boolean;
+}
+
+function useStoreChatViewSource(): ChatViewSource {
+  return {
+    messages: useCurrentMessageHistory(),
+    messageTree: useCurrentMessageTree(),
+    chatState: useCurrentChatState(),
+    error: useUncaughtError(),
+    loadError: useLoadingError(),
+    hasOlderMessages: useHasOlderMessages(),
+  };
+}
+
+/**
+ * The one message list of `/app` and of a shared chat. Under
+ * `SharedChatContext` the list and its controls are read-only, and a shared
+ * chat passes no owner actions.
+ */
 export interface ChatUIProps {
   activeAgent: MinimalAgent;
-  llmManager: LlmManager;
+  /** The chat to show. Without it, the open chat's store entry. */
+  source?: ChatViewSource;
+  llmManager?: LlmManager;
+  /** In a shared chat: the providers that resolve each answer's model icon. */
+  llmProviders?: LLMProviderDescriptor[];
   setPresentingDocument: (doc: MinimalOnyxDocument) => void;
-  onMessageSelection: (nodeId: number) => void;
-  stopGenerating: () => void;
+  onMessageSelection?: (nodeId: number) => void;
+  stopGenerating?: () => void;
 
-  onSubmit: (
+  onSubmit?: (
     args: ComposedMessage & {
       messageIdToResend?: number;
       currentMessageFiles: any[];
@@ -84,7 +118,7 @@ export interface ChatUIProps {
     }
   ) => Promise<void>;
 
-  onResubmit: () => void;
+  onResubmit?: () => void;
 
   /** Starts an edit of a sent question in the composer. Stable identity. */
   onEditMessage?: (edit: MessageEdit) => void;
@@ -102,7 +136,9 @@ export interface ChatUIProps {
 
 const ChatUI = React.memo(function ChatUI({
   activeAgent,
+  source,
   llmManager,
+  llmProviders,
   setPresentingDocument,
   onMessageSelection,
   stopGenerating,
@@ -112,12 +148,16 @@ const ChatUI = React.memo(function ChatUI({
   wideChat,
   onEditMessage,
 }: ChatUIProps) {
-  const messages = useCurrentMessageHistory();
-  const messageTree = useCurrentMessageTree();
-  const error = useUncaughtError();
-  const loadError = useLoadingError();
-  const chatState = useCurrentChatState();
-  const hasOlderMessages = useHasOlderMessages();
+  const storeSource = useStoreChatViewSource();
+  const {
+    messages,
+    messageTree,
+    chatState,
+    error,
+    loadError,
+    hasOlderMessages,
+  } = source ?? storeSource;
+  const shared = useIsSharedChat();
   const scrollContainer = useOptionalScrollContainer();
   const scrollContainerRef = scrollContainer?.scrollContainerRef;
   // Kept per chat, so a chat opened again lays out its windowed rows at
@@ -181,7 +221,9 @@ const ChatUI = React.memo(function ChatUI({
   // Reading-width cap on messages, from the page's chat column width.
   const msgWidth = CHAT_COLUMN_WIDTH;
 
-  const modelProviderLookup = buildModelProviderLookup(llmManager.llmProviders);
+  const modelProviderLookup = buildModelProviderLookup(
+    llmManager?.llmProviders ?? llmProviders
+  );
 
   // Use refs to keep callbacks stable while always using latest values
   const onSubmitRef = useRef(onSubmit);
@@ -193,7 +235,7 @@ const ChatUI = React.memo(function ChatUI({
   const createRegenerator = useCallback(
     (regenerationRequest: { messageId: number; parentMessage: Message }) => {
       return async function () {
-        return await onSubmitRef.current({
+        return await onSubmitRef.current?.({
           message: regenerationRequest.parentMessage.message,
           mentions: regenerationRequest.parentMessage.mentions ?? [],
           currentMessageFiles: [],
@@ -297,9 +339,9 @@ const ChatUI = React.memo(function ChatUI({
                 docs: EMPTY_DOCS,
                 citations: undefined,
                 setPresentingDocument,
-                overriddenModel: llmManager.currentLlm?.modelName,
+                overriddenModel: llmManager?.currentLlm?.modelName,
               }}
-              llmManager={llmManager}
+              llmManager={llmManager ?? null}
               parentMessage={message}
               otherMessagesCanSwitchTo={
                 parentMessage?.childrenNodeIds ?? EMPTY_CHILDREN_IDS
@@ -336,12 +378,20 @@ const ChatUI = React.memo(function ChatUI({
         return null;
       }
 
+      // A shared chat has no selected model: the footer shows the answer's
+      // own model, read-only.
+      const ownModel = shared ? message.modelDisplayName : undefined;
       const chatStateData = {
         agent: activeAgent,
         docs: message.documents ?? EMPTY_DOCS,
         citations: message.citations,
         setPresentingDocument,
-        overriddenModel: llmManager.currentLlm?.modelName,
+        overriddenModel: shared
+          ? (ownModel ?? undefined)
+          : llmManager?.currentLlm?.modelName,
+        overriddenModelProvider: ownModel
+          ? modelProviderLookup.get(ownModel)
+          : undefined,
         researchType: message.researchType,
       };
 
@@ -363,12 +413,12 @@ const ChatUI = React.memo(function ChatUI({
               nodeId={message.nodeId}
               messageId={message.messageId}
               currentFeedback={message.currentFeedback}
-              llmManager={llmManager}
+              llmManager={llmManager ?? null}
               otherMessagesCanSwitchTo={
                 parentMessage?.childrenNodeIds ?? EMPTY_CHILDREN_IDS
               }
               onMessageSelection={onMessageSelection}
-              onRegenerate={createRegenerator}
+              onRegenerate={onSubmit ? createRegenerator : undefined}
               parentMessage={previousMessage}
               processingDurationSeconds={message.processingDurationSeconds}
               // A failed response's time sits in the error's toolbar, under

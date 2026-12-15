@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from httpx2 import ConnectError, HTTPStatusError, Request, Response
+from mcp import MCPError
 from mcp.types import Tool as MCPLibTool
 from mcp.types import ToolAnnotations
 from pydantic import ValidationError
@@ -124,6 +125,7 @@ from tests.external_dependency_unit.integration_helpers import (
     make_mcp_integration,
     stored_action_id,
 )
+from tests.external_dependency_unit.permission_grants import manage_default_groups
 
 OPENAPI_SPEC: dict[str, Any] = {
     "openapi": "3.0.0",
@@ -160,7 +162,7 @@ def admin(make_test_user: MakeTestUser) -> User:
 @pytest.fixture
 def scoped(make_test_user: MakeTestUser, db_session: Session) -> User:
     user = make_test_user("u6-scoped")
-    user.is_group_manager = True
+    manage_default_groups(db_session, user)
     db_session.commit()
     return user
 
@@ -1614,10 +1616,14 @@ def test_refresh_refuses_actions_of_a_header_template_that_changed_meanwhile(
     ] == ["old"]
 
 
-def _unauthorized(status: int) -> HTTPStatusError:
+def _unauthorized(
+    status: int, headers: dict[str, str] | None = None
+) -> HTTPStatusError:
     request = Request("POST", "https://mcp.example.com/mcp")
     return HTTPStatusError(
-        "refused", request=request, response=Response(status, request=request)
+        "refused",
+        request=request,
+        response=Response(status, headers=headers, request=request),
     )
 
 
@@ -1643,7 +1649,23 @@ def _unauthorized(status: int) -> HTTPStatusError:
             400,
             "{name} refused the key. Connect it again.",
         ),
+        (
+            True,
+            _unauthorized(
+                403,
+                {"WWW-Authenticate": 'Bearer error_description="App not installed"'},
+            ),
+            400,
+            "{name} refused the key. Connect it again. "
+            "Error from {name}: App not installed",
+        ),
         (True, ConnectError("refused"), 502, "Could not reach {name}."),
+        (
+            True,
+            MCPError(code=-32600, message="App is not enabled for MCP access."),
+            502,
+            "Error from {name}: App is not enabled for MCP access.",
+        ),
         (
             True,
             MCPToolListIncomplete("The server's tool list has more than 100 pages."),

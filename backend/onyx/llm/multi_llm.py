@@ -73,6 +73,7 @@ from onyx.llm.model_capabilities import (
     find_model_obj,
     gemini_lowest_thinking_level_is_low,
     get_model_map,
+    glm_lowest_reasoning_level_is_low,
     is_claude_model,
     is_true_openai_model,
     model_is_reasoning_model,
@@ -1335,6 +1336,7 @@ class LitellmLLM(LLM):
             and reasoning_style is ReasoningParamStyle.LITELLM_EFFORT
             and any(
                 gemini_lowest_thinking_level_is_low(name)
+                or glm_lowest_reasoning_level_is_low(name)
                 for name in model_identity_names
             )
         ):

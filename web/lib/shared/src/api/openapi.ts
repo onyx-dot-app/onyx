@@ -527,6 +527,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/chat-session/{session_id}/shared-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Shared Chat Status
+         * @description The status of a public shared chat, for any reader: 404 for a chat
+         *     that is not shared. It starts no work, unlike the owner's status.
+         */
+        get: operations["get_shared_chat_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/chat-session/{session_id}/status": {
         parameters: {
             query?: never;
@@ -553,7 +574,8 @@ export interface paths {
         };
         /**
          * Get Chat Session Agents
-         * @description The background agents on the selected branch, newest first.
+         * @description The background agents on the selected branch, newest first. With
+         *     ``is_shared``, for any reader of a public shared chat.
          */
         get: operations["get_chat_session_agents"];
         put?: never;
@@ -574,7 +596,9 @@ export interface paths {
         /**
          * Get Chat Subagent History
          * @description A background agent's saved conversation, in the chat page's format,
-         *     with the live stream of its running response.
+         *     with the live stream of its running response. With ``is_shared``, any
+         *     reader of a public shared chat gets it, redacted as ``get-chat-session``
+         *     redacts a shared read.
          */
         get: operations["get_chat_subagent_history"];
         put?: never;
@@ -595,7 +619,7 @@ export interface paths {
         /**
          * Stream Chat Subagent
          * @description Replay a background agent's live stream from ``cursor`` and tail it,
-         *     as ``resume-stream`` does for the root turn.
+         *     as ``resume-stream`` does for the root turn, also for a shared reader.
          */
         get: operations["stream_chat_subagent"];
         put?: never;
@@ -621,7 +645,8 @@ export interface paths {
          *     a buffer that is missing or has a gap there. The client then refetches
          *     the session. A 200 stream starts with a cursor packet; a stream that ends
          *     without a stop packet lost its tail, and a resume from its last cursor gets
-         *     output or 404.
+         *     output or 404. With ``is_shared``, any reader of a public shared chat
+         *     gets the stream, redacted as ``get-chat-session`` redacts a shared read.
          */
         get: operations["resume_chat_stream"];
         put?: never;
@@ -4423,45 +4448,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/search-settings/cc-pair-ids-backfill-progress": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Cc Pair Ids Backfill Status */
-        get: operations["get_cc_pair_ids_backfill_status"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/search-settings/cc-pair-access-mode": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Update Cc Pair Access Mode
-         * @description Sets the search access mode of a self-hosted deployment. ENFORCE takes
-         *     effect only once the cc_pair_ids backfill is complete, so it is refused
-         *     before then.
-         */
-        put: operations["update_cc_pair_access_mode"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/search-settings/reindex-errors": {
         parameters: {
             query?: never;
@@ -7983,6 +7969,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/integrations/catalog/{key}/scopes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Catalog Sign In Scopes
+         * @description The scopes that a sign-in with the organization's own OAuth client
+         *     asks for, for these products of the catalog entry, so an admin can add
+         *     them to the client in the vendor's console. Only a user who can set up
+         *     the entry reads them.
+         */
+        get: operations["get_catalog_sign_in_scopes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/integrations/agent-catalog": {
         parameters: {
             query?: never;
@@ -8481,7 +8490,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Preview Skill For Current User */
+        /**
+         * Preview Skill For Current User
+         * @description The instructions and supporting files of the skill the user runs.
+         *     `path` names one skill of a plugin, such as `skills/plan`.
+         */
         get: operations["preview_skill_for_current_user"];
         put?: never;
         post?: never;
@@ -8491,7 +8504,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/plugins/{plugin_id}/skill": {
+    "/plugins/{plugin_id}/file": {
         parameters: {
             query?: never;
             header?: never;
@@ -8499,11 +8512,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read Plugin Skill For Current User
-         * @description The SKILL.md instructions of one skill in the plugin version the user
-         *     runs, or of one skill of a built-in plugin.
+         * Read Skill File For Current User
+         * @description The text of one file of the skill the user runs, by its path in the
+         *     plugin. `text` is null for a binary or very large file.
          */
-        get: operations["read_plugin_skill_for_current_user"];
+        get: operations["read_skill_file_for_current_user"];
         put?: never;
         post?: never;
         delete?: never;
@@ -13535,15 +13548,6 @@ export interface components {
             /** Permissions */
             permissions: components["schemas"]["Permission"][];
         };
-        /**
-         * CCPairAccessMode
-         * @enum {string}
-         */
-        CCPairAccessMode: "off" | "shadow" | "enforce";
-        /** CCPairAccessModeUpdateRequest */
-        CCPairAccessModeUpdateRequest: {
-            mode: components["schemas"]["CCPairAccessMode"];
-        };
         /** CCPairChecksRun */
         CCPairChecksRun: {
             /** Resolved At */
@@ -13717,40 +13721,6 @@ export interface components {
             other_doc_count: number;
             /** Config Fields */
             config_fields: string[];
-        };
-        /**
-         * CCPairIdsBackfillStatus
-         * @description Progress of the backfill that sets cc_pair_ids on the chunks of the
-         *     current index, and the search access mode that the backfill gates.
-         *     Document counts are current counts, so they can move while the backfill
-         *     runs. They are None when the backfill has not started or is complete.
-         */
-        CCPairIdsBackfillStatus: {
-            /** Index Name */
-            index_name: string;
-            /** Started */
-            started: boolean;
-            /** Completed */
-            completed: boolean;
-            /** Total Cc Pairs */
-            total_cc_pairs: number | null;
-            /** Pending Cc Pairs */
-            pending_cc_pairs: number | null;
-            /** Total Documents */
-            total_documents: number | null;
-            /** Completed Documents */
-            completed_documents: number | null;
-            /** Remaining Documents */
-            remaining_documents: number | null;
-            /** Current Cc Pair Name */
-            current_cc_pair_name: string | null;
-            access_mode: components["schemas"]["CCPairAccessMode"];
-            /** Filter Enabled */
-            filter_enabled: boolean;
-            /** Enforce Requested */
-            enforce_requested: boolean;
-            /** Mode Editable */
-            mode_editable: boolean;
         };
         /** CCPairIndexRun */
         CCPairIndexRun: {
@@ -14294,6 +14264,8 @@ export interface components {
             text: string;
             /** Url */
             url?: string | null;
+            /** Shows */
+            shows?: ("redirect_uri" | "scopes" | "enable_command") | null;
         };
         /** CategorizedFilesSnapshot */
         CategorizedFilesSnapshot: {
@@ -19734,6 +19706,7 @@ export interface components {
             authorization_endpoint?: string | null;
             /** Token Endpoint */
             token_endpoint?: string | null;
+            token_endpoint_auth_method?: components["schemas"]["OAuthTokenEndpointAuthMethod"] | null;
         };
         /** MCPServerAdminView */
         MCPServerAdminView: {
@@ -19989,7 +19962,7 @@ export interface components {
          * @description Where a plugin comes from. A marketplace grants no access.
          * @enum {string}
          */
-        MarketplaceKind: "user_uploads" | "organization_library" | "github";
+        MarketplaceKind: "user_uploads" | "organization_library" | "github" | "onyx";
         /** MarketplaceList */
         MarketplaceList: {
             /** Marketplaces */
@@ -20917,6 +20890,7 @@ export interface components {
             } | null;
             /** Pkce */
             pkce?: boolean | null;
+            token_endpoint_auth_method?: components["schemas"]["OAuthTokenEndpointAuthMethod"] | null;
             /** Client Id */
             client_id?: string | null;
             /** Client Secret */
@@ -20937,6 +20911,7 @@ export interface components {
             } | null;
             /** Pkce */
             pkce: boolean | null;
+            token_endpoint_auth_method: components["schemas"]["OAuthTokenEndpointAuthMethod"] | null;
             /** Client Id */
             client_id: string | null;
             /** Has Client Secret */
@@ -21034,6 +21009,13 @@ export interface components {
              */
             grant_id: string;
         };
+        /**
+         * OAuthTokenEndpointAuthMethod
+         * @description How a confidential client authenticates at the token endpoint
+         *     (RFC 6749 2.3.1).
+         * @enum {string}
+         */
+        OAuthTokenEndpointAuthMethod: "client_secret_basic" | "client_secret_post";
         /** ObjectCreationIdResponse */
         ObjectCreationIdResponse: {
             /** Id */
@@ -22005,11 +21987,6 @@ export interface components {
             old_name: string;
             /** New Name */
             new_name: string;
-        };
-        /** PluginSkillInstructions */
-        PluginSkillInstructions: {
-            /** Instructions Markdown */
-            instructions_markdown: string;
         };
         /** PluginSkillSummary */
         PluginSkillSummary: {
@@ -24414,6 +24391,23 @@ export interface components {
              */
             opensearch_indexing_enabled: boolean;
         };
+        /**
+         * SharedChatStatus
+         * @description What a reader of a shared chat may know between loads: whether a
+         *     response runs and when the chat last got a message. The owner's status
+         *     (``ChatSessionProcessingStatus``) says more than a reader may see.
+         */
+        SharedChatStatus: {
+            /** Is Processing */
+            is_processing: boolean;
+            /**
+             * Time Updated
+             * Format: date-time
+             */
+            time_updated: string;
+            /** Latest Message Id */
+            latest_message_id?: number | null;
+        };
         /** SimilarCredentialSnapshot */
         SimilarCredentialSnapshot: {
             /** Credential Json */
@@ -24666,6 +24660,14 @@ export interface components {
         SkillEnableRequest: {
             /** Enabled */
             enabled: boolean;
+        };
+        /**
+         * SkillFileResponse
+         * @description `text` is None for a binary or very large file.
+         */
+        SkillFileResponse: {
+            /** Text */
+            text: string | null;
         };
         /** SkillGroupSettingRequest */
         SkillGroupSettingRequest: {
@@ -24972,8 +24974,8 @@ export interface components {
         };
         /**
          * SkillVersionFileResponse
-         * @description `text` is None for a binary or very large file. `published_text` is
-         *     the published version's text at the same path, when it differs.
+         * @description `published_text` is the published version's text at the same path,
+         *     when it differs.
          */
         SkillVersionFileResponse: {
             /** Text */
@@ -28151,8 +28153,6 @@ export type BrowserUploadResponse = components['schemas']['BrowserUploadResponse
 export type BudgetUnit = components['schemas']['BudgetUnit'];
 export type BulkInviteResponse = components['schemas']['BulkInviteResponse'];
 export type BulkSetPermissionsRequest = components['schemas']['BulkSetPermissionsRequest'];
-export type CcPairAccessMode = components['schemas']['CCPairAccessMode'];
-export type CcPairAccessModeUpdateRequest = components['schemas']['CCPairAccessModeUpdateRequest'];
 export type CcPairChecksRun = components['schemas']['CCPairChecksRun'];
 export type CcPairDataAccess = components['schemas']['CCPairDataAccess'];
 export type CcPairDataAccessUpdateRequest = components['schemas']['CCPairDataAccessUpdateRequest'];
@@ -28161,7 +28161,6 @@ export type CcPairDocumentTypeBreakdown = components['schemas']['CCPairDocumentT
 export type CcPairFullInfo = components['schemas']['CCPairFullInfo'];
 export type CcPairGroupSyncRun = components['schemas']['CCPairGroupSyncRun'];
 export type CcPairHierarchyBreakdown = components['schemas']['CCPairHierarchyBreakdown'];
-export type CcPairIdsBackfillStatus = components['schemas']['CCPairIdsBackfillStatus'];
 export type CcPairIndexRun = components['schemas']['CCPairIndexRun'];
 export type CcPairManageAccessEntry = components['schemas']['CCPairManageAccessEntry'];
 export type CcPairManageAccessRow = components['schemas']['CCPairManageAccessRow'];
@@ -28673,6 +28672,7 @@ export type OAuthConsentResult = components['schemas']['OAuthConsentResult'];
 export type OAuthDetails = components['schemas']['OAuthDetails'];
 export type OAuthProviderGrantInfo = components['schemas']['OAuthProviderGrantInfo'];
 export type OAuthProviderIntrospection = components['schemas']['OAuthProviderIntrospection'];
+export type OAuthTokenEndpointAuthMethod = components['schemas']['OAuthTokenEndpointAuthMethod'];
 export type ObjectCreationIdResponse = components['schemas']['ObjectCreationIdResponse'];
 export type OllamaFinalModelResponse = components['schemas']['OllamaFinalModelResponse'];
 export type OllamaModelsRequest = components['schemas']['OllamaModelsRequest'];
@@ -28745,7 +28745,6 @@ export type PluginNeedState = components['schemas']['PluginNeedState'];
 export type PluginNeedView = components['schemas']['PluginNeedView'];
 export type PluginPublishingPolicy = components['schemas']['PluginPublishingPolicy'];
 export type PluginRename = components['schemas']['PluginRename'];
-export type PluginSkillInstructions = components['schemas']['PluginSkillInstructions'];
 export type PluginSkillSummary = components['schemas']['PluginSkillSummary'];
 export type PluginUnusedPart = components['schemas']['PluginUnusedPart'];
 export type PluginUploadPreview = components['schemas']['PluginUploadPreview'];
@@ -28897,6 +28896,7 @@ export type SessionType = components['schemas']['SessionType'];
 export type SetGroupManagerRequest = components['schemas']['SetGroupManagerRequest'];
 export type SetPreferredResponseRequest = components['schemas']['SetPreferredResponseRequest'];
 export type Settings = components['schemas']['Settings'];
+export type SharedChatStatus = components['schemas']['SharedChatStatus'];
 export type SimilarCredentialSnapshot = components['schemas']['SimilarCredentialSnapshot'];
 export type SimpleKnownModel = components['schemas']['SimpleKnownModel'];
 export type SkillAccessLevel = components['schemas']['SkillAccessLevel'];
@@ -28910,6 +28910,7 @@ export type SkillBundleInspectResponse = components['schemas']['SkillBundleInspe
 export type SkillDeniedReview = components['schemas']['SkillDeniedReview'];
 export type SkillEditableDetailResponse = components['schemas']['SkillEditableDetailResponse'];
 export type SkillEnableRequest = components['schemas']['SkillEnableRequest'];
+export type SkillFileResponse = components['schemas']['SkillFileResponse'];
 export type SkillGroupSettingRequest = components['schemas']['SkillGroupSettingRequest'];
 export type SkillGroupShare = components['schemas']['SkillGroupShare'];
 export type SkillGroupShareRequest = components['schemas']['SkillGroupShareRequest'];
@@ -30042,6 +30043,39 @@ export interface operations {
             };
         };
     };
+    get_shared_chat_status: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedChatStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_chat_session_processing_status: {
         parameters: {
             query?: {
@@ -30078,6 +30112,7 @@ export interface operations {
     get_chat_session_agents: {
         parameters: {
             query?: {
+                is_shared?: boolean;
                 tenant_id?: string | null;
             };
             header?: never;
@@ -30111,6 +30146,7 @@ export interface operations {
     get_chat_subagent_history: {
         parameters: {
             query?: {
+                is_shared?: boolean;
                 tenant_id?: string | null;
             };
             header?: never;
@@ -30147,6 +30183,7 @@ export interface operations {
             query: {
                 stream_id: number;
                 cursor?: number;
+                is_shared?: boolean;
                 tenant_id?: string | null;
             };
             header?: never;
@@ -30183,6 +30220,7 @@ export interface operations {
             query?: {
                 cursor?: number;
                 stream_id?: number | null;
+                is_shared?: boolean;
                 tenant_id?: string | null;
             };
             header?: never;
@@ -37419,72 +37457,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReindexProgress"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_cc_pair_ids_backfill_status: {
-        parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CCPairIdsBackfillStatus"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_cc_pair_access_mode: {
-        parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CCPairAccessModeUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CCPairIdsBackfillStatus"];
                 };
             };
             /** @description Validation Error */
@@ -45042,6 +45014,40 @@ export interface operations {
             };
         };
     };
+    get_catalog_sign_in_scopes: {
+        parameters: {
+            query?: {
+                products?: string[];
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_agent_catalog: {
         parameters: {
             query?: {
@@ -46339,6 +46345,7 @@ export interface operations {
     preview_skill_for_current_user: {
         parameters: {
             query?: {
+                path?: string;
                 tenant_id?: string | null;
             };
             header?: never;
@@ -46369,7 +46376,7 @@ export interface operations {
             };
         };
     };
-    read_plugin_skill_for_current_user: {
+    read_skill_file_for_current_user: {
         parameters: {
             query: {
                 path: string;
@@ -46389,7 +46396,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PluginSkillInstructions"];
+                    "application/json": components["schemas"]["SkillFileResponse"];
                 };
             };
             /** @description Validation Error */
