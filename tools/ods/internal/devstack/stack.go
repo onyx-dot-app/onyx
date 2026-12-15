@@ -135,6 +135,9 @@ func Open(dir, project string, mode Mode) (*Stack, error) {
 		}
 	}
 	s.Project = docker.NormalizeProjectName(project)
+	if s.Project == ServersProject || strings.HasPrefix(s.Project, modelServerProjectPrefix) {
+		return nil, fmt.Errorf("project %q names a project that stacks share; select another project", s.Project)
+	}
 	if mode == OwnData {
 		s.Project = strings.ReplaceAll(s.Project, "_", "-")
 		if !dataProjectName.MatchString(s.Project) {

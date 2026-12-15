@@ -514,3 +514,14 @@ func TestOwnDataProjectOfALongCheckoutNameIsValid(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestStacksCannotTakeTheNameOfASharedProject(t *testing.T) {
+	root := newTestStack(t, t.TempDir()).Root
+	for _, mode := range []Mode{Shared, Isolated, OwnData} {
+		for _, project := range []string{ServersProject, ModelServerProject("image")} {
+			if _, err := Open(root, project, mode); err == nil {
+				t.Errorf("%s stack accepted the shared project %s", mode, project)
+			}
+		}
+	}
+}
