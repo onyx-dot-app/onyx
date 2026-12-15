@@ -250,6 +250,18 @@ export function createRichInputTileNode(
   return tile;
 }
 
+/** The sibling of `node`, or of the mark span (`richInputMarks.ts`) that
+ * `node` is at the edge of. */
+function siblingPastMark(
+  node: Node,
+  side: "previousSibling" | "nextSibling"
+): Node | null {
+  const sibling = node[side];
+  if (sibling) return sibling;
+  const parent = node.parentElement;
+  return parent?.hasAttribute("data-md") ? parent[side] : null;
+}
+
 export function getAdjacentRichTile(
   range: Range,
   direction: "before" | "after"
@@ -260,7 +272,7 @@ export function getAdjacentRichTile(
 
   if (direction === "before") {
     if (startContainer.nodeType === Node.TEXT_NODE && startOffset === 0) {
-      candidate = startContainer.previousSibling;
+      candidate = siblingPastMark(startContainer, "previousSibling");
     } else if (
       startContainer.nodeType === Node.ELEMENT_NODE &&
       startOffset > 0
@@ -272,7 +284,7 @@ export function getAdjacentRichTile(
       startContainer.nodeType === Node.TEXT_NODE &&
       startOffset === (startContainer.textContent?.length ?? 0)
     ) {
-      candidate = startContainer.nextSibling;
+      candidate = siblingPastMark(startContainer, "nextSibling");
     } else if (startContainer.nodeType === Node.ELEMENT_NODE) {
       candidate = startContainer.childNodes[startOffset] ?? null;
     }

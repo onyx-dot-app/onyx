@@ -15,6 +15,7 @@ import {
   restoreSnapshot,
   snapshotsEqual,
   pushBoundedSnapshot,
+  scrollCaretIntoView,
   type CaretText,
   type EditableSnapshot,
 } from "@/lib/contentEditable";
@@ -29,6 +30,7 @@ import {
   setRichTileText,
   type RichTileText,
 } from "@/lib/richInputTile";
+import { breakListLine, decorateMarks, toggleMark } from "@/lib/richInputMarks";
 import {
   MENTION_TRIGGER,
   mentionKey,
@@ -41,6 +43,14 @@ type PasteTileData = { text: string; tile: HTMLElement };
 // App-level undo history: the native undo stack can't see programmatic
 // mutations (paste, tiles, drafts), so it must never run against the input.
 const UNDO_COALESCE_MS = 1000;
+
+/** The markdown delimiter that each Ctrl/Cmd key puts around the selection. */
+const MARK_KEYS: Record<string, { delimiter: string; shift: boolean }> = {
+  b: { delimiter: "**", shift: false },
+  i: { delimiter: "*", shift: false },
+  u: { delimiter: "__", shift: false },
+  x: { delimiter: "~~", shift: true },
+};
 
 const CARET_KEYS = new Set([
   "ArrowLeft",
@@ -239,6 +249,7 @@ export function useContentEditable({
     if (!isComposingRef.current && !el.textContent && el.innerHTML) {
       el.innerHTML = "";
     }
+    if (!isComposingRef.current) decorateMarks(el);
 
     const { text, tiles } = readContent(el);
     messageRef.current = text;
@@ -338,6 +349,19 @@ export function useContentEditable({
     resize();
   }, [clearTileSelection, syncFromDOM, resize]);
 
+  const toggleInlineMark = useCallback(
+    (delimiter: string) => {
+      const el = ref.current;
+      if (!el) return;
+      const snapshot = captureSnapshot(el);
+      if (!toggleMark(el, delimiter)) return;
+      pushUndoSnapshot(snapshot);
+      syncFromDOM();
+      resize();
+    },
+    [pushUndoSnapshot, syncFromDOM, resize]
+  );
+
   const handleInput = useCallback(
     (_event: React.SyntheticEvent<HTMLDivElement>): string => {
       if (isComposingRef.current) return messageRef.current;
@@ -416,6 +440,16 @@ export function useContentEditable({
       } else {
         noteEdit(inputType);
       }
+      if (
+        (inputType === "insertLineBreak" || inputType === "insertParagraph") &&
+        ref.current &&
+        breakListLine(ref.current)
+      ) {
+        event.preventDefault();
+        syncFromDOM();
+        resize();
+        scrollCaretIntoView(ref.current);
+      }
     }
 
     function handleUndoKeys(event: KeyboardEvent) {
@@ -441,6 +475,13 @@ export function useContentEditable({
         performRedo();
         return;
       }
+      const mark = MARK_KEYS[event.key.toLowerCase()];
+      if (mod && !event.altKey && mark && mark.shift === event.shiftKey) {
+        // The native shortcut adds `<b>`, `<i>` or `<u>`, which is not text.
+        event.preventDefault();
+        toggleInlineMark(mark.delimiter);
+        return;
+      }
       if (CARET_KEYS.has(event.key)) {
         lastEditKindRef.current = null;
       }
@@ -458,7 +499,14 @@ export function useContentEditable({
       el.removeEventListener("keydown", handleUndoKeys);
       el.removeEventListener("mousedown", handleCaretMouseDown);
     };
-  }, [performUndo, performRedo, noteEdit]);
+  }, [
+    performUndo,
+    performRedo,
+    noteEdit,
+    toggleInlineMark,
+    syncFromDOM,
+    resize,
+  ]);
 
   const setMessage = useCallback(
     (
@@ -488,6 +536,7 @@ export function useContentEditable({
       }
       el.append(text.slice(textStart));
       el.normalize();
+      decorateMarks(el);
       message += text.slice(textStart);
       messageRef.current = message;
       setMessageState(message);

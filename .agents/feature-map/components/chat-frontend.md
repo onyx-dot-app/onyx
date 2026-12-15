@@ -107,6 +107,16 @@
   logout removes all of them. Incognito keeps its composer text and files
   in memory. Persisted drafts are scoped to the signed-in account and tenant.
   Drafts from older tabs without an account or privacy mode are not restored.
+- **The composer styles Markdown as the user types**
+  (`lib/richInputMarks.ts`, called from `hooks/useContentEditable.ts`): bold,
+  italic, underline (`__`), strikethrough, code, links, headings and list
+  markers. The message stays the typed source. `decorateMarks` only wraps
+  text in `<span data-md>`; it never hides or moves a character, so a caret
+  offset means one place. Keep those spans free of inline padding, margin
+  and border (`app/css/content-editable.css`). Ctrl/Cmd+B, I, U and Shift+X
+  toggle delimiters around the selection. Shift+Enter in a list item starts
+  the next item, from any number, and an empty item leaves the list. The
+  sent bubble still shows the source text.
 - **Subagents can continue after the answer ends.** The header's activity
   card opens when agents start and lists each one with its run time and its
   own Stop button, which stops that agent and the agents below it. The

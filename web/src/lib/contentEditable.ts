@@ -156,6 +156,19 @@ export function insertTextAtCursor(element: HTMLElement, text: string): string {
   return getTextContent(element);
 }
 
+/** Scrolls `element` so that the caret is in view after a programmatic edit. */
+export function scrollCaretIntoView(element: HTMLElement): void {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return;
+  const range = selection.getRangeAt(0);
+  if (!element.contains(range.startContainer)) return;
+  const caret = range.getClientRects()[0] ?? range.getBoundingClientRect();
+  if (caret.height === 0) return;
+  const box = element.getBoundingClientRect();
+  if (caret.bottom > box.bottom) element.scrollTop += caret.bottom - box.bottom;
+  else if (caret.top < box.top) element.scrollTop -= box.top - caret.top;
+}
+
 export function insertNodeAtCursor(element: HTMLElement, node: Node): void {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0) {
@@ -207,7 +220,7 @@ function unitLength(node: Node): number {
   return sum;
 }
 
-function boundaryToFlatOffset(
+export function boundaryToFlatOffset(
   root: HTMLElement,
   container: Node,
   offset: number
@@ -218,7 +231,7 @@ function boundaryToFlatOffset(
   return unitLength(range.cloneContents());
 }
 
-function resolveFlatOffset(
+export function resolveFlatOffset(
   root: HTMLElement,
   target: number
 ): { node: Node; offset: number } {
@@ -340,7 +353,7 @@ export function pushBoundedSnapshot(
   }
 }
 
-const BLOCK_TAGS = new Set([
+export const BLOCK_TAGS = new Set([
   "DIV",
   "P",
   "BLOCKQUOTE",

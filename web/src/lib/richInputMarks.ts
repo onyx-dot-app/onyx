@@ -1,0 +1,548 @@
+import {
+  BLOCK_TAGS,
+  boundaryToFlatOffset,
+  resolveFlatOffset,
+} from "@/lib/contentEditable";
+
+// The input shows markdown source. A mark never hides or moves a character:
+// it only styles the text between its delimiters, and the delimiters stay as
+// typed text. So each caret position is one offset in the text, and a
+// character typed at an offset has one possible place.
+
+const BOLD = 1;
+const ITALIC = 2;
+const UNDERLINE = 4;
+const STRIKE = 8;
+const CODE = 16;
+const LINK = 32;
+const DELIMITER = 64;
+const LIST = 128;
+const HEADING_SHIFT = 8;
+
+const STYLE_NAMES: readonly (readonly [number, string])[] = [
+  [BOLD, "bold"],
+  [ITALIC, "italic"],
+  [UNDERLINE, "underline"],
+  [STRIKE, "strike"],
+  [CODE, "code"],
+  [LINK, "link"],
+];
+
+const TILE = "￼";
+const HEADING = /^ {0,3}(#{1,6})[ \t]/;
+const LIST_ITEM = /^([ \t]*)(?:([-*+])|(\d+)\.) /;
+const FENCE_OPEN = /^ {0,3}(`{3,})[^`]*$/;
+const FENCE_CLOSE = /^ {0,3}(`{3,})[ \t]*$/;
+const LINK_SOURCE = /\[([^[\]]+)\]\(([^()\s]+)\)/y;
+const URL_SOURCE = /https?:\/\/[^\s<>]+/y;
+const URL_TRAILING = /[.,;:!?)\]'"*_~]+$/;
+const ESCAPABLE = /[\\`*_~[\]()#+\-.!]/;
+
+/** The `data-md` value for one character's marks, or `""` for plain text. */
+export function markName(flags: number): string {
+  const level = flags >> HEADING_SHIFT;
+  const heading = level ? `h${level}` : "";
+  if (flags & DELIMITER) return heading ? `delimiter ${heading}` : "delimiter";
+  if (flags & LIST) return "list";
+  const names = STYLE_NAMES.filter(([bit]) => flags & bit).map(
+    ([, name]) => name
+  );
+  if (heading) names.push(heading);
+  return names.join(" ");
+}
+
+function isSpace(char: string | undefined): boolean {
+  return char === undefined || /\s/.test(char);
+}
+
+function isPunctuation(char: string | undefined): boolean {
+  return char !== undefined && char !== TILE && /[\p{P}\p{S}]/u.test(char);
+}
+
+interface DelimiterRun {
+  char: string;
+  start: number;
+  length: number;
+  /** Delimiters used from the left, as a closer. */
+  closed: number;
+  /** Delimiters used from the right, as an opener. */
+  opened: number;
+  canOpen: boolean;
+  canClose: boolean;
+}
+
+function remaining(run: DelimiterRun): number {
+  return run.length - run.closed - run.opened;
+}
+
+function pairs(opener: DelimiterRun, closer: DelimiterRun): boolean {
+  if (opener.char !== closer.char) return false;
+  if (opener.char === "~") return true;
+  // CommonMark's rule of three: `*a**b*` is one emphasis, not two.
+  return !(
+    (opener.canClose || closer.canOpen) &&
+    (opener.length + closer.length) % 3 === 0 &&
+    !(opener.length % 3 === 0 && closer.length % 3 === 0)
+  );
+}
+
+function markLine(line: string, base: number, flags: Uint16Array): void {
+  const set = (from: number, to: number, bits: number) => {
+    for (let k = from; k < to; k++)
+      flags[base + k] = (flags[base + k] ?? 0) | bits;
+  };
+
+  let i = 0;
+  const heading = HEADING.exec(line);
+  const list = heading ? null : LIST_ITEM.exec(line);
+  if (heading) {
+    const hashes = (heading[1] ?? "").length;
+    const hashStart = heading[0].length - 1 - hashes;
+    set(0, line.length, hashes << HEADING_SHIFT);
+    set(hashStart, hashStart + hashes, DELIMITER);
+    i = heading[0].length;
+  } else if (list) {
+    set((list[1] ?? "").length, list[0].length - 1, LIST);
+    i = list[0].length;
+  }
+  const contentStart = i;
+
+  const runs: DelimiterRun[] = [];
+  let linkTailStart = -1;
+  let linkTailEnd = -1;
+  while (i < line.length) {
+    const char = line.charAt(i);
+    if (i === linkTailStart) {
+      set(linkTailStart, linkTailEnd, DELIMITER);
+      i = linkTailEnd;
+      continue;
+    }
+    if (
+      char === "\\" &&
+      i + 1 < line.length &&
+      ESCAPABLE.test(line.charAt(i + 1))
+    ) {
+      set(i, i + 1, DELIMITER);
+      i += 2;
+      continue;
+    }
+    if (char === "`") {
+      let length = 1;
+      while (line[i + length] === "`") length++;
+      let close = -1;
+      for (let k = i + length; k < line.length; k++) {
+        if (line[k] !== "`") continue;
+        let closeLength = 1;
+        while (line[k + closeLength] === "`") closeLength++;
+        if (closeLength === length) {
+          close = k;
+          break;
+        }
+        k += closeLength - 1;
+      }
+      if (close !== -1) {
+        set(i, i + length, DELIMITER);
+        set(i + length, close, CODE);
+        set(close, close + length, DELIMITER);
+        i = close + length;
+        continue;
+      }
+      i += length;
+      continue;
+    }
+    if (char === "[") {
+      LINK_SOURCE.lastIndex = i;
+      const link = LINK_SOURCE.exec(line);
+      if (link) {
+        set(i, i + 1, DELIMITER);
+        linkTailStart = i + 1 + (link[1] ?? "").length;
+        linkTailEnd = i + link[0].length;
+        set(i + 1, linkTailStart, LINK);
+      }
+      i++;
+      continue;
+    }
+    if (
+      char === "h" &&
+      (i === contentStart || !/\w/.test(line.charAt(i - 1)))
+    ) {
+      URL_SOURCE.lastIndex = i;
+      const url = URL_SOURCE.exec(line);
+      if (url) {
+        const length = url[0].replace(URL_TRAILING, "").length;
+        set(i, i + length, LINK);
+        i += length;
+        continue;
+      }
+    }
+    if (char === "*" || char === "_" || char === "~") {
+      let length = 1;
+      while (line[i + length] === char) length++;
+      const previous = i > contentStart ? line[i - 1] : undefined;
+      const next = line[i + length];
+      const left =
+        !isSpace(next) &&
+        (!isPunctuation(next) || isSpace(previous) || isPunctuation(previous));
+      const right =
+        !isSpace(previous) &&
+        (!isPunctuation(previous) || isSpace(next) || isPunctuation(next));
+      // `_` inside a word is text, so snake_case names stay plain.
+      const word = char === "_";
+      if (char !== "~" || length === 2) {
+        runs.push({
+          char,
+          start: i,
+          length,
+          closed: 0,
+          opened: 0,
+          canOpen: left && (!word || !right || isPunctuation(previous)),
+          canClose: right && (!word || !left || isPunctuation(next)),
+        });
+      }
+      i += length;
+      continue;
+    }
+    i++;
+  }
+
+  const openers: DelimiterRun[] = [];
+  for (const closer of runs) {
+    while (closer.canClose && remaining(closer) > 0) {
+      let index = openers.length - 1;
+      let opener = openers[index];
+      while (opener && !pairs(opener, closer)) opener = openers[--index];
+      if (!opener) break;
+      const size =
+        closer.char === "~" ||
+        (remaining(opener) >= 2 && remaining(closer) >= 2)
+          ? 2
+          : 1;
+      const openEnd = opener.start + opener.length - opener.opened;
+      const closeStart = closer.start + closer.closed;
+      let style = ITALIC;
+      if (closer.char === "~") style = STRIKE;
+      else if (size === 2) style = closer.char === "_" ? UNDERLINE : BOLD;
+      set(openEnd - size, openEnd, DELIMITER);
+      set(openEnd, closeStart, style);
+      set(closeStart, closeStart + size, DELIMITER);
+      opener.opened += size;
+      closer.closed += size;
+      openers.length = remaining(opener) > 0 ? index + 1 : index;
+    }
+    if (closer.canOpen && remaining(closer) > 0) openers.push(closer);
+  }
+}
+
+/** The marks of each UTF-16 unit of `text`. Read one with `markName`. */
+export function inlineMarks(text: string): Uint16Array {
+  const flags = new Uint16Array(text.length);
+  let offset = 0;
+  const lines = text.split("\n").map((line) => {
+    const start = offset;
+    offset += line.length + 1;
+    return { line, start, end: start + line.length };
+  });
+  for (let n = 0; n < lines.length; n++) {
+    const current = lines[n];
+    if (!current) continue;
+    const fence = FENCE_OPEN.exec(current.line)?.[1];
+    if (fence) {
+      const closeIndex = lines.findIndex(({ line }, m) => {
+        const ticks = m > n ? FENCE_CLOSE.exec(line)?.[1] : undefined;
+        return !!ticks && ticks.length >= fence.length;
+      });
+      const close = lines[closeIndex];
+      if (close) {
+        flags.fill(DELIMITER, current.start, current.end);
+        for (const inner of lines.slice(n + 1, closeIndex)) {
+          flags.fill(CODE, inner.start, inner.end);
+        }
+        flags.fill(DELIMITER, close.start, close.end);
+        n = closeIndex;
+        continue;
+      }
+    }
+    markLine(current.line, current.start, flags);
+  }
+  return flags;
+}
+
+export type ListBreak =
+  | { kind: "continue"; marker: string }
+  | { kind: "exit"; length: number };
+
+/** What a line break does at `column` of `line`: start the next list item,
+ * leave the list from an empty item, or null for a plain break. An ordered
+ * list starts at any number. */
+export function listBreak(line: string, column: number): ListBreak | null {
+  const match = LIST_ITEM.exec(line);
+  if (!match || column < match[0].length) return null;
+  if (line.slice(match[0].length).trim() === "") {
+    return { kind: "exit", length: line.length };
+  }
+  const [, indent, bullet, number] = match;
+  const next = bullet ?? `${Number(number) + 1}.`;
+  return { kind: "continue", marker: `${indent}${next} ` };
+}
+
+const MARK_ATTRIBUTE = "data-md";
+
+function isMarkSpan(element: Element): boolean {
+  return (
+    element.tagName === "SPAN" &&
+    !!element.getAttribute(MARK_ATTRIBUTE) &&
+    !element.hasAttribute("style") &&
+    element.childNodes.length === 1 &&
+    element.firstChild?.nodeType === Node.TEXT_NODE
+  );
+}
+
+interface FlatText {
+  /** One unit per character, `\n` per `<br>` and one placeholder per tile:
+   * the units of `boundaryToFlatOffset`. */
+  text: string;
+  nodes: { node: Text; start: number }[];
+  /** Offsets where a block element starts a line with no unit of its own. */
+  breaks: number[];
+  /** Inline elements that are not ours, such as the `<b>` or styled `<span>`
+   * a browser adds when it merges lines. */
+  strays: Element[];
+}
+
+function flatten(root: HTMLElement): FlatText {
+  const flat: FlatText = { text: "", nodes: [], breaks: [], strays: [] };
+  function walk(parent: Node) {
+    parent.childNodes.forEach((child, index) => {
+      if (child.nodeType === Node.TEXT_NODE) {
+        flat.nodes.push({ node: child as Text, start: flat.text.length });
+        flat.text += child.textContent ?? "";
+        return;
+      }
+      if (child.nodeType !== Node.ELEMENT_NODE) return;
+      const element = child as Element;
+      if (element.hasAttribute("data-rich-tile")) {
+        flat.text += TILE;
+      } else if (element.tagName === "BR") {
+        flat.text += "\n";
+      } else {
+        if (BLOCK_TAGS.has(element.tagName)) {
+          if (index > 0) flat.breaks.push(flat.text.length);
+        } else if (!isMarkSpan(element)) {
+          flat.strays.push(element);
+        }
+        walk(element);
+      }
+    });
+  }
+  walk(root);
+  return flat;
+}
+
+function flatMarks({ text, breaks }: FlatText): Uint16Array {
+  if (!breaks.length) return inlineMarks(text);
+  const flags = new Uint16Array(text.length);
+  let from = 0;
+  for (const to of [...breaks, text.length]) {
+    flags.set(inlineMarks(text.slice(from, to)), from);
+    from = to;
+  }
+  return flags;
+}
+
+interface MarkRun {
+  name: string;
+  text: string;
+}
+
+interface DirtyNode {
+  /** The text node, or the mark span around it. */
+  target: ChildNode;
+  runs: MarkRun[];
+}
+
+function dirtyNodes(flat: FlatText): DirtyNode[] {
+  const flags = flatMarks(flat);
+  const dirty: DirtyNode[] = [];
+  for (const { node, start } of flat.nodes) {
+    const text = node.data;
+    if (!text) continue;
+    const runs: MarkRun[] = [];
+    let runStart = 0;
+    for (let k = 1; k <= text.length; k++) {
+      if (k < text.length && flags[start + k] === flags[start + runStart]) {
+        continue;
+      }
+      runs.push({
+        name: markName(flags[start + runStart] ?? 0),
+        text: text.slice(runStart, k),
+      });
+      runStart = k;
+    }
+    const parent = node.parentElement;
+    const span = parent && isMarkSpan(parent) ? parent : null;
+    const current = span?.getAttribute(MARK_ATTRIBUTE) ?? "";
+    if (runs.length === 1 && runs[0]?.name === current) continue;
+    dirty.push({ target: span ?? node, runs });
+  }
+  return dirty;
+}
+
+interface FlatSelection {
+  start: number;
+  end: number;
+}
+
+function selectionOffsets(root: HTMLElement): FlatSelection | null {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return null;
+  const range = selection.getRangeAt(0);
+  if (
+    !root.contains(range.startContainer) ||
+    !root.contains(range.endContainer)
+  ) {
+    return null;
+  }
+  return {
+    start: boundaryToFlatOffset(root, range.startContainer, range.startOffset),
+    end: boundaryToFlatOffset(root, range.endContainer, range.endOffset),
+  };
+}
+
+function flatRange(root: HTMLElement, start: number, end: number): Range {
+  const from = resolveFlatOffset(root, start);
+  const to = end === start ? from : resolveFlatOffset(root, end);
+  const range = document.createRange();
+  range.setStart(from.node, from.offset);
+  range.setEnd(to.node, to.offset);
+  return range;
+}
+
+function selectOffsets(root: HTMLElement, start: number, end: number): void {
+  const selection = window.getSelection();
+  if (!selection) return;
+  selection.removeAllRanges();
+  selection.addRange(flatRange(root, start, end));
+}
+
+/**
+ * Wraps the text of each mark in `root` in a `<span data-md>`, and removes
+ * the wrappers that no longer match. The text does not change, so the caret
+ * keeps its offset. A DOM that is already correct is left alone.
+ */
+export function decorateMarks(root: HTMLElement): void {
+  let flat = flatten(root);
+  let dirty = dirtyNodes(flat);
+  if (!flat.strays.length && !dirty.length) return;
+
+  const selection = selectionOffsets(root);
+  if (flat.strays.length) {
+    for (const stray of flat.strays) stray.replaceWith(...stray.childNodes);
+    flat = flatten(root);
+    dirty = dirtyNodes(flat);
+  }
+  for (const { target, runs } of dirty) {
+    const fragment = document.createDocumentFragment();
+    for (const run of runs) {
+      if (!run.name) {
+        fragment.append(run.text);
+        continue;
+      }
+      const span = document.createElement("span");
+      span.setAttribute(MARK_ATTRIBUTE, run.name);
+      span.textContent = run.text;
+      fragment.append(span);
+    }
+    target.replaceWith(fragment);
+  }
+  root.normalize();
+  if (selection) selectOffsets(root, selection.start, selection.end);
+}
+
+function insertFlat(root: HTMLElement, offset: number, text: string): void {
+  flatRange(root, offset, offset).insertNode(document.createTextNode(text));
+}
+
+function runLength(text: string, from: number, step: 1 | -1, char: string) {
+  let length = 0;
+  for (let k = from; text[k] === char; k += step) length++;
+  return length;
+}
+
+/**
+ * Puts `delimiter` around the selection, or removes the pair that is around
+ * it. With a caret, it inserts an empty pair around the caret. Returns false
+ * when the selection is not in `root`.
+ */
+export function toggleMark(root: HTMLElement, delimiter: string): boolean {
+  const selection = selectionOffsets(root);
+  if (!selection) return false;
+  const { text } = flatten(root);
+  let { start, end } = selection;
+  // A delimiter beside a space does not open or close a mark.
+  while (start < end && /\s/.test(text.charAt(start))) start++;
+  while (end > start && /\s/.test(text.charAt(end - 1))) end--;
+
+  const size = delimiter.length;
+  const char = delimiter.charAt(0);
+  const before = runLength(text, start - 1, -1, char);
+  const after = runLength(text, end, 1, char);
+  // One `*` of a `**` pair belongs to bold, not to italic.
+  const sharesBold =
+    size === 1 && char === "*" && (before === 2 || after === 2);
+  if (before >= size && after >= size && !sharesBold) {
+    flatRange(root, end, end + size).deleteContents();
+    flatRange(root, start - size, start).deleteContents();
+    selectOffsets(root, start - size, end - size);
+    return true;
+  }
+  if (
+    end - start >= 2 * size &&
+    text.startsWith(delimiter, start) &&
+    text.startsWith(delimiter, end - size)
+  ) {
+    flatRange(root, end - size, end).deleteContents();
+    flatRange(root, start, start + size).deleteContents();
+    selectOffsets(root, start, end - 2 * size);
+    return true;
+  }
+  insertFlat(root, end, delimiter);
+  insertFlat(root, start, delimiter);
+  selectOffsets(root, start + size, end + size);
+  return true;
+}
+
+/**
+ * Handles a line break when the caret is in a list item: it starts the next
+ * item, or removes the marker of an empty item. Returns false, and changes
+ * nothing, for any other line.
+ */
+export function breakListLine(root: HTMLElement): boolean {
+  const selection = selectionOffsets(root);
+  if (!selection || selection.start !== selection.end) return false;
+  const caret = selection.start;
+  const { text, breaks } = flatten(root);
+
+  let lineStart = caret === 0 ? 0 : text.lastIndexOf("\n", caret - 1) + 1;
+  let lineEnd = text.indexOf("\n", caret);
+  if (lineEnd === -1) lineEnd = text.length;
+  for (const at of breaks) {
+    if (at <= caret && at > lineStart) lineStart = at;
+    if (at > caret && at < lineEnd) lineEnd = at;
+  }
+
+  const result = listBreak(text.slice(lineStart, lineEnd), caret - lineStart);
+  if (!result) return false;
+  if (result.kind === "continue") {
+    insertFlat(root, caret, `\n${result.marker}`);
+    const next = caret + 1 + result.marker.length;
+    selectOffsets(root, next, next);
+    return true;
+  }
+  flatRange(root, lineStart, lineStart + result.length).deleteContents();
+  // The last line needs a `<br>` to keep its height once it is empty.
+  if (lineStart > 0 && lineEnd === text.length) {
+    root.append(document.createElement("br"));
+  }
+  selectOffsets(root, lineStart, lineStart);
+  return true;
+}
