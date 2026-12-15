@@ -93,7 +93,7 @@ Load `<script src="/widget-libs/d3.js"></script>` for treemaps, Sankey layouts t
 - Content is markup: the `h3` title, the `label` line and every text that does not depend on the layout. Then an `svg` with a `viewBox`, `width="100%"`, `role="img"`, `<title>` and `<desc>`. Then the data in its own script, then the library tag and the layout script. The reader sees the title and the scope while the layout loads.
 - Size the `viewBox` 680 wide, so its text renders at true size, and as high as the drawing. The SVG keeps its own `viewBox`.
 - D3 writes SVG, so CSS variables style it directly and theme changes need no redraw: `.attr("fill", "var(--tone-fill)")`.
-- D3 axes take the interface font and muted color from the theme. Remove the axis line of a value axis with `.call((g) => g.select(".domain").remove())`, so the grid lines carry the scale.
+- D3 axes draw in the interface font, with tick text at 11px in the text color. For 12px muted ticks, call `.call((g) => g.selectAll("text").attr("font-size", 12))` and set `.attr("color", "var(--color-text-muted)")` on the axis group. Remove the axis line of a value axis with `.call((g) => g.select(".domain").remove())`, so the grid lines carry the scale.
 - Keep strokes inside the view: inset shapes at the edges by half their stroke width.
 - Tooltips are HTML elements positioned over the SVG, in a `card` with a `--color-background` fill. Every value in a tooltip is also readable without it: in a label, the table view or the reply.
 - **Maps.** The frame cannot load map borders. Show regional data as sorted bars, or as a tile grid of regions (one equal square per region, placed roughly where it lies). A hand-drawn schematic map has "Schematic" in its label line.

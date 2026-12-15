@@ -23,7 +23,7 @@ Each chart sits in a `card`:
 
 1. An `h3` title that states the subject or the finding: "Revenue by quarter", "Support load peaks on Mondays".
 2. A `label` line under it with the unit and the scope: "USD thousands, fiscal 2026". When the values are estimates, it says so.
-3. A `chart` area that holds the canvas: a wrapper with a fixed height, 260px by default. Set another height on the area with `style="height: 320px"`; the canvas fills it.
+3. A `chart` area that holds the canvas: a wrapper with a fixed height, 260px by default. Set another height on the area with `style="height: 320px"`; the canvas fills it. A canvas straight in a card also works, at its own `style="height"` or 260px, but the `chart` area is the normal way.
 
 The frame puts a chart and table switch at the top right of a card that holds a chart. Keep the title short, so it leaves about 72px free at the right. The table view comes for free: it lists each category with one column per dataset, from the chart's own data. Give every dataset a `label`, and put the unit in the label line, because the table shows plain numbers. The switch needs the canvas in the `chart` area inside the card, and 1–40 category labels.
 
@@ -85,7 +85,7 @@ The theme gives every chart the Onyx look:
 
 - **Horizontal bars.** `indexAxis: "y"`, and `scales: { x: { beginAtZero: true } }`. Sort the data before you pass it in.
 - **Stacked bars.** `scales: { x: { stacked: true }, y: { stacked: true } }`. Put the largest part at the base.
-- **Time series.** Category labels such as "Jan" or "W14" suit regular steps. For dates at uneven steps, use the time scale: data points `{ x: "2026-03-01", y: 4 }` and `scales: { x: { type: "time", time: { unit: "month" } } }`. For long series, set `ticks: { maxTicksLimit: 8 }` on the x axis.
+- **Time series.** Category labels such as "Jan" or "W14" suit regular steps. For dates at uneven steps, use the time scale: load `<script src="/widget-libs/chartjs-adapter-date-fns.js"></script>` after the Chart.js tag, then give data points `{ x: "2026-03-01", y: 4 }` and `scales: { x: { type: "time", time: { unit: "month" } } }`. For long series, set `ticks: { maxTicksLimit: 8 }` on the x axis.
 - **Area.** One series with `fill: true`. For several series, use lines; stacked areas hide the lower series.
 - **Scatter and bubble.** Pad both scales, so points at the edge stay whole: `grace: "10%"` on each linear scale. A scatter chart has no category labels, so it has no table view.
 - **Target or average line.** A line dataset with the same value at each label: `borderDash: [6, 4]`, `borderColor: "var(--color-text-muted)"`, `borderWidth: 1.5`, `pointRadius: 0`, `fill: false`, and a label with the value, such as "Target 55".

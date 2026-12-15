@@ -1,6 +1,6 @@
 ## Module: diagram
 
-A diagram is one SVG drawing of boxes, zones and the links between them. You place the boxes on a grid; the frame centers their text, routes every named link around the boxes, places link labels and trims the view to the content.
+A diagram is one SVG drawing of boxes, zones and the links between them. You place the boxes on a grid; the frame centers their text, routes every named link around the boxes, places link labels and trims empty bands above and below the content.
 
 ### Mermaid or show_widget
 
@@ -51,7 +51,7 @@ Every streamed element is final. To change the layout, call `show_widget` again 
 ```
 
 - The `viewBox` is 680 wide. In the column, one unit is about one pixel, so the font sizes in this module are real sizes.
-- `H` is the bottom of the lowest box, zone or text plus 24. When the code completes, the frame trims empty bands around the content; it keeps the scale.
+- `H` is the bottom of the lowest box, zone or text plus 24. The frame keeps the view's width and scale; it trims an empty band at the top as soon as content shows, and one at the bottom when the code completes.
 - Keep every coordinate at 0 or more, and the content between x = 20 and x = 660.
 - The SVG has no background: it sits on the chat background.
 
@@ -68,7 +68,7 @@ Every streamed element is final. To change the layout, call `show_widget` again 
 - A `node` group has an `id`, one `rect` with `x`, `y`, `width` and `height`, and one or two `text` elements without coordinates. The frame centers the texts in the box as one block.
 - The first text is the name, in the tone's text color. The second is the note: 12px, muted.
 - A box with a name only is 44 high; a box with a name and a note is 56 high. All boxes of one diagram have one width, and boxes of one kind have one height.
-- The frame draws the box: a 10px corner radius, a 1px line and the fill. Set its color with a `tone-N` class on the group. A `node` without a tone is neutral: the background fill with a `--color-series-muted` line.
+- The frame draws the box: a 10px corner radius, a 1px line and the fill. Set its color with a `tone-N` class on the group. A `node` without a tone is neutral: the background fill with a `--color-series-muted` line. A `fill`, `stroke` or `rx` attribute that you set on the rect wins over these defaults.
 - A node with `onclick="sendPrompt('Explain the API layer')"` shows a pointer and dims on hover. Make the main nodes clickable when the user can learn more about each one.
 
 ### Edges

@@ -61,7 +61,7 @@ Build the palette from the theme, so the piece fits Onyx in both modes:
 
 - Size the canvas to its container and to `devicePixelRatio`, so it stays sharp: set `canvas.width = clientWidth * dpr` and `canvas.height = clientHeight * dpr`, then `ctx.scale(dpr, dpr)`.
 - Give the canvas its height in CSS (`style="width: 100%; height: 300px; display: block"`), with `role="img"` and an `aria-label` that describes the picture.
-- Colors are CSS strings, as in CSS: variables, tone variables, `color-mix()` and `light-dark()`, such as `ctx.fillStyle = "var(--color-series-2)"`. The frame resolves them for the current mode.
+- Colors are CSS strings, as in CSS: variables, `color-mix()`, `light-dark()`, and tone variables when the canvas sits in a `tone-N` element, such as `ctx.fillStyle = "var(--color-series-2)"`. The frame resolves them for the current mode.
 - Redraw in `window.onyx.onThemeChange(draw)` and in a `ResizeObserver` on the canvas.
 - Text on a canvas takes the font family from the theme: `` ctx.font = `500 14px ${onyx.theme.variables["--font-sans"]}` ``.
 

@@ -103,7 +103,8 @@ Content that a script reveals later is invisible while the visual streams, so wr
 ## Layout and size
 
 - **Width.** The column is about 680–760px wide on a desktop and down to about 340px on a phone. Lay out with flex or CSS grid, with `minmax(0, 1fr)` columns, so the layout wraps on narrow screens.
-- **SVG width.** A `viewBox` 680 units wide draws at about 1:1 in the column, so its font sizes are real sizes. A diagram (nodes and edges) has its view trimmed of empty bands when the code completes. Every other SVG keeps its own `viewBox`: set it to the extent of the drawing.
+- **SVG attributes.** Attributes that you set on SVG elements (`fill`, `stroke`, `rx`, font size and weight, `text-anchor`, markers) win over the frame's defaults. Plain shapes and text without them keep the Onyx look.
+- **SVG width.** A `viewBox` 680 units wide draws at about 1:1 in the column, so its font sizes are real sizes. A diagram (nodes and edges) keeps the width of its view; the frame trims only empty bands at the top and bottom. Every other SVG keeps its own `viewBox`: set it to the extent of the drawing.
 - **Height.** The frame grows to the content: from 80 to 1600px. Past 1600px the frame scrolls, so keep each visual shorter and split a long one into two.
 - **Flow.** The frame measures the body, which contains its floats. Elements in the flow and floats add height; fixed and absolutely positioned boxes add none. Build a menu or a modal as an in-flow block.
 - **Background.** The frame is transparent over the chat background. The outermost element has no fill; cards and tiles give structure.
@@ -153,7 +154,7 @@ Onyx sets these CSS variables on `:root` and updates them live when the user swi
 - Text on an accent fill takes `--color-on-accent`. Text on a tone fill takes `--tone-text`.
 - **Dark mode test.** Before you call, picture the background as near black, then as near white. Every text, line and fill must still read in both.
 - CSS and SVG update by themselves when the mode changes, and Chart.js charts redraw. A canvas that you draw yourself redraws in `window.onyx.onThemeChange(callback)`. `window.onyx.theme` gives `{ mode, variables }` now.
-- A canvas accepts the same colors as CSS: variables, tone variables, `color-mix()` and `light-dark()`, such as `ctx.fillStyle = "var(--color-series-1)"`. A canvas font takes the family name: `` ctx.font = `500 13px ${onyx.theme.variables["--font-sans"]}` ``.
+- A canvas accepts the same colors as CSS: variables, `color-mix()`, `light-dark()`, and tone variables when the canvas sits in a `tone-N` element, such as `ctx.fillStyle = "var(--color-series-1)"`. The frame resolves them where the canvas sits, for the current mode. A canvas font takes the family name: `` ctx.font = `500 13px ${onyx.theme.variables["--font-sans"]}` ``.
 
 ## Color by meaning
 
@@ -209,7 +210,8 @@ The Tabler outline icon font loads when the visual first uses its classes: `<i c
 
 - The visual runs offline in a sandboxed frame. Put all data in the code, and show images as inline SVG or `data:` URLs.
 - Onyx serves two libraries. Load them with these exact tags, before the scripts that use them:
-  - `<script src="/widget-libs/chart.js"></script>` for charts (Chart.js 4, global `Chart`, with a date adapter for time scales).
+  - `<script src="/widget-libs/chart.js"></script>` for charts (Chart.js 4, global `Chart`).
+  - `<script src="/widget-libs/chartjs-adapter-date-fns.js"></script>` after Chart.js, for a time axis.
   - `<script src="/widget-libs/d3.js"></script>` for custom data visuals and layouts (D3 7, global `d3`).
 - Network requests are not available, so write small helpers yourself.
 - State lives in script variables for the life of the visual. Messages and confirmations show inline in the visual. Buttons act through click handlers on `<button type="button">`.
