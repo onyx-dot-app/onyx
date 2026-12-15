@@ -44,8 +44,8 @@ export function editorManifest(
   return null;
 }
 
-/** The value of a string field of a plugin.json text. Null when the text is
- * not a JSON object, so a field for it cannot be edited. */
+/** The value of a string field of a plugin.json text, empty when the field
+ * is missing or not a string. Null when the text is not a JSON object. */
 export function manifestField(text: string, field: string): string | null {
   const parsed = parseManifest(text);
   if (parsed === null) return null;

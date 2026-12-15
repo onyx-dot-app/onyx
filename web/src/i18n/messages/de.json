@@ -17136,7 +17136,7 @@
         "commands": "Befehle in commands/'<name>'.md, die als Skills mit dem Namen command-'<name>' geladen werden",
         "mcp": "MCP-Server in .mcp.json oder plugin.json",
         "hooks": "Hooks in hooks/hooks.json oder plugin.json, für die Ereignisse und Typen, die Onyx ausführt",
-        "other": "Onyx verwendet keine Agenten, LSP-Server, Ausgabestile und anderen Teile."
+        "other": "Onyx verwendet keine Agenten, LSP-Server, Ausgabestile, ausführbaren Dateien, Themes oder Monitore."
       },
       "skillOnly": {
         "title": "Dieser Upload ist ein Skill",
@@ -17182,7 +17182,7 @@
         "newPlugin": "{name} hinzugefügt.",
         "newVersion": "{name} auf Onyx-Version {version} aktualisiert.",
         "unchanged": "Keine Änderungen. {name} ist bereits auf Onyx-Version {version}.",
-        "newVersionUnpublished": "{name} wurde als Onyx-Version {version} gespeichert. Die Organisation verwendet weiter Version {published}. Veröffentlichen Sie das Update auf dem Tab Versionen."
+        "newVersionUnpublished": "{name} wurde als Onyx-Version {version} gespeichert. Die Organisation verwendet weiter Version {published}. Zum Veröffentlichen des Updates dient der Tab Versionen."
       }
     },
     "turnOn": {
@@ -17446,7 +17446,7 @@
         "placeholder": "Zum Beispiel skills/review/SKILL.md",
         "button": "Datei hinzufügen",
         "errors": {
-          "invalid": "Geben Sie einen Pfad wie skills/review/SKILL.md ein, ohne leere Teile und ohne „..“.",
+          "invalid": "Geben Sie einen Pfad wie skills/review/SKILL.md ein. Verwenden Sie / zwischen Ordnern, ohne leere Teile, „.“ oder „..“.",
           "duplicate": "Eine Datei mit diesem Pfad ist schon vorhanden.",
           "reserved": "Onyx schreibt den Ordner onyx-commands selbst. Wählen Sie einen anderen Ordner."
         }
@@ -17455,7 +17455,8 @@
       "fileText": "Text von {path}",
       "notText": "Diese Datei ist kein Text oder größer als 1 MB. Beim Speichern bleibt sie unverändert.",
       "loadFailed": "Die Dateien dieses Plugins konnten nicht geladen werden.",
-      "packFailed": "Die Dateien konnten nicht vorbereitet werden."
+      "packFailed": "Die Dateien konnten nicht vorbereitet werden.",
+      "resizeFiles": "Größe der Dateiliste ändern"
     }
   },
   "integrations": {

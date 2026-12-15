@@ -527,7 +527,7 @@ test("the page says which parts of a plugin Onyx uses, commands and hooks includ
   expect(screen.getByText(/^Hooks in hooks\/hooks\.json/)).toBeVisible();
   expect(
     screen.getByText(
-      "Onyx does not use agents, LSP servers, output styles or the other parts."
+      "Onyx does not use agents, LSP servers, output styles, executables, themes or monitors."
     )
   ).toBeVisible();
 });

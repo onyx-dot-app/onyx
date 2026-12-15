@@ -743,6 +743,7 @@ export default function MemberPluginDetailPage({
       navigation.go(listHref, { replace: true });
   }
 
+  const currentVersionId = skill?.current_version_id ?? null;
   const menu: DropdownMenuItem[] = [
     // Only an admin opens the admin panel's plugin pages.
     ...(panel === "customize" && isAdmin && canEdit
@@ -767,6 +768,11 @@ export default function MemberPluginDetailPage({
             onSelect: () =>
               navigation.go(uploadPluginVersionHref(pluginId, panel)),
           },
+        ]
+      : []),
+    // The editor opens the files of the current version.
+    ...(canEdit && isPlugin && !skill.content_locked && currentVersionId
+      ? [
           {
             kind: "action" as const,
             id: "edit-files",
@@ -817,8 +823,8 @@ export default function MemberPluginDetailPage({
       <UploadPluginFlow
         pluginId={pluginId}
         editor={
-          searchParams.get("upload") === PLUGIN_FILE_EDITOR
-            ? { versionId: skill?.current_version_id ?? null }
+          searchParams.get("upload") === PLUGIN_FILE_EDITOR && currentVersionId
+            ? { kind: "edit", versionId: currentVersionId }
             : undefined
         }
         onClose={() => navigation.go(base)}

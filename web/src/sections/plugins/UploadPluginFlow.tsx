@@ -15,16 +15,15 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import type { PluginUploadResult } from "@/lib/skills/api";
 import type { CreatePageChrome } from "@/sections/customize/CustomizePanel";
 import { isCustomSkill } from "@/lib/plugins/directory";
-import { hasUnpublishedChanges } from "@/lib/skills/sharing";
 import ComposePluginForm from "@/sections/plugins/ComposePluginForm";
 import { UploadPluginForm } from "@/sections/plugins/UploadPluginForm";
 
 interface UploadPluginFlowProps {
   /** Upload a new version of this plugin. */
   pluginId?: string;
-  /** Write the files in the editor instead of an upload. For a new version
-   * the editor starts from the files of `versionId`. */
-  editor?: { versionId: string | null };
+  /** Write the files in the editor instead of an upload: a plugin from the
+   * starter files, or a version of `pluginId` from the files of `versionId`. */
+  editor?: { kind: "create" } | { kind: "edit"; versionId: string };
   onClose: () => void;
   page: CreatePageChrome;
 }
@@ -63,17 +62,17 @@ export default function UploadPluginFlow({
         name: target.plugin_name,
         version: target.version_number,
       };
+      const published = isCustomSkill(plugin)
+        ? plugin.published_version_number
+        : null;
       if (unchanged) {
         toast.info(uploadCopy("saved.unchanged", values));
       } else if (target.kind === "new_plugin") {
         toast.success(uploadCopy("saved.newPlugin", values));
-      } else if (isCustomSkill(plugin) && hasUnpublishedChanges(plugin)) {
+      } else if (published !== null && target.version_number > published) {
         // The organization runs the published version until a publish.
         toast.info(
-          uploadCopy("saved.newVersionUnpublished", {
-            ...values,
-            published: plugin.published_version_number ?? 0,
-          })
+          uploadCopy("saved.newVersionUnpublished", { ...values, published })
         );
       } else {
         toast.success(uploadCopy("saved.newVersion", values));
@@ -87,7 +86,7 @@ export default function UploadPluginFlow({
   return (
     <ComposePluginForm
       editing={
-        pluginId && editor.versionId
+        pluginId && editor.kind === "edit"
           ? { pluginId, versionId: editor.versionId }
           : undefined
       }

@@ -387,6 +387,22 @@ describe("reading the text of an added skill file", () => {
 });
 
 describe("the file editor's bundle", () => {
+  it("writes a text file that the editor did not change with its saved bytes", async () => {
+    // A byte order mark and CRLF line ends do not survive as text.
+    const bytes = new Uint8Array([0xef, 0xbb, 0xbf, 0x61, 0x0d, 0x0a, 0x62]);
+    const first = await packageBundleFiles("kit.zip", [
+      { path: "notes.md", data: new Blob([bytes]) },
+    ]);
+    const [read] = await readBundleFiles(first.file, () => false);
+    expect(read).toMatchObject({ path: "notes.md", text: "a\r\nb" });
+
+    const again = await packageBundleFiles("kit.zip", read ? [read] : []);
+    const reader = new ZipReader(new BlobReader(again.file));
+    const [entry] = await reader.getEntries();
+    expect(entry && !entry.directory && entry.uncompressedSize).toBe(7);
+    await reader.close();
+  });
+
   it("packs the files into a ZIP that reads back the same, without skipped paths", async () => {
     const binary = new Blob([new Uint8Array([0, 1, 2, 0])]);
     const packed = await packageBundleFiles("kit.zip", [
@@ -406,7 +422,7 @@ describe("the file editor's bundle", () => {
       "assets/logo.bin",
       "skills/a/SKILL.md",
     ]);
-    expect(files[0]).toEqual({
+    expect(files[0]).toMatchObject({
       path: ".claude-plugin/plugin.json",
       text: '{"name": "kit"}',
     });

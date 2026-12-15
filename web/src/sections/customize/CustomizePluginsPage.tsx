@@ -214,7 +214,7 @@ export default function CustomizePluginsPage() {
     return (
       <UploadPluginFlow
         editor={
-          createSource === PLUGIN_FILE_EDITOR ? { versionId: null } : undefined
+          createSource === PLUGIN_FILE_EDITOR ? { kind: "create" } : undefined
         }
         onClose={() => navigation.go(pluginsHref(panel))}
         page={{ back: <BackLink {...pluginsBack} /> }}

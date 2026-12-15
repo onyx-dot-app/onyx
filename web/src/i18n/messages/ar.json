@@ -17136,7 +17136,7 @@
         "commands": "الأوامر في commands/'<name>'.md، وتُحمَّل كمهارات باسم command-'<name>'",
         "mcp": "خوادم MCP في ‎.mcp.json أو plugin.json",
         "hooks": "الخطافات في hooks/hooks.json أو plugin.json، للأحداث والأنواع التي تشغّلها Onyx",
-        "other": "لا تستخدم Onyx الوكلاء ولا خوادم LSP ولا أنماط الإخراج ولا الأجزاء الأخرى."
+        "other": "لا تستخدم Onyx الوكلاء ولا خوادم LSP ولا أنماط الإخراج ولا الملفات التنفيذية ولا السمات ولا المراقبات."
       },
       "skillOnly": {
         "title": "هذا الملف المرفوع مهارة",
@@ -17182,7 +17182,7 @@
         "newPlugin": "تمت إضافة {name}.",
         "newVersion": "تم تحديث {name} إلى إصدار Onyx {version}.",
         "unchanged": "لا توجد تغييرات. {name} بالفعل على إصدار Onyx {version}.",
-        "newVersionUnpublished": "حُفظت {name} كإصدار Onyx رقم {version}. ما زالت المؤسسة تستخدم الإصدار {published}. انشر التحديث في تبويب الإصدارات."
+        "newVersionUnpublished": "حُفظت {name} كإصدار Onyx رقم {version}. ما زالت المؤسسة تستخدم الإصدار {published}. لنشر التحديث استخدم تبويب الإصدارات."
       }
     },
     "turnOn": {
@@ -17446,7 +17446,7 @@
         "placeholder": "مثال: skills/review/SKILL.md",
         "button": "إضافة ملف",
         "errors": {
-          "invalid": "اكتب مسارًا مثل skills/review/SKILL.md، بلا أجزاء فارغة وبلا «..».",
+          "invalid": "اكتب مسارًا مثل skills/review/SKILL.md. استخدم / بين المجلدات، بلا أجزاء فارغة وبلا «.» أو «..».",
           "duplicate": "يوجد ملف بهذا المسار.",
           "reserved": "تكتب Onyx مجلد onyx-commands بنفسها. اختر مجلدًا آخر."
         }
@@ -17455,7 +17455,8 @@
       "fileText": "نص {path}",
       "notText": "هذا الملف ليس نصًا أو أكبر من 1 ميغابايت. يبقى كما هو عند الحفظ.",
       "loadFailed": "تعذّر تحميل ملفات هذه الإضافة.",
-      "packFailed": "تعذّر تجهيز الملفات."
+      "packFailed": "تعذّر تجهيز الملفات.",
+      "resizeFiles": "تغيير حجم قائمة الملفات"
     }
   },
   "integrations": {

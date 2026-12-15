@@ -432,7 +432,10 @@ test("the owner shares, uploads a new version and deletes the plugin from its pa
   expect(
     await screen.findByRole("menuitem", { name: "Upload New Version" })
   ).toBeInTheDocument();
-  expect(screen.getByRole("menuitem", { name: "Edit Files" })).toBeVisible();
+  // The fixture has no current version, so the editor has no files to open.
+  expect(
+    screen.queryByRole("menuitem", { name: "Edit Files" })
+  ).not.toBeInTheDocument();
   await user.click(screen.getByRole("menuitem", { name: "Delete Plugin" }));
   const dialog = await screen.findByRole("dialog");
   await user.click(within(dialog).getByRole("button", { name: "Delete" }));
@@ -642,6 +645,22 @@ test("the new version page has a link back to the plugin in place of a trail", a
   expect(
     within(screen.getByLabelText("admin-page-title")).queryByRole("link")
   ).not.toBeInTheDocument();
+});
+
+test("an owner of a plugin with a current version gets Edit Files", async () => {
+  window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
+  const plugin = versionedPlugin("OWNER");
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [plugin] },
+    [`/api/plugins/${PLUGIN_ID}`]: plugin,
+  });
+  render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+  const user = setupUser();
+
+  await user.click(await screen.findByRole("button", { name: "More actions" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Edit Files" }));
+
+  expect(window.location.search).toBe("?upload=files");
 });
 
 test("a user who cannot edit the plugin gets no Files tab", async () => {

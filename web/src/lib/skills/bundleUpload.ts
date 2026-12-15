@@ -394,9 +394,10 @@ function shownText(bytes: Uint8Array): string | null {
 }
 
 /** One file of a bundle in a file editor. A file that is not text, or is
- * larger than 1 MB, keeps its bytes and does not show. */
+ * larger than 1 MB, keeps its bytes and does not show. A text file that the
+ * editor did not change keeps its `saved` bytes, so a save writes it as it was. */
 export type BundleEditorFile =
-  | { path: string; text: string }
+  | { path: string; text: string; saved?: Blob }
   | { path: string; data: Blob };
 
 /** The files of a bundle ZIP for a file editor, sorted by path, without the
@@ -405,7 +406,7 @@ export async function readBundleFiles(
   zip: Blob,
   skip: (path: string) => boolean
 ): Promise<BundleEditorFile[]> {
-  const { BlobReader, BlobWriter, Uint8ArrayWriter, ZipReader } =
+  const { BlobReader, Uint8ArrayWriter, ZipReader } =
     await import("@zip.js/zip.js");
   const reader = new ZipReader(new BlobReader(zip));
   try {
@@ -413,15 +414,12 @@ export async function readBundleFiles(
     for (const entry of await reader.getEntries()) {
       const path = entry.filename;
       if (entry.directory || skip(path)) continue;
+      const saved = new Blob([await entry.getData(new Uint8ArrayWriter())]);
       const text =
-        entry.uncompressedSize > SHOWN_FILE_MAX_BYTES
+        saved.size > SHOWN_FILE_MAX_BYTES
           ? null
-          : shownText(await entry.getData(new Uint8ArrayWriter()));
-      files.push(
-        text === null
-          ? { path, data: await entry.getData(new BlobWriter()) }
-          : { path, text }
-      );
+          : shownText(new Uint8Array(await saved.arrayBuffer()));
+      files.push(text === null ? { path, data: saved } : { path, text, saved });
     }
     return files.sort((left, right) => left.path.localeCompare(right.path));
   } finally {
@@ -438,7 +436,10 @@ export async function packageBundleFiles(
     archiveName,
     files.map((item) => ({
       path: item.path,
-      file: new File(["text" in item ? item.text : item.data], item.path),
+      file: new File(
+        ["text" in item ? (item.saved ?? item.text) : item.data],
+        item.path
+      ),
     }))
   );
   return { file, displayName: archiveName, source: "zip" };

@@ -17136,7 +17136,7 @@
         "commands": "commands/'<name>'.md のコマンド。command-'<name>' という名前のスキルとして読み込まれます",
         "mcp": ".mcp.json または plugin.json 内の MCP サーバー",
         "hooks": "hooks/hooks.json または plugin.json のフック。Onyx が実行するイベントと種類が対象です",
-        "other": "Onyx はエージェント、LSP サーバー、出力スタイルなどの他の部分を使いません。"
+        "other": "Onyx はエージェント、LSP サーバー、出力スタイル、実行ファイル、テーマ、モニターを使いません。"
       },
       "skillOnly": {
         "title": "このアップロードはスキルです",
@@ -17182,7 +17182,7 @@
         "newPlugin": "{name} を追加しました。",
         "newVersion": "{name} を Onyx バージョン {version} に更新しました。",
         "unchanged": "変更はありません。{name} はすでに Onyx バージョン {version} です。",
-        "newVersionUnpublished": "{name} を Onyx バージョン {version} として保存しました。組織はまだバージョン {published} を使っています。バージョンタブで更新を公開してください。"
+        "newVersionUnpublished": "{name} を Onyx バージョン {version} として保存しました。組織はまだバージョン {published} を使っています。更新を公開するには、バージョンタブを使います。"
       }
     },
     "turnOn": {
@@ -17446,7 +17446,7 @@
         "placeholder": "例: skills/review/SKILL.md",
         "button": "ファイルを追加",
         "errors": {
-          "invalid": "skills/review/SKILL.md のようなパスを入力してください。空の部分と「..」は使えません。",
+          "invalid": "skills/review/SKILL.md のようなパスを入力してください。フォルダーは / で区切ります。空の部分、「.」、「..」は使えません。",
           "duplicate": "このパスのファイルは既にあります。",
           "reserved": "onyx-commands フォルダーは Onyx が書き込みます。別のフォルダーを選んでください。"
         }
@@ -17455,7 +17455,8 @@
       "fileText": "{path} のテキスト",
       "notText": "このファイルはテキストではないか、1 MB を超えています。保存してもそのまま残ります。",
       "loadFailed": "このプラグインのファイルを読み込めませんでした。",
-      "packFailed": "ファイルを準備できませんでした。"
+      "packFailed": "ファイルを準備できませんでした。",
+      "resizeFiles": "ファイル一覧のサイズを変更"
     }
   },
   "integrations": {

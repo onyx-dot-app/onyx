@@ -17136,7 +17136,7 @@
         "commands": "Comandos em commands/'<name>'.md, carregados como habilidades chamadas command-'<name>'",
         "mcp": "Servidores MCP em .mcp.json ou plugin.json",
         "hooks": "Hooks em hooks/hooks.json ou plugin.json, para os eventos e tipos que a Onyx executa",
-        "other": "A Onyx não usa agentes, servidores LSP, estilos de saída nem as outras partes."
+        "other": "A Onyx não usa agentes, servidores LSP, estilos de saída, executáveis, temas nem monitores."
       },
       "skillOnly": {
         "title": "Este envio é um skill",
@@ -17182,7 +17182,7 @@
         "newPlugin": "{name} adicionado.",
         "newVersion": "{name} atualizado para a versão {version} do Onyx.",
         "unchanged": "Nenhuma alteração. {name} já está na versão {version} do Onyx.",
-        "newVersionUnpublished": "{name} foi salvo como versão {version} da Onyx. A organização ainda usa a versão {published}. Publique a atualização na aba Versões."
+        "newVersionUnpublished": "{name} foi salvo como versão {version} da Onyx. A organização ainda usa a versão {published}. Para publicar a atualização, use a aba Versões."
       }
     },
     "turnOn": {
@@ -17446,7 +17446,7 @@
         "placeholder": "Por exemplo, skills/review/SKILL.md",
         "button": "Adicionar arquivo",
         "errors": {
-          "invalid": "Digite um caminho como skills/review/SKILL.md, sem partes vazias nem “..”.",
+          "invalid": "Digite um caminho como skills/review/SKILL.md. Use / entre pastas, sem partes vazias, “.” nem “..”.",
           "duplicate": "Já existe um arquivo com este caminho.",
           "reserved": "A Onyx grava a pasta onyx-commands. Escolha outra pasta."
         }
@@ -17455,7 +17455,8 @@
       "fileText": "Texto de {path}",
       "notText": "Este arquivo não é texto ou tem mais de 1 MB. Ao salvar, ele fica como está.",
       "loadFailed": "Não foi possível carregar os arquivos deste plugin.",
-      "packFailed": "Não foi possível preparar os arquivos."
+      "packFailed": "Não foi possível preparar os arquivos.",
+      "resizeFiles": "Redimensionar a lista de arquivos"
     }
   },
   "integrations": {

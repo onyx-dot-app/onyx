@@ -17136,7 +17136,7 @@
         "commands": "Comandos en commands/'<name>'.md, que se cargan como habilidades llamadas command-'<name>'",
         "mcp": "Servidores MCP en .mcp.json o plugin.json",
         "hooks": "Hooks en hooks/hooks.json o plugin.json, para los eventos y tipos que Onyx ejecuta",
-        "other": "Onyx no usa agentes, servidores LSP, estilos de salida ni las demás partes."
+        "other": "Onyx no usa agentes, servidores LSP, estilos de salida, ejecutables, temas ni monitores."
       },
       "skillOnly": {
         "title": "Esta subida es un skill",
@@ -17182,7 +17182,7 @@
         "newPlugin": "Se añadió {name}.",
         "newVersion": "{name} actualizado a la versión {version} de Onyx.",
         "unchanged": "Sin cambios. {name} ya está en la versión {version} de Onyx.",
-        "newVersionUnpublished": "Se guardó {name} como versión {version} de Onyx. La organización sigue usando la versión {published}. Publica la actualización en la pestaña Versiones."
+        "newVersionUnpublished": "Se guardó {name} como versión {version} de Onyx. La organización sigue usando la versión {published}. Para publicar la actualización, usa la pestaña Versiones."
       }
     },
     "turnOn": {
@@ -17446,7 +17446,7 @@
         "placeholder": "Por ejemplo, skills/review/SKILL.md",
         "button": "Agregar archivo",
         "errors": {
-          "invalid": "Escribe una ruta como skills/review/SKILL.md, sin partes vacías ni «..».",
+          "invalid": "Escribe una ruta como skills/review/SKILL.md. Usa / entre carpetas, sin partes vacías, «.» ni «..».",
           "duplicate": "Ya existe un archivo con esta ruta.",
           "reserved": "Onyx escribe la carpeta onyx-commands. Elige otra carpeta."
         }
@@ -17455,7 +17455,8 @@
       "fileText": "Texto de {path}",
       "notText": "Este archivo no es texto o supera 1 MB. Al guardar se conserva tal cual.",
       "loadFailed": "No se pudieron cargar los archivos de este plugin.",
-      "packFailed": "No se pudieron preparar los archivos."
+      "packFailed": "No se pudieron preparar los archivos.",
+      "resizeFiles": "Cambiar el tamaño de la lista de archivos"
     }
   },
   "integrations": {

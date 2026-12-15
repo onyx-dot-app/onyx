@@ -87,7 +87,8 @@ export default function ComposePluginForm({
       const name = manifestField(manifest.text, "name") || "plugin";
       setBundle(await packageBundleFiles(`${name}.zip`, current));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t("packFailed"));
+      console.error("Failed to pack the plugin files", caught);
+      setError(t("packFailed"));
     } finally {
       setPacking(false);
     }

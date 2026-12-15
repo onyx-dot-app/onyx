@@ -111,6 +111,8 @@ test("Add file adds a path once, in order, and opens it", async () => {
   );
   await add("../secrets.md");
   expect(screen.getByRole("alert")).toHaveTextContent(/^Type a path such as/);
+  await add("./notes.md");
+  expect(screen.getByRole("alert")).toHaveTextContent(/^Type a path such as/);
   // Onyx writes this folder on each read, so a file there would be lost.
   await add("onyx-commands/command-x/SKILL.md");
   expect(screen.getByRole("alert")).toHaveTextContent(

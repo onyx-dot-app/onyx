@@ -17136,7 +17136,7 @@
         "commands": "Commands in commands/'<name>'.md, which load as skills named command-'<name>'",
         "mcp": "MCP servers in .mcp.json or plugin.json",
         "hooks": "Hooks in hooks/hooks.json or plugin.json, for the events and types that Onyx runs",
-        "other": "Onyx does not use agents, LSP servers, output styles or the other parts."
+        "other": "Onyx does not use agents, LSP servers, output styles, executables, themes or monitors."
       },
       "skillOnly": {
         "title": "This upload is a skill",
@@ -17182,7 +17182,7 @@
         "newPlugin": "Added {name}.",
         "newVersion": "Updated {name} to Onyx version {version}.",
         "unchanged": "No changes. {name} is already at Onyx version {version}.",
-        "newVersionUnpublished": "Saved {name} as Onyx version {version}. The organization still runs version {published}. Publish the update on the Versions tab."
+        "newVersionUnpublished": "Saved {name} as Onyx version {version}. The organization still runs version {published}. To publish the update, use the Versions tab."
       }
     },
     "turnOn": {
@@ -17446,7 +17446,7 @@
         "placeholder": "For example, skills/review/SKILL.md",
         "button": "Add file",
         "errors": {
-          "invalid": "Type a path such as skills/review/SKILL.md, with no empty or .. parts.",
+          "invalid": "Type a path such as skills/review/SKILL.md. Use / between folders, with no empty, . or .. parts.",
           "duplicate": "A file with this path already exists.",
           "reserved": "Onyx writes the onyx-commands folder itself. Choose another folder."
         }
@@ -17455,7 +17455,8 @@
       "fileText": "Text of {path}",
       "notText": "This file is not text, or it is larger than 1 MB. The save keeps it as it is.",
       "loadFailed": "Could not load the files of this plugin.",
-      "packFailed": "Could not prepare the files."
+      "packFailed": "Could not prepare the files.",
+      "resizeFiles": "Resize the file list"
     }
   },
   "integrations": {

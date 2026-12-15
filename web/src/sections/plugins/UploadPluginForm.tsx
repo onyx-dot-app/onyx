@@ -255,7 +255,10 @@ export function UploadPluginForm({
     step: "pick",
     bundle: composed?.bundle ?? null,
   });
-  const [busy, setBusy] = useState<"read" | "save" | null>(null);
+  // The editor's bundle is read as the form opens.
+  const [busy, setBusy] = useState<"read" | "save" | null>(
+    composed ? "read" : null
+  );
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mounted = useRef(true);
@@ -381,21 +384,23 @@ export function UploadPluginForm({
     state.takenNames.length > 0 &&
     !canUseName(state.name, state.takenNames);
 
+  // The preview names the target, and before it the page it opened from.
+  const addsVersion =
+    state.step === "plugin"
+      ? state.preview.target.kind === "new_version"
+      : pluginId !== undefined;
+  const title = composed
+    ? composed.title
+    : addsVersion
+      ? t("versionTitle")
+      : t("title");
+
   return (
     <CreatePage
       {...page}
       canLeave={() => !disabled}
       parts={{
-        // The preview names the target; before it, the page it opened from.
-        title: composed
-          ? composed.title
-          : (
-                state.step === "plugin"
-                  ? state.preview.target.kind === "new_version"
-                  : pluginId
-              )
-            ? t("versionTitle")
-            : t("title"),
+        title,
         description: composed
           ? editorCopy("previewDescription")
           : t("description"),
@@ -425,7 +430,7 @@ export function UploadPluginForm({
                 }}
               />
             )}
-            {/* Next to the picker, where the user looks after a drop. */}
+            {/* Above the preview, where the user looks after a drop or Continue. */}
             {error && (
               <Section role="alert" height="auto" alignItems="stretch">
                 <MessageCard

@@ -17136,7 +17136,7 @@
         "commands": "commands/'<name>'.md 中的命令，会作为名为 command-'<name>' 的技能加载",
         "mcp": ".mcp.json 或 plugin.json 中的 MCP 服务器",
         "hooks": "hooks/hooks.json 或 plugin.json 中的钩子，限于 Onyx 运行的事件和类型",
-        "other": "Onyx 不使用代理、LSP 服务器、输出样式和其他部分。"
+        "other": "Onyx 不使用代理、LSP 服务器、输出样式、可执行文件、主题和监视器。"
       },
       "skillOnly": {
         "title": "此上传是一个技能",
@@ -17182,7 +17182,7 @@
         "newPlugin": "已添加 {name}。",
         "newVersion": "已将 {name} 更新为 Onyx 版本 {version}。",
         "unchanged": "没有更改。{name} 已是 Onyx 版本 {version}。",
-        "newVersionUnpublished": "已将 {name} 保存为 Onyx 版本 {version}。组织仍在使用版本 {published}。请在“版本”标签页发布更新。"
+        "newVersionUnpublished": "已将 {name} 保存为 Onyx 版本 {version}。组织仍在使用版本 {published}。要发布更新，请使用“版本”标签页。"
       }
     },
     "turnOn": {
@@ -17446,7 +17446,7 @@
         "placeholder": "例如 skills/review/SKILL.md",
         "button": "添加文件",
         "errors": {
-          "invalid": "请输入类似 skills/review/SKILL.md 的路径，不能有空的部分或“..”。",
+          "invalid": "请输入类似 skills/review/SKILL.md 的路径。文件夹之间用 / 分隔，不能有空的部分、“.”或“..”。",
           "duplicate": "已存在使用此路径的文件。",
           "reserved": "onyx-commands 文件夹由 Onyx 自行写入。请选择其他文件夹。"
         }
@@ -17455,7 +17455,8 @@
       "fileText": "{path} 的文本",
       "notText": "此文件不是文本，或大于 1 MB。保存时会原样保留。",
       "loadFailed": "无法加载此插件的文件。",
-      "packFailed": "无法准备文件。"
+      "packFailed": "无法准备文件。",
+      "resizeFiles": "调整文件列表大小"
     }
   },
   "integrations": {

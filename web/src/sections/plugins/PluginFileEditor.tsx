@@ -96,7 +96,7 @@ export default function PluginFileEditor({
               <InputTypeIn
                 aria-label={t(`fields.${field}`)}
                 value={value ?? ""}
-                // The fields write plugin.json, which is not a JSON object.
+                // A plugin.json that is not a JSON object has no fields to write.
                 variant={
                   value === null || (lockName && field === "name")
                     ? "disabled"
@@ -123,7 +123,7 @@ export default function PluginFileEditor({
       <SplitCard
         minHeight={32}
         resizable
-        resizeLabel={t("files")}
+        resizeLabel={t("resizeFiles")}
         aside={
           <>
             <Section

@@ -17136,7 +17136,7 @@
         "commands": "Commandes dans commands/'<name>'.md, chargées comme compétences nommées command-'<name>'",
         "mcp": "Les serveurs MCP dans .mcp.json ou plugin.json",
         "hooks": "Hooks dans hooks/hooks.json ou plugin.json, pour les événements et les types qu’Onyx exécute",
-        "other": "Onyx n’utilise pas les agents, les serveurs LSP, les styles de sortie ni les autres parties."
+        "other": "Onyx n’utilise pas les agents, les serveurs LSP, les styles de sortie, les exécutables, les thèmes ni les moniteurs."
       },
       "skillOnly": {
         "title": "Cet import est un skill",
@@ -17182,7 +17182,7 @@
         "newPlugin": "{name} ajouté.",
         "newVersion": "{name} mis à jour vers la version Onyx {version}.",
         "unchanged": "Aucun changement. {name} est déjà à la version Onyx {version}.",
-        "newVersionUnpublished": "{name} enregistré comme version {version} d’Onyx. L’organisation utilise encore la version {published}. Publiez la mise à jour dans l’onglet Versions."
+        "newVersionUnpublished": "{name} enregistré comme version {version} d’Onyx. L’organisation utilise encore la version {published}. Pour publier la mise à jour, utilisez l’onglet Versions."
       }
     },
     "turnOn": {
@@ -17446,7 +17446,7 @@
         "placeholder": "Par exemple, skills/review/SKILL.md",
         "button": "Ajouter un fichier",
         "errors": {
-          "invalid": "Saisissez un chemin tel que skills/review/SKILL.md, sans partie vide ni « .. ».",
+          "invalid": "Saisissez un chemin tel que skills/review/SKILL.md. Utilisez / entre les dossiers, sans partie vide, « . » ni « .. ».",
           "duplicate": "Un fichier avec ce chemin existe déjà.",
           "reserved": "Onyx écrit lui-même le dossier onyx-commands. Choisissez un autre dossier."
         }
@@ -17455,7 +17455,8 @@
       "fileText": "Texte de {path}",
       "notText": "Ce fichier n’est pas du texte ou dépasse 1 Mo. L’enregistrement le conserve tel quel.",
       "loadFailed": "Impossible de charger les fichiers de ce plugin.",
-      "packFailed": "Impossible de préparer les fichiers."
+      "packFailed": "Impossible de préparer les fichiers.",
+      "resizeFiles": "Redimensionner la liste des fichiers"
     }
   },
   "integrations": {

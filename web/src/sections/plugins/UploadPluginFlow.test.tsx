@@ -81,7 +81,7 @@ test("a new version of a published plugin says that the organization still runs 
   await setupUser().click(screen.getByRole("button", { name: "Save" }));
 
   expect(info).toHaveBeenCalledWith(
-    "Saved review-kit as Onyx version 3. The organization still runs version 2. Publish the update on the Versions tab."
+    "Saved review-kit as Onyx version 3. The organization still runs version 2. To publish the update, use the Versions tab."
   );
   expect(success).not.toHaveBeenCalled();
 });
@@ -89,7 +89,7 @@ test("a new version of a published plugin says that the organization still runs 
 test("the editor opens on the starter files, or on the files of a version", () => {
   const { unmount } = render(
     <UploadPluginFlow
-      editor={{ versionId: null }}
+      editor={{ kind: "create" }}
       onClose={jest.fn()}
       page={{ trail: [] }}
     />
@@ -100,7 +100,7 @@ test("the editor opens on the starter files, or on the files of a version", () =
   render(
     <UploadPluginFlow
       pluginId="kit"
-      editor={{ versionId: "version-2" }}
+      editor={{ kind: "edit", versionId: "version-2" }}
       onClose={jest.fn()}
       page={{ trail: [] }}
     />
