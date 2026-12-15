@@ -35,7 +35,8 @@ def test_claude_streams_the_code_of_a_visual_while_it_writes_it(
         messages=[
             UserMessage(
                 content=(
-                    "Use the show_widget tool now: draw an SVG bar chart titled "
+                    "You have already read the visuals guide. Use the show_widget "
+                    "tool now: draw an SVG bar chart titled "
                     "monthly_sales of 12 monthly values, with one labeled <rect> "
                     "and <text> per month. Do not answer in text."
                 )
