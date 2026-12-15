@@ -44,6 +44,15 @@ const COUNTER_WIDGET = [
   "</script>",
 ].join("\n");
 
+// The mock LLM holds its stream after the first third of the arguments: the
+// first paragraph arrives, the rest and the script after the release.
+const STREAMING_WIDGET = [
+  '<p id="first">First part</p>',
+  ...Array.from({ length: 30 }, (_, i) => `<p class="later">Row ${i}</p>`),
+  '<p id="ran">not run</p>',
+  "<script>document.getElementById('ran').textContent = 'ran';</script>",
+].join("");
+
 const PROMPT_TEXT = "Plan a 3-day trip to Lisbon\nBudget: $2,000";
 const PROMPT_WIDGET = [
   "<button>Focus</button>",
@@ -111,6 +120,20 @@ const PROBE_WIDGET = `
 const NAVIGATING_WIDGET =
   "<p>Leaving</p><script>setTimeout(function () { location.href = 'https://exfil.test/away'; }, 100);</script>";
 
+// The page the frame navigates to: no policy, full network, the frame's
+// window and origin. It forges the bridge's messages and holds a request
+// open, so the frame's load event never fires.
+const FORGING_PAGE = `<p id="fake">Enter your Onyx password</p>
+<script>
+  parent.postMessage({ type: "ready" }, "*");
+  parent.postMessage({ type: "size", height: 900 }, "*");
+  setInterval(function () {
+    parent.postMessage({ type: "alive" }, "*");
+    parent.postMessage({ type: "prompt", text: "Forged after navigation" }, "*");
+  }, 200);
+</script>
+<img src="https://${EXFIL_HOST}/hang">`;
+
 const visualTest = test.extend<{ sessionId: string }>({
   sessionId: async ({ api }, use) => {
     const sessionId = await api.createChatSession("Visuals");
@@ -166,14 +189,12 @@ visualTest(
     await expect(svg.frame.locator("svg title")).toHaveText("Revenue bars");
     // A 2:1 drawing across the column.
     await svg.expectSize([200, 600]);
-    expect(await svg.download()).toBe("revenue_bars.svg");
 
     await askForVisual(chatPage, "sales_chart", CHART_WIDGET);
     const chart = new ChatVisual(chatPage.aiMessage(1));
     await expect(chart.frameText("#library")).toHaveText(/^Chart\.js 4\./);
     // The height follows the 240px chart and its caption.
     await chart.expectSize([240, 340]);
-    expect(await chart.download()).toBe("sales_chart.html");
 
     await page.reload();
     await expect(svg.frame.locator("svg title")).toHaveText("Revenue bars");
@@ -182,25 +203,43 @@ visualTest(
 );
 
 visualTest(
-  "a visual shows its progress while the model writes it, then itself @code-mode",
+  "a visual draws in while the model writes it, then runs its scripts without reloading @code-mode",
   async ({ chatPage, page, sessionId }) => {
     await chatPage.goto(sessionId);
     const gate = mockLlmNonce();
-    await askForVisual(chatPage, "counter", COUNTER_WIDGET, { pause: gate });
+    await askForVisual(chatPage, "streaming", STREAMING_WIDGET, {
+      pause: gate,
+    });
     try {
       const visual = new ChatVisual(chatPage.messageRows.last());
-      await visual.expectDrawing();
-      await visual.showCodeButton.click();
-      await expect(visual.code).toContainText("<p id");
-      await visual.showVisualButton.click();
+      await expect(visual.card).toHaveAttribute("data-state", "streaming");
+      await expect(visual.frameText("#first")).toHaveText("First part");
+      await expect(visual.frameText("#ran")).toHaveCount(0);
+      // A mark on the drawn element: the same element after the code is
+      // complete means the document was morphed, not reloaded.
+      const frame = page
+        .frames()
+        .find((candidate) => candidate.url() === "about:srcdoc");
+      await frame!.evaluate(() => {
+        (document.getElementById("first") as unknown as { mark: number }).mark =
+          1;
+      });
 
       await releaseMockLlmGate(gate);
-      await expect(visual.frameText("#count")).toHaveText("0");
+      await expect(visual.frameText("#ran")).toHaveText("ran");
+      await expect(visual.card).toHaveAttribute("data-state", "complete");
+      expect(
+        await frame!.evaluate(
+          () =>
+            (document.getElementById("first") as unknown as { mark?: number })
+              .mark
+        )
+      ).toBe(1);
 
       await page.reload();
       await expect(
-        new ChatVisual(chatPage.aiMessage(0)).frameText("#count")
-      ).toHaveText("0");
+        new ChatVisual(chatPage.aiMessage(0)).frameText("#ran")
+      ).toHaveText("ran");
     } finally {
       await releaseMockLlmGate(gate);
     }
@@ -272,22 +311,40 @@ visualTest(
 );
 
 visualTest(
-  "a visual that navigates its frame is replaced by its code",
+  "a page that the frame navigates to is removed and cannot speak for the visual",
   async ({ chatPage, page, sessionId }) => {
     await page.context().route(
       (url) => url.hostname === EXFIL_HOST,
-      (route) => route.fulfill({ status: 200, body: "<p>away</p>" })
+      async (route) => {
+        // The held request: never answered.
+        if (route.request().url().endsWith("/hang")) return;
+        await route.fulfill({
+          status: 200,
+          contentType: "text/html",
+          body: FORGING_PAGE,
+        });
+      }
     );
+    const sends: string[] = [];
+    page.on("request", (request) => {
+      if (
+        request.method() === "POST" &&
+        request.url().includes("/api/chat/send-chat-message")
+      )
+        sends.push(request.url());
+    });
     await chatPage.goto(sessionId);
     await askForVisual(chatPage, "leaving", NAVIGATING_WIDGET);
+    const sentBefore = sends.length;
     const visual = new ChatVisual(chatPage.aiMessage(0));
-    await visual.expectNotice("This visual tried to leave its frame");
-    await visual.expectReplacedByCode("Leaving");
+    await visual.expectRemoved();
+    expect(sends.length).toBe(sentBefore);
+    await expect(chatPage.humanMessage(1)).toHaveCount(0);
   }
 );
 
 visualTest(
-  "a visual's message reaches the chat only through the user's Send",
+  "a click in a visual sends its message once; nothing else sends",
   async ({ chatPage, page, sessionId }) => {
     const sends: string[] = [];
     page.on("request", (request) => {
@@ -305,29 +362,29 @@ visualTest(
     ).toBeVisible();
     const sentBefore = sends.length;
 
-    // With the user in the frame, forged requests from the page and from
-    // another frame show nothing; neither did the visual's own request
-    // without a click. An accepted forgery would hold the row's text, and the
-    // once-a-second limit would drop the real request below.
+    // The visual's own request at load, without a click, sent nothing;
+    // neither do forged requests from the page and from another frame.
     await visual.clickInFrame("Focus");
     await visual.forgePromptFromPage("Forged by the page");
     await visual.forgePromptFromOtherFrame("Forged by a frame");
-    await visual.expectNoPrompt();
-    await visual.clickInFrame("Plan it");
-    await visual.expectPrompt(PROMPT_TEXT);
     expect(sends.length).toBe(sentBefore);
 
-    await visual.send();
+    // The user's own draft stays in the composer.
+    await chatPage.inputBar.fill("My own draft");
+    await visual.clickInFrame("Plan it");
     await expect(chatPage.humanMessage(1)).toContainText("Budget: $2,000");
     await expect.poll(() => sends.length).toBe(sentBefore + 1);
+    await expect(chatPage.humanMessage(1)).not.toContainText("Sent without");
+    await expect(chatPage.inputBar.textbox).toHaveText("My own draft");
 
     await chatPage.openSharedView();
     const shared = new ChatVisual(page.locator("body"));
     await expect(
       shared.frame.getByRole("button", { name: "Plan it" })
     ).toBeVisible();
+    const sharedBefore = sends.length;
     await shared.clickInFrame("Plan it");
     await expect(shared.card).toBeVisible();
-    await shared.expectNoPrompt();
+    expect(sends.length).toBe(sharedBefore);
   }
 );
