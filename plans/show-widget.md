@@ -41,8 +41,8 @@ branch's code-block frame and theme-token reader.
 4. **Streaming.** A visual can be many kilobytes. The user sees progress while
    the model writes it, then the visual. The user can see the source and an
    error state.
-5. **Persistence and cost.** The visual must replay from saved data, also when
-   a code mode program called the tool. The tool result that the model reads
+5. **Persistence and cost.** The visual must replay from saved data. The tool
+   definitions go with every request, and the tool result that the model reads
    must stay small.
 6. **Guidance.** Onyx writes its own guidance text. The text must stay correct
    when the theme tokens or the libraries change.
@@ -94,32 +94,18 @@ branch's code-block frame and theme-token reader.
 - `CodeModeExposure` (`tools/models.py:833`): `DIRECT` (its own tool beside the
   run tool), `IMMEDIATE` (a function listed in the run tool description) and
   `DEFERRED` (a function that programs find with the search function).
-- A tool names its namespace with `code_mode_function_name`
-  (`CodeModeFunctionName`, `tools/models.py:845`: `namespace` and
-  `namespace_description`). The library tools use namespace `library`, and the
-  artifact tool uses `artifact`, each with a one-sentence description
-  (`tools/tool_implementations/sandbox/sandbox_tools.py:843-863, 1018-1022`).
-  MCP tools use the server's namespace and description
-  (`tools/tool_implementations/mcp/mcp_tool.py:299-300`).
-- `ToolStubs.deferred_namespaces` (`code_mode/stubs.py:254`) lists each
-  namespace once with its owner's description, in tool rank order, so built-in
-  namespaces come before integrations. `_deferred_note`
-  (`code_mode/prompt.py:67`) writes one line per namespace into the run tool
-  description: the name and the first line of the description, at most 250
-  characters, inside a 4 KB budget.
-- A program's call reaches the transcript: `CodeModeCallStarted` makes a child
-  `ToolRenderer` and calls its `start()` with the call's arguments, at the
-  program's placement with `sub_turn_index` (`chat/renderer.py:1507, 1536-1550`).
-  Image generation is `IMMEDIATE` and renders from inside programs in this way;
-  the web places its images by sub-turn (`PlacedImage.subTurnIndex`).
-- **Program calls are cut.** The arguments of a program's call are bounded to
-  about `MAX_SAVED_CALL_CHARS` (10,000) when it starts and when it is recorded,
-  and a cell keeps at most `MAX_SAVED_EXECUTION_CHARS` (200,000)
-  (`code_mode/cells.py:164-166, 288-312, 1720-1730, 1984-1992`). A 64 KB
-  `widget_code` would reach the card and the saved result cut in the middle.
-- Inside code mode, the model writes the program, and the run tool streams the
-  program text (`CODE_ARGUMENT_TOOLS`). A program's call has no argument stream
-  of its own.
+- `with_code_mode` (`tools/tool_implementations/code_mode/code_mode_tool.py:329-357`)
+  keeps each `DIRECT` tool in the direct tool list and makes the other tools
+  functions of the run tool. Its only rule: a tool that waits for child runs
+  must be `DIRECT`. A `DIRECT` tool has no other requirement, and it is not a
+  program function, so a program cannot call it. `QuestionTool` and the memory
+  tool are `DIRECT`.
+- A direct call's arguments stream through `MessageRenderer.consume` whether
+  code mode is on or off, so the argument streaming below applies in both.
+- Program calls have limits that do not apply to direct calls: their arguments
+  are cut to about 10,000 characters in the stream and in the saved result
+  (`code_mode/cells.py:164-166, 288-312`), and the model would have to escape
+  the widget code inside a Python string. `DIRECT` avoids both.
 
 ### Guidance and prompts
 
@@ -359,27 +345,22 @@ click on Send sends it, as a user message of the chat.
 
 ### 5. Streaming UX
 
-- **Direct calls** (code mode off): while `widget_code` streams, the card shows
+- With code mode on or off, `show_widget` is a direct tool call, so its
+  arguments stream in both cases. While `widget_code` streams, the card shows
   its title, a loader with the amount written ("Drawing · 12 KB"), and a "Show
   code" toggle with the code as it streams (the Mermaid `CodeBlockBody` frame).
   The iframe mounts once, when the arguments are complete. A live preview of
   partial HTML would run partial scripts again on each update and flicker.
-- **Program calls** (code mode on): there is no argument stream for the call.
-  While the model writes the program, the code mode card shows the program
-  text as it streams today. The widget card appears when the program calls
-  `show_widget`, with complete arguments, and mounts at once. It shows no
-  placeholder before that, because nothing tells the transcript that a widget
-  is coming until the call starts.
 - The timeline step stays, as for every tool: "Drawing {title}", then
   "Drew {title}", with no body. The card follows its step, as generated images
-  do, also for a program's call (by sub-turn).
+  do.
 - **Error states**, each with the source view kept:
   - argument validation fails (size, title): the step shows the tool error;
   - the widget throws: a notice row above the visual, with the first line of
     the message, and the visual stays;
   - no `ready` in 5 s, or the frame navigated: the visual is replaced by the
     notice;
-  - the user stopped the run during a direct call: "Stopped", with the partial
+  - the user stopped the run during the call: "Stopped", with the partial
     source. An interrupted call never mounts.
 - **Card actions:** show or hide the code, copy the code, download.
 
@@ -387,14 +368,6 @@ click on Send sends it, as a user message of the chat.
 
 - **Storage:** the saved tool call arguments. No new table, column or file.
   Replay builds the start packet from them.
-- **Program calls keep the whole code.** `ShowWidgetTool` declares that its
-  arguments are display data with their own limit. The code mode cell then
-  keeps them whole when the call starts and when it is recorded, instead of
-  cutting them to `MAX_SAVED_CALL_CHARS`. Their size counts toward the cell's
-  saved total, so later calls of a large cell get less, as today. The
-  `widget_code` limit bounds each call. This is one class attribute on `Tool`,
-  read at the two bounding sites in `code_mode/cells.py`, in the same way as
-  spill's `_OWN_LIMITS` lists tools that bound their own output.
 - **Limits:** `widget_code` at most 64 KB (about 16k tokens). `title` matches
   `^[a-z][a-z0-9_]{0,63}$`. A wrong value fails with a `ToolCallException`
   that tells the model what to change.
@@ -402,11 +375,15 @@ click on Send sends it, as a user message of the chat.
   "Shown to the user as `sales_by_region`." The browser's render result does not
   go back to the model.
 - **History:** the widget code stays in the model's history as the arguments of
-  its call (or in the program text). The model needs it to change the visual in
+  its call. The model needs it to change the visual in
   a later turn. Prompt caching and compaction handle long chats.
+- **Definitions in every request:** as direct tools, both definitions go
+  with every request of a turn that offers them, also in code mode. So both
+  descriptions stay short (what the tool does, the two modes, the Mermaid rule,
+  "read `read_me` first"), and all guidance lives in `read_me` results, which
+  the model asks for only when it draws.
 - **`read_me` cost:** each module is at most about 1,500 tokens. The core part
-  is about 1,000 tokens and comes with every call. In code mode, the program
-  prints the result to read it; the stub's `returns` text says so.
+  is about 1,000 tokens and comes with every call.
 
 ### 7. Enablement
 
@@ -433,12 +410,14 @@ The tools work like the other built-in tools.
   `ChatFeature.__init__` drops such tools for a subagent, next to the
   `definition.offers` filter. This also covers restored subagents, which pass
   through the same constructor.
-- **Code mode exposure: `DEFERRED`**, in one namespace `visuals`. Its
-  description (the line in the run tool's namespace list): "Show rendered
-  visuals in the reply: charts, diagrams, mockups and interactive widgets."
-  `visuals.read_me` and `visuals.show_widget` are found with the program search
-  function. When code mode is off, they are direct tools with the same names
-  and arguments.
+- **Code mode exposure: `DIRECT`.** In code mode, `read_me` and
+  `show_widget` are offered beside the code runner, as `ask_user_question` and
+  the memory tool are. Reasons: the model passes the widget code as a plain
+  tool argument, as it was trained to, instead of escaping up to 64 KB of HTML
+  or SVG inside a Python string; the streaming placeholder works in code mode
+  too; and no shared code-mode machinery changes. A `DIRECT` tool is not a
+  program function, so a program cannot call these tools. `with_code_mode`
+  (`code_mode_tool.py:329-357`) puts no other requirement on a `DIRECT` tool.
 - **Mermaid or `show_widget`.**
   - This PR changes the Mermaid line in `DEFAULT_SYSTEM_PROMPT` to "A
     ```mermaid code block renders as a diagram. Use one for flowcharts,
@@ -465,11 +444,9 @@ See **Tests** below.
      `ShowWidgetArguments` (title pattern, `widget_code` byte limit) and the
      limits.
    - `widget_tools.py`: `ReadMeTool` and `ShowWidgetTool`. Each has a plain
-     `name`, `CodeModeExposure.DEFERRED`, a `code_mode_function_name` in the
-     `visuals` namespace with its description, `strict=True` definitions, the
+     `name`, `CodeModeExposure.DIRECT`, `strict=True` definitions, the
      root-only attribute, and new ranks `WIDGET_GUIDE` and `SHOW_WIDGET` after
-     `IMAGE_GENERATION` in `ToolRank`. `ShowWidgetTool` also declares that it
-     keeps its arguments whole in code mode. The module docstring states the
+     `IMAGE_GENERATION` in `ToolRank`. The module docstring states the
      one-shape product decision.
    - `guidance/`: `core.md`, one file per module (`diagram.md`, `mockup.md`,
      `interactive.md`, `data_viz.md`, `art.md`, `chart.md`, `elicitation.md`)
@@ -495,18 +472,14 @@ See **Tests** below.
    - `mockup`, `interactive`, `art`: layout from the variables, state in
      JavaScript memory, animation that respects `prefers-reduced-motion`;
    - `elicitation`: decision 3.
-3. **Descriptions.** `read_me`: what each module covers, and that it gives the
-   theme variables and libraries that `show_widget` uses. `show_widget`: what it
-   shows, the two modes, the Mermaid rule, and "read `read_me` first for the
-   modules you use". Add the longer description to
-   `calculate_reserved_tokens`.
-4. **Shared machinery:**
-   - `Tool` (`tools/interface.py`): two class attributes, false by default:
-     root agent only, and arguments kept whole in code mode.
-   - `chat/agent.py`: a subagent drops root-only tools, next to the
-     `definition.offers` filter.
-   - `code_mode/cells.py`: the two bounding sites keep the arguments of a tool
-     that keeps them whole.
+3. **Descriptions** (short: they go with every request). `read_me`: one line
+   per module, and that it gives the theme variables and libraries that
+   `show_widget` uses. `show_widget`: what it shows, the two modes, the Mermaid
+   rule, and "read `read_me` first for the modules you use". Add both
+   descriptions to `calculate_reserved_tokens`.
+4. **Root-only filter:** one class attribute on `Tool` (`tools/interface.py`),
+   false by default, and in `chat/agent.py` a subagent drops root-only tools,
+   next to the `definition.offers` filter. No code mode machinery changes.
 5. **Registry and construction:** add `ShowWidgetTool` to `BUILT_IN_TOOL_TYPES`
    and `BUILT_IN_TOOL_MAP`. In `_construct_tools_impl`, its branch appends both
    tools with the row's ID when the turn shows widgets. `process_message.py`
@@ -517,8 +490,7 @@ See **Tests** below.
 7. **Packets:** add `StreamingType.SHOW_WIDGET_START` and `ShowWidgetStart
    {title, widget_code, complete}` to `server/query_and_chat/streaming_models.py`
    and `PacketObj`. Add the `ToolRenderer._start_objects` branch: `complete` is
-   `call.arguments_complete`, so an interrupted direct call replays as stopped.
-   The same branch serves program calls through the child renderer. Add
+   `call.arguments_complete`, so an interrupted call replays as stopped. Add
    `show_widget` to the set that streams string arguments
    (`PROMPT_ARGUMENT_TOOLS`), and rename that set to describe what it does,
    because it is no longer only prompts. No `details` type.
@@ -527,8 +499,8 @@ See **Tests** below.
    `documentation/admins/managing_features/chat.mdx`; a visuals section in
    `documentation/overview/core_features/` (what users can do, download, the
    confirm row, the admin and per-message toggles); the feature map documents
-   `tools-framework.md` (built-in list, one-shape note, root-only and
-   kept-arguments attributes), `streaming-protocol.md`, `chat-frontend.md` and
+   `tools-framework.md` (built-in list, one-shape note, root-only
+   attribute), `streaming-protocol.md`, `chat-frontend.md` and
    `mobile-app.md`.
 
 ### Web
@@ -539,7 +511,7 @@ See **Tests** below.
 2. **Placement:** extend the generated-image path instead of adding a second
    one. In `packetProcessor.ts`, `generatedImages` becomes a list of placed
    outputs (an image, or a widget with its streamed text and completeness),
-   keyed by placement including sub-turn. `buildSectionSegments` places each
+   keyed by placement. `buildSectionSegments` places each
    output after its step. The `images` segment becomes an `outputs` segment
    that renders `GeneratedImageGrid` or a widget card for each item.
 3. **Step renderer:** `ShowWidgetToolRenderer` in
@@ -585,9 +557,9 @@ See **Tests** below.
 - **Stack.** Create this PR with `gh stack` on top of the
   `feat/mermaid-diagrams` PR. Reuse its `CodeBlockBody` props and token reader;
   do not copy them. When that PR changes, this branch rebases on it.
-- **Shared machinery changes** (the two `Tool` attributes, the subagent filter,
-  the code mode bounding sites) need their own tests, and the feature map
-  records them.
+- **Shared machinery change:** only the root-only `Tool` attribute and the
+  subagent filter. It needs its own test, and the feature map records it. Code
+  mode machinery does not change.
 - **Strict page CSP.** A `srcdoc` document inherits the page's CSP. With
   `WEB_STRICT_CSP_ENABLED=true`, inline scripts are allowed and
   `/widget-libs/` is same-origin. How the inherited `'self'` matches in an
@@ -616,20 +588,17 @@ See **Tests** below.
   modules in enum order with no duplicates, and the module list when none is
   given. Every `WidgetModule` and `WidgetPlatform` value has a guidance file,
   and every file has an enum value.
-- Unit: the tool definitions are identical for every `ToolFamily`. Both tools
-  are deferred in the `visuals` namespace, and the run tool description lists
-  `visuals` with its description.
+- Unit: the tool definitions are identical for every `ToolFamily`. With code
+  mode on, both tools stay in the direct tool list beside the run tool and are
+  not program functions.
 - Unit, renderer: a complete direct call gives `ShowWidgetStart` with
   `complete=True`. An interrupted call gives `complete=False` with the partial
   code. A direct call streams `ToolCallArgumentDelta` packets for
-  `widget_code`. A program's call gives `ShowWidgetStart` at its sub-turn.
-- Unit, code mode: a program's `show_widget` call with a 60 KB `widget_code`
-  keeps it whole in `CodeModeCallStarted` and in the saved execution result;
-  another tool's call is still cut. Fails without the kept-arguments rule.
+  `widget_code`, with code mode on and off.
 - Unit, agent: a subagent's tools do not include `read_me` or `show_widget`; a
   restored subagent neither. The root's tools do. Fails without the filter.
 - Integration (mock LLM, real database): a chat turn that calls `read_me` and
-  then `show_widget`, directly and from a program. Reloading the session
+  then `show_widget`, with code mode on and off. Reloading the session
   replays `ShowWidgetStart` with the whole code. The tool result is the short
   line.
 - Integration: construction offers both tools on a `webapp` turn of the
@@ -659,12 +628,11 @@ See **Tests** below.
   - Send while a response runs queues the message; Send with a full queue is
     disabled; Send when idle sends; Cancel sends nothing;
   - nothing is sent without a click on Send.
-- The card: placeholder and progress for a direct call, immediate mount for a
-  program call, watchdog error, navigation error, runtime error notice,
+- The card: placeholder and progress while the code streams, mount on
+  completion, watchdog error, navigation error, runtime error notice,
   stopped state, show-code toggle, download file names, and a theme change
   posts a message and does not change `srcdoc`.
-- Placement: a widget follows its step, as images do, for direct and program
-  calls.
+- Placement: a widget follows its step, as images do.
 - A Jest test reads the backend guidance files and checks that each widget
   variable that they name is in the web variable map, and the reverse, and
   that the library paths match.
@@ -677,7 +645,8 @@ a scratch stack or CI, never against the user's stack.
 - An SVG widget and an HTML Chart.js widget render, fit the column, and the
   height follows content. Reload shows them again. Download gives
   `<title>.svg` and `<title>.html`.
-- A widget called from a code mode program renders and survives a reload.
+- With code mode on, the streaming placeholder shows, then the widget, which
+  survives a reload.
 - A light/dark switch re-themes a widget without a reload: a counter in the
   widget keeps its value.
 - Security probes inside a widget, with route interception that records every
@@ -712,5 +681,4 @@ a scratch stack or CI, never against the user's stack.
 
 None. The user decided the libraries, elicitation, enablement, code mode
 exposure, the Mermaid line, the stack, the clients, root-only use and the size
-limit. The kept-arguments rule for program calls (decision 6) follows from the
-deferred exposure and adds no storage.
+limit.
