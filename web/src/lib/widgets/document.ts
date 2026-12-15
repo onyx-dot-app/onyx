@@ -35,11 +35,15 @@ export function widgetContentPolicy(origin: string): string {
 
 /**
  * The part of a visual's code that can show while the model still writes
- * it: without scripts, which run only once the code is complete, and
- * without a last tag that is not closed yet.
+ * it: without scripts or inline event handlers, which run and bind only
+ * once the code is complete, and without a last tag that is not closed yet.
  */
 export function partialWidgetMarkup(code: string): string {
-  const markup = code.replace(/<script\b[\s\S]*?(?:<\/script\s*>|$)/gi, "");
+  const markup = code
+    .replace(/<script\b[\s\S]*?(?:<\/script\s*>|$)/gi, "")
+    .replace(/<[^>]*>/g, (tag) =>
+      tag.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    );
   const lastTag = markup.lastIndexOf("<");
   return lastTag > markup.lastIndexOf(">") ? markup.slice(0, lastTag) : markup;
 }

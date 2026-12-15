@@ -6,7 +6,7 @@
 
 A visual sits in the answer between paragraphs, at the full width of the text column, on the chat background. Write a short sentence that introduces the visual, then call `show_widget`, then give the takeaway in a sentence or two. Each visual in an answer gets its own introduction, so text and visuals alternate.
 
-The visual draws in as you write it: elements show as their markup arrives, and the scripts run once the code is complete. Write the `<style>` first, then the markup, then the scripts at the end.
+The visual draws in as you write it: elements show as their markup arrives, and the scripts run once the code is complete. Write the `<style>` first, then the markup, then the scripts at the end. Attach event handlers in the scripts with `addEventListener`, so every control works once the code is complete.
 
 ## Design language
 

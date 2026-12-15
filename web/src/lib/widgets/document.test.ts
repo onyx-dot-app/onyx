@@ -41,6 +41,16 @@ describe("partialWidgetMarkup", () => {
     ).toBe("<p>a</p><p>b</p>");
   });
 
+  test("leaves out inline event handlers, which bind on the final render", () => {
+    expect(
+      partialWidgetMarkup(
+        `<button onclick="go()" class="primary">Go</button><img src="data:," onerror='x()' ONLOAD=y()><p>on the way</p>`
+      )
+    ).toBe(
+      '<button class="primary">Go</button><img src="data:,"><p>on the way</p>'
+    );
+  });
+
   test("drops a last tag that is not closed yet", () => {
     expect(partialWidgetMarkup('<div class="card"><p>Rev')).toBe(
       '<div class="card"><p>Rev'

@@ -30,8 +30,17 @@ function fromParent(data: unknown) {
   window.dispatchEvent(new MessageEvent("message", { data, source: window }));
 }
 
+const windowListeners: Array<[string, unknown]> = [];
+
 beforeAll(() => {
   jest.useFakeTimers();
+  const addEventListener = window.addEventListener.bind(window);
+  jest
+    .spyOn(window, "addEventListener")
+    .mockImplementation((type, listener, options) => {
+      windowListeners.push([type, options]);
+      addEventListener(type, listener, options);
+    });
   jest.spyOn(window, "postMessage").mockImplementation(posted);
   Object.assign(window, {
     morphdom,
@@ -87,11 +96,19 @@ test("the visual's code cannot read the secret through a setter", () => {
   expect(seen).toEqual([]);
 });
 
-test("says it is alive every second, and that it leaves", () => {
+test("says it is alive every second, and that it leaves, first", () => {
   jest.advanceTimersByTime(3000);
   expect(
     posted.mock.calls.filter(([message]) => message.type === "alive")
   ).toHaveLength(3);
+  // In a browser, capture listeners at the target run first, in the order
+  // added: the bridge's run before any the visual adds.
+  expect(windowListeners).toEqual(
+    expect.arrayContaining([
+      ["pagehide", true],
+      ["beforeunload", true],
+    ])
+  );
   window.dispatchEvent(new Event("pagehide"));
   window.dispatchEvent(new Event("beforeunload"));
   expect(

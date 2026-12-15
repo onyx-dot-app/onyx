@@ -200,8 +200,10 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   window.addEventListener("unhandledrejection", function () {
     post({ secret: secret, type: "error" });
   });
-  window.addEventListener("pagehide", leave);
-  window.addEventListener("beforeunload", leave);
+  // Capture listeners added first run before any that the visual adds,
+  // which cannot stop them.
+  window.addEventListener("pagehide", leave, true);
+  window.addEventListener("beforeunload", leave, true);
   document.addEventListener("input", function (event) {
     fillRange(event.target);
   }, true);
@@ -210,11 +212,16 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     if (event.source !== parentWindow || !data) return;
     if (
       data.type === "render" &&
-      morph &&
       !rendered &&
       typeof data.code === "string" &&
       typeof data.final === "boolean"
     ) {
+      // Without the morph library, the visual cannot draw: say so once.
+      if (!morph) {
+        rendered = true;
+        post({ secret: secret, type: "error" });
+        return;
+      }
       render(data.code, data.final);
       return;
     }
