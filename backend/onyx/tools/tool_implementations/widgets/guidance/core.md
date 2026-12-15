@@ -4,7 +4,7 @@
 
 ## Visuals in the answer
 
-A visual sits in the answer between paragraphs, at the full width of the text column, on the chat background. Each visual comes in its own step: write the sentence that introduces it, call `show_widget` for that one visual, then continue with the next sentence. One visual per call keeps text and visuals alternating, and the answer ends with the takeaway.
+A visual sits in the answer between paragraphs, at the full width of the text column, on the chat background. Each visual comes in its own step: write the sentence that introduces it, call `show_widget` for that one visual, then continue with the next sentence. One visual per call keeps text and visuals alternating, and the answer ends with the takeaway. Explanations go in the reply around the visual; the visual holds the content itself.
 
 The visual draws in as you write it: elements show as their markup arrives, and the scripts run once the code is complete. Write the `<style>` first, then the static markup, then the scripts at the end. Scripts add behavior to markup that is already there: they fill in values and attach event handlers with `addEventListener`, so the visual shows its full shape while it streams.
 
