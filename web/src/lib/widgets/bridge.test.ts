@@ -32,6 +32,38 @@ function fromParent(data: unknown) {
 
 const windowListeners: Array<[string, unknown]> = [];
 
+// A canvas context and gradient as the browser gives them: the bridge wraps
+// their colour setters.
+class Context2D {
+  painted: string[] = [];
+  set fillStyle(value: string) {
+    this.painted.push(value);
+  }
+  get fillStyle() {
+    return this.painted.at(-1) ?? "";
+  }
+  set strokeStyle(value: string) {
+    this.painted.push(value);
+  }
+  get strokeStyle() {
+    return this.painted.at(-1) ?? "";
+  }
+  set shadowColor(value: string) {
+    this.painted.push(value);
+  }
+  get shadowColor() {
+    return this.painted.at(-1) ?? "";
+  }
+}
+const stops: string[] = [];
+class Gradient {
+  addColorStop(_offset: number, color: string) {
+    stops.push(color);
+  }
+}
+// What the probe element's colour computes to: jsdom resolves no var().
+let resolved = "rgb(1, 2, 3)";
+
 beforeAll(() => {
   jest.useFakeTimers();
   const addEventListener = window.addEventListener.bind(window);
@@ -44,6 +76,8 @@ beforeAll(() => {
   jest.spyOn(window, "postMessage").mockImplementation(posted);
   Object.assign(window, {
     morphdom,
+    CanvasRenderingContext2D: Context2D,
+    CanvasGradient: Gradient,
     RTCPeerConnection: class {},
     RTCDataChannel: class {},
     matchMedia: () => ({ matches: true }),
@@ -52,6 +86,14 @@ beforeAll(() => {
       disconnect() {}
     },
   });
+  const computed = window.getComputedStyle.bind(window);
+  jest
+    .spyOn(window, "getComputedStyle")
+    .mockImplementation((element) =>
+      element.tagName === "I"
+        ? ({ color: resolved } as CSSStyleDeclaration)
+        : computed(element)
+    );
   // The bridge runs as the frame's first script.
   new Function(`return (${WIDGET_BRIDGE_SCRIPT})`)()({
     secret: SECRET,
@@ -176,8 +218,39 @@ test("draws partial markup in place, then runs the scripts once, in order", () =
   expect(document.getElementById("a")).toBe(first);
 });
 
-test("applies the Onyx chart theme and colours datasets without colours", () => {
-  const plugins: Array<{ beforeUpdate(chart: unknown): void }> = [];
+test("a canvas paints CSS variables and color-mix() as their theme colours", () => {
+  const context = new Context2D();
+  context.fillStyle = "var(--color-accent)";
+  context.strokeStyle =
+    "color-mix(in srgb, var(--color-series-1) 14%, transparent)";
+  context.shadowColor = "#123456";
+  new Gradient().addColorStop(0, "var(--color-accent)");
+  expect(context.painted).toEqual(["rgb(1, 2, 3)", "rgb(1, 2, 3)", "#123456"]);
+  expect(stops).toEqual(["rgb(1, 2, 3)"]);
+
+  // A theme change resolves the colours again.
+  resolved = "rgb(9, 9, 9)";
+  context.fillStyle = "var(--color-accent)";
+  expect(context.painted.at(-1)).toBe("rgb(1, 2, 3)");
+  fromParent({ type: "theme", mode: "dark", variables: VARIABLES });
+  context.fillStyle = "var(--color-accent)";
+  expect(context.painted.at(-1)).toBe("rgb(9, 9, 9)");
+  fromParent({ type: "theme", mode: "light", variables: VARIABLES });
+});
+
+test("adds the diagram arrowhead outside the body", () => {
+  const marker = document.getElementById("onyx-arrow");
+  expect(marker?.tagName).toBe("marker");
+  expect(document.body.contains(marker)).toBe(false);
+});
+
+function fakeChart() {
+  const plugins: Array<{
+    id: string;
+    beforeUpdate?(chart: unknown): void;
+    afterInit?(chart: unknown): void;
+    afterUpdate?(chart: unknown): void;
+  }> = [];
   const update = jest.fn();
   const Chart = {
     defaults: {
@@ -185,54 +258,155 @@ test("applies the Onyx chart theme and colours datasets without colours", () => 
       elements: { bar: {}, line: {}, point: {}, arc: {} },
       datasets: { bar: {} },
       scale: { grid: {}, border: {}, ticks: {} },
-      scales: { category: {} },
+      scales: { category: { ticks: {} }, linear: { ticks: {} } },
       plugins: {
-        legend: { labels: {} },
+        legend: {
+          labels: {
+            generateLabels: () => [
+              { datasetIndex: 0, fillStyle: "fill", strokeStyle: "line" },
+            ],
+          },
+        },
         tooltip: {},
       },
     } as Record<string, any>,
     instances: { 0: { update } },
-    register: (plugin: { beforeUpdate(chart: unknown): void }) =>
-      plugins.push(plugin),
+    helpers: { color: jest.fn() },
+    register: (plugin: (typeof plugins)[number]) => plugins.push(plugin),
   };
-  onyx().applyChartTheme(Chart);
-  onyx().applyChartTheme(Chart);
-  expect(plugins).toHaveLength(1);
-  expect(Chart.defaults.font.family).toBe("Hanken");
-  expect(Chart.defaults.color).toBe("#666666");
-  expect(Chart.defaults.scale.grid.color).toBe("#eeeeee");
-  expect(Chart.defaults.scale.border.display).toBe(false);
-  expect(Chart.defaults.scales.category.grid.display).toBe(false);
-  expect(Chart.defaults.elements.bar.borderRadius).toBe(4);
+  return { Chart, plugins, update };
+}
 
+test("applies the Onyx chart theme as CSS colours and colours datasets without colours", () => {
+  const { Chart, plugins, update } = fakeChart();
+  onyx().applyChartTheme(Chart);
+  onyx().applyChartTheme(Chart);
+  expect(plugins.map((plugin) => plugin.id)).toEqual([
+    "onyxTable",
+    "onyxSeries",
+  ]);
+  const d = Chart.defaults;
+  expect(d.font.family).toBe("Hanken");
+  expect(d.color).toBe("var(--color-text-muted)");
+  expect(d.scale.grid.color).toBe("var(--color-border)");
+  expect(d.scale.border.display).toBe(false);
+  expect(d.scales.linear.ticks.maxTicksLimit).toBe(6);
+  expect(d.scales.category).toMatchObject({
+    grid: { display: false },
+    border: { display: true, color: "var(--color-series-muted)" },
+    ticks: { maxRotation: 0 },
+  });
+  expect(d.datasets.bar.maxBarThickness).toBe(20);
+  expect(d.plugins.legend).toMatchObject({
+    position: "bottom",
+    align: "start",
+    labels: {
+      usePointStyle: false,
+      boxWidth: 10,
+      boxHeight: 10,
+      borderRadius: 2,
+    },
+  });
+  expect(d.plugins.tooltip.backgroundColor).toBe("var(--color-text)");
+  // A line's legend swatch is solid.
+  expect(
+    d.plugins.legend.labels.generateLabels({
+      config: { type: "line" },
+      data: { datasets: [{}] },
+    })
+  ).toEqual([
+    { datasetIndex: 0, fillStyle: "line", strokeStyle: "line", lineWidth: 0 },
+  ]);
+
+  const series = plugins[1]!;
   const own = { data: [1], backgroundColor: "red" };
   const bars = { data: [1, 2] };
-  const chart = {
+  series.beforeUpdate!({
     config: { type: "bar" },
-    data: { datasets: [own, bars, { data: [3] }] },
-  };
-  plugins[0]!.beforeUpdate(chart);
+    data: { datasets: [own, bars] },
+  });
   expect(own.backgroundColor).toBe("red");
   expect(bars).toMatchObject({
-    backgroundColor: "#222222",
-    borderColor: "#222222",
+    backgroundColor: "var(--color-series-2)",
+    borderColor: "var(--color-series-2)",
+  });
+  const line = { data: [1, 2] };
+  series.beforeUpdate!({
+    config: { type: "line" },
+    data: { datasets: [line] },
+  });
+  expect(line).toMatchObject({
+    backgroundColor:
+      "color-mix(in srgb, var(--color-series-1) 14%, transparent)",
+    borderColor: "var(--color-series-1)",
   });
   const pie = {
     config: { type: "pie" },
     data: { datasets: [{ data: [1, 2] }] },
   };
-  plugins[0]!.beforeUpdate(pie);
+  series.beforeUpdate!(pie);
   expect(pie.data.datasets[0]).toMatchObject({
-    backgroundColor: ["#111111", "#222222"],
-    borderColor: "#fafafa",
+    backgroundColor: ["var(--color-series-1)", "var(--color-series-2)"],
+    borderColor: "var(--color-background)",
   });
 
-  // A theme change themes the library again and redraws each chart.
-  fromParent({
-    type: "theme",
-    mode: "dark",
-    variables: { ...VARIABLES, "--color-text-muted": "#aaaaaa" },
-  });
-  expect(Chart.defaults.color).toBe("#aaaaaa");
+  // A theme change redraws each chart, which resolves its colours again.
+  fromParent({ type: "theme", mode: "dark", variables: VARIABLES });
   expect(update).toHaveBeenCalled();
+});
+
+test("a chart in a card switches to a table of its values", () => {
+  const { Chart, plugins } = fakeChart();
+  onyx().applyChartTheme(Chart);
+  const table = plugins.find((plugin) => plugin.id === "onyxTable")!;
+  document.body.innerHTML =
+    '<div class="card"><h3>Revenue</h3><div class="chart"><canvas id="in"></canvas></div></div>' +
+    '<div class="chart"><canvas id="out"></canvas></div>';
+  const chart = (id: string) => ({
+    canvas: document.getElementById(id)!,
+    data: {
+      labels: ["Q1", "Q2"],
+      datasets: [{ label: "Revenue", data: [120, 150] }],
+    },
+    getDatasetMeta: () => ({ vAxisID: "y" }),
+    scales: { y: { getLabelForValue: (value: number) => `${value}k` } },
+    legend: { top: 200, options: { display: true, position: "bottom" } },
+  });
+  const outside = chart("out");
+  table.afterInit!(outside);
+  expect(document.querySelectorAll(".onyx-view-toggle")).toHaveLength(0);
+
+  const inCard = chart("in");
+  table.afterInit!(inCard);
+  const toggle = document.querySelector(".card > .onyx-view-toggle")!;
+  const [chartButton, tableButton] = Array.from(
+    toggle.querySelectorAll("button")
+  );
+  expect(chartButton).toHaveAttribute("aria-label", "Chart");
+  expect(chartButton).toHaveAttribute("aria-pressed", "true");
+  const view = document.querySelector<HTMLElement>(".onyx-chart-table")!;
+  expect(view.hidden).toBe(true);
+
+  tableButton!.click();
+  expect(tableButton).toHaveAttribute("aria-pressed", "true");
+  expect(view.hidden).toBe(false);
+  expect(view.style.height).toBe("200px");
+  expect(
+    Array.from(view.querySelectorAll("tr"), (row) =>
+      Array.from(row.children, (cell) => cell.textContent)
+    )
+  ).toEqual([
+    ["Category", "Revenue"],
+    ["Q1", "120k"],
+    ["Q2", "150k"],
+  ]);
+
+  // New data refills the open table.
+  inCard.data.datasets[0]!.data = [1, 2];
+  table.afterUpdate!(inCard);
+  expect(view.querySelector("tbody td + td")?.textContent).toBe("1k");
+
+  chartButton!.click();
+  expect(view.hidden).toBe(true);
+  document.body.innerHTML = "";
 });

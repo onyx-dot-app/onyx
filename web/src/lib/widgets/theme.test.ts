@@ -47,7 +47,7 @@ describe("widgetThemeVariables", () => {
   test("names eight series colours", () => {
     expect(
       Object.keys(WIDGET_VARIABLE_TOKENS).filter((name) =>
-        name.startsWith("--color-series-")
+        /^--color-series-\d$/.test(name)
       )
     ).toHaveLength(8);
   });

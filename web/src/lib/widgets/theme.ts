@@ -50,6 +50,8 @@ export const WIDGET_VARIABLE_TOKENS = {
   "--color-series-6": SERIES_6,
   "--color-series-7": SERIES_7,
   "--color-series-8": SERIES_8,
+  // De-emphasized marks, beside an accent or a series colour.
+  "--color-series-muted": ANSWER_ROLE_TOKENS.border,
   "--font-sans": "font-interface",
   "--font-mono": "font-dm-mono",
   "--radius": "radius-12",
