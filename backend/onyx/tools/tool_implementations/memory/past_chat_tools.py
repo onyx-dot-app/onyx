@@ -7,6 +7,7 @@ through the `postgres_query` read guard
 (`onyx.db.postgres_tool.tool_transaction`): one snapshot, under its statement
 timeout."""
 
+import re
 import string
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
@@ -74,6 +75,9 @@ MEMORY_SEARCH_RESULTS = 10
 READ_MESSAGE_CHARS = 4_000
 READ_PAGE_CHARS = 30_000
 _UNTITLED = "Untitled chat"
+# A page_token: a message id, and for read_conversation's tokens the last
+# message of the branch that the page is on.
+_PAGE_TOKEN = re.compile(r"(?P<message>\d+)(?:\.(?P<branch>\d+))?")
 
 
 def _chat_url(chat_session_id: UUID) -> str:
@@ -333,7 +337,10 @@ class ReadConversationTool(_ClaudePastChatTool):
                 'conversation_id of a tool result, or "current" for this chat.'
             )
         current = chat_session_id == self._chat_session_id
-        if args.page_token is not None and not args.page_token.isdigit():
+        token = (
+            None if args.page_token is None else _PAGE_TOKEN.fullmatch(args.page_token)
+        )
+        if args.page_token is not None and token is None:
             return self._error(
                 f"`{args.page_token}` is not a page_token. Pass one from "
                 "conversation_search or read_conversation, or omit it."
@@ -342,12 +349,15 @@ class ReadConversationTool(_ClaudePastChatTool):
             page = read_chat_turns(
                 self._user_id,
                 chat_session_id,
-                None if args.page_token is None else int(args.page_token),
+                None if token is None else int(token["message"]),
                 args.max_turns,
                 db_session,
                 max_message_chars=READ_MESSAGE_CHARS,
                 max_chars=READ_PAGE_CHARS,
                 current_response_id=self._current_response_id if current else None,
+                branch_message_id=None
+                if token is None or token["branch"] is None
+                else int(token["branch"]),
             )
         if page is None:
             return self._error(
@@ -357,6 +367,11 @@ class ReadConversationTool(_ClaudePastChatTool):
                 if args.page_token is None
                 else "This page_token is not a message of that chat."
             )
+
+        def page_token(message_id: int) -> str:
+            # The branch keeps a read at this token on this page's branch.
+            return f"{message_id}.{page.branch_message_id}"
+
         result = ConversationPage(
             conversation_id=page.chat_session_id,
             title=page.chat_title or _UNTITLED,
@@ -366,16 +381,16 @@ class ReadConversationTool(_ClaudePastChatTool):
                     role=message.message_type.value,
                     sent_at=message.sent_at.astimezone(self._zone),
                     text=message.text,
-                    page_token=str(message.message_id),
+                    page_token=page_token(message.message_id),
                 )
                 for message in page.messages
             ],
             prev_page_token=None
             if page.previous_message_id is None
-            else str(page.previous_message_id),
+            else page_token(page.previous_message_id),
             next_page_token=None
             if page.next_message_id is None
-            else str(page.next_message_id),
+            else page_token(page.next_message_id),
         )
         return ToolResult(
             content=result.model_dump_json(),

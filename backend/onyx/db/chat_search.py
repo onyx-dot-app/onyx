@@ -321,6 +321,9 @@ class ChatTurns(BaseModel):
     # The first message of the turns before and after these.
     previous_message_id: int | None
     next_message_id: int | None
+    # The last message of the branch these turns are on: a read through it
+    # stays on that branch.
+    branch_message_id: int | None
 
 
 def read_chat_turns(
@@ -333,16 +336,18 @@ def read_chat_turns(
     max_message_chars: int,
     max_chars: int,
     current_response_id: int | None = None,
+    branch_message_id: int | None = None,
 ) -> ChatTurns | None:
     """Up to `max_turns` turns of one branch of one of the user's own chats,
     from the turn of `at_message_id` (with the question of an answer), else
-    from the first turn. The branch goes through `at_message_id`, else through
-    `current_response_id`, else follows the latest answers. With
+    from the first turn. The branch goes through `branch_message_id`, else
+    through `at_message_id`, else through `current_response_id`, else follows
+    the latest answers. With
     `current_response_id`, the chat is the current turn's, so it is read in
     incognito too, and the response that the turn writes is left out. Each message is cut
     to `max_message_chars`, and the turns end after the one that passes
     `max_chars`. None when the chat is not the user's or `at_message_id` is not
-    a question or answer of it."""
+    a question or answer of the branch."""
     chat = db_session.execute(
         select(ChatSession.description)
         .where(ChatSession.id == chat_session_id)
@@ -372,7 +377,9 @@ def read_chat_turns(
     branch = branch_message_ids(
         parent_by_id,
         {row.id: row.latest_child_message_id for row in rows},
-        at_message_id
+        branch_message_id
+        if branch_message_id is not None
+        else at_message_id
         if at_message_id is not None
         else current_response_id
         if current_response_id in parent_by_id
@@ -456,6 +463,7 @@ def read_chat_turns(
         ],
         previous_message_id=turns[previous][0] if start else None,
         next_message_id=turns[end][0] if end < len(turns) else None,
+        branch_message_id=branch[-1] if branch else None,
     )
 
 

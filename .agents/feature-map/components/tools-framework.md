@@ -290,7 +290,9 @@ this chat's branch through the turn's response
 incognito chat has no text in its rows, so it cannot be read or searched. A
 page ends after the turn that passes its characters, and `prev_page_token`
 opens the page that ends right before it
-(`backend/onyx/db/chat_search.py:read_chat_turns`). Search, list and read
+(`backend/onyx/db/chat_search.py:read_chat_turns`). `read_conversation`'s own
+tokens also carry the last message of the page's branch, so paging stays on
+the branch of a regenerated answer that a hit opened. Search, list and read
 include scheduled task runs. Search returns whole messages verbatim; in an
 excerpt it leaves out only an emphasis or code marker whose pair the cut left
 out: one that the whole message pairs

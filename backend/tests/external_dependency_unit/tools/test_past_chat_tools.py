@@ -110,6 +110,11 @@ def _message_ids(db_session: Session, chat_id: UUID) -> list[int]:
     )
 
 
+def _message_of(page_token: str) -> str:
+    """The message id of a read_conversation page_token."""
+    return page_token.split(".")[0]
+
+
 def _turns(count: int) -> list[str | tuple[MessageType, str]]:
     messages: list[str | tuple[MessageType, str]] = []
     for turn in range(1, count + 1):
@@ -342,15 +347,15 @@ def test_read_conversation_opens_at_a_hit_with_its_question(
         ("user", "Question 3"),
         ("assistant", "Answer 3"),
     ]
-    assert page["messages"][1]["page_token"] == hit["page_token"]
-    assert page["prev_page_token"] == str(ids[2])
-    assert page["next_page_token"] == str(ids[6])
+    assert _message_of(page["messages"][1]["page_token"]) == hit["page_token"]
+    assert _message_of(page["prev_page_token"]) == str(ids[2])
+    assert _message_of(page["next_page_token"]) == str(ids[6])
     after = _json(
         _read(user.id, str(chat), page_token=page["next_page_token"], max_turns=5)
     )
     assert [m["text"] for m in after["messages"]] == ["Question 4", "Answer 4"]
     assert after["next_page_token"] is None
-    assert after["prev_page_token"] == str(ids[0])
+    assert _message_of(after["prev_page_token"]) == str(ids[0])
     start = _json(_read(user.id, str(chat), max_turns=2))
     assert [m["text"] for m in start["messages"]] == [
         "Question 1",
@@ -359,7 +364,7 @@ def test_read_conversation_opens_at_a_hit_with_its_question(
         "Answer 2",
     ]
     assert start["prev_page_token"] is None
-    assert start["next_page_token"] == str(ids[4])
+    assert _message_of(start["next_page_token"]) == str(ids[4])
 
 
 def test_read_conversation_follows_the_branch_of_its_page_token(
@@ -384,6 +389,38 @@ def test_read_conversation_follows_the_branch_of_its_page_token(
     assert [m["text"] for m in latest["messages"]] == ["Name a fruit.", "Banana."]
     earlier = _json(_read(user.id, str(chat), page_token=str(first_answer)))
     assert [m["text"] for m in earlier["messages"]] == ["Name a fruit.", "Apple."]
+
+
+def test_page_tokens_stay_on_the_branch_of_the_page(
+    user: User, db_session: Session
+) -> None:
+    chat = create_chat(
+        db_session,
+        user.id,
+        "Name a color.",
+        (MessageType.ASSISTANT, "Red."),
+        "Name a fruit.",
+        (MessageType.ASSISTANT, "Apple."),
+    )
+    ids = _message_ids(db_session, chat)
+    question = db_session.get(ChatMessage, ids[2])
+    if question is None:
+        raise RuntimeError("the chat was just made")
+    # A regenerated answer becomes the latest branch.
+    create_new_chat_message(
+        chat, question, "Banana.", 0, MessageType.ASSISTANT, db_session
+    )
+
+    old = _json(_read(user.id, str(chat), page_token=str(ids[3]), max_turns=1))
+    assert [m["text"] for m in old["messages"]] == ["Name a fruit.", "Apple."]
+    before = _json(
+        _read(user.id, str(chat), page_token=old["prev_page_token"], max_turns=1)
+    )
+    assert [m["text"] for m in before["messages"]] == ["Name a color.", "Red."]
+    back = _json(
+        _read(user.id, str(chat), page_token=before["next_page_token"], max_turns=1)
+    )
+    assert [m["text"] for m in back["messages"]] == ["Name a fruit.", "Apple."]
 
 
 def test_current_rereads_earlier_turns_of_this_chat(
@@ -475,7 +512,7 @@ def test_long_messages_are_cut_and_a_page_ends_at_its_limit(
     assert first.endswith("[500 more characters]")
     # The eighth turn passes the page's characters, so the page ends there.
     assert len(page["messages"]) == 16
-    assert page["next_page_token"] == str(ids[16])
+    assert _message_of(page["next_page_token"]) == str(ids[16])
     # The previous page ends right before this page's first turn, though fewer
     # than `max_turns` turns fit in its characters.
     later = _json(_read(user.id, str(chat), page_token=str(ids[24]), max_turns=10))
@@ -483,8 +520,8 @@ def test_long_messages_are_cut_and_a_page_ends_at_its_limit(
         _read(user.id, str(chat), page_token=later["prev_page_token"], max_turns=10)
     )
     assert len(previous["messages"]) == 16
-    assert previous["messages"][-1]["page_token"] == str(ids[23])
-    assert previous["next_page_token"] == str(ids[24])
+    assert _message_of(previous["messages"][-1]["page_token"]) == str(ids[23])
+    assert _message_of(previous["next_page_token"]) == str(ids[24])
 
 
 def test_recent_chats_lists_newest_first_within_a_range(
