@@ -47,7 +47,7 @@ import {
   SvgUsers,
   SvgXCircle,
 } from "@opal/icons";
-import { toast } from "@opal/layouts";
+import { toast, useErrorToast } from "@opal/layouts";
 import { copyText } from "@opal/utils";
 import { pluginHref, skillHref } from "@/lib/customize/paths";
 import { isCustomSkill } from "@/lib/plugins/directory";
@@ -532,6 +532,20 @@ export function useOrganizationLibraryDefault(enabled: boolean) {
     enabled ? SWR_KEYS.organizationLibraryDefaultAccess : null,
     errorHandlingFetcher
   );
+}
+
+/** The same, with a toast and a retry when the load fails, for a caller
+ * that shows no error of its own. */
+export function useAnnouncedOrganizationLibraryDefault(enabled: boolean) {
+  const t = useTranslations("admin.skillPublishing.defaultAccess");
+  const result = useOrganizationLibraryDefault(enabled);
+  const { error, mutate } = result;
+  useErrorToast(error, {
+    id: "skill-default-access-load-failed",
+    message: t("loadFailed"),
+    retry: { label: t("retry"), onRetry: () => void mutate() },
+  });
+  return result;
 }
 
 export interface SkillLimitCopy {

@@ -10,7 +10,7 @@ import {
   InputSwitch,
   Text,
 } from "@opal/components";
-import { InputHorizontal, Section, toast, useErrorToast } from "@opal/layouts";
+import { InputHorizontal, Section, toast } from "@opal/layouts";
 import { DropdownLoader } from "@opal/loaders";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useSettings } from "@/lib/settings/hooks";
@@ -22,7 +22,7 @@ import { updateAdminSettings } from "@/lib/settings/svc";
 import { ORGANIZATION_LIBRARY_POLICIES } from "@/lib/marketplaces/utils";
 import { setOrganizationLibraryDefaultAccess } from "@/lib/skills/api";
 import {
-  useOrganizationLibraryDefault,
+  useAnnouncedOrganizationLibraryDefault,
   usePolicyOptions,
 } from "@/lib/skills/hooks";
 import type { OrganizationLibraryDefaultPolicy } from "@/lib/skills/types";
@@ -53,15 +53,7 @@ export default function SkillPublishingCard() {
     data: defaultAccess,
     error: defaultAccessError,
     mutate: reloadDefaultAccess,
-  } = useOrganizationLibraryDefault(true);
-  useErrorToast(defaultAccessError, {
-    id: "skill-default-access-load-failed",
-    message: t("defaultAccess.loadFailed"),
-    retry: {
-      label: t("defaultAccess.retry"),
-      onRetry: () => void reloadDefaultAccess(),
-    },
-  });
+  } = useAnnouncedOrganizationLibraryDefault(true);
   const [isSaving, setIsSaving] = useState(false);
   const defaultAccessOptions = usePolicyOptions({
     levels: ORGANIZATION_LIBRARY_POLICIES,

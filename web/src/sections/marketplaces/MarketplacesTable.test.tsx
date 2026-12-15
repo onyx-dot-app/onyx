@@ -7,7 +7,7 @@ import {
   within,
 } from "@tests/setup/test-utils";
 import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
-import { toast } from "@opal/layouts";
+import { ToastProvider, toast } from "@opal/layouts";
 import { useMarketplaces } from "@/lib/marketplaces/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import MarketplacesTable from "@/sections/marketplaces/MarketplacesTable";
@@ -646,6 +646,35 @@ test("a plugin manager sets the default access of the Organization library, whic
     ).toEqual({
       installation_policy: "NOT_AVAILABLE",
     })
+  );
+});
+
+test("a default access that does not load shows an error with a retry", async () => {
+  let failing = true;
+  mockFetch({
+    "/api/marketplaces": { marketplaces: [] },
+    [SWR_KEYS.organizationLibraryDefaultAccess]: () =>
+      failing
+        ? new Response(JSON.stringify({ detail: "Down." }), { status: 500 })
+        : { installation_policy: "NOT_AVAILABLE" },
+  });
+  render(
+    <ToastProvider>
+      <Table pluginCounts={counts({ library: 1 })} />
+    </ToastProvider>
+  );
+
+  expect(
+    await screen.findByText("Could not load Default Access.")
+  ).toBeVisible();
+  failing = false;
+  await user().click(screen.getByRole("button", { name: "Try again" }));
+
+  expect(await screen.findByText("Not available")).toBeVisible();
+  await waitFor(() =>
+    expect(
+      screen.queryByText("Could not load Default Access.")
+    ).not.toBeInTheDocument()
   );
 });
 

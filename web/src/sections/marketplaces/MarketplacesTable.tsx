@@ -54,8 +54,8 @@ import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { useCanCreatePlugins } from "@/lib/plugins/hooks";
 import { setOrganizationLibraryDefaultAccess } from "@/lib/skills/api";
 import {
+  useAnnouncedOrganizationLibraryDefault,
   useInstallationPolicyCopy,
-  useOrganizationLibraryDefault,
 } from "@/lib/skills/hooks";
 import { Permission } from "@/lib/types";
 import { useUser } from "@/providers/UserProvider";
@@ -257,6 +257,7 @@ export function useMarketplaceActions(
                 : t("replaceLogin.confirmDescriptionNoLogin")
             }
             onClose={() => loginModal.toggle(false)}
+            cancelLabel={t("defaultAccess.cancel")}
             submit={
               <Button onClick={() => replaceLogin(loginTarget)}>
                 {t("replaceLogin.label")}
@@ -329,7 +330,7 @@ export default function MarketplacesTable({
     Permission.MANAGE_PLUGINS
   );
   // Only an organization-wide plugin manager reads and sets this default.
-  const libraryDefault = useOrganizationLibraryDefault(
+  const libraryDefault = useAnnouncedOrganizationLibraryDefault(
     pluginCounts !== undefined && isOrganizationManager
   );
   const [settingLibraryDefault, setSettingLibraryDefault] = useState(false);

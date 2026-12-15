@@ -120,7 +120,8 @@
   column shows a company marketplace's default and the Organization library's,
   which an organization-wide plugin manager sets from that row's menu
   (`PUT /plugins/organization-library/default-access`, no Required; read
-  through `lib/skills/hooks.ts:useOrganizationLibraryDefault`). In the
+  through `lib/skills/hooks.ts:useAnnouncedOrganizationLibraryDefault`, which
+  shows a failed load with a retry). In the
   admin panel the add form starts at Company for such a manager. The page holds the one `useMarketplaces`
   subscription and passes it down, because each subscription refreshes the
   skill lists on a sync change. The table has failed syncs above it with the
