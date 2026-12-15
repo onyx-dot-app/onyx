@@ -1,4 +1,5 @@
 import re
+from collections import Counter
 from datetime import datetime
 from typing import List, Optional, Tuple
 from uuid import UUID
@@ -23,6 +24,7 @@ from sqlalchemy.sql.expression import ColumnClause
 from onyx.configs.constants import ANONYMOUS_USER_UUID, MessageType
 from onyx.db.chat import (
     branch_message_ids,
+    content_persisting_sessions_filter,
     not_a_scheduled_run_chat,
     visible_chat_messages_filter,
 )
@@ -35,15 +37,17 @@ def _searchable_sessions(
     include_scheduled_runs: bool = False,
     include_incognito: bool = False,
 ) -> list[ColumnElement[bool]]:
-    """The user's own chats: no bot or sub-agent chats, no incognito chats
-    unless `include_incognito`, and no scheduled task runs unless
-    `include_scheduled_runs`."""
+    """The user's own chats: no bot or sub-agent chats, no scheduled task runs
+    unless `include_scheduled_runs`, and no incognito chats. With
+    `include_incognito`, incognito chats that keep their text are in; a
+    content-free chat's text is not in its rows."""
     conditions: list[ColumnElement[bool]] = [
         ChatSession.onyxbot_flow.is_(False),
         ChatSession.spawned_by_message_id.is_(None),
+        content_persisting_sessions_filter()
+        if include_incognito
+        else ChatSession.incognito_record_mode.is_(None),
     ]
-    if not include_incognito:
-        conditions.append(ChatSession.incognito_record_mode.is_(None))
     if not include_scheduled_runs:
         conditions.append(not_a_scheduled_run_chat())
     if user_id is not None:
@@ -145,18 +149,21 @@ _MARKER = re.compile(r"\*{1,3}|_{1,3}|~~|`+")
 _FRAGMENT_DELIMITER = " … "
 
 
-def _without_cut_markers(fragment: str) -> str:
-    """The fragment without a marker whose pair the excerpt's cut left out,
-    such as the closing `**` of "Sparrow** by Mary Doria Russell". Such a
-    marker is the fragment's first marker of its kind, closing a span (text
-    before it, a space or punctuation after it), or its last, opening one. A
-    model that reads half of a pair repeats it. Other text stays verbatim:
-    `2**10`, `__init__`, `a * b`, code and links."""
+def _without_cut_markers(fragment: str, message: str) -> str:
+    """The fragment of `message` without a marker whose pair the excerpt's cut
+    left out, such as the closing `**` of "Sparrow** by Mary Doria Russell".
+    Such a marker has a pair in the message, so the message holds an even
+    number of its kind and the fragment an odd one. It is the fragment's first
+    marker of its kind, closing a span (text before it, a space or punctuation
+    after it), or its last, opening one. A model that reads half of a pair
+    repeats it. Other text stays verbatim: `2**10`, `__init__`, `a * b`,
+    `f(*args)`, code and links."""
+    in_message = Counter(match.group() for match in _MARKER.finditer(message))
     matches = list(_MARKER.finditer(fragment))
     cut: list[re.Match[str]] = []
     for marker in {match.group() for match in matches}:
         same = [match for match in matches if match.group() == marker]
-        if len(same) % 2 == 0:
+        if len(same) % 2 == 0 or in_message[marker] % 2:
             continue
         first, last = same[0], same[-1]
         before = fragment[first.start() - 1 : first.start()]
@@ -228,7 +235,7 @@ def search_past_messages(
 ) -> list[OwnChatMessage]:
     """Best-ranked excerpts of the messages in the user's other chats, or in
     only `within_chat_session_id`. The current chat is searched only when
-    `within_chat_session_id` names it, and then in any incognito mode. Any
+    `within_chat_session_id` names it, and then when incognito too. Any
     query word can match; a quoted phrase must match whole."""
     # With any word matching, `-word` would match every message without the
     # word, so leave such words out.
@@ -265,7 +272,12 @@ def search_past_messages(
             and within_chat_session_id == current_chat_session_id,
         )
         .add_columns(
-            (func.length(ChatMessage.message) > _WHOLE_MESSAGE_CHARS).label("cut")
+            case(
+                (
+                    func.length(ChatMessage.message) > _WHOLE_MESSAGE_CHARS,
+                    ChatMessage.message,
+                )
+            ).label("whole")
         )
         .where(message_tsv.op("@@")(ts_query))
         .order_by(
@@ -277,20 +289,26 @@ def search_past_messages(
         stmt = stmt.where(ChatSession.id == within_chat_session_id)
     elif current_chat_session_id is not None:
         stmt = stmt.where(ChatSession.id != current_chat_session_id)
+    # `whole` is the message that an excerpt was cut from.
     return [
         OwnChatMessage.model_validate(
             {
                 **row._mapping,
-                "text": _FRAGMENT_DELIMITER.join(
-                    _without_cut_markers(fragment)
+                "text": row.text
+                if row.whole is None
+                else _FRAGMENT_DELIMITER.join(
+                    _without_cut_markers(fragment, row.whole)
                     for fragment in row.text.split(_FRAGMENT_DELIMITER)
-                )
-                if row.cut
-                else row.text,
+                ),
             }
         )
         for row in db_session.execute(stmt)
     ]
+
+
+def _cut_note(length: int, max_chars: int) -> str:
+    """What follows a message of `length` characters cut to `max_chars`."""
+    return f" … [{length - max_chars} more characters]" if length > max_chars else ""
 
 
 class ChatTurns(BaseModel):
@@ -321,7 +339,7 @@ def read_chat_turns(
     from the first turn. The branch goes through `at_message_id`, else through
     `current_response_id`, else follows the latest answers. With
     `current_response_id`, the chat is the current turn's, so it is read in
-    any incognito mode, and the response that the turn writes is left out. Each message is cut
+    incognito too, and the response that the turn writes is left out. Each message is cut
     to `max_message_chars`, and the turns end after the one that passes
     `max_chars`. None when the chat is not the user's or `at_message_id` is not
     a question or answer of it."""
@@ -381,7 +399,8 @@ def read_chat_turns(
     )
     if start is None:
         return None
-    window = turns[start : start + max_turns]
+    # This page and the previous one are within `max_turns` of `start`.
+    first = max(start - max_turns, 0)
     texts = {
         row.id: row
         for row in db_session.execute(
@@ -390,40 +409,53 @@ def read_chat_turns(
                 ChatMessage.time_sent,
                 func.left(ChatMessage.message, max_message_chars).label("text"),
                 func.length(ChatMessage.message).label("length"),
-            ).where(ChatMessage.id.in_([i for turn in window for i in turn]))
-        )
-    }
-    messages: list[OwnChatMessage] = []
-    chars = 0
-    read_turns = 0
-    for turn in window:
-        if chars > max_chars:
-            break
-        read_turns += 1
-        for message_id in turn:
-            row = texts[message_id]
-            if not row.text:
-                continue
-            cut = row.length - len(row.text)
-            text = row.text + (f" … [{cut} more characters]" if cut > 0 else "")
-            chars += len(text)
-            messages.append(
-                OwnChatMessage(
-                    message_id=message_id,
-                    chat_session_id=chat_session_id,
-                    chat_title=chat.description,
-                    sent_at=row.time_sent,
-                    message_type=type_by_id[message_id],
-                    text=text,
+            ).where(
+                ChatMessage.id.in_(
+                    [i for turn in turns[first : start + max_turns] for i in turn]
                 )
             )
-    after = start + read_turns
+        )
+    }
+    turn_chars = {
+        index: sum(
+            len(texts[i].text) + len(_cut_note(texts[i].length, max_message_chars))
+            for i in turns[index]
+        )
+        for index in range(first, min(start + max_turns, len(turns)))
+    }
+    # A page ends after the turn that passes `max_chars`.
+    end, chars = start, 0
+    while end < len(turns) and end - start < max_turns and chars <= max_chars:
+        chars += turn_chars[end]
+        end += 1
+    # The previous page is the one that ends at this page's first turn.
+    previous = start
+    while (
+        previous > 0
+        and start - previous < max_turns
+        and sum(turn_chars[index] for index in range(previous - 1, start - 1))
+        <= max_chars
+    ):
+        previous -= 1
     return ChatTurns(
         chat_session_id=chat_session_id,
         chat_title=chat.description,
-        messages=messages,
-        previous_message_id=turns[max(start - max_turns, 0)][0] if start else None,
-        next_message_id=turns[after][0] if after < len(turns) else None,
+        messages=[
+            OwnChatMessage(
+                message_id=message_id,
+                chat_session_id=chat_session_id,
+                chat_title=chat.description,
+                sent_at=texts[message_id].time_sent,
+                message_type=type_by_id[message_id],
+                text=texts[message_id].text
+                + _cut_note(texts[message_id].length, max_message_chars),
+            )
+            for turn in turns[start:end]
+            for message_id in turn
+            if texts[message_id].text
+        ],
+        previous_message_id=turns[previous][0] if start else None,
+        next_message_id=turns[end][0] if end < len(turns) else None,
     )
 
 

@@ -21,10 +21,12 @@ from onyx.tools.tool_implementations.code_mode.stubs import (
     build_tool_stubs,
     program_value,
 )
-from onyx.tools.tool_implementations.memory.past_chat_tools import (
-    PAST_CHAT_TOOLS,
+from onyx.tools.tool_implementations.memory.models import (
     PersonalContext,
     PersonalContextMessage,
+)
+from onyx.tools.tool_implementations.memory.past_chat_tools import (
+    PAST_CHAT_TOOLS,
     search_memory,
 )
 
@@ -183,26 +185,57 @@ def test_search_memory_ranks_lines_by_matched_words() -> None:
 
 
 @pytest.mark.parametrize(
-    "fragment, cleaned",
+    "fragment, message, cleaned",
     [
         # A cut left one marker of a pair: the closing one at the start, the
         # opening one at the end.
-        ("Sparrow** by Mary Doria Russell", "Sparrow by Mary Doria Russell"),
-        ("I recommend **The Spar", "I recommend The Spar"),
-        ("Mary* by **Peter** Watts", "Mary by **Peter** Watts"),
-        ("ends with `cod", "ends with cod"),
+        (
+            "Sparrow** by Mary Doria Russell",
+            "Read **The Sparrow** by Mary Doria Russell",
+            "Sparrow by Mary Doria Russell",
+        ),
+        (
+            "I recommend **The Spar",
+            "I recommend **The Sparrow**",
+            "I recommend The Spar",
+        ),
+        (
+            "Mary* by **Peter** Watts",
+            "*Not Mary* by **Peter** Watts",
+            "Mary by **Peter** Watts",
+        ),
+        ("ends with `cod", "ends with `code`", "ends with cod"),
         # Code, math, names and links stay verbatim.
-        ("2**10 is big", "2**10 is big"),
-        ("`__init__` and a * b", "`__init__` and a * b"),
-        ("x = my_var + 1", "x = my_var + 1"),
-        ("[Sparrow](https://example.com/a_b)", "[Sparrow](https://example.com/a_b)"),
-        ("**The Sparrow** by *Mary*", "**The Sparrow** by *Mary*"),
+        ("2**10 is big", "2**10 is big", "2**10 is big"),
+        ("`__init__` and a * b", "`__init__` and a * b", "`__init__` and a * b"),
+        ("x = my_var + 1", "x = my_var + 1", "x = my_var + 1"),
+        (
+            "[Sparrow](https://example.com/a_b)",
+            "[Sparrow](https://example.com/a_b)",
+            "[Sparrow](https://example.com/a_b)",
+        ),
+        (
+            "**The Sparrow** by *Mary*",
+            "**The Sparrow** by *Mary*",
+            "**The Sparrow** by *Mary*",
+        ),
+        # A marker with no pair in the message is text, not a cut.
+        (
+            "def f(*args, **kwargs):",
+            "Use `def f(*args, **kwargs):` here",
+            "def f(*args, **kwargs):",
+        ),
+        (
+            "`git restore -- *.py` resets them",
+            "Run `git restore -- *.py` resets them",
+            "`git restore -- *.py` resets them",
+        ),
     ],
 )
 def test_an_excerpt_loses_only_the_markers_its_cut_left_unpaired(
-    fragment: str, cleaned: str
+    fragment: str, message: str, cleaned: str
 ) -> None:
-    assert _without_cut_markers(fragment) == cleaned
+    assert _without_cut_markers(fragment, message) == cleaned
 
 
 def test_the_call_tool_result_builder_makes_the_spec_and_each_result() -> None:

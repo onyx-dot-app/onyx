@@ -305,9 +305,9 @@ def test_within_conversation_id_searches_one_chat_even_the_current_one(
 
 
 @pytest.mark.parametrize(
-    "incognito", [None, IncognitoRecordMode.USAGE_ONLY], ids=["normal", "incognito"]
+    "incognito", [None, IncognitoRecordMode.FULL_HISTORY], ids=["normal", "incognito"]
 )
-def test_within_the_current_chat_searches_it_in_any_incognito_mode(
+def test_within_the_current_chat_searches_it_when_it_keeps_its_text(
     user: User, db_session: Session, incognito: IncognitoRecordMode | None
 ) -> None:
     current = create_chat(
@@ -462,7 +462,7 @@ def test_long_messages_are_cut_and_a_page_ends_at_its_limit(
         user.id,
         *[
             message
-            for _ in range(10)
+            for _ in range(20)
             for message in (long, (MessageType.ASSISTANT, "ok"))
         ],
     )
@@ -476,6 +476,15 @@ def test_long_messages_are_cut_and_a_page_ends_at_its_limit(
     # The eighth turn passes the page's characters, so the page ends there.
     assert len(page["messages"]) == 16
     assert page["next_page_token"] == str(ids[16])
+    # The previous page ends right before this page's first turn, though fewer
+    # than `max_turns` turns fit in its characters.
+    later = _json(_read(user.id, str(chat), page_token=str(ids[24]), max_turns=10))
+    previous = _json(
+        _read(user.id, str(chat), page_token=later["prev_page_token"], max_turns=10)
+    )
+    assert len(previous["messages"]) == 16
+    assert previous["messages"][-1]["page_token"] == str(ids[23])
+    assert previous["next_page_token"] == str(ids[24])
 
 
 def test_recent_chats_lists_newest_first_within_a_range(
@@ -596,7 +605,7 @@ def test_recent_chats_lists_scheduled_task_runs_as_search_and_read_do(
 
 
 @pytest.mark.parametrize(
-    "incognito", [None, IncognitoRecordMode.USAGE_ONLY], ids=["normal", "incognito"]
+    "incognito", [None, IncognitoRecordMode.FULL_HISTORY], ids=["normal", "incognito"]
 )
 def test_the_current_chat_reads_the_same_by_its_id_or_current(
     user: User, db_session: Session, incognito: IncognitoRecordMode | None
@@ -624,6 +633,27 @@ def test_the_current_chat_reads_the_same_by_its_id_or_current(
     if incognito is not None:
         # From another chat, an incognito chat stays hidden.
         assert _read(user.id, str(chat)).is_error
+
+
+def test_a_content_free_current_chat_says_it_keeps_no_text(
+    user: User, db_session: Session
+) -> None:
+    # A content-free incognito chat saves its messages without their text.
+    chat = create_chat(
+        db_session,
+        user.id,
+        "",
+        (MessageType.ASSISTANT, ""),
+        "",
+        incognito=IncognitoRecordMode.USAGE_ONLY,
+    )
+    response = _message_ids(db_session, chat)[-1]
+
+    result = _read(user.id, "current", chat, current_response_id=response)
+
+    assert result.is_error
+    assert "keeps no text" in result.content
+    assert _search(user.id, "kayak", chat, within_conversation_id=str(chat)) == []
 
 
 def test_recent_sessions_read_a_bounded_page_and_skip_failed_chats(

@@ -10,7 +10,6 @@ timeout."""
 import string
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
-from datetime import date, datetime
 from typing import ClassVar
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -55,6 +54,16 @@ from onyx.tools.models import (
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
+from onyx.tools.tool_implementations.memory.models import (
+    ConversationMessage,
+    ConversationPage,
+    ConversationSearchHit,
+    ConversationSearchResults,
+    PersonalContext,
+    PersonalContextMessage,
+    RecentChat,
+    RecentChats,
+)
 
 # read_conversation's conversation_id for the chat that the call is in.
 CURRENT_CHAT = "current"
@@ -100,61 +109,6 @@ def search_memory(
     ]
     scored.sort(key=lambda match: -match[0])
     return [(path, line) for _, path, line in scored[:limit]]
-
-
-class ConversationSearchHit(BaseModel):
-    conversation_id: UUID
-    title: str
-    url: str
-    date: date
-    role: str
-    excerpt: str
-    # read_conversation opens the chat at this message.
-    page_token: str
-
-
-class ConversationSearchResults(BaseModel):
-    results: list[ConversationSearchHit]
-
-
-class RecentChat(BaseModel):
-    conversation_id: UUID
-    title: str
-    url: str
-    created_at: datetime
-    updated_at: datetime
-
-
-class RecentChats(BaseModel):
-    chats: list[RecentChat]
-
-
-class ConversationMessage(BaseModel):
-    role: str
-    sent_at: datetime
-    text: str
-    page_token: str
-
-
-class ConversationPage(BaseModel):
-    conversation_id: UUID
-    title: str
-    url: str
-    messages: list[ConversationMessage]
-    prev_page_token: str | None
-    next_page_token: str | None
-
-
-class PersonalContextMessage(BaseModel):
-    author_role: str
-    content: str
-
-
-class PersonalContext(BaseModel):
-    """The structured content of personal_context_search's CallToolResult."""
-
-    error: str | None = None
-    messages: list[PersonalContextMessage]
 
 
 class _PastChatTool(Tool):
@@ -397,7 +351,9 @@ class ReadConversationTool(_ClaudePastChatTool):
             )
         if page is None:
             return self._error(
-                "The user has no chat with this conversation_id."
+                "This chat is incognito and keeps no text of its turns."
+                if current and args.page_token is None
+                else "The user has no chat with this conversation_id."
                 if args.page_token is None
                 else "This page_token is not a message of that chat."
             )
