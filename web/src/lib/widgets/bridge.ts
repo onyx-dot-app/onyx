@@ -20,6 +20,8 @@
  *
  * It removes WebRTC, which the frame's `connect-src` does not cover.
  */
+import { WIDGET_MAX_HEIGHT } from "@/lib/widgets/messages";
+
 export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   "use strict";
   var secret = init.secret;
@@ -98,6 +100,9 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     var height = Math.ceil(
       Math.max(body.scrollHeight, body.getBoundingClientRect().height)
     );
+    // The page grows the frame one message later: until then, content that
+    // fits under the limit overflows, and only past the limit may it scroll.
+    root.style.overflowY = height > ${WIDGET_MAX_HEIGHT} ? "auto" : "hidden";
     if (height === lastHeight) return;
     lastHeight = height;
     post({ secret: secret, type: "size", height: height });

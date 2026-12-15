@@ -627,6 +627,71 @@ visualTest(
   }
 );
 
+const GROWING_WIDGET = `<div id="grow"></div><p id="flashes"></p>
+<script>
+var steps = 0;
+var flashes = 0;
+var done = false;
+// Counts each drawn frame in which the visual's page shows a scrollbar.
+function check() {
+  var root = document.documentElement;
+  if (getComputedStyle(root).overflowY !== "hidden" && root.scrollHeight > root.clientHeight) flashes++;
+  if (!done) requestAnimationFrame(check);
+}
+setTimeout(function () {
+  requestAnimationFrame(check);
+  var timer = setInterval(function () {
+    var row = document.createElement("div");
+    row.style.height = "60px";
+    document.getElementById("grow").appendChild(row);
+    if (++steps < 12) return;
+    clearInterval(timer);
+    setTimeout(function () {
+      done = true;
+      document.getElementById("flashes").textContent = "flashes " + flashes;
+    }, 300);
+  }, 80);
+}, 300);
+</script>`;
+
+visualTest(
+  "a visual that grows shows no scrollbar until it passes its height limit",
+  async ({ chatPage, sessionId }) => {
+    await chatPage.goto(sessionId);
+    await askForVisual(chatPage, "growing", GROWING_WIDGET);
+    const visual = new ChatVisual(chatPage.aiMessage(0));
+    await expect(visual.frameText("#flashes")).toHaveText("flashes 0");
+
+    const frame =
+      (await (await visual.iframe.elementHandle())!.contentFrame())!;
+    await frame.evaluate(() => {
+      const tall = document.createElement("div");
+      tall.style.height = "2400px";
+      // Content wider than the frame stays reachable too.
+      tall.style.width = "3000px";
+      document.getElementById("grow")!.appendChild(tall);
+    });
+    await expect
+      .poll(() =>
+        frame.evaluate(() => {
+          const root = document.documentElement;
+          return {
+            down: getComputedStyle(root).overflowY,
+            across: getComputedStyle(root).overflowX,
+            scrollsDown: root.scrollHeight > root.clientHeight,
+            scrollsAcross: root.scrollWidth > root.clientWidth,
+          };
+        })
+      )
+      .toEqual({
+        down: "auto",
+        across: "auto",
+        scrollsDown: true,
+        scrollsAcross: true,
+      });
+  }
+);
+
 visualTest(
   "a chart that loads Chart.js from a public CDN draws with the frame's copy",
   async ({ chatPage, sessionId }) => {

@@ -144,6 +144,7 @@ const BASE_STYLE = `
   --b: var(--border);
 }
 html, body { margin: 0; padding: 0; background: transparent; }
+html { overflow: auto hidden; }
 body { display: flow-root; color: var(--color-text); font: 400 14px/1.5 var(--font-sans); overflow-wrap: break-word; -webkit-font-smoothing: antialiased; }
 :where(*, ::before, ::after) { box-sizing: border-box; }
 :where(body > svg:only-child) { display: block; width: 100%; height: auto; }
