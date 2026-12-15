@@ -2698,7 +2698,10 @@ describe("Review screen", () => {
     );
     await user.click(screen.getByLabelText(copy.signIn.keyTitle));
     await user.paste("sk-123");
-    await user.click(screen.getByRole("button", { name: "Not available" }));
+    await user.click(
+      screen.getByRole("combobox", { name: "Access of Pet Store" })
+    );
+    await user.click(screen.getByRole("option", { name: /^Restricted/ }));
     await submit(user);
     await waitFor(() =>
       expect(
@@ -2708,6 +2711,46 @@ describe("Review screen", () => {
         state: "off",
         organization_fields: { api_key: "sk-123" },
       })
+    );
+  });
+
+  test("Add offers Required, except for one OAuth account that signs in after Add", async () => {
+    const { user, fetchMock } = await review(
+      "mcp_server",
+      "https://docs.example.com/mcp"
+    );
+    await waitFor(() => expectLocked(false));
+    const access = () =>
+      screen.getByRole("combobox", { name: "Access of Docs Server" });
+    await user.click(access());
+    await user.click(screen.getByRole("option", { name: /^Required/ }));
+    expect(access()).toHaveValue("Required");
+
+    await user.click(
+      screen.getByRole("radio", {
+        name: "OAuth, one account for the organization",
+      })
+    );
+    // The organization account connects after Add, so Add refuses Required.
+    expect(access()).toHaveValue("Available");
+    await user.click(access());
+    const required = screen.getByRole("option", { name: /^Required/ });
+    expect(required).toHaveAttribute("aria-disabled", "true");
+    await user.hover(required);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      copy.access.requiredAfterSetup
+    );
+    await user.keyboard("{Escape}");
+
+    await pickSharedKey(user);
+    expect(access()).toHaveValue("Required");
+    await user.click(screen.getByLabelText(copy.signIn.keyTitle));
+    await user.paste("sk-123");
+    await submit(user);
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({ state: "required" })
     );
   });
 
@@ -3199,11 +3242,14 @@ describe("OAuth client of an MCP server", () => {
         name: copy.signIn.oauth.providerMode.title,
       })
     );
-    expect(
-      await screen.findByRole("option", {
-        name: copy.signIn.oauth.providerMode.discovery,
-      })
-    ).toHaveAttribute("aria-disabled", "true");
+    const discovery = await screen.findByRole("option", {
+      name: copy.signIn.oauth.providerMode.discovery,
+    });
+    expect(discovery).toHaveAttribute("aria-disabled", "true");
+    await user.hover(discovery);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      copy.signIn.oauth.providerMode.unsupported
+    );
   });
 
   test("a sign-in server that does not answer is said, with no Detected mark", async () => {

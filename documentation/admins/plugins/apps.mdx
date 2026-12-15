@@ -32,7 +32,7 @@ To connect an application that is not in the catalog, add its MCP server (see [M
 ## Requirements
 
 - A user with the organization-wide **Manage Actions** permission sets up apps and gives each app to everyone, to groups, or to specific people.
-- A user with **Manage Actions** for some groups can set up an app for those groups. Onyx adds it with the access **Not available** and gives it to that user, who can give it to the groups that they manage and their members.
+- A user with **Manage Actions** for some groups can set up an app for those groups. Onyx adds it with the access **Restricted** and gives it to that user, who can give it to the groups that they manage and their members.
 - A user with the **Create Integrations** permission can set up an app for their own use. They go to **Customize → Integrations** and click the app card or its **\+** button, or click **Add**, then select **Browse the directory**. The app is private: only that user gets it, and each sign-in is the user's own.
 - **Customize → Integrations** always sets up a private app for the user who adds it, also for an admin. To share it later, an admin opens it in **Admin Panel → Integrations**. To set up an app for your organization, use **Admin Panel → Integrations**.
 - An app that needs an OAuth app of your organization, such as Slack, does not show in **Customize → Integrations** for any user. An admin sets it up in **Admin Panel → Integrations**.
@@ -59,7 +59,7 @@ To connect an application that is not in the catalog, add its MCP server (see [M
     Onyx builds the URI from `WEB_DOMAIN`. The scheme, host, and path must match exactly. Then enter the **Client ID** and the **Client Secret** of the OAuth app. Linear and Notion need no OAuth app. Their **Before Users Connect** section lists the approval that a workspace can require. Notion uses the same redirect URI for its approval. For Google Workspace, the step that adds the scopes shows the **Scopes Onyx Will Request** for the selected apps. Onyx does not ask for a user's access token. Each user signs in later.
   </Step>
   <Step title="Set the access">
-    Enter a **Name** for the integration. The default is the name of the app. Give each setup of an app a different name, so that users can tell the setups apart. Under **Access**, select **Available** or **Not available**. **Available** lets each member connect the app. **Not available** gives the app only to you. To make the app **Required**, change its access after the setup. Only a user with the organization-wide **Manage Actions** permission sees **Access**. See [Access](/admins/plugins/overview#access).
+    Enter a **Name** for the integration. The default is the name of the app. Give each setup of an app a different name, so that users can tell the setups apart. Under **Access**, select **Restricted**, **Available**, or **Required**. **Restricted** gives the app only to you. **Available** lets each member connect the app. **Required** turns it on for each member. If one organization account signs in after **Set up**, **Required** is off until you finish the setup. Only a user with the organization-wide **Manage Actions** permission sees **Access**. See [Access](/admins/plugins/overview#access).
   </Step>
   <Step title="Set up the app">
     Click **Set up**. Onyx opens the **Actions** tab of the app. If the setup is not complete, Onyx opens the **Configuration** tab instead.
@@ -241,7 +241,7 @@ In the page header of the app, click **Delete**. Onyx removes the app from each 
   </Accordion>
 
   <Accordion title="An enabled app does not appear to users">
-    Confirm that the app's **Access** is not **Not available**, or that the user's group or the user gets the app. Then confirm that the user connected the app.
+    Confirm that the app's **Access** is not **Restricted**, or that the user's group or the user gets the app. Then confirm that the user connected the app.
   </Accordion>
 
   <Accordion title="Google Workspace tool calls fail after the sign-in">

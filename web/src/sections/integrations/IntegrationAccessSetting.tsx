@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Card, Dropdown, InputChoice } from "@opal/components";
+import { Button, Dropdown } from "@opal/components";
 import { SvgChevronDown } from "@opal/icons";
-import { InputVertical, toast } from "@opal/layouts";
+import { toast } from "@opal/layouts";
 import { setIntegrationAvailability } from "@/lib/integrations/svc";
 import type {
   AdminIntegration,
@@ -120,34 +120,5 @@ export default function IntegrationAccessSetting({
         }}
       />
     </Dropdown>
-  );
-}
-
-interface AudienceCardProps {
-  value: "off" | "available";
-  onChange: (value: "off" | "available") => void;
-  disabled: boolean;
-}
-
-/** Who can use a new integration: only its owner, or every member. The
- * same words as the access on the integration page. */
-export function AudienceCard({ value, onChange, disabled }: AudienceCardProps) {
-  const t = useTranslations("admin.integrations.access");
-  const stateCopy = useIntegrationStateCopy();
-  return (
-    <Card padding={4}>
-      <InputVertical title={t("title")} description={t(`audience.${value}`)}>
-        <InputChoice
-          label={t("title")}
-          value={value}
-          disabled={disabled}
-          options={[
-            { value: "off", label: stateCopy.adminLabel("off") },
-            { value: "available", label: stateCopy.adminLabel("available") },
-          ]}
-          onValueChange={onChange}
-        />
-      </InputVertical>
-    </Card>
   );
 }

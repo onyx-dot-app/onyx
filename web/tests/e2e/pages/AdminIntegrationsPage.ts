@@ -1,5 +1,6 @@
 import { type Locator, type Page, expect } from "@playwright/test";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { AdminIntegrationDetailPage } from "@tests/e2e/pages/AdminIntegrationDetailPage";
 
 /** The rows of the Add menu on an integrations list. */
 export type AddIntegrationKind =
@@ -350,10 +351,11 @@ export class AdminIntegrationsPage {
     });
   }
 
-  /** Gives an integration to one user from the access section of its
-   * Overview tab, and saves. */
+  /** Gives an integration to one user from the Access section of its
+   * Configuration tab, and saves. */
   async giveToUser(name: string, email: string): Promise<void> {
     await this.openIntegration(name);
+    await new AdminIntegrationDetailPage(this.page).openTab("Configuration");
     await this.page.getByPlaceholder("Add users", { exact: true }).fill(email);
     await this.page.getByRole("option", { name: email }).click();
     const response = this.page.waitForResponse(
@@ -370,7 +372,7 @@ export class AdminIntegrationsPage {
   /** Sets the access of an integration for everyone from the list. */
   async setAccess(
     name: string,
-    access: "Not available" | "Available" | "Required"
+    access: "Restricted" | "Available" | "Required"
   ): Promise<void> {
     await this.find(name);
     const select = this.accessSetting(name);

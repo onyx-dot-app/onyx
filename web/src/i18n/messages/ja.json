@@ -10307,6 +10307,7 @@
         "testActionPassed": "テスト呼び出しに成功しました。",
         "testResult": "{outcome, select, passed {接続しました。{count, plural, other {# 件のアクション}}が使用できます。} failed {{status, select, none {テスト呼び出しに失敗しました。} other {テスト呼び出しは HTTP {status} で失敗しました。}}} not_connected {この連携をテストするには、アカウントを接続してください。} other {Onyx はテストできるアクションを見つけられませんでした。Onyx がテストできるのは、入力が不要な読み取り専用アクションだけです。}}",
         "testRun": "テスト",
+        "testConnection": "接続をテスト",
         "myAccount": {
           "connect": "自分のアカウントを接続",
           "disconnect": "自分のアカウントを切断"
@@ -10347,26 +10348,30 @@
         "select": "{name} のアクセス",
         "saved": "{name} のアクセスを保存しました。",
         "saveFailed": "アクセスを保存できませんでした。",
-        "off": "グループ設定またはユーザーへの付与でアクセスを得ない限り、メンバーは接続できません。",
+        "off": "追加したグループとユーザーだけが接続できます。",
         "available": "メンバーは接続できます。",
         "required": "各メンバーはチャットを使う前に接続する必要があります。",
         "needsSetup": "セットアップの完了後に、より多くのアクセスを付与できます。",
-        "inherit": "組織と同じ",
-        "inheritDescription": "グループは組織の設定を使用します。",
-        "everyone": "組織",
+        "everyone": "アクセス",
+        "groups": {
+          "title": "グループ",
+          "description": "各グループは上のアクセス設定に従います。グループに独自の設定を指定すると、そのメンバーに対するインテグレーションの利用範囲を広げたり狭めたりできます。",
+          "empty": "グループの設定はありません。",
+          "add": "グループを追加",
+          "item": "{name} · {setting}",
+          "select": "{name} の設定"
+        },
         "users": {
           "title": "ユーザー",
-          "description": "組織の設定にかかわらず、これらのユーザーは接続できます。",
+          "description": "ここで追加したユーザーはいつでも接続できます。",
           "empty": "ユーザーはいません。",
-          "remove": "{name} を削除",
           "add": "ユーザーを追加"
         },
         "save": "保存",
         "saving": "保存中...",
-        "audience": {
-          "off": "接続できるのはあなただけです。後でグループやユーザーにアクセスを付与できます。",
-          "available": "すべてのメンバーが接続できます。"
-        }
+        "summary": "{state}{groups, plural, =0 {} other { · グループ設定 # 件}}{users, plural, =0 {} other { · ユーザー # 人}}",
+        "edit": "アクセスを編集",
+        "requiredAfterSetup": "セットアップの完了後に必須にできます。"
       },
       "catalog": {
         "setUp": "セットアップ",
@@ -16627,12 +16632,8 @@
           "description": "管理者がユーザーやグループとの共有をオフにしました。このスキルの共有はスキル管理者に依頼してください。"
         },
         "groupAccess": {
-          "title": "グループアクセス",
-          "description": "デフォルトでは、各グループは組織の設定を使用します。グループの設定は、より厳しい場合でも、そのグループのメンバーに対して組織の設定を置き換えます。",
-          "add": "グループを追加",
           "select": "{name} の設定",
           "remove": "{name} を削除",
-          "shared": "このグループと共有済み",
           "settingOnly": "グループ設定のみ",
           "section": "{name} のインストール",
           "sameAsEveryone": "全員と同じ"
@@ -17421,7 +17422,7 @@
     },
     "state": {
       "member": "{state, select, not_available {利用不可} not_connected {未接続} connected {接続済み} other {不明}}",
-      "admin": "{state, select, needs_setup {要セットアップ} needs_reconnect {再接続が必要} off {利用不可} available {利用可能} required {必須} other {不明}}",
+      "admin": "{state, select, needs_setup {要セットアップ} needs_reconnect {再接続が必要} off {制限あり} available {利用可能} required {必須} other {不明}}",
       "memberReason": "{reason, select, not_set_up {管理者にセットアップを依頼してください。} no_access {管理者にアクセスを依頼してください。} organization_not_connected {管理者に修正を依頼してください。} sign_in_expired {サインインの期限が切れました。} sign_in_revoked {サインインが取り消されました。} sign_in_settings_changed {サインイン設定が変更されました。} needs_more_access {もう一度接続して、より多くのアクセスを許可してください。} onyx_login_unavailable {この連携はシングルサインオンを使用します。使用するには、Onyx からサインアウトし、SSO でもう一度サインインしてください。} not_supported {Onyx はこのサーバーを使用できません。} product_off {このプラグインが使うプロダクトがオフです。} other {}}",
       "adminReason": "{reason, select, not_set_up {セットアップを完了してください。} missing_client {OAuth クライアント ID とシークレットを追加してください。} missing_header_template {ヘッダーテンプレートを追加してください。} organization_not_connected {組織のアカウントを接続してください。} needs_own_client {独自の OAuth アプリが必要です。} tools_not_loaded {ツールは最初のサインイン後に読み込まれます。} other {}}",
       "reconnectReason": "{method, select, api_key {サービスがキーを拒否しました。もう一度接続してください。} other {サービスがサインインを拒否しました。もう一度接続してください。}}"

@@ -48,6 +48,7 @@ import {
 } from "@/lib/integrations/svc";
 import type {
   IntegrationAuthMethod,
+  IntegrationAvailability,
   EndpointLineError,
   IntegrationConfig,
   IntegrationCreate,
@@ -90,7 +91,10 @@ import { CreatePage } from "@/sections/customize/CustomizePanel";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 import CatalogSuggestion from "@/sections/integrations/CatalogSuggestion";
 import UseExistingSuggestion from "@/sections/integrations/UseExistingSuggestion";
-import { AudienceCard } from "@/sections/integrations/IntegrationAccessSetting";
+import IntegrationAccessFields, {
+  availabilityAfterAdd,
+} from "@/sections/integrations/IntegrationAccessFields";
+import IntegrationSection from "@/sections/integrations/IntegrationSection";
 import IntegrationNameField from "@/sections/integrations/IntegrationNameField";
 import EndpointLine from "@/sections/integrations/EndpointLine";
 import OperationPicker from "@/sections/integrations/OperationPicker";
@@ -135,7 +139,6 @@ type Flow = "mcp_server" | "api";
 type Step = "connect" | "detecting" | "setup";
 type McpProbe = MCPSetupProbeResult | { kind: "forbidden" };
 type Detection = { shape: "mcp_server"; probe: ReachedProbe } | DetectedApi;
-type Audience = "off" | "available";
 
 /** The URL and spec file that a detection checked. */
 interface DetectionInputs {
@@ -251,6 +254,7 @@ export default function AddIntegrationForm({
     "admin.integrations.detail.configuration.organization"
   );
   const signInCopy = useTranslations("admin.integrations.signIn");
+  const accessCopy = useTranslations("admin.integrations.access");
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   const refreshIntegrationLists = useRefreshIntegrationLists();
@@ -304,7 +308,8 @@ export default function AddIntegrationForm({
   const [detection, setDetection] = useState<Detection | null>(null);
   const [signIn, setSignIn] = useState<SignInDraft>(DEFAULT_SIGN_IN);
   const [keyValues, setKeyValues] = useState<Record<string, string>>({});
-  const [audience, setAudience] = useState<Audience>("available");
+  const [audience, setAudience] =
+    useState<IntegrationAvailability>("available");
   const [transport, setTransport] = useState<McpTransport>(
     prefill?.transport ?? "STREAMABLE_HTTP"
   );
@@ -681,7 +686,9 @@ export default function AddIntegrationForm({
         description: trimmedDescription || null,
         ...signInPayload(signIn),
         config: body,
-        state: showAudience ? audience : undefined,
+        state: showAudience
+          ? availabilityAfterAdd(audience, signIn)
+          : undefined,
         organization_fields: own ? null : typedKeys,
         user_fields: own ? typedKeys : null,
       };
@@ -1226,11 +1233,15 @@ export default function AddIntegrationForm({
           personal={own}
         />
         {showAudience && (
-          <AudienceCard
-            value={audience}
-            onChange={setAudience}
-            disabled={busy}
-          />
+          <IntegrationSection title={accessCopy("title")}>
+            <IntegrationAccessFields
+              name={name.trim()}
+              policy={audience}
+              onPolicyChange={setAudience}
+              createSignIn={signIn}
+              disabled={busy}
+            />
+          </IntegrationSection>
         )}
         {shape === "mcp_server" && (
           <Card padding={4}>

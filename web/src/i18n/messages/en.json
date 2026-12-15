@@ -10307,6 +10307,7 @@
         "testActionPassed": "The test call passed.",
         "testResult": "{outcome, select, passed {Connected. {count, plural, one {# action} other {# actions}} ready.} failed {{status, select, none {The test call failed.} other {The test call failed with HTTP {status}.}}} not_connected {Connect your account to test this integration.} other {Onyx found no action to test. Onyx can test only read-only actions that need no input.}}",
         "testRun": "Test",
+        "testConnection": "Test Connection",
         "myAccount": {
           "connect": "Connect my account",
           "disconnect": "Disconnect my account"
@@ -10347,26 +10348,30 @@
         "select": "Access of {name}",
         "saved": "Saved the access of {name}.",
         "saveFailed": "Could not save the access.",
-        "off": "Members cannot connect it, unless a group setting or a user grant gives them access.",
+        "off": "Only the groups and users you add can connect it.",
         "available": "Members can connect it.",
         "required": "Each member must connect it before they can use chat.",
         "needsSetup": "You can give more access after the setup is done.",
-        "inherit": "Same as organization",
-        "inheritDescription": "The group uses the organization setting.",
-        "everyone": "Organization",
+        "everyone": "Access",
+        "groups": {
+          "title": "Groups",
+          "description": "Each group follows the Access setting above. Give a group its own setting to make the integration more or less available to its members.",
+          "empty": "No group settings.",
+          "add": "Add groups",
+          "item": "{name} · {setting}",
+          "select": "Setting for {name}"
+        },
         "users": {
           "title": "Users",
-          "description": "These users can connect it, whatever the organization setting.",
+          "description": "Users you add here can always connect it.",
           "empty": "No users.",
-          "remove": "Remove {name}",
           "add": "Add users"
         },
         "save": "Save",
         "saving": "Saving...",
-        "audience": {
-          "off": "Only you can connect it. You can give access to groups and users later.",
-          "available": "Every member can connect it."
-        }
+        "summary": "{state}{groups, plural, =0 {} one { · # group setting} other { · # group settings}}{users, plural, =0 {} one { · # user} other { · # users}}",
+        "edit": "Edit access",
+        "requiredAfterSetup": "You can make it Required after the setup is done."
       },
       "catalog": {
         "setUp": "Set up",
@@ -16627,12 +16632,8 @@
           "description": "An admin turned off sharing with people and groups. Ask a skill manager to share this skill."
         },
         "groupAccess": {
-          "title": "Group Access",
-          "description": "By default, every group uses the organization setting. A group setting replaces it for the group's members, also when it is stricter.",
-          "add": "Add a group",
           "select": "Setting for {name}",
           "remove": "Remove {name}",
-          "shared": "Shared with this group",
           "settingOnly": "Group setting only",
           "section": "Install for {name}",
           "sameAsEveryone": "Same as everyone"
@@ -17421,7 +17422,7 @@
     },
     "state": {
       "member": "{state, select, not_available {Not available} not_connected {Not connected} connected {Connected} other {Unknown}}",
-      "admin": "{state, select, needs_setup {Needs setup} needs_reconnect {Needs reconnect} off {Not available} available {Available} required {Required} other {Unknown}}",
+      "admin": "{state, select, needs_setup {Needs setup} needs_reconnect {Needs reconnect} off {Restricted} available {Available} required {Required} other {Unknown}}",
       "memberReason": "{reason, select, not_set_up {Ask your admin to set this up.} no_access {Ask your admin for access.} organization_not_connected {Ask your admin to fix this.} sign_in_expired {Your sign-in expired.} sign_in_revoked {Your sign-in was revoked.} sign_in_settings_changed {The sign-in settings changed.} needs_more_access {Connect again to give more access.} onyx_login_unavailable {This integration uses your single sign-on. Sign out of Onyx and sign in again with SSO to use it.} not_supported {Onyx cannot use this server.} product_off {A product that this plugin uses is off.} other {}}",
       "adminReason": "{reason, select, not_set_up {Finish the setup.} missing_client {Add the OAuth client ID and secret.} missing_header_template {Add the header template.} organization_not_connected {Connect the organization account.} needs_own_client {Needs your own OAuth app.} tools_not_loaded {Tools load after the first sign-in.} other {}}",
       "reconnectReason": "{method, select, api_key {The service refused the key. Connect it again.} other {The service refused the sign-in. Connect it again.}}"

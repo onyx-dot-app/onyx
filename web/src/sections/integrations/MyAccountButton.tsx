@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
 import { IconLoader } from "@opal/loaders";
-import { SvgPlus, SvgXCircle } from "@opal/icons";
+import { SvgPlus } from "@opal/icons";
 import type { RefObject } from "react";
 import type { MyAccountState } from "@/lib/integrations/hooks";
 import { UsedByText } from "@/sections/plugins/IntegrationConnectButton";
@@ -27,9 +27,8 @@ export default function MyAccountButton({
       return <UsedByText plugins={account.usedByPlugins} />;
     return (
       <Button
-        variant="danger"
         prominence="secondary"
-        icon={account.disconnecting ? IconLoader : SvgXCircle}
+        icon={account.disconnecting ? IconLoader : undefined}
         disabled={account.disconnecting}
         onClick={account.disconnect}
       >

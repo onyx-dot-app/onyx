@@ -10307,6 +10307,7 @@
         "testActionPassed": "Der Testaufruf war erfolgreich.",
         "testResult": "{outcome, select, passed {Verbunden. {count, plural, one {# Aktion} other {# Aktionen}} bereit.} failed {{status, select, none {Der Testaufruf ist fehlgeschlagen.} other {Der Testaufruf ist mit HTTP {status} fehlgeschlagen.}}} not_connected {Verbinden Sie Ihr Konto, um diese Integration zu testen.} other {Onyx hat keine Aktion zum Testen gefunden. Onyx kann nur schreibgeschützte Aktionen testen, die keine Eingabe brauchen.}}",
         "testRun": "Testen",
+        "testConnection": "Verbindung Testen",
         "myAccount": {
           "connect": "Mein Konto verbinden",
           "disconnect": "Mein Konto trennen"
@@ -10347,26 +10348,30 @@
         "select": "Zugriff von {name}",
         "saved": "Zugriff von {name} gespeichert.",
         "saveFailed": "Der Zugriff konnte nicht gespeichert werden.",
-        "off": "Mitglieder können sie nicht verbinden, außer eine Gruppeneinstellung oder eine Benutzerfreigabe gibt ihnen Zugriff.",
+        "off": "Nur die Gruppen und Benutzer, die Sie hinzufügen, können es verbinden.",
         "available": "Mitglieder können sie verbinden.",
         "required": "Jedes Mitglied muss sie verbinden, bevor es den Chat verwenden kann.",
         "needsSetup": "Mehr Zugriff können Sie geben, wenn die Einrichtung abgeschlossen ist.",
-        "inherit": "Wie die Organisation",
-        "inheritDescription": "Die Gruppe verwendet die Einstellung der Organisation.",
-        "everyone": "Organisation",
+        "everyone": "Zugriff",
+        "groups": {
+          "title": "Gruppen",
+          "description": "Jede Gruppe folgt der Zugriffseinstellung oben. Geben Sie einer Gruppe eine eigene Einstellung, um die Integration für ihre Mitglieder mehr oder weniger verfügbar zu machen.",
+          "empty": "Keine Gruppeneinstellungen.",
+          "add": "Gruppen hinzufügen",
+          "item": "{name} · {setting}",
+          "select": "Einstellung für {name}"
+        },
         "users": {
           "title": "Benutzer",
-          "description": "Diese Benutzer können sie verbinden, unabhängig von der Einstellung der Organisation.",
+          "description": "Benutzer, die Sie hier hinzufügen, können sie immer verbinden.",
           "empty": "Keine Benutzer.",
-          "remove": "{name} entfernen",
           "add": "Benutzer hinzufügen"
         },
         "save": "Speichern",
         "saving": "Wird gespeichert...",
-        "audience": {
-          "off": "Nur Sie können sie verbinden. Sie können Gruppen und Benutzern später Zugriff geben.",
-          "available": "Jedes Mitglied kann sie verbinden."
-        }
+        "summary": "{state}{groups, plural, =0 {} one { · # Gruppeneinstellung} other { · # Gruppeneinstellungen}}{users, plural, =0 {} one { · # Benutzer} other { · # Benutzer}}",
+        "edit": "Zugriff bearbeiten",
+        "requiredAfterSetup": "Sie können es auf Erforderlich setzen, wenn die Einrichtung abgeschlossen ist."
       },
       "catalog": {
         "setUp": "Einrichten",
@@ -16627,12 +16632,8 @@
           "description": "Ein Admin hat das Teilen mit Personen und Gruppen deaktiviert. Bitte einen Skill-Manager, diesen Skill zu teilen."
         },
         "groupAccess": {
-          "title": "Gruppenzugriff",
-          "description": "Standardmäßig verwendet jede Gruppe die Einstellung der Organisation. Eine Gruppeneinstellung ersetzt sie für die Mitglieder der Gruppe, auch wenn sie strenger ist.",
-          "add": "Gruppe hinzufügen",
           "select": "Einstellung für {name}",
           "remove": "{name} entfernen",
-          "shared": "Mit dieser Gruppe geteilt",
           "settingOnly": "Nur Gruppeneinstellung",
           "section": "Installation für {name}",
           "sameAsEveryone": "Wie für alle"
@@ -17421,7 +17422,7 @@
     },
     "state": {
       "member": "{state, select, not_available {Nicht verfügbar} not_connected {Nicht verbunden} connected {Verbunden} other {Unbekannt}}",
-      "admin": "{state, select, needs_setup {Einrichtung nötig} needs_reconnect {Neu verbinden nötig} off {Nicht verfügbar} available {Verfügbar} required {Erforderlich} other {Unbekannt}}",
+      "admin": "{state, select, needs_setup {Einrichtung nötig} needs_reconnect {Neu verbinden nötig} off {Eingeschränkt} available {Verfügbar} required {Erforderlich} other {Unbekannt}}",
       "memberReason": "{reason, select, not_set_up {Bitten Sie Ihren Admin, dies einzurichten.} no_access {Bitten Sie Ihren Admin um Zugriff.} organization_not_connected {Bitten Sie Ihren Admin, dies zu beheben.} sign_in_expired {Ihre Anmeldung ist abgelaufen.} sign_in_revoked {Ihre Anmeldung wurde widerrufen.} sign_in_settings_changed {Die Anmeldeeinstellungen haben sich geändert.} needs_more_access {Verbinden Sie erneut, um mehr Zugriff zu geben.} onyx_login_unavailable {Diese Integration verwendet Ihr Single Sign-On. Melden Sie sich von Onyx ab und mit SSO erneut an, um sie zu verwenden.} not_supported {Onyx kann diesen Server nicht verwenden.} product_off {Ein Produkt, das dieses Plugin verwendet, ist aus.} other {}}",
       "adminReason": "{reason, select, not_set_up {Schließen Sie die Einrichtung ab.} missing_client {Fügen Sie die OAuth-Client-ID und das Secret hinzu.} missing_header_template {Fügen Sie die Header-Vorlage hinzu.} organization_not_connected {Verbinden Sie das Konto der Organisation.} needs_own_client {Benötigt Ihre eigene OAuth-App.} tools_not_loaded {Tools laden nach der ersten Anmeldung.} other {}}",
       "reconnectReason": "{method, select, api_key {Der Dienst hat den Schlüssel abgelehnt. Verbinden Sie ihn erneut.} other {Der Dienst hat die Anmeldung abgelehnt. Verbinden Sie sie erneut.}}"

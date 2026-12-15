@@ -3,6 +3,7 @@ import {
   isHttpsUrl,
   signInDraftFromDetected,
   signInErrors,
+  setupPendingAfterAdd,
 } from "@/sections/integrations/signIn";
 
 describe("isHttpsUrl", () => {
@@ -62,5 +63,23 @@ describe("signInDraftFromDetected", () => {
     });
     expect(draft.authorizationUrl).toBe("");
     expect(draft.tokenUrl).toBe("https://auth.example.com/token");
+  });
+});
+
+describe("setupPendingAfterAdd", () => {
+  test.each([
+    ["shared", "oauth2", true],
+    ["individual", "oauth2", false],
+    ["shared", "api_key", false],
+    ["shared", "client_credentials", false],
+    ["none", null, false],
+  ] as const)("%s %s leaves the setup pending: %s", (mode, method, pending) => {
+    expect(
+      setupPendingAfterAdd({
+        ...DEFAULT_SIGN_IN,
+        authMode: mode,
+        authMethod: method,
+      })
+    ).toBe(pending);
   });
 });

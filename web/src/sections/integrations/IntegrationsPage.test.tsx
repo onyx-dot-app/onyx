@@ -251,7 +251,7 @@ test("a scoped manager sets up a catalog entry with no access for everyone, and 
 
   await screen.findByRole("heading", { level: 1, name: "Set up Notion" });
   expect(
-    screen.queryByRole("button", { name: "Not available" })
+    screen.queryByRole("combobox", { name: "Access of Notion" })
   ).not.toBeInTheDocument();
   await setupUser().click(
     screen.getByRole("button", { name: new RegExp(`^${catalogCopy.submit}$`) })
@@ -373,6 +373,35 @@ test("a setup sends the name that the admin enters, and needs a name", async () 
     expect(
       requestBody(fetchMock, "POST", "/api/admin/integrations")
     ).toMatchObject({ name: "Notion Sales" })
+  );
+});
+
+test("a setup offers Required, except for one account that signs in after the setup", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  mockList({ "/api/integrations/catalog": [NOTION_ENTRY] });
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
+  const user = setupUser();
+  const access = await screen.findByRole("combobox", {
+    name: "Access of Notion",
+  });
+  await user.click(access);
+  await user.click(screen.getByRole("option", { name: /^Required/ }));
+  expect(access).toHaveValue("Required");
+
+  await user.click(
+    screen.getByRole("radio", {
+      name: "OAuth, one account for the organization",
+    })
+  );
+  expect(access).toHaveValue("Available");
+  await user.click(access);
+  expect(screen.getByRole("option", { name: /^Required/ })).toHaveAttribute(
+    "aria-disabled",
+    "true"
   );
 });
 
@@ -843,7 +872,7 @@ test("on a phone the list shows only the name", async () => {
   }
 });
 
-test("an organization-wide action manager picks Not available, Available or Required", async () => {
+test("an organization-wide action manager picks Restricted, Available or Required", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   const fetchMock = mockList({
     "PUT /api/admin/integrations/1/availability": makeDetail(),
@@ -855,7 +884,7 @@ test("an organization-wide action manager picks Not available, Available or Requ
   expect(
     screen.getAllByRole("option").map((option) => option.textContent)
   ).toEqual([
-    `Not available${copy.access.off}`,
+    `Restricted${copy.access.off}`,
     `Available${copy.access.available}`,
     `Required${copy.access.required}`,
   ]);
@@ -872,7 +901,7 @@ test("an organization-wide action manager picks Not available, Available or Requ
   );
 });
 
-test("an integration that is off shows Not available and its access select saves only the access", async () => {
+test("an integration that is off shows Restricted and its access select saves only the access", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   const fetchMock = mockList({
     "/api/admin/integrations": [{ ...linear, state: "off" }],
@@ -883,7 +912,7 @@ test("an integration that is off shows Not available and its access select saves
   const select = await screen.findByRole("button", {
     name: "Access of Linear",
   });
-  expect(select).toHaveTextContent("Not available");
+  expect(select).toHaveTextContent("Restricted");
 
   await user.click(select);
   await user.click(screen.getByRole("option", { name: /^Available/ }));
