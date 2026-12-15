@@ -175,6 +175,16 @@ def get_censoring_enabled_sources() -> set[DocumentSource]:
     )()
 
 
+def fetch_email_aliases(db_session: Session, source: DocumentSource) -> dict[str, str]:
+    """Lowercased addresses that `source`'s permissions name, each mapped to the
+    email of the user it belongs to. Empty without EE."""
+    fetch_aliases = cast(
+        Callable[[Session, DocumentSource], dict[str, str]],
+        fetch_ee_implementation_or_noop("onyx.db.scim", "fetch_scim_email_aliases", {}),
+    )
+    return fetch_aliases(db_session, source)
+
+
 def source_should_fetch_permissions_during_indexing(source: DocumentSource) -> bool:
     _source_should_fetch_permissions_during_indexing_func = cast(
         Callable[[DocumentSource], bool],

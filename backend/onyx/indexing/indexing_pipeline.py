@@ -8,6 +8,7 @@ import sentry_sdk
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
+from onyx.access.access import fetch_email_aliases
 from onyx.access.utils import build_ext_group_names_for_storage
 from onyx.configs.app_configs import (
     ENABLE_CONTEXTUAL_RAG,
@@ -712,6 +713,24 @@ def _delete_replaced_files(
             logger.exception("Failed to delete replaced file_id=%s.", old_file_id)
 
 
+def _apply_email_aliases(
+    documents: list[Document], db_session: Session
+) -> list[Document]:
+    if not any(doc.external_access for doc in documents):
+        return documents
+    aliases = fetch_email_aliases(db_session, documents[0].source)
+    if not aliases:
+        return documents
+    return [
+        doc.model_copy(
+            update={"external_access": doc.external_access.with_email_aliases(aliases)}
+        )
+        if doc.external_access
+        else doc
+        for doc in documents
+    ]
+
+
 def index_doc_batch_prepare(
     documents: list[Document],
     index_attempt_metadata: IndexAttemptMetadata,
@@ -732,7 +751,9 @@ def index_doc_batch_prepare(
     a connector path passing this would silently stop documents updating.
     `post_index` still writes the row's timestamps and chunk count, and chunk
     enrichment still reads the live rows, so chunks stay correct."""
-    documents = sanitize_documents_for_postgres(documents)
+    documents = _apply_email_aliases(
+        sanitize_documents_for_postgres(documents), db_session
+    )
 
     # Create a trimmed list of docs that don't have a newer updated at
     # Shortcuts the time-consuming flow on connector index retries

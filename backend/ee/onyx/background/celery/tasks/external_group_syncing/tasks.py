@@ -19,6 +19,7 @@ from ee.onyx.db.external_perm import (
     remove_stale_external_groups,
     upsert_external_groups,
 )
+from ee.onyx.db.scim import fetch_scim_email_aliases
 from ee.onyx.db.sync_attempt_error import create_sync_attempt_error
 from ee.onyx.external_permissions.models import SyncEntityFailure
 from ee.onyx.external_permissions.sync_params import (
@@ -26,6 +27,7 @@ from ee.onyx.external_permissions.sync_params import (
     get_all_cc_pair_agnostic_group_sync_sources,
     get_source_perm_sync_config,
 )
+from onyx.access.utils import resolve_email_aliases
 from onyx.background.celery.apps.app_base import task_logger
 from onyx.background.celery.celery_redis import (
     celery_get_broker_client,
@@ -451,6 +453,7 @@ def _timed_perform_external_group_sync(
             raise ValueError(msg)
 
         ext_group_sync_func = sync_config.group_sync_config.group_sync_func
+        email_aliases = fetch_scim_email_aliases(db_session, source_type)
 
         # Clean up stale rows from previous cycle BEFORE marking new ones.
         # This ensures cleanup always runs regardless of whether the current
@@ -515,7 +518,19 @@ def _timed_perform_external_group_sync(
                     total_entity_failures += 1
                     continue
 
-                external_user_group = synced_item
+                external_user_group = (
+                    synced_item.model_copy(
+                        update={
+                            "user_emails": sorted(
+                                resolve_email_aliases(
+                                    synced_item.user_emails, email_aliases
+                                )
+                            )
+                        }
+                    )
+                    if email_aliases
+                    else synced_item
+                )
                 external_user_group_batch.append(external_user_group)
 
                 total_groups_processed += 1

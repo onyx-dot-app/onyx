@@ -156,6 +156,15 @@ for unknown emails (`db/users.py:batch_add_ext_perm_user_if_not_exists`). A
 group change needs no index write: chunks hold group IDs, and a user's groups
 are read at query time.
 
+**SCIM email aliases.** For Confluence and Jira, an address the IdP lists in a
+SCIM user's `emails`, other than the sign-in email, is stored as that user's
+email. `ee/onyx/db/scim.py:fetch_scim_email_aliases` builds the map. Doc sync,
+group sync, indexing (`indexing_pipeline.index_doc_batch_prepare`) and
+indexed folder permissions (`run_docfetching.cache_and_upsert_hierarchy_nodes`)
+apply it before they write. Both sources re-read every document and group on
+each sync, so a removed address stops matching at the next sync. Sources with
+incremental syncs are left out: they would keep stale mappings.
+
 **Namespacing.** A raw group ID from a source becomes
 `build_ext_group_name_for_onyx(raw_id, source)`: the source prefix, lowercased.
 `upsert_document_external_perms` applies it to a document's group IDs, and

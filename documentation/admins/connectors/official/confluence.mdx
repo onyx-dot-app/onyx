@@ -95,7 +95,7 @@ Onyx applies the closest read restriction in this order:
 - The closest restricted ancestor page.
 - The page's space permissions.
 
-Onyx maps users by email address. A missing, hidden, masked, or different email address prevents a Confluence identity from matching an Onyx user. Test at least one page with each restriction pattern that your site uses.
+Onyx maps users by email address. A missing, hidden, masked, or different email address prevents a Confluence identity from matching an Onyx user. If a user's Atlassian email is different from the email they sign in with, send the Atlassian email as another `emails` value through [SCIM](/deployment/authentication/scim#behavior-notes). Test at least one page with each restriction pattern that your site uses.
 
 The first indexing attempt indexes the pages. The first permission sync runs after it, and Onyx repeats document permission sync and group sync every 30 minutes by default. Set `CONFLUENCE_PERMISSION_DOC_SYNC_FREQUENCY` and `CONFLUENCE_PERMISSION_GROUP_SYNC_FREQUENCY` (seconds) to change them.
 
@@ -112,5 +112,5 @@ Set `CONFLUENCE_CONNECTOR_LABELS_TO_SKIP` to a comma-separated list of Confluenc
 | Cloud returns `403` | Grant the account access to the requested space or page. For a scoped token, add the required read scopes. |
 | Data Center or Server returns `401` | Confirm that the PAT is current and that the **Site URL** includes any configured context path. |
 | Pages are missing | Sign in as the connector account and open the missing page. Check the space, page, and ancestor restrictions. |
-| Permission sync misses users | Confirm that Confluence exposes each user's email and that the same email belongs to an Onyx user. |
+| Permission sync misses users | Confirm that Confluence exposes each user's email and that the same email belongs to an Onyx user, as its sign-in email or as another `emails` value that SCIM sends for the user. |
 | A CQL connector stops updating | Remove your `lastModified` filter and any `order by`. Onyx adds time filters during incremental sync. Use `type=page` as the only content-type filter. |

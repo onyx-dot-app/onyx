@@ -1,9 +1,17 @@
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
 from onyx.configs.constants import DocumentSource
 
 USER_EMAIL_ACL_PREFIX = "user_email:"
 EXTERNAL_GROUP_ACL_PREFIX = "external_group:"
+
+
+def resolve_email_aliases(
+    emails: Iterable[str], aliases: Mapping[str, str]
+) -> set[str]:
+    """`emails`, each one whose lowercase form `aliases` holds replaced by the
+    email it maps to."""
+    return {aliases.get(email.lower(), email) for email in emails}
 
 
 def prefix_user_email(user_email: str) -> str:

@@ -25,6 +25,7 @@ from ee.onyx.db.connector_credential_pair import (
     get_perm_sync_pending_cc_pair_sources,
 )
 from ee.onyx.db.document import upsert_document_external_perms
+from ee.onyx.db.scim import fetch_scim_email_aliases
 from ee.onyx.external_permissions.sync_params import (
     doc_permission_sync_seconds,
     get_source_perm_sync_config,
@@ -570,6 +571,7 @@ def connector_permission_sync_generator_task(
 
             connector_id = cc_pair.connector.id
             credential_id = cc_pair.credential.id
+            email_aliases = fetch_scim_email_aliases(db_session, source_type)
 
         # lets each connector decide which existing docs are now missing and should
         # lose access
@@ -662,7 +664,15 @@ def connector_permission_sync_generator_task(
                         f"tasks_generated={tasks_generated}"
                     )
 
-                pending_writes.append(doc_external_access)
+                pending_writes.append(
+                    doc_external_access.model_copy(
+                        update={
+                            "external_access": doc_external_access.external_access.with_email_aliases(
+                                email_aliases
+                            )
+                        }
+                    )
+                )
                 # Every yielded element is progress, even from a source that
                 # never reports it
                 callback.progress("element_yielded", 1)

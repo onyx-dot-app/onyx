@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
@@ -6,6 +7,7 @@ from onyx.access.utils import (
     prefix_external_group,
     prefix_user_email,
     prefix_user_group,
+    resolve_email_aliases,
 )
 from onyx.configs.constants import PUBLIC_DOC_PAT
 
@@ -40,6 +42,17 @@ class ExternalAccess(BaseModel):
     @property
     def num_entries(self) -> int:
         return len(self.external_user_emails) + len(self.external_user_group_ids)
+
+    def with_email_aliases(self, aliases: Mapping[str, str]) -> "ExternalAccess":
+        if not aliases:
+            return self
+        return self.model_copy(
+            update={
+                "external_user_emails": resolve_email_aliases(
+                    self.external_user_emails, aliases
+                )
+            }
+        )
 
     @classmethod
     def public(cls) -> "ExternalAccess":

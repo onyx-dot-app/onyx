@@ -23,14 +23,18 @@ Usage from background tasks::
 
 from __future__ import annotations
 
+from collections import defaultdict
 from uuid import UUID
 
 from sqlalchemy import Select, SQLColumnExpression, func, select
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import Session
 
 from ee.onyx.server.scim.filtering import ScimFilter, ScimFilterOperator
 from ee.onyx.server.scim.models import ScimMappingFields
+from ee.onyx.server.scim.providers.base import deserialize_emails
+from onyx.configs.constants import DocumentSource
 from onyx.db.dal import DAL
 from onyx.db.enums import AccountType, GrantSource, Permission
 from onyx.db.integration_connection import delete_connections_for_user__no_commit
@@ -50,6 +54,12 @@ from onyx.db.users import (
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
+
+# Their doc and group syncs re-read every document and group, so an address
+# the IdP stops listing stops granting access on the next sync.
+_SOURCES_WITH_SCIM_EMAIL_ALIASES = frozenset(
+    {DocumentSource.CONFLUENCE, DocumentSource.JIRA}
+)
 
 
 class ScimDAL(DAL):
@@ -794,3 +804,53 @@ def _apply_scim_string_op(
         return query.where(column.istartswith(val, autoescape=True))
     else:
         raise ValueError(f"Unsupported string filter operator: {scim_filter.operator}")
+
+
+def fetch_scim_email_aliases(
+    db_session: Session, source: DocumentSource
+) -> dict[str, str]:
+    """Map each other address the IdP lists for a SCIM user, lowercased, to the
+    email the user signs in with, so synced permissions that name it are stored
+    under the user. Skips an address that an account signs in with or that the
+    IdP lists for more than one user."""
+    if source not in _SOURCES_WITH_SCIM_EMAIL_ALIASES:
+        return {}
+    rows = db_session.execute(
+        select(User.email, ScimUserMapping.scim_emails_json)  # ty: ignore[no-matching-overload]
+        .select_from(ScimUserMapping)
+        .join(User, User.id == ScimUserMapping.user_id)
+        # Only a row that holds two entries can list another address.
+        .where(ScimUserMapping.scim_emails_json.like('%"value"%"value"%'))
+    ).all()
+    owners_by_address: dict[str, set[str]] = defaultdict(set)
+    for login_email, emails_json in rows:
+        for email in deserialize_emails(emails_json, login_email):
+            address = email.value.strip().lower()
+            if address and address != login_email.lower():
+                owners_by_address[address].add(login_email)
+    if not owners_by_address:
+        return {}
+
+    login_addresses = set(
+        db_session.scalars(
+            select(func.lower(User.email)).where(
+                func.lower(User.email).in_(list(owners_by_address)),
+                User.account_type != AccountType.EXT_PERM_USER,
+            )
+        )
+    )
+    ambiguous = {
+        address
+        for address, owners in owners_by_address.items()
+        if address in login_addresses or len(owners) > 1
+    }
+    if ambiguous:
+        logger.warning(
+            "Not matching %s to SCIM users: each is an account's sign-in email or listed for several users",
+            sorted(ambiguous),
+        )
+    return {
+        address: next(iter(owners))
+        for address, owners in owners_by_address.items()
+        if address not in ambiguous
+    }
