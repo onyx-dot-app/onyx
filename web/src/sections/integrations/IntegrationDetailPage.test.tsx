@@ -2756,7 +2756,10 @@ const GOOGLE_ENTRY: CatalogIntegrationView = {
   redirect_uri: "https://onyx.example.com/oauth/callback",
   console_url: null,
   apis_to_enable: [],
-  setup_steps: [{ text: "Create an OAuth client.", url: null }],
+  setup_steps: [
+    { text: "Create an OAuth client.", url: null },
+    { text: "Add this redirect URI.", url: null, shows: "redirect_uri" },
+  ],
   enable_command: null,
   can_set_up: false,
   can_set_up_personally: false,
@@ -2783,9 +2786,9 @@ function googleDetail(clientId: string | null) {
           reason: null,
         },
         {
-          key: "chat",
-          name: "Chat",
-          url: "https://chatmcp.googleapis.com/mcp/v1",
+          key: "drive",
+          name: "Drive",
+          url: "https://drivemcp.googleapis.com/mcp/v1",
           enabled: false,
           mcp_server_id: null,
           allowed: clientId !== null,
@@ -2820,9 +2823,9 @@ const GOOGLE_ENTRY_PRODUCTS: CatalogIntegrationView = {
       reason: null,
     },
     {
-      key: "chat",
-      name: "Chat",
-      url: "https://chatmcp.googleapis.com/mcp/v1",
+      key: "drive",
+      name: "Drive",
+      url: "https://drivemcp.googleapis.com/mcp/v1",
       default_on: true,
       allowed: false,
       reason: "needs_own_client",
@@ -2871,11 +2874,11 @@ test("a catalog integration on Onyx's own client switches to the organization's 
 
   await u.type(view.getByLabelText(catalogCopy.client.id), "own-id");
   await u.type(view.getByLabelText(catalogCopy.client.secret), "own-secret");
-  // The own client makes Chat available, and the admin selects it.
+  // The own client makes Drive available, and the admin selects it.
   await u.click(view.getByRole("button", { name: /1 app/ }));
-  const chat = view.getByRole("checkbox", { name: "Chat" });
-  expect(chat).not.toBeChecked();
-  await u.click(chat);
+  const drive = view.getByRole("checkbox", { name: "Drive" });
+  expect(drive).not.toBeChecked();
+  await u.click(drive);
   await u.click(save);
   await confirmSignInChange(u);
 
@@ -2890,7 +2893,7 @@ test("a catalog integration on Onyx's own client switches to the organization's 
     config: {
       shape: "mcp_server",
       catalog_key: "google_workspace",
-      products: [{ key: "chat", enabled: true }],
+      products: [{ key: "drive", enabled: true }],
     },
   });
 });
@@ -2948,9 +2951,9 @@ test("a catalog integration that goes back to Onyx's own client turns off the pr
             reason: null,
           },
           {
-            key: "chat",
-            name: "Chat",
-            url: "https://chatmcp.googleapis.com/mcp/v1",
+            key: "drive",
+            name: "Drive",
+            url: "https://drivemcp.googleapis.com/mcp/v1",
             default_on: false,
             allowed: false,
             reason: "needs_own_client",
@@ -2977,7 +2980,7 @@ test("a catalog integration that goes back to Onyx's own client turns off the pr
     config: {
       shape: "mcp_server",
       catalog_key: "google_workspace",
-      products: [{ key: "chat", enabled: false }],
+      products: [{ key: "drive", enabled: false }],
     },
   });
 });
@@ -3030,12 +3033,12 @@ test("a save takes the saved apps, so an app that it turned off stays off after 
   const saved = withProducts(googleDetail(null), [
     product("gmail", "Gmail", true, true),
     product("docs", "Docs", false, true),
-    product("chat", "Chat", false, false),
+    product("drive", "Drive", false, false),
   ]);
   let current = withProducts(googleDetail("own-id"), [
     product("gmail", "Gmail", true, true),
     product("docs", "Docs", true, true),
-    product("chat", "Chat", true, true),
+    product("drive", "Drive", true, true),
   ]);
   const fetchMock = mockFetch({
     [URL_DETAIL]: () => current,
@@ -3082,7 +3085,9 @@ test("a save takes the saved apps, so an app that it turned off stays off after 
   await waitFor(() => expect(savedSwitch()).not.toBeChecked());
   await u.click(savedSwitch());
   expect(savedSwitch()).toBeChecked();
-  expect(await view.findByRole("checkbox", { name: "Chat" })).not.toBeChecked();
+  expect(
+    await view.findByRole("checkbox", { name: "Drive" })
+  ).not.toBeChecked();
   expect(view.getByRole("checkbox", { name: "Gmail" })).toBeChecked();
 });
 
@@ -3101,7 +3106,7 @@ test("the Apps card turns on an app that the admin left off at setup", async () 
   const save = view.getByRole("button", { name: "Save the apps" });
   await u.click(await view.findByRole("button", { name: /1 app/ }));
   expect(save).toBeDisabled();
-  await u.click(view.getByRole("checkbox", { name: "Chat" }));
+  await u.click(view.getByRole("checkbox", { name: "Drive" }));
   expect(view.getByRole("button", { name: /2 apps/ })).toBeInTheDocument();
   await u.click(save);
 
@@ -3109,7 +3114,7 @@ test("the Apps card turns on an app that the admin left off at setup", async () 
   expect(patchBodies(fetchMock)[0]).toMatchObject({
     config: {
       catalog_key: "google_workspace",
-      products: [{ key: "chat", enabled: true }],
+      products: [{ key: "drive", enabled: true }],
     },
   });
 });
@@ -3131,7 +3136,7 @@ test("the Apps Save waits for an unsaved client change, which the sign-in Save s
   );
   await u.type(view.getByLabelText(copy.catalog.client.id), "own-id");
   await u.click(view.getByRole("button", { name: /1 app/ }));
-  await u.click(view.getByRole("checkbox", { name: "Chat" }));
+  await u.click(view.getByRole("checkbox", { name: "Drive" }));
   await u.click(view.getByRole("checkbox", { name: "Gmail" }));
   expect(view.getByRole("button", { name: "Save the apps" })).toBeDisabled();
 
@@ -3143,7 +3148,7 @@ test("the Apps Save waits for an unsaved client change, which the sign-in Save s
     config: {
       products: [
         { key: "gmail", enabled: false },
-        { key: "chat", enabled: true },
+        { key: "drive", enabled: true },
       ],
     },
   });
@@ -3160,7 +3165,7 @@ test("a client that serves none of the selected apps asks for an app, and the Ap
         ...detail.config,
         products: detail.config.products.map((product) => ({
           ...product,
-          enabled: product.key === "chat",
+          enabled: product.key === "drive",
         })),
       },
     },
@@ -3194,7 +3199,7 @@ test("a client that serves none of the selected apps asks for an app, and the Ap
     config: {
       products: [
         { key: "gmail", enabled: true },
-        { key: "chat", enabled: false },
+        { key: "drive", enabled: false },
       ],
     },
   });
@@ -3385,7 +3390,7 @@ test("a client change keeps the saved transport of a catalog integration", async
   const u = user();
   open("configuration");
   const view = await inPanel();
-  // Onyx's own client cannot serve Chat, so the save turns it off.
+  // Onyx's own client cannot serve Drive, so the save turns it off.
   await u.click(
     await view.findByRole("switch", { name: copy.catalog.ownClient.title })
   );
@@ -3398,7 +3403,7 @@ test("a client change keeps the saved transport of a catalog integration", async
       shape: "mcp_server",
       catalog_key: "google_workspace",
       transport: "SSE",
-      products: [{ key: "chat", enabled: false }],
+      products: [{ key: "drive", enabled: false }],
     },
   });
 });

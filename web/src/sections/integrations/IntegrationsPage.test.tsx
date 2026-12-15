@@ -460,15 +460,131 @@ test.each([
   expect(!!screen.queryByText(catalogCopy.ownClient.title)).toBe(onyxClient);
 });
 
-const GOOGLE_WITH_CHAT: CatalogIntegrationView = {
+test("a catalog entry that needs no client shows its steps, with the redirect URI inside the step that names it, and asks for no client", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  mockList({
+    "/api/integrations/catalog": [
+      {
+        ...NOTION_ENTRY,
+        setup_steps: [
+          {
+            text: "Open the clients of the workspace.",
+            url: "https://www.notion.com/help/notion-mcp",
+          },
+          { text: "Approve this redirect URI.", shows: "redirect_uri" },
+        ],
+      },
+    ],
+  });
+  render(<IntegrationsPage />);
+
+  await screen.findByRole("heading", { level: 1, name: "Set up Notion" });
+  expect(
+    screen.getByText(catalogCopy.steps.beforeConnectTitle)
+  ).toBeInTheDocument();
+  const [open, approve] = screen.getAllByRole("listitem");
+  expect(
+    within(open!).getByRole("link", { name: catalogCopy.steps.open })
+  ).toHaveAttribute("href", "https://www.notion.com/help/notion-mcp");
+  expect(
+    within(open!).queryByLabelText(catalogCopy.steps.redirectUri)
+  ).toBeNull();
+  expect(
+    within(approve!).getByLabelText(catalogCopy.steps.redirectUri)
+  ).toHaveValue(NOTION_ENTRY.redirect_uri);
+  expect(screen.getAllByLabelText(catalogCopy.steps.redirectUri)).toHaveLength(
+    1
+  );
+  expect(screen.queryByLabelText(catalogCopy.client.id)).toBeNull();
+  expect(screen.queryByText(catalogCopy.steps.title)).toBeNull();
+});
+
+test("the organization's own client shows the scopes inside the step that names them, with the copy button inside the field, and copies them comma-separated", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=google_workspace"
+  );
+  mockList({
+    "/api/integrations/catalog": [
+      {
+        ...GOOGLE_ENTRY,
+        setup_steps: [
+          ...GOOGLE_ENTRY.setup_steps,
+          { text: "Add these scopes.", shows: "scopes" },
+        ],
+      },
+    ],
+    "/api/integrations/catalog/google_workspace/scopes?products=gmail&products=docs":
+      [
+        "https://www.googleapis.com/auth/gmail.readonly",
+        "https://www.googleapis.com/auth/documents",
+      ],
+  });
+  render(<IntegrationsPage />);
+  const user = setupUser();
+
+  const scopes = await screen.findByLabelText<HTMLInputElement>(
+    catalogCopy.steps.scopes
+  );
+  expect(scopes.closest("li")).toHaveTextContent("Add these scopes.");
+  expect(scopes).toHaveAttribute("data-font", "mono");
+  expect(scopes).toHaveValue(
+    "https://www.googleapis.com/auth/gmail.readonly, https://www.googleapis.com/auth/documents"
+  );
+  const copyScopes = screen.getByRole("button", {
+    name: catalogCopy.steps.copyScopes,
+  });
+  expect(scopes.closest(".opal-input")).toContainElement(copyScopes);
+  await user.click(copyScopes);
+  await waitFor(async () =>
+    expect(await navigator.clipboard.readText()).toBe(
+      "https://www.googleapis.com/auth/gmail.readonly,https://www.googleapis.com/auth/documents"
+    )
+  );
+});
+
+test("an entry with no step that names the scopes neither reads nor shows them", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=slack"
+  );
+  const fetchMock = mockList({
+    "/api/integrations/catalog": [
+      {
+        ...GOOGLE_ENTRY,
+        key: "slack",
+        name: "Slack",
+        setup_steps: [
+          { text: "Add this redirect URL.", shows: "redirect_uri" },
+        ],
+      },
+    ],
+  });
+  render(<IntegrationsPage />);
+
+  await screen.findByRole("heading", { level: 1, name: "Set up Slack" });
+  expect(screen.getByLabelText(catalogCopy.steps.redirectUri)).toBeVisible();
+  expect(screen.queryByLabelText(catalogCopy.steps.scopes)).toBeNull();
+  expect(
+    fetchMock.mock.calls.some(([url]) => String(url).includes("/scopes"))
+  ).toBe(false);
+});
+
+const GOOGLE_WITH_DRIVE: CatalogIntegrationView = {
   ...GOOGLE_ENTRY,
   onyx_client_available: true,
   products: [
     ...GOOGLE_ENTRY.products,
     {
-      key: "chat",
-      name: "Chat",
-      url: "https://chatmcp.googleapis.com/mcp/v1",
+      key: "drive",
+      name: "Drive",
+      url: "https://drivemcp.googleapis.com/mcp/v1",
       default_on: true,
       allowed: false,
       reason: "needs_own_client",
@@ -483,7 +599,7 @@ test("the Apps card starts folded with the count, shows why an app is unavailabl
     "/admin/integrations/new?catalog=google_workspace"
   );
   const fetchMock = mockList({
-    "/api/integrations/catalog": [GOOGLE_WITH_CHAT],
+    "/api/integrations/catalog": [GOOGLE_WITH_DRIVE],
     "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
   });
   render(<IntegrationsPage />);
@@ -497,9 +613,9 @@ test("the Apps card starts folded with the count, shows why an app is unavailabl
   const docs = await screen.findByRole("checkbox", { name: "Docs" });
   expect(screen.getByRole("checkbox", { name: "Gmail" })).toBeChecked();
   expect(docs).toBeChecked();
-  const chat = screen.getByRole("checkbox", { name: "Chat" });
-  expect(chat).not.toBeChecked();
-  expect(chat).toHaveAttribute("aria-disabled", "true");
+  const drive = screen.getByRole("checkbox", { name: "Drive" });
+  expect(drive).not.toBeChecked();
+  expect(drive).toHaveAttribute("aria-disabled", "true");
   expect(screen.getByText("Needs your own OAuth app.")).toBeInTheDocument();
 
   await user.click(docs);
@@ -517,7 +633,7 @@ test("the Apps card starts folded with the count, shows why an app is unavailabl
         products: [
           { key: "gmail", enabled: true },
           { key: "docs", enabled: false },
-          { key: "chat", enabled: false },
+          { key: "drive", enabled: false },
         ],
       },
     })
@@ -531,7 +647,7 @@ test("an app that the own OAuth app serves becomes selectable, and a setup with 
     "/admin/integrations/new?catalog=google_workspace"
   );
   const fetchMock = mockList({
-    "/api/integrations/catalog": [GOOGLE_WITH_CHAT],
+    "/api/integrations/catalog": [GOOGLE_WITH_DRIVE],
     "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
   });
   render(<IntegrationsPage />);
@@ -542,12 +658,12 @@ test("an app that the own OAuth app serves becomes selectable, and a setup with 
     screen.getByRole("switch", { name: catalogCopy.ownClient.title })
   );
   await user.type(screen.getByLabelText(catalogCopy.client.id), "own-id");
-  const chat = screen.getByRole("checkbox", { name: "Chat" });
-  expect(chat).not.toHaveAttribute("aria-disabled");
-  expect(chat).toBeChecked();
+  const drive = screen.getByRole("checkbox", { name: "Drive" });
+  expect(drive).not.toHaveAttribute("aria-disabled");
+  expect(drive).toBeChecked();
   expect(screen.getByRole("button", { name: /3 apps/ })).toBeInTheDocument();
 
-  for (const name of ["Gmail", "Docs", "Chat"])
+  for (const name of ["Gmail", "Docs", "Drive"])
     await user.click(screen.getByRole("checkbox", { name }));
   const submit = screen.getByRole("button", {
     name: new RegExp(`^${catalogCopy.submit}$`),
@@ -560,7 +676,7 @@ test("an app that the own OAuth app serves becomes selectable, and a setup with 
     requestBody(fetchMock, "POST", "/api/admin/integrations")
   ).toThrow();
 
-  await user.click(screen.getByRole("checkbox", { name: "Chat" }));
+  await user.click(screen.getByRole("checkbox", { name: "Drive" }));
   await user.click(submit);
   await waitFor(() =>
     expect(
@@ -570,7 +686,7 @@ test("an app that the own OAuth app serves becomes selectable, and a setup with 
         products: [
           { key: "gmail", enabled: false },
           { key: "docs", enabled: false },
-          { key: "chat", enabled: true },
+          { key: "drive", enabled: true },
         ],
       },
     })

@@ -121,7 +121,15 @@ Group or user restriction needs EE.
   (`sections/integrations/IntegrationConfigurationTab.tsx:productOn`). A sign-in
   save sends the products too; with no selected product that the client
   serves, the card asks for one and nothing is sent. The page shows the numbered vendor console steps with
-  links, and the redirect URI and the enable command with copy buttons; the
+  links; a step that names a value (catalog `shows`: the redirect URI, the scopes or the enable
+  command) shows it inside the step, in a read-only field with its copy button inside, and a value
+  shows only where a step names it; an entry that
+  needs no client and has steps (vendor approvals, such as Linear and Notion) shows them
+  under "Before Users Connect" (`sections/integrations/CatalogClientFields.tsx:showsCatalogSetup`);
+  with the organization's own client, a step that shows "Scopes Onyx Will Request" lists the scopes that
+  the sign-in asks for, for the selected products, and copies them comma-separated
+  (`GET /integrations/catalog/{key}/scopes`, `integrations/service.py:catalog_sign_in_scopes`, which calls
+  `connections.mcp_sign_in_scopes` as the sign-in does; only a user who can set up the entry, as for **Set up**); the
   client ID and secret when the entry needs a client and Onyx has none; on cloud,
   "Use your own OAuth app" in the sign-in card
   (`web/src/sections/integrations/IntegrationSignInFields.tsx`; off sends
@@ -169,8 +177,8 @@ Group or user restriction needs EE.
   the access first, and the server refuses the DELETE); a catalog integration keeps its
   saved sign-in on a save that does not change it (a change sends `onyx` for
   Onyx's client, else `discovery`) and, when its saved sign-in is Onyx's
-  client, OAuth discovery or none, shows who signs in and, when it needs a client, the
-  vendor steps and the client ID and secret of the setup page
+  client, OAuth discovery or none, shows who signs in and, when it needs a client or has
+  steps, the vendor steps and (with a client) the client ID and secret of the setup page
   (`sections/integrations/CatalogClientFields.tsx`), behind "Use your own
   OAuth app" when Onyx has its own client; `productAllowed` in that module
   decides which selected products can be on on both pages, from the catalog

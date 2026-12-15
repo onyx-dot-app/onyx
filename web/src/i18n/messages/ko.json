@@ -10391,7 +10391,13 @@
           "redirectUri": "리디렉션 URI",
           "copyRedirectUri": "리디렉션 URI 복사",
           "enableCommand": "API를 사용 설정하는 명령",
-          "copyEnableCommand": "명령 복사"
+          "copyEnableCommand": "명령 복사",
+          "beforeConnectTitle": "사용자가 연결하기 전에",
+          "beforeConnectDescription": "{name} 작업 공간에서 승인된 앱만 허용하는 경우 작업 공간 관리자 또는 소유자가 Onyx를 승인합니다.",
+          "scopes": "Onyx가 요청할 범위",
+          "copyScopes": "범위 복사",
+          "scopesLoading": "공급업체에서 범위를 읽는 중...",
+          "scopesFailed": "공급업체에서 범위를 읽을 수 없습니다. 페이지를 새로 고쳐 다시 시도하세요."
         },
         "client": {
           "id": "클라이언트 ID",

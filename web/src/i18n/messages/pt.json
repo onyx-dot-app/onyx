@@ -10391,7 +10391,13 @@
           "redirectUri": "URI de redirecionamento",
           "copyRedirectUri": "Copiar o URI de redirecionamento",
           "enableCommand": "Comando para ativar as APIs",
-          "copyEnableCommand": "Copiar o comando"
+          "copyEnableCommand": "Copiar o comando",
+          "beforeConnectTitle": "Antes que os usuários se conectem",
+          "beforeConnectDescription": "Se o seu espaço de trabalho do {name} permitir apenas aplicativos aprovados, um administrador ou proprietário do espaço de trabalho aprova o Onyx.",
+          "scopes": "Escopos que o Onyx solicitará",
+          "copyScopes": "Copiar os escopos",
+          "scopesLoading": "Lendo os escopos do fornecedor...",
+          "scopesFailed": "Não foi possível ler os escopos do fornecedor. Recarregue a página para tentar novamente."
         },
         "client": {
           "id": "ID do cliente",

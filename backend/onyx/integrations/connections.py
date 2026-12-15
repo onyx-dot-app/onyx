@@ -1038,13 +1038,19 @@ def onyx_client_entry_of(
 
 
 def mcp_sign_in_scopes(
-    server_urls: Sequence[str], onyx_entry: CatalogIntegration | None
+    server_urls: Sequence[str],
+    onyx_entry: CatalogIntegration | None,
+    *,
+    strict: bool = False,
 ) -> list[str]:
     """The scopes that a discovery sign-in of an MCP integration asks for:
     the scopes that each server that is on asks for. With Onyx's own client
-    (``onyx_entry``), only the ones that it is approved for. Calls each
-    server, so the caller holds no database transaction."""
-    scopes = run_async_sync_no_cancel(discover_servers_scopes(server_urls))
+    (``onyx_entry``), only the ones that it is approved for. ``strict``:
+    fail when a server cannot be read (``discover_servers_scopes``). Calls
+    each server, so the caller holds no database transaction."""
+    scopes = run_async_sync_no_cancel(
+        discover_servers_scopes(server_urls, strict=strict)
+    )
     if onyx_entry is None:
         return scopes
     return [scope for scope in scopes if scope in (onyx_entry.onyx_client_scopes or ())]

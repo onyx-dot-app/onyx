@@ -10391,7 +10391,13 @@
           "redirectUri": "Weiterleitungs-URI",
           "copyRedirectUri": "Weiterleitungs-URI kopieren",
           "enableCommand": "Befehl zum Aktivieren der APIs",
-          "copyEnableCommand": "Befehl kopieren"
+          "copyEnableCommand": "Befehl kopieren",
+          "beforeConnectTitle": "Bevor Benutzer sich verbinden",
+          "beforeConnectDescription": "Wenn Ihr {name}-Workspace nur genehmigte Apps zulässt, genehmigt ein Workspace-Admin oder -Inhaber Onyx.",
+          "scopes": "Scopes, die Onyx anfordert",
+          "copyScopes": "Scopes kopieren",
+          "scopesLoading": "Scopes werden vom Anbieter gelesen...",
+          "scopesFailed": "Die Scopes konnten nicht vom Anbieter gelesen werden. Laden Sie die Seite neu, um es erneut zu versuchen."
         },
         "client": {
           "id": "Client-ID",

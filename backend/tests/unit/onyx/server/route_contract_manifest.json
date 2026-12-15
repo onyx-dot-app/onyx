@@ -197,6 +197,7 @@
   "GET /integrations/agent-catalog": "basic",
   "GET /integrations/agents/{persona_id}": "read:chat +anonymous",
   "GET /integrations/catalog": "basic",
+  "GET /integrations/catalog/{key}/scopes": "basic",
   "GET /integrations/{integration_id}": "basic",
   "GET /integrations/{integration_id}/configuration": "create:integrations",
   "GET /license": "admin",

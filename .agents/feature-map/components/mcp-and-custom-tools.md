@@ -201,7 +201,8 @@ the id and URL of its own row, so a 401 of any row asks for a new sign-in.
 
 **Integration catalog.** `integrations/integration_catalog.json`, read by
 `integrations/integration_catalog.py`, holds only what no server publishes: the products
-and their default URLs, the setup steps of the vendor console, which products
+and their default URLs, the setup steps of the vendor console (a step can name one value
+that the setup page shows in it, `shows`: `redirect_uri`, `scopes` or `enable_command`), which products
 can use Onyx's own client (`onyx_client`, false by default), and for Onyx's own
 client the approved scopes (`onyx_client_scopes`) and the issuer of the
 vendor's authorization server. Each entry is a suggestion: an organization can

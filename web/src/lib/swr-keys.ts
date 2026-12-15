@@ -282,6 +282,10 @@ export const SWR_KEYS = {
   adminIntegrations: "/api/admin/integrations",
   adminRequestedIntegrations: "/api/admin/integrations/requested",
   integrationCatalog: "/api/integrations/catalog",
+  catalogSignInScopes: (catalogKey: string, productKeys: readonly string[]) =>
+    `/api/integrations/catalog/${catalogKey}/scopes?${new URLSearchParams(
+      productKeys.map((productKey) => ["products", productKey])
+    )}`,
   adminIntegration: (integrationId: number) =>
     `/api/admin/integrations/${integrationId}`,
   adminIntegrationActions: (integrationId: number) =>

@@ -10391,7 +10391,13 @@
           "redirectUri": "Redirect URI",
           "copyRedirectUri": "Copy the redirect URI",
           "enableCommand": "Command to enable the APIs",
-          "copyEnableCommand": "Copy the command"
+          "copyEnableCommand": "Copy the command",
+          "beforeConnectTitle": "Before Users Connect",
+          "beforeConnectDescription": "If your {name} workspace allows only approved apps, a workspace admin or owner approves Onyx.",
+          "scopes": "Scopes Onyx Will Request",
+          "copyScopes": "Copy the scopes",
+          "scopesLoading": "Reading the scopes from the vendor...",
+          "scopesFailed": "Could not read the scopes from the vendor. Reload the page to try again."
         },
         "client": {
           "id": "Client ID",
