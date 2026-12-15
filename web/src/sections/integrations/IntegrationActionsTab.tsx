@@ -238,22 +238,27 @@ export default function IntegrationActionsTab({
     setSavingAlwaysAllow(null);
   }
 
-  async function refresh() {
+  function refresh() {
     setRefreshing(true);
-    try {
-      const next = await refreshIntegrationActions(integration.id);
-      latest.current = next;
-      await mutate(next, { revalidate: false });
-      toast.success(
-        t("refreshed", {
-          count: next.actions.filter((action) => action.available).length,
-        })
-      );
-    } catch (refreshError) {
-      toast.error(fetchErrorDetail(refreshError) ?? t("refreshFailed"));
-    } finally {
-      setRefreshing(false);
-    }
+    // In the save queue, so an older listing never lands over a newer save.
+    const run = queue.current.then(async () => {
+      try {
+        const next = await refreshIntegrationActions(integration.id);
+        latest.current = next;
+        await mutate(next, { revalidate: false });
+        toast.success(
+          t("refreshed", {
+            count: next.actions.filter((action) => action.available).length,
+          })
+        );
+      } catch (refreshError) {
+        toast.error(fetchErrorDetail(refreshError) ?? t("refreshFailed"));
+      } finally {
+        setRefreshing(false);
+      }
+    });
+    queue.current = run;
+    return run;
   }
 
   // An unavailable action is hidden; a save leaves its setting as it is.

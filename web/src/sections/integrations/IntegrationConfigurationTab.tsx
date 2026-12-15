@@ -174,7 +174,11 @@ export default function IntegrationConfigurationTab({
     ...(signInDraft ?? savedSignInDraft),
     ...(advancedDraft ?? savedAdvanced),
   };
-  const signInEdit = { ...signIn, ...savedAdvanced };
+  // The saved Advanced values belong to the saved client. A new method,
+  // account or client saves the Advanced values on the page with it, because
+  // its first sign-in can need them.
+  const newClient = !isEqual(intentOf(signIn), intentOf(savedSignInDraft));
+  const signInEdit = newClient ? signIn : { ...signIn, ...savedAdvanced };
   const advancedEdit = {
     ...savedSignInDraft,
     ...(advancedDraft ?? savedAdvanced),
@@ -213,10 +217,8 @@ export default function IntegrationConfigurationTab({
   const productPicker = sections.apps && !!entry;
   const savedSignIn = signInPayload(savedSignInDraft);
   const signInChanged = !isEqual(signInPayload(signInEdit), savedSignIn);
-  const advancedSignInChanged = !isEqual(
-    signInPayload(advancedEdit),
-    savedSignIn
-  );
+  const advancedSignInChanged =
+    !newClient && !isEqual(signInPayload(advancedEdit), savedSignIn);
   // A new client secret or client authentication alone keeps the users'
   // connections: the server compares neither (sign_in_settings_for).
   const reconnectSettings = (payload: SignInPayload) =>
@@ -341,7 +343,10 @@ export default function IntegrationConfigurationTab({
         setTransport(null);
         setAdvanced(null);
       }
-      if (signInPart) setSignIn(null);
+      if (signInPart) {
+        setSignIn(null);
+        if (newClient) setAdvanced(null);
+      }
     } catch (error) {
       toast.error(fetchErrorDetail(error) ?? t("saveFailed"));
     } finally {

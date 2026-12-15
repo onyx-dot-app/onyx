@@ -3397,6 +3397,35 @@ test("connects the organization account with an API key", async () => {
   );
 });
 
+test("Custom header template on Configuration shows the header fields", async () => {
+  mockFetch({
+    [URL_DETAIL]: makeDetail({
+      auth_mode: "shared",
+      auth_method: "api_key",
+      oauth_client: null,
+      header_template: { Authorization: "Bearer {api_key}" },
+      credential_fields: [{ key: "api_key", label: "API Key", secret: true }],
+    }),
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  await u.click(
+    await view.findByRole("combobox", { name: copy.signIn.sendAsTitle })
+  );
+  await u.click(
+    await screen.findByRole("option", { name: "Custom header template" })
+  );
+
+  expect(
+    view.getByRole("combobox", { name: copy.signIn.sendAsTitle })
+  ).toHaveValue("Custom header template");
+  expect(
+    view.getByRole("textbox", { name: copy.signIn.header.value.title })
+  ).toHaveValue("Bearer {api_key}");
+});
+
 test("a new header for the same key keeps the unsaved organization key", async () => {
   const shared = makeDetail({
     auth_mode: "shared",
@@ -3482,6 +3511,49 @@ test("a server that another admin saved replaces the unsaved connection and orga
     ).toHaveValue("https://b.example.com/mcp")
   );
   expect((await inPanel()).getByLabelText("API Key")).toHaveValue("");
+});
+
+test("a new Machine to Machine sign-in saves with the Advanced scopes", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: makeDetail({
+      auth_mode: "none",
+      auth_method: null,
+      oauth_client: null,
+    }),
+    [`PATCH ${URL_DETAIL}`]: makeDetail(),
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  await chooseSignIn(u, view, "OAuth", "Machine to Machine");
+  await u.type(
+    view.getByRole("textbox", { name: copy.signIn.oauth.tokenUrl }),
+    "https://auth.example.com/token"
+  );
+  await u.type(
+    view.getByRole("textbox", { name: copy.signIn.oauth.clientId }),
+    "client-2"
+  );
+  await u.type(view.getByLabelText(copy.signIn.oauth.clientSecret), "secret-2");
+  await openAdvanced(u, view);
+  await u.type(
+    view.getByRole("textbox", { name: copy.signIn.oauth.scopes.title }),
+    "mcp:tools"
+  );
+  // The scopes of the new client save with it.
+  expect(
+    view.queryByRole("button", { name: "Save the advanced settings" })
+  ).not.toBeInTheDocument();
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toMatchObject({
+      auth_method: "client_credentials",
+      oauth_client: { scopes: ["mcp:tools"] },
+    })
+  );
 });
 
 test("client credentials get a new organization token and cannot disconnect", async () => {

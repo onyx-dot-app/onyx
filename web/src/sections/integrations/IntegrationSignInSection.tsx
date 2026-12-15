@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode, type Ref } from "react";
+import isEqual from "lodash/isEqual";
 import { useTranslations } from "next-intl";
 import {
   Badge,
@@ -158,17 +159,21 @@ export default function IntegrationSignInSection(
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   // The choice that the user made stays while they type: a custom header
   // named "Authorization..." is not the Authorization choice. It holds the
-  // draft that the section last sent, so a draft from outside the section,
-  // such as a new URL check or a save, drops the choice.
+  // headers that the section last sent, by value, because a page composes a
+  // new draft object from them. Other headers from outside the section, such
+  // as a save, drop the choice.
   const [chosen, setChosen] = useState<{
     as: SendAs;
-    draft: SignInDraft;
+    headers: HeaderDraft[];
   } | null>(null);
   const serverUrl =
     integration?.config.shape === "mcp_server"
       ? (integration.config.server_url ?? "")
       : null;
-  const sendAs = chosen?.draft === draft ? chosen.as : sendAsOf(draft);
+  const sendAs =
+    chosen && isEqual(chosen.headers, draft.headers)
+      ? chosen.as
+      : sendAsOf(draft);
   const intent = intentOf(draft);
   const detected = probe ? mcpDetected(probe) : props.detected;
   const registrationUnavailable = probe
@@ -232,7 +237,7 @@ export default function IntegrationSignInSection(
         : [];
 
   function onChange(next: SignInDraft) {
-    setChosen((current) => current && { as: sendAs, draft: next });
+    setChosen((current) => current && { as: sendAs, headers: next.headers });
     props.onChange(next);
   }
   const update = (patch: Partial<SignInDraft>) =>
@@ -366,7 +371,7 @@ export default function IntegrationSignInSection(
                 const next = isSimple(value)
                   ? { ...draft, headers: SEND_AS[value]("") }
                   : { ...draft };
-                setChosen({ as: value, draft: next });
+                setChosen({ as: value, headers: next.headers });
                 props.onChange(next);
               }}
             />

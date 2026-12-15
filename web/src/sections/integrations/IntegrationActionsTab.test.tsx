@@ -503,6 +503,38 @@ test("a change after a revalidation saves only its own row", async () => {
   ).toHaveAttribute("aria-pressed", "true");
 });
 
+test("a reload that answers after a change keeps the changed setting", async () => {
+  let answerReload: () => void = () => undefined;
+  mockFetch({
+    [URL_ACTIONS]: { default_policy: null, actions },
+    [`PUT ${URL_ACTIONS}`]: savingActions(actions),
+    // The reload lists the settings from before the change.
+    [`POST ${URL_ACTIONS}/refresh`]: () =>
+      new Promise((resolve) => {
+        answerReload = () => resolve({ default_policy: null, actions });
+      }),
+  });
+  const u = user();
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail({ auth_mode: "none", auth_method: null })}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  const refresh = await screen.findByRole("button", { name: copy.refresh });
+  const listIssues = () => within(rowOf("List issues"));
+  await u.click(refresh);
+  await u.click(listIssues().getByRole("button", { name: labels.deny.label }));
+  await act(async () => answerReload());
+
+  await waitFor(() => expect(refresh).toBeEnabled());
+  await waitFor(() =>
+    expect(
+      listIssues().getByRole("button", { name: labels.deny.label })
+    ).toHaveAttribute("aria-pressed", "true")
+  );
+});
+
 test("a row save locks only that row, and a failed save puts back only its row", async () => {
   const toastError = jest.spyOn(toast, "error");
   let failSave: (response: Response) => void = () => undefined;
