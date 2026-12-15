@@ -1,5 +1,7 @@
-"""The emails to the people the daily sign-up cap refuses: "we got your request"
-on the day, and "workspaces are available" on a later day."""
+"""Emails for people that the daily sign-up limit turns away.
+
+On the day they are turned away, they get "we got your request". One or two
+days later, when there is space again, they get "workspaces are available"."""
 
 import asyncio
 from collections.abc import Iterator
@@ -20,17 +22,19 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# The days before today whose refused addresses are told, oldest first, since
-# those addresses drop out of the window soonest.
+# We email the people turned away 2 days ago and 1 day ago. The older day goes
+# first, because its list is the next to expire.
 _DAYS_TO_TELL = (2, 1)
+# A day's list must still exist 2 days later, when we email it.
 _KEY_TTL_SECONDS = (max(_DAYS_TO_TELL) + 1) * 24 * 60 * 60
 _MAX_EMAILS_PER_RUN = 200
-# Members read from each day's set, so a run gets past the addresses that wait
-# to be retried.
+# A run skips the addresses that wait for a retry, so it reads more addresses
+# than it can email.
 _MAX_ADDRESSES_READ = 5 * _MAX_EMAILS_PER_RUN
-# A mail server that keeps failing stops the run; the addresses stay.
+# Three failed sends in a row mean the mail server is down, so the run stops.
+# The addresses stay in the lists for the next run.
 _MAX_FAILURES_IN_A_ROW = 3
-# A failed address waits this long before it is tried again.
+# After a failed send, we wait one hour before we try that address again.
 _RETRY_AFTER_S = 60 * 60
 
 
@@ -43,8 +47,8 @@ def _refusal_emailed_key(day: str, user_email: str) -> str:
 
 
 def _record_refusal(cache: CacheBackend, day: str, user_email: str) -> bool:
-    """Keeps the address for a later day's email. True for the one refusal
-    today that claims the "we got your request" email."""
+    """Adds the address to today's list. Returns True only the first time
+    today, so "we got your request" goes once a day."""
     key = _refused_key(day)
     cache.set_add(key, user_email)
     cache.expire(key, _KEY_TTL_SECONDS)
@@ -54,8 +58,9 @@ def _record_refusal(cache: CacheBackend, day: str, user_email: str) -> bool:
 
 
 async def note_refused_signup(user_email: str) -> None:
-    """Keeps a refused address and sends it "we got your request" once a day.
-    Never raises, so the refusal always reaches the person."""
+    """Called when the daily limit turns someone away. Saves their address
+    and sends "we got your request", once a day. It does not raise, so an
+    email problem cannot break the "today is full" page."""
     if not PLAYGROUND_EMAILS_ON:
         return
     cache = get_shared_cache_backend()
@@ -76,8 +81,8 @@ def _retry_after_key(member: bytes) -> str:
 def _addresses_to_tell(
     cache: CacheBackend, keys: list[str], deadline: float
 ) -> Iterator[bytes]:
-    """Each refused address once, from the oldest day first, except those that
-    wait to be retried. Stops at ``deadline``."""
+    """Gives the saved addresses one at a time, older day first, each one
+    once. Skips the addresses that wait for a retry. Stops at ``deadline``."""
     seen: set[bytes] = set()
     for key in keys:
         for member in cache.set_members(key, limit=_MAX_ADDRESSES_READ):
@@ -90,19 +95,19 @@ def _addresses_to_tell(
 
 
 def _forget(cache: CacheBackend, keys: list[str], member: bytes) -> None:
+    """Removes the address from every day's list, so it gets no more emails."""
     for key in keys:
         cache.set_remove(key, member)
 
 
 def tell_refused_signups(deadline: float) -> ToldSignups:
-    """Emails the addresses refused on the days before today that workspaces
-    are available, and forgets each one it told. An address that has a
-    workspace by now is forgotten without an email.
+    """Sends "workspaces are available" to the people turned away 1 or 2 days
+    ago, and removes each one from the lists.
 
-    Stops once the people told fill today's room, at ``deadline`` (a
-    ``time.monotonic()`` value), or after a few failures in a row. A failed
-    address stays, and waits an hour before it is tried again, so the
-    addresses behind it get their turn.
+    The run stops when the emails sent fill today's free sign-up slots, when
+    ``deadline`` (a ``time.monotonic()`` value) passes, or after three failed
+    sends in a row. A failed address stays in the list, and we try it again
+    after one hour.
     """
     cache = get_shared_cache_backend()
     now = datetime.now(timezone.utc)
@@ -114,11 +119,14 @@ def tell_refused_signups(deadline: float) -> ToldSignups:
     failures_in_a_row = 0
     addresses = _addresses_to_tell(cache, keys, deadline)
     for member in islice(addresses, _MAX_EMAILS_PER_RUN):
+        # Each email invites one sign-up, so we stop when today has no free
+        # slots left.
         if (
             failures_in_a_row >= _MAX_FAILURES_IN_A_ROW
             or told.sent >= PLAYGROUND_DAILY_SIGNUP_CAP - admitted_today(cache)
         ):
             break
+        # They signed up or joined a workspace since we turned them away.
         if user_owns_a_tenant(member.decode()):
             _forget(cache, keys, member)
             continue
