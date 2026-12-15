@@ -35,6 +35,7 @@ from onyx.chat.chat_processing_checker import ChatTurnAdmission
 from onyx.chat.mention_models import (
     Mentions,
     PickedSkillMessage,
+    RecordedAgentMention,
     RecordedIntegrationMention,
     RecordedMention,
     RecordedSkillMention,
@@ -241,6 +242,8 @@ def mention_messages(
         raise ValueError("Each picked skill needs its saved skill message")
     messages: list[UserMessage] = []
     for mention in mentions:
+        if isinstance(mention, RecordedAgentMention):
+            continue
         if isinstance(mention, RecordedIntegrationMention):
             messages.append(_integration_message(message_id, mention))
             continue

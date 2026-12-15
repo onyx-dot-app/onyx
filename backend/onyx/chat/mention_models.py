@@ -1,19 +1,21 @@
-"""What a user tags in a chat message with `/`.
+"""What a user tags in a chat message with `/`, or the agent it names.
 
 The request names what the user picked; the accepted message records each pick
 at the version the user ran, and keeps the `<skill>` message it gave the model
 apart from the record. Each kind is one member of the union on `type`: a
-skill, or an integration, whose `<integration>` message is built from its
-record each time history loads.
+skill, an integration, whose `<integration>` message is built from its
+record each time history loads, or an agent, which answers the message's turn
+and gives the model no message.
 
 These models are used by requests, chat logic and DB columns, so they live in
 a separate file to avoid circular imports.
 """
 
+from collections.abc import Sequence
 from typing import Annotated, Final, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from onyx.db.enums import IntegrationKind
 from onyx.skills.naming import SkillAddressName
@@ -72,6 +74,28 @@ class RecordedIntegrationMention(BaseModel):
     server_names: list[str] = []
 
 
+class AgentMention(BaseModel):
+    """The agent that answers a message's turn, by its id. Extra fields are
+    ignored, so a resend can pass back a recorded mention."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["agent"] = "agent"
+    persona_id: int
+    name: str | None = None
+
+
+class RecordedAgentMention(BaseModel):
+    """The agent that answered a message's turn, with its name when the
+    message was accepted. Clients see this record."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["agent"] = "agent"
+    persona_id: int
+    name: str
+
+
 class PickedSkillMessage(BaseModel):
     """The `<skill>` message that a pick of a skill gave the model: the
     SKILL.md at the skill's version and path, cut to the prompt limit. A
@@ -86,11 +110,40 @@ class PickedSkillMessage(BaseModel):
     token_count: int
 
 
-Mention = Annotated[SkillMention | IntegrationMention, Field(discriminator="type")]
-Mentions = Annotated[list[Mention], Field(max_length=MAX_MENTIONS_PER_MESSAGE)]
-RecordedMention = Annotated[
-    RecordedSkillMention | RecordedIntegrationMention, Field(discriminator="type")
+Mention = Annotated[
+    SkillMention | IntegrationMention | AgentMention, Field(discriminator="type")
 ]
+
+
+def _one_agent(mentions: list[Mention]) -> list[Mention]:
+    if sum(isinstance(mention, AgentMention) for mention in mentions) > 1:
+        raise ValueError("A message can name at most one agent")
+    return mentions
+
+
+Mentions = Annotated[
+    list[Mention],
+    Field(max_length=MAX_MENTIONS_PER_MESSAGE),
+    AfterValidator(_one_agent),
+]
+RecordedMention = Annotated[
+    RecordedSkillMention | RecordedIntegrationMention | RecordedAgentMention,
+    Field(discriminator="type"),
+]
+
+
+def mentioned_agent_id(
+    mentions: Sequence[Mention] | Sequence[RecordedMention],
+) -> int | None:
+    """The id of the agent that a message names, if it names one."""
+    return next(
+        (
+            mention.persona_id
+            for mention in mentions
+            if isinstance(mention, (AgentMention, RecordedAgentMention))
+        ),
+        None,
+    )
 
 
 class AcceptedPicks(BaseModel):

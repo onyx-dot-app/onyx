@@ -128,6 +128,12 @@ def test_a_project_file_stays_downloadable_when_it_is_also_an_agent_file(
         "onyx.chat.files.user_can_access_persona",
         lambda *_args: owner_can_use_agent,
     )
+    monkeypatch.setattr(
+        "onyx.chat.files.get_chat_session_agent_ids", lambda *_args: {7}
+    )
+    monkeypatch.setattr(
+        "onyx.chat.files.get_persona_for_chat_turn", lambda *_args: persona
+    )
 
     stored_ids = chat_session_stored_file_ids(
         chat_session, MagicMock(), attachments_only=False

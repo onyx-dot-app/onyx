@@ -433,7 +433,7 @@ def _mock_chat_preparation(
     )
     monkeypatch.setattr(
         "onyx.chat.process_message.capture_chat_history",
-        lambda _messages, _tools, _tokens, checkpoint: [
+        lambda _messages, _tools, _tokens, checkpoint, **_kwargs: [
             ChatHistoryMessage(
                 skill_messages=[],
                 id=2,

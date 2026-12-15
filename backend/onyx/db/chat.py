@@ -2513,17 +2513,38 @@ def lock_agent(session: Session, agent_id: str) -> ChatSession:
     return agent
 
 
+def get_chat_session_agent_ids(
+    db_session: Session, chat_session: ChatSession
+) -> set[int]:
+    """The chat's agent and each agent that answered in it, on every branch."""
+    answered = db_session.scalars(
+        select(ChatMessage.persona_id)
+        .where(
+            ChatMessage.chat_session_id == chat_session.id,
+            ChatMessage.persona_id.is_not(None),
+        )
+        .distinct()
+    )
+    return {
+        persona_id
+        for persona_id in [chat_session.persona_id, *answered]
+        if persona_id is not None
+    }
+
+
 def reserve_chat_response_ids(
     db_session: Session,
     chat_session_id: UUID,
     parent_message_id: int,
     model_display_names: list[str],
     deep_research: bool = False,
+    persona_id: int | None = None,
 ) -> list[int]:
     """Reserve assistant responses and select the last response as the active branch.
 
     Pending sends without a target were submitted while this turn prepared.
-    ``deep_research`` marks the answers of a deep research turn.
+    ``deep_research`` marks the answers of a deep research turn, and
+    ``persona_id`` is the agent that answers it.
     """
     if not model_display_names:
         raise ValueError("At least one response model is required")
@@ -2547,6 +2568,7 @@ def reserve_chat_response_ids(
             token_count=15,
             message_type=MessageType.ASSISTANT,
             model_display_name=display_name,
+            persona_id=persona_id,
             is_deep_research=deep_research,
             is_multi_model_response=len(model_display_names) >= 2,
         )
@@ -3095,6 +3117,7 @@ def translate_db_message_to_chat_message_detail(
         processing_duration_seconds=chat_message.processing_duration_seconds,
         preferred_response_id=chat_message.preferred_response_id,
         model_display_name=chat_message.model_display_name,
+        persona_id=chat_message.persona_id,
         is_multi_model_response=chat_message.is_multi_model_response,
     )
 

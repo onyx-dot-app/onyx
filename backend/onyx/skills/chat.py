@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from onyx.chat.mention_models import (
     AcceptedPicks,
+    AgentMention,
     IntegrationMention,
     Mention,
     PickedSkillMessage,
@@ -220,6 +221,9 @@ def accept_picks(
         message = AcceptedPicks()
         seen: set[str | int] = set()
         for mention in mentions:
+            # The turn resolves the agent that answers it, not a pick.
+            if isinstance(mention, AgentMention):
+                continue
             # An integration is the same pick whatever name the client sent.
             key = (
                 mention.integration_id

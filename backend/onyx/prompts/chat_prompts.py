@@ -200,3 +200,10 @@ ROOT_AGENT_INSTRUCTIONS = """Agents you start run in the background. When one fi
 Keep doing useful work that doesn't overlap with your agents' tasks, and use their results when they arrive. Don't redo an agent's task yourself.
 Don't predict or invent the results of agents that are still running.
 Before your final answer, wait for the agents whose results you need. Each notification lists the ones still running. {wait_line}"""
+
+# Before a past answer that another agent wrote, in the history of a turn
+# whose agent is not that agent.
+OTHER_AGENT_ANSWER_LABEL = """<agent>
+<name>{name}</name>
+The agent named above, not you, wrote the next answer.
+</agent>"""

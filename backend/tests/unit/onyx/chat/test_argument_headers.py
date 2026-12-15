@@ -24,7 +24,12 @@ def test_a_request_fills_its_missing_headers_from_the_saved_values(
     chat_session: ChatSession,
 ) -> None:
     values = turn_argument_headers__no_commit(
-        MagicMock(), chat_session, {"X-Visitor": "new"}, user_id=None, save=True
+        MagicMock(),
+        chat_session,
+        {"X-Visitor": "new"},
+        user_id=None,
+        agent_id=None,
+        save=True,
     )
     assert values == {"x-visitor": "new", "x-tenant": "t1"}
     assert chat_session.tool_argument_headers == values
@@ -41,6 +46,7 @@ def test_a_queued_snapshot_is_the_whole_set(
         chat_session,
         snapshot,
         user_id=None,
+        agent_id=None,
         save=True,
         complete=True,
     )
@@ -79,6 +85,7 @@ def test_a_chat_without_an_owner_reads_the_senders_presets(
         ChatSession(id=uuid4(), user_id=None, persona_id=None),
         {"X-Visitor": "v-1"},
         user_id=sender,
+        agent_id=None,
         save=False,
     )
     assert values == {"x-visitor": "v-1"}
@@ -95,13 +102,23 @@ def test_a_chat_without_an_owner_keeps_no_preset_values(
     chat_session = ChatSession(user_id=None, tool_argument_headers=None)
     # The first sender's value is not saved for the next sender.
     first = turn_argument_headers__no_commit(
-        MagicMock(), chat_session, {"X-Visitor": "a"}, user_id=uuid4(), save=True
+        MagicMock(),
+        chat_session,
+        {"X-Visitor": "a"},
+        user_id=uuid4(),
+        agent_id=None,
+        save=True,
     )
     assert first == {"x-visitor": "a"}
     assert chat_session.tool_argument_headers is None
     # A value saved before is not read either.
     chat_session.tool_argument_headers = {"x-visitor": "a"}
     second = turn_argument_headers__no_commit(
-        MagicMock(), chat_session, request_headers, user_id=uuid4(), save=True
+        MagicMock(),
+        chat_session,
+        request_headers,
+        user_id=uuid4(),
+        agent_id=None,
+        save=True,
     )
     assert second == {}
