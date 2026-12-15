@@ -4,7 +4,10 @@ import pytest
 from pydantic import ValidationError
 
 from ee.onyx.server.enterprise_settings.api import admin_ee_put_settings
-from ee.onyx.server.enterprise_settings.models import EnterpriseSettings
+from ee.onyx.server.enterprise_settings.models import (
+    THEME_COLOR_FIELDS,
+    EnterpriseSettings,
+)
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.settings.models import Tier
 
@@ -35,10 +38,11 @@ def test_theme_colors_reject_non_hex(value: str) -> None:
 def test_theme_colors_need_enterprise_tier(
     _get_tier: MagicMock, _load: MagicMock, store: MagicMock
 ) -> None:
-    with pytest.raises(OnyxError):
-        admin_ee_put_settings(
-            EnterpriseSettings(theme_primary_color="#990000"), MagicMock()
-        )
+    for field in THEME_COLOR_FIELDS:
+        with pytest.raises(OnyxError):
+            admin_ee_put_settings(
+                EnterpriseSettings.model_validate({field: "#990000"}), MagicMock()
+            )
     store.assert_not_called()
 
     admin_ee_put_settings(EnterpriseSettings(application_name="Trojans"), MagicMock())

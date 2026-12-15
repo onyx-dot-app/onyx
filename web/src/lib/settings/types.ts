@@ -173,6 +173,8 @@ export interface EnterpriseSettings {
   custom_help_link_url: string | null;
   custom_help_link_label: string | null;
 
+  theme_background_color: string | null;
+  theme_text_color: string | null;
   theme_primary_color: string | null;
   theme_accent_color: string | null;
 }

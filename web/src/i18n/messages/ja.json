@@ -8566,10 +8566,18 @@
           "description": "リンクと選択された項目に色を付けます。テキストが読みやすいように、Onyx が必要に応じて暗くまたは明るくします。",
           "label": "アクセントカラー"
         },
+        "background": {
+          "description": "ライトモードではページの背景、ダークモードではテキストの色になります。すべての面と枠線の色合いは、この色とテキスト色から作られます。",
+          "label": "背景色"
+        },
         "enterpriseTooltip": "テーマカラーは Enterprise プランの機能です。",
         "primary": {
           "description": "ボタン、スライダー、ロゴを塗りつぶします。その上のテキストは、読みやすい方の白または黒になります。",
           "label": "プライマリカラー"
+        },
+        "text": {
+          "description": "ライトモードではテキストの色、ダークモードではページの背景になります。",
+          "label": "テキスト色"
         }
       },
       "consent": {
@@ -8661,8 +8669,10 @@
           "invalidHexColor": "#990000 のような 16 進カラーを入力してください",
           "invalidUrl": "有効なURLである必要があります",
           "maxChars": "最大{count}文字",
+          "neutralContrast": "背景色とテキスト色のコントラストが不足しています。もっと離れた色を選んでください。",
           "noticeContentRequired": "通知の内容は必須です",
           "noticeHeaderRequired": "通知のヘッダーは必須です",
+          "textDarkerThanBackground": "テキスト色は背景色より暗くしてください",
           "urlRequiredWithLabel": "ラベルを設定した場合はURLが必須です"
         }
       },
@@ -8681,8 +8691,7 @@
         }
       },
       "placeholders": {
-        "helpUrl": "https://docs.onyx.app",
-        "hexColor": "#990000"
+        "helpUrl": "https://docs.onyx.app"
       }
     },
     "tracing": {

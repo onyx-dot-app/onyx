@@ -66,6 +66,13 @@ APPEARANCE_FIELD_MAX_LENGTHS: dict[str, int] = {
 
 _HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 
+THEME_COLOR_FIELDS: set[str] = {
+    "theme_background_color",
+    "theme_text_color",
+    "theme_primary_color",
+    "theme_accent_color",
+}
+
 
 class EnterpriseSettings(BaseModel):
     """General settings that only apply to the Enterprise Edition of Onyx
@@ -109,10 +116,12 @@ class EnterpriseSettings(BaseModel):
     custom_help_link_url: str | None = None
     custom_help_link_label: str | None = None
 
+    theme_background_color: str | None = None
+    theme_text_color: str | None = None
     theme_primary_color: str | None = None
     theme_accent_color: str | None = None
 
-    @field_validator("theme_primary_color", "theme_accent_color")
+    @field_validator(*THEME_COLOR_FIELDS)
     @classmethod
     def _validate_theme_color(cls, v: str | None) -> str | None:
         if not v:

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from ee.onyx.db.scim import ScimDAL
 from ee.onyx.db.user_tenant_mapping import resolve_tenant_id
 from ee.onyx.server.enterprise_settings.models import (
+    THEME_COLOR_FIELDS,
     AnalyticsScriptUpload,
     EnterpriseSettings,
 )
@@ -209,9 +210,8 @@ def admin_ee_put_settings(
                 OnyxErrorCode.FEATURE_NOT_AVAILABLE,
                 "Custom help link requires the Enterprise plan.",
             )
-        if (
-            settings.theme_primary_color != existing.theme_primary_color
-            or settings.theme_accent_color != existing.theme_accent_color
+        if settings.model_dump(include=THEME_COLOR_FIELDS) != existing.model_dump(
+            include=THEME_COLOR_FIELDS
         ):
             raise OnyxError(
                 OnyxErrorCode.FEATURE_NOT_AVAILABLE,

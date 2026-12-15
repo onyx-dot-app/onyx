@@ -8566,10 +8566,18 @@
           "description": "Colore links e itens selecionados. O Onyx a escurece ou clareia quando necessário para manter o texto legível.",
           "label": "Cor de destaque"
         },
+        "background": {
+          "description": "O fundo da página no modo claro e a cor do texto no modo escuro. Todos os tons de superfícies e bordas são criados a partir desta cor e da cor do texto.",
+          "label": "Cor de fundo"
+        },
         "enterpriseTooltip": "As cores do tema são um recurso do plano Enterprise.",
         "primary": {
           "description": "Preenche botões, controles deslizantes e o logotipo. O texto sobre ela fica branco ou preto, o que for mais legível.",
           "label": "Cor principal"
+        },
+        "text": {
+          "description": "A cor do texto no modo claro e o fundo da página no modo escuro.",
+          "label": "Cor do texto"
         }
       },
       "consent": {
@@ -8661,8 +8669,10 @@
           "invalidHexColor": "Insira uma cor hexadecimal como #990000",
           "invalidUrl": "Deve ser uma URL válida",
           "maxChars": "Máximo de {count} caracteres",
+          "neutralContrast": "As cores de fundo e de texto precisam de mais contraste. Escolha cores mais distantes.",
           "noticeContentRequired": "O conteúdo do aviso é obrigatório",
           "noticeHeaderRequired": "O cabeçalho do aviso é obrigatório",
+          "textDarkerThanBackground": "A cor do texto deve ser mais escura que a cor de fundo",
           "urlRequiredWithLabel": "A URL é obrigatória quando um rótulo é definido"
         }
       },
@@ -8681,8 +8691,7 @@
         }
       },
       "placeholders": {
-        "helpUrl": "https://docs.onyx.app",
-        "hexColor": "#990000"
+        "helpUrl": "https://docs.onyx.app"
       }
     },
     "tracing": {

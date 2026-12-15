@@ -8566,10 +8566,18 @@
           "description": "Colors links and selected items. Onyx makes it darker or lighter where needed so text stays readable.",
           "label": "Accent Color"
         },
+        "background": {
+          "description": "The page background in light mode and the text color in dark mode. Every surface and border shade is built from this color and the text color.",
+          "label": "Background Color"
+        },
         "enterpriseTooltip": "Theme colors are an Enterprise Plan feature.",
         "primary": {
           "description": "Fills buttons, sliders and the logo. Text on it turns white or black, whichever reads better.",
           "label": "Primary Color"
+        },
+        "text": {
+          "description": "The text color in light mode and the page background in dark mode.",
+          "label": "Text Color"
         }
       },
       "consent": {
@@ -8661,8 +8669,10 @@
           "invalidHexColor": "Enter a hex color such as #990000",
           "invalidUrl": "Must be a valid URL",
           "maxChars": "Maximum {count} characters",
+          "neutralContrast": "Background and text colors need more contrast. Pick colors further apart.",
           "noticeContentRequired": "Notice Content is required",
           "noticeHeaderRequired": "Notice Header is required",
+          "textDarkerThanBackground": "Text color must be darker than the background color",
           "urlRequiredWithLabel": "URL is required when a label is set"
         }
       },
@@ -8681,8 +8691,7 @@
         }
       },
       "placeholders": {
-        "helpUrl": "https://docs.onyx.app",
-        "hexColor": "#990000"
+        "helpUrl": "https://docs.onyx.app"
       }
     },
     "tracing": {

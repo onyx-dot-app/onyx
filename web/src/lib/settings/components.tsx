@@ -2,20 +2,17 @@
 
 import { useSettings } from "@/lib/settings/hooks";
 import {
-  DOCUMENT_THEME_SCOPE,
   ThemeColors,
-  ThemeColorsScope,
   themeColorsCss,
   themeColorsOf,
 } from "@/lib/settings/themeColors";
 
 interface ThemeColorsStyleProps {
   colors: ThemeColors;
-  scope: ThemeColorsScope;
 }
 
-export function ThemeColorsStyle({ colors, scope }: ThemeColorsStyleProps) {
-  const css = themeColorsCss(colors, scope);
+export function ThemeColorsStyle({ colors }: ThemeColorsStyleProps) {
+  const css = themeColorsCss(colors);
   return css ? <style>{css}</style> : null;
 }
 
@@ -32,7 +29,6 @@ export function WorkspaceThemeColors({
   return (
     <ThemeColorsStyle
       colors={enterprise ? themeColorsOf(enterprise) : serverColors}
-      scope={DOCUMENT_THEME_SCOPE}
     />
   );
 }

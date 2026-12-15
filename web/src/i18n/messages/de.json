@@ -8566,10 +8566,18 @@
           "description": "Färbt Links und ausgewählte Elemente. Onyx macht sie bei Bedarf dunkler oder heller, damit Text lesbar bleibt.",
           "label": "Akzentfarbe"
         },
+        "background": {
+          "description": "Der Seitenhintergrund im hellen Modus und die Textfarbe im dunklen Modus. Alle Flächen- und Rahmentöne werden aus dieser Farbe und der Textfarbe gebildet.",
+          "label": "Hintergrundfarbe"
+        },
         "enterpriseTooltip": "Designfarben sind eine Funktion des Enterprise-Plans.",
         "primary": {
           "description": "Füllt Schaltflächen, Schieberegler und das Logo. Text darauf wird weiß oder schwarz, je nachdem, was besser lesbar ist.",
           "label": "Primärfarbe"
+        },
+        "text": {
+          "description": "Die Textfarbe im hellen Modus und der Seitenhintergrund im dunklen Modus.",
+          "label": "Textfarbe"
         }
       },
       "consent": {
@@ -8661,8 +8669,10 @@
           "invalidHexColor": "Geben Sie eine Hex-Farbe wie #990000 ein",
           "invalidUrl": "Muss eine gültige URL sein",
           "maxChars": "Maximal {count} Zeichen",
+          "neutralContrast": "Hintergrund- und Textfarbe brauchen mehr Kontrast. Wählen Sie Farben, die weiter auseinanderliegen.",
           "noticeContentRequired": "Hinweis-Inhalt ist erforderlich",
           "noticeHeaderRequired": "Hinweis-Überschrift ist erforderlich",
+          "textDarkerThanBackground": "Die Textfarbe muss dunkler sein als die Hintergrundfarbe",
           "urlRequiredWithLabel": "URL ist erforderlich, wenn eine Beschriftung gesetzt ist"
         }
       },
@@ -8681,8 +8691,7 @@
         }
       },
       "placeholders": {
-        "helpUrl": "https://docs.onyx.app",
-        "hexColor": "#990000"
+        "helpUrl": "https://docs.onyx.app"
       }
     },
     "tracing": {

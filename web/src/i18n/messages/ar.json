@@ -8566,10 +8566,18 @@
           "description": "يلوّن الروابط والعناصر المحددة. يجعله Onyx أغمق أو أفتح عند الحاجة ليبقى النص مقروءًا.",
           "label": "لون التمييز"
         },
+        "background": {
+          "description": "خلفية الصفحة في الوضع الفاتح ولون النص في الوضع الداكن. تُبنى كل درجات الأسطح والحدود من هذا اللون ولون النص.",
+          "label": "لون الخلفية"
+        },
         "enterpriseTooltip": "ألوان السمة ميزة في خطة Enterprise.",
         "primary": {
           "description": "يملأ الأزرار وأشرطة التمرير والشعار. يصبح النص عليه أبيض أو أسود، أيهما أوضح للقراءة.",
           "label": "اللون الأساسي"
+        },
+        "text": {
+          "description": "لون النص في الوضع الفاتح وخلفية الصفحة في الوضع الداكن.",
+          "label": "لون النص"
         }
       },
       "consent": {
@@ -8661,8 +8669,10 @@
           "invalidHexColor": "أدخل لونًا سداسيًا عشريًا مثل #990000",
           "invalidUrl": "يجب أن يكون عنوان URL صالحًا",
           "maxChars": "{count} حرفًا كحد أقصى",
+          "neutralContrast": "يحتاج لونا الخلفية والنص إلى تباين أكبر. اختر ألوانًا أكثر تباعدًا.",
           "noticeContentRequired": "محتوى الإشعار مطلوب",
           "noticeHeaderRequired": "ترويسة الإشعار مطلوبة",
+          "textDarkerThanBackground": "يجب أن يكون لون النص أغمق من لون الخلفية",
           "urlRequiredWithLabel": "عنوان URL مطلوب عند تعيين تسمية"
         }
       },
@@ -8681,8 +8691,7 @@
         }
       },
       "placeholders": {
-        "helpUrl": "https://docs.onyx.app",
-        "hexColor": "#990000"
+        "helpUrl": "https://docs.onyx.app"
       }
     },
     "tracing": {

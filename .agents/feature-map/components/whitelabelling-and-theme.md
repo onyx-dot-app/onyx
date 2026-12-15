@@ -18,7 +18,8 @@
   application name, uploads a logo, and chooses logo only, name only, or both.
   The admin writes greeting, header, footer and login text, and sets up a
   first-visit notice or a consent screen. On the Enterprise tier the admin can
-  also add a custom help link and set a primary and an accent theme color.
+  also add a custom help link and set the theme colors (background, text,
+  primary and accent).
   After a save, the change shows without a deploy, for signed-in users and on the login page. The customer guide is
   `documentation/admins/advanced_configs/white_labeling.mdx`.
 - **A bad logo upload fails with a clear error:** a file over 5 MB, a file that
@@ -175,11 +176,15 @@ welcome and auth pages); and the theme page's preview
     route.** `useSettings` treats that 404 as "no branding" and does not retry.
     Do not turn it into an error state.
 11. `theme-colors-override-tokens` **Theme colors override CSS tokens at runtime.**
-    `web/src/lib/settings/themeColors.ts:themeColorsCss` turns the two hex
-    values into overrides of `--theme-primary-*`, `--theme-primary-foreground`,
+    `web/src/lib/settings/themeColors.ts:themeColorsCss` turns the four hex
+    values into token overrides. The background and text pair rebuilds the
+    neutral primitives (`grey`, `tint`, `alpha-grey`, `onyx-ink`,
+    `onyx-chrome`) that every background, border and text token resolves
+    through. Primary sets `--theme-primary-*` and accent sets
     `--action-selection-*` and `--action-text-link-05`. The root layout renders
     them from `fetchEnterpriseSettingsSS` so the first paint has them, then
-    `WorkspaceThemeColors` follows `useSettings`. Text on a primary fill must use
+    `WorkspaceThemeColors` follows `useSettings`. The theme page renders the
+    unsaved values over the whole page as its preview. Text on a primary fill must use
     `theme-primary-foreground`, not `text-inverted-05`, or it loses contrast on a
     light brand color. The CSS is built only from parsed hex, never from the
     stored string, because the settings route is public.
