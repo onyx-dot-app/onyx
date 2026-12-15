@@ -28,6 +28,7 @@ from onyx.tools.constants import (
     IMAGE_GENERATION_TOOL_ID,
     OPEN_URL_TOOL_ID,
     SEARCH_TOOL_ID,
+    SHOW_WIDGET_TOOL_NAME,
     WEB_SEARCH_TOOL_ID,
 )
 from onyx.tools.interface import Tool
@@ -41,6 +42,7 @@ from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
+from onyx.tools.tool_implementations.widgets.shapes import WIDGET_SHAPES
 from shared_configs.enums import WebSearchProviderType
 from tests.unit.onyx.agents.fakes import ScriptedLLM
 from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool, echo
@@ -204,6 +206,8 @@ def _definitions(
     ]
     setup.approval_mode = ApprovalMode.INTERACTIVE
     setup.connector_tools = True
+    # The client renders the visualizer tools' widgets.
+    setup.renders_rich_answers = True
     setup.search_past_chats = True
     setup.chat_skills = chat.skills
     setup.skill_authoring = True
@@ -286,6 +290,9 @@ def test_direct_tool_definitions_stay_the_same_while_the_chat_changes(
         _definitions(chat, family, sandbox, user, chat_session_id) for chat in STATES
     ]
 
+    # The visualizer tools are direct tools of every state.
+    shape = WIDGET_SHAPES[family]
+    assert {shape.guide_name, SHOW_WIDGET_TOOL_NAME} <= set(first)
     # The agent's built-in tools are functions of every state's programs.
     run_description = json.loads(first[EXECUTE_CODE_TOOL_NAME])["description"]
     for function in ("internal_search", "postgres_query", "generate_image"):

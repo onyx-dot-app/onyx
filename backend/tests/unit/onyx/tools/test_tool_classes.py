@@ -24,6 +24,10 @@ from onyx.tools.tool_implementations.subagents.subagent_tools import (
     SpawnAgentTool,
     WaitAgentTool,
 )
+from onyx.tools.tool_implementations.widgets.widget_tools import (
+    ShowWidgetTool,
+    WidgetGuideTool,
+)
 
 RULE = 'backend/AGENTS.md, "Tool exposure and the prompt cache"'
 
@@ -36,6 +40,10 @@ class DirectReason(str, Enum):
     CONTROLS_CHILD_AGENTS = (
         "it starts, messages, stops or waits for child agents, and programs have "
         "no agent control (`ToolInvocation.agents`)"
+    )
+    RENDERS_ITS_ARGUMENTS = (
+        "it renders its arguments to the user as the model writes them, and a "
+        "program's call arrives whole"
     )
 
 
@@ -50,6 +58,9 @@ DIRECT_TOOLS: dict[type[Tool], DirectReason] = {
     SendMessageTool: DirectReason.CONTROLS_CHILD_AGENTS,
     InterruptAgentTool: DirectReason.CONTROLS_CHILD_AGENTS,
     WaitAgentTool: DirectReason.CONTROLS_CHILD_AGENTS,
+    # Present for the whole chat of a root agent, so they keep the cache.
+    ShowWidgetTool: DirectReason.RENDERS_ITS_ARGUMENTS,
+    WidgetGuideTool: DirectReason.RENDERS_ITS_ARGUMENTS,
 }
 
 
@@ -120,7 +131,8 @@ def test_direct_tools_are_declared_with_their_reason() -> None:
         f"({__file__}). Each change to a DIRECT tool loses the prompt cache, so "
         "make the tool an IMMEDIATE or DEFERRED code mode function. Add it to "
         "DIRECT_TOOLS only when it runs code mode programs, suspends the turn "
-        f"for the user, or controls child agents. See {RULE}."
+        "for the user, controls child agents, or renders its arguments as the "
+        f"model writes them. See {RULE}."
     )
     stale = sorted(cls.__qualname__ for cls in DIRECT_TOOLS.keys() - direct)
     assert not stale, f"DIRECT_TOOLS lists tools that are not DIRECT: {stale}"

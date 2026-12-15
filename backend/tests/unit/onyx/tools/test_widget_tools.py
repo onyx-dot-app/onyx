@@ -450,7 +450,7 @@ def test_a_restored_subagent_does_not_get_the_widget_tools() -> None:
     setup.user_identity = LLMUserIdentity()
     setup.chat_files_for_tools = []
     setup.reasoning_effort = ReasoningEffort.AUTO
-    setup.has_chat_skills = False
+    setup.chat_skills = []
     setup.agent_definitions = ()
     setup.all_injected_file_metadata = {}
     setup.incognito_record_mode = None
