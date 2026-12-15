@@ -25,6 +25,7 @@ from onyx.connectors.exceptions import (
     InconclusiveValidationError,
     InsufficientPermissionsError,
     NothingToCheckError,
+    UnreachableValidationError,
 )
 from onyx.connectors.slack.capability_checks import (
     _PRIVATE_EXPOSURE_ADVISORY,
@@ -174,6 +175,24 @@ class TestSignInAsOrgAdmin:
 
         with pytest.raises(CredentialInvalidError, match="xoxp-"):
             _run(_AUTH_CHECK_ID, context)
+
+    @pytest.mark.parametrize(
+        "sign_in",
+        [
+            pytest.param(lambda gateway: gateway.check_org_admin_auth, id="org_admin"),
+            pytest.param(lambda gateway: gateway.check_auth, id="bot"),
+        ],
+    )
+    def test_a_sign_in_that_cannot_reach_slack_is_unreachable(
+        self, sign_in: Callable[[MagicMock], MagicMock]
+    ) -> None:
+        """The check signs in with both tokens. A connection error in either
+        sign-in fails the check as unreachable."""
+        gateway = _org_gateway()
+        sign_in(gateway).side_effect = URLError("connection refused")
+
+        with pytest.raises(UnreachableValidationError):
+            _run(_AUTH_CHECK_ID, _context(gateway))
 
     def test_a_rejected_token_is_expired(self) -> None:
         gateway = _org_gateway()

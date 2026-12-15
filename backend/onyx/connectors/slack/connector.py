@@ -1070,6 +1070,8 @@ _SLACK_RETRY_LATER_ERRORS = frozenset(
         "request_timeout",
         "org_login_required",
         "team_added_to_org",
+        # A search cursor that expired: the search can start again.
+        "invalid_cursor",
     }
 )
 

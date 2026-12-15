@@ -415,6 +415,23 @@ def _no_grid_workspaces_error() -> InconclusiveValidationError:
     )
 
 
+def _no_workspace_found_error(more: bool) -> InconclusiveValidationError:
+    """The error for a workspace lookup that found no workspace. The last
+    page's cursor (``more``) tells an org with no workspace from one whose
+    workspaces come after the page bound."""
+    if not more:
+        return _no_grid_workspaces_error()
+    return InconclusiveValidationError(
+        f"`auth.teams.list` returned no workspace in its first "
+        f"{_TEAM_COUNT_PAGE_LIMIT} pages, and has more pages.",
+        summary="No workspace found to test",
+        description=(
+            f"Slack listed no workspace in the first {_TEAM_COUNT_PAGE_LIMIT} "
+            "pages.\nRe-run the checks."
+        ),
+    )
+
+
 def _grid_teams(
     slack_client: SlackSourceOperations, limit: int
 ) -> list[GridTeam] | None:
@@ -441,19 +458,9 @@ def _grid_teams(
                 break
     except SlackApiError as e:
         _raise_for_slack_api_error(e, denied=_GRID_DENIED, denied_row=_GRID_DENIED_ROW)
-    # The last page's cursor tells an org with no workspace from one whose
-    # workspaces come after the page bound.
-    if not teams and (page is None or not page.response_metadata.next_cursor):
-        raise _no_grid_workspaces_error()
     if not teams:
-        raise InconclusiveValidationError(
-            f"`auth.teams.list` returned no workspace in its first "
-            f"{_TEAM_COUNT_PAGE_LIMIT} pages, and has more pages.",
-            summary="No workspace found to test",
-            description=(
-                f"Slack listed no workspace in the first {_TEAM_COUNT_PAGE_LIMIT} "
-                "pages.\nRe-run the checks."
-            ),
+        raise _no_workspace_found_error(
+            more=page is not None and bool(page.response_metadata.next_cursor)
         )
     return teams[:limit]
 
@@ -814,6 +821,7 @@ class _OrgAdminTokenAuthCheck(_SlackCheck):
         slack_client = _slack_client(context)
         try:
             admin_auth = _org_admin_auth(slack_client)
+            bot_auth = _auth_test(slack_client)
         except SLACK_CONNECTION_ERRORS as e:
             raise UnreachableValidationError(
                 f"Onyx cannot connect to Slack: {e}",
@@ -823,7 +831,6 @@ class _OrgAdminTokenAuthCheck(_SlackCheck):
                     f"reach {SLACK_DOMAIN}."
                 ),
             ) from e
-        bot_auth = _auth_test(slack_client)
         if not bot_auth.enterprise_id:
             raise ConnectorValidationError(
                 "Bot and Org Admin Tokens works only on Slack Enterprise Grid, "
@@ -1137,7 +1144,7 @@ class _GridWorkspaceListingCheck(_SlackCheck):
                 ),
             )
         if count == 0:
-            raise _no_grid_workspaces_error()
+            raise _no_workspace_found_error(more)
         shown = f"{count}+" if more else count
         return CheckOutput(
             summary=f"{counted(shown, 'workspace', 'workspaces')} in the org"

@@ -744,7 +744,18 @@ def _empty_teams_page(next_cursor: str = "") -> SlackTeamsPage:
     )
 
 
-def test_grid_workspace_lookup_beyond_its_page_bound_is_inconclusive() -> None:
+# The checks that look up the Grid workspaces: a check that needs one
+# workspace, and the check that counts them.
+_WORKSPACE_LOOKUP_CHECK_IDS = [
+    "slack_private_channel_listing",
+    "slack_grid_workspace_listing",
+]
+
+
+@pytest.mark.parametrize("check_id", _WORKSPACE_LOOKUP_CHECK_IDS)
+def test_grid_workspace_lookup_beyond_its_page_bound_is_inconclusive(
+    check_id: str,
+) -> None:
     """Verifies that a bounded lookup that found no workspace, while the last
     page it read points to a next page, is not reported as an org without
     workspaces, and does not read a page past its bound."""
@@ -757,11 +768,14 @@ def test_grid_workspace_lookup_beyond_its_page_bound_is_inconclusive() -> None:
     )
 
     with pytest.raises(InconclusiveValidationError, match="has more pages"):
-        _run("slack_private_channel_listing", _context(gateway))
+        _run(check_id, _context(gateway))
     assert len(consumed) == _TEAM_COUNT_PAGE_LIMIT
 
 
-def test_grid_workspace_lookup_ending_on_an_empty_page_finds_no_workspace() -> None:
+@pytest.mark.parametrize("check_id", _WORKSPACE_LOOKUP_CHECK_IDS)
+def test_grid_workspace_lookup_ending_on_an_empty_page_finds_no_workspace(
+    check_id: str,
+) -> None:
     """Verifies that an empty last page without a cursor means that Slack
     lists no workspace for the org."""
     gateway = _grid_gateway()
@@ -770,7 +784,7 @@ def test_grid_workspace_lookup_ending_on_an_empty_page_finds_no_workspace() -> N
     )
 
     with pytest.raises(InconclusiveValidationError, match="no workspaces"):
-        _run("slack_private_channel_listing", _context(gateway))
+        _run(check_id, _context(gateway))
 
 
 def test_message_history_on_grid_samples_the_next_workspaces() -> None:

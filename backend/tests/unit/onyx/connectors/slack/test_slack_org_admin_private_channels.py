@@ -418,7 +418,11 @@ _RETRY_LATER_ERRORS = [
 ]
 
 
-@pytest.mark.parametrize("error", _RETRY_LATER_ERRORS)
+@pytest.mark.parametrize(
+    "error",
+    # A search cursor that expired: the search can start again.
+    [*_RETRY_LATER_ERRORS, _slack_error("invalid_cursor")],
+)
 def test_a_search_error_that_a_retry_can_fix_stops_the_slim_listing(
     error: Exception,
 ) -> None:

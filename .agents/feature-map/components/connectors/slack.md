@@ -128,8 +128,8 @@ response body, so a failed check shows them as Error Details.
    that the bot is not in, so a channel that someone removed the bot from keeps
    its documents when the search and the add succeed. An Org Admin error after which a retry can succeed (a
    connection error, `ratelimited`, a Slack server error, an Enterprise
-   migration error, or an HTTP 429 or 5xx response, in the sign-in, the search
-   or an add) raises there, and so does a stop request before an add. So does an
+   migration error, an expired search cursor, or an HTTP 429 or 5xx response,
+   in the sign-in, the search or an add) raises there, and so does a stop request before an add. So does an
    exact include entry that it cannot find, or that names a private channel
    that it cannot add the bot to. Otherwise a rejected token or a refused add
    leaves out what the crawl also leaves out, and pruning removes the
