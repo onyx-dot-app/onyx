@@ -6,7 +6,9 @@ import {
   within,
 } from "@tests/setup/test-utils";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import ComposePluginForm from "@/sections/plugins/ComposePluginForm";
+import ComposePluginForm, {
+  unsavedPluginFiles,
+} from "@/sections/plugins/ComposePluginForm";
 import type { ComposedBundle } from "@/sections/plugins/UploadPluginForm";
 import type { BundleEditorFile } from "@/lib/skills/bundleUpload";
 
@@ -54,6 +56,7 @@ function renderForm(editing = false) {
 }
 
 afterEach(() => {
+  unsavedPluginFiles.clear();
   mockComposed = null;
   mockStored = [];
   mockPacked = null;
@@ -145,6 +148,48 @@ test("Cancel after a change asks before it discards the files", async () => {
   await user.click(buttons[buttons.length - 1] ?? dialog);
 
   expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("an editor that closes with unsaved files, as on Back, opens on them again", async () => {
+  const user = setupUser();
+  const first = render(
+    <ComposePluginForm
+      onClose={jest.fn()}
+      onContinueSkill={jest.fn()}
+      onSaved={jest.fn()}
+      page={{ trail: [] }}
+    />
+  );
+  await user.type(
+    screen.getByRole("textbox", { name: "Description" }),
+    "Kept after Back."
+  );
+  // The browser's Back removes the editor with no question.
+  first.unmount();
+
+  const onClose = jest.fn();
+  render(
+    <ComposePluginForm
+      onClose={onClose}
+      onContinueSkill={jest.fn()}
+      onSaved={jest.fn()}
+      page={{ trail: [] }}
+    />
+  );
+  expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue(
+    "Kept after Back."
+  );
+
+  // The files still count as unsaved, and a discard forgets them.
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(onClose).not.toHaveBeenCalled();
+  await user.click(
+    within(await screen.findByRole("dialog")).getByRole("button", {
+      name: /Discard/,
+    })
+  );
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(unsavedPluginFiles.size).toBe(0);
 });
 
 test("Cancel with no change leaves at once", async () => {

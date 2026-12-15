@@ -41,6 +41,10 @@ async function fetchBundleFiles(url: string): Promise<BundleEditorFile[]> {
   );
 }
 
+/** The unsaved files of each editor that closed with no save and no
+ * discard, as on the browser's Back. The same editor opens on them again. */
+export const unsavedPluginFiles = new Map<string, BundleEditorFile[]>();
+
 interface ComposePluginFormProps {
   /** Edit the files of this version of a plugin. Without it, a plugin
    * starts from the starter files. */
@@ -68,13 +72,21 @@ export default function ComposePluginForm({
       : null,
     fetchBundleFiles
   );
+  const draftKey = editing ? `${editing.pluginId}:${editing.versionId}` : "new";
   const [edited, setEdited] = useState<BundleEditorFile[] | null>(
-    editing ? null : starterPluginFiles
+    () =>
+      unsavedPluginFiles.get(draftKey) ??
+      (editing ? null : starterPluginFiles())
   );
   const [bundle, setBundle] = useState<PreparedSkillBundle | null>(null);
   // The files hold typed text, so a leave with changes asks first.
-  const [dirty, setDirty] = useState(false);
-  const unsaved = useUnsavedChangesGuard({ isDirty: dirty });
+  const [dirty, setDirty] = useState(() => unsavedPluginFiles.has(draftKey));
+  const unsaved = useUnsavedChangesGuard({
+    isDirty: dirty,
+    onDiscard: () => {
+      unsavedPluginFiles.delete(draftKey);
+    },
+  });
   const close = () => unsaved.requestLeave(onClose);
   const leaveModal = (
     <UnsavedChangesModal
@@ -115,7 +127,10 @@ export default function ComposePluginForm({
           composed={{ bundle, title, onBack: () => setBundle(null) }}
           onClose={close}
           onContinueSkill={onContinueSkill}
-          onSaved={onSaved}
+          onSaved={(result, needsAttention) => {
+            unsavedPluginFiles.delete(draftKey);
+            onSaved(result, needsAttention);
+          }}
           page={page}
         />
         {leaveModal}
@@ -137,6 +152,7 @@ export default function ComposePluginForm({
                 onChange={(next) => {
                   setEdited(next);
                   setDirty(true);
+                  unsavedPluginFiles.set(draftKey, next);
                 }}
                 lockName={editing !== undefined}
                 disabled={packing}
