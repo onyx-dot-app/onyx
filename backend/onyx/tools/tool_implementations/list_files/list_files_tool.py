@@ -21,7 +21,6 @@ from onyx.tools.interface import (
 )
 from onyx.tools.models import (
     CodeModeExposure,
-    CodeModeFunctionName,
     CodeModeResultKind,
     CodeModeResultSpec,
     CustomToolCallSummary,
@@ -51,12 +50,8 @@ class ListFilesTool(Tool):
     )
     # A chat gets this tool once its files no longer fit in the prompt.
     code_mode_exposure = CodeModeExposure.DEFERRED
-    code_mode_function_name = CodeModeFunctionName(
-        name=LIST_FILES_TOOL_NAME,
-        namespace=CHAT_FILES_NAMESPACE,
-        namespace_description=CHAT_FILES_NAMESPACE_DESCRIPTION,
-        qualified_name=LIST_FILES_TOOL_NAME,
-    )
+    code_mode_namespace = CHAT_FILES_NAMESPACE
+    code_mode_namespace_description = CHAT_FILES_NAMESPACE_DESCRIPTION
     code_mode_result = CodeModeResultSpec(
         kind=CodeModeResultKind.TEXT, annotation="str"
     )

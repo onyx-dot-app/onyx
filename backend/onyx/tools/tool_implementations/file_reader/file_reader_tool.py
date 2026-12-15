@@ -25,7 +25,6 @@ from onyx.tools.interface import (
 )
 from onyx.tools.models import (
     CodeModeExposure,
-    CodeModeFunctionName,
     CodeModeResultKind,
     CodeModeResultSpec,
     FileReaderArguments,
@@ -46,12 +45,8 @@ class FileReaderTool(Tool):
     NAME = "read_file"
     # A chat can get files, and so this tool, after it starts.
     code_mode_exposure = CodeModeExposure.DEFERRED
-    code_mode_function_name = CodeModeFunctionName(
-        name=NAME,
-        namespace=CHAT_FILES_NAMESPACE,
-        namespace_description=CHAT_FILES_NAMESPACE_DESCRIPTION,
-        qualified_name=NAME,
-    )
+    code_mode_namespace = CHAT_FILES_NAMESPACE
+    code_mode_namespace_description = CHAT_FILES_NAMESPACE_DESCRIPTION
     DISPLAY_NAME = "File Reader"
     DESCRIPTION = (
         "Read a section of a user-uploaded file, or of a text file that a "

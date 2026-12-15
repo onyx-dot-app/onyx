@@ -42,7 +42,6 @@ from onyx.tools.interface import (
 )
 from onyx.tools.models import (
     CodeModeExposure,
-    CodeModeFunctionName,
     ToolApprovalDetails,
     ToolApprovalScope,
     ToolCallException,
@@ -162,8 +161,8 @@ class BrowserTool[ArgumentsT: BrowserArguments](Tool):
     # The Chrome switch and the extension's connection can change during a
     # chat, and with them the browser tools.
     code_mode_exposure = CodeModeExposure.DEFERRED
-    CODE_MODE_NAMESPACE = "browser"
-    CODE_MODE_NAMESPACE_DESCRIPTION = "Open, read and use web pages in a browser."
+    code_mode_namespace = "browser"
+    code_mode_namespace_description = "Open, read and use web pages in a browser."
     NAME: str
     DESCRIPTION: str
     # The description for the user's Chrome, when it differs.
@@ -203,15 +202,6 @@ class BrowserTool[ArgumentsT: BrowserArguments](Tool):
     @property
     def display_name(self) -> str:
         return self.DISPLAY_NAME
-
-    @property
-    def code_mode_function_name(self) -> CodeModeFunctionName:
-        return CodeModeFunctionName(
-            name=self.NAME,
-            namespace=self.CODE_MODE_NAMESPACE,
-            namespace_description=self.CODE_MODE_NAMESPACE_DESCRIPTION,
-            qualified_name=self.NAME,
-        )
 
     @property
     def execution_mode(self) -> ToolExecutionMode:

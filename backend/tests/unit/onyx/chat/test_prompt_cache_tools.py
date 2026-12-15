@@ -102,6 +102,7 @@ def _definitions(
     setup.enable_memory_tool = False
     setup.new_msg_req.internal_search_filters = None
     setup.new_msg_req.tool_options = None
+    setup.new_msg_req.timezone = "UTC"
     setup.search_params.project_id_filter = None
     setup.search_params.persona_id_filter = None
     setup.search_params.search_usage = SearchToolUsage.AUTO

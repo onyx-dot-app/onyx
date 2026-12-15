@@ -24,6 +24,7 @@ from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
 from onyx.prompts.skill_prompts import SKILLS_OMITTED_LINE
 from onyx.server.query_and_chat.models import SendMessageRequest
+from onyx.skills.built_in import PLUGIN_MANAGEMENT_SKILL_ID
 from onyx.skills.chat import (
     MAX_CATALOG_DESCRIPTION_CHARS,
     MAX_SKILL_PROMPT_BYTES,
@@ -41,7 +42,7 @@ from onyx.tools.tool_implementations.skills.skill_tools import (
     SKILL_READ_SHAPES,
     SkillsListTool,
     SkillsReadTool,
-    skills_catalog_message,
+    skills_catalog,
 )
 
 _SKILL_TOOLS = "onyx.tools.tool_implementations.skills.skill_tools"
@@ -247,7 +248,7 @@ def test_the_catalog_lists_the_skills_that_the_turn_loaded() -> None:
             side_effect=AssertionError("The catalog listed the skills again"),
         ),
     ):
-        assert skills_catalog_message([tool], [], 200_000) is None
+        assert skills_catalog([tool], [], 200_000) is None
     with (
         patch(
             "onyx.tools.tool_implementations.skills.skill_tools.get_session_with_current_tenant"
@@ -261,9 +262,31 @@ def test_the_catalog_lists_the_skills_that_the_turn_loaded() -> None:
             return_value=[],
         ),
     ):
-        message = skills_catalog_message([tool], [_skill("notes")], 200_000)
-    assert message is not None
-    assert "- notes: Does a task." in message.content
+        plugin_management = _skill("plugin-management").model_copy(
+            update={"built_in_skill_id": PLUGIN_MANAGEMENT_SKILL_ID}
+        )
+        skills = [_skill("notes"), plugin_management]
+        catalog = skills_catalog([tool], skills, 200_000)
+        family_catalog = skills_catalog(
+            [
+                SkillsListTool(
+                    User(id=uuid4()),
+                    SKILL_READ_SHAPES[ToolFamily.OPENAI],
+                    with_sandbox=False,
+                    tool_family=ToolFamily.OPENAI,
+                )
+            ],
+            skills,
+            200_000,
+        )
+    # A built-in for one family's functions lists only with that family's
+    # list tool.
+    assert catalog is not None and family_catalog is not None
+    assert [entry.name for entry in catalog.skills] == ["notes"]
+    assert [entry.name for entry in family_catalog.skills] == [
+        "notes",
+        "plugin-management",
+    ]
 
 
 @pytest.mark.parametrize("anonymous", [False, True])

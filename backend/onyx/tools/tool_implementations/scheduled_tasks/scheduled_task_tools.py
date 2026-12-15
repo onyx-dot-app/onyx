@@ -56,7 +56,6 @@ from onyx.tools.interface import (
 )
 from onyx.tools.models import (
     CodeModeExposure,
-    CodeModeFunctionName,
     IntegrationLinkConfiguration,
     ToolApprovalDetails,
     ToolApprovalScope,
@@ -223,8 +222,8 @@ class _ScheduledTaskTool[R](Tool):
     rank = ToolRank.SCHEDULED_TASKS
     id = None
     code_mode_exposure = CodeModeExposure.DEFERRED
-    CODE_MODE_NAMESPACE = "scheduled_tasks"
-    CODE_MODE_NAMESPACE_DESCRIPTION = (
+    code_mode_namespace = "scheduled_tasks"
+    code_mode_namespace_description = (
         "Create, find, change, run and delete the user's scheduled tasks, which "
         "run a prompt later or on a schedule."
     )
@@ -247,15 +246,6 @@ class _ScheduledTaskTool[R](Tool):
     @property
     def description(self) -> str:
         return self._operation.description
-
-    @property
-    def code_mode_function_name(self) -> CodeModeFunctionName:
-        return CodeModeFunctionName(
-            name=self.name,
-            namespace=self.CODE_MODE_NAMESPACE,
-            namespace_description=self.CODE_MODE_NAMESPACE_DESCRIPTION,
-            qualified_name=self.name,
-        )
 
     def tool_definition(self) -> ToolDefinition:
         return tool_definition_from_arguments(
