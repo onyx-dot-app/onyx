@@ -9,8 +9,11 @@ import { Section, SplitCard } from "@opal/layouts";
 import { SvgFileText } from "@opal/icons";
 import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import type { SkillFileChange, SkillVersionPreview } from "@/lib/skills/types";
-import type { SkillVersionFileResponse } from "@onyx-ai/shared/api";
+import type {
+  FileChange,
+  SkillVersionFileResponse,
+  SkillVersionPreviewResponse,
+} from "@onyx-ai/shared/api";
 import { getLanguageFromPath } from "@/lib/codeHighlight/language";
 import { DiffBody } from "@/lib/timeline/components/bodies/DiffBody";
 import { useCodeLines } from "@/lib/timeline/components/bodies/useCodeLines";
@@ -51,11 +54,11 @@ export function useVersionFiles({
   const versionCopy = useTranslations("skills.modals.versions");
   const [selected, setSelected] = useState(SKILL_MD);
   const baseVersionId = compare?.kind === "version" ? compare.versionId : null;
-  const preview = useSWRImmutable<SkillVersionPreview, Error>(
+  const preview = useSWRImmutable<SkillVersionPreviewResponse, Error>(
     SWR_KEYS.pluginVersion(pluginId, versionId),
     errorHandlingFetcher
   );
-  const changes = useSWRImmutable<SkillFileChange[], Error>(
+  const changes = useSWRImmutable<FileChange[], Error>(
     compare
       ? SWR_KEYS.pluginVersionChanges(pluginId, versionId, baseVersionId)
       : null,
