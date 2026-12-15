@@ -50,9 +50,6 @@ class InputKind(str, Enum):
 
     # The answer's result is the call's result: a question of the model.
     QUESTION = "question"
-    # A question whose answer changes the run's tools, such as a sign-in; only
-    # a resume applies it.
-    CONNECT = "connect"
     # A form that a call opened while it ran (`InputRequests.ask`); the
     # answer continues the call with its tool's `resume_with_input`.
     FORM = "form"
@@ -308,8 +305,12 @@ class ToolInvocation:
         arguments_prepared: bool = False,
         in_program: bool = False,
         input_requests: InputRequests | None = None,
+        run_id: str | None = None,
     ) -> None:
         self.call_id = call_id
+        # The run that made the call, a program's call included; None outside
+        # a run.
+        self.run_id = run_id
         self.call_index = call_index
         # A copy of the recorded call's arguments, or a merge of several
         # calls'; the tool owns it.

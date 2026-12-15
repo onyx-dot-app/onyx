@@ -49,6 +49,7 @@ from onyx.db.enums import (
     IntegrationAuthMode,
     LinkValue,
     PluginInstallationPolicy,
+    QuestionOutcome,
     ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
     ScheduledTaskSkipReason,
@@ -68,6 +69,10 @@ from onyx.db.models import (
     User,
 )
 from onyx.db.models import ToolCall as ToolCallRow
+from onyx.db.question_request import (
+    create_question_request__no_commit,
+    resolve_question_requests__no_commit,
+)
 from onyx.db.scheduled_task import (
     create_scheduled_task,
     get_run,
@@ -104,15 +109,15 @@ from onyx.server.query_and_chat.models import (
     SendMessageRequest,
 )
 from onyx.server.query_and_chat.streaming_models import APPROVAL_EXPIRED
-from onyx.tools.models import (
-    CONNECTION_OFFER_RESPONSE_TYPE,
-    CustomToolCallSummary,
-    IntegrationLinkConfiguration,
-)
+from onyx.tools.models import IntegrationLinkConfiguration
 from onyx.tools.tool_implementations.question.models import (
     CONNECT_QUESTION_ID,
     CONNECTED_LABEL,
+    NOT_CONNECTED_LABEL,
+    ConnectTarget,
+    ToolQuestion,
     ToolQuestionAnswer,
+    ToolQuestionOption,
 )
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.chat.test_wait_agent import ScriptedLLM
@@ -262,32 +267,75 @@ def _approval_request(
 
 
 def _connect_card(
-    db_session: Session, response: ChatMessage, name: str = "Linear"
+    db_session: Session,
+    response: ChatMessage,
+    name: str = "Linear",
+    *,
+    proactive: bool = False,
+    outcome: QuestionOutcome | None = None,
 ) -> None:
     """The response showed a connect card for an app named `name`."""
-    db_session.add(
-        ToolCallRow(
-            chat_session_id=response.chat_session_id,
-            parent_chat_message_id=response.id,
-            turn_number=0,
-            tool_call_id=f"call-{uuid4().hex}",
-            tool_call_arguments={},
-            tool_call_tokens=0,
-            result=StoredToolResult(
-                tool_call_id="call",
-                tool_name="suggest_plugins",
-                content="",
-                details=CustomToolCallSummary(
-                    tool_name="suggest_plugins",
-                    response_type=CONNECTION_OFFER_RESPONSE_TYPE,
-                    tool_result={
-                        "apps": [{"id": "integration:1", "name": name}],
-                        "scopes": [],
-                    },
-                ),
-            ),
-        )
+    request_id = uuid4()
+    create_question_request__no_commit(
+        db_session,
+        question_request_id=request_id,
+        chat_session_id=response.chat_session_id,
+        chat_message_id=response.id,
+        tool_call_id=f"call-{uuid4().hex}",
+        questions=[
+            ToolQuestion(
+                id=CONNECT_QUESTION_ID,
+                header="Connect",
+                question=f"Connect {name}?",
+                options=[
+                    ToolQuestionOption(label=CONNECTED_LABEL, description=""),
+                    ToolQuestionOption(label=NOT_CONNECTED_LABEL, description=""),
+                ],
+                connect=ConnectTarget(integration_id=1, name=name, proactive=proactive),
+            ).model_dump(mode="json")
+        ],
     )
+    if outcome is not None:
+        resolve_question_requests__no_commit(
+            db_session, outcome, question_request_ids=[request_id]
+        )
+
+
+def _subagent_response(db_session: Session, response: ChatMessage) -> ChatMessage:
+    """A response of a subagent that a call of `response` started."""
+    call = ToolCallRow(
+        chat_session_id=response.chat_session_id,
+        parent_chat_message_id=response.id,
+        turn_number=0,
+        tool_call_id=f"call-{uuid4().hex}",
+        tool_call_arguments={},
+        tool_call_tokens=0,
+        result=StoredToolResult(
+            tool_call_id="spawn", tool_name="spawn_agent", content=""
+        ),
+    )
+    db_session.add(call)
+    db_session.flush()
+    question = ChatMessage(
+        chat_session_id=response.chat_session_id,
+        message="Find the issues",
+        token_count=3,
+        message_type=MessageType.USER,
+        invoking_tool_call_id=call.id,
+    )
+    db_session.add(question)
+    db_session.flush()
+    child = ChatMessage(
+        chat_session_id=response.chat_session_id,
+        parent_message_id=question.id,
+        message="",
+        token_count=3,
+        message_type=MessageType.ASSISTANT,
+        response_status=RunStatus.COMPLETE,
+    )
+    db_session.add(child)
+    db_session.flush()
+    return child
 
 
 def _broken_task(
@@ -328,6 +376,7 @@ def _waiting_run(
 ) -> tuple[ScheduledTaskRun, ChatMessage]:
     """A run that ended after a connect card for an app."""
     run, response = _run_with_response(db_session, task, RunStatus.COMPLETE)
+    db_session.flush()
     _connect_card(db_session, response)
     db_session.commit()
     sync_chat_run__no_commit(db_session, run)
@@ -1580,6 +1629,7 @@ def test_only_a_connect_card_fails_a_finished_run(
     task = _task(db_session, owner)
     plain, _ = _run_with_response(db_session, task, RunStatus.COMPLETE, message="ok")
     carded, carded_response = _run_with_response(db_session, task, RunStatus.COMPLETE)
+    db_session.flush()
     _connect_card(db_session, carded_response)
     db_session.commit()
     for run in (plain, carded):
@@ -1591,6 +1641,41 @@ def test_only_a_connect_card_fails_a_finished_run(
     assert carded.status == ScheduledTaskRunStatus.FAILED
     assert carded.error_class == ScheduledTaskErrorClass.NEEDS_INTEGRATION
     assert carded.error_detail == "Linear"
+
+
+def test_only_an_unanswered_needed_card_fails_a_finished_run(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    """A proactive card and an answered card do not fail the run; a card that
+    a subagent of the run showed does."""
+    task = _task(db_session, owner)
+    proactive, proactive_response = _run_with_response(
+        db_session, task, RunStatus.COMPLETE, message="ok"
+    )
+    _connect_card(db_session, proactive_response, proactive=True)
+    answered, answered_response = _run_with_response(
+        db_session, task, RunStatus.COMPLETE, message="ok"
+    )
+    db_session.flush()
+    _connect_card(db_session, answered_response, outcome=QuestionOutcome.ANSWERED)
+    delegated, delegated_response = _run_with_response(
+        db_session, task, RunStatus.COMPLETE, message="ok"
+    )
+    db_session.flush()
+    _connect_card(db_session, _subagent_response(db_session, delegated_response))
+    db_session.commit()
+    for run in (proactive, answered, delegated):
+        sync_chat_run__no_commit(db_session, run)
+    db_session.commit()
+
+    db_session.expire_all()
+    assert proactive.status == ScheduledTaskRunStatus.SUCCEEDED
+    assert answered.status == ScheduledTaskRunStatus.SUCCEEDED
+    assert delegated.status == ScheduledTaskRunStatus.FAILED
+    assert delegated.error_class == ScheduledTaskErrorClass.NEEDS_INTEGRATION
+    assert delegated.error_detail == "Linear"
 
 
 @pytest.mark.parametrize(

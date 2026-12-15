@@ -3,19 +3,40 @@ code mode, their results, the connect card that does not pause the turn, the
 refusal of an unprompted offer, and the ids of an authentication failure."""
 
 import json
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
+from contextlib import nullcontext
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
+from typing_extensions import override
 
-from onyx.agents.tools import PendingToolInput, ToolInvocation
+from onyx.agents.agent_coordination import AgentCoordinator
+from onyx.agents.models import AgentInfo
+from onyx.agents.runtime import Agent
+from onyx.agents.tools import (
+    AgentTool,
+    ChildRunWait,
+    PendingToolInput,
+    ToolInvocation,
+)
 from onyx.integrations.directory import rank_entries
 from onyx.integrations.models import DirectoryEntry, DirectoryState
 from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.interfaces import GenerationContext
 from onyx.llm.model_capabilities import ToolFamily
-from onyx.llm.models import ToolResult
+from onyx.llm.models import (
+    AssistantMessage,
+    GenerationRequest,
+    Message,
+    TextContent,
+    ToolCall,
+    ToolDefinition,
+    ToolResult,
+    ToolResultMessage,
+)
 from onyx.skills.built_in import BUILT_IN_SKILLS, PLUGIN_MANAGEMENT_SKILL_ID
+from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME
 from onyx.tools.interface import parse_tool_arguments
 from onyx.tools.models import (
     CONNECTION_OFFER_RESPONSE_TYPE,
@@ -25,6 +46,8 @@ from onyx.tools.models import (
     ToolCallException,
     ToolContext,
 )
+from onyx.tools.tool_implementations.code_mode.cells import CodeCells
+from onyx.tools.tool_implementations.code_mode.code_mode_tool import CodeModeTool
 from onyx.tools.tool_implementations.code_mode.shapes import (
     CLAUDE_CODE_MODE,
     OPENAI_CODE_MODE,
@@ -43,6 +66,9 @@ from onyx.tools.tool_implementations.connectors.connector_tools import (
     SuggestPluginsTool,
 )
 from onyx.tools.tool_implementations.connectors.models import SuggestPluginsArguments
+from onyx.tracing.flows import LLMFlow
+from tests.unit.onyx.agents.fakes import FakeModelClient, FakeRunOwnership
+from tests.unit.onyx.tools.code_mode.fakes import LIMITS
 
 CONNECTOR_TOOLS = "onyx.tools.tool_implementations.connectors.connector_tools"
 
@@ -55,6 +81,7 @@ def _entry(
     description: str = "",
     sample_tools: list[str] | None = None,
     enabled: bool = False,
+    available: bool = True,
     may_suggest: bool = False,
 ) -> DirectoryEntry:
     return DirectoryEntry(
@@ -64,6 +91,7 @@ def _entry(
         sample_tools=sample_tools or [],
         state=state,
         enabled_in_chat=enabled,
+        available_in_chat=available,
         may_suggest_unprompted=may_suggest,
         integration_id=int(entry_id.split(":")[1])
         if entry_id.startswith("integration:")
@@ -87,8 +115,16 @@ LINEAR = _entry(
     description="Issues and projects",
     enabled=True,
 )
-JIRA = _entry("catalog:jira", "Jira", DirectoryState.NOT_SET_UP, may_suggest=True)
-ENTRIES = [GITHUB, LINEAR, JIRA]
+JIRA = _entry(
+    "catalog:jira",
+    "Jira",
+    DirectoryState.NOT_SET_UP,
+    available=False,
+    may_suggest=True,
+)
+# The agent and the chat's tool options leave Asana out.
+ASANA = _entry("integration:3", "Asana", DirectoryState.NOT_CONNECTED, available=False)
+ENTRIES = [GITHUB, LINEAR, JIRA, ASANA]
 
 
 def _invocation(arguments: dict) -> ToolInvocation:
@@ -102,8 +138,8 @@ def _invocation(arguments: dict) -> ToolInvocation:
 
 @pytest.fixture
 def turn() -> Iterator[ConnectorTurn]:
-    # No saved response: the offers open no connect requests.
-    directory = ConnectorTurn(MagicMock(), uuid4(), None, {2})
+    # The calls run outside a run: the offers open no connect requests.
+    directory = ConnectorTurn(MagicMock(), uuid4(), {2})
     with patch.object(ConnectorTurn, "entries", return_value=ENTRIES):
         yield directory
 
@@ -185,9 +221,11 @@ def test_search_plugins_gives_a_program_a_call_tool_result(
                     "tool_names": ["search_issues"],
                     "state": "not_connected",
                     "enabled_in_chat": False,
+                    "available_in_chat": True,
                     "can_proactively_suggest": True,
                 }
-            ]
+            ],
+            "error": None,
         },
     }
 
@@ -206,6 +244,7 @@ def test_search_mcp_registry_gives_the_registry_fields(turn: ConnectorTurn) -> N
                 "toolNames": [],
                 "installState": "connected",
                 "enabledInChat": True,
+                "availableInChat": True,
             }
         ]
     }
@@ -300,24 +339,23 @@ def test_an_offer_refuses_an_id_that_the_directory_does_not_have(
     assert "integration:99" in result.content
 
 
-def test_request_connector_auth_shows_the_card_with_the_missing_scopes(
+def test_request_connector_auth_shows_the_card_and_changes_no_connection(
     turn: ConnectorTurn,
 ) -> None:
+    """Only a server's refusal of a call changes a connection: the call
+    shows the card with the missing scopes and reads nothing else, so a
+    member's chat cannot change a shared connection."""
     [_, _, request_auth] = _tools(ToolFamily.OPENAI, turn)
-    with patch(f"{CONNECTOR_TOOLS}.request_scope_step_up") as step_up:
-        result = request_auth.run(
-            _invocation(
-                {
-                    "connector_id": "integration:1",
-                    "target_link_id": "connection:7",
-                    "requested_scopes": ["repo"],
-                }
-            ),
-            ToolContext(),
-        )
-    # The next sign-in asks for the missing scopes, so the card offers
-    # Reconnect.
-    step_up.assert_called_once_with(turn.user, 1)
+    result = request_auth.run(
+        _invocation(
+            {
+                "connector_id": "integration:1",
+                "target_link_id": "connection:7",
+                "requested_scopes": ["repo"],
+            }
+        ),
+        ToolContext(),
+    )
     assert isinstance(result, ToolResult) and not result.is_error
     assert isinstance(result.details, CustomToolCallSummary)
     assert result.details.tool_result == {
@@ -325,6 +363,58 @@ def test_request_connector_auth_shows_the_card_with_the_missing_scopes(
         "scopes": ["repo"],
         "question_request_ids": [],
     }
+
+
+def test_request_connector_auth_refuses_an_app_that_the_user_cannot_see(
+    turn: ConnectorTurn,
+) -> None:
+    [_, _, request_auth] = _tools(ToolFamily.OPENAI, turn)
+    result = request_auth.run(
+        _invocation(
+            {
+                "connector_id": "integration:99",
+                "target_link_id": "connection:7",
+                "requested_scopes": ["repo"],
+            }
+        ),
+        ToolContext(),
+    )
+    assert isinstance(result, ToolResult) and result.is_error
+    assert isinstance(result.details, CustomToolCallSummary)
+    assert result.details.response_type != CONNECTION_OFFER_RESPONSE_TYPE
+
+
+def test_an_offer_refuses_an_app_that_this_chat_does_not_load(
+    turn: ConnectorTurn,
+) -> None:
+    """The answer route refuses Connect for such an app, so no card shows."""
+    for tool, arguments in (
+        (
+            SuggestPluginsTool(turn),
+            {"intent": "required", "plugin_ids": ["integration:3"]},
+        ),
+        (SuggestConnectorsTool(turn), {"uuids": ["integration:3"]}),
+    ):
+        result = tool.run(_invocation(arguments), ToolContext())
+        assert isinstance(result, ToolResult) and result.is_error
+        assert "does not load Asana" in result.content
+        assert isinstance(result.details, CustomToolCallSummary)
+        assert result.details.response_type != CONNECTION_OFFER_RESPONSE_TYPE
+
+
+def test_a_turn_suggests_one_plugin_proactively(turn: ConnectorTurn) -> None:
+    tool = SuggestPluginsTool(turn)
+    shown = tool.run(
+        _invocation({"intent": "proactive", "plugin_ids": ["integration:1"]}),
+        ToolContext(),
+    )
+    assert isinstance(shown, ToolResult) and not shown.is_error
+    second = tool.run(
+        _invocation({"intent": "proactive", "plugin_ids": ["catalog:jira"]}),
+        ToolContext(),
+    )
+    assert isinstance(second, ToolResult) and second.is_error
+    assert turn.offered_unprompted == {"integration:1"}
 
 
 def test_an_auth_failure_names_the_ids_of_each_familys_functions() -> None:
@@ -348,19 +438,98 @@ def test_the_plugin_management_skill_is_for_openai_models_only() -> None:
     assert BUILT_IN_SKILLS[PLUGIN_MANAGEMENT_SKILL_ID].tool_family is ToolFamily.OPENAI
 
 
-def test_a_subagents_offer_belongs_to_the_subagents_run() -> None:
-    """Replay shows a card on the call of the run that saved it, so an offer
-    that a subagent makes is saved under the subagent's response."""
-    turn = ConnectorTurn(MagicMock(), uuid4(), 10, {2})
-    invocation = _invocation({"uuids": ["integration:1"]})
-    invocation.nested_calls = MagicMock(run_id="42")
+class _ResponseIds(FakeRunOwnership):
+    """Gives each run a response ID, as the chat's run store does: the root
+    run 10, a child run 42."""
+
+    @override
+    def reserve_run_id(
+        self,
+        *,
+        agent: AgentInfo,
+        messages: Sequence[Message],
+        previous_run_id: str | None,
+        parent_run_id: str | None,
+        parent_message_id: str | None,
+        parent_tool_call_id: str | None,
+    ) -> str:
+        return "10" if parent_run_id is None else "42"
+
+
+def test_a_subagents_program_saves_its_card_on_the_subagents_response() -> None:
+    """Replay shows a card on the call of the run that saved it, so a card
+    that a subagent's program shows belongs to the subagent's response."""
+    turn = ConnectorTurn(MagicMock(), uuid4(), {2})
+    program = ToolCall(
+        id="program",
+        name=EXECUTE_CODE_TOOL_NAME,
+        arguments={
+            "code": "r = await tools.SuggestConnectors(uuids=['integration:1'])\n"
+            "print(r['connectors'][0]['name'])"
+        },
+    )
+
+    def child_reply(
+        request: GenerationRequest, _signal: CancellationSignal
+    ) -> AssistantMessage:
+        if any(isinstance(message, ToolResultMessage) for message in request.messages):
+            return AssistantMessage(content=[TextContent(text="child done")])
+        return AssistantMessage(content=[program])
+
+    def delegate(invocation: ToolInvocation) -> ChildRunWait:
+        child = Agent(
+            FakeModelClient(child_reply, family=ToolFamily.CLAUDE),
+            generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+            tools=[
+                CodeModeTool(
+                    [SuggestConnectorsTool(turn)],
+                    cells=CodeCells(CLAUDE_CODE_MODE),
+                    limits=LIMITS,
+                ).bind(ToolContext)
+            ],
+        )
+        spawned = invocation.agents.spawn_agent(
+            child, name="child", description="", messages=[], max_steps=2
+        )
+        return ChildRunWait(run_ids=[spawned.run_id])
+
+    def parent_reply(
+        request: GenerationRequest, _signal: CancellationSignal
+    ) -> AssistantMessage:
+        if any(isinstance(message, ToolResultMessage) for message in request.messages):
+            return AssistantMessage(content=[TextContent(text="answer")])
+        return AssistantMessage(
+            content=[ToolCall(id="delegate", name="delegate", arguments={})]
+        )
+
+    parent = Agent(
+        FakeModelClient(parent_reply),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        tools=[
+            AgentTool(
+                definition=ToolDefinition(
+                    name="delegate", description="", parameters={}
+                ),
+                execute=delegate,
+                result_from_children=lambda *_: ToolResult(content="delegated"),
+            )
+        ],
+    )
+    coordinator = AgentCoordinator(ownership=_ResponseIds())
     with (
         patch.object(ConnectorTurn, "entries", return_value=ENTRIES),
-        patch(f"{CONNECTOR_TOOLS}.get_session_with_current_tenant"),
+        patch(
+            f"{CONNECTOR_TOOLS}.get_session_with_current_tenant",
+            lambda: nullcontext(MagicMock()),
+        ),
+        patch(f"{CONNECTOR_TOOLS}.list_connect_requests", return_value=[]),
         patch(f"{CONNECTOR_TOOLS}.create_question_request__no_commit") as create,
     ):
-        result = SuggestConnectorsTool(turn).run(invocation, ToolContext())
-    assert isinstance(result, ToolResult) and not result.is_error
+        run = parent.start(max_steps=3, coordinator=coordinator)
+        assert run.result(timeout=10).output.text == "answer"
+    assert coordinator.close(timeout=3)
     [call] = create.call_args_list
     assert call.kwargs["chat_message_id"] == 42
     assert call.kwargs["chat_session_id"] == turn.chat_session_id
+    # The card shows on the program's call.
+    assert call.kwargs["tool_call_id"] == "program"

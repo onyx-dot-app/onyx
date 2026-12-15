@@ -36,15 +36,15 @@ from onyx.tools.models import (
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
-from onyx.tools.tool_implementations.api_app.connect_tool import (
-    with_connector_auth_note,
-)
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     REQUEST_BODY,
     MethodSpec,
     openapi_operations,
     openapi_to_method_specs,
     openapi_to_url,
+)
+from onyx.tools.tool_implementations.connectors.connect_card import (
+    with_connector_auth_note,
 )
 from onyx.tools.tool_implementations.http_request import (
     TOOL_REQUEST_FAILURE_MESSAGES,

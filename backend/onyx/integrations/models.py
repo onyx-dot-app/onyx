@@ -580,8 +580,12 @@ class DirectoryEntry(BaseModel):
     state: DirectoryState
     # This chat's agent link and tool options load its tools.
     enabled_in_chat: bool
-    # The user can act alone, the chat does not load it, and the agent did
-    # not offer it unprompted before in the chat.
+    # This chat loads its tools once it works for the user: the agent's
+    # links, the chat's tool options and the user's own choice allow it, or
+    # for a task's chat the task links it. Connect on a card needs it.
+    available_in_chat: bool
+    # The user can act alone, the chat does not load it now but can, and
+    # the agent did not offer it unprompted before in the chat.
     may_suggest_unprompted: bool
     integration_id: int | None = None
     catalog_key: str | None = None

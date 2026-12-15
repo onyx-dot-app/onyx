@@ -4328,7 +4328,8 @@ class ChatInput(Base):
     readable when it finishes. Rows from child agents name the root response of
     the invocation, which decides branch visibility. A `connection` row tells
     the chat's root agent that the user connected an integration from a
-    connect card; its message ID names the integration.
+    connect card; its message ID names the integration, and its target is
+    the running root that reads it, or none for the chat's next turn.
     """
 
     __tablename__ = "chat_input"
@@ -4345,7 +4346,7 @@ class ChatInput(Base):
             "AND source_response_id IS NOT NULL AND root_response_id IS NOT NULL) OR "
             "(source = 'connection' AND delivery IN ('send', 'queue') "
             "AND invoking_tool_call_id IS NULL AND max_steps IS NULL "
-            "AND source_response_id IS NULL AND target_response_id IS NULL "
+            "AND source_response_id IS NULL "
             "AND root_response_id IS NULL)) IS TRUE",
             name="ck_chat_input_source",
         ),

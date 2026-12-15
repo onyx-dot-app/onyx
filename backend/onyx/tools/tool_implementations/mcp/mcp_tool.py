@@ -78,7 +78,7 @@ from onyx.tools.models import (
     ToolResultFile,
 )
 from onyx.tools.ordering import ToolRank
-from onyx.tools.tool_implementations.api_app.connect_tool import (
+from onyx.tools.tool_implementations.connectors.connect_card import (
     with_connector_auth_note,
 )
 from onyx.tools.tool_implementations.http_request import failed_tool_result

@@ -42,6 +42,9 @@ class ConnectTarget(BaseModel):
     # The scopes that a new sign-in asks for, which the card's Reconnect
     # requests.
     scopes: list[str] = Field(default_factory=list)
+    # The agent offered the app unprompted: a scheduled run that ends with
+    # the card unanswered does not need it.
+    proactive: bool = False
 
 
 class ToolQuestionInput(BaseModel):

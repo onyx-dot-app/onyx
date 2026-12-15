@@ -17,7 +17,7 @@ from fastapi import (
     Response,
 )
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, JsonValue
 from sqlalchemy.orm import Session
 
 from onyx.access.access import user_can_access_chat_file
@@ -189,6 +189,7 @@ from onyx.db.persona import get_persona_by_id
 from onyx.db.question_request import (
     get_question_request_for_user,
     get_response_question_requests,
+    list_connect_requests,
     resolve_question_requests__no_commit,
 )
 from onyx.db.scheduled_task import (
@@ -210,7 +211,7 @@ from onyx.file_store.serving import (
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 from onyx.integrations.access import turn_on_after_connect__no_commit
 from onyx.integrations.actions import resolve_action_names
-from onyx.integrations.chat_tools import chat_loads_integration
+from onyx.integrations.chat_tools import chat_integration_ids
 from onyx.integrations.models import ApprovalMode
 from onyx.integrations.policy import action_always_asks
 from onyx.integrations.service import check_chat_can_use
@@ -305,6 +306,7 @@ from onyx.server.utils import get_json_line
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
+from onyx.tools.tool_implementations.question.models import ConnectTarget
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.utils.audit import (
     AuditAction,
@@ -2818,18 +2820,19 @@ def answer_questions(
                 elicitation_content(saved.elicitation, answers)
             except ValueError as error:
                 raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(error)) from error
+        saved_answers: list[dict[str, JsonValue]] = [
+            # A field's value is saved only for an MCP server's form.
+            answer.model_dump(
+                mode="json", exclude={"value"} if answer.value is None else None
+            )
+            for answer in answers
+        ]
         answered = resolve_question_requests__no_commit(
             db_session,
             QuestionOutcome.ANSWERED,
             question_request_ids=[question_request_id],
             answered_via=QuestionAnsweredVia.CARD,
-            answers=[
-                # A field's value is saved only for an MCP server's form.
-                answer.model_dump(
-                    mode="json", exclude={"value"} if answer.value is None else None
-                )
-                for answer in answers
-            ],
+            answers=saved_answers,
         )
         target = connect_target(saved.questions)
         if answered and target is not None and connected(answers):
@@ -2841,6 +2844,13 @@ def answer_questions(
             if integration is None:
                 raise OnyxError(OnyxErrorCode.NOT_FOUND, "Integration not found")
             check_chat_can_use(integration.id, integration.name, user, db_session)
+            if integration.id not in chat_integration_ids(
+                db_session, user, chat_session
+            ):
+                raise OnyxError(
+                    OnyxErrorCode.INVALID_INPUT,
+                    f"This chat does not use {integration.name}",
+                )
             turn_on_after_connect__no_commit(
                 user,
                 integration.id,
@@ -2848,13 +2858,23 @@ def answer_questions(
                 chat_session.id,
                 db_session,
             )
-            if not chat_loads_integration(
-                db_session, user, chat_session, integration.id
-            ):
-                raise OnyxError(
-                    OnyxErrorCode.INVALID_INPUT,
-                    f"This chat does not use {integration.name}",
-                )
+            # The chat's other open cards of the app say the same.
+            answered += resolve_question_requests__no_commit(
+                db_session,
+                QuestionOutcome.ANSWERED,
+                question_request_ids=[
+                    row.id
+                    for row in list_connect_requests(
+                        db_session, chat_session.id, open_only=True
+                    )
+                    if ConnectTarget.model_validate(
+                        row.questions[0]["connect"]
+                    ).integration_id
+                    == integration.id
+                ],
+                answered_via=QuestionAnsweredVia.CARD,
+                answers=saved_answers,
+            )
             # The chat of a scheduled run that failed for the integration
             # runs on.
             if (
@@ -2884,9 +2904,8 @@ def answer_questions(
         )
     return QuestionAnswersResponse(
         question_request_id=question_request_id,
-        answered_question_request_ids=(
-            answered if body.message is not None else [question_request_id]
-        ),
+        # A repeated card answer resolves nothing and returns its own.
+        answered_question_request_ids=answered or [question_request_id],
         continuation=_continue_response(
             db_session,
             request,

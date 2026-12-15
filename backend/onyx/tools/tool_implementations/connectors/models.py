@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from onyx.integrations.models import DirectoryEntry
+from onyx.integrations.models import DirectoryEntry, DirectoryState
 from onyx.prompts.connector_tools import (
     REQUEST_CONNECTOR_AUTH_CONNECTOR_DESCRIPTION,
     REQUEST_CONNECTOR_AUTH_LINK_DESCRIPTION,
@@ -64,10 +64,40 @@ class SuggestConnectorsArguments(BaseModel):
     )
 
 
+class PluginEntry(BaseModel):
+    """A `search_plugins` result."""
+
+    id: str
+    name: str
+    description: str
+    tool_names: list[str]
+    state: DirectoryState
+    enabled_in_chat: bool
+    available_in_chat: bool
+    can_proactively_suggest: bool
+
+
+class SearchPluginsResult(BaseModel):
+    plugins: list[PluginEntry] = []
+    error: str | None = None
+
+
+class PluginOfferResult(BaseModel):
+    """The result of `suggest_plugins` and `request_connector_auth`."""
+
+    # The plugins whose card the user sees.
+    shown: list[str] = []
+    # The plugins that are connected and loaded in this chat: no card.
+    enabled_in_chat: list[str] = []
+    message: str | None = None
+    error: str | None = None
+
+
 class ConnectionOffer(BaseModel):
     """The apps that an offer shows a connect card for, the scopes that a
-    new sign-in asks for, and the connect request of each app
-    (`question_request.id`), in the order of the apps."""
+    new sign-in asks for, and the connect requests (`question_request.id`)
+    that it opened. An app whose card the chat already shows gets no new
+    request."""
 
     apps: list[DirectoryEntry]
     scopes: list[str] = []

@@ -120,3 +120,21 @@ def get_response_question_requests(
             .execution_options(populate_existing=True)
         )
     )
+
+
+def list_connect_requests(
+    db_session: Session, chat_session_id: UUID, *, open_only: bool = False
+) -> list[QuestionRequest]:
+    """The chat's connect card requests (`ToolQuestion.connect`), of its root
+    and its subagents, in the order they were made; with ``open_only``, the
+    ones that the user did not answer yet."""
+    query = select(QuestionRequest).where(
+        QuestionRequest.chat_session_id == chat_session_id, ~HOLDS_RESPONSE
+    )
+    if open_only:
+        query = query.where(QuestionRequest.outcome.is_(None))
+    return list(
+        db_session.scalars(
+            query.order_by(QuestionRequest.created_at, QuestionRequest.id)
+        )
+    )

@@ -21,9 +21,11 @@ from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.db.chat import delete_messages_and_files_from_chat_session
 from onyx.db.chat_inputs import (
     connected_integration_id,
+    consume_inputs__no_commit,
     enqueue_connection__no_commit,
     pause_chat_queue__no_commit,
     read_chat_inbox,
+    read_run_inputs,
 )
 from onyx.db.enums import (
     IntegrationAuthMethod,
@@ -40,13 +42,17 @@ from onyx.db.models import (
     QuestionRequest,
     User,
 )
-from onyx.db.question_request import resolve_question_requests__no_commit
+from onyx.db.question_request import (
+    create_question_request__no_commit,
+    resolve_question_requests__no_commit,
+)
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.connection_models import ConnectionSecret
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.model_response import Delta
+from onyx.llm.models import UserMessage
 from onyx.server.query_and_chat.chat_backend import (
     _session_messages_and_packets,
     answer_questions,
@@ -456,6 +462,73 @@ def test_connect_after_the_turn_starts_a_follow_up_with_the_connected_line(
     ]
 
 
+def test_an_app_with_an_open_card_gets_no_second_card(
+    db_session: Session, chat: tuple[User, ChatSession], orders: Integration
+) -> None:
+    user, session = chat
+    again = tool_step(
+        "suggest_plugins",
+        "again",
+        {"intent": "required", "plugin_ids": [f"integration:{orders.id}"]},
+    )
+    send(
+        session.id,
+        user,
+        ChatLLM([_suggest(orders), again, Delta(content="Connect it first.")]),
+        "Show my orders",
+        code_mode=False,
+    )
+    # `_offer` finds the chat's one card.
+    assert _offer(db_session, session).tool_call_id == "offer"
+
+
+def test_connect_answers_the_chats_other_cards_of_the_app(
+    db_session: Session, chat: tuple[User, ChatSession], orders: Integration
+) -> None:
+    user, session = chat
+    send(
+        session.id,
+        user,
+        ChatLLM([_suggest(orders), Delta(content="Connect it first.")]),
+        "Show my orders",
+        code_mode=False,
+    )
+    offer = _offer(db_session, session)
+    # A card of the app that a subagent showed.
+    other_id = uuid4()
+    create_question_request__no_commit(
+        db_session,
+        question_request_id=other_id,
+        chat_session_id=session.id,
+        chat_message_id=offer.chat_message_id,
+        tool_call_id="other",
+        questions=offer.questions,
+    )
+    add_connection(
+        db_session, orders, user.id, ConnectionSecret(fields={"api_key": "k"})
+    )
+    db_session.commit()
+    with patch("onyx.server.query_and_chat.chat_backend._continue_response"):
+        answered = answer_questions(
+            offer.id,
+            ChatQuestionAnswersRequest(
+                answers=[
+                    ToolQuestionAnswer(
+                        question_id=CONNECT_QUESTION_ID, option_labels=[CONNECTED_LABEL]
+                    )
+                ]
+            ),
+            _request(),
+            user,
+            db_session,
+        )
+    assert answered.answered_question_request_ids == [offer.id, other_id]
+    db_session.expire_all()
+    other = db_session.get(QuestionRequest, other_id)
+    assert other is not None
+    assert other.outcome == QuestionOutcome.ANSWERED
+
+
 def test_not_now_dismisses_the_card(
     db_session: Session, chat: tuple[User, ChatSession], orders: Integration
 ) -> None:
@@ -504,8 +577,8 @@ def test_connect_is_refused_for_an_app_that_the_chat_does_not_use(
     )
     db_session.commit()
     with patch(
-        "onyx.server.query_and_chat.chat_backend.chat_loads_integration",
-        return_value=False,
+        "onyx.server.query_and_chat.chat_backend.chat_integration_ids",
+        return_value=set(),
     ):
         with pytest.raises(OnyxError):
             _answer(db_session, user, _offer(db_session, session), CONNECTED_LABEL)
@@ -514,27 +587,90 @@ def test_connect_is_refused_for_an_app_that_the_chat_does_not_use(
     assert _offer(db_session, session).outcome is None
 
 
+def _connection_targets(
+    db_session: Session, session: ChatSession
+) -> list[tuple[int | None, int | None]]:
+    db_session.expire_all()
+    return sorted(
+        (
+            (connected_integration_id(message_id), target)
+            for message_id, target in db_session.execute(
+                select(ChatInput.message_id, ChatInput.target_response_id).where(
+                    ChatInput.recipient_session_id == session.id,
+                    ChatInput.source == InputSource.CONNECTION,
+                )
+            ).all()
+        ),
+        key=str,
+    )
+
+
 def test_a_connection_waits_once_for_each_integration(
     db_session: Session, chat: tuple[User, ChatSession]
 ) -> None:
     _, session = chat
-    assert enqueue_connection__no_commit(db_session, session.id, 7, "A is connected.")
-    assert not enqueue_connection__no_commit(
-        db_session, session.id, 7, "A is connected."
-    )
-    assert enqueue_connection__no_commit(db_session, session.id, 8, "B is connected.")
+    enqueue_connection__no_commit(db_session, session.id, 7, "A is connected.")
+    enqueue_connection__no_commit(db_session, session.id, 7, "A is connected.")
+    enqueue_connection__no_commit(db_session, session.id, 8, "B is connected.")
     db_session.commit()
-    ids = db_session.scalars(
-        select(ChatInput.message_id).where(
-            ChatInput.recipient_session_id == session.id,
-            ChatInput.source == InputSource.CONNECTION,
+    assert _connection_targets(db_session, session) == [(7, None), (8, None)]
+
+
+def _response(
+    db_session: Session, session: ChatSession, status: RunStatus
+) -> ChatMessage:
+    response = ChatMessage(
+        chat_session_id=session.id,
+        message="",
+        token_count=0,
+        message_type=MessageType.ASSISTANT,
+        response_status=status,
+    )
+    db_session.add(response)
+    db_session.flush()
+    return response
+
+
+def test_each_running_model_of_a_turn_reads_its_own_connection(
+    db_session: Session, chat: tuple[User, ChatSession]
+) -> None:
+    """In a multi-model turn, one model's step that reads the connection
+    leaves the other model's input."""
+    _, session = chat
+    first = _response(db_session, session, RunStatus.RUNNING)
+    second = _response(db_session, session, RunStatus.RUNNING)
+    enqueue_connection__no_commit(db_session, session.id, 7, "A is connected.")
+    db_session.commit()
+    assert _connection_targets(db_session, session) == [
+        (7, first.id),
+        (7, second.id),
+    ]
+
+    def read(response: ChatMessage) -> list[UserMessage]:
+        messages, _ = read_run_inputs(
+            db_session,
+            str(session.id),
+            str(response.id),
+            [first.id, second.id],
+            None,
+            with_connections=True,
         )
-    ).all()
-    assert sorted(
-        integration_id
-        for message_id in ids
-        if (integration_id := connected_integration_id(message_id)) is not None
-    ) == [7, 8]
+        return messages
+
+    [mine] = read(first)
+    assert consume_inputs__no_commit(
+        db_session, first.id, [mine], [first.id], ownership_version=None
+    )
+    db_session.commit()
+    assert [message.text for message in read(second)] == ["A is connected."]
+
+    # A model that ended before it read its input leaves it to the chat's
+    # next turn.
+    second.response_status = RunStatus.COMPLETE
+    db_session.commit()
+    next_root = _response(db_session, session, RunStatus.RUNNING)
+    db_session.commit()
+    assert [message.text for message in read(next_root)] == ["A is connected."]
 
 
 def _answered(

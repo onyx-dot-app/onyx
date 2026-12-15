@@ -247,11 +247,23 @@ def test_a_reconnect_of_a_loaded_integration_tells_the_model_once() -> None:
     assert _DROPPED == ["connection:1:abc"]
 
 
-def test_without_code_mode_the_input_waits_for_the_next_turn() -> None:
+def test_without_code_mode_a_running_turn_leaves_the_input_for_the_next_turn() -> None:
     feature = _feature([EchoTool()], _Connections([_acme()]))
     feature._code_tool = None
-    assert feature._take_connections([_connection()]) == []
+    assert feature._take_connections([_connection()], first_step=False) == []
     assert _DROPPED == []
+
+
+def test_without_code_mode_a_new_turn_that_does_not_load_the_integration_drops_it() -> (
+    None
+):
+    """The turn's tools were built after the connection, so a later turn does
+    not load the integration either: keeping the input would start one
+    hidden follow-up turn after another."""
+    feature = _feature([EchoTool()], _Connections([_acme()]))
+    feature._code_tool = None
+    assert feature._take_connections([_connection()], first_step=True) == []
+    assert _DROPPED == ["connection:1:abc"]
 
 
 def test_a_second_connection_of_the_same_integration_is_ignored() -> None:

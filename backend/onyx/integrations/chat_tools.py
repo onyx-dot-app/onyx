@@ -52,6 +52,7 @@ from onyx.integrations.policy import (
     apply_tool_options,
     chat_integrations,
     resolve_action_policies,
+    unchosen_chat_integrations,
     with_chat_auto,
 )
 from onyx.integrations.registry import get_kind_handler
@@ -170,26 +171,36 @@ def _without_auto(policy: EffectivePolicy) -> EffectivePolicy:
     return EffectivePolicy.ASK if policy is EffectivePolicy.AUTO else policy
 
 
-def chat_loads_integration(
-    db_session: Session, user: User, chat_session: ChatSession, integration_id: int
-) -> bool:
-    """Whether the chat's next turn gets tools from the integration, by its
-    agent's links and the chat's saved tool options, as
-    `build_integration_chat_tools` selects them, when its sign-in works."""
+def chat_integration_ids(
+    db_session: Session, user: User, chat_session: ChatSession
+) -> set[int]:
+    """The integrations whose tools the chat's turns load once they work for
+    the user, as `build_integration_chat_tools` selects them: by the agent's
+    links (a task's links in the chat of a scheduled run), the user's on/off
+    choices and the chat's saved tool options. The default agent also loads
+    an integration that the user did not turn on or off, since a sign-in
+    from a connect card turns it on (`turn_on_after_connect__no_commit`)."""
     if chat_session.persona_id is None:
-        return False
+        return set()
+    links = list_persona_link_settings(db_session, chat_session.persona_id)
     saved = get_saved_tool_options(db_session, chat_session.id)
-    return integration_id in apply_tool_options(
-        chat_integrations(
-            db_session,
-            user.id,
-            chat_session.persona_id,
-            list_persona_link_settings(db_session, chat_session.persona_id),
-            chat_session.id,
+    allowed = saved.allowed_integrations() if saved is not None else None
+    return {
+        *apply_tool_options(
+            chat_integrations(
+                db_session, user.id, chat_session.persona_id, links, chat_session.id
+            ),
+            allowed,
+            keep_required=True,
         ),
-        saved.allowed_integrations() if saved is not None else None,
-        keep_required=True,
-    )
+        *apply_tool_options(
+            unchosen_chat_integrations(
+                db_session, user.id, chat_session.persona_id, chat_session.id, links
+            ),
+            allowed,
+            keep_required=False,
+        ),
+    }
 
 
 def build_integration_chat_tools(

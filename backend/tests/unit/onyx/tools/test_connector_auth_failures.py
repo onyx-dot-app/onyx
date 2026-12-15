@@ -31,7 +31,7 @@ from onyx.tools.models import (
     CustomToolErrorInfo,
     ToolContext,
 )
-from onyx.tools.tool_implementations.api_app.connect_tool import (
+from onyx.tools.tool_implementations.connectors.connect_card import (
     with_connector_auth_note,
 )
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool

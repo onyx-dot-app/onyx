@@ -16,13 +16,14 @@ Each result gives:
 - `id`: pass it exactly to `suggest_plugins`.
 - `state`: `connected`, `not_connected` (the user can connect it), `not_available` (an admin must make it available) or `not_set_up` (an admin can set it up).
 - `enabled_in_chat`: its functions are loaded in this chat.
+- `available_in_chat`: this chat loads it once the user connects it. A card can connect only such a plugin.
 - `can_proactively_suggest`: you can suggest it without a request from the user.
 
 ## Suggest a plugin
 
 `suggest_plugins` shows the user a card for each plugin that needs an action: Connect, Ask your admin, Manage, or Set up. A plugin that is connected and enabled in this chat gets no card. The conversation continues while the card shows. When the user connects a plugin, you are informed, and its functions join your plugin namespaces.
 
-Use `intent: "required"` when the user asks for a plugin, or when the task needs a plugin that this chat does not load. Any plugin from `search_plugins` fits a required suggestion, whatever its state.
+Use `intent: "required"` when the user asks for a plugin, or when the task needs a plugin that this chat does not load. A required suggestion fits a plugin with `available_in_chat: true`, and a plugin that is `not_available` or `not_set_up`.
 
 Use `intent: "proactive"` to offer a plugin that the user did not ask for. A proactive suggestion fits when all of these are true:
 

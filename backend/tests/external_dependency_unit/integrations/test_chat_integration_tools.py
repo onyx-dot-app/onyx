@@ -34,11 +34,10 @@ from onyx.db.models import (
     ChatMessage,
     Integration,
     Integration__User,
-    StoredToolResult,
-    ToolCall,
     User,
     UserIntegrationPreference,
 )
+from onyx.db.question_request import create_question_request__no_commit
 from onyx.db.skill import list_chat_skills
 from onyx.integrations.access import (
     mentionable_integrations,
@@ -47,9 +46,10 @@ from onyx.integrations.access import (
 from onyx.integrations.chat_tools import (
     _integration_tools,
     build_integration_chat_tools,
+    chat_integration_ids,
 )
 from onyx.integrations.connection_models import ConnectionSecret
-from onyx.integrations.directory import directory_entries, suggested_unprompted_ids
+from onyx.integrations.directory import directory_entries
 from onyx.integrations.models import (
     ActionSettings,
     ApprovalMode,
@@ -75,11 +75,14 @@ from onyx.tools.models import (
 )
 from onyx.tools.tool_constructor import CustomToolConfig, construct_tools
 from onyx.tools.tool_implementations.api_app.rest_tool import RestTool
-from onyx.tools.tool_implementations.code_mode.models import (
-    CodeModeCall,
-    CodeModeExecutionResult,
-)
+from onyx.tools.tool_implementations.connectors.connector_tools import ConnectorTurn
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
+from onyx.tools.tool_implementations.question.models import (
+    CONNECT_QUESTION_ID,
+    ConnectTarget,
+    ToolQuestion,
+    ToolQuestionOption,
+)
 from onyx.tools.tool_name import model_tool_name
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
@@ -989,6 +992,7 @@ def _directory(
     db_session: Session,
     user: User,
     loaded: Collection[int] = (),
+    available: Collection[int] = (),
     suggested: Collection[str] = (),
 ) -> dict[str, DirectoryEntry]:
     return {
@@ -997,6 +1001,7 @@ def _directory(
             user,
             db_session,
             loaded_integration_ids=loaded,
+            available_integration_ids={*loaded, *available},
             suggested_unprompted=suggested,
         )
     }
@@ -1039,7 +1044,9 @@ def test_the_connector_directory_shows_each_role_what_it_can_act_on(
     )
     db_session.commit()
 
-    entries = _directory(db_session, member, loaded={connected.id})
+    entries = _directory(
+        db_session, member, loaded={connected.id}, available={not_connected.id}
+    )
     mine = {
         f"integration:{integration.id}": integration
         for integration in (connected, not_connected, shared)
@@ -1075,16 +1082,71 @@ def test_the_connector_directory_shows_each_role_what_it_can_act_on(
     )
     # An entry offered unprompted before is not offered unprompted again.
     again = _directory(
-        db_session, member, suggested={f"integration:{not_connected.id}"}
+        db_session,
+        member,
+        available={not_connected.id},
+        suggested={f"integration:{not_connected.id}"},
     )
     assert not again[f"integration:{not_connected.id}"].may_suggest_unprompted
+    # Nor is one that this chat does not load once connected.
+    unloaded = _directory(db_session, member)[f"integration:{not_connected.id}"]
+    assert (unloaded.available_in_chat, unloaded.may_suggest_unprompted) == (
+        False,
+        False,
+    )
 
 
-def test_the_chat_history_holds_the_unprompted_offers(
-    db_session: Session, user: User
+def _card(
+    db_session: Session,
+    response: ChatMessage,
+    integration: Integration,
+    *,
+    proactive: bool,
 ) -> None:
-    chat = create_chat_session(db_session, None, user.id, None)
-    # The calls belong to a response of the chat, as saved calls do.
+    create_question_request__no_commit(
+        db_session,
+        question_request_id=uuid4(),
+        chat_session_id=response.chat_session_id,
+        chat_message_id=response.id,
+        tool_call_id="offer",
+        questions=[
+            ToolQuestion(
+                id=CONNECT_QUESTION_ID,
+                header="Connect",
+                question=f"Connect {integration.name}?",
+                options=[ToolQuestionOption(label="Connect", description="")],
+                connect=ConnectTarget(
+                    integration_id=integration.id,
+                    name=integration.name,
+                    proactive=proactive,
+                ),
+            ).model_dump(mode="json")
+        ],
+    )
+
+
+def test_a_chat_offers_an_app_unprompted_once_and_only_one_it_loads(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    integration_ids: list[int],
+) -> None:
+    """The chat's cards record its unprompted offers. The default agent loads
+    an app that the user did not turn off, so its card can connect it; one
+    that the user turned off it does not load."""
+    member = make_test_user("directory_cards")
+    offered, required, fresh, off = (
+        _openapi(
+            db_session,
+            integration_ids,
+            auth_mode=IntegrationAuthMode.INDIVIDUAL,
+            auth_method=IntegrationAuthMethod.API_KEY,
+            header_template={"X-Key": "{api_key}"},
+        )
+        for _ in range(4)
+    )
+    _access(db_session, [offered, required, fresh, off])
+    turn_off_integrations(db_session, member.id, [off])
+    chat = create_chat_session(db_session, None, member.id, DEFAULT_PERSONA_ID)
     response = ChatMessage(
         chat_session_id=chat.id,
         message="",
@@ -1093,76 +1155,31 @@ def test_the_chat_history_holds_the_unprompted_offers(
     )
     db_session.add(response)
     db_session.flush()
-
-    def saved(
-        call_id: str, name: str, arguments: dict[str, Any], is_error: bool = False
-    ) -> None:
-        db_session.add(
-            ToolCall(
-                chat_session_id=chat.id,
-                parent_chat_message_id=response.id,
-                turn_number=0,
-                tool_call_id=call_id,
-                tool_call_arguments=arguments,
-                tool_call_tokens=0,
-                result=StoredToolResult(
-                    tool_call_id=call_id,
-                    tool_name=name,
-                    content="",
-                    is_error=is_error,
-                ),
-            )
-        )
-
-    saved(
-        "a", "suggest_plugins", {"intent": "proactive", "plugin_ids": ["integration:1"]}
-    )
-    saved(
-        "b", "suggest_plugins", {"intent": "required", "plugin_ids": ["integration:2"]}
-    )
-    saved(
-        "c",
-        "suggest_plugins",
-        {"intent": "proactive", "plugin_ids": ["integration:3"]},
-        is_error=True,
-    )
-    db_session.add(
-        ToolCall(
-            chat_session_id=chat.id,
-            parent_chat_message_id=response.id,
-            turn_number=1,
-            tool_call_id="d",
-            tool_call_arguments={},
-            tool_call_tokens=0,
-            result=StoredToolResult(
-                tool_call_id="d",
-                tool_name="execute_code",
-                content="",
-                details=CodeModeExecutionResult(
-                    cell_id=1,
-                    status="completed",
-                    calls=[
-                        CodeModeCall(
-                            index=0,
-                            id="d0",
-                            tool_name="suggest_plugins",
-                            function_name="suggest_plugins",
-                            arguments={
-                                "intent": "proactive",
-                                "plugin_ids": ["catalog:jira"],
-                            },
-                            state="ok",
-                        )
-                    ],
-                ),
-            ),
-        )
-    )
+    _card(db_session, response, offered, proactive=True)
+    _card(db_session, response, required, proactive=False)
     db_session.commit()
 
-    assert suggested_unprompted_ids(
-        db_session, chat.id, "suggest_plugins", "plugin_ids"
-    ) == {"integration:1", "catalog:jira"}
+    entries = {
+        entry.id: entry for entry in ConnectorTurn(member, chat.id, ()).entries()
+    }
+
+    assert {
+        integration.id: (
+            entries[f"integration:{integration.id}"].available_in_chat,
+            entries[f"integration:{integration.id}"].may_suggest_unprompted,
+        )
+        for integration in (offered, required, fresh, off)
+    } == {
+        offered.id: (True, False),
+        required.id: (True, True),
+        fresh.id: (True, True),
+        off.id: (False, False),
+    }
+    assert chat_integration_ids(db_session, member, chat) == {
+        offered.id,
+        required.id,
+        fresh.id,
+    }
 
 
 def test_the_plugin_management_skill_is_listed_for_openai_chats_only(

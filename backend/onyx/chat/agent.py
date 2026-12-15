@@ -609,7 +609,9 @@ class ChatFeature(AgentFeature):
         self._code_tool.add_deferred_tools(tools)
         return True
 
-    def _take_connections(self, received: Sequence[UserMessage]) -> list[UserMessage]:
+    def _take_connections(
+        self, received: Sequence[UserMessage], *, first_step: bool
+    ) -> list[UserMessage]:
         """`received` without the connection inputs that this step does not
         tell the model of. A connection of an integration whose tools the
         agent has, as after a reconnect, tells the model; one of a new
@@ -617,7 +619,9 @@ class ChatFeature(AgentFeature):
         agent deletes a connection that it already told the model of, and one
         whose sign-in no longer works. An agent that cannot take tools during
         a run leaves the input for the chat's next turn, which loads the
-        integration."""
+        integration; at a run's `first_step` its tools were built after the
+        connection, so it deletes the input of an integration that it does
+        not load."""
         loaded = {
             tool.integration_action.integration_id
             for tool in self.configured_tools
@@ -640,6 +644,8 @@ class ChatFeature(AgentFeature):
                 continue
             if integration_id not in loaded:
                 if self._connections is None or self._code_tool is None:
+                    if first_step:
+                        ignored.append(message.id or "")
                     continue
                 tools = self._connections.tools(integration_id)
                 if not tools:
@@ -799,7 +805,7 @@ class ChatFeature(AgentFeature):
             self.has_called_search_tool = False
             self._step_contexts = {}
         received = remap_received_citations(
-            self._take_connections(state.received_inputs),
+            self._take_connections(state.received_inputs, first_step=previous is None),
             self.citation_processor.citation_to_doc,
         )
         if received.new_citations:

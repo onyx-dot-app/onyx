@@ -1275,7 +1275,6 @@ def construct_chat_tools(
             turn_directory = ConnectorTurn(
                 user,
                 setup.chat_session_id,
-                setup.responses[response_index].message_id,
                 {
                     tool.integration_action.integration_id
                     for tool in tools

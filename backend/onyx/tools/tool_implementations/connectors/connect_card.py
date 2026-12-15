@@ -1,5 +1,5 @@
-"""The connector ids that an integration's authentication failure gives the
-agent, and which sign-ins a connect card makes."""
+"""The connect card of an app: the ids that an integration's authentication
+failure gives the agent to show it, and which sign-ins it makes."""
 
 from onyx.db.enums import IntegrationAuthMethod
 from onyx.llm.models import ToolResult

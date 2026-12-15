@@ -656,7 +656,7 @@ calls and connect requests (`ToolQuestion.connect`) of earlier versions; they
 render and read as other calls and questions.
 An integration call that fails to authenticate ends with the ids of
 the agent's connector functions
-(`tools/tool_implementations/api_app/connect_tool.py:with_connector_auth_note`, `ToolContext.connector_auth_note`,
+(`tools/tool_implementations/connectors/connect_card.py:with_connector_auth_note`, `ToolContext.connector_auth_note`,
 which the agent sets only when it has those functions): for OpenAI models
 `connector_id` (`integration:<id>`), `link_id` (`connection:<connection id>`,
 or `connection:none` with no stored connection) and the missing scopes that
@@ -685,15 +685,23 @@ JSON results). Building them reads nothing; each call reads the directory
 member list that the user may see, and for an organization-wide action manager
 also the catalog entries that no integration matches. Each entry has the
 member state (`DirectoryState`: `not_set_up` for a catalog entry), whether
-the turn loads its tools (`enabled_in_chat`) and whether the agent may offer
-it unprompted (the user can connect it, or as an admin set it up; the chat
-does not load it; no saved or earlier call of the turn offered it
-unprompted, `suggested_unprompted_ids` over `db/tools.py:list_saved_call_arguments`). `rank_entries` ranks with the code
+the turn loads its tools (`enabled_in_chat`), whether the chat loads it once
+it works for the user (`available_in_chat`: the agent's links or a task's
+links, the user's on/off choice and the chat's saved tool options,
+`integrations/chat_tools.py:chat_integration_ids`) and whether the agent may
+offer it unprompted (the user can connect it and the chat then loads it, or
+as an admin set it up; the chat does not load it now; no card of the chat
+offered it unprompted, `ConnectTarget.proactive` on the chat's
+`question_request` rows, `db/question_request.py:list_connect_requests`). `rank_entries` ranks with the code
 mode BM25 scorer (`tools/tool_implementations/code_mode/tool_search.py:Bm25`): more matched terms first.
-An offer opens a connect request for each app that needs an action
+An offer of a connectable app that the chat does not load is refused, since
+its Connect would be refused. An offer opens a connect request for each app
+that needs an action
 (`tools/tool_implementations/connectors/connector_tools.py:_open_offer`): an app that is connected and loaded in the
-chat gets none. Each is a `question_request` row of the turn's response
-(`ConnectorTurn.response_id`) with one question, `CONNECT_QUESTION_ID`, the
+chat gets none, and neither does an app whose card the chat shows. Each is a
+`question_request` row of the response of the run that made the call
+(`ToolInvocation.run_id`, which a program's call takes from its program's
+call, so a subagent's card belongs to the subagent's response) with one question, `CONNECT_QUESTION_ID`, the
 options Connect and Not now, and a `ConnectTarget` (integration or catalog
 key, whether only an admin can help, the scopes of a Reconnect). The call does
 not wait for them. Its progress reports them (`OpenedConnectRequests`), so the
@@ -709,10 +717,11 @@ requests dock shows a card for each open row, with Connect or Reconnect, Ask
 your admin, Manage (for a user who manages it, `IntegrationAccess.can_manage`)
 or Set up, and Not now. Not now answers the row; the transcript then shows
 "Didn't connect <App>" at the offer's call. `suggest_plugins` takes one to three ids;
-with `intent="proactive"`, one id that may be offered unprompted.
-`request_connector_auth` with missing scopes sets the connection to Needs
-reconnect when its next sign-in asks for more (`integrations/directory.py:request_scope_step_up`,
-`scope_step_up`), so the card offers Reconnect. MCP and API app tools carry
+with `intent="proactive"`, one id that may be offered unprompted, once in a
+turn. `request_connector_auth` shows the card of an app that the user can
+see, with the missing scopes; it changes no connection, since only a
+server's refusal of a call sets Needs reconnect (`scope_step_up`,
+`mark_credential_rejected`). MCP and API app tools carry
 their app as code mode namespace, and the Claude namespace list names the
 `server_id`. The OpenAI family also gets the `plugin-management` built-in
 skill (`BuiltInSkillDefinition.tool_family`) in turns with the connector
@@ -721,8 +730,9 @@ Once the card sees the sign-in, it answers Connect
 (`server/query_and_chat/chat_backend.py:answer_questions`). The answer is
 refused for an app that does not work for the user (`check_chat_can_use`) and
 for an integration that the chat's turns do not load
-(`integrations/chat_tools.py:chat_loads_integration`). It turns the integration
-on, resumes a scheduled run that failed for it
+(`integrations/chat_tools.py:chat_integration_ids`). It turns the integration
+on, answers the chat's other open cards of the app the same way (the answer
+names them, and the client records them), resumes a scheduled run that failed for it
 (`resume_needs_integration_run__no_commit`), and writes a connection input for
 the chat's root ([[chat-persistence]]). The root's next step adds a new
 integration's tools as deferred code mode functions
@@ -730,8 +740,9 @@ integration's tools as deferred code mode functions
 `ChatFeature.add_deferred_tools`), and the input tells the model that the
 integration is connected, also for one that the agent already loads (a
 reconnect). The agent deletes an input of an integration that it told the
-model of, and one whose sign-in no longer works; without code mode it leaves
-a new integration's input for the chat's next turn. The step that reads the
+model of, and one whose sign-in no longer works; without code mode a running
+turn leaves a new integration's input for the chat's next turn, and a run's
+first step deletes the input of an integration that it does not load. The step that reads the
 input shows "Connected <App>" before it (`IntegrationConnected`, from the
 step's inputs in `chat/presentation.py:user_message_packets`), live and on
 replay: after the step that ran when the user connected, or before a hidden

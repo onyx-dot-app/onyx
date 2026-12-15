@@ -113,7 +113,8 @@ GET /chat/get-chat-session/{id}
   get_chat_message_page_ids                with `limit`: one page of the current
                                            branch and the children of its messages;
                                            the latest page reaches back to each
-                                           waiting card's reply
+                                           waiting card's reply, not to an open
+                                           connect card's
                                            (db/chat_response.py:waiting_approval_reply_ids)
   get_chat_messages_by_session             that page, or all branches without
                                            `limit`; two ToolCall levels
@@ -318,13 +319,17 @@ reads it as a notice at its next step. A child that finishes, or reaches its dea
 returns and before its owner's control poll reads the Stop, records the Stop too:
 `ChatRunStore._save_output` reads the Stop key before it saves a terminal child. Agent messages to the root have no target run; a root run
 reads them at its next step, and dispatch never starts a root run for them.
-A `connection` row (`db/chat_inputs.py:enqueue_connection__no_commit`, one
-pending row for each integration, with a unique message ID
-`connection:<integration id>:<suffix>`) tells the root that the user connected
-an integration from a connect card. A running root reads it at its next step;
-it keeps no run going (`ChatRunStore.has_unread_inputs`). A row that no step
-took starts a hidden follow-up turn under an `AGENT_RESULTS` question when the
-chat is idle (`db/chat_inputs.py:next_queued_turn`), whose first step reads it.
+A `connection` row (`db/chat_inputs.py:enqueue_connection__no_commit`, with a
+unique message ID `connection:<integration id>:<suffix>`) tells the root that
+the user connected an integration from a connect card. Each running root of
+the chat gets its own row (`target_response_id`), so each model of a
+multi-model turn reads it; with no running root, one row has no target. A new
+connection of the integration replaces its waiting rows. A running root reads
+its own row, an untargeted row and the row of a root that no longer runs
+(`_connections`) at its next step; it keeps no run going
+(`ChatRunStore.has_unread_inputs`). A row that no step took starts a hidden
+follow-up turn under an `AGENT_RESULTS` question when the chat is idle
+(`db/chat_inputs.py:next_queued_turn`), whose first step reads it.
 A Stop sets the pending rows to `queue` (`pause_chat_queue__no_commit`), and
 after a failed turn no row starts a turn: they wait for the user's next turn,
 so a failed follow-up does not start again; a row written after the Stop

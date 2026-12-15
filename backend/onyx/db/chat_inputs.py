@@ -968,6 +968,24 @@ def _sends(run_id: int, root_branch: Collection[int] | None) -> ColumnElement[bo
     )
 
 
+def _connections(run_id: int) -> ColumnElement[bool]:
+    """The connection inputs that a root run reads: its own, the untargeted
+    ones, and those of a root that no longer runs, which the chat's next
+    turn reads."""
+    target = aliased(ChatMessage)
+    return and_(
+        ChatInput.source == InputSource.CONNECTION,
+        or_(
+            ChatInput.target_response_id.is_(None),
+            ChatInput.target_response_id == run_id,
+            ~exists().where(
+                target.id == ChatInput.target_response_id,
+                target.response_status == RunStatus.RUNNING,
+            ),
+        ),
+    )
+
+
 def read_run_inputs(
     session: Session,
     agent_id: str,
@@ -988,7 +1006,7 @@ def read_run_inputs(
     """
     reads = _sends(int(run_id), root_branch)
     if with_connections and root_branch is not None:
-        reads = or_(reads, ChatInput.source == InputSource.CONNECTION)
+        reads = or_(reads, _connections(int(run_id)))
     if result_branch is not None:
         reads = or_(reads, _results_on_branch(result_branch))
     rows = session.execute(
@@ -1086,7 +1104,7 @@ def consume_inputs__no_commit(
             or_(
                 _results_on_branch(visible_ids),
                 _sends(run_id, visible_ids),
-                ChatInput.source == InputSource.CONNECTION,
+                _connections(run_id),
             ),
         )
         .returning(ChatInput.message_id)
@@ -1277,37 +1295,43 @@ def connected_integration_id(message_id: str | None) -> int | None:
 
 def enqueue_connection__no_commit(
     session: Session, chat_session_id: UUID, integration_id: int, content: str
-) -> bool:
-    """Tell the chat's root agent that the user connected the integration:
-    its running turn reads the input at its next step, and a chat with no
-    running turn starts a hidden follow-up turn for it. One input waits for
-    each integration; False when one already waited, which now starts a turn
-    too."""
+) -> None:
+    """Tell the chat's root agent that the user connected the integration.
+    Each running root reads its own input at its next step, so each model of
+    a multi-model turn learns of it; with no running root, the input starts a
+    hidden follow-up turn. It replaces an input of the integration that still
+    waits."""
     lock_agent(session, str(chat_session_id))
     prefix = f"{CONNECTION_MESSAGE_PREFIX}{integration_id}:"
-    waiting = session.scalar(
-        select(ChatInput).where(
+    session.execute(
+        delete(ChatInput).where(
             ChatInput.recipient_session_id == chat_session_id,
             ChatInput.source == InputSource.CONNECTION,
             ChatInput.message_id.startswith(prefix, autoescape=True),
         )
     )
-    if waiting is not None:
-        waiting.delivery = MessageDelivery.SEND
-        session.flush()
-        return False
-    session.add(
+    running: list[int | None] = list(
+        session.scalars(
+            select(ChatMessage.id).where(
+                ChatMessage.chat_session_id == chat_session_id,
+                ChatMessage.message_type == MessageType.ASSISTANT,
+                ChatMessage.response_status == RunStatus.RUNNING,
+            )
+        )
+    )
+    session.add_all(
         ChatInput(
             recipient_session_id=chat_session_id,
             # Unique, so a reader can delete it by ID alone.
             message_id=f"{prefix}{uuid4().hex}",
             source=InputSource.CONNECTION,
             delivery=MessageDelivery.SEND,
+            target_response_id=root_id,
             content=content,
         )
+        for root_id in running or [None]
     )
     session.flush()
-    return True
 
 
 def drop_connection_inputs__no_commit(

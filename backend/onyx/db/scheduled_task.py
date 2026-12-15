@@ -34,7 +34,10 @@ from sqlalchemy.orm import Session, aliased, selectinload
 
 from onyx.agents.models import RunFailureKind, RunStatus
 from onyx.configs.constants import MessageType, NotificationType
-from onyx.db.chat_response import waiting_approval_reply_ids
+from onyx.db.chat_response import (
+    unanswered_connect_names,
+    waiting_approval_reply_ids,
+)
 from onyx.db.enums import (
     ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
@@ -58,7 +61,6 @@ from onyx.db.notification import (
     create_notification,
     dismiss_notifications_by_data_value,
 )
-from onyx.db.tools import list_connect_card_names
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.craft import replace_task_integrations__no_commit
@@ -920,11 +922,11 @@ def sync_chat_run__no_commit(
     db_session: Session, run: ScheduledTaskRun
 ) -> ScheduledTaskRunStatus | None:
     """Give an in-flight run the status of its chat response, and notify the
-    owner when it fails or waits for approval. A wait at a connect card fails
-    the run. The response is the source of truth; this converges whenever and
-    however often it runs. A response that ends after it showed a connect card
-    fails the run: the run needs an app that the owner must connect. Returns
-    the new status, or None when nothing changed."""
+    owner when it fails or waits for approval. The response is the source of
+    truth; this converges whenever and however often it runs. A response
+    that ends while a connect card that it or its subagents showed for an app
+    the task needs is unanswered fails the run: the owner must connect that
+    app. Returns the new status, or None when nothing changed."""
     # Lock and refresh the run first: the executor or another tick may have
     # moved it since the caller read it.
     run = get_run(db_session=db_session, run_id=run.id, for_update=True)
@@ -944,7 +946,7 @@ def sync_chat_run__no_commit(
     )
     needed: list[str] = []
     if status == ScheduledTaskRunStatus.SUCCEEDED and (
-        needed := list_connect_card_names(db_session, response.id)
+        needed := unanswered_connect_names(db_session, response.id)
     ):
         status = ScheduledTaskRunStatus.FAILED
     elif (

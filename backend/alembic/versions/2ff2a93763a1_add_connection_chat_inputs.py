@@ -38,7 +38,7 @@ NEW_CHECK = (
     f"({_HUMAN_AGENT_RESULT} OR "
     "(source = 'connection' AND delivery IN ('send', 'queue') "
     "AND invoking_tool_call_id IS NULL AND max_steps IS NULL "
-    "AND source_response_id IS NULL AND target_response_id IS NULL "
+    "AND source_response_id IS NULL "
     "AND root_response_id IS NULL)) IS TRUE"
 )
 

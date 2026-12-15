@@ -69,7 +69,7 @@ from onyx.integrations.models import (
     default_action_policy,
 )
 from onyx.tools.models import ToolOptions
-from onyx.tools.tool_implementations.api_app.connect_tool import card_can_connect
+from onyx.tools.tool_implementations.connectors.connect_card import card_can_connect
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
