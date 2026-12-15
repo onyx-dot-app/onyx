@@ -315,6 +315,38 @@ describe("Table column widths", () => {
       width: "200px",
     });
   });
+
+  it("keeps every column at or above its minimum width after rounding", () => {
+    jest
+      .spyOn(HTMLElement.prototype, "clientWidth", "get")
+      .mockReturnValue(493);
+    const columns: [string, number, number][] = [
+      ["A", 23, 88],
+      ["B", 15, 60],
+      ["C", 9, 88],
+      ["D", 16, 120],
+    ];
+    render(
+      <Table
+        items={[{ id: "a", A: "1", B: "2", C: "3", D: "4" }]}
+        columns={columns.map(([title, weight, minWidth]) => ({
+          kind: "data" as const,
+          id: title,
+          title,
+          value: (row: Record<string, string>) => row[title],
+          weight,
+          minWidth,
+        }))}
+        getRowId={(row) => row.id}
+      />
+    );
+    for (const [title, , minWidth] of columns) {
+      const width = parseFloat(
+        screen.getByRole("columnheader", { name: title }).style.width
+      );
+      expect(width).toBeGreaterThanOrEqual(minWidth);
+    }
+  });
 });
 
 describe("Table cells", () => {
