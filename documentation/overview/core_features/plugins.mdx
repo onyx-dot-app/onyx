@@ -74,7 +74,7 @@ The **Skills**, **Integrations**, **Hooks** and **Versions** tabs each show a ta
   alt="The compare dialog of a plugin version, with Modified under each changed file and the diff of plugin.json"
 />
 
-If you own or can edit the plugin, the page header has **Share** and a **...** menu with **Upload New Version**. If you are also an admin, the menu has **Edit**, which opens the plugin in **Admin Panel → Plugins**. If you can delete the plugin, the menu also has **Delete Plugin**. You can delete a plugin that you added, until it is published. Only a user with the organization-wide `manage:plugins` permission can delete a published plugin.
+If you own or can edit the plugin, the page header has **Share** and a **...** menu with **Upload New Version** and **Edit Files**. If you are also an admin, the menu has **Edit**, which opens the plugin in **Admin Panel → Plugins**. If you can delete the plugin, the menu also has **Delete Plugin**. You can delete a plugin that you added, until it is published. Only a user with the organization-wide `manage:plugins` permission can delete a published plugin.
 
 ## Upload a plugin
 
@@ -104,6 +104,33 @@ Onyx does not use agents, LSP servers, output styles, executables (`bin/`), them
 
 A zip that holds a `SKILL.md` and no `plugin.json` is a skill. The form shows **This upload is a skill**. Click **Continue** to add it with the skill flow. See [Skills](/overview/core_features/skills).
 
+### Create a plugin in Onyx
+
+You can write the files of a plugin in Onyx. You do not need a `.zip` file.
+
+<Steps>
+  <Step title="Open the editor">
+    Click **Customize → Plugins**, then click **Add → Create a plugin**. The editor starts with a `plugin.json` and one skill.
+  </Step>
+  <Step title="Write the files">
+    Type the **Plugin Name** and the **Description**. Onyx writes them to `plugin.json`. Click a file in the list to change its text. To add a file, type its path below the files, for example `skills/review/SKILL.md`, and click **Add file**. To remove the open file, click the trash button.
+  </Step>
+  <Step title="Check the preview">
+    Click **Continue**. Onyx shows the same preview as for an upload. Click **Back to files** to change the files.
+  </Step>
+  <Step title="Save">
+    Click **Save**. Onyx opens the plugin page.
+  </Step>
+</Steps>
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/plugins/plugin_editor.webp"
+  alt="The plugin editor with the Plugin Name and Description fields, the list of files and the text of plugin.json"
+/>
+
+To change a plugin that you own or can edit, open the plugin page and click **...** → **Edit Files**. The editor opens the files of the current version, and a save adds the next version. The name of the plugin stays. Onyx keeps a file that is not text, or that is larger than 1 MB, as it is. You cannot edit the files of a plugin from a marketplace.
+
 ### Upload a new version
 
 The name in `plugin.json` decides where the upload goes. The preview shows the result above the skills:
@@ -115,7 +142,9 @@ The name in `plugin.json` decides where the upload goes. The preview shows the r
 
 To add a version from the plugin page, click **...** → **Upload New Version**. An upload with the same files and skills as the current version adds no version, and Onyx says **No changes**. If two uploads of a new plugin run at the same time, the second one becomes a version of the first.
 
-To keep the plugin that has this name as it is, click **Save as a New Plugin**. If you already have a plugin with this name, Onyx asks for a different name and does not save until you enter a free name. A new version does not change whether the plugin is on.
+To keep the plugin that has this name as it is, click **Save as a New Plugin**. If you already have a plugin with this name, Onyx asks for a different name and does not save until you enter a free name. A new version does not change whether the plugin is on. If you typed a name, Onyx keeps it when you turn **Save as a New Plugin** off and on again.
+
+A new version of a published plugin does not reach the organization at once. Onyx says that the organization still runs the published version. Click **Publish update** on the **Versions** tab.
 
 ### Integrations that a plugin needs
 

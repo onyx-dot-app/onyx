@@ -17008,7 +17008,8 @@
           "share": "Compartilhar",
           "menu": "Mais ações",
           "uploadVersion": "Enviar nova versão",
-          "remove": "Excluir plugin"
+          "remove": "Excluir plugin",
+          "editFiles": "Editar arquivos"
         },
         "remove": {
           "entityType": "plugin",
@@ -17132,8 +17133,10 @@
       "requirements": {
         "title": "O Onyx usa estas partes de um plugin:",
         "skills": "Skills em skills/'<name>'/SKILL.md",
+        "commands": "Comandos em commands/'<name>'.md, carregados como habilidades chamadas command-'<name>'",
         "mcp": "Servidores MCP em .mcp.json ou plugin.json",
-        "other": "O Onyx não usa comandos, agentes, hooks nem as outras partes."
+        "hooks": "Hooks em hooks/hooks.json ou plugin.json, para os eventos e tipos que a Onyx executa",
+        "other": "A Onyx não usa agentes, servidores LSP, estilos de saída nem as outras partes."
       },
       "skillOnly": {
         "title": "Este envio é um skill",
@@ -17178,7 +17181,8 @@
       "saved": {
         "newPlugin": "{name} adicionado.",
         "newVersion": "{name} atualizado para a versão {version} do Onyx.",
-        "unchanged": "Nenhuma alteração. {name} já está na versão {version} do Onyx."
+        "unchanged": "Nenhuma alteração. {name} já está na versão {version} do Onyx.",
+        "newVersionUnpublished": "{name} foi salvo como versão {version} da Onyx. A organização ainda usa a versão {published}. Publique a atualização na aba Versões."
       }
     },
     "turnOn": {
@@ -17422,6 +17426,36 @@
       "button": "Política",
       "title": "Política",
       "description": "Estas configurações se aplicam a habilidades e plugins: quem os publica e compartilha, o acesso padrão deles e quais hooks de plugins são executados."
+    },
+    "editor": {
+      "title": "Criar plugin",
+      "editTitle": "Editar arquivos",
+      "description": "Escreva os arquivos do plugin. Continue para ver o que a Onyx vai usar antes de salvar.",
+      "previewDescription": "Confira o que a Onyx vai usar e salve. Volte para alterar os arquivos.",
+      "back": "Voltar aos arquivos",
+      "continue": "Continuar",
+      "noManifest": "O plugin precisa de um arquivo plugin.json, por exemplo .claude-plugin/plugin.json.",
+      "manifestInvalid": "plugin.json não é um objeto JSON. Corrija o arquivo para editar aqui o nome e a descrição.",
+      "files": "Arquivos",
+      "fields": {
+        "name": "Nome do plugin",
+        "description": "Descrição"
+      },
+      "addFile": {
+        "path": "Caminho do arquivo",
+        "placeholder": "Por exemplo, skills/review/SKILL.md",
+        "button": "Adicionar arquivo",
+        "errors": {
+          "invalid": "Digite um caminho como skills/review/SKILL.md, sem partes vazias nem “..”.",
+          "duplicate": "Já existe um arquivo com este caminho.",
+          "reserved": "A Onyx grava a pasta onyx-commands. Escolha outra pasta."
+        }
+      },
+      "empty": "Adicione um arquivo para começar.",
+      "fileText": "Texto de {path}",
+      "notText": "Este arquivo não é texto ou tem mais de 1 MB. Ao salvar, ele fica como está.",
+      "loadFailed": "Não foi possível carregar os arquivos deste plugin.",
+      "packFailed": "Não foi possível preparar os arquivos."
     }
   },
   "integrations": {
@@ -17472,7 +17506,8 @@
         "upload": "Enviar habilidade",
         "create": "Criar uma habilidade",
         "uploadPlugin": "Enviar plugin",
-        "marketplace": "Adicionar marketplace"
+        "marketplace": "Adicionar marketplace",
+        "createPlugin": "Criar um plugin"
       },
       "source": {
         "from": "de {name}"

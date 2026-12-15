@@ -17008,7 +17008,8 @@
           "share": "分享",
           "menu": "更多操作",
           "uploadVersion": "上传新版本",
-          "remove": "删除插件"
+          "remove": "删除插件",
+          "editFiles": "编辑文件"
         },
         "remove": {
           "entityType": "插件",
@@ -17132,8 +17133,10 @@
       "requirements": {
         "title": "Onyx 使用插件的以下部分：",
         "skills": "skills/'<name>'/SKILL.md 中的技能",
+        "commands": "commands/'<name>'.md 中的命令，会作为名为 command-'<name>' 的技能加载",
         "mcp": ".mcp.json 或 plugin.json 中的 MCP 服务器",
-        "other": "Onyx 不使用命令、代理、钩子或其他部分。"
+        "hooks": "hooks/hooks.json 或 plugin.json 中的钩子，限于 Onyx 运行的事件和类型",
+        "other": "Onyx 不使用代理、LSP 服务器、输出样式和其他部分。"
       },
       "skillOnly": {
         "title": "此上传是一个技能",
@@ -17178,7 +17181,8 @@
       "saved": {
         "newPlugin": "已添加 {name}。",
         "newVersion": "已将 {name} 更新为 Onyx 版本 {version}。",
-        "unchanged": "没有更改。{name} 已是 Onyx 版本 {version}。"
+        "unchanged": "没有更改。{name} 已是 Onyx 版本 {version}。",
+        "newVersionUnpublished": "已将 {name} 保存为 Onyx 版本 {version}。组织仍在使用版本 {published}。请在“版本”标签页发布更新。"
       }
     },
     "turnOn": {
@@ -17422,6 +17426,36 @@
       "button": "策略",
       "title": "策略",
       "description": "这些设置适用于技能和插件：谁可以发布和共享它们、它们的默认访问权限，以及运行哪些插件钩子。"
+    },
+    "editor": {
+      "title": "创建插件",
+      "editTitle": "编辑文件",
+      "description": "编写插件的文件。继续后，可在保存前查看 Onyx 将使用的内容。",
+      "previewDescription": "检查 Onyx 将使用的内容，然后保存。返回可更改文件。",
+      "back": "返回文件",
+      "continue": "继续",
+      "noManifest": "插件需要一个 plugin.json 文件，例如 .claude-plugin/plugin.json。",
+      "manifestInvalid": "plugin.json 不是 JSON 对象。请在文件中修正，然后才能在此编辑名称和描述。",
+      "files": "文件",
+      "fields": {
+        "name": "插件名称",
+        "description": "描述"
+      },
+      "addFile": {
+        "path": "文件路径",
+        "placeholder": "例如 skills/review/SKILL.md",
+        "button": "添加文件",
+        "errors": {
+          "invalid": "请输入类似 skills/review/SKILL.md 的路径，不能有空的部分或“..”。",
+          "duplicate": "已存在使用此路径的文件。",
+          "reserved": "onyx-commands 文件夹由 Onyx 自行写入。请选择其他文件夹。"
+        }
+      },
+      "empty": "添加一个文件即可开始。",
+      "fileText": "{path} 的文本",
+      "notText": "此文件不是文本，或大于 1 MB。保存时会原样保留。",
+      "loadFailed": "无法加载此插件的文件。",
+      "packFailed": "无法准备文件。"
     }
   },
   "integrations": {
@@ -17472,7 +17506,8 @@
         "upload": "上传技能",
         "create": "创建技能",
         "uploadPlugin": "上传插件",
-        "marketplace": "添加市场"
+        "marketplace": "添加市场",
+        "createPlugin": "创建插件"
       },
       "source": {
         "from": "来自 {name}"

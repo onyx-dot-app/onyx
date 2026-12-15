@@ -14,6 +14,8 @@ import {
   prepareSkillFilesUpload,
   readUploadedFileText,
   SkillUnsupportedFileError,
+  packageBundleFiles,
+  readBundleFiles,
 } from "./bundleUpload";
 
 function fileAt(path: string, content: string): FileWithPath {
@@ -381,5 +383,35 @@ describe("reading the text of an added skill file", () => {
     ]);
     expect(await readUploadedFileText(binary, "image.png")).toBeNull();
     expect(await readUploadedFileText(large, "big.txt")).toBeNull();
+  });
+});
+
+describe("the file editor's bundle", () => {
+  it("packs the files into a ZIP that reads back the same, without skipped paths", async () => {
+    const binary = new Blob([new Uint8Array([0, 1, 2, 0])]);
+    const packed = await packageBundleFiles("kit.zip", [
+      { path: "skills/a/SKILL.md", text: "---\nname: a\n---\n" },
+      { path: ".claude-plugin/plugin.json", text: '{"name": "kit"}' },
+      { path: "assets/logo.bin", data: binary },
+      { path: "onyx-commands/command-x/SKILL.md", text: "generated" },
+    ]);
+    expect(packed).toMatchObject({ displayName: "kit.zip", source: "zip" });
+
+    const files = await readBundleFiles(packed.file, (path) =>
+      path.startsWith("onyx-commands/")
+    );
+
+    expect(files.map((file) => file.path)).toEqual([
+      ".claude-plugin/plugin.json",
+      "assets/logo.bin",
+      "skills/a/SKILL.md",
+    ]);
+    expect(files[0]).toEqual({
+      path: ".claude-plugin/plugin.json",
+      text: '{"name": "kit"}',
+    });
+    // A file that is not text keeps its bytes for the next save.
+    const logo = files[1];
+    expect(logo && "data" in logo && logo.data.size).toBe(4);
   });
 });

@@ -278,6 +278,29 @@ test("Manage marketplaces opens the marketplaces page, which links back to Plugi
   ).not.toBeInTheDocument();
 });
 
+test("Create a plugin in the Add menu opens the file editor", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [] },
+    "/api/marketplaces": { marketplaces: [] },
+  });
+  render(<CustomizePluginsPage />);
+  const user = setupUser();
+
+  await user.click(await screen.findByRole("button", { name: "Add" }));
+  await user.click(
+    await screen.findByRole("menuitem", { name: "Create a plugin" })
+  );
+
+  expect(window.location.search).toBe("?create=files");
+  expect(
+    await screen.findByRole("heading", { level: 1, name: /^Create Plugin/ })
+  ).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Plugin Name" })).toHaveValue(
+    "my-plugin"
+  );
+});
+
 test("the Add menu opens the add marketplace page and has no Create a skill", async () => {
   window.history.replaceState(null, "", "/app/customize/plugins");
   mockFetch({

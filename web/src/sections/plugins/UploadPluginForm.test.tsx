@@ -472,3 +472,102 @@ test("once read, the upload page is titled by the plugin the zip updates", async
     await screen.findByRole("heading", { level: 1, name: "Upload Plugin" })
   ).toBeVisible();
 });
+
+test("Save as a New Plugin keeps the name that the user typed, when it is turned off and on", async () => {
+  mockFetch({
+    "/api/integrations": [],
+    "POST /api/plugins/upload/inspect": (init?: RequestInit) =>
+      formValue(init, "save_as_new") === "true"
+        ? preview({
+            target: {
+              kind: "new_plugin",
+              plugin_id: null,
+              plugin_name: "review-kit",
+              version_number: 1,
+              name_taken: true,
+            },
+          })
+        : preview(),
+  });
+  renderModal();
+  const user = await choose(zip("review-kit.zip"));
+  const toggle = async () => {
+    await user.click(
+      await screen.findByRole("checkbox", { name: "Save as a New Plugin" })
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("checkbox", { name: "Save as a New Plugin" })
+      ).toBeEnabled()
+    );
+  };
+
+  await toggle();
+  const name = await screen.findByRole("textbox", { name: "Name" });
+  await user.clear(name);
+  await user.type(name, "review-kit-copy");
+  await toggle();
+  expect(
+    await screen.findByText("Updates review-kit to Onyx version 3")
+  ).toBeVisible();
+  await toggle();
+
+  expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue(
+    "review-kit-copy"
+  );
+  expect(screen.getByText("New plugin: review-kit-copy")).toBeVisible();
+});
+
+test("the page says which parts of a plugin Onyx uses, commands and hooks included", () => {
+  renderModal();
+
+  expect(
+    screen.getByText(/^Commands in commands\/<name>\.md, which load as skills/)
+  ).toBeVisible();
+  expect(screen.getByText(/^Hooks in hooks\/hooks\.json/)).toBeVisible();
+  expect(
+    screen.getByText(
+      "Onyx does not use agents, LSP servers, output styles or the other parts."
+    )
+  ).toBeVisible();
+});
+
+test("a bundle from the file editor is read at once, with no file picker and a way back", async () => {
+  const fetchMock = mockFetch({
+    "/api/integrations": [],
+    "POST /api/plugins/upload/inspect": preview(),
+  });
+  const onBack = jest.fn();
+  const bundle = {
+    file: zip("review-kit.zip"),
+    displayName: "review-kit.zip",
+    source: "zip" as const,
+  };
+  render(
+    <UploadPluginForm
+      page={page}
+      composed={{ bundle, title: "Edit Files", onBack }}
+      onClose={jest.fn()}
+      onSaved={jest.fn()}
+      onContinueSkill={jest.fn()}
+    />
+  );
+
+  expect(
+    await screen.findByText("Updates review-kit to Onyx version 3")
+  ).toBeVisible();
+  expect(
+    screen.getByRole("heading", { level: 1, name: /^Edit Files/ })
+  ).toBeVisible();
+  expect(screen.queryByTestId("skill-bundle-dropzone")).not.toBeInTheDocument();
+  expect(
+    fetchMock.mock.calls.filter(
+      ([url]) => String(url) === "/api/plugins/upload/inspect"
+    )
+  ).toHaveLength(1);
+
+  await setupUser().click(
+    screen.getByRole("button", { name: "Back to files" })
+  );
+  expect(onBack).toHaveBeenCalledTimes(1);
+});

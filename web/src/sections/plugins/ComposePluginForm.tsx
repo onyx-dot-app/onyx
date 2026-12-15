@@ -1,0 +1,164 @@
+"use client";
+
+import { useState } from "react";
+import { useTranslations } from "next-intl";
+import useSWRImmutable from "swr/immutable";
+import { Button, MessageCard } from "@opal/components";
+import { Section } from "@opal/layouts";
+import { IconLoader } from "@opal/loaders";
+import {
+  COMMAND_SKILLS_DIR,
+  editorManifest,
+  manifestField,
+  starterPluginFiles,
+} from "@/lib/plugins/upload";
+import {
+  packageBundleFiles,
+  readBundleFiles,
+  type BundleEditorFile,
+  type PreparedSkillBundle,
+} from "@/lib/skills/bundleUpload";
+import type { PluginUploadResult } from "@/lib/skills/api";
+import type { SkillCreationDraft } from "@/lib/skills/creationDraft";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import {
+  CreatePage,
+  type CreatePageChrome,
+} from "@/sections/customize/CustomizePanel";
+import PluginFileEditor from "@/sections/plugins/PluginFileEditor";
+import { UploadPluginForm } from "@/sections/plugins/UploadPluginForm";
+
+/** The files of a stored bundle, without the command skills that Onyx writes
+ * into it on each read. */
+async function fetchBundleFiles(url: string): Promise<BundleEditorFile[]> {
+  const response = await fetch(url);
+  if (!response.ok)
+    throw new Error(`Bundle request failed: ${response.status}`);
+  return readBundleFiles(await response.blob(), (path) =>
+    path.startsWith(`${COMMAND_SKILLS_DIR}/`)
+  );
+}
+
+interface ComposePluginFormProps {
+  /** Edit the files of this version of a plugin. Without it, a plugin
+   * starts from the starter files. */
+  editing?: { pluginId: string; versionId: string };
+  onClose: () => void;
+  onContinueSkill: (draft: SkillCreationDraft) => void;
+  onSaved: (result: PluginUploadResult, needsAttention: boolean) => void;
+  page: CreatePageChrome;
+}
+
+/** Writes a plugin's files as text, then previews and saves them as an
+ * upload does. */
+export default function ComposePluginForm({
+  editing,
+  onClose,
+  onContinueSkill,
+  onSaved,
+  page,
+}: ComposePluginFormProps) {
+  const t = useTranslations("plugins.editor");
+  const uploadCopy = useTranslations("plugins.upload");
+  const saved = useSWRImmutable<BundleEditorFile[], Error>(
+    editing
+      ? `${SWR_KEYS.pluginVersion(editing.pluginId, editing.versionId)}/bundle`
+      : null,
+    fetchBundleFiles
+  );
+  const [edited, setEdited] = useState<BundleEditorFile[] | null>(
+    editing ? null : starterPluginFiles
+  );
+  const [bundle, setBundle] = useState<PreparedSkillBundle | null>(null);
+  const [packing, setPacking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const files = edited ?? saved.data ?? null;
+  const title = t(editing ? "editTitle" : "title");
+
+  async function preview(current: readonly BundleEditorFile[]) {
+    const manifest = editorManifest(current);
+    if (manifest === null) {
+      setError(t("noManifest"));
+      return;
+    }
+    setPacking(true);
+    setError(null);
+    try {
+      const name = manifestField(manifest.text, "name") || "plugin";
+      setBundle(await packageBundleFiles(`${name}.zip`, current));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t("packFailed"));
+    } finally {
+      setPacking(false);
+    }
+  }
+
+  if (bundle)
+    return (
+      <UploadPluginForm
+        pluginId={editing?.pluginId}
+        composed={{ bundle, title, onBack: () => setBundle(null) }}
+        onClose={onClose}
+        onContinueSkill={onContinueSkill}
+        onSaved={onSaved}
+        page={page}
+      />
+    );
+
+  return (
+    <CreatePage
+      {...page}
+      canLeave={() => !packing}
+      parts={{
+        title,
+        description: t("description"),
+        body: (
+          <>
+            {files ? (
+              <PluginFileEditor
+                files={files}
+                onChange={setEdited}
+                lockName={editing !== undefined}
+                disabled={packing}
+              />
+            ) : saved.error ? (
+              <MessageCard
+                variant="error"
+                outerPadding={1}
+                innerPadding={1}
+                title={t("loadFailed")}
+              />
+            ) : (
+              <Section height="auto" className="min-h-40">
+                <IconLoader />
+              </Section>
+            )}
+            {error && (
+              <Section role="alert" height="auto" alignItems="stretch">
+                <MessageCard
+                  variant="error"
+                  outerPadding={1}
+                  innerPadding={1}
+                  title={error}
+                />
+              </Section>
+            )}
+          </>
+        ),
+        footer: (
+          <>
+            <Button prominence="secondary" disabled={packing} onClick={onClose}>
+              {uploadCopy("cancel")}
+            </Button>
+            <Button
+              disabled={packing || files === null || files.length === 0}
+              onClick={() => files && void preview(files)}
+            >
+              {t("continue")}
+            </Button>
+          </>
+        ),
+      }}
+    />
+  );
+}

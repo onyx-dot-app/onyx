@@ -17008,7 +17008,8 @@
           "share": "共有",
           "menu": "その他の操作",
           "uploadVersion": "新しいバージョンをアップロード",
-          "remove": "プラグインを削除"
+          "remove": "プラグインを削除",
+          "editFiles": "ファイルを編集"
         },
         "remove": {
           "entityType": "プラグイン",
@@ -17132,8 +17133,10 @@
       "requirements": {
         "title": "Onyx はプラグインの次の部分を使用します:",
         "skills": "skills/'<name>'/SKILL.md 内のスキル",
+        "commands": "commands/'<name>'.md のコマンド。command-'<name>' という名前のスキルとして読み込まれます",
         "mcp": ".mcp.json または plugin.json 内の MCP サーバー",
-        "other": "Onyx はコマンド、エージェント、フック、その他の部分を使用しません。"
+        "hooks": "hooks/hooks.json または plugin.json のフック。Onyx が実行するイベントと種類が対象です",
+        "other": "Onyx はエージェント、LSP サーバー、出力スタイルなどの他の部分を使いません。"
       },
       "skillOnly": {
         "title": "このアップロードはスキルです",
@@ -17178,7 +17181,8 @@
       "saved": {
         "newPlugin": "{name} を追加しました。",
         "newVersion": "{name} を Onyx バージョン {version} に更新しました。",
-        "unchanged": "変更はありません。{name} はすでに Onyx バージョン {version} です。"
+        "unchanged": "変更はありません。{name} はすでに Onyx バージョン {version} です。",
+        "newVersionUnpublished": "{name} を Onyx バージョン {version} として保存しました。組織はまだバージョン {published} を使っています。バージョンタブで更新を公開してください。"
       }
     },
     "turnOn": {
@@ -17422,6 +17426,36 @@
       "button": "ポリシー",
       "title": "ポリシー",
       "description": "これらの設定はスキルとプラグインに適用されます。公開と共有ができるユーザー、既定のアクセス、実行するプラグインフックを設定します。"
+    },
+    "editor": {
+      "title": "プラグインを作成",
+      "editTitle": "ファイルを編集",
+      "description": "プラグインのファイルを書きます。続行すると、保存の前に Onyx が使う内容を確認できます。",
+      "previewDescription": "Onyx が使う内容を確認して保存します。ファイルを変更するには戻ります。",
+      "back": "ファイルに戻る",
+      "continue": "続行",
+      "noManifest": "プラグインには plugin.json ファイルが必要です。例: .claude-plugin/plugin.json",
+      "manifestInvalid": "plugin.json が JSON オブジェクトではありません。ここで名前と説明を編集するには、ファイルを修正してください。",
+      "files": "ファイル",
+      "fields": {
+        "name": "プラグイン名",
+        "description": "説明"
+      },
+      "addFile": {
+        "path": "ファイルパス",
+        "placeholder": "例: skills/review/SKILL.md",
+        "button": "ファイルを追加",
+        "errors": {
+          "invalid": "skills/review/SKILL.md のようなパスを入力してください。空の部分と「..」は使えません。",
+          "duplicate": "このパスのファイルは既にあります。",
+          "reserved": "onyx-commands フォルダーは Onyx が書き込みます。別のフォルダーを選んでください。"
+        }
+      },
+      "empty": "ファイルを追加して始めます。",
+      "fileText": "{path} のテキスト",
+      "notText": "このファイルはテキストではないか、1 MB を超えています。保存してもそのまま残ります。",
+      "loadFailed": "このプラグインのファイルを読み込めませんでした。",
+      "packFailed": "ファイルを準備できませんでした。"
     }
   },
   "integrations": {
@@ -17472,7 +17506,8 @@
         "upload": "スキルをアップロード",
         "create": "スキルを作成",
         "uploadPlugin": "プラグインをアップロード",
-        "marketplace": "マーケットプレイスを追加"
+        "marketplace": "マーケットプレイスを追加",
+        "createPlugin": "プラグインを作成"
       },
       "source": {
         "from": "{name} から"

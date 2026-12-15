@@ -1,5 +1,11 @@
 import { BlobWriter, TextReader, ZipWriter } from "@zip.js/zip.js";
-import { pluginUploadKind } from "@/lib/plugins/upload";
+import {
+  editorManifest,
+  manifestField,
+  pluginUploadKind,
+  starterPluginFiles,
+  withManifestField,
+} from "@/lib/plugins/upload";
 
 async function zip(paths: string[]): Promise<File> {
   const writer = new ZipWriter(new BlobWriter("application/zip"), {
@@ -32,4 +38,56 @@ test("a SKILL.md upload is a skill", async () => {
       source: "skill-md",
     })
   ).toBe("skill");
+});
+
+describe("the plugin editor's plugin.json", () => {
+  const manifest =
+    '{"name": "kit", "version": "1.0.0", "author": {"name": "Ops"}}';
+
+  test("the first manifest path that the files have as text is the plugin.json", () => {
+    expect(
+      editorManifest([
+        { path: "plugin.json", text: "{}" },
+        { path: ".claude-plugin/plugin.json", text: manifest },
+      ])?.path
+    ).toBe(".claude-plugin/plugin.json");
+    expect(
+      editorManifest([{ path: "skills/a/SKILL.md", text: "" }])
+    ).toBeNull();
+    expect(
+      editorManifest([{ path: "plugin.json", data: new Blob(["{}"]) }])
+    ).toBeNull();
+  });
+
+  test("a field reads as a string, empty when the manifest lacks it", () => {
+    expect(manifestField(manifest, "name")).toBe("kit");
+    expect(manifestField(manifest, "description")).toBe("");
+  });
+
+  test("a set field keeps the other fields of the manifest", () => {
+    const next = withManifestField(manifest, "description", "Ops helpers.");
+    expect(next && JSON.parse(next)).toEqual({
+      name: "kit",
+      version: "1.0.0",
+      author: { name: "Ops" },
+      description: "Ops helpers.",
+    });
+  });
+
+  test.each(["{", "[]", '"kit"', "null"])(
+    "a manifest of %s has no fields to edit",
+    (text) => {
+      expect(manifestField(text, "name")).toBeNull();
+      expect(withManifestField(text, "name", "kit")).toBeNull();
+    }
+  );
+
+  test("the starter files are a plugin.json and one skill", () => {
+    const files = starterPluginFiles();
+    expect(files.map((file) => file.path)).toEqual([
+      ".claude-plugin/plugin.json",
+      "skills/my-skill/SKILL.md",
+    ]);
+    expect(editorManifest(files)).not.toBeNull();
+  });
 });

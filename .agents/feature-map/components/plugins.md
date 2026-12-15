@@ -255,8 +255,15 @@ Group or user restriction needs EE.
   (`lib/plugins/support.ts:isPartlySupported`: unused parts, local stdio MCP
   servers, skipped hook entries); the Overview's "Not used in Onyx" lists
   them. The add-marketplace form has a button that fills in Anthropic's
-  `anthropics/claude-plugins-official`. Its Add menu has Upload plugin and Add
-  marketplace, with no Create a skill. On the tab, Upload plugin opens the
+  `anthropics/claude-plugins-official`. Its Add menu has Upload plugin, Create a plugin and Add
+  marketplace, with no Create a skill. Create a plugin opens the file editor
+  (`sections/plugins/ComposePluginForm.tsx` with
+  `sections/plugins/PluginFileEditor.tsx`) at `?create=files`: the files as
+  text, the name and description of plugin.json as fields, then the upload
+  form's preview and save on a ZIP that the browser packs
+  (`lib/skills/bundleUpload.ts:packageBundleFiles`). Edit Files on a plugin
+  page opens it at `?upload=files` on the files of the current version, read
+  from the version's bundle without the generated `onyx-commands` folder. On the tab, Upload plugin opens the
   upload form (`sections/plugins/UploadPluginForm.tsx` through `sections/plugins/UploadPluginFlow.tsx`) as a
   subpage at `?create=` (`lib/customize/paths.ts:createPluginHref`) under a
   back link to the Plugins list, on both panels. Upload New Version opens the

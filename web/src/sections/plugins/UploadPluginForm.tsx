@@ -51,10 +51,21 @@ type UploadStep =
       takenNames: string[];
     };
 
+/** A bundle that the file editor made, in place of a picked file. */
+export interface ComposedBundle {
+  bundle: PreparedSkillBundle;
+  /** The page title while the preview shows. */
+  title: string;
+  /** Goes back to the files, which the editor keeps. */
+  onBack: () => void;
+}
+
 interface UploadPluginFormProps {
   /** Upload a new version of this plugin instead of the plugin that the
    * manifest name picks. */
   pluginId?: string;
+  /** Previews and saves this bundle. The form then has no file picker. */
+  composed?: ComposedBundle;
   onClose: () => void;
   onContinueSkill: (draft: SkillCreationDraft) => void;
   onSaved: (result: PluginUploadResult, needsAttention: boolean) => void;
@@ -235,12 +246,14 @@ export function UploadPluginForm({
   onContinueSkill,
   onSaved,
   pluginId,
+  composed,
   page,
 }: UploadPluginFormProps) {
   const t = useTranslations("plugins.upload");
+  const editorCopy = useTranslations("plugins.editor");
   const [state, setState] = useState<UploadStep>({
     step: "pick",
-    bundle: null,
+    bundle: composed?.bundle ?? null,
   });
   const [busy, setBusy] = useState<"read" | "save" | null>(null);
   const [preparing, setPreparing] = useState(false);
@@ -254,13 +267,29 @@ export function UploadPluginForm({
     };
   }, []);
 
+  // The editor's bundle is read once, when the form opens on it.
+  const composedBundle = composed?.bundle;
+  const readComposed = useRef(false);
+  useEffect(() => {
+    if (!composedBundle || readComposed.current) return;
+    readComposed.current = true;
+    void read(composedBundle, false);
+  });
+
   function failure(caught: Error | null, fallback: string): string {
     if (caught instanceof FetchError)
       return fetchErrorDetail(caught) ?? fallback;
     return caught?.message || fallback;
   }
 
+  // The name that the user typed for a taken name. Save as a New Plugin
+  // reads the bundle again, and turning it on again brings the name back.
+  const typedName = useRef<Pick<PluginStep, "name" | "takenNames"> | null>(
+    null
+  );
+
   async function read(bundle: PreparedSkillBundle, saveAsNew: boolean) {
+    const typed = typedName.current;
     setBusy("read");
     setError(null);
     try {
@@ -273,16 +302,21 @@ export function UploadPluginForm({
         pluginId,
       });
       const { target } = preview;
+      const takenNames =
+        target.kind === "new_plugin" && target.name_taken
+          ? [target.plugin_name]
+          : [];
+      const keepsTyped =
+        typed !== null &&
+        takenNames.length > 0 &&
+        typed.takenNames.includes(target.plugin_name);
       setState({
         step: "plugin",
         bundle,
         preview,
         saveAsNew,
-        name: target.plugin_name,
-        takenNames:
-          target.kind === "new_plugin" && target.name_taken
-            ? [target.plugin_name]
-            : [],
+        name: keepsTyped ? typed.name : target.plugin_name,
+        takenNames: keepsTyped ? typed.takenNames : takenNames,
       });
     } catch (caught) {
       setState({ step: "pick", bundle });
@@ -324,11 +358,13 @@ export function UploadPluginForm({
     } catch (caught) {
       const taken = takenPluginName(caught);
       if (taken !== null && step.preview.target.kind === "new_plugin") {
-        setState({
+        const next = {
           ...step,
           name: taken,
           takenNames: [...step.takenNames, taken],
-        });
+        };
+        typedName.current = next;
+        setState(next);
         return;
       }
       setError(
@@ -351,41 +387,72 @@ export function UploadPluginForm({
       canLeave={() => !disabled}
       parts={{
         // The preview names the target; before it, the page it opened from.
-        title: (
-          state.step === "plugin"
-            ? state.preview.target.kind === "new_version"
-            : pluginId
-        )
-          ? t("versionTitle")
-          : t("title"),
-        description: t("description"),
+        title: composed
+          ? composed.title
+          : (
+                state.step === "plugin"
+                  ? state.preview.target.kind === "new_version"
+                  : pluginId
+              )
+            ? t("versionTitle")
+            : t("title"),
+        description: composed
+          ? editorCopy("previewDescription")
+          : t("description"),
         body: (
           <>
-            <SkillBundlePicker
-              value={state.bundle}
-              compact={state.step !== "pick"}
-              disabled={disabled}
-              allowPlugin
-              busyLabel={busy === "read" ? t("reading") : undefined}
-              onPreparingChange={setPreparing}
-              onChange={(next) => {
-                if (mounted.current) void read(next, false);
-              }}
-              onError={(message) => {
-                setState({ step: "pick", bundle: null });
-                setError(message);
-              }}
-            />
-            {state.step === "pick" && (
+            {composed ? (
+              busy === "read" && (
+                <Text as="p" font="secondary-body" color="text-03">
+                  {t("reading")}
+                </Text>
+              )
+            ) : (
+              <SkillBundlePicker
+                value={state.bundle}
+                compact={state.step !== "pick"}
+                disabled={disabled}
+                allowPlugin
+                busyLabel={busy === "read" ? t("reading") : undefined}
+                onPreparingChange={setPreparing}
+                onChange={(next) => {
+                  typedName.current = null;
+                  if (mounted.current) void read(next, false);
+                }}
+                onError={(message) => {
+                  setState({ step: "pick", bundle: null });
+                  setError(message);
+                }}
+              />
+            )}
+            {/* Next to the picker, where the user looks after a drop. */}
+            {error && (
+              <Section role="alert" height="auto" alignItems="stretch">
+                <MessageCard
+                  variant="error"
+                  outerPadding={1}
+                  innerPadding={1}
+                  title={error}
+                />
+              </Section>
+            )}
+            {state.step === "pick" && !composed && (
               <Section gap={1} alignItems="stretch" height="auto">
                 <Text as="p" font="main-ui-body" color="text-02">
                   {t("requirements.title")}
                 </Text>
-                {(["skills", "mcp", "other"] as const).map((part) => (
-                  <Text key={part} as="p" font="secondary-body" color="text-03">
-                    {t(`requirements.${part}`)}
-                  </Text>
-                ))}
+                {(["skills", "commands", "mcp", "hooks", "other"] as const).map(
+                  (part) => (
+                    <Text
+                      key={part}
+                      as="p"
+                      font="secondary-body"
+                      color="text-03"
+                    >
+                      {t(`requirements.${part}`)}
+                    </Text>
+                  )
+                )}
               </Section>
             )}
             {state.step === "skill" && (
@@ -401,19 +468,15 @@ export function UploadPluginForm({
               <PluginPreview
                 step={state}
                 busy={disabled}
-                onChange={setState}
+                onChange={(next) => {
+                  typedName.current = next;
+                  setState(next);
+                }}
                 onSaveAsNewChange={(saveAsNew) => {
                   setState({ ...state, saveAsNew });
                   void read(state.bundle, saveAsNew);
                 }}
               />
-            )}
-            {error && (
-              <Section role="alert" height="auto" alignItems="start">
-                <Text as="p" font="secondary-body" color="status-error-05">
-                  {error}
-                </Text>
-              </Section>
             )}
           </>
         ),
@@ -426,6 +489,15 @@ export function UploadPluginForm({
             >
               {t("cancel")}
             </Button>
+            {composed && (
+              <Button
+                prominence="secondary"
+                disabled={disabled}
+                onClick={composed.onBack}
+              >
+                {editorCopy("back")}
+              </Button>
+            )}
             {state.step === "skill" ? (
               <Button
                 disabled={disabled}

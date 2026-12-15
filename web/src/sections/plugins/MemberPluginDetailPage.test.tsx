@@ -432,6 +432,7 @@ test("the owner shares, uploads a new version and deletes the plugin from its pa
   expect(
     await screen.findByRole("menuitem", { name: "Upload New Version" })
   ).toBeInTheDocument();
+  expect(screen.getByRole("menuitem", { name: "Edit Files" })).toBeVisible();
   await user.click(screen.getByRole("menuitem", { name: "Delete Plugin" }));
   const dialog = await screen.findByRole("dialog");
   await user.click(within(dialog).getByRole("button", { name: "Delete" }));

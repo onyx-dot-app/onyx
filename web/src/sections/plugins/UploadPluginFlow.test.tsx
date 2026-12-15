@@ -29,6 +29,13 @@ const saved: PluginUploadResult = {
   unchanged: false,
 };
 
+let mockResult: PluginUploadResult = saved;
+jest.mock("@/sections/plugins/ComposePluginForm", () => ({
+  __esModule: true,
+  default: ({ editing }: { editing?: { versionId: string } }) => (
+    <p>File editor on {editing?.versionId ?? "starter files"}</p>
+  ),
+}));
 jest.mock("@/sections/plugins/UploadPluginForm", () => ({
   __esModule: true,
   UploadPluginForm: ({
@@ -36,13 +43,70 @@ jest.mock("@/sections/plugins/UploadPluginForm", () => ({
   }: {
     onSaved: (result: PluginUploadResult, needsAttention: boolean) => void;
   }) => (
-    <button type="button" onClick={() => onSaved(saved, false)}>
+    <button type="button" onClick={() => onSaved(mockResult, false)}>
       Save
     </button>
   ),
 }));
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  mockResult = saved;
+  jest.restoreAllMocks();
+});
+
+test("a new version of a published plugin says that the organization still runs the published one", async () => {
+  mockResult = {
+    ...saved,
+    target: {
+      kind: "new_version",
+      plugin_id: "kit",
+      plugin_name: "review-kit",
+      version_number: 3,
+      name_taken: false,
+    },
+    plugin: customFixture({
+      id: "kit",
+      name: "review-kit",
+      kind: "plugin",
+      current_version_number: 3,
+      published_version_number: 2,
+    }),
+  };
+  const info = jest.spyOn(toast, "info");
+  const success = jest.spyOn(toast, "success");
+  render(
+    <UploadPluginFlow pluginId="kit" onClose={jest.fn()} page={{ trail: [] }} />
+  );
+
+  await setupUser().click(screen.getByRole("button", { name: "Save" }));
+
+  expect(info).toHaveBeenCalledWith(
+    "Saved review-kit as Onyx version 3. The organization still runs version 2. Publish the update on the Versions tab."
+  );
+  expect(success).not.toHaveBeenCalled();
+});
+
+test("the editor opens on the starter files, or on the files of a version", () => {
+  const { unmount } = render(
+    <UploadPluginFlow
+      editor={{ versionId: null }}
+      onClose={jest.fn()}
+      page={{ trail: [] }}
+    />
+  );
+  expect(screen.getByText("File editor on starter files")).toBeVisible();
+  unmount();
+
+  render(
+    <UploadPluginFlow
+      pluginId="kit"
+      editor={{ versionId: "version-2" }}
+      onClose={jest.fn()}
+      page={{ trail: [] }}
+    />
+  );
+  expect(screen.getByText("File editor on version-2")).toBeVisible();
+});
 
 test("a saved plugin says that Onyx added it", async () => {
   const warning = jest.spyOn(toast, "warning");

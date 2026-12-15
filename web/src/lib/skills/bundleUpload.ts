@@ -393,6 +393,57 @@ function shownText(bytes: Uint8Array): string | null {
   }
 }
 
+/** One file of a bundle in a file editor. A file that is not text, or is
+ * larger than 1 MB, keeps its bytes and does not show. */
+export type BundleEditorFile =
+  | { path: string; text: string }
+  | { path: string; data: Blob };
+
+/** The files of a bundle ZIP for a file editor, sorted by path, without the
+ * paths that `skip` matches. */
+export async function readBundleFiles(
+  zip: Blob,
+  skip: (path: string) => boolean
+): Promise<BundleEditorFile[]> {
+  const { BlobReader, BlobWriter, Uint8ArrayWriter, ZipReader } =
+    await import("@zip.js/zip.js");
+  const reader = new ZipReader(new BlobReader(zip));
+  try {
+    const files: BundleEditorFile[] = [];
+    for (const entry of await reader.getEntries()) {
+      const path = entry.filename;
+      if (entry.directory || skip(path)) continue;
+      const text =
+        entry.uncompressedSize > SHOWN_FILE_MAX_BYTES
+          ? null
+          : shownText(await entry.getData(new Uint8ArrayWriter()));
+      files.push(
+        text === null
+          ? { path, data: await entry.getData(new BlobWriter()) }
+          : { path, text }
+      );
+    }
+    return files.sort((left, right) => left.path.localeCompare(right.path));
+  } finally {
+    await reader.close();
+  }
+}
+
+/** A bundle ZIP of a file editor's files. */
+export async function packageBundleFiles(
+  archiveName: string,
+  files: readonly BundleEditorFile[]
+): Promise<PreparedSkillBundle> {
+  const file = await packageFiles(
+    archiveName,
+    files.map((item) => ({
+      path: item.path,
+      file: new File(["text" in item ? item.text : item.data], item.path),
+    }))
+  );
+  return { file, displayName: archiveName, source: "zip" };
+}
+
 /** The text of the file at `path` in an upload. Null when the upload has no
  * such file, or the file is not text or is larger than 1 MB. */
 export async function readUploadedFileText(

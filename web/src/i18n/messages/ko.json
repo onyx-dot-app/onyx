@@ -17008,7 +17008,8 @@
           "share": "공유",
           "menu": "추가 작업",
           "uploadVersion": "새 버전 업로드",
-          "remove": "플러그인 삭제"
+          "remove": "플러그인 삭제",
+          "editFiles": "파일 편집"
         },
         "remove": {
           "entityType": "플러그인",
@@ -17132,8 +17133,10 @@
       "requirements": {
         "title": "Onyx는 플러그인의 다음 부분을 사용합니다:",
         "skills": "skills/'<name>'/SKILL.md의 스킬",
+        "commands": "commands/'<name>'.md의 명령. command-'<name>'이라는 스킬로 불러옵니다",
         "mcp": ".mcp.json 또는 plugin.json의 MCP 서버",
-        "other": "Onyx는 명령, 에이전트, 훅 및 기타 부분을 사용하지 않습니다."
+        "hooks": "hooks/hooks.json 또는 plugin.json의 훅. Onyx가 실행하는 이벤트와 유형만 해당합니다",
+        "other": "Onyx는 에이전트, LSP 서버, 출력 스타일 등 다른 부분을 사용하지 않습니다."
       },
       "skillOnly": {
         "title": "이 업로드는 스킬입니다",
@@ -17178,7 +17181,8 @@
       "saved": {
         "newPlugin": "{name}을(를) 추가했습니다.",
         "newVersion": "{name}을(를) Onyx 버전 {version}(으)로 업데이트했습니다.",
-        "unchanged": "변경 사항이 없습니다. {name}은(는) 이미 Onyx 버전 {version}입니다."
+        "unchanged": "변경 사항이 없습니다. {name}은(는) 이미 Onyx 버전 {version}입니다.",
+        "newVersionUnpublished": "{name}을(를) Onyx 버전 {version}(으)로 저장했습니다. 조직은 아직 버전 {published}을(를) 사용합니다. 버전 탭에서 업데이트를 게시하세요."
       }
     },
     "turnOn": {
@@ -17422,6 +17426,36 @@
       "button": "정책",
       "title": "정책",
       "description": "이 설정은 스킬과 플러그인에 적용됩니다. 게시하고 공유하는 사용자, 기본 액세스, 실행할 플러그인 훅을 정합니다."
+    },
+    "editor": {
+      "title": "플러그인 만들기",
+      "editTitle": "파일 편집",
+      "description": "플러그인의 파일을 작성합니다. 계속하면 저장하기 전에 Onyx가 사용할 내용을 볼 수 있습니다.",
+      "previewDescription": "Onyx가 사용할 내용을 확인한 뒤 저장합니다. 파일을 바꾸려면 돌아갑니다.",
+      "back": "파일로 돌아가기",
+      "continue": "계속",
+      "noManifest": "플러그인에는 plugin.json 파일이 필요합니다. 예: .claude-plugin/plugin.json",
+      "manifestInvalid": "plugin.json이 JSON 객체가 아닙니다. 여기에서 이름과 설명을 편집하려면 파일을 고치세요.",
+      "files": "파일",
+      "fields": {
+        "name": "플러그인 이름",
+        "description": "설명"
+      },
+      "addFile": {
+        "path": "파일 경로",
+        "placeholder": "예: skills/review/SKILL.md",
+        "button": "파일 추가",
+        "errors": {
+          "invalid": "skills/review/SKILL.md 같은 경로를 입력하세요. 빈 부분과 ‘..’은 쓸 수 없습니다.",
+          "duplicate": "이 경로의 파일이 이미 있습니다.",
+          "reserved": "onyx-commands 폴더는 Onyx가 직접 씁니다. 다른 폴더를 선택하세요."
+        }
+      },
+      "empty": "파일을 추가해 시작하세요.",
+      "fileText": "{path}의 텍스트",
+      "notText": "이 파일은 텍스트가 아니거나 1MB보다 큽니다. 저장해도 그대로 유지됩니다.",
+      "loadFailed": "이 플러그인의 파일을 불러올 수 없습니다.",
+      "packFailed": "파일을 준비할 수 없습니다."
     }
   },
   "integrations": {
@@ -17472,7 +17506,8 @@
         "upload": "스킬 업로드",
         "create": "스킬 만들기",
         "uploadPlugin": "플러그인 업로드",
-        "marketplace": "마켓플레이스 추가"
+        "marketplace": "마켓플레이스 추가",
+        "createPlugin": "플러그인 만들기"
       },
       "source": {
         "from": "{name}에서"

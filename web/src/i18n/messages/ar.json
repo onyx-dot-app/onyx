@@ -17008,7 +17008,8 @@
           "share": "مشاركة",
           "menu": "إجراءات أخرى",
           "uploadVersion": "تحميل إصدار جديد",
-          "remove": "حذف المكوّن الإضافي"
+          "remove": "حذف المكوّن الإضافي",
+          "editFiles": "تعديل الملفات"
         },
         "remove": {
           "entityType": "المكوّن الإضافي",
@@ -17132,8 +17133,10 @@
       "requirements": {
         "title": "يستخدم Onyx هذه الأجزاء من الإضافة:",
         "skills": "المهارات في skills/'<name>'/SKILL.md",
+        "commands": "الأوامر في commands/'<name>'.md، وتُحمَّل كمهارات باسم command-'<name>'",
         "mcp": "خوادم MCP في ‎.mcp.json أو plugin.json",
-        "other": "لا يستخدم Onyx الأوامر أو الوكلاء أو الخطافات أو الأجزاء الأخرى."
+        "hooks": "الخطافات في hooks/hooks.json أو plugin.json، للأحداث والأنواع التي تشغّلها Onyx",
+        "other": "لا تستخدم Onyx الوكلاء ولا خوادم LSP ولا أنماط الإخراج ولا الأجزاء الأخرى."
       },
       "skillOnly": {
         "title": "هذا الملف المرفوع مهارة",
@@ -17178,7 +17181,8 @@
       "saved": {
         "newPlugin": "تمت إضافة {name}.",
         "newVersion": "تم تحديث {name} إلى إصدار Onyx {version}.",
-        "unchanged": "لا توجد تغييرات. {name} بالفعل على إصدار Onyx {version}."
+        "unchanged": "لا توجد تغييرات. {name} بالفعل على إصدار Onyx {version}.",
+        "newVersionUnpublished": "حُفظت {name} كإصدار Onyx رقم {version}. ما زالت المؤسسة تستخدم الإصدار {published}. انشر التحديث في تبويب الإصدارات."
       }
     },
     "turnOn": {
@@ -17422,6 +17426,36 @@
       "button": "السياسة",
       "title": "السياسة",
       "description": "تنطبق هذه الإعدادات على المهارات والإضافات: من ينشرها ويشاركها، ووصولها الافتراضي، وأي خطافات الإضافات تعمل."
+    },
+    "editor": {
+      "title": "إنشاء إضافة",
+      "editTitle": "تعديل الملفات",
+      "description": "اكتب ملفات الإضافة. تابع لترى ما ستستخدمه Onyx قبل الحفظ.",
+      "previewDescription": "تحقق مما ستستخدمه Onyx ثم احفظ. ارجع لتغيير الملفات.",
+      "back": "العودة إلى الملفات",
+      "continue": "متابعة",
+      "noManifest": "تحتاج الإضافة إلى ملف plugin.json، مثل ‎.claude-plugin/plugin.json.",
+      "manifestInvalid": "ملف plugin.json ليس كائن JSON. أصلحه في الملف لتعديل الاسم والوصف هنا.",
+      "files": "الملفات",
+      "fields": {
+        "name": "اسم الإضافة",
+        "description": "الوصف"
+      },
+      "addFile": {
+        "path": "مسار الملف",
+        "placeholder": "مثال: skills/review/SKILL.md",
+        "button": "إضافة ملف",
+        "errors": {
+          "invalid": "اكتب مسارًا مثل skills/review/SKILL.md، بلا أجزاء فارغة وبلا «..».",
+          "duplicate": "يوجد ملف بهذا المسار.",
+          "reserved": "تكتب Onyx مجلد onyx-commands بنفسها. اختر مجلدًا آخر."
+        }
+      },
+      "empty": "أضف ملفًا للبدء.",
+      "fileText": "نص {path}",
+      "notText": "هذا الملف ليس نصًا أو أكبر من 1 ميغابايت. يبقى كما هو عند الحفظ.",
+      "loadFailed": "تعذّر تحميل ملفات هذه الإضافة.",
+      "packFailed": "تعذّر تجهيز الملفات."
     }
   },
   "integrations": {
@@ -17472,7 +17506,8 @@
         "upload": "رفع مهارة",
         "create": "إنشاء مهارة",
         "uploadPlugin": "رفع إضافة",
-        "marketplace": "إضافة سوق"
+        "marketplace": "إضافة سوق",
+        "createPlugin": "إنشاء إضافة"
       },
       "source": {
         "from": "من {name}"

@@ -29,6 +29,7 @@ import {
   pluginsHref,
   uploadPluginVersionHref,
   CUSTOMIZE_SUBVIEW_PARAMS,
+  PLUGIN_FILE_EDITOR,
 } from "@/lib/customize/paths";
 import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
 import type { MemberPluginEntry } from "@/lib/plugins/directory";
@@ -104,7 +105,8 @@ export default function CustomizePluginsPage() {
   const marketplacesView = parseMarketplacesView(
     searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.marketplaces)
   );
-  const creating = searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.create) !== null;
+  const createSource = searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.create);
+  const creating = createSource !== null;
   // The publish requests and Default Access take an organization-wide plugin
   // manager, and only the admin panel has these pages.
   const { isGlobalHolder: isOrganizationManager } = usePermissionAuthority(
@@ -134,6 +136,9 @@ export default function CustomizePluginsPage() {
     <AddSkillMenu
       upload="plugin"
       onUploadPlugin={uploadPlugin}
+      onCreatePlugin={() =>
+        navigation.go(createPluginHref(panel, PLUGIN_FILE_EDITOR))
+      }
       onAddMarketplace={addMarketplace}
     />
   );
@@ -208,6 +213,9 @@ export default function CustomizePluginsPage() {
   if (creating && canCreate)
     return (
       <UploadPluginFlow
+        editor={
+          createSource === PLUGIN_FILE_EDITOR ? { versionId: null } : undefined
+        }
         onClose={() => navigation.go(pluginsHref(panel))}
         page={{ back: <BackLink {...pluginsBack} /> }}
       />

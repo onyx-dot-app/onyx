@@ -100,19 +100,27 @@ export const CUSTOMIZE_SUBVIEW_PARAMS = {
   policy: "policy",
 } as const;
 
-/** The upload page of a Plugins page. */
+/** How a plugin's files come in: an uploaded file (empty), or the file
+ * editor. The value of the `create` and `upload` search parameters. */
+export type PluginFilesSource = "" | typeof PLUGIN_FILE_EDITOR;
+export const PLUGIN_FILE_EDITOR = "files";
+
+/** The upload page of a Plugins page, or its file editor. */
 export function createPluginHref(
-  panel: CustomizePanel
-): `${ReturnType<typeof pluginsHref>}?${typeof CUSTOMIZE_SUBVIEW_PARAMS.create}=` {
-  return `${pluginsHref(panel)}?${CUSTOMIZE_SUBVIEW_PARAMS.create}=`;
+  panel: CustomizePanel,
+  source: PluginFilesSource = ""
+): `${ReturnType<typeof pluginsHref>}?${typeof CUSTOMIZE_SUBVIEW_PARAMS.create}=${PluginFilesSource}` {
+  return `${pluginsHref(panel)}?${CUSTOMIZE_SUBVIEW_PARAMS.create}=${source}`;
 }
 
-/** The upload of a new version of a plugin, on the plugin's page. */
+/** A new version of a plugin, on the plugin's page: an upload, or the file
+ * editor on the files of the current version. */
 export function uploadPluginVersionHref(
   pluginId: string,
-  panel: CustomizePanel
-): `${PluginPagePath}?upload=` {
-  return `${pluginHref(pluginId, undefined, panel)}?upload=`;
+  panel: CustomizePanel,
+  source: PluginFilesSource = ""
+): `${PluginPagePath}?upload=${PluginFilesSource}` {
+  return `${pluginHref(pluginId, undefined, panel)}?upload=${source}`;
 }
 
 /** The publish requests page or the policy page of the admin Plugins page. */

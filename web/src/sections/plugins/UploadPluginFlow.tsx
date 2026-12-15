@@ -14,19 +14,26 @@ import { useRefreshPluginLists } from "@/lib/skills/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { PluginUploadResult } from "@/lib/skills/api";
 import type { CreatePageChrome } from "@/sections/customize/CustomizePanel";
+import { isCustomSkill } from "@/lib/plugins/directory";
+import { hasUnpublishedChanges } from "@/lib/skills/sharing";
+import ComposePluginForm from "@/sections/plugins/ComposePluginForm";
 import { UploadPluginForm } from "@/sections/plugins/UploadPluginForm";
 
 interface UploadPluginFlowProps {
   /** Upload a new version of this plugin. */
   pluginId?: string;
+  /** Write the files in the editor instead of an upload. For a new version
+   * the editor starts from the files of `versionId`. */
+  editor?: { versionId: string | null };
   onClose: () => void;
   page: CreatePageChrome;
 }
 
-/** The plugin upload page. After a save it shows the result and opens the
- * plugin page. */
+/** The plugin upload page, or the file editor. After a save it shows the
+ * result and opens the plugin page. */
 export default function UploadPluginFlow({
   pluginId,
+  editor,
   onClose,
   page,
 }: UploadPluginFlowProps) {
@@ -35,42 +42,56 @@ export default function UploadPluginFlow({
   const navigation = useNavigation();
   const revalidate = useRefreshPluginLists();
   const { mutate } = useSWRConfig();
+  const handlers = {
+    onClose,
+    page,
+    onContinueSkill: (draft: SkillCreationDraft) => {
+      navigation.go(newSkillHref(stageSkillCreationDraft(draft), panel), {
+        replace: true,
+      });
+    },
+    onSaved: (
+      { target, plugin, unchanged }: PluginUploadResult,
+      needsAttention: boolean
+    ) => {
+      revalidate();
+      // The plugin page can be open already, and the navigation below then
+      // keeps it, so refresh its detail and versions here.
+      void mutate(SWR_KEYS.userSkill(plugin.id));
+      void mutate(SWR_KEYS.pluginVersions(plugin.id));
+      const values = {
+        name: target.plugin_name,
+        version: target.version_number,
+      };
+      if (unchanged) {
+        toast.info(uploadCopy("saved.unchanged", values));
+      } else if (target.kind === "new_plugin") {
+        toast.success(uploadCopy("saved.newPlugin", values));
+      } else if (isCustomSkill(plugin) && hasUnpublishedChanges(plugin)) {
+        // The organization runs the published version until a publish.
+        toast.info(
+          uploadCopy("saved.newVersionUnpublished", {
+            ...values,
+            published: plugin.published_version_number ?? 0,
+          })
+        );
+      } else {
+        toast.success(uploadCopy("saved.newVersion", values));
+      }
+      const tab = needsAttention ? "integrations" : undefined;
+      // Replace the upload page, so Back does not open it again.
+      navigation.go(pluginHref(plugin.id, tab, panel), { replace: true });
+    },
+  };
+  if (!editor) return <UploadPluginForm pluginId={pluginId} {...handlers} />;
   return (
-    <UploadPluginForm
-      pluginId={pluginId}
-      onClose={onClose}
-      page={page}
-      onContinueSkill={(draft: SkillCreationDraft) => {
-        navigation.go(newSkillHref(stageSkillCreationDraft(draft), panel), {
-          replace: true,
-        });
-      }}
-      onSaved={(
-        { target, plugin, unchanged }: PluginUploadResult,
-        needsAttention: boolean
-      ) => {
-        revalidate();
-        // The plugin page can be open already, and the navigation below then
-        // keeps it, so refresh its detail and versions here.
-        void mutate(SWR_KEYS.userSkill(plugin.id));
-        void mutate(SWR_KEYS.pluginVersions(plugin.id));
-        const values = {
-          name: target.plugin_name,
-          version: target.version_number,
-        };
-        if (unchanged) {
-          toast.info(uploadCopy("saved.unchanged", values));
-        } else {
-          toast.success(
-            target.kind === "new_version"
-              ? uploadCopy("saved.newVersion", values)
-              : uploadCopy("saved.newPlugin", values)
-          );
-        }
-        const tab = needsAttention ? "integrations" : undefined;
-        // Replace the upload page, so Back does not open it again.
-        navigation.go(pluginHref(plugin.id, tab, panel), { replace: true });
-      }}
+    <ComposePluginForm
+      editing={
+        pluginId && editor.versionId
+          ? { pluginId, versionId: editor.versionId }
+          : undefined
+      }
+      {...handlers}
     />
   );
 }

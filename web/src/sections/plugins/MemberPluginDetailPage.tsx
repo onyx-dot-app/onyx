@@ -24,6 +24,7 @@ import { IconLoader } from "@opal/loaders";
 import {
   SvgDownload,
   SvgEdit,
+  SvgFileText,
   SvgShare,
   SvgTrash,
   SvgUploadCloud,
@@ -52,6 +53,7 @@ import {
   pluginsHref,
   skillHref,
   uploadPluginVersionHref,
+  PLUGIN_FILE_EDITOR,
   type PluginPageTab,
 } from "@/lib/customize/paths";
 import { usePluginDetail } from "@/lib/plugins/hooks";
@@ -765,6 +767,16 @@ export default function MemberPluginDetailPage({
             onSelect: () =>
               navigation.go(uploadPluginVersionHref(pluginId, panel)),
           },
+          {
+            kind: "action" as const,
+            id: "edit-files",
+            icon: SvgFileText,
+            title: t("actions.editFiles"),
+            onSelect: () =>
+              navigation.go(
+                uploadPluginVersionHref(pluginId, panel, PLUGIN_FILE_EDITOR)
+              ),
+          },
         ]
       : []),
     ...(skill?.can_delete
@@ -804,6 +816,11 @@ export default function MemberPluginDetailPage({
     return (
       <UploadPluginFlow
         pluginId={pluginId}
+        editor={
+          searchParams.get("upload") === PLUGIN_FILE_EDITOR
+            ? { versionId: skill?.current_version_id ?? null }
+            : undefined
+        }
         onClose={() => navigation.go(base)}
         page={{ back: <BackLink to={base} label={entry.skill.name} /> }}
       />
@@ -947,7 +964,12 @@ export default function MemberPluginDetailPage({
               </Button>
             )}
             {menu.length > 0 && (
-              <MoreMenu header label={t("actions.menu")} items={menu} />
+              <MoreMenu
+                header
+                width={60}
+                label={t("actions.menu")}
+                items={menu}
+              />
             )}
           </>
         )

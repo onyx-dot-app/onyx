@@ -12,6 +12,7 @@ type AddSkillMenuProps =
   | {
       upload: "plugin";
       onUploadPlugin: () => void;
+      onCreatePlugin: () => void;
       onAddMarketplace: () => void;
     };
 
@@ -27,6 +28,13 @@ export default function AddSkillMenu(props: AddSkillMenuProps) {
             icon: SvgUploadCloud,
             title: t("uploadPlugin"),
             onSelect: props.onUploadPlugin,
+          },
+          {
+            kind: "action",
+            id: "create",
+            icon: SvgEdit,
+            title: t("createPlugin"),
+            onSelect: props.onCreatePlugin,
           },
           {
             kind: "action",
