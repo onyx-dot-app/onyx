@@ -1238,6 +1238,69 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       }
     });
   });
+  // Forms built from the elicit classes, for compatibility with Claude
+  // models, work without their own script: options toggle, an "other"
+  // option reveals its field, and the footer's buttons send the answers or
+  // the skip as the user's message.
+  function elicitAnswers(form) {
+    var parts = [];
+    form.querySelectorAll("[data-name]").forEach(function (field) {
+      var name = field.getAttribute("data-name");
+      var value = "";
+      if (field.classList.contains("elicit-pills")) {
+        value = Array.prototype.filter
+          .call(field.querySelectorAll(".elicit-pill"), function (pill) {
+            return pill.getAttribute("aria-pressed") === "true";
+          })
+          .map(function (pill) {
+            var other = pill.hasAttribute("data-other") && elicitOther(form, name);
+            return other && other.value.trim()
+              ? other.value.trim()
+              : pill.getAttribute("data-value") || pill.textContent.trim();
+          })
+          .join(", ");
+      } else if (/^(input|select|textarea)$/i.test(field.tagName) && field.type !== "file") {
+        value = String(field.value).replace(/\\s*\\n\\s*/g, " / ").trim();
+      }
+      var words = name.replace(/_text$/, "").replace(/_/g, " ").trim();
+      if (value) parts.push(words.charAt(0).toUpperCase() + words.slice(1) + ": " + value);
+    });
+    return parts.join(" · ");
+  }
+  function elicitOther(form, name) {
+    return Array.prototype.filter.call(form.querySelectorAll(".elicit-other"), function (field) {
+      return field.getAttribute("data-for") === name;
+    })[0];
+  }
+  document.addEventListener("click", function (event) {
+    var target = event.target && event.target.closest && event.target.closest(".elicit-pill, .elicit-submit, .elicit-skip");
+    var form = target && target.closest(".elicit");
+    if (!form) return;
+    if (target.classList.contains("elicit-pill")) {
+      var group = target.closest(".elicit-pills");
+      if (!group) return;
+      var multi = group.getAttribute("data-multi") === "true";
+      var pressed = target.getAttribute("aria-pressed") === "true";
+      if (!multi)
+        group.querySelectorAll(".elicit-pill").forEach(function (pill) {
+          pill.setAttribute("aria-pressed", "false");
+        });
+      target.setAttribute("aria-pressed", String(multi ? !pressed : true));
+      var other = elicitOther(form, group.getAttribute("data-name"));
+      if (other) other.hidden = !group.querySelector('.elicit-pill[data-other][aria-pressed="true"]');
+      return;
+    }
+    event.preventDefault();
+    var header = form.querySelector(".elicit-header");
+    var title = header ? header.textContent.trim() : "";
+    var body = target.classList.contains("elicit-skip")
+      ? "Skipped the form; go ahead with the defaults."
+      : elicitAnswers(form);
+    sendPrompt((title ? title + "\\n" : "") + body);
+  });
+  document.addEventListener("submit", function (event) {
+    if (event.target.closest && event.target.closest(".elicit")) event.preventDefault();
+  }, true);
   function sendPrompt(text) {
     if (!userActed) return;
     userActed = false;

@@ -49,6 +49,9 @@ export function partialWidgetMarkup(code: string): string {
 // tone.
 const TONES = Array.from({ length: 8 }, (_, i) => `.tone-${i + 1}`).join(", ");
 
+// The form header's icon: a document, drawn in the text colour.
+const FORM_ICON = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.3' stroke-linejoin='round'%3E%3Cpath d='M4 1.5h5.5L12.5 4.5v10h-8.5z'/%3E%3Cpath d='M6.5 8h4M6.5 10.5h4'/%3E%3C/svg%3E")`;
+
 // Colour ramps by name, for compatibility with Claude models: each takes the
 // nearest series colour and styles its direct children as a tone does.
 const RAMPS = {
@@ -159,6 +162,20 @@ ${Object.entries(RAMPS)
 :where(${RAMP_CLASSES}) > :where(text.ts, text ~ text) { fill: color-mix(in srgb, var(--tone) 80%, var(--color-text)); }
 :where(svg .node[onclick]) { cursor: pointer; transition: opacity 0.15s; }
 :where(svg .node[onclick]:hover) { opacity: 0.8; }
+:where(.elicit) { display: block; margin: 0; border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; }
+:where(.elicit-header) { display: flex; align-items: center; gap: 8px; padding: 16px 20px 4px; font-weight: 500; }
+:where(.elicit-header[data-icon])::before { content: ""; width: 16px; height: 16px; flex: none; background: currentColor; -webkit-mask: ${FORM_ICON} center / contain no-repeat; mask: ${FORM_ICON} center / contain no-repeat; }
+:where(.elicit-group) { display: grid; gap: 10px; padding: 16px 20px; }
+:where(.elicit-group + .elicit-group) { border-top: 1px solid var(--color-border); }
+:where(.elicit-question) { display: block; font-weight: 400; }
+:where(.elicit-pills) { display: flex; flex-wrap: wrap; gap: 8px; }
+:where(.elicit-pill) { font-weight: 400; border-radius: 10px; padding: 8px 14px; }
+:where(.elicit-pill[aria-pressed="true"]) { border-color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); }
+:where(.elicit-other, .elicit-textarea) { width: 100%; }
+:where(.elicit-footer) { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; border-top: 1px solid var(--color-border); }
+:where(.elicit-skip) { border-color: transparent; color: var(--color-text-muted); }
+:where(.elicit-submit) { color: var(--color-background); background: var(--color-text); border-color: transparent; }
+:where(.elicit-submit:hover) { background: var(--color-text); opacity: 0.85; }
 #onyx-arrow path { stroke: color-mix(in srgb, var(--color-text) 45%, var(--color-background)); stroke: context-stroke; }
 :where(button) { font: inherit; font-weight: 500; color: var(--color-text); background: transparent; border: 1px solid var(--color-border); border-radius: 8px; padding: 6px 14px; cursor: pointer; transition: background-color 0.15s, opacity 0.15s; }
 :where(button:hover) { background: var(--color-surface); }
