@@ -129,7 +129,7 @@ export default function ToolConnectCard({
   // The state in the chat decides: an app that the user cannot use is not
   // connected, even when its sign-in works. Only a sign-in that the card saw
   // answers by itself, so that opening a chat starts no turn; it answers
-  // once, and after a refusal the user can still choose Not now.
+  // once; after a refusal the user can answer Connect again or Not now.
   const connected =
     fresh && integration !== null && integration.access.state === "connected";
   const [sawNotConnected, setSawNotConnected] = useState(false);
@@ -226,7 +226,10 @@ export default function ToolConnectCard({
               >
                 {t("refresh.retry")}
               </Button>
-            ) : !fresh || (connected && sawNotConnected) ? null : connected ? (
+            ) : !fresh ||
+              (connected &&
+                sawNotConnected &&
+                error === null) ? null : connected ? (
               <Button
                 prominence="primary"
                 size="sm"

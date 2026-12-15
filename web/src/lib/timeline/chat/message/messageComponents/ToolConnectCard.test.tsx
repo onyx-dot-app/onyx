@@ -226,6 +226,30 @@ test("a refused answer shows its reason on the card", async () => {
   expect(logged).toHaveBeenCalled();
 });
 
+test("after a refused sign-in answer, Connect answers again", async () => {
+  jest.spyOn(console, "error").mockImplementation(() => {});
+  const accept = fetchSpy.getMockImplementation()!;
+  fetchSpy.mockImplementationOnce(
+    async () =>
+      new Response(JSON.stringify({ detail: "Another run is in progress" }), {
+        status: 400,
+      })
+  );
+  const user = setupUser();
+  renderCard();
+  await screen.findByRole("button", { name: "Connect Linear" });
+  mockIntegrations.current = [makeMemberIntegration(CONNECTED)];
+  act(() => mockReread.current());
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Another run is in progress"
+  );
+  fetchSpy.mockImplementation(accept);
+  await user.click(screen.getByRole("button", { name: "Connect" }));
+  await waitFor(() =>
+    expect(sentAnswers()).toEqual([["Connect"], ["Connect"]])
+  );
+});
+
 test("an offer of a catalog app that nobody set up links to its setup", async () => {
   renderCard({
     integration_id: null,
