@@ -19,6 +19,7 @@ from onyx.llm.multi_llm import LitellmLLM
 from onyx.tools.tool_implementations.widgets.shapes import WIDGET_SHAPES
 from onyx.tools.tool_implementations.widgets.widget_tools import ShowWidgetTool
 from onyx.tracing.flows import LLMFlow
+from tests.common.models import CI_ANTHROPIC_EAGER_STREAMING_MODEL
 from tests.utils.secret_names import TestSecret
 
 
@@ -29,7 +30,7 @@ def test_claude_streams_the_code_of_a_visual_while_it_writes_it(
     llm = LitellmLLM(
         api_key=test_secrets[TestSecret.ANTHROPIC_API_KEY],
         model_provider="anthropic",
-        model_name="claude-sonnet-5-5",
+        model_name=CI_ANTHROPIC_EAGER_STREAMING_MODEL,
         max_input_tokens=200000,
     )
     tool = ShowWidgetTool(1, WIDGET_SHAPES[ToolFamily.CLAUDE]).tool_definition()

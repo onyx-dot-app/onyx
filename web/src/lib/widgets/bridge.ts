@@ -9,7 +9,8 @@
  * - To the page: `ready` once the document has loaded, `size {height}` as
  *   the content resizes, `alive` every second, `leaving` when the document
  *   unloads, `error` for an uncaught error or rejection, and
- *   `prompt {text}` from `window.onyx.sendPrompt`.
+ *   `prompt {text}` from `window.onyx.sendPrompt`, once per user action
+ *   in the frame.
  * - From the page, accepted only from the window that was its parent when
  *   the script ran: `theme {mode, variables}` sets the variables on `:root`
  *   and calls the `window.onyx.onThemeChange` callbacks; `render {code,
@@ -1117,6 +1118,18 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   // which cannot stop them.
   window.addEventListener("pagehide", leave, true);
   window.addEventListener("beforeunload", leave, true);
+  // Each user action in the frame allows one prompt. Events that a script
+  // dispatches are not trusted, so the visual's code cannot make one.
+  var userActed = false;
+  ["pointerdown", "keydown"].forEach(function (type) {
+    window.addEventListener(
+      type,
+      function (event) {
+        if (event.isTrusted) userActed = true;
+      },
+      true
+    );
+  });
   window.addEventListener("message", function (event) {
     var data = event.data;
     if (event.source !== parentWindow || !data) return;
@@ -1175,6 +1188,8 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       },
       applyChartTheme: applyChartTheme,
       sendPrompt: function (text) {
+        if (!userActed) return;
+        userActed = false;
         post({ secret: secret, type: "prompt", text: String(text) });
       }
     })

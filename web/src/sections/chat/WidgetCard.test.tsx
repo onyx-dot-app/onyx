@@ -95,8 +95,16 @@ function fromFrame(data: unknown, source = frame()?.contentWindow) {
   });
 }
 
+// The page's transient user activation, which a click in the frame sets.
+let userActive = false;
+Object.defineProperty(navigator, "userActivation", {
+  configurable: true,
+  get: () => ({ isActive: userActive, hasBeenActive: userActive }),
+});
+
 /** The user clicked into the frame, then the visual sent `text`. */
 function sendFromVisual(text: string) {
+  userActive = true;
   act(() => frame()!.focus());
   fromBridge({ type: "prompt", text });
 }
@@ -108,6 +116,7 @@ function advance(ms: number) {
 }
 
 beforeEach(() => {
+  userActive = false;
   jest.useFakeTimers();
   nearOnObserve = true;
   observers.length = 0;
@@ -337,6 +346,18 @@ describe("a message from the visual", () => {
     fromBridge({ type: "prompt", text: "And again" });
     expect(send.mock.calls).toEqual([["First"]]);
     expect(document.activeElement).toBe(screen.getByTestId("widget-card"));
+  });
+
+  test("a visual that takes the focus back without a user action cannot send", () => {
+    const send = jest.fn<Promise<boolean>, [string]>(async () => true);
+    renderCard({ code: HTML, send });
+    sendFromVisual("First");
+    advance(1000);
+    // The user's activation has expired; the visual's script refocuses.
+    userActive = false;
+    act(() => frame()!.focus());
+    fromBridge({ type: "prompt", text: "Sent by a timer" });
+    expect(send.mock.calls).toEqual([["First"]]);
   });
 
   test("needs the user in the frame", () => {

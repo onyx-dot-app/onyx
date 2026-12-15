@@ -191,9 +191,16 @@ export const WidgetCard = memo(function WidgetCard({
           setRuntimeError(true);
           return;
         case "prompt": {
-          // Only a frame that the user clicked or tabbed into has focus: a
-          // visual cannot send without the user acting in it.
-          if (!send || document.activeElement !== frame) return;
+          // A visual sends only while it has the focus and the user has just
+          // acted on the page. Its script can take the focus back, but it
+          // cannot make a user action: a click or key press in the frame is
+          // what makes the page's user activation active.
+          if (
+            !send ||
+            document.activeElement !== frame ||
+            !navigator.userActivation?.isActive
+          )
+            return;
           const now = Date.now();
           if (now - lastPromptAt.current < WIDGET_PROMPT_INTERVAL_MS) return;
           lastPromptAt.current = now;

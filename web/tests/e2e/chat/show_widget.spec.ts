@@ -96,8 +96,15 @@ const PROMPT_TEXT = "Plan a 3-day trip to Lisbon\nBudget: $2,000";
 const PROMPT_WIDGET = [
   "<button>Focus</button>",
   `<button onclick="onyx.sendPrompt(${JSON.stringify(PROMPT_TEXT).replace(/"/g, "&quot;")})">Plan it</button>`,
+  '<input id="field"><p id="timer"></p>',
   // Without a click in the frame, this asks for nothing.
-  "<script>onyx.sendPrompt('Sent without a click');</script>",
+  "<script>onyx.sendPrompt('Sent without a click');",
+  // After the send, a timer takes the focus back and asks again.
+  "document.querySelectorAll('button')[1].addEventListener('click', function () { setTimeout(function () {",
+  "  document.getElementById('field').focus();",
+  "  onyx.sendPrompt('Sent by a timer');",
+  "  document.getElementById('timer').textContent = 'tried';",
+  "}, 1200); });</script>",
 ].join("\n");
 
 const EXFIL_HOST = "exfil.test";
@@ -662,6 +669,10 @@ visualTest(
     await expect(chatPage.humanMessage(1)).toContainText("Budget: $2,000");
     await expect.poll(() => sends.length).toBe(sentBefore + 1);
     await expect(chatPage.humanMessage(1)).not.toContainText("Sent without");
+    // The timer took the focus back after the click, without a user action.
+    await expect(visual.frameText("#timer")).toHaveText("tried");
+    expect(sends.length).toBe(sentBefore + 1);
+    await expect(chatPage.humanMessage(2)).toHaveCount(0);
     await expect(chatPage.inputBar.textbox).toHaveText("My own draft");
 
     await chatPage.openSharedView();

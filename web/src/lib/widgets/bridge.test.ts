@@ -115,9 +115,17 @@ test("marks every message with the frame's secret", () => {
     { secret: SECRET, type: "size", height: expect.any(Number) },
     "*"
   );
-  onyx().sendPrompt(42);
-  expect(posted).toHaveBeenCalledWith(
-    { secret: SECRET, type: "prompt", text: "42" },
+  window.dispatchEvent(new Event("error"));
+  expect(posted).toHaveBeenCalledWith({ secret: SECRET, type: "error" }, "*");
+});
+
+test("a prompt needs a user action: events that a script makes do not count", () => {
+  posted.mockClear();
+  window.dispatchEvent(new MouseEvent("pointerdown"));
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  onyx().sendPrompt("Sent by the visual's script");
+  expect(posted).not.toHaveBeenCalledWith(
+    expect.objectContaining({ type: "prompt" }),
     "*"
   );
 });
@@ -131,7 +139,7 @@ test("the visual's code cannot read the secret through a setter", () => {
     },
   });
   try {
-    onyx().sendPrompt("hi");
+    window.dispatchEvent(new Event("error"));
   } finally {
     delete (Object.prototype as { secret?: unknown }).secret;
   }
