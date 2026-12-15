@@ -377,8 +377,12 @@ export default function useChatController({
       if (
         (submissionStore.sessions.get(getCurrentSessionId())?.chatState ??
           "input") !== "input"
-      )
+      ) {
+        // A busy chat sends nothing; text from outside the composer goes
+        // back to its sender.
+        returnTo?.({ message, mentions, files: currentMessageFiles });
         return;
+      }
       const newSessionAtSubmit = getNewSessionNavigation();
       const stillOnComposer = () =>
         getNewSessionNavigation() === newSessionAtSubmit;

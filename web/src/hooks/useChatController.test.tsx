@@ -921,6 +921,45 @@ test("a send refused for a waiting approval restores the draft and points at the
   expect(refreshChatSession).not.toHaveBeenCalled();
 });
 
+test("text from outside the composer comes back when the chat is busy", async () => {
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  const store = useChatSessionStore.getState();
+  store.createSession("session");
+  store.updateChatState("session", "streaming");
+  const returnTo = jest.fn();
+  const { result } = renderHook(() =>
+    useChatController({
+      llmManager: createLlmManager(),
+      toolConfiguration,
+      activeAgent: undefined,
+      availableAgents: [],
+      existingChatSessionId: "session",
+      searchParams: new ReadonlyURLSearchParams(),
+      resetInputBar: jest.fn(),
+      restoreInputBar: jest.fn(),
+    })
+  );
+
+  await act(async () =>
+    result.current.onSubmit({
+      message: "From a visual",
+      mentions: [],
+      currentMessageFiles: [],
+      returnTo,
+    })
+  );
+
+  expect(returnTo).toHaveBeenCalledWith({
+    message: "From a visual",
+    mentions: [],
+    files: [],
+  });
+  expect(sendMessage).not.toHaveBeenCalled();
+});
+
 test("text from outside the composer leaves the composer alone and comes back to its sender", async () => {
   useToolRequestUi.setState({
     localStatuses: new Map(),

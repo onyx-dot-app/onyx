@@ -799,7 +799,11 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                   ? multiModel.selectedModels
                   : undefined,
                 returnTo: () => resolve(false),
-              }).then(() => resolve(true));
+              }).then(
+                // A send that gave its text back resolved false already.
+                () => resolve(true),
+                () => resolve(false)
+              );
             }),
         }
       );
