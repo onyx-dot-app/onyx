@@ -123,8 +123,8 @@ function OverviewTab({
     .map((skill) => chatSkillName(entry.skill.id, skill.path))
     .filter((name) => name !== null)
     .map((name) => `${MENTION_TRIGGER}${name}`);
-  // Only a plugin with one skill has one name to copy. The skill rows show
-  // each name of a plugin with more.
+  // A lone chat name is a fact to copy. The skill rows show each name of
+  // a plugin with more.
   const chatName = chatNames.length === 1 ? chatNames[0] : undefined;
   const skills = plugin?.skills ?? [];
   const needs = plugin?.needs ?? [];

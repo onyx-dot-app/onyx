@@ -277,7 +277,7 @@ Group or user restriction needs EE.
   description, each with a Show all link to its tab, and keeps only short
   facts in its card. Each skill row shows the skill's chat name with the
   chat trigger (`lib/chat/mentions.ts:MENTION_TRIGGER`), and a plugin
-  with one skill has it as a fact to copy. When its current
+  with one chat name has it as a fact to copy. When its current
   version has errors (`is_valid` false) or the user cannot install it,
   Overview's first fact, Problem, says
   why (`lib/skills/hooks.ts:useSkillProblemFact`, shared with the skill

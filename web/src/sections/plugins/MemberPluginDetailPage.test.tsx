@@ -656,6 +656,49 @@ test("the Overview lists the first skills, links to the rest and copies no chat 
   );
 });
 
+test("the Overview lists the first three needed integrations and links to the rest", async () => {
+  window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
+  const needs: PluginNeedView[] = ["linear", "notion", "sentry", "figma"].map(
+    (name) => ({
+      kind: "mcp",
+      name,
+      url: `https://mcp.${name}.example/mcp`,
+      transport: "http",
+      url_problem: null,
+      supported: true,
+      state: "not_available",
+      reason: "not_set_up",
+      integration_id: null,
+      catalog_key: null,
+      can_set_up: false,
+    })
+  );
+  const plugin = customFixture({
+    id: PLUGIN_ID,
+    name: "review-kit",
+    kind: "plugin",
+    needed_count: 4,
+    plugin: { manifest: null, skills: [], needs, hooks: [] },
+  });
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [{ ...plugin, plugin: null }] },
+    [`/api/plugins/${PLUGIN_ID}`]: plugin,
+    "/api/integrations": [],
+  });
+  const user = setupUser();
+  render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+
+  expect(await screen.findByText("sentry")).toBeVisible();
+  expect(screen.queryByText("figma")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Show all 4" }));
+  expect(await screen.findByText("figma")).toBeVisible();
+  expect(screen.getByRole("tab", { name: /Integrations/ })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  );
+});
+
 describe("the page of a plugin's skill", () => {
   const notice =
     "This skill installs and uninstalls with the whole review-kit plugin.";
