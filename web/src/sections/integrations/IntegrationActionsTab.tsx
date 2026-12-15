@@ -11,20 +11,14 @@ import {
   type TableCellValue,
   type TableColumn,
 } from "@opal/components";
-import {
-  Content,
-  ContentAction,
-  InputHorizontal,
-  Section,
-  toast,
-} from "@opal/layouts";
+import { ContentAction, InputHorizontal, Section, toast } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { SvgPlus, SvgRefreshCw } from "@opal/icons";
 import { useScreenSize } from "@opal/hooks";
 import PolicyToggle, {
   usePolicyOptions,
 } from "@/sections/actions/PolicyToggle";
-import AdminTable from "@/sections/customize/AdminTable";
+import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
 import IntegrationSection from "@/sections/integrations/IntegrationSection";
 import {
   useAdminIntegrationActions,
@@ -357,16 +351,15 @@ export default function IntegrationActionsTab({
       value: (row) => `${row.name} ${row.description}`,
       weight: 60,
       sortable: false,
+      truncate: true,
       cell: (_value: TableCellValue, row: ActionRow) => (
-        <Content
+        <AdminNameCell
           title={row.name}
           description={
             row.action.always_asks
               ? t("alwaysAsks")
               : row.description || undefined
           }
-          descriptionMaxLines={1}
-          descriptionOverflowTooltip
           badge={
             row.action.read_only === true
               ? { title: t("badge.readOnly") }
