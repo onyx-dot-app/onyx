@@ -321,6 +321,18 @@ describe("a message from the visual", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  test("one click in the frame allows one send", () => {
+    const send = jest.fn<Promise<boolean>, [string]>(async () => true);
+    renderCard({ code: HTML, send });
+    sendFromVisual("First");
+    advance(1000);
+    fromBridge({ type: "prompt", text: "Again, without a click" });
+    advance(1000);
+    fromBridge({ type: "prompt", text: "And again" });
+    expect(send.mock.calls).toEqual([["First"]]);
+    expect(document.activeElement).toBe(screen.getByTestId("widget-card"));
+  });
+
   test("needs the user in the frame", () => {
     const send = jest.fn<Promise<boolean>, [string]>(async () => true);
     renderCard({ code: HTML, send });

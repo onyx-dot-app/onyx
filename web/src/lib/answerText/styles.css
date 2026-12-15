@@ -489,6 +489,10 @@ pre[class*="language-"] {
   }
 }
 
+.answer-widget:focus {
+  outline: none;
+}
+
 .answer-widget-notice {
   display: flex;
   align-items: center;

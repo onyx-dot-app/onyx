@@ -198,6 +198,9 @@ export const WidgetCard = memo(function WidgetCard({
           const now = Date.now();
           if (now - lastPromptAt.current < WIDGET_PROMPT_INTERVAL_MS) return;
           lastPromptAt.current = now;
+          // One user action allows one send: the next needs a new click
+          // or Tab into the frame.
+          frame.parentElement?.focus({ preventScroll: true });
           setUnsent(null);
           void send(message.text).then((sent) => {
             if (!sent) setUnsent(message.text);
@@ -277,6 +280,8 @@ export const WidgetCard = memo(function WidgetCard({
       ref={setElement}
       data-testid="widget-card"
       data-state={state}
+      // Takes the focus from the frame after each send.
+      tabIndex={-1}
       className="answer-widget"
     >
       {!lost &&
