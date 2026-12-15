@@ -7,21 +7,13 @@ import {
   decorateMarks,
   inlineMarks,
   listBreak,
-  markName,
+  markRuns,
   toggleMark,
 } from "@/lib/richInputMarks";
 
 /** `text` as `[run, name]` pairs, one per run of equal marks. */
 function runs(text: string): [string, string][] {
-  const flags = inlineMarks(text);
-  const out: [string, string][] = [];
-  let start = 0;
-  for (let k = 1; k <= text.length; k++) {
-    if (k < text.length && flags[k] === flags[start]) continue;
-    out.push([text.slice(start, k), markName(flags[start] ?? 0)]);
-    start = k;
-  }
-  return out;
+  return markRuns(text, inlineMarks(text)).map((run) => [run.text, run.name]);
 }
 
 describe("inlineMarks", () => {
@@ -94,8 +86,8 @@ describe("inlineMarks", () => {
 
   it("marks a heading by its level", () => {
     expect(runs("## Title")).toEqual([
-      ["##", "delimiter h2"],
-      [" Title", "h2"],
+      ["## ", "delimiter h2"],
+      ["Title", "h2"],
     ]);
   });
 

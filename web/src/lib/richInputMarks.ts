@@ -1,5 +1,6 @@
 import {
   BLOCK_TAGS,
+  TILE_PLACEHOLDER,
   boundaryToFlatOffset,
   resolveFlatOffset,
 } from "@/lib/contentEditable";
@@ -28,7 +29,6 @@ const STYLE_NAMES: readonly (readonly [number, string])[] = [
   [LINK, "link"],
 ];
 
-const TILE = "￼";
 const HEADING = /^ {0,3}(#{1,6})[ \t]/;
 const LIST_ITEM = /^([ \t]*)(?:([-*+])|(\d+)\.) /;
 const FENCE_OPEN = /^ {0,3}(`{3,})[^`]*$/;
@@ -56,7 +56,11 @@ function isSpace(char: string | undefined): boolean {
 }
 
 function isPunctuation(char: string | undefined): boolean {
-  return char !== undefined && char !== TILE && /[\p{P}\p{S}]/u.test(char);
+  return (
+    char !== undefined &&
+    char !== TILE_PLACEHOLDER &&
+    /[\p{P}\p{S}]/u.test(char)
+  );
 }
 
 interface DelimiterRun {
@@ -99,7 +103,9 @@ function markLine(line: string, base: number, flags: Uint16Array): void {
     const hashes = (heading[1] ?? "").length;
     const hashStart = heading[0].length - 1 - hashes;
     set(0, line.length, hashes << HEADING_SHIFT);
-    set(hashStart, hashStart + hashes, DELIMITER);
+    // The space after the hashes is part of the delimiter, so a view that
+    // hides delimiters does not start the heading with a space.
+    set(hashStart, heading[0].length, DELIMITER);
     i = heading[0].length;
   } else if (list) {
     set((list[1] ?? "").length, list[0].length - 1, LIST);
@@ -321,7 +327,7 @@ function flatten(root: HTMLElement): FlatText {
       if (child.nodeType !== Node.ELEMENT_NODE) return;
       const element = child as Element;
       if (element.hasAttribute("data-rich-tile")) {
-        flat.text += TILE;
+        flat.text += TILE_PLACEHOLDER;
       } else if (element.tagName === "BR") {
         flat.text += "\n";
       } else {
@@ -349,9 +355,32 @@ function flatMarks({ text, breaks }: FlatText): Uint16Array {
   return flags;
 }
 
-interface MarkRun {
+export interface MarkRun {
+  /** The `data-md` value, as `markName` gives it. */
   name: string;
   text: string;
+}
+
+/** `text` as runs of equal marks. `flags[start]` holds the marks of its
+ * first character. */
+export function markRuns(
+  text: string,
+  flags: Uint16Array,
+  start = 0
+): MarkRun[] {
+  const runs: MarkRun[] = [];
+  let runStart = 0;
+  for (let k = 1; k <= text.length; k++) {
+    if (k < text.length && flags[start + k] === flags[start + runStart]) {
+      continue;
+    }
+    runs.push({
+      name: markName(flags[start + runStart] ?? 0),
+      text: text.slice(runStart, k),
+    });
+    runStart = k;
+  }
+  return runs;
 }
 
 interface DirtyNode {
@@ -366,18 +395,7 @@ function dirtyNodes(flat: FlatText): DirtyNode[] {
   for (const { node, start } of flat.nodes) {
     const text = node.data;
     if (!text) continue;
-    const runs: MarkRun[] = [];
-    let runStart = 0;
-    for (let k = 1; k <= text.length; k++) {
-      if (k < text.length && flags[start + k] === flags[start + runStart]) {
-        continue;
-      }
-      runs.push({
-        name: markName(flags[start + runStart] ?? 0),
-        text: text.slice(runStart, k),
-      });
-      runStart = k;
-    }
+    const runs = markRuns(text, flags, start);
     const parent = node.parentElement;
     const span = parent && isMarkSpan(parent) ? parent : null;
     const current = span?.getAttribute(MARK_ATTRIBUTE) ?? "";

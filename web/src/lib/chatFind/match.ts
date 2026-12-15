@@ -242,7 +242,7 @@ interface MessagePart {
 }
 
 /** The user's text as the bubble shows it: each mention is its own chip,
- * which shows the bare name. */
+ * which shows the bare name, and Markdown delimiters do not show. */
 function userSegments(
   text: string,
   mentions: readonly ComposedMention[] | undefined
@@ -250,9 +250,20 @@ function userSegments(
   return userMessageParts(text, mentions).flatMap((part) => {
     if (part.kind === "code")
       return part.text.split(/\r\n?|\n/).filter(Boolean);
-    return part.inline.map((run) =>
-      typeof run === "string" ? run.replace(/\r\n?|\n/g, " ") : run.name
-    );
+    // The bubble shows the runs between two chips as one text.
+    const segments: string[] = [];
+    let prose = "";
+    for (const run of part.inline) {
+      if ("marks" in run) {
+        prose += run.text;
+        continue;
+      }
+      if (prose) segments.push(prose.replace(/\r\n?|\n/g, " "));
+      prose = "";
+      segments.push(run.name);
+    }
+    if (prose) segments.push(prose.replace(/\r\n?|\n/g, " "));
+    return segments;
   });
 }
 
