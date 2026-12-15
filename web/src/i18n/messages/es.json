@@ -13158,7 +13158,8 @@
         },
         "header": {
           "description": "Un chat privado es solo tuyo. Si lo compartes, cualquier persona de tu organización con el enlace puede leerlo, con cada mensaje que añadas después. No puede responder.",
-          "title": "Compartir chat"
+          "title": "Compartir chat",
+          "descriptionAnonymous": "Un chat privado es solo tuyo. Si lo compartes, cualquier persona con el enlace puede leerlo, con o sin sesión iniciada, con cada mensaje que añadas después. No puede responder."
         },
         "linkInput": {
           "copyTooltip": "Copiar enlace"

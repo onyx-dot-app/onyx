@@ -13158,7 +13158,8 @@
         },
         "header": {
           "description": "A private chat is yours alone. Share it, and anyone in your organization with the link can read it, with every message you add later. They cannot reply.",
-          "title": "Share Chat"
+          "title": "Share Chat",
+          "descriptionAnonymous": "A private chat is yours alone. Share it, and anyone with the link can read it, signed in or not, with every message you add later. They cannot reply."
         },
         "linkInput": {
           "copyTooltip": "Copy link"

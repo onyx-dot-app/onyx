@@ -123,6 +123,7 @@ test.describe("Share Chat Session Modal", () => {
     // is off while the shared choice stays picked.
     await expect(share.submit).toHaveText("Make Private");
     await expect(share.submit).toBeDisabled();
+    await share.expectSettled();
     await expect(share.dialog).toHaveAccessibleName(/^Share Chat/);
     await expect(share.cancel).toBeVisible();
 
@@ -142,7 +143,7 @@ test.describe("Share Chat Session Modal", () => {
 
     await expect(share.link).toBeVisible({ timeout: 5000 });
 
-    await share.dialog.getByLabel("share-modal-copy-link").click();
+    await share.copyLink();
 
     await chatPage.expectClipboardText(await share.link.inputValue());
 
