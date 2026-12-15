@@ -228,6 +228,8 @@ StyleDictionary.registerFormat({
       'import type { TextFont } from "./contracts";\n' +
       "export declare const varsLight: Record<string, string>;\n" +
       "export declare const varsDark: Record<string, string>;\n" +
+      "export declare const semanticRefsLight: Record<string, string>;\n" +
+      "export declare const semanticRefsDark: Record<string, string>;\n" +
       "export interface TextPreset {\n" +
       "  fontFamily: string;\n" +
       "  fontSize: number;\n" +
@@ -295,6 +297,14 @@ StyleDictionary.registerFormat({
     };
     const varsLight = build("dark"); // primitives + light semantic
     const varsDark = build("light"); // primitives + dark semantic
+    // The authored semantic values, references kept as var(), for web code that
+    // rebuilds a theme under a different neutral palette (workspace theme colors).
+    const refs = (mode) =>
+      Object.fromEntries(
+        colors
+          .filter((t) => t.path[0] === mode)
+          .map((t) => [`--${leaf(t)}`, cssValue(rawOriginal(t))])
+      );
     // Typography presets as RN-ready style objects (resolved numbers + single family).
     const textPresets = {};
     for (const t of dictionary.allTokens) {
@@ -314,6 +324,10 @@ StyleDictionary.registerFormat({
       JSON.stringify(varsLight, null, 2) +
       ";\n\nexport const varsDark = " +
       JSON.stringify(varsDark, null, 2) +
+      ";\n\nexport const semanticRefsLight = " +
+      JSON.stringify(refs("light"), null, 2) +
+      ";\n\nexport const semanticRefsDark = " +
+      JSON.stringify(refs("dark"), null, 2) +
       ";\n\nexport const textPresets = " +
       JSON.stringify(textPresets, null, 2) +
       ";\n"

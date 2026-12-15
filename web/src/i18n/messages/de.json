@@ -8578,6 +8578,10 @@
           "description": "Füllt Schaltflächen, Schieberegler und das Logo. Text darauf wird weiß oder schwarz, je nachdem, was besser lesbar ist.",
           "label": "Primärfarbe"
         },
+        "sidebar": {
+          "description": "Jede helle oder dunkle Farbe. Text, Symbole und Rahmen der Seitenleiste passen sich an, damit sie lesbar bleiben. Im dunklen Modus wird eine helle Seitenleistenfarbe dunkel und behält ihren Farbton.",
+          "label": "Seitenleistenfarbe"
+        },
         "text": {
           "description": "Die Textfarbe im hellen Modus und der Seitenhintergrund im dunklen Modus.",
           "label": "Textfarbe"

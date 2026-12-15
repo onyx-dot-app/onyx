@@ -19,7 +19,7 @@
   The admin writes greeting, header, footer and login text, and sets up a
   first-visit notice or a consent screen. On the Enterprise tier the admin can
   also add a custom help link and set the theme colors (background, text,
-  primary and accent).
+  sidebar, primary and accent).
   After a save, the change shows without a deploy, for signed-in users and on the login page. The customer guide is
   `documentation/admins/advanced_configs/white_labeling.mdx`.
 - **A bad logo upload fails with a clear error:** a file over 5 MB, a file that
@@ -181,7 +181,10 @@ welcome and auth pages); and the theme page's preview
     neutral primitives (`grey`, `tint`, `alpha-grey`, `onyx-ink`,
     `onyx-chrome`) that every background, border and text token resolves
     through. Primary sets `--theme-primary-*` and accent sets
-    `--action-selection-*` and `--action-text-link-05`. The root layout renders
+    `--action-selection-*` and `--action-text-link-05`. The sidebar color
+    redeclares the neutral semantic tokens on the Opal sidebar elements, from
+    `semanticRefsLight` or `semanticRefsDark` in `@onyx-ai/shared/native`, so
+    the sidebar reads as its own light or dark island. The root layout renders
     them from `fetchEnterpriseSettingsSS` so the first paint has them, then
     `WorkspaceThemeColors` follows `useSettings`. The theme page renders the
     unsaved values over the whole page as its preview. Text on a primary fill must use

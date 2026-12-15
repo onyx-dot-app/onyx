@@ -8578,6 +8578,10 @@
           "description": "Preenche botões, controles deslizantes e o logotipo. O texto sobre ela fica branco ou preto, o que for mais legível.",
           "label": "Cor principal"
         },
+        "sidebar": {
+          "description": "Qualquer cor, clara ou escura. O texto, os ícones e as bordas da barra lateral mudam para ficar legíveis. No modo escuro, uma cor clara fica escura e mantém o tom.",
+          "label": "Cor da barra lateral"
+        },
         "text": {
           "description": "A cor do texto no modo claro e o fundo da página no modo escuro.",
           "label": "Cor do texto"

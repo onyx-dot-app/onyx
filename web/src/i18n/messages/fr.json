@@ -8578,6 +8578,10 @@
           "description": "Remplit les boutons, les curseurs et le logo. Le texte dessus passe en blanc ou en noir, selon ce qui se lit le mieux.",
           "label": "Couleur principale"
         },
+        "sidebar": {
+          "description": "N'importe quelle couleur, claire ou foncée. Le texte, les icônes et les bordures de la barre latérale s'adaptent pour rester lisibles. En mode sombre, une couleur claire devient foncée et garde sa teinte.",
+          "label": "Couleur de la barre latérale"
+        },
         "text": {
           "description": "La couleur du texte en mode clair et l'arrière-plan de la page en mode sombre.",
           "label": "Couleur du texte"

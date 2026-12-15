@@ -71,6 +71,7 @@ THEME_COLOR_FIELDS: set[str] = {
     "theme_text_color",
     "theme_primary_color",
     "theme_accent_color",
+    "theme_sidebar_color",
 }
 
 
@@ -120,6 +121,7 @@ class EnterpriseSettings(BaseModel):
     theme_text_color: str | None = None
     theme_primary_color: str | None = None
     theme_accent_color: str | None = None
+    theme_sidebar_color: str | None = None
 
     @field_validator(*THEME_COLOR_FIELDS)
     @classmethod

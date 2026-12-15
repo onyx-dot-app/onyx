@@ -17181,6 +17181,8 @@ export interface components {
             theme_primary_color?: string | null;
             /** Theme Accent Color */
             theme_accent_color?: string | null;
+            /** Theme Sidebar Color */
+            theme_sidebar_color?: string | null;
         };
         /**
          * EntitySpecResponse

@@ -10,6 +10,7 @@ const NONE: ThemeColors = {
   text: null,
   primary: null,
   accent: null,
+  sidebar: null,
 };
 
 function varsIn(css: string, selector: string): Record<string, string> {
@@ -45,7 +46,12 @@ function contrast(a: string, b: string): number {
   return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
 }
 
-const BOTH = "html:root,html.dark";
+const LIGHT = "html:root";
+const DARK = "html.dark";
+const SIDEBAR_LIGHT =
+  "html:root .opal-sidebar-root__column,html:root .opal-sidebar-root__overlay";
+const SIDEBAR_DARK =
+  "html.dark .opal-sidebar-root__column,html.dark .opal-sidebar-root__overlay";
 
 describe("themeColorsCss", () => {
   it("returns null when no valid color is set", () => {
@@ -61,7 +67,7 @@ describe("themeColorsCss", () => {
       background: "#fffaf0",
       text: "#2b0a0a",
     });
-    const vars = varsIn(css ?? "", BOTH);
+    const vars = varsIn(css ?? "", LIGHT);
 
     expect(vars["--grey-00"]).toBe("#fffaf0");
     expect(vars["--grey-100"]).toBe("#2b0a0a");
@@ -76,11 +82,11 @@ describe("themeColorsCss", () => {
   it("puts the more readable neutral on a primary fill", () => {
     const cardinal = varsIn(
       themeColorsCss({ ...NONE, primary: "#990000" }) ?? "",
-      BOTH
+      LIGHT
     );
     const gold = varsIn(
       themeColorsCss({ ...NONE, primary: "#ffcc00" }) ?? "",
-      BOTH
+      DARK
     );
 
     expect(cardinal["--theme-primary-05"]).toBe("#990000");
@@ -88,17 +94,58 @@ describe("themeColorsCss", () => {
     expect(gold["--theme-primary-foreground"]).toBe("#000000");
   });
 
+  it("lightens a dark primary in dark mode so the logo stands out", () => {
+    const css = themeColorsCss({ ...NONE, primary: "#990000" }) ?? "";
+    expect(varsIn(css, LIGHT)["--theme-primary-05"]).toBe("#990000");
+    const dark = varsIn(css, DARK)["--theme-primary-05"] ?? "";
+    expect(contrast(dark, "#000000")).toBeGreaterThanOrEqual(3);
+  });
+
   it("keeps a light accent readable as text in both modes", () => {
     const css = themeColorsCss({ ...NONE, accent: "#ffcc00" }) ?? "";
-    const lightLink = varsIn(css, "html:root")["--action-text-link-05"] ?? "";
-    const darkLink = varsIn(css, "html.dark")["--action-text-link-05"] ?? "";
+    const lightLink = varsIn(css, LIGHT)["--action-text-link-05"] ?? "";
+    const darkLink = varsIn(css, DARK)["--action-text-link-05"] ?? "";
 
     expect(contrast(lightLink, "#ffffff")).toBeGreaterThanOrEqual(4.5);
     expect(contrast(darkLink, "#000000")).toBeGreaterThanOrEqual(4.5);
     // Both selectors match <html> in dark mode, so the dark block must follow.
-    expect(css.indexOf("html.dark{")).toBeGreaterThan(
-      css.indexOf("html:root{")
+    expect(css.indexOf(`${DARK}{`)).toBeGreaterThan(css.indexOf(`${LIGHT}{`));
+  });
+
+  it("gives a dark sidebar light text in both modes", () => {
+    const css = themeColorsCss({ ...NONE, sidebar: "#990000" }) ?? "";
+    for (const selector of [SIDEBAR_LIGHT, SIDEBAR_DARK]) {
+      const vars = varsIn(css, selector);
+      expect(vars["--background-tint-02"]).toBe("#990000");
+      expect(
+        contrast((vars["--text-05"] ?? "").slice(0, 7), "#990000")
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("turns a light sidebar dark in dark mode and keeps its hue", () => {
+    const css = themeColorsCss({ ...NONE, sidebar: "#fff3c4" }) ?? "";
+    const light = varsIn(css, SIDEBAR_LIGHT)["--background-tint-02"] ?? "";
+    const dark = varsIn(css, SIDEBAR_DARK)["--background-tint-02"] ?? "";
+
+    expect(light).toBe("#fff3c4");
+    expect(relativeLuminance(dark)).toBeLessThan(0.05);
+    expect(parseInt(dark.slice(1, 3), 16)).toBeGreaterThan(
+      parseInt(dark.slice(5, 7), 16)
     );
+  });
+
+  it("swaps a primary that would vanish on the sidebar for the sidebar text", () => {
+    const css =
+      themeColorsCss({ ...NONE, primary: "#990000", sidebar: "#990000" }) ?? "";
+    const vars = varsIn(css, SIDEBAR_LIGHT);
+    expect(
+      contrast(vars["--theme-primary-05"] ?? "", "#990000")
+    ).toBeGreaterThanOrEqual(3);
+
+    const kept =
+      themeColorsCss({ ...NONE, primary: "#990000", sidebar: "#fff3c4" }) ?? "";
+    expect(varsIn(kept, SIDEBAR_LIGHT)["--theme-primary-05"]).toBeUndefined();
   });
 });
 

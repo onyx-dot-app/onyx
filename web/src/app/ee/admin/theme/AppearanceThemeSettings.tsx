@@ -84,6 +84,7 @@ export const AppearanceThemeSettings = forwardRef<
   const textColorInputRef = useRef<HTMLInputElement>(null);
   const primaryColorInputRef = useRef<HTMLInputElement>(null);
   const accentColorInputRef = useRef<HTMLInputElement>(null);
+  const sidebarColorInputRef = useRef<HTMLInputElement>(null);
   const systemAnnouncementHeaderInputRef = useRef<HTMLInputElement>(null);
   const systemAnnouncementContentInputRef = useRef<HTMLTextAreaElement>(null);
   const prevShowFirstVisitNoticeRef = useRef<boolean>(
@@ -124,6 +125,7 @@ export const AppearanceThemeSettings = forwardRef<
         { name: "theme_text_color", ref: textColorInputRef },
         { name: "theme_primary_color", ref: primaryColorInputRef },
         { name: "theme_accent_color", ref: accentColorInputRef },
+        { name: "theme_sidebar_color", ref: sidebarColorInputRef },
         { name: "custom_greeting_message", ref: greetingMessageInputRef },
         { name: "custom_header_content", ref: headerContentInputRef },
         {
@@ -414,6 +416,14 @@ export const AppearanceThemeSettings = forwardRef<
           enterpriseTier={enterpriseTier}
         />
       </Section>
+      <ThemeColorField
+        name="theme_sidebar_color"
+        label={t("colors.sidebar.label")}
+        description={t("colors.sidebar.description")}
+        placeholder="#f0f0f1"
+        inputRef={sidebarColorInputRef}
+        enterpriseTier={enterpriseTier}
+      />
 
       <Divider />
 
@@ -917,6 +927,7 @@ function LiveThemePreview() {
         text: values.theme_text_color,
         primary: values.theme_primary_color,
         accent: values.theme_accent_color,
+        sidebar: values.theme_sidebar_color,
       }}
     />
   );
@@ -927,7 +938,8 @@ interface ThemeColorFieldProps {
     | "theme_background_color"
     | "theme_text_color"
     | "theme_primary_color"
-    | "theme_accent_color";
+    | "theme_accent_color"
+    | "theme_sidebar_color";
   label: string;
   description: string;
   placeholder: string;

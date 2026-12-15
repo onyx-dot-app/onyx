@@ -8578,6 +8578,10 @@
           "description": "Fills buttons, sliders and the logo. Text on it turns white or black, whichever reads better.",
           "label": "Primary Color"
         },
+        "sidebar": {
+          "description": "Any color, light or dark. The sidebar's text, icons and borders change to read on it. In dark mode a light sidebar color turns dark and keeps its hue.",
+          "label": "Sidebar Color"
+        },
         "text": {
           "description": "The text color in light mode and the page background in dark mode.",
           "label": "Text Color"

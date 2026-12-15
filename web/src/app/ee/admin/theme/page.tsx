@@ -220,6 +220,7 @@ export default function ThemePage() {
     }),
     theme_primary_color: hexColorSchema,
     theme_accent_color: hexColorSchema,
+    theme_sidebar_color: hexColorSchema,
     system_announcement_enabled: Yup.boolean().nullable(),
     system_announcement_header: Yup.string()
       .trim()
@@ -278,6 +279,7 @@ export default function ThemePage() {
         theme_text_color: enterpriseSettings?.theme_text_color || "",
         theme_primary_color: enterpriseSettings?.theme_primary_color || "",
         theme_accent_color: enterpriseSettings?.theme_accent_color || "",
+        theme_sidebar_color: enterpriseSettings?.theme_sidebar_color || "",
         system_announcement_enabled: !!currentBanner,
         system_announcement_header: currentBanner?.title || "",
         system_announcement_content: currentBanner?.content || "",
@@ -332,6 +334,7 @@ export default function ThemePage() {
           theme_text_color: values.theme_text_color || null,
           theme_primary_color: values.theme_primary_color || null,
           theme_accent_color: values.theme_accent_color || null,
+          theme_sidebar_color: values.theme_sidebar_color || null,
         });
 
         // Only touch the banner after the settings save succeeds, and only when
