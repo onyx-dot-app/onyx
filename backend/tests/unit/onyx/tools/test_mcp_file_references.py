@@ -968,6 +968,18 @@ def test_an_image_of_the_vm_is_saved_once_it_is_read_and_checked(
     assert [name for _content, name, _type in saved] == ["chart.png"]
 
 
+def test_a_truncated_vm_image_raises_and_saves_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    saved = fake_saves(monkeypatch)
+    # The PNG header and size chunk, without all of its pixel data.
+    truncated = VM_FILES["out/chart.png"][:41]
+
+    with pytest.raises(FileReferenceError, match="is not an image file"):
+        _image_file("out/chart.png", reader=lambda _path, _max: truncated)
+    assert saved == []
+
+
 def test_a_stopped_read_saves_no_image(monkeypatch: pytest.MonkeyPatch) -> None:
     saved = fake_saves(monkeypatch)
     cancellation = CancellationSignal()

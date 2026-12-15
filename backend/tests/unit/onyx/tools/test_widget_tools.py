@@ -437,6 +437,7 @@ def test_only_the_root_agent_gets_the_widget_tools(family: ToolFamily) -> None:
 
 def test_a_restored_subagent_does_not_get_the_widget_tools() -> None:
     setup = Mock(spec=ChatTurnSetup)
+    setup.chat_session_id = None
     setup.new_msg_req = Mock(
         deep_research=False, include_citations=True, timezone="UTC"
     )

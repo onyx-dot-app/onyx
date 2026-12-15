@@ -499,8 +499,9 @@ def image_file(
     # as image/svg+xml can name a format that PIL does not read.
     try:
         with Image.open(BytesIO(content)) as opened:
+            opened.load()
             mime_type = Image.MIME.get(opened.format or "", "")
-    except OSError:
+    except Exception:
         mime_type = ""
     if not mime_type.startswith("image/"):
         raise FileReferenceError(f"{_shown(reference)!r} is not an image file.")

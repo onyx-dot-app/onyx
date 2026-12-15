@@ -231,7 +231,7 @@ When the chat has a sandbox, Onyx also copies each file that a tool returns into
 
 Onyx decides on each model request, from the model of that request, whether the images go to the model. Each image comes with a line that names the tool and the file ID and says that a tool returned the image, not the user. This also applies to the earlier turns of the chat.
 
-When `CODE_MODE_ENABLED` is `true`, the agent chooses the images that it sees. An image that a tool returns to a code mode program goes to the model only when the program shows it with `image()`. A program can also show a generated image, a file of the chat, or an image file in the chat's sandbox.
+When `CODE_MODE_ENABLED` is `true`, the agent chooses the images that it sees. An image that a tool returns to a code mode program goes to the model only when the program shows it with `image()`. A program can also show a generated image, a file of the chat, or an image file in the chat's sandbox. A program can show up to 10 images. `image()` raises an error in the program for a file that is not a readable image, for a file over 10 MB, and for an 11th image. The marker lines below apply when Onyx builds each model request.
 
 Where the images go depends on the provider API that the model uses:
 
