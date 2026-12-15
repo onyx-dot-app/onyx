@@ -139,7 +139,7 @@ def callable_tools(tools: Sequence[Tool]) -> list[Tool]:
     return [*tools, *(inner for tool in tools for inner in tool.inner_tools)]
 
 
-def _memory_read_name(
+def memory_read_name(
     tools: Sequence[Tool], called_name: Callable[[str], str]
 ) -> str | None:
     """The name the model calls the memory read function by; None when the
@@ -228,6 +228,7 @@ def build_chat_prompt(
     base_prompt: str,
     files: ExtractedContextFiles,
     memory: UserMemoryContext | None,
+    memory_reader: str | None,
     inject_memories: bool,
     reminders_enabled: bool,
     results: Sequence[ToolResultMessage],
@@ -245,7 +246,9 @@ def build_chat_prompt(
     mode, its program function), and `code_mode_run_name` names the code
     mode run tool when code mode applies. `renders_diagrams`: the turn's
     client renders Mermaid code blocks. The date is on the clock of
-    `timezone`, the user's. The user details and memory are a system message
+    `timezone`, the user's. `memory_reader` is the name of the memory read
+    function that the prompt's memory section names, as the chat context
+    snapshot recorded it (`memory_read_name`). The user details and memory are a system message
     for every model: Anthropic joins consecutive user messages into one turn,
     so as a user message they joined the user's first message, and Claude
     read that message as the end of the memory."""
@@ -300,7 +303,7 @@ def build_chat_prompt(
             timezone=timezone,
         )
         user_info = build_user_information_prompt(
-            memory, memory_read_name=_memory_read_name(tools, called_name)
+            memory, memory_read_name=memory_reader
         ).strip()
     elif persona and persona.replace_base_system_prompt:
         system = render(persona_system, True)
@@ -645,7 +648,7 @@ def build_system_prompt(
             user_memory_context,
             memory_read_name=MemoryReadTool.NAME
             if all_guidance_family is ToolFamily.CLAUDE
-            else _memory_read_name(tools or (), called_name),
+            else memory_read_name(tools or (), called_name),
         )
 
     # Append citation guidance after company context if placeholder was not present

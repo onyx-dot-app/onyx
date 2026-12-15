@@ -1958,6 +1958,7 @@ def test_project_instructions_supplement_agent_prompt(
         base_prompt=base_prompt,
         files=setup.extracted_context_files,
         memory=None,
+        memory_reader=None,
         inject_memories=False,
         reminders_enabled=False,
         results=[],

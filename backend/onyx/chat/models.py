@@ -394,6 +394,9 @@ class MemorySection(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     index: str
+    # The name that the model calls the memory read function by; the prompt
+    # lists the other files only with one, and `files` is then empty.
+    reader: str | None = None
     files: tuple[str, ...] = ()
 
 

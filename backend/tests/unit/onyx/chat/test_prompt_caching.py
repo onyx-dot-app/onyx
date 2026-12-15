@@ -119,6 +119,7 @@ def test_citation_results_do_not_change_prompt_prefix(
             base_prompt=base_prompt,
             files=files,
             memory=None,
+            memory_reader=None,
             inject_memories=False,
             reminders_enabled=True,
             results=results,
@@ -259,6 +260,7 @@ def test_memory_section_stays_out_of_the_users_turn(
         memory=UserMemoryContext(
             user_info=UserInfo(name="Ada"), memory_index="- Keeps bees"
         ),
+        memory_reader=None,
         inject_memories=True,
         reminders_enabled=False,
         results=[],

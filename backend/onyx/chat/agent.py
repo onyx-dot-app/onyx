@@ -45,6 +45,7 @@ from onyx.chat.prompt_utils import (
     build_chat_prompt,
     build_step_context,
     callable_tools,
+    memory_read_name,
     prepare_prompt,
     prompt_has_user_info,
 )
@@ -757,9 +758,12 @@ class ChatFeature(AgentFeature):
             allowed_tool_names = frozenset()
             available_tool_names = set()
         code_tool = self._code_tool
+        memory_reader = memory_read_name(self.application_tools, self.called_name)
         memory_section = (
             MemorySection(
-                index=self.memory.memory_index, files=self.memory.memory_files
+                index=self.memory.memory_index,
+                reader=memory_reader,
+                files=self.memory.memory_files if memory_reader is not None else (),
             )
             if self.prompt_shows_memory
             and self.memory is not None
@@ -799,6 +803,7 @@ class ChatFeature(AgentFeature):
                     "memory_files": () if base_memory is None else base_memory.files,
                 }
             ),
+            memory_reader=None if base_memory is None else base_memory.reader,
             inject_memories=self.inject_memories,
             reminders_enabled=self.reminders_enabled,
             results=results,

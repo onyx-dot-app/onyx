@@ -216,7 +216,11 @@ operation, with the names and arguments they are trained on
 mode functions, and `memory_delete` is deferred in the `memory` namespace.
 Paths may start with `/`, and results show them with one. MEMORY.md is in
 the prompt; the other files are listed there only for a family with a read
-function (`chat/prompt_utils.py:build_user_information_prompt`). OpenAI models get `bio(new_information)`
+function (`chat/prompt_utils.py:build_user_information_prompt`), by the name
+the model calls it. The chat context snapshot records that name with the
+files (`chat/models.py:MemorySection.reader`), so the cached prefix keeps
+the list it showed, and a reader that appears or goes is told in a reminder.
+OpenAI models get `bio(new_information)`
 (`tools/tool_implementations/memory/bio_tool.py:BioTool`): one call of the chat's model
 (`secondary_llm_flows/memory_remember.py`, `LLMFlow.MEMORY_REMEMBER`) plans
 the changes in the daily dream's plan shape
