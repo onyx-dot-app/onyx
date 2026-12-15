@@ -612,6 +612,50 @@ test("the plugin's Overview shows its description beside its facts", async () =>
   expect(screen.getAllByText("Reviews pull requests.")).toHaveLength(1);
 });
 
+test("the Overview lists the first skills, links to the rest and copies no chat name for many", async () => {
+  window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
+  const skills = [1, 2, 3, 4, 5, 6, 7].map((n) => ({
+    path: `skills/task-${n}`,
+    name: `task-${n}`,
+    description: `Do task ${n}.`,
+  }));
+  const plugin = customFixture({
+    id: PLUGIN_ID,
+    name: "big-kit",
+    kind: "plugin",
+    plugin: { manifest: null, skills, needs: [], hooks: [] },
+  });
+  mockFetch({
+    "/api/plugins/chat-skills": skills.map((skill) => ({
+      name: `big-kit:${skill.name}`,
+      source: null,
+      description: skill.description,
+      short_description: null,
+      version_id: PLUGIN_ID,
+      path: skill.path,
+      built_in_skill_id: null,
+      plugin_id: PLUGIN_ID,
+    })),
+    "/api/plugins": { builtins: [], customs: [{ ...plugin, plugin: null }] },
+    [`/api/plugins/${PLUGIN_ID}`]: plugin,
+  });
+  const user = setupUser();
+  render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+
+  expect(
+    await screen.findByText("In chat: /big-kit:task-5 · Do task 5.")
+  ).toBeVisible();
+  expect(screen.queryByText(/Do task 6\./)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Copy \// })).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Show all 7" }));
+  expect(await screen.findByText(/Do task 6\./)).toBeVisible();
+  expect(screen.getByRole("tab", { name: /Skills/ })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  );
+});
+
 describe("the page of a plugin's skill", () => {
   const notice =
     "This skill installs and uninstalls with the whole review-kit plugin.";

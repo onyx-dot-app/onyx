@@ -32,6 +32,8 @@ interface SplitCardProps {
   resizable?: boolean;
   /** The divider's accessible name, when `resizable`. */
   resizeLabel?: string;
+  /** Starting width of the aside, in rem, when `resizable`. */
+  asideWidth?: number;
 }
 
 /** A bordered card in two panes: a narrow aside beside a wide main pane,
@@ -43,10 +45,11 @@ function SplitCard({
   fill,
   resizable,
   resizeLabel,
+  asideWidth = DEFAULT_ASIDE_REM,
 }: SplitCardProps) {
   const rowRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; rem: number } | null>(null);
-  const [asideRem, setAsideRem] = useState(DEFAULT_ASIDE_REM);
+  const [asideRem, setAsideRem] = useState(asideWidth);
   const scroll = fill ? "min-h-0 overflow-y-auto" : "";
 
   function clamp(rem: number): number {
@@ -133,7 +136,7 @@ function SplitCard({
                   onPointerMove={onPointerMove}
                   onPointerUp={onPointerUp}
                   onPointerCancel={onPointerUp}
-                  onDoubleClick={() => setAsideRem(DEFAULT_ASIDE_REM)}
+                  onDoubleClick={() => setAsideRem(asideWidth)}
                   onKeyDown={onKeyDown}
                 />
               </div>

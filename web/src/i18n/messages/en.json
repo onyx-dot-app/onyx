@@ -16855,6 +16855,7 @@
         "loadError": "Couldn't load this file.",
         "notText": "This file isn't text, or it's larger than 1 MB. Download the ZIP to see it.",
         "removedNote": "This file is not in this version.",
+        "resize": "Resize the file list",
         "truncated": "Showing the first {count, number} lines. Download the ZIP to see the whole file."
       },
       "changes": {
@@ -16985,7 +16986,8 @@
           "remoteServers": "Remote MCP servers Onyx cannot use ({count})",
           "skippedHooks": "Hooks Onyx skips ({count})",
           "inChat": "Use in chat",
-          "copyChatName": "Copy {name}"
+          "copyChatName": "Copy {name}",
+          "showAll": "Show all {count}"
         },
         "skills": {
           "readAriaLabel": "Read the {name} skill",

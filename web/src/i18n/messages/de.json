@@ -16855,6 +16855,7 @@
         "loadError": "Diese Datei konnte nicht geladen werden.",
         "notText": "Diese Datei ist kein Text oder größer als 1 MB. Laden Sie das ZIP herunter, um sie anzusehen.",
         "removedNote": "Diese Datei ist in dieser Version nicht enthalten.",
+        "resize": "Dateiliste in der Größe ändern",
         "truncated": "Die ersten {count, number} Zeilen werden angezeigt. Laden Sie das ZIP herunter, um die ganze Datei zu sehen."
       },
       "changes": {
@@ -16985,7 +16986,8 @@
           "remoteServers": "Remote-MCP-Server, die Onyx nicht verwenden kann ({count})",
           "skippedHooks": "Von Onyx übersprungene Hooks ({count})",
           "inChat": "Im Chat verwenden",
-          "copyChatName": "{name} kopieren"
+          "copyChatName": "{name} kopieren",
+          "showAll": "Alle {count} anzeigen"
         },
         "skills": {
           "readAriaLabel": "Den Skill {name} lesen",

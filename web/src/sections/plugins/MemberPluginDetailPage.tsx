@@ -81,6 +81,7 @@ import SkillContentsTab from "@/sections/customize/SkillContentsTab";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import CustomizePanel, {
+  PanelSection,
   type DetailTab,
 } from "@/sections/customize/CustomizePanel";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
@@ -90,14 +91,28 @@ interface PluginTabProps {
   entry: MemberPluginEntry;
 }
 
+// The Overview shows this many rows of a list, then a link to its tab.
+const OVERVIEW_SKILLS = 5;
+const OVERVIEW_NEEDS = 3;
+
 interface OverviewTabProps extends PluginTabProps {
   plugin: PluginDetail | null;
+  onOpenSkill: (skill: PluginSkillSummary) => void;
+  onShowTab: (tab: PluginPageTab) => void;
+  onNeedsChanged: () => void;
 }
 
-/** The description beside the plugin's facts, with why the user cannot
- * use the plugin. The tabs count the skills. */
-function OverviewTab({ entry, plugin }: OverviewTabProps) {
+/** The description, the first skills and the first integrations beside the
+ * plugin's short facts, with why the user cannot use the plugin. */
+function OverviewTab({
+  entry,
+  plugin,
+  onOpenSkill,
+  onShowTab,
+  onNeedsChanged,
+}: OverviewTabProps) {
   const t = useTranslations("plugins.member.detail.overview");
+  const tabCopy = useTranslations("plugins.member.detail.tabs");
   const customizeCopy = useTranslations("customize");
   const problemFact = useSkillProblemFact();
   const audience = useSkillAudience();
@@ -108,7 +123,11 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
     .map((skill) => chatSkillName(entry.skill.id, skill.path))
     .filter((name) => name !== null)
     .map((name) => `${MENTION_TRIGGER}${name}`);
-  const [chatName] = chatNames;
+  // Only a plugin with one skill has one name to copy. The skill rows show
+  // each name of a plugin with more.
+  const chatName = chatNames.length === 1 ? chatNames[0] : undefined;
+  const skills = plugin?.skills ?? [];
+  const needs = plugin?.needs ?? [];
   const author = manifest?.author?.name ?? manifest?.author?.email ?? null;
   const link = manifest?.homepage ?? manifest?.repository ?? null;
   const unsupported = plugin ? pluginUnsupported(plugin) : null;
@@ -133,8 +152,9 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
         problemFact(entry.skill, entry.state),
         chatName !== undefined && {
           label: t("inChat"),
-          value: chatNames.join(", "),
+          value: chatName,
           mono: true,
+          oneLine: true,
           copy: {
             text: chatName,
             label: t("copyChatName", { name: chatName }),
@@ -143,6 +163,7 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
         !!entry.skill.owner && {
           label: t("owner"),
           value: entry.skill.owner.email,
+          oneLine: true,
         },
         ...audience.facts(entry.skill),
         entry.skill.needed_count > 0 && {
@@ -166,17 +187,63 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
           value: notUsed.join(", "),
         },
       ]}
-    />
+    >
+      {plugin && skills.length > 0 && (
+        <PanelSection
+          title={tabCopy("skills")}
+          action={
+            skills.length > OVERVIEW_SKILLS && (
+              <Button
+                size="sm"
+                prominence="tertiary"
+                onClick={() => onShowTab("skills")}
+              >
+                {t("showAll", { count: skills.length })}
+              </Button>
+            )
+          }
+        >
+          <SkillRows
+            pluginId={entry.skill.id}
+            skills={skills.slice(0, OVERVIEW_SKILLS)}
+            onOpenSkill={onOpenSkill}
+          />
+        </PanelSection>
+      )}
+      {needs.length > 0 && (
+        <PanelSection
+          title={customizeCopy("tabs.integrations")}
+          action={
+            needs.length > OVERVIEW_NEEDS && (
+              <Button
+                size="sm"
+                prominence="tertiary"
+                onClick={() => onShowTab("integrations")}
+              >
+                {t("showAll", { count: needs.length })}
+              </Button>
+            )
+          }
+        >
+          <PluginNeedList
+            needs={needs.slice(0, OVERVIEW_NEEDS)}
+            interactive
+            onChanged={onNeedsChanged}
+          />
+        </PanelSection>
+      )}
+    </DetailOverview>
   );
 }
 
-interface SkillsTabProps {
+interface SkillRowsProps {
   pluginId: string;
-  plugin: PluginDetail;
+  skills: readonly PluginSkillSummary[];
   onOpenSkill: (skill: PluginSkillSummary) => void;
 }
 
-function SkillsTab({ pluginId, plugin, onOpenSkill }: SkillsTabProps) {
+/** One row for each skill of a plugin, which opens the skill. */
+function SkillRows({ pluginId, skills, onOpenSkill }: SkillRowsProps) {
   const t = useTranslations("plugins.member.detail.skills");
   const customizeCopy = useTranslations("customize");
   const chatSkillName = useChatSkillName();
@@ -191,23 +258,39 @@ function SkillsTab({ pluginId, plugin, onOpenSkill }: SkillsTabProps) {
         });
   }
   return (
+    <Section gap={0.25} alignItems="stretch" height="auto">
+      {skills.map((skill) => (
+        <LineItemButton
+          key={skill.path}
+          icon={skillIcon({ id: skill.path, ...skill })}
+          title={skill.name}
+          titleMaxLines={1}
+          description={summary(skill)}
+          descriptionMaxLines={3}
+          aria-label={t("readAriaLabel", { name: skill.name })}
+          onClick={() => onOpenSkill(skill)}
+        />
+      ))}
+    </Section>
+  );
+}
+
+interface SkillsTabProps {
+  pluginId: string;
+  plugin: PluginDetail;
+  onOpenSkill: (skill: PluginSkillSummary) => void;
+}
+
+function SkillsTab({ pluginId, plugin, onOpenSkill }: SkillsTabProps) {
+  return (
     <Section gap={2} alignItems="stretch" height="auto">
       <PagedList items={plugin.skills}>
         {(shown) => (
-          <Section gap={0.25} alignItems="stretch" height="auto">
-            {shown.map((skill) => (
-              <LineItemButton
-                key={skill.path}
-                icon={skillIcon({ id: skill.path, ...skill })}
-                title={skill.name}
-                titleMaxLines={1}
-                description={summary(skill)}
-                descriptionMaxLines={3}
-                aria-label={t("readAriaLabel", { name: skill.name })}
-                onClick={() => onOpenSkill(skill)}
-              />
-            ))}
-          </Section>
+          <SkillRows
+            pluginId={pluginId}
+            skills={shown}
+            onOpenSkill={onOpenSkill}
+          />
         )}
       </PagedList>
     </Section>
@@ -402,12 +485,34 @@ export default function MemberPluginDetailPage({
     await Promise.all([skills.refresh(), isPlugin ? detail.refresh() : null]);
   }
 
+  function openSkillPage(target: PluginSkillSummary): void {
+    navigation.go(pluginSkillHref(base, target.path));
+  }
+  function showTab(next: PluginPageTab): void {
+    navigation.go(next === "overview" ? base : `${base}?tab=${next}`, {
+      replace: true,
+      scroll: false,
+    });
+  }
+  function needsChanged(): void {
+    void detail.refresh();
+    refreshLists();
+  }
+
   const tabs: DetailTab<PluginPageTab>[] | null = entry
     ? [
         {
           value: "overview",
           label: t("tabs.overview"),
-          content: <OverviewTab entry={entry} plugin={plugin} />,
+          content: (
+            <OverviewTab
+              entry={entry}
+              plugin={plugin}
+              onOpenSkill={openSkillPage}
+              onShowTab={showTab}
+              onNeedsChanged={needsChanged}
+            />
+          ),
         },
         ...(plugin && skillCount > 0
           ? [
@@ -418,9 +523,7 @@ export default function MemberPluginDetailPage({
                   <SkillsTab
                     pluginId={pluginId}
                     plugin={plugin}
-                    onOpenSkill={(target) =>
-                      navigation.go(pluginSkillHref(base, target.path))
-                    }
+                    onOpenSkill={openSkillPage}
                   />
                 ),
               },
@@ -435,10 +538,7 @@ export default function MemberPluginDetailPage({
                   <IntegrationsTab
                     name={skill?.name ?? ""}
                     plugin={plugin}
-                    onChanged={() => {
-                      void detail.refresh();
-                      refreshLists();
-                    }}
+                    onChanged={needsChanged}
                   />
                 ),
               },
@@ -685,12 +785,7 @@ export default function MemberPluginDetailPage({
       }
       tabs={tabs}
       tab={tab}
-      onTabChange={(next) =>
-        navigation.go(next === "overview" ? base : `${base}?tab=${next}`, {
-          replace: true,
-          scroll: false,
-        })
-      }
+      onTabChange={showTab}
       actions={
         entry &&
         state && (

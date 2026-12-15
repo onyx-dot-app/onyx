@@ -16855,6 +16855,7 @@
         "loadError": "تعذّر تحميل هذا الملف.",
         "notText": "هذا الملف ليس نصًا، أو حجمه أكبر من 1 ميغابايت. نزّل ملف ZIP لعرضه.",
         "removedNote": "هذا الملف غير موجود في هذا الإصدار.",
+        "resize": "تغيير حجم قائمة الملفات",
         "truncated": "يتم عرض أول {count, number} سطر. نزّل ملف ZIP لعرض الملف كاملًا."
       },
       "changes": {
@@ -16985,7 +16986,8 @@
           "remoteServers": "خوادم MCP البعيدة التي لا يمكن لـ Onyx استخدامها ({count})",
           "skippedHooks": "خطافات يتخطاها Onyx ({count})",
           "inChat": "الاستخدام في المحادثة",
-          "copyChatName": "نسخ {name}"
+          "copyChatName": "نسخ {name}",
+          "showAll": "عرض الكل ({count})"
         },
         "skills": {
           "readAriaLabel": "قراءة المهارة {name}",

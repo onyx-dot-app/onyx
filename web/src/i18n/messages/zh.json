@@ -16855,6 +16855,7 @@
         "loadError": "无法加载此文件。",
         "notText": "此文件不是文本，或大于 1 MB。请下载 ZIP 查看。",
         "removedNote": "此版本中没有此文件。",
+        "resize": "调整文件列表大小",
         "truncated": "显示前 {count, number} 行。下载 ZIP 查看完整文件。"
       },
       "changes": {
@@ -16985,7 +16986,8 @@
           "remoteServers": "Onyx 无法使用的远程 MCP 服务器（{count}）",
           "skippedHooks": "Onyx 跳过的钩子（{count}）",
           "inChat": "在聊天中使用",
-          "copyChatName": "复制 {name}"
+          "copyChatName": "复制 {name}",
+          "showAll": "显示全部 ({count})"
         },
         "skills": {
           "readAriaLabel": "阅读技能 {name}",

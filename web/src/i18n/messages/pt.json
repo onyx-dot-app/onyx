@@ -16855,6 +16855,7 @@
         "loadError": "Não foi possível carregar este arquivo.",
         "notText": "Este arquivo não é texto ou tem mais de 1 MB. Baixe o ZIP para vê-lo.",
         "removedNote": "Este arquivo não está nesta versão.",
+        "resize": "Redimensionar a lista de arquivos",
         "truncated": "Mostrando as primeiras {count, number} linhas. Baixe o ZIP para ver o arquivo inteiro."
       },
       "changes": {
@@ -16985,7 +16986,8 @@
           "remoteServers": "Servidores MCP remotos que o Onyx não pode usar ({count})",
           "skippedHooks": "Hooks que o Onyx ignora ({count})",
           "inChat": "Usar no chat",
-          "copyChatName": "Copiar {name}"
+          "copyChatName": "Copiar {name}",
+          "showAll": "Mostrar tudo ({count})"
         },
         "skills": {
           "readAriaLabel": "Ler a habilidade {name}",

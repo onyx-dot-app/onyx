@@ -16855,6 +16855,7 @@
         "loadError": "이 파일을 불러올 수 없습니다.",
         "notText": "이 파일은 텍스트가 아니거나 1MB보다 큽니다. 보려면 ZIP을 다운로드하세요.",
         "removedNote": "이 파일은 이 버전에 없습니다.",
+        "resize": "파일 목록 크기 조정",
         "truncated": "처음 {count, number}줄을 표시합니다. 전체 파일을 보려면 ZIP을 다운로드하세요."
       },
       "changes": {
@@ -16985,7 +16986,8 @@
           "remoteServers": "Onyx에서 사용할 수 없는 원격 MCP 서버 ({count})",
           "skippedHooks": "Onyx가 건너뛰는 훅 ({count})",
           "inChat": "채팅에서 사용",
-          "copyChatName": "{name} 복사"
+          "copyChatName": "{name} 복사",
+          "showAll": "모두 보기 ({count})"
         },
         "skills": {
           "readAriaLabel": "{name} 스킬 읽기",

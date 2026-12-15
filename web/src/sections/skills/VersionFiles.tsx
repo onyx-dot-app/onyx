@@ -93,6 +93,9 @@ export function useVersionFiles({
   ) : ready ? (
     <SplitCard
       minHeight={32}
+      resizable
+      resizeLabel={t("files.resize")}
+      asideWidth={16}
       aside={
         <Section gap={0.25} alignItems="stretch" height="auto">
           {paths.map((path) => {

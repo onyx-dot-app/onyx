@@ -142,12 +142,15 @@ interface DetailOverviewProps {
   };
   facts: FactsCardProps["facts"];
   footer?: ReactNode;
+  /** Sections under the description, in the wide column. */
+  children?: ReactNode;
 }
 
 export function DetailOverview({
   description,
   facts,
   footer,
+  children,
 }: DetailOverviewProps) {
   const t = useTranslations("customize.detail");
   const [editing, setEditing] = useState(false);
@@ -188,82 +191,89 @@ export function DetailOverview({
 
   return (
     <Section flexDirection="row" alignItems="start" height="auto" gap={6} wrap>
-      {description !== undefined && (
-        <Section gap={1} alignItems="stretch" height="auto" grow={3} basis={20}>
-          <Section
-            flexDirection="row"
-            justifyContent="between"
-            alignItems="center"
-            height="auto"
-          >
-            <Text as="p" font="secondary-body" color="text-03">
-              {label}
-            </Text>
-            {edit && !editing && (
-              <Button
-                size="sm"
-                prominence="tertiary"
-                icon={SvgEdit}
-                onClick={startEdit}
-              >
-                {initialNormalized ? t("editDescription") : t("addDescription")}
-              </Button>
-            )}
-          </Section>
-          {editing && edit ? (
-            <Section gap={2} alignItems="stretch" height="auto">
-              <InputTextArea
-                aria-label={
-                  typeof label === "string" ? label : t("description")
-                }
-                placeholder={edit.placeholder}
-                value={draft}
-                rows={3}
-                maxRows={8}
-                autoResize
-                variant={saving ? "disabled" : "primary"}
-                onChange={(event) => setDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (
-                    (event.metaKey || event.ctrlKey) &&
-                    event.key === "Enter"
-                  ) {
-                    event.preventDefault();
-                    void saveEdit();
-                  } else if (event.key === "Escape") {
-                    event.preventDefault();
-                    cancelEdit();
-                  }
-                }}
-              />
+      {(description !== undefined || children) && (
+        <Section gap={6} alignItems="stretch" height="auto" grow={3} basis={20}>
+          {description !== undefined && (
+            <Section gap={1} alignItems="stretch" height="auto">
               <Section
                 flexDirection="row"
-                justifyContent="end"
-                gap={2}
+                justifyContent="between"
+                alignItems="center"
                 height="auto"
               >
-                <Button
-                  size="sm"
-                  prominence="secondary"
-                  disabled={saving}
-                  onClick={cancelEdit}
-                >
-                  {t("cancel")}
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={saving || !dirty}
-                  onClick={() => void saveEdit()}
-                >
-                  {saving ? t("saving") : t("save")}
-                </Button>
+                <Text as="p" font="secondary-body" color="text-03">
+                  {label}
+                </Text>
+                {edit && !editing && (
+                  <Button
+                    size="sm"
+                    prominence="tertiary"
+                    icon={SvgEdit}
+                    onClick={startEdit}
+                  >
+                    {initialNormalized
+                      ? t("editDescription")
+                      : t("addDescription")}
+                  </Button>
+                )}
               </Section>
+              {editing && edit ? (
+                <Section gap={2} alignItems="stretch" height="auto">
+                  <InputTextArea
+                    aria-label={
+                      typeof label === "string" ? label : t("description")
+                    }
+                    placeholder={edit.placeholder}
+                    value={draft}
+                    rows={3}
+                    maxRows={8}
+                    autoResize
+                    variant={saving ? "disabled" : "primary"}
+                    onChange={(event) => setDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (
+                        (event.metaKey || event.ctrlKey) &&
+                        event.key === "Enter"
+                      ) {
+                        event.preventDefault();
+                        void saveEdit();
+                      } else if (event.key === "Escape") {
+                        event.preventDefault();
+                        cancelEdit();
+                      }
+                    }}
+                  />
+                  <Section
+                    flexDirection="row"
+                    justifyContent="end"
+                    gap={2}
+                    height="auto"
+                  >
+                    <Button
+                      size="sm"
+                      prominence="secondary"
+                      disabled={saving}
+                      onClick={cancelEdit}
+                    >
+                      {t("cancel")}
+                    </Button>
+                    <Button
+                      size="sm"
+                      disabled={saving || !dirty}
+                      onClick={() => void saveEdit()}
+                    >
+                      {saving ? t("saving") : t("save")}
+                    </Button>
+                  </Section>
+                </Section>
+              ) : (
+                <Text as="p" font="main-content-body" color="text-04">
+                  {description.text || t("noDescription")}
+                </Text>
+              )}
             </Section>
-          ) : (
-            <Text as="p" font="main-content-body" color="text-04">
-              {description.text || t("noDescription")}
-            </Text>
           )}
+          {children}
         </Section>
       )}
       <Section height="auto" alignItems="stretch" grow={1} basis={18}>

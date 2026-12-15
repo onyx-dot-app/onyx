@@ -16855,6 +16855,7 @@
         "loadError": "このファイルを読み込めませんでした。",
         "notText": "このファイルはテキストではないか、1 MB を超えています。表示するには ZIP をダウンロードしてください。",
         "removedNote": "このファイルはこのバージョンにありません。",
+        "resize": "ファイル一覧のサイズを変更",
         "truncated": "最初の {count, number} 行を表示しています。ファイル全体を見るには ZIP をダウンロードしてください。"
       },
       "changes": {
@@ -16985,7 +16986,8 @@
           "remoteServers": "Onyx が使用できないリモート MCP サーバー ({count})",
           "skippedHooks": "Onyx がスキップするフック ({count})",
           "inChat": "チャットで使う",
-          "copyChatName": "{name} をコピー"
+          "copyChatName": "{name} をコピー",
+          "showAll": "すべて表示 ({count})"
         },
         "skills": {
           "readAriaLabel": "スキル {name} を読む",
