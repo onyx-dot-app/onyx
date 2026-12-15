@@ -23,7 +23,9 @@ channel.
 On an Enterprise Grid org, the admin can pick the Bot and Org Admin Tokens
 method and add an Org Admin user token. Indexing then tries to add the bot to
 every private channel in scope, so nobody has to invite it. A channel that
-Slack refuses to add the bot to, and that the bot is not in, is skipped.
+Slack refuses to add the bot to, and that the bot is not in, is skipped. A
+rejected token or a connection error stops the adds for the rest of the
+attempt.
 
 ---
 
@@ -58,7 +60,9 @@ channels that the bot must be added to before the crawl reads them.
 
 **Org Admin adds.** With an Org Admin token, the first step of an attempt
 that starts a new channel list searches the private channels of the bot's Grid
-workspaces (`admin.conversations.search`) and runs them through
+workspaces (`admin.conversations.search`). There is no search when the Org
+Admin sign-in gives no bot user id or Slack lists no workspace for the bot
+(`connectors/slack/connector.py:SlackConnector._org_private_channels_to_join`). The search results go through
 `filter_channels` with the listed channels
 (`connectors/slack/connector.py:SlackConnector._channels_in_scope`). An attempt
 that resumes a checkpoint keeps the saved channel list and does not search

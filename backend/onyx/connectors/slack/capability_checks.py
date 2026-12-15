@@ -1589,7 +1589,7 @@ class _ConfiguredChannelsVisibleCheck(_SlackCheck):
             )
         visible_channels = channel_keys(all_channels)
         missing = [entry for entry in configured if entry not in visible_channels]
-        search_failed = False
+        search_error: str | None = None
         if missing and org_admin_token(context.credential_json) is not None:
             # Indexing adds the bot to these, so they are in scope too. The
             # search stops when it has found every missing entry.
@@ -1604,11 +1604,11 @@ class _ConfiguredChannelsVisibleCheck(_SlackCheck):
                     if not unresolved:
                         break
             except (SlackApiError, *SLACK_CONNECTION_ERRORS) as e:
-                search_failed = True
+                search_error = _error_slug(e)
                 logger.warning(
                     "Org Admin channel search failed in the configured channels "
                     "check: %s",
-                    _error_slug(e),
+                    search_error,
                 )
             missing = [entry for entry in missing if entry in unresolved]
         if not missing:
@@ -1616,16 +1616,18 @@ class _ConfiguredChannelsVisibleCheck(_SlackCheck):
                 summary=f"All {counted(len(configured), 'selected channel', 'selected channels')} found"
             )
         names = ", ".join(missing)
-        if search_failed:
+        if search_error is not None:
             # The channels can be among the private channels that the search
-            # did not get to.
+            # did not get to. The Org Admin rows read only the first page of
+            # the search, so this row names the error itself.
             raise InconclusiveValidationError(
                 "The Org Admin search for private channels stopped before it "
-                f"finished, so these configured channels are not verified: {missing}.",
+                f"finished (`{search_error}`), so these configured channels are "
+                f"not verified: {missing}.",
                 summary="Selected channels not verified",
                 description=(
-                    "The private channel search stopped before it finished.\n"
-                    f"Not verified: {names}. The Org Admin rows show why."
+                    "The private channel search stopped before it finished "
+                    f"(`{search_error}`).\nNot verified: {names}. Re-run the checks."
                 ),
             )
         message = (
@@ -1676,11 +1678,11 @@ _PRIVATE_CHANNEL_DETAIL = "Private"
 
 
 def _iter_org_private_channels(
-    slack_client: SlackSourceOperations, team_ids: list[str]
+    slack_client: SlackSourceOperations, team_ids: list[str], search_errors: list[str]
 ) -> Iterator[_ListedChannel]:
     """The private channels of ``team_ids`` from the Org Admin token, as listed
-    channels. A failed search ends the listing: the Org Admin rows report the
-    cause, and the list keeps the other channels."""
+    channels. A failed search ends the listing and adds its error to
+    ``search_errors``; the list keeps the other channels."""
     try:
         for channel in _org_private_channels(slack_client, team_ids):
             if not channel.get("id"):
@@ -1690,14 +1692,17 @@ def _iter_org_private_channels(
                 workspace=_PRIVATE_CHANNEL_DETAIL,
             )
     except (SlackApiError, *SLACK_CONNECTION_ERRORS) as e:
+        search_errors.append(_error_slug(e))
         logger.warning(
             "Org Admin channel search failed in the channel listing: %s",
-            _error_slug(e),
+            search_errors[-1],
         )
 
 
 def _iter_readable_channels(
-    slack_client: SlackSourceOperations, include_org_private: bool
+    slack_client: SlackSourceOperations,
+    include_org_private: bool,
+    search_errors: list[str],
 ) -> Iterator[_ListedChannel]:
     """Every unarchived public channel, read page by page. On Enterprise Grid,
     lists each workspace in turn, as the connector does. A channel shared into
@@ -1714,7 +1719,7 @@ def _iter_readable_channels(
     )
     private: Iterator[_ListedChannel] = (
         _iter_org_private_channels(
-            slack_client, [team_id for team_id in workspaces if team_id]
+            slack_client, [team_id for team_id in workspaces if team_id], search_errors
         )
         if include_org_private
         else iter(())
@@ -1759,10 +1764,13 @@ class _ReadableChannelListingCheck(_SlackCheck):
     def run(self, context: CapabilityCheckContext) -> CheckOutput:
         include_org_private = org_admin_token(context.credential_json) is not None
         kind = "channel" if include_org_private else "public channel"
+        search_errors: list[str] = []
         try:
             # The id survives a rename. The label is the name the admin reads.
             finding: OptionsFinding = bounded_options(
-                _iter_readable_channels(_slack_client(context), include_org_private),
+                _iter_readable_channels(
+                    _slack_client(context), include_org_private, search_errors
+                ),
                 key=CheckFindingKey.READABLE_CHANNELS,
                 field_name=_CHANNELS_FIELD,
                 value=lambda listed: listed.channel["id"],
@@ -1775,6 +1783,17 @@ class _ReadableChannelListingCheck(_SlackCheck):
                 denied="The bot token cannot list public channels (`conversations.list`).",
                 denied_row=_PUBLIC_LISTING_DENIED_ROW,
             )
+        advisories = [
+            CheckAdvisory(
+                message=(
+                    "The private channel search stopped before it finished "
+                    f"(`{error}`), so the list can miss private channels. Re-run "
+                    "the checks, or type the name of a channel that the list "
+                    "does not show."
+                )
+            )
+            for error in search_errors
+        ]
         if finding.truncated:
             return CheckOutput(
                 summary=f"{MAX_FINDING_OPTIONS}+ {kind}s found",
@@ -1786,12 +1805,14 @@ class _ReadableChannelListingCheck(_SlackCheck):
                             f"{kind}s only. Type the name of a channel that "
                             "the list does not show."
                         )
-                    )
+                    ),
+                    *advisories,
                 ],
             )
         return CheckOutput(
             summary=f"{counted(len(finding.options), kind, f'{kind}s')} found",
             findings=[finding],
+            advisories=advisories,
         )
 
 

@@ -31,6 +31,7 @@ from onyx.connectors.slack.capability_checks import (
     build_slack_indexing_checks,
 )
 from onyx.connectors.slack.source_operations import (
+    SlackApiError,
     SlackAuthTestResponse,
     SlackChannelsPage,
     SlackOrgChannelsPage,
@@ -116,6 +117,14 @@ def _context(
 
 def _run(check_id: str, context: CapabilityCheckContext) -> CheckOutput | None:
     return _CHECKS_BY_ID[check_id].run(context)
+
+
+def _slug(error: Exception) -> str:
+    """The error name that a check shows: Slack's error code, or the class of
+    a connection error."""
+    if isinstance(error, SlackApiError):
+        return str(error.response["error"])
+    return type(error).__name__
 
 
 class TestOrgAdminToken:
@@ -417,6 +426,7 @@ class TestChannelChecksWithOrgAdmin:
             ("G2", "Private"),
             ("C1", "Acme"),
         ]
+        assert output.advisories == []
 
     def test_public_channels_do_not_push_the_private_channels_out(self) -> None:
         gateway = self._gateway()
@@ -506,9 +516,12 @@ class TestChannelChecksWithOrgAdmin:
 
         with pytest.raises(InconclusiveValidationError) as raised:
             _run("slack_configured_channels_visible", context)
+        # The Org Admin rows read only the first search page and can pass, so
+        # this row names the error itself.
         assert raised.value.description is not None
+        assert f"(`{_slug(error())}`)" in raised.value.description
         assert raised.value.description.endswith(
-            "Not verified: later. The Org Admin rows show why."
+            "Not verified: later. Re-run the checks."
         )
 
     @pytest.mark.parametrize("error", _SEARCH_ERRORS)
@@ -524,6 +537,26 @@ class TestChannelChecksWithOrgAdmin:
         (finding,) = output.findings
         assert isinstance(finding, OptionsFinding)
         assert [o.value for o in finding.options] == ["C1"]
+        (advisory,) = output.advisories
+        assert f"(`{_slug(error())}`)" in advisory.message
+
+    @pytest.mark.parametrize("error", _SEARCH_ERRORS)
+    def test_a_search_that_stops_part_way_says_the_list_can_miss_channels(
+        self, error: Callable[[], Exception]
+    ) -> None:
+        """The channels found before the error stay as options, and the row
+        says that the search did not finish."""
+        gateway = self._gateway()
+        self._search_fails_after_first_page(gateway, error)
+
+        output = _run("slack_readable_channel_listing", _context(gateway))
+
+        assert output is not None
+        (finding,) = output.findings
+        assert isinstance(finding, OptionsFinding)
+        assert [o.value for o in finding.options] == ["G2", "C1"]
+        (advisory,) = output.advisories
+        assert "can miss private channels" in advisory.message
 
     def test_an_unreachable_admin_sign_in_keeps_the_public_channels(self) -> None:
         gateway = self._gateway()
