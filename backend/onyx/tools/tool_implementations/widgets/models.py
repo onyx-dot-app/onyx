@@ -29,8 +29,9 @@ class WidgetGuideArguments(BaseModel):
 class ShowWidgetArguments(BaseModel):
     title: str = Field(
         description=(
-            "A snake_case ID, such as sales_by_region, of at most "
-            f"{MAX_WIDGET_TITLE_CHARS} characters."
+            "A short, specific snake_case name that tells this visual apart "
+            "from the others in the chat, such as q4_revenue_by_product_line "
+            f"rather than chart, of at most {MAX_WIDGET_TITLE_CHARS} characters."
         ),
     )
     widget_code: str = Field(

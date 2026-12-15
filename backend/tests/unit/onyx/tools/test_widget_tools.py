@@ -204,6 +204,22 @@ def test_each_family_sees_only_its_own_guide_name(family: ToolFamily) -> None:
     assert not any(name in guide_text for name in WIDGET_GUIDE_TOOL_NAMES)
 
 
+@pytest.mark.parametrize("family", list(ToolFamily))
+def test_descriptions_state_what_the_model_needs(family: ToolFamily) -> None:
+    guide, show = (
+        tool.tool_definition().model_dump() for tool in _widget_tools(family)
+    )
+    guide_text = json.dumps(guide)
+    assert "internal setup step" in guide_text
+    assert "without mentioning it to the user" in guide_text
+    show_text = json.dumps(show)
+    assert "scripts run after the code finishes streaming" in show_text
+    assert "sendPrompt(text)" in show_text
+    assert "background transparent" in show_text
+    assert "q4_revenue_by_product_line" in show_text
+    assert "download" not in show_text + guide_text
+
+
 def test_families_differ_only_in_the_guide_name() -> None:
     assert {shape.guide_name for shape in WIDGET_SHAPES.values()} == {
         "read_me",
