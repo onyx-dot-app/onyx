@@ -514,6 +514,10 @@ test("the Files tab shows an owner the files of a version by folder, in a form t
       text: "---\nname: review\ndescription: Review.\n---\n\n# Review steps\n",
       published_text: null,
     },
+    [fileUrl("version-1", skillPath)]: {
+      text: "---\nname: review\ndescription: Review.\n---\n\n# First steps\n",
+      published_text: null,
+    },
   });
   const user = setupUser();
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
@@ -538,9 +542,11 @@ test("the Files tab shows an owner the files of a version by folder, in a form t
   await user.click(screen.getByRole("button", { name: "Raw markdown" }));
   expect(await screen.findByText(/name: review/)).toBeVisible();
 
-  // The picker shows the files of another version.
+  // The picker shows the same file of another version, in the same view.
   await user.click(screen.getByRole("button", { name: "Version" }));
   await user.click(await screen.findByRole("option", { name: /v1/ }));
+  expect(await screen.findByText(/# First steps/)).toBeVisible();
+  expect(screen.getByText("/skills/review/SKILL.md")).toBeVisible();
   await user.click(await screen.findByRole("button", { name: "plugin.json" }));
   expect(await screen.findByText(/"1\.0\.0"/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Download ZIP" })).toBeVisible();

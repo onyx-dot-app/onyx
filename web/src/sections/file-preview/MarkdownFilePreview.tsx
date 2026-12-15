@@ -18,8 +18,6 @@ interface MarkdownFilePreviewProps {
   // A file tile's preview: the document alone, without its images or a
   // scrolling frame
   thumbnail?: boolean;
-  // The document alone, with its images, for a container that scrolls it
-  frameless?: boolean;
 }
 
 /**
@@ -33,7 +31,6 @@ interface MarkdownFilePreviewProps {
 export function MarkdownFilePreview({
   text,
   thumbnail = false,
-  frameless = false,
 }: MarkdownFilePreviewProps) {
   const document = (
     <ReactMarkdown
@@ -66,6 +63,6 @@ export function MarkdownFilePreview({
       {text}
     </ReactMarkdown>
   );
-  if (thumbnail || frameless) return document;
+  if (thumbnail) return document;
   return <div className="h-full overflow-auto p-6 pb-16">{document}</div>;
 }

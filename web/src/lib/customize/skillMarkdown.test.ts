@@ -71,4 +71,8 @@ test("the instructions keep their indentation", () => {
 test("the body of a markdown file is the text after its front matter", () => {
   expect(markdownBody("---\nname: hi\n---\n# Steps\n")).toBe("# Steps\n");
   expect(markdownBody("# Steps\n\n---\n")).toBe("# Steps\n\n---\n");
+  // A byte order mark and spaces after a fence do not keep it in view.
+  expect(markdownBody("\uFEFF--- \nname: hi\n---\t\n# Steps\n")).toBe(
+    "# Steps\n"
+  );
 });

@@ -125,7 +125,8 @@ export function useVersionFiles({
     />
   ) : ready ? (
     <SplitCard
-      minHeight={32}
+      // A parent that sets the height can be shorter than this.
+      minHeight={fill ? undefined : 32}
       fill={fill}
       windowOffset={windowOffset}
       resizable
@@ -133,6 +134,8 @@ export function useVersionFiles({
       asideWidth={16}
       aside={
         <FileTree
+          // Another version opens with each of its folders open.
+          key={versionId}
           paths={paths}
           selected={shown}
           onSelect={setSelected}
@@ -194,7 +197,13 @@ function FilePath({ path, children }: FilePathProps) {
       gap={1}
       minHeight={2}
     >
-      <Text as="p" font="secondary-mono" color="text-03" maxLines={1}>
+      <Text
+        as="p"
+        font="secondary-mono"
+        color="text-03"
+        maxLines={1}
+        overflowTooltip
+      >
         {`/${path}`}
       </Text>
       {children}
@@ -306,7 +315,8 @@ function FileView({
       </FilePath>
       {rendered ? (
         <Section padding={2} alignItems="stretch" height="auto">
-          <MarkdownFilePreview text={markdownBody(readable)} frameless />
+          {/* The document alone: the pane scrolls it, and a version's files hold no image it could load. */}
+          <MarkdownFilePreview text={markdownBody(readable)} thumbnail />
         </Section>
       ) : (
         <CodePanel flush>

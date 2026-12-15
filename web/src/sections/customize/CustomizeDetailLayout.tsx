@@ -63,11 +63,17 @@ export function FactsCard({ facts, footer, stacked = false }: FactsCardProps) {
           const font = fact.mono ? "main-ui-mono" : "main-ui-body";
           const value =
             fact.oneLine && !isRichNodes(fact.value) ? (
-              <Text font={font} color="text-04" maxLines={1} overflowTooltip>
+              <Text
+                as="p"
+                font={font}
+                color="text-04"
+                maxLines={1}
+                overflowTooltip
+              >
                 {fact.value}
               </Text>
             ) : (
-              <Text font={font} color="text-04">
+              <Text as="p" font={font} color="text-04">
                 {fact.value}
               </Text>
             );
@@ -85,6 +91,7 @@ export function FactsCard({ facts, footer, stacked = false }: FactsCardProps) {
                   {...(!stacked && { grow: 1, basis: 0 })}
                 >
                   <Text
+                    as="p"
                     font={stacked ? "secondary-body" : "main-ui-body"}
                     color="text-03"
                   >

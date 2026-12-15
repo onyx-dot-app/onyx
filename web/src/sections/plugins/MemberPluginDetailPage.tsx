@@ -11,7 +11,6 @@ import useSWR from "swr";
 import {
   Button,
   Card,
-  Dropdown,
   LineItemButton,
   MessageCard,
   Text,
@@ -21,7 +20,6 @@ import {
 import { Section, type SettingsTrailItem } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import {
-  SvgChevronDown,
   SvgDownload,
   SvgEdit,
   SvgShare,
@@ -87,6 +85,7 @@ import PluginNeedList from "@/sections/plugins/PluginNeedList";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import SkillContentsTab from "@/sections/customize/SkillContentsTab";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
+import SkillVersionPicker from "@/sections/skills/SkillVersionPicker";
 import useSkillVersionActions from "@/sections/skills/useSkillVersionActions";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import CustomizePanel, {
@@ -337,7 +336,6 @@ interface FilesTabProps {
  * the window's height. */
 function FilesTab({ skill, current }: FilesTabProps) {
   const t = useTranslations("customize.skillPage.contents");
-  const versionsCopy = useTranslations("skills.modals.versions");
   const { data: versions = [] } = useSWR<SkillVersion[], Error>(
     SWR_KEYS.pluginVersions(skill.id),
     errorHandlingFetcher
@@ -369,35 +367,13 @@ function FilesTab({ skill, current }: FilesTabProps) {
         height="auto"
         gap={1}
       >
-        <Dropdown align="start" width={80}>
-          <Dropdown.Trigger asChild>
-            <Button
-              prominence="secondary"
-              rightIcon={SvgChevronDown}
-              aria-label={t("versionPicker")}
-            >
-              {shown.id === current.id
-                ? t("currentVersion", { number: shown.version_number })
-                : versionsCopy("versionLabel", {
-                    number: shown.version_number,
-                  })}
-            </Button>
-          </Dropdown.Trigger>
-          <Dropdown.Data
-            label={t("versionPicker")}
-            items={versions.map((version) => ({
-              kind: "option" as const,
-              value: version.id,
-              title: versionsCopy("versionLabel", {
-                number: version.version_number,
-              }),
-              tag: labels.badges(version),
-              description: labels.details(version),
-            }))}
-            value={shown.id}
-            onSelect={(option) => setPickedId(option.value)}
-          />
-        </Dropdown>
+        <SkillVersionPicker
+          versions={versions}
+          shown={shown}
+          currentVersionId={current.id}
+          labels={labels}
+          onPick={setPickedId}
+        />
         <Button
           prominence="tertiary"
           icon={SvgDownload}

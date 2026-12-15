@@ -1058,8 +1058,8 @@ publishes.
     its changes from the current version) and downloads its ZIP. The files
     by folder (`sections/file-preview/FileTree.tsx`, which the memory
     explorer also uses) and the file view (a markdown file rendered with
-    no front matter, a one-line JSON file indented, else highlighted
-    source) come from
+    no front matter, or as source first in a review or a comparison, a
+    one-line JSON file indented, else highlighted source) come from
     `sections/skills/VersionFiles.tsx:useVersionFiles`, which the review
     dialog and the plugin page's Files tab also use;
     `GET /plugins/{id}/versions/{version_id}/changes` compares with
