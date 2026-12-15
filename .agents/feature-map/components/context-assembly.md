@@ -202,7 +202,9 @@ chat templates refuse a system message after the custom agent prompt. Above
 `SESSION_FILE_LIST_MAX_FILES` files or `SESSION_FILE_LIST_MAX_CHARS` of list
 it gives only their count, and the turn gets the `list_files` tool
 (`tools/tool_implementations/list_files/list_files_tool.py`), which pages the
-files and filters them by a name glob and by source. The FileReader accepts an
+files and filters them by a name glob and by source. In code mode `list_files`
+and `read_file` are DEFERRED functions of the `chat_files` group, because a
+chat can get them after it starts. The FileReader accepts an
 attachment's user file ID as well as its stored file ID. Tools that take a chat session ID or a file ID get
 their values from it. It is built once per turn, so a new file changes the
 prefix from this message on.

@@ -483,10 +483,12 @@ def sample_tools(
         if skills_available:
             tools.append(LoadSkillTool(turn))
     if skills_available:
-        tools.extend(
-            kind(Mock(), SKILL_READ_SHAPES[family], with_sandbox=sandbox)
-            for kind in (SkillsListTool, SkillsReadTool)
-        )
+        tools += [
+            SkillsListTool(
+                Mock(), SKILL_READ_SHAPES[family], with_sandbox=sandbox, has_skills=True
+            ),
+            SkillsReadTool(Mock(), SKILL_READ_SHAPES[family], with_sandbox=sandbox),
+        ]
     return tools
 
 

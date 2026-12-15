@@ -589,7 +589,10 @@ def test_restored_chat_offers_the_skill_tools_once(_user_skills: User) -> None:
         tools=[
             EchoTool(),
             SkillsListTool(
-                _user_skills, SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
+                _user_skills,
+                SKILL_READ_SHAPES[ToolFamily.OPENAI],
+                with_sandbox=False,
+                has_skills=True,
             ),
             SkillsReadTool(
                 _user_skills, SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
@@ -624,7 +627,10 @@ def test_code_mode_offers_the_skill_tools_as_program_functions(
         code_mode=True,
         tools=[
             SkillsListTool(
-                _user_skills, SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
+                _user_skills,
+                SKILL_READ_SHAPES[ToolFamily.OPENAI],
+                with_sandbox=False,
+                has_skills=True,
             ),
             SkillsReadTool(
                 _user_skills, SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False

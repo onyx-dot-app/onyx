@@ -1,13 +1,14 @@
 import datetime
 from collections.abc import Callable, Iterator
 from functools import partial
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 from uuid import uuid4
 
 import pytest
 from pydantic import JsonValue
 
 from onyx.agents.tools import ToolInvocation
+from onyx.chat import execution
 from onyx.chat.mention_models import (
     IntegrationMention,
     RecordedIntegrationMention,
@@ -39,6 +40,7 @@ from onyx.tools.tool_implementations.skills.skill_tools import (
     SKILL_READ_SHAPES,
     SkillsListTool,
     SkillsReadTool,
+    skills_catalog_message,
 )
 
 _SKILL_TOOLS = "onyx.tools.tool_implementations.skills.skill_tools"
@@ -186,7 +188,10 @@ def test_skills_list_shows_the_full_description_capped() -> None:
         ),
     ):
         result = SkillsListTool(
-            User(id=uuid4()), SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
+            User(id=uuid4()),
+            SKILL_READ_SHAPES[ToolFamily.OPENAI],
+            with_sandbox=False,
+            has_skills=True,
         )._run(
             ToolInvocation(
                 call_id="list",
@@ -200,6 +205,84 @@ def test_skills_list_shows_the_full_description_capped() -> None:
     notes, long = result.content.splitlines()
     assert notes == "- notes: Write release notes."
     assert long == "- long: " + "z" * (MAX_CATALOG_DESCRIPTION_CHARS - 3) + "..."
+
+
+def _list_skills(skills: list[ChatSkill]) -> str:
+    with (
+        patch(
+            "onyx.tools.tool_implementations.skills.skill_tools.get_session_with_current_tenant"
+        ),
+        patch(
+            "onyx.tools.tool_implementations.skills.skill_tools.list_chat_skills",
+            return_value=skills,
+        ),
+    ):
+        result = SkillsListTool(
+            User(id=uuid4()),
+            SKILL_READ_SHAPES[ToolFamily.OPENAI],
+            with_sandbox=False,
+            has_skills=bool(skills),
+        )._run(
+            ToolInvocation(
+                call_id="list",
+                arguments={},
+                cancellation=CancellationSignal(),
+                update=lambda _progress: None,
+            ),
+            ToolContext(),
+        )
+    return result.content
+
+
+def test_skills_list_without_skills_says_the_user_has_none() -> None:
+    assert _list_skills([]) == "The user has no skills yet."
+
+
+def test_a_chat_without_skills_reads_no_catalog() -> None:
+    """The turn already knows that the user has no skill, so the catalog
+    makes no query."""
+    tool = SkillsListTool(
+        User(id=uuid4()),
+        SKILL_READ_SHAPES[ToolFamily.OPENAI],
+        with_sandbox=False,
+        has_skills=False,
+    )
+    with patch(
+        "onyx.tools.tool_implementations.skills.skill_tools.get_session_with_current_tenant",
+        side_effect=AssertionError("The catalog read the database"),
+    ):
+        assert skills_catalog_message([tool], 200_000) is None
+
+
+@pytest.mark.parametrize("code_mode", [True, False])
+def test_every_code_mode_chat_has_the_skill_tools(
+    code_mode: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In code mode the skill tools are IMMEDIATE functions of every chat, so
+    a first skill does not change the run tool's description."""
+    setup = MagicMock()
+    setup.responses[0].llm.config.tool_family = ToolFamily.OPENAI
+    setup.has_chat_skills = False
+    setup.skill_authoring = False
+    setup.sandbox_tools = False
+    setup.search_past_chats = False
+    setup.session_files = []
+    setup.browser_target = None
+    monkeypatch.setattr(execution, "CODE_MODE_ENABLED", code_mode)
+    with (
+        patch.object(execution, "construct_tools", return_value=[]),
+        patch.object(execution, "SearchToolConfig"),
+        patch.object(execution, "CustomToolConfig"),
+        patch.object(execution, "FileReaderToolConfig"),
+        patch.object(execution, "_plugin_hook_attacher", return_value=None),
+    ):
+        tools, _, _ = execution.construct_chat_tools(
+            setup, User(id=uuid4()), 0, CancellationSignal(), False
+        )
+
+    shape = SKILL_READ_SHAPES[ToolFamily.OPENAI]
+    offered = {tool.name for tool in tools}
+    assert ({SkillsListTool.name, shape.name} <= offered) == code_mode
 
 
 def test_chat_skill_descriptions_are_one_line() -> None:

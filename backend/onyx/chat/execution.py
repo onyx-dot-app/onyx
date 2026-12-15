@@ -66,6 +66,7 @@ from onyx.chat.stream_buffer import ChatDelivery, ChatStream, StreamBufferWriter
 from onyx.chat.tool_approvals import StorelessAutoApprovals
 from onyx.configs.chat_configs import (
     CHAT_EXECUTION_TIMEOUT_S,
+    CODE_MODE_ENABLED,
     MAX_LLM_CYCLES,
 )
 from onyx.configs.constants import DEFAULT_PERSONA_ID, DocumentSource
@@ -1308,8 +1309,9 @@ def construct_chat_tools(
             tools += [WidgetGuideTool(widget_shape), ShowWidgetTool(widget_shape)]
         # Every user with a chat skill when the turn starts gets the skill
         # tools, whatever the agent's tool selection; each call reads the
-        # user's current skills.
-        if setup.has_chat_skills:
+        # user's current skills. In code mode every chat has them, so a first
+        # skill does not change the functions that the run tool lists.
+        if setup.has_chat_skills or CODE_MODE_ENABLED:
             # A built-in for one family's connector functions, such as
             # plugin-management, comes only with those functions.
             family_skills = llm.config.tool_family if setup.connector_tools else None
@@ -1319,6 +1321,7 @@ def construct_chat_tools(
                     SKILL_READ_SHAPES[llm.config.tool_family],
                     with_sandbox=setup.sandbox_tools,
                     tool_family=family_skills,
+                    has_skills=setup.has_chat_skills,
                 ),
                 SkillsReadTool(
                     user,

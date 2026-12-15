@@ -9,7 +9,11 @@ from uuid import UUID
 from onyx.agents.tools import ToolInvocation
 from onyx.file_store.models import SessionFile, SessionFileSource
 from onyx.llm.models import ToolDefinition, ToolResult
-from onyx.tools.constants import LIST_FILES_TOOL_NAME
+from onyx.tools.constants import (
+    CHAT_FILES_NAMESPACE,
+    CHAT_FILES_NAMESPACE_DESCRIPTION,
+    LIST_FILES_TOOL_NAME,
+)
 from onyx.tools.interface import (
     Tool,
     parse_tool_arguments,
@@ -17,6 +21,7 @@ from onyx.tools.interface import (
 )
 from onyx.tools.models import (
     CodeModeExposure,
+    CodeModeFunctionName,
     CodeModeResultKind,
     CodeModeResultSpec,
     CustomToolCallSummary,
@@ -44,7 +49,14 @@ class ListFilesTool(Tool):
         "in pages. Filter them by a glob on file names and by where they come "
         "from. Tools that take a file ID accept these IDs."
     )
-    code_mode_exposure = CodeModeExposure.IMMEDIATE
+    # A chat gets this tool once its files no longer fit in the prompt.
+    code_mode_exposure = CodeModeExposure.DEFERRED
+    code_mode_function_name = CodeModeFunctionName(
+        name=LIST_FILES_TOOL_NAME,
+        namespace=CHAT_FILES_NAMESPACE,
+        namespace_description=CHAT_FILES_NAMESPACE_DESCRIPTION,
+        qualified_name=LIST_FILES_TOOL_NAME,
+    )
     code_mode_result = CodeModeResultSpec(
         kind=CodeModeResultKind.TEXT, annotation="str"
     )

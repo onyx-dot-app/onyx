@@ -134,6 +134,19 @@ class SkillsListTool(_SkillTool):
     display_name = "List skills"
     arguments = SkillsListArguments
 
+    def __init__(
+        self,
+        user: User,
+        read_shape: SkillReadShape,
+        *,
+        with_sandbox: bool,
+        has_skills: bool,
+    ) -> None:
+        super().__init__(user, read_shape, with_sandbox=with_sandbox)
+        # The user had a skill when the turn started. Code mode chats get the
+        # tool also without one, and their prompt then needs no catalog.
+        self.has_skills = has_skills
+
     @property
     def description(self) -> str:
         return self.describe(str)
@@ -153,6 +166,8 @@ class SkillsListTool(_SkillTool):
                 with_sandbox=self.with_sandbox,
                 tool_family=self.tool_family,
             )
+        if not skills:
+            return ToolResult(content="The user has no skills yet.")
         page = skills[request.offset : request.offset + SKILLS_PER_PAGE]
         lines = [
             f"- {skill.name}: {truncate_catalog_description(skill.description)}"
@@ -247,7 +262,7 @@ def skills_catalog(
     snapshot (chat/context_snapshot.py) keeps the prompt's catalog the same
     while a cached prompt can be reused."""
     list_tool = next((tool for tool in tools if isinstance(tool, SkillsListTool)), None)
-    if list_tool is None:
+    if list_tool is None or not list_tool.has_skills:
         return None
     with get_session_with_current_tenant() as db_session:
         skills = list_chat_skills(
