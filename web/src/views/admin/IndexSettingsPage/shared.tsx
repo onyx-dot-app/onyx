@@ -32,7 +32,6 @@ interface ApiKeyFieldProps {
 
 export function ApiKeyField({ provider, optional = false }: ApiKeyFieldProps) {
   const t = useTranslations("admin.indexSettings");
-  // On edit, the initial value is the stored masked key.
   const [, meta] = useField<string>("apiKey");
 
   return (

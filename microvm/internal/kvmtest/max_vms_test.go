@@ -100,7 +100,6 @@ func TestMaxVMsKVM(t *testing.T) {
 		t.Fatalf("NodeInfo vm_count: %v %v", ni, err)
 	}
 
-	// 3. A Stop frees one slot.
 	first := l.GetVms()[0]
 	if _, err := c.Stop(ctx, &pb.StopRequest{SandboxId: first.GetSandboxId(), Attempt: first.GetAttempt(), Generation: first.GetGeneration()}); err != nil {
 		t.Fatal(err)

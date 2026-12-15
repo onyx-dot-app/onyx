@@ -195,8 +195,6 @@ test("consecutive spawns of a turn form one step, which the group card renders",
   );
   // A lone spawn keeps its own step
   expect(groupSpawnSteps([step(0, alpha)])).toEqual([step(0, alpha)]);
-  // Parallel calls can take their own turns: they still form one card, with
-  // one row per call
   const gamma = spawn(0, "gamma", "Draft", 2);
   const [acrossTurns] = groupSpawnSteps([step(0, alpha), step(0, gamma)]);
   expect(agentToolCalls(acrossTurns?.packets ?? []).map((c) => c.name)).toEqual(
@@ -215,7 +213,6 @@ test("a group fails only when every spawn failed, and runs until every spawn cal
   const alpha = spawn(0, "alpha", "Find sources");
   const beta = spawn(1, "beta", "Check facts");
   expect(status(alpha, beta)).toBe("done");
-  // One refused spawn does not turn the working agents' step red
   expect(status(alpha, refusedSpawn(1, "beta"))).toBe("done");
   expect(status(refusedSpawn(0, "alpha"), refusedSpawn(1, "beta"))).toBe(
     "error"

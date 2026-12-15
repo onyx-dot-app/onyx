@@ -3,7 +3,6 @@ import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { ClusterStatus, SearchActivity } from "@/lib/service-status/types";
 
-// The backend shares one cluster read for 60 seconds.
 const REFRESH_INTERVAL_MS = 60_000;
 
 export function useClusterStatus() {

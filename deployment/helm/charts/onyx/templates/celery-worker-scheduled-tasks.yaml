@@ -84,6 +84,7 @@ spec:
               {{ printf "--loglevel=%s" . | quote }},
               {{- end }}
               "--hostname=scheduled_tasks@%n",
+              "--without-gossip",
               "-Q",
               "scheduled_tasks",
             ]

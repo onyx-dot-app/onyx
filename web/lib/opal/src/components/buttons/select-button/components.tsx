@@ -10,12 +10,12 @@ import type {
 } from "@opal/types";
 import {
   Button,
-  Text,
   Tooltip,
   type TextColor,
   type TextFont,
   type TooltipSide,
 } from "@opal/components";
+import { ButtonLabel } from "@opal/components/buttons/button/label";
 import { SvgX } from "@opal/icons";
 import { Section } from "@opal/layouts/general/components";
 import { cn } from "@opal/utils";
@@ -24,15 +24,13 @@ import { ChevronIcon } from "@opal/components/buttons/chevron";
 import { resolveTriggerInteraction } from "@opal/components/buttons/trigger-interaction";
 import { useOpalStrings } from "@opal/strings";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /**
  * Content props — a discriminated union on `foldable` that enforces:
  *
  * - `foldable: boolean` → `icon` and `children` are required (icon stays
- *                          visible, label + trailing icon fold away when true)
+ *                          visible, label + trailing icon fold away when true,
+ *                          and stay open when false; a change animates)
+ * - `foldable` left out  → no fold
  * - `foldable?: false`   → at least one of `icon` or `children` must be provided
  */
 type SelectButtonContentProps =
@@ -112,10 +110,6 @@ type SelectButtonProps = InteractiveStatefulProps &
     disabled?: boolean;
   };
 
-// ---------------------------------------------------------------------------
-// SelectButton
-// ---------------------------------------------------------------------------
-
 function SelectButton({
   icon: Icon,
   children,
@@ -150,13 +144,13 @@ function SelectButton({
   const TrailingIcon = chevron ? ChevronIcon : rightIcon;
 
   const labelEl = children ? (
-    <Text
+    <ButtonLabel
       font={labelFont ?? (isLarge ? "main-ui-body" : "secondary-body")}
-      color={labelColor ?? "inherit"}
-      wordWrap="whitespace-nowrap"
+      color={labelColor}
+      disabled={!!disabled}
     >
       {children}
-    </Text>
+    </ButtonLabel>
   ) : null;
 
   // The clear button overlays the chevron, which keeps its space so the
@@ -201,10 +195,13 @@ function SelectButton({
           <div
             className={cn(
               "opal-select-content",
-              foldable && "interactive-foldable-host"
+              foldable !== undefined && "interactive-foldable-host"
             )}
+            // The fold stays in the tree while `foldable` is false, so a
+            // change of `foldable` animates.
+            data-unfolded={foldable === false ? "" : undefined}
           >
-            {foldable ? (
+            {foldable !== undefined ? (
               <>
                 {iconWrapper(Icon, size, false)}
                 <Interactive.Foldable>
@@ -232,9 +229,6 @@ function SelectButton({
       {button}
       {showClear && (
         <div className="absolute end-2 top-1/2 -translate-y-1/2">
-          {/* Force hover state so the X stays visually prominent against
-              the inverted selected background — without this it renders
-              dimmed and looks disabled. */}
           <Button
             icon={SvgX}
             size="2xs"

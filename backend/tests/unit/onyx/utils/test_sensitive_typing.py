@@ -17,7 +17,6 @@ def demonstrate_correct_usage() -> None:
     from onyx.utils.encryption import decrypt_bytes_to_string, encrypt_string_to_bytes
     from onyx.utils.sensitive import SensitiveValue
 
-    # Create a SensitiveValue
     encrypted = encrypt_string_to_bytes('{"api_key": "secret"}')
     sensitive: SensitiveValue[dict[str, Any]] = SensitiveValue(
         encrypted_bytes=encrypted,
@@ -25,14 +24,12 @@ def demonstrate_correct_usage() -> None:
         is_json=True,
     )
 
-    # CORRECT: Using get_value() to access the value
     raw_dict: dict[str, Any] = sensitive.get_value(apply_mask=False)
     assert raw_dict["api_key"] == "secret"
 
     masked_dict: dict[str, Any] = sensitive.get_value(apply_mask=True)
     assert "secret" not in str(masked_dict)
 
-    # CORRECT: Using bool for truthiness
     if sensitive:
         print("Value exists")
 

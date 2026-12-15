@@ -22,7 +22,8 @@ Business tier.
   email with no SSO, so the page cannot be used to find workspaces.
 - **The first person to register** in a new deployment or workspace becomes its
   admin. Later signups may need an invite, an allowed email domain or a
-  captcha.
+  captcha. On Onyx Cloud a new workspace can need a sign-up link from Onyx;
+  see "Sign-up codes" in [[multi-tenancy]].
 - **A session ends** in a way the user can tell apart. With the default Redis
   session store, log out, an admin password reset and an expired session each
   show a "session ended" message with its reason. A password change signs out
@@ -120,6 +121,27 @@ workspace, by membership first and verified domain second, and returns a
 short-lived signed workspace token that pins the next authorize call to that
 tenant. Mobile SSO puts its parameters in the signed OAuth state and returns a
 one-time PKCE-bound code to the app (`auth/mobile_sso/`, [[mobile-app]]).
+
+The OAuth and OIDC callback routes in the web app use one helper to call the
+backend and send the browser on
+(`web/src/app/auth/ssoCallbackSS.ts:finishSsoCallback`).
+
+On the playground, a Google sign-in can build a new workspace, and that takes
+minutes. So the Google sign-in shows a progress page first:
+
+1. When the sign-in starts, the backend adds a flag to the signed state
+   (`onyx/auth/users.py:PROGRESS_PAGE_STATE_KEY`).
+2. When Google sends the browser back, the callback route sees the flag. It
+   keeps Google's code and state in a cookie for five minutes and sends the
+   browser to `/auth/oauth/finishing`.
+3. That page shows the progress screen and calls the callback route again. The
+   route finishes the sign-in with the kept code and state.
+
+The code and state wait in a cookie, not in the page URL, because analytics
+records page URLs. Each sign-in gets its own cookie, so two tabs do not mix. If
+the code and state are too long for a cookie, the sign-in skips the progress
+page.
+
 The custom login's token refresh
 (`backend/ee/onyx/server/enterprise_settings/api.py:refresh_access_token`) sits
 in the enterprise settings router, but it is an identity rule: `_caller_owns_subject`
@@ -146,10 +168,19 @@ should do: the address, the `start_new_team` choice and the next URL
 copies (`EMAIL_ARCHIVE_BCC_ADDRESSES`), because the link is a credential. The
 sign-in and sign-up pages ask for the link
 (`web/src/app/auth/login/MagicLinkSignIn.tsx`); on multi-tenant it takes the
-password form's place. The link opens a web page
+password form's place. On the playground, `GET /auth/type` reports `is_playground`;
+with the link on, the login and sign-up pages are one card (`web/src/sections/auth/playground/`): Google and
+the link beside a panel with the trial facts, its limits and the ways to run
+Onyx long term. Below the `lg` breakpoint the panel hides and the form shows a
+short facts line and the long-term links. The link opens a web page
 (`web/src/app/auth/magic-link/MagicLinkRedeem.tsx`) that POSTs the token once,
 so a mail scanner that fetches the link cannot use it up; it shows the
-playground's join-or-new question itself. The request sets an HttpOnly cookie in
+playground's join-or-new question itself. While the POST runs, the playground
+page says the workspace is being set up, because a sign-up without a ready
+tenant builds one inside the request
+(`web/src/sections/auth/SignInProgress.tsx`). On the playground a gateway
+timeout opens `PLAYGROUND_STILL_BUILDING` on `/auth/error` (`web/src/lib/auth/utils.ts:signInFailureCode`), because the
+build goes on on the server. The request sets an HttpOnly cookie in
 the asking browser and the record keeps its hash
 (`onyx/auth/magic_link.py:opened_where_requested`). Redeeming in that browser
 signs in at once; anywhere else the route answers `confirm_email` without using
@@ -223,7 +254,9 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    connect time, on every redirect hop, with the same `localhost` and
    DNS-failure rules (`httpx.ConnectError`). Behind a proxy an http request
    goes to a checked IPv4 address; an https tunnel, or a host with only IPv6
-   addresses, keeps the host name after its addresses are checked. Connectors with a
+   addresses, keeps the host name after its addresses are checked. An httpx2
+   client (the MCP SDK uses httpx2) is `utils/url_httpx2.py:SSRFGuardAsyncClient`,
+   a copy of the async guard with the same rules. Connectors with a
    configured server address use `connectors/outbound_http.py:connector_http_session`.
    The name `localhost` follows the loopback flags; the other
    `BLOCKED_HOSTNAMES` stay refused at every level.
@@ -291,7 +324,16 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    gone fails before it writes. A new link write path that skips the lock lets
    links survive a delete. The admin API refuses to disable or delete the last
    enabled provider while password login is off
-   (`server/manage/sso/api.py:_reject_removing_last_sign_in`).
+   (`server/manage/sso/api.py:_reject_removing_last_sign_in`). Creating the
+   first provider arms a KV flag. The first admin sign-in through any provider
+   then turns password login off, unless an admin set it first
+   (`server/security/store.py:apply_default_password_lockdown`). Every
+   provider-backed login path calls
+   `onyx/auth/users.py:apply_default_password_lockdown_on_sso_login`; a new
+   path that skips it never applies the default. Env-credential Google login
+   (`OAUTH_ENABLED`, `/auth/oauth`) has no provider and does not call it. A
+   failed first create disarms the flag
+   (`server/manage/sso/api.py:create_sso_provider_endpoint`).
 9. `sso-claim-windows-default-off` **Relinking and renamed-account claims stay
    closed unless an admin opens them.** A web-login user who already has a
    link, or who was renamed, cannot be claimed by an SSO login. The security

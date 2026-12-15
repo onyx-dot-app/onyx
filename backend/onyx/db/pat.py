@@ -202,7 +202,6 @@ def revoke_pat(
     if not pat:
         return False
 
-    # Revoke by setting expires_at to NOW() and marking as revoked for audit trail
     pat.expires_at = now
     pat.is_revoked = True
     db_session.flush()

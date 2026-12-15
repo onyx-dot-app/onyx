@@ -18,42 +18,13 @@ import SvgAlertCircle from "@/icons/alert-circle";
 import SvgBookOpen from "@/icons/book-open";
 import SvgPlug from "@/icons/plug";
 import type { IconFunctionComponent } from "@/icons/types";
-import SvgGithub from "@/logos/github";
-import SvgGmail from "@/logos/gmail";
-import SvgGoogleCalendar from "@/logos/google-calendar";
-import SvgGoogleDrive from "@/logos/google-drive";
-import SvgHubspot from "@/logos/hubspot";
-import SvgLinear from "@/logos/linear";
-import SvgNotion from "@/logos/notion";
-import SvgSlack from "@/logos/slack";
-import SvgZendesk from "@/logos/zendesk";
 
-// The meta line stacks at most this many integration logos.
-const MAX_STACKED_LOGOS = 3;
-// The prompt preview shows this many lines. A longer prompt offers Show more.
 const PROMPT_PREVIEW_LINES = 2;
-// The sheet lists scroll past this height.
 const SHEET_LIST_MAX_HEIGHT = 400;
-
-// The built-in values of the backend's ExternalAppType. CUSTOM, a type this app does not know,
-// and an integration with no app show the plug.
-const APP_TYPE_LOGOS: Partial<Record<string, IconFunctionComponent>> = {
-  SLACK: SvgSlack,
-  GOOGLE_CALENDAR: SvgGoogleCalendar,
-  GOOGLE_DRIVE: SvgGoogleDrive,
-  GMAIL: SvgGmail,
-  LINEAR: SvgLinear,
-  GITHUB: SvgGithub,
-  HUBSPOT: SvgHubspot,
-  NOTION: SvgNotion,
-  ZENDESK: SvgZendesk,
-};
 
 interface ApprovalIntegration {
   id: number;
   name: string;
-  // An uppercase app type, such as "GOOGLE_DRIVE"; null for an integration with no app.
-  app_type: string | null;
   needs_sign_in: boolean;
 }
 
@@ -71,7 +42,6 @@ interface ScheduledTaskFields {
   // The server's description of the schedule in the task timezone.
   schedule: string;
   timezone: string;
-  // Up to 3 ISO 8601 UTC instants.
   next_runs: string[];
   // null when the server could not look them up.
   integrations: ApprovalIntegration[] | null;
@@ -81,7 +51,6 @@ interface ScheduledTaskFields {
 export type ScheduledTaskApproval = ScheduledTaskFields &
   (
     | { kind: "scheduled_task_create" }
-    // The paused task that the agent turns on again.
     | { kind: "scheduled_task_resume"; task_id: string }
   );
 
@@ -163,7 +132,6 @@ export function scheduledTaskApproval(
       (item) =>
         typeof item.id === "number" &&
         typeof item.name === "string" &&
-        (item.app_type === null || typeof item.app_type === "string") &&
         typeof item.needs_sign_in === "boolean",
     ) ||
     !isListOf(
@@ -238,7 +206,6 @@ function SheetRow({
   );
 }
 
-// One part of the meta line: a quiet button that opens its list in a bottom sheet.
 function MetaPart({
   label,
   accessibilityLabel,
@@ -297,11 +264,6 @@ function IntegrationsPart({ task }: { task: ScheduledTaskApproval }) {
     );
   }
   if (integrations.length === 0) return null;
-  const logoOf = (appType: string | null) =>
-    (appType === null ? undefined : APP_TYPE_LOGOS[appType]) ?? SvgPlug;
-  const logos = [
-    ...new Set(integrations.map((integration) => logoOf(integration.app_type))),
-  ].slice(0, MAX_STACKED_LOGOS);
   const signIn = integrations.filter(
     (integration) => integration.needs_sign_in,
   );
@@ -315,26 +277,15 @@ function IntegrationsPart({ task }: { task: ScheduledTaskApproval }) {
       warning={signIn.length > 0}
       sheetTitle="Integrations"
       leading={
-        <View className="flex-row">
-          {logos.map((logo, index) => (
-            <View
-              key={index}
-              className={
-                index === 0
-                  ? "h-20 w-20 items-center justify-center rounded-full border border-border-01 bg-background-neutral-00"
-                  : "-ml-6 h-20 w-20 items-center justify-center rounded-full border border-border-01 bg-background-neutral-00"
-              }
-            >
-              <Icon as={logo} size={12} />
-            </View>
-          ))}
+        <View className="h-20 w-20 items-center justify-center rounded-full border border-border-01 bg-background-neutral-00">
+          <Icon as={SvgPlug} size={12} />
         </View>
       }
     >
       {integrations.map((integration) => (
         <SheetRow
           key={integration.id}
-          icon={logoOf(integration.app_type)}
+          icon={SvgPlug}
           title={integration.name}
           lines={
             integration.needs_sign_in
@@ -378,7 +329,6 @@ function SkillsPart({ skills }: { skills: ApprovalSkill[] | null }) {
   );
 }
 
-// The task's prompt as a short preview that expands in place.
 export function ScheduledTaskPrompt({ prompt }: { prompt: string }) {
   const [promptExpanded, setPromptExpanded] = useState(false);
   // The heights of the two-line preview and of the full prompt at the card's width. Layout events
@@ -433,8 +383,6 @@ export function ScheduledTaskPrompt({ prompt }: { prompt: string }) {
   );
 }
 
-// One quiet line with the integrations and the skills, then any `children` (such as a link).
-// Each part opens its list in a bottom sheet.
 export function ScheduledTaskMeta({
   task,
   children,

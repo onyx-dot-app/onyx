@@ -70,7 +70,6 @@ class TestCeleryGetBrokerClient:
         client1 = celery_redis.celery_get_broker_client(app)
         assert client1 is stale_client
 
-        # Second call: ping fails, creates fresh_client
         client2 = celery_redis.celery_get_broker_client(app)
         assert client2 is fresh_client
         assert mock_redis_cls.from_url.call_count == 2

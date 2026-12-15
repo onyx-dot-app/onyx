@@ -32,7 +32,6 @@
   });
   const scrollOffsets = new Map();
 
-  // Leave room to pan in either direction, even when all nodes fit.
   const panMargin = 480;
   viewport.style.setProperty("--pan-margin", panMargin + "px");
   let lastPan = { left: 0, top: 0 };
@@ -111,7 +110,6 @@
   }
   window.addEventListener("hashchange", followHash);
 
-  // The viewport scrolls natively for touch, trackpads, and keyboard users.
   let zoom = 1;
   let widthFit = true;
   function setZoom(value) {
@@ -162,7 +160,6 @@
   let drag;
   viewport.addEventListener("dragstart", (event) => event.preventDefault());
   viewport.addEventListener("pointerdown", (event) => {
-    // Touch panning uses native scrolling and retains momentum.
     if (!event.isPrimary || event.pointerType === "touch" || event.button !== 0)
       return;
     drag = {

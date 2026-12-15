@@ -3,7 +3,7 @@
 import logging
 import re
 
-from onyx.llm.api_surfaces import LlmApiSurface, resolve_api_surface
+from onyx.llm.api_surfaces import uses_anthropic_messages_route
 from onyx.llm.constants import AGGREGATOR_PROVIDERS, LlmProviderNames
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_capabilities import is_claude_model, model_identity_names
@@ -22,24 +22,21 @@ OPENROUTER_OPENAI_PREFIX = "openai/"
 
 
 def _adapter_for_aggregator(llm_config: LLMConfig) -> PromptCacheProvider:
-    """Pick a cache adapter for an aggregator/gateway by surface + model name.
+    """Pick a cache adapter for an aggregator/gateway by model name.
 
     Gateways forward message-level ``cache_control`` to Anthropic upstreams
     (LiteLLM, Bifrost, and Portkey all translate it on their chat-completions
     surface). Non-Anthropic upstreams rely on implicit caching, which needs no
     message mutation, so they fall through to no-op.
     """
-    if (
-        resolve_api_surface(llm_config.model_provider, llm_config.custom_config)
-        == LlmApiSurface.ANTHROPIC_MESSAGES
-    ):
-        return AnthropicPromptCacheProvider()
     # An "anthropic" name segment ("anthropic/model"), not a substring, so
     # "myanthropic-proxy" is not misclassified.
     model_name: str = (llm_config.model_name or "").lower()
     segments: frozenset[str] = frozenset(re.split(r"[/._\-\s]+", model_name))
     if "anthropic" in segments or is_claude_model(
-        model_identity_names(llm_config.model_name, llm_config.deployment_name)
+        model_identity_names(
+            llm_config.model_name, llm_config.deployment_name, llm_config.base_model
+        )
     ):
         logger.debug(
             "Prompt caching enabled for gateway Anthropic model: %s (provider=%s)",
@@ -103,7 +100,13 @@ def _adapter_for_bedrock(llm_config: LLMConfig) -> PromptCacheProvider:
 
 def get_provider_adapter(llm_config: LLMConfig) -> PromptCacheProvider:
     """The prompt cache adapter for the config's provider and model."""
-    if llm_config.model_provider in (LlmProviderNames.OPENAI, LlmProviderNames.AZURE):
+    if uses_anthropic_messages_route(
+        llm_config.model_provider,
+        llm_config.custom_config,
+        llm_config.deployment_name or llm_config.model_name,
+    ):
+        return AnthropicPromptCacheProvider()
+    elif llm_config.model_provider in (LlmProviderNames.OPENAI, LlmProviderNames.AZURE):
         # Azure serves OpenAI models with the same explicit cache breakpoints.
         return OpenAIPromptCacheProvider()
     elif llm_config.model_provider == LlmProviderNames.ANTHROPIC:
@@ -120,7 +123,9 @@ def get_provider_adapter(llm_config: LLMConfig) -> PromptCacheProvider:
         # Claude on Vertex AI takes the Anthropic Messages API, so LiteLLM
         # forwards cache_control. Gemini caches implicitly.
         if is_claude_model(
-            model_identity_names(llm_config.model_name, llm_config.deployment_name)
+            model_identity_names(
+                llm_config.model_name, llm_config.deployment_name, llm_config.base_model
+            )
         ):
             return AnthropicPromptCacheProvider()
         return NoOpPromptCacheProvider()

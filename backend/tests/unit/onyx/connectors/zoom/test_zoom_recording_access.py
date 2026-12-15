@@ -59,7 +59,6 @@ ANYONE_SIGNED_IN_TO_ZOOM = recording_settings(
     authentication_option=_ANY_ZOOM_USER_RULE_ID
 )
 
-# (settings, public with the box on, groups with the box on)
 _LINK_ACCESS_ROWS = [
     (PRIVATE_TO_ME, False, set()),
     (ONLY_PEOPLE_WITH_ACCESS, False, set()),
@@ -165,7 +164,6 @@ class TestTheTraps:
         assert access.external_user_group_ids == set()
 
     def test_shared_internally_grants_only_the_owner(self) -> None:
-        # Not seen live, and Zoom does not say which viewers it means.
         settings = ZoomRecordingSettings(share_recording="internally")
 
         access = _resolve(_client(settings))

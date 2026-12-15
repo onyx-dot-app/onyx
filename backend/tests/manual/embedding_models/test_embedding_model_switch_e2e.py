@@ -15,7 +15,7 @@ from collections.abc import Generator
 from datetime import datetime, timezone
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.configs.constants import DocumentSource
@@ -69,7 +69,7 @@ SWAP_TIMEOUT_SECONDS = float(
 )
 # A cloud target is probed before the API accepts it, and the first query after
 # a swap can load the new model on the model server.
-HTTP_TIMEOUT = httpx.Timeout(900.0, connect=10.0)
+HTTP_TIMEOUT = httpx2.Timeout(900.0, connect=10.0)
 
 # (content, query). Each query is a paraphrase with little word overlap, so only
 # the vectors can match it. The search still mixes in keyword scores, so a query
@@ -108,7 +108,6 @@ FACTS: list[tuple[str, str]] = [
 @pytest.fixture(scope="module", autouse=True)
 def _live_api_server() -> Generator[None, None, None]:
     """Point the shared Manager client at the target stack."""
-    # The Managers fall back to port 8080, the port of the normal dev stack.
     if (
         API_SERVER_PORT == "8080"
         and os.environ.get("ONYX_EMBEDDING_E2E_ALLOW_PORT_8080") != "true"
@@ -118,7 +117,7 @@ def _live_api_server() -> Generator[None, None, None]:
             "stack on port 8080 is disposable, set "
             "ONYX_EMBEDDING_E2E_ALLOW_PORT_8080=true."
         )
-    with httpx.Client(
+    with httpx2.Client(
         transport=http_client.RetryingTransport(), timeout=HTTP_TIMEOUT
     ) as live_client:
         http_client.set_test_client(live_client)
@@ -134,7 +133,6 @@ def admin() -> DATestUser:
             email=os.environ["ONYX_E2E_ADMIN_EMAIL"],
             password=os.environ["ONYX_E2E_ADMIN_PASSWORD"],
             headers=dict(GENERAL_HEADERS),
-            # login_as_user sets the real values from /me.
             is_admin=False,
             is_active=True,
         )
@@ -173,7 +171,6 @@ def seeded_facts(admin: DATestUser) -> Generator[None, None, None]:
         DocumentSearchManager.search_documents(FACTS[0][1], admin, hybrid_alpha=1.0)
         yield
     finally:
-        # The deletion task removes the seeded documents.
         CCPairManager.delete(cc_pair, user_performing_action=admin)
 
 
@@ -292,7 +289,6 @@ def test_switch_to_model(spec: EmbeddingModelSpec, admin: DATestUser) -> None:
         spec.model_dim,
     )
 
-    # The new index and the model server can take a short time to settle.
     deadline = time.monotonic() + 60
     missed = _missed_queries(admin)
     while missed and time.monotonic() < deadline:

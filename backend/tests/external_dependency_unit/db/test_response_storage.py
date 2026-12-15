@@ -54,7 +54,11 @@ from onyx.chat.citation_processor import DynamicCitationProcessor
 from onyx.chat.citation_utils import message_citation_sources
 from onyx.chat.emitter import Emitter
 from onyx.chat.history_store import get_chat_history_store
-from onyx.chat.mention_models import PickedSkillMessage, RecordedSkillMention
+from onyx.chat.mention_models import (
+    PickedSkillMessage,
+    RecordedMention,
+    RecordedSkillMention,
+)
 from onyx.chat.models import (
     ChatBranch,
     ChatExecutionRecord,
@@ -67,10 +71,15 @@ from onyx.chat.models import (
     ResponseCheckpoint,
     ResponseRecord,
     accepted_input_messages,
-    picked_skill_messages,
+    mention_messages,
 )
 from onyx.chat.presentation import ResponsePresenter, project_response, replay_response
 from onyx.chat.process_message import read_repaired_chat_inbox
+from onyx.chat.research_models import (
+    ResearchAgentCallResult,
+    ResearchMessageMetadata,
+    ResearchPhase,
+)
 from onyx.chat.response import response_record, response_snapshot
 from onyx.chat.run_store import ChatRunStore
 from onyx.chat.tool_results import tool_result_sources
@@ -127,6 +136,7 @@ from onyx.db.chat_response import (
     save_chat_turn,
     save_response_content,
     save_response_record__no_commit,
+    waiting_approval_reply_ids,
     write_response_items,
 )
 from onyx.db.chat_subagents import (
@@ -135,7 +145,7 @@ from onyx.db.chat_subagents import (
     lookup_session_agent,
     read_agent_completions,
 )
-from onyx.db.enums import IncognitoRecordMode
+from onyx.db.enums import IncognitoRecordMode, IntegrationKind
 from onyx.db.models import (
     ChatInput,
     ChatMessage,
@@ -148,11 +158,7 @@ from onyx.db.models import (
 )
 from onyx.db.models import SearchDoc as StoredSearchDoc
 from onyx.db.models import ToolCall as StoredToolCall
-from onyx.deep_research.models import (
-    ResearchAgentCallResult,
-    ResearchMessageMetadata,
-    ResearchPhase,
-)
+from onyx.db.question_request import create_question_request__no_commit
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import ChatFileType, FileDescriptor
@@ -178,12 +184,14 @@ from onyx.server.query_and_chat.session_loading import (
 from onyx.server.query_and_chat.streaming_models import (
     AgentResponseDelta,
     CitationInfo,
+    CustomToolDelta,
     ImageGenerationFinal,
     MemoryToolDelta,
     Packet,
     PythonToolDelta,
     SearchToolDocumentsDelta,
     SearchToolQueriesDelta,
+    ToolQuestionRequest,
 )
 from onyx.tools.constants import PYTHON_TOOL_NAME
 from onyx.tools.models import (
@@ -192,9 +200,9 @@ from onyx.tools.models import (
     FileReadResult,
     GeneratedImage,
     LlmPythonExecutionResult,
-    MemoryOperation,
-    MemoryUpdated,
+    MemoryResult,
     PythonExecutionFile,
+    ToolApprovalScope,
     ToolCallInfo,
     ToolExecutionError,
 )
@@ -212,6 +220,10 @@ from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.utils.threadpool_concurrency import start_thread_future
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import MakeTestUser
+from tests.external_dependency_unit.integration_helpers import (
+    delete_integrations,
+    make_mcp_integration,
+)
 
 
 def _steps(
@@ -314,7 +326,6 @@ def _response(
     db_session.add(response)
     db_session.flush()
     if selects_response:
-        # A new turn's response is the selected one, as when a turn reserves it.
         question.latest_child_message_id = response.id
         db_session.flush()
     return response
@@ -455,7 +466,6 @@ def test_agent_results_are_scoped_to_spawner_and_root_branch(
     assert unread(branch, UUID(child.agent_id or "")) == {
         int(grandchild.run_id): RunStatus.COMPLETE
     }
-    # A sibling root branch neither lists nor consumes the result.
     sibling = _response(db_session, conversation)
     _save(db_session, sibling, _record(sibling))
     assert unread([sibling.id], conversation.id) == {}
@@ -523,7 +533,6 @@ def test_later_child_run_keeps_earlier_unread_result(
     )
     assert agent_result_states(db_session, branch, conversation.id) == []
 
-    # A running follow-up whose owner is gone is saved as interrupted.
     orphan_id = reserve_child_response__no_commit(
         db_session,
         response.id,
@@ -555,6 +564,7 @@ def test_later_child_run_keeps_earlier_unread_result(
         cache=cache,
         follow_up_steps=4,
         user=User(),
+        persona_id=0,
         control_cache=cache,
     )
     coordinator = AgentCoordinator()
@@ -674,6 +684,7 @@ def test_abandoned_background_child_is_delivered_as_failure(
         cache=cache,
         follow_up_steps=4,
         user=User(),
+        persona_id=0,
         control_cache=cache,
     )
     coordinator = AgentCoordinator()
@@ -805,7 +816,6 @@ def test_agent_completion_preserves_cited_output_and_durable_input_receipt(
     assert completion.output.text == "Child source [2]."
     assert message_citation_sources(completion.output)[2].document_id == "child-source"
 
-    # A receipt is retained with the generation that consumed the result.
     follow_up = _response(db_session, conversation, previous=response)
     record = _record(follow_up, "Parent source [5].")
     record.steps[0].input_messages = [
@@ -1137,9 +1147,7 @@ def test_thinking_preserves_signed_content_and_final_display_text(
         LlmPythonExecutionResult(
             stdout="hello", stderr="", exit_code=0, timed_out=False, generated_files=[]
         ),
-        MemoryUpdated(
-            memory_text="Prefers tea", operation=MemoryOperation.ADD, memory_id=12
-        ),
+        MemoryResult(command="append", path="MEMORY.md"),
         FileReadResult(
             file_name="notes.txt",
             file_id="notes",
@@ -1249,7 +1257,6 @@ def test_a_repeated_save_lists_each_published_file_once(
     projected = project_response(
         response_snapshot(record), tool_ids={LibraryCreateLibraryFileTool.NAME: None}
     )
-    # The checkpoint contract lets an initial execution repeat its terminal save.
     for _ in range(2):
         save_chat_turn(
             message_text=projected.answer or "",
@@ -1358,10 +1365,9 @@ def test_suspended_run_with_picked_skills_restores_after_database_round_trip(
         content="<skill>\n<name>summary</name>\nKeep it short.\n</skill>",
         token_count=11,
     )
-    # The question and a send accepted during the run each picked a skill.
     run_input = [
         instruction,
-        *picked_skill_messages(
+        *mention_messages(
             question_id,
             [question_skill],
             [
@@ -1465,7 +1471,6 @@ def test_response_tools_flush_together_and_keep_result_identity(
         nonlocal flushes
         flushes += 1
 
-    # Repeat the write to cover both new and existing tool relationships.
     for _ in range(2):
         flushes = 0
         event.listen(db_session, "before_flush", count_flush, named=True)
@@ -2542,7 +2547,6 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
     db_session: Session, conversation: ChatSession, tool_record: Tool, tool_kind: str
 ) -> None:
     if tool_kind == "python":
-        # Saved chats still hold calls of the removed Python tool.
         call = ToolCall(
             id="call", name=PYTHON_TOOL_NAME, arguments={"code": "print('hello')"}
         )
@@ -2609,12 +2613,16 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
         implementation = SearchTool.__name__
     else:
         call = ToolCall(
-            id="call", name=MemoryTool.NAME, arguments={"memory": "Prefers tea"}
+            id="call",
+            name=MemoryTool.NAME,
+            arguments={
+                "command": "append",
+                "path": "MEMORY.md",
+                "content": "- Prefers tea",
+            },
         )
-        memory = MemoryUpdated(
-            memory_text="Prefers tea", operation=MemoryOperation.ADD, memory_id=12
-        )
-        result = ToolResult(content=memory.model_dump_json(), details=memory)
+        memory = MemoryResult(command="append", path="MEMORY.md")
+        result = ToolResult(content="Saved MEMORY.md.", details=memory)
         progress = ToolProgress(details=result.details)
         implementation = MemoryTool.__name__
     session = conversation
@@ -2799,10 +2807,7 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
                 for packet in packets
                 if isinstance(packet.obj, MemoryToolDelta)
             ]
-            assert len(memories) == 1
-            assert memories[0].memory_text == "Prefers tea"
-            assert memories[0].operation == "add"
-            assert memories[0].memory_id == 12
+            assert memories == [MemoryToolDelta(command="append", path="MEMORY.md")]
 
 
 def test_new_summary_replaces_previous_summary_on_selected_branch(
@@ -2948,7 +2953,6 @@ def test_discovery_batches_response_metadata(
         metadata = load_session_agent_metadata(
             message_id, branch=branch, include_root=False
         )
-        # Children add ancestry, their responses and the user's latest message.
         assert len(executed_sql) == (4 if child_count else 1)
     else:
         metadata = load_session_agent_metadata(message_id)
@@ -3016,6 +3020,7 @@ def test_coordinator_discovery_reads_no_content_or_inbox(
         cache=cache,
         follow_up_steps=4,
         user=User(),
+        persona_id=0,
         control_cache=cache,
     )
     coordinator = AgentCoordinator(directory=store)
@@ -3024,8 +3029,6 @@ def test_coordinator_discovery_reads_no_content_or_inbox(
     agents = coordinator.discover_agents()
     children = [agent for agent in agents if agent.parent_id is not None]
 
-    # Sessions, the root's latest response, ancestry, child responses, and the
-    # user's latest message.
     assert len(executed_sql) == 5
     assert len(agents) == child_count + 1
     assert len(children) == child_count
@@ -3154,7 +3157,6 @@ def test_plain_history_reload_query_count_does_not_grow_per_turn(
             for message in messages
             if message.message_type == MessageType.ASSISTANT
         ]
-        # As the session load reads the chat's approval requests once.
         chat_approvals = load_chat_approvals(
             db_session, session_id, [message.id for message in responses]
         )
@@ -3251,14 +3253,12 @@ def test_a_claimed_agent_response_replays_its_requests_from_the_root_chat(
             ],
         )
         _save(db_session, response, record)
-        # The resume's claim
         response.response_status = RunStatus.RUNNING
         create_approval_request__no_commit(
             db_session,
             chat_session_id=root_id,
             chat_message_id=response.id,
-            integration_id=None,
-            action_id="acme",
+            scope=ToolApprovalScope(builtin_action="onyx:acme"),
             tool_call_id="gated",
             tool_name="acme",
             display_name="Acme",
@@ -3276,6 +3276,72 @@ def test_a_claimed_agent_response_replays_its_requests_from_the_root_chat(
         db_session.rollback()
         db_session.execute(delete(ChatSession).where(ChatSession.id == root_id))
         db_session.commit()
+
+
+@pytest.mark.parametrize("claimed", [False, True], ids=["reload", "claimed"])
+def test_a_foreground_agents_form_shows_on_its_call_as_its_approvals_do(
+    db_session: Session, conversation: ChatSession, claimed: bool
+) -> None:
+    """A form that a call of a foreground agent opened waits under the
+    agent's response. A reload of the chat and the stream of a claimed
+    continuation show it on that call."""
+    response = _response(db_session, conversation)
+    record = _record(response)
+    child = _child_record(db_session, record, uuid4(), "Child")
+    child.steps = _steps(
+        child.run_id,
+        [AssistantMessage(content=[ToolCall(id="send", name="send", arguments={})])],
+    )
+    _save(db_session, response, record)
+    response.response_status = RunStatus.RUNNING if claimed else RunStatus.SUSPENDED
+    question_id = uuid4()
+    create_question_request__no_commit(
+        db_session,
+        question_request_id=question_id,
+        chat_session_id=conversation.id,
+        chat_message_id=int(child.run_id),
+        tool_call_id="send",
+        questions=[
+            {
+                "id": "note",
+                "header": "Note",
+                "question": "Note",
+                "options": [],
+                "input": {"type": "string"},
+            }
+        ],
+    )
+    db_session.commit()
+    db_session.expire_all()
+
+    if claimed:
+        execution, replay = read_suspended_response_replay(
+            db_session, response.id, claimed=True
+        )
+        packets = replay_response(
+            execution.response,
+            replay.tools,
+            execution.presentation,
+            replay.documents,
+            questions=replay.questions,
+        )
+    else:
+        saved = db_session.get(ChatMessage, response.id)
+        assert saved is not None
+        packets = translate_assistant_message_to_packets(
+            saved,
+            load_session_tools([saved], db_session),
+            db_session,
+            load_chat_approvals(db_session, conversation.id, [saved.id]),
+            child_responses=load_child_responses(db_session, [saved]),
+        )
+        assert response.id in waiting_approval_reply_ids(db_session, conversation.id)
+
+    assert [
+        (packet.obj.question_request_id, packet.obj.tool_call_id)
+        for packet in packets
+        if isinstance(packet.obj, ToolQuestionRequest)
+    ] == [(str(question_id), "send")]
 
 
 def test_public_message_read_does_not_fetch_response_items(
@@ -3353,14 +3419,14 @@ def test_only_history_loads_the_skill_messages_of_a_question(
         content="<skill>\n<name>notes</name>\nGroup by area.\n</skill>",
         token_count=12,
     )
-    question.mentions = [mention]
+    recorded: list[RecordedMention] = [mention]
+    question.mentions = recorded
     question.skill_messages = [skill_message]
     _save(db_session, response, _record(response))
     session_id, question_id, response_id = conversation.id, question.id, response.id
     db_session.expire_all()
     executed_sql.clear()
 
-    # A chat load for display reads the records of picks, not their text.
     messages = get_chat_messages_by_session(
         session_id,
         None,
@@ -3378,7 +3444,6 @@ def test_only_history_loads_the_skill_messages_of_a_question(
     history, _ = load_message_branch(session_id, response_id, db_session)
     captured = capture_chat_history(history, {}, len)
 
-    # History loads the skill messages of picking questions in one query.
     assert sum("skill_messages" in query for query in executed_sql) == 1
     (asked,) = [entry for entry in captured if entry.id == question_id]
     assert [message.text for message in asked.skill_messages] == [skill_message.content]
@@ -3737,7 +3802,14 @@ def test_projected_response_round_trip_replays_tool_and_answer(
             AssistantMessage(
                 content=[
                     ToolCall(
-                        id="remember", name="memory", arguments={"text": "Prefers tea"}
+                        id="remember",
+                        name="memory",
+                        arguments={
+                            "command": "str_replace",
+                            "path": "MEMORY.md",
+                            "old_str": "- Prefers coffee",
+                            "new_str": "- Prefers tea",
+                        },
                     )
                 ]
             ),
@@ -3745,10 +3817,9 @@ def test_projected_response_round_trip_replays_tool_and_answer(
                 tool_call_id="remember",
                 tool_name="memory",
                 content="Saved preference",
-                details=MemoryUpdated(
-                    memory_text="Prefers tea",
-                    operation=MemoryOperation.ADD,
-                    memory_id=7,
+                details=MemoryResult(
+                    command="str_replace",
+                    path="MEMORY.md",
                 ),
             ),
             AssistantMessage(content=[TextContent(text="I saved your preference.")]),
@@ -3801,10 +3872,12 @@ def test_projected_response_round_trip_replays_tool_and_answer(
     memory = [
         packet.obj for packet in packets if isinstance(packet.obj, MemoryToolDelta)
     ]
-    assert len(memory) == 1
-    assert memory[0].memory_text == "Prefers tea"
-    assert memory[0].memory_id == 7
-    assert memory[0].operation == "add"
+    assert memory == [
+        MemoryToolDelta(
+            command="str_replace",
+            path="MEMORY.md",
+        )
+    ]
 
 
 def test_response_stopped_before_its_answer_keeps_its_duration(
@@ -4135,6 +4208,55 @@ def test_replay_sources_include_tool_documents_and_preserve_root_versions(
     ] == ["tool version", "tool-only source"]
 
 
+def test_replay_gives_an_old_mcp_result_its_stored_integration_kind(
+    db_session: Session, conversation: ChatSession
+) -> None:
+    integration, _ = make_mcp_integration(db_session)
+    try:
+        response = _response(db_session, conversation)
+        record = _record(response)
+        record.steps = _steps(
+            record.run_id,
+            [
+                AssistantMessage(
+                    content=[ToolCall(id="call", name="mcp__x__hello", arguments={})]
+                ),
+                ToolResultMessage(
+                    tool_call_id="call",
+                    tool_name="mcp__x__hello",
+                    content="Hello",
+                    details=CustomToolCallSummary(
+                        tool_name="mcp__x__hello",
+                        response_type="json",
+                        tool_result={"greeting": "hello"},
+                        integration_id=integration.id,
+                    ),
+                ),
+                AssistantMessage(content=[TextContent(text="Answer")]),
+            ],
+        )
+        record.answer_step_index = 1
+        _save(db_session, response, record)
+        db_session.expire_all()
+
+        read = read_chat_execution(
+            response, load_child_responses(db_session, [response])
+        )
+        assert read is not None
+        execution, tool_calls = read
+        replay = read_response_replay_data(execution, tool_calls, response, db_session)
+        packets = replay_response(
+            execution.response, replay.tools, execution.presentation, replay.documents
+        )
+        [delta] = [
+            packet.obj for packet in packets if isinstance(packet.obj, CustomToolDelta)
+        ]
+        assert delta.integration_id == integration.id
+        assert delta.integration_kind is IntegrationKind.MCP
+    finally:
+        delete_integrations(db_session, [integration.id])
+
+
 @pytest.mark.parametrize("existing_checkpoint", [False, True])
 @pytest.mark.parametrize("rejection", ["content_free", "response_binding"])
 def test_invalid_checkpoint_publication_leaves_state_unchanged(
@@ -4425,6 +4547,7 @@ def test_existing_descendant_accepts_an_ancestor_invocation_without_reparenting(
             cache=cache,
             follow_up_steps=4,
             user=User(),
+            persona_id=0,
             control_cache=cache,
         )
 

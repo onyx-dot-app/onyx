@@ -105,7 +105,6 @@ def _collect_paginated_channels(
     )
     for result in slack_client.list_channels(
         variant=variant,
-        # also get private channels the bot is added to
         channel_types=channel_types,
         exclude_archived=exclude_archived,
         team_id=team_id,
@@ -217,8 +216,6 @@ def _channel_history_variant(channel: ChannelType) -> SlackChannelVariant:
     )
 
 
-# conversations.join errors that describe the channel or the bot's standing in
-# it. Anything else (auth, scope, transient) is about the run and propagates.
 _CHANNEL_JOIN_REFUSALS = frozenset(
     {
         "is_archived",
@@ -460,7 +457,6 @@ def default_msg_filter(message: MessageType) -> SlackMessageFilterReason | None:
             return None
         return SlackMessageFilterReason.BOT
 
-    # Uninformative
     if message.get("subtype", "") in _DISALLOWED_MSG_SUBTYPES:
         return SlackMessageFilterReason.DISALLOWED
 
@@ -503,7 +499,6 @@ def filter_channels(
             )
         ]
 
-    # unlike includes, exclude entries aren't validated: excluding a missing channel is harmless
     if channels_to_exclude:
         if not exclude_regex_enabled:
             channels_to_exclude = normalize_channel_entries(channels_to_exclude)
@@ -556,7 +551,6 @@ def channel_in_scope(
 # name is lowercase, so the two never collide.
 _CHANNEL_ID_PATTERN = re.compile(r"[CGD][A-Z0-9]{8,}")
 
-# A doc id from `_build_doc_id`: the channel id and the thread root's ts.
 _DOC_ID_PATTERN = re.compile(
     rf"(?P<channel_id>{_CHANNEL_ID_PATTERN.pattern})__(?P<thread_ts>\d+\.\d+)"
 )
@@ -887,7 +881,6 @@ def _get_all_doc_ids(
                         ),
                         external_access=external_access,
                         parent_hierarchy_raw_node_id=channel_id,
-                        # Slack ts is the thread root's creation time (epoch seconds)
                         doc_created_at=datetime.fromtimestamp(
                             float(message["ts"]), tz=timezone.utc
                         ),
@@ -926,11 +919,6 @@ def _process_message(
     thread_ts = message.get("thread_ts")
     thread_or_message_ts = thread_ts or message["ts"]
     try:
-        # causes random failures for testing checkpointing / continue on failure
-        # import random
-        # if random.random() > 0.95:
-        #     raise RuntimeError("Random failure :P")
-
         doc, filter_reason = _message_to_doc(
             message=message,
             slack_client=slack_client,
@@ -1015,14 +1003,10 @@ class SlackConnector(
 
     MAX_CHANNELS_TO_LOG = 50
 
-    # *** values to use when filtering bot channels ***
-
     # the number of messages in the batch must be greater than or equal to this number
     # to consider filtering the channel
     BOT_CHANNEL_MIN_BATCH_SIZE = 256
 
-    # the percentage of messages in the batch above which the channel will be considered
-    # a bot channel
     BOT_CHANNEL_PERCENTAGE_THRESHOLD = 0.95
 
     def __init__(
@@ -1033,8 +1017,6 @@ class SlackConnector(
         channel_regex_enabled: bool = False,
         # channels to skip; applied after the include filter above
         exclude_channels: list[str] | None = None,
-        # if specified, will treat the excluded channel strings as
-        # regexes, and will skip channels that fully match the regexes
         exclude_channel_regex_enabled: bool = False,
         # if True, messages from bots/apps will be indexed instead of filtered out
         include_bot_messages: bool = False,
@@ -1053,7 +1035,6 @@ class SlackConnector(
         self.batch_size = batch_size
         self.num_threads = num_threads
         self.slack_client: SlackSourceOperations | None = None
-        # just used for efficiency
         self.text_cleaner: SlackTextCleaner | None = None
         self.user_cache: dict[str, BasicExpertInfo | None] = {}
         self.credentials_provider: CredentialsProviderInterface | None = None
@@ -1092,8 +1073,6 @@ class SlackConnector(
         if not is_slack_host(parsed.netloc):
             return NormalizationResult(normalized_url=None, use_default=False)
 
-        # Slack document IDs are format: channel_id__thread_ts
-        # Extract from URL pattern: .../archives/{channel_id}/p{timestamp}
         path_parts = parsed.path.split("/")
         if "archives" not in path_parts:
             return NormalizationResult(normalized_url=None, use_default=False)
@@ -1110,10 +1089,8 @@ class SlackConnector(
         if not thread_part.startswith("p"):
             return NormalizationResult(normalized_url=None, use_default=False)
 
-        # Convert p1234567890123456 to 1234567890.123456 format
         timestamp_str = thread_part[1:]  # Remove 'p' prefix
         if len(timestamp_str) == 16:
-            # Insert dot at position 10 to match canonical format
             thread_ts = f"{timestamp_str[:10]}.{timestamp_str[10:]}"
         else:
             thread_ts = timestamp_str
@@ -1365,7 +1342,6 @@ class SlackConnector(
 
             channel_message_ts = checkpoint.channel_completion_map.get(channel_id)
             if channel_message_ts:
-                # Set oldest to the checkpoint timestamp to resume from where we left off
                 oldest = channel_message_ts
             else:
                 # First time processing this channel - yield its hierarchy node
@@ -1395,12 +1371,10 @@ class SlackConnector(
                 latest,
             )
 
-            # message_batch[0] is the newest message (Slack returns newest to oldest)
             new_oldest = message_batch[0]["ts"] if message_batch else latest
 
             num_threads_start = len(seen_thread_ts)
 
-            # Process messages in parallel using ThreadPoolExecutor
             with ThreadPoolExecutor(max_workers=self.num_threads) as executor:
                 # NOTE(rkuo): this seems to be assuming the slack sdk is thread safe.
                 # That's a very bold assumption! Haven't seen a direct issue with this
@@ -1591,7 +1565,6 @@ class SlackConnector(
         if self.slack_client is None or self.text_cleaner is None:
             raise ConnectorMissingCredentialError("Slack")
 
-        # channel id -> {doc id -> thread ts}
         targets_by_channel: dict[str, dict[str, str]] = {}
         for error in errors:
             if error.failed_document is None:
@@ -1763,7 +1736,6 @@ class SlackConnector(
                 error_msg = auth_response.error or "Unknown error from Slack auth_test"
                 raise ConnectorValidationError(f"Failed Slack auth_test: {error_msg}")
 
-            # 2) Minimal test to confirm listing channels works
             test_resp = next(
                 self.slack_client.list_channels(
                     variant=SlackChannelVariant.PUBLIC,
@@ -1801,26 +1773,6 @@ class SlackConnector(
             # 4) If channels are specified and regex is not enabled, verify each is accessible
             # NOTE: removed this for now since it may be too slow for large workspaces which may
             # have some automations which create a lot of channels (100k+)
-
-            # if self.channels and not self.channel_regex_enabled:
-            #     accessible_channels = get_channels(
-            #         slack_client=self.slack_client,
-            #         exclude_archived=True,
-            #         get_public=True,
-            #         get_private=True,
-            #     )
-            #     # For quick lookups by name or ID, build a map:
-            #     accessible_channel_names = {ch["name"] for ch in accessible_channels}
-            #     accessible_channel_ids = {ch["id"] for ch in accessible_channels}
-
-            #     for user_channel in self.channels:
-            #         if (
-            #             user_channel not in accessible_channel_names
-            #             and user_channel not in accessible_channel_ids
-            #         ):
-            #             raise ConnectorValidationError(
-            #                 f"Channel '{user_channel}' not found or inaccessible in this workspace."
-            #             )
 
         except SlackApiError as e:
             slack_error = e.response.get("error", "")

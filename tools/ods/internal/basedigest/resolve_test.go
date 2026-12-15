@@ -22,9 +22,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/gittest"
 )
 
-// fakeRegistry serves an in-memory registry holding one random image per tag
-// and counts the manifest requests it answers. It returns the registry host,
-// the digest pushed for each tag, and the request counter.
 func fakeRegistry(t *testing.T, tags ...string) (string, map[string]string, func(path string) int) {
 	t.Helper()
 	// Keep the Docker keychain away from the developer's real credentials.
@@ -101,7 +98,6 @@ func TestResolve_failsAnUnknownTagWithoutRetrying(t *testing.T) {
 	if !errors.As(err, &terr) || terr.StatusCode != http.StatusNotFound {
 		t.Fatalf("expected a wrapped 404 transport error, got %v", err)
 	}
-	// One HEAD and its GET fallback make up a single attempt.
 	if got := count("/v2/app/manifests/missing"); got != 2 {
 		t.Fatalf("expected 2 manifest requests from one attempt, got %d", got)
 	}
@@ -173,7 +169,6 @@ func TestResolveAll_reportsEveryFailure(t *testing.T) {
 	}
 }
 
-// gitRepo creates a git repository holding the given files, all staged.
 func gitRepo(t *testing.T, files ...string) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -211,7 +206,6 @@ func TestTrackedFiles_keepsDockerfilesBakeFilesAndCIYAML(t *testing.T) {
 		"deployment/helm/values.yaml",
 		"README.md",
 	)
-	// An untracked Dockerfile is not part of the repository.
 	if err := os.WriteFile(filepath.Join(root, "Dockerfile"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}

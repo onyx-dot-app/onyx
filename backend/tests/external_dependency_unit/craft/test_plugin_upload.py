@@ -34,7 +34,6 @@ from onyx.db.models import (
     UserGroup,
     UserIntegrationPreference,
 )
-from onyx.db.permissions import recompute_user_permissions__no_commit
 from onyx.db.plugin import (
     PluginAccessChange,
     PluginUserGrant,
@@ -50,6 +49,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.integrations import plugin_needs
+from onyx.integrations.integration_catalog import CATALOG
 from onyx.integrations.models import PluginNeedState
 from onyx.integrations.service import list_member_integrations
 from onyx.llm.model_capabilities import ToolFamily
@@ -92,6 +92,7 @@ def _plugin_zip(
     name: str,
     skills: list[str],
     *,
+    commands: tuple[str, ...] = (),
     servers: dict[str, object] | None = None,
     version: str = "1.0.0",
     description: str = "Kit.",
@@ -105,6 +106,8 @@ def _plugin_zip(
         for skill in skills:
             bundle_zip.writestr(f"{name}/skills/{skill}/SKILL.md", _skill_md(skill))
             bundle_zip.writestr(f"{name}/skills/{skill}/notes.md", f"{skill} notes")
+        for command in commands:
+            bundle_zip.writestr(f"{name}/commands/{command}.md", f"Run {command}.")
         if servers is not None:
             bundle_zip.writestr(
                 f"{name}/.mcp.json", json.dumps({"mcpServers": servers})
@@ -253,6 +256,29 @@ def test_three_skills_load_as_three_run_time_and_chat_skills(
     assert copied.files["trio-kit--beta/SKILL.md"].startswith(
         b"---\nname: trio-kit:beta\n"
     )
+
+
+def test_a_command_with_the_name_of_a_skill_saves_as_its_own_chat_skill(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    users: tuple[User, User, User],
+) -> None:
+    author, _, _ = users
+    saved = _save(
+        author,
+        _plugin_zip("cmd-kit", ["review"], commands=("review",)),
+        db_session,
+    )
+
+    chat = [
+        (skill.name, skill.path)
+        for skill in list_chat_skills(db_session, author, with_sandbox=False)
+        if skill.plugin_id == saved.plugin.id
+    ]
+    assert sorted(chat) == [
+        ("cmd-kit:command-review", "onyx-commands/command-review"),
+        ("cmd-kit:review", "skills/review"),
+    ]
 
 
 def test_same_name_adds_a_version_and_a_non_editor_gets_a_new_plugin(
@@ -439,15 +465,23 @@ def test_need_states_match_integrations_by_url_and_give_no_access(
 ) -> None:
     author, owner, _ = users
     available, _ = make_mcp_integration(
-        db_session, server_url="HTTPS://MCP.Plugin-Upload.test:443/mcp/"
+        db_session, server_url="HTTPS://MCP.Plugin-Upload.test:443/mcp/", name="Main"
     )
     give_access(db_session, [available])
-    twin_a, _ = make_mcp_integration(db_session, server_url="https://twin.test/mcp")
-    twin_b, _ = make_mcp_integration(db_session, server_url="https://twin.test/mcp/")
+    twin_a, _ = make_mcp_integration(
+        db_session, server_url="https://twin.test/mcp", name="Twin A"
+    )
+    twin_b, _ = make_mcp_integration(
+        db_session, server_url="https://twin.test/mcp/", name="Twin B"
+    )
     give_access(db_session, [twin_a, twin_b])
-    private, _ = make_mcp_integration(db_session, server_url="https://private.test/mcp")
-    give_access(db_session, [private], published=False, owner_user_id=owner.id)
-    gone, _ = make_mcp_integration(db_session, server_url="https://gone.test/mcp")
+    private, _ = make_mcp_integration(
+        db_session, server_url="https://private.test/mcp", name="Private"
+    )
+    give_access(db_session, [private], for_everyone=False, owner_user_id=owner.id)
+    gone, _ = make_mcp_integration(
+        db_session, server_url="https://gone.test/mcp", name="Gone"
+    )
     give_access(db_session, [gone])
     integration_ids.extend([available.id, twin_a.id, twin_b.id, private.id, gone.id])
     available_id, gone_id = available.id, gone.id
@@ -469,15 +503,18 @@ def test_need_states_match_integrations_by_url_and_give_no_access(
     )
     plugin_id = saved.plugin.id
     states = _need_states(author, plugin_id, db_session)
-    # Two integrations share the twins URL: the need uses one that is on.
+    # A need row takes the name that the admin gave its integration. Two
+    # integrations share the twins URL: the need uses one that is on.
     twins = states.pop()
-    assert twins[:2] == ("twins", PluginNeedState.ON)
-    assert twins[2] in (twin_a.id, twin_b.id)
+    assert twins[1] is PluginNeedState.CONNECTED
+    assert (twins[0], twins[2]) in (("Twin A", twin_a.id), ("Twin B", twin_b.id))
     assert states == [
-        ("gone", PluginNeedState.ON, gone_id),
-        ("local", PluginNeedState.NOT_SUPPORTED, None),
-        ("main", PluginNeedState.ON, available_id),
-        ("private", PluginNeedState.NOT_ADDED, None),
+        ("Gone", PluginNeedState.CONNECTED, gone_id),
+        ("local", PluginNeedState.NOT_AVAILABLE, None),
+        ("Main", PluginNeedState.CONNECTED, available_id),
+        # Off and given to someone else: no access for the author, who does
+        # not learn the name or the ID of the integration.
+        ("private", PluginNeedState.NOT_AVAILABLE, None),
     ]
     assert (saved.plugin.available_count, saved.plugin.needed_count) == (3, 4)
     assert not db_session.scalars(
@@ -488,7 +525,7 @@ def test_need_states_match_integrations_by_url_and_give_no_access(
     integration_ids.remove(gone_id)
     assert _need_states(author, plugin_id, db_session)[0] == (
         "gone",
-        PluginNeedState.NOT_ADDED,
+        PluginNeedState.NOT_AVAILABLE,
         None,
     )
 
@@ -500,7 +537,9 @@ def test_turning_a_plugin_on_turns_on_its_integrations(
     integration_ids: list[int],
 ) -> None:
     author, _, _ = users
-    integration, _ = make_mcp_integration(db_session, server_url=MCP_URL)
+    integration, _ = make_mcp_integration(
+        db_session, server_url=MCP_URL, name="Tracker"
+    )
     give_access(db_session, [integration])
     integration_ids.append(integration.id)
     integration_id = integration.id
@@ -528,7 +567,7 @@ def test_turning_a_plugin_on_turns_on_its_integrations(
 
     assert on.plugin is not None
     assert [(need.name, need.state) for need in on.plugin.needs] == [
-        ("main", PluginNeedState.ON)
+        ("Tracker", PluginNeedState.CONNECTED)
     ]
     assert (on.enabled, on.available_count, on.needed_count) == (True, 1, 1)
     listed = {
@@ -542,7 +581,7 @@ def test_turning_a_plugin_on_turns_on_its_integrations(
         listed[plugin_id].available_count,
         listed[plugin_id].needed_count,
         [(need.name, need.state) for need in listed_detail.needs],
-    ) == ("plugin", 1, 1, [("main", PluginNeedState.ON)])
+    ) == ("plugin", 1, 1, [("Tracker", PluginNeedState.CONNECTED)])
     assert db_session.scalar(
         select(UserIntegrationPreference.enabled).where(
             UserIntegrationPreference.user_id == author.id,
@@ -639,7 +678,7 @@ def test_plugin_versions_preview_and_restore(
     assert preview.plugin is not None
     assert [skill.name for skill in preview.plugin.skills] == ["kept"]
     assert [(need.name, need.state) for need in preview.plugin.needs] == [
-        ("main", PluginNeedState.NOT_ADDED)
+        ("main", PluginNeedState.NOT_AVAILABLE)
     ]
     assert [file.path for file in preview.files] == [
         ".claude-plugin/plugin.json",
@@ -793,8 +832,8 @@ def test_bulk_enable_turns_on_the_needs_of_all_plugins_in_one_pass(
 
     with (
         patch(
-            "onyx.integrations.plugin_needs.integrations_for_needs",
-            wraps=plugin_needs.integrations_for_needs,
+            "onyx.integrations.plugin_needs.list_member_integrations",
+            wraps=plugin_needs.list_member_integrations,
         ) as load_integrations,
         patch(
             "onyx.server.features.skill.api.get_versions_needs",
@@ -861,16 +900,18 @@ def test_bulk_enable_skips_an_integration_the_user_lost_mid_request(
     )
     db_session.commit()
 
-    load = plugin_needs.integrations_for_needs
+    load = plugin_needs.list_member_integrations
 
-    def load_then_revoke(user: User, session: Session) -> list[MemberIntegration]:
-        loaded = load(user, session)
-        give_access(session, [lost], published=False)
+    def load_then_revoke(
+        user: User, session: Session, *, each_integration: bool
+    ) -> list[MemberIntegration]:
+        loaded = load(user, session, each_integration=each_integration)
+        give_access(session, [lost], for_everyone=False)
         return loaded
 
     with (
         patch(
-            "onyx.integrations.plugin_needs.integrations_for_needs",
+            "onyx.integrations.plugin_needs.list_member_integrations",
             side_effect=load_then_revoke,
         ),
     ):
@@ -899,7 +940,9 @@ def test_a_group_limited_integration_is_no_access_without_its_url(
 ) -> None:
     author, _, _ = users
     limited_url = "https://limited.plugin-upload.test/mcp"
-    integration, _ = make_mcp_integration(db_session, server_url=limited_url)
+    integration, _ = make_mcp_integration(
+        db_session, server_url=limited_url, name="Limited"
+    )
     integration_ids.append(integration.id)
     integration_id = integration.id
     group = make_group(db_session)
@@ -923,7 +966,7 @@ def test_a_group_limited_integration_is_no_access_without_its_url(
         ).plugin.id
 
         assert _need_states(author, plugin_id, db_session) == [
-            ("main", PluginNeedState.NO_ACCESS, integration_id)
+            ("Limited", PluginNeedState.NOT_AVAILABLE, integration_id)
         ]
         rows = {row.id: row for row in list_member_integrations(author, db_session)}
         assert rows[integration_id].server_url is None
@@ -991,9 +1034,8 @@ def test_a_plugin_manager_uploads_a_new_version_of_another_users_plugin(
             grant_source=GrantSource.USER,
         )
     )
-    recompute_user_permissions__no_commit(manager.id, db_session)
     db_session.commit()
-    db_session.refresh(manager)
+    db_session.refresh(manager, ["effective_permissions", "is_group_manager"])
     try:
         assert has_global_permission(manager, Permission.MANAGE_PLUGINS)
         assert not has_global_permission(manager, Permission.FULL_ADMIN_PANEL_ACCESS)
@@ -1039,9 +1081,8 @@ def test_a_group_manager_uploads_a_new_version_of_a_plugin_in_scope(
     db_session.add(
         User__UserGroup(user_id=manager.id, user_group_id=managed.id, is_manager=True)
     )
-    recompute_user_permissions__no_commit(manager.id, db_session)
     db_session.commit()
-    db_session.refresh(manager)
+    db_session.refresh(manager, ["effective_permissions", "is_group_manager"])
     try:
         in_scope_id = _save(
             author, _plugin_zip("scoped-kit", ["one"]), db_session
@@ -1361,14 +1402,23 @@ def test_a_viewer_reads_the_instructions_of_one_skill_in_a_plugin(
     ).raise_first_failure()
     db_session.commit()
 
-    read = api.read_plugin_skill_for_current_user(
-        saved.plugin.id, "skills/two", viewer, db_session
+    read = api.preview_skill_for_current_user(
+        saved.plugin.id, "skills/two", user=viewer, db_session=db_session
+    )
+    notes = api.read_skill_file_for_current_user(
+        saved.plugin.id, "skills/two/notes.md", viewer
     )
 
     assert read.instructions_markdown.strip() == "Steps."
+    assert [file.path for file in read.files] == ["notes.md"]
+    assert notes.text == "two notes"
     with pytest.raises(OnyxError):
-        api.read_plugin_skill_for_current_user(
-            saved.plugin.id, "skills/two", outsider, db_session
+        api.preview_skill_for_current_user(
+            saved.plugin.id, "skills/two", user=outsider, db_session=db_session
+        )
+    with pytest.raises(OnyxError):
+        api.read_skill_file_for_current_user(
+            saved.plugin.id, "skills/two/notes.md", outsider
         )
 
 
@@ -1389,7 +1439,6 @@ def test_a_plugin_whose_skill_name_another_plugin_uses_is_saved_on(
     saved = _save(author, _plugin_zip("second-kit", ["clash", "other"]), db_session)
 
     assert (preview.will_enable, saved.enabled) == (True, True)
-    assert saved.plugin.name_in_use is None
     assert {
         skill.name for skill in list_chat_skills(db_session, author, with_sandbox=False)
     } >= {"first-kit:clash", "second-kit:clash", "second-kit:other"}
@@ -1441,7 +1490,9 @@ def test_a_new_version_of_an_enabled_plugin_turns_on_its_new_integrations(
     integration_ids: list[int],
 ) -> None:
     author, _, _ = users
-    integration, _ = make_mcp_integration(db_session, server_url=MCP_URL)
+    integration, _ = make_mcp_integration(
+        db_session, server_url=MCP_URL, name="Tracker"
+    )
     give_access(db_session, [integration])
     integration_ids.append(integration.id)
     integration_id = integration.id
@@ -1460,7 +1511,7 @@ def test_a_new_version_of_an_enabled_plugin_turns_on_its_new_integrations(
     assert preview.will_enable is True
     assert saved.enabled is True
     assert _need_states(author, plugin_id, db_session) == [
-        ("main", PluginNeedState.ON, integration_id)
+        ("Tracker", PluginNeedState.CONNECTED, integration_id)
     ]
 
 
@@ -1472,8 +1523,8 @@ def test_requested_servers_list_organization_plugins_missing_servers(
     created_user_ids: list[UUID],
 ) -> None:
     """A published plugin's server with no integration is requested; a
-    matched server and a server of a private plugin are not. The viewer's own
-    private integration of the server does not meet the request."""
+    matched server and a server of a private plugin are not. An integration
+    that is Off and given to someone else meets the request too."""
     author, _, _ = users
     admin = make_user(db_session, is_admin=True)
     db_session.commit()
@@ -1482,9 +1533,10 @@ def test_requested_servers_list_organization_plugins_missing_servers(
     give_access(db_session, [added])
     integration_ids.append(added.id)
     missing = "https://missing.plugin-upload.test/mcp"
-    own, _ = make_mcp_integration(db_session, server_url=missing)
-    give_access(db_session, [own], published=False, owner_user_id=admin.id)
-    integration_ids.append(own.id)
+    off_url = "https://off.plugin-upload.test/mcp"
+    off_one, _ = make_mcp_integration(db_session, server_url=off_url)
+    give_access(db_session, [off_one], for_everyone=False, owner_user_id=author.id)
+    integration_ids.append(off_one.id)
     published_id = _save(
         author,
         _plugin_zip(
@@ -1493,6 +1545,7 @@ def test_requested_servers_list_organization_plugins_missing_servers(
             servers={
                 "missing": _http(f"{missing}?client=claude-code-plugin"),
                 "added": _http(),
+                "off": _http(off_url),
             },
         ),
         db_session,
@@ -1518,3 +1571,41 @@ def test_requested_servers_list_organization_plugins_missing_servers(
     }
 
     assert requested == {f"{missing}?client=claude-code-plugin": ["requests-kit"]}
+
+
+def test_requested_servers_give_one_request_for_each_catalog_entry(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    users: tuple[User, User, User],
+    created_user_ids: list[UUID],
+) -> None:
+    """Two servers of one catalog entry are one request, which names the entry
+    so that the admin sets up an integration from it."""
+    author, _, _ = users
+    admin = make_user(db_session, is_admin=True)
+    db_session.commit()
+    created_user_ids.append(admin.id)
+    google = CATALOG["google_workspace"]
+    docs, sheets = (google.product(key) for key in ("docs", "sheets"))
+    assert docs is not None and sheets is not None
+    plugin_id = _save(
+        author,
+        _plugin_zip(
+            "workspace-kit",
+            ["one"],
+            servers={"docs": _http(docs.url), "sheets": _http(sheets.url)},
+        ),
+        db_session,
+    ).plugin.id
+    plugin = db_session.get(Plugin, plugin_id)
+    assert plugin is not None
+    publish_skill__no_commit(plugin, None, admin, db_session)
+    db_session.commit()
+
+    requested = [
+        (server.catalog_key, server.name, [p.name for p in server.plugins])
+        for server in plugin_needs.requested_servers(admin, db_session)
+        if any(p.id == plugin_id for p in server.plugins)
+    ]
+
+    assert requested == [("google_workspace", google.name, ["workspace-kit"])]

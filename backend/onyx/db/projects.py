@@ -27,7 +27,6 @@ class CategorizedFilesResult(BaseModel):
     user_files: list[UserFile]
     rejected_files: list[RejectedFile]
     id_to_temp_id: dict[str, str]
-    # Allow SQLAlchemy ORM models inside this result container
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     @property
@@ -54,10 +53,7 @@ def create_user_files(
     When given, it sets the ID of each file, also an empty one. `temp_id_map`,
     by `build_hashed_file_key`, serves a client that sends no `temp_ids`;
     files of one name and size share its key."""
-    # Categorize the files
     categorized_files = categorize_uploaded_files(files, db_session)
-    # NOTE: At the moment, zip metadata is not used for user files.
-    # Should revisit to decide whether this should be a feature.
     upload_response = upload_files(categorized_files.acceptable, FileOrigin.USER_FILE)
     user_files = []
     rejected_files = categorized_files.rejected
@@ -65,7 +61,6 @@ def create_user_files(
     temp_id_by_upload = (
         dict(zip(files, temp_ids, strict=True)) if temp_ids is not None else None
     )
-    # Pair returned storage paths with the same set of acceptable files we uploaded
     for file_path, file, token_count, should_skip in zip(
         upload_response.file_paths,
         categorized_files.acceptable,
@@ -118,9 +113,7 @@ def create_user_files(
 def check_project_ownership(
     project_id: int, user_id: UUID | None, db_session: Session
 ) -> bool:
-    # In no-auth mode, all projects are accessible
     if user_id is None:
-        # Verify project exists
         return (
             db_session.query(UserProject).filter(UserProject.id == project_id).first()
             is not None

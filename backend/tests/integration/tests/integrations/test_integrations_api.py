@@ -7,8 +7,12 @@ from collections.abc import Generator
 from typing import Any
 from uuid import uuid4
 
+import httpx2
 import pytest
+from fastapi.routing import APIRoute
 
+from onyx.integrations.models import OTHER_REQUEST_ACTION_KEY
+from onyx.server.features.integrations.admin_api import router as admin_router
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.integration import IntegrationManager
@@ -28,10 +32,10 @@ OPENAPI_SPEC: dict[str, Any] = {
 
 
 def _openapi_body(
-    *, for_organization: bool = True, auth_mode: str = "shared"
+    *, state: str | None = None, auth_mode: str = "shared"
 ) -> dict[str, Any]:
     return {
-        "for_organization": for_organization,
+        "state": state,
         "name": f"weather-{uuid4().hex[:8]}",
         "description": "Forecasts",
         "auth_mode": auth_mode,
@@ -55,9 +59,9 @@ def test_admin_create_read_update_delete(
     detail = IntegrationManager.create(_openapi_body(), admin_user)
     created.append(detail.id)
     assert detail.shape.value == "openapi"
-    assert detail.access.shared_with_everyone is True
-    assert detail.action_count == 2
-    assert detail.needs_setup is True
+    # Two operations and the "Any other request" action.
+    assert detail.action_count == 3
+    assert detail.setup_reason is not None
 
     assert detail.id in {view.id for view in IntegrationManager.list_admin(admin_user)}
     assert IntegrationManager.get_admin(detail.id, admin_user).name == detail.name
@@ -77,25 +81,6 @@ def test_admin_create_read_update_delete(
 
 
 def test_create_each_shape(admin_user: DATestUser) -> None:
-    custom_body: dict[str, Any] = {
-        "name": f"custom-{uuid4().hex[:8]}",
-        "auth_mode": "none",
-        "config": {
-            "shape": "custom",
-            "upstream_url_patterns": ["https://api.custom.example.com/*"],
-        },
-    }
-    # A URL-pattern app can no longer be added.
-    assert IntegrationManager.create_raw(custom_body, admin_user).status_code == 422
-    presets = {preset.id: preset for preset in IntegrationManager.presets(admin_user)}
-    # An external app does not need Craft: chat runs it.
-    github = presets["GITHUB"]
-    # The setup panel shows the redirect URI the sign-in sends.
-    assert github.callback_url is not None
-    assert github.callback_url.endswith("/craft/v1/apps/oauth/callback")
-    assert github.scopes == ["repo", "read:org", "read:user"]
-    assert github.setup_steps
-
     # Onyx loads the actions of a server with no sign-in before it saves
     # anything, so an unreachable server is refused.
     mcp_name = f"mcp-{uuid4().hex[:8]}"
@@ -117,16 +102,57 @@ def test_create_each_shape(admin_user: DATestUser) -> None:
     }
 
 
+_ADMIN_ROUTES = [
+    ("GET", ""),
+    ("GET", "/requested"),
+    ("POST", "/openapi-import"),
+    ("POST", "/graphql-introspect"),
+    ("POST", ""),
+    ("GET", "/{id}"),
+    ("PATCH", "/{id}"),
+    ("DELETE", "/{id}"),
+    ("PUT", "/{id}/availability"),
+    ("GET", "/{id}/actions"),
+    ("PUT", "/{id}/actions"),
+    ("POST", "/{id}/actions/refresh"),
+    ("POST", "/{id}/test"),
+    ("PUT", "/{id}/server-urls"),
+    ("DELETE", "/{id}/server-urls"),
+    ("PUT", "/{id}/organization-connection"),
+    ("DELETE", "/{id}/organization-connection"),
+]
+
+
 def test_basic_user_cannot_use_admin_routes(
     admin_user: DATestUser, basic_user: DATestUser, created: list[int]
 ) -> None:
-    assert IntegrationManager.create_raw(_openapi_body(), basic_user).status_code == 403
     detail = IntegrationManager.create(_openapi_body(), admin_user)
     created.append(detail.id)
-    assert (
-        IntegrationManager.update_raw(detail.id, {"name": "x"}, basic_user).status_code
-        == 403
-    )
+    refused = {
+        (method, path): client.request(
+            method,
+            f"{API_SERVER_URL}/admin/integrations" + path.format(id=detail.id),
+            json={} if method in ("POST", "PUT", "PATCH") else None,
+            headers=basic_user.headers,
+        ).status_code
+        for method, path in _ADMIN_ROUTES
+    }
+    assert refused == dict.fromkeys(_ADMIN_ROUTES, 403)
+    assert IntegrationManager.get_admin(detail.id, admin_user).name == detail.name
+
+
+def test_admin_route_list_names_each_admin_route() -> None:
+    assert {
+        (
+            method,
+            route.path.removeprefix(admin_router.prefix).replace(
+                "{integration_id}", "{id}"
+            ),
+        )
+        for route in admin_router.routes
+        if isinstance(route, APIRoute)
+        for method in route.methods
+    } == set(_ADMIN_ROUTES)
 
 
 def test_only_global_manager_sets_onyx_login(
@@ -148,18 +174,24 @@ def test_actions_get_put_and_refresh(
     created.append(detail.id)
     actions = IntegrationManager.get_actions(detail.id, admin_user)
     defaults = {a.key: a.default_policy.value for a in actions.actions}
-    assert defaults == {"get_forecast": "allow", "set_alert": "ask"}
+    assert defaults == {
+        "get_forecast": "allow",
+        "set_alert": "ask",
+        OTHER_REQUEST_ACTION_KEY: "ask",
+    }
+    ids = {a.key: a.id for a in actions.actions}
 
     updated = IntegrationManager.set_actions(
         detail.id,
-        {"default_policy": "blocked", "actions": {"get_forecast": "ask"}},
+        {"default_policy": "blocked", "actions": {ids["get_forecast"]: "ask"}},
         admin_user,
     )
     effective = {a.key: a.effective_admin_policy.value for a in updated.actions}
-    assert effective == {"get_forecast": "ask", "set_alert": "blocked"}
+    assert effective["get_forecast"] == "ask"
+    assert effective["set_alert"] == "blocked"
 
     refreshed = IntegrationManager.refresh_actions(detail.id, admin_user)
-    assert {a.key for a in refreshed.actions} == {"get_forecast", "set_alert"}
+    assert {a.key: a.id for a in refreshed.actions} == ids
 
 
 def test_member_routes(
@@ -177,33 +209,37 @@ def test_member_routes(
         == "connected"
     )
 
+    set_alert = next(
+        action.id
+        for action in IntegrationManager.get_grants(detail.id, basic_user).actions
+        if action.key == "set_alert"
+    )
     response = IntegrationManager.set_grants_raw(
-        detail.id, {"set_alert": "allow"}, basic_user
+        detail.id, {set_alert: "allow"}, basic_user
     )
     response.raise_for_status()
     grants = IntegrationManager.get_grants(detail.id, basic_user)
-    assert {a.key: a.user_policy for a in grants.actions} == {
-        "get_forecast": None,
-        "set_alert": "allow",
+    assert {a.id: a.user_policy for a in grants.actions if a.user_policy} == {
+        set_alert: "allow"
     }
     assert IntegrationManager.get_member(detail.id, basic_user).id == detail.id
     IntegrationManager.set_grants_raw(
-        detail.id, {"set_alert": None}, basic_user
+        detail.id, {set_alert: None}, basic_user
     ).raise_for_status()
     assert all(
         action.user_policy is None
         for action in IntegrationManager.get_grants(detail.id, basic_user).actions
     )
-    assert IntegrationManager.disconnect(detail.id, basic_user)["state"] == (
-        "not_connected"
-    )
+    disconnected = IntegrationManager.disconnect(detail.id, basic_user)
+    assert disconnected["status"]["state"] == "not_connected"
+    assert disconnected["access"]["reason"] == "turned_off"
 
     IntegrationManager.update(
         detail.id, {"users_can_save_always_allow": False}, admin_user
     )
     assert (
         IntegrationManager.set_grants_raw(
-            detail.id, {"set_alert": "allow"}, basic_user
+            detail.id, {set_alert: "allow"}, basic_user
         ).status_code
         == 403
     )
@@ -214,14 +250,12 @@ def test_member_routes(
     assert detail.id in catalog
 
 
-def test_personal_integration_is_private(
+def test_an_off_integration_reaches_no_member(
     admin_user: DATestUser, basic_user: DATestUser, created: list[int]
 ) -> None:
-    detail = IntegrationManager.create(
-        _openapi_body(for_organization=False), admin_user
-    )
+    detail = IntegrationManager.create(_openapi_body(state="off"), admin_user)
     created.append(detail.id)
-    assert detail.access.shared_with_everyone is False
+    assert detail.state.value == "off"
     assert IntegrationManager.get_member_raw(detail.id, basic_user).status_code == 404
 
 
@@ -276,29 +310,39 @@ def test_persona_integrations_and_legacy_custom_tool_ids(
             detail.id
         ]
 
-        body = _persona_body(
-            [],
-            [
-                {
-                    "integration_id": detail.id,
-                    "action_settings": {
-                        "default": "inherit",
-                        "actions": {"set_alert": "blocked"},
-                    },
-                }
-            ],
+        set_alert = next(
+            action.id
+            for action in IntegrationManager.get_actions(detail.id, admin_user).actions
+            if action.key == "set_alert"
         )
-        client.patch(
-            f"{API_SERVER_URL}/persona/{persona_id}",
-            json=body,
-            headers=admin_user.headers,
-        ).raise_for_status()
+
+        def save(action_id: int) -> httpx2.Response:
+            return client.patch(
+                f"{API_SERVER_URL}/persona/{persona_id}",
+                json=_persona_body(
+                    [],
+                    [
+                        {
+                            "integration_id": detail.id,
+                            "action_settings": {
+                                "default": "inherit",
+                                "actions": {action_id: "blocked"},
+                            },
+                        }
+                    ],
+                ),
+                headers=admin_user.headers,
+            )
+
+        save(set_alert).raise_for_status()
         persona = client.get(
             f"{API_SERVER_URL}/persona/{persona_id}", headers=admin_user.headers
         ).json()
         assert persona["integrations"][0]["action_settings"]["actions"] == {
-            "set_alert": "blocked"
+            str(set_alert): "blocked"
         }
+        # An id that is no action of the integration is refused.
+        assert save(2_000_000_000).status_code == 400
     finally:
         client.delete(
             f"{API_SERVER_URL}/persona/{persona_id}", headers=admin_user.headers
@@ -328,7 +372,6 @@ TOOL_SNAPSHOT_KEYS = {
     "default_action_policy",
     # Added for chat integration toggles; new fields keep old callers working.
     "integration_id",
-    # The integration id as text, for the released mobile app.
     "plugin_ids",
 }
 
@@ -337,9 +380,15 @@ def test_agent_hides_the_tools_of_an_integration_the_viewer_has_no_access_to(
     admin_user: DATestUser, basic_user: DATestUser, created: list[int]
 ) -> None:
     detail = IntegrationManager.create(
-        _openapi_body(for_organization=False), admin_user
+        _openapi_body(state="off", auth_mode="individual"), admin_user
     )
     created.append(detail.id)
+    given = client.put(
+        f"{API_SERVER_URL}/admin/integrations/{detail.id}/availability",
+        json={"state": "off", "added_user_ids": [admin_user.id]},
+        headers=admin_user.headers,
+    )
+    assert given.status_code == 200, given.text
     response = client.post(
         f"{API_SERVER_URL}/persona",
         json={
@@ -470,10 +519,10 @@ def _enabled_for(user: DATestUser, integration_id: int) -> bool | None:
 def test_integration_switch_and_install_setting(
     admin_user: DATestUser, basic_user: DATestUser, created: list[int]
 ) -> None:
-    # Per-user sign-in needs no organization setup before the install setting.
-    detail = IntegrationManager.create(
-        _openapi_body(auth_mode="individual"), admin_user
-    )
+    # An integration with no sign-in needs no setup before the install setting.
+    body = _openapi_body()
+    body.update(auth_mode="none", auth_method=None, header_template=None)
+    detail = IntegrationManager.create(body, admin_user)
     created.append(detail.id)
     assert _enabled_for(basic_user, detail.id) is False
 
@@ -487,14 +536,13 @@ def test_integration_switch_and_install_setting(
     )
     assert agent_ids.status_code == 200, agent_ids.text
     assert detail.id in agent_ids.json()
-    # The released mobile app reads the same ids as text.
     mobile_ids = client.get(
         f"{API_SERVER_URL}/plugins/agents/0", headers=basic_user.headers
     )
     assert mobile_ids.json() == [str(value) for value in agent_ids.json()]
 
-    policy_url = f"{API_SERVER_URL}/admin/integrations/{detail.id}/installation-policy"
-    body = {"installation_policy": "REQUIRED"}
+    policy_url = f"{API_SERVER_URL}/admin/integrations/{detail.id}/availability"
+    body = {"state": "required"}
     assert client.put(
         policy_url, json=body, headers=basic_user.headers
     ).status_code == (403)
@@ -505,54 +553,41 @@ def test_integration_switch_and_install_setting(
     assert off.status_code == 400
 
 
-def test_owner_shares_and_publishes_a_private_integration(
+def test_an_admin_gives_an_off_integration_to_a_user(
     admin_user: DATestUser, basic_user: DATestUser, created: list[int]
 ) -> None:
     detail = IntegrationManager.create(
-        _openapi_body(for_organization=False, auth_mode="individual"), admin_user
+        _openapi_body(state="off", auth_mode="individual"), admin_user
     )
     created.append(detail.id)
-    access_url = f"{API_SERVER_URL}/integrations/{detail.id}/access"
-    policy_url = f"{API_SERVER_URL}/admin/integrations/{detail.id}/installation-policy"
-    available = {"installation_policy": "AVAILABLE"}
-    # The share routes need Manage actions.
-    assert client.get(access_url, headers=basic_user.headers).status_code == 403
+    policy_url = f"{API_SERVER_URL}/admin/integrations/{detail.id}/availability"
+    # The member-facing share route is gone.
     assert (
-        client.put(
-            f"{API_SERVER_URL}/integrations/{detail.id}/enabled",
-            json={"enabled": True},
-            headers=basic_user.headers,
+        client.get(
+            f"{API_SERVER_URL}/integrations/{detail.id}/access",
+            headers=admin_user.headers,
         ).status_code
         == 404
     )
+    assert _enabled_for(basic_user, detail.id) is None
 
-    shared = client.put(
-        access_url,
-        json={"user_ids": [basic_user.id], "group_ids": []},
+    given = client.put(
+        policy_url,
+        json={"state": "off", "added_user_ids": [basic_user.id]},
         headers=admin_user.headers,
     )
-    assert shared.status_code == 200, shared.text
-    assert [share["email"] for share in shared.json()["user_shares"]] == [
+    assert given.status_code == 200, given.text
+    assert [grant["email"] for grant in given.json()["user_grants"]] == [
         basic_user.email
     ]
+    assert given.json()["access_scope"] == {
+        "can_set_company_access": True,
+        "group_ids": None,
+    }
     assert _enabled_for(basic_user, detail.id) is False
     assert (
         client.put(
-            access_url,
-            json={"user_ids": [], "group_ids": []},
-            headers=basic_user.headers,
+            policy_url, json={"state": "available"}, headers=basic_user.headers
         ).status_code
         == 403
-    )
-    assert (
-        client.put(policy_url, json=available, headers=basic_user.headers).status_code
-        == 403
-    )
-
-    published = client.put(policy_url, json=available, headers=admin_user.headers)
-    assert published.status_code == 200, published.text
-    assert published.json() == {"installation_policy": "AVAILABLE"}
-    assert (
-        IntegrationManager.get_admin(detail.id, admin_user).access.shared_with_everyone
-        is True
     )

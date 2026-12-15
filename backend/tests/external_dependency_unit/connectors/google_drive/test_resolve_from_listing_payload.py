@@ -316,7 +316,6 @@ def test_drive_root_node_reads_the_name_as_the_organizer(
     case = _NonMemberFirst(mock_drive)
     connector = case.connector
     ops = connector.ops
-    # A user who can read the drive's root folder, and is not its organizer.
     reader = next(
         email
         for email in case.checkpoint.user_emails or []
@@ -367,7 +366,6 @@ def test_non_member_conversion_first_keeps_the_drive_name_inline(
 
     docs = [r for r in results if isinstance(r, Document)]
     assert not [r for r in results if isinstance(r, ConnectorFailure)]
-    # Some files of the drive give no document (no raw file callback here).
     assert _SHARED_FILE_NAME in {doc.semantic_identifier for doc in docs}
     assert len(docs) > 1
     for doc in docs:
@@ -428,7 +426,6 @@ def test_conversion_spends_few_drive_requests_per_file(mock_drive: MockDrive) ->
     assert not [r for r in results if isinstance(r, ConnectorFailure)]
     # The batch reads only the files outside shared drives.
     assert calls.get("drive.files.get", 0) == len(targets) - len(shared)
-    # The listing user of a shared drive file can read its permissions.
     assert calls.get("drive.permissions.list", 0) == len(shared)
     # The mock's Google Docs have no smart chips, so only Sheets and Slides
     # are exported. With no raw file callback, Sheets are skipped unread.

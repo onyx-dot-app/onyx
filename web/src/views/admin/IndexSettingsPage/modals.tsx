@@ -151,10 +151,6 @@ async function testAndSaveProviderCredentials({
   }
 }
 
-// ---------------------------------------------------------------------------
-// Shared props
-// ---------------------------------------------------------------------------
-
 interface ProviderModalProps {
   provider: EmbeddingProvider;
   existingCredentials?: ConfiguredEmbeddingProvider;
@@ -173,10 +169,6 @@ interface ProviderModalProps {
    */
   onSubmit: (req?: EmbeddingModelRequest) => void;
 }
-
-// ---------------------------------------------------------------------------
-// Standard provider modal (OpenAI, Cohere, Voyage)
-// ---------------------------------------------------------------------------
 
 interface StandardFormValues {
   apiKey: string;
@@ -227,10 +219,6 @@ function StandardProviderModal({
     </Formik>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Google
-// ---------------------------------------------------------------------------
 
 interface GoogleFormValues {
   apiKey: string;
@@ -382,10 +370,6 @@ function GoogleProviderModal({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Azure
-// ---------------------------------------------------------------------------
-
 interface AzureFormValues {
   apiUrl: string;
   apiKey: string;
@@ -495,10 +479,6 @@ function AzureProviderModal({
     </Formik>
   );
 }
-
-// ---------------------------------------------------------------------------
-// LiteLLM
-// ---------------------------------------------------------------------------
 
 interface LiteLLMFormValues {
   apiUrl: string;
@@ -709,11 +689,6 @@ function OpenAICompatibleProviderModal({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Bifrost — the model is free text. Every save embeds a test string, which
-// rejects non-embedding models and gives the dimension.
-// ---------------------------------------------------------------------------
-
 function isHttpUrl(value: string | undefined): boolean {
   if (!value) return false;
   try {
@@ -813,10 +788,6 @@ function BifrostProviderModal({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Custom Self-Hosted
-// ---------------------------------------------------------------------------
-
 function CustomSelfHostedModal({
   provider,
   existingModel,
@@ -855,10 +826,6 @@ function CustomSelfHostedModal({
     </Formik>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Provider credentials modal (connect + edit)
-// ---------------------------------------------------------------------------
 
 export function ProviderCredentialsModal(props: ProviderModalProps) {
   switch (props.provider.providerName) {

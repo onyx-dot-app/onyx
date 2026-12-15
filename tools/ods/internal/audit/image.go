@@ -165,8 +165,6 @@ func scanImage(ref string, strict bool) ([]Finding, error) {
 	return findings, nil
 }
 
-// pypiRequirementsFromCrates returns a pinned PyPI requirement for each
-// crates.io package in res that is a PyPI tool.
 func pypiRequirementsFromCrates(res models.VulnerabilityResults) []string {
 	seen := map[string]bool{}
 	var reqs []string

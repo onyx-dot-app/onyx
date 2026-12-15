@@ -34,17 +34,14 @@ def test_public_documents_accessible_by_all_users(
     ) = sharepoint_test_env_setup
 
     with get_session_with_current_tenant() as db_session:
-        # Get all documents for this connector
         all_document_ids = get_all_connector_documents(cc_pair, db_session)
 
-        # Test that regular_user_1 can access documents
         accessible_docs_user1 = get_user_document_access_via_acl(
             test_user=regular_user_1,
             document_ids=all_document_ids,
             db_session=db_session,
         )
 
-        # Test that regular_user_2 can access documents
         accessible_docs_user2 = get_user_document_access_via_acl(
             test_user=regular_user_2,
             document_ids=all_document_ids,
@@ -54,7 +51,6 @@ def test_public_documents_accessible_by_all_users(
         logger.info("User 1 has access to %s documents", len(accessible_docs_user1))
         logger.info("User 2 has access to %s documents", len(accessible_docs_user2))
 
-        # For public documents, both users should have access to at least some docs
         assert len(accessible_docs_user1) == 8, (
             f"User 1 should have access to documents. Found "
             f"{len(accessible_docs_user1)} accessible docs out of "
@@ -89,13 +85,11 @@ def test_group_based_permissions(
     ) = sharepoint_test_env_setup
 
     with get_session_with_current_tenant() as db_session:
-        # Get all documents for this connector
         all_document_ids = get_all_connector_documents(cc_pair, db_session)
 
         if not all_document_ids:
             pytest.skip("No documents found for connector - skipping test")
 
-        # Test access for both users
         accessible_docs_user1 = get_user_document_access_via_acl(
             test_user=regular_user_1,
             document_ids=all_document_ids,
@@ -113,7 +107,6 @@ def test_group_based_permissions(
 
         public_docs = get_documents_by_permission_type(all_document_ids, db_session)
 
-        # Check if user 2 has access to any non-public documents
         non_public_access_user2 = [
             doc for doc in accessible_docs_user2 if doc not in public_docs
         ]

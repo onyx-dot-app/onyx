@@ -24,6 +24,7 @@ func modelConfigSet(t *testing.T, models ...modelConfigurationModel) types.Set {
 func nullModelConfig(name string) modelConfigurationModel {
 	return modelConfigurationModel{
 		Name:                   types.StringValue(name),
+		IsEnabled:              types.BoolValue(true),
 		IsVisible:              types.BoolValue(true),
 		MaxInputTokens:         types.Int64Null(),
 		SupportsImageInput:     types.BoolNull(),
@@ -90,8 +91,8 @@ func TestLLMProviderReadRefreshesOnlyManagedModelPolicy(t *testing.T) {
 
 	medium, low, temperature := "medium", "low", 1.0
 	remote := []client.ModelConfigurationView{
-		{Name: "gpt-6-sol", IsVisible: true, ReasoningEffortMax: &medium, TemperatureDefault: &temperature},
-		{Name: "gpt-6-luna", IsVisible: true, ReasoningEffortMax: &low, TemperatureDefault: &temperature},
+		{Name: "gpt-6-sol", IsEnabled: true, ReasoningEffortMax: &medium, TemperatureDefault: &temperature},
+		{Name: "gpt-6-luna", IsEnabled: true, ReasoningEffortMax: &low, TemperatureDefault: &temperature},
 	}
 
 	var diags diag.Diagnostics
@@ -117,6 +118,34 @@ func TestLLMProviderReadRefreshesOnlyManagedModelPolicy(t *testing.T) {
 			if !mc.ReasoningEffortMax.IsNull() || !mc.TemperatureDefault.IsNull() {
 				t.Errorf("unmanaged policy must stay null: %+v", mc)
 			}
+		}
+	}
+}
+
+// is_enabled wins, the deprecated is_visible stands in for it, and unset
+// enables the model. Two different values are a conflict.
+func TestLLMProviderModelEnabled(t *testing.T) {
+	cases := []struct {
+		name               string
+		enabled, visible   types.Bool
+		want, wantConflict bool
+	}{
+		{"unset", types.BoolNull(), types.BoolNull(), true, false},
+		{"unknown", types.BoolUnknown(), types.BoolUnknown(), true, false},
+		{"is_enabled", types.BoolValue(false), types.BoolUnknown(), false, false},
+		{"deprecated is_visible", types.BoolUnknown(), types.BoolValue(false), false, false},
+		{"both equal", types.BoolValue(false), types.BoolValue(false), false, false},
+		{"both differ", types.BoolValue(true), types.BoolValue(false), true, true},
+	}
+	for _, tc := range cases {
+		mc := nullModelConfig("gpt-6-luna")
+		mc.IsEnabled = tc.enabled
+		mc.IsVisible = tc.visible
+		if got := configuredEnabled(mc); got != tc.want {
+			t.Errorf("%s: configuredEnabled = %v, want %v", tc.name, got, tc.want)
+		}
+		if got := conflictingEnabled(mc); got != tc.wantConflict {
+			t.Errorf("%s: conflictingEnabled = %v, want %v", tc.name, got, tc.wantConflict)
 		}
 	}
 }

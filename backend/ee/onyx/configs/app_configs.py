@@ -1,6 +1,8 @@
 import json
 import os
 
+from onyx.configs.app_configs import _int_env
+
 #####
 # Auto Permission Sync
 #####
@@ -229,6 +231,21 @@ AZURE_DATALAKE_PERMISSION_GROUP_SYNC_FREQUENCY = int(
 )
 
 #####
+# Windows file share (SMB)
+#####
+
+# In seconds, default 1 hour. Each run reads the access list of every file
+# and folder in scope.
+SMB_PERMISSION_DOC_SYNC_FREQUENCY = max(
+    1, _int_env("SMB_PERMISSION_DOC_SYNC_FREQUENCY", 60 * 60) or 60 * 60
+)
+# In seconds, default 30 minutes. Each run reads the members of every
+# security group of the domain.
+SMB_PERMISSION_GROUP_SYNC_FREQUENCY = max(
+    1, _int_env("SMB_PERMISSION_GROUP_SYNC_FREQUENCY", 30 * 60) or 30 * 60
+)
+
+#####
 # Zoom
 #####
 # In seconds, default is 5 minutes
@@ -286,6 +303,12 @@ MARKETING_POSTHOG_API_KEY = os.environ.get("MARKETING_POSTHOG_API_KEY")
 HUBSPOT_TRACKING_URL = os.environ.get("HUBSPOT_TRACKING_URL")
 
 GATED_TENANTS_KEY = "gated_tenants"
+# Playground tenants in the read-only week after their trial.
+READ_ONLY_TENANTS_KEY = "read_only_tenants"
+
+# Cloud deletes a gated tenant only when its last chat message or Craft session
+# is older than this many days, or it has never had one.
+TENANT_DECOMMISSION_IDLE_DAYS = 60
 
 # Cloud data plane URL - self-hosted instances call this to reach cloud proxy endpoints
 # Used when MULTI_TENANT=false (self-hosted mode)

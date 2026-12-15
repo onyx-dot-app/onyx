@@ -1,5 +1,10 @@
 import { OnyxDocument } from "@/lib/search/types";
 import type { RecordedMention } from "@/lib/chat/types";
+import type {
+  ElicitationPrompt,
+  ToolQuestionAnswer,
+  ToolQuestionInput,
+} from "@onyx-ai/shared/api";
 
 // Base interface for all streaming objects
 interface BaseObj {
@@ -275,10 +280,21 @@ export interface CustomToolDelta extends BaseObj {
   tool_id?: number | null;
   /** Set for a tool with no tool row: the integration of the action. */
   integration_id?: number | null;
+  /** The kind of that integration; "mcp" wraps its payload. */
+  integration_kind?: "mcp" | "api" | null;
   response_type: string;
   data?: any;
   file_ids?: string[] | null;
+  /** The names and types of `file_ids`, when the tool knows them. */
+  files?: ToolResultFile[] | null;
   error?: CustomToolErrorInfo | null;
+}
+
+/** A file that a tool result saved, such as an image of an MCP result. */
+export interface ToolResultFile {
+  file_id: string;
+  name: string;
+  mime_type: string;
 }
 
 // A call that failed without public error details (backend
@@ -345,16 +361,29 @@ export interface FileReaderResult extends BaseObj {
   preview_end: string;
 }
 // Memory Tool Packets
+export type MemoryCommand =
+  | "view"
+  | "create"
+  | "str_replace"
+  | "append"
+  | "insert"
+  | "delete"
+  | "rename"
+  | "search_chats";
+
 export interface MemoryToolStart extends BaseObj {
   type: "memory_tool_start";
+  command?: MemoryCommand | null;
+  path?: string | null;
+  query?: string | null;
 }
 
+/** A finished memory call; failed calls send none. */
 export interface MemoryToolDelta extends BaseObj {
   type: "memory_tool_delta";
-  memory_text: string;
-  operation: "add" | "update";
-  memory_id: number | null;
-  index: number | null;
+  command: MemoryCommand;
+  path: string | null;
+  query?: string | null;
 }
 
 export interface MemoryToolNoAccess extends BaseObj {
@@ -512,7 +541,14 @@ export interface ExecEnd extends BaseObj {
 }
 
 // The names of the backend's file tools (sandbox_tools.py)
-export type FileToolName = "apply_patch" | "edit" | "write";
+export type FileToolName =
+  | "apply_patch"
+  | "edit"
+  | "write"
+  // The skill authoring tools, which change files of the user's skills
+  | "skill_apply_patch"
+  | "skill_edit"
+  | "skill_write";
 
 // What a file tool call's arguments hold while the model streams them; the
 // call's start packet follows
@@ -536,10 +572,21 @@ export interface ApplyPatchFileChange {
   move_path: string | null;
 }
 
+// A skill that a skill file tool call created or saved
+export interface ChangedSkill {
+  id: string;
+  name: string;
+  created: boolean;
+  // False when the files equal the skill's current version
+  changed: boolean;
+}
+
 export interface ApplyPatchEnd extends BaseObj {
   type: "apply_patch_end";
   files: ApplyPatchFileChange[];
   error: string | null;
+  // Set by the skill file tools; absent for the sandbox file tools
+  skills?: ChangedSkill[] | null;
 }
 
 // A file that a publishing call asks for, as the model wrote it
@@ -791,6 +838,8 @@ export interface ToolApprovalRequest extends BaseObj {
   app_name?: string | null;
   /** When a command's request expires. */
   expires_at?: string | null;
+  /** Why a plugin hook asked to confirm the call. */
+  reason?: string | null;
 }
 
 export interface ToolApprovalResolved extends BaseObj {
@@ -808,6 +857,9 @@ export interface ToolApprovalResolved extends BaseObj {
     | "rejected"
     | "disabled"
     | "cancelled";
+  // The Auto Approve Model approved the call ("approved"), for `reason`.
+  auto_approved?: boolean;
+  reason?: string | null;
 }
 
 export type ToolApprovalObj = ToolApprovalRequest | ToolApprovalResolved;
@@ -822,6 +874,8 @@ export interface ToolQuestionOption {
 export interface ConnectTarget {
   integration_id: number;
   name: string;
+  /** Only an admin can make the integration usable: no sign-in button. */
+  needs_admin?: boolean;
 }
 
 export interface ToolQuestion {
@@ -836,16 +890,17 @@ export interface ToolQuestion {
   /** Set on the one question of a connect request: its card connects this
    * integration, and its two options are the outcomes. */
   connect?: ConnectTarget | null;
-}
-
-/**
- * The user's answer to one question: its chosen options, in the question's
- * order, a note, or both.
- */
-export interface ToolQuestionAnswer {
-  question_id: string;
-  option_labels: string[];
-  user_note?: string | null;
+  /** A typed field that the user fills in place of options (a field of an
+   * MCP server's form); its text goes in `value`. */
+  input?: ToolQuestionInput | null;
+  /** The user can leave the question unanswered. */
+  optional?: boolean;
+  /** The option labels, or the one text of `input`, that the card fills
+   * first. */
+  defaults?: string[];
+  /** The description of a form field, when it says more than its title
+   * (`question`). */
+  description?: string | null;
 }
 
 /** A question call waits for the user's answers; placed at the call. */
@@ -854,6 +909,11 @@ export interface ToolQuestionRequest extends BaseObj {
   question_request_id: string;
   tool_call_id: string;
   questions: ToolQuestion[];
+  /** The background subagent that asks; null for the reply's own calls. Its
+   * questions wait on their own: no stop of the reply closes them. */
+  agent_name: string | null;
+  /** Set on the form of an MCP server; the card can decline it. */
+  elicitation?: ElicitationPrompt | null;
 }
 
 /**
@@ -864,7 +924,7 @@ export interface ToolQuestionRequest extends BaseObj {
 export interface ToolQuestionResolved extends BaseObj {
   type: "tool_question_resolved";
   question_request_id: string;
-  outcome: "answered" | "cancelled";
+  outcome: "answered" | "declined" | "cancelled";
   answered_via?: "card" | "message" | null;
   answers?: ToolQuestionAnswer[] | null;
   message?: string | null;

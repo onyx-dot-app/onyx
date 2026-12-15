@@ -96,7 +96,6 @@ locals {
   }
   sizing = local.size_defaults[var.size]
 
-  # An explicitly set variable always wins over its tier default.
   main_node_vm_size       = coalesce(var.main_node_vm_size, local.sizing.main_node_vm_size)
   main_node_min_count     = coalesce(var.main_node_min_count, local.sizing.main_node_min_count)
   main_node_max_count     = coalesce(var.main_node_max_count, local.sizing.main_node_max_count)

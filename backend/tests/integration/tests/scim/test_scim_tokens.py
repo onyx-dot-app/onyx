@@ -38,7 +38,6 @@ def test_scim_token_lifecycle(admin_user: DATestUser) -> None:
     active = ScimTokenManager.get_active(user_performing_action=admin_user)
     assert active == token.model_copy(update={"raw_token": None})
 
-    # Token works for SCIM requests
     response = ScimClient.get("/Users", token.raw_token)
     assert response.status_code == 200
     body = response.json()
@@ -64,7 +63,6 @@ def test_scim_token_rotation_revokes_previous(admin_user: DATestUser) -> None:
     )
     assert second.raw_token is not None
 
-    # Active token should now be the second one
     active = ScimTokenManager.get_active(user_performing_action=admin_user)
     assert active == second.model_copy(update={"raw_token": None})
 
@@ -155,7 +153,6 @@ def test_last_used_at_updated_after_scim_request(
     assert active is not None
     assert active.last_used_at is None
 
-    # Make a SCIM request, then verify last_used_at is set
     assert ScimClient.get("/Users", token.raw_token).status_code == 200
     time.sleep(0.5)
 

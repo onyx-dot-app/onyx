@@ -111,7 +111,6 @@ describe("chatPublishedFiles", () => {
 
     expect(files()).toEqual(["b", "a"]);
 
-    // A stream appends to the same array.
     packets.push(publishEnd([published("c", "/w/notes.md")]));
     expect(files()).toEqual(["c", "b", "a"]);
   });
@@ -123,7 +122,6 @@ describe("chatPublishedFiles", () => {
         published("b", "/w/chart.png"),
       ]),
       publishEnd([published("c", "/w/report.md", 2)]),
-      // A repeated report of one call adds nothing.
       publishEnd([published("c", "/w/report.md", 2)]),
     ]);
 
@@ -178,7 +176,6 @@ describe("chatPublishedFiles", () => {
         chatPublishedFiles(NO_LOADED_PUBLISHED_FILES, tree(messages), CHAT_ID)
       )
     ).toEqual(["shown", "switched"]);
-    // The server's list holds a file of a branch that is not loaded too.
     expect(
       fileIds(
         chatPublishedFiles(
@@ -201,7 +198,6 @@ describe("chatPublishedFiles", () => {
     const saved = response(6, 6, [
       publishEnd([published("loaded", "/w/data.csv")]),
     ]);
-    // The list also holds a background subagent's file, which no packet has.
     const loaded = load(
       [
         published("old-report", "/w/report.md", 1, "Report"),
@@ -210,7 +206,6 @@ describe("chatPublishedFiles", () => {
       ],
       [saved]
     );
-    // A live answer, with no saved ID yet, publishes the report's path again.
     const live = response(-1, undefined, [
       publishEnd([published("new-report", "/w/report.md", 2, "Report v2")]),
     ]);
@@ -276,12 +271,10 @@ describe("chatPublishedFiles", () => {
   });
 
   test("an answer that resumes after a load adds the files it publishes then", () => {
-    // The answer waits for approval when the chat loads.
     const packets = [publishEnd([published("before", "/w/report.md")])];
     const answer = response(2, 2, packets);
     const loaded = load([published("before", "/w/report.md")], [answer]);
 
-    // Approval resumes the same answer, with the same message ID.
     packets.push(publishEnd([published("after", "/w/report.md", 2)]));
     packets.push(publishEnd([published("chart", "/w/chart.png")]));
 
@@ -451,9 +444,6 @@ describe("names", () => {
   });
 });
 
-// The links that both the backend parser (artifact_url's reader) and
-// parseArtifactLink read: each with its artifact and version, or null for one
-// that they refuse.
 interface ArtifactLinkExample {
   link: string;
   artifact_id: string | null;

@@ -8,7 +8,6 @@ from onyx.utils.audit import AuditAction, AuditOutcome
 
 
 def test_audit_surface_does_not_recurse(monkeypatch: pytest.MonkeyPatch) -> None:
-    # A missing EE module makes the fetch fall back to the CE surface itself.
     monkeypatch.setattr(
         audit_surface,
         "fetch_ee_implementation_or_noop",

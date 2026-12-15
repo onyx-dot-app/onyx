@@ -1,8 +1,8 @@
 # Internal Search
 
 > The `internal_search` tool: it expands a query into parallel lanes over the
-> document index and federated sources, fuses them, and has an LLM or a
-> decision model select and expand the best sections. The `/search` API and the EE Search page reuse it.
+> document index and federated sources, fuses them, and has an LLM select and
+> expand the best sections. The `/search` API and the EE Search page reuse it.
 
 **Verified against:** `6bac4e012f` (2026-10-29)
 **Edition:** CE. EE adds post-query chunk censoring and the Search page.
@@ -81,11 +81,8 @@ SearchTool._run -> SearchTool.search
        _run_search_for_query -> search_pipeline -> search_chunks
        + at most one _run_slack_search lane              [[federated-search]]
   -> weighted_reciprocal_rank_fusion -> merge_individual_chunks (num_hits cap)
-  -> _resolve_decision_client
-     decision client: _select_with_decision_model
-                      (rank_sections_listwise, one decision request)
-     else or on failure: _trim_sections_by_tokens
-                      -> select_sections_for_expansion (one LLM call)
+  -> _trim_sections_by_tokens
+     -> select_sections_for_expansion (one LLM call)
   -> expand_section_with_context per section (parallel)
   -> merge_overlapping_sections -> convert_inference_sections_to_llm_string
 ```
@@ -128,33 +125,29 @@ filters results afterwards except EE censoring
 (`backend/onyx/access/access.py:censor_chunks_for_user`). The
 Slack lane gets none of these filters.
 
-**No cross-encoder.** The selection step replaces one. One LLM call, or one
-decision request, sees all candidate sections together, so it can compare
-across documents. `RerankingModel` exists in
+**No cross-encoder.** The selection step replaces one. One LLM call sees all
+candidate sections together, so it can compare across documents. `RerankingModel` exists in
 `natural_language_processing/search_nlp_models.py`, but only the unused
 `warm_up_cross_encoder` builds one.
 
-**Decision-model rerank and expansion.** When
-`tools/tool_implementations/search/search_tool.py:SearchTool._resolve_decision_client`
-returns a client ([[#decision-path-gate]]), the decision model replaces LLM
-selection. `SearchTool._select_with_decision_model` ranks a wider pool than
-the `num_hits` cap (`RERANK_POOL_SIZE` merged sections, trimmed by tokens) in
-one request ([[#rerank-one-request]]) and keeps the most probable sections.
-Ties keep fusion order. A pick from beyond the top hits gets a search doc.
-While the ranking call runs, the first sections in fusion order expand in the
-background with the decision model only, and search waits only for the
-selected ones. Expansion then asks
-`secondary_llm_flows/decision_rerank_expansion.py:decide_context_expansion`
-first, and `classify_section_relevance` when that call fails or the model
-refuses. Any failure of the rerank falls back to LLM selection in the same
-search ([[#decision-falls-back-to-llm]]).
+**Decision-model selection.** When the SEARCH_SELECTION default is a
+decision-only model, `SearchTool._resolve_decision_client` builds a
+`DecisionClient` (`llm/factory.py:get_search_selection_decision_client`), and
+`selection_llm` falls back to the primary model. `_select_with_decision_model`
+ranks up to `RERANK_POOL_SIZE` fused sections in one decision call
+(`backend/onyx/secondary_llm_flows/decision_rerank_expansion.py`, flow
+`SEARCH_SECTION_RERANK`) and expands the top fused sections speculatively
+meanwhile. `search_utils.expand_section_with_context` asks the decision model
+for the expansion level (`SEARCH_CONTEXT_EXPANSION_DECISION`) and falls back to
+`selection_llm` when that call fails. A failed ranking call uses LLM selection.
+Turns that must not persist content (incognito) skip the decision client,
+which has no request policy. A chat model as the default uses LLM selection.
 
 **Three model clients.** Query expansion, scope and time decisions, and Slack
 query processing use the agent's primary model. LLM selection and relevance
 classification use `selection_llm`, which resolves lazily from the
 SEARCH_SELECTION default after retrieval returns sections. If that fails or
-is unset, it uses the primary model. The decision client comes from the
-DECISION default ([[llm-providers]]). Chat checks the primary provider's cost
+is unset, it uses the primary model. Chat checks the primary provider's cost
 limit at turn start (`chat/process_message.py`). The tool checks it itself,
 once per call, only when a `/search` caller skipped that check
 (`primary_llm_cost_checked`). The Slack lane shares that check, and a failure
@@ -171,7 +164,7 @@ between calls. It reads the turn's planning state from
 new decisions as `SearchPlanningResult` in the result metadata. A
 `retrieval_only` call reads an empty `SearchContext` instead, so it searches
 the query as written. After each step,
-`chat/agent.py:ChatFeature._after_step` and the research agent fold them with
+`chat/agent.py:ChatFeature._after_step` folds them with
 `tools/tool_implementations/search/search_tool.py:update_search_context`, in
 model-call order. Each completed search adds a `SearchCycle`, also one with no
 hits; an error or an empty source selection adds none. The next call's scope
@@ -181,8 +174,7 @@ ran. In chat only, after a step that called `internal_search` (also one that
 failed), `ChatFeature._tool_context` sets `skip_search_query_expansion`. A repeat
 search then makes no rephrase or keyword-expansion LLM call and uses the
 model's own queries. The one exception: when the call advances to a source not
-yet searched, it reuses the turn's `SearchContext.cached_expansion`. The
-research agent never sets the flag, so each of its searches expands. Selection
+yet searched, it reuses the turn's `SearchContext.cached_expansion`. Selection
 and expansion run whatever the flag's value. A change to this flag changes the
 LLM cost of every multi-search chat turn.
 
@@ -232,8 +224,7 @@ calls the index directly for admin document inspection.
    `context/search/retrieval/search_runner.py:search_chunks`).
 4. `llm-and-rich-responses-differ` **The result `content` and `details` serve
    different readers.** The model reads the trimmed, cited string in `content`.
-   `SearchDocsResponse.search_docs` holds every top section before selection,
-   plus any decision-model pick from beyond the top hits.
+   `SearchDocsResponse.search_docs` holds every top section before selection.
    `displayed_docs` holds only the selected ones; `None` means all, and an empty
    list means none. Do not feed `details` fields back into the prompt.
    `SearchTool._build_search_result` reads, with one file record query, the
@@ -250,7 +241,7 @@ calls the index directly for admin document inspection.
    (no access, over a limit or the cap, a failed write, or no response from
    the VM), so the guidance tells the model to try again or search again.
    A chat without a sandbox names no files.
-   Other results, deep research and the search API show
+   Other results and the search API show
    `combined_content`. The saved result
    (`chat/response.py:_saved_message`) drops `search_docs` and the planning
    metadata. The `ToolCall` row keeps the selected documents, so replay and
@@ -300,40 +291,10 @@ calls the index directly for admin document inspection.
     does (`document_index/FILTER_SEMANTICS.md`, "Owner-only sources"). A new
     private source must follow the same rule, not add a filter to
     `document_index/opensearch/search.py:DocumentQuery._get_search_filters`.
-12. `decision-path-gate` **The decision path needs a configured model, a turn
-    that persists content and, on cloud, a flag.**
-    `tools/tool_implementations/search/search_tool.py:SearchTool._resolve_decision_client`
-    runs at most once per search call. It returns a client only when the DECISION
-    default exists, `chat/incognito.py:current_turn_persists_content` is true,
-    and the PostHog flag `onyx-search-decision-rerank-expansion` is on for the
-    tenant. With the NoOp flag provider (self-hosted) the flag counts as on.
-    The decision client carries no incognito request policy, so content-free
-    turns must keep LLM selection. There is no env var.
-13. `rerank-one-request` **One ranking is one decision request.**
-    `secondary_llm_flows/decision_rerank_expansion.py:rank_sections_listwise`
-    asks one comparative yes/no question per section. Predicate probabilities
-    compare only within one request, so never split the pool across requests
-    or merge scores from two calls. Keep the pool below
-    `MAX_DECISION_QUESTIONS`; the function raises above it. A refused question
-    ranks its section last.
-14. `decision-falls-back-to-llm` **Every decision-path failure falls back to
-    LLM selection in the same search.** A client that cannot be built (such as
-    on a cost limit), a failed or timed-out ranking call, or a refusal of
-    every question makes `SearchTool.search` run `select_sections_for_expansion`
-    and expand with the LLM. Background expansions call the decision model
-    only, with `llm_fallback=False`, because most of those sections are not
-    selected; a failed one expands again in the normal pass if it is selected.
-15. `decision-client-before-cost-check` **The decision client resolves before
-    the primary cost check.** When selection uses the primary model and its
-    budget is exhausted, search still ranks and expands with the decision
-    model, with no LLM fallback. A failed rerank then raises the primary
-    model's budget error. Keep `_resolve_decision_client` ahead of
-    `check_primary_llm_cost` in `SearchTool.search`.
-16. `retrieval-only-makes-no-model-calls` **`retrieval_only` makes no LLM or
-    decision-model call.**
+12. `retrieval-only-makes-no-model-calls` **`retrieval_only` makes no LLM call.**
     `tools/tool_implementations/search/search_tool.py:SearchTool.search` skips
     query expansion, scope and time detection, and the Slack lane, and returns
-    the top sections before the decision client or selection model resolves.
+    the top sections before the selection model resolves.
     It adds `retrieval_context_chunks` neighbors with
     `tools/tool_implementations/search/search_utils.py:expand_section_with_neighbors`,
     which reads them from the index and classifies nothing. `/search/raw` is
@@ -364,9 +325,7 @@ calls the index directly for admin document inspection.
 - [[tools-framework]]: constructs `SearchTool` and supplies the `ToolContext`
   with the planning state and citation start.
 - [[agent-runtime]]: merges repeated calls in one step into one search.
-- [[llm-providers]]: resolves the SEARCH_SELECTION default and the decision
-  client.
-- [[editions-and-gating]]: the PostHog flag provider for the decision path.
+- [[llm-providers]]: resolves the SEARCH_SELECTION default.
 - [[chat-persistence]]: the record mode that decides whether a turn persists
   content.
 - [[projects]]: decides when project and agent files go through search.

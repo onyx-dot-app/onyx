@@ -14,7 +14,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/tui"
 )
 
-// reader is the input reader, can be replaced for testing
 var reader = bufio.NewReader(os.Stdin)
 
 // String prompts the user for a free-form line of input. Re-prompts until a

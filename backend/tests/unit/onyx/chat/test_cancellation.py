@@ -93,6 +93,11 @@ class _MemoryCacheBackend(CacheBackend):
             self._ttls[key] = ex
         return count
 
+    def decr(self, key: str) -> int:
+        count = int(self._store.get(key, b"0")) - 1
+        self._store[key] = str(count).encode()
+        return count
+
     def delete(self, key: str) -> None:
         self._store.pop(key, None)
         self._ttls.pop(key, None)
@@ -101,6 +106,13 @@ class _MemoryCacheBackend(CacheBackend):
         for key in list(self._store):
             if key.startswith(prefix):
                 self.delete(key)
+
+    def delete_all_keys(self) -> None:
+        self._store.clear()
+        self.sets.clear()
+
+    def count_keys(self) -> int:
+        return len(self._store.keys() | self.sets.keys())
 
     def exists_many(self, keys: Collection[str]) -> builtins.set[str]:
         return {key for key in keys if key in self._store}
@@ -154,9 +166,6 @@ class _MemoryCacheBackend(CacheBackend):
         raise NotImplementedError
 
 
-# ── chat cancellation ──────────────────────────────────────────────
-
-
 class TestStopRequests:
     def test_request_stop_creates_key(self) -> None:
         cache = _AdmissionCache()
@@ -201,9 +210,6 @@ class TestIsStopRequested:
         request_stop(sid1, cache, stream_id=10)
         assert is_stop_requested(sid1, cache, stream_id=10)
         assert not is_stop_requested(sid2, cache, stream_id=10)
-
-
-# ── chat_processing_checker ──────────────────────────────────────────
 
 
 class TestChatTurnAdmission:

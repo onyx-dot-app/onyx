@@ -27,6 +27,8 @@
  * With no options a ComboBox degrades to a plain input.
  */
 
+// The loading shimmer is TextLoader's rule.
+import "@opal/loaders/styles.css";
 import "@opal/components/inputs/dropdowns/single/styles.css";
 import React, { useContext, useMemo, useState, useId, useEffect } from "react";
 import { useOpalStrings } from "@opal/strings";
@@ -55,7 +57,7 @@ import { useInputDisabled } from "@opal/components/inputs/disabled";
  * `tooltip`.
  */
 function SingleSelectField(props: WithoutStyles<SingleSelectFieldProps>) {
-  const disabled = useInputDisabled(props.disabled);
+  const disabled = useInputDisabled(props.disabled, props.readingAid);
   const fieldContext = useContext(FieldContext);
   const autoId = useId();
   const fieldId = fieldContext?.baseId || props.name || `combo-box-${autoId}`;
@@ -81,8 +83,10 @@ function SingleSelectFieldInner({
   mode = "closed",
   defaultOption,
   disabled = false,
+  loading = false,
   placeholder,
   "aria-label": ariaLabel,
+  "aria-describedby": callerDescribedBy,
   isError: externalIsError,
   onValidationError,
   name,
@@ -91,9 +95,11 @@ function SingleSelectFieldInner({
   separatorLabel,
   showOtherOptions = false,
   dropdownMaxHeight,
+  emptyText,
   search = false,
   onSearchChange,
   onReachEnd,
+  readingAid: _readingAid,
   ...rest
 }: WithoutStyles<SingleSelectFieldProps> & { fieldId: string }) {
   const typeIn = trigger === "type-in";
@@ -186,7 +192,6 @@ function SingleSelectFieldInner({
     );
   const showCreateOption = !strict && hasSearchTerm && !exactVisibleMatch;
 
-  // Validation Logic
   const { isValid, errorMessage } = useValidation({
     value: effectiveValue,
     options,
@@ -194,10 +199,16 @@ function SingleSelectFieldInner({
     externalIsError,
     onValidationError,
   });
+  // Only the internal message has this id; with an external `isError`, the
+  // caller links its own message through `aria-describedby`.
+  const internalErrorShown =
+    !isValid && !!errorMessage && externalIsError === undefined;
+  const internalErrorId = internalErrorShown ? `${fieldId}-error` : undefined;
+  const describedBy =
+    [callerDescribedBy, internalErrorId].filter(Boolean).join(" ") || undefined;
 
   const [invalidCommit, setInvalidCommit] = useState(false);
 
-  // Event Handlers
   function handleInputChange(e: React.ChangeEvent<HTMLInputElement>) {
     const newValue = e.target.value;
     setInputValue(newValue);
@@ -207,17 +218,15 @@ function SingleSelectFieldInner({
     // onValueChange is only called when selecting from dropdown
     onChange?.(e);
 
-    // Open dropdown when user starts typing
     if (!isOpen) {
       setIsOpen(true);
     }
 
     // Auto-highlight first match when typing
     setHighlightedIndex(0);
-    setIsKeyboardNav(false); // Reset keyboard navigation mode when typing
+    setIsKeyboardNav(false);
   }
 
-  // Support both onChange (event) and onValueChange (value) patterns
   function emitValue(next: string) {
     if (onChange) {
       const syntheticEvent = {
@@ -321,16 +330,18 @@ function SingleSelectFieldInner({
               }
         }
       >
-        {/* Clicks are the field's own: a type-in resets its text on open, and
-            a button trigger toggles from the root, padding included. */}
         <Dropdown.Trigger asChild typeIn={typeIn} behavior="none">
           <InputTypeIn
+            // The field has applied the read-only region; `disabled` decides.
+            readingAid
             name={name}
             placeholder={placeholder}
             aria-label={ariaLabel ?? placeholder}
             aria-invalid={!isValid}
-            aria-describedby={!isValid ? `${fieldId}-error` : undefined}
+            aria-describedby={describedBy}
             readOnly={!typeIn}
+            // The spinner sits before the chevron; the field stays usable.
+            loading={loading}
             open={isOpen}
             // A Select shows the chosen option's icon; a ComboBox's text is
             // typed, so it shows only the search icon, when asked.
@@ -365,7 +376,6 @@ function SingleSelectFieldInner({
                 highlightedIndex < 0 &&
                 inputValue.trim() !== ""
               ) {
-                // Commit attempt with nothing selectable: reject visibly.
                 event.preventDefault();
                 event.stopPropagation();
                 setInvalidCommit(true);
@@ -420,6 +430,7 @@ function SingleSelectFieldInner({
                 }
               : undefined
           }
+          emptyText={emptyText}
           value={effectiveValue}
           // A pick closes through `commit`; a re-pick unselects and stays open.
           closeOnSelect={false}
@@ -443,10 +454,10 @@ function SingleSelectFieldInner({
         />
 
         {/* Error message - only show internal error messages when not using external isError */}
-        {!isValid && errorMessage && externalIsError === undefined && (
+        {internalErrorShown && (
           <FieldMessage variant="error" className="ms-0.5 mt-1">
             <FieldMessage.Content
-              id={`${fieldId}-error`}
+              id={internalErrorId}
               role="alert"
               className="ms-0.5"
             >

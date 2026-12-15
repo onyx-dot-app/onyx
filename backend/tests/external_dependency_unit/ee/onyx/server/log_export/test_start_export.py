@@ -62,12 +62,9 @@ def _admin_user() -> MagicMock:
 
 
 def test_fanout_failure_degrades_to_api_server_only() -> None:
-    # Precondition.
-    # A broker is configured but unreachable.
     with patch(f"{_API_MODULE}.client_app") as celery_client:
         celery_client.send_task.side_effect = OSError("broker down")
 
-        # Under test.
         response = start_log_export(user=_admin_user())
 
     # Postcondition.
@@ -86,7 +83,6 @@ def test_lite_deployment_skips_fanout(monkeypatch: pytest.MonkeyPatch) -> None:
     # broker and there are no workers.
     monkeypatch.setattr(log_export_api, "CACHE_BACKEND", CacheBackendType.POSTGRES)
     with patch(f"{_API_MODULE}.client_app") as celery_client:
-        # Under test.
         response = start_log_export(user=_admin_user())
 
     # Postcondition.
@@ -101,12 +97,10 @@ def test_lite_deployment_skips_fanout(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_failed_start_releases_lock() -> None:
-    # Precondition.
     with (
         patch(f"{_API_MODULE}.client_app"),
         patch(f"{_API_MODULE}.save_manifest", side_effect=OSError("store down")),
     ):
-        # Under test.
         with pytest.raises(OSError):
             start_log_export(user=_admin_user())
 
@@ -124,11 +118,8 @@ def test_ready_status_poll_frees_the_export_slot() -> None:
         response = start_log_export(user=_admin_user())
     assert log_export_api._ASYNC_EXPORT_LOCK.held()
 
-    # Under test.
     status = get_log_export_status(response.export_id)
 
-    # Postcondition.
-    # The slot is free and a new export can start at once.
     assert status.state is LogExportState.READY
     assert not log_export_api._ASYNC_EXPORT_LOCK.held()
     with patch(f"{_API_MODULE}.client_app"):
@@ -136,11 +127,9 @@ def test_ready_status_poll_frees_the_export_slot() -> None:
 
 
 def test_successful_start_holds_lock_for_collection_window() -> None:
-    # Precondition.
     with patch(f"{_API_MODULE}.client_app"):
         start_log_export(user=_admin_user())
 
-        # Under test and postcondition.
         with pytest.raises(OnyxError) as exc_info:
             start_log_export(user=_admin_user())
         assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED

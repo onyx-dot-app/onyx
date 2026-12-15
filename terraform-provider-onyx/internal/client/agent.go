@@ -187,7 +187,6 @@ func (c *Client) LookupAgent(ctx context.Context, id int64) (*Agent, bool, error
 	return nil, false, err
 }
 
-// agentIsListed reports whether the agent listing still holds the id.
 func (c *Client) agentIsListed(ctx context.Context, id int64) (bool, error) {
 	var agents []Agent
 	if err := c.doJSON(ctx, http.MethodGet, "/admin/persona", nil, &agents); err != nil {

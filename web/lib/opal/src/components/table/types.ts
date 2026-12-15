@@ -9,10 +9,6 @@ import type { TableProminence } from "@opal/components/table/TableRow";
 import type { IconFunctionComponent } from "@opal/types";
 import type { SortDirection } from "@opal/components/table/TableHead";
 
-// ---------------------------------------------------------------------------
-// Column width (mirrors useColumnWidths types)
-// ---------------------------------------------------------------------------
-
 /** Width config for a data column (participates in proportional distribution). */
 export type TableAppearance = "cards" | "list";
 
@@ -28,17 +24,9 @@ export interface FixedColumnWidth {
 
 export type ColumnWidth = DataColumnWidth | FixedColumnWidth;
 
-// ---------------------------------------------------------------------------
-// Column kind discriminant
-// ---------------------------------------------------------------------------
-
 export type QualifierContentType = "checkbox" | "icon" | "image";
 
 export type OnyxColumnKind = "qualifier" | "data" | "display" | "actions";
-
-// ---------------------------------------------------------------------------
-// Public columns: plain literals, discriminated on `kind`
-// ---------------------------------------------------------------------------
 
 /** The leading cell: a checkbox, icon or image per row. */
 export interface TableQualifierColumn<TData> {
@@ -59,11 +47,13 @@ export interface TableQualifierColumn<TData> {
   /** The row's selection checkbox label. @default "Select row" */
   selectLabel?: (row: TData) => string;
   /**
-   * Whether the row can be selected; select-all skips a row that cannot.
-   * Its checkbox shows disabled in a `"checkbox"` qualifier and stays
-   * hidden over an icon or image. @default every row
+   * Why the row cannot be selected, or `null` when it can. Select-all skips
+   * a row with a reason. Its checkbox shows disabled in a `"checkbox"`
+   * qualifier and stays hidden over an icon or image; either way the
+   * qualifier shows the reason as a tooltip, and the checkbox takes it as
+   * its accessible description. @default every row can be selected
    */
-  canSelect?: (row: TData) => boolean;
+  selectDisabledReason?: (row: TData) => string | null;
   /** A tinted tile behind the icon or image. @default false */
   background?: boolean;
   /**
@@ -160,10 +150,6 @@ export type TableColumn<TData> =
   | TableDisplayColumn<TData>
   | TableActionsColumn<TData>;
 
-// ---------------------------------------------------------------------------
-// Internal column definitions, resolved from `TableColumn`
-// ---------------------------------------------------------------------------
-
 export type ColumnAlignment = "left" | "center" | "right";
 
 interface OnyxColumnBase<TData> {
@@ -188,6 +174,8 @@ export interface OnyxQualifierColumn<TData> extends OnyxColumnBase<TData> {
   getImageAlt?: (row: TData) => string;
   /** Return the selection checkbox label for a row. */
   getSelectLabel?: (row: TData) => string;
+  /** Return why a row cannot be selected, or null when it can. */
+  getSelectDisabledReason?: (row: TData) => string | null;
   /** Show a tinted background container behind the content. @default false */
   background?: boolean;
   /** The icon is an avatar, drawn larger. @default false */
@@ -228,10 +216,6 @@ export type OnyxColumnDef<TData> =
   | OnyxDisplayColumn<TData>
   | OnyxActionsColumn<TData>;
 
-// ---------------------------------------------------------------------------
-// Server-side pagination / sorting / search
-// ---------------------------------------------------------------------------
-
 /** Server-side configuration for DataTable. */
 export interface ServerSideConfig {
   /** Total row count from the server. Used to compute page count. */
@@ -245,10 +229,6 @@ export interface ServerSideConfig {
   /** Fired when `query` changes. */
   onQueryChange: (query: string) => void;
 }
-
-// ---------------------------------------------------------------------------
-// DataTable props
-// ---------------------------------------------------------------------------
 
 export interface DataTableDraggableConfig {
   /** Called after a successful reorder with the new ID order and changed positions. */

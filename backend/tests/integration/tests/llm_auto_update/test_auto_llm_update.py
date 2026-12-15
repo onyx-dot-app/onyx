@@ -28,7 +28,7 @@ def _create_provider_with_api(
 ) -> dict:
     """Create an LLM provider via the API."""
     if model_configurations is None:
-        model_configurations = [{"name": default_model, "is_visible": True}]
+        model_configurations = [{"name": default_model, "is_enabled": True}]
 
     llm_provider_data = {
         "name": name,
@@ -102,9 +102,9 @@ def test_auto_update_keeps_the_admin_selection(
     catalog = _get_catalog_model_names(admin_user, "openai")
     assert len(catalog) >= 2
     model_configurations = [
-        {"name": catalog[0], "is_visible": True},
-        {"name": catalog[1], "is_visible": False},
-        {"name": "my-custom-finetuned-model", "is_visible": True},
+        {"name": catalog[0], "is_enabled": True},
+        {"name": catalog[1], "is_enabled": False},
+        {"name": "my-custom-finetuned-model", "is_enabled": True},
     ]
 
     provider = _create_provider_with_api(
@@ -121,9 +121,9 @@ def test_auto_update_keeps_the_admin_selection(
 
     synced_provider = _get_provider_by_id(admin_user, provider["id"])
     visibility = {
-        m["name"]: m["is_visible"] for m in synced_provider["model_configurations"]
+        m["name"]: m["is_enabled"] for m in synced_provider["model_configurations"]
     }
-    assert visibility == {m["name"]: m["is_visible"] for m in model_configurations}
+    assert visibility == {m["name"]: m["is_enabled"] for m in model_configurations}
 
 
 def test_aggregator_provider_does_not_get_auto_update(
@@ -154,7 +154,6 @@ def test_manual_mode_provider_not_affected_by_auto_sync(
     """
     custom_model = "my-custom-finetuned-model"
 
-    # Create a provider in Manual mode
     provider = _create_provider_with_api(
         admin_user=admin_user,
         name="test-manual-mode-unchanged",
@@ -162,8 +161,8 @@ def test_manual_mode_provider_not_affected_by_auto_sync(
         default_model=custom_model,
         is_auto_mode=False,  # Manual mode
         model_configurations=[
-            {"name": custom_model, "is_visible": True},
-            {"name": "another-custom-model", "is_visible": True},
+            {"name": custom_model, "is_enabled": True},
+            {"name": "another-custom-model", "is_enabled": True},
         ],
     )
 
@@ -171,12 +170,10 @@ def test_manual_mode_provider_not_affected_by_auto_sync(
     initial_models = {m["name"] for m in provider["model_configurations"]}
     print(f"Created manual mode provider with models: {initial_models}")
 
-    # Wait for longer than the sync interval
     wait_time = 15  # Should be longer than AUTO_LLM_UPDATE_INTERVAL_SECONDS
     print(f"Waiting {wait_time}s to ensure sync task runs...")
     time.sleep(wait_time)
 
-    # Verify models are unchanged
     updated_provider = _get_provider_by_id(admin_user, provider["id"])
     current_models = {m["name"] for m in updated_provider["model_configurations"]}
 

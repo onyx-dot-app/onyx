@@ -216,3 +216,18 @@ def test_on_span_end_masks_a_bearer_token_across_the_cut() -> None:
     assert isinstance(exported, str)
     assert "[TRUNCATED" in exported
     assert "Z" not in exported
+
+
+def test_on_span_end_masks_a_bearer_token_in_the_error() -> None:
+    client, observation = _make_client_with_observation()
+    processor = LangfuseTracingProcessor(client=client)
+    span = _make_span("trace-123", "span-1")
+    span.span_data = FunctionSpanData(name="echo", input="{}", output="failed")
+    span.error = {"message": "Authorization: Bearer SECRET", "data": None}
+    processor._spans[span.span_id] = observation
+
+    processor.on_span_end(span)
+
+    update: dict[str, Any] = observation.update.call_args.kwargs
+    assert update["level"] == "ERROR"
+    assert "SECRET" not in update["status_message"]

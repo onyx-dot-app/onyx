@@ -2,8 +2,6 @@ import { act, render } from "@tests/setup/test-utils";
 import { ResponseCursorScope } from "@/lib/timeline/components/Response";
 import { ResponseCursorAnchor } from "@/lib/timeline/components/ResponseCursor";
 
-// jsdom has no layout: a marker sits where its wrapper's data-x/data-y say,
-// and the scope's root at the origin.
 function mockPositions() {
   jest
     .spyOn(HTMLElement.prototype, "getBoundingClientRect")
@@ -79,14 +77,13 @@ test("a cursor that was hidden appears at its marker instead of gliding there", 
       <Marker x={300} y={400} />
     </ResponseCursorScope>
   );
-  // Showing it again wakes the cursor through the mutation callback.
   await act(async () => {});
   const cursor = cursorOf(view.container);
   expect(cursor.style.transform).toBe("translate(300px, 400px)");
   expect(cursor.style.opacity).toBe("1");
 });
 
-test("a cursor shown again with no marker rests at its last marker while the turn works", async () => {
+test("a cursor shown again with no marker stays hidden, not at its last marker", async () => {
   const view = render(
     <ResponseCursorScope working>
       <Marker x={40} y={20} />
@@ -101,10 +98,19 @@ test("a cursor shown again with no marker rests at its last marker while the tur
   await act(async () => {});
   expect(cursorOf(view.container).style.opacity).toBe("0");
 
+  // Content may now cover the old place, as a run card that took a slot's.
   view.rerender(<ResponseCursorScope working>{null}</ResponseCursorScope>);
   await act(async () => {});
+  expect(cursorOf(view.container).style.opacity).toBe("0");
+
+  view.rerender(
+    <ResponseCursorScope working>
+      <Marker x={60} y={80} />
+    </ResponseCursorScope>
+  );
+  await act(async () => {});
   const cursor = cursorOf(view.container);
-  expect(cursor.style.transform).toBe("translate(40px, 20px)");
+  expect(cursor.style.transform).toBe("translate(60px, 80px)");
   expect(cursor.style.opacity).toBe("1");
 });
 
@@ -121,7 +127,6 @@ test("a marker that goes away mid-glide leaves the cursor at its place while the
     </ResponseCursorScope>
   );
   frames(32);
-  // Mid-glide: the cursor is on its way.
   expect(cursorOf(view.container).style.transform).not.toBe(
     "translate(200px, 100px)"
   );

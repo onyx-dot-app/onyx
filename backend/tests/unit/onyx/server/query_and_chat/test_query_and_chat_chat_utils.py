@@ -43,7 +43,6 @@ def test_spreadsheet_preview_caps_the_text_of_all_sheets(
     assert [len(sheet.csv) for sheet in preview.sheets] == [49, 49, 19]
     assert [sheet.name for sheet in preview.sheets] == ["Sheet0", "Sheet1", "Sheet2"]
     assert all(sheet.truncated for sheet in preview.sheets)
-    # Each sheet ends on a row boundary.
     assert all(sheet.csv.endswith("a,bc") for sheet in preview.sheets)
 
 

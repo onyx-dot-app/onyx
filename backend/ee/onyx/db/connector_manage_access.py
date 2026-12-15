@@ -21,11 +21,10 @@ from onyx.db.models import (
     UserGroup,
     UserGroup__ConnectorCredentialPair,
 )
-from onyx.db.users import lock_group_membership
+from onyx.db.permissions import lock_group_membership
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 
-# (user_group_id, cc_pair_id)
 ManageRowKey = tuple[int, int]
 
 

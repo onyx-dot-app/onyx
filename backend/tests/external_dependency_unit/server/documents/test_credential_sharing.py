@@ -61,9 +61,7 @@ _SOURCE = DocumentSource.MOCK_CONNECTOR
 class _Env:
     owner: User
     admin: User
-    # An admin who is a plain member of ``group``.
     admin_member: User
-    # A group manager of ``group``: Manage Connectors scoped to it.
     manager: User
     # A plain member of ``group`` without Manage Connectors.
     member: User
@@ -124,9 +122,9 @@ def env(db_session: Session, tenant_context: None) -> Generator[_Env, None, None
             ),
         ]
     )
-    for user in (manager, owner, other_manager):
-        user.is_group_manager = True
     db_session.commit()
+    for user in (manager, owner, other_manager):
+        db_session.refresh(user)
 
     yield _Env(
         owner=owner,
@@ -192,7 +190,6 @@ def test_admins_reach_global_connector_managers_only(
     credential = _credential(db_session, env.owner, admin_public=True)
 
     assert credential.id in _visible_ids(env.admin, db_session)
-    # A group manager is no admin: scoped Manage Connectors does not count.
     assert credential.id not in _visible_ids(env.manager, db_session)
     assert credential.id not in _visible_ids(env.member, db_session)
 

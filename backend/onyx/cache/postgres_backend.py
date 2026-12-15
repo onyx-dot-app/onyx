@@ -66,11 +66,6 @@ def _set_statement_timeout(session: Session, timeout_ms: int | None) -> None:
         session.execute(select(func.set_config(setting, str(timeout_ms), True)))
 
 
-# ------------------------------------------------------------------
-# Lock
-# ------------------------------------------------------------------
-
-
 class PostgresCacheLock(CacheLock):
     """Advisory-lock-based distributed lock.
 
@@ -159,11 +154,6 @@ class PostgresCacheLock(CacheLock):
             self._acquired = True
             return True
         return False
-
-
-# ------------------------------------------------------------------
-# Backend
-# ------------------------------------------------------------------
 
 
 class PostgresCacheBackend(CacheBackend):
@@ -330,21 +320,31 @@ class PostgresCacheBackend(CacheBackend):
         return deleted is not None
 
     def incr(self, key: str, ex: int | None = None) -> int:
+        return self._add(key, 1, ex)
+
+    def decr(self, key: str) -> int:
+        return self._add(key, -1, None)
+
+    def _add(self, key: str, amount: int, ex: int | None) -> int:
+        """Atomically add ``amount`` to a counter; see ``incr`` for the TTL rules."""
         from onyx.db.engine.sql_engine import get_session_with_tenant
 
         now = func.clock_timestamp()
         expired = CacheStore.expires_at.is_not(None) & (CacheStore.expires_at <= now)
         current = cast_sql(func.convert_from(CacheStore.value, "UTF8"), BigInteger)
         new_expiry = now + timedelta(seconds=ex) if ex is not None else None
+        start = str(amount).encode()
         stmt = (
             pg_insert(CacheStore)
-            .values(key=key, value=b"1", expires_at=new_expiry)
+            .values(key=key, value=start, expires_at=new_expiry)
             .on_conflict_do_update(
                 index_elements=[CacheStore.key],
                 set_={
                     "value": case(
-                        (expired, b"1"),
-                        else_=func.convert_to(cast_sql(current + 1, String), "UTF8"),
+                        (expired, start),
+                        else_=func.convert_to(
+                            cast_sql(current + amount, String), "UTF8"
+                        ),
                     ),
                     "expires_at": (
                         new_expiry
@@ -383,6 +383,28 @@ class PostgresCacheBackend(CacheBackend):
                 )
             )
             session.commit()
+
+    def delete_all_keys(self) -> None:
+        from onyx.db.engine.sql_engine import get_session_with_tenant
+
+        with get_session_with_tenant(tenant_id=self._tenant_id) as session:
+            _set_statement_timeout(session, self._statement_timeout_ms)
+            session.execute(delete(CacheStore))
+            session.commit()
+
+    def count_keys(self) -> int:
+        from onyx.db.engine.sql_engine import get_session_with_tenant
+
+        stmt = (
+            select(func.count())
+            .select_from(CacheStore)
+            .where(
+                or_(CacheStore.expires_at.is_(None), CacheStore.expires_at > func.now())
+            )
+        )
+        with get_session_with_tenant(tenant_id=self._tenant_id) as session:
+            _set_statement_timeout(session, self._statement_timeout_ms)
+            return int(session.execute(stmt).scalar_one())
 
     def exists(self, key: str) -> bool:
         from onyx.db.engine.sql_engine import get_session_with_tenant
@@ -466,7 +488,6 @@ class PostgresCacheBackend(CacheBackend):
             session.execute(
                 select(func.pg_advisory_xact_lock(self._lock_id_for(prefix)))
             )
-            # One transaction: a reader sees the old members or the new ones.
             session.execute(clear)
             for batch in batched(rows, _EXISTS_BATCH_SIZE, strict=False):
                 # A concurrent set_add can insert the same member first.
@@ -619,11 +640,6 @@ class PostgresCacheBackend(CacheBackend):
             f"{self._tenant_id}:{name}".encode(), usedforsecurity=False
         ).digest()
         return struct.unpack("q", h[:8])[0]
-
-
-# ------------------------------------------------------------------
-# Periodic cleanup
-# ------------------------------------------------------------------
 
 
 def cleanup_expired_cache_entries() -> None:

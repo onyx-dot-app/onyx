@@ -1,6 +1,3 @@
-# The descriptions of the scheduled task tools that the model reads, for each
-# tool family (tools/tool_implementations/scheduled_tasks/shapes.py).
-
 _RUN_FACTS = (
     "Each run starts a new chat with the prompt, uses the default agent with "
     "the user's integrations, and shows its results on the task page, where "

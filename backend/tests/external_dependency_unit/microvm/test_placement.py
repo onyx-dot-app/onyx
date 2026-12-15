@@ -76,7 +76,6 @@ def test_picks_most_free_memory_and_writes_record(
     assert placed.created
     assert big.agent.create_calls == 1
     assert small.agent.create_calls == mid.agent.create_calls == 0
-    # mem_mib and vcpus come from the node's template.
     assert placed.vm.mem_mib == 2048 and placed.vm.vcpus == 2
     assert placed.vm.scratch_gib == 32
     record = get_sandbox_placement(tenant_cache, sandbox_id)
@@ -89,8 +88,6 @@ def test_picks_most_free_memory_and_writes_record(
     assert [p.sandbox_id for p in list_indexed_placements(shared_cache, big_id)] == [
         sandbox_id
     ]
-    # Durable: the record and the daemon key have no TTL, and the
-    # reservation ended with the Create.
     assert (
         tenant_cache.ttl(registry._PLACEMENT_PREFIX + str(sandbox_id)) == TTL_NO_EXPIRY
     )
@@ -136,7 +133,6 @@ def test_node_at_its_vm_cap_is_skipped(
     full = add_node(full_id, FakeHostAgent(mem_available_mib=32_768))
     full.agent.max_vms = 2
     full.agent.add_vm(sandbox_id=str(uuid4()), tenant_id=TENANT_ID, attempt=1)
-    # A template build VM holds the second slot.
     full.agent.other_slots = 1
     other_id = _node("other")
     add_node(other_id, FakeHostAgent(mem_available_mib=8192))
@@ -298,8 +294,6 @@ def test_capacity_error_has_real_reason(
     assert exc.value.error_code is OnyxErrorCode.SANDBOX_CAPACITY_UNAVAILABLE
     assert exc.value.extra == {"reason": "NO_NODES", "nodes": {}}
 
-    # The host agent owns memory admission: placement asks each node, and the
-    # agents refuse with CAPACITY_MEMORY.
     full_a, full_b = _node("full"), _node("full")
     agent_a = add_node(full_a, FakeHostAgent(mem_available_mib=1024)).agent
     agent_b = add_node(full_b, FakeHostAgent(mem_available_mib=512)).agent
@@ -430,7 +424,6 @@ def test_reserved_node_refusal_moves_to_next_node(
     other_id = _node("other")
     add_node(other_id, FakeHostAgent(mem_available_mib=8192))
     sandbox_id = new_sandbox_id()
-    # A leftover reservation, as a Create with no known outcome leaves it.
     reserve_sandbox(
         tenant_cache,
         sandbox_id,

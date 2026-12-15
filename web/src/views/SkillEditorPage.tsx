@@ -5,7 +5,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import { Button, Tooltip, useCreateModal } from "@opal/components";
-import { SvgAlertTriangle, SvgBlocks } from "@opal/icons";
+import { SvgAlertTriangle } from "@opal/icons";
 import { ConfirmationModalLayout, toast } from "@opal/layouts";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { refreshSkillListsChecked } from "@/lib/skills/cache";
@@ -268,7 +268,6 @@ export default function SkillEditorPage({ draftId }: SkillEditorPageProps) {
     >
       <CreatePage
         trail={[skillsCrumb]}
-        icon={SvgBlocks}
         parts={{
           title: name || t("editor.header.createTitle"),
           description: t("editor.header.createDescription"),

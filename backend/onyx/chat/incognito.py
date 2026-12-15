@@ -145,7 +145,6 @@ def sweep_incognito_generated_files(db_session: Session) -> None:
     session_ids = get_session_ids_with_incognito_files(
         db_session, limit=INCOGNITO_FILE_CLEANUP_BATCH
     )
-    # End the read transaction: the blob deletes hold no connection.
     db_session.commit()
     ended = incognito_sessions_ended([UUID(raw_id) for raw_id in session_ids])
     for session_id in ended:
@@ -170,9 +169,9 @@ def incognito_llm_extra_headers(
     nothing: the workspace chose to record content, and the gateway log is the
     workspace's own infrastructure.
 
-    Pass the result as ``get_llm``'s ``policy_headers`` so it outranks request,
-    deployment-env, and provider header sources. Merged anywhere earlier, a
-    deployment-wide header could silently re-enable gateway content logging.
+    ``get_llm`` merges the result last so it outranks request, deployment-env,
+    and provider header sources. Merged anywhere earlier, a deployment-wide
+    header could silently re-enable gateway content logging.
     """
     if record_mode_persists_content(mode):
         return {}
@@ -196,8 +195,6 @@ def incognito_llm_extra_body(
     """
     if record_mode_persists_content(mode):
         return {}
-    # OpenAI Responses API stores by default for 30 days, and Chat Completions
-    # accepts the same param. Azure's stored-completions opt-in stays off.
     if provider in (
         LlmProviderNames.OPENAI.value,
         LlmProviderNames.AZURE.value,

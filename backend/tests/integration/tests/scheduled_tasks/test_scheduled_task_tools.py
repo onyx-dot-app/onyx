@@ -11,7 +11,7 @@ from typing import Any
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-import httpx
+import httpx2
 import pytest
 from pydantic import JsonValue
 from sqlalchemy import delete, select, update
@@ -20,7 +20,6 @@ from tenacity import Retrying, retry_if_result, stop_before_delay, wait_fixed
 from onyx.agents.models import MessageDelivery
 from onyx.agents.tools import ToolInvocation
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import PluginInstallationPolicy
 from onyx.db.models import ApprovalRequest, ScheduledTask
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
@@ -62,6 +61,7 @@ from tests.external_dependency_unit.integration_helpers import (
 )
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
+from tests.integration.common_utils.integration_rows import action_ids
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.mock_llm import MockLLMScript
 from tests.integration.common_utils.test_models import DATestLLMProvider, DATestUser
@@ -97,13 +97,13 @@ def _delete_tasks(_db_access: None) -> Generator[None, None, None]:  # noqa: ARG
             _task_ids.clear()
 
 
-def _http(streaming_api: str, user: DATestUser) -> httpx.Client:
-    return httpx.Client(
+def _http(streaming_api: str, user: DATestUser) -> httpx2.Client:
+    return httpx2.Client(
         base_url=streaming_api, headers=user.headers, cookies=user.cookies, timeout=60
     )
 
 
-def _packets(response: httpx.Response) -> Iterator[PacketObj]:
+def _packets(response: httpx2.Response) -> Iterator[PacketObj]:
     response.raise_for_status()
     for line in response.iter_lines():
         data = json.loads(line) if line else {}
@@ -112,7 +112,7 @@ def _packets(response: httpx.Response) -> Iterator[PacketObj]:
 
 
 def _send(
-    http: httpx.Client,
+    http: httpx2.Client,
     chat_session_id: UUID,
     message: str,
     *,
@@ -136,7 +136,7 @@ def _send(
 
 
 def _decide(
-    http: httpx.Client, chat_session_id: UUID, approval_id: str, decision: str
+    http: httpx2.Client, chat_session_id: UUID, approval_id: str, decision: str
 ) -> list[PacketObj]:
     """Decide an approval and read the stream that the decision continues."""
     decided = http.post(
@@ -152,7 +152,7 @@ def _decide(
         return list(_packets(response))
 
 
-def _saved(http: httpx.Client, chat_session_id: UUID) -> list[PacketObj]:
+def _saved(http: httpx2.Client, chat_session_id: UUID) -> list[PacketObj]:
     detail = http.get(f"/chat/get-chat-session/{chat_session_id}")
     detail.raise_for_status()
     return [
@@ -177,19 +177,19 @@ def _result(mock_llm: MockLLMScript, nonce: str, call_id: str) -> str:
     return result
 
 
-def _tasks(http: httpx.Client) -> list[dict[str, Any]]:
+def _tasks(http: httpx2.Client) -> list[dict[str, Any]]:
     response = http.get("/scheduled-tasks")
     response.raise_for_status()
     return response.json()["items"]
 
 
-def _task(http: httpx.Client, task_id: str) -> dict[str, Any]:
+def _task(http: httpx2.Client, task_id: str) -> dict[str, Any]:
     response = http.get(f"/scheduled-tasks/{task_id}")
     response.raise_for_status()
     return response.json()
 
 
-def _create_task_through_api(http: httpx.Client, name: str) -> dict[str, Any]:
+def _create_task_through_api(http: httpx2.Client, name: str) -> dict[str, Any]:
     response = http.post(
         "/scheduled-tasks",
         json={
@@ -243,8 +243,6 @@ def test_cron_create_waits_for_approval_and_uses_the_chat_timezone(
                 offers=CLAUDE_TOOLS, does_not_offer=OPENAI_TOOLS
             ),
         ),
-        # The resumed response asks for a second task: its restored root
-        # gates the call too.
         Reply(
             tool_calls=[
                 ToolCall(
@@ -275,21 +273,19 @@ def test_cron_create_waits_for_approval_and_uses_the_chat_timezone(
         assert _stops(first) == [AWAITING_USER]
         [asked] = _approvals(first)
         assert asked.tool_name == "CronCreate"
-        assert asked.display_name == "Create scheduled task"
+        assert asked.display_name == "Create automation"
         assert not asked.can_approve_for_chat
         card = ScheduledTaskCreateApproval.model_validate(asked.arguments)
         assert card.prompt == prompt
         assert card.timezone == LA
         assert card.schedule.endswith("at 9:00 AM")
         assert len(card.next_runs) == 3
-        # 9:00 in Los Angeles: 16:00 or 17:00 UTC, on weekdays.
         for run in card.next_runs:
             fire = run.astimezone(UTC)
             assert fire.hour in (16, 17) and fire.weekday() < 5
         assert card.integrations is not None
         [integration] = [row for row in card.integrations if row.id == task_integration]
         assert not integration.needs_sign_in
-        # Each integration of the card has no counts of its actions.
         rows = asked.arguments["integrations"]
         assert isinstance(rows, list) and rows
         assert all(
@@ -298,15 +294,11 @@ def test_cron_create_waits_for_approval_and_uses_the_chat_timezone(
             for row in rows
         )
         assert card.skills is not None
-        # The task waits for the approval, and a reload offers no approval
-        # for the chat either.
         assert {task["id"] for task in _tasks(http)} == before
         [reloaded] = _approvals(_saved(http, session.id))
         assert not reloaded.can_approve_for_chat
 
         continued = _decide(http, session.id, asked.approval_id, "approve_session")
-        # The approval created the task: the cleanup deletes it also when a
-        # check below fails.
         created = json.loads(_result(mock_llm, nonce, "create-1"))["task"]
         _task_ids.append(UUID(created["id"]))
         assert _stops(continued) == [AWAITING_USER]
@@ -326,7 +318,7 @@ def test_cron_create_waits_for_approval_and_uses_the_chat_timezone(
         assert {task["id"] for task in _tasks(http)} == before | {created["id"]}
         assert created["schedule"] == "0 9 * * 1-5"
         assert created["default_timezone"] == LA
-        assert created["url"].endswith(f"/app/scheduled-tasks/{created['id']}")
+        assert created["url"].endswith(f"/app/automations/{created['id']}")
         task = _task(http, created["id"])
         assert (task["name"], task["timezone"], task["cron_expression"]) == (
             "Summarize my unread email",
@@ -565,20 +557,23 @@ def test_automations_update_peek_and_run_now(
         assert (detail["name"], detail["status"]) == ("Weekly report", "PAUSED")
         runs = http.get(f"/scheduled-tasks/{task['id']}/runs").json()["items"]
         assert [run["trigger_source"] for run in runs] == ["MANUAL_RUN_NOW"]
-        # The run's chat reaches the model with no scheduled task tools.
         mock_llm.wait_for_requests(
             run_nonce, 1, timeout=90, failure_message="the run never reached the model"
         )
         assert [request.error for request in mock_llm.requests_in(run_nonce)] == [None]
-        # A follow-up of the user in the run's chat, once the run ends, gets
-        # none either.
         [run] = Retrying(
             retry=retry_if_result(
                 lambda runs: [run["status"] for run in runs] != ["SUCCEEDED"]
             ),
             stop=stop_before_delay(90),
             wait=wait_fixed(0.2),
-        )(lambda: http.get(f"/scheduled-tasks/{task['id']}/runs").json()["items"])
+        )(
+            lambda: (
+                http.get(f"/scheduled-tasks/{task['id']}/runs")
+                .raise_for_status()
+                .json()["items"]
+            )
+        )
         _send(http, UUID(run["chat_session_id"]), f"And the summary? {follow_nonce}")
         mock_llm.wait_for_requests(
             follow_nonce,
@@ -997,7 +992,7 @@ def test_an_update_that_turns_a_paused_task_on_waits_for_approval(
         session = ChatSessionManager.create(user_performing_action=admin_user)
         [asked] = _approvals(_send(http, session.id, f"Resume it. {rejected_nonce}"))
         assert asked.tool_name == "automations_update"
-        assert asked.display_name == "Resume scheduled task"
+        assert asked.display_name == "Resume automation"
         assert not asked.can_approve_for_chat
         card = ScheduledTaskResumeApproval.model_validate(asked.arguments)
         assert (card.task_id, card.prompt, card.timezone) == (
@@ -1032,7 +1027,6 @@ def test_an_update_that_turns_a_paused_task_on_waits_for_approval(
             "Write the new report.",
         )
 
-        # is_enabled true on the active task does not ask.
         session = ChatSessionManager.create(user_performing_action=admin_user)
         packets = _send(http, session.id, f"Turn it on. {active_nonce}")
         assert (_stops(packets), _approvals(packets)) == (["finished"], [])
@@ -1241,15 +1235,16 @@ def test_a_queued_turn_uses_the_time_zone_of_the_turn_before_it(
         )
         assert f"({LA})" in queued_request.prompt_text
 
-        # The decision continues the response once its turn has parked.
         Retrying(
             retry=retry_if_result(bool),
             stop=stop_before_delay(60),
             wait=wait_fixed(0.2),
         )(
-            lambda: http.get(f"/chat/get-chat-session/{session.id}").json()[
-                "is_processing"
-            ]
+            lambda: (
+                http.get(f"/chat/get-chat-session/{session.id}")
+                .raise_for_status()
+                .json()["is_processing"]
+            )
         )
         _decide(http, session.id, str(approval.id), "approve_once")
         created = json.loads(_result(mock_llm, nonce, "queued-create"))["task"]
@@ -1363,7 +1358,11 @@ def test_a_resume_after_an_integration_change_keeps_the_task_paused(
                 "integrations": [
                     {
                         "integration_id": task_integration,
-                        "action_settings": {"actions": {"send_report": "allow"}},
+                        "action_settings": {
+                            "actions": {
+                                action_ids(task_integration)["send_report"]: "allow"
+                            }
+                        },
                     }
                 ]
             },
@@ -1417,8 +1416,8 @@ def test_a_create_gets_only_the_integrations_of_its_card(
             give_access(
                 db_session,
                 [later],
-                published=True,
-                installation_policy=PluginInstallationPolicy.DEFAULT,
+                for_everyone=True,
+                turned_on_for=[UUID(admin_user.id)],
             )
             later_id = later.id
         try:
@@ -1477,7 +1476,9 @@ def test_a_save_with_the_same_integrations_keeps_the_resume_card(
         "integrations": [
             {
                 "integration_id": task_integration,
-                "action_settings": {"actions": {"send_report": "allow"}},
+                "action_settings": {
+                    "actions": {action_ids(task_integration)["send_report"]: "allow"}
+                },
             }
         ]
     }
@@ -1516,7 +1517,6 @@ def test_a_resume_after_a_change_while_its_card_was_made_keeps_the_task_paused(
         [asked] = _approvals(_send(http, session.id, f"Resume it. {nonce}"))
         card = ScheduledTaskResumeApproval.model_validate(asked.arguments)
         with get_session_with_current_tenant() as db_session:
-            # A new prompt saved between the card and its approval request.
             db_session.execute(
                 update(ScheduledTask)
                 .where(ScheduledTask.id == UUID(task["id"]))

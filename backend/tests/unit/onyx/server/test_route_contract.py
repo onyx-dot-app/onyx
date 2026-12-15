@@ -68,6 +68,7 @@ GATE2_HELPERS: frozenset[str] = frozenset(
         "onyx.db.persona:can_edit_persona",
         "onyx.db.persona:persona_edit_within_scope",
         "onyx.integrations.service:manages_integration",
+        "onyx.integrations.service:managed_integration_ids",
     }
 )
 
@@ -95,12 +96,14 @@ class RouteInfo:
 _AUTH_DEPENDENCY_NAMES: frozenset[str] = frozenset(
     {
         "bind_craft_session",
+        "control_plane_decommission_dep",
         "control_plane_dep",
         "current_chat_accessible_user",
         "current_cloud_superuser",
         "current_limited_user",
         "current_user",
         "current_user_dependency",
+        "current_user_from_extension_token",
         "current_user_from_websocket",
         "current_user_from_websocket_cookie",
         "current_user_from_websocket_cookie_or_token",

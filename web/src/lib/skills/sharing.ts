@@ -1,6 +1,7 @@
 import type {
   CustomSkill,
   SkillGroupShare,
+  SkillInstallationPolicy,
   SkillSharePermission,
 } from "@/lib/skills/types";
 import type {
@@ -9,6 +10,7 @@ import type {
 } from "@/lib/skills/api";
 import {
   INHERIT,
+  INSTALLATION_POLICIES,
   fromPolicyChoice,
   type PolicyChoice,
 } from "@/lib/skills/installationPolicy";
@@ -59,6 +61,57 @@ export function canChangeOrganizationAccess(
   );
 }
 
+/** The organization-wide install settings that can change something. Not
+ * available hides a published skill from the organization. A private skill
+ * reaches only the people and groups with access, and they always get at
+ * least Available, so Not available does nothing there. `policy`, the
+ * selected setting, stays offered so that the select can show it. */
+export function companyPolicyLevels(
+  isPublic: boolean,
+  policy: SkillInstallationPolicy | null
+): readonly SkillInstallationPolicy[] {
+  if (isPublic || policy === "NOT_AVAILABLE") return INSTALLATION_POLICIES;
+  return INSTALLATION_POLICIES.filter((level) => level !== "NOT_AVAILABLE");
+}
+
+/** A published skill with Not available as its own setting or through
+ * Default access: the organization cannot find it, and only the people and
+ * groups with access (or a more open group setting) get it. */
+export function hiddenFromOrganization(
+  policy: SkillInstallationPolicy | null,
+  defaultPolicy: SkillInstallationPolicy | null
+): boolean {
+  return (policy ?? defaultPolicy) === "NOT_AVAILABLE";
+}
+
+/** How many of the `skills` a bulk publish leaves hidden from the
+ * organization, or null while that depends on a default that is not known.
+ * `policy` is the setting the save sends; undefined keeps each skill's own.
+ * A publish moves a private skill to the Organization library, so a private
+ * skill with no own setting follows `libraryDefault`: undefined while it
+ * loads, and null when the caller cannot read it (such a skill counts as
+ * found). */
+export function hiddenAfterBulkPublish(
+  skills: readonly Pick<
+    CustomSkill,
+    "public_permission" | "installation_policy" | "default_installation_policy"
+  >[],
+  policy: SkillInstallationPolicy | null | undefined,
+  libraryDefault: SkillInstallationPolicy | null | undefined
+): number | null {
+  let hidden = 0;
+  for (const skill of skills) {
+    const own = policy === undefined ? skill.installation_policy : policy;
+    const isPrivate = skill.public_permission === null;
+    if (isPrivate && own === null && libraryDefault === undefined) return null;
+    const defaultPolicy = isPrivate
+      ? (libraryDefault ?? null)
+      : skill.default_installation_policy;
+    if (hiddenFromOrganization(own, defaultPolicy)) hidden += 1;
+  }
+  return hidden;
+}
+
 /** A published skill whose current version the organization does not run. */
 export function hasUnpublishedChanges(
   skill: Pick<
@@ -71,6 +124,13 @@ export function hasUnpublishedChanges(
     skill.current_version_number !== null &&
     skill.current_version_number > skill.published_version_number
   );
+}
+
+/** A publish request of a skill the user manages waits for an admin. */
+export function awaitsReview(
+  skill: Pick<CustomSkill, "user_permission" | "pending_version_number">
+): boolean {
+  return skill.pending_version_number !== null && canManageSkill(skill);
 }
 
 export function emptySkillSharingDraft(

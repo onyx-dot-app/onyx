@@ -16,9 +16,9 @@ import base64
 import json
 import logging
 import threading
+from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import dataclass
-from email.message import EmailMessage
 from typing import Any
 from unittest.mock import MagicMock
 from uuid import UUID, uuid4
@@ -36,13 +36,7 @@ from onyx.db.enums import (
     ApprovalDecision,
     IntegrationKind,
 )
-from onyx.external_apps.matching.engine import (
-    AllMatchedActions,
-    GatedTarget,
-    MatchedAction,
-)
-from onyx.external_apps.providers.gmail import GmailAction
-from onyx.integrations.models import ApiShape
+from onyx.integrations.models import EffectivePolicy
 from onyx.sandbox_proxy import approval_cache, destination_policy
 from onyx.sandbox_proxy.addons import gate
 from onyx.sandbox_proxy.addons.gate import GateAddon, ParkedApprovals
@@ -53,6 +47,11 @@ from onyx.sandbox_proxy.credential_injection import (
 )
 from onyx.sandbox_proxy.destination_policy import parse_destination_policy
 from onyx.sandbox_proxy.errors import SandboxProxyError
+from onyx.sandbox_proxy.matching import (
+    AllMatchedActions,
+    GatedTarget,
+    MatchedAction,
+)
 from onyx.sandbox_proxy.models import (
     DestinationPolicyConfig,
     InjectionOutcome,
@@ -68,10 +67,6 @@ from tests.unit.sandbox_proxy.conftest import (
     make_matched_actions,
     make_resolved_sandbox,
 )
-
-# ---------------------------------------------------------------------------
-# Stubs
-# ---------------------------------------------------------------------------
 
 
 class _StubMatcher(RequestEvaluator):
@@ -100,6 +95,26 @@ class _StubMatcher(RequestEvaluator):
 
 def _defaults(recognized: AllMatchedActions) -> dict[str, ActionPolicy]:
     return {action.action_type: action.policy for action in recognized.actions}
+
+
+_EFFECTIVE = {
+    ActionPolicy.ALWAYS: EffectivePolicy.ALLOW,
+    ActionPolicy.ASK: EffectivePolicy.ASK,
+    ActionPolicy.DENY: EffectivePolicy.BLOCKED,
+}
+
+
+def _as_effective(
+    resolve: Callable[..., dict[str, ActionPolicy]],
+) -> Callable[..., dict[str, EffectivePolicy]]:
+    """A fake of `resolve_gate_policies` from the gate policies it gives."""
+
+    def resolved(*args: Any, **kwargs: Any) -> dict[str, EffectivePolicy]:
+        return {
+            key: _EFFECTIVE[policy] for key, policy in resolve(*args, **kwargs).items()
+        }
+
+    return resolved
 
 
 def _foreground_cache_factory(tenant_id: str) -> CacheBackend:  # noqa: ARG001
@@ -144,9 +159,14 @@ def _patch_gate_session(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     monkeypatch.setattr(gate, "pin_destination", lambda _host, _port, _address: None)
     monkeypatch.setattr(
+        gate.approval_cache, "command_is_registered", lambda *_args: True
+    )
+    monkeypatch.setattr(
         gate,
         "resolve_gate_policies",
-        lambda _db, *, recognized_actions, **_kwargs: _defaults(recognized_actions),
+        _as_effective(
+            lambda _db, *, recognized_actions, **_kwargs: _defaults(recognized_actions)
+        ),
     )
     monkeypatch.setattr(
         gate.action_approval,
@@ -221,7 +241,6 @@ _MATCH_MULTI_ASK = AllMatchedActions(
         integration_id=42,
         kind=IntegrationKind.API,
         app_name="Slack",
-        api_shape=ApiShape.PRESET,
     ),
     payload={"text": "hi"},
 )
@@ -229,11 +248,6 @@ _MATCH_ALWAYS = make_matched_actions(
     action_type="slack.channels.read", policy=ActionPolicy.ALWAYS
 )
 _MATCH_DENY = make_matched_actions(payload={"text": "hi"}, policy=ActionPolicy.DENY)
-
-
-# ---------------------------------------------------------------------------
-# _resolve_and_match — fail-closed
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -351,11 +365,6 @@ async def test_resolve_and_match_looks_up_the_session_off_the_event_loop(
     assert threads and threads[0] != threading.get_ident()
 
 
-# ---------------------------------------------------------------------------
-# _resolve_and_match — fail-open
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.asyncio
 async def test_resolve_and_match_matcher_returns_none_fails_open() -> None:
     """Non-gated traffic: matcher returns None → forwarded; the off-catalog
@@ -373,7 +382,6 @@ async def test_resolve_and_match_matcher_returns_none_fails_open() -> None:
     assert result is None
     assert flow.response is None  # forwarded
     assert resolver.resolve_chat_session_calls == []
-    # The off-catalog dispatch IS wired — the resolver was probed with matched_actions=None.
     assert len(spy.claims_calls) == 1
     _request, ctx = spy.claims_calls[0]
     assert ctx.matched_actions is None
@@ -421,11 +429,6 @@ async def test_resolve_and_match_matcher_failure_blocks_before_credentials() -> 
     assert spy.claims_calls == []
 
 
-# ---------------------------------------------------------------------------
-# _resolve_and_match — verdict enforcement (ALWAYS / DENY)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.asyncio
 async def test_resolve_and_match_always_requires_session() -> None:
     """Even automatic actions resolve the session before forwarding."""
@@ -435,8 +438,6 @@ async def test_resolve_and_match_always_requires_session() -> None:
     addon = _build(
         resolver=resolver,
         matcher=_StubMatcher(result=_MATCH_ALWAYS),
-        # No-claim resolver -> dispatcher returns PASS_THROUGH, leaves the
-        # flow forwarded with no response.
         credential_resolvers=[RecordingCredentialResolver(claims_result=False)],
     )
     flow = make_flow(proxy_auth=_basic_auth(_COMMAND_TAG))
@@ -725,12 +726,6 @@ async def test_a_cancel_during_the_approval_save_closes_the_saved_row(
     assert addon._parked.snapshot() == []
 
 
-# ---------------------------------------------------------------------------
-# request() — retained session approvals
-# ---------------------------------------------------------------------------
-
-
-# make_matched_actions defaults external_app_id=42.
 _GRANTED_APP_ID = 42
 _GRANTED_MCP_SERVER_ID = 73
 
@@ -756,11 +751,6 @@ def _spy_approval_insert(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]
     return inserted
 
 
-# ---------------------------------------------------------------------------
-# _resolve_and_match — happy path
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.asyncio
 async def test_resolve_and_match_happy_path_promotes_session() -> None:
     user_id = uuid4()
@@ -783,11 +773,6 @@ async def test_resolve_and_match_happy_path_promotes_session() -> None:
     assert flow.response is None
 
 
-# ---------------------------------------------------------------------------
-# In-band session tag — Proxy-Authorization parsing
-# ---------------------------------------------------------------------------
-
-
 def _basic_auth(username: str, password: str = "") -> str:
     token = base64.b64encode(f"{username}:{password}".encode()).decode()
     return f"Basic {token}"
@@ -795,7 +780,7 @@ def _basic_auth(username: str, password: str = "") -> str:
 
 _TAG_UUID = "44444444-4444-4444-4444-444444444444"
 _COMMAND = UUID("55555555-5555-5555-5555-555555555555")
-_COMMAND_TAG = f"{_TAG_UUID}.{_COMMAND.hex}"
+_COMMAND_TAG = f"{_TAG_UUID}.{_COMMAND.hex}.s"
 
 
 @pytest.mark.parametrize(
@@ -907,11 +892,6 @@ async def test_http_connect_rejects_identity_error(
     await addon.http_connect(flow)
 
     _assert_403(flow, SandboxProxyError.UNIDENTIFIED_SANDBOX)
-
-
-# ---------------------------------------------------------------------------
-# Destination policy integration — internal-egress guard
-# ---------------------------------------------------------------------------
 
 
 def _addrinfo(*ips: str) -> list[Any]:
@@ -1065,11 +1045,6 @@ async def test_other_api_paths_and_hosts_not_denied_as_node_routes(
     assert flow.response is None
 
 
-# ---------------------------------------------------------------------------
-# _resolve_and_match — exact in-band session resolution
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.asyncio
 async def test_resolve_and_match_exact_tag_on_http_request() -> None:
     """Plain-HTTP: Proxy-Authorization rides on the request; a verified
@@ -1108,7 +1083,6 @@ async def test_resolve_and_match_exact_tag_on_https_connect(
 
     connect_flow = make_flow(conn_id="conn-1", proxy_auth=_basic_auth(_COMMAND_TAG))
     await addon.http_connect(connect_flow)
-    # Decrypted request has no Proxy-Authorization of its own.
     request_flow = make_flow(conn_id="conn-1")
 
     result = await addon._resolve_and_match(request_flow)
@@ -1216,11 +1190,6 @@ def test_responseheaders_streams_response_body() -> None:
     assert flow.response.stream is True
 
 
-# ---------------------------------------------------------------------------
-# _dispatch_injection_or_block — credential dispatcher wired into the gate
-# ---------------------------------------------------------------------------
-
-
 def test_dispatch_injection_writes_resolved_headers() -> None:
     """A claiming resolver's headers overwrite whatever the sandbox shipped —
     the real secret lives only in the proxy."""
@@ -1310,11 +1279,6 @@ def test_dispatch_injection_resolver_exception_blocks_with_403() -> None:
     _assert_403(flow, SandboxProxyError.CREDENTIAL_ERROR)
 
 
-# ---------------------------------------------------------------------------
-# ParkedApprovals
-# ---------------------------------------------------------------------------
-
-
 def test_parked_approvals_snapshot_is_independent_of_source() -> None:
     """snapshot() must be iterable while the loop mutates `_by_tenant`;
     pin the deep-copy semantic so a shallow refactor fails here."""
@@ -1332,7 +1296,6 @@ def test_parked_approvals_snapshot_is_independent_of_source() -> None:
     parked.add("tenant-1", new_id)
     parked.remove("tenant-2", id_c)
 
-    # snap_before reflects the state at the time it was taken.
     snap_dict_before = dict(snap_before)
     assert snap_dict_before["tenant-1"] == {id_a, id_b}
     assert snap_dict_before["tenant-2"] == {id_c}
@@ -1358,11 +1321,6 @@ def test_parked_approvals_remove_last_cleans_tenant_entry() -> None:
     # Removing again is a no-op (must not raise or re-create the entry).
     parked.remove("tenant-1", approval_id)
     assert parked.snapshot() == []
-
-
-# ---------------------------------------------------------------------------
-# _await_decision
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -1482,11 +1440,6 @@ async def test_a_request_cancelled_during_the_wait_ends_the_row_and_reraises(
     assert addon._parked.snapshot() == []
 
 
-# ---------------------------------------------------------------------------
-# drain_inflight
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.asyncio
 async def test_drain_inflight_walks_parked_per_tenant(
     monkeypatch: pytest.MonkeyPatch,
@@ -1572,11 +1525,6 @@ async def test_drain_inflight_completes_when_inflight_set_empty() -> None:
     assert cache_factory_calls == []
 
 
-# ---------------------------------------------------------------------------
-# _terminalize_after_unhandled_error
-# ---------------------------------------------------------------------------
-
-
 def test_terminalize_happy_path_writes_wake(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1635,7 +1583,6 @@ def test_terminalize_db_failure_skips_wake(
 
     monkeypatch.setattr(gate.approval_cache, "send_wake", _fake_send_wake)
 
-    # Should not raise.
     addon._terminalize_after_unhandled_error(approval_id, "tenant-1")
 
     assert wake_count == 0
@@ -1665,7 +1612,6 @@ def test_terminalize_wake_failure_swallowed(
 
     monkeypatch.setattr(gate.approval_cache, "send_wake", _wake_raises)
 
-    # Should not raise.
     addon._terminalize_after_unhandled_error(approval_id, "tenant-1")
 
 
@@ -1688,8 +1634,10 @@ async def test_personal_setting_restricts_catalog_auto_approval(
     monkeypatch.setattr(
         gate,
         "resolve_gate_policies",
-        lambda _db, *, recognized_actions, **_kwargs: dict.fromkeys(
-            _defaults(recognized_actions), policy
+        _as_effective(
+            lambda _db, *, recognized_actions, **_kwargs: dict.fromkeys(
+                _defaults(recognized_actions), policy
+            )
         ),
     )
     addon = _build(
@@ -1728,7 +1676,7 @@ async def test_settings_are_read_live_without_grant_cache(
         reads += 1
         return dict.fromkeys(_defaults(recognized_actions), current_policy)
 
-    monkeypatch.setattr(gate, "resolve_gate_policies", resolve)
+    monkeypatch.setattr(gate, "resolve_gate_policies", _as_effective(resolve))
     addon = _build(
         resolver=StubResolver(
             sandbox=make_resolved_sandbox(), chat_session=UUID(_TAG_UUID)
@@ -1759,8 +1707,10 @@ async def test_approval_cannot_bypass_changes_during_wait(
     monkeypatch.setattr(
         gate,
         "resolve_gate_policies",
-        lambda _db, *, recognized_actions, **_kwargs: dict.fromkeys(
-            _defaults(recognized_actions), current_policy
+        _as_effective(
+            lambda _db, *, recognized_actions, **_kwargs: dict.fromkeys(
+                _defaults(recognized_actions), current_policy
+            )
         ),
     )
     matcher = _StubMatcher(result=_MATCH)
@@ -1801,7 +1751,7 @@ async def test_policy_read_failure_does_not_fall_back_to_catalog(
     def fail(*_args: object, **_kwargs: object) -> dict[str, ActionPolicy]:
         raise RuntimeError("database unavailable")
 
-    monkeypatch.setattr(gate, "resolve_gate_policies", fail)
+    monkeypatch.setattr(gate, "resolve_gate_policies", _as_effective(fail))
     addon = _build(
         resolver=StubResolver(
             sandbox=make_resolved_sandbox(), chat_session=UUID(_TAG_UUID)
@@ -1830,13 +1780,12 @@ async def test_policy_recheck_uses_catalog_defaults_not_previous_effective_choic
     ) -> dict[str, ActionPolicy]:
         catalog_policies = _defaults(recognized_actions)
         defaults_seen.append(dict(catalog_policies))
-        # An explicit personal Ask is reset while the request waits for approval.
         return {
             action: ActionPolicy.ASK if len(defaults_seen) == 1 else default
             for action, default in catalog_policies.items()
         }
 
-    monkeypatch.setattr(gate, "resolve_gate_policies", resolve)
+    monkeypatch.setattr(gate, "resolve_gate_policies", _as_effective(resolve))
     addon = _build(
         resolver=StubResolver(
             sandbox=make_resolved_sandbox(), chat_session=UUID(_TAG_UUID)
@@ -1880,11 +1829,6 @@ async def test_mcp_protocol_without_session_is_blocked() -> None:
     _assert_403(flow, SandboxProxyError.NO_ACTIVE_SESSION)
 
 
-# ---------------------------------------------------------------------------
-# A request from a command of a chat
-# ---------------------------------------------------------------------------
-
-
 def _chat_policies(
     monkeypatch: pytest.MonkeyPatch, policy: ActionPolicy
 ) -> list[UUID | None]:
@@ -1901,45 +1845,39 @@ def _chat_policies(
         chats.append(chat_session_id)
         return dict.fromkeys(_defaults(recognized_actions), policy)
 
-    monkeypatch.setattr(gate, "resolve_gate_policies", resolve)
+    monkeypatch.setattr(gate, "resolve_gate_policies", _as_effective(resolve))
     return chats
 
 
 @pytest.mark.parametrize(
-    ("action_types", "api_shape", "hint"),
+    ("action_types", "kind", "hint"),
     [
-        (("create_ticket",), ApiShape.OPENAPI, "call: custom__51__create_ticket."),
+        (("create_ticket",), IntegrationKind.API, "call: mcp__Tickets__create_ticket."),
         (
             ("unspecified",),
-            ApiShape.OPENAPI,
+            IntegrationKind.API,
             "Tickets has no tool for this request.",
         ),
         (
             ("query.viewer", "query.repository"),
-            ApiShape.GRAPHQL,
-            "split the request: one call of each of custom__51__query_viewer, "
-            "custom__51__query_repository.",
+            IntegrationKind.API,
+            "split the request: one call of each of mcp__Tickets__query_viewer, "
+            "mcp__Tickets__query_repository.",
         ),
-        (("unspecified",), ApiShape.PRESET, "call: app__51__request."),
         # Chat offers only the connect tool while the user has no sign-in.
         (
             ("create_ticket",),
-            ApiShape.OPENAPI,
-            "If Tickets is not connected, call app__51__connect instead.",
+            IntegrationKind.API,
+            "If Tickets is not connected, call mcp__Tickets__connect instead.",
         ),
-        # A URL-pattern app has no chat tools.
-        (
-            ("unspecified",),
-            ApiShape.URL_PATTERN,
-            "Tickets has no tool for this request.",
-        ),
+        (("tickets_create",), IntegrationKind.MCP, "Use the tool of Tickets"),
     ],
 )
 @pytest.mark.asyncio
 async def test_an_ask_from_a_chat_names_the_tool_of_an_api_app(
     monkeypatch: pytest.MonkeyPatch,
     action_types: tuple[str, ...],
-    api_shape: ApiShape,
+    kind: IntegrationKind,
     hint: str,
 ) -> None:
     match = AllMatchedActions(
@@ -1952,12 +1890,7 @@ async def test_an_ask_from_a_chat_names_the_tool_of_an_api_app(
             )
             for action_type in action_types
         ),
-        target=GatedTarget(
-            integration_id=51,
-            kind=IntegrationKind.API,
-            app_name="Tickets",
-            api_shape=api_shape,
-        ),
+        target=GatedTarget(integration_id=51, kind=kind, app_name="Tickets"),
     )
     addon, _ = _command_gate(monkeypatch, match=match, foreground=False)
     _spy_pipeline(addon, monkeypatch)
@@ -1989,11 +1922,6 @@ async def test_an_allowed_request_from_a_chat_gets_the_credential(
     assert chats == [chat_id]
     assert len(spy.dispatched) == 1
     assert not spy.persisted
-
-
-# ---------------------------------------------------------------------------
-# A request of a command that a call of the chat waits on
-# ---------------------------------------------------------------------------
 
 
 class _CommandCache(FakeCache):
@@ -2051,12 +1979,11 @@ def _approved_command_row(
 
 
 def test_parse_session_tag() -> None:
-    assert gate.parse_session_tag(_COMMAND_TAG) == (UUID(_TAG_UUID), _COMMAND)
+    assert gate.parse_session_tag(_COMMAND_TAG) == (UUID(_TAG_UUID), _COMMAND, "s")
     with pytest.raises(ValueError):
-        gate.parse_session_tag(f"{_TAG_UUID}.not-a-command")
-    # A tag that names no command is not a chat command's.
+        gate.parse_session_tag(f"{_TAG_UUID}.not-a-command.s")
     with pytest.raises(ValueError):
-        gate.parse_session_tag(_TAG_UUID)
+        gate.parse_session_tag(f"{_TAG_UUID}.{_COMMAND.hex}")
 
 
 @pytest.mark.asyncio
@@ -2075,7 +2002,8 @@ async def test_a_command_ask_without_a_foreground_call_is_refused(
     _assert_403(flow, SandboxProxyError.APPROVAL_NEEDS_TOOL)
     assert flow.response is not None and flow.response.content is not None
     assert (
-        "app__42__slack_messages_write" in json.loads(flow.response.content)["detail"]
+        "mcp__Slack__slack_messages_write"
+        in json.loads(flow.response.content)["detail"]
     )
     assert chats == [UUID(_TAG_UUID)]
     assert not spy.persisted and not spy.awaited and not spy.dispatched
@@ -2123,7 +2051,7 @@ async def test_a_command_grant_covers_the_same_action_only(
     another action of the app is held."""
     addon, cache = _command_gate(monkeypatch)
     approval_cache.grant_command_actions(
-        _COMMAND, UUID(_TAG_UUID), 42, ["slack.messages.write"], cache
+        _COMMAND, UUID(_TAG_UUID), 42, ["key:slack.messages.write"], cache
     )
     spy = _spy_pipeline(addon, monkeypatch, decision=ApprovalDecision.APPROVED)
     inserted = _spy_approval_insert(monkeypatch)
@@ -2142,7 +2070,7 @@ async def test_a_command_grant_covers_the_same_action_only(
         monkeypatch, match=make_matched_actions(action_type="slack.channels.write")
     )
     approval_cache.grant_command_actions(
-        _COMMAND, UUID(_TAG_UUID), 42, ["slack.messages.write"], other_cache
+        _COMMAND, UUID(_TAG_UUID), 42, ["key:slack.messages.write"], other_cache
     )
     other_spy = _spy_pipeline(other, monkeypatch, decision=ApprovalDecision.APPROVED)
     await other.request(make_flow(proxy_auth=_basic_auth(_COMMAND_TAG)))
@@ -2197,7 +2125,7 @@ async def test_a_command_grant_covers_the_command_after_it_leaves_the_foreground
     still sends the same action; another Ask action has no card to show."""
     addon, cache = _command_gate(monkeypatch)
     approval_cache.grant_command_actions(
-        _COMMAND, UUID(_TAG_UUID), 42, ["slack.messages.write"], cache
+        _COMMAND, UUID(_TAG_UUID), 42, ["key:slack.messages.write"], cache
     )
     approval_cache.clear_command_foreground(_COMMAND, cache)
     spy = _spy_pipeline(addon, monkeypatch, decision=ApprovalDecision.APPROVED)
@@ -2217,7 +2145,7 @@ async def test_a_command_grant_covers_the_command_after_it_leaves_the_foreground
         foreground=False,
     )
     approval_cache.grant_command_actions(
-        _COMMAND, UUID(_TAG_UUID), 42, ["slack.messages.write"], other_cache
+        _COMMAND, UUID(_TAG_UUID), 42, ["key:slack.messages.write"], other_cache
     )
     other_spy = _spy_pipeline(other, monkeypatch, decision=ApprovalDecision.APPROVED)
     other_flow = make_flow(proxy_auth=_basic_auth(_COMMAND_TAG))
@@ -2237,7 +2165,7 @@ async def test_a_grant_saved_as_the_call_stops_waiting_sends_the_request(
 
     def grant_then_leave(_ctx: SessionContext) -> bool:
         approval_cache.grant_command_actions(
-            _COMMAND, UUID(_TAG_UUID), 42, ["slack.messages.write"], cache
+            _COMMAND, UUID(_TAG_UUID), 42, ["key:slack.messages.write"], cache
         )
         approval_cache.clear_command_foreground(_COMMAND, cache)
         return False
@@ -2273,7 +2201,7 @@ async def test_a_command_grant_row_stores_the_size_of_a_large_body(
     monkeypatch.setattr(gate.json, "dumps", counting_dumps)
     addon, cache = _command_gate(monkeypatch, match=make_matched_actions(payload=body))
     approval_cache.grant_command_actions(
-        _COMMAND, UUID(_TAG_UUID), 42, ["slack.messages.write"], cache
+        _COMMAND, UUID(_TAG_UUID), 42, ["key:slack.messages.write"], cache
     )
     _spy_pipeline(addon, monkeypatch, decision=ApprovalDecision.APPROVED)
     inserted = _spy_approval_insert(monkeypatch)
@@ -2317,9 +2245,10 @@ async def test_a_command_grant_does_not_cover_an_action_that_asks_since(
         }
 
     addon, cache = _command_gate(monkeypatch, match=_MATCH_MULTI_ASK)
-    monkeypatch.setattr(gate, "resolve_gate_policies", resolve)
-    approval_cache.grant_command_actions(_COMMAND, UUID(_TAG_UUID), 42, [upload], cache)
-    # The recheck reads the row that the grant saved.
+    monkeypatch.setattr(gate, "resolve_gate_policies", _as_effective(resolve))
+    approval_cache.grant_command_actions(
+        _COMMAND, UUID(_TAG_UUID), 42, [f"key:{upload}"], cache
+    )
     inserted = _spy_approval_insert(monkeypatch)
     spy = _spy_pipeline(addon, monkeypatch, decision=ApprovalDecision.APPROVED)
     flow = make_flow(proxy_auth=_basic_auth(_COMMAND_TAG))
@@ -2359,7 +2288,7 @@ async def test_blocked_wins_over_a_command_grant(
 ) -> None:
     addon, cache = _command_gate(monkeypatch, policy=ActionPolicy.DENY)
     approval_cache.grant_command_actions(
-        _COMMAND, UUID(_TAG_UUID), 42, ["slack.messages.write"], cache
+        _COMMAND, UUID(_TAG_UUID), 42, ["key:slack.messages.write"], cache
     )
     spy = _spy_pipeline(addon, monkeypatch)
     flow = make_flow(proxy_auth=_basic_auth(_COMMAND_TAG))
@@ -2490,29 +2419,6 @@ def test_a_command_card_shows_the_size_of_a_body_that_is_not_json() -> None:
         "origin": "https://slack.com",
         "path": "/upload",
         "body_bytes": 300,
-    }
-
-
-def test_a_command_card_shows_a_gmail_send_decoded() -> None:
-    """The user sees the recipients, subject and body, not base64."""
-    message = EmailMessage()
-    message["To"] = "alice@example.com"
-    message["Subject"] = "Hi"
-    message.set_content("Body")
-    raw = base64.urlsafe_b64encode(message.as_bytes()).decode()
-    flow = make_flow(host="gmail.googleapis.com", raw_content=raw.encode())
-
-    payload = gate._approval_payload(
-        flow,
-        make_matched_actions(
-            action_type=GmailAction.MESSAGES_SEND, payload={"raw": raw}
-        ),
-    )
-
-    assert payload["body"] == {
-        "to": ["alice@example.com"],
-        "subject": "Hi",
-        "body": "Body",
     }
 
 

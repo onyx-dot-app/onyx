@@ -110,7 +110,6 @@ class TestProcessOccurrence:
         client.get_past_meeting_details.assert_called_once_with("uuid-abc")
 
     def test_never_recorded_is_skipped(self) -> None:
-        # Zoom answers 404 for a session it holds no cloud recording for.
         client = _client_with_transcript()
         client.get_recording.side_effect = http_error(404)
 
@@ -118,7 +117,6 @@ class TestProcessOccurrence:
         client.download_transcript_vtt.assert_not_called()
 
     def test_a_recording_without_a_transcript_is_skipped(self) -> None:
-        # Zoom reports this as a recording with nothing to read, not an error.
         client = _client_with_transcript()
         client.get_recording.return_value = recording_entry(recording_files=[])
 
@@ -201,8 +199,6 @@ class TestProcessOccurrence:
         assert _run(client, occurrence_work()) == []
 
     def test_a_session_zoom_no_longer_has_falls_back_to_a_generic_title(self) -> None:
-        # Zoom answers 404 once a meeting ages past the details endpoint's
-        # one-year window.
         client = _client_with_transcript()
         client.get_past_meeting_details.side_effect = http_error(404)
 

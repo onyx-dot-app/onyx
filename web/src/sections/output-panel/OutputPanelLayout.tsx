@@ -2,13 +2,9 @@ import type { ReactNode } from "react";
 import { Section } from "@opal/layouts";
 
 interface OutputPanelLayoutProps {
-  // The header row: the panel's tab strip
   tabStrip: ReactNode;
-  // The row below it, such as the URL bar
   toolbar?: ReactNode;
-  // Messages between the toolbar and the content
   notices?: ReactNode;
-  // Room at the header's end for controls that the host places over it
   headerControlWidth?: number;
   "data-testid"?: string;
   children: ReactNode;

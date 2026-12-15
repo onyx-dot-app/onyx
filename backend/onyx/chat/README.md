@@ -13,7 +13,7 @@ From the repository root, start the local developer tool with the backend enviro
 .venv/bin/uvicorn scripts.prompt_visualizer.app:app --app-dir backend --port 8765 --reload --reload-dir backend
 ```
 
-Open the [prompt visualizer](http://127.0.0.1:8765) and choose **Chat** or **Deep Research**.
+Open the [prompt visualizer](http://127.0.0.1:8765).
 
 **Default chat** starts a new conversation for a returning user in a connected workspace. The sample includes indexed documents, a web search provider, and interactive chat with delegation. In **Fixed context**, inspect the user's profile, saved preference for short checklists, and memory about maintaining the release checklist. Select **Conversation → History → Follow-up** to include an earlier exchange.
 
@@ -27,9 +27,7 @@ Open **Sample flows** to explore a chat scenario.
 - **Web research** follows ordinary chat after a web search. Its branches show a generated image, a child result with a citation, and the last cycle.
 - **MCP release lookup** adds five Release desk tools to the full sample chat tool set. Select **Before lookup** to inspect the available tools. Select **After lookup** to see the call and its result. The sample keeps your code mode selection. This coverage sample includes both the Lite file reader and full-deployment internal search. A live deployment offers the tools available in its configuration.
 
-**Deep Research** follows the clarification, planning, delegation, worker, and final report requests. Select a phase to inspect its messages and tools. The worker sees its delegated task and search results. The parent receives the worker's findings for the final report.
-
-In **Chat**, change **Model input → Provider** to compare the OpenAI and Claude tool shapes.
+Change **Model input → Provider** to compare the OpenAI and Claude tool shapes.
 Open **Assembly source** to see which lines ran. Select **Copy path link** to share your stage and settings.
 
 The visualizer uses the current checkout's chat builders with sample users, history, skills, files and tool results.
@@ -301,10 +299,8 @@ The internal constant `CHAT_EXECUTION_TIMEOUT_S` sets the execution deadline to
 until model calls, tools, storage, and delivery drain. A disconnected browser
 only detaches its reader.
 
-`MAX_LLM_CYCLES` (default 30) caps the steps of a chat response. The last step offers
-no tools, so the model must answer. When code mode applies (`CODE_MODE_ENABLED` and at
-least one tool runs inside programs), the cap is `CODE_MODE_MAX_LLM_CYCLES`: a safety
-cap of 100, or `MAX_LLM_CYCLES` when that is higher.
+`MAX_LLM_CYCLES` caps each chat response at 100 steps by default in both modes.
+The final step requires an answer without tool calls.
 
 ## Deploying the shared runtime
 

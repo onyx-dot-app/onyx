@@ -1,5 +1,6 @@
 "use client";
 
+import { modelTitle } from "@/lib/languageModels/names";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR from "swr";
@@ -32,6 +33,7 @@ import { DOCS_BASE_URL } from "@/lib/constants";
 import { PATModal, usePATCreation } from "@/views/settings/PATModal";
 import SettingsSection from "@/views/settings/SettingsSection";
 import type { PatScopeOption } from "@/views/settings/types";
+import SalesActionButton from "@/sections/playground-sales/SalesActionButton";
 
 interface GatewayCopyValueButtonProps {
   value: string;
@@ -72,7 +74,6 @@ function LLMGatewayDetails() {
   const { permissions } = useUser();
   const { llmProviders } = useLanguageModels();
   const [gatewayUrl, setGatewayUrl] = useState("");
-  // Same gate as the Access Tokens section: this is a second PAT-minting path.
   const canCreatePAT = hasPermission(
     permissions,
     Permission.CREATE_USER_API_KEYS
@@ -111,7 +112,7 @@ function LLMGatewayDetails() {
           id: provider.id,
           name: provider.name || provider.provider_display_name,
           models: provider.model_configurations
-            .filter((model) => model.is_visible)
+            .filter((model) => model.is_enabled)
             .sort((first, second) => {
               if (
                 first.is_recommended_default !== second.is_recommended_default
@@ -119,13 +120,11 @@ function LLMGatewayDetails() {
                 return first.is_recommended_default ? -1 : 1;
               }
 
-              return first.effectiveDisplayName.localeCompare(
-                second.effectiveDisplayName
-              );
+              return modelTitle(first).localeCompare(modelTitle(second));
             })
             .map((model) => ({
               id: `${provider.id}/${model.name}`,
-              name: model.effectiveDisplayName,
+              name: modelTitle(model),
             })),
         }))
         .filter((provider) => provider.models.length > 0)
@@ -277,6 +276,9 @@ export default function LLMGatewaySection() {
             title={gatewayRestriction.title}
             description={gatewayRestriction.description}
           />
+          {gatewayRestriction.action && (
+            <SalesActionButton action={gatewayRestriction.action} size="sm" />
+          )}
         </Section>
       </SettingsSection>
     );

@@ -44,6 +44,10 @@ from shared_configs.contextvars import (
     get_current_tenant_id,
 )
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
+from tests.external_dependency_unit.permission_grants import (
+    delete_grant_group,
+    grant_through_group,
+)
 
 pytestmark = pytest.mark.usefixtures("tenant_context")
 
@@ -73,6 +77,7 @@ class _OAuthProviderRows:
     def __init__(self, db_session: Session) -> None:
         self.db_session = db_session
         self.users: list[User] = []
+        self.group_ids: list[int] = []
         self.client_ids: list[str] = []
 
     def create_user(
@@ -87,14 +92,14 @@ class _OAuthProviderRows:
             email_prefix,
             assign_default_group=False,
         )
-        user.effective_permissions = [
-            permission.value
-            for permission in (
-                permissions
-                if permissions is not None
-                else [Permission.READ_SEARCH, Permission.CREATE_USER_API_KEYS]
-            )
-        ]
+        group = grant_through_group(
+            self.db_session,
+            user,
+            permissions
+            if permissions is not None
+            else [Permission.BASIC_ACCESS, Permission.CREATE_USER_API_KEYS],
+        )
+        self.group_ids.append(group.id)
         user.is_active = is_active
         self.db_session.commit()
         self.db_session.refresh(user)
@@ -151,6 +156,8 @@ class _OAuthProviderRows:
                         OAuthProviderGrant.id.in_(grant_ids)
                     )
                 )
+        for group_id in self.group_ids:
+            delete_grant_group(self.db_session, group_id)
         if self.users:
             delete_test_user(self.db_session, *self.users)
         self.db_session.commit()
@@ -676,7 +683,7 @@ def test_create_grant_keeps_the_approved_scopes(
 def test_create_grant_requires_user_api_key_permission(
     db_session: Session, oauth_provider_rows: _OAuthProviderRows
 ) -> None:
-    user = oauth_provider_rows.create_user(permissions=[Permission.READ_SEARCH])
+    user = oauth_provider_rows.create_user(permissions=[Permission.BASIC_ACCESS])
     client_id = f"oauth-provider-storage-denied-{uuid4().hex}"
     oauth_provider_rows.client_ids.append(client_id)
 

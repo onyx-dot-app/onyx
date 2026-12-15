@@ -32,7 +32,6 @@ export function initialChoices(plan: EditPlan): EditPlanChoices {
   };
 }
 
-// A full re-index then prune covers both a re-index and a prune.
 const COVERED_BY: Record<ExtraStep, EditStepKind[]> = {
   full_reindex: ["full_reindex", "full_reindex_then_prune"],
   prune: ["prune", "full_reindex_then_prune"],

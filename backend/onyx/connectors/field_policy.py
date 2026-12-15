@@ -21,11 +21,9 @@ from pydantic.fields import FieldInfo
 class FieldClass(str, Enum):
     # Part of document ids: a change needs a full re-index and a prune.
     IDENTITY = "identity"
-    # Selects which documents are fetched.
     SCOPE = "scope"
     # Changes how fetched documents are processed: a change needs a full re-index.
     BEHAVIOR = "behavior"
-    # Has no effect on indexed data.
     COSMETIC = "cosmetic"
 
 

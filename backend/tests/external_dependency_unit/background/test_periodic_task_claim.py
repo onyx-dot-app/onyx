@@ -63,11 +63,6 @@ def _cleanup_kv(
         db_session.commit()
 
 
-# ------------------------------------------------------------------
-# Happy-path: _try_claim_task
-# ------------------------------------------------------------------
-
-
 class TestClaimHappyPath:
     def test_first_claim_succeeds(self) -> None:
         assert _try_claim_task(_make_task()) is True
@@ -102,11 +97,6 @@ class TestClaimHappyPath:
             db_session.commit()
 
         assert _try_claim_task(task) is True
-
-
-# ------------------------------------------------------------------
-# Happy-path: _try_run_periodic_task
-# ------------------------------------------------------------------
 
 
 class TestRunHappyPath:

@@ -33,7 +33,6 @@ _SMALL_CORPUS = {
     "folder_branching": 2,
     "files_per_folder": 2,
     "pages_per_site": 2,
-    # Enough unique permissions and sharing links for the permission tests.
     "unique_permission_fraction": 0.3,
     "public_fraction": 0.3,
     "sharing_link_fraction": 0.2,
@@ -62,8 +61,6 @@ class MockSharepoint(BaseModel):
         response = self.client.post(path, json=body or {})
         response.raise_for_status()
         return response.json()
-
-    # --- the corpus ---
 
     def summary(self) -> dict[str, Any]:
         return self._get("/_mock/corpus/summary", include_ids=True)
@@ -129,8 +126,6 @@ class MockSharepoint(BaseModel):
 
     def walk_hooks(self) -> list[dict[str, Any]]:
         return list(self._get("/_mock/corpus/write-during-walk")["hooks"])
-
-    # --- the server ---
 
     def stats(self) -> dict[str, Any]:
         return self._get("/_mock/stats")

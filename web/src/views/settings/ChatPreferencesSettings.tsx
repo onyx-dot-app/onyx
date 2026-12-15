@@ -1,23 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { InputHorizontal, Section, toast } from "@opal/layouts";
 import {
-  Button,
   InputSingleSelect,
   InputSwitch,
   InputTextArea,
-  InputTypeIn,
   Text,
   Tooltip,
 } from "@opal/components";
-import { SvgMinusCircle } from "@opal/icons";
 import { useUser } from "@/providers/UserProvider";
-import { MemoryItem } from "@/lib/types";
 import useUserPersonalization from "@/hooks/useUserPersonalization";
-import usePromptShortcuts from "@/hooks/usePromptShortcuts";
-import { InputPrompt } from "@/app/app/types";
 import CharacterCount from "@/refresh-components/CharacterCount";
 import Memories from "@/sections/settings/Memories";
 import { SimpleModelSelector } from "@/lib/languageModels/components";
@@ -42,291 +36,6 @@ import {
 } from "@/sections/model-selector/setting-controls";
 import SettingsSection from "@/views/settings/SettingsSection";
 
-interface LocalShortcut extends InputPrompt {
-  isNew: boolean;
-}
-
-function PromptShortcuts() {
-  const t = useTranslations("settings");
-  const { promptShortcuts, isLoading, error, refresh } = usePromptShortcuts();
-  const [shortcuts, setShortcuts] = useState<LocalShortcut[]>([]);
-  const [isInitialLoad, setIsInitialLoad] = useState(true);
-
-  // Initialize shortcuts when input prompts are loaded
-  useEffect(() => {
-    if (isLoading || error) return;
-
-    // Convert InputPrompt[] to LocalShortcut[] with isNew: false for existing items
-    // Sort by id to maintain stable ordering when editing
-    const existingShortcuts: LocalShortcut[] = promptShortcuts
-      .map((shortcut) => ({
-        ...shortcut,
-        isNew: false,
-      }))
-      .sort((a, b) => a.id - b.id);
-
-    // Always ensure there's at least one empty row
-    setShortcuts([
-      ...existingShortcuts,
-      {
-        id: Date.now(),
-        prompt: "",
-        content: "",
-        active: true,
-        is_public: false,
-        isNew: true,
-      },
-    ]);
-    setIsInitialLoad(false);
-  }, [promptShortcuts, isLoading, error]);
-
-  // Show error popup if fetch fails
-  useEffect(() => {
-    if (!error) return;
-    toast.error(t("promptShortcuts.toasts.loadFailed"));
-  }, [error, t]);
-
-  const handleUpdateShortcut = useCallback(
-    (index: number, field: "prompt" | "content", value: string) => {
-      setShortcuts((prev) => {
-        const next = prev.map((shortcut, i) =>
-          i === index ? { ...shortcut, [field]: value } : shortcut
-        );
-
-        const isEmptyNew = (s: LocalShortcut) =>
-          s.isNew && !s.prompt.trim() && !s.content.trim();
-
-        const emptyCount = next.filter(isEmptyNew).length;
-
-        if (emptyCount === 0) {
-          return [
-            ...next,
-            {
-              id: Date.now(),
-              prompt: "",
-              content: "",
-              active: true,
-              is_public: false,
-              isNew: true,
-            },
-          ];
-        }
-
-        if (emptyCount > 1) {
-          const userRow = next[index];
-          const userRowEmpty = userRow !== undefined && isEmptyNew(userRow);
-          let keepIndex = -1;
-          if (userRowEmpty) {
-            keepIndex = index;
-          } else {
-            for (let i = next.length - 1; i >= 0; i--) {
-              const row = next[i];
-              if (row !== undefined && isEmptyNew(row)) {
-                keepIndex = i;
-                break;
-              }
-            }
-          }
-          return next.filter((s, i) => !isEmptyNew(s) || i === keepIndex);
-        }
-
-        return next;
-      });
-    },
-    []
-  );
-
-  const handleRemoveShortcut = useCallback(
-    async (index: number) => {
-      const shortcut = shortcuts[index];
-      if (!shortcut) return;
-
-      // If it's a new shortcut, just remove from state
-      if (shortcut.isNew) {
-        setShortcuts((prev) => prev.filter((_, i) => i !== index));
-        return;
-      }
-
-      // Otherwise, delete from backend
-      try {
-        const response = await fetch(`/api/input_prompt/${shortcut.id}`, {
-          method: "DELETE",
-        });
-
-        if (response.ok) {
-          setShortcuts((prev) => prev.filter((_, i) => i !== index));
-          await refresh();
-        } else {
-          throw new Error("Failed to delete shortcut");
-        }
-      } catch (error) {
-        toast.error(t("promptShortcuts.toasts.deleteFailed"));
-      }
-    },
-    [shortcuts, refresh, t]
-  );
-
-  const handleSaveShortcut = useCallback(
-    async (index: number) => {
-      const shortcut = shortcuts[index];
-      if (!shortcut || !shortcut.prompt.trim() || !shortcut.content.trim()) {
-        toast.error(t("promptShortcuts.toasts.bothRequired"));
-        return;
-      }
-
-      try {
-        if (shortcut.isNew) {
-          // Create new shortcut
-          const response = await fetch("/api/input_prompt", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              prompt: shortcut.prompt,
-              content: shortcut.content,
-              active: true,
-              is_public: false,
-            }),
-          });
-
-          if (response.ok) {
-            await refresh();
-          } else {
-            throw new Error("Failed to create shortcut");
-          }
-        } else {
-          // Update existing shortcut
-          const response = await fetch(`/api/input_prompt/${shortcut.id}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              prompt: shortcut.prompt,
-              content: shortcut.content,
-              active: true,
-              is_public: false,
-            }),
-          });
-
-          if (response.ok) {
-            await refresh();
-          } else {
-            throw new Error("Failed to update shortcut");
-          }
-        }
-      } catch (error) {
-        toast.error(t("promptShortcuts.toasts.saveFailed"));
-      }
-    },
-    [shortcuts, refresh, t]
-  );
-
-  const handleBlurShortcut = useCallback(
-    async (index: number) => {
-      const shortcut = shortcuts[index];
-      if (!shortcut) return;
-
-      const hasPrompt = shortcut.prompt.trim();
-      const hasContent = shortcut.content.trim();
-
-      // Both fields are filled - save/update the shortcut
-      if (hasPrompt && hasContent) {
-        await handleSaveShortcut(index);
-      }
-      // For existing shortcuts with incomplete fields, error state will be shown in UI
-      // User must use the delete button to remove them
-    },
-    [shortcuts, handleSaveShortcut]
-  );
-
-  return (
-    <>
-      {shortcuts.length > 0 && (
-        <Section gap={3}>
-          {shortcuts.map((shortcut, index) => {
-            const isEmpty = !shortcut.prompt.trim() && !shortcut.content.trim();
-            const isExisting = !shortcut.isNew;
-            const hasPrompt = shortcut.prompt.trim();
-            const hasContent = shortcut.content.trim();
-
-            // Show error for existing shortcuts with incomplete fields
-            // (either one field empty or both fields empty)
-            const showPromptError = isExisting && !hasPrompt;
-            const showContentError = isExisting && !hasContent;
-
-            return (
-              <Section
-                key={shortcut.id}
-                flexDirection="row"
-                alignItems="start"
-                height="fit"
-                gap={1}
-              >
-                <Section height="fit" gap={1}>
-                  <InputTypeIn
-                    leftChildren={
-                      <Text font="main-ui-body" color="text-02">
-                        /
-                      </Text>
-                    }
-                    placeholder={t("promptShortcuts.row.promptPlaceholder")}
-                    value={shortcut.prompt}
-                    onChange={(e) =>
-                      handleUpdateShortcut(index, "prompt", e.target.value)
-                    }
-                    onBlur={
-                      shortcut.is_public
-                        ? undefined
-                        : () => void handleBlurShortcut(index)
-                    }
-                    variant={
-                      shortcut.is_public
-                        ? "readOnly"
-                        : showPromptError
-                          ? "error"
-                          : undefined
-                    }
-                  />
-                  <InputTextArea
-                    placeholder={t("promptShortcuts.row.contentPlaceholder")}
-                    value={shortcut.content}
-                    onChange={(e) =>
-                      handleUpdateShortcut(index, "content", e.target.value)
-                    }
-                    onBlur={
-                      shortcut.is_public
-                        ? undefined
-                        : () => void handleBlurShortcut(index)
-                    }
-                    variant={
-                      shortcut.is_public
-                        ? "readOnly"
-                        : showContentError
-                          ? "error"
-                          : undefined
-                    }
-                    rows={3}
-                  />
-                </Section>
-                <Button
-                  disabled={(shortcut.isNew && isEmpty) || shortcut.is_public}
-                  icon={SvgMinusCircle}
-                  onClick={() => void handleRemoveShortcut(index)}
-                  prominence="tertiary"
-                  aria-label={t("promptShortcuts.row.removeAriaLabel")}
-                  tooltip={
-                    shortcut.is_public
-                      ? t("promptShortcuts.row.publicTooltip")
-                      : undefined
-                  }
-                />
-              </Section>
-            );
-          })}
-        </Section>
-      )}
-    </>
-  );
-}
-
 export default function ChatPreferencesSettings() {
   const t = useTranslations("settings");
   const tInputSelect = useTranslations("common.inputSelect");
@@ -340,21 +49,11 @@ export default function ChatPreferencesSettings() {
     updateUserPreferences,
     toggleUseMemories,
     toggleEnableMemoryTool,
+    toggleSearchPastChats,
     handleSavePersonalization,
   } = useUserPersonalization(user, updateUserPersonalization, {
     onError: () => toast.error(t("memory.toasts.saveFailed")),
   });
-
-  const handleSaveMemories = useCallback(
-    async (newMemories: MemoryItem[]): Promise<boolean> => {
-      const result = await handleSavePersonalization(
-        { memories: newMemories },
-        true
-      );
-      return !!result;
-    },
-    [handleSavePersonalization]
-  );
 
   const [draftVoicePlaybackSpeed, setDraftVoicePlaybackSpeed] = useState(
     user?.preferences.voice_playback_speed ?? 1
@@ -365,6 +64,10 @@ export default function ChatPreferencesSettings() {
   }, [user?.preferences.voice_playback_speed]);
 
   const settings = useSettings();
+  // Hidden until the settings load: the defaults do not know the admin's
+  // switch. A response without the field means memory is on.
+  const memoryEnabled =
+    !settings.isLoading && !settings.error && (settings.memory_enabled ?? true);
   const { defaultText } = useLanguageModels();
   // The user's default as a configuration id; null means the global default.
   const defaultModelConfigId = user?.preferences?.default_model
@@ -569,46 +272,66 @@ export default function ChatPreferencesSettings() {
 
       <SettingsSection title={t("memory.title")}>
         <InputHorizontal
-          title={t("memory.referenceStoredMemories.title")}
-          description={t("memory.referenceStoredMemories.description", {
+          title={t("memory.searchPastChats.title")}
+          description={t("memory.searchPastChats.description", {
             appName: settings.appName,
           })}
           withLabel
         >
           <InputSwitch
-            checked={personalizationValues.use_memories}
+            checked={personalizationValues.search_past_chats}
             onCheckedChange={(checked) => {
-              toggleUseMemories(checked);
-              void handleSavePersonalization({ use_memories: checked });
-            }}
-          />
-        </InputHorizontal>
-        <InputHorizontal
-          title={t("memory.updateMemories.title")}
-          description={t("memory.updateMemories.description", {
-            appName: settings.appName,
-          })}
-          withLabel
-        >
-          <InputSwitch
-            checked={personalizationValues.enable_memory_tool}
-            onCheckedChange={(checked) => {
-              toggleEnableMemoryTool(checked);
+              toggleSearchPastChats(checked);
               void handleSavePersonalization({
-                enable_memory_tool: checked,
+                search_past_chats: checked,
               });
             }}
           />
         </InputHorizontal>
-
-        {(personalizationValues.use_memories ||
-          personalizationValues.enable_memory_tool ||
-          personalizationValues.memories.length > 0) && (
-          <Memories
-            memories={personalizationValues.memories}
-            onSaveMemories={handleSaveMemories}
-          />
+        {/* The admin's memory switch hides the user's memory controls. */}
+        {memoryEnabled && (
+          <>
+            <InputHorizontal
+              title={t("memory.referenceStoredMemories.title")}
+              description={t("memory.referenceStoredMemories.description", {
+                appName: settings.appName,
+              })}
+              withLabel
+            >
+              <InputSwitch
+                checked={personalizationValues.use_memories}
+                onCheckedChange={(checked) => {
+                  toggleUseMemories(checked);
+                  void handleSavePersonalization({ use_memories: checked });
+                }}
+              />
+            </InputHorizontal>
+            <InputHorizontal
+              title={t("memory.updateMemories.title")}
+              description={t("memory.updateMemories.description", {
+                appName: settings.appName,
+              })}
+              withLabel
+            >
+              <InputSwitch
+                checked={personalizationValues.enable_memory_tool}
+                onCheckedChange={(checked) => {
+                  toggleEnableMemoryTool(checked);
+                  void handleSavePersonalization({
+                    enable_memory_tool: checked,
+                  });
+                }}
+              />
+            </InputHorizontal>
+          </>
         )}
+
+        {memoryEnabled &&
+          (personalizationValues.use_memories ||
+            personalizationValues.enable_memory_tool ||
+            personalizationValues.memories.length > 0) && (
+            <Memories memories={personalizationValues.memories} />
+          )}
       </SettingsSection>
 
       <SettingsSection title={t("interactions.title")}>
@@ -655,24 +378,6 @@ export default function ChatPreferencesSettings() {
           />
         </InputHorizontal>
 
-        <InputHorizontal
-          title={t("promptShortcuts.toggle.title")}
-          description={t("promptShortcuts.toggle.description")}
-          withLabel
-        >
-          <InputSwitch
-            checked={user?.preferences?.shortcut_enabled}
-            onCheckedChange={(checked) => {
-              void updatePreferences(
-                { shortcut_enabled: checked },
-                `/api/shortcut-enabled?shortcut_enabled=${checked}`
-              );
-            }}
-          />
-        </InputHorizontal>
-
-        {user?.preferences?.shortcut_enabled && <PromptShortcuts />}
-
         {businessTier && (
           <Tooltip
             tooltip={
@@ -717,6 +422,43 @@ export default function ChatPreferencesSettings() {
               />
             </InputHorizontal>
           </Tooltip>
+        )}
+
+        {settings.chrome_browser_available && (
+          <InputHorizontal
+            title={t("chats.defaultBrowser.title")}
+            description={t("chats.defaultBrowser.description")}
+            // The choice shows and saves only once the user's preferences load
+            disabled={!user}
+            center
+            withLabel
+            fillInput
+          >
+            <InputSingleSelect
+              value={user?.preferences.default_browser ?? "SANDBOX"}
+              onValueChange={(value) =>
+                void updatePreferences(
+                  {
+                    default_browser: value === "CHROME" ? "CHROME" : "SANDBOX",
+                  },
+                  "/api/user/default-browser"
+                )
+              }
+              defaultOption="SANDBOX"
+              placeholder={tInputSelect("placeholder.fallback")}
+              aria-label={t("chats.defaultBrowser.title")}
+              options={[
+                {
+                  value: "SANDBOX",
+                  title: t("chats.defaultBrowser.sandboxOption"),
+                },
+                {
+                  value: "CHROME",
+                  title: t("chats.defaultBrowser.chromeOption"),
+                },
+              ]}
+            />
+          </InputHorizontal>
         )}
       </SettingsSection>
 

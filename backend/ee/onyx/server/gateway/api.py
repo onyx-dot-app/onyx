@@ -208,7 +208,7 @@ def resolve_gateway_model(
         (
             model
             for model in provider.model_configurations
-            if model.is_visible and model.supports_chat and model.name == model_name
+            if model.is_enabled and model.supports_chat and model.name == model_name
         ),
         None,
     )
@@ -1436,6 +1436,8 @@ def _resolve_metered_gateway_model(
             db_session=db_session,
             tenant_id=get_current_tenant_id(),
             llm_provider_api_key=provider.api_key,
+            provider=provider.provider,
+            custom_config=provider.custom_config,
         )
     check_model_spend_limits(user, model_config.id)
     return provider, model_config

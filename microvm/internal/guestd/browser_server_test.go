@@ -50,7 +50,6 @@ func TestBrowserStartStop(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Each fake Chrome writes the free port that it got to DevToolsActivePort.
 	activePort := func() string {
 		data, err := os.ReadFile(filepath.Join(sessions, "sbx-1", "chrome", "DevToolsActivePort"))
 		if err != nil {

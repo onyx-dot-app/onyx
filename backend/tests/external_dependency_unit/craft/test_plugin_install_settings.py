@@ -7,6 +7,7 @@ up only the rows it needs. Each test rolls its transaction back."""
 
 from __future__ import annotations
 
+import hashlib
 import io
 import zipfile
 from collections.abc import Iterator
@@ -43,13 +44,11 @@ from onyx.db.skill import (
     list_chat_skills,
     list_runtime_skills_for_user,
     set_skill_public_permission,
-    skill_user_states,
 )
 from onyx.file_store.file_store import FileStore
 from onyx.server.features.sandbox.models import CHAT_SKILLS_PATH
 from onyx.skills import skill_files
 from onyx.skills.metadata import parse_skill_md_frontmatter
-from onyx.skills.models import SkillNameInUse
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
     make_group,
@@ -217,7 +216,6 @@ def test_direct_share_gives_available_also_past_a_group_not_available(
     assert _setting(states.get((direct_in_a.id, hidden_company.id))) == AVAILABLE
     assert _setting(states.get((direct_only.id, hidden_company.id))) == AVAILABLE
     assert _setting(states.get((a_only.id, hidden_company.id))) is None
-    # The owner still sees the plugin and can turn it on.
     assert _setting(states.get((owner.id, hidden_company.id))) == AVAILABLE
 
     private = make_skill(db_session, author_user_id=owner.id)
@@ -277,7 +275,6 @@ def test_choices_under_each_setting(
     }
     saved = db_session.get(UserPluginPreference, (user.id, skills[NOT_AVAILABLE].id))
     assert saved is not None and saved.enabled
-    # The saved choice counts again once the plugin is not hidden.
     _set_company_setting(db_session, skills[NOT_AVAILABLE], AVAILABLE)
     assert enabled()[NOT_AVAILABLE]
 
@@ -361,7 +358,6 @@ def test_version_each_kind_of_user_runs(
         state = states[(user.id, skill.id)]
         expected = draft_id if user.id in newest else published_id
         assert state.version_id == expected, user.email
-        # The skills come from the version the user runs.
         assert state.skill_names == (
             (f"{skill.name}-draft",) if user.id in newest else (skill.name,)
         ), user.email
@@ -380,14 +376,14 @@ def test_version_each_kind_of_user_runs(
     assert state.version_id == draft_id
 
 
-def test_a_name_clash_after_the_source_prefix_keeps_the_company_copy(
+def test_a_name_clash_after_the_source_prefix_suffixes_the_personal_copy(
     db_session: Session,
     test_user: User,  # noqa: ARG001
 ) -> None:
     """A company and a personal marketplace with one name give their
-    same-name skills one prefixed name: the company copy loads and the
-    personal copy shows Not loaded. After the user turns off the company copy,
-    the personal copy loads."""
+    same-name skills one prefixed name: the company copy keeps it and the
+    personal copy loads with a suffix. After the user turns off the company
+    copy, the personal copy has the plain name."""
     user = make_user(db_session, standard_account=True)
     name = f"clash-{uuid4().hex[:8]}"
     marketplace_name = f"acme-{uuid4().hex[:8]}"
@@ -434,26 +430,18 @@ def test_a_name_clash_after_the_source_prefix_keeps_the_company_copy(
             if runtime.name == name
         }
 
+    suffix = hashlib.sha256(f"{personal.id}/".encode()).hexdigest()[:6]
     assert names() == {
         company.id: [f"{marketplace_name}:{name}"],
+        personal.id: [f"{marketplace_name}:{name}-{suffix}"],
         own.id: [f"uploads:{name}"],
     }
-    states = skill_user_states(user, [company.id, personal.id, own.id], db_session)
-    assert states[personal.id].enabled
-    assert states[personal.id].name_in_use == SkillNameInUse(
-        name=f"{marketplace_name}:{name}",
-        used_by_plugin=name,
-        used_by_source=marketplace_name,
-    )
-    assert states[company.id].name_in_use is None
 
     set_plugin_preferences__no_commit(user.id, [company.id], False, db_session)
     assert names() == {
         personal.id: [f"{marketplace_name}:{name}"],
         own.id: [f"uploads:{name}"],
     }
-    states = skill_user_states(user, [personal.id], db_session)
-    assert states[personal.id].name_in_use is None
 
 
 def _bundle(name: str) -> bytes:
@@ -645,3 +633,56 @@ def _chat_vm_files(user: User, db_session: Session) -> dict[str, bytes]:
         list_runtime_skills_for_user(db_session=db_session, user=user),
         CHAT_SKILLS_PATH,
     ).files
+
+
+_ENABLED_BY_CHOICE = {
+    REQUIRED: {"on": True, "off": True, "none": True},
+    DEFAULT: {"on": True, "off": False, "none": True},
+    AVAILABLE: {"on": True, "off": False, "none": False},
+}
+
+
+@pytest.mark.parametrize("path", ["owner", "user share", "group share", "company"])
+@pytest.mark.parametrize("choice", ["on", "off", "none"])
+@pytest.mark.parametrize("setting", [REQUIRED, DEFAULT, AVAILABLE, NOT_AVAILABLE])
+def test_each_row_of_the_truth_table(
+    db_session: Session,
+    test_user: User,  # noqa: ARG001
+    setting: PluginInstallationPolicy,
+    choice: str,
+    path: str,
+) -> None:
+    """The owner and a share get at least Available. The company path needs a
+    published plugin, and hides a Not available one."""
+    owner = make_user(db_session, standard_account=True)
+    member = make_user(db_session, standard_account=True)
+    skill = make_skill(db_session, author_user_id=owner.id, is_public=path == "company")
+    _set_company_setting(db_session, skill, setting)
+    user = owner if path == "owner" else member
+    if path == "user share":
+        share_plugin_with_user(
+            db_session, skill.id, member.id, SkillSharePermission.VIEWER
+        )
+    elif path == "group share":
+        group = make_group(db_session)
+        add_user_to_group(db_session, member, group)
+        share_plugin_with_group(
+            db_session, skill.id, group.id, SkillSharePermission.VIEWER
+        )
+    if choice != "none":
+        set_plugin_preferences__no_commit(
+            user.id, [skill.id], choice == "on", db_session
+        )
+    db_session.flush()
+
+    state = _states(db_session, [user], [skill]).get((user.id, skill.id))
+
+    if setting == NOT_AVAILABLE and path == "company":
+        assert state is None
+        return
+    expected = AVAILABLE if setting == NOT_AVAILABLE else setting
+    assert state is not None
+    assert (state.installation_policy, state.enabled) == (
+        expected,
+        _ENABLED_BY_CHOICE[expected][choice],
+    )

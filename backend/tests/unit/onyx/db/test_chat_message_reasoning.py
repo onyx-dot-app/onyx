@@ -55,6 +55,7 @@ def test_detail_selects_the_same_thinking_as_saved_display(
     snapshot = RunState(run_id="run", status=status, steps=steps, answer_step_index=0)
     projected = project_response(snapshot, tool_ids={})
     response = ChatMessage(
+        is_multi_model_response=False,
         mentions=[],
         id=1,
         chat_session_id=uuid4(),
@@ -116,6 +117,7 @@ def test_detail_preserves_thinking_display_settings(
         tool_ids={},
     )
     response = ChatMessage(
+        is_multi_model_response=False,
         mentions=[],
         id=1,
         chat_session_id=uuid4(),

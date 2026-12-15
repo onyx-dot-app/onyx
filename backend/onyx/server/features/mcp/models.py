@@ -4,7 +4,18 @@ from enum import Enum
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from uuid import UUID
 
-from pydantic import AfterValidator, AnyUrl, BaseModel, ConfigDict, Field
+from mcp.shared.auth import OAuthMetadata, ProtectedResourceMetadata
+from mcp.types import CallToolResult
+from mcp.types import Tool as MCPLibTool
+from pydantic import (
+    AfterValidator,
+    AnyUrl,
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    model_validator,
+)
 
 from onyx.db.enums import (
     MCPAuthenticationPerformer,
@@ -12,9 +23,19 @@ from onyx.db.enums import (
     MCPOAuthProviderMode,
     MCPServerStatus,
     MCPTransport,
+    OAuthTokenEndpointAuthMethod,
 )
+from onyx.file_store.models import SessionFile
 from onyx.oauth.models import (
     PKCECodeVerifier,
+)
+
+# Onyx connects to remote servers only. The STDIO enum value stays so stored
+# rows still load.
+REMOTE_MCP_TRANSPORTS = frozenset({MCPTransport.STREAMABLE_HTTP, MCPTransport.SSE})
+UNSUPPORTED_TRANSPORT_MESSAGE = (
+    "Onyx connects to remote MCP servers over Streamable HTTP or SSE. "
+    "STDIO is not supported."
 )
 
 # Headers that must never be sourced from stored MCP credentials or request
@@ -40,7 +61,6 @@ def _check_header_names(headers: dict[str, str]) -> dict[str, str]:
     return headers
 
 
-# A header template that an admin saves.
 HeaderTemplate = Annotated[dict[str, str], AfterValidator(_check_header_names)]
 
 
@@ -58,7 +78,6 @@ def merge_mcp_headers(*sources: dict[str, str]) -> dict[str, str]:
     return merged
 
 
-# This should be updated along with MCPConnectionData
 class MCPOAuthKeys(str, Enum):
     """MCP OAuth keys types"""
 
@@ -101,9 +120,6 @@ class MCPConnectionData(TypedDict):
     metadata: NotRequired[dict[str, Any]]  # OAuthClientMetadata
     token_expires_at: NotRequired[float]  # absolute unix expiry for `tokens`
 
-    # the actual models are defined in mcp.shared.auth
-    # from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata, OAuthToken
-
 
 class MCPOAuthDiscoveryRequest(BaseModel):
     server_id: int
@@ -115,6 +131,7 @@ class MCPOAuthDiscoveryResponse(BaseModel):
     supports_client_metadata: bool | None = None
     authorization_endpoint: str | None = None
     token_endpoint: str | None = None
+    token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | None = None
 
 
 class MCPSetupProbeRequest(BaseModel):
@@ -172,6 +189,8 @@ class MCPServerConnection(BaseModel):
     oauth_cimd_enabled: bool
     oauth_authorization_endpoint: str | None
     oauth_token_endpoint: str | None
+    # The scopes that the integration's OAuth client stores.
+    oauth_scopes: list[str] = []
 
 
 class MCPOAuthClientMetadataDocument(BaseModel):
@@ -181,6 +200,7 @@ class MCPOAuthClientMetadataDocument(BaseModel):
     grant_types: list[Literal["authorization_code", "refresh_token"]]
     response_types: list[Literal["code"]]
     token_endpoint_auth_method: Literal["none"]
+    application_type: Literal["web"]
 
 
 # The admin MCP server routes of the public API (the Terraform provider uses
@@ -189,7 +209,6 @@ class MCPOAuthClientMetadataDocument(BaseModel):
 
 class MCPAuthTemplate(BaseModel):
     headers: HeaderTemplate = Field(default_factory=dict)
-    # Derived from the placeholders of ``headers``.
     required_fields: list[str] = Field(default_factory=list)
 
 
@@ -258,3 +277,63 @@ class MCPServerAdminView(BaseModel):
 
 class MCPServerDeleteResponse(BaseModel):
     success: bool
+
+
+class MCPToolListing(BaseModel):
+    tools: list[MCPLibTool]
+    # The server's instructions, from `initialize` or `server/discover`.
+    instructions: str | None
+    # The public `ttlMs` cache hint of `tools/list`, in seconds.
+    refresh_ttl_seconds: int | None = None
+    # The server's title, else its name, from `initialize`.
+    server_name: str | None = None
+
+
+# Where the client keeps a structuredContent that is not an object while the
+# SDK checks the result against a pre-2026 schema (see MCPCallResult).
+STASHED_STRUCTURED_CONTENT_KEY = "onyxStashedStructuredContent"
+
+
+class MCPCallResult(CallToolResult):
+    """A ``tools/call`` result. The current protocol lets ``structuredContent``
+    be any JSON value, also an array, a scalar or null, and a null differs
+    from no value: ``has_structured_content`` tells them apart."""
+
+    structured_content: JsonValue = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _restore_stashed_structured_content(cls, data: Any) -> Any:
+        if isinstance(data, dict) and STASHED_STRUCTURED_CONTENT_KEY in data:
+            data = dict(data)
+            data["structuredContent"] = data.pop(STASHED_STRUCTURED_CONTENT_KEY)
+        return data
+
+    @property
+    def has_structured_content(self) -> bool:
+        return "structured_content" in self.model_fields_set
+
+
+# The key of Onyx's values in the MCP _meta of a tool call.
+ONYX_MCP_META_KEY = "onyx"
+
+
+class OnyxChatMeta(BaseModel):
+    """What Onyx sends under ONYX_MCP_META_KEY in the MCP _meta of each tool
+    call to a server with `sends_chat_file_ids`: the chat and the files of
+    the chat that its agent can use. An agent behind the server downloads a
+    file from `GET /api/chat/sessions/{chat_session_id}/files/{file_id}`."""
+
+    model_config = ConfigDict(frozen=True)
+
+    chat_session_id: UUID
+    files: list[SessionFile]
+
+
+class OAuthServerMetadata(BaseModel):
+    """What OAuth discovery found for one MCP server."""
+
+    challenge_scope: str | None = None
+    resource_metadata: ProtectedResourceMetadata | None = None
+    authorization_server: OAuthMetadata | None = None
+    saw_server_error: bool = False

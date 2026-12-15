@@ -1,7 +1,7 @@
-"""The skills a chat agent can use: their catalog in its prompt, and the
-skills a message picks."""
+"""The skills a chat agent can use: their catalog in its prompt, and what a
+message picks."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from itertools import accumulate
 from typing import Final
 from uuid import UUID
@@ -10,13 +10,19 @@ from sqlalchemy.orm import Session
 
 from onyx.chat.mention_models import (
     AcceptedPicks,
+    IntegrationMention,
     Mention,
     PickedSkillMessage,
+    RecordedIntegrationMention,
+    RecordedMention,
     RecordedSkillMention,
+    SkillMention,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.skill import find_chat_skill
 from onyx.db.users import fetch_user_by_id
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.natural_language_processing.utils import get_tokenizer
 from onyx.prompts.skill_prompts import (
     MENTIONED_SKILL_PROMPT,
@@ -24,8 +30,10 @@ from onyx.prompts.skill_prompts import (
     SKILLS_CATALOG_PROMPT,
     SKILLS_OMITTED_LINE,
 )
+from onyx.skills.built_in import BUILT_IN_SKILLS, DEEP_RESEARCH_SKILL_ID
 from onyx.skills.content import read_chat_skills_md
 from onyx.skills.models import ChatSkill, ChatSkillFiles
+from onyx.skills.naming import built_in_skill_address
 from onyx.tools.constants import (
     LOAD_SKILL_TOOL_NAME,
     SKILLS_LIST_TOOL_NAME,
@@ -40,6 +48,10 @@ MAX_CATALOG_DESCRIPTION_CHARS: Final = 1024
 MAX_SKILL_PROMPT_BYTES: Final = 8000
 _BYTES_PER_TOKEN: Final = 4
 _ELLIPSIS: Final = "..."
+# The skill that starts a run, in the deep-research built-in plugin.
+DEEP_RESEARCH_SKILL_NAME: Final = built_in_skill_address(
+    DEEP_RESEARCH_SKILL_ID, "skills/run", "run"
+).name
 
 
 def truncate_catalog_description(description: str) -> str:
@@ -152,42 +164,59 @@ def render_skills_catalog(
     return catalog([*(line(index, 0) for index in kept), omitted_line])
 
 
-def accept_picked_skills(
+def accept_picks(
     picks: Sequence[Sequence[Mention]],
     skills: Sequence[ChatSkill],
+    integrations: Mapping[int, RecordedIntegrationMention],
     user_id: UUID,
     db_session: Session,
     *,
     with_sandbox: bool,
 ) -> list[AcceptedPicks]:
-    """Resolve the skills that each message picked, from one read with the
-    user's current access.
+    """Resolve what each message picked, from one read with the user's
+    current access, in the order the message picked them.
 
     `skills` is the list the message is accepted against: the turn's, or the
-    running response's. A pick is recorded at that version, with the
+    running response's. A skill pick is recorded at that version, with the
     `<skill>` message it gives the model: the whole SKILL.md, cut to
     `MAX_SKILL_PROMPT_BYTES` with a note where the rest begins, and its token
-    count. A skill that the user cannot use, or whose SKILL.md cannot be
-    read, is left out, so the message does not apply it; a repeated pick
-    counts once."""
+    count. `integrations` holds the records of the agent's integrations that
+    the user can use; an integration pick is recorded as its record says. A
+    pick that the user cannot use, or a skill whose SKILL.md cannot be read,
+    is left out, so the message does not apply it; a repeated pick counts
+    once."""
     by_name = {skill.name: skill for skill in skills}
     readable = read_chat_skills_md(
         {
             by_name[mention.name]
             for mentions in picks
             for mention in mentions
-            if mention.name in by_name
+            if isinstance(mention, SkillMention) and mention.name in by_name
         },
         user_id,
         db_session,
         with_sandbox=with_sandbox,
     )
-    # Stored counts use one tokenizer, as question counts do.
     tokenizer = get_tokenizer(None, None)
     accepted: list[AcceptedPicks] = []
     for mentions in picks:
         message = AcceptedPicks()
-        for mention in dict.fromkeys(mentions):
+        seen: set[str | int] = set()
+        for mention in mentions:
+            # An integration is the same pick whatever name the client sent.
+            key = (
+                mention.integration_id
+                if isinstance(mention, IntegrationMention)
+                else mention.name
+            )
+            if key in seen:
+                continue
+            seen.add(key)
+            if isinstance(mention, IntegrationMention):
+                record = integrations.get(mention.integration_id)
+                if record is not None:
+                    message.mentions.append(record)
+                continue
             skill = by_name.get(mention.name)
             text = (
                 readable.get((skill.version_id, skill.path))
@@ -198,7 +227,6 @@ def accept_picked_skills(
                 continue
             version_id = skill.version_id
             if len(encoded := text.encode()) > MAX_SKILL_PROMPT_BYTES:
-                # A cut inside a character leaves that character out.
                 kept = encoded[:MAX_SKILL_PROMPT_BYTES].decode(errors="ignore")
                 text = kept + MENTIONED_SKILL_TRUNCATED_NOTE.format(
                     name=mention.name, start_char=len(kept)
@@ -221,6 +249,55 @@ def accept_picked_skills(
             )
         accepted.append(message)
     return accepted
+
+
+def regenerated_research_pick(
+    requested: Sequence[Mention], recorded: Sequence[RecordedMention]
+) -> list[Mention]:
+    """The deep research pick that a regeneration adds to its question's
+    recorded picks. Empty when the request has none or the question has it."""
+    if picks_deep_research(recorded):
+        return []
+    return [
+        mention for mention in requested if mention.name == DEEP_RESEARCH_SKILL_NAME
+    ][:1]
+
+
+def picks_deep_research(
+    mentions: Sequence[Mention] | Sequence[RecordedMention],
+) -> bool:
+    return any(mention.name == DEEP_RESEARCH_SKILL_NAME for mention in mentions)
+
+
+def with_deep_research_pick(mentions: Sequence[Mention]) -> list[Mention]:
+    """The mentions with one pick of the deep research skill, first as the
+    web sends it."""
+    if picks_deep_research(mentions):
+        return list(mentions)
+    return [SkillMention(name=DEEP_RESEARCH_SKILL_NAME), *mentions]
+
+
+def require_deep_research_pick(
+    picked: Sequence[Mention], accepted: AcceptedPicks, db_session: Session
+) -> None:
+    """Refuse a question whose pick of the deep research skill was left out.
+    The user asked for research, so a plain answer is not what they sent."""
+    if not picks_deep_research(picked) or picks_deep_research(accepted.mentions):
+        return
+    require_deep_research_available(db_session)
+    raise OnyxError(
+        OnyxErrorCode.BAD_REQUEST,
+        "Deep research cannot run for this message.",
+    )
+
+
+def require_deep_research_available(db_session: Session) -> None:
+    """Refuse a research run while deep research is turned off."""
+    deep_research = BUILT_IN_SKILLS[DEEP_RESEARCH_SKILL_ID]
+    if not deep_research.is_available(db_session):
+        raise OnyxError(
+            OnyxErrorCode.FEATURE_DISABLED, deep_research.unavailable_reason
+        )
 
 
 class SkillLoadError(Exception):

@@ -20,9 +20,7 @@ from onyx.llm.model_request import ChatCompletionMessage, UserMessage
 from onyx.llm.prompt_cache.providers.base import PromptCacheProvider
 from onyx.llm.prompt_cache.utils import prepare_messages_with_cacheable_transform
 
-# Both the breakpoint on a tool result and the request's prompt_cache_options.
 EXPLICIT_CACHE_MODE: dict[str, JsonValue] = {"mode": "explicit"}
-# The lifetime of an entry at an explicit breakpoint, which each read renews.
 EXPLICIT_CACHE_LIFETIME_SECONDS = 1800
 
 
@@ -39,7 +37,6 @@ def uses_explicit_cache_breakpoints(
 
     if not azure:
         return targets_openai_api(api_base)
-    # Azure resolves a different environment variable from the OpenAI handler.
     endpoint = api_base or litellm.api_base or get_secret_str("AZURE_API_BASE")
     host = urlparse(endpoint).hostname if isinstance(endpoint, str) else None
     return host is not None and host.endswith(
@@ -118,7 +115,10 @@ def explicit_cache_breakpoints(
             marked_content: JsonValue | None = [
                 _marked_text({"type": "input_text", "text": content})
             ]
-        elif role == "user" and original.get(CACHE_BREAKPOINT_FLAG) is True:
+        elif role == "tool" or (
+            role == "user" and original.get(CACHE_BREAKPOINT_FLAG) is True
+        ):
+            # A tool result with images converts like user content.
             marked_content = _marked_user_content(content)
         else:
             continue
@@ -159,7 +159,11 @@ class OpenAIPromptCacheProvider(PromptCacheProvider):
         implicit caching gives no lifetime. The model and the endpoint decide,
         as they do when a request is sent (`multi_llm.py`)."""
         if uses_explicit_cache_breakpoints(
-            model_identity_names(llm_config.model_name, llm_config.deployment_name),
+            model_identity_names(
+                llm_config.model_name,
+                llm_config.deployment_name,
+                llm_config.base_model,
+            ),
             llm_config.endpoint,
             azure=llm_config.model_provider == LlmProviderNames.AZURE,
         ):

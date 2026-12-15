@@ -128,8 +128,6 @@ resource "onyx_cc_pair" "test" {
 	})
 }
 
-// testAccCheckCCPairIsNotConnectorID guards the create endpoint's no-op
-// branch, which answers success=false and returns the connector id.
 func testAccCheckCCPairIsNotConnectorID() resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		pair, ok := s.RootModule().Resources["onyx_cc_pair.test"]

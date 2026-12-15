@@ -1,9 +1,9 @@
-import type { ExternalAppType } from "@/lib/integrations/registry";
+import type { ActionSettings, TaskActionView } from "@onyx-ai/shared/api";
 import type {
   ConnectionState,
   IntegrationKind,
   LinkValue,
-  PolicyValue,
+  EffectivePolicy,
 } from "@/lib/integrations/types";
 /**
  * Shared types for the Scheduled Tasks feature.
@@ -37,7 +37,6 @@ export interface IntervalPayload {
 
 export interface DailyWeeklyPayload {
   time_of_day: string; // "HH:MM"
-  // 0=Sunday .. 6=Saturday (cron convention).
   weekdays: number[];
 }
 
@@ -67,6 +66,24 @@ export interface ScheduledRunSummary {
   error_class: string | null;
   revision: number;
   viewed_revision: number | null;
+}
+
+/** Why a run cannot use an integration of the task now. Sign-in problems
+ * skip the runs; the others let a run go on without the integration. */
+export type TaskIntegrationProblemKind =
+  | "needs_sign_in"
+  | "needs_admin"
+  | "no_access"
+  | "removed";
+
+export interface TaskIntegrationProblem {
+  /** Null for an integration that was deleted. */
+  integration_id: number | null;
+  name: string;
+  kind: TaskIntegrationProblemKind;
+  /** The record of a deleted integration, which the owner removes from the
+   * task; null for the other kinds. */
+  removed_id?: number | null;
 }
 
 export interface ScheduledTaskListItem {
@@ -112,6 +129,7 @@ export interface ScheduledTaskDetail {
   next_run_at: string | null;
   next_runs: string[];
   last_run: ScheduledRunSummary | null;
+  integration_problems: TaskIntegrationProblem[];
   integrations: TaskIntegrationLink[];
   created_at: string;
   updated_at: string;
@@ -146,10 +164,7 @@ export interface UnviewedTaskCountResponse {
   count: number;
 }
 
-export interface TaskActionSettings {
-  default: LinkValue;
-  actions: Record<string, LinkValue>;
-}
+export type TaskActionSettings = Pick<ActionSettings, "default" | "actions">;
 
 /** An integration the task uses, with its action settings. */
 export interface TaskIntegrationLink {
@@ -157,14 +172,7 @@ export interface TaskIntegrationLink {
   action_settings: TaskActionSettings;
 }
 
-export interface TaskActionView {
-  key: string;
-  display_name: string;
-  description: string | null;
-  integration_policy: PolicyValue;
-  /** A task Allow keeps the integration policy. */
-  locked: boolean;
-}
+export type { TaskActionView };
 
 /** An integration a task can use; mirrors ``TaskIntegrationView`` in the
  * backend. */
@@ -172,7 +180,6 @@ export interface TaskIntegrationView {
   id: number;
   name: string;
   kind: IntegrationKind;
-  app_type: ExternalAppType | null;
   status: {
     state: ConnectionState;
     reason: string | null;

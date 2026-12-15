@@ -12,15 +12,16 @@ export type SelectOption = {
   title: string;
   /** Further text a search matches, such as an identifier the title prettifies. */
   keywords?: string[];
-  description?: string | RichStr;
+  /** Below the title. `richNodes()` puts elements here, such as badges. */
+  description?: string | RichStr | RichNodes;
   /** Muted text beside the title in the list, like "(Default)". */
   suffix?: string;
   /** Muted note at the end of the row, like what is already set for it. */
   info?: string | RichStr | RichNodes;
   icon?: IconFunctionComponent;
   disabled?: boolean;
-  /** Badge beside the title, like a plan badge. */
-  tag?: BadgeProps;
+  /** Badges beside the title, like a plan badge, in order. */
+  tag?: BadgeProps | BadgeProps[];
   /** Hover text on the row, for the reason it is disabled. Accepts markdown. */
   tooltip?: string | RichStr;
   /** Makes the row a link: picking it follows `href` instead of selecting it. */
@@ -56,13 +57,9 @@ export type SelectOptions = (SelectOption | SelectDivider)[];
  */
 export type FieldTrigger = "type-in" | "button";
 
-// ---------------------------------------------------------------------------
-// Single arity
-// ---------------------------------------------------------------------------
-
 type InputSingleBaseProps = Omit<
   React.InputHTMLAttributes<HTMLInputElement>,
-  "onChange" | "value" | "placeholder" | "readOnly"
+  "onChange" | "value" | "placeholder" | "readOnly" | "size"
 > & {
   /** The set: loose options and titled dividers, in order. */
   options: SelectOptions;
@@ -72,6 +69,17 @@ type InputSingleBaseProps = Omit<
   onValueChange?: (value: string) => void;
   /** Disabled state */
   disabled?: boolean;
+  /**
+   * Work behind the field is running, such as saving a pick. A spinner shows
+   * beside the chevron; the field stays fully usable, so the caller decides
+   * what a pick made meanwhile does.
+   */
+  loading?: boolean;
+  /**
+   * Keeps the field on in a readable read-only region, for a filter that only
+   * changes what is shown.
+   */
+  readingAid?: boolean;
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
   /** External error state - overrides internal validation */
@@ -114,6 +122,7 @@ export type InputSingleComboBoxProps = InputSingleBaseProps & {
   search?: never;
   onSearchChange?: never;
   onReachEnd?: never;
+  emptyText?: never;
   /** Trigger placeholder. */
   placeholder: string;
 };
@@ -145,6 +154,9 @@ export type InputSingleSelectProps = InputSingleBaseProps & {
   /** The rows scrolled near their end. `shown` is the rows on show, a folded
    *  group's rows left out, so a caller pages in only what is being read. */
   onReachEnd?: (shown: SelectOption[]) => void;
+  /** What the open list says when it has no options at all, e.g. why. Opal's
+   *  own text when left out. */
+  emptyText?: string | RichStr;
   /**
    * Shown while empty, and the field's accessible name when `aria-label` is
    * unset, so it is required even with a `defaultOption` that keeps the
@@ -158,10 +170,6 @@ export type SingleSelectFieldProps =
   | (InputSingleComboBoxProps & { trigger: "type-in" })
   | (InputSingleSelectProps & { trigger: "button" });
 
-// ---------------------------------------------------------------------------
-// Multi arity
-// ---------------------------------------------------------------------------
-
 type InputMultiBaseProps = Omit<
   InputTypeInTagProps,
   "value" | "onChange" | "onAdd"
@@ -172,6 +180,11 @@ type InputMultiBaseProps = Omit<
    * `value`, so the dropdown can show it selected and toggle it off.
    */
   options: SelectOptions;
+  /**
+   * Keeps the field on in a readable read-only region, for a filter that only
+   * changes what is shown.
+   */
+  readingAid?: boolean;
   /**
    * Called when a dropdown option is chosen. Choosing an already-selected
    * option calls `onRemoveTag(option.value)` instead — one removal path.

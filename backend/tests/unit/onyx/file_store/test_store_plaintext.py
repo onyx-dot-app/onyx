@@ -115,7 +115,6 @@ def test_load_user_file_empty_plaintext_falls_back_to_original_bytes(
     chat_file = load_user_file_content(user_file)
 
     assert chat_file.content == b"\x89PNG\r\n\x1a\n-fake-png"
-    # Original chat file type is preserved on fallback.
     assert chat_file.file_type == ChatFileType.IMAGE
 
 

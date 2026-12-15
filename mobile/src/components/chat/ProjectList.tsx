@@ -1,8 +1,6 @@
 import { View } from "react-native";
 
 import { Text } from "@/components/ui/text";
-// Leaf import (not the barrel) avoids the overlay's reanimated dep, keeping this
-// jest-testable.
 import { SidebarTab } from "@/components/sidebar/SidebarTab";
 import SvgFolder from "@/icons/folder";
 import type { Project } from "@/chat/contracts/projects";

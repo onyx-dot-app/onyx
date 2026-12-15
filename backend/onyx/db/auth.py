@@ -18,6 +18,7 @@ from onyx.db.engine.async_sql_engine import (
 )
 from onyx.db.enums import AccountType, Permission
 from onyx.db.models import AccessToken, OAuthAccount, User
+from onyx.db.permissions import holds_granted_permission
 from onyx.utils.variable_functionality import (
     fetch_versioned_implementation_with_fallback,
 )
@@ -58,7 +59,6 @@ def _add_live_user_count_where_clause(
         ~User.email.endswith(get_api_key_email_pattern())  # ty: ignore[invalid-argument-type]
     )
 
-    # Exclude system users (anonymous user, no-auth placeholder)
     select_stmt = select_stmt.where(
         User.email != ANONYMOUS_USER_EMAIL  # ty: ignore[invalid-argument-type]
     )
@@ -68,14 +68,22 @@ def _add_live_user_count_where_clause(
 
     if only_admin_users:
         return select_stmt.where(
-            User.effective_permissions.contains(
-                [Permission.FULL_ADMIN_PANEL_ACCESS.value]
-            )
+            holds_granted_permission(User.id, Permission.FULL_ADMIN_PANEL_ACCESS)
         )
 
     return select_stmt.where(
         User.account_type != AccountType.EXT_PERM_USER,
     )
+
+
+def get_live_user_emails(db_session: Session) -> set[str]:
+    """The emails of the users ``get_live_users_count`` counts."""
+    select_stmt = _add_live_user_count_where_clause(
+        # User.email is mistyped by ty, breaking the select() overload match.
+        select(User.email),  # ty: ignore[no-matching-overload]
+        False,
+    )
+    return set(db_session.scalars(select_stmt))
 
 
 def get_live_users_count(db_session: Session) -> int:

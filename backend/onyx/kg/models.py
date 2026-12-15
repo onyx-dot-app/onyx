@@ -8,7 +8,6 @@ from onyx.configs.constants import DocumentSource
 from onyx.configs.kg_configs import KG_DEFAULT_MAX_PARENT_RECURSION_DEPTH
 
 
-# Note: make sure to write a migration if adding a non-nullable field or removing a field
 class KGConfigSettings(BaseModel):
     KG_EXPOSED: bool = False
     KG_ENABLED: bool = False
@@ -45,20 +44,14 @@ class KGAttributeEntityOption(str, Enum):
 
 
 class KGAttributeImplicationProperty(BaseModel):
-    # type of implied entity to create
-    # if str, will create an implied entity of that type
-    # if KGAttributeEntityOption, will determine the type based on the option
     implied_entity_type: str | KGAttributeEntityOption
-    # name of the implied relationship to create (from implied entity to this entity)
     implied_relationship_name: str
 
 
 class KGAttributeProperty(BaseModel):
-    # name of attribute to map metadata to
     name: str
     # whether to keep this attribute in the entity
     keep: bool
-    # properties for creating implied entities and relations from this metadata
     implication_property: KGAttributeImplicationProperty | None = None
 
 
@@ -68,14 +61,10 @@ class KGEntityTypeClassificationInfo(BaseModel):
 
 
 class KGEntityTypeAttributes(BaseModel):
-    # information on how to use the metadata to extract attributes, implied entities, and relations
     metadata_attribute_conversion: dict[str, KGAttributeProperty] = {}
-    # a metadata key: value pair to match for to differentiate entities from the same source
     entity_filter_attributes: dict[str, Any] = {}
-    # mapping of classification names to their corresponding classification info
     classification_attributes: dict[str, KGEntityTypeClassificationInfo] = {}
 
-    # mapping of attribute names to their allowed values, populated during extraction
     attribute_values: dict[str, KGAttributeTrackInfo | None] = {}
 
 

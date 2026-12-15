@@ -124,6 +124,14 @@ class CacheBackend(abc.ABC):
         raise NotImplementedError
 
     @abc.abstractmethod
+    def decr(self, key: str) -> int:
+        """Atomically subtract 1 from an integer counter and return the new count.
+
+        A missing or expired key counts from 0. The key keeps its TTL.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
     def delete(self, key: str) -> None:
         raise NotImplementedError
 
@@ -138,6 +146,25 @@ class CacheBackend(abc.ABC):
 
         Concurrent writers can add keys during deletion. Callers must stop or
         fence writers before using this operation for teardown.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def delete_all_keys(self) -> None:
+        """Delete every entry in this backend's namespace (its tenant).
+
+        Concurrent writers can add entries during deletion. Callers must stop
+        or fence writers before using this operation for teardown.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def count_keys(self) -> int:
+        """Number of unexpired entries in this backend's namespace (its tenant).
+
+        Zero means the namespace is empty; other values differ by backend (Redis
+        counts keys and can count a key twice, PostgreSQL counts rows, one per
+        set member). Redis walks its whole keyspace to answer.
         """
         raise NotImplementedError
 

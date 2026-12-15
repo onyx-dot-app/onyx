@@ -145,7 +145,13 @@ def _no_duplicate_json_keys(pairs: list[tuple[str, object]]) -> dict[str, object
     return result
 
 
-router = APIRouter(prefix="/oauth-provider", dependencies=get_auth_rate_limiters())
+# The OAuth specifications define these endpoints, and their handlers read raw
+# requests, so the OpenAPI schema has no useful types for them.
+router = APIRouter(
+    prefix="/oauth-provider",
+    dependencies=get_auth_rate_limiters(),
+    include_in_schema=False,
+)
 
 
 @router.api_route("/metadata", methods=["GET", "OPTIONS"])

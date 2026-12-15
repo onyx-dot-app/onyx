@@ -70,7 +70,6 @@ def mock_discord_guild() -> MagicMock:
     guild.name = "Test Server"
     guild.default_role = MagicMock()
 
-    # Create some mock channels
     text_channel = MagicMock(spec=discord.TextChannel)
     text_channel.id = 111111111
     text_channel.name = "general"
@@ -126,7 +125,6 @@ def mock_thread_with_messages(mock_bot_user: MagicMock) -> MagicMock:
     thread.parent = MagicMock(spec=discord.TextChannel)
     thread.parent.id = 111111111
 
-    # Mock starter message
     starter = mock_message(
         content="Thread starter message",
         author_bot=False,
@@ -139,13 +137,11 @@ def mock_thread_with_messages(mock_bot_user: MagicMock) -> MagicMock:
         mock_message(author_bot=False, content="User msg 2", message_id=102),
     ]
 
-    # Setup async iterator for history
     def history(**kwargs: Any) -> AsyncIteratorMock:  # noqa: ARG001
         return AsyncIteratorMock(messages)
 
     thread.history = history
 
-    # Mock parent.fetch_message
     async def fetch_starter(msg_id: int) -> MagicMock:
         if msg_id == thread.id:
             return starter
@@ -170,7 +166,6 @@ def mock_thread_forum_parent() -> MagicMock:
 @pytest.fixture
 def mock_reply_chain() -> MagicMock:
     """Mock message with reply chain."""
-    # Build chain backwards: msg3 -> msg2 -> msg1
     ref3 = MagicMock()
     ref3.message_id = 1003
 
@@ -181,7 +176,6 @@ def mock_reply_chain() -> MagicMock:
     msg2 = mock_message(content="Second message", reference=ref3, message_id=1002)
     msg1 = mock_message(content="First message", reference=ref2, message_id=1001)
 
-    # Store messages for lookup
     msg1._chain = {1002: msg2, 1003: msg3}
     msg2._chain = {1003: msg3}
 

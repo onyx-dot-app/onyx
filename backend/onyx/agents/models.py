@@ -79,7 +79,6 @@ class RunFailureKind(str, Enum):
     EXECUTION = "execution"
     DEADLINE = "deadline"
     STOPPED_BY_USER = "stopped_by_user"
-    # The system ended a run whose approval requests nobody answered in time.
     APPROVAL_EXPIRED = "approval_expired"
 
 
@@ -182,7 +181,6 @@ class AgentInfo(BaseModel):
     description: str
     restoration_config: SerializeAsAny[BaseModel] | None
     latest_run_id: str | None = None
-    # When the latest run started.
     latest_run_started_at: datetime | None = None
     status: RunStatus | None = None
     # Why the latest run failed or was stopped, when it records a reason.
@@ -295,9 +293,7 @@ class ToolResultContext(BaseModel):
     copies, because results can be large: read them, and return a new result
     to replace `result`."""
 
-    # The step's assistant message.
     message_id: str
-    # The calls that share the result: one, or a merged batch.
     calls: tuple[ToolCall, ...]
     result: ToolResult
     # The other results of this step that the run recorded. Empty for an
@@ -365,6 +361,11 @@ class ToolExecutionRecord(BaseModel):
     result: ToolResultMessage | None = None
     # The called tool's display name; None for a tool without one.
     display_name: str | None = None
+    # The arguments that the call runs with, when the tool's
+    # `prepare_arguments` gave them; None runs the call's own arguments. A
+    # call that waits for approval runs with them once approved. The model
+    # never reads them: its history keeps the call's own arguments.
+    executed_arguments: dict[str, JsonValue] | None = None
 
 
 class StepRecord(BaseModel):
@@ -400,11 +401,13 @@ class RunProgress(BaseModel):
     # Can be raised or lowered so that one extra step is the run's last step;
     # see "Preparing and completing steps" in the agents README.
     step_limit: int = Field(gt=0)
-    # Absolute UTC deadline includes time spent suspended or between execution owners.
     deadline_at: datetime | None = None
     action: RunAction = RunAction.PREPARE
     options: GenerationOptions | None = None
     tools: list[ToolDefinition] = Field(default_factory=list)
+    # The binding (AgentTool.binding) of each declared tool that has one, by
+    # tool name.
+    tool_bindings: dict[str, str] = Field(default_factory=dict)
     allowed_tool_names: frozenset[str] | None = None
     previous_options: GenerationOptions | None = None
     finalized_tool_call_ids: set[str] = Field(default_factory=set)
@@ -502,6 +505,9 @@ class RunHooks(BaseModel):
     # The feature's tools for this run, bound to its live state; the agent's
     # own tools come first.
     tools: tuple[AgentTool, ...] = ()
+    # Lowers `max_steps` when a run starts. As with `max_steps`, a run can
+    # take one extra answer step, and a resumed run keeps its saved limit.
+    step_limit: int | None = Field(default=None, ge=1)
     prepare_step: Callable[[StepInput], PreparedStep] | None = None
     after_step: Callable[[StepResult], bool] | None = None
     before_tool_call: (

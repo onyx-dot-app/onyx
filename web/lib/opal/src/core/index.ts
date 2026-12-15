@@ -1,5 +1,9 @@
 /* Disabled */
-export { Disabled, type DisabledProps } from "@opal/core/disabled/components";
+export {
+  Disabled,
+  useAncestorDims,
+  type DisabledProps,
+} from "@opal/core/disabled/components";
 
 /* Animations (formerly Hoverable) */
 export {

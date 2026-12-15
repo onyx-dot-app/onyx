@@ -299,8 +299,6 @@ def list_all_query_history_exports(
     try:
         tasks = get_all_query_history_export_tasks(db_session=db_session)
         pending_tasks = [QueryHistoryExport.from_task(task) for task in tasks]
-        # A worker deletes the job row to publish its file. A file whose job
-        # row is still open is not published, for example a late upload.
         unpublished = {
             task.task_id for task in tasks if task.status != TaskStatus.SUCCESS
         }
@@ -391,9 +389,6 @@ def get_query_history_export_status(
     if task:
         return {"status": task.status}
 
-    # If task is None, then it's possible that the task has already finished processing.
-    # Therefore, we should then check if the export file has already been stored inside of the file-store.
-    # If that *also* doesn't exist, then we can return a 404.
     file_store = get_default_file_store()
 
     report_name = construct_query_history_report_name(request_id)
@@ -478,7 +473,6 @@ def download_query_history_csv(
             f"Task with {request_id=} failed to be processed",
         )
     else:
-        # This is the final case in which `task.status == SUCCESS`
         raise RuntimeError(
             "The task was marked as success, the file was not found in the file store; this is an internal error..."
         )

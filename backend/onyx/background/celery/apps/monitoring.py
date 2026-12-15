@@ -67,7 +67,6 @@ def on_worker_init(sender: Any, **kwargs: Any) -> None:
 
     _prometheus_collectors_ok = _setup_prometheus_collectors(sender)
 
-    # Less startup checks in multi-tenant case
     if MULTI_TENANT:
         return
 

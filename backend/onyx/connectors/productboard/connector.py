@@ -116,7 +116,6 @@ class ProductboardConnector(PollConnector):
                 semantic_identifier=feature["name"],
                 source=DocumentSource.PRODUCTBOARD,
                 doc_updated_at=time_str_to_utc(feature["updatedAt"]),
-                # NOTE: doc_created_at population not yet verified against live data
                 doc_created_at=time_str_to_utc(feature["createdAt"]),
                 primary_owners=experts,
                 metadata=metadata,
@@ -141,7 +140,6 @@ class ProductboardConnector(PollConnector):
                 semantic_identifier=component["name"],
                 source=DocumentSource.PRODUCTBOARD,
                 doc_updated_at=time_str_to_utc(component["updatedAt"]),
-                # NOTE: doc_created_at population not yet verified against live data
                 doc_created_at=time_str_to_utc(component["createdAt"]),
                 primary_owners=experts,
                 metadata={
@@ -169,7 +167,6 @@ class ProductboardConnector(PollConnector):
                 semantic_identifier=product["name"],
                 source=DocumentSource.PRODUCTBOARD,
                 doc_updated_at=time_str_to_utc(product["updatedAt"]),
-                # NOTE: doc_created_at population not yet verified against live data
                 doc_created_at=time_str_to_utc(product["createdAt"]),
                 primary_owners=experts,
                 metadata={
@@ -201,7 +198,6 @@ class ProductboardConnector(PollConnector):
                 semantic_identifier=objective["name"],
                 source=DocumentSource.PRODUCTBOARD,
                 doc_updated_at=time_str_to_utc(objective["updatedAt"]),
-                # NOTE: doc_created_at population not yet verified against live data
                 doc_created_at=time_str_to_utc(objective["createdAt"]),
                 primary_owners=experts,
                 metadata=metadata,
@@ -243,7 +239,6 @@ class ProductboardConnector(PollConnector):
             product_documents,
             objective_documents,
         ):
-            # skip documents that are not in the time range
             if self._is_out_of_time_range(document, start, end):
                 continue
 

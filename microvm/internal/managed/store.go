@@ -90,12 +90,9 @@ type Store struct {
 	// node (0 means 1). The per-bundle limits do not bound their sum.
 	MaxBuilds int
 
-	mu sync.Mutex
-	// slots holds one token per running upload (MaxBuilds).
-	slots chan struct{}
-	// building serializes builds of the same image.
+	mu       sync.Mutex
+	slots    chan struct{}
 	building map[string]*sync.Mutex
-	// verified holds the file identity of images whose hash was checked.
 	verified map[string]fileID
 
 	// gcMu orders Pin with GC.
@@ -215,7 +212,6 @@ func (s *Store) lockID(id string) func() {
 	return l.Unlock
 }
 
-// acquire waits for a node-wide upload slot or for ctx to end.
 func (s *Store) acquire(ctx context.Context) (func(), error) {
 	s.mu.Lock()
 	if s.slots == nil {
@@ -276,7 +272,6 @@ func (s *Store) Put(ctx context.Context, id string, size int64, r io.Reader) (Im
 	return img, true, nil
 }
 
-// receive writes the zip to a temporary file and checks its size and hash.
 func (s *Store) receive(id string, size int64, r io.Reader) (string, error) {
 	f, err := os.CreateTemp(s.Dir, ".upload-*.zip")
 	if err != nil {
@@ -330,7 +325,6 @@ func (s *Store) build(ctx context.Context, id, zipPath string, size int64) (Imag
 			s.Log.Error("remove managed bundle stage", "dir", stage, "err", err)
 		}
 	}()
-	// The stage root is the drive root: root-owned 0755.
 	if err := os.Chmod(stage, 0o755); err != nil {
 		return Image{}, err
 	}
@@ -532,7 +526,6 @@ func (s *Store) RemoveUnused(id string, inUse func() map[string]bool) (bool, err
 	return true, s.remove(id)
 }
 
-// tryLockID takes the Put lock of id if no Put of id runs.
 func (s *Store) tryLockID(id string) (func(), bool) {
 	s.mu.Lock()
 	if s.building == nil {

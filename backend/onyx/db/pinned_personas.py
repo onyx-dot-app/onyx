@@ -103,8 +103,6 @@ def build_seed_pinned_personas_stmt(user_id: UUID) -> Insert:
     """
     featured = (
         select(
-            # Typed from the column itself: an untyped literal renders as
-            # text, and asyncpg will not coerce that to uuid.
             literal(user_id, User__PinnedPersona.user_id.type).label("user_id"),
             Persona.id.label("persona_id"),
             (

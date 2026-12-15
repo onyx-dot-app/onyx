@@ -66,9 +66,7 @@ class LLMToolCallResponse(LLMResponse):
     tool_call_argument_tokens: list[str]
 
     def num_tokens(self) -> int:
-        return (
-            len(self.tool_call_argument_tokens) + 1
-        )  # +1 for the tool_call_id and tool_name
+        return len(self.tool_call_argument_tokens) + 1
 
 
 class StreamItem(BaseModel):
@@ -132,9 +130,7 @@ def create_delta_from_stream_item(item: StreamItem) -> Delta:
     elif response_type == LLMResponseType.ANSWER:
         return Delta(content=data)
     elif response_type == LLMResponseType.TOOL_CALL:
-        # Handle grouped tool calls (list) vs single tool call (dict)
         if isinstance(data, list):
-            # Multiple tool calls emitted together in the same tick
             tool_calls = []
             for tc_data in data:
                 if tc_data["tool_call_id"] is not None:
@@ -261,7 +257,6 @@ class MockLLM(LitellmLLM, MockLLMController):
         )
         self.stream_controller.queue_items([combined_item])
 
-        # Add argument tokens for each tool call with their index
         for idx, tc in enumerate(tool_calls):
             tc = cast(LLMToolCallResponse, tc)
             for token in tc.tool_call_argument_tokens:
@@ -339,7 +334,7 @@ class MockLLM(LitellmLLM, MockLLMController):
                 created="1",
                 choice=StreamingChoice(
                     finish_reason=None,
-                    index=0,  # Choice index should stay at 0 for all items in the same stream
+                    index=0,
                     delta=create_delta_from_stream_item(item),
                 ),
                 usage=None,
@@ -354,8 +349,8 @@ class SyncStreamController(Generic[T]):
     def __init__(self, items: list[T] | None = None, timeout: float = 5.0) -> None:
         self.items = items if items is not None else []
         self.position = 0
-        self.pending: list[int] = []  # The indices of the tokens that are pending
-        self.timeout = timeout  # Maximum time to wait for tokens before failing
+        self.pending: list[int] = []
+        self.timeout = timeout
 
         self._has_pending = threading.Event()
 

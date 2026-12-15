@@ -27,8 +27,6 @@ const argumentRowCache = new WeakMap<ToolApprovalRequest, ArgumentRow[]>();
 export interface ApprovalCardView {
   submitting: boolean;
   failed: boolean;
-  // Expanded argument values, as `[approval id, key]` JSON, and cards that
-  // show all their rows, as `[approval id]` JSON
   expanded: ReadonlySet<string>;
   onDecide: (request: ToolApprovalRequest, decision: ApprovalDecision) => void;
   onToggle: (id: string) => void;

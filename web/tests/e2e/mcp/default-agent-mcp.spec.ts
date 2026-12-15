@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import { loginAs, apiLogin } from "@tests/e2e/utils/auth";
 import { ensureOnboardingComplete } from "@tests/e2e/utils/chatActions";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
@@ -13,7 +13,7 @@ import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
 import { CustomizeIntegrationPage } from "@tests/e2e/pages/CustomizeIntegrationPage";
 import {
   expectMcpToolInvoked,
-  expectMcpToolNotInvoked,
+  mcpToolAction,
   qualifiedMcpToolName,
 } from "@tests/e2e/mcp/mcpToolInvocation";
 
@@ -61,7 +61,6 @@ test.describe("Default Agent MCP Integration", () => {
     createdProviderId = await adminClient.ensurePublicProvider();
 
     const created = await adminClient.createIntegration({
-      for_organization: true,
       name: serverName,
       description: "Shared API key MCP server (e2e)",
       auth_mode: "shared",
@@ -81,10 +80,11 @@ test.describe("Default Agent MCP Integration", () => {
       { data: { fields: { api_key: API_KEY } } }
     );
     expect(connect.ok(), await connect.text()).toBeTruthy();
-    await adminClient.refreshIntegrationActions(integrationId);
+    const { actions } =
+      await adminClient.refreshIntegrationActions(integrationId);
     // These tests cover invocation, not approval (mcp_tool_approval.spec.ts).
     await adminClient.setIntegrationActionPolicies(integrationId, {
-      [MCP_ASSERTED_TOOL_NAME]: "allow",
+      [mcpToolAction(actions, MCP_ASSERTED_TOOL_NAME).id]: "allow",
     });
     agentId = await adminClient.createAgentWithIntegrations(
       `PW MCP Agent ${Date.now()}`,
@@ -124,19 +124,15 @@ test.describe("Default Agent MCP Integration", () => {
     await integrations.goto();
     await integrations.openAdd("MCP server");
     await integrations.fillMcpServer({ name: uiName, url: serverUrl });
-    await integrations.selectSignIn(
-      "One account for the organization",
-      "API key"
-    );
-    await integrations.chooseOwner("For the organization");
+    await integrations.selectSignIn("API key, one key for everyone");
+    await integrations.fillSharedKey(API_KEY);
     uiIntegrationId = await integrations.submit();
-    await detail.connectOrganization({ "api key": API_KEY });
     await detail.expectLoaded(uiName);
     await detail.openTab("Actions");
     await detail.refreshActions();
   });
 
-  test("A member sees the integration ready to install on the Integrations tab", async ({
+  test("A member sees the integration ready to connect on the Integrations tab", async ({
     page,
   }) => {
     await page.context().clearCookies();
@@ -144,64 +140,38 @@ test.describe("Default Agent MCP Integration", () => {
     const customize = new CustomizePage(page);
     await customize.goto("Integrations");
     await customize.search(serverName);
-    await customize.expectIntegrationState(serverName, "turn_on");
+    await customize.expectIntegrationState(serverName, "not_connected");
     await customize.openIntegration(serverName);
 
-    // The organization key signs in for the member: Install needs no sign-in.
+    // The organization key signs in for the member: Connect needs no sign-in.
     const detail = new CustomizeIntegrationPage(page);
-    await detail.expectInstalled(serverName, false);
+    await detail.expectConnected(serverName, false);
   });
 
   // The default agent runs only the integrations that a member turned on.
-  test("A member switches the integration in the default agent", async ({
+  test("The default agent lists the integration a member turned on", async ({
     page,
   }) => {
     await page.context().clearCookies();
     await apiLogin(page, basicUserEmail, basicUserPassword);
     const detail = new CustomizeIntegrationPage(page);
     await detail.goto(integrationId);
-    await detail.setEnabled(serverName, true);
+    await detail.setConnected(serverName, true);
 
     await page.goto("/app");
     await ensureOnboardingComplete(page);
 
     const popover = new ChatIntegrationsPopover(page);
-    await popover.expectIntegrationEnabled(serverName, true);
-    await popover.setIntegrationEnabled(serverName, false);
-    await popover.setIntegrationEnabled(serverName, true);
+    await popover.expectIntegrationVisible(serverName);
   });
 
-  test("The agent calls the tool, and not after the member turns the integration off", async ({
-    page,
-  }) => {
+  test("The agent calls the tool", async ({ page }) => {
     await page.context().clearCookies();
     await apiLogin(page, basicUserEmail, basicUserPassword);
     await page.goto(`/app?agentId=${agentId}`);
     await ensureOnboardingComplete(page);
 
-    const toolName = qualifiedMcpToolName(
-      integrationId,
-      serverName,
-      MCP_ASSERTED_TOOL_NAME
-    );
+    const toolName = qualifiedMcpToolName(serverName, MCP_ASSERTED_TOOL_NAME);
     await expectMcpToolInvoked(page, toolName);
-
-    const popover = new ChatIntegrationsPopover(page);
-    await popover.setIntegrationEnabled(serverName, false);
-    await popover.close();
-    await expectMcpToolNotInvoked(page, toolName, integrationId);
-  });
-
-  test("The member's choice for the agent persists in a new chat", async ({
-    page,
-  }) => {
-    await page.context().clearCookies();
-    await apiLogin(page, basicUserEmail, basicUserPassword);
-    await page.goto(`/app?agentId=${agentId}`);
-    await ensureOnboardingComplete(page);
-
-    const popover = new ChatIntegrationsPopover(page);
-    await popover.expectIntegrationEnabled(serverName, false);
-    await popover.setIntegrationEnabled(serverName, true);
   });
 });

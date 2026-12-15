@@ -11,18 +11,21 @@ export class AppShellPage {
   readonly page: Page;
 
   private readonly newSession: Locator;
-  private readonly newScheduledTask: Locator;
+  private readonly exploreScheduledTasks: Locator;
   private readonly integrationsLink: Locator;
   private readonly exploreAgentsLink: Locator;
   private readonly adminSearch: Locator;
   private readonly openSidebarButton: Locator;
   private readonly closeSidebarButton: Locator;
-  private readonly sidebarPanel: Locator;
+  private readonly sidebarColumn: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.newSession = page.getByTestId("AppSidebar/new-session");
-    this.newScheduledTask = page.getByTestId("new-scheduled-task");
+    this.exploreScheduledTasks = page.getByRole("link", {
+      name: "Explore Automations",
+      exact: true,
+    });
     this.integrationsLink = page.getByRole("link", {
       name: "Integrations",
       exact: true,
@@ -36,10 +39,8 @@ export class AppShellPage {
     this.closeSidebarButton = page.getByRole("button", {
       name: "Close Sidebar",
     });
-    // The window's sidebar beside the rail; it keeps its content while folded.
-    this.sidebarPanel = page.locator(
-      ".opal-sidebar-root__inner:not(.opal-sidebar-root__rail)"
-    );
+    // Holds the fold state; under a rail the panel itself never folds.
+    this.sidebarColumn = page.locator(".opal-sidebar-root__column");
   }
 
   async goto(path: string): Promise<void> {
@@ -114,7 +115,7 @@ export class AppShellPage {
   }
 
   async expectSidebarFolded(folded = true): Promise<void> {
-    await expect(this.sidebarPanel).toHaveAttribute(
+    await expect(this.sidebarColumn).toHaveAttribute(
       "data-folded",
       String(folded)
     );
@@ -140,7 +141,7 @@ export class AppShellPage {
   }
 
   async expectScheduledSidebar(): Promise<void> {
-    await expect(this.newScheduledTask).toBeVisible();
+    await expect(this.exploreScheduledTasks).toBeVisible();
   }
 
   async expectAdminSidebar(): Promise<void> {

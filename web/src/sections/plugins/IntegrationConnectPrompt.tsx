@@ -8,11 +8,10 @@ import { SvgKey } from "@opal/icons";
 import { usePathname, useSearchParams } from "@opal/navigation";
 import type { IconProps } from "@opal/types";
 import { cn } from "@opal/utils";
-import { connectAction } from "@/lib/integrations/connect";
 import { useAgentChatIntegrations } from "@/lib/integrations/hooks";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
 import IntegrationConnectModal from "@/sections/plugins/IntegrationConnectModal";
-import { locationKey } from "@/app/app/services/submitLocation";
+import { locationKey } from "@/lib/routes";
 import { isIntegrationOnInChat } from "@/lib/integrations/chat";
 
 interface IntegrationConnectPromptProps {
@@ -60,10 +59,13 @@ export default function IntegrationConnectPrompt({
     isIntegrationOnInChat(integration, toolConfiguration.isIntegrationEnabled)
   );
   const pending = integrations.filter(
-    (integration) => connectAction(integration) !== null
+    (integration) => integration.access.state === "not_connected"
   );
+  // A sign-in that worked before and stopped working is a warning.
   const needsReconnect = pending.some(
-    (integration) => integration.status.state === "needs_reconnect"
+    (integration) =>
+      !!integration.access.reason &&
+      integration.access.reason !== "never_connected"
   );
   const returnPath = locationKey(pathname, searchParams.toString());
 
@@ -75,8 +77,6 @@ export default function IntegrationConnectPrompt({
           height="auto"
           className="ms-1 @max-[30rem]/composer-controls:[&_[data-button-label]]:hidden"
         >
-          {/* In a narrow composer the trigger is its icon, so the send
-              button keeps its place */}
           <Button
             ref={triggerRef}
             icon={needsReconnect ? WarningKey : InfoKey}

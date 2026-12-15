@@ -38,7 +38,6 @@ def get_relevant_headers(
         if key in headers:
             pass_through_headers[key] = headers[key]
         else:
-            # fastapi makes all header keys lowercase, handling that here
             lowercase_key = key.lower()
             if lowercase_key in headers:
                 pass_through_headers[lowercase_key] = headers[lowercase_key]

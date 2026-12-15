@@ -49,8 +49,6 @@ func TestPullProgressPlainTracksImages(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// An image that was already on the host reads as pulled: the row answers
-	// "is this image here", not "did bytes move".
 	if got := sink.render(); got != "✓backend pulled, relational_db,✓cache pulled" {
 		t.Errorf("rows = %q", got)
 	}
@@ -77,8 +75,6 @@ func TestPullProgressReportsCachedLayers(t *testing.T) {
 		t.Errorf("rows = %q", got)
 	}
 
-	// Downloaded layers still have to be unpacked, which is the other phase
-	// with no bytes left to count.
 	p.line(`{"id":"5f8e4a1b2c3d","parent_id":"cache","text":"Extracting","current":2,"total":4}`)
 	p.publish()
 	if got := sink.render(); got != " cache extracting" {
@@ -97,7 +93,6 @@ func TestPullProgressReportsDownloadedBytes(t *testing.T) {
 		`{"id":"9d8e18e5f8e4","parent_id":"backend","text":"Downloading","current":1048576,"total":1048576,"percent":100}`,
 		// Completed layers report no counters at all: the total must not drop.
 		`{"id":"9d8e18e5f8e4","parent_id":"backend","text":"Download complete","percent":100}`,
-		// Extraction reports the uncompressed size — not a download.
 		`{"id":"9d8e18e5f8e4","parent_id":"backend","text":"Extracting","current":4194304,"total":8388608}`,
 		`{"id":"relational_db","text":"Pulling"}`,
 	} {
@@ -192,7 +187,6 @@ func TestStartProgressBacksOffOnceComposeSpeaks(t *testing.T) {
 		t.Error("a container event should hand the checklist to the event stream")
 	}
 
-	// Whichever side fills the checklist, a row reads the same.
 	for _, tc := range []struct{ status, want string }{
 		{"Up 2 minutes (healthy)", "healthy"},
 		{"Up 3 seconds (health: starting)", "waiting"},
@@ -221,7 +215,6 @@ func TestWatchRowsTellsReplacedFromPending(t *testing.T) {
 		recreate: true,
 		project:  "onyx",
 	}
-	// background's container is gone from the list: it is between the two.
 	ps := strings.Join([]string{
 		"onyx-relational_db-1\tcccc3333\tUp 2 hours (healthy)",
 		"onyx-api_server-1\t9999eeee\tUp 4 seconds (health: starting)",
@@ -258,7 +251,6 @@ func TestStartProgressPlainLines(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// No --wait: started is as far as this run goes.
 	if got := sink.render(); got != "✓cache started" {
 		t.Errorf("rows = %q", got)
 	}

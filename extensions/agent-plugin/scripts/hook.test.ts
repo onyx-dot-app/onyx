@@ -1,4 +1,3 @@
-// Runs hook.ts as Claude Code and Codex do: one process per event, JSON on stdin.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -64,7 +63,6 @@ function session(env: Record<string, string>) {
   // Async so the test's own server can answer the hook's prefetch.
   const run = async (host: Host, input: Record<string, unknown>) => {
     const proc = Bun.spawn({
-      // No .env from the working directory either.
       cmd: ["bun", "--no-env-file", HOOK, ...(host === "codex" ? ["codex"] : [])],
       stdin: Buffer.from(JSON.stringify({ session_id: id, ...input })),
       env: { ...baseEnv, ...env, CLAUDE_PLUGIN_DATA: dataDir },
@@ -100,7 +98,6 @@ describe("Codex continuation", () => {
       decision: "block",
       reason: NUDGE,
     });
-    // Codex sends the reason back as a user prompt: no context, state untouched.
     expect(await s.run("codex", { hook_event_name: "UserPromptSubmit", prompt: NUDGE })).toBeNull();
     expect(s.state()).toEqual({ consulted: true, awaitingFullSearch: true });
     expect(await s.run("codex", { hook_event_name: "Stop", stop_hook_active: true })).toBeNull();

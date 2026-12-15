@@ -72,7 +72,6 @@ class TestBotConfigAPI:
         assert config.bot_token is not None
         assert config.bot_token.get_value(apply_mask=False) == "test_token_123"
 
-        # Cleanup
         delete_discord_bot_config(db_session)
         db_session.commit()
 
@@ -88,7 +87,6 @@ class TestBotConfigAPI:
         with pytest.raises(ValueError):
             create_discord_bot_config(db_session, bot_token="token2")
 
-        # Cleanup
         delete_discord_bot_config(db_session)
         db_session.commit()
 
@@ -107,7 +105,6 @@ class TestBotConfigAPI:
         # Token should be stored (we don't mask in DB, only API response)
         assert config.bot_token is not None
 
-        # Cleanup
         delete_discord_bot_config(db_session)
         db_session.commit()
 
@@ -151,7 +148,6 @@ class TestRegistrationKeyAPI:
         assert key.startswith("discord_")
         assert "test_tenant" in key or "test%5Ftenant" in key
 
-        # Cleanup
         delete_guild_config(db_session, config.id)
         db_session.commit()
 
@@ -176,7 +172,6 @@ class TestRegistrationKeyAPI:
 
         assert deleted is True
 
-        # Should not find it anymore
         found = get_guild_config_by_registration_key(db_session, key)
         assert found is None
 
@@ -186,7 +181,6 @@ class TestGuildConfigAPI:
 
     def test_list_guilds(self, db_session: Session) -> None:
         """List guilds returns all guild configs."""
-        # Create some guild configs
         key1 = generate_discord_registration_key("t1")
         key2 = generate_discord_registration_key("t2")
 
@@ -198,7 +192,6 @@ class TestGuildConfigAPI:
 
         assert len(configs) >= 2
 
-        # Cleanup
         delete_guild_config(db_session, config1.id)
         delete_guild_config(db_session, config2.id)
         db_session.commit()
@@ -215,7 +208,6 @@ class TestGuildConfigAPI:
         assert found.id == config.id
         assert found.registration_key == key
 
-        # Cleanup
         delete_guild_config(db_session, config.id)
         db_session.commit()
 
@@ -225,10 +217,8 @@ class TestGuildConfigAPI:
         config = create_guild_config(db_session, registration_key=key)
         db_session.commit()
 
-        # Initially enabled is True by default
         assert config.enabled is True
 
-        # Disable
         updated = update_guild_config(
             db_session, config, enabled=False, default_persona_id=None
         )
@@ -236,7 +226,6 @@ class TestGuildConfigAPI:
 
         assert updated.enabled is False
 
-        # Cleanup
         delete_guild_config(db_session, config.id)
         db_session.commit()
 
@@ -250,7 +239,6 @@ class TestGuildConfigAPI:
         config = create_guild_config(db_session, registration_key=key)
         db_session.commit()
 
-        # Set persona
         updated = update_guild_config(
             db_session, config, enabled=True, default_persona_id=5
         )
@@ -258,7 +246,6 @@ class TestGuildConfigAPI:
 
         assert updated.default_persona_id == 5
 
-        # Cleanup
         delete_guild_config(db_session, config.id)
         _delete_test_persona(db_session, 5)
         db_session.commit()
@@ -273,7 +260,6 @@ class TestChannelConfigAPI:
         guild = create_guild_config(db_session, registration_key=key)
         db_session.commit()
 
-        # Create some channels
         channels = [
             DiscordChannelView(
                 channel_id=111,
@@ -295,7 +281,6 @@ class TestChannelConfigAPI:
 
         assert len(channel_configs) == 2
 
-        # Cleanup
         delete_guild_config(db_session, guild.id)
         db_session.commit()
 
@@ -316,10 +301,8 @@ class TestChannelConfigAPI:
         created = bulk_create_channel_configs(db_session, guild.id, channels)
         db_session.commit()
 
-        # Channels are disabled by default
         assert created[0].enabled is False
 
-        # Enable
         updated = update_discord_channel_config(
             db_session,
             created[0],
@@ -332,7 +315,6 @@ class TestChannelConfigAPI:
 
         assert updated.enabled is True
 
-        # Cleanup
         delete_guild_config(db_session, guild.id)
         db_session.commit()
 
@@ -353,7 +335,6 @@ class TestChannelConfigAPI:
         created = bulk_create_channel_configs(db_session, guild.id, channels)
         db_session.commit()
 
-        # Update thread_only_mode
         updated = update_discord_channel_config(
             db_session,
             created[0],
@@ -366,7 +347,6 @@ class TestChannelConfigAPI:
 
         assert updated.thread_only_mode is True
 
-        # Cleanup
         delete_guild_config(db_session, guild.id)
         db_session.commit()
 
@@ -376,7 +356,6 @@ class TestChannelConfigAPI:
         guild = create_guild_config(db_session, registration_key=key)
         db_session.commit()
 
-        # Initial channels
         initial = [
             DiscordChannelView(
                 channel_id=111,
@@ -388,7 +367,6 @@ class TestChannelConfigAPI:
         bulk_create_channel_configs(db_session, guild.id, initial)
         db_session.commit()
 
-        # Sync with new channel
         current = [
             DiscordChannelView(
                 channel_id=111,
@@ -409,7 +387,6 @@ class TestChannelConfigAPI:
         assert added == 1
         assert removed == 0
 
-        # Cleanup
         delete_guild_config(db_session, guild.id)
         db_session.commit()
 
@@ -419,7 +396,6 @@ class TestChannelConfigAPI:
         guild = create_guild_config(db_session, registration_key=key)
         db_session.commit()
 
-        # Initial channels
         initial = [
             DiscordChannelView(
                 channel_id=111,
@@ -437,7 +413,6 @@ class TestChannelConfigAPI:
         bulk_create_channel_configs(db_session, guild.id, initial)
         db_session.commit()
 
-        # Sync with one channel removed
         current = [
             DiscordChannelView(
                 channel_id=111,
@@ -452,7 +427,6 @@ class TestChannelConfigAPI:
         assert added == 0
         assert removed == 1
 
-        # Cleanup
         delete_guild_config(db_session, guild.id)
         db_session.commit()
 
@@ -462,7 +436,6 @@ class TestChannelConfigAPI:
         guild = create_guild_config(db_session, registration_key=key)
         db_session.commit()
 
-        # Initial channels
         initial = [
             DiscordChannelView(
                 channel_id=111,
@@ -474,7 +447,6 @@ class TestChannelConfigAPI:
         bulk_create_channel_configs(db_session, guild.id, initial)
         db_session.commit()
 
-        # Sync with renamed channel
         current = [
             DiscordChannelView(
                 channel_id=111,
@@ -490,11 +462,9 @@ class TestChannelConfigAPI:
         assert removed == 0
         assert updated == 1
 
-        # Verify name was updated
         configs = get_channel_configs(db_session, guild.id)
         assert configs[0].channel_name == "new-name"
 
-        # Cleanup
         delete_guild_config(db_session, guild.id)
         db_session.commit()
 
@@ -513,12 +483,10 @@ class TestPersonaConfigurationAPI:
         update_guild_config(db_session, guild, enabled=True, default_persona_id=42)
         db_session.commit()
 
-        # Verify persona is set
         config = get_guild_config_by_internal_id(db_session, guild.id)
         assert config is not None
         assert config.default_persona_id == 42
 
-        # Cleanup
         delete_guild_config(db_session, guild.id)
         _delete_test_persona(db_session, 42)
         db_session.commit()
@@ -546,7 +514,6 @@ class TestPersonaConfigurationAPI:
         created = bulk_create_channel_configs(db_session, guild.id, channels)
         db_session.commit()
 
-        # Set channel persona override
         updated = update_discord_channel_config(
             db_session,
             created[0],
@@ -560,7 +527,6 @@ class TestPersonaConfigurationAPI:
 
         assert updated.persona_override_id == 99
 
-        # Cleanup
         delete_guild_config(db_session, guild.id)
         _delete_test_persona(db_session, 42)
         _delete_test_persona(db_session, 99)
@@ -570,14 +536,12 @@ class TestPersonaConfigurationAPI:
         """Neither guild nor channel has persona - uses API default."""
         key = generate_discord_registration_key("tenant")
         guild = create_guild_config(db_session, registration_key=key)
-        # No persona set
         db_session.commit()
 
         config = get_guild_config_by_internal_id(db_session, guild.id)
         assert config is not None
         assert config.default_persona_id is None
 
-        # Cleanup
         delete_guild_config(db_session, guild.id)
         db_session.commit()
 
@@ -597,11 +561,9 @@ class TestServiceApiKeyAPI:
         assert api_key is not None
         assert len(api_key) > 0
 
-        # Verify key was stored in database
         stored_key = get_discord_service_api_key(db_session)
         assert stored_key is not None
 
-        # Cleanup
         delete_discord_service_api_key(db_session)
         db_session.commit()
 
@@ -626,7 +588,6 @@ class TestServiceApiKeyAPI:
         stored_key = get_discord_service_api_key(db_session)
         assert stored_key is not None
 
-        # Cleanup
         delete_discord_service_api_key(db_session)
         db_session.commit()
 
@@ -658,7 +619,6 @@ class TestServiceApiKeyAPI:
         delete_discord_service_api_key(db_session)
         db_session.commit()
 
-        # Create a key
         get_or_create_discord_service_api_key(db_session, "public")
         db_session.commit()
 
@@ -679,7 +639,6 @@ class TestServiceApiKeyAPI:
         assert deleted is False
 
 
-# Pytest fixture for db_session
 @pytest.fixture
 def db_session() -> Generator[Session, None, None]:
     """Create database session for tests."""

@@ -28,7 +28,6 @@ class OneDriveConnectorConfig(
     excluded_paths: Annotated[
         list[str] | None, FieldPolicy(FieldClass.SCOPE, scope=ScopeExclude())
     ] = None
-    # Changes the access list of indexed documents.
     treat_organization_link_as_public: Annotated[
         bool, FieldPolicy(FieldClass.BEHAVIOR)
     ] = False

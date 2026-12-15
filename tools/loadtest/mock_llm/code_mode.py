@@ -30,14 +30,12 @@ PLANNED_FAILURE = "mock_planned_failure"
 # Text that programs without searches print.
 _FILLER_LINE = "Synthetic program output for load testing.\n"
 
-# Retrieval functions that take `queries` and return numbered search results.
 QUERY_FUNCTIONS = ("internal_search", "web_search")
 
 _FUNCTION_RE = re.compile(r"async def (\w+)\(")
 _ENVELOPE_RE = re.compile(r"^Execution [a-z ]+ in cell (\d+) ", re.MULTILINE)
 _RUNNING_RE = re.compile(r"^Execution running in cell (\d+) ", re.MULTILINE)
 _OUTPUT_RE = re.compile(r"(?:^|\n\n)Output:\n(.*?)(?:\n\n|\Z)", re.DOTALL)
-# One line per result that search_program prints.
 _DOCUMENT_LINE_RE = re.compile(r"^\[(\d+)\] ", re.MULTILINE)
 
 

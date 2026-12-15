@@ -27,7 +27,6 @@ export function makePacket(obj: ObjTypes, turnIndex = 0): Packet {
   return { placement: { turn_index: turnIndex }, obj };
 }
 
-// Packet with an explicit placement (turn/tab/sub_turn/model). turn_index defaults to 0.
 export function makePlacedPacket(
   obj: ObjTypes,
   placement: Partial<Placement> = {},

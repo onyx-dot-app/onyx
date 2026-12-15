@@ -1,284 +1,174 @@
 "use client";
 
-import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import InstallToggleButton from "@/sections/customize/InstallToggleButton";
-import { useSWRConfig } from "swr";
-import { Tooltip, type DropdownMenuItem } from "@opal/components";
-import { Section, toast } from "@opal/layouts";
-import { SvgOrganization, SvgShare, SvgUnplug } from "@opal/icons";
-import MoreMenu from "@/sections/customize/MoreMenu";
-import { integrationGroup } from "@/lib/customize/integrations";
-import { integrationHref } from "@/lib/customize/paths";
-import { connectAction } from "@/lib/integrations/connect";
+import { Badge, Button, IconTooltip, Text } from "@opal/components";
+import { SvgPlus, SvgUnplug } from "@opal/icons";
+import { Section } from "@opal/layouts";
+import { useNavigation } from "@opal/navigation";
+import { integrationHref, setUpCatalogEntryHref } from "@/lib/customize/paths";
 import {
-  deleteUserConnection,
-  setIntegrationEnabled,
-  setIntegrationInstallationPolicy,
-} from "@/lib/integrations/svc";
-import type { MemberIntegration } from "@/lib/integrations/types";
-import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { SWR_KEYS } from "@/lib/swr-keys";
-import { Permission } from "@/lib/types";
-import GenericConfirmModal from "@/sections/modals/GenericConfirmModal";
+  useIntegrationDisconnect,
+  useOwnsPrivateIntegration,
+} from "@/lib/integrations/hooks";
+import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
+import { useRequiredBadge } from "@/sections/customize/CustomizeList";
+import type {
+  CatalogIntegrationView,
+  MemberIntegration,
+} from "@/lib/integrations/types";
+import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
-import ShareIntegrationModal from "@/sections/plugins/ShareIntegrationModal";
 
-/** Why the user cannot use an integration, or null when the user can. */
-export function useIntegrationStateReason() {
-  const t = useTranslations("integrations.memberState");
-  return (integration: Pick<MemberIntegration, "access">): string | null => {
-    const { state, owner_email } = integration.access;
-    if (state === "turned_off") return t("turned_off.reason");
-    if (state !== "no_access") return null;
-    return owner_email
-      ? t("no_access.reasonOwner", { owner: owner_email })
-      : t("no_access.reason");
-  };
+interface CatalogEntryCardControlProps {
+  entry: Pick<CatalogIntegrationView, "key" | "name">;
 }
 
-function canUninstall(integration: MemberIntegration): boolean {
-  const { state, installation_policy } = integration.access;
+/** The plus of a catalog card, as Connect on the card of an integration
+ * that is not connected: it opens the setup page, as the card does. */
+export function CatalogEntryCardControl({
+  entry,
+}: CatalogEntryCardControlProps) {
+  const t = useTranslations("admin.integrations.catalog");
+  const navigation = useNavigation();
+  const label = t("setUpLabel", { name: entry.name });
   return (
-    installation_policy !== "REQUIRED" &&
-    (state === "on" || state === "sign_in")
+    <Button
+      size="sm"
+      prominence="tertiary"
+      icon={SvgPlus}
+      aria-label={label}
+      tooltip={label}
+      {...navigation.linkTo(setUpCatalogEntryHref(entry.key, "customize"))}
+    />
   );
 }
 
-function hasOwnConnection(integration: MemberIntegration): boolean {
-  const { state } = integration.status;
-  return (
-    integration.auth_mode === "individual" &&
-    (state === "connected" || state === "needs_reconnect")
-  );
-}
-
-async function uninstall(integration: MemberIntegration): Promise<void> {
-  await setIntegrationEnabled(integration.id, false);
-  if (hasOwnConnection(integration)) await deleteUserConnection(integration.id);
-}
-
-export function useIntegrationChange() {
-  const t = useTranslations("integrations.menu");
-  const { mutate } = useSWRConfig();
-  const [busy, setBusy] = useState(false);
-  async function run<T>(change: () => Promise<T>) {
-    setBusy(true);
-    try {
-      await change();
-    } catch (failure) {
-      toast.error(
-        failure instanceof Error ? failure.message : t("toggle.failed")
-      );
-    } finally {
-      await mutate(SWR_KEYS.integrations);
-      setBusy(false);
-    }
-  }
-  return { busy, run };
-}
-
-interface IntegrationMenuProps {
-  integration: MemberIntegration;
-}
-
-function IntegrationMenu({ integration }: IntegrationMenuProps) {
-  const t = useTranslations("integrations.menu");
-  const { mutate } = useSWRConfig();
-  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
-  const [sharing, setSharing] = useState(false);
-  const [publishing, setPublishing] = useState(false);
-  const change = useIntegrationChange();
-  const { access } = integration;
-  const disconnect =
-    (access.installation_policy === "REQUIRED" ||
-      access.state === "turned_off") &&
-    hasOwnConnection(integration);
-  const share = access.can_manage && !access.shared_with_everyone;
-  if (!disconnect && !share) return null;
-
-  async function publish() {
-    setPublishing(false);
-    try {
-      await setIntegrationInstallationPolicy(integration.id, "AVAILABLE");
-      toast.success(t("publish.done", { name: integration.name }));
-      await Promise.all([
-        mutate(SWR_KEYS.integrations),
-        mutate(SWR_KEYS.adminIntegrations),
-      ]);
-    } catch (failure) {
-      toast.error(
-        failure instanceof Error ? failure.message : t("publish.failed")
-      );
-    }
-  }
-
-  const items: DropdownMenuItem[] = [
-    ...(disconnect
-      ? [
-          {
-            kind: "action" as const,
-            id: "disconnect",
-            icon: SvgUnplug,
-            title: t("disconnect"),
-            disabled: change.busy,
-            onSelect: () =>
-              void change.run(() => deleteUserConnection(integration.id)),
-          },
-        ]
-      : []),
-    ...(share
-      ? [
-          {
-            kind: "action" as const,
-            id: "share",
-            icon: SvgShare,
-            title: t("share"),
-            onSelect: () => setSharing(true),
-          },
-          {
-            kind: "action" as const,
-            id: "publish",
-            icon: SvgOrganization,
-            title: t("publish.label"),
-            tooltip: isGlobalHolder ? undefined : t("publish.blocked"),
-            disabled: !isGlobalHolder,
-            onSelect: () => setPublishing(true),
-          },
-        ]
-      : []),
-  ];
-
-  return (
-    <Section
-      width="auto"
-      height="auto"
-      onClick={(event) => event.stopPropagation()}
-    >
-      <MoreMenu label={t("label", { name: integration.name })} items={items} />
-      {sharing && (
-        <ShareIntegrationModal
-          integration={integration}
-          onClose={() => setSharing(false)}
-          onSaved={() => setSharing(false)}
-        />
-      )}
-      {publishing && (
-        <GenericConfirmModal
-          title={t("publish.confirmTitle", { name: integration.name })}
-          message={t("publish.confirmMessage")}
-          confirmText={t("publish.label")}
-          onClose={() => setPublishing(false)}
-          onConfirm={() => void publish()}
-        />
-      )}
-    </Section>
-  );
-}
-
-interface InstallButtonProps {
+interface IntegrationCardControlProps {
   integration: MemberIntegration;
   returnPath: string;
 }
 
-function InstallButton({ integration, returnPath }: InstallButtonProps) {
-  const t = useTranslations("integrations.menu");
-  const change = useIntegrationChange();
-  const label = {
-    text: t("toggle.on"),
-    ariaLabel: t("toggle.onLabel", { name: integration.name }),
-  };
-
-  // In sign_in the integration is already installed and only reconnects. The
-  // attempt records whether it installed, since a refresh can change the
-  // state before a cancel.
-  const installedByAttempt = useRef(false);
-  if (connectAction(integration) !== null)
-    return (
-      <IntegrationConnectButton
-        integration={integration}
-        returnPath={returnPath}
-        label={label}
-        onBeforeConnect={async () => {
-          installedByAttempt.current = integration.access.state === "turn_on";
-          if (installedByAttempt.current)
-            await setIntegrationEnabled(integration.id, true);
-        }}
-        onConnectFailed={() =>
-          installedByAttempt.current
-            ? change.run(() => setIntegrationEnabled(integration.id, false))
-            : undefined
-        }
-      />
-    );
-
+/** The control of an integration card, from the member state: the Required
+ * badge, the main action while the integration is not connected (Connect or
+ * Set up), and the "…" menu with Disconnect and Delete. The card shows
+ * Connected beside the name, and its line holds the reason. */
+export function IntegrationCardControl({
+  integration,
+  returnPath,
+}: IntegrationCardControlProps) {
+  const stateCopy = useIntegrationStateCopy();
+  const { access } = integration;
+  const requiredBadge = useRequiredBadge(access.required);
+  // A user who can set it up gets only Set up, with no state beside it.
+  const setUp = access.can_manage && stateCopy.needsSetup(access);
   return (
-    <InstallToggleButton
-      installed={false}
-      disabled={change.busy}
-      ariaLabel={label.ariaLabel}
-      onClick={() =>
-        void change.run(() => setIntegrationEnabled(integration.id, true))
+    <Section
+      flexDirection="row"
+      justifyContent="end"
+      alignItems="center"
+      width="auto"
+      height="auto"
+      gap={0.5}
+    >
+      {requiredBadge && <Badge {...requiredBadge} />}
+      {access.state === "not_available" && !setUp && (
+        <Text
+          font="secondary-action"
+          color={stateCopy.memberColor(access.state)}
+          wordWrap="whitespace-nowrap"
+        >
+          {stateCopy.memberLabel(access.state)}
+        </Text>
+      )}
+      {access.state !== "connected" && (
+        <IntegrationConnectButton
+          integration={integration}
+          returnPath={returnPath}
+          size="sm"
+          iconOnly
+          hideReason
+        />
+      )}
+      <IntegrationCardMenu integration={integration} />
+    </Section>
+  );
+}
+
+/** The "…" menu of an integration card, as on a plugin card: Disconnect
+ * while connected and not Required, and Delete with the detail page's
+ * rules. A card with neither gets no menu. */
+function IntegrationCardMenu({
+  integration,
+}: {
+  integration: MemberIntegration;
+}) {
+  const t = useTranslations("plugins.member.connection");
+  const navigation = useNavigation();
+  const canDelete = useOwnsPrivateIntegration(integration);
+  const { disconnecting, disconnect, usedBy } =
+    useIntegrationDisconnect(integration);
+  const { access } = integration;
+  const canDisconnect = access.state === "connected" && !access.required;
+  if (!canDisconnect && !canDelete) return null;
+  return (
+    <IntegrationAdminMenu
+      integration={{ ...integration, can_delete: canDelete }}
+      own
+      onOpen={() => navigation.go(integrationHref(integration.id))}
+      extraItems={
+        canDisconnect
+          ? [
+              {
+                kind: "action",
+                id: "disconnect",
+                icon: SvgUnplug,
+                title: t("disconnect.label"),
+                disabled: disconnecting || usedBy !== undefined,
+                tooltip: usedBy && t("usedByTooltip", { plugins: usedBy }),
+                onSelect: disconnect,
+              },
+            ]
+          : []
       }
     />
   );
 }
 
-interface IntegrationActionsProps {
-  integration: MemberIntegration;
-}
-
-/** Install, Uninstall and the menu of an integration's page. */
-export function IntegrationActions({ integration }: IntegrationActionsProps) {
-  const t = useTranslations("integrations.menu");
-  const change = useIntegrationChange();
-  const group = integrationGroup(integration);
-  return (
-    <>
-      {group === "available" && (
-        <InstallButton
-          integration={integration}
-          returnPath={integrationHref(integration.id)}
-        />
-      )}
-      {/* An expired sign-in keeps Uninstall beside Install. */}
-      {(group === "on" || hasOwnConnection(integration)) &&
-        canUninstall(integration) && (
-          <InstallToggleButton
-            installed
-            disabled={change.busy}
-            ariaLabel={t("toggle.offLabel", { name: integration.name })}
-            onClick={() => void change.run(() => uninstall(integration))}
-          />
-        )}
-      <IntegrationMenu integration={integration} />
-    </>
-  );
-}
+type AccessModeIntegration = Pick<
+  MemberIntegration,
+  "auth_mode" | "auth_method" | "status"
+>;
 
 interface AccessModeProps {
-  integration: Pick<MemberIntegration, "auth_mode">;
+  integration: AccessModeIntegration;
+}
+
+/** The account the user's calls use. A migrated custom app in individual
+ * mode can call with the organization account. */
+function accessMode(
+  integration: AccessModeIntegration
+): "none" | "shared" | "yourKey" | "yourAccount" {
+  if (
+    integration.auth_mode === "individual" &&
+    !integration.status.uses_organization_connection
+  )
+    return integration.auth_method === "api_key" ? "yourKey" : "yourAccount";
+  return integration.auth_mode === "none" ? "none" : "shared";
 }
 
 export function AccessMode({ integration }: AccessModeProps) {
   const t = useTranslations("integrations.accessMode");
-  const mode = integration.auth_mode;
+  const mode = accessMode(integration);
   if (mode === "none") return t("none");
-  return <DottedTip tip={t(`${mode}.tooltip`)}>{t(`${mode}.label`)}</DottedTip>;
-}
-
-interface DottedTipProps {
-  tip: string;
-  children: React.ReactNode;
-}
-
-function DottedTip({ tip, children }: DottedTipProps) {
   return (
-    <Tooltip tooltip={tip} side="top">
-      <span className="underline decoration-dotted underline-offset-2">
-        {children}
-      </span>
-    </Tooltip>
+    <>
+      {t(`${mode}.label`)}
+      <IconTooltip
+        tooltip={t(`${mode}.tooltip`)}
+        aria-label={t(`${mode}.label`)}
+      />
+    </>
   );
 }
 
@@ -286,26 +176,39 @@ interface IntegrationStatusProps {
   integration: MemberIntegration;
 }
 
+/** The member state of an integration and why, as one line. */
 export function IntegrationStatus({ integration }: IntegrationStatusProps) {
-  const t = useTranslations("customize.integrations.row");
-  const group = integrationGroup(integration);
-  const { access, auth_mode } = integration;
-  if (integration.status.state === "not_set_up") return t("status.notSetUp");
-  if (group !== "on") return t("status.off");
-  const forYou = access.user_choice === true || !access.shared_with_everyone;
+  const stateCopy = useIntegrationStateCopy();
+  const { access } = integration;
+  const reason = stateCopy.memberReason(access);
+  const serviceMessage = stateCopy.serviceMessage(access);
   return (
-    <>
-      <span className="text-status-success-05">
-        {forYou ? t("status.forYou") : t("status.forOrganization")}
-      </span>
-      {auth_mode !== "none" &&
-        t.rich(`using.${auth_mode}.label`, {
-          access: (chunks) => (
-            <DottedTip tip={t(`using.${auth_mode}.tooltip`)}>
-              {chunks}
-            </DottedTip>
-          ),
-        })}
-    </>
+    <Section gap={0.5} alignItems="start" height="auto">
+      <Text
+        as="p"
+        font="main-ui-body"
+        color={stateCopy.memberColor(access.state)}
+      >
+        {stateCopy.memberLabel(access.state)}
+      </Text>
+      {reason && (
+        <Section
+          flexDirection="row"
+          justifyContent="start"
+          alignItems="center"
+          gap={0.25}
+          height="auto"
+        >
+          <MemberReasonText access={access} />
+          {serviceMessage && (
+            <IconTooltip
+              tooltip={serviceMessage}
+              status="warning"
+              aria-label={serviceMessage}
+            />
+          )}
+        </Section>
+      )}
+    </Section>
   );
 }

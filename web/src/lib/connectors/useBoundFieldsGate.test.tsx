@@ -157,7 +157,6 @@ describe("useBoundFieldsGate", () => {
     mockedCheck.mockResolvedValueOnce(REJECTED);
     const { result } = renderHook(() => useBoundFieldsGate(params()));
     await flush();
-    // A failed check does not lock the form: creation checks again.
     expect(result.current.status).toBe("unlocked");
 
     act(() => result.current.requestCheck());
@@ -215,7 +214,6 @@ describe("useBoundFieldsGate", () => {
     await flush();
     expect(mockedCheck).not.toHaveBeenCalled();
 
-    // A check run saved the values as draft 7.
     await act(() =>
       result.current.draft.rememberDraft(7, typed.credential_json)
     );
@@ -227,7 +225,6 @@ describe("useBoundFieldsGate", () => {
     });
     expect(result.current.gate.status).toBe("unlocked");
 
-    // New values wait for the next run, and the old result does not apply.
     rerender(
       params({
         credential: { credential_json: { confluence_access_token: "other" } },

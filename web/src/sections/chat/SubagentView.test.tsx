@@ -70,7 +70,6 @@ jest.mock("@/providers/VoiceModeProvider", () => ({
     isAwaitingAutoPlaybackStart: false,
   }),
 }));
-// The page's query, as the app router reads it
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
     "@tests/setup/mocks/nextNavigation"
@@ -161,7 +160,6 @@ test("the bar shows the model and how long the agent took, and Open parent goes 
   expect(screen.getByRole("status")).toHaveTextContent(
     "GPT-5 subagent: Completed"
   );
-  // A finished agent has no Stop
   expect(screen.queryByRole("button", { name: "Stop worker" })).toBeNull();
 
   act(() => screen.getByRole("button", { name: "Open parent" }).click());

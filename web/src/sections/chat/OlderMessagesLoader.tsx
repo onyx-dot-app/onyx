@@ -61,7 +61,7 @@ export default function OlderMessagesLoader({
       aria-label={t("olderMessagesLoader.ariaLabel")}
       className={cn("w-full self-center [overflow-anchor:none]", className)}
     >
-      <Section gap={12} height="fit">
+      <Section gap={3} height="fit">
         <ChatMessageLoader orientation="end" />
         <ChatMessageLoader orientation="start" />
       </Section>

@@ -1,9 +1,20 @@
 import json
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import Integer, column, delete, exists, func, inspect, select, values
+from pydantic import TypeAdapter, ValidationError
+from sqlalchemy import (
+    Integer,
+    column,
+    delete,
+    exists,
+    func,
+    inspect,
+    select,
+    update,
+    values,
+)
 from sqlalchemy.orm import Session, aliased, joinedload, object_session, selectinload
 
 from onyx.agents.compaction import count_tokens, is_input_context
@@ -19,9 +30,8 @@ from onyx.agents.models import (
     ToolExecutionRecord,
     agent_result_message_id,
 )
-from onyx.chat.mention_models import PickedSkillMessage
+from onyx.chat.mention_models import PickedSkillMessage, RecordedSkillMention
 from onyx.chat.models import (
-    AgentToolApproval,
     ChatApprovals,
     ChatExecutionRecord,
     ChatResponseSnapshot,
@@ -66,7 +76,7 @@ from onyx.db.chat import (
     visible_message_ids,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import record_mode_persists_content
+from onyx.db.enums import IntegrationKind, record_mode_persists_content
 from onyx.db.models import (
     AcceptedChatInput,
     ApprovalRequest,
@@ -76,6 +86,7 @@ from onyx.db.models import (
     ChatResponseItem,
     ChatSession,
     Integration,
+    IntegrationAction,
     QuestionRequest,
     StoredToolResult,
     ToolCall,
@@ -92,8 +103,16 @@ from onyx.llm.models import (
 )
 from onyx.llm.models import ToolCall as ModelToolCall
 from onyx.natural_language_processing.utils import get_tokenizer
-from onyx.server.query_and_chat.chat_utils import mime_type_to_chat_file_type
-from onyx.tools.models import ToolCallInfo
+from onyx.server.query_and_chat.chat_utils import (
+    mime_type_to_chat_file_type,
+    tool_output_chat_file_type,
+)
+from onyx.tools.models import CustomToolCallSummary, ToolCallInfo
+from onyx.tools.tool_implementations.code_mode.models import (
+    CodeModeCall,
+    SavedCodeCell,
+)
+from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.tools.tool_implementations.subagents.shapes import (
     AGENT_START_TOOL_NAMES,
 )
@@ -101,7 +120,6 @@ from onyx.utils.logger import setup_logger
 from onyx.utils.postgres_sanitization import sanitize_json_like, sanitize_string
 
 logger = setup_logger()
-# The context of logs about the parked programs' dumps that checkpoints owned.
 CHECKPOINT_DUMP_CLEANUP = "parked program dumps"
 
 
@@ -221,7 +239,6 @@ def save_chat_turn(
     if pre_answer_processing_time is not None:
         assistant_message.processing_duration_seconds = pre_answer_processing_time
 
-    # Stored token counts use a stable tokenizer across model changes.
     default_tokenizer = get_tokenizer(None, None)
     if sanitized_message_text:
         assistant_message.token_count = len(
@@ -248,8 +265,6 @@ def save_chat_turn(
                 if key in search_doc_key_to_id:
                     search_doc_ids_for_tool.append(search_doc_key_to_id[key])
                 else:
-                    # Displayed doc not in all_search_docs - create it
-                    # This can happen if displayed_docs contains docs not in search_docs
                     db_search_doc = create_db_search_doc(
                         server_search_doc=search_doc_py,
                         db_session=db_session,
@@ -264,7 +279,6 @@ def save_chat_turn(
     citation_number_to_search_doc_id: dict[int, int] = {}
 
     for citation_num, search_doc_py in citation_to_doc.items():
-        # Skip citations that weren't actually emitted (if emitted_citations is provided)
         if emitted_citations is not None and citation_num not in emitted_citations:
             continue
 
@@ -301,10 +315,8 @@ def save_chat_turn(
             db_search_doc_id = db_search_doc.id
             search_doc_key_to_id[search_doc_key] = db_search_doc_id
 
-        # Build mapping from citation number to search doc ID
         citation_number_to_search_doc_id[citation_num] = db_search_doc_id
 
-    # History restoration resolves citations through the response's sources.
     final_search_doc_ids = list(set(search_doc_key_to_id.values()))
     if final_search_doc_ids:
         add_search_docs_to_chat_message(
@@ -320,10 +332,9 @@ def save_chat_turn(
     assistant_message.citations = citation_number_to_search_doc_id or None
 
     # Preserve referenced generated files for subsequent turns; unreferenced
-    # ones remain intermediate artifacts. Published files are files of the
-    # message; the chat delete finds them through their artifacts either
-    # way. A terminal save can repeat, so a file already listed is not
-    # added again.
+    # ones remain intermediate artifacts. Published files and the files that
+    # tools returned are files of the message; the chat delete finds
+    # published files through their artifacts either way.
     attached = [
         *(
             _extract_referenced_file_descriptors(tool_calls, sanitized_message_text)
@@ -340,15 +351,53 @@ def save_chat_turn(
             for file in tool_call_info.published_files or []
         ),
     ]
-    existing_files = assistant_message.files or []
-    listed = {file["id"] for file in existing_files}
-    new_files = list(
-        {file["id"]: file for file in attached if file["id"] not in listed}.values()
+    tool_files = [
+        FileDescriptor(
+            id=file.file_id,
+            type=tool_output_chat_file_type(file.mime_type),
+            name=file.name,
+            tool_output=True,
+        )
+        for tool_call_info in tool_calls
+        for file in tool_call_info.tool_files or []
+    ]
+    _add_message_files__no_commit(
+        db_session, assistant_message.id, [*attached, *tool_files]
     )
-    if new_files:
-        assistant_message.files = existing_files + new_files
+    # A subagent's session is not on the chat's branch, so the turn's root
+    # response lists the files that its tools returned too.
+    if tool_files and assistant_message.chat_session.spawned_by_message_id is not None:
+        _add_message_files__no_commit(
+            db_session, root_response_id(db_session, assistant_message), tool_files
+        )
 
     db_session.commit()
+
+
+def _add_message_files__no_commit(
+    db_session: Session, message_id: int, files: Sequence[FileDescriptor]
+) -> None:
+    """Add the files that the message does not list yet. A terminal save can
+    repeat, and a subagent's save adds to its root response while the root
+    saves, so the row lock keeps what each save adds."""
+    if not files:
+        return
+    listed = (
+        db_session.scalar(
+            select(ChatMessage.files)
+            .where(ChatMessage.id == message_id)
+            .with_for_update()
+        )
+        or []
+    )
+    ids = {file["id"] for file in listed}
+    new = list({file["id"]: file for file in files if file["id"] not in ids}.values())
+    if new:
+        db_session.execute(
+            update(ChatMessage)
+            .where(ChatMessage.id == message_id)
+            .values(files=[*listed, *new])
+        )
 
 
 def save_chat_response_to_db(
@@ -472,7 +521,6 @@ def _child_responses(
                     ChatMessage.invoking_tool_call
                 ),
                 selectinload(ChatMessage.response_items),
-                # The replay reads these tool calls' search docs.
                 selectinload(ChatMessage.tool_calls).selectinload(ToolCall.search_docs),
             )
             # Stable display order; predecessor links determine child history.
@@ -828,6 +876,10 @@ def reserve_child_response__no_commit(
             agent_name=sanitize_string(agent.path.rsplit("/", 1)[-1]),
             description=sanitize_string(agent.description),
             restoration_config=agent.restoration_config,
+            agent_type=sanitize_string(agent.restoration_config.agent_type or "")
+            or None
+            if isinstance(agent.restoration_config, ChatConfiguration)
+            else None,
         )
         session.add(child_session)
         session.flush()
@@ -836,7 +888,6 @@ def reserve_child_response__no_commit(
         if child_session.spawned_by_message_id is not None
         else None
     )
-    # Any agent in the visible tree can start a run of an existing child.
     if creation_response is None or not response_on_branch(
         session, creation_response, branch_ids
     ):
@@ -866,7 +917,6 @@ def reserve_child_response__no_commit(
     )
     session.add(question)
     session.flush()
-    # The caller commits the running response together with its execution lease.
     response = ChatMessage(
         chat_session_id=child_session.id,
         parent_message_id=question.id,
@@ -874,14 +924,12 @@ def reserve_child_response__no_commit(
         token_count=0,
         message_type=MessageType.ASSISTANT,
         response_status=RunStatus.RUNNING,
-        # A child runs on its spawner's model
         model_display_name=parent.model_display_name,
     )
     session.add(response)
     session.flush()
     question.latest_child_message_id = response.id
     if delivers_result:
-        # Results go to the spawner, whichever agent started this run.
         session.add(
             ChatInput(
                 recipient_session_id=creation_response.chat_session_id,
@@ -992,6 +1040,7 @@ def read_response_steps(response: ChatMessage) -> list[StepRecord]:
                     status=tool.operation_status,
                     result=result.model_copy(deep=True) if result is not None else None,
                     display_name=tool.display_name,
+                    executed_arguments=tool.executed_arguments,
                 )
         steps.append(step)
     if any(tool.result is not None for tool in tools.values()):
@@ -1017,7 +1066,6 @@ def _invoking_message_id(invocation: ToolCall) -> str:
 
 
 def _accepted_inputs(messages: list[UserMessage]) -> list[AcceptedChatInput]:
-    # A picked skill's message is saved with the input that picked it.
     skills = {message.id: message for message in messages if is_input_context(message)}
     inputs: list[AcceptedChatInput] = []
     for message in messages:
@@ -1029,6 +1077,9 @@ def _accepted_inputs(messages: list[UserMessage]) -> list[AcceptedChatInput]:
         mentions = recorded_mentions(message)
         skill_messages: list[PickedSkillMessage] = []
         for mention in mentions:
+            # An integration's message is built from its record on load.
+            if not isinstance(mention, RecordedSkillMention):
+                continue
             skill = skills.get(
                 skill_message_id(message.id, mention.version_id, mention.path)
             )
@@ -1201,6 +1252,11 @@ def write_response_items(
             tool.operation_status = execution.status if execution is not None else None
             if execution is not None:
                 tool.display_name = execution.display_name
+                tool.executed_arguments = (
+                    sanitize_json_like(execution.executed_arguments)
+                    if execution.executed_arguments is not None
+                    else None
+                )
             if (step_index, stored_call_id) not in stored_tools:
                 response_tools.append(tool)
             db_session.add(tool)
@@ -1254,7 +1310,6 @@ def read_response_status__no_commit(
             str(ancestor.id)
             for ancestor in agent_ancestor_chain(response.session_id, ancestors)[1:]
         ]
-    # A continued run can belong to a later turn than its invocation.
     root_message_id = (
         ownership_root_id(session, response_id)
         if any(
@@ -1401,6 +1456,49 @@ def read_suspended_response_replay(
     )
 
 
+def _stored_integration_kinds(
+    response: ResponseRecord, db_session: Session
+) -> dict[tuple[str, str], IntegrationKind]:
+    """The stored kind of the integration of each result, by (message ID,
+    call ID), that was saved before results carried their integration's kind,
+    so the chat shows it as it showed it live."""
+    unkinded: dict[tuple[str, str], int] = {}
+    unread = [response]
+    while unread:
+        current = unread.pop()
+        unread.extend(current.child_runs)
+        for step in current.steps:
+            for call_id, call_execution in step.tools.items():
+                details = (
+                    call_execution.result.details
+                    if call_execution.result is not None
+                    else None
+                )
+                if (
+                    step.message.id is not None
+                    and isinstance(details, CustomToolCallSummary)
+                    and details.integration_kind is None
+                    and details.integration_id is not None
+                ):
+                    unkinded[(step.message.id, call_id)] = details.integration_id
+    if not unkinded:
+        return {}
+    kinds = dict(
+        db_session.execute(
+            select(Integration.id, Integration.kind).where(
+                Integration.id.in_(set(unkinded.values()))
+            )
+        )
+        .tuples()
+        .all()
+    )
+    return {
+        key: kinds[integration_id]
+        for key, integration_id in unkinded.items()
+        if integration_id in kinds
+    }
+
+
 def read_response_replay_data(
     execution: ChatExecutionRecord,
     tool_calls: Mapping[int, ToolCall],
@@ -1429,8 +1527,6 @@ def read_response_replay_data(
         reference.record_id: reference for reference in execution.tool_records
     }
     accepted: set[tuple[str, str]] = set()
-    # The runs whose records the replay shows: background agents' runs, which
-    # agent tools start, show elsewhere.
     run_ids: list[str] = []
     pending = [(execution.response, True)]
     while pending:
@@ -1464,6 +1560,8 @@ def read_response_replay_data(
     ):
         raise ValueError("Tool replay reference is not part of this response")
 
+    kinds = _stored_integration_kinds(execution.response, db_session)
+
     # The session replay prefetches these tool calls' search docs; load them
     # only for calls that do not have them yet, in one query.
     unloaded_ids = [
@@ -1485,12 +1583,14 @@ def read_response_replay_data(
         ]
         for document in search_docs:
             documents.setdefault(document.document_id, document)
-        tools[(reference.message_id, reference.tool_call_id)] = ToolReplayData(
+        key = (reference.message_id, reference.tool_call_id)
+        tools[key] = ToolReplayData(
             tool_id=tool.tool_id,
             search_docs=search_docs,
+            integration_kind=kinds.get(key),
         )
-    # A running response's requests reach the client through its stream.
     approvals: dict[tuple[str, str], list[SavedToolApproval]] = {}
+    questions: dict[tuple[str, str], list[SavedToolQuestion]] = {}
     status = execution.response.status
     shows_requests = (
         show_requests or status.is_terminal or status == RunStatus.SUSPENDED
@@ -1499,38 +1599,35 @@ def read_response_replay_data(
         for run_id in run_ids:
             for request in chat_approvals.requests.get(int(run_id), []):
                 approvals.setdefault((run_id, request.tool_call_id), []).append(request)
-    # Only the root run asks questions.
-    questions = (
-        {
-            (execution.response.run_id, question.tool_call_id): question
-            for question in chat_approvals.questions.get(root.id, [])
-        }
-        if accepted and (status.is_terminal or status == RunStatus.SUSPENDED)
-        else {}
-    )
-    # Background agents wait independently of this response's status; the
-    # runs whose records the response shows are left out.
-    agent_approvals: dict[tuple[str, str], list[AgentToolApproval]] = {}
+            for question in chat_approvals.questions.get(int(run_id), []):
+                questions.setdefault((run_id, question.tool_call_id), []).append(
+                    question
+                )
+    # Background agents wait independently of this response's status, and
+    # their requests show on the call that started them; the runs whose
+    # records the response shows are left out.
     if starts_agents:
         for agent_response_id, anchor_call_id in chat_approvals.started_runs.get(
             root.id, []
         ):
             if str(agent_response_id) in run_ids:
                 continue
-            agent_approvals.setdefault((str(root.id), anchor_call_id), []).extend(
-                AgentToolApproval(
-                    approval=request,
-                    agent_name=chat_approvals.agent_names.get(agent_response_id, ""),
-                )
+            named = {"agent_name": chat_approvals.agent_names[agent_response_id]}
+            anchor = (str(root.id), anchor_call_id)
+            approvals.setdefault(anchor, []).extend(
+                request.model_copy(update=named)
                 for request in chat_approvals.requests.get(agent_response_id, [])
             )
-        for shown in agent_approvals.values():
-            shown.sort(key=lambda agent: (agent.approval.created_at, agent.approval.id))
+            questions.setdefault(anchor, []).extend(
+                question.model_copy(update=named)
+                for question in chat_approvals.questions.get(agent_response_id, [])
+            )
+        for shown in [*approvals.values(), *questions.values()]:
+            shown.sort(key=lambda request: (request.created_at, request.id))
     return ResponseReplayData(
         tools=tools,
         documents=documents,
         approvals=approvals,
-        agent_approvals=agent_approvals,
         questions=questions,
     )
 
@@ -1538,11 +1635,10 @@ def read_response_replay_data(
 def load_chat_approvals(
     db_session: Session, chat_session_id: UUID, response_ids: Collection[int]
 ) -> ChatApprovals:
-    """The approval requests of `response_ids` and of the runs that they
-    started, directly or through the runs they started, and the questions of
-    `response_ids`, for the replays of those responses. Requests and
-    questions always belong to the root chat session; a chat without them
-    reads nothing else."""
+    """The approval requests and questions of `response_ids` and of the runs
+    that they started, directly or through the runs they started, for the
+    replays of those responses. Requests and questions always belong to the
+    root chat session; a chat without them reads nothing else."""
     approvals = ChatApprovals()
     if not response_ids:
         return approvals
@@ -1552,12 +1648,7 @@ def load_chat_approvals(
             exists().where(QuestionRequest.chat_session_id == chat_session_id),
         )
     ).one()
-    if has_questions:
-        for question in get_response_question_requests(db_session, response_ids):
-            approvals.questions.setdefault(question.chat_message_id, []).append(
-                SavedToolQuestion.model_validate(question)
-            )
-    if not has_approvals:
+    if not (has_approvals or has_questions):
         return approvals
     question = aliased(ChatMessage)
     started = (
@@ -1582,41 +1673,115 @@ def load_chat_approvals(
         .where(child.id > started.c.response_id)
     )
     started_runs = db_session.execute(
-        select(started.c.response_id, started.c.root_id, started.c.anchor_call_id)
-    ).all()
-    rows = db_session.execute(
         select(
-            ApprovalRequest,
-            ChatMessage.chat_session_id,
+            started.c.response_id,
+            started.c.root_id,
+            started.c.anchor_call_id,
             ChatSession.agent_name,
-            Integration.kind,
-            Integration.name,
         )
-        .join(ChatMessage, ChatMessage.id == ApprovalRequest.chat_message_id)
+        .join(ChatMessage, ChatMessage.id == started.c.response_id)
         .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
-        .outerjoin(Integration, Integration.id == ApprovalRequest.integration_id)
-        .where(
-            ApprovalRequest.chat_session_id == chat_session_id,
-            ApprovalRequest.chat_message_id.in_(
-                {*response_ids, *(run.response_id for run in started_runs)}
-            ),
-        )
-        .order_by(ApprovalRequest.created_at, ApprovalRequest.id)
     ).all()
-    for request, session_id, agent_name, integration_kind, app_name in rows:
-        approvals.requests.setdefault(request.chat_message_id, []).append(
-            SavedToolApproval.model_validate(request).model_copy(
-                update={"integration_kind": integration_kind, "app_name": app_name}
+    run_ids = {*response_ids, *(run.response_id for run in started_runs)}
+    question_rows = (
+        get_response_question_requests(db_session, run_ids) if has_questions else []
+    )
+    rows = (
+        db_session.execute(
+            select(
+                ApprovalRequest,
+                Integration.kind,
+                Integration.name,
+                IntegrationAction.key,
+            )
+            .outerjoin(Integration, Integration.id == ApprovalRequest.integration_id)
+            .outerjoin(
+                IntegrationAction,
+                IntegrationAction.id == ApprovalRequest.integration_action_id,
+            )
+            .where(
+                ApprovalRequest.chat_session_id == chat_session_id,
+                ApprovalRequest.chat_message_id.in_(run_ids),
+            )
+            .order_by(ApprovalRequest.created_at, ApprovalRequest.id)
+        ).all()
+        if has_approvals
+        else []
+    )
+    waiting_calls = _waiting_program_calls(
+        db_session,
+        {
+            *(request.chat_message_id for request, *_ in rows),
+            *(question.chat_message_id for question in question_rows),
+        },
+    )
+    for question in question_rows:
+        approvals.questions.setdefault(question.chat_message_id, []).append(
+            SavedToolQuestion.model_validate(question).model_copy(
+                update={"waiting_call": waiting_calls.get(str(question.id))}
             )
         )
-        if session_id != chat_session_id:
-            approvals.agent_names[request.chat_message_id] = agent_name or ""
-    for response_id, root_id, anchor_call_id in started_runs:
-        if response_id in approvals.requests:
+    for request, integration_kind, app_name, key in rows:
+        approvals.requests.setdefault(request.chat_message_id, []).append(
+            SavedToolApproval.model_validate(request).model_copy(
+                update={
+                    "integration_kind": integration_kind,
+                    "action_key": key,
+                    "app_name": app_name,
+                    "waiting_call": waiting_calls.get(str(request.id)),
+                }
+            )
+        )
+    for response_id, root_id, anchor_call_id, agent_name in started_runs:
+        if response_id in approvals.requests or response_id in approvals.questions:
             approvals.started_runs.setdefault(root_id, []).append(
                 (response_id, anchor_call_id)
             )
+            approvals.agent_names[response_id] = agent_name or ""
     return approvals
+
+
+# The code cells of a parked response's checkpoint.
+_SAVED_CODE_CELLS = TypeAdapter(list[SavedCodeCell])
+
+
+def _waiting_program_calls(
+    db_session: Session, response_ids: Collection[int]
+) -> dict[str, CodeModeCall]:
+    """The program call that each request of a parked response waits on, by
+    request ID, as the parked cell recorded it. It reads only the parked code
+    cells. A checkpoint that this version cannot read names no call, so its
+    requests show on the program; resuming it fails with the update message
+    (`chat/restoration.py:restore_chat_agent`)."""
+    calls: dict[str, CodeModeCall] = {}
+    if not response_ids:
+        return calls
+    for saved in db_session.scalars(
+        select(
+            ChatResponseCheckpoint.state["progress"]["feature_state"]["code_cells"]
+        ).where(ChatResponseCheckpoint.chat_message_id.in_(response_ids))
+    ):
+        if saved is None:
+            continue
+        try:
+            cells = _SAVED_CODE_CELLS.validate_python(saved)
+        except ValidationError:
+            continue
+        for cell in cells:
+            by_index = {record.call.index: record.call for record in cell.calls}
+            # A call keeps the IDs of its earlier requests, such as the forms
+            # of its earlier rounds.
+            for call in by_index.values():
+                for request_id in (
+                    *([call.approval_id] if call.approval_id else []),
+                    *call.question_request_ids,
+                ):
+                    calls[request_id] = call
+            for index, nested in cell.requests.items():
+                call = by_index.get(index)
+                if call is not None:
+                    calls[nested.request.request_id] = call
+    return calls
 
 
 def waiting_approval_reply_ids(db_session: Session, chat_session_id: UUID) -> set[int]:
@@ -1636,21 +1801,8 @@ def waiting_approval_reply_ids(db_session: Session, chat_session_id: UUID) -> se
             ),
         )
     ).one()
-    # Only root responses ask, so a waiting question's response is a reply.
-    asking = (
-        set(
-            db_session.scalars(
-                select(QuestionRequest.chat_message_id).where(
-                    QuestionRequest.chat_session_id == chat_session_id,
-                    QuestionRequest.outcome.is_(None),
-                )
-            )
-        )
-        if questions_wait
-        else set()
-    )
-    if not approvals_wait:
-        return asking
+    if not (approvals_wait or questions_wait):
+        return set()
     approvals = load_chat_approvals(
         db_session,
         chat_session_id,
@@ -1665,13 +1817,13 @@ def waiting_approval_reply_ids(db_session: Session, chat_session_id: UUID) -> se
         response_id
         for response_id, requests in approvals.requests.items()
         if any(request.decision is None for request in requests)
+    } | {
+        response_id
+        for response_id, questions in approvals.questions.items()
+        if any(question.outcome is None for question in questions)
     }
-    return (
-        asking
-        | waiting
-        | {
-            root_id
-            for root_id, runs in approvals.started_runs.items()
-            if any(run_id in waiting for run_id, _ in runs)
-        }
-    )
+    return waiting | {
+        root_id
+        for root_id, runs in approvals.started_runs.items()
+        if any(run_id in waiting for run_id, _ in runs)
+    }

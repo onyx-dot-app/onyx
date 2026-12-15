@@ -86,8 +86,6 @@ export function RetrievalBody({
   );
 
   return (
-    // 0.25rem between the queries, "Read" and the results, and between the
-    // labels in each row.
     <Section alignItems="stretch" gap={1} height="auto">
       {!compact &&
         (queries.length > 0 ? (

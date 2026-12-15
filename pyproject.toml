@@ -48,7 +48,7 @@ backend = [
     "fastapi-users==15.0.4",
     "fastapi-users-db-sqlalchemy==7.0.0",
     "fastapi-limiter==0.1.6",
-    "fastmcp==3.4.10",
+    "fastmcp==4.2.6",
     "google-api-python-client==2.86.0",
     "google-auth-oauthlib==1.4.0",
     "google-cloud-storage>=3.0.0,<4.0.0",
@@ -63,6 +63,8 @@ backend = [
     # "gpt4all==2.0.2",
     "docker==7.1.0",
     "httpx[http2]==0.28.1",
+    # The MCP SDK (mcp 2.x) sends through httpx2; Onyx hands it guarded clients.
+    "httpx2==2.17.1",
     "httpx-oauth==0.15.1",
     "jira==3.10.5",
     "kubernetes==31.0.0",
@@ -74,7 +76,7 @@ backend = [
     # backend/onyx/file_processing/extract_file_text.py and what impacts
     # updating might have on this behavior.
     "markitdown[pdf, docx, pptx, xlsx, xls]==0.1.7",
-    "mcp[cli]==1.30.0",
+    "mcp[cli]==2.3.0",
     "msal==1.37.0",
     "msoffcrypto-tool==6.0.0",
     "Office365-REST-Python-Client==2.6.2",
@@ -82,11 +84,12 @@ backend = [
     # NOTE: This is frozen to avoid https://foss.heptapod.net/openpyxl/openpyxl/-/issues/2147
     "openpyxl==3.0.10",
     "opensearch-py==3.2.0",
+    "ldap3==2.9.1",
     # libpass is the maintained drop-in fork of passlib (same `passlib.*`
     # import namespace). passlib 1.7.4 is unmaintained and imports the stdlib
     # `crypt` module, which was removed in Python 3.13.
     "libpass==1.9.3",
-    "playwright==1.65.2",
+    "playwright==1.66.0",
     "psutil==7.1.3",
     "psycopg2-binary==2.9.10",
     "puremagic==1.28",
@@ -137,6 +140,7 @@ backend = [
     "opentelemetry-proto>=1.42.1",
     "python3-saml==1.15.0",
     "xmlsec==1.3.17",
+    "smbprotocol==1.16.1",
 ]
 
 # Dev tools
@@ -187,7 +191,7 @@ dev = [
 # One-tool groups, installed with `--only-group` by the pre-commit hooks: each
 # tool comes from hash-verified uv.lock artifacts without a full project sync,
 # and each pin below is the only one in the repo.
-ods = ["onyx-devtools[audit]==0.13.22"]
+ods = ["onyx-devtools[audit]==0.13.23"]
 ruff = ["ruff==0.16.1"]
 zizmor = ["zizmor==1.25.2"]
 
@@ -198,6 +202,15 @@ prek = ["prek==0.5.10"]
 
 # Enterprise Edition features
 ee = ["posthog==7.91.4"]
+
+# Kerberos for the Windows file share connector. gssapi and krb5 have no Linux
+# wheels: they compile against the MIT Kerberos headers (libkrb5-dev). Kept OUT
+# of default-groups so a normal `uv sync` needs no system library. The backend
+# image installs it. Opt in with `uv sync --group kerberos`.
+kerberos = [
+    "gssapi==1.12.0",
+    "krb5==0.10.0",
+]
 
 # Locust load-test runtime (the tools/loadtest/ project). Kept OUT of default-groups
 # so a normal `uv sync` doesn't pull locust's heavy gevent/flask/socketio tree.
@@ -377,6 +390,8 @@ extend-immutable-calls = [
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "dataclasses.dataclass".msg = "Use a Pydantic BaseModel."
+"onyx.integrations.models.LinkValue".msg = "Import LinkValue from onyx.db.enums."
+"onyx.tools.tool_implementations.api_app.openapi_parsing.resolve_ref".msg = "Use onyx.utils.json_pointer.resolve_ref."
 
 [tool.ruff.lint.isort]
 known-first-party = ["onyx", "ee", "tests", "shared_configs", "model_server"]
@@ -389,7 +404,7 @@ known-first-party = ["onyx", "ee", "tests", "shared_configs", "model_server"]
 # Tests use asserts, mock credentials, and lots of patterns the bandit rules
 # flag as suspicious. Disable the full S rule set in tests.
 "backend/tests/**" = ["S"]
-# S101 (`assert`) applies to application code only: backend/AGENTS.md "Key Rules".
+# S101 (`assert`) applies to application code only: backend/AGENTS.md, "Code".
 # `python -O` removes asserts, and a failed one gives the caller no useful error.
 # Write an explicit check that raises:
 #   - Type narrowing:   `if x is None: raise RuntimeError("why x is always set")`
@@ -408,7 +423,7 @@ known-first-party = ["onyx", "ee", "tests", "shared_configs", "model_server"]
 # Vendored sandbox scripts use stdlib dataclasses.
 "backend/onyx/skills/builtin/**" = ["TID251"]
 # Docs site tooling (documentation/scripts, documentation/audit), imported with the
-# docs. format_docs.py is one long line-by-line formatter; leave its shape alone.
+# docs.
 "documentation/**" = ["C901", "PERF401", "ARG001"]
 # Ops and developer scripts run by humans (kubectl exec payloads, one-off
 # data dumps, manual tenant cleanup) commonly use `/tmp/...` script payloads,
@@ -468,9 +483,6 @@ known-first-party = ["onyx", "ee", "tests", "shared_configs", "model_server"]
 "backend/onyx/server/manage/users.py" = ["C901"] # 22
 "backend/onyx/server/manage/voice/websocket_api.py" = ["C901"] # 29
 "backend/onyx/server/query_and_chat/session_loading.py" = ["C901"] # 42
-"backend/onyx/skills/builtin/gmail/gmail_api.py" = ["C901"] # 23
-"backend/onyx/skills/builtin/google-drive/gdrive_api.py" = ["C901"] # 26
-"backend/onyx/skills/builtin/notion/notion_api.py" = ["C901"] # 28
 "backend/onyx/skills/ingest_from_github.py" = ["C901"] # 27
 "backend/onyx/tools/tool_constructor.py" = ["C901"] # 40
 "backend/onyx/tools/tool_implementations/search/search_tool.py" = ["C901"] # 25

@@ -147,7 +147,6 @@ export default function NRFChrome() {
         </div>
       )}
 
-      {/* Footer — bottom-center, transparent background */}
       <footer
         ref={setFooter}
         className="absolute bottom-0 start-0 w-full z-10 flex flex-row justify-center items-center gap-2 px-2 pb-2 pointer-events-auto"

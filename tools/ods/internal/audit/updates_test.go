@@ -56,8 +56,31 @@ func TestUpdateDeadlinesSurviveRetriesAndNewReleases(t *testing.T) {
 	if _, err := ObserveUpdate(policy, "157.0.1.3", "156.0.0.0", now.Add(96*time.Hour)); err == nil {
 		t.Fatal("minimum decreased")
 	}
-	if _, err := ObserveUpdate(policy, "157.0.1.1", "", now.Add(96*time.Hour)); err == nil {
-		t.Fatal("upstream rollback accepted")
+}
+
+func TestUpstreamRollbackForgetsWithdrawnReleases(t *testing.T) {
+	now := time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
+	policy, err := ObserveUpdate(PackageUpdates{}, "159.0.1.1", "158.0.0.0", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy, err = ObserveUpdate(policy, "160.0.1.1", "", now.Add(24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy, err = ObserveUpdate(policy, "159.0.1.1", "", now.Add(48*time.Hour))
+	if err != nil {
+		t.Fatalf("upstream rollback rejected: %v", err)
+	}
+	if _, ok := policy.Releases["160.0.1.1"]; ok {
+		t.Fatalf("withdrawn release kept: %+v", policy.Releases)
+	}
+	if !policy.Releases["159.0.1.1"].Equal(now) {
+		t.Fatalf("first observation lost: %+v", policy.Releases)
+	}
+	status, err := CheckUpdate("example", "159.0.1.1", policy, now.Add(120*time.Hour))
+	if err != nil || status.Blocking {
+		t.Fatalf("withdrawn release set a deadline: %+v %v", status, err)
 	}
 }
 

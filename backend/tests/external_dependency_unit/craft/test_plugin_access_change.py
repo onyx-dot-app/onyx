@@ -18,7 +18,6 @@ from onyx.db.models import (
     User__UserGroup,
     UserGroup,
 )
-from onyx.db.permissions import recompute_user_permissions__no_commit
 from onyx.db.plugin import (
     PluginAccessChange,
     PluginAccessMode,
@@ -46,8 +45,7 @@ def _manager_of(db_session: Session, group: UserGroup) -> User:
         User__UserGroup(user_id=manager.id, user_group_id=group.id, is_manager=True)
     )
     db_session.flush()
-    recompute_user_permissions__no_commit(manager.id, db_session)
-    db_session.refresh(manager)
+    db_session.refresh(manager, ["effective_permissions", "is_group_manager"])
     return manager
 
 
@@ -91,6 +89,10 @@ def _group_row(
     [
         ("admin", False, None),
         ("admin", True, None),
+        # Group settings need organization-wide MANAGE_PLUGINS.
+        ("manager", True, OnyxErrorCode.INSUFFICIENT_PERMISSIONS),
+        ("manager", False, OnyxErrorCode.INSUFFICIENT_PERMISSIONS),
+        ("manager_shared_outside", False, OnyxErrorCode.INSUFFICIENT_PERMISSIONS),
     ],
 )
 def test_group_install_setting_rules(
@@ -106,6 +108,13 @@ def test_group_install_setting_rules(
     else:
         actor = _manager_of(db_session, group)
     skill = make_skill(db_session, is_public=published, author_user_id=actor.id)
+    if actor_kind == "manager_shared_outside":
+        share_plugin_with_user(
+            db_session,
+            skill.id,
+            make_user(db_session, standard_account=True).id,
+            SkillSharePermission.VIEWER,
+        )
 
     if expected is None:
         apply_plugin_access_change__no_commit(

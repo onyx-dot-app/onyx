@@ -13,9 +13,7 @@ from onyx.server.features.suggested_questions.config import (
 
 
 class QuestionKind(StrEnum):
-    # A connector document: a row in the `document` table.
     DOCUMENT = "document"
-    # A chat or project upload: a row in the `user_file` table.
     USER_FILE = "user_file"
 
 
@@ -32,7 +30,6 @@ class RefreshReason(StrEnum):
 
     # The company never had a pool run and its first documents arrived.
     FIRST_RUN = "first_run"
-    # A person who opened the chat is short of shared questions.
     PERSON_SHORT = "person_short"
 
 
@@ -56,7 +53,6 @@ class CandidateDocument(BaseModel):
 class WrittenQuestion(BaseModel):
     """One question as the writing call returns it, before any check."""
 
-    # 1-based number of the passage it was written from.
     passage: int
     question: str
     # None fits every use case: "any", a missing value, or a value the model
@@ -97,7 +93,6 @@ class PoolQuestion(BaseModel):
     text: str
     kind: QuestionKind
     document_id: str
-    # DocumentSource.USER_FILE for uploads.
     source_type: DocumentSource
     # Position of the source document in the search test, 0 is first.
     search_position: int = Field(ge=0)
@@ -118,7 +113,6 @@ class QuestionPool(BaseModel):
     version: int = 1
     # Start times of recent pool runs, oldest first, for the rate limits.
     runs: list[datetime] = Field(default_factory=list)
-    # Indexed documents counted at the start of the last run.
     docs_at_last_run: int = 0
     questions: list[PoolQuestion] = Field(default_factory=list)
 
@@ -151,13 +145,10 @@ class UserRecord(BaseModel):
 
     # Ids of questions the person clicked, oldest first.
     used: list[str] = Field(default_factory=list)
-    # The last time the person opened the chat, with any agent.
     last_seen_at: datetime | None = None
     # Start times of recent top-up runs for this person, oldest first.
     topups: list[datetime] = Field(default_factory=list)
-    # The private shelf: questions about documents granted to this person.
     questions: list[PoolQuestion] = Field(default_factory=list)
-    # When a chat open last asked for a run for this person.
     requested_at: datetime | None = None
 
     def record_topup(self, started_at: datetime, window: timedelta) -> "UserRecord":
@@ -169,7 +160,6 @@ class UserRecord(BaseModel):
 
 class SuggestionsState(StrEnum):
     READY = "ready"
-    # A run for this person was asked for moments ago: check again soon.
     PREPARING = "preparing"
     # The person cannot open any indexed document yet.
     NO_DOCUMENTS = "no_documents"

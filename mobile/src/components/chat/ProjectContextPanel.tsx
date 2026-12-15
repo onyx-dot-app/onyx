@@ -16,7 +16,6 @@ interface ProjectContextPanelProps {
   isLoading: boolean;
 }
 
-// File management lives on the dedicated /sources/[id] screen, not here.
 export function ProjectContextPanel({
   projectId,
   details,

@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 )
 
-// reportEntry holds data for a single screenshot in the HTML template.
 type reportEntry struct {
 	Name            string
 	Status          string
@@ -24,7 +23,6 @@ type reportEntry struct {
 	HasDiff         bool
 }
 
-// reportData holds all data for the HTML template.
 type reportData struct {
 	Entries        []reportEntry
 	ChangedCount   int
@@ -114,7 +112,6 @@ func GenerateReport(results []Result, outputPath string) error {
 	return nil
 }
 
-// pngFileToDataURI reads a PNG file and returns a base64 data URI.
 func pngFileToDataURI(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -124,7 +121,6 @@ func pngFileToDataURI(path string) (string, error) {
 	return "data:image/png;base64," + encoded, nil
 }
 
-// imageToDataURI encodes an image.Image to a PNG base64 data URI.
 func imageToDataURI(img image.Image) (string, error) {
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {

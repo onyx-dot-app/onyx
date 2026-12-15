@@ -52,9 +52,22 @@ Trailing slashes on `onyxExtensionDomain` are stripped automatically.
 
 ## Development
 
-- Load unpacked extension in your browser
-- Modify files in `src` directory
-- Refresh extension in Chrome
+The popup, options, welcome, side panel and new tab pages are React pages
+built with [Opal](../../web/lib/opal), Onyx's component library. Vite builds
+them into `ui/`, which the manifest loads. The service worker, the browser
+relay and driver, and the content scripts are plain JavaScript and need no
+build.
+
+```sh
+(cd ../../web && bun install)  # also builds Opal
+bun install
+bun run build                   # or `bun run dev` to rebuild on change
+bun run typecheck
+```
+
+- Load the `extensions/chrome` folder unpacked in Chrome, after a build
+- Pages are in `src/ui`; edit them and build again
+- Refresh the extension in Chrome
 
 ### Testing managed policy locally
 

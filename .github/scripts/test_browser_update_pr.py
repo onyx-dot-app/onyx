@@ -116,6 +116,52 @@ class TaskPRTests(unittest.TestCase):
                 "",
             )
 
+    def test_publisher_adds_co_author_trailer_when_configured(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            root.mkdir()
+            remote = Path(directory) / "remote.git"
+            run(root, "git", "init", "-b", "main")
+            run(root, "git", "config", "user.name", "Test")
+            run(root, "git", "config", "user.email", "test@example.com")
+            (root / "approved.txt").write_text("before")
+            run(root, "git", "add", ".")
+            self.assertEqual(run(root, "git", "commit", "-m", "initial").returncode, 0)
+            run(root, "git", "clone", "--bare", str(root), str(remote))
+            run(root, "git", "remote", "add", "origin", str(remote))
+            run(root, "git", "fetch", "origin")
+            binaries = Path(directory) / "bin"
+            binaries.mkdir()
+            gh = binaries / "gh"
+            gh.write_text(
+                '#!/bin/sh\nif [ "$1 $2" = "pr list" ] && [ -f "$CREATED" ]; then echo 123; fi\nif [ "$1 $2" = "pr create" ]; then touch "$CREATED"; fi\nexit 0\n'
+            )
+            gh.chmod(0o755)
+            co_author = "roshan <38771624+rohoswagger@users.noreply.github.com>"
+            env = {
+                **os.environ,
+                "PATH": f"{binaries}:{os.environ['PATH']}",
+                "FILES": "approved.txt",
+                "BASE": "main",
+                "BRANCH": "auto/test",
+                "PR_TITLE": "chore: update approved file",
+                "CO_AUTHOR": co_author,
+                "TASK_NAME": "test",
+                "RUN_URL": "https://example.com/run",
+                "REPO_URL": "https://example.com/repo",
+                "GITHUB_OUTPUT": str(Path(directory) / "output"),
+                "CREATED": str(Path(directory) / "created"),
+                "DIFF_VALIDATOR": "",
+            }
+            (root / "approved.txt").write_text("after")
+            result = run(root, "bash", str(SCRIPTS / "publish-task-pr.sh"), env=env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            message = run(root, "git", "log", "-1", "--format=%B").stdout.strip()
+            self.assertEqual(
+                message,
+                f"chore: update approved file\n\nCo-authored-by: {co_author}",
+            )
+
 
 class BrowserUpdatePRTests(unittest.TestCase):
     def test_verifier_accepts_the_pre_rename_installer_path(self) -> None:
@@ -390,7 +436,6 @@ esac
             )
             run(root, "git", "fetch", "origin")
 
-            # Refuse to overwrite unrelated changes in an existing PR.
             run(root, "git", "checkout", "-b", "tamper", f"origin/{branch}")
             (root / "unexpected.txt").write_text("unexpected change")
             run(root, "git", "add", "unexpected.txt")

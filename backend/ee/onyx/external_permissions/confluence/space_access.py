@@ -136,18 +136,14 @@ def _get_cloud_space_permissions(
     for permission in space_permissions:
         subs = permission.get("subjects")
         if subs:
-            # If there are subjects, then there are explicit users or groups with access
             if email := subs.get("user", {}).get("results", [{}])[0].get("email"):
                 user_emails.add(email)
             if group_name := subs.get("group", {}).get("results", [{}])[0].get("name"):
                 group_names.add(group_name)
         else:
-            # If there are no subjects, then the permission is for everyone
             if permission.get("operation", {}).get(
                 "operation"
             ) == "read" and permission.get("anonymousAccess", False):
-                # If the permission specifies read access for anonymous users, then
-                # the space is publicly accessible
                 is_externally_public = True
 
     return ExternalAccess(
@@ -190,20 +186,17 @@ def get_all_space_permissions(
 ) -> dict[str, ExternalAccess]:
     """Get access permissions for all spaces in Confluence."""
     logger.debug("Getting space permissions")
-    # Gets all the spaces in the Confluence instance
     all_space_keys = [
         key
         for space in source_operations.list_spaces(limit=REQUEST_PAGINATION_LIMIT)
         if (key := space.get("key"))
     ]
 
-    # Gets the permissions for each space
     logger.debug("Got %s spaces from confluence", len(all_space_keys))
     space_permissions_by_space_key: dict[str, ExternalAccess] = {}
     for space_key in all_space_keys:
         space_permissions = get_space_permission(source_operations, space_key, is_cloud)
 
-        # Stores the permissions for each space
         space_permissions_by_space_key[space_key] = space_permissions
 
     return space_permissions_by_space_key

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { ConnectorSetupPage } from "@tests/e2e/admin/connector/ConnectorSetupPage";
 
@@ -7,7 +7,8 @@ import { ConnectorSetupPage } from "@tests/e2e/admin/connector/ConnectorSetupPag
  * needs a credential, the configuration and Connect stay disabled until a
  * credential is selected and the credential-bound fields (for Confluence, the
  * site URL) form a valid combination with it, and the connector checks pass.
- * Once the required fields are filled, Connect enables.
+ * While the checks are the next step, the header offers Start Checks in place
+ * of Connect. Once the required fields are filled, Connect enables.
  *
  * Confluence is the source because it needs a credential and the credential
  * endpoint stores the JSON without contacting the source, so a placeholder
@@ -18,7 +19,6 @@ import { ConnectorSetupPage } from "@tests/e2e/admin/connector/ConnectorSetupPag
 const SOURCE = "confluence";
 const WIKI_BASE = "https://example.atlassian.net/wiki";
 const OTHER_WIKI_BASE = "https://other-example.atlassian.net/wiki";
-// The non-required check the mock fails on request.
 const OPTIONAL_CHECK = "Page comments are readable";
 // The scope tab that needs no spaces, pages or query.
 const SCOPE_EVERYTHING = "Index Everything";
@@ -86,16 +86,23 @@ test.describe("Credentialed connector setup", () => {
     // credential, so index everything.
     await setupPage.selectTab(SCOPE_EVERYTHING);
     await expect(setupPage.startChecksButton).toBeEnabled({ timeout: 10_000 });
-    await expect(setupPage.createConnectorButton).toBeDisabled();
-    await setupPage.runChecks();
 
-    await expect(setupPage.createConnectorButton).toBeEnabled();
+    // The checks are the next step, so the header offers them in place of
+    // Create. Its button starts them and brings the checks card into view.
+    await expect(setupPage.createConnectorButton).toHaveCount(0);
+    await setupPage.scrollToEnd();
+    await setupPage.headerStartChecksButton.click();
+    await expect(setupPage.checksCard).toBeInViewport();
+
+    await expect(setupPage.createConnectorButton).toBeEnabled({
+      timeout: 10_000,
+    });
+    await expect(setupPage.headerStartChecksButton).toHaveCount(0);
   });
 
   test("an OAuth credential fills in its authorized site and locks it", async ({
     page,
   }) => {
-    // An OAuth-style credential names the one site it was authorized for.
     const oauthCredentialName = `Confluence OAuth Credential E2E ${Date.now()}`;
     const apiClient = new OnyxApiClient(page.request);
     const oauthCredentialId = await apiClient.createCredential(
@@ -116,7 +123,6 @@ test.describe("Credentialed connector setup", () => {
       timeout: 10_000,
     });
 
-    // A site the account was not authorized for makes it unusable.
     const siteUrl = setupPage.textField("wiki_base");
     await siteUrl.fill(OTHER_WIKI_BASE);
     await siteUrl.blur();
@@ -124,7 +130,6 @@ test.describe("Credentialed connector setup", () => {
       "Unsupported site domain"
     );
 
-    // With the site cleared, picking the account fills in its site.
     await siteUrl.fill("");
     await siteUrl.blur();
     await setupPage.selectCredential(oauthCredentialId);
@@ -165,12 +170,10 @@ test.describe("Credentialed connector setup", () => {
       "1 non-required connector check failed."
     );
 
-    // View Failed Checks closes the advisory and opens the checks card.
     await setupPage.viewFailedChecksButton.click();
     await expect(setupPage.failedChecksAdvisory).toBeHidden();
     await expect(setupPage.checkRow(OPTIONAL_CHECK)).toBeInViewport();
 
-    // Create Anyway sends the create request.
     await setupPage.createConnectorButton.click();
     const createRequest = setupPage.waitForCreateRequest();
     await setupPage.createAnywayButton.click();

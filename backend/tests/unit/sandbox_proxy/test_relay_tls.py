@@ -224,7 +224,6 @@ async def test_other_clients_never_reach_the_proxy_port(
     contexts = {
         "no client certificate": setup.client_context(None),
         "another CA": setup.client_context(setup.other_ca),
-        # From the relay CA, but not the pinned relay name.
         "wrong SAN": setup.client_context(
             setup.relay_ca, "onyx-craft-fc-client.onyx.svc"
         ),
@@ -274,7 +273,6 @@ def test_config_needs_firecracker_and_all_files(
     assert server._relay_tls_config() is None
 
     monkeypatch.setattr(server, "SANDBOX_PROXY_RELAY_TLS_PORT", 8443)
-    # pod, off, and auto with SANDBOX_BACKEND=docker.
     monkeypatch.setattr(server, "SANDBOX_FIRECRACKER_ENABLED", False)
     with pytest.raises(ValueError, match="SANDBOX_RUNTIME=firecracker or auto"):
         server._relay_tls_config()

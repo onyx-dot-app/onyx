@@ -33,14 +33,11 @@ from onyx.redis.redis_pool import TenantRedisClient, get_redis_client
 
 _API = "drive"
 _SPEED = 40.0
-# Real seconds for each second of the bench.
 _SCALE = 1 / _SPEED
 # The budget: 400 requests a second, in windows of 10 bench seconds.
 _BUDGET_PER_SECOND = 400
-# Google accepts a share of 0.25 of the budget, in any bench minute.
 _GOOGLE_SHARE = 0.25
 _GOOGLE_MINUTE = 60 * _SCALE
-# The time that a request takes, 2 bench seconds.
 _LATENCY = 2 * _SCALE
 _CONVERSION_THREADS = 32
 _RUN_SECONDS = 24.0
@@ -164,7 +161,6 @@ def test_the_budget_settles_near_the_rate_that_google_accepts(
     ] + [threading.Thread(target=group_sync), threading.Thread(target=sample)]
     for thread in threads:
         thread.start()
-    # The simulation runs for 16 bench minutes.
     stop.wait(_RUN_SECONDS)
     stop.set()
     for thread in threads:
@@ -174,8 +170,6 @@ def test_the_budget_settles_near_the_rate_that_google_accepts(
     settled = [factor for at, factor in factors if at >= settled_from]
     mean = statistics.mean(settled)
     summary = (mean, min(settled), max(settled), [at - started for at in cuts])
-    # R5 swung between 0.1 and 0.65 with a mean of 0.19. The budget now stays
-    # near Google's share of 0.25.
     assert 0.2 <= mean <= 0.32, summary
     assert min(settled) >= 0.15, summary
     assert max(settled) <= 0.4, summary
@@ -193,7 +187,6 @@ def test_the_budget_settles_near_the_rate_that_google_accepts(
     refused_share = answers.count(False) / len(answers)
     assert refused_share < 0.05, (refused_share, summary)
 
-    # Group sync gets its slots while 32 conversion threads wait for theirs.
     assert len(sync_waits) > 100
     assert statistics.median(sync_waits) < _SCALE, statistics.median(sync_waits)
     assert statistics.mean(sync_waits) * 5 < statistics.mean(conversion_waits), (
@@ -208,7 +201,6 @@ def test_the_budget_settles_near_the_rate_that_google_accepts(
 # runs 12 pod processes with 2,000 threads in all against the same Redis.
 _PODS = 12
 _THREADS_PER_POD = 2000 // _PODS
-# Google answers in buckets of 10 bench seconds.
 _GOOGLE_BUCKET = 10 * _SCALE
 _POD_RUN_SECONDS = 20.0
 # The pods import the app before they start at the same wall-clock time.
@@ -365,19 +357,13 @@ def test_2000_threads_over_12_pods_keep_the_redis_work_flat(
         "google_refused": google_refused,
     }
 
-    # About one Redis waiter for each pod and class, not one for each thread.
     assert max(queued) <= 2 * _PODS, summary
-    # The script runs stay a small multiple of the slots taken. In R6 each
-    # of 2,000 waiters tried every 1-5 s.
     assert evals / _POD_RUN_SECONDS <= 5 * taken_per_second + 50, summary
 
-    # The old behaviours hold. The budget settles near Google's share.
     settled_from = start_at + _POD_RUN_SECONDS / 2
     settled = [factor for at, factor in factors if at >= settled_from]
     assert 0.18 <= statistics.mean(settled) <= 0.36, (statistics.mean(settled), summary)
-    # No start storm: the run starts at a quarter of the budget.
     assert google_refused <= 0.1 * (google_ok + google_refused), summary
-    # Group sync gets its slots while 2,000 conversion threads wait.
     assert len(sync_waits) > 20, summary
     assert statistics.median(sync_waits) < 5 * _SCALE, statistics.median(sync_waits)
 

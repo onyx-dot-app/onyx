@@ -1,8 +1,7 @@
 # Codex's skills instructions, adapted to chat: SKILL.md comes from the read
 # tool, and a skill's other files reach the sandbox only through the load
 # tool. The steps address the agent that reads the catalog, which can be a
-# Deep Research research agent, and name the skill tools as that agent calls
-# them.
+# subagent, and name the skill tools as that agent calls them.
 SKILLS_CATALOG_PROMPT = """<skills_instructions>
 ## Skills
 A skill is a set of instructions provided through a `SKILL.md` source. Below \
@@ -15,7 +14,7 @@ description.
 description). Read a skill's `SKILL.md` with `{read_tool}`. If the \
 list says that skills were omitted, call `{list_tool}` to see all \
 of them.
-- Trigger rules: If the user names a skill (with `@` or plain text) OR the \
+- Trigger rules: If the user names a skill (with `/` or plain text) OR the \
 task clearly matches a skill's description shown above, you must use that \
 skill for that turn. A skill the user picked for a message follows that \
 message in a <skill> block. Multiple mentions mean use them all. Do not carry \
@@ -73,6 +72,15 @@ MENTIONED_SKILL_PROMPT = """<skill>
 <name>{name}</name>
 {instructions}
 </skill>"""
+
+# Built from the record each time history loads. It names the integration's
+# tool name prefixes, which code mode also uses as namespaces, and no search
+# function: that name depends on the model's tool family.
+MENTIONED_INTEGRATION_PROMPT = """<integration>
+<name>{name}</name>
+The user picked this integration for the message above. Use its tools for \
+this request. Their names start with {prefixes}.{namespace}
+</integration>"""
 
 # Saved with the message, so it names no tool: the model that reads it can
 # have another tool family.

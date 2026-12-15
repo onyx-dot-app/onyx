@@ -39,7 +39,6 @@ function renderSvg(
   return svg;
 }
 
-// Stroke width in viewBox units on the stroked element or the nearest ancestor that sets it.
 function strokeWidths(svg: SVGSVGElement): number[] {
   return Array.from(svg.querySelectorAll("[stroke]"))
     .filter((el) => el.getAttribute("stroke") !== "none")

@@ -30,11 +30,6 @@ from shared_configs.contextvars import (
 EMBEDDING_DIM = 128
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def make_chunk(
     doc_id: str,
     chunk_id: int = 0,
@@ -103,11 +98,6 @@ def make_indexing_metadata(
             for doc_id, old, new in zip(doc_ids, old_counts, new_counts, strict=True)
         }
     )
-
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture(scope="module")

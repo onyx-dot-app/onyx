@@ -3,6 +3,9 @@ import { AdminIntegrationsPage } from "@tests/e2e/pages/AdminIntegrationsPage";
 
 export type CustomizeTab = "Plugins" | "Skills" | "Integrations";
 
+/** The filter row of a tab: Discover, or only what the user created. */
+export type CatalogFilter = "discover" | "mine";
+
 /** The member Customize page: /app/customize/plugins, /skills and
  * /integrations. */
 export class CustomizePage {
@@ -11,12 +14,28 @@ export class CustomizePage {
 
   constructor(page: Page) {
     this.page = page;
-    this.searchInput = page.getByLabel("Search", { exact: true });
+    // Each tab names its search: "Search skills", "Search plugins", ….
+    this.searchInput = page.getByRole("searchbox", {
+      name: /^Search (skills|plugins|integrations)$/,
+    });
   }
 
-  async goto(tab: CustomizeTab = "Plugins"): Promise<void> {
-    await this.page.goto(`/app/customize/${tab.toLowerCase()}`);
-    await expect(this.page.getByLabel("admin-page-title")).toHaveText(tab);
+  /** The tab's page title. The labelled title block also holds the
+   * description, so match the heading. */
+  title(tab: CustomizeTab): Locator {
+    return this.page.getByRole("heading", { level: 1, name: tab, exact: true });
+  }
+
+  /** Opens a tab on a filter. Discover leaves out what the user created;
+   * "mine" (Created by you) shows only that. */
+  async goto(
+    tab: CustomizeTab = "Plugins",
+    filter: CatalogFilter = "discover"
+  ): Promise<void> {
+    await this.page.goto(
+      `/app/customize/${tab.toLowerCase()}${filter === "mine" ? "?filter=mine" : ""}`
+    );
+    await expect(this.title(tab)).toBeVisible();
   }
 
   /** Opens a tab and waits for its list, so a next click does not race the
@@ -27,7 +46,7 @@ export class CustomizePage {
       new RegExp(`/app/customize/${tab.toLowerCase()}$`)
     );
     // The URL changes before the page renders; the title shows the new tab.
-    await expect(this.page.getByLabel("admin-page-title")).toHaveText(tab);
+    await expect(this.title(tab)).toBeVisible();
     await expect(this.searchInput).toBeVisible();
   }
 
@@ -40,24 +59,25 @@ export class CustomizePage {
     await expect(this.page).toHaveURL(/\/app\/customize\/skills$/);
   }
 
-  /** The installed items of a tab, by group; the sidebar's View all. */
-  async openInstalled(tab: CustomizeTab): Promise<void> {
-    await this.page.goto(`/app/customize/${tab.toLowerCase()}/installed`);
-    await expect(this.page.getByLabel("admin-page-title")).toHaveText(tab);
-  }
-
-  async expectSkillInGroup(name: string, group: string): Promise<void> {
+  /** The user's own item is under Created by you, and not on Discover.
+   * Ends on Created by you. */
+  async expectCreatedByYou(tab: CustomizeTab, name: string): Promise<void> {
+    await this.goto(tab);
+    await this.search(name);
+    // The loaded list has no match; the loader would pass the count check.
     await expect(
-      this.page
-        .getByRole("region", { name: group })
-        .getByText(name, { exact: true })
+      this.page.getByRole("button", { name: "Clear search", exact: true })
     ).toBeVisible();
+    await expect(this.skillRow(name)).toHaveCount(0);
+    await this.goto(tab, "mine");
+    await this.search(name);
+    await expect(this.skillRow(name)).toBeVisible();
   }
 
   /** Uninstall on the page of the user's own skill deletes it, after a
    * confirmation, and returns to the skills. */
   async deleteOwnSkillWithUninstall(name: string): Promise<void> {
-    await this.skillRow(name).click();
+    await this.cardLink(name).click();
     await expect(this.page).toHaveURL(
       /\/app\/customize\/skills\/[0-9a-f-]{36}/
     );
@@ -76,42 +96,108 @@ export class CustomizePage {
     await expect(this.page).not.toHaveURL(/[0-9a-f-]{36}/);
   }
 
+  /** The link of a catalog card's name, which opens the item's page. The
+   * sidebar's Installed list has links with the same names, so look only in
+   * the cards. */
+  cardLink(name: string): Locator {
+    return this.cards().getByRole("link", { name, exact: true });
+  }
+
+  /** The catalog's cards. The page has no landmark that holds only the
+   * catalog, and a card has no role of its own. */
+  private cards(): Locator {
+    return this.page.locator(".opal-select-card");
+  }
+
+  /** A catalog card, with its badge and controls: the card has no role of
+   * its own, so find it by its name, a link when the item has a page. */
+  private card(name: string): Locator {
+    return this.cards().filter({
+      has: this.page.getByText(name, { exact: true }),
+    });
+  }
+
   skillRow(name: string): Locator {
-    return this.page.getByRole("button", { name: `Open ${name}`, exact: true });
+    return this.card(name);
   }
 
-  /** An integration's card in the catalog or the Installed view. */
+  /** An integration's card in the catalog. */
   integrationRow(name: string): Locator {
-    return this.page.getByRole("button", { name: `Open ${name}`, exact: true });
+    return this.card(name);
   }
 
-  /** The + of a catalog card: it installs, or opens the page to sign in. */
-  integrationAddButton(name: string): Locator {
-    return this.integrationRow(name).getByRole("button", {
-      name: `Add ${name}`,
+  /** Connect on a catalog card: it turns the integration on and signs in
+   * when the integration needs the user's account. */
+  connectButton(name: string): Locator {
+    return this.page.getByRole("button", {
+      name: `Connect ${name}`,
       exact: true,
     });
   }
 
-  /** Waits for a member's state of an integration: installed ones are in
-   * the Installed view; ones to install or sign in to are catalog cards with
-   * a +; ones the user cannot use are not shown. Ends on the catalog with
-   * the same search. */
+  /** The "…" of an installed skill or plugin card, with Uninstall. */
+  moreButton(name: string): Locator {
+    return this.page.getByRole("button", {
+      name: `More for ${name}`,
+      exact: true,
+    });
+  }
+
+  /** The "…" of an integration card, with Disconnect and Delete. */
+  integrationMenuButton(name: string): Locator {
+    return this.page.getByRole("button", {
+      name: `More actions for ${name}`,
+      exact: true,
+    });
+  }
+
+  private disconnectMenuItem(): Locator {
+    return this.page.getByRole("menuitem", { name: "Disconnect", exact: true });
+  }
+
+  /** Whether the "…" menu of an integration card has Disconnect. A card
+   * with no Disconnect and no Delete has no menu. */
+  private async expectDisconnectInMenu(
+    name: string,
+    present: boolean
+  ): Promise<void> {
+    const menu = this.integrationMenuButton(name);
+    if (!present && (await menu.count()) === 0) return;
+    await menu.click();
+    await expect(this.disconnectMenuItem()).toHaveCount(present ? 1 : 0);
+    await this.page.keyboard.press("Escape");
+    await expect(this.disconnectMenuItem()).toHaveCount(0);
+  }
+
+  /** The plus of a catalog entry card: a link to the personal setup page,
+   * as is the whole card. */
+  setUpLink(name: string): Locator {
+    return this.integrationRow(name).getByRole("link", {
+      name: `Set up ${name}`,
+      exact: true,
+    });
+  }
+
+  /** Waits for a member's state of an integration on the catalog, with the
+   * same words as every surface: Connected has the badge and Disconnect in
+   * the card's "…" menu; Required has the badge and its state and no
+   * Disconnect; Not connected has Connect; Not available has its reason
+   * and no action; a catalog entry that the user can set up as their own
+   * has the Set up plus; an integration the user cannot see is absent.
+   * `reason` is the card's line of a Not available card. */
   async expectIntegrationState(
     name: string,
-    state: "on" | "turn_on" | "sign_in" | "no_access"
+    state:
+      | "connected"
+      | "required"
+      | "not_connected"
+      | "not_available"
+      | "set_up"
+      | "absent",
+    reason?: string
   ): Promise<void> {
-    if (state === "on") {
-      const query = await this.searchInput.inputValue();
-      await this.openInstalled("Integrations");
-      await this.search(query);
-      await expect(this.integrationRow(name)).toBeVisible();
-      await this.goto("Integrations");
-      await this.search(query);
-      await expect(this.integrationRow(name)).toHaveCount(0);
-      return;
-    }
-    if (state === "no_access") {
+    const row = this.integrationRow(name);
+    if (state === "absent") {
       // The catalog loads after the search field shows; a failed load shows
       // no cards either, so it must not count as absent.
       await expect(
@@ -122,23 +208,96 @@ export class CustomizePage {
           exact: true,
         })
       ).toHaveCount(0);
-      await expect(this.integrationRow(name)).toHaveCount(0);
+      await expect(row).toHaveCount(0);
       return;
     }
-    await expect(this.integrationAddButton(name)).toBeVisible();
+    if (state === "not_connected") {
+      await expect(this.connectButton(name)).toBeVisible();
+      return;
+    }
+    await expect(this.connectButton(name)).toHaveCount(0);
+    if (state === "set_up") {
+      // A user who can set it up sees only Set up, not the member state.
+      await expect(this.setUpLink(name)).toBeVisible();
+      await expect(row.getByText("Not available", { exact: true })).toHaveCount(
+        0
+      );
+      return;
+    }
+    if (state === "not_available") {
+      await expect(
+        row.getByText("Not available", { exact: true })
+      ).toBeVisible();
+      await expect(
+        row.getByRole("button", { name: `Set up ${name}`, exact: true })
+      ).toHaveCount(0);
+      if (reason !== undefined)
+        await expect(row.getByText(reason, { exact: true })).toBeVisible();
+      return;
+    }
+    if (state === "connected") {
+      await expect(row.getByText("Connected", { exact: true })).toBeVisible();
+      await this.expectDisconnectInMenu(name, true);
+      return;
+    }
+    await expect(row.getByText("Required", { exact: true })).toBeVisible();
+    await this.expectDisconnectInMenu(name, false);
   }
 
-  /** Installs an integration that needs no sign-in from its catalog card. */
-  async installIntegration(name: string): Promise<void> {
+  /** The card is in a section of the catalog, such as "From Onyx". */
+  async expectInSection(name: string, section: string): Promise<void> {
+    await expect(
+      this.page
+        .getByRole("region", { name: section, exact: true })
+        .locator(".opal-select-card")
+        .filter({ has: this.page.getByText(name, { exact: true }) })
+    ).toBeVisible();
+  }
+
+  /** Connects an integration that needs no sign-in from its catalog card. */
+  async connectIntegration(name: string): Promise<void> {
     const response = this.page.waitForResponse(
       (candidate) =>
         /\/api\/integrations\/\d+\/enabled$/.test(
           new URL(candidate.url()).pathname
         ) && candidate.request().method() === "PUT"
     );
-    await this.integrationAddButton(name).click();
+    await this.connectButton(name).click();
     expect((await response).ok()).toBeTruthy();
-    await expect(this.integrationRow(name)).toHaveCount(0);
+    await this.expectIntegrationState(name, "connected");
+  }
+
+  /** Clicks Connect on a card whose sign-in runs in a new tab, and returns
+   * that tab. */
+  async startOAuthConnect(name: string): Promise<Page> {
+    const tab = this.page.context().waitForEvent("page");
+    await this.connectButton(name).click();
+    return tab;
+  }
+
+  /** Disconnects an integration from the "…" menu of its card. */
+  async disconnectIntegration(name: string): Promise<void> {
+    await this.integrationMenuButton(name).click();
+    await this.disconnectMenuItem().click();
+    await this.expectIntegrationState(name, "not_connected");
+  }
+
+  /** Install from a plugin's catalog card. */
+  async installPlugin(name: string): Promise<void> {
+    await this.page
+      .getByRole("button", { name: `Install ${name}`, exact: true })
+      .click();
+  }
+
+  /** Uninstall from the "…" menu of a plugin's catalog card. */
+  async uninstallPlugin(name: string): Promise<void> {
+    await this.moreButton(name).click();
+    await this.page
+      .getByRole("menuitem", { name: "Uninstall", exact: true })
+      .click();
+    await expect(
+      this.page.getByRole("button", { name: `Install ${name}`, exact: true })
+    ).toBeVisible();
   }
 
   async search(query: string): Promise<void> {
@@ -158,8 +317,8 @@ export class CustomizePage {
   }
 
   /** Adds a personal MCP server from the Add menu of the Integrations tab
-   * ("For me" only) and returns the new integration id. The page then shows
-   * the integration on its Overview tab. */
+   * ("For me" only) on the member route and returns the new integration id.
+   * The page then shows the integration on its Overview tab. */
   async addMcpServer(details: {
     name: string;
     url: string;
@@ -167,9 +326,7 @@ export class CustomizePage {
     oauth?: { client: { clientId: string; clientSecret: string } | null };
   }): Promise<number> {
     await this.openAddMenu();
-    await this.page
-      .getByRole("menuitem", { name: "MCP server", exact: true })
-      .click();
+    await this.page.getByRole("menuitem", { name: /^MCP server/ }).click();
     const addPage = new AdminIntegrationsPage(this.page);
     const form = addPage.addForm;
     await expect(form).toBeVisible();
@@ -183,13 +340,13 @@ export class CustomizePage {
         );
       }
     }
-    await addPage.openAdvanced();
+    await addPage.openMoreOptions();
     await expect(
       form.getByRole("combobox", { name: "Owner", exact: true })
     ).toHaveCount(0);
     const response = this.page.waitForResponse(
       (candidate) =>
-        new URL(candidate.url()).pathname === "/api/admin/integrations" &&
+        new URL(candidate.url()).pathname === "/api/integrations" &&
         candidate.request().method() === "POST"
     );
     await form.getByRole("button", { name: "Add", exact: true }).click();
@@ -203,7 +360,7 @@ export class CustomizePage {
   }
 
   async openIntegration(name: string): Promise<void> {
-    await this.integrationRow(name).click();
+    await this.cardLink(name).click();
     await expect(this.page).toHaveURL(/\/app\/customize\/integrations\/\d+/);
   }
 }

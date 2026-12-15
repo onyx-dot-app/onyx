@@ -21,13 +21,14 @@ import { InputSwitch } from "@opal/components";
 
 ## Props
 
-| Prop              | Type                         | Default     | Description                                                                       |
-| ----------------- | ---------------------------- | ----------- | --------------------------------------------------------------------------------- |
-| `checked`         | `boolean`                    | `undefined` | Controlled checked state.                                                         |
-| `defaultChecked`  | `boolean`                    | `false`     | Initial state for uncontrolled mode.                                              |
-| `onCheckedChange` | `(checked: boolean) => void` | `undefined` | Called with the new value when toggled.                                           |
-| `disabled`        | `boolean`                    | `false`     | Blocks toggling, applies muted styles, and takes the switch out of the Tab order. A disabled row (`InputHorizontal`/`InputVertical`) sets it too. |
-| `tooltip`         | `string \| RichStr`          | `undefined` | Shown on hover, in any state. A disabled row's `disabledTooltip` replaces it.     |
+| Prop              | Type                         | Default     | Description                                                                                                                                                                           |
+| ----------------- | ---------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checked`         | `boolean`                    | `undefined` | Controlled checked state.                                                                                                                                                             |
+| `defaultChecked`  | `boolean`                    | `false`     | Initial state for uncontrolled mode.                                                                                                                                                  |
+| `onCheckedChange` | `(checked: boolean) => void` | `undefined` | Called with the new value when toggled.                                                                                                                                               |
+| `disabled`        | `boolean`                    | `false`     | Blocks toggling, applies muted styles, and takes the switch out of the Tab order. A disabled row (`InputHorizontal`/`InputVertical`) sets it too.                                     |
+| `tooltip`         | `string \| RichStr`          | `undefined` | Shown on hover, in any state. A disabled row's `disabledTooltip` replaces it.                                                                                                         |
+| `loading`         | `boolean`                    | `false`     | Work behind the control is running, such as saving its value: a spinner shows on its start side, and the control stays usable. Use it, not `disabled`, for a control's own short save |
 
 All other `<button>` attributes (except `style`, `className`, `onChange`, and `type` — the switch is always `type="button"`) are forwarded.
 

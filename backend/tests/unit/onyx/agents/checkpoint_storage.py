@@ -37,7 +37,6 @@ class CheckpointStorage:
     def save(
         self, run_state: RunState, agent_state: AgentState, binding: CheckpointBinding
     ) -> str:
-        # Child responses are stored independently and resolved through the directory.
         run_state = run_state.model_copy(deep=True, update={"child_runs": []})
         response = response_record(run_state)
         with patch(
@@ -53,7 +52,6 @@ class CheckpointStorage:
                 if run_state.status == RunStatus.SUSPENDED
                 else None
             )
-        # Preserve typed result details independently, as the database column does.
         response_details: list[JsonValue] = []
         for message in [*response.input_messages, *response.messages]:
             response_details.append(

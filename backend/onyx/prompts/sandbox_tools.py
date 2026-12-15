@@ -1,8 +1,3 @@
-# Descriptions of the sandbox tools that the model reads. A description names
-# other tools by fields that SandboxTool.describe fills: `{shell}` (the
-# shape's command tool), `{write_stdin}`, `{edit}`, `{create}`, `{list}`,
-# `{materialize}` and `{replace}`.
-
 from onyx.file_store.constants import ARTIFACT_TEXT_MAX_FILE_BYTES
 from onyx.server.features.sandbox.exec_output import EXEC_CALL_OUTPUT_MAX_BYTES
 from onyx.server.features.sandbox.harness_base import (
@@ -12,6 +7,7 @@ from onyx.server.features.sandbox.harness_base import (
     ONYX_VM_FILES_ROOT,
     PROJECT_FILES_DIR,
     SEARCH_FILES_DIR,
+    TOOL_FILES_DIR,
 )
 from onyx.tools.tool_implementations.sandbox.models import (
     ARTIFACT_TEXT_MAX_ITEMS,
@@ -25,14 +21,14 @@ from onyx.tools.tool_implementations.sandbox.models import (
     READ_MAX_LINES,
 )
 
-# Where the chat's files are in the working directory
-# (tools/tool_implementations/sandbox/file_copies.py).
 CHAT_FILES_LAYOUT = (
     f"{CHAT_FILES_DIR}/ has copies of the chat's files: the user's uploads, "
     f"the project's files in {PROJECT_FILES_DIR}/ and the agent's files in "
     f"{AGENT_FILES_DIR}/. Each name starts with a short file ID. Onyx can "
     f"put back the original files at any turn, so changes in {CHAT_FILES_DIR}/ "
-    f"can be lost. Files from search results are in {SEARCH_FILES_DIR}/."
+    f"can be lost. Files from search results are in {SEARCH_FILES_DIR}/. "
+    f"Files that tools returned are in {TOOL_FILES_DIR}/; a file from the "
+    "current turn can take a moment to appear."
 )
 
 # The system prompt's last section when the turn offers sandbox tools: facts
@@ -44,6 +40,8 @@ ENVIRONMENT_SECTION = f"""
 - Working directory: {{workdir}}
 - Saved across turns: the files in the working directory, except dependency and cache folders such as node_modules and .venv.
 - Lost when the VM stops after a while without use: running commands, installed packages and files outside the working directory.
+- Python: has pandas, numpy, matplotlib, pillow, openpyxl, python-docx, python-pptx, pdfplumber and requests. Python variables end when the command that runs Python ends; files stay.
+- Fonts: none for Chinese, Japanese or Korean. That text shows as boxes in rendered images, such as charts.
 - Chat files: {CHAT_FILES_LAYOUT}
 - Long tool results: the result shows part of the text and the path of a file in the VM that holds the text.
 """.strip()
@@ -79,7 +77,6 @@ SEARCH_FILE_GUIDANCE = (
     "Excerpt: {content}"
 )
 
-# The end of an edit, write or apply_patch result that changed a chat file.
 ATTACHMENTS_NOT_SAVED_NOTE = (
     f"Onyx can put back the original files in {CHAT_FILES_DIR}/ at any turn. "
     f"Write the changed file to a path outside {CHAT_FILES_DIR}/ to keep it."
@@ -141,7 +138,6 @@ Example:
 *** End Patch
 """
 
-# The shape of Claude Code's Edit tool, which Claude models are trained on.
 EDIT_DESCRIPTION = """Performs exact string replacements in files.
 
 Usage:
@@ -153,7 +149,6 @@ Usage:
 - The user sees the change as a diff. A successful call means the change is applied; a failed one returns an error.
 """
 
-# The shape of Claude Code's Write tool.
 WRITE_DESCRIPTION = """Writes a file, overwriting the existing file if there is one at the path.
 
 Usage:

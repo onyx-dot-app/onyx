@@ -18,6 +18,7 @@ caller's :class:`EntraGroupReader`.
 from pydantic import BaseModel
 
 from onyx.connectors.microsoft_utils.models import (
+    EntraMember,
     EntraMemberKind,
 )
 from onyx.connectors.microsoft_utils.sharepoint_principals import resolve_group_id
@@ -62,10 +63,7 @@ def expand_entra_group(
 
     for member in reader.list_entra_group_members(group_id=group_id):
         if member.kind == EntraMemberKind.USER:
-            email = member.user_principal_name or member.mail
-            if email:
-                user_emails.add(normalize_email(email))
-            logger.info("Added user: %s", email)
+            _add_user_email(member, user_emails)
         elif member.kind == EntraMemberKind.GROUP:
             groups.add(ResolvedEntraGroup(id=member.id))
             logger.info("Added group: %s", member.id)
@@ -73,6 +71,23 @@ def expand_entra_group(
             logger.warning("Could not identify member type for: %s", member)
 
     return groups, user_emails
+
+
+def expand_entra_group_owners(reader: EntraGroupReader, group_id: str) -> set[str]:
+    """The emails of a Microsoft 365 group's owners. Owners are users or
+    service principals, never groups, so there is nothing nested to expand."""
+    user_emails: set[str] = set()
+    for owner in reader.list_entra_group_owners(group_id=group_id):
+        if owner.kind == EntraMemberKind.USER:
+            _add_user_email(owner, user_emails)
+    return user_emails
+
+
+def _add_user_email(member: EntraMember, user_emails: set[str]) -> None:
+    email = member.user_principal_name or member.mail
+    if email:
+        user_emails.add(normalize_email(email))
+    logger.info("Added user: %s", email)
 
 
 def list_nested_entra_groups(

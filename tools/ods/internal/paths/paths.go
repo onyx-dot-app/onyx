@@ -149,7 +149,6 @@ func ResolveInBackend(p string, backendDir string) (string, os.FileInfo, error) 
 	return "", nil, fmt.Errorf("path %q does not exist inside the backend directory", p)
 }
 
-// insideDir reports whether path is dir itself or contained within it.
 func insideDir(dir string, path string) bool {
 	relPath, err := filepath.Rel(dir, path)
 	if err != nil {

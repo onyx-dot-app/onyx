@@ -110,7 +110,6 @@ func TestRefusedOrFailedRemovalsKeepTheImage(t *testing.T) {
 	if !slices.Equal(got["managed"], []string{"x"}) || !f.ids["pinned"] {
 		t.Fatalf("removed %v, left %v", got, f.ids)
 	}
-	// A refused image starts its grace again.
 	now = now.Add(time.Minute)
 	f.refuse = nil
 	if got := s.Pass(); len(got) != 0 {

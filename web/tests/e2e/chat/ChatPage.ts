@@ -5,6 +5,7 @@
  * individual tests remain declarative.
  */
 
+import { onScreen } from "@tests/e2e/utils/locators";
 import {
   type Download,
   type Page,
@@ -12,7 +13,11 @@ import {
   expect,
 } from "@playwright/test";
 import { expectElementScreenshot } from "@tests/e2e/utils/visualRegression";
+import { ShareChatDialog } from "@tests/e2e/pages/ShareChatDialog";
 import { InputBar } from "@tests/e2e/chat/InputBar";
+
+/** Set on an element to tell later whether React kept it or mounted a new one. */
+const KEPT_ELEMENT_MARK = "data-e2e-kept";
 
 interface SavedChatMessage {
   message_type: string;
@@ -36,7 +41,6 @@ export class ChatPage {
   readonly page: Page;
   readonly inputBar: InputBar;
 
-  // Layout containers
   readonly container: Locator;
   readonly scrollContainer: Locator;
   readonly composerRow: Locator;
@@ -64,7 +68,6 @@ export class ChatPage {
   /** A file tab's Download button, in the right panel's URL bar. */
   readonly rightPanelDownload: Locator;
 
-  // Model picker: the "Add Model" button, then one pill per selected model
   readonly modelSelector: Locator;
   /** A pill opens its switch list, where a row replaces that model. */
   readonly modelPills: Locator;
@@ -75,10 +78,9 @@ export class ChatPage {
   readonly selectedModelOptions: Locator;
   readonly unselectedModelOptions: Locator;
 
-  // Header share menu: share the chat or download its transcript
   readonly shareMenuButton: Locator;
   readonly shareMenu: Locator;
-  readonly shareDialog: Locator;
+  readonly shareDialog: ShareChatDialog;
 
   constructor(page: Page) {
     this.page = page;
@@ -100,7 +102,9 @@ export class ChatPage {
     this.scrollToBottomButton = page.getByRole("button", {
       name: "Scroll to bottom",
     });
-    this.usageLimitBanner = page.getByText(/you've reached the usage budget/i);
+    this.usageLimitBanner = onScreen(
+      page.getByText(/you've reached the usage budget/i)
+    );
     this.errorBanners = page.getByTestId("chat-error-banner");
     this.editMessageBanner = page.getByTestId("edit-message-banner");
     this.rightPanelToggle = page.getByRole("button", {
@@ -128,8 +132,8 @@ export class ChatPage {
       '[data-interactive-state="empty"]'
     );
     this.shareMenuButton = page.getByTestId("share-chat-button");
-    this.shareMenu = page.getByRole("menu", { name: "Share or export" });
-    this.shareDialog = page.getByRole("dialog");
+    this.shareMenu = page.getByRole("menu", { name: "Share or Export" });
+    this.shareDialog = new ShareChatDialog(page);
   }
 
   humanMessage(index = 0): Locator {
@@ -138,6 +142,39 @@ export class ChatPage {
 
   aiMessage(index = 0): Locator {
     return this.aiMessages.nth(index);
+  }
+
+  private firstRunStep(): Locator {
+    return this.messageRows.last().locator("[data-run-step-id]").first();
+  }
+
+  /** Marks the first step card of the latest reply. */
+  async markFirstRunStep(): Promise<void> {
+    const step = this.firstRunStep();
+    await expect(step).toBeVisible();
+    await step.evaluate(
+      (element, mark) => element.setAttribute(mark, ""),
+      KEPT_ELEMENT_MARK
+    );
+  }
+
+  /** The first step card of the latest reply is the element that
+   * `markFirstRunStep` marked: the reply did not mount it again. */
+  async expectFirstRunStepKept(): Promise<void> {
+    await expect(this.firstRunStep()).toHaveAttribute(KEPT_ELEMENT_MARK, "");
+  }
+
+  /** Each step of the latest reply shows once. */
+  async expectRunStepsShownOnce(): Promise<void> {
+    const steps = this.messageRows.last().locator("[data-run-step-id]");
+    await expect
+      .poll(async () => {
+        const ids = await steps.evaluateAll((elements) =>
+          elements.map((element) => element.getAttribute("data-run-step-id"))
+        );
+        return ids.length > 0 && new Set(ids).size === ids.length;
+      })
+      .toBe(true);
   }
 
   /** Images a tool generated for an AI message, shown at the top of its answer. */
@@ -257,10 +294,21 @@ export class ChatPage {
     return this.page.getByRole("tabpanel", { name: "Sources" });
   }
 
+  /** An answer's regenerate button. It shows where the answer has a question to resend. */
+  regenerateButton(index = 0): Locator {
+    return this.aiMessage(index).getByTestId("AgentMessage/regenerate");
+  }
+
+  /** Regenerates an answer with the model selected in the input bar. */
+  async regenerateAnswer(index = 0): Promise<void> {
+    await this.aiMessage(index).hover();
+    await this.regenerateButton(index).click();
+  }
+
   /** Opens an answer's sources in the right panel from its toolbar. */
   async openSources(index = 0): Promise<void> {
     await this.aiMessage(index)
-      .getByTestId("AgentMessage/toolbar")
+      .getByTestId("AgentMessage/footer")
       .getByRole("button", { name: "Sources" })
       .click();
   }
@@ -416,7 +464,6 @@ export class ChatPage {
     const width = await this.rightPanelWidth();
     const viewport = this.page.viewportSize();
     if (!viewport) throw new Error("The page has no viewport");
-    // Drag once the panel's edge is in place
     await expect
       .poll(async () => (await handle.boundingBox())?.x ?? Infinity)
       .toBeLessThan(viewport.width - width + 2);
@@ -473,7 +520,6 @@ export class ChatPage {
       const panel = document.querySelector(
         'aside[aria-label="Files"]'
       )?.parentElement;
-      // The panel's reserve, the app chrome's right panel slot, its row
       const row = panel?.parentElement?.parentElement?.parentElement;
       const pageColumn = document.querySelector("[data-app-page]");
       if (!panel || !row || !pageColumn)
@@ -540,7 +586,6 @@ export class ChatPage {
 
   /** The tiles of the right panel's Files list, from the top. */
   publishedFilesPanelCards(): Locator {
-    // The Files tab's own panel: the "+" button ("Open a tab") sits outside it
     return this.publishedFilesPanel
       .getByRole("tabpanel", { name: "Files" })
       .getByRole("button", { name: /^Open / });
@@ -602,11 +647,24 @@ export class ChatPage {
   }
 
   /** With `skills`, also waits until the composer has the user's chat
-   * skills, so that `@` opens the picker at once. */
+   * skills, so that `/` opens the picker at once. */
   async goto(sessionId?: string, { skills = false } = {}): Promise<void> {
     await this.page.goto(sessionId ? `/app?chatId=${sessionId}` : "/app");
     await this.inputBar.textbox.waitFor({ state: "visible", timeout: 15000 });
     if (skills) await this.waitForChatSkills();
+  }
+
+  /** Shares the open chat with the organization and opens its shared view,
+   *  where the viewer only reads the chat. */
+  async openSharedView(): Promise<void> {
+    const sessionId = new URL(this.page.url()).searchParams.get("chatId");
+    if (!sessionId) throw new Error("No chat is open");
+    const shared = await this.page.request.patch(
+      `/api/chat/chat-session/${sessionId}`,
+      { data: { sharing_status: "public" } }
+    );
+    expect(shared.ok()).toBe(true);
+    await this.page.goto(`/app?sharedChatId=${sessionId}`);
   }
 
   /** Opens a new chat with an agent and waits until the chat uses it. A
@@ -619,10 +677,9 @@ export class ChatPage {
   }
 
   /** With `skills`, also waits until the composer has the user's chat
-   * skills, so that `@` opens the picker at once. */
+   * skills, so that `/` opens the picker at once. */
   /** Stops one live agent, by its name, from the activity card. */
   async stopAgent(name: string): Promise<void> {
-    // The Stop takes the place of the run time while the row is hovered
     await this.activityPanel.getByText(name, { exact: true }).hover();
     await this.activityPanel
       .getByRole("button", { name: `Stop ${name}`, exact: true })
@@ -635,13 +692,18 @@ export class ChatPage {
     if (skills) await this.waitForChatSkills();
   }
 
-  /** The picker reads the skills only on input, so `@` is typed again until
-   * it opens. The input is left empty. */
+  /** The picker reads the skills only on input, so `/` is typed again until
+   * it shows a skill. Integrations alone can open it first. The input is left
+   * empty. */
   private async waitForChatSkills(): Promise<void> {
     await expect(async () => {
       await this.inputBar.clear();
-      await this.inputBar.typeText("@");
-      await expect(this.inputBar.skillPicker).toBeVisible({ timeout: 1000 });
+      await this.inputBar.typeText("/");
+      await expect(
+        this.inputBar.skillPicker
+          .locator('[data-testid^="skill-picker-row-"]')
+          .first()
+      ).toBeVisible({ timeout: 1000 });
     }).toPass({ timeout: 15000 });
     await this.inputBar.clear();
     await expect(this.inputBar.skillPicker).toBeHidden();
@@ -693,10 +755,6 @@ export class ChatPage {
     await this.scrollTo("bottom");
     await expectElementScreenshot(this.container, { name: `${name}-bottom` });
   }
-
-  // ---------------------------------------------------------------------------
-  // Message assertions
-  // ---------------------------------------------------------------------------
 
   async expectAnswerParagraph(text: string): Promise<void> {
     await expect(
@@ -845,8 +903,6 @@ export class ChatPage {
     }
     await composerWidth.toBeGreaterThan(1200);
     await composerWidth.toBeLessThanOrEqual(1248);
-    // The composer's center is the conversation's center, up to the
-    // scrollbar's width.
     await expect
       .poll(async () => {
         const composer = await this.inputBar.container.boundingBox();
@@ -939,7 +995,7 @@ export class ChatPage {
     await expect(failedRow).toContainText(partialText);
     await expect(failedRow.getByTestId("chat-error-banner")).toBeVisible();
     await expect(
-      failedRow.getByRole("button", { name: "Regenerate", exact: true })
+      failedRow.getByRole("button", { name: "Retry", exact: true })
     ).toHaveCount(canRegenerate ? 1 : 0);
   }
 
@@ -1050,8 +1106,10 @@ export class ChatPage {
 
   async openShareModal(): Promise<void> {
     await this.openShareMenu();
-    await this.shareMenu.getByRole("menuitem", { name: "Share…" }).click();
-    await expect(this.shareDialog).toBeVisible();
+    await this.shareMenu
+      .getByRole("menuitem", { name: "Share", exact: true })
+      .click();
+    await expect(this.shareDialog.dialog).toBeVisible();
   }
 
   /** Picks an export row of the share menu and returns the download. */
@@ -1097,10 +1155,6 @@ export class ChatPage {
     await this.inputBar.expectEmpty();
     await this.inputBar.sendButton.click();
   }
-
-  // ---------------------------------------------------------------------------
-  // Model picker
-  // ---------------------------------------------------------------------------
 
   modelPill(modelName: string): Locator {
     return this.modelPills.filter({ hasText: modelName });
@@ -1183,7 +1237,10 @@ export class ChatPage {
   }
 
   async selectPreviousHumanMessage(index = 0): Promise<void> {
-    await this.humanMessage(index)
+    // The message's actions show, and take clicks, only while it is hovered.
+    const message = this.humanMessage(index);
+    await message.hover();
+    await message
       .getByTestId("MessageSwitcher/container")
       .getByRole("button")
       .first()
@@ -1263,6 +1320,6 @@ export class ChatPage {
 
   async expectAccountUsageLimit(): Promise<void> {
     await expect(this.usageLimitBanner).toBeVisible();
-    await expect(this.page.getByText(/your account/i)).toBeVisible();
+    await expect(onScreen(this.page.getByText(/your account/i))).toBeVisible();
   }
 }

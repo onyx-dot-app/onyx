@@ -7,11 +7,14 @@ from collections.abc import Generator
 from pathlib import Path
 from uuid import uuid4
 
-import httpx
+import httpx2
 import pytest
 from pydantic import BaseModel
 
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import MCPTransport
+from onyx.db.integration import list_mcp_servers
+from onyx.tools.tool_name import model_tool_name
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.test_models import DATestUser
@@ -33,31 +36,37 @@ NO_AUTH_MCP_SERVER_SCRIPT = (
 
 def release_hold(key: str) -> None:
     """Let the no-auth mock server's `hold` calls for `key` answer."""
-    httpx.post(
+    httpx2.post(
         f"http://{NO_AUTH_MCP_SERVER_HOST}:{NO_AUTH_MCP_SERVER_PORT}/release/{key}"
     ).raise_for_status()
 
 
+# The name that the no-auth mock server gives itself in initialize.
+NO_AUTH_SERVER_NAME = "My HTTP MCP"
+
+
 class ConnectedMCPServer(BaseModel):
     name: str
-    # The integration of the server.
     integration_id: int
+    server_id: int
 
     def callable_name(self, tool_name: str) -> str:
-        """The name the LLM sees for one of the server's tools."""
-        return f"mcp__{self.integration_id}__{self.name}__{tool_name}"
+        """The name the LLM sees for one of the server's tools: the server
+        took the name it gives itself in initialize when it was added."""
+        return model_tool_name(NO_AUTH_SERVER_NAME, tool_name)
 
 
-@pytest.fixture(scope="session")
-def mcp_no_auth_server() -> Generator[None, None, None]:
-    """Run the no-auth mock MCP server for the session's tests."""
-    if not NO_AUTH_MCP_SERVER_SCRIPT.exists():
+def serve_mock_mcp_server(
+    script: Path, port: int, *args: str
+) -> Generator[None, None, None]:
+    """Run a mock MCP server script on `port` until the generator closes."""
+    if not script.exists():
         raise FileNotFoundError(
-            f"Expected MCP server script at {NO_AUTH_MCP_SERVER_SCRIPT}, but it was not found"
+            f"Expected MCP server script at {script}, but it was not found"
         )
     process = subprocess.Popen(
-        [sys.executable, str(NO_AUTH_MCP_SERVER_SCRIPT), str(NO_AUTH_MCP_SERVER_PORT)],
-        cwd=NO_AUTH_MCP_SERVER_SCRIPT.parent,
+        [sys.executable, str(script), *args, str(port)],
+        cwd=script.parent,
     )
     try:
         deadline = time.monotonic() + 10
@@ -68,10 +77,7 @@ def mcp_no_auth_server() -> Generator[None, None, None]:
                 )
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
                 sock.settimeout(0.5)
-                if (
-                    sock.connect_ex((NO_AUTH_MCP_SERVER_HOST, NO_AUTH_MCP_SERVER_PORT))
-                    == 0
-                ):
+                if sock.connect_ex((NO_AUTH_MCP_SERVER_HOST, port)) == 0:
                     break
             if time.monotonic() > deadline:
                 raise TimeoutError(
@@ -87,6 +93,12 @@ def mcp_no_auth_server() -> Generator[None, None, None]:
             process.kill()
 
 
+@pytest.fixture(scope="session")
+def mcp_no_auth_server() -> Generator[None, None, None]:
+    """Run the no-auth mock MCP server for the session's tests."""
+    yield from serve_mock_mcp_server(NO_AUTH_MCP_SERVER_SCRIPT, NO_AUTH_MCP_SERVER_PORT)
+
+
 @pytest.fixture
 def connected_mcp_server(
     mcp_no_auth_server: None,  # noqa: ARG001
@@ -98,7 +110,6 @@ def connected_mcp_server(
     create_response = client.post(
         f"{API_SERVER_URL}/admin/integrations",
         json={
-            "for_organization": True,
             "name": name,
             "description": "Integration test MCP server",
             "auth_mode": "none",
@@ -122,9 +133,11 @@ def connected_mcp_server(
                 headers=admin_user.headers,
                 cookies=admin_user.cookies,
             ).raise_for_status()
+        with get_session_with_current_tenant() as db_session:
+            (server,) = list_mcp_servers(integration_id, db_session)
+            server_id = server.id
         yield ConnectedMCPServer(
-            name=name,
-            integration_id=integration_id,
+            name=name, integration_id=integration_id, server_id=server_id
         )
     finally:
         client.delete(

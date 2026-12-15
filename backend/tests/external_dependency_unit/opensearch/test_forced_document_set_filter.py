@@ -81,11 +81,9 @@ class TestForcedDocumentSetFilter:
             forced_document_sets=["Forced"],
         )
 
-        # Forced set: top-level AND clause.
         assert _top_level_document_set_terms(filter_clauses) == [["Forced"]], (
             f"Expected only the forced set at top level. Got: {filter_clauses}"
         )
-        # User set: nested inside the knowledge bool/should scope (not top level).
         knowledge_should = [
             clause["bool"]["should"]
             for clause in filter_clauses

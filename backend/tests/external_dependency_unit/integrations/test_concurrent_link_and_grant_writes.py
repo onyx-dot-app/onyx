@@ -12,11 +12,9 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from onyx.db.integration import (
-    delete_integration__no_commit,
-    list_integration_actions,
-)
-from onyx.db.integration_policy import list_persona_integration_links
+from onyx.db.enums import LinkValue
+from onyx.db.integration import delete_integration__no_commit
+from onyx.db.integration_policy import list_persona_link_settings
 from onyx.db.models import Integration, Persona, User
 from onyx.db.persona import upsert_persona
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -24,7 +22,6 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import (
     ActionSettings,
     EffectivePolicy,
-    LinkValue,
     PersonaIntegrationLink,
 )
 from onyx.integrations.service import member_actions, set_action_grants__no_commit
@@ -36,6 +33,7 @@ from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
     make_openapi_integration,
+    stored_action_id,
 )
 
 _SCHEMA: dict[str, Any] = {
@@ -103,13 +101,13 @@ def test_concurrent_saves_of_one_user_grant_both_succeed(
 ) -> None:
     user_id = make_test_user("grant_race").id
     integration_id = integration.id
-    key = list_integration_actions(integration_id, db_session)[0].key
+    action_id = stored_action_id(db_session, integration_id, "send")
 
     def save(session: Session) -> None:
         set_action_grants__no_commit(
             session.get_one(User, user_id),
             session.get_one(Integration, integration_id),
-            {key: EffectivePolicy.ALLOW},
+            {action_id: EffectivePolicy.ALLOW},
             session,
         )
 
@@ -117,7 +115,7 @@ def test_concurrent_saves_of_one_user_grant_both_succeed(
 
     db_session.expire_all()
     actions = member_actions(db_session.get_one(User, user_id), integration, db_session)
-    assert [action.user_policy for action in actions] == ["allow"]
+    assert {action.id: action.user_policy for action in actions}[action_id] == "allow"
 
 
 def test_concurrent_saves_of_one_agent_integration_link_both_succeed(
@@ -152,10 +150,9 @@ def test_concurrent_saves_of_one_agent_integration_link_both_succeed(
     _run_second_while_first_is_open(db_session, save, save)
 
     db_session.expire_all()
-    links = list_persona_integration_links(db_session, persona_id)
-    assert [(row.integration_id, row.action_settings) for row in links] == [
-        (integration.id, {"default": "ask"})
-    ]
+    assert list_persona_link_settings(db_session, persona_id) == {
+        integration.id: ActionSettings(default=LinkValue.ASK)
+    }
 
 
 def test_grant_save_that_waited_for_integration_delete_is_not_found(
@@ -163,7 +160,7 @@ def test_grant_save_that_waited_for_integration_delete_is_not_found(
 ) -> None:
     user_id = make_test_user("delete_race").id
     integration_id = integration.id
-    key = list_integration_actions(integration_id, db_session)[0].key
+    action_id = stored_action_id(db_session, integration_id, "send")
 
     def remove(session: Session) -> None:
         delete_integration__no_commit(
@@ -174,7 +171,7 @@ def test_grant_save_that_waited_for_integration_delete_is_not_found(
         set_action_grants__no_commit(
             session.get_one(User, user_id),
             session.get_one(Integration, integration_id),
-            {key: EffectivePolicy.ALLOW},
+            {action_id: EffectivePolicy.ALLOW},
             session,
         )
 

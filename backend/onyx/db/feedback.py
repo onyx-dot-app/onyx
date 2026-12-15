@@ -204,10 +204,8 @@ def create_chat_message_feedback(
     chat_message_id: int,
     user_id: UUID | None,
     db_session: Session,
-    # Slack user requested help from human
     required_followup: bool | None = None,
     predefined_feedback: str | None = None,  # Added predefined_feedback parameter
-    # Where the vote came from, for fleet telemetry. The caller knows, the session does not.
     origin: MessageOrigin = MessageOrigin.WEBAPP,
 ) -> None:
     if (

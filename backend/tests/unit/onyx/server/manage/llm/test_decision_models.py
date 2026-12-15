@@ -211,7 +211,7 @@ def test_openrouter_validation_uses_authoritative_capabilities(
             model="vendor/model",
             api_key="test-key",
             api_base=None,
-            zoom_voice_provider_id=None,
+            api_secret=None,
         )
         decision_client.return_value.decide.assert_called_once_with(
             DecisionRequest(
@@ -241,7 +241,7 @@ def test_persona_model_options_exclude_decision_only_siblings() -> None:
             ModelConfiguration(
                 id=model_id,
                 name=name,
-                is_visible=visible,
+                is_enabled=visible,
                 llm_model_flows=[
                     LLMModelFlow(llm_model_flow_type=flow) for flow in flows
                 ],

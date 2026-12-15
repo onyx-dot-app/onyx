@@ -17,7 +17,8 @@
 # descendant whose passing run tested a head that contains this PR's head.
 # That run tested the PR only together with the PRs up to the descendant, so
 # all of them must be in the merge queue. A PR in a GitHub stack also merges
-# only with every open PR of its stack (gh stack merge).
+# only with every open PR of its stack (gh stack merge), and only descendants
+# in that stack count: the top PR of the stack runs the suite itself.
 #
 # Needs contents:read, pull-requests:write, and statuses:read. The only write
 # is dequeue_stack: when a stack cannot merge, it takes the stack out of the
@@ -53,7 +54,6 @@ gh_read() {
   local try output
   for ((try = 1; try <= GH_TRIES; try++)); do
     if output="$(gh "$@")"; then
-      # The command substitution removed the trailing newline.
       printf '%s\n' "${output}"
       return 0
     fi
@@ -83,7 +83,6 @@ if [[ "${IS_CROSS_REPO}" == "true" || "${AUTHOR}" == "app/dependabot" ]]; then
   exit 0
 fi
 
-# PR numbers in the merge queue of TARGET, space separated, in QUEUED.
 QUEUED=""
 QUEUE_LOADED=false
 load_queue() {
@@ -218,11 +217,11 @@ stack_snapshot() {
   jq -r '.entries.nodes[].pullRequest | select(.state == "OPEN") | "\(.number):\(.id):\(.headRefOid):\(.mergeQueueEntry.id // "")"'
 }
 stack_json="$(read_stack)"
-# Open PRs of the GitHub stack, bottom to top, as "number:PR ID:head SHA:queue entry ID" lines.
 STACK_PRS=""
 if [[ -n "${stack_json}" && "${stack_json}" != "null" ]]; then
   STACK_NUMBER="$(jq -r '.number' <<<"${stack_json}")"
   STACK_PRS="$(stack_snapshot <<<"${stack_json}")"
+  STACK_MEMBERS=" $(cut -d: -f1 <<<"${STACK_PRS}" | tr '\n' ' ')"
   too_deep "$(jq '[.entries.nodes[].pullRequest | select(.state == "OPEN")] | length' <<<"${stack_json}")" && exit 1
   load_queue
   missing=""
@@ -260,7 +259,6 @@ dequeue_stack() {
   [[ -z "${STACK_PRS}" ]] && return 0
   while IFS=: read -r pr id sha entry; do
     [[ -z "${entry}" ]] && continue
-    # Stop if GitHub replaced this merge group or requeued this PR.
     if ! current="$(gh_read api "repos/${REPO}/git/ref/${MERGE_GROUP_HEAD_REF#refs/}" --jq '.object.sha')" ||
       [[ "${current}" != "${GITHUB_SHA}" ]]; then
       echo "::warning::The merge group changed or could not be read. Stopping stack removal."
@@ -332,8 +330,6 @@ reaches_target() {
   return 1
 }
 
-# True when verdict record $1 ("<base sha> <base ref>") used a base that landed
-# in TARGET, directly or through a parent PR.
 base_landed() {
   local tested_base="${1%% *}" tested_ref="${1#* }" parents number state base head merge
   if is_ancestor "${tested_base}" "${TARGET}"; then
@@ -388,6 +384,12 @@ descendants() {
     children="$(jq -r --arg ref "${ref}" '.[] | select(.baseRefName == $ref) | [.number, .headRefName, .headRefOid] | @tsv' <<<"${OPEN_PRS}")"
     while IFS=$'\t' read -r number head_ref head_sha; do
       [[ -z "${number}" ]] && continue
+      # A stack merges without the PRs stacked on it from outside the stack,
+      # and its top PR runs the suites itself (see stack-position).
+      if [[ -n "${STACK_PRS}" && "${STACK_MEMBERS}" != *" ${number} "* ]]; then
+        echo "PR #${number} is not in stack #${STACK_NUMBER}. Ignoring it and the PRs above it." >&2
+        continue
+      fi
       printf '%s\t%s\t%s\n' "${number}" "${head_sha}" "${chain}${number} "
       refs+=("${head_ref}")
       chains+=("${chain}${number} ")
@@ -429,7 +431,6 @@ while IFS=$'\t' read -r number head_sha chain; do
   if ! wait_for_entries "${pairs}"; then
     echo "PR #${number} tested this PR, but ${WAIT_FAILURE}"
     not_passed+=" ${WAIT_FAILURE}"
-    # The queue changed during the wait.
     QUEUE_LOADED=false
     continue
   fi

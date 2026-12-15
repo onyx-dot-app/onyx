@@ -29,7 +29,6 @@ test("a closed panel is inert, and closing returns focus to its opener", () => {
   opener.focus();
   rerender(<View open onClose={onClose} />);
   expect(inside.closest("[inert]")).toBeNull();
-  // Opening moves focus into the panel.
   expect(inside.closest("[tabindex='-1']")).toBe(document.activeElement);
 
   fireEvent.keyDown(inside, { key: "Escape" });
@@ -105,13 +104,11 @@ test("a panel without a reserve slides open and shut", () => {
     </ChatSidePanel>
   );
   expect(animates()).toBe(true);
-  // jsdom has no TransitionEvent
   const endTransition = (target: Element) => {
     const event = new Event("transitionend", { bubbles: true });
     Object.defineProperty(event, "propertyName", { value: "width" });
     fireEvent(target, event);
   };
-  // A child's transition does not end the panel's slide
   endTransition(screen.getByText("Inside"));
   expect(animates()).toBe(true);
   endTransition(panel);
@@ -144,8 +141,6 @@ test("a panel with a reserve opens, closes and changes shape in one frame", () =
   );
   const panel = screen.getByText("Inside").parentElement!;
   const reserve = panel.parentElement!;
-  // A duration alone animates every property: CSS transition-property
-  // defaults to `all`
   const animates = (element: Element) =>
     [...element.classList].some((name) =>
       /^(transition|duration-|ease-)/.test(name)

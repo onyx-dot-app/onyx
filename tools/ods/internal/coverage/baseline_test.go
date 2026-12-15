@@ -23,7 +23,6 @@ func TestNewBaseline_isSelfConsistent(t *testing.T) {
 		"cmd":            {2, 3},
 		"internal/audit": {1, 7},
 		"internal/empty": {0, 0},
-		// 29/50 computes as 57.99999999999999%, just under 58.
 		"internal/typed": {29, 50},
 	})
 
@@ -176,7 +175,6 @@ func TestBaseline_saveFailsUnderAFile(t *testing.T) {
 }
 
 func TestNewBaseline_goFloorsRoundDownToFivePercentAndSkipZero(t *testing.T) {
-	// 889/1000 is 88.9%, 999/1000 is 99.9%, 4/100 is 4%, 0/7 is 0%.
 	baseline := NewBaseline(profileOf(map[string][2]int{
 		"cmd": {889, 1000}, "internal/docker": {999, 1000}, "internal/low": {4, 100}, "odsaudit": {0, 7},
 	}), GoTests)

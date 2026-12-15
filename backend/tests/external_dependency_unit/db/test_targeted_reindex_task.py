@@ -242,7 +242,6 @@ def test_task_does_not_resolve_errors_when_doc_failed_to_land(
         db_session=db_session, requested_by_user_id=None, targets=derived
     )
 
-    # Doc didn't land — connector or pipeline failed.
     with _patch_processor(failed_doc_ids={"still-broken"}):
         _run_task(result.targeted_reindex_job_id)
 
@@ -300,7 +299,6 @@ def test_task_does_not_resolve_error_when_doc_landed_for_other_cc_pair(
             targets=[*derived_b, *arbitrary_a],
         )
 
-        # Processor lands shared-doc for cc_pair A, fails it for cc_pair B.
         def _by_cc_pair(*_args, **kwargs):
             from onyx.background.indexing.run_targeted_reindex import (
                 CCPairReindexResult,
@@ -327,7 +325,6 @@ def test_task_does_not_resolve_error_when_doc_landed_for_other_cc_pair(
         assert err_after is not None
         assert err_after.is_resolved is False  # NOT resolved — failed for B
     finally:
-        # Per-test cleanup of the second cc_pair's rows.
         db_session.query(TargetedReindexJobTarget).delete(synchronize_session="fetch")
         db_session.query(IndexAttemptError).delete(synchronize_session="fetch")
         db_session.query(IndexAttempt).filter(

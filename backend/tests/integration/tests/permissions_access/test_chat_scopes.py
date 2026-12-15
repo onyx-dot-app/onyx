@@ -12,7 +12,6 @@ _SESSION_ID = "00000000-0000-0000-0000-000000000000"
 READ_CHAT_ROUTE = ("GET", "/chat/get-user-chat-sessions")
 WRITE_CHAT_ROUTE = ("POST", f"/chat/stop-chat-session/{_SESSION_ID}")
 BASIC_ONLY_ROUTE = ("DELETE", f"/chat/delete-chat-session/{_SESSION_ID}")
-# read:chat route on the allow_anonymous path.
 CHAT_DEP_ROUTE = ("GET", f"/chat/get-chat-session/{_SESSION_ID}")
 
 

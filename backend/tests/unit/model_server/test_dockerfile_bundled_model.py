@@ -35,7 +35,6 @@ def test_model_server_image_bakes_only_the_default_model() -> None:
         for match in _BAKE_PATTERN.finditer(text)
     }
     assert baked == {DEFAULT_DOCUMENT_ENCODER_MODEL: _default_model_revision()}
-    # No other model (e.g. nomic-ai/nomic-embed-text-v1) is baked.
     all_baked_names = {m.group("name") for m in _BAKED_NAME_PATTERN.finditer(text)}
     assert all_baked_names == set(baked)
 
@@ -50,7 +49,6 @@ def test_api_image_bakes_the_tokenizers_it_loads() -> None:
     # The default tokenizer (chat token counting, the fallback) must work offline.
     # It loads without a revision, so the bake has none.
     assert _NOMIC in baked and baked[_NOMIC] is None
-    # The API server loads registry tokenizers at their pinned revision.
     assert baked.get(DEFAULT_DOCUMENT_ENCODER_MODEL) == _default_model_revision()
     for model_name, revision in baked.items():
         spec = get_local_model_spec(model_name)

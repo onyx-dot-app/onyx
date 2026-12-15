@@ -87,7 +87,7 @@ This component owns:
   with presigned URLs from the API server.
 
 Neighbours:
-- [[craft-external-apps]]: the egress proxy, its CA and action policies.
+- [[sandbox-egress-proxy]]: the egress proxy, its CA and action policies.
 - [[code-execution]]: the chat sandbox tools that call `HarnessSandbox`.
 
 ---
@@ -183,7 +183,12 @@ imports them, so the caps cannot drift.
   managed drive (put, swap). Chat does not use the managed drive for skills:
   `FirecrackerHarnessSandbox.install_skill` sends one skill's files as a plain
   tar to the daemon's `InstallSkill` (rules in the guest-daemon README,
-  "Skills"). The backend keeps no record of what a VM has. Stubs in `backend/onyx/microvm/generated/`; the
+  "Skills"). The backend keeps no record of what a VM has.
+  `HarnessSandbox.run_hook_command` runs a plugin hook's command for
+  `skills/hook_runtime.py`: `daemon.run` with the hook's env and timeout, the
+  event JSON written to stdin and then closed, stdout and stderr kept apart
+  and cut at a byte limit. Like `render_preview` it writes no exec record and
+  sets no chat on the egress proxy user. Stubs in `backend/onyx/microvm/generated/`; the
   `microvm-python-stubs` pre-commit hook fails when they differ from
   `microvm/proto` (`regenerate.sh --check`).
 - `backend/onyx/microvm/daemon_client.py`: the guest daemon client, through
@@ -386,6 +391,21 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   `<tag>-<key hash[:12]>` and the hash differs per node, so
   `backend/onyx/microvm/models.py:NodeInfo.template` takes an exact version or that node's newest
   compatible template of the tag.
+- Per-tenant sandbox mode for ops (`.../sandbox/tenant_mode.py`): PostHog
+  multivariate flag `onyx-chat-sandbox-tenant-mode` read through
+  `feature_variant_for_tenant`, cached 60 s per process. Every new VM or
+  container passes `check_new_sandbox_start`: the container start
+  admission, and `backend/onyx/microvm/placement.py:place_sandbox_vm` before
+  any new VM, also one that replaces a stopped VM. It raises
+  `SandboxTurnedOffError`. Variant `off`: no new VM or container, and
+  `availability.sandbox_tools_available` and `browser_tools_available` say
+  no for the tenant. Variant `container`: no new Firecracker VM, and
+  `SelectingHarnessSandbox.backend_for` starts new sandboxes on the
+  container backend (a Firecracker choice mark from before the switch
+  stays until it expires); without a
+  container backend the tools are off. Running sandboxes are not stopped,
+  and resumed parked runs keep their tools. No variant, no PostHog or a
+  failed read: on.
 - Fair-use limits (`.../sandbox/fair_use.py`, on by default only with
   `MULTI_TENANT`, `SANDBOX_FAIR_USE_LIMITS_ENABLED`; settings in
   `backend/onyx/configs/sandbox_configs.py`): each backend checks a new
@@ -420,6 +440,21 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   backend timeout (`is_idle_for_tenant`, in the Firecracker evictor and the
   container idle stop); it reads the tier from the non-paying set, never
   billing. Metrics: `onyx_sandbox_fair_use_*`.
+- Run time metering (`.../sandbox/usage_metering.py`): each Firecracker node
+  report (`backend/onyx/server/features/microvm/api.py:_verify_and_reconcile`)
+  and each container sweep adds wall-clock time to the tenant's
+  `UsageType.SANDBOX_SECONDS` counter. The report counts its STARTING and
+  RUNNING VMs up to when it arrived, before reconciliation. The sweep counts
+  RUNNING containers with a record, from when the container process started
+  (a pod that waits for scheduling or its image is not counted). A
+  per-instance mark in the shared cache (24 h TTL, renewed each pass), set by
+  compare-and-set, lets one pass claim each interval since the last pass, so
+  replicas never count it twice. With no mark (the first pass, or an expired
+  or lost mark), a pass counts from the instance start, at most 15 min. Time
+  after the last pass of a stopped instance is not counted. A failed counter
+  write is logged and its claimed seconds are lost; the next pass does not
+  retry them. No limit reads the counter yet. Metric:
+  `onyx_sandbox_run_seconds_total` (by backend).
 - Session saves (`.../firecracker/session_saves.py`): the idle evictor
   (node reports, `get_eviction_policy`, 15 min) saves each session on the
   VM first, in the background, through `AgentSessionTransfer` (the
@@ -502,7 +537,7 @@ Harness sandboxes (the agent harness runs outside the sandbox):
 2. `internet-egress-intentional` **General internet egress is intentional.**
    The lockdown forces traffic to the proxy, and the proxy forwards public
    hosts with no policy check. Only requests to a connected app or MCP server
-   are policy-gated ([[craft-external-apps]]). Do not treat "the sandbox
+   are policy-gated ([[sandbox-egress-proxy]]). Do not treat "the sandbox
    reached `example.com`" as a bypass. Do not add an allowlist without a
    product decision: package installs depend on it.
 3. `pod-fields-in-helm` **Put pod fields in Helm, not Python.** Harness pods
@@ -562,7 +597,7 @@ Harness sandboxes (the agent harness runs outside the sandbox):
 
 ## Dependencies
 
-- [[craft-external-apps]]: the proxy all sandbox traffic goes through; its CA
+- [[sandbox-egress-proxy]]: the proxy all sandbox traffic goes through; its CA
   is installed by `backend/onyx/server/features/sandbox/image/firewall-init.sh`.
 - [[file-store-and-user-files]]: snapshot archives under
   `FileOrigin.SANDBOX_SNAPSHOT`.

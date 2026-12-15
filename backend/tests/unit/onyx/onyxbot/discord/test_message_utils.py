@@ -34,7 +34,6 @@ class TestSplitMessage:
         content = "x" * 2001
         chunks = _split_message(content)
         assert len(chunks) == 2
-        # All chunks should be <= MAX_MESSAGE_LENGTH
         for chunk in chunks:
             assert len(chunk) <= MAX_MESSAGE_LENGTH
 
@@ -81,24 +80,19 @@ class TestSplitMessage:
 
     def test_split_no_breakpoint(self) -> None:
         """Handles gracefully when no breakpoints available (hard split)."""
-        # 2001 chars with no spaces or newlines
         content = "x" * 2001
         chunks = _split_message(content)
         assert len(chunks) == 2
-        # Content should be preserved
         assert "".join(chunks) == content
 
     def test_split_threshold_50_percent(self) -> None:
         """Breakpoint at less than 50% of limit is skipped."""
-        # Put a breakpoint early (at 40% = 800 chars)
-        # and another late (at 80% = 1600 chars)
         early_part = "x" * 800
         middle_part = "m" * 800  # Total: 1600
         late_part = "y" * 600  # Total: 2200
         content = f"{early_part}\n\n{middle_part}\n\n{late_part}"
 
         chunks = _split_message(content)
-        # Should prefer the later breakpoint over the 40% one
         assert len(chunks) == 2
         # First chunk should be longer than 800 chars
         assert len(chunks[0]) > 800
@@ -108,7 +102,6 @@ class TestSplitMessage:
         content = "x" * 5000
         chunks = _split_message(content)
         assert len(chunks) == 3
-        # Each chunk should be <= MAX_MESSAGE_LENGTH
         for chunk in chunks:
             assert len(chunk) <= MAX_MESSAGE_LENGTH
 
@@ -120,7 +113,6 @@ class TestSplitMessage:
 
     def test_split_with_unicode(self) -> None:
         """Handles unicode characters correctly."""
-        # Mix of ASCII and unicode
         content = "Hello " + "🎉" * 500 + " World " + "x" * 1500
         chunks = _split_message(content)
         # Should not break in the middle of emoji
@@ -225,10 +217,8 @@ class TestAppendCitations:
         )
         result = _append_citations("Test answer", response)
 
-        # Should have 5 citations
         assert "1. [Doc 1]" in result
         assert "5. [Doc 5]" in result
-        # Should NOT have 6th citation
         assert "6. [Doc 6]" not in result
 
     def test_format_citation_no_link(self) -> None:
@@ -240,7 +230,6 @@ class TestAppendCitations:
         )
         result = _append_citations("Test answer", response)
         assert "1. No Link Doc" in result
-        # Should not have markdown link syntax
         assert "[No Link Doc](<" not in result
 
     def test_format_citation_empty_name(self) -> None:
@@ -251,7 +240,6 @@ class TestAppendCitations:
             documents=[{"doc_id": "doc1", "name": "", "link": "https://example.com"}],
         )
         result = _append_citations("Test answer", response)
-        # Should use fallback "Source" name
         assert "[Source]" in result or "Source" in result
 
     def test_format_citation_link_with_brackets(self) -> None:
@@ -289,7 +277,6 @@ class TestAppendCitations:
         )
         result = _append_citations("Test answer", response)
 
-        # Find positions
         pos1 = result.find("1. [Doc 1]")
         pos2 = result.find("2. [Doc 2]")
         pos3 = result.find("3. [Doc 3]")
@@ -311,5 +298,4 @@ class TestAppendCitations:
         )
         result = _append_citations("Test answer", response)
         assert "Doc 1" in result
-        # Missing doc should not appear
         assert "doc_missing" not in result.lower()

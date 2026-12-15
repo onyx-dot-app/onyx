@@ -14,6 +14,16 @@ export { default as createSharedHook } from "@opal/hooks/createSharedHook";
 export { default as useContainerCenter } from "@opal/hooks/useContainerCenter";
 export { default as useDebouncedValue } from "@opal/hooks/useDebouncedValue";
 export { default as useFocusOnMount } from "@opal/hooks/useFocusOnMount";
+export { default as useHeldValue } from "@opal/hooks/useHeldValue";
+export { default as useHoverPopover } from "@opal/hooks/useHoverPopover";
+export {
+  default as usePendingAction,
+  type PendingAction,
+} from "@opal/hooks/usePendingAction";
+export {
+  default as useLatestAction,
+  type LatestAction,
+} from "@opal/hooks/useLatestAction";
 export {
   default as useGridNavigation,
   type GridDirection,

@@ -131,7 +131,6 @@ def test_authenticate_writes_a_refreshed_token_back() -> None:
     assert auth.primary_admin_email == _ADMIN
     assert auth.refreshed_credential_json == _REFRESHED
     provider.set_credentials.assert_called_once_with(_REFRESHED)
-    # The credential loads once per gateway.
     get_creds.assert_called_once()
     provider.__enter__.assert_called_once()
 
@@ -386,7 +385,6 @@ def test_a_user_is_impersonated_once_for_every_thread() -> None:
         mock.call("a@co.com"),
         mock.call("b@co.com"),
     ]
-    # Four threads: four clients, one credential.
     assert len({id(client) for client in clients}) == 4
     assert len({id(client.creds) for client in clients}) == 1
     assert other.creds is not clients[0].creds
@@ -417,7 +415,6 @@ def test_a_thread_reuses_its_docs_session_and_closes_old_ones(
         first = gateway._docs_session("a@co.com")
         assert gateway._docs_session("a@co.com") is first
         gateway._docs_session("b@co.com")
-        # "a" is the most recent user again, so "b" is the oldest.
         assert gateway._docs_session("a@co.com") is first
         gateway._docs_session("c@co.com")
 
@@ -899,7 +896,6 @@ def test_a_refused_batch_reports_each_of_its_calls() -> None:
             fields="id",
         )
 
-    # Each refused try of the batch reports its 3 calls.
     assert limiter.reported
     assert set(limiter.reported) == {("drive", "a@co.com", False)}
     assert set(limiter.report_counts) == {3}

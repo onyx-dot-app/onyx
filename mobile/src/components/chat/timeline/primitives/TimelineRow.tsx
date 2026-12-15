@@ -7,7 +7,6 @@ import {
   type TimelineRailVariant,
 } from "./TimelineIconColumn";
 
-// "none" omits the left column entirely (nested/parallel content).
 export type TimelineRowRailVariant = TimelineRailVariant | "none";
 
 export interface TimelineRowProps {

@@ -84,7 +84,6 @@ def _top_n(spend_by_name: dict[str, NamedSpend], limit: int) -> list[NamedSpend]
         return ordered
 
     head, tail = ordered[:limit], ordered[limit:]
-    # Folding a single entry hides a name and saves no space.
     if len(tail) == 1:
         return ordered
 

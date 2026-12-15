@@ -1,8 +1,4 @@
-import {
-  render,
-  screen,
-  waitForHighlightedCode,
-} from "@tests/setup/test-utils";
+import { render, screen } from "@tests/setup/test-utils";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import {
   CustomToolErrorInfo,
@@ -10,16 +6,23 @@ import {
   CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
   PacketType,
 } from "@/app/app/services/streamingModels";
-import { SvgGitHub } from "@opal/logos";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 import { RenderType } from "@/lib/timeline/chat/message/messageComponents/types";
 import { CustomToolRenderer } from "@/lib/timeline/chat/message/messageComponents/renderers/CustomToolRenderer";
+import { useCodeHighlighter } from "@/lib/codeHighlight/hooks";
 
 const mockIntegration: {
-  current: { preset_id: string | null; name: string } | null;
+  current: { name: string } | null;
 } = {
   current: null,
 };
+
+jest.mock("@/lib/codeHighlight/hooks", () => {
+  const actual = jest.requireActual<typeof import("@/lib/codeHighlight/hooks")>(
+    "@/lib/codeHighlight/hooks"
+  );
+  return { ...actual, useCodeHighlighter: jest.fn(actual.useCodeHighlighter) };
+});
 
 jest.mock("@/lib/integrations/hooks", () => ({
   useToolIntegration: () => ({
@@ -61,12 +64,16 @@ function packets(
 function withData(
   responseType: string,
   data: Record<string, unknown>,
-  toolName = "mcp__4__reports__get_meta_data"
+  integrationKind: "mcp" | "api" = "mcp"
 ): CustomToolPacket[] {
-  return packets(null, toolName, "get_meta_data", responseType).map((packet) =>
-    packet.obj.type === PacketType.CUSTOM_TOOL_DELTA
-      ? ({ ...packet, obj: { ...packet.obj, data } } as CustomToolPacket)
-      : packet
+  return packets(null, "get_meta_data", "get_meta_data", responseType).map(
+    (packet) =>
+      packet.obj.type === PacketType.CUSTOM_TOOL_DELTA
+        ? ({
+            ...packet,
+            obj: { ...packet.obj, data, integration_kind: integrationKind },
+          } as CustomToolPacket)
+        : packet
   );
 }
 
@@ -98,7 +105,6 @@ function renderPackets(toolPackets: CustomToolPacket[]) {
               data-surface={result.surfaceBackground}
               data-collapsible={String(result.supportsCollapsible)}
             >
-              {/* The header a done step shows. */}
               {toPlainString(result.doneStatus ?? result.status ?? "")}
               {result.content}
             </div>
@@ -131,17 +137,166 @@ function stepIcon(): unknown {
 }
 
 describe("CustomToolRenderer", () => {
+  test.each([
+    [null, "null"],
+    ["", '""'],
+  ])("shows a structured %p result as %s", (value, shown) => {
+    renderPackets([
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name: "mcp__reports__lookup",
+          display_name: "lookup",
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_DELTA,
+          tool_name: "mcp__reports__lookup",
+          integration_kind: "mcp",
+          response_type: "json",
+          data: { structured_content: value },
+        },
+      },
+      { placement, obj: { type: PacketType.SECTION_END } },
+    ] as CustomToolPacket[]);
+
+    expect(screen.getByText(shown)).toBeInTheDocument();
+  });
+
+  test("shows the files of a result next to its data, with images inline", () => {
+    renderPackets([
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name: "chart",
+          display_name: "chart",
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_DELTA,
+          tool_name: "chart",
+          integration_kind: "mcp",
+          response_type: "json",
+          data: { tool_result: "Q2 sales" },
+          file_ids: ["img-1", "pdf-1", "svg-1"],
+          files: [
+            { file_id: "img-1", name: "chart.png", mime_type: "image/png" },
+            { file_id: "pdf-1", name: "q2.pdf", mime_type: "application/pdf" },
+            { file_id: "svg-1", name: "logo.svg", mime_type: "image/svg+xml" },
+          ],
+        },
+      },
+      { placement, obj: { type: PacketType.SECTION_END } },
+    ] as CustomToolPacket[]);
+
+    expect(screen.getByText("Q2 sales")).toBeInTheDocument();
+    expect(screen.getByText("q2.pdf")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "chart.png" })).toHaveAttribute(
+      "src",
+      expect.stringContaining("img-1")
+    );
+    expect(
+      screen.queryByRole("img", { name: "q2.pdf" })
+    ).not.toBeInTheDocument();
+    // The file endpoint downloads an SVG, so it shows no preview.
+    expect(
+      screen.queryByRole("img", { name: "logo.svg" })
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Open" })).toHaveLength(3);
+  });
+
+  test("puts the controls of a result's only file in the Response row", () => {
+    renderPackets([
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name: "chart",
+          display_name: "chart",
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_DELTA,
+          tool_name: "chart",
+          integration_kind: "mcp",
+          response_type: "json",
+          data: { tool_result: "Here is the chart." },
+          file_ids: ["img-1"],
+          files: [
+            { file_id: "img-1", name: "chart.png", mime_type: "image/png" },
+          ],
+        },
+      },
+      { placement, obj: { type: PacketType.SECTION_END } },
+    ] as CustomToolPacket[]);
+
+    const header = screen
+      .getByText("Response")
+      .closest(".opal-code-panel-header");
+    expect(header).toHaveTextContent("chart.png");
+    const [open] = screen.getAllByRole("button", { name: "Open" });
+    expect(header).toContainElement(open!);
+    expect(header).toContainElement(
+      screen.getByRole("button", { name: "Download" })
+    );
+    // Icon buttons: the labels are tooltips, not text in the row.
+    expect(header).not.toHaveTextContent("Open");
+    expect(screen.getAllByRole("button", { name: "Open" })).toHaveLength(1);
+    expect(screen.getByRole("img", { name: "chart.png" })).toBeInTheDocument();
+    expect(screen.getByText("Here is the chart.")).toBeInTheDocument();
+  });
+
+  test("cuts a long file name in the Response row and keeps its buttons", () => {
+    const name = `${"quarterly-revenue-report-".repeat(6)}final.pdf`;
+    renderPackets([
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name: "report",
+          display_name: "report",
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_DELTA,
+          tool_name: "report",
+          integration_kind: "mcp",
+          response_type: "json",
+          data: { tool_result: "Here is the report." },
+          file_ids: ["pdf-1"],
+          files: [{ file_id: "pdf-1", name, mime_type: "application/pdf" }],
+        },
+      },
+      { placement, obj: { type: PacketType.SECTION_END } },
+    ] as CustomToolPacket[]);
+
+    const label = screen.getByText(name);
+    expect(label).toHaveClass("truncate");
+    expect(label.parentElement).toHaveStyle({ width: "0rem" });
+    expect(
+      screen.getByRole("button", { name: "Open" }).parentElement
+    ).toHaveClass("shrink-0");
+    expect(
+      screen.getByText("Response").closest(".opal-code-panel-title")
+    ).not.toHaveClass("flex-1");
+  });
+
   afterEach(() => {
     mockIntegration.current = null;
   });
 
-  test("a call of a preset integration shows the integration's logo", () => {
-    mockIntegration.current = { preset_id: "GITHUB", name: "GitHub" };
-    expect(stepIcon()).toBe(SvgGitHub);
-  });
-
   test("a call of an integration names it in the title, with no code span", () => {
-    mockIntegration.current = { preset_id: null, name: "Acme *Tracker*" };
+    mockIntegration.current = { name: "Acme *Tracker*" };
     renderStatus(null);
     expect(
       screen.getByText("Executed get_meta_data in Acme *Tracker*")
@@ -149,28 +304,27 @@ describe("CustomToolRenderer", () => {
   });
 
   test("an integration with a blank name keeps the tool's code span", () => {
-    mockIntegration.current = { preset_id: null, name: "  " };
+    mockIntegration.current = { name: "  " };
     renderStatus(null);
     expect(screen.getByText("Executed get_meta_data")).toBeInTheDocument();
   });
 
-  test("a response shows without the envelope the backend sends it in", async () => {
+  test("a response shows without the envelope the backend sends it in", () => {
     renderPackets(withData("json", { tool_result: { plan: "team" } }));
     expect(screen.getByText("plan:")).toBeInTheDocument();
     expect(screen.queryByText(/tool_result/)).not.toBeInTheDocument();
-    await waitForHighlightedCode("json");
+    // Fields show as a list, so no JSON highlighter loads.
+    expect(useCodeHighlighter).not.toHaveBeenCalledWith("json");
   });
 
-  test("an API tool's response keeps a field named like the envelope", async () => {
-    renderPackets(
-      withData("json", { tool_result: "kept" }, "custom__4__get_meta_data")
-    );
+  test("an API tool's response keeps a field named like the envelope", () => {
+    // The integration kind decides, not the tool name.
+    renderPackets(withData("json", { tool_result: "kept" }, "api"));
     expect(screen.getByText("tool_result:")).toBeInTheDocument();
-    await waitForHighlightedCode("json");
   });
 
   test("a title drops the bidi controls of its names", () => {
-    mockIntegration.current = { preset_id: null, name: "Acme\u202e" };
+    mockIntegration.current = { name: "Acme\u202e" };
     renderStatus(null, "get", "get\u202e_meta");
     expect(screen.getByText("Executed get_meta in Acme")).toBeInTheDocument();
   });
@@ -183,12 +337,58 @@ describe("CustomToolRenderer", () => {
     expect(screen.queryByText("error:")).not.toBeInTheDocument();
   });
 
+  test("a failed call keeps its saved files", () => {
+    renderPackets(
+      withData(CUSTOM_TOOL_ERROR_RESPONSE_TYPE, { error: "Partial chart" }).map(
+        (packet) =>
+          packet.obj.type === PacketType.CUSTOM_TOOL_DELTA
+            ? ({
+                ...packet,
+                obj: {
+                  ...packet.obj,
+                  file_ids: ["pdf-1"],
+                  files: [
+                    {
+                      file_id: "pdf-1",
+                      name: "q2.pdf",
+                      mime_type: "application/pdf",
+                    },
+                  ],
+                },
+              } as CustomToolPacket)
+            : packet
+      )
+    );
+    expect(screen.getByText("Partial chart")).toBeInTheDocument();
+    expect(screen.getByText("q2.pdf")).toBeInTheDocument();
+  });
+
+  test("names the media that the backend did not save, not the saved ones", () => {
+    renderPackets(
+      withData("json", {
+        tool_result: "Two charts.",
+        media: [
+          "image image/png saved as the file 'chart-1.png', which the user can open",
+          "image image/png omitted: the server sent invalid base64",
+        ],
+      })
+    );
+    expect(screen.getByText("Two charts.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "1 file was not saved: image image/png omitted: the server sent invalid base64"
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/chart-1\.png/)).not.toBeInTheDocument();
+  });
+
   function connectPackets(labels: string[] | null): CustomToolPacket[] {
-    const [start, , end] = packets(null, "app__9__connect", "GitHub");
+    const [start, , end] = packets(null, "mcp__App9__connect", "GitHub");
     const question = {
       placement,
       obj: {
         type: PacketType.TOOL_QUESTION_REQUEST,
+        agent_name: null,
         question_request_id: "connect-1",
         tool_call_id: "call-1",
         questions: [
@@ -228,9 +428,95 @@ describe("CustomToolRenderer", () => {
     expect(screen.queryByText(/Executed/)).not.toBeInTheDocument();
   });
 
-  test("a call with no integration, or a custom one, keeps the tool icon", () => {
+  function formPackets(
+    outcome: "answered" | "declined",
+    answers: { question_id: string; value: string }[] | null
+  ): CustomToolPacket[] {
+    const [start, delta, end] = withData("json", { tool_result: "Booked" });
+    return [
+      start,
+      {
+        placement,
+        obj: {
+          type: PacketType.TOOL_QUESTION_REQUEST,
+          agent_name: null,
+          question_request_id: "form-1",
+          tool_call_id: "call-1",
+          elicitation: { server_name: "Calendar", message: "Book it" },
+          questions: [
+            {
+              id: "start",
+              header: "Start",
+              question: "Meeting start",
+              options: [],
+              multi_select: false,
+              input: { type: "string", format: "date-time" },
+            },
+          ],
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.TOOL_QUESTION_RESOLVED,
+          question_request_id: "form-1",
+          outcome,
+          answered_via: answers ? "card" : null,
+          answers: answers?.map((answer) => ({
+            ...answer,
+            option_labels: [],
+            user_note: null,
+          })),
+        },
+      },
+      delta,
+      end,
+    ] as unknown as CustomToolPacket[];
+  }
+
+  // Jest runs in America/Los_Angeles, eight hours behind UTC in December.
+  test("an MCP call shows its answered form with local times", () => {
+    renderPackets(
+      formPackets("answered", [
+        { question_id: "start", value: "2026-12-10T22:30:45Z" },
+      ])
+    );
+
+    expect(screen.getByText("Answered 1 question")).toBeInTheDocument();
+    expect(screen.getByText("Meeting start")).toBeInTheDocument();
+    expect(screen.getByText("2026-12-10 14:30")).toBeInTheDocument();
+  });
+
+  test("an MCP call shows its declined form", () => {
+    renderPackets(formPackets("declined", null));
+
+    expect(screen.getByText("Declined")).toBeInTheDocument();
+    expect(screen.getByText("Meeting start")).toBeInTheDocument();
+  });
+
+  test("an MCP call shows how each of its forms ended", () => {
+    const answered = formPackets("answered", [
+      { question_id: "start", value: "2026-12-10T22:30:45Z" },
+    ]);
+    const declined = formPackets("declined", null).map((packet) =>
+      "question_request_id" in packet.obj
+        ? { ...packet, obj: { ...packet.obj, question_request_id: "form-2" } }
+        : packet
+    );
+    renderPackets([
+      ...answered.slice(0, 3),
+      ...declined.slice(1, 3),
+      ...answered.slice(3),
+    ] as CustomToolPacket[]);
+
+    expect(screen.getByText("Answered 1 question")).toBeInTheDocument();
+    expect(screen.getByText("Declined")).toBeInTheDocument();
+    expect(screen.getAllByText("Meeting start")).toHaveLength(2);
+  });
+
+  test("a call shows the tool icon, with or without an integration", () => {
     expect(stepIcon()).toBe(STEP_ICONS.tool);
-    mockIntegration.current = { preset_id: null, name: "Reports API" };
+    mockIntegration.current = { name: "Reports API" };
     expect(stepIcon()).toBe(STEP_ICONS.tool);
   });
 
@@ -307,11 +593,9 @@ describe("CustomToolRenderer", () => {
   });
 
   test.each([
-    // A server name that contains `__`.
-    ["mcp__3__my__srv__create_issue", "create_issue"],
-    // A long name that normalization truncated and hashed.
+    ["mcp__my__srv__create_issue", "create_issue"],
     [
-      "mcp__3__a_very_long_server_name_for_the_issue_tracker_9f3a1c2b7d4e",
+      "mcp__a_very_long_server_name_for_the_issue_tracker_9f3a1c2b7d4e",
       "Create issue",
     ],
   ])("labels the call %s with its display name", (toolName, displayName) => {
@@ -331,46 +615,6 @@ describe("CustomToolRenderer", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(new RegExp(toolName))).not.toBeInTheDocument();
   });
-
-  test.each(["rejected", "disabled", "cancelled"] as const)(
-    "shows a call whose approval ended %s as not run",
-    (outcome) => {
-      renderPackets([
-        {
-          placement,
-          obj: {
-            type: PacketType.CUSTOM_TOOL_START,
-            tool_name: "create_ticket",
-            display_name: "Create a ticket",
-          },
-        },
-        {
-          placement,
-          obj: {
-            type: PacketType.TOOL_APPROVAL_REQUEST,
-            approval_id: "a1",
-            tool_call_id: "call-1",
-            tool_name: "create_ticket",
-            display_name: "Create a ticket",
-            arguments: {},
-            agent_name: null,
-          },
-        },
-        {
-          placement,
-          obj: {
-            type: PacketType.TOOL_APPROVAL_RESOLVED,
-            approval_id: "a1",
-            outcome,
-          },
-        },
-        { placement, obj: { type: PacketType.SECTION_END } },
-      ] as unknown as CustomToolPacket[]);
-
-      expect(screen.getByText("Create a ticket was blocked")).toBeVisible();
-      expect(screen.queryByText(/Executed/)).not.toBeInTheDocument();
-    }
-  );
 
   test("a rejected request of a background agent leaves its starting call run", () => {
     renderPackets([

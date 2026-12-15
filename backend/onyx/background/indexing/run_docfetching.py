@@ -82,6 +82,7 @@ from onyx.db.enums import (
     IndexingStatus,
     IndexModelStatus,
 )
+from onyx.db.file_record import retag_staged_files_to_attempt__no_commit
 from onyx.db.hierarchy import persist_hierarchy_nodes_for_cc_pair
 from onyx.db.index_attempt import (
     create_index_attempt_error,
@@ -133,7 +134,6 @@ from shared_configs.contextvars import INDEX_ATTEMPT_INFO_CONTEXTVAR
 
 logger = setup_logger(propagate=False)
 
-# How often a running FUTURE attempt re-checks whether the reindex finalizes.
 _FINALIZING_RECHECK_INTERVAL_S = 60
 
 INDEXING_TRACER_NUM_PRINT_ENTRIES = 5
@@ -221,9 +221,6 @@ def _get_connector_runner(
 
     task = attempt.connector_credential_pair.connector.input_type
 
-    # Plain values for the closure: it runs inside exception handlers, where
-    # lazy ORM attribute loads can raise (e.g. ``PendingRollbackError``) and
-    # replace the exception being handled.
     credential_id = attempt.connector_credential_pair.credential.id
     connector_id = attempt.connector_credential_pair.connector.id
     source = attempt.connector_credential_pair.connector.source
@@ -269,7 +266,6 @@ def _get_connector_runner(
                     index_attempt_id=attempt.id,
                 )
 
-            # Validate the connector settings.
             if not INTEGRATION_TESTS_MODE:
                 runnable_connector.validate_connector_settings()
 
@@ -305,18 +301,22 @@ def _get_connector_runner(
         # For example, if there is nightly maintenance on a Confluence Server instance,
         # the connector will fail to initialize every night.
         # A backfill may run a partial config, so its failure never pauses the pair.
+        # Validation can wait on the source for minutes, and a database or proxy
+        # can drop a connection that waits that long, so the pause uses a new
+        # session.
         if not leave_connector_active and not is_backfill:
-            cc_pair = get_connector_credential_pair_from_id(
-                db_session=db_session,
-                cc_pair_id=attempt.connector_credential_pair.id,
-            )
-            if cc_pair and cc_pair.status == ConnectorCredentialPairStatus.ACTIVE:
-                update_connector_credential_pair(
-                    db_session=db_session,
-                    connector_id=attempt.connector_credential_pair.connector.id,
-                    credential_id=attempt.connector_credential_pair.credential.id,
-                    status=ConnectorCredentialPairStatus.PAUSED,
+            with get_session_with_current_tenant() as pause_session:
+                cc_pair = get_connector_credential_pair_from_id(
+                    db_session=pause_session,
+                    cc_pair_id=attempt.connector_credential_pair.id,
                 )
+                if cc_pair and cc_pair.status == ConnectorCredentialPairStatus.ACTIVE:
+                    update_connector_credential_pair(
+                        db_session=pause_session,
+                        connector_id=attempt.connector_credential_pair.connector.id,
+                        credential_id=attempt.connector_credential_pair.credential.id,
+                        status=ConnectorCredentialPairStatus.PAUSED,
+                    )
         raise e
 
     return ConnectorRunner(
@@ -663,18 +663,6 @@ def run_docfetching_entrypoint(
         tenant_id=tenant_id,
     )
 
-    # Reap STAGING orphans from prior attempts on this cc_pair BEFORE we
-    # start fetching. Catches the crashed-worker case where the previous
-    # attempt couldn't run its own `finally` cleanup (OOM kill, pod
-    # eviction). Scoped by cc_pair + tenant so the sweep stays bounded.
-    with get_session_with_current_tenant() as reap_session:
-        reap_prior_attempt_staged_files(
-            current_attempt_id=index_attempt_id,
-            cc_pair_id=connector_credential_pair_id,
-            tenant_id=tenant_id,
-            db_session=reap_session,
-        )
-
     connector_document_extraction(
         app,
         index_attempt_id,
@@ -728,7 +716,6 @@ def connector_document_extraction(
 
     index_attempt = None
     last_batch_num = 0  # used to continue from checkpointing
-    # comes from _run_indexing
     with get_session_with_current_tenant() as db_session:
         index_attempt = get_index_attempt(
             db_session,
@@ -849,7 +836,6 @@ def connector_document_extraction(
             )
 
         if index_attempt.is_backfill:
-            # exactly the requested window, outside the incremental cursor
             window_start, window_end = _get_backfill_window(index_attempt)
         else:
             window_start = _get_incremental_window_start(
@@ -872,15 +858,11 @@ def connector_document_extraction(
             else:
                 window_end = datetime.now(tz=timezone.utc)
 
-        # set time range in db
         index_attempt.poll_range_start = window_start
         index_attempt.poll_range_end = window_end
         index_attempt.connector_config_hash = connector_config_hash
         db_session.commit()
 
-        # TODO: maybe memory tracer here
-
-        # Set up connector runner
         try:
             connector_runner = _get_connector_runner(
                 db_session=db_session,
@@ -893,13 +875,14 @@ def connector_document_extraction(
                 should_stop=callback.should_stop if callback is not None else None,
             )
         except ConnectorStopSignal as e:
-            # A stop while validation waits for the source's API budget cancels
-            # the attempt, as a stop during extraction does.
             logger.info(
                 "Marking attempt %s as canceled due to a stop signal during validation.",
                 index_attempt_id,
             )
-            mark_attempt_canceled(index_attempt_id, db_session, reason=str(e))
+            # A new session: validation can wait long enough for the database
+            # or a proxy to drop the setup session's connection.
+            with get_session_with_current_tenant() as cancel_session:
+                mark_attempt_canceled(index_attempt_id, cancel_session, reason=str(e))
             memory_tracer.stop()
             return
 
@@ -930,26 +913,30 @@ def connector_document_extraction(
             most_recent_attempt is not None
             and most_recent_attempt.uses_conversion_stage != lister_mode
         )
-        stub_batches_taken_over = 0
-        with time_stage(IndexAttemptStage.CHECKPOINT_LOAD, index_attempt_id):
-            if (
-                index_attempt.from_beginning
-                or index_attempt.is_backfill
-                or (most_recent_attempt and most_recent_attempt.status.is_successful())
-                or config_changed_since_last_attempt
-                or stage_changed_since_last_attempt
-            ):
-                logger.info(
-                    "Cleaning up all old batches for index attempt %s before starting new run",
-                    index_attempt_id,
-                )
-                batch_storage.cleanup_all_batches()
-                checkpoint = connector_runner.connector.build_dummy_checkpoint()
-            else:
-                logger.info(
-                    "Getting latest valid checkpoint for index attempt %s",
-                    index_attempt_id,
-                )
+    # The batch moves and deletes below take one file-store call per batch, so
+    # they run with no session open. A connection left idle in a transaction
+    # for that long can be dropped by the database or a proxy.
+    stub_batches_taken_over = 0
+    with time_stage(IndexAttemptStage.CHECKPOINT_LOAD, index_attempt_id):
+        if (
+            index_attempt.from_beginning
+            or index_attempt.is_backfill
+            or (most_recent_attempt and most_recent_attempt.status.is_successful())
+            or config_changed_since_last_attempt
+            or stage_changed_since_last_attempt
+        ):
+            logger.info(
+                "Cleaning up all old batches for index attempt %s before starting new run",
+                index_attempt_id,
+            )
+            batch_storage.cleanup_all_batches()
+            checkpoint = connector_runner.connector.build_dummy_checkpoint()
+        else:
+            logger.info(
+                "Getting latest valid checkpoint for index attempt %s",
+                index_attempt_id,
+            )
+            with get_session_with_current_tenant() as db_session:
                 checkpoint, resuming_from_checkpoint = get_latest_valid_checkpoint(
                     db_session=db_session,
                     cc_pair_id=cc_pair_id,
@@ -961,41 +948,52 @@ def connector_document_extraction(
                     uses_conversion_stage=lister_mode,
                 )
 
-                # checkpoint resumption OR the connector already finished.
-                if (
-                    isinstance(connector_runner.connector, CheckpointedConnector)
-                    and resuming_from_checkpoint
-                ) or (
-                    most_recent_attempt
-                    and most_recent_attempt.total_batches is not None
-                    and not checkpoint.has_more
-                ):
-                    last_batch_num = reissue_old_batches(
-                        batch_storage,
-                        db_session,
-                        index_attempt,
-                        cc_pair_id,
-                        tenant_id,
-                        app,
-                        most_recent_attempt.id if most_recent_attempt else None,
-                        docprocessing_priority,
+            if (
+                isinstance(connector_runner.connector, CheckpointedConnector)
+                and resuming_from_checkpoint
+            ) or (
+                most_recent_attempt
+                and most_recent_attempt.total_batches is not None
+                and not checkpoint.has_more
+            ):
+                last_batch_num = reissue_old_batches(
+                    batch_storage,
+                    index_attempt_id,
+                    cc_pair_id,
+                    tenant_id,
+                    app,
+                    most_recent_attempt.id if most_recent_attempt else None,
+                    docprocessing_priority,
+                )
+                if lister_mode:
+                    stub_batches_taken_over = stub_storage.renumber_old_batches(
+                        last_batch_num
                     )
-                    if lister_mode:
-                        # The stub batches that the last attempt listed and
-                        # did not convert get this attempt's next numbers.
-                        stub_batches_taken_over = stub_storage.renumber_old_batches(
-                            last_batch_num
-                        )
-                else:
-                    logger.info(
-                        "Cleaning up all batches for index attempt %s before starting new run",
-                        index_attempt_id,
-                    )
-                    # for non-checkpointed connectors, throw out batches from previous unsuccessful attempts
-                    # because we'll be getting those documents again anyways.
-                    batch_storage.cleanup_all_batches()
+            else:
+                logger.info(
+                    "Cleaning up all batches for index attempt %s before starting new run",
+                    index_attempt_id,
+                )
+                # for non-checkpointed connectors, throw out batches from previous unsuccessful attempts
+                # because we'll be getting those documents again anyways.
+                batch_storage.cleanup_all_batches()
 
-        # Save initial checkpoint
+    # Reap STAGING orphans from prior attempts on this cc_pair before
+    # fetching. Catches the crashed-worker case where the previous attempt
+    # could not run its own cleanup (OOM kill, pod eviction). It runs after
+    # the batches of earlier attempts were taken over, which retags the
+    # files they reference to this attempt, so the sweep keeps those. A
+    # backfill skips it: its batch storage is separate, so the batches
+    # that normal attempts left stay for a later resume, and so must the
+    # files they reference. The next normal attempt sweeps for it.
+    if not is_backfill:
+        reap_prior_attempt_staged_files(
+            current_attempt_id=index_attempt_id,
+            cc_pair_id=cc_pair_id,
+            tenant_id=tenant_id,
+        )
+
+    with get_session_with_current_tenant() as db_session:
         save_checkpoint(
             db_session=db_session,
             index_attempt_id=index_attempt_id,
@@ -1022,7 +1020,6 @@ def connector_document_extraction(
     total_doc_batches_queued = 0
     total_failures = 0
     document_count = 0
-    # The listing pauses while conversion is far behind it.
     backpressure = (
         ListingBackpressure(index_attempt_id, db_connector.source)
         if lister_mode
@@ -1046,7 +1043,6 @@ def connector_document_extraction(
         with get_session_with_current_tenant() as db_session:
             ensure_source_node_exists(redis_client, db_session, db_connector.source)
 
-        # Main extraction loop
         while checkpoint.has_more:
             logger.debug(
                 "Running '%s' connector with checkpoint: %s",
@@ -1074,7 +1070,6 @@ def connector_document_extraction(
                 if callback and callback.should_stop():
                     raise ConnectorStopSignal("Connector stop signal detected")
 
-                # will exception if the connector/index attempt is marked as paused/failed
                 with get_session_with_current_tenant() as db_session_tmp:
                     _check_connector_and_attempt_status(
                         db_session_tmp,
@@ -1097,7 +1092,6 @@ def connector_document_extraction(
                             docprocessing_priority = OnyxCeleryPriority.HIGH
                             recheck_finalizing = False
 
-                # save record of any failures at the connector level
                 if failure is not None:
                     if failure.exception is not None:
                         with sentry_sdk.new_scope() as scope:
@@ -1132,7 +1126,6 @@ def connector_document_extraction(
                         total_failures, document_count, batch_num, failure
                     )
 
-                # Save checkpoint if provided
                 if next_checkpoint:
                     checkpoint = next_checkpoint
 
@@ -1206,7 +1199,6 @@ def connector_document_extraction(
                 if not document_batch:
                     continue
 
-                # Clean documents and create batch
                 doc_batch_cleaned = strip_null_characters(document_batch)
 
                 # Resolve parent_hierarchy_raw_node_id to parent_hierarchy_node_id
@@ -1244,7 +1236,6 @@ def connector_document_extraction(
                 logger.debug("Indexing batch of documents: %s", batch_description)
                 memory_tracer.increment_and_maybe_trace()
 
-                # Store and queue docprocessing
                 with time_stage(IndexAttemptStage.DOC_BATCH_STORE, index_attempt_id):
                     batch_storage.store_batch(batch_num, doc_batch_cleaned)
 
@@ -1261,7 +1252,6 @@ def connector_document_extraction(
                         batch_num=batch_num,
                         priority=docprocessing_priority,
                         is_backfill=is_backfill,
-                        # See send_docprocessing_batch: no resend path.
                         expires=None,
                     )
 
@@ -1276,15 +1266,10 @@ def connector_document_extraction(
                     index_attempt_id,
                 )
 
-            # Check checkpoint size periodically
             CHECKPOINT_SIZE_CHECK_INTERVAL = 100
             if batch_num % CHECKPOINT_SIZE_CHECK_INTERVAL == 0:
                 check_checkpoint_size(checkpoint)
 
-            # Save latest checkpoint
-            # NOTE: checkpointing is used to track which batches have
-            # been sent to the filestore, NOT which batches have been fully indexed
-            # as it used to be.
             with get_session_with_current_tenant() as db_session:
                 save_checkpoint(
                     db_session=db_session,
@@ -1352,7 +1337,6 @@ def connector_document_extraction(
                 # marks the pair invalid.
                 if is_primary and not is_backfill:
                     if not index_attempt:
-                        # should always be set by now
                         raise RuntimeError("Should never happen.")
 
                     VALIDATION_ERROR_THRESHOLD = 5
@@ -1510,7 +1494,6 @@ def _dispatch_stub_batches(
     is_backfill: bool,
     task_id: str | None,
 ) -> None:
-    # Imported here: run_docconversion imports this module.
     from onyx.background.indexing.run_docconversion import dispatch_stub_batches
 
     dispatch_stub_batches(
@@ -1644,8 +1627,7 @@ def cache_and_upsert_hierarchy_nodes(
 
 def reissue_old_batches(
     batch_storage: DocumentBatchStorage,
-    db_session: Session,
-    index_attempt: IndexAttempt,
+    index_attempt_id: int,
     cc_pair_id: int,
     tenant_id: str,
     app: Celery,
@@ -1663,10 +1645,17 @@ def reissue_old_batches(
     can also come from a later attempt than the one that stored the batches
     (one that failed before it fetched anything), so the next number is also
     kept above every moved batch.
+
+    The caller must not hold a session open: the move takes one file-store
+    call per batch. The writes after the move use a short session of their own.
     """
-    moved_batches = batch_storage.update_old_batches_to_new_index_attempt(
-        batch_storage.get_all_batches_for_cc_pair()
-    )
+    old_batches = batch_storage.get_all_batches_for_cc_pair()
+    source_attempt_ids = {
+        path_info.index_attempt_id
+        for batch_name in old_batches
+        if (path_info := batch_storage.extract_path_info(batch_name)) is not None
+    } - {index_attempt_id}
+    moved_batches = batch_storage.update_old_batches_to_new_index_attempt(old_batches)
     moved_batch_nums: list[int] = []
     for batch_id in moved_batches:
         path_info = batch_storage.extract_path_info(batch_id)
@@ -1674,43 +1663,60 @@ def reissue_old_batches(
             raise RuntimeError(f"Could not extract path info from batch {batch_id}")
         moved_batch_nums.append(path_info.batch_num)
 
-    old_completed_batches = (
-        IndexingCoordination.get_completed_batches(db_session, most_recent_attempt_id)
-        if most_recent_attempt_id is not None
-        else 0
-    )
-    next_batch_num = max(
-        [old_completed_batches + len(moved_batch_nums)]
-        + [batch_num + 1 for batch_num in moved_batch_nums]
-    )
-    # Completion needs completed_batches to reach the final batch number, so
-    # the batch numbers this attempt never processes count as completed. Set
-    # before the tasks go out, so their increments are not overwritten.
-    index_attempt.completed_batches = next_batch_num - len(moved_batch_nums)
-    db_session.commit()
+    with get_session_with_current_tenant() as db_session:
+        # The moved batches reference the files (raw files, sheet CSVs) their
+        # attempts staged. Retag those files to this attempt, so the
+        # start-of-run sweep keeps them and this attempt's end cleanup reaps
+        # them.
+        retag_staged_files_to_attempt__no_commit(
+            db_session,
+            cc_pair_id=cc_pair_id,
+            tenant_id=tenant_id,
+            from_attempt_ids=source_attempt_ids,
+            to_attempt_id=index_attempt_id,
+        )
+        old_completed_batches = (
+            IndexingCoordination.get_completed_batches(
+                db_session, most_recent_attempt_id
+            )
+            if most_recent_attempt_id is not None
+            else 0
+        )
+        next_batch_num = max(
+            [old_completed_batches + len(moved_batch_nums)]
+            + [batch_num + 1 for batch_num in moved_batch_nums]
+        )
+        # Completion needs completed_batches to reach the final batch number,
+        # so the batch numbers this attempt never processes count as
+        # completed. Set before the tasks go out, so their increments are not
+        # overwritten.
+        IndexingCoordination.set_completed_batches__no_commit(
+            db_session, index_attempt_id, next_batch_num - len(moved_batch_nums)
+        )
+        db_session.commit()
 
     for batch_id, batch_num in zip(moved_batches, moved_batch_nums, strict=True):
         logger.info(
             "Re-issuing docprocessing task for batch %s for index attempt %s",
             batch_id,
-            index_attempt.id,
+            index_attempt_id,
         )
 
         try:
             RedisDocprocessing(
-                index_attempt.id,
+                index_attempt_id,
                 get_redis_client(),
             ).incr_pending()
         except Exception:
             logger.debug(
                 "Failed to increment pending counter for attempt %s",
-                index_attempt.id,
+                index_attempt_id,
                 exc_info=True,
             )
         app.send_task(  # celery-expires: allow (a dropped batch stalls its attempt)
             OnyxCeleryTask.DOCPROCESSING_TASK,
             kwargs={
-                "index_attempt_id": index_attempt.id,
+                "index_attempt_id": index_attempt_id,
                 "cc_pair_id": cc_pair_id,
                 "tenant_id": tenant_id,
                 "batch_num": batch_num,  # use same batch num as previously

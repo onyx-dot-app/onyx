@@ -9,7 +9,7 @@ import time
 from collections.abc import Callable, Generator, Iterator
 from uuid import UUID, uuid4
 
-import httpx
+import httpx2
 import pytest
 from sqlalchemy import select
 
@@ -32,6 +32,7 @@ from onyx.db.enums import (
     ApprovalDecidedVia,
     ApprovalDecision,
     IntegrationActionPolicyValue,
+    LinkValue,
 )
 from onyx.db.models import (
     ApprovalRequest,
@@ -41,7 +42,7 @@ from onyx.db.models import (
     User,
 )
 from onyx.file_store.file_store import get_default_file_store
-from onyx.integrations.models import ApprovalMode
+from onyx.integrations.models import ActionSettings, ApprovalMode
 from onyx.llm.override_models import LLMOverride
 from onyx.server.api_key.models import APIKeyArgs
 from onyx.server.query_and_chat.models import (
@@ -67,6 +68,7 @@ from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.integration_rows import (
+    action_ids,
     link_persona,
     only_actions,
     save_always_allow,
@@ -75,7 +77,6 @@ from tests.integration.common_utils.integration_rows import (
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
 from tests.integration.common_utils.managers.mock_llm import (
-    MockLLMManager,
     MockLLMScript,
 )
 from tests.integration.common_utils.managers.persona import PersonaManager
@@ -95,9 +96,7 @@ from tests.integration.tests.mcp.conftest import ConnectedMCPServer, release_hol
 CALL_ID = "call_hello"
 # Called for each request that a stream left waiting; returns the decision
 # that continues the response, if it made one.
-OnRequest = Callable[[Packet, ToolApprovalRequest], httpx.Response | None]
-# Makes the admin's chat whose agent has the server's `hello` tool, or the
-# given tools.
+OnRequest = Callable[[Packet, ToolApprovalRequest], httpx2.Response | None]
 NewChat = Callable[..., UUID]
 
 
@@ -121,7 +120,9 @@ def new_chat(
             user_performing_action=admin_user,
         )
         link_persona(
-            persona.id, connected_mcp_server.integration_id, only_actions(names)
+            persona.id,
+            connected_mcp_server.integration_id,
+            only_actions(connected_mcp_server.integration_id, names),
         )
         chat = ChatSessionManager.create(
             persona_id=persona.id, user_performing_action=admin_user
@@ -168,7 +169,7 @@ def _set_policies(
     )
 
 
-def _decide(user: DATestUser, approval_id: str, decision: str) -> httpx.Response:
+def _decide(user: DATestUser, approval_id: str, decision: str) -> httpx2.Response:
     return client.post(
         f"{API_SERVER_URL}/chat/approvals/{approval_id}/decision",
         json={"decision": decision},
@@ -218,7 +219,7 @@ def _saved_answer(
         time.sleep(0.5)
 
 
-def _packets(response: httpx.Response) -> Iterator[Packet]:
+def _packets(response: httpx2.Response) -> Iterator[Packet]:
     response.raise_for_status()
     for line in response.iter_lines():
         data = json.loads(line) if line else {}
@@ -261,7 +262,7 @@ def _converse(
     goes to `on_packet` as it arrives. Returns each stream's packets."""
     assert request.chat_session_id is not None
     streams: list[list[Packet]] = []
-    with httpx.Client(
+    with httpx2.Client(
         base_url=streaming_api,
         headers=user.headers,
         cookies=user.cookies,
@@ -289,7 +290,6 @@ def _converse(
             if continuation is None:
                 break
             stream = CurrentStreamInfo.model_validate(continuation)
-            # Each continuation streams under a new ID.
             assert stream.stream_id not in ended_streams
             ended_streams.add(stream.stream_id)
             with http.stream(
@@ -303,7 +303,7 @@ def _converse(
 
 
 def _read(
-    response: httpx.Response, on_packet: Callable[[Packet], None]
+    response: httpx2.Response, on_packet: Callable[[Packet], None]
 ) -> list[Packet]:
     packets: list[Packet] = []
     for packet in _packets(response):
@@ -381,13 +381,13 @@ def test_a_waiting_turn_stops_and_its_response_continues_after_the_decision(
         ),
     )
     chat_session_id = new_chat()
-    decisions: list[httpx.Response] = []
+    decisions: list[httpx2.Response] = []
     continued_stream: dict[str, object] = {}
     waiting: list[tuple[bool, RunStatus | None, bool, bool]] = []
 
     def on_request(
         _packet: Packet, request: ToolApprovalRequest
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
         response_id = _response_of(request.approval_id)
         with get_session_with_current_tenant() as db_session:
             response = db_session.get_one(ChatMessage, response_id)
@@ -433,11 +433,9 @@ def test_a_waiting_turn_stops_and_its_response_continues_after_the_decision(
         "arguments": {"name": name},
     }
     assert request.display_name
-    # Not processing, suspended with its checkpoint, and no server owns it.
     assert waiting == [(False, RunStatus.SUSPENDED, True, True)]
     assert first[-1].obj == OverallStop(stop_reason=AWAITING_USER)
 
-    # The continuation replays the card, then shows the decision and result.
     card = [
         packet.obj.type
         for packet in continued
@@ -493,9 +491,9 @@ def test_a_waiting_turn_stops_and_its_response_continues_after_the_decision(
     if outcome == "approved":
         assert f"Hello, {name}!" in tool_result
     else:
-        assert (
-            tool_result
-            == f"The user rejected this {hello.name} call, so it did not run."
+        # The result names the action as its card does, not the internal tool.
+        assert tool_result == (
+            f'The user rejected "{request.display_name}", so it did not run.'
         )
     with get_session_with_current_tenant() as db_session:
         assert (
@@ -503,7 +501,6 @@ def test_a_waiting_turn_stops_and_its_response_continues_after_the_decision(
             is None
         )
 
-    # A reload shows the request's record where the stream showed it.
     assert _saved_approval_packets(admin_user, chat_session_id) == [
         (request_packet.placement, request),
         (
@@ -535,7 +532,7 @@ def test_a_reload_while_the_turn_waits_shows_the_request_and_the_stop(
 
     def on_request(
         _packet: Packet, request: ToolApprovalRequest
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
         reloaded.append(_saved_approval_packets(admin_user, chat_session_id))
         detail = client.get(
             f"{API_SERVER_URL}/chat/get-chat-session/{chat_session_id}",
@@ -584,10 +581,12 @@ def test_approving_a_tool_that_an_admin_disabled_meanwhile_reports_it_disabled(
         Reply(text="Done.", conditions=RequestConditions(has_results_for=[CALL_ID])),
     )
     decisions: list[dict[str, str]] = []
+    names: list[str] = []
 
     def on_request(
         _packet: Packet, request: ToolApprovalRequest
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
+        names.append(request.display_name)
         _set_policies(
             connected_mcp_server,
             admin_user,
@@ -608,9 +607,11 @@ def test_approving_a_tool_that_an_admin_disabled_meanwhile_reports_it_disabled(
         for resolved in _of_type(_live(streams[-1]), ToolApprovalResolved)
     ] == ["disabled"]
     tool_result = mock_llm.requests_in("chat")[-1].tool_result(CALL_ID)
-    assert (
-        tool_result == f"The {hello.name} tool is disabled, so this call did not run."
-    )
+    assert tool_result is not None
+    assert [tool_result] == [
+        f'"{name}" is blocked, so this call did not run.' for name in names
+    ]
+    assert hello.name not in tool_result
 
 
 def test_a_tool_the_agent_blocks_while_its_call_waits_is_disabled(
@@ -632,19 +633,24 @@ def test_a_tool_the_agent_blocks_while_its_call_waits_is_disabled(
         user_performing_action=admin_user,
     )
     link_persona(
-        persona.id, connected_mcp_server.integration_id, only_actions(["hello"])
+        persona.id,
+        connected_mcp_server.integration_id,
+        only_actions(connected_mcp_server.integration_id, ["hello"]),
     )
     chat = ChatSessionManager.create(
         persona_id=persona.id, user_performing_action=admin_user
     )
 
+    names: list[str] = []
+
     def on_request(
         _packet: Packet, request: ToolApprovalRequest
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
+        names.append(request.display_name)
         link_persona(
             persona.id,
             connected_mcp_server.integration_id,
-            only_actions(["get_ticket"]),
+            only_actions(connected_mcp_server.integration_id, ["get_ticket"]),
         )
         return _decide(
             admin_user, request.approval_id, "approve_once"
@@ -657,9 +663,12 @@ def test_a_tool_the_agent_blocks_while_its_call_waits_is_disabled(
         PersonaManager.delete(persona, admin_user)
 
     assert len(streams) == 2
-    assert mock_llm.requests_in("chat")[-1].tool_result(CALL_ID) == (
-        f"The {hello.name} tool is disabled, so this call did not run."
-    )
+    tool_result = mock_llm.requests_in("chat")[-1].tool_result(CALL_ID)
+    assert tool_result is not None
+    assert [tool_result] == [
+        f'"{name}" is blocked, so this call did not run.' for name in names
+    ]
+    assert hello.name not in tool_result
 
 
 def test_a_disabled_tool_is_not_offered_to_the_model(
@@ -706,7 +715,11 @@ def test_a_personal_always_policy_applies_only_where_users_can_manage(
 ) -> None:
     """A user's saved Always allow runs an Ask action, only where the admin
     lets users save it."""
-    save_always_allow(connected_mcp_server.integration_id, UUID(admin_user.id), "hello")
+    save_always_allow(
+        connected_mcp_server.integration_id,
+        UUID(admin_user.id),
+        "hello",
+    )
     if not users_can_manage:
         _set_policies(connected_mcp_server, admin_user, users_can_manage_policies=False)
     name = uuid4().hex
@@ -720,7 +733,7 @@ def test_a_personal_always_policy_applies_only_where_users_can_manage(
 
     def on_request(
         _packet: Packet, request: ToolApprovalRequest
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
         asked.append(request.approval_id)
         return _decide(
             admin_user, request.approval_id, "approve_once"
@@ -764,7 +777,7 @@ def test_approving_for_the_chat_continues_once_and_runs_later_calls(
     asked: list[str] = []
     processing_after_first: list[bool] = []
 
-    def grant(_packet: Packet, request: ToolApprovalRequest) -> httpx.Response | None:
+    def grant(_packet: Packet, request: ToolApprovalRequest) -> httpx2.Response | None:
         asked.append(request.approval_id)
         if len(asked) == 2:
             _decide(admin_user, asked[1], "approve_once").raise_for_status()
@@ -789,7 +802,7 @@ def test_approving_for_the_chat_continues_once_and_runs_later_calls(
 
     def unexpected(
         _packet: Packet, request: ToolApprovalRequest
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
         later_requests.append(request.approval_id)
         return _decide(admin_user, request.approval_id, "reject").raise_for_status()
 
@@ -824,13 +837,13 @@ def test_a_waiting_chat_blocks_new_messages_and_its_wait_is_not_thought_time(
         Reply(text="Second answer."),
     )
     chat_session_id = new_chat()
-    blocked: list[httpx.Response] = []
-    foreign: list[httpx.Response] = []
+    blocked: list[httpx2.Response] = []
+    foreign: list[httpx2.Response] = []
     held_seconds = 3.0
 
     def on_request(
         _packet: Packet, request: ToolApprovalRequest
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
         # The stream ended with its stop, after the response parked; only a
         # parked selected response blocks sends.
         assert _parked(_response_of(request.approval_id))
@@ -845,7 +858,6 @@ def test_a_waiting_chat_blocks_new_messages_and_its_wait_is_not_thought_time(
                 cookies=admin_user.cookies,
             )
         )
-        # Another user does not learn that the chat waits.
         foreign.append(
             client.post(
                 f"{API_SERVER_URL}/chat/send-chat-message",
@@ -871,7 +883,6 @@ def test_a_waiting_chat_blocks_new_messages_and_its_wait_is_not_thought_time(
     assert rejected.json()["error_code"] == "APPROVAL_PENDING"
     [other] = foreign
     assert "APPROVAL_PENDING" not in other.text
-    # Once decided, the chat accepts messages again.
     accepted = ChatSessionManager.send_message(
         chat_session_id=chat_session_id,
         message="Another question.",
@@ -923,7 +934,7 @@ def test_a_response_that_cannot_continue_fails_once_and_frees_the_chat(
 
     def break_then_approve(
         _packet: Packet, request: ToolApprovalRequest
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
         response_id = _response_of(request.approval_id)
         response_ids.append(response_id)
         with get_session_with_current_tenant() as db_session:
@@ -986,7 +997,7 @@ def test_a_stop_while_the_turn_waits_leaves_its_request_to_decide(
 
     def stop_then_approve(
         _packet: Packet, request: ToolApprovalRequest
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
         # Web sends no stream ID; the CLI sends the ID of the stream that
         # stopped, which is the response's.
         stopped.extend(
@@ -1038,7 +1049,6 @@ def test_a_program_that_waits_for_approval_pauses_and_continues(
     )
     hello = connected_mcp_server.callable_name("hello")
     get_ticket = connected_mcp_server.callable_name("get_ticket")
-    # Programs call the tools by their Python identifiers.
     hello_function, ticket_function = (
         function_name(name) for name in (hello, get_ticket)
     )
@@ -1062,7 +1072,7 @@ def test_a_program_that_waits_for_approval_pauses_and_continues(
 
     def on_request(
         _packet: Packet, request: ToolApprovalRequest
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
         dumps.append(
             len(
                 get_default_file_store().list_files_by_prefix(
@@ -1080,7 +1090,6 @@ def test_a_program_that_waits_for_approval_pauses_and_continues(
 
     [(request_packet, request)] = _waiting(first)
     assert request.tool_name == hello
-    # The program's second call, inside the program's card.
     assert request.tool_call_id == "program:1"
     starts = [
         packet.placement for packet in first if packet.obj.type == "code_mode_start"
@@ -1095,7 +1104,6 @@ def test_a_program_that_waits_for_approval_pauses_and_continues(
     assert _of_type(_live(continued), ToolApprovalResolved) == [
         ToolApprovalResolved(approval_id=request.approval_id, outcome="approved")
     ]
-    # The continuation loaded the dump and deleted it.
     assert (
         get_default_file_store().list_files_by_prefix(
             f"agent-checkpoint/{chat_session_id}/"
@@ -1167,7 +1175,9 @@ def test_a_cell_that_runs_while_a_program_waits_keeps_its_result(
     )
     key = uuid4().hex
     cell1, cell2, wait1 = _cells(
-        f"print('held', await tools.{hold_function}(key='{key}'))\n",
+        # Programs get the full CallToolResult; print its structured value.
+        f"held = await tools.{hold_function}(key='{key}')\n"
+        "print('held', held['structuredContent'])\n",
         f"print(await tools.{hello_function}(name='team'))\n",
     )
     mock_llm.conversation("chat", *_one_call_per_reply([cell1, cell2, wait1]))
@@ -1254,7 +1264,7 @@ def test_a_background_cell_keeps_its_own_approval_request(
     chat_session_id = new_chat()
     decided: list[str] = []
 
-    def approve(_packet: Packet, request: ToolApprovalRequest) -> httpx.Response:
+    def approve(_packet: Packet, request: ToolApprovalRequest) -> httpx2.Response:
         decided.append(request.approval_id)
         return _decide(admin_user, request.approval_id, "approve_once")
 
@@ -1324,7 +1334,6 @@ def _send_as(
     if sender == "slack_bot":
         with get_session_with_current_tenant() as db_session:
             user = db_session.get_one(User, UUID(admin_user.id))
-        # As onyxbot/slack/handlers/handle_regular_answer.py runs a turn.
         return run_chat_turn(
             new_msg_req=_request(chat_session_id),
             user=user,
@@ -1346,7 +1355,6 @@ def _send_as(
         sent.raise_for_status()
         return ChatFullResponse.model_validate(sent.json())
 
-    # A key's turn runs in its own chat, as the bot's do.
     key_request = SendMessageRequest(
         message="Say hello.",
         stream=False,
@@ -1363,14 +1371,12 @@ def _send_as(
                 )
                 db_session.commit()
             else:
-                # As the admin API creates a key, with the bot key's groups.
                 key = insert_api_key(
                     db_session,
                     APIKeyArgs(name=DISCORD_SERVICE_API_KEY_NAME),
                     UUID(admin_user.id),
                 )
                 key_id, api_key = key.api_key_id, key.api_key
-        # The bot sends this request, as onyxbot/discord/api_client.py does.
         sent = client.post(
             f"{API_SERVER_URL}/chat/send-chat-message",
             json=key_request.model_dump(mode="json")
@@ -1442,7 +1448,9 @@ def test_only_bots_that_cannot_show_requests_lose_ask_actions(
         user_performing_action=admin_user,
     )
     link_persona(
-        persona.id, connected_mcp_server.integration_id, only_actions(["hello"])
+        persona.id,
+        connected_mcp_server.integration_id,
+        only_actions(connected_mcp_server.integration_id, ["hello"]),
     )
     try:
         response = _send_as(sender, persona.id, new_chat(), admin_user)
@@ -1480,7 +1488,14 @@ def test_a_bot_runs_an_action_its_agent_allows(
     link_persona(
         persona.id,
         connected_mcp_server.integration_id,
-        {"default": "blocked", "actions": {"hello": "allow"}},
+        ActionSettings(
+            default=LinkValue.BLOCKED,
+            actions={
+                action_ids(connected_mcp_server.integration_id)[
+                    "hello"
+                ]: LinkValue.ALLOW
+            },
+        ),
     )
     chat = ChatSessionManager.create(
         persona_id=persona.id, user_performing_action=admin_user
@@ -1531,7 +1546,14 @@ def test_a_usage_only_incognito_turn_gets_no_ask_action(
     link_persona(
         persona.id,
         connected_mcp_server.integration_id,
-        {"default": "blocked", "actions": {"hello": policy}},
+        ActionSettings(
+            default=LinkValue.BLOCKED,
+            actions={
+                action_ids(connected_mcp_server.integration_id)["hello"]: LinkValue(
+                    policy
+                )
+            },
+        ),
     )
     try:
         created = client.post(
@@ -1793,8 +1815,9 @@ def test_an_agents_call_waits_durably_and_the_root_follows_up(
         assert "Hello, team!" in tool_result
     else:
         assert tool_result == (
-            f"The user rejected this {hello.name} call, so it did not run."
+            f'The user rejected "{request.display_name}", so it did not run.'
         )
+        assert hello.name not in tool_result
     with get_session_with_current_tenant() as db_session:
         assert db_session.get(ChatResponseCheckpoint, agent_response_id) is None
         assert (
@@ -1967,7 +1990,6 @@ def test_stop_subagents_ends_a_parked_agent_with_the_users_rejection(
     # The call never ran: the agent made no request after its call.
     assert len(mock_llm.requests_in(task)) == 1
     assert _decide(admin_user, approval_id, "approve_once").status_code == 409
-    # Clients render the card's outcome from its saved resolution.
     assert [
         obj
         for _placement, obj in _saved_approval_packets(admin_user, chat_session_id)
@@ -2018,7 +2040,7 @@ def test_a_root_stop_keeps_its_agents_request(
     )
 
     def read_stream() -> None:
-        with httpx.Client(
+        with httpx2.Client(
             base_url=streaming_api,
             headers=admin_user.headers,
             cookies=admin_user.cookies,
@@ -2027,7 +2049,6 @@ def test_a_root_stop_keeps_its_agents_request(
             with http.stream(
                 "POST", "/chat/send-chat-message", json=request.model_dump(mode="json")
             ) as response:
-                # Appended one by one: the test reads them while they arrive.
                 packets.extend(_packets(response))
 
     reader = threading.Thread(target=read_stream)
@@ -2045,7 +2066,6 @@ def test_a_root_stop_keeps_its_agents_request(
             headers=admin_user.headers,
             cookies=admin_user.cookies,
         ).raise_for_status()
-        # The Stop ends the root while its model call still streams.
         _until(lambda: _stop_reason(packets) is not None, "the root stops")
     finally:
         mock_llm.release_gate("root")
@@ -2072,7 +2092,6 @@ def test_a_root_stop_keeps_its_agents_request(
     assert isinstance(card, ToolApprovalRequest)
     assert card.approval_id == approval_id
     assert card.agent_name == "mailer" and card.arguments == {"name": "team"}
-    # The card is in the spawn_agent card: the tool card of the root's call.
     assert any(
         packet.placement.model_copy(update={"model_index": 0}) == placement
         for packet in packets
@@ -2137,7 +2156,6 @@ def test_a_program_in_an_agent_parks_and_continues(
     assert len(get_default_file_store().list_files_by_prefix(prefix)) == 1
     [(_placement, request)] = _agent_requests(admin_user, chat_session_id)
     assert isinstance(request, ToolApprovalRequest)
-    # The program's call shows its arguments, saved with the request.
     assert request.agent_name == "mailer" and request.arguments == {"name": "team"}
 
     _decide(admin_user, approval_id, "approve_once").raise_for_status()
@@ -2154,7 +2172,6 @@ def test_a_program_in_an_agent_parks_and_continues(
     result = mock_llm.requests_in(task)[-1].tool_result("program")
     assert result is not None
     assert "started" in result and "Hello, team!" in result
-    # The checkpoint owned the dump, which went when the agent's response ended.
     assert get_default_file_store().list_files_by_prefix(prefix) == []
 
 
@@ -2165,27 +2182,24 @@ ExtraModel = Callable[[str], tuple[MockLLMScript, int]]
 
 @pytest.fixture
 def extra_model(
-    mock_llm_server: str, admin_user: DATestUser
+    new_mock_llm_script: Callable[[], MockLLMScript], admin_user: DATestUser
 ) -> Generator[ExtraModel, None, None]:
-    made: list[tuple[MockLLMScript, DATestLLMProvider]] = []
+    providers: list[DATestLLMProvider] = []
 
     def make(model_name: str) -> tuple[MockLLMScript, int]:
-        script = MockLLMScript(mock_llm_server, uuid4().hex)
-        provider = MockLLMManager.create(
-            script.api_base, admin_user, model_name=model_name, make_default=False
+        script = new_mock_llm_script()
+        provider = LLMProviderManager.create(
+            admin_user,
+            api_base=script.api_base,
+            default_model_name=model_name,
+            set_as_default=False,
         )
-        made.append((script, provider))
+        providers.append(provider)
         return script, provider.model_configuration_ids[0]
 
-    try:
-        yield make
-    finally:
-        for script, provider in made:
-            try:
-                LLMProviderManager.delete(provider, user_performing_action=admin_user)
-                script.verify()
-            finally:
-                script.close()
+    yield make
+    for provider in providers:
+        LLMProviderManager.delete(provider, user_performing_action=admin_user)
 
 
 def _response_status(response_id: int) -> RunStatus | None:
@@ -2257,13 +2271,13 @@ def _decide_while_streaming(
     user: DATestUser,
     chat_session_id: UUID,
     on_packet: Callable[[Packet], None] = lambda _packet: None,
-) -> tuple[list[httpx.Response], list[Packet]]:
+) -> tuple[list[httpx2.Response], list[Packet]]:
     """Send a message and approve each request as soon as its packet arrives.
     Each packet goes to `on_packet` after that. Returns the decisions and the
     stream's packets."""
-    decisions: list[httpx.Response] = []
+    decisions: list[httpx2.Response] = []
     live: list[Packet] = []
-    with httpx.Client(
+    with httpx2.Client(
         base_url=streaming_api,
         headers=user.headers,
         cookies=user.cookies,
@@ -2300,7 +2314,7 @@ def _multi_model_turn(
         }
     )
     packets: list[Packet] = []
-    with httpx.Client(
+    with httpx2.Client(
         base_url=streaming_api, headers=user.headers, cookies=user.cookies, timeout=60
     ) as http:
         with http.stream(
@@ -2401,11 +2415,10 @@ def test_a_decision_while_a_sibling_model_runs_names_no_continuation(
         "chat", Reply(text="Model b done.", pause_after_first_chunk="sibling")
     )
     chat_session_id = new_chat()
-    decisions: list[httpx.Response] = []
+    decisions: list[httpx2.Response] = []
     while_sibling_runs: list[dict[str, object]] = []
 
     def on_packet(packet: Packet) -> None:
-        # Model a parked: its stop arrives while model b still waits.
         if (
             isinstance(packet.obj, OverallStop)
             and packet.placement.model_index == 0

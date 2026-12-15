@@ -29,10 +29,7 @@ import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { noProp } from "@/lib/utils";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
-import {
-  CustomizeRowActions,
-  openOnSingleClick,
-} from "@/sections/customize/CustomizeList";
+import CustomizeRowActions from "@/sections/customize/CustomizeRowActions";
 
 export interface AgentRowProps {
   agent: MinimalAgent;
@@ -153,11 +150,8 @@ export function AgentRow({
 
   return (
     <>
-      {/* Mounted only while open: closed, it would still fetch the agent and
-          the people to share with, once per row. */}
       {shareAgentModal.isOpen && (
         <shareAgentModal.Provider>
-          {/* Saved agents persist sharing inside the dialog itself */}
           <ShareAgentModal agentId={agent.id} />
         </shareAgentModal.Provider>
       )}
@@ -173,8 +167,13 @@ export function AgentRow({
           }
           descriptionMaxLines={1}
           interaction={viewing ? "hover" : undefined}
-          // Opening an agent starts a chat with it; its details are in the menu.
-          onClick={openOnSingleClick(startChat)}
+          // Opening an agent starts a chat with it; its details are in the
+          // menu. Only a single click opens it: a row action such as Turn on
+          // can leave under the pointer, so the second click of a
+          // double-click lands on the row.
+          onClick={(event) => {
+            if (event.detail <= 1) startChat();
+          }}
           rightChildren={
             <Section
               flexDirection="row"
@@ -183,8 +182,6 @@ export function AgentRow({
               height="auto"
               gap={0}
             >
-              {/* One wrapper in both states, so the pin keeps its element and
-                  its rotation animates. */}
               <Hoverable.Item group="AgentRow" revealed={pinned}>
                 <PinnedContext.Provider value={pinned}>
                   <Button

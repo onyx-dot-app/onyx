@@ -10,7 +10,6 @@ import {
 import { pick, seededRandom, type NonEmpty } from "@opal/utils";
 import { useOpalStrings } from "@opal/strings";
 
-// The label widths a random tab picks from.
 const LABEL_WIDTHS: NonEmpty<LineLoaderWidth> = ["1/2", "2/3", "3/4"];
 
 interface SidebarLoaderProps {

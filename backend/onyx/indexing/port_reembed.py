@@ -385,7 +385,6 @@ def re_embed_chunks(
         for chunk, embed_input in zip(stored_chunks, embed_inputs, strict=True)
     ]
     embedded = embedder.embed_chunks(doc_aware_chunks)
-    # Pair each stored chunk with its OWN vector by identity, not list position.
     matched = _match_embeddings_by_identity(stored_chunks, embedded)
     # Whole stored chunk + the new vector; everything else copied through.
     return [
@@ -554,7 +553,6 @@ def _augmentation_reembed(
             )
 
     embedded = embedder.embed_chunks(doc_aware_chunks)
-    # Pair each stored chunk with its OWN vector by identity, not list position.
     matched = _match_embeddings_by_identity(stored_chunks, embedded)
 
     results: list[DocumentChunk] = []
@@ -562,7 +560,6 @@ def _augmentation_reembed(
         stored_chunks, doc_aware_chunks, matched, strict=True
     ):
         fields = dict(stored)
-        # The stored (BM25) content, rebuilt under FUTURE enrichment.
         fields["content"] = generate_enriched_content_for_chunk_text(doc_aware)
         fields["doc_summary"] = doc_aware.doc_summary
         fields["chunk_context"] = doc_aware.chunk_context

@@ -1,6 +1,7 @@
 import {
   SvgActions,
   SvgAlertCircle,
+  SvgAlertTriangle,
   SvgBookOpen,
   SvgCheckCircle,
   SvgBrain,
@@ -18,7 +19,6 @@ import {
 import { OnyxLoader } from "@opal/components";
 import type { IconFunctionComponent, IconProps } from "@opal/types";
 
-// The loader is sized in pixels, not by class: 16 fills the rail's icon box.
 function RunningMark({ size = 16 }: IconProps) {
   return <OnyxLoader size={size} color="inherit" />;
 }
@@ -28,6 +28,17 @@ function RunningMark({ size = 16 }: IconProps) {
 function FailedMark({ style, ...props }: IconProps) {
   return (
     <SvgAlertCircle
+      {...props}
+      style={{ ...style, color: "var(--status-error-05)" }}
+    />
+  );
+}
+
+// A step whose approval request the user rejected: a warning, in red. The
+// colour is inline for the same reason as FailedMark's.
+function RejectedMark({ style, ...props }: IconProps) {
+  return (
+    <SvgAlertTriangle
       {...props}
       style={{ ...style, color: "var(--status-error-05)" }}
     />
@@ -48,6 +59,7 @@ export const STEP_ICONS = {
   agent: SvgCpu,
   skill: SvgBookOpen,
   skillList: SvgTextLines,
+  memory: SvgBrain,
   /** An approval or a question that waited for the user. */
   request: SvgMessageCircle,
   done: SvgCheckCircle,
@@ -57,4 +69,6 @@ export const STEP_ICONS = {
   failed: FailedMark,
   /** Replaces the kind's icon when the user stopped the step. */
   stopped: SvgStop,
+  /** Replaces the kind's icon when the user rejected the step's approval. */
+  rejected: RejectedMark,
 } as const satisfies Record<string, IconFunctionComponent>;

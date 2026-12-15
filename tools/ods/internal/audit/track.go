@@ -11,8 +11,6 @@ import (
 	"time"
 )
 
-// trackedCategoryPrefix starts the Security tab category of every image audit
-// the deploy gate uploads, such as image-audit-sandbox.
 const trackedCategoryPrefix = "image-audit-"
 
 // FlagAge is how long a CVE stays open before the summary flags it.

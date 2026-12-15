@@ -28,8 +28,6 @@ def test_seed_selects_only_featured_public_listed_live_agents() -> None:
     """
     sql = _compiled_seed_sql(uuid4())
 
-    # Assert the direction of each flag, not just its presence: a filter
-    # inverted to `is_(False)` still mentions the column it got wrong.
     assert "persona.is_featured IS true" in sql
     assert "persona.is_public IS true" in sql
     assert "persona.is_listed IS true" in sql

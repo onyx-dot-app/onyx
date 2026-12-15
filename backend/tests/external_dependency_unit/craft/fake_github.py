@@ -24,7 +24,6 @@ class FakeRepository:
         self.private = private
         self.refs: dict[str, str] = {}
         self.commits: dict[str, dict[str, bytes]] = {}
-        # The symbolic links of each commit: path to target.
         self.links: dict[str, dict[str, str]] = {}
 
     def resolve(self, ref: str) -> str | None:
@@ -147,8 +146,6 @@ class FakeGitHub:
             parsed = urlparse(url)
             parts = [part for part in parsed.path.split("/") if part]
             if url.startswith(ARCHIVE):
-                # Codeload serves a commit, a branch, a tag or HEAD. Like
-                # GitHub, it takes a "/" in a ref raw or encoded as %2F.
                 owner, repo = parts[0], parts[1]
                 ref = unquote("/".join(parts[3:]))
                 repository = self.repositories.get((owner, repo))
@@ -179,7 +176,6 @@ class FakeGitHub:
                 ref = unquote("/".join(parts[4:]))
                 sha = repository.resolve(ref)
                 if sha is None:
-                    # GitHub answers 422 for a ref that names no commit.
                     return self._response(422)
                 return self._response(200, json.dumps({"sha": sha}).encode())
             if kind == "tarball":

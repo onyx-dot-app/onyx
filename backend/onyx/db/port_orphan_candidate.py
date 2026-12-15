@@ -75,7 +75,6 @@ def record_port_orphan_candidates(
             ]
         )
         .on_conflict_do_nothing(
-            # Infer the matching per-scope partial-unique index.
             index_elements=["search_settings_id", scope_col, "document_id"],
             index_where=text(f"{scope_col} IS NOT NULL"),
         )

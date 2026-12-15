@@ -83,7 +83,6 @@ def test_a_key_near_its_expiry_is_replaced() -> None:
     store = _store(client, account_name=ACCOUNT_NAME)
     store._sign_download(CONTAINER, BLOB, 300)
 
-    # Less time left than the longest URL lifetime.
     store._user_delegation_key_expiry = datetime.now(UTC) + timedelta(minutes=10)
     download = store._sign_download(CONTAINER, BLOB, 300)
 

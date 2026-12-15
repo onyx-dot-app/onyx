@@ -18,19 +18,61 @@ adds group shares, group ownership and per-agent usage stats.
 - **Integrations in the editor.** The agent editor links integrations by id,
   not single MCP or OpenAPI tools. `web/src/sections/agents/AgentIntegrationsSection.tsx`
   offers the integrations of `GET /integrations/agent-catalog` and saves
-  `integrations: [{integration_id, action_settings}]`. For each action the owner
-  picks Use the agent default (no key), Use the integration setting
+  `integrations: [{integration_id, action_settings}]`, where
+  `action_settings` is `{default, actions: {action id: value},
+  argument_overrides: {action id: {...}}}`. The backend stores `default` as
+  the link's `default_policy` and each action as a
+  `persona__integration_action` row; a save refuses an action id that is not
+  an action of that integration. For each action the owner
+  picks Use the agent default (no entry), Use the integration setting
   (`inherit`), Allow, Ask or Blocked, and a "Default for other actions" row
-  covers the actions with no key. Allow is hidden when the admin value is
-  locked (`web/src/lib/agents/integrations.ts:lockReason`), except an Allow that is
-  already stored. Each action shows the value that applies
+  covers the actions with no entry. Allow is hidden when the admin value is
+  locked (`web/src/lib/agents/integrations.ts:lockReason`), except a value
+  that is already stored. Auto is not an agent setting: it is the approval
+  mode of a chat ([[mcp-and-custom-tools]] Policy order). Each action shows the value that applies
   (`effectiveSetting`, the backend policy order without the user's grant).
-  An agent gives no access: when the agent is shared and an integration is
-  not shared with everyone (`access.shared_with_everyone`), the card shows a
-  warning; the agent viewer marks an integration the viewer cannot use. Save
-  sends each action key as loaded, so a migrated
-  `{"default": "blocked", "actions": {"x": "inherit"}}` stays as it is, and
+  An agent gives no access: the agent viewer marks an integration the viewer
+  cannot use. Save
+  sends each action id as loaded, so a stored
+  `{"default": "blocked", "actions": {"<id>": "inherit"}}` stays as it is, and
   `tool_ids` holds only built-in tools.
+- **Tool argument overrides** (Advanced Options,
+  `web/src/sections/agents/ToolArgumentOverridesSection.tsx`) store
+  `action_settings.argument_overrides: {action id: {argument: template}}`.
+  A template is text with `{{header.Name}}` placeholders
+  (`backend/onyx/tools/argument_overrides.py`); any other placeholder fails
+  the save with 422. At chat time `_integration_tools`
+  (`backend/onyx/integrations/chat_tools.py`) resolves the templates onto each
+  tool's `Tool.argument_overrides`. `Tool.model_tool_definition`
+  (`backend/onyx/tools/interface.py`) removes the arguments from the schema
+  and names them in the description as preset by the agent, never with their
+  values. `Tool.prepare_arguments` replaces the model's values before the
+  approval card and again after PreToolUse hooks, so a hook cannot change
+  them. A missing header fails the call. Plugin `preset` hooks
+  (`skills/plugin_hooks.py`) add templates the same way:
+  `tools/plugin_hooks.py:preset_argument_overrides` merges them with the
+  agent's into `Tool.argument_overrides`, and two owners of one argument
+  become `ResolvedArgumentOverrides.conflicts`, which fails each call.
+  `skills/hook_runtime.py:tool_presets` picks the presets of an integration
+  action, for chat and the proxy gate: `mcp__integration_<id>__` always
+  names that integration; a server name of the preset's own plugin names
+  only that plugin's server (`skills/models.py:PluginServers.by_version`); another plugin's
+  name works only when the matcher has one (server, action) reading: a
+  matcher can split at more than one `__`. Otherwise the preset is
+  ambiguous (`ResolvedArgumentOverrides.ambiguous_presets` fails each call,
+  and the gate denies the action). `chat_session.tool_argument_headers` keeps the values of the headers
+  that the overrides and the user's preset hooks read
+  (`backend/onyx/chat/argument_headers.py`), so turns the server starts, such
+  as a turn after an approval, reuse them. A chat whose incognito mode keeps
+  no content saves none. A queued message keeps the header values of its own
+  request in `chat_input.argument_headers` (`backend/onyx/db/chat_inputs.py`)
+  and runs with only those (`complete=True`), which replace the saved ones. The
+  sandbox proxy gate denies an overridden or preset action
+  (`backend/onyx/sandbox_proxy/addons/gate.py:resolve_gate_policies`,
+  `skills/hook_runtime.py:preset_action_keys`), because
+  it cannot replace the arguments of a sandbox request. Tool options and
+  scheduled-task links keep the agent's overrides
+  (`backend/onyx/integrations/policy.py`).
 - **In chat**, picking an agent applies its instructions, scopes search to its
   knowledge, and offers only its tools. An edit applies to the next turn of
   every session that uses the agent. Old messages do not change.

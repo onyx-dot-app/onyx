@@ -13,7 +13,10 @@
 
 ## User experience
 
-- **A user** sees the chats they own in the sidebar, newest update first.
+- **A user** sees the chats they own in the sidebar, by last activity: a new
+  user message, sent or queued, moves a chat up (`ChatSession.time_updated`,
+  set by `update_chat_session_updated_at_timestamp`); a rename or a new title
+  does not. The sidebar refetches when the server saves the message.
   Incognito sessions, `onyxbot_flow` sessions, and sessions that hold only
   the root row five minutes after creation do not appear
   (`db/chat.py:get_chat_sessions_by_user`). Opening a chat replays it as it
@@ -86,7 +89,8 @@ prepare_chat_turn                          chat/process_message.py
   create_new_chat_message (user row)       commits in one transaction with
   reserve_chat_response_ids                db/chat.py: assistant row(s), placeholder
                                            text, response_status NULL; moves the
-                                           parent's active pointer to it
+                                           parent's active pointer to it;
+                                           is_deep_research set for a deep research turn
   RedisChatHistoryStore.save_user_messages      USAGE_ONLY: Redis, after reservation
 ChatRunStore (content-persisting only)     chat/run_store.py; each save commits alone
   register (run start)                     save_response_record__no_commit: RUNNING,
@@ -163,8 +167,13 @@ those pointers from the root gives the active conversation
 (`db/chat.py:create_chat_history_chain`). A branch switch moves one pointer
 (`db/chat.py:set_as_latest_chat_message`). A multi-model pick sets
 `preferred_response_id` and moves the same pointer (`db/chat.py:set_preferred_response`).
+The answers of a multi-model turn carry `is_multi_model_response`, set when one send
+reserves them together (`db/chat.py:reserve_chat_response_ids`). Regenerated answers
+also name their model but never carry it. The chat shows panels only when 2+ answers of a
+question carry it, and then shows every answer of that question as a panel. Otherwise
+regenerations are versions (`web/src/lib/timeline/chat/message/multiModel.ts:getMultiModelChildren`).
 
-**Child sessions.** When a research or background subagent runs in a
+**Child sessions.** When a background subagent runs in a
 content-persisting chat, `reserve_child_response__no_commit` creates a
 `ChatSession` with `spawned_by_message_id` set to the parent response. It
 copies the root's user, agent, Slack flag and record mode. A child session has
@@ -181,7 +190,7 @@ its original invocation. It creates no user-message row. An ancestor can request
 a grandchild's next run without changing the grandchild's session ancestry.
 `db/chat_response.py:_ResponseWriter.store`
 refuses a run tree deeper than 8 or larger than 512 runs, and a run with more
-than 8192 messages, so a very large research turn fails its save. Hard delete and
+than 8192 messages, so a very large turn fails its save. Hard delete and
 retention treat the root and its descendants as one conversation
 (`db/chat.py:session_descendants`). A failed child start deletes the unused
 question, response and empty child session
@@ -229,7 +238,7 @@ before the model step that consumed them. This preserves their display order.
 Human input needs no invoking tool call or source response. Main Chat accepts
 text without attachments or request headers. A queued or interrupting message
 keeps its Deep Research choice (`chat_input.deep_research`), the model the
-picker showed (`chat_input.llm_override`) and what the user tagged with `@`
+picker showed (`chat_input.llm_override`) and what the user tagged with `/`
 (`chat_input.mentions`); its turn accepts the picks when it accepts the
 message, and stores their records in `chat_message.mentions` and their
 `<skill>` messages in the deferred `chat_message.skill_messages` column
@@ -439,6 +448,11 @@ or thumbnail: this chat's versions are gone by then, so it belongs to another
 chat's artifact that a replace from this chat versioned, and that chat's
 delete deletes it (one query per message batch). Deleting the owning chat
 deletes such a version, and the other chat's card then gets not-found. Then
+the files that saved tool results list (`CustomToolCallSummary.files`, the
+media of an MCP result, also inside code mode cells,
+`_tool_result_file_ids`). The answer of their turn lists them too
+(`tool_output` descriptors); the Slack thread copy drops those, so no other
+chat lists them. Then
 the checkpoint blobs by file ID prefix under the root
 session ID, then messages (tool calls,
 response items and checkpoints cascade), then `SearchDoc` rows no message links
@@ -535,7 +549,9 @@ Community downgrade clears it ([[billing]]).
    (`db/chat.py:not_a_scheduled_run_chat`, [[craft-scheduled-tasks#run-link-hides-chat]]). A new list,
    search or export query that omits one of these leaks rows. Search applies
    the incognito filter to both halves of its union
-   (`db/chat_search.py:search_chat_sessions`). Usage exports keep child
+   (`db/chat_search.py:search_chat_sessions`). The `search_chats` tool
+   (`db/chat_search.py:search_past_messages`) shares those filters through
+   `_searchable_sessions`. Usage exports keep child
    sessions on purpose, because sub-agents spend tokens.
 6. `summary-rows-not-messages` **Summary rows sit in the tree but are not
    messages.** `db/chat_response.py:_ResponseWriter.store` adds a `SUMMARY` row
@@ -736,7 +752,7 @@ Community downgrade clears it ([[billing]]).
 
 - `chat-message-column` **A column on `ChatMessage` or `ToolCall`.** Copy how `reasoning_tokens`
   flows; list the columns in `db/models.py:ChatMessage`. Write the migration
-  (backend `AGENTS.md`). Decide what `save_chat_turn` writes and what
+  (see the Migrations section of `backend/AGENTS.md`). Decide what `save_chat_turn` writes and what
   `USAGE_ONLY` writes ([[#incognito-decision-per-field]]). Add it to
   `db/chat.py:translate_db_message_to_chat_message_detail` if the client
   needs it, and to replay if it changes what a reload shows.
@@ -799,5 +815,6 @@ Community downgrade clears it ([[billing]]).
   `backend/tests/external_dependency_unit/chat/` and
   `backend/tests/external_dependency_unit/db/`.
 - By hand: send, edit, switch branches, and reload. The same branch, tool
-  steps and citations must show, and the session has one root row. Run a deep
-  research turn and reload: the sub-agent steps show inside the research tool.
+  steps and citations must show, and the session has one root row. Open a chat with a
+  saved deep research response from an earlier version: the sub-agent steps
+  show inside the research tool.

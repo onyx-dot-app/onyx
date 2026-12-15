@@ -99,7 +99,6 @@ class PostgresBackedFileStore(FileStore):
     """
 
     def initialize(self) -> None:
-        # Nothing to do — tables are created by Alembic migrations.
         pass
 
     def has_file(
@@ -233,7 +232,6 @@ class PostgresBackedFileStore(FileStore):
     ) -> None:
         with get_session_with_current_tenant_if_none(db_session) as session:
             try:
-                # Serializes with a concurrent rename of the same file.
                 file_record = get_filerecord_by_file_id_for_update(
                     file_id=file_id, db_session=session
                 )

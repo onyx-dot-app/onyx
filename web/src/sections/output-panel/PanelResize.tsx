@@ -25,7 +25,6 @@ import {
 
 interface ResizeGesture {
   pointerId: number;
-  // Where the press began, and the pointer's last known position
   startX: number;
   clientX: number;
   proportion: number;
@@ -33,14 +32,11 @@ interface ResizeGesture {
 }
 
 interface UsePanelResizeOptions {
-  // The workspace that the panel shares with the chat
   workspaceRef: RefObject<HTMLElement | null>;
   workspaceWidth: number;
   // The panel's medium width now, within the limits
   mediumWidth: number;
-  // Saves a new proportion, when the drag or key press ends
   onResize: (proportion: number) => void;
-  // A change cancels a drag in progress (a size or layout change)
   resetKey: string;
 }
 
@@ -125,7 +121,6 @@ function usePanelResize({
   }
 
   return {
-    // The drag's proportion while it runs, else null
     previewProportion,
     dragging,
     handleProps: {
@@ -183,7 +178,6 @@ interface PanelResizeHandleProps {
   mediumWidth: number;
   // Shown and focusable only while the panel is open at medium size
   active: boolean;
-  // The handle's distance from the workspace's end edge
   insetInlineEnd: string;
   transitions: boolean;
   handleProps: ReturnType<typeof usePanelResize>["handleProps"];
@@ -280,23 +274,15 @@ function useRestoreFullPanelOnEscape(full: boolean, restore: () => void): void {
 }
 
 interface UseOutputPanelWorkspaceOptions {
-  // The workspace that the panel shares with the page
   workspaceRef: RefObject<HTMLElement | null>;
-  // The page beside the panel, inert while the panel covers it
   pageRef: RefObject<HTMLElement | null>;
-  // Takes focus from the page when the panel covers it
   coverFocusRef: RefObject<HTMLElement | null>;
   mode: OutputPanelMode;
-  // The saved share of the workspace at medium size
   proportion: number;
-  // Saves a proportion from a drag or a key press
   onResize: (proportion: number) => void;
-  // Restores a full panel to medium size
   onRestore: () => void;
   // Keeps measuring the workspace while the panel is closed
   measureWhileClosed?: boolean;
-  // The panel's session: a change cancels a drag, whose width belongs to the
-  // session it started in
   sessionId: string | null;
 }
 
@@ -361,11 +347,8 @@ export function useOutputPanelWorkspace({
 
   return {
     workspaceWidth,
-    // Too narrow for the page and the panel side by side
     narrow: saved.narrow,
-    // The panel covers the page: full size, or a narrow workspace
     covers,
-    // The medium panel's share and width, with a drag's preview
     proportion: shown.proportion,
     mediumWidth: shown.mediumWidth,
     dragging: resize.dragging,

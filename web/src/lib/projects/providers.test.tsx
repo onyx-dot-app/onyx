@@ -726,7 +726,6 @@ describe("ProjectsContext beginUpload cancel", () => {
       });
     });
 
-    // The refresh waits while the unlink is still running.
     await waitFor(() =>
       expect(mockUnlinkFileFromProject).toHaveBeenCalledWith(7, "user-sent")
     );

@@ -150,6 +150,7 @@ celery_app.autodiscover_tasks(
             "onyx.background.celery.tasks.capability_checks",
             "onyx.background.celery.tasks.suggested_questions",
             "onyx.background.celery.tasks.chat_compaction",
+            "onyx.background.celery.tasks.memory_dreaming",
         ]
     )
 )

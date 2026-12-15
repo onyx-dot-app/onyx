@@ -1,4 +1,4 @@
-import { test, expect, Browser } from "@playwright/test";
+import { test, expect, Browser } from "@tests/e2e/fixtures/base";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { CHECKERED_PNG } from "@tests/e2e/fixtures/images";
 import { sendMessage } from "@tests/e2e/utils/chatActions";

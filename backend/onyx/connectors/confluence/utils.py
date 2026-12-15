@@ -53,11 +53,8 @@ def validate_attachment_filetype(
     Validates if the attachment is a supported file type.
     """
     media_type = attachment.get("metadata", {}).get("mediaType", "")
-    # An image media type wins over the title. The match is case-sensitive,
-    # as in process_attachment, which routes on the same prefix.
     if media_type.startswith("image/"):
         return media_type in OnyxMimeTypes.IMAGE_MIME_TYPES
-    # allow_images is applied by the callers.
     return is_indexable_file_type(attachment.get("title", ""), None, allow_images=True)
 
 
@@ -85,9 +82,7 @@ def process_attachment(
     or if it's an image, stores it for later analysis. Returns a structured result.
     """
     try:
-        # Get the media type from the attachment metadata
         media_type: str = attachment.get("metadata", {}).get("mediaType", "")
-        # Validate the attachment type
         if not validate_attachment_filetype(attachment):
             return AttachmentProcessingResult(
                 text=None,
@@ -126,18 +121,15 @@ def process_attachment(
                 text=None, file_name=None, error="attachment.content is None"
             )
 
-        # Process image attachments
         if media_type.startswith("image/"):
             return _process_image_attachment(attachment, raw_bytes, media_type)
 
-        # Process document attachments
         try:
             text = extract_file_text(
                 file=BytesIO(raw_bytes),
                 file_name=attachment["title"],
             )
 
-            # Skip if the text is too long
             if len(text) > CONFLUENCE_CONNECTOR_ATTACHMENT_CHAR_COUNT_THRESHOLD:
                 return AttachmentProcessingResult(
                     text=None,
@@ -166,7 +158,6 @@ def _process_image_attachment(
 ) -> AttachmentProcessingResult:
     """Process an image attachment by saving it without generating a summary."""
     try:
-        # Use the standardized image storage and section creation
         section, file_name = store_image_and_create_section(
             image_data=raw_bytes,
             file_id=Path(attachment["id"]).name,
@@ -197,7 +188,6 @@ def convert_attachment_to_content(
       3. Returns (content_text, stored_file_name) or None if we should skip it
     """
     media_type = attachment.get("metadata", {}).get("mediaType", "")
-    # Quick check for unsupported types:
     if media_type.startswith("video/") or media_type == "application/gliffy+json":
         logger.warning(
             "Skipping unsupported attachment type: '%s' for %s",
@@ -213,7 +203,6 @@ def convert_attachment_to_content(
         )
         return None
 
-    # Return the text and the file name
     return result.text, result.file_name
 
 
@@ -429,7 +418,6 @@ def extract_text_from_confluence_html(
                 user.attrs,
             )
             continue
-        # Include @ sign for tagging, more clear for LLM
         user.replaceWith("@" + source_operations.get_user_display_name(user_id=user_id))
 
     for html_page_reference in soup.findAll("ac:structured-macro"):

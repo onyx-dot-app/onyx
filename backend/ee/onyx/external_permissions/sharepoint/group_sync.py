@@ -27,17 +27,14 @@ def sharepoint_group_sync(
 ) -> Generator[ExternalUserGroup, None, None]:
     """Sync SharePoint groups and their members"""
 
-    # Get site URLs from connector config
     connector_config = cc_pair.connector.connector_specific_config
 
-    # Create SharePoint connector instance and load credentials
     connector = SharepointConnector(
         **build_connector_kwargs(cc_pair.connector.source, connector_config)
     )
     connector.load_credentials(credential_json(cc_pair))
     set_shared_source_api_limiter(connector, cc_pair)
 
-    # Get site descriptors from connector (either configured sites or all sites)
     site_descriptors = connector.site_descriptors or connector.fetch_sites()
 
     if not site_descriptors:
@@ -45,8 +42,6 @@ def sharepoint_group_sync(
 
     logger.info("Processing %s sites for group sync", len(site_descriptors))
 
-    # The gateway refuses a site host outside the tenant the REST token is
-    # minted for.
     reader = connector.ops
     yielded: set[str] = set()
     for site_descriptor in site_descriptors:
@@ -54,7 +49,6 @@ def sharepoint_group_sync(
 
         external_groups = get_sharepoint_external_groups(reader, site_descriptor.url)
 
-        # Yield each group
         for group in external_groups:
             logger.debug(
                 "Found group: %s with %s members", group.id, len(group.user_emails)
@@ -62,8 +56,6 @@ def sharepoint_group_sync(
             yielded.add(group.id.lower())
             yield group
 
-    # A file or folder with permissions of its own can grant an Entra group
-    # that no site role assignment names.
     item_only_group_ids = (
         stored_entra_group_ids(cc_pair, DocumentSource.SHAREPOINT) - yielded
     )

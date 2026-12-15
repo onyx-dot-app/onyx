@@ -1,4 +1,3 @@
-# OpenSearch domain security group
 resource "aws_security_group" "opensearch_sg" {
   count       = length(var.security_group_ids) > 0 ? 0 : 1
   name        = "${var.name}-sg"
@@ -28,16 +27,13 @@ resource "aws_iam_service_linked_role" "opensearch" {
   aws_service_name = "opensearchservice.amazonaws.com"
 }
 
-# IAM policy for OpenSearch access
 data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 
-# KMS key lookup for encryption at rest
 data "aws_kms_key" "opensearch" {
   key_id = "alias/aws/es"
 }
 
-# Access policy - allows all principals within the VPC (secured by VPC + security groups)
 data "aws_iam_policy_document" "opensearch_access" {
   statement {
     effect = "Allow"
@@ -55,7 +51,6 @@ data "aws_iam_policy_document" "opensearch_access" {
   }
 }
 
-# OpenSearch domain
 resource "aws_opensearch_domain" "main" {
   domain_name    = var.name
   engine_version = "OpenSearch_${var.engine_version}"
@@ -201,7 +196,6 @@ resource "aws_opensearch_domain" "main" {
   }
 }
 
-# CloudWatch log group for OpenSearch
 locals {
   log_group_name = var.log_group_name != null ? var.log_group_name : "/aws/OpenSearchService/domains/${var.name}/search-logs"
 }
@@ -213,7 +207,6 @@ resource "aws_cloudwatch_log_group" "opensearch" {
   tags              = var.tags
 }
 
-# CloudWatch log resource policy for OpenSearch
 data "aws_iam_policy_document" "opensearch_log_policy" {
   count = var.enable_logging ? 1 : 0
 
@@ -253,8 +246,6 @@ locals {
   }
 }
 
-# Red = one or more primary shards unallocated -> data unavailable. (Yellow is
-# structural on single-node domains and is intentionally NOT alarmed.)
 resource "aws_cloudwatch_metric_alarm" "cluster_status_red" {
   alarm_name          = "${var.name}-cluster-status-red"
   alarm_description   = "OpenSearch ${var.name} cluster status RED — data unavailable"
@@ -313,7 +304,6 @@ resource "aws_cloudwatch_metric_alarm" "free_storage" {
   tags          = var.tags
 }
 
-# Sustained JVM heap pressure -> GC thrash / node instability.
 resource "aws_cloudwatch_metric_alarm" "jvm_memory_pressure" {
   alarm_name          = "${var.name}-jvm-memory-pressure"
   alarm_description   = "OpenSearch ${var.name} JVM memory pressure high"

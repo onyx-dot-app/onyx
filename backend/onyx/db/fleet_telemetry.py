@@ -45,7 +45,6 @@ from onyx.db.models import (
 )
 from onyx.server.documents.models import ConnectorCredentialPairIdentifier
 
-# Rows per read.
 ROW_LIMIT: int = 1000
 # Error text read for classification. Only its category leaves the deployment.
 ERROR_SAMPLE_CHARS: int = 2048
@@ -553,7 +552,6 @@ def license_row(db_session: Session) -> dict[str, Any]:
 # Message IDs grow with send time, but rows that commit late can trail by a little.
 # Each ID bound searches this much further, and the reads still filter on send time.
 _ID_BOUND_SLACK: timedelta = timedelta(hours=1)
-# Standard accounts by how many questions each asked in 7 days.
 QUERY_BUCKETS: tuple[tuple[str, int, int | None], ...] = (
     ("q1", 1, 1),
     ("q2_5", 2, 5),
@@ -741,7 +739,6 @@ def usage_counts(db_session: Session, now: datetime) -> dict[str, Any]:
 
 class SetupCounts(NamedTuple):
     counts: dict[str, int]
-    # Provider type as stored, and how many providers have it.
     llm_providers: list[tuple[str, int]]
 
 

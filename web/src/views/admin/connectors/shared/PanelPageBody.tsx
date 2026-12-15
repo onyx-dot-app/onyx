@@ -7,7 +7,6 @@ import { cn } from "@opal/utils";
 /** The panel beside the column from 816 px of `page-body` content, the design's stack point, and under it below. Tailwind reads whole literals, so each class spells the width out. */
 export const BESIDE = {
   row: "@max-[51rem]/page-body:flex-col @max-[51rem]/page-body:items-stretch",
-  // 640 px is the design's column width beside the panel. Stacked, it takes the full width.
   column: "@min-[51rem]/page-body:max-w-[40rem]",
   // Nearest container is the body's, so no name. self-stretch fills the column's height and size containment keeps the list from growing the row, so it scrolls inside.
   panel:
@@ -22,6 +21,8 @@ export const BESIDE = {
   // Named, so a control inside a LineLayout's own container still measures the body.
   hiddenStacked: "@max-[51rem]/page-body:hidden",
   hiddenBeside: "@min-[51rem]/page-body:hidden",
+  // Above 53rem (51rem body + 2rem gutters), match the 40rem column (+ 2rem gutters = 42rem) when the panel is hidden.
+  columnBand: "mx-auto @min-[53rem]/settings-page:max-w-(--app-container-sm)",
 };
 
 /** Whether the body row holding `panel` has stacked it under the column. The stack point is a container query, so only the row's computed direction knows it. */
@@ -51,7 +52,6 @@ export default function PanelPageBody({ children, panel }: PanelPageBodyProps) {
           height="fit"
           className={BESIDE.row}
         >
-          {/* min-w-0 lets the column shrink under long content. */}
           <Section
             alignItems="stretch"
             gap={6}

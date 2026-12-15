@@ -48,8 +48,6 @@ jest.mock("@/lib/adminNavLabels", () => ({
   useAdminRouteTitle: () => (route: { title: string }) => route.title,
 }));
 
-// No requireActual: the real module has an import cycle through the
-// language-model modals.
 jest.mock("@/lib/hooks", () => ({
   useConnectorIndexingStatusWithPagination: () => mockIndexingStatuses,
 }));
@@ -69,7 +67,9 @@ jest.mock("@/lib/searchSettings/hooks", () => ({
     data: mockState.searchSettings,
     isLoading: false,
   }),
-  useSecondarySearchSettings: () => ({ data: null }),
+  useSecondarySearchSettings: () => ({
+    data: mockState.secondarySearchSettings,
+  }),
   useReindexProgress: () => ({ data: mockReindexProgress }),
   useVectorQuantizationSupport: () => ({ data: undefined, isLoading: false }),
   useConfiguredEmbeddingProviders: () => ({
@@ -77,7 +77,6 @@ jest.mock("@/lib/searchSettings/hooks", () => ({
   }),
 }));
 
-// Stable objects: the page memoizes on these, as it does on SWR data.
 const mockAppSettings: AppSettings = {
   default_language: "en",
   anonymous_user_enabled: false,
@@ -128,11 +127,13 @@ const mockReindexProgress: ReindexProgress = {
 interface MockState {
   currentModel: EmbeddingModelResponse | null;
   searchSettings: SavedSearchSettings | null;
+  secondarySearchSettings: SavedSearchSettings | null;
   configuredProviders: ConfiguredEmbeddingProvider[];
 }
 const mockState: MockState = {
   currentModel: null,
   searchSettings: null,
+  secondarySearchSettings: null,
   configuredProviders: [],
 };
 
@@ -214,12 +215,12 @@ interface SentRequest {
 
 describe("IndexSettingsPage embedding model picker", () => {
   let requests: SentRequest[];
-  // A test embedding with this model fails, as with a retired model.
   let failingTestModel: string | null;
 
   beforeEach(() => {
     mockState.currentModel = null;
     mockState.searchSettings = null;
+    mockState.secondarySearchSettings = null;
     mockState.configuredProviders = [];
     requests = [];
     failingTestModel = null;
@@ -495,7 +496,6 @@ describe("IndexSettingsPage embedding model picker", () => {
     expect(
       await screen.findByRole("button", { name: "Apply & Re-index" })
     ).toBeInTheDocument();
-    // The registry card of the same name is not the staged model.
     expect(
       within(
         modelCard(
@@ -554,5 +554,42 @@ describe("IndexSettingsPage embedding model picker", () => {
     );
     expect(testedModels()).toEqual(["embed-english-v3.0"]);
     expect(requests.some((r) => r.method === "PUT")).toBe(false);
+  });
+
+  it("renders distinct continue and revert actions in the cancel re-indexing modal", async () => {
+    setCurrentModel(GRANITE, null, 384);
+    mockState.secondarySearchSettings = {
+      ...mockState.searchSettings!,
+      model_name: "text-embedding-3-small",
+      model_dim: 1536,
+      provider_type: EmbeddingProviderName.OPENAI,
+      use_port_flow: false,
+    };
+    const user = setupUser();
+    render(<IndexSettingsPage />);
+
+    await user.click(screen.getByRole("button", { name: "Cancel Re-index" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Cancel Re-indexing",
+    });
+
+    expect(
+      within(dialog).getByText(
+        "Re-indexing will stop and settings will revert to their previous values."
+      )
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "Newly re-indexed documents will be discarded, and previously deleted indexes cannot be recovered."
+      )
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Cancel & Revert" })
+    ).toBeInTheDocument();
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "Continue Re-indexing" })
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });

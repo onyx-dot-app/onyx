@@ -23,6 +23,4 @@ task_queues = shared_config.worker_task_queues(OnyxCeleryWorker.DOCCONVERSION)
 
 worker_concurrency = CELERY_WORKER_DOCCONVERSION_CONCURRENCY
 worker_pool = "threads"
-# One task for each thread: a waiting conversion task stays in the queue,
-# where another worker can take it.
 worker_prefetch_multiplier = 1

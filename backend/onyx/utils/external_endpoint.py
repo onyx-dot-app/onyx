@@ -122,9 +122,6 @@ def _process_response(
     try:
         response.raise_for_status()
     except httpx.HTTPStatusError as e:
-        # Deliberately omit the response body — endpoints can echo request
-        # data, secrets, or huge diagnostic pages, and this message flows into
-        # logs, hook execution records, and user-facing error details.
         msg = f"External endpoint returned HTTP {e.response.status_code}"
         logger.warning(msg)
         # 401/403 means the api_key has been revoked or is invalid — signal
@@ -254,8 +251,6 @@ def post_json_to_endpoint(
                 "External endpoint response failed validation against "
                 f"{response_type.__name__}: {error_summary}"
             )
-            # Log here like every other failure branch — fire-and-forget
-            # callers discard the outcome and rely on the client's logging.
             logger.warning(msg)
             outcome = outcome.model_copy(
                 update={

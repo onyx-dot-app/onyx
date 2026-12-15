@@ -53,7 +53,6 @@ export async function stopChatSession(
   } catch (error) {
     if (!ownsStop()) return;
     useChatSessionStore.getState().updateSessionData(sessionId, {
-      // A failed Stop leaves the accepted stream available for another Stop.
       chatState: serverTurn || stream ? "streaming" : "unconfirmed",
       uncaughtError: { error: errorMessage },
     });

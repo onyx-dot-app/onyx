@@ -1,12 +1,15 @@
 import {
+  argumentOverrideError,
   draftFromLink,
   effectiveSetting,
+  hasArgumentOverrideErrors,
+  restoreIntegrationDrafts,
   toIntegrationInput,
   type AgentIntegrationDraft,
 } from "@/lib/agents/integrations";
 import type {
   AgentCatalogIntegration,
-  IntegrationAction,
+  IntegrationActionView,
 } from "@/lib/integrations/types";
 
 function draft(
@@ -17,12 +20,15 @@ function draft(
     integration_name: "Linear",
     default: "inherit",
     actions: {},
+    argument_overrides: [],
     ...overrides,
   };
 }
 
-const action: IntegrationAction = {
+const action: IntegrationActionView = {
+  id: 5,
   key: "create_issue",
+  available: true,
   display_name: "Create issue",
   description: null,
   read_only: false,
@@ -30,6 +36,9 @@ const action: IntegrationAction = {
   admin_policy: null,
   effective_admin_policy: "ask",
   always_asks: false,
+  argument_names: [],
+  mcp_server_id: null,
+  can_test: false,
 };
 
 const integration: AgentCatalogIntegration = {
@@ -49,11 +58,11 @@ test("loads stored settings and keeps inherit entries", () => {
       integration_name: "Linear",
       action_settings: {
         default: "blocked",
-        actions: { a: "inherit", b: "allow" },
+        actions: { 1: "inherit", 2: "allow" },
       },
     })
   ).toEqual(
-    draft({ default: "blocked", actions: { a: "inherit", b: "allow" } })
+    draft({ default: "blocked", actions: { 1: "inherit", 2: "allow" } })
   );
   expect(
     draftFromLink({
@@ -70,12 +79,12 @@ test("a migrated link saves back unchanged", () => {
     integration_name: "Linear",
     action_settings: {
       default: "blocked" as const,
-      actions: { hello: "inherit" as const },
+      actions: { 3: "inherit" as const },
     },
   };
   expect(toIntegrationInput(draftFromLink(migrated))).toEqual({
     integration_id: 1,
-    action_settings: { default: "blocked", actions: { hello: "inherit" } },
+    action_settings: { default: "blocked", actions: { 3: "inherit" } },
   });
 });
 
@@ -84,15 +93,15 @@ test("leaves an inherit default out of the request", () => {
     integration_id: 1,
     action_settings: {},
   });
-  expect(toIntegrationInput(draft({ actions: { a: "blocked" } }))).toEqual({
+  expect(toIntegrationInput(draft({ actions: { 1: "blocked" } }))).toEqual({
     integration_id: 1,
-    action_settings: { actions: { a: "blocked" } },
+    action_settings: { actions: { 1: "blocked" } },
   });
   expect(
-    toIntegrationInput(draft({ default: "ask", actions: { a: "allow" } }))
+    toIntegrationInput(draft({ default: "ask", actions: { 1: "allow" } }))
   ).toEqual({
     integration_id: 1,
-    action_settings: { default: "ask", actions: { a: "allow" } },
+    action_settings: { default: "ask", actions: { 1: "allow" } },
   });
 });
 
@@ -116,29 +125,115 @@ test("follows the backend order for the setting that applies", () => {
     effectiveSetting(
       integration,
       action,
-      draft({ default: "blocked", actions: { create_issue: "allow" } })
+      draft({ default: "blocked", actions: { 5: "allow" } })
     )
   ).toEqual({ policy: "allow", source: "agent" });
   expect(
     effectiveSetting(
       finalIntegration,
       action,
-      draft({ actions: { create_issue: "allow" } })
+      draft({ actions: { 5: "allow" } })
     )
   ).toEqual({ policy: "ask", source: "integration" });
   expect(
     effectiveSetting(
       integration,
       blockedByAdmin,
-      draft({ actions: { create_issue: "ask" } })
+      draft({ actions: { 5: "ask" } })
     )
   ).toEqual({ policy: "blocked", source: "integration" });
 });
 
-test("an action named like an Object member uses the default", () => {
-  const named = { ...action, key: "constructor" };
-  expect(effectiveSetting(integration, named, draft())).toEqual({
-    policy: "ask",
-    source: "integration",
+test("a restored form draft drops settings that name an action by key", () => {
+  const saved = {
+    ...draft(),
+    actions: { 5: "allow" as const, create_issue: "blocked" as const },
+    argument_overrides: [
+      { action: 5, argument: "title", value: "x" },
+      { action: "create_issue", argument: "body", value: "y" },
+    ],
+  };
+  expect(
+    restoreIntegrationDrafts([saved as unknown as AgentIntegrationDraft])
+  ).toEqual([
+    draft({
+      actions: { 5: "allow" },
+      argument_overrides: [{ action: 5, argument: "title", value: "x" }],
+    }),
+  ]);
+});
+
+test("a restored form draft reads a saved Auto as Ask", () => {
+  const saved = {
+    ...draft(),
+    default: "auto",
+    actions: { 5: "auto", 6: "allow" },
+  };
+  expect(
+    restoreIntegrationDrafts([saved as unknown as AgentIntegrationDraft])
+  ).toEqual([draft({ default: "ask", actions: { 5: "ask", 6: "allow" } })]);
+});
+
+// ── Argument overrides ───────────────────────────────────────────────────────
+
+test("argument overrides round-trip through the draft", () => {
+  const link = {
+    integration_id: 1,
+    integration_name: "Linear",
+    action_settings: {
+      argument_overrides: {
+        7: { visitorId: "{{header.X-Visitor-Id}}", limit: "5" },
+        8: { toString: "x" },
+      },
+    },
+  };
+  const loaded = draftFromLink(link);
+  expect(loaded.argument_overrides).toEqual([
+    {
+      action: 7,
+      argument: "visitorId",
+      value: "{{header.X-Visitor-Id}}",
+    },
+    { action: 7, argument: "limit", value: "5" },
+    { action: 8, argument: "toString", value: "x" },
+  ]);
+  expect(toIntegrationInput(loaded)).toEqual({
+    integration_id: 1,
+    action_settings: link.action_settings,
   });
+});
+
+test("leaves empty argument overrides out of the request", () => {
+  expect(
+    toIntegrationInput(
+      draft({
+        argument_overrides: [{ action: 1, argument: "", value: "x" }],
+      })
+    )
+  ).toEqual({ integration_id: 1, action_settings: {} });
+});
+
+test("accepts only header placeholders in a value", () => {
+  const row = { action: 1, argument: "visitorId", value: "" };
+  expect(argumentOverrideError(row)).toBeNull();
+  expect(
+    argumentOverrideError({ ...row, value: "id-{{ header.X-Visitor-Id }}" })
+  ).toBeNull();
+  expect(argumentOverrideError({ ...row, value: "{{user.email}}" })).toBe(
+    "invalidPlaceholder"
+  );
+  expect(argumentOverrideError({ ...row, value: "{{header.}}" })).toBe(
+    "invalidPlaceholder"
+  );
+  expect(argumentOverrideError({ ...row, argument: " " })).toBe(
+    "argumentRequired"
+  );
+  expect(
+    hasArgumentOverrideErrors([
+      draft({ argument_overrides: [{ ...row, value: "{{x}}" }] }),
+    ])
+  ).toBe(true);
+  expect(
+    hasArgumentOverrideErrors([draft({ argument_overrides: [row] })])
+  ).toBe(false);
 });

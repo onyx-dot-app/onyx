@@ -25,7 +25,6 @@ def test_an_empty_form_runs_checks_when_the_defaults_are_complete() -> None:
 
 
 def test_an_empty_form_waits_when_a_field_is_required() -> None:
-    # workspace has no default.
     assert _states(DocumentSource.BITBUCKET) == {
         "bitbucket_connector_settings": DraftCheckStateKind.WAITING
     }

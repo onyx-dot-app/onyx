@@ -26,7 +26,7 @@ from onyx.db.chat import (
     save_generated_chat_session_name,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import LLMModelFlowType, record_mode_persists_content
+from onyx.db.enums import ModelRole, record_mode_persists_content
 from onyx.db.models import ChatMessage, User
 from onyx.db.user_preferences import fetch_user_preferences
 from onyx.llm.factory import (
@@ -53,7 +53,6 @@ logger = setup_logger()
 _MAX_TOKENS_FOR_NAMING = 3000
 # Generating a name takes seconds; the lock outlives it if its holder dies.
 _NAMING_LOCK_SECONDS = 60
-# How long a naming request waits for a name the chat turn is generating.
 _NAMING_WAIT_SECONDS = 30
 
 
@@ -109,7 +108,7 @@ def generate_chat_session_name_or_fallback(
         check_token_rate_limits(user)
         llm = get_default_utility_llm(
             additional_headers=additional_headers,
-            flow_type=LLMModelFlowType.CHAT_NAMING,
+            role=ModelRole.CHAT_NAMING,
         )
         if llm is None:
             llm = get_chat_llm()
@@ -118,16 +117,27 @@ def generate_chat_session_name_or_fallback(
                     db_session=db_session,
                     tenant_id=get_current_tenant_id(),
                     llm_provider_api_key=llm.config.api_key,
+                    provider=llm.config.model_provider,
+                    custom_config=llm.config.custom_config,
                 )
             check_model_spend_limits(user, llm.config.model_configuration_id)
 
         token_counter = get_llm_token_counter(llm)
-        simple_chat_history = convert_chat_history_basic(
-            chat_history=chat_history,
+        convert = partial(
+            convert_chat_history_basic,
             token_counter=token_counter,
             max_individual_message_tokens=_MAX_TOKENS_FOR_NAMING,
             max_total_tokens=_MAX_TOKENS_FOR_NAMING,
         )
+        # A reply in another language pulls the name into that language, so
+        # the replies are read only when no question fits.
+        simple_chat_history = convert(
+            chat_history=[
+                message
+                for message in chat_history
+                if message.message_type == MessageType.USER
+            ]
+        ) or convert(chat_history=chat_history)
         with ensure_trace(
             "chat_session_naming",
             group_id=str(chat_session_id),
@@ -165,7 +175,6 @@ def name_new_chat_session(
     naming request.
     """
     with _naming_lock(chat_session_id, wait_seconds=0) as may_proceed:
-        # A naming request already holds it and names the chat.
         if not may_proceed:
             return None
         with get_session_with_current_tenant() as db_session:
@@ -262,7 +271,6 @@ def name_chat_session(
             )
             if saved:
                 return name
-            # Renamed while this name was generated: the rename stands.
             return (
                 get_chat_session_by_id(
                     chat_session_id=chat_session_id,

@@ -16,7 +16,6 @@ import (
 // output on its own.
 //go:generate go run github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs@v0.25.0 generate
 
-// version is set via ldflags on release builds.
 var version = "dev"
 
 func main() {

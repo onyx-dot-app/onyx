@@ -134,7 +134,6 @@ def fetch_chunks(
     )
     chunks = document_index.leading_chunks_retrieval(
         filters=IndexFilters(
-            # No user filter: access is checked per person when they open the chat.
             access_control_list=None,
             tenant_id=tenant_id,
             attached_document_ids=[candidate.document_id for candidate in candidates],

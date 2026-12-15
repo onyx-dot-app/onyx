@@ -32,8 +32,6 @@ app = FastAPI()
 
 
 def _sse(chunk: ChatCompletionChunk) -> str:
-    # Match OpenAI's wire format: unset fields are omitted inside delta (and
-    # its tool_calls entries), but finish_reason is always present (null).
     data = chunk.model_dump(exclude_none=True)
     for choice in data["choices"]:
         delta = {k: v for k, v in choice["delta"].items() if v is not None}

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID, uuid4
 
-import httpx
+import httpx2
 import pytest
 from sqlalchemy import select
 
@@ -41,9 +41,6 @@ def user() -> DATestUser:
     return UserManager.create(name=f"plugin_versions_{uuid4().hex[:8]}")
 
 
-# --- Bundles -----------------------------------------------------------------
-
-
 def _skill_md(name: str, description: str, body: str = "Do the work.") -> str:
     return f"---\nname: {name}\ndescription: {description}\n---\n\n{body}\n"
 
@@ -68,9 +65,6 @@ def _manifest(files: dict[str, str | bytes]) -> list[dict[str, Any]]:
             }
         )
     return sorted(entries, key=lambda entry: entry["path"])
-
-
-# --- Requests ----------------------------------------------------------------
 
 
 def _multipart_headers(user: DATestUser) -> dict[str, str]:
@@ -118,7 +112,7 @@ def _patch(
     user: DATestUser,
     skill_id: str,
     body: dict[str, Any],
-) -> httpx.Response:
+) -> httpx2.Response:
     return client.patch(
         f"{API_SERVER_URL}/plugins/{skill_id}",
         json=body,
@@ -131,7 +125,7 @@ def _replace(
     skill_id: str,
     bundle: bytes,
     base_version_id: str | None = None,
-) -> httpx.Response:
+) -> httpx2.Response:
     files: dict[str, tuple[str | None, object, str | None]] = {
         "bundle": ("bundle.zip", io.BytesIO(bundle), "application/zip")
     }
@@ -150,7 +144,7 @@ def _add_file(
     filename: str,
     content: bytes,
     base_version_id: str | None = None,
-) -> httpx.Response:
+) -> httpx2.Response:
     files: dict[str, tuple[str | None, object, str | None]] = {
         "upload": (filename, io.BytesIO(content), "application/octet-stream")
     }
@@ -165,7 +159,7 @@ def _add_file(
 
 def _remove_file(
     user: DATestUser, skill_id: str, path: str, base_version_id: str | None = None
-) -> httpx.Response:
+) -> httpx2.Response:
     params = {"path": path}
     if base_version_id is not None:
         params["base_version_id"] = base_version_id
@@ -174,9 +168,6 @@ def _remove_file(
         params=params,
         headers=user.headers,
     )
-
-
-# --- Database reads ----------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -191,7 +182,6 @@ class _Version:
     file_count: int | None
     created_by_user_id: UUID | None
     created_by_email: str | None
-    # (path, frontmatter name, skill_md, frontmatter) of each skill.
     skills: list[tuple[str, str, str | None, dict[str, Any]]]
 
 
@@ -262,9 +252,6 @@ def _state(skill_id: str | UUID) -> _State:
 
 def _user_uploads_id(user_id: str) -> UUID:
     return UUID(hashlib.md5(f"user_uploads:{user_id}".encode()).hexdigest())
-
-
-# --- Tests -------------------------------------------------------------------
 
 
 def test_upload_creates_plugin_version_1(user: DATestUser) -> None:
@@ -547,7 +534,6 @@ def test_skill_md_over_limit_is_refused(user: DATestUser) -> None:
     [not_imported] = batch.json()["not_imported"]
     assert "Split it into several files" in not_imported["reason"]
 
-    # Edits of a saved skill are refused too and add no version.
     skill = _upload(user, _bundle({"SKILL.md": _skill_md(name, "Small")}), name=name)
     _assert_skill_md_refused(
         _patch(user, skill["id"], {"instructions_markdown": large_body})
@@ -616,7 +602,6 @@ def test_frontmatter_value_jsonb_cannot_hold_is_dropped(
     kept = {"name": name, "description": "Unsafe", "allowed-tools": "Bash"}
     assert current.skills == [("", name, skill_md, kept)]
 
-    # The editor rewrites the frontmatter and still saves.
     _patch(user, skill["id"], {"description": "Edited"}).raise_for_status()
     edited = _state(skill["id"]).current
     assert edited.number == 2

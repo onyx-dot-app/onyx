@@ -43,7 +43,6 @@ describe("comma-separated list fields", () => {
   it("opts in only the chosen fields", () => {
     expect(sharepointTransform("sites")).toBe(splitAtCommasBeforeUrls);
     expect(sharepointTransform("excluded_sites")).toBe(splitAtCommas);
-    // Paths can contain commas.
     expect(sharepointTransform("excluded_paths")).toBeUndefined();
   });
 });

@@ -17,7 +17,6 @@ from typing import Any, ClassVar
 from urllib.parse import urlsplit, urlunsplit
 
 API_SELECTOR = "app=api-server,app.kubernetes.io/instance=onyx"
-# Time a new traffic agent gets to register with the traffic manager.
 AGENT_REGISTRATION_GRACE = timedelta(seconds=30)
 
 
@@ -156,7 +155,6 @@ class Cluster:
             name = entry["name"]
             if "value" in entry:
                 value = str(entry["value"])
-                # Kubernetes expands earlier bindings, retaining unknown references.
                 env[name] = re.sub(
                     r"\$\((\w+)\)",
                     lambda m: env.get(m[1], m[0]),
@@ -375,7 +373,6 @@ class Cluster:
         ):
             return False
         workloads = self.telepresence_workloads()
-        # Telepresence's InterceptDispositionType.ACTIVE is protobuf enum value 1.
         for workload in workloads:
             if workload.get("name") != name:
                 continue

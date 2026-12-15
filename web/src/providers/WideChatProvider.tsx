@@ -35,18 +35,14 @@ export function WideChatProvider({ children }: WideChatProviderProps) {
   useEffect(() => {
     try {
       setWideChatState(localStorage.getItem(STORAGE_KEY) === "true");
-    } catch {
-      // Storage may be unavailable (e.g. private browsing); keep the default.
-    }
+    } catch {}
   }, []);
 
   const setWideChat = useCallback((enabled: boolean) => {
     setWideChatState(enabled);
     try {
       localStorage.setItem(STORAGE_KEY, String(enabled));
-    } catch {
-      // Persisting is best-effort. The setting still applies for this session.
-    }
+    } catch {}
   }, []);
 
   return (

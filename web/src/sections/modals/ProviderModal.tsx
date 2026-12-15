@@ -5,10 +5,8 @@ import type { IconProps } from "@opal/types";
 import { Modal } from "@opal/components";
 import { SvgLoader } from "@opal/icons";
 export interface ProviderModalProps {
-  // Modal configurations
   clickOutsideToClose?: boolean;
 
-  // Base modal props
   open: boolean;
   onOpenChange: (open: boolean) => void;
   icon: React.FunctionComponent<IconProps>;
@@ -17,7 +15,6 @@ export interface ProviderModalProps {
   className?: string;
   children?: React.ReactNode;
 
-  // Footer props
   onSubmit?: () => void;
   submitDisabled?: boolean;
   isSubmitting?: boolean;
@@ -57,7 +54,6 @@ export default function ProviderModal({
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && onSubmit && !submitDisabled && !isSubmitting) {
-      // Check if the target is not a textarea (allow Enter in textareas)
       if ((e.target as HTMLElement).tagName !== "TEXTAREA") {
         e.preventDefault();
         onSubmit();

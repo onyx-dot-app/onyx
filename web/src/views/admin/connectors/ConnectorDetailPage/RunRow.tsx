@@ -204,7 +204,6 @@ function rateCount(run: CCPairRun): number | null {
       return run.attempt.total_docs_indexed;
     case "doc_permission_sync":
       return run.attempt.total_docs_synced;
-    // Memberships, not groups, measure a group sync's work.
     case "group_sync":
       return run.attempt.total_group_memberships_synced;
     case "pruning":
@@ -608,14 +607,12 @@ export default function RunRow({
   const warnings = runWarnings(run);
   const emphasized = active || failed || warnings > 0;
   const hasLogs = runErrorText(run) !== null;
-  // Logs stay a hover action on a clean run and show outright once something went wrong.
   const logsShown = failed || warnings > 0 || hasLogs;
 
   function toggle() {
     onOpenChange(!open);
   }
 
-  // Focus goes back to the hint, as it did when a popover closed.
   function close() {
     onOpenChange(false);
     hintRef.current?.focus();
@@ -713,7 +710,6 @@ export default function RunRow({
                     "opacity-0 transition-opacity focus-within:opacity-100 group-hover/run-line:opacity-100 no-hover:opacity-100"
                 )}
               >
-                {/* Every line has the action, and a run that recorded no trace or message has nothing to open. */}
                 <Button
                   icon={SvgDocFile}
                   prominence="internal"

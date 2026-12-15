@@ -21,8 +21,6 @@ func noVsock(err error) bool {
 	return false
 }
 
-// The tests use the vsock loopback (CID 1, module vsock_loopback). They skip
-// where it is missing.
 func loopback(t *testing.T) (port uint32, accepted <-chan []byte) {
 	t.Helper()
 	for p := uint32(40000); p < 40100; p++ {

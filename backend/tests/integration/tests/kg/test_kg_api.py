@@ -38,7 +38,6 @@ def reset_for_test() -> None:
 def connectors() -> None:
     """Set up connectors for tests."""
     with get_session_with_current_tenant() as db_session:
-        # Create Salesforce connector
         connector_data = ConnectorBase(
             name="Salesforce Test",
             source=DocumentSource.SALESFORCE,
@@ -75,7 +74,6 @@ def test_kg_enable_and_disable(connectors: None) -> None:  # noqa: ARG001
         f"Error response: {res1.status_code} - {res1.text}"
     )
 
-    # Check KG
     res2 = client.get(
         f"{API_SERVER_URL}/admin/kg/config",
         headers=admin_user.headers,
@@ -93,7 +91,6 @@ def test_kg_enable_and_disable(connectors: None) -> None:  # noqa: ARG001
         coverage_start=datetime(1970, 1, 1, tzinfo=UTC),
     )
 
-    # Disable KG
     req3 = DisableKGConfigRequest().model_dump()
     res3 = client.put(
         f"{API_SERVER_URL}/admin/kg/config",
@@ -104,7 +101,6 @@ def test_kg_enable_and_disable(connectors: None) -> None:  # noqa: ARG001
         f"Error response: {res3.status_code} - {res3.text}"
     )
 
-    # Check KG
     res4 = client.get(
         f"{API_SERVER_URL}/admin/kg/config",
         headers=admin_user.headers,
@@ -145,7 +141,6 @@ def test_kg_enable_with_missing_fields_should_fail() -> None:
 def test_update_kg_entity_types(connectors: None) -> None:  # noqa: ARG001
     admin_user = UserManager.create(name="admin_user")
 
-    # Enable kg and populate default entity types
     req1 = json.loads(
         EnableKGConfigRequest(
             vendor="Test",
@@ -163,7 +158,6 @@ def test_update_kg_entity_types(connectors: None) -> None:  # noqa: ARG001
         f"Error response: {res1.status_code} - {res1.text}"
     )
 
-    # Get old entity types
     res2 = client.get(
         f"{API_SERVER_URL}/admin/kg/entity-types",
         headers=admin_user.headers,
@@ -173,7 +167,6 @@ def test_update_kg_entity_types(connectors: None) -> None:  # noqa: ARG001
     )
     res2_parsed = SourceAndEntityTypeView.model_validate(res2.json())
 
-    # Update entity types
     req3 = [
         EntityType(
             name="ACCOUNT",
@@ -196,7 +189,6 @@ def test_update_kg_entity_types(connectors: None) -> None:  # noqa: ARG001
         f"Error response: {res3.status_code} - {res3.text}"
     )
 
-    # Check connector kg_processing is enabled
     with get_session_with_current_tenant() as db_session:
         connector = (
             db_session.query(Connector)
@@ -205,7 +197,6 @@ def test_update_kg_entity_types(connectors: None) -> None:  # noqa: ARG001
         )
         assert connector.kg_processing_enabled
 
-    # Check entity types looks correct
     res4 = client.get(
         f"{API_SERVER_URL}/admin/kg/entity-types",
         headers=admin_user.headers,
@@ -225,8 +216,6 @@ def test_update_kg_entity_types(connectors: None) -> None:  # noqa: ARG001
     expected_entity_types = to_entity_type_map(map=res2_parsed.entity_types)
     new_entity_types = to_entity_type_map(map=res4_parsed.entity_types)
 
-    # These are the updates.
-    # We're just manually updating them.
     expected_entity_types["ACCOUNT"].active = True
     expected_entity_types["ACCOUNT"].description = "Test."
     expected_entity_types["OPPORTUNITY"].active = False
@@ -240,7 +229,6 @@ def test_update_invalid_kg_entity_type_should_do_nothing(
 ) -> None:
     admin_user = UserManager.create(name="admin_user")
 
-    # Enable kg and populate default entity types
     req1 = json.loads(
         EnableKGConfigRequest(
             vendor="Test",
@@ -258,7 +246,6 @@ def test_update_invalid_kg_entity_type_should_do_nothing(
         f"Error response: {res1.status_code} - {res1.text}"
     )
 
-    # Get old entity types
     res2 = client.get(
         f"{API_SERVER_URL}/admin/kg/entity-types",
         headers=admin_user.headers,
@@ -267,7 +254,6 @@ def test_update_invalid_kg_entity_type_should_do_nothing(
         f"Error response: {res2.status_code} - {res2.text}"
     )
 
-    # Update entity types with non-existent entity type
     req3 = [
         EntityType(name="NON-EXISTENT", description="Test.", active=False).model_dump(),
     ]

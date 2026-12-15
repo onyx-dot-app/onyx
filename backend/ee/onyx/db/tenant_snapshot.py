@@ -91,8 +91,6 @@ _LIBPQ_SSL_ENV = {
     "sslcert": "PGSSLCERT",
     "sslkey": "PGSSLKEY",
 }
-# Values that legitimately differ between a clone and a fresh migration: row
-# timestamps, encrypted blobs (a random salt per write) and generated ids.
 _UNCOMPARED_COLUMN_TYPES = (DateTime, LargeBinary, Uuid)
 _DIFF_LINES_REPORTED = 60
 # Seeded rows with one JSON field set to the migration's run date, so clone and
@@ -111,10 +109,8 @@ _CAST_OF_ARRAY = re.compile(
     r"\(ARRAY\[((?:'[^']*'::character varying(?:, )?)+)\]\)::text\[\]"
 )
 _QUOTED_LITERAL = re.compile(r"'[^']*'")
-# Where alembic.ini lives: the alembic subprocess and the head lookup run from here.
 _BACKEND_DIR = Path(__file__).resolve().parents[3]
 
-# The catalog tables the structure comparison reads.
 _PG_CATALOG = "pg_catalog"
 _pg_namespace = table(
     "pg_namespace", column("oid"), column("nspname"), schema=_PG_CATALOG
@@ -246,7 +242,6 @@ _schema_oid = (
     .scalar_subquery()
 )
 _in_schema = _pg_class.c.relnamespace == _schema_oid
-# relkind is a "char". The text form compares and sorts like any string.
 _relkind = cast(_pg_class.c.relkind, Text)
 _sequence_owner = _pg_class.alias("sequence_owner")
 _owned_sequence = _pg_class.alias("owned_sequence")
@@ -262,7 +257,6 @@ _STRUCTURE_QUERIES = (
         cast(_pg_class.c.relreplident, Text),
         _pg_class.c.relrowsecurity,
         _pg_class.c.relforcerowsecurity,
-        # Storage options, and a view's security_invoker and barrier settings.
         _pg_class.c.reloptions,
         func.pg_get_partkeydef(_pg_class.c.oid),
         func.pg_get_expr(_pg_class.c.relpartbound, _pg_class.c.oid),
@@ -319,7 +313,6 @@ _STRUCTURE_QUERIES = (
         _pg_constraint.c.conname,
         func.pg_get_constraintdef(_pg_constraint.c.oid),
     )
-    # Outer join: a domain's constraint has no table.
     .select_from(
         _pg_constraint.outerjoin(
             _pg_class, _pg_class.c.oid == _pg_constraint.c.conrelid
@@ -406,7 +399,6 @@ _STRUCTURE_QUERIES = (
         literal("type"),
         cast(_pg_type.c.typtype, Text),
         _pg_type.c.typname,
-        # Domain: base type, nullability, default. Range: subtype. Enum: labels.
         func.format_type(_pg_type.c.typbasetype, _pg_type.c.typtypmod),
         _pg_type.c.typnotnull,
         _pg_type.c.typdefault,
@@ -424,7 +416,6 @@ _STRUCTURE_QUERIES = (
     )
     .where(
         _pg_type.c.typnamespace == _schema_oid,
-        # Enums, domains and ranges. A composite type is a relation, listed above.
         cast(_pg_type.c.typtype, Text).in_(["e", "d", "r"]),
     )
     .order_by(_pg_type.c.typname),
@@ -435,7 +426,6 @@ _STRUCTURE_QUERIES = (
 def get_head_revision() -> str | None:
     """Head of the tenant chain, fixed for the life of the process."""
     config = Config(str(_BACKEND_DIR / "alembic.ini"))
-    # The ini names the scripts folder relative to the working directory.
     config.set_main_option("script_location", str(_BACKEND_DIR / "alembic"))
     return ScriptDirectory.from_config(config).get_current_head()
 
@@ -517,7 +507,6 @@ def _libpq_env(shard_name: str) -> dict[str, str]:
         "PGPASSWORD": unquote_plus(spec.password),
     }
     if USE_IAM_AUTH:
-        # Same token and TLS the engine's IAM connect handler applies.
         env["PGPASSWORD"] = get_iam_auth_token(
             spec.host, spec.port, spec.user, AWS_REGION_NAME
         )

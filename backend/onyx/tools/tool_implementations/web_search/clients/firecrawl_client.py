@@ -118,7 +118,6 @@ class FirecrawlSearchClient(WebSearchProvider):
         try:
             data = response.json()
         except ValueError as exc:
-            # A 200 with a non-JSON body is a transient gateway or proxy fault.
             raise RetryableFirecrawlSearchError(
                 "Firecrawl search returned a non-JSON response."
             ) from exc

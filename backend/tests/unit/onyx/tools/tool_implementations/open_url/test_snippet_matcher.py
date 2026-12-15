@@ -106,10 +106,8 @@ def load_all_tests() -> list[tuple[str, TestSchema]]:
     with open(TEST_DATA_FILE_PATH, "r") as file:
         data = json.load(file)
 
-    # Validate the entire file structure using Pydantic
     test_data = TestDataFile.model_validate(data)
 
-    # Collect all tests with their category-prefixed names
     all_tests: list[tuple[str, TestSchema]] = []
     for category in test_data.categories:
         for test in category.tests:
@@ -119,7 +117,6 @@ def load_all_tests() -> list[tuple[str, TestSchema]]:
     return all_tests
 
 
-# Load tests at module level for parametrization
 _ALL_TESTS = load_all_tests()
 
 
@@ -140,7 +137,6 @@ def test_snippet_finding(test_data: TestSchema) -> None:
         f"snippet_located mismatch: expected {test_data.expected_result.snippet_located}, got {result.snippet_located}"
     )
 
-    # If buffer is allowed, we let the start and end indices be within 10 characters of where we expect
     BUFFER_SIZE = 10 if test_data.allow_buffer else 0
 
     assert (
@@ -159,7 +155,6 @@ def test_snippet_finding(test_data: TestSchema) -> None:
     )
 
 
-# Characters confirmed to expand from 1 → 2 codepoints under NFC
 NFC_EXPANDING_CHARS = [
     ("\u0958", "Devanagari letter qa"),
     ("\u0959", "Devanagari letter khha"),

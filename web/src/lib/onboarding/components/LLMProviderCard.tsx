@@ -41,7 +41,6 @@ function LLMProviderCardInner({
     <SelectCard
       state={isConnected ? "filled" : "empty"}
       padding={1}
-      // 12px: concentric inside the step card's 16px corners and 4px inset.
       rounding={3}
       onClick={onClick}
     >
@@ -55,7 +54,6 @@ function LLMProviderCardInner({
         padding={1}
         rightChildren={
           isConnected ? (
-            // 28px tall: the md button, and the check boxed to match it.
             <Section
               flexDirection="row"
               justifyContent="start"

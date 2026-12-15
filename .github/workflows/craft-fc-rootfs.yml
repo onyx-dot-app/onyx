@@ -194,7 +194,6 @@ jobs:
       - name: Pull the source image
         run: docker pull --platform linux/amd64 "${SOURCE_IMAGE}"
 
-      # The kernel and Firecracker of the published host agent (microvm/Dockerfile ARTIFACTS_TAG).
       - name: Get the Firecracker artifacts
         run: |
           set -euo pipefail
@@ -204,8 +203,6 @@ jobs:
           docker cp "${cid}:/craft-fc" "${RUNNER_TEMP}/artifacts/"
           docker rm "${cid}" >/dev/null
 
-      # The same check as craft-runtime.yml: convert with no CA, boot in
-      # Firecracker, and run the daemon, init, restore and egress CA tests.
       - name: Check the source image in Firecracker KVM
         run: |
           sudo modprobe kvm_intel
@@ -226,8 +223,6 @@ jobs:
             --daemon-bin "${RUNNER_TEMP}/bin/guest-daemon" --relay-bin "${RUNNER_TEMP}/bin/egress-relay" --out "${out}"
           bash "${ROOTFS_DIR}/check-image.sh" --context-from "${out}" "${RUNNER_TEMP}/context"
 
-      # The KVM check and the build run as root and leave root-owned files in
-      # the Docker config (buildx state). The push runs as the runner user.
       - name: Give the Docker config back to the runner user
         run: sudo chown -R "$(id -u):$(id -g)" "${DOCKER_CONFIG:-$HOME/.docker}"
 
@@ -240,8 +235,6 @@ jobs:
         working-directory: tools/ods
         run: go build -o "${RUNNER_TEMP}/ods-audit" ./odsaudit
 
-      # The source image is audited when it is published. This audit also
-      # covers what the conversion adds: packages and the guest Go binaries.
       - name: Audit the root drive
         run: |
           set -euo pipefail

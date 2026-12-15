@@ -57,7 +57,6 @@ def test_chat_completions_mode_coerces_bare_base_to_v1() -> None:
 
 
 def test_default_mode_is_chat_completions() -> None:
-    # No mode key (every pre-existing provider) -> old behavior preserved.
     llm = _make_bifrost_llm(None)
     assert llm._api_surface is LlmApiSurface.OPENAI_CHAT_COMPLETIONS
     assert llm._custom_llm_provider == "openai"

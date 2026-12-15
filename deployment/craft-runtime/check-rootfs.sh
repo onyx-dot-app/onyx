@@ -53,7 +53,6 @@ done
 local_ref="${address}/craft-runtime:check"
 docker tag "$checked_id" "$local_ref"
 docker push "$local_ref" >/dev/null
-# ROOTFS_DAEMON_CMD: a --daemon-cmd for a test drive (check-kvm.sh).
 daemon_cmd=()
 [ -z "${ROOTFS_DAEMON_CMD:-}" ] || daemon_cmd=(--daemon-cmd "$ROOTFS_DAEMON_CMD")
 bash "$repo/deployment/craft-fc/rootfs/build-rootfs.sh" \

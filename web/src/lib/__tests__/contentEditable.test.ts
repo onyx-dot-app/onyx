@@ -189,12 +189,12 @@ describe("createRichInputTileNode: mention tiles", () => {
   function mentionTile() {
     return createRichInputTileNode({
       type: "mention",
-      text: "@pptx",
-      preview: "@pptx",
+      text: "/pptx",
+      preview: "/pptx",
       meta: "",
       mention: { type: "skill", name: "pptx" },
-      label: "@pptx",
-      removeLabel: "Remove @pptx",
+      label: "/pptx",
+      removeLabel: "Remove /pptx",
     });
   }
 
@@ -205,18 +205,18 @@ describe("createRichInputTileNode: mention tiles", () => {
     expect(tile.getAttribute("data-mention-name")).toBe("pptx");
   });
 
-  it("serializes to its `@name` via getTextContent", () => {
+  it("serializes to its `/name` via getTextContent", () => {
     const el = document.createElement("div");
     el.appendChild(document.createTextNode("make me "));
     el.appendChild(mentionTile());
     el.appendChild(document.createTextNode(" about cats"));
-    expect(getTextContent(el)).toBe("make me @pptx about cats");
+    expect(getTextContent(el)).toBe("make me /pptx about cats");
   });
 
-  it("renders the `@name` preview and omits the meta when empty", () => {
+  it("renders the `/name` preview and omits the meta when empty", () => {
     const tile = mentionTile();
     expect(tile.querySelector(".rich-input-tile-preview")?.textContent).toBe(
-      "@pptx"
+      "/pptx"
     );
     expect(tile.querySelector(".rich-input-tile-meta")).toBeNull();
   });
@@ -244,16 +244,16 @@ function mount(html: string): HTMLDivElement {
 
 describe("getTextAroundCursor", () => {
   it("ends `after` at the first whitespace in the caret's text node", () => {
-    const el = mount("hi @co de now");
-    caretAt(el.firstChild as Text, "hi @co".length);
-    expect(getTextAroundCursor(el)).toEqual({ before: "hi @co", after: "" });
-    caretAt(el.firstChild as Text, "hi @c".length);
-    expect(getTextAroundCursor(el)).toEqual({ before: "hi @c", after: "o" });
+    const el = mount("hi /co de now");
+    caretAt(el.firstChild as Text, "hi /co".length);
+    expect(getTextAroundCursor(el)).toEqual({ before: "hi /co", after: "" });
+    caretAt(el.firstChild as Text, "hi /c".length);
+    expect(getTextAroundCursor(el)).toEqual({ before: "hi /c", after: "o" });
     el.remove();
   });
 
   it("follows the word across nodes and reads a tile as one placeholder", () => {
-    const el = mount("@c<b>od</b>e");
+    const el = mount("/c<b>od</b>e");
     el.appendChild(
       createRichInputTileNode({
         type: "paste",
@@ -267,12 +267,12 @@ describe("getTextAroundCursor", () => {
     el.appendChild(document.createTextNode("x y"));
     caretAt(el.firstChild as Text, 1);
     expect(getTextAroundCursor(el)).toEqual({
-      before: "@",
+      before: "/",
       after: "code\uFFFCx",
     });
     caretAt(el.lastChild as Text, 1);
     expect(getTextAroundCursor(el)).toEqual({
-      before: "@code\uFFFCx",
+      before: "/code\uFFFCx",
       after: "",
     });
     el.remove();
@@ -356,7 +356,7 @@ describe("deleteTokenAtCursor", () => {
 
 describe("stripLeadingBr", () => {
   function tileHtml(): string {
-    return '<span data-rich-tile data-tile-type="mention">@x</span>';
+    return '<span data-rich-tile data-tile-type="mention">/x</span>';
   }
 
   it("removes a leading <br> that precedes a rich tile", () => {

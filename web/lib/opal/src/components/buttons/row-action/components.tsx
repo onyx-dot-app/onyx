@@ -11,10 +11,6 @@ import { iconWrapper } from "@opal/components/buttons/icon-wrapper";
 import { ChevronIcon } from "@opal/components/buttons/chevron";
 import { resolveTriggerInteraction } from "@opal/components/buttons/trigger-interaction";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /**
  * The right slot holds one thing: a free `rightIcon`, or the dropdown
  * `chevron`.
@@ -60,10 +56,6 @@ type RowActionProps = DistributiveOmit<
     /** Applies disabled styling and suppresses clicks. */
     disabled?: boolean;
   };
-
-// ---------------------------------------------------------------------------
-// RowAction
-// ---------------------------------------------------------------------------
 
 /**
  * The value or action at the end of a row: icon and title on the left, a
@@ -113,8 +105,6 @@ function RowAction({
         type={isStatic || interactiveProps.href ? undefined : "button"}
         size="lg"
         width={width}
-        // 8px: concentric with a table row's 12px corners at the cell's 4px
-        // inset.
         rounding={2}
       >
         <Section

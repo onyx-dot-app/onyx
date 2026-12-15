@@ -438,7 +438,6 @@ def test_the_live_view_streams_frames_both_ways(
     }
     assert service.hellos[0]["op"] == "view"
     assert service.hellos[0]["chat"] == str(ref.session_id)
-    # Closing the stream closes the service's connection.
     assert service.closed_views.wait(10)
 
 
@@ -462,7 +461,6 @@ def test_a_stop_closes_chrome_before_it_saves_the_profile_without_caches(
     ref: HarnessSandboxRef,
 ) -> None:
     sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
-    # The profile is the session named by the sandbox ID.
     sid = profile = str(ref.sandbox_id)
     for path in (
         "chrome/Default/Cookies",
@@ -585,7 +583,6 @@ def test_clear_browser_data_stops_chrome_and_deletes_the_profile_and_its_save(
     assert (sid, sid, "chrome/Default/Cookies") in node.agent.files
     node.agent.events.clear()
 
-    # A save of the profile in progress refuses the clear.
     with session_save_lock(tenant_cache, ref.sandbox_id) as held:
         assert held
         with pytest.raises(HarnessSandboxError, match="being saved"):

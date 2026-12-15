@@ -9,7 +9,7 @@ from typing import Any
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-import httpx
+import httpx2
 import pytest
 from sqlalchemy import delete, select
 
@@ -23,6 +23,7 @@ from onyx.db.models import ScheduledTask, ScheduledTaskRun
 from onyx.db.scheduled_task import insert_run, mark_run_status
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
+from tests.integration.common_utils.integration_rows import action_ids
 from tests.integration.common_utils.test_models import DATestUser
 
 _created_task_ids: list[UUID] = []
@@ -34,7 +35,6 @@ def _delete_created_tasks(_db_access: None) -> Generator[None, None, None]:  # n
         yield
     finally:
         if _created_task_ids:
-            # Runs and integration links cascade with their task.
             with get_session_with_current_tenant() as db_session:
                 db_session.execute(
                     delete(ScheduledTask).where(ScheduledTask.id.in_(_created_task_ids))
@@ -61,7 +61,7 @@ def _create_task(
     run_immediately: bool = False,
     integrations: list[dict[str, Any]] | None = None,
     timezone: str | None = None,
-) -> httpx.Response:
+) -> httpx2.Response:
     body: dict[str, Any] = {
         "name": name or f"task-{uuid4().hex[:8]}",
         "prompt": prompt,
@@ -87,7 +87,7 @@ def _create_task(
 
 def _patch_task(
     user: DATestUser, task_id: UUID, body: dict[str, Any]
-) -> httpx.Response:
+) -> httpx2.Response:
     return client.patch(
         _url(str(task_id)),
         json=body,
@@ -96,7 +96,7 @@ def _patch_task(
     )
 
 
-def _delete_task(user: DATestUser, task_id: UUID) -> httpx.Response:
+def _delete_task(user: DATestUser, task_id: UUID) -> httpx2.Response:
     return client.delete(
         _url(str(task_id)),
         headers=user.headers,
@@ -104,7 +104,7 @@ def _delete_task(user: DATestUser, task_id: UUID) -> httpx.Response:
     )
 
 
-def _run_now(user: DATestUser, task_id: UUID) -> httpx.Response:
+def _run_now(user: DATestUser, task_id: UUID) -> httpx2.Response:
     return client.post(
         _url(str(task_id), "run-now"),
         headers=user.headers,
@@ -119,7 +119,7 @@ def _list_runs(
     cursor: str | None = None,
     limit: int | None = None,
     unviewed: bool = False,
-) -> httpx.Response:
+) -> httpx2.Response:
     params: dict[str, Any] = {}
     if unviewed:
         params["unviewed"] = True
@@ -186,8 +186,6 @@ def test_a_schedule_runs_at_local_times_of_its_timezone(
     assert len(local_runs) == 3
     assert all((run.hour, run.minute) == (9, 0) for run in local_runs)
     assert all(run.isoweekday() <= 5 for run in local_runs)
-    # The next run is the schedule time, not the dispatch time with the
-    # task's offset, in the detail and in the list.
     assert datetime.fromisoformat(body["next_run_at"]) == datetime.fromisoformat(
         body["next_runs"][0]
     )
@@ -355,7 +353,7 @@ def test_a_new_task_uses_each_available_integration(
     )
     catalog.raise_for_status()
     view = next(row for row in catalog.json() if row["id"] == task_integration)
-    inherit = {"default": "inherit", "actions": {}}
+    inherit = {"default": "inherit", "actions": {}, "argument_overrides": {}}
     assert view["enabled"] is True
     assert view["action_settings"] == inherit
 
@@ -378,11 +376,16 @@ def test_a_new_task_uses_each_available_integration(
 
 
 def test_create_and_patch_task_integrations(
-    admin_user: DATestUser, task_integration: int
+    admin_user: DATestUser, task_integration: int, send_report: int
 ) -> None:
+    send_report = action_ids(task_integration)["send_report"]
     link = {
         "integration_id": task_integration,
-        "action_settings": {"default": "inherit", "actions": {"send_report": "allow"}},
+        "action_settings": {
+            "default": "inherit",
+            "actions": {str(send_report): "allow"},
+            "argument_overrides": {},
+        },
     }
     response = _create_task(admin_user, integrations=[link])
     response.raise_for_status()
@@ -400,7 +403,11 @@ def test_create_and_patch_task_integrations(
     assert view["runnable"] is True
     assert view["action_settings"] == link["action_settings"]
     action = view["actions"][0]
-    assert action["key"] == "send_report"
+    assert (action["id"], action["key"], action["available"]) == (
+        send_report,
+        "send_report",
+        True,
+    )
     assert action["integration_policy"] == "ask"
     assert action["locked"] is False
 
@@ -417,7 +424,7 @@ def test_task_integrations_reject_unknown_integrations_and_actions(
 ) -> None:
     unknown_action = {
         "integration_id": task_integration,
-        "action_settings": {"actions": {"not_an_action": "allow"}},
+        "action_settings": {"actions": {"2000000000": "allow"}},
     }
     assert _create_task(admin_user, integrations=[unknown_action]).status_code == 400
     unknown_integration = {"integration_id": -1, "action_settings": {}}
@@ -651,7 +658,7 @@ def _set_run_status(run_id: UUID, status: ScheduledTaskRunStatus) -> None:
 
 def _view_run(
     user: DATestUser, task_id: UUID, run_id: UUID, revision: int
-) -> httpx.Response:
+) -> httpx2.Response:
     return client.patch(
         _url(str(task_id), "runs", "viewed"),
         json={"revisions": {str(run_id): revision}},

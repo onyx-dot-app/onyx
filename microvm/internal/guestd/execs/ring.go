@@ -17,7 +17,6 @@ func (r *ring) append(p []byte) {
 
 func (r *ring) total() int64 { return r.start + int64(len(r.buf)) }
 
-// size is the memory the ring holds.
 func (r *ring) size() int { return cap(r.buf) }
 
 // keep drops all but the last n bytes and frees the rest.

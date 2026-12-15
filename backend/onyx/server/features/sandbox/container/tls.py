@@ -25,7 +25,6 @@ from onyx.server.features.sandbox.container.models import DaemonCredentials
 # The name in every daemon certificate. The channel checks it instead of the
 # dialed address, which changes (pod IP, published port).
 DAEMON_TLS_SERVER_NAME = "sandboxd.onyx.internal"
-# Longer than any container lives: the idle stop deletes it much sooner.
 _CERT_DAYS = 365
 # Channels kept; the least recently used is dropped first (containers come
 # and go). A dropped channel closes once no call uses it.

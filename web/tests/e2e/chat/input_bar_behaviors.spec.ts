@@ -311,24 +311,6 @@ test.describe("Focus Management", () => {
   });
 });
 
-test.describe("Prompt Shortcuts", () => {
-  test.beforeEach(async ({ chatPage }) => {
-    resetTurnCounter();
-    await chatPage.goto();
-  });
-
-  test("typing / triggers shortcut UI", async ({ chatPage }) => {
-    await chatPage.inputBar.focus();
-    await chatPage.page.keyboard.type("/");
-    await chatPage.page.waitForTimeout(300);
-    const popover = chatPage.page.locator(
-      "[data-radix-popper-content-wrapper]"
-    );
-    const popoverCount = await popover.count();
-    expect(popoverCount).toBeGreaterThanOrEqual(0);
-  });
-});
-
 test.describe("Keyboard Edge Cases", () => {
   test.beforeEach(async ({ chatPage }) => {
     resetTurnCounter();
@@ -725,7 +707,7 @@ test.describe("Paste Tiles: User Setting", () => {
 });
 
 test.describe("Skill Mentions", () => {
-  test("`@` mentions chat skills; their chips show and the model gets their SKILL.md, while typed mention text mentions nothing", async ({
+  test("`/` mentions chat skills; their chips show and the model gets their SKILL.md, while typed mention text mentions nothing", async ({
     chatPage,
   }) => {
     const nonce = mockLlmNonce();
@@ -750,10 +732,10 @@ test.describe("Skill Mentions", () => {
       });
       await chatPage.goto(undefined, { skills: true });
 
-      await chatPage.inputBar.typeText(`use @${first.slice(0, -1)}`);
+      await chatPage.inputBar.typeText(`use /${first.slice(0, -1)}`);
       await chatPage.inputBar.pickSkill(first, "click");
       // Enter picks the highlighted skill without sending.
-      await chatPage.inputBar.typeText(`and @${second.slice(0, -1)}`);
+      await chatPage.inputBar.typeText(`and /${second.slice(0, -1)}`);
       await chatPage.inputBar.pickSkill(second, "Enter");
       await chatPage.inputBar.typeText("for $5");
       await expect(chatPage.inputBar.skillPicker).toBeHidden();
@@ -764,8 +746,7 @@ test.describe("Skill Mentions", () => {
       );
       await chatPage.inputBar.expectIdle();
 
-      // Typed mention text is not a pick.
-      await chatPage.inputBar.typeText(`now @${first} for $5`);
+      await chatPage.inputBar.typeText(`now /${first} for $5`);
       await expect(chatPage.inputBar.skillPicker).toBeHidden();
       await expect(chatPage.inputBar.tile).toHaveCount(0);
       await chatPage.inputBar.send();
@@ -773,14 +754,12 @@ test.describe("Skill Mentions", () => {
 
       for (const view of ["live", "reloaded"]) {
         if (view === "reloaded") await chatPage.reload();
-        await chatPage.expectHumanMessage(
-          `use @${first} and @${second} for $5`
-        );
+        await chatPage.expectHumanMessage(`use ${first} and ${second} for $5`);
         await expect(chatPage.skillMentionChips(0)).toHaveText([
-          `@${first}`,
-          `@${second}`,
+          `${first}`,
+          `${second}`,
         ]);
-        await chatPage.expectHumanMessage(`now @${first} for $5`, 1);
+        await chatPage.expectHumanMessage(`now /${first} for $5`, 1);
         await expect(chatPage.skillMentionChips(1)).toHaveCount(0);
       }
     } finally {
@@ -790,7 +769,7 @@ test.describe("Skill Mentions", () => {
     }
   });
 
-  test("`@` finds a plugin's skill by its last name part and sends it as `@plugin:skill`", async ({
+  test("`/` finds a plugin's skill by its last name part and sends it as `/plugin:skill`", async ({
     chatPage,
   }) => {
     const plugin = uniqueSkillName("pw-ns");
@@ -803,14 +782,14 @@ test.describe("Skill Mentions", () => {
     try {
       await chatPage.goto(undefined, { skills: true });
 
-      await chatPage.inputBar.typeText(`use @${skill.slice(0, -1)}`);
+      await chatPage.inputBar.typeText(`use /${skill.slice(0, -1)}`);
       await chatPage.inputBar.pickSkill(name, "Enter");
       await expect(chatPage.inputBar.tile).toHaveCount(1);
       await chatPage.inputBar.send();
       await chatPage.expectAnswerParagraph(MOCK_LLM_DEFAULT_RESPONSE);
 
-      await chatPage.expectHumanMessage(`use @${name}`);
-      await expect(chatPage.skillMentionChips(0)).toHaveText([`@${name}`]);
+      await chatPage.expectHumanMessage(`use ${name}`);
+      await expect(chatPage.skillMentionChips(0)).toHaveText([name]);
     } finally {
       await deleteSkill(chatPage.page.request, pluginId);
     }
@@ -833,27 +812,25 @@ test.describe("Skill Mentions", () => {
       });
       await chatPage.goto(undefined, { skills: true });
 
-      await chatPage.inputBar.typeText(`use @${name.slice(0, -1)}`);
+      await chatPage.inputBar.typeText(`use /${name.slice(0, -1)}`);
       await chatPage.inputBar.pickSkill(name, "Enter");
       // A word typed against the tile, without the space the pick added.
       await chatPage.inputBar.press("Backspace");
       await chatPage.inputBar.typeText("now)");
-      // `(` typed against the tile's other side.
       await chatPage.inputBar.clickAtTextOffset("use".length);
       await chatPage.inputBar.press("ArrowRight");
       await chatPage.inputBar.typeText("(");
-      await expect(chatPage.inputBar.textbox).toHaveText(`use (@${name}now)`);
+      await expect(chatPage.inputBar.textbox).toHaveText(`use (${name}now)`);
       await expect(chatPage.inputBar.tile).toHaveCount(1);
 
-      // The draft brings the tile back in its place.
       await chatPage.reload();
-      await expect(chatPage.inputBar.textbox).toHaveText(`use (@${name}now)`);
+      await expect(chatPage.inputBar.textbox).toHaveText(`use (${name}now)`);
       await expect(chatPage.inputBar.tile).toHaveCount(1);
 
       await chatPage.inputBar.send();
       await chatPage.expectAnswerParagraph(`Answered with the skill. ${nonce}`);
-      await chatPage.expectHumanMessage(`use (@${name}now)`);
-      await expect(chatPage.skillMentionChips(0)).toHaveText([`@${name}`]);
+      await chatPage.expectHumanMessage(`use (${name}now)`);
+      await expect(chatPage.skillMentionChips(0)).toHaveText([name]);
     } finally {
       await deleteSkill(chatPage.page.request, skill.id);
     }
@@ -866,25 +843,23 @@ test.describe("Skill Mentions", () => {
     const skill = await createSkill(chatPage.page.request, name, "Unused.");
     try {
       await chatPage.goto(undefined, { skills: true });
-      await chatPage.inputBar.typeText(`@${name}xyz`);
+      await chatPage.inputBar.typeText(`/${name}xyz`);
       await expect(chatPage.inputBar.skillPicker).toBeHidden();
 
       // The caret sits after the skill name, but the word is still `<name>xyz`.
-      await chatPage.inputBar.clickAtTextOffset(`@${name}`.length);
+      await chatPage.inputBar.clickAtTextOffset(`/${name}`.length);
       await expect(chatPage.inputBar.skillPicker).toBeHidden();
       await chatPage.inputBar.press("Backspace");
       await expect(chatPage.inputBar.skillPicker).toBeHidden();
 
-      // Typing completes the name with the caret inside the word, and a pick
-      // replaces the whole word.
       await chatPage.inputBar.clear();
-      await chatPage.inputBar.typeText(`@${name.charAt(0)}${name.slice(2)}`);
+      await chatPage.inputBar.typeText(`/${name.charAt(0)}${name.slice(2)}`);
       await expect(chatPage.inputBar.skillPicker).toBeHidden();
       await chatPage.inputBar.clickAtTextOffset(2);
       await chatPage.inputBar.typeText(name.charAt(1));
       await chatPage.inputBar.pickSkill(name, "Enter");
       await expect(chatPage.inputBar.tile).toHaveCount(1);
-      await expect(chatPage.inputBar.textbox).toHaveText(`@${name}`);
+      await expect(chatPage.inputBar.textbox).toHaveText(name);
     } finally {
       await deleteSkill(chatPage.page.request, skill.id);
     }
@@ -897,14 +872,12 @@ test.describe("Skill Mentions", () => {
     const skill = await createSkill(chatPage.page.request, name, "Unused.");
     try {
       await chatPage.goto(undefined, { skills: true });
-      const typed = `@${name.slice(0, 6)}`;
+      const typed = `/${name.slice(0, 6)}`;
       await chatPage.inputBar.typeText(typed);
       await expect(chatPage.inputBar.skillPicker).toBeVisible();
 
       await chatPage.inputBar.clickAtTextOffset(typed.length - 1);
       await expect(chatPage.inputBar.skillPicker).toBeHidden();
-      // Unlike Esc, the click does not hide the word: deleting its last
-      // character is input that opens the picker again.
       await chatPage.inputBar.press("Delete");
       await expect(chatPage.inputBar.skillPicker).toBeVisible();
       await expect(chatPage.inputBar.textbox).toHaveText(typed.slice(0, -1));

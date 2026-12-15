@@ -76,7 +76,6 @@ func TestEgressFollowsVM(t *testing.T) {
 		t.Fatalf("after stop: attached %v detached %v", eg.attached, eg.detached)
 	}
 
-	// A VM that exits on its own is detached too.
 	vm2, _, err := f.m.Create(ctx, req(sb2, 1))
 	if err != nil {
 		t.Fatal(err)

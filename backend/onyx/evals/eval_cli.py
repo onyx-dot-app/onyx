@@ -46,7 +46,6 @@ def configure_logging_for_evals(verbose: bool) -> None:
     if verbose:
         return
 
-    # Set environment variable for any future logger creation
     os.environ["LOG_LEVEL"] = "WARNING"
 
     # Force WARNING level for root logger and its handlers
@@ -109,7 +108,6 @@ def run_local(
         no_send_logs=no_send_logs,
     )
 
-    # Get the appropriate provider
     provider = get_provider(local_only=local_only)
 
     if remote_dataset_name:
@@ -200,7 +198,6 @@ def main() -> None:
 
     parser.add_argument("--verbose", action="store_true", help="Enable verbose output")
 
-    # Remote eval arguments
     parser.add_argument(
         "--base-url",
         type=str,

@@ -128,8 +128,6 @@ def test_a_thread_whose_access_was_emptied_does_not_bring_the_walk_back() -> Non
     teams_connector = MagicMock()
     teams_connector.retrieve_all_slim_docs_perm_sync.return_value = iter([])
 
-    # An earlier sync emptied it and pruning will remove it: no group and no
-    # people is not the shape an older version left behind.
     updates = _sync(teams_connector, [_row("m-emptied")])
 
     teams_connector.skip_threads_in_perm_sync.assert_called_once()

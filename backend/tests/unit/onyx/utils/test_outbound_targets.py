@@ -538,7 +538,6 @@ def test_a_connector_url_that_does_not_resolve_is_not_refused(
         patch.object(
             wiki, "family_class_dispatch", side_effect=RuntimeError("site detection")
         ),
-        # The connector guards pywikibot's process-wide session.
         patch.dict(wiki.pywikibot_http.session.adapters),
         pytest.raises(RuntimeError, match="site detection"),
     ):

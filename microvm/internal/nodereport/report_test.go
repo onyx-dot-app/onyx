@@ -40,7 +40,6 @@ func oneVM() []VM {
 	}}
 }
 
-// decode checks the token signature and returns its header and claims.
 func decode(s *relay.Signer, token string) (tokenHeader, map[string]any, bool) {
 	var h tokenHeader
 	var c map[string]any

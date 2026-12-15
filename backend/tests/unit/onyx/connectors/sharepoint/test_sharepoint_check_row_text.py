@@ -121,9 +121,6 @@ def test_the_rows_have_the_design_names() -> None:
     }
 
 
-# --- Pass lines ---
-
-
 @pytest.mark.parametrize(
     ("check_id", "summary"),
     [
@@ -155,9 +152,6 @@ def test_list_sites_counts_the_listed_sites() -> None:
     result = _run("sharepoint_sites_visible", _healthy(), _config(sites=[]))
 
     assert result.summary == "2 sites visible"
-
-
-# --- Find selected sites ---
 
 
 def test_a_site_url_without_a_site_path_fails_as_a_setting() -> None:
@@ -294,9 +288,6 @@ def test_more_than_five_sites_pass_with_a_caveat() -> None:
     assert result.advisories
 
 
-# --- Samples that test nothing ---
-
-
 def test_no_file_in_scope_is_incomplete() -> None:
     gateway = _healthy()
     gateway.get_delta_page.return_value = delta_result()
@@ -377,9 +368,6 @@ def test_a_file_that_went_away_passes_with_a_caveat() -> None:
     assert result.status == CapabilityCheckStatus.PASSED
     assert result.summary == "Sample file disappeared"
     assert result.advisories
-
-
-# --- Denials name the grant ---
 
 
 def test_a_refused_file_listing_names_the_library_and_grant() -> None:

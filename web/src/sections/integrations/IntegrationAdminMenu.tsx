@@ -2,19 +2,18 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { useSWRConfig } from "swr";
 import { Button, type DropdownMenuItem } from "@opal/components";
 import { ConfirmationModalLayout, toast } from "@opal/layouts";
-import { SvgArrowUpRight, SvgPlayCircle, SvgXCircle } from "@opal/icons";
-import { deleteIntegration, updateIntegration } from "@/lib/integrations/svc";
+import { SvgArrowUpRight, SvgXCircle } from "@opal/icons";
+import { deleteIntegration } from "@/lib/integrations/svc";
 import type { AdminIntegration } from "@/lib/integrations/types";
 import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
-import { SWR_KEYS } from "@/lib/swr-keys";
-import InstallToggleButton from "@/sections/customize/InstallToggleButton";
 import MoreMenu from "@/sections/customize/MoreMenu";
+import { fetchErrorDetail } from "@/lib/fetcher";
 
 interface IntegrationAdminMenuProps {
-  integration: AdminIntegration;
+  integration: Pick<AdminIntegration, "id" | "name" | "can_delete">;
+  own?: boolean;
   /** Runs after a delete, for example to leave the deleted integration's page. */
   onDeleted?: () => void;
   /** A table row gets the "…" menu. A page header gets the actions as
@@ -22,54 +21,39 @@ interface IntegrationAdminMenuProps {
   placement?: "row" | "header";
   /** Opens the integration's page; a table row passes it for View details. */
   onOpen?: () => void;
+  /** Rows between View details and Delete, such as Disconnect on a card. */
+  extraItems?: DropdownMenuItem[];
 }
 
 export default function IntegrationAdminMenu({
   integration,
+  own = false,
   onDeleted,
   placement = "row",
   onOpen,
+  extraItems = [],
 }: IntegrationAdminMenuProps) {
   const t = useTranslations("admin.integrations.detail.overview");
   const tableCopy = useTranslations("skills.adminTable");
-  const { mutate } = useSWRConfig();
   const refreshIntegrationLists = useRefreshIntegrationLists();
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  async function turnOn() {
-    setBusy(true);
-    try {
-      await updateIntegration(integration.id, { enabled: true });
-      await Promise.all([
-        refreshIntegrationLists(),
-        mutate(SWR_KEYS.adminIntegration(integration.id)),
-      ]);
-    } catch (failure) {
-      toast.error(failure instanceof Error ? failure.message : t("saveFailed"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function remove() {
     setBusy(true);
     try {
-      await deleteIntegration(integration.id);
+      await deleteIntegration(integration.id, own);
       await refreshIntegrationLists();
       toast.success(t("deleted", { name: integration.name }));
       setConfirmDelete(false);
       onDeleted?.();
     } catch (failure) {
-      toast.error(
-        failure instanceof Error ? failure.message : t("deleteFailed")
-      );
+      toast.error(fetchErrorDetail(failure) ?? t("deleteFailed"));
     } finally {
       setBusy(false);
     }
   }
 
-  const canTurnOn = integration.can_manage && !integration.enabled;
   const rows: (DropdownMenuItem | false | undefined)[] = [
     onOpen && {
       kind: "action",
@@ -78,14 +62,7 @@ export default function IntegrationAdminMenu({
       title: tableCopy("viewDetails"),
       onSelect: onOpen,
     },
-    canTurnOn && {
-      kind: "action",
-      id: "turnOn",
-      icon: SvgPlayCircle,
-      title: t("turnOn"),
-      disabled: busy,
-      onSelect: () => void turnOn(),
-    },
+    ...extraItems,
     integration.can_delete && {
       kind: "action",
       id: "delete",
@@ -102,22 +79,15 @@ export default function IntegrationAdminMenu({
     <>
       {placement === "header" ? (
         <>
-          {canTurnOn && (
-            <Button
-              prominence="secondary"
-              icon={SvgPlayCircle}
-              disabled={busy}
-              onClick={() => void turnOn()}
-            >
-              {t("turnOn")}
-            </Button>
-          )}
           {integration.can_delete && (
-            <InstallToggleButton
-              installed
+            <Button
+              variant="danger"
+              prominence="secondary"
               disabled={busy}
               onClick={() => setConfirmDelete(true)}
-            />
+            >
+              {t("delete.label")}
+            </Button>
           )}
         </>
       ) : (

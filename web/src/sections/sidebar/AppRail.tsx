@@ -22,6 +22,7 @@ import {
   useSidebarWindow,
 } from "@/lib/sidebar/hooks";
 import { useUser } from "@/providers/UserProvider";
+import GettingStartedRailTab from "@/sections/playground-onboarding/GettingStartedRailTab";
 
 const RAIL_LOGO_SIZE_PX = 28;
 
@@ -44,12 +45,12 @@ function ScheduledUnseenIcon(props: IconProps) {
 export default function AppRail() {
   const t = useTranslations("sidebar");
   const activeWindow = useSidebarWindow();
-  const { hasAdminAccess } = useUser();
+  const { hasAdminAccess, user } = useUser();
+  // Customize holds the user's own settings; an anonymous user has none.
+  const anonymous = !!user?.is_anonymous_user;
   const railLink = useRailLink();
   useRecordWindowPlace();
   const unviewedTaskCount = useUnviewedChatScheduledTaskCount();
-  // Folded, hovering a window's tab shows its sidebar, and clicking it opens
-  // the sidebar.
   const { folded, setFolded } = useSidebarState();
   // A window's tab returns to the page the user last had in it. The tab of
   // the window shown goes to the window's home (Chats: a new session); while
@@ -76,6 +77,7 @@ export default function AppRail() {
       logo={<SidebarLogoMark size={RAIL_LOGO_SIZE_PX} />}
       footer={
         <>
+          <GettingStartedRailTab chatLink={tab("chat")} />
           {hasAdminAccess && (
             <div data-testid="AppRail/admin">
               <SidebarTab
@@ -121,18 +123,20 @@ export default function AppRail() {
           {t("appRail.scheduled.label")}
         </SidebarTab>
       </SidebarLayouts.RailPeek>
-      <SidebarLayouts.RailPeek
-        peekKey="customize"
-        data-testid="AppRail/customize"
-      >
-        <SidebarTab
-          icon={SvgSliders}
-          {...tab("customize")}
-          selected={activeWindow === "customize"}
+      {!anonymous && (
+        <SidebarLayouts.RailPeek
+          peekKey="customize"
+          data-testid="AppRail/customize"
         >
-          {t("appSidebar.customize.label")}
-        </SidebarTab>
-      </SidebarLayouts.RailPeek>
+          <SidebarTab
+            icon={SvgSliders}
+            {...tab("customize")}
+            selected={activeWindow === "customize"}
+          >
+            {t("appSidebar.customize.label")}
+          </SidebarTab>
+        </SidebarLayouts.RailPeek>
+      )}
     </SidebarLayouts.Rail>
   );
 }

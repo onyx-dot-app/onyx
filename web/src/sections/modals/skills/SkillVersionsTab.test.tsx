@@ -21,20 +21,6 @@ jest.mock("@/lib/skills/api", () => ({
   publishPlugin: (...args: unknown[]) => mockPublishSkill(...args),
 }));
 
-let mockPublishing = "OPEN";
-let mockIsManager = false;
-
-jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({ plugin_publishing: mockPublishing }),
-}));
-
-jest.mock("@/lib/permissions/hooks", () => ({
-  usePermissionAuthority: () => ({
-    isGlobalHolder: mockIsManager,
-    isScopedManager: false,
-  }),
-}));
-
 jest.mock("@opal/layouts", () => ({
   ...jest.requireActual("@opal/layouts"),
   toast: {
@@ -66,6 +52,7 @@ const VERSIONS: SkillVersion[] = [
 const SKILL = customFixture({
   id: "skill-1",
   user_permission: "OWNER",
+  current_version_id: "version-3",
   current_version_number: 3,
 });
 
@@ -90,8 +77,6 @@ function staleError(): Error {
 
 describe("SkillVersionsTab", () => {
   beforeEach(() => {
-    mockPublishing = "OPEN";
-    mockIsManager = false;
     mockFetch.mockReset().mockImplementation(async (url: string) => {
       if (url === "/api/plugins/skill-1/versions") return VERSIONS;
       if (url === "/api/plugins/skill-1/versions/version-2") {
@@ -110,7 +95,7 @@ describe("SkillVersionsTab", () => {
   it("lists versions with their author and offers Restore for every older version", async () => {
     renderTab();
 
-    expect(await screen.findByText("Version 3")).toBeVisible();
+    expect(await screen.findByText("v3")).toBeVisible();
     expect(screen.getByText("Current")).toBeVisible();
     expect(screen.getAllByText(/owner@example\.com/)).toHaveLength(3);
     expect(
@@ -166,7 +151,7 @@ describe("SkillVersionsTab", () => {
       version({ id: "v2", version_number: 2 }),
       version({ id: "v1", version_number: 1, review_status: "published" }),
     ]);
-    renderTab();
+    renderTab({ skill: { ...SKILL, current_version_id: "v4" } });
 
     expect(await screen.findByText("Pending review")).toBeVisible();
     expect(screen.getByText("Published")).toBeVisible();
@@ -174,6 +159,29 @@ describe("SkillVersionsTab", () => {
     expect(screen.queryByText("Draft")).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Restore version 2" })
+    ).toBeVisible();
+  });
+
+  it("shows the version an admin did not approve, with the reason", async () => {
+    mockFetch.mockResolvedValue([
+      version({
+        id: "version-3",
+        version_number: 3,
+        is_current: true,
+        review_status: "denied",
+      }),
+    ]);
+    renderTab({
+      skill: {
+        ...SKILL,
+        published_version_number: 2,
+        denied_review: { version_number: 3, reason: "Remove the API key." },
+      },
+    });
+
+    expect(await screen.findByText("Not approved")).toBeVisible();
+    expect(
+      screen.getByText("Version 3 was not approved: Remove the API key.")
     ).toBeVisible();
   });
 
@@ -187,16 +195,15 @@ describe("SkillVersionsTab", () => {
       canPublish: false,
     });
 
-    await screen.findByText("Version 3");
+    await screen.findByText("v3");
     expect(
       screen.queryByRole("button", { name: "Publish update" })
     ).not.toBeInTheDocument();
   });
 
   it("explains that publishing is off instead of offering Publish update", async () => {
-    mockPublishing = "OFF";
     const { unmount } = renderTab({
-      skill: { ...SKILL, published_version_number: 2 },
+      skill: { ...SKILL, published_version_number: 2, publish_action: "off" },
     });
 
     expect(
@@ -209,17 +216,18 @@ describe("SkillVersionsTab", () => {
     ).not.toBeInTheDocument();
     unmount();
 
-    mockIsManager = true;
-    renderTab({ skill: { ...SKILL, published_version_number: 2 } });
+    renderTab({
+      skill: {
+        ...SKILL,
+        published_version_number: 2,
+        publish_action: "publish",
+      },
+    });
     const button = await screen.findByRole("button", {
       name: "Publish update",
     });
     expect(button).toBeVisible();
-    // It sits in the current version's row.
-    expect(button.closest('[role="listitem"]')).toHaveAttribute(
-      "aria-label",
-      "Version 3"
-    );
+    expect(button.closest("tr")).toHaveTextContent("v3");
   });
 
   it("hides the button while the current version is pending", async () => {

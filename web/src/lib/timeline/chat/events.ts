@@ -164,8 +164,6 @@ export function createChatEventAdapter(): ChatEventAdapter {
     const events = nested ? [] : closeEarlierTurns(turn);
 
     if (nested) {
-      // An agent's nested calls belong on its own page. A code mode
-      // program's nested calls are the timeline's steps.
       if (agentSections.has(section) || !codeModeSections.has(section)) {
         return events;
       }
@@ -228,7 +226,6 @@ export function createChatEventAdapter(): ChatEventAdapter {
             update: {
               sessionUpdate: "tool_call",
               toolCallId,
-              // The step's title comes from its tool type, in the UI's language.
               title: "",
               kind: start.kind,
               status: "in_progress",

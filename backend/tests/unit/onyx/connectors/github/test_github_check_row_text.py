@@ -66,9 +66,6 @@ def _run(
     return _run_all([check_id], gateway, config, form_run=form_run)[check_id]
 
 
-# --- Sign in to GitHub ---
-
-
 def test_sign_in_names_the_token_user() -> None:
     result = _run("github_auth", healthy_gateway())
 
@@ -196,9 +193,6 @@ def test_an_api_error_carries_the_request_and_body() -> None:
     assert result.error_detail.response_excerpt == '{"message": "Server Error"}'
 
 
-# --- Selected content, token scopes, owner, repositories ---
-
-
 def test_selected_content_names_what_is_indexed() -> None:
     result = _run(
         "github_document_types", healthy_gateway(), form_config(include_issues=False)
@@ -239,9 +233,6 @@ def test_list_repositories_counts_them() -> None:
     assert (
         _run("github_repositories_visible", gateway).summary == "2 repositories visible"
     )
-
-
-# --- Find selected repos ---
 
 
 def test_all_selected_repositories_found() -> None:
@@ -331,9 +322,6 @@ def test_checks_after_a_partial_find_run_on_the_found_repositories() -> None:
     )
     assert results["github_pull_requests"].status == CapabilityCheckStatus.PASSED
     assert results["github_pull_requests"].summary == "Read pull request #1"
-
-
-# --- Samples ---
 
 
 def test_branch_names_the_repositories_without_it() -> None:

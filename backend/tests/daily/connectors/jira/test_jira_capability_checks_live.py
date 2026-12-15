@@ -191,7 +191,6 @@ def test_invalid_configs_fail(
     check_id: str,
     message: str,
 ) -> None:
-    # A None override removes the key.
     credential_json: dict[str, Any] = {
         key: value
         for key, value in {
@@ -278,7 +277,6 @@ def test_perm_sync_checks_pass_with_the_classic_token(
     }
     verdicts = compute_capability_verdicts(capabilities, list(by_id.values()))
     for capability in capabilities:
-        # A required check skipped with nothing in scope makes the verdict SKIPPED.
         expected: CapabilityVerdict = (
             CapabilityVerdict.SKIPPED
             if any(

@@ -4,11 +4,11 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, MessageCard } from "@opal/components";
 import MoreMenu from "@/sections/customize/MoreMenu";
-import { Section } from "@opal/layouts";
-import { SvgPlus, SvgRefreshCw, SvgPackage } from "@opal/icons";
-import { SvgGitHub } from "@opal/logos";
+import { Section, type SettingsTrailItem } from "@opal/layouts";
+import { SvgPlus, SvgRefreshCw } from "@opal/icons";
 import {
   useMarketplace,
+  useMarketplaceTitle,
   type MarketplacesState,
 } from "@/lib/marketplaces/hooks";
 import type { MarketplaceDetail } from "@/lib/marketplaces/types";
@@ -19,7 +19,6 @@ import {
 } from "@/lib/skills/hooks";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import CustomizePanel, {
-  type Crumb,
   type DetailTab,
 } from "@/sections/customize/CustomizePanel";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
@@ -32,6 +31,7 @@ import MarketplaceSyncStatus, {
 import MarketplacesTable, {
   useMarketplaceActions,
 } from "@/sections/marketplaces/MarketplacesTable";
+import { useCanCreatePlugins } from "@/lib/plugins/hooks";
 
 export type MarketplacesView =
   | { kind: "list" }
@@ -71,21 +71,18 @@ export default function MarketplacesPages({
   onOpenPlugin,
   onAdded,
 }: MarketplacesPagesProps) {
+  const canCreate = useCanCreatePlugins();
   const t = useTranslations("plugins.marketplaces");
   const pluginsCrumb = useListCrumb("plugins");
   const toList = () => onView({ kind: "list" });
-  const trail: Crumb[] = [
+  const trail: SettingsTrailItem[] = [
     pluginsCrumb,
-    { label: t("page.title"), icon: SvgPackage, onClick: toList },
+    { label: t("page.title"), onClick: toList },
   ];
 
-  if (view.kind === "add")
+  if (view.kind === "add" && canCreate)
     return (
-      <AddMarketplaceForm
-        onClose={toList}
-        onAdded={onAdded}
-        page={{ trail, label: t("add.menuItem"), icon: SvgPackage }}
-      />
+      <AddMarketplaceForm onClose={toList} onAdded={onAdded} page={{ trail }} />
     );
 
   if (view.kind === "detail")
@@ -102,13 +99,14 @@ export default function MarketplacesPages({
   return (
     <CustomizePanel
       trail={[pluginsCrumb]}
-      icon={SvgPackage}
       title={t("page.title")}
       description={t("page.description")}
       actions={
-        <Button icon={SvgPlus} onClick={() => onView({ kind: "add" })}>
-          {t("add.menuItem")}
-        </Button>
+        canCreate && (
+          <Button icon={SvgPlus} onClick={() => onView({ kind: "add" })}>
+            {t("add.menuItem")}
+          </Button>
+        )
       }
       loading={false}
       error={false}
@@ -126,7 +124,7 @@ type DetailTabValue = "overview" | "entries";
 interface MarketplaceDetailViewProps {
   id: string;
   list: MarketplacesState;
-  trail: Crumb[];
+  trail: SettingsTrailItem[];
   onRemoved: () => void;
   onOpenPlugin: (pluginId: string) => void;
 }
@@ -143,17 +141,16 @@ function MarketplaceDetailView({
   const { marketplace, error, isLoading, refresh } = useMarketplace(id);
   const refreshPluginLists = useRefreshPluginLists();
   const lastSync = useLastSyncCopy(false);
+  const marketplaceTitle = useMarketplaceTitle();
   const policyCopy = useInstallationPolicyCopy();
   const [tab, setTab] = useState<DetailTabValue>("overview");
-  const { busy, syncNow, remove, menu, modals } = useMarketplaceActions(
-    async () => {
+  const { busy, canSync, syncNow, remove, menu, modals } =
+    useMarketplaceActions(async () => {
       await Promise.all([refresh(), list.refresh()]);
       refreshPluginLists();
-    },
-    onRemoved
-  );
+    }, onRemoved);
 
-  const name = marketplace?.name ?? t("detail.title");
+  const name = marketplace ? marketplaceTitle(marketplace) : t("detail.title");
   const menuLabel = t("menu", { name });
   const tabs: DetailTab<DetailTabValue>[] | undefined = marketplace && [
     {
@@ -233,7 +230,6 @@ function MarketplaceDetailView({
   return (
     <CustomizePanel
       trail={trail}
-      icon={SvgGitHub}
       title={name}
       url={marketplace ? marketplaceSource(marketplace) : undefined}
       status={
@@ -247,15 +243,16 @@ function MarketplaceDetailView({
               disabled={busy.has(marketplace.id)}
               onClick={() => remove(marketplace)}
             />
-            <Button
-              prominence="secondary"
-              icon={SvgRefreshCw}
-              disabled={busy.has(marketplace.id) || marketplace.syncing}
-              onClick={() => syncNow(marketplace)}
-            >
-              {t("sync.now")}
-            </Button>
-            {/* Wider than other menus: an item has a description. */}
+            {canSync && (
+              <Button
+                prominence="secondary"
+                icon={SvgRefreshCw}
+                disabled={busy.has(marketplace.id) || marketplace.syncing}
+                onClick={() => syncNow(marketplace)}
+              >
+                {t("sync.now")}
+              </Button>
+            )}
             <MoreMenu
               header
               width={60}

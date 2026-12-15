@@ -28,10 +28,6 @@ import type {
 } from "@opal/types";
 import { cn, isRichNodes } from "@opal/utils";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /**
  * Where the icon sits: before the title (`"inline"`) or above it
  * (`"stacked"`). For an icon after the title, use `ReverseContent`.
@@ -99,6 +95,13 @@ interface ContentBaseProps {
 
   /** Clamp the description to N lines; a cut one shows in a tooltip. */
   descriptionMaxLines?: number;
+
+  /**
+   * With `descriptionMaxLines`: show a cut description in full in a
+   * tooltip. Turn it off where the full text is one click away, such as a
+   * row that opens its item. Default: `true`.
+   */
+  descriptionOverflowTooltip?: boolean;
 
   /** Strike the title through, for an option that is switched off. */
   strikethrough?: boolean;
@@ -214,14 +217,11 @@ type ContentFontProps =
       orientation?: ContentOrientation;
       description?: never;
       descriptionMaxLines?: never;
+      descriptionOverflowTooltip?: never;
     } & NoExtras &
       NoMoreIcons);
 
 type ContentProps = ContentBaseProps & ContentFontProps;
-
-// ---------------------------------------------------------------------------
-// Font metrics
-// ---------------------------------------------------------------------------
 
 /** Each font's line height in px, from the typography presets. */
 const FONT_LINE_HEIGHT: Record<TextFont, number> = {
@@ -302,10 +302,6 @@ const AUX_ICON_CONFIG: Record<
   error: { icon: SvgXOctagon, colorClass: "text-status-error-05" },
 };
 
-// ---------------------------------------------------------------------------
-// Pieces
-// ---------------------------------------------------------------------------
-
 /**
  * An icon in a square one title line tall (`1lh` of the title font), with
  * 2px padding (1px for `figure-*`).
@@ -336,28 +332,36 @@ function ContentIcon({
 interface ContentDescriptionProps {
   description: string | RichStr | RichNodes;
   maxLines?: number;
+  /** Show a cut description in full in a tooltip. @default true */
+  overflowTooltip?: boolean;
 }
 
 /** The description: `secondary-body` in the secondary foreground. */
 function ContentDescription({
   description,
   maxLines,
+  overflowTooltip = true,
 }: ContentDescriptionProps) {
   return (
     <div className="opal-content-description">
       {isRichNodes(description) ? (
-        // Rich nodes have no plain text for the overflow tooltip.
-        <Text font="secondary-body" color="inherit" as="p" maxLines={maxLines}>
+        // Rich nodes have no plain text for the overflow tooltip. A div,
+        // since they may hold block elements such as badges.
+        <Text
+          font="secondary-body"
+          color="inherit"
+          as="div"
+          maxLines={maxLines}
+        >
           {description}
         </Text>
       ) : (
-        // Clamped, the full description shows in a tooltip when it is cut.
         <Text
           font="secondary-body"
           color="inherit"
           as="p"
           maxLines={maxLines}
-          overflowTooltip={maxLines !== undefined}
+          overflowTooltip={overflowTooltip && maxLines !== undefined}
         >
           {description}
         </Text>
@@ -365,10 +369,6 @@ function ContentDescription({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Content
-// ---------------------------------------------------------------------------
 
 /**
  * An icon beside (or above) a title and an optional description. The title
@@ -385,6 +385,7 @@ function Content({
   titleTooltip,
   titleOverflowTooltip = true,
   descriptionMaxLines,
+  descriptionOverflowTooltip = true,
   strikethrough,
   suffix,
   auxIcon,
@@ -409,7 +410,6 @@ function Content({
   const inputRef = useRef<HTMLInputElement>(null);
   const lineHeight = FONT_LINE_HEIGHT[font];
 
-  // Move focus to the edit input as soon as editing starts.
   useEffect(() => {
     if (editing) inputRef.current?.focus();
   }, [editing]);
@@ -456,9 +456,6 @@ function Content({
               <ContentIcon icon={icon} font={font} enlarged={enlargedIcon} />
             )}
             {MoreIcon1 && (
-              // The connector between two marks: 12px smaller than the icon
-              // box (the title font gives its `1lh`), in the secondary
-              // foreground rather than the icon colour.
               <div className={cn("opal-content-more-icon", `font-${font}`)}>
                 <MoreIcon1 className="opal-content-icon-glyph" />
               </div>
@@ -506,12 +503,10 @@ function Content({
               </div>
             ) : (
               <Text
-                // Lets a host (a toast) measure whether a clamped title overflows.
                 data-opal-content-title=""
                 font={font}
                 color="inherit"
                 maxLines={titleMaxLines}
-                // Clamped, a cut title shows in full in a tooltip.
                 overflowTooltip={
                   titleMaxLines !== undefined && titleOverflowTooltip
                 }
@@ -578,6 +573,7 @@ function Content({
             <ContentDescription
               description={description}
               maxLines={descriptionMaxLines}
+              overflowTooltip={descriptionOverflowTooltip}
             />
           )}
         </div>
@@ -585,10 +581,6 @@ function Content({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// ContentIndent
-// ---------------------------------------------------------------------------
 
 interface ContentIndentProps {
   /** The title font of the `Content` above, which sets its icon box. */
@@ -613,10 +605,6 @@ function ContentIndent({ font, children }: ContentIndentProps) {
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export {
   Content,

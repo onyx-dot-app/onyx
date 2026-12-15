@@ -25,7 +25,6 @@ def configure_redis_iam_auth(connection_kwargs: dict[str, Any]) -> None:
     ``TypeError: ... unexpected keyword argument 'ssl_context'`` — i.e. every
     async IAM connection would crash.
     """
-    # Remove password as it's not needed with IAM authentication
     if "password" in connection_kwargs:
         del connection_kwargs["password"]
 

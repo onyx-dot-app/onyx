@@ -172,8 +172,6 @@ def test_each_request_of_a_batch_counts_by_its_own_answer() -> None:
     drive.new_batch_http_request.side_effect = lambda callback: _FakeBatch(callback)
 
     def run() -> None:
-        # One try: a refused call goes again in a new batch, which counts
-        # its own answers.
         with (
             mock.patch.object(
                 GoogleDriveSourceOperations, "_drive", return_value=drive
@@ -229,7 +227,6 @@ def test_a_batch_with_no_answer_counts_as_one_network_error() -> None:
                 fields="id",
             )
 
-    # Each try is one HTTP request that carried the 5 calls.
     assert _added("drive", run) == {RequestOutcome.NETWORK_ERROR: _LostBatch.tries}
     assert _LostBatch.tries >= 1
 

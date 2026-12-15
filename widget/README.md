@@ -31,7 +31,7 @@ Add these two lines to your website:
 
 ```html
 <!-- Load the widget -->
-<script type="module" src="https://cdn.onyx.app/widget/1.1/dist/onyx-widget.js"></script>
+<script type="module" src="https://cdn.onyx.app/widget/1.3/dist/onyx-widget.js"></script>
 
 <!-- Configure and display -->
 <onyx-chat-widget
@@ -211,6 +211,21 @@ The stored transcript is scoped to the token subject, so a second person signing
 Onyx must be configured to accept these tokens. The setup, the required claims, and the CORS and provisioning caveats are in the [website widget docs](https://docs.onyx.app/deployment/configuration/website_widget#jwt-passthrough-self-hosted-only).
 
 **Precedence**: when both are present, `tokenProvider` wins. When neither resolves to a credential, the widget shows an error instead of sending the request.
+
+### Extra request headers (`headersProvider`)
+
+Assign a `headersProvider` function to send more headers with each request. An Onyx tool can read a header with a `{{header.<Name>}}` template.
+
+```html
+<script type="module">
+  const widget = document.getElementById("onyx-widget");
+  widget.headersProvider = () => ({ "X-Visitor-Id": getVisitorId() });
+</script>
+```
+
+The widget calls it before every request. It leaves out a header whose value is empty or not a string, and it does not let the function replace `Authorization` or `Content-Type`.
+
+Any visitor can change a header that the page sets, so do not use one to control access. To lock a value to the signed-in visitor, set it in a server-side proxy such as [`examples/widget-proxy`](../examples/widget-proxy).
 
 ## Display Modes
 

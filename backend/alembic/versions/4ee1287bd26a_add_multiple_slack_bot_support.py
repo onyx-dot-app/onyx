@@ -62,10 +62,25 @@ def upgrade() -> None:
     app_token = None
     first_row_id = None
 
-    try:
-        tokens = cast(dict, get_kv_store().load("slack_bot_tokens_config_key"))
-    except Exception:
-        tokens = {}
+    # get_kv_store() reads in a second session, which cannot see a
+    # key_value_store table that this migration run created. Skip it when the
+    # migration connection sees no token row, as in a new schema.
+    has_token_row = (
+        op.get_bind()
+        .execute(
+            sa.text(
+                "SELECT EXISTS (SELECT 1 FROM key_value_store "
+                "WHERE key = 'slack_bot_tokens_config_key')"
+            )
+        )
+        .scalar_one()
+    )
+    tokens: dict = {}
+    if has_token_row:
+        try:
+            tokens = cast(dict, get_kv_store().load("slack_bot_tokens_config_key"))
+        except Exception:
+            tokens = {}
 
     bot_token = tokens.get("bot_token")
     app_token = tokens.get("app_token")

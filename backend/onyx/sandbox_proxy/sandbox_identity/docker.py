@@ -64,8 +64,6 @@ def _identity_from_container(
     """
     labels = container.labels or {}
 
-    # Re-check the component label even though the events filter already
-    # restricts to it -- belt and braces against a future filter loosen.
     if labels.get(LABEL_DOCKER_COMPONENT) != LABEL_DOCKER_COMPONENT_SANDBOX:
         return None
     # Containers without it are leftover Craft sandboxes: no egress identity.
@@ -193,9 +191,6 @@ class DockerEventsLookup(SandboxIPLookup):
                     backoff,
                 )
             finally:
-                # CancellableStream turns daemon-side closes into clean iterator
-                # exhaustion, not an exception. Clear here so /healthz reports
-                # not-ready during the reconnect window.
                 self._synced.clear()
 
             if self._stop_event.wait(backoff):

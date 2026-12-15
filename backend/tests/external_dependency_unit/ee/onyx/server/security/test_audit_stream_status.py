@@ -54,7 +54,6 @@ def test_status_counts_written_events() -> None:
     emit_audit_event(AuditAction.LOGOUT, AuditOutcome.SUCCESS)
     emit_audit_event(AuditAction.API_KEY_CREATE, AuditOutcome.SUCCESS)
     emit_credential_access("connector", "google_drive", 1, user_id="u-1")
-    # The writer thread records counts off the caller's path.
     audit_stats._queue.join()
 
     status = get_audit_stream_status(_=cast(User, None))

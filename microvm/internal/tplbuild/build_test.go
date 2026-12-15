@@ -22,8 +22,6 @@ import (
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/hostagent/v1"
 )
 
-// fakeVMM copies the files into a chroot like the real launcher, and
-// "snapshots" by writing vmstate and mem there.
 type fakeVMM struct {
 	mu      sync.Mutex
 	root    string
@@ -144,7 +142,6 @@ func newRig(t *testing.T) *rig {
 	return &rig{b: b, vmm: vmm, slots: slots, data: data}
 }
 
-// writeRootfs writes a build-rootfs.sh style output with drive content data.
 func writeRootfs(t *testing.T, dir, data, ca string) *Rootfs {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -188,7 +185,6 @@ func writeRootfs(t *testing.T, dir, data, ca string) *Rootfs {
 	return r
 }
 
-// The CA as openssl prints it (upper case, colons).
 var opensslCA = strings.ToUpper(strings.TrimSuffix(strings.Repeat("ab:", 32), ":"))
 
 func nlink(t *testing.T, path string) uint64 {
@@ -263,8 +259,6 @@ func TestBuildWritesAVerifiedTemplate(t *testing.T) {
 	if r.vmm.killed != 1 || r.slots.freed != 1 || len(r.slots.held) != 0 {
 		t.Fatalf("killed %d freed %d held %v", r.vmm.killed, r.slots.freed, r.slots.held)
 	}
-	// No hard links: not between the input and the template, not in the
-	// template, and the stage is gone.
 	for _, f := range template.Files {
 		if n := nlink(t, tpl.Path(f)); n != 1 {
 			t.Errorf("%s has %d links", f, n)
@@ -280,7 +274,6 @@ func TestBuildWritesAVerifiedTemplate(t *testing.T) {
 		t.Errorf("staging left: %v", ents)
 	}
 
-	// Same input again: no build.
 	res2, err := r.b.Build(context.Background(), in)
 	if err != nil || res2.Built || res2.Template.Version != tpl.Version || r.vmm.boots != 1 {
 		t.Fatalf("second build: %+v %v (boots %d)", res2, err, r.vmm.boots)
@@ -290,7 +283,6 @@ func TestBuildWritesAVerifiedTemplate(t *testing.T) {
 func TestBuildRefusesBadInput(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
-	// The drive does not match its manifest hash.
 	in := writeRootfs(t, filepath.Join(r.data, "in"), "root drive", opensslCA)
 	if err := os.WriteFile(in.Path, []byte("other drive"), 0o644); err != nil {
 		t.Fatal(err)
@@ -338,7 +330,6 @@ func TestBuildRootfsWithoutCA(t *testing.T) {
 	if err != nil || res2.Built || res2.Template.Version != res.Template.Version {
 		t.Fatalf("node with another CA: %+v %v", res2, err)
 	}
-	// An agent with no CA source does not use a root drive with no CA.
 	other.CAFingerprint, other.RootfsCARequired = "", true
 	r.b.Node = other
 	if _, err := r.b.Build(context.Background(), in); apierr.ReasonOf(err) != pb.ErrorReason_TEMPLATE_INCOMPATIBLE {
@@ -374,7 +365,6 @@ func TestTamperedTemplateIsBuiltAgain(t *testing.T) {
 	if err := os.WriteFile(mem, []byte("MEM"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// While a VM uses it, the agent does not replace it.
 	r.slots.inUse = map[string]bool{res.Template.Version: true}
 	if _, err := r.b.Build(ctx, in); err == nil {
 		t.Fatal("rebuilt a template that a VM uses")

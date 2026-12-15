@@ -8,17 +8,20 @@ import {
 import { prefersReducedMotion } from "@opal/utils";
 
 describe("parseAppearanceCookie", () => {
-  it("reads the fields the backend writes", () => {
-    expect(
-      parseAppearanceCookie(
-        "interface_font=opendyslexic&response_font=default&motion=reduced"
-      )
-    ).toEqual({
-      interface_font: "opendyslexic",
-      response_font: "default",
-      motion: "reduced",
-    });
-  });
+  it.each(["match", "default", "serif"])(
+    "reads the %s response font",
+    (font) => {
+      expect(
+        parseAppearanceCookie(
+          `interface_font=opendyslexic&response_font=${font}&motion=reduced`
+        )
+      ).toEqual({
+        interface_font: "opendyslexic",
+        response_font: font,
+        motion: "reduced",
+      });
+    }
+  );
 
   it("ignores unknown fields", () => {
     expect(

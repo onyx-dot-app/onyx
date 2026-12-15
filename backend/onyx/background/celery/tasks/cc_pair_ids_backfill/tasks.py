@@ -123,7 +123,6 @@ def run_cc_pair_ids_backfill(lock: RedisLock) -> bool:
         progress = load_cc_pair_ids_backfill_progress(search_settings)
         if progress.pending_cc_pair_ids is None:
             progress.pending_cc_pair_ids = get_non_deleting_cc_pair_ids(db_session)
-            progress.snapshot_cc_pair_ids = list(progress.pending_cc_pair_ids)
             store_cc_pair_ids_backfill_progress(progress)
         index = build_opensearch_document_index(search_settings)
 
@@ -193,7 +192,6 @@ def backfill_cc_pair_ids_task(
         OnyxRedisLocks.CC_PAIR_IDS_BACKFILL_LOCK,
         timeout=_BACKFILL_LOCK_TIMEOUT_S,
     )
-    # Another run for this tenant holds the lock and is making progress.
     if not lock.acquire(blocking=False):
         return
     try:

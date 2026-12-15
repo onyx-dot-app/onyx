@@ -54,16 +54,13 @@ def test_rename_keeps_cc_pairs_after_sync(
     db_session: Session,
     group_with_cc_pair: tuple[UserGroup, ConnectorCredentialPair],
 ) -> None:
-    # Precondition.
     group, cc_pair = group_with_cc_pair
 
-    # Under test: rename, then the sync's completion step.
     renamed = rename_user_group(
         db_session, user_group_id=group.id, new_name=f"{group.name}-renamed"
     )
     mark_user_group_as_synced(db_session, renamed)
 
-    # Postcondition.
     rows = db_session.scalars(
         select(UserGroup__ConnectorCredentialPair).where(
             UserGroup__ConnectorCredentialPair.user_group_id == group.id

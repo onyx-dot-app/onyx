@@ -170,6 +170,7 @@ Forwards all [Radix Tabs.Root](https://www.radix-ui.com/docs/primitives/componen
 | `tooltipSide` | `"top" \| "bottom" \| "start" \| "end"` | `"top"`      | Tooltip placement; `start`/`end` follow the text direction |
 | `disabled`    | `boolean`                                | —            | Disables the tab (tooltip still shows) |
 | `isLoading`   | `boolean`                                | —            | Shows a spinner after the label        |
+| `marker`      | `string`                                 | —            | Blue dot after the label, e.g. for something that waits on a person; the text is its accessible name |
 
 ### `Tabs.Content`
 

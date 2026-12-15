@@ -114,7 +114,6 @@ def test_a_commit_applies_only_after_the_commit_it_follows() -> None:
     )
     # A dropped commit does not count toward the chat's limit on saved writes.
     assert snapshot.committed_bytes == 0
-    # A later commit follows the store as it is, and takes the next ordinal.
     messages.append(_execution("3", StoreCommit(ordinal=3, follows=0, writes={"c": 3})))
     assert stored_values(messages) == {"c": 3}
     assert store_snapshot(messages).committed_bytes == len("c") + len("3")
@@ -140,9 +139,7 @@ def test_dropped_commits_are_listed_until_an_observation_reports_them() -> None:
     assert store_snapshot(messages).dropped == (dropped,)
     lost = lost_store_writes(store_snapshot(messages).dropped)
     assert lost == LostStoreWrites(through=2, keys=("b", "gone"))
-    # Commits that this response already reported are not listed again.
     assert store_snapshot(messages, reported_through=2).dropped == ()
-    # Nor are commits that a saved observation reported.
     report = ToolResultMessage(
         tool_call_id="3",
         tool_name="execute_code",

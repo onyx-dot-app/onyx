@@ -28,6 +28,9 @@ KeyArg = str | bytes | memoryview
 _BuiltinSet = set
 
 
+_DELETE_NAMESPACE_BATCH_SIZE = 100
+
+
 def _prefix_key(prefix: str, key: KeyArg) -> KeyArg:
     """Idempotently prepends the tenant prefix to a key.
 
@@ -1080,6 +1083,23 @@ class TenantRedisClient:
     # --------------------------------------------------------------------------
     # Scan
     # --------------------------------------------------------------------------
+
+    def delete_namespace(self, count: int | None = None) -> None:
+        """Deletes every key in this tenant's namespace.
+
+        Deletes the physical keys the server returns, so a key whose own name
+        starts with the prefix is deleted too; ``scan_iter`` strips one prefix
+        and ``delete`` would not add it back.
+        """
+        escaped = "".join("\\" + c if c in "\\*?[]" else c for c in self._prefix)
+        batch: list[bytes] = []
+        for key in self._r.scan_iter(match=f"{escaped}:*", count=count):
+            batch.append(key)
+            if len(batch) == _DELETE_NAMESPACE_BATCH_SIZE:
+                self._r.delete(*batch)
+                batch.clear()
+        if batch:
+            self._r.delete(*batch)
 
     def scan_iter(
         self,

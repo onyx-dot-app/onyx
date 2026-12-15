@@ -34,6 +34,7 @@ export interface SwitchListProps {
   onEnableAll: () => void;
   disableAllLabel: string;
   enableAllLabel: string;
+  focusSearch: boolean;
   onBack: () => void;
   footer?: React.ReactNode;
 }
@@ -46,12 +47,13 @@ export default function SwitchList({
   onEnableAll,
   disableAllLabel,
   enableAllLabel,
+  focusSearch,
   onBack,
   footer,
 }: SwitchListProps) {
   const t = useTranslations("actions");
   const [searchTerm, setSearchTerm] = useState("");
-  const focusOnMount = useFocusOnMount<HTMLInputElement>();
+  const focusOnMount = useFocusOnMount<HTMLInputElement>(focusSearch);
   const filteredItems = useMemo(() => {
     if (!searchTerm) return items;
     const searchLower = searchTerm.toLowerCase();

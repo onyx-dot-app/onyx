@@ -7,14 +7,22 @@ keeps it on the container backend, and a Firecracker placement keeps it on
 Firecracker while the placement's own node is registered and reports. A
 sandbox that runs on neither starts on Firecracker when a live node serves
 the template and accepts new VMs (not draining), else on the container
-backend. A short choice mark (`set_if_absent`; one per placement that a
+backend. A tenant limited to containers (`tenant_mode`) always starts on
+the container backend. A short choice mark (`set_if_absent`; one per placement that a
 start replaces) makes concurrent calls agree. Errors of the chosen backend, such as a
 Firecracker capacity error, reach the caller: there is no fallback to the
 other backend. Sessions come back from their saves on either backend.
 """
 
 import time
-from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
+from collections.abc import (
+    Callable,
+    Generator,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from typing import IO
 from uuid import UUID
 
@@ -43,10 +51,15 @@ from onyx.server.features.sandbox.models import (
     FileSet,
     HarnessSandboxKey,
     HarnessSandboxRef,
+    HookCommandResult,
     RenderedPreview,
     RenderFileBytes,
     RenderSessionFile,
     SandboxPathInfo,
+)
+from onyx.server.features.sandbox.tenant_mode import (
+    TenantSandboxMode,
+    tenant_sandbox_mode,
 )
 
 _CHOICE_PREFIX = "sandbox_harness:backend:"
@@ -65,8 +78,15 @@ def running_backend(tenant_id: str, sandbox_id: UUID) -> HarnessBackend | None:
 
 
 def choose_backend(
-    tenant_id: str, sandbox_id: UUID, *, firecracker_available: Callable[[], bool]
+    tenant_id: str,
+    sandbox_id: UUID,
+    *,
+    firecracker_available: Callable[[], bool],
+    firecracker_allowed: bool = True,
 ) -> HarnessBackend:
+    """`firecracker_allowed` False (the tenant's mode) makes a new choice the
+    container backend. An existing choice stays until it expires: a start
+    that passed the mode check before a switch may still own it."""
     tenant_cache = get_cache_backend(tenant_id=tenant_id)
     if get_container_record(tenant_cache, sandbox_id) is not None:
         return HarnessBackend.CONTAINER
@@ -83,7 +103,7 @@ def choose_backend(
             return _read_choice(tenant_cache, key) or HarnessBackend.FIRECRACKER
     pick = (
         HarnessBackend.FIRECRACKER
-        if firecracker_available()
+        if firecracker_allowed and firecracker_available()
         else HarnessBackend.CONTAINER
     )
     if not tenant_cache.set_if_absent(key, pick.value, ex=CHOICE_SECONDS):
@@ -157,6 +177,8 @@ class SelectingHarnessSandbox(HarnessSandbox):
                 sandbox.tenant_id,
                 sandbox.sandbox_id,
                 firecracker_available=self._firecracker_available,
+                firecracker_allowed=tenant_sandbox_mode(sandbox.tenant_id)
+                is not TenantSandboxMode.CONTAINER,
             )
         ]
 
@@ -166,8 +188,6 @@ class SelectingHarnessSandbox(HarnessSandbox):
         backend = running_backend(tenant_id, sandbox_id)
         return self._backends[backend or HarnessBackend.CONTAINER]
 
-    # Calls that can start the sandbox
-
     def ensure_running(self, ref: HarnessSandboxRef) -> None:
         self.backend_for(ref).ensure_running(ref)
 
@@ -175,6 +195,25 @@ class SelectingHarnessSandbox(HarnessSandbox):
         self, ref: HarnessSandboxRef, name: str, version: str, files: FileSet
     ) -> bool:
         return self.backend_for(ref).install_skill(ref, name, version, files)
+
+    def run_hook_command(
+        self,
+        ref: HarnessSandboxRef,
+        command: str,
+        *,
+        stdin: bytes,
+        env: Mapping[str, str],
+        timeout_seconds: float,
+        max_output_bytes: int,
+    ) -> HookCommandResult:
+        return self.backend_for(ref).run_hook_command(
+            ref,
+            command,
+            stdin=stdin,
+            env=env,
+            timeout_seconds=timeout_seconds,
+            max_output_bytes=max_output_bytes,
+        )
 
     def exec_command(
         self,

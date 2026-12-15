@@ -15,7 +15,6 @@ from onyx.connectors.web import connector as web_connector
 from onyx.connectors.web.config import WEB_CONNECTOR_VALID_SETTINGS
 from onyx.connectors.web.connector import WebConnector
 
-# Port and path hold 401, 403 and 404.
 TEST_URL = "https://example.com:33403/docs/401/404"
 
 

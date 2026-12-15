@@ -79,7 +79,6 @@ const CHAT_DOWNLOAD_LIMIT = 20;
 const VIEWER_QUALITY = 70;
 const MAX_TAB_URL_CHARS = 2048;
 const MAX_DIALOG_MESSAGE_CHARS = 4000;
-// The web chat panel sends pasted text in chunks of this size.
 const MAX_INSERT_TEXT_CHARS = 10_000;
 const MAX_ECHO_CHARS = 40;
 
@@ -357,7 +356,6 @@ export class BrowserService {
     });
   }
 
-  // ---- connections ----
 
   handleConnection(socket: Socket) {
     let hello = false;
@@ -447,7 +445,6 @@ export class BrowserService {
     return chat;
   }
 
-  // ---- tabs ----
 
   private tabJson(tab: Tab): TabJson {
     return {
@@ -719,7 +716,6 @@ export class BrowserService {
     return current;
   }
 
-  // ---- agent calls ----
 
   private async call(
     chat: ChatState,
@@ -913,7 +909,6 @@ export class BrowserService {
   private trackViewerNavigation(tab: Tab, viewer: Viewer, navigation: Promise<unknown>, url?: string) {
     tab.control.trackUntilHandoff(
       navigation.catch((cause: unknown) => {
-        // A newer navigation reports for itself.
         if (tab.closing || /interrupted by another navigation|ERR_ABORTED/.test(String(cause))) return;
         const error = this.navigationError(url ?? tab.page.url(), cause, VIEWER_NAVIGATION_OPTIONS.timeout);
         this.send(viewer, { type: "error", message: error.message });
@@ -943,7 +938,6 @@ export class BrowserService {
   ): Promise<string | undefined> {
     const action = optString(params, "action");
     const target = targetOf(params);
-    // Time spent queued behind other work on this tab counts against the deadline.
     const timeoutMs = remainingMs(deadlineMs);
     const pointer = this.pointerFor(tab);
     switch (action) {
@@ -1076,9 +1070,7 @@ export class BrowserService {
     });
   }
 
-  // ---- downloads and file chooser ----
 
-  // A restarted service starts the budget from the downloads that the chat session restored.
   private savedDownloads(chat: string) {
     const dir = NodePath.join(chatDir(this.sessionsRoot, chat), "downloads");
     let names: Array<string> = [];
@@ -1233,7 +1225,6 @@ export class BrowserService {
     if (tab.fileChooser === open) this.closeFileChooser(tab);
   }
 
-  // ---- viewers ----
 
   private send(viewer: Viewer, event: ViewerEvent) {
     this.write(viewer, encodeJson(event));

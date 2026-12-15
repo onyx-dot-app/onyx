@@ -6,6 +6,7 @@
 import type { ErrorResponseBody } from "@/lib/fetcher";
 import { INTERNAL_URL, IS_DEV } from "@/lib/constants";
 import { fetchWebSocketToken } from "@/lib/websocketToken";
+import { meterAudio } from "@/lib/voice/levelMeter";
 
 /**
  * HTTPStreamingTTSPlayer - Uses HTTP streaming with MediaSource Extensions
@@ -17,6 +18,8 @@ export class HTTPStreamingTTSPlayer {
   private mediaSourceUrl: string | null = null;
   private sourceBuffer: SourceBuffer | null = null;
   private audioElement: HTMLAudioElement | null = null;
+  /** Releases the live waveform's tap on the audio element. */
+  private releaseMeter: () => void = () => {};
   private pendingChunks: Uint8Array[] = [];
   private isAppending: boolean = false;
   private isPlaying: boolean = false;
@@ -49,10 +52,8 @@ export class HTTPStreamingTTSPlayer {
     voice?: string,
     speed: number = 1.0
   ): Promise<void> {
-    // Cleanup any previous playback
     this.cleanup();
 
-    // Create abort controller for this request
     this.abortController = new AbortController();
 
     const url = this.getAPIUrl();
@@ -62,20 +63,17 @@ export class HTTPStreamingTTSPlayer {
       speed,
     });
 
-    // Check if MediaSource is supported
     if (!window.MediaSource || !MediaSource.isTypeSupported("audio/mpeg")) {
-      // Fallback to simple buffered playback
       return this.fallbackSpeak(url, body);
     }
 
-    // Create MediaSource and audio element
     this.mediaSource = new MediaSource();
     this.audioElement = new Audio();
     this.mediaSourceUrl = URL.createObjectURL(this.mediaSource);
     this.audioElement.src = this.mediaSourceUrl;
+    this.releaseMeter = meterAudio(this.audioElement);
     this.audioElement.muted = this.isMuted;
 
-    // Set up audio element event handlers
     this.audioElement.onplay = () => {
       if (!this.isPlaying) {
         this.isPlaying = true;
@@ -94,7 +92,6 @@ export class HTTPStreamingTTSPlayer {
       this.onPlayingChange?.(false);
     };
 
-    // Wait for MediaSource to be ready
     await new Promise<void>((resolve, reject) => {
       if (!this.mediaSource) {
         reject(new Error("MediaSource not initialized"));
@@ -103,7 +100,6 @@ export class HTTPStreamingTTSPlayer {
 
       this.mediaSource.onsourceopen = () => {
         try {
-          // Create SourceBuffer for MP3
           this.sourceBuffer = this.mediaSource!.addSourceBuffer("audio/mpeg");
           this.sourceBuffer.mode = "sequence";
 
@@ -118,7 +114,6 @@ export class HTTPStreamingTTSPlayer {
         }
       };
 
-      // MediaSource doesn't have onerror in all browsers, use onsourceclose as fallback
       this.mediaSource.onsourceclose = () => {
         if (this.mediaSource?.readyState === "closed") {
           reject(new Error("MediaSource closed unexpectedly"));
@@ -126,7 +121,6 @@ export class HTTPStreamingTTSPlayer {
       };
     });
 
-    // Start fetching and streaming audio
     try {
       const response = await fetch(url, {
         method: "POST",
@@ -141,9 +135,7 @@ export class HTTPStreamingTTSPlayer {
         try {
           const errorJson: ErrorResponseBody = await response.json();
           if (errorJson.detail) message = errorJson.detail;
-        } catch {
-          // response wasn't JSON — use status text
-        }
+        } catch {}
         throw new Error(message);
       }
 
@@ -152,7 +144,6 @@ export class HTTPStreamingTTSPlayer {
         throw new Error("No response body");
       }
 
-      // Start playback as soon as we have some data
       let firstChunk = true;
 
       while (true) {
@@ -160,7 +151,6 @@ export class HTTPStreamingTTSPlayer {
 
         if (done) {
           this.streamComplete = true;
-          // End the stream when all chunks are appended
           this.finalizeStream();
           break;
         }
@@ -174,9 +164,7 @@ export class HTTPStreamingTTSPlayer {
             firstChunk = false;
             // Small delay to buffer a bit before starting
             setTimeout(() => {
-              this.audioElement?.play().catch(() => {
-                // Ignore playback start errors
-              });
+              this.audioElement?.play().catch(() => {});
             }, 100);
           }
         }
@@ -215,7 +203,6 @@ export class HTTPStreamingTTSPlayer {
         this.sourceBuffer.appendBuffer(buffer);
       } catch {
         this.isAppending = false;
-        // Try next chunk
         this.processNextChunk();
       }
     }
@@ -226,7 +213,6 @@ export class HTTPStreamingTTSPlayer {
    */
   private finalizeStream(): void {
     if (this.pendingChunks.length > 0 || this.isAppending) {
-      // Wait for remaining chunks to be appended
       setTimeout(() => this.finalizeStream(), 50);
       return;
     }
@@ -239,9 +225,7 @@ export class HTTPStreamingTTSPlayer {
     ) {
       try {
         this.mediaSource.endOfStream();
-      } catch {
-        // Ignore errors when ending stream
-      }
+      } catch {}
     }
   }
 
@@ -263,9 +247,7 @@ export class HTTPStreamingTTSPlayer {
       try {
         const errorJson: ErrorResponseBody = await response.json();
         if (errorJson.detail) message = errorJson.detail;
-      } catch {
-        // response wasn't JSON — use status text
-      }
+      } catch {}
       throw new Error(message);
     }
 
@@ -275,6 +257,7 @@ export class HTTPStreamingTTSPlayer {
     const audioUrl = URL.createObjectURL(blob);
 
     this.audioElement = new Audio(audioUrl);
+    this.releaseMeter = meterAudio(this.audioElement);
     this.audioElement.muted = this.isMuted;
 
     this.audioElement.onplay = () => {
@@ -299,7 +282,6 @@ export class HTTPStreamingTTSPlayer {
    * Stop playback and cleanup resources.
    */
   stop(): void {
-    // Abort any ongoing request
     if (this.abortController) {
       this.abortController.abort();
       this.abortController = null;
@@ -325,23 +307,24 @@ export class HTTPStreamingTTSPlayer {
       this.mediaSourceUrl = null;
     }
 
-    // Stop and cleanup audio element
+    this.releaseMeter();
+    this.releaseMeter = () => {};
     if (this.audioElement) {
+      this.audioElement.onplay = null;
+      this.audioElement.onended = null;
+      this.audioElement.onerror = null;
       this.audioElement.pause();
       this.audioElement.src = "";
       this.audioElement = null;
     }
 
-    // Cleanup MediaSource
     if (this.mediaSource && this.mediaSource.readyState === "open") {
       try {
         if (this.sourceBuffer) {
           this.mediaSource.removeSourceBuffer(this.sourceBuffer);
         }
         this.mediaSource.endOfStream();
-      } catch {
-        // Ignore cleanup errors
-      }
+      } catch {}
     }
 
     this.mediaSource = null;
@@ -372,6 +355,8 @@ export class WebSocketStreamingTTSPlayer {
   private mediaSourceUrl: string | null = null;
   private sourceBuffer: SourceBuffer | null = null;
   private audioElement: HTMLAudioElement | null = null;
+  /** Releases the live waveform's tap on the audio element. */
+  private releaseMeter: () => void = () => {};
   private pendingChunks: Uint8Array[] = [];
   private isAppending: boolean = false;
   private isPlaying: boolean = false;
@@ -399,19 +384,17 @@ export class WebSocketStreamingTTSPlayer {
   }
 
   async connect(voice?: string, speed?: number): Promise<void> {
-    // Cleanup any previous connection
     this.cleanup();
 
-    // Check MediaSource support
     if (!window.MediaSource || !MediaSource.isTypeSupported("audio/mpeg")) {
       throw new Error("MediaSource Extensions not supported");
     }
 
-    // Create MediaSource and audio element
     this.mediaSource = new MediaSource();
     this.audioElement = new Audio();
     this.mediaSourceUrl = URL.createObjectURL(this.mediaSource);
     this.audioElement.src = this.mediaSourceUrl;
+    this.releaseMeter = meterAudio(this.audioElement);
 
     this.audioElement.onplay = () => {
       if (!this.isPlaying) {
@@ -425,7 +408,6 @@ export class WebSocketStreamingTTSPlayer {
       this.onPlayingChange?.(false);
     };
 
-    // Wait for MediaSource to be ready
     await new Promise<void>((resolve, reject) => {
       this.mediaSource!.onsourceopen = () => {
         try {
@@ -442,13 +424,11 @@ export class WebSocketStreamingTTSPlayer {
       };
     });
 
-    // Connect WebSocket
     const url = await this.getWebSocketUrl();
     return new Promise((resolve, reject) => {
       this.websocket = new WebSocket(url);
 
       this.websocket.onopen = () => {
-        // Send initial config
         this.websocket?.send(
           JSON.stringify({
             type: "config",
@@ -465,7 +445,6 @@ export class WebSocketStreamingTTSPlayer {
 
       this.websocket.onmessage = async (event) => {
         if (event.data instanceof Blob) {
-          // Audio chunk received
           const arrayBuffer = await event.data.arrayBuffer();
           this.pendingChunks.push(new Uint8Array(arrayBuffer));
           this.processNextChunk();
@@ -474,13 +453,10 @@ export class WebSocketStreamingTTSPlayer {
           if (!this.hasStartedPlayback && this.audioElement) {
             this.hasStartedPlayback = true;
             setTimeout(() => {
-              this.audioElement?.play().catch(() => {
-                // Ignore playback errors
-              });
+              this.audioElement?.play().catch(() => {});
             }, 100);
           }
         } else {
-          // JSON message
           try {
             const data = JSON.parse(event.data);
             if (data.type === "audio_done") {
@@ -488,9 +464,7 @@ export class WebSocketStreamingTTSPlayer {
             } else if (data.type === "error") {
               this.onError?.(data.message);
             }
-          } catch {
-            // Ignore parse errors
-          }
+          } catch {}
         }
       };
 
@@ -541,9 +515,7 @@ export class WebSocketStreamingTTSPlayer {
     ) {
       try {
         this.mediaSource.endOfStream();
-      } catch {
-        // Ignore
-      }
+      } catch {}
     }
   }
 
@@ -584,7 +556,12 @@ export class WebSocketStreamingTTSPlayer {
       this.mediaSourceUrl = null;
     }
 
+    this.releaseMeter();
+    this.releaseMeter = () => {};
     if (this.audioElement) {
+      this.audioElement.onplay = null;
+      this.audioElement.onended = null;
+      this.audioElement.onerror = null;
       this.audioElement.pause();
       this.audioElement.src = "";
       this.audioElement = null;
@@ -596,9 +573,7 @@ export class WebSocketStreamingTTSPlayer {
           this.mediaSource.removeSourceBuffer(this.sourceBuffer);
         }
         this.mediaSource.endOfStream();
-      } catch {
-        // Ignore
-      }
+      } catch {}
     }
 
     this.mediaSource = null;

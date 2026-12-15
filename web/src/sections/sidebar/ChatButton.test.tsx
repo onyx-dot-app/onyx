@@ -10,6 +10,7 @@ import { ChatSessionSharedStatus, type ChatSession } from "@/app/app/types";
 import { useUnseenRuns } from "@/lib/chat/runStatus";
 import ChatButton from "@/sections/sidebar/ChatButton";
 import { takeRecentChatShortcutTarget } from "@/lib/shortcuts/utils";
+import { ChatDragProvider } from "@/lib/sidebar/chatDrag";
 
 const mockRename = jest.fn();
 const mockRefresh = jest.fn();
@@ -18,6 +19,11 @@ const mockFetchProjects = jest.fn();
 jest.mock("@/app/app/services/lib", () => ({
   deleteChatSession: jest.fn(),
   renameChatSession: (...args: unknown[]) => mockRename(...args),
+}));
+
+const mockPrefetchChatPage = jest.fn();
+jest.mock("@/lib/chat/prefetch", () => ({
+  prefetchChatPage: (...args: unknown[]) => mockPrefetchChatPage(...args),
 }));
 
 jest.mock("@/hooks/useChatSessions", () => ({
@@ -110,28 +116,28 @@ test("right-click opens the row menu", async () => {
     await screen.findByRole("menuitem", { name: "Rename" })
   ).toBeInTheDocument();
   expect(
-    screen.getByRole("menuitem", { name: "Regenerate title" })
+    screen.getByRole("menuitem", { name: "Regenerate Title" })
   ).toBeInTheDocument();
 });
 
-test("Mark as unread marks the session, then reads Mark as read", async () => {
+test("Mark as Unread marks the session, then reads Mark as Read", async () => {
   openContextMenu();
   fireEvent.click(
-    await screen.findByRole("menuitem", { name: "Mark as unread" })
+    await screen.findByRole("menuitem", { name: "Mark as Unread" })
   );
   expect(useUnseenRuns.getState().unseen.get("chat-1")).toBe("done");
 
   fireEvent.contextMenu(screen.getByTestId("ChatButton"));
   fireEvent.click(
-    await screen.findByRole("menuitem", { name: "Mark as read" })
+    await screen.findByRole("menuitem", { name: "Mark as Read" })
   );
   expect(useUnseenRuns.getState().unseen.has("chat-1")).toBe(false);
 });
 
-test("Regenerate title asks the server for a new name", async () => {
+test("Regenerate Title asks the server for a new name", async () => {
   openContextMenu();
   fireEvent.click(
-    await screen.findByRole("menuitem", { name: "Regenerate title" })
+    await screen.findByRole("menuitem", { name: "Regenerate Title" })
   );
   await waitFor(() =>
     expect(mockRename).toHaveBeenCalledWith("chat-1", null, true)
@@ -163,6 +169,38 @@ test("the row menu shows every item without a scroll cap", async () => {
   expect(screen.getByRole("menu")).not.toHaveClass("max-h-60");
 });
 
+test("a row whose move is pending disables its membership actions", async () => {
+  render(
+    <ChatDragProvider
+      value={{
+        drag: null,
+        moves: [
+          {
+            id: 1,
+            chat: chatSession,
+            from: "recents",
+            to: "project-1",
+            until: Date.now() + 3000,
+          },
+        ],
+      }}
+    >
+      <ChatButton chatSession={chatSession} />
+    </ChatDragProvider>
+  );
+  fireEvent.contextMenu(screen.getByTestId("ChatButton"));
+  expect(
+    await screen.findByRole("menuitem", { name: "Delete" })
+  ).toHaveAttribute("aria-disabled", "true");
+  expect(
+    screen.getByRole("menuitem", { name: "Move to Project" })
+  ).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("menuitem", { name: "Rename" })).not.toHaveAttribute(
+    "aria-disabled",
+    "true"
+  );
+});
+
 test("hovering a row shows no tooltip", async () => {
   jest.useFakeTimers();
   try {
@@ -178,7 +216,49 @@ test("hovering a row shows no tooltip", async () => {
   }
 });
 
-test("Regenerate title in a project also refreshes the projects", async () => {
+test("a pointer that rests on a row requests its chat", async () => {
+  jest.useFakeTimers();
+  try {
+    render(<ChatButton chatSession={chatSession} />);
+    const user = setupUser({ advanceTimers: jest.advanceTimersByTime });
+    await user.hover(screen.getByRole("link", { name: "Quarterly plan" }));
+    expect(mockPrefetchChatPage).not.toHaveBeenCalled();
+    act(() => {
+      jest.advanceTimersByTime(100);
+    });
+    expect(mockPrefetchChatPage).toHaveBeenCalledWith("chat-1");
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("a pointer that crosses a row requests no chat", async () => {
+  jest.useFakeTimers();
+  try {
+    render(<ChatButton chatSession={chatSession} />);
+    const user = setupUser({ advanceTimers: jest.advanceTimersByTime });
+    const link = screen.getByRole("link", { name: "Quarterly plan" });
+    await user.hover(link);
+    await user.unhover(link);
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(mockPrefetchChatPage).not.toHaveBeenCalled();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("a press on a row requests its chat at once", async () => {
+  render(<ChatButton chatSession={chatSession} />);
+  await setupUser().pointer({
+    keys: "[MouseLeft>]",
+    target: screen.getByRole("link", { name: "Quarterly plan" }),
+  });
+  expect(mockPrefetchChatPage).toHaveBeenCalledWith("chat-1");
+});
+
+test("Regenerate Title in a project also refreshes the projects", async () => {
   mockFetchProjects.mockResolvedValue(undefined);
   render(
     <ChatButton
@@ -196,7 +276,7 @@ test("Regenerate title in a project also refreshes the projects", async () => {
   );
   fireEvent.contextMenu(screen.getByTestId("ChatButton"));
   fireEvent.click(
-    await screen.findByRole("menuitem", { name: "Regenerate title" })
+    await screen.findByRole("menuitem", { name: "Regenerate Title" })
   );
   await waitFor(() => expect(mockFetchProjects).toHaveBeenCalled());
 });

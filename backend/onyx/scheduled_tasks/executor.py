@@ -1,8 +1,9 @@
 """Run one scheduled-task run as a chat turn of its owner, with nobody watching.
 
 The run's chat response decides the run status (`sync_chat_run__no_commit`).
-A response that waits for approval parks; the owner's approval resumes it on
-an API server, and the dispatcher brings the run status up to date.
+A response that waits for approval, or for the owner to connect an
+integration that a call needs, parks; the owner's answer resumes it on an API
+server, and the dispatcher brings the run status up to date.
 """
 
 from datetime import datetime, timezone
@@ -45,12 +46,16 @@ def run_scheduled_task_logic(run_id: UUID) -> None:
         started = _start_run(run_id)
         if started is None:
             return
-        user, chat_session_id, prompt = started
+        user, chat_session_id, prompt, task_timezone = started
         token = CURRENT_USER_ID_CONTEXTVAR.set(str(user.id))
         try:
             run_chat_turn(
+                # The task's time zone sets the date in the model's
+                # instructions, so a run sees the date its owner sees.
                 new_msg_req=SendMessageRequest(
-                    message=prompt, chat_session_id=chat_session_id
+                    message=prompt,
+                    chat_session_id=chat_session_id,
+                    timezone=task_timezone,
                 ),
                 user=user,
                 approval_mode=ApprovalMode.INTERACTIVE,
@@ -67,7 +72,7 @@ def run_scheduled_task_logic(run_id: UUID) -> None:
         _fail(run_id, error)
 
 
-def _start_run(run_id: UUID) -> tuple[User, UUID, str] | None:
+def _start_run(run_id: UUID) -> tuple[User, UUID, str, str] | None:
     """Move a QUEUED run to RUNNING in a new hidden chat. None: nothing to run."""
     with get_session_with_current_tenant() as db_session:
         # Celery can deliver a message twice; the lock makes one delivery win.
@@ -81,7 +86,7 @@ def _start_run(run_id: UUID) -> tuple[User, UUID, str] | None:
                 run_id=run_id,
                 status=ScheduledTaskRunStatus.CANCELLED,
                 error_class=ScheduledTaskErrorClass.USER_CANCELLED,
-                error_detail="The task was deleted before the run started",
+                error_detail="The automation was deleted before the run started",
             )
             db_session.commit()
             return None
@@ -91,21 +96,20 @@ def _start_run(run_id: UUID) -> tuple[User, UUID, str] | None:
         if not user.is_active or not has_global_permission(user, Permission.WRITE_CHAT):
             # Every later fire would fail the same way, so the task pauses
             # and the owner gets one notification.
+            pause_scheduled_task__no_commit(db_session, task.id)
             mark_run_status(
                 db_session=db_session,
                 run_id=run_id,
                 status=ScheduledTaskRunStatus.FAILED,
                 error_class=ScheduledTaskErrorClass.OWNER_CANNOT_CHAT,
-                error_detail="The task owner can no longer chat.",
+                error_detail="The automation owner can no longer chat.",
             )
-            pause_scheduled_task__no_commit(db_session, task.id)
             notify_run_owner__no_commit(
                 db_session, run, NotificationType.SCHEDULED_TASK_FAILED
             )
             db_session.commit()
             return None
         check_token_rate_limits(user)
-        # The chat and the RUNNING status commit together, under the run lock.
         chat_session = create_chat_session__no_commit(
             db_session,
             description=task.name,
@@ -120,7 +124,7 @@ def _start_run(run_id: UUID) -> tuple[User, UUID, str] | None:
             started_at=datetime.now(tz=timezone.utc),
         )
         db_session.commit()
-        return user, chat_session.id, task.prompt
+        return user, chat_session.id, task.prompt, task.timezone
 
 
 _ERROR_CLASS_BY_CODE = {

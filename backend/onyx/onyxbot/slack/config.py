@@ -58,14 +58,9 @@ def validate_channel_name(
     return cleaned_channel_name
 
 
-# Scaling configurations for multi-tenant Slack channel handling
-TENANT_LOCK_EXPIRATION = 1800  # How long a pod can hold exclusive access to a tenant before other pods can acquire it
-TENANT_HEARTBEAT_INTERVAL = (
-    15  # How often pods send heartbeats to indicate they are still processing a tenant
-)
-TENANT_HEARTBEAT_EXPIRATION = (
-    60  # How long before a tenant's heartbeat expires, allowing other pods to take over
-)
-TENANT_ACQUISITION_INTERVAL = 60  # How often pods attempt to acquire unprocessed tenants and checks for new tokens
+TENANT_LOCK_EXPIRATION = 1800
+TENANT_HEARTBEAT_INTERVAL = 15
+TENANT_HEARTBEAT_EXPIRATION = 60
+TENANT_ACQUISITION_INTERVAL = 60
 
 MAX_TENANTS_PER_POD = int(os.getenv("MAX_TENANTS_PER_POD", 50))

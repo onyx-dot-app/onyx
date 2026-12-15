@@ -14,8 +14,8 @@ from onyx.chat.citation_processor import cited_documents
 from onyx.chat.models import (
     ResultSources,
 )
+from onyx.chat.research_models import ResearchAgentCallResult
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
-from onyx.deep_research.models import ResearchAgentCallResult
 from onyx.llm.models import ToolResultMessage
 from onyx.tools.models import ChatFile
 from onyx.tools.tool_implementations.code_mode.models import (
@@ -80,7 +80,6 @@ def tool_result_sources(details: BaseModel | None) -> ResultSources | None:
     if isinstance(details, SearchDocsResponse):
         return _search_sources([details])
     if isinstance(details, CodeModeExecutionResult):
-        # The nested searches of every window, the closing record's included.
         return _search_sources(
             [
                 call.details

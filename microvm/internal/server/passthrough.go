@@ -19,7 +19,6 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
-	// Registers the "proto" codec that rawCodec falls back to.
 	_ "google.golang.org/grpc/encoding/proto"
 
 	"github.com/onyx-dot-app/onyx/microvm/internal/agent"
@@ -39,10 +38,8 @@ const (
 	// MaxMessageBytes caps one message in both directions (daemon chunks are
 	// 64 KiB).
 	MaxMessageBytes = 16 << 20
-	// upstreamIdle closes an idle vsock connection. The next call dials again.
-	upstreamIdle = 10 * time.Minute
-	// upstreamWindow is the HTTP/2 flow-control window toward the daemon.
-	upstreamWindow = 16 << 20
+	upstreamIdle    = 10 * time.Minute
+	upstreamWindow  = 16 << 20
 	// DefaultKeyTimeout bounds the wait for the daemon in InstallKey.
 	DefaultKeyTimeout = 10 * time.Second
 )
@@ -64,9 +61,8 @@ type Passthrough struct {
 
 // upstream is one client connection to the daemon of one VM instance.
 type upstream struct {
-	gen  uint64
-	conn *grpc.ClientConn
-	// dropped is closed when the VM stops or exits.
+	gen     uint64
+	conn    *grpc.ClientConn
 	dropped chan struct{}
 	once    sync.Once
 }
@@ -130,8 +126,6 @@ func (u *upstream) isDropped() bool {
 	}
 }
 
-// get returns the connection of the running VM instance, and makes one if
-// there is none for this generation.
 func (p *Passthrough) get(sandboxID string) (*upstream, error) {
 	t, err := p.M.GuestTarget(sandboxID)
 	if err != nil {
@@ -158,7 +152,6 @@ func (p *Passthrough) get(sandboxID string) (*upstream, error) {
 	p.conns[sandboxID] = nu
 	p.mu.Unlock()
 	if u != nil {
-		// An older instance of the sandbox: its VM is gone.
 		u.close()
 	}
 	// A Stop that began after GuestTarget has run (or will run) Drop. Check
@@ -235,7 +228,6 @@ func (p *Passthrough) InstallKey(ctx context.Context, vm agent.VM, key string, e
 	case u.isDropped():
 		return apierr.New(pb.ErrorReason_VM_NOT_RUNNING, "sandbox %s VM stopped during Create", vm.SandboxID)
 	case ctx.Err() != nil:
-		// The caller gave up (cancel or its deadline): not a guest fault.
 		return ctx.Err()
 	case status.Code(err) == codes.Unavailable, status.Code(err) == codes.DeadlineExceeded:
 		return apierr.New(pb.ErrorReason_GUEST_UNREACHABLE, "guest daemon of sandbox %s did not take the key: %s", vm.SandboxID, status.Convert(err).Message())
@@ -246,7 +238,6 @@ func (p *Passthrough) InstallKey(ctx context.Context, vm agent.VM, key string, e
 
 var bothStreams = &grpc.StreamDesc{ClientStreams: true, ServerStreams: true}
 
-// handle is the grpc.UnknownServiceHandler.
 func (p *Passthrough) handle(_ any, ss grpc.ServerStream) error {
 	method, ok := grpc.MethodFromServerStream(ss)
 	if !ok || !strings.HasPrefix(method, "/"+DaemonService+"/") {
@@ -284,7 +275,6 @@ func (p *Passthrough) handle(_ any, ss grpc.ServerStream) error {
 				upErr = nil
 				continue
 			}
-			// The client failed. Cancel the daemon call.
 			cancel()
 			<-downErr
 			return err
@@ -301,9 +291,6 @@ func (p *Passthrough) handle(_ any, ss grpc.ServerStream) error {
 	}
 }
 
-// upstreamErr maps an error of the daemon side. A daemon status passes
-// through unchanged. The agent's own reasons say when the VM stopped during
-// the call or the daemon did not accept the connection.
 func (p *Passthrough) upstreamErr(ctx context.Context, u *upstream, id string, err error, opening bool) error {
 	if u.isDropped() {
 		return toStatus(apierr.New(pb.ErrorReason_VM_NOT_RUNNING, "sandbox %s VM stopped during the call", id))
@@ -317,14 +304,10 @@ func (p *Passthrough) upstreamErr(ctx context.Context, u *upstream, id string, e
 	return err
 }
 
-// downstreamErr is a failure to send to the agent's client.
 type downstreamErr struct{ err error }
 
 func (e *downstreamErr) Error() string { return e.err.Error() }
 
-// pumpUp copies client messages to the daemon. It returns nil when the client
-// ends its send side, or when the daemon has ended the call (its status
-// comes from pumpDown).
 func pumpUp(ss grpc.ServerStream, cs grpc.ClientStream) error {
 	for {
 		f := &rawFrame{}
@@ -342,8 +325,6 @@ func pumpUp(ss grpc.ServerStream, cs grpc.ClientStream) error {
 	}
 }
 
-// pumpDown copies the daemon's header, messages and trailer to the client.
-// It returns nil at a clean end, the daemon's status, or a downstreamErr.
 func pumpDown(cs grpc.ClientStream, ss grpc.ServerStream) error {
 	sentHeader := false
 	for {
@@ -395,11 +376,8 @@ func forwardMD(in metadata.MD) metadata.MD {
 	return out
 }
 
-// rawFrame is one message as bytes, as it is on the wire.
 type rawFrame struct{ data []byte }
 
-// rawCodec passes rawFrame bytes as they are and encodes other messages
-// (the typed HostAgent service) with the proto codec.
 type rawCodec struct{}
 
 func (rawCodec) Name() string { return "proto" }

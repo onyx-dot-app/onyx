@@ -108,7 +108,7 @@
       "family": "llama",
       "limit": {
         "context": 128000,
-        "output": 4096
+        "output": 4000
       },
       "modalities": {
         "input": [
@@ -136,7 +136,7 @@
       "family": "llama",
       "limit": {
         "context": 512000,
-        "output": 16384
+        "output": 4000
       },
       "modalities": {
         "input": [
@@ -164,7 +164,7 @@
       "family": "llama",
       "limit": {
         "context": 192000,
-        "output": 16384
+        "output": 4000
       },
       "modalities": {
         "input": [

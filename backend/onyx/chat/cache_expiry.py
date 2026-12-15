@@ -80,6 +80,7 @@ def compaction_before_expiry_pays(
                     cache_read_tokens=read,
                     cache_creation_tokens=write,
                     db_session=db_session,
+                    served_model=config.catalog_model,
                     model_configuration_id=config.model_configuration_id,
                 )
             )
@@ -107,7 +108,7 @@ def schedule_compaction_before_expiry(
 
     The compaction rebuilds the next turn as the server starts one, so only a
     turn that the server starts with the question tool qualifies: one model,
-    no deep research, no bot or incognito chat. A deployment without Celery
+    no bot or incognito chat. A deployment without Celery
     workers sends nothing.
     """
     record = outcome.response.response

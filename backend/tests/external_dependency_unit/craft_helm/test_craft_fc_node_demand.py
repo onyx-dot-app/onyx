@@ -86,7 +86,6 @@ def test_priority_is_low_but_not_expendable() -> None:
     docs = _render(_ON, _TEMPLATE)
     priority_class = _by_kind(docs, "PriorityClass")
     assert _pod_spec(docs)["priorityClassName"] == priority_class["metadata"]["name"]
-    # The cluster autoscaler ignores pending pods below -10.
     assert -10 <= priority_class["value"] < 0
     assert priority_class["preemptionPolicy"] == "Never"
 
@@ -111,7 +110,6 @@ def test_worker_may_scale_only_this_deployment() -> None:
             "resourceNames": [_NAME],
             "verbs": ["get", "patch"],
         },
-        # The nodes of the pause pods.
         {"apiGroups": [""], "resources": ["pods"], "verbs": ["list"]},
     ]
     binding = _by_kind(docs, "RoleBinding")

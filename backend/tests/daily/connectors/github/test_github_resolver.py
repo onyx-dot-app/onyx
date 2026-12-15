@@ -149,7 +149,6 @@ def test_reindex_with_permissions(
     assert failures == []
     assert sorted(d.id for d in docs) == sorted(targets)
     for doc in docs:
-        # The test repository is public.
         assert doc.external_access is not None
         assert doc.external_access.is_public
 
@@ -161,7 +160,6 @@ def test_reindex_unknown_targets_yield_failures(
         f"{_REPO_URL}/pull/99999999",
         f"{_REPO_URL}/issues/99999999",
         f"{_REPO_URL}/blob/main/does-not-exist-onyx-test.md",
-        # Out of the configured scope.
         "https://github.com/some-other-owner/documentation/pull/1",
         f"https://github.com/{_OWNER}/not-a-configured-repo/pull/1",
     ]

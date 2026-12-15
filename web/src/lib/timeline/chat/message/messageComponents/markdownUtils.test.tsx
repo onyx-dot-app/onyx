@@ -17,10 +17,10 @@ jest.mock("react-markdown", () => ({
 }));
 
 describe("MarkdownImage", () => {
-  test("loads lazily and opens the full image on click", async () => {
+  test("loads an unsized image immediately and opens it on click", async () => {
     render(<MarkdownImage src="https://example.com/chart.png" alt="Chart" />);
 
-    expect(screen.getByAltText("Chart")).toHaveAttribute("loading", "lazy");
+    expect(screen.getByAltText("Chart")).not.toHaveAttribute("loading", "lazy");
 
     await userEvent.click(screen.getByRole("button", { name: "Chart" }));
     const dialog = screen.getByRole("dialog", { name: "View the full image" });

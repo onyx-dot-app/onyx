@@ -17,9 +17,7 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# 10,000 users. HubSpot's largest plans sell seats in the low thousands.
 MAX_USERS_PAGES = 100
-# Private apps appear as users at this domain.
 SERVICE_ACCOUNT_DOMAIN_PREFIX = "appserviceaccount."
 
 

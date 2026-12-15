@@ -18,10 +18,7 @@ import {
   InputTooltip,
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
-
-// ---------------------------------------------------------------------------
-// Segment helpers
-// ---------------------------------------------------------------------------
+import { InputLoader } from "@opal/components/inputs/loading";
 
 interface Segments {
   month: string;
@@ -39,8 +36,6 @@ const SEGMENT_FIELDS = [
 
 type SegmentField = (typeof SEGMENT_FIELDS)[number];
 
-// The keys that separate date parts, typed or pasted: 10/19/2026,
-// 10-19-2026, 10.19.2026.
 const DATE_SEPARATOR = /[/.-]/;
 
 // Pads a one-digit month or day ("1" → "01"); other lengths stay as is.
@@ -97,10 +92,6 @@ function startOfDay(date: Date): Date {
   return normalized;
 }
 
-// ---------------------------------------------------------------------------
-// InputDatePicker
-// ---------------------------------------------------------------------------
-
 interface InputDatePickerProps {
   /** Selected date, or null when empty. */
   value: Date | null;
@@ -114,6 +105,11 @@ interface InputDatePickerProps {
 
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
+  /**
+   * Work behind the field is running, such as saving its value. A spinner
+   * shows; the field stays fully usable and keeps its normal look.
+   */
+  loading?: boolean;
 
   /** Shows a clear action while a value is set and the field is enabled. */
   clearable?: boolean;
@@ -149,6 +145,7 @@ function InputDatePicker({
   error,
   disabled: disabledProp,
   tooltip,
+  loading = false,
   clearable,
   minDate,
   maxDate,
@@ -299,7 +296,6 @@ function InputDatePicker({
   }
 
   function handleCalendarSelect(date: Date | undefined) {
-    // The row can disable the input while its calendar is open.
     if (!date || disabled) return;
     onChange(date);
     setOpen(false);
@@ -320,6 +316,7 @@ function InputDatePicker({
       <div className="opal-input-segmented-root">
         <Popover open={open} onOpenChange={setOpen}>
           <InputContainer
+            aria-busy={loading || undefined}
             className="opal-input-segmented"
             variant={variant}
             onFocus={() => setFocused(true)}
@@ -331,8 +328,6 @@ function InputDatePicker({
               aria-label={strings.date}
               data-placeholder-shown={showPlaceholder || undefined}
             >
-              {/* The segments stay mounted under the placeholder, so a click or
-                Tab still lands in the month segment and reveals them. */}
               {showPlaceholder && (
                 <span className="opal-input-segmented-placeholder">
                   <Text
@@ -346,7 +341,6 @@ function InputDatePicker({
               {SEGMENT_FIELDS.map((field, i) => (
                 <React.Fragment key={field.part}>
                   {i > 0 && separator}
-                  {/* raw-ok: segmented numeric fields have no Opal input primitive. The field chrome is the surrounding .opal-input. */}
                   <input
                     {...SEGMENT_INPUT_PROPS}
                     disabled={disabled}
@@ -380,6 +374,8 @@ function InputDatePicker({
                 if (event.key === "Escape") monthRef.current?.focus();
               }}
             >
+              {/* Before the field's own controls; the field stays usable. */}
+              {loading && <InputLoader />}
               <Popover.Trigger asChild>
                 <Button
                   icon={SvgCalendar}
@@ -390,7 +386,6 @@ function InputDatePicker({
                   disabled={disabled}
                 />
               </Popover.Trigger>
-              {/* The clear action is always the field's last control. */}
               {clearable && value && !disabled && (
                 <Button
                   icon={SvgX}

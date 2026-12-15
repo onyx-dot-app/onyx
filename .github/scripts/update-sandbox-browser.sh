@@ -7,7 +7,10 @@ latest="$("$(dirname "$0")/chrome-stable-version.sh")"
 
 stale=()
 for file in "$@"; do
-  if ! grep -qxF "version=${latest}" "$file"; then
+  current="$(sed -n 's/^version=//p' "$file")"
+  # Google can roll the Stable channel back to an older build. Never downgrade.
+  if [ "$current" != "$latest" ] \
+    && [ "$(printf '%s\n%s\n' "$current" "$latest" | sort -V | tail -n 1)" = "$latest" ]; then
     stale+=("$file")
   fi
 done

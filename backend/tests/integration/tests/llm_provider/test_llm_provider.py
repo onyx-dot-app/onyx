@@ -1,10 +1,11 @@
 import uuid
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.llm.api_surfaces import resolve_api_surface
+from onyx.llm.capabilities import static_capabilities
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.model_capabilities import (
     catalog_model_supports_image_input,
@@ -13,14 +14,18 @@ from onyx.llm.model_capabilities import (
     model_is_reasoning_model,
     supported_reasoning_efforts,
 )
-from onyx.llm.model_catalog import model_supports_chat, model_supports_decisions
+from onyx.llm.model_catalog import model_supports_chat
 from onyx.llm.model_name_parser import parse_litellm_model_name
 from onyx.llm.well_known_providers.llm_provider_options import (
     fetch_default_model_for_provider,
+    starter_display_name,
 )
 from onyx.server.manage.llm.models import ModelConfigurationUpsertRequest
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
+from tests.integration.common_utils.managers.image_generation import (
+    ImageModelManager,
+)
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
 from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.test_models import DATestUser
@@ -39,7 +44,7 @@ def _get_provider_by_id(admin_user: DATestUser, provider_id: str) -> dict | None
 
 def assert_response_is_equivalent(
     admin_user: DATestUser,
-    response: httpx.Response,
+    response: httpx2.Response,
     model_configurations: list[ModelConfigurationUpsertRequest],
     api_key: str | None = None,
 ) -> None:
@@ -55,33 +60,30 @@ def assert_response_is_equivalent(
         req: ModelConfigurationUpsertRequest,
     ) -> dict[str, Any]:
         provider_name = created_provider["provider"]
-        # Match how ModelConfigurationView.from_model builds the key for parsing
         model_key = req.name
         if provider_name and not model_key.startswith(f"{provider_name}/"):
             model_key = f"{provider_name}/{model_key}"
         parsed = parse_litellm_model_name(model_key)
 
-        # Include region in display name for Bedrock cross-region models (matches from_model)
-        display_name = (
-            f"{parsed.display_name} ({parsed.region})"
-            if parsed.region
-            else parsed.display_name
-        )
-
         filled_with_max_input_tokens = ModelConfigurationUpsertRequest(
             name=req.name,
-            is_visible=req.is_visible,
+            is_enabled=req.is_enabled,
             max_input_tokens=req.max_input_tokens
             or get_max_input_tokens(model_name=req.name, model_provider=provider_name),
         )
         return {
             **filled_with_max_input_tokens.model_dump(),
             "supports_chat": model_supports_chat(provider_name, req.name),
-            "supports_decisions": model_supports_decisions(provider_name, req.name),
+            "supports_decisions": False,
             "supports_image_input": catalog_model_supports_image_input(
                 req.name, provider_name
             ),
+            "capabilities_from_catalog": static_capabilities(provider_name, req.name)
+            is not None,
             "supports_reasoning": model_is_reasoning_model(req.name, provider_name),
+            "supports_image_generation": False,
+            "supports_stt": False,
+            "supports_tts": False,
             "supported_reasoning_efforts": [
                 effort.value
                 for effort in supported_reasoning_efforts(
@@ -92,10 +94,10 @@ def assert_response_is_equivalent(
             ],
             "is_recommended_default": req.name
             == fetch_default_model_for_provider(provider_name),
-            "display_name": display_name,
-            # Only the decision-model endpoint sets a display-name code.
-            "display_name_code": None,
-            "provider_display_name": parsed.provider_display_name,
+            # A model saved without a name stores none and shows its
+            # suggested name.
+            "display_name": None,
+            "starter_display_name": starter_display_name(provider_name, req.name),
             "vendor": parsed.vendor,
             "region": parsed.region,
             "version": parsed.version,
@@ -124,43 +126,39 @@ def assert_response_is_equivalent(
             f"Config mismatch for {name}:\nActual: {actual_config}\nExpected: {expected_config}"
         )
 
-    # test that returned key is sanitized
     if api_key:
         assert provider_data["api_key"] == api_key
 
 
-# Test creating an LLM Provider with some various model-configurations.
 @pytest.mark.parametrize(
     "model_configurations, expected",
     [
-        # Test the case in which a basic model-configuration is passed.
         (
             [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-4", is_visible=True, max_input_tokens=4096
+                    name="gpt-4", is_enabled=True, max_input_tokens=4096
                 )
             ],
             [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-4", is_visible=True, max_input_tokens=4096
+                    name="gpt-4", is_enabled=True, max_input_tokens=4096
                 )
             ],
         ),
-        # Test the case in which multiple model-configuration are passed.
         (
             [
-                ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True),
-                ModelConfigurationUpsertRequest(name="gpt-6-sol", is_visible=True),
+                ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
+                ModelConfigurationUpsertRequest(name="gpt-6-sol", is_enabled=True),
             ],
             [
-                ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True),
-                ModelConfigurationUpsertRequest(name="gpt-6-sol", is_visible=True),
+                ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
+                ModelConfigurationUpsertRequest(name="gpt-6-sol", is_enabled=True),
             ],
         ),
         # Test the case in which duplicate model-configuration are passed.
         (
-            [ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True)] * 4,
-            [ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True)],
+            [ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True)] * 4,
+            [ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True)],
         ),
     ],
 )
@@ -179,7 +177,7 @@ def test_create_llm_provider(
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
-                model_configuration.model_dump()
+                model_configuration.model_dump(exclude_unset=True)
                 for model_configuration in model_configurations
             ],
             "is_public": True,
@@ -195,30 +193,28 @@ def test_create_llm_provider(
     )
 
 
-# Test creating a new LLM Provider with some given model-configurations, then performing some arbitrary update on it.
 @pytest.mark.parametrize(
     "initial, initial_expected, updated, updated_expected",
     [
-        # Test the case in which a basic model-configuration is passed, but then it's updated to have *NO* max-input-tokens.
         (
             (
                 "gpt-4",
                 [
                     ModelConfigurationUpsertRequest(
-                        name="gpt-4", is_visible=True, max_input_tokens=4096
+                        name="gpt-4", is_enabled=True, max_input_tokens=4096
                     )
                 ],
             ),
             [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-4", is_visible=True, max_input_tokens=4096
+                    name="gpt-4", is_enabled=True, max_input_tokens=4096
                 )
             ],
             (
                 "gpt-4",
-                [ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True)],
+                [ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True)],
             ),
-            [ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True)],
+            [ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True)],
         ),
         # Test the case where we insert 2 model-configurations, and then in the update the first,
         # we update one and delete the second.
@@ -226,29 +222,29 @@ def test_create_llm_provider(
             (
                 "gpt-4",
                 [
-                    ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True),
+                    ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
                     ModelConfigurationUpsertRequest(
-                        name="gpt-6-sol", is_visible=True, max_input_tokens=4096
+                        name="gpt-6-sol", is_enabled=True, max_input_tokens=4096
                     ),
                 ],
             ),
             [
-                ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True),
+                ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
                 ModelConfigurationUpsertRequest(
-                    name="gpt-6-sol", is_visible=True, max_input_tokens=4096
+                    name="gpt-6-sol", is_enabled=True, max_input_tokens=4096
                 ),
             ],
             (
                 "gpt-4",
                 [
                     ModelConfigurationUpsertRequest(
-                        name="gpt-4", is_visible=True, max_input_tokens=4096
+                        name="gpt-4", is_enabled=True, max_input_tokens=4096
                     )
                 ],
             ),
             [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-4", is_visible=True, max_input_tokens=4096
+                    name="gpt-4", is_enabled=True, max_input_tokens=4096
                 )
             ],
         ),
@@ -276,7 +272,7 @@ def test_update_model_configurations(
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
-                model_configuration.model_dump()
+                model_configuration.model_dump(exclude_unset=True)
                 for model_configuration in model_configurations
             ],
             "is_public": True,
@@ -310,7 +306,7 @@ def test_update_model_configurations(
             "provider": created_provider["provider"],
             "api_key": "sk-000000000000000000000000000000000000000000000001",
             "model_configurations": [
-                model_configuration.model_dump()
+                model_configuration.model_dump(exclude_unset=True)
                 for model_configuration in updated_model_configurations
             ],
             "is_public": True,
@@ -343,7 +339,7 @@ def test_update_model_configurations(
             "provider": created_provider["provider"],
             "api_key": "sk-000000000000000000000000000000000000000000000001",
             "model_configurations": [
-                model_configuration.model_dump()
+                model_configuration.model_dump(exclude_unset=True)
                 for model_configuration in updated_model_configurations
             ],
             "is_public": True,
@@ -364,12 +360,12 @@ def test_update_model_configurations(
     [
         [
             ModelConfigurationUpsertRequest(
-                name="gpt-4", is_visible=True, max_input_tokens=4096
+                name="gpt-4", is_enabled=True, max_input_tokens=4096
             )
         ],
         [
-            ModelConfigurationUpsertRequest(name="gpt-6-sol", is_visible=True),
-            ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True),
+            ModelConfigurationUpsertRequest(name="gpt-6-sol", is_enabled=True),
+            ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
         ],
     ],
 )
@@ -379,7 +375,6 @@ def test_delete_llm_provider(
 ) -> None:
     admin_user = UserManager.create(name="admin_user")
 
-    # Create a provider
     response = client.put(
         f"{API_SERVER_URL}/admin/llm/provider?is_creation=true",
         headers=admin_user.headers,
@@ -388,7 +383,7 @@ def test_delete_llm_provider(
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
-                model_configuration.model_dump()
+                model_configuration.model_dump(exclude_unset=True)
                 for model_configuration in model_configurations
             ],
             "is_public": True,
@@ -405,7 +400,6 @@ def test_delete_llm_provider(
     )
     assert response.status_code == 200
 
-    # Verify provider is deleted by checking it's not in the list
     provider_data = _get_provider_by_id(admin_user, created_provider["id"])
     assert provider_data is None
 
@@ -416,7 +410,6 @@ def test_delete_default_llm_provider_rejected(
     """Deleting the default LLM provider should return 400."""
     admin_user = UserManager.create(name="admin_user")
 
-    # Create a provider
     response = client.put(
         f"{API_SERVER_URL}/admin/llm/provider?is_creation=true",
         headers=admin_user.headers,
@@ -426,8 +419,8 @@ def test_delete_default_llm_provider_rejected(
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-6-luna", is_visible=True
-                ).model_dump()
+                    name="gpt-6-luna", is_enabled=True
+                ).model_dump(exclude_unset=True)
             ],
             "is_public": True,
             "groups": [],
@@ -436,7 +429,6 @@ def test_delete_default_llm_provider_rejected(
     assert response.status_code == 200
     created_provider = response.json()
 
-    # Set this provider as the default
     set_default_response = client.post(
         f"{API_SERVER_URL}/admin/llm/default",
         headers=admin_user.headers,
@@ -455,7 +447,6 @@ def test_delete_default_llm_provider_rejected(
     assert delete_response.status_code == 409
     assert "chat default model" in delete_response.json()["detail"]
 
-    # Verify provider still exists
     provider_data = _get_provider_by_id(admin_user, created_provider["id"])
     assert provider_data is not None
 
@@ -466,7 +457,6 @@ def test_delete_non_default_llm_provider_with_default_set(
     """Deleting a non-default provider should succeed even when a default is set."""
     admin_user = UserManager.create(name="admin_user")
 
-    # Create two providers
     response_default = client.put(
         f"{API_SERVER_URL}/admin/llm/provider?is_creation=true",
         headers=admin_user.headers,
@@ -476,8 +466,8 @@ def test_delete_non_default_llm_provider_with_default_set(
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-6-luna", is_visible=True
-                ).model_dump()
+                    name="gpt-6-luna", is_enabled=True
+                ).model_dump(exclude_unset=True)
             ],
             "is_public": True,
             "groups": [],
@@ -495,8 +485,8 @@ def test_delete_non_default_llm_provider_with_default_set(
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-6-sol", is_visible=True
-                ).model_dump()
+                    name="gpt-6-sol", is_enabled=True
+                ).model_dump(exclude_unset=True)
             ],
             "is_public": True,
             "groups": [],
@@ -523,11 +513,9 @@ def test_delete_non_default_llm_provider_with_default_set(
     )
     assert delete_response.status_code == 200
 
-    # Verify the non-default provider is gone
     provider_data = _get_provider_by_id(admin_user, other_provider["id"])
     assert provider_data is None
 
-    # Verify the default provider still exists
     default_data = _get_provider_by_id(admin_user, default_provider["id"])
     assert default_data is not None
 
@@ -538,7 +526,6 @@ def test_force_delete_default_llm_provider(
     """Force-deleting the default LLM provider should succeed."""
     admin_user = UserManager.create(name="admin_user")
 
-    # Create a provider
     response = client.put(
         f"{API_SERVER_URL}/admin/llm/provider?is_creation=true",
         headers=admin_user.headers,
@@ -548,8 +535,8 @@ def test_force_delete_default_llm_provider(
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-6-luna", is_visible=True
-                ).model_dump()
+                    name="gpt-6-luna", is_enabled=True
+                ).model_dump(exclude_unset=True)
             ],
             "is_public": True,
             "groups": [],
@@ -558,7 +545,6 @@ def test_force_delete_default_llm_provider(
     assert response.status_code == 200
     created_provider = response.json()
 
-    # Set this provider as the default
     set_default_response = client.post(
         f"{API_SERVER_URL}/admin/llm/default",
         headers=admin_user.headers,
@@ -583,7 +569,6 @@ def test_force_delete_default_llm_provider(
     )
     assert force_delete_response.status_code == 200
 
-    # Verify provider is gone
     provider_data = _get_provider_by_id(admin_user, created_provider["id"])
     assert provider_data is None
 
@@ -604,8 +589,8 @@ def test_delete_default_vision_provider_clears_vision_default(
             "api_key": "sk-000000000000000000000000000000000000000000000001",
             "model_configurations": [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-6-luna", is_visible=True
-                ).model_dump()
+                    name="gpt-6-luna", is_enabled=True
+                ).model_dump(exclude_unset=True)
             ],
             "is_public": True,
             "groups": [],
@@ -615,7 +600,6 @@ def test_delete_default_vision_provider_clears_vision_default(
     text_provider = text_response.json()
     _set_default_provider(admin_user, text_provider["id"], "gpt-6-luna")
 
-    # Create a vision provider and set it as default vision
     vision_response = client.put(
         f"{API_SERVER_URL}/admin/llm/provider?is_creation=true",
         headers=admin_user.headers,
@@ -626,9 +610,9 @@ def test_delete_default_vision_provider_clears_vision_default(
             "model_configurations": [
                 ModelConfigurationUpsertRequest(
                     name="gpt-6-sol",
-                    is_visible=True,
+                    is_enabled=True,
                     supports_image_input=True,
-                ).model_dump()
+                ).model_dump(exclude_unset=True)
             ],
             "is_public": True,
             "groups": [],
@@ -640,7 +624,6 @@ def test_delete_default_vision_provider_clears_vision_default(
         vision_provider["id"], admin_user, "gpt-6-sol"
     )
 
-    # Verify vision default is set
     data = _get_providers_admin(admin_user)
     assert data is not None
     _, _, vision_default = _unpack_data(data)
@@ -654,17 +637,14 @@ def test_delete_default_vision_provider_clears_vision_default(
     )
     assert delete_response.status_code == 200
 
-    # Verify the vision provider is gone
     provider_data = _get_provider_by_id(admin_user, vision_provider["id"])
     assert provider_data is None
 
-    # Verify there is no default vision provider
     data = _get_providers_admin(admin_user)
     assert data is not None
     _, text_default, vision_default = _unpack_data(data)
     assert vision_default is None
 
-    # Verify the text default is still intact
     assert text_default is not None
     assert text_default["provider_id"] == text_provider["id"]
 
@@ -683,8 +663,8 @@ def test_duplicate_provider_name_allowed(reset: None) -> None:  # noqa: ARG001
         "api_key": "sk-000000000000000000000000000000000000000000000000",
         "model_configurations": [
             ModelConfigurationUpsertRequest(
-                name="gpt-6-luna", is_visible=True
-            ).model_dump()
+                name="gpt-6-luna", is_enabled=True
+            ).model_dump(exclude_unset=True)
         ],
         "is_public": True,
         "groups": [],
@@ -699,7 +679,6 @@ def test_duplicate_provider_name_allowed(reset: None) -> None:  # noqa: ARG001
     assert response.status_code == 200
     first_id = response.json()["id"]
 
-    # Second creation with the same display name also succeeds — names are not unique
     response = client.put(
         f"{API_SERVER_URL}/admin/llm/provider?is_creation=true",
         headers=admin_user.headers,
@@ -708,7 +687,6 @@ def test_duplicate_provider_name_allowed(reset: None) -> None:  # noqa: ARG001
     assert response.status_code == 200
     second_id = response.json()["id"]
 
-    # They are distinct providers identified by their integer PKs
     assert first_id != second_id
 
 
@@ -723,8 +701,8 @@ def test_rename_provider_allowed(reset: None) -> None:  # noqa: ARG001
         "api_key": "sk-000000000000000000000000000000000000000000000000",
         "model_configurations": [
             ModelConfigurationUpsertRequest(
-                name="gpt-6-luna", is_visible=True
-            ).model_dump()
+                name="gpt-6-luna", is_enabled=True
+            ).model_dump(exclude_unset=True)
         ],
         "is_public": True,
         "groups": [],
@@ -738,7 +716,6 @@ def test_rename_provider_allowed(reset: None) -> None:  # noqa: ARG001
     assert response.status_code == 200
     provider_id = response.json()["id"]
 
-    # Rename the provider — should succeed
     new_name = f"renamed-provider-{uuid.uuid4()}"
     update_payload = {**create_payload, "id": provider_id, "name": new_name}
     response = client.put(
@@ -749,7 +726,6 @@ def test_rename_provider_allowed(reset: None) -> None:  # noqa: ARG001
     assert response.status_code == 200
     assert response.json()["name"] == new_name
 
-    # Verify the name was updated in place — same ID, new name
     provider = _get_provider_by_id(admin_user, provider_id)
     assert provider is not None
     assert provider["name"] == new_name
@@ -772,29 +748,27 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
     """
     admin_user = UserManager.create(name="admin_user")
 
-    # Initial model configurations: 2 visible, 1 hidden
     model_configs = [
         ModelConfigurationUpsertRequest(
             name="gpt-6-sol",
-            is_visible=True,
+            is_enabled=True,
             max_input_tokens=None,
             supports_image_input=None,
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-6-luna",
-            is_visible=True,
+            is_enabled=True,
             max_input_tokens=None,
             supports_image_input=None,
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-4-turbo",
-            is_visible=False,
+            is_enabled=False,
             max_input_tokens=None,
             supports_image_input=None,
         ),
     ]
 
-    # Create the provider
     create_response = client.put(
         f"{API_SERVER_URL}/admin/llm/provider?is_creation=true",
         headers=admin_user.headers,
@@ -802,7 +776,9 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
             "name": "test-visibility-provider",
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
-            "model_configurations": [config.model_dump() for config in model_configs],
+            "model_configurations": [
+                config.model_dump(exclude_unset=True) for config in model_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -811,33 +787,31 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
     assert create_response.status_code == 200
     created_provider = create_response.json()
 
-    # Verify initial state: 2 visible models
     provider_data = _get_provider_by_id(admin_user, created_provider["id"])
     assert provider_data is not None
     visible_models = [
-        model for model in provider_data["model_configurations"] if model["is_visible"]
+        model for model in provider_data["model_configurations"] if model["is_enabled"]
     ]
     assert len(visible_models) == 2
     assert any(m["name"] == "gpt-6-sol" for m in visible_models)
     assert any(m["name"] == "gpt-6-luna" for m in visible_models)
 
-    # Edit 1: Make all 3 models visible
     edit_configs_all_visible = [
         ModelConfigurationUpsertRequest(
             name="gpt-6-sol",
-            is_visible=True,
+            is_enabled=True,
             max_input_tokens=None,
             supports_image_input=None,
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-6-luna",
-            is_visible=True,
+            is_enabled=True,
             max_input_tokens=None,
             supports_image_input=None,
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-4-turbo",
-            is_visible=True,  # Now visible
+            is_enabled=True,  # Now visible
             max_input_tokens=None,
             supports_image_input=None,
         ),
@@ -852,7 +826,8 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
-                config.model_dump() for config in edit_configs_all_visible
+                config.model_dump(exclude_unset=True)
+                for config in edit_configs_all_visible
             ],
             "is_public": True,
             "groups": [],
@@ -861,11 +836,10 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
     )
     assert edit_response_1.status_code == 200
 
-    # Verify all 3 models are now visible
     provider_data = _get_provider_by_id(admin_user, created_provider["id"])
     assert provider_data is not None
     visible_models = [
-        model for model in provider_data["model_configurations"] if model["is_visible"]
+        model for model in provider_data["model_configurations"] if model["is_enabled"]
     ]
     assert len(visible_models) == 3
 
@@ -873,19 +847,19 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
     edit_configs_one_visible = [
         ModelConfigurationUpsertRequest(
             name="gpt-6-sol",
-            is_visible=True,  # Only this one visible
+            is_enabled=True,  # Only this one visible
             max_input_tokens=None,
             supports_image_input=None,
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-6-luna",
-            is_visible=False,
+            is_enabled=False,
             max_input_tokens=None,
             supports_image_input=None,
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-4-turbo",
-            is_visible=False,
+            is_enabled=False,
             max_input_tokens=None,
             supports_image_input=None,
         ),
@@ -900,7 +874,8 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
-                config.model_dump() for config in edit_configs_one_visible
+                config.model_dump(exclude_unset=True)
+                for config in edit_configs_one_visible
             ],
             "is_public": True,
             "groups": [],
@@ -913,28 +888,27 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
     provider_data = _get_provider_by_id(admin_user, created_provider["id"])
     assert provider_data is not None
     visible_models = [
-        model for model in provider_data["model_configurations"] if model["is_visible"]
+        model for model in provider_data["model_configurations"] if model["is_enabled"]
     ]
     assert len(visible_models) == 1
     assert visible_models[0]["name"] == "gpt-6-sol"
 
-    # Make none visible
     edit_configs_none_visible = [
         ModelConfigurationUpsertRequest(
             name="gpt-6-sol",
-            is_visible=False,
+            is_enabled=False,
             max_input_tokens=None,
             supports_image_input=None,
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-6-luna",
-            is_visible=False,
+            is_enabled=False,
             max_input_tokens=None,
             supports_image_input=None,
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-4-turbo",
-            is_visible=False,
+            is_enabled=False,
             max_input_tokens=None,
             supports_image_input=None,
         ),
@@ -948,7 +922,8 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
-                config.model_dump() for config in edit_configs_none_visible
+                config.model_dump(exclude_unset=True)
+                for config in edit_configs_none_visible
             ],
             "is_public": True,
             "groups": [],
@@ -957,22 +932,19 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
     )
     assert edit_response_3.status_code == 200
 
-    # Verify no models are visible
     provider_data = _get_provider_by_id(admin_user, created_provider["id"])
     assert provider_data is not None
     visible_models = [
-        model for model in provider_data["model_configurations"] if model["is_visible"]
+        model for model in provider_data["model_configurations"] if model["is_enabled"]
     ]
     assert len(visible_models) == 0
 
-    # Make gpt-6-sol the default
     _set_default_provider(admin_user, created_provider["id"], "gpt-6-sol")
 
-    # Verify gpt-6-sol is the default
     provider_data = _get_provider_by_id(admin_user, created_provider["id"])
     assert provider_data is not None
     visible_models = [
-        model for model in provider_data["model_configurations"] if model["is_visible"]
+        model for model in provider_data["model_configurations"] if model["is_enabled"]
     ]
     assert len(visible_models) == 1
     assert visible_models[0]["name"] == "gpt-6-sol"
@@ -1078,9 +1050,9 @@ def _validate_model_configurations(
     if expected_visible:
         for config in actual_configs:
             if config["name"] in expected_visible:
-                assert config["is_visible"] == expected_visible[config["name"]], (
+                assert config["is_enabled"] == expected_visible[config["name"]], (
                     f"Visibility mismatch for {config['name']}. "
-                    f"Expected: {expected_visible[config['name']]}, Actual: {config['is_visible']}"
+                    f"Expected: {expected_visible[config['name']]}, Actual: {config['is_enabled']}"
                 )
 
     if expected_image_support:
@@ -1130,7 +1102,6 @@ def _validate_provider_data(
             f"is_public mismatch. Expected: {expected_is_public}, Actual: {provider_data['is_public']}"
         )
 
-    # Validate model configurations
     _validate_model_configurations(
         provider_data["model_configurations"],
         expected_model_names,
@@ -1157,7 +1128,6 @@ def test_default_model_persistence_and_update(
 
     admin_user = UserManager.create(name="admin_user")
 
-    # Create a non-admin user
     basic_user = UserManager.create(name="basic_user")
     # The first user is admin, subsequent users are basic by default
     assert not basic_user.is_admin
@@ -1165,23 +1135,20 @@ def test_default_model_persistence_and_update(
     provider_name = f"test-default-model-{uuid.uuid4()}"
     updated_default_model = "gpt-6-sol"
 
-    # Model configurations including all models we'll use
     model_configs = [
         ModelConfigurationUpsertRequest(
             name="gpt-4",
-            is_visible=True,
+            is_enabled=True,
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-6-sol",
-            is_visible=True,
+            is_enabled=True,
         ),
     ]
 
-    # Expected model names and visibility
     expected_model_names = ["gpt-4", "gpt-6-sol"]
     expected_visible = {"gpt-4": True, "gpt-6-sol": True}
 
-    # Step 1: Admin creates the provider with initial default model
     create_response = client.put(
         f"{API_SERVER_URL}/admin/llm/provider?is_creation=true",
         headers=admin_user.headers,
@@ -1189,7 +1156,9 @@ def test_default_model_persistence_and_update(
             "name": provider_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
-            "model_configurations": [config.model_dump() for config in model_configs],
+            "model_configurations": [
+                config.model_dump(exclude_unset=True) for config in model_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -1202,11 +1171,9 @@ def test_default_model_persistence_and_update(
     assert initial_data is not None
     _, initial_text_default, initial_vision_default = _unpack_data(initial_data)
 
-    # Step 2: Verify via admin endpoint that all provider data is correct
     admin_data = _get_providers_admin(admin_user)
     assert admin_data is not None
     providers, text_default, vision_default = _unpack_data(admin_data)
-    # Defaults should be unchanged from initial state (new provider not set as default)
     assert text_default == initial_text_default
     assert vision_default == initial_vision_default
 
@@ -1222,7 +1189,6 @@ def test_default_model_persistence_and_update(
         expected_is_public=True,
     )
 
-    # Step 3: Verify via basic endpoint (admin user) that all provider data is correct
     admin_basic_data = _get_providers_basic(admin_user)
     assert admin_basic_data is not None
     providers, text_default, vision_default = _unpack_data(admin_basic_data)
@@ -1239,7 +1205,6 @@ def test_default_model_persistence_and_update(
         expected_visible=expected_visible,
     )
 
-    # Step 4: Verify non-admin user sees the same provider data via basic endpoint
     basic_user_data = _get_providers_basic(basic_user)
     assert basic_user_data is not None
     providers, text_default, vision_default = _unpack_data(basic_user_data)
@@ -1256,7 +1221,6 @@ def test_default_model_persistence_and_update(
         expected_visible=expected_visible,
     )
 
-    # Step 5: Admin updates the provider to change the default model
     update_response = client.put(
         f"{API_SERVER_URL}/admin/llm/provider?is_creation=false",
         headers=admin_user.headers,
@@ -1265,7 +1229,9 @@ def test_default_model_persistence_and_update(
             "name": provider_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
-            "model_configurations": [config.model_dump() for config in model_configs],
+            "model_configurations": [
+                config.model_dump(exclude_unset=True) for config in model_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -1283,7 +1249,6 @@ def test_default_model_persistence_and_update(
     )
     assert default_provider_response.status_code == 200
 
-    # Step 6a: Verify the updated provider data via admin endpoint
     admin_data = _get_providers_admin(admin_user)
     assert admin_data is not None
     providers, text_default, vision_default = _unpack_data(admin_data)
@@ -1305,7 +1270,6 @@ def test_default_model_persistence_and_update(
         expected_is_public=True,
     )
 
-    # Step 6b: Verify the updated provider data via basic endpoint (admin user)
     admin_basic_data = _get_providers_basic(admin_user)
     assert admin_basic_data is not None
     providers, text_default, vision_default = _unpack_data(admin_basic_data)
@@ -1326,7 +1290,6 @@ def test_default_model_persistence_and_update(
         expected_visible=expected_visible,
     )
 
-    # Step 7: Verify non-admin user sees the updated provider data
     basic_user_data = _get_providers_basic(basic_user)
     assert basic_user_data is not None
     providers, text_default, vision_default = _unpack_data(basic_user_data)
@@ -1401,51 +1364,43 @@ def test_multiple_providers_default_switching(
 
     admin_user = UserManager.create(name="admin_user")
 
-    # Create a non-admin user
     basic_user = UserManager.create(name="basic_user")
     assert not basic_user.is_admin
 
-    # We'll create two providers, both with a model named "gpt-4" to test the
-    # scenario where different providers have models with the same name
     provider_1_name = f"test-provider-1-{uuid.uuid4()}"
     provider_2_name = f"test-provider-2-{uuid.uuid4()}"
 
-    # Both providers will have "gpt-4" as a model
     shared_model_name = "gpt-4"
     provider_1_unique_model = "gpt-6-sol"
     provider_2_unique_model = "gpt-4-turbo"
 
-    # Model configurations for provider 1
     provider_1_configs = [
         ModelConfigurationUpsertRequest(
             name=shared_model_name,
-            is_visible=True,
+            is_enabled=True,
         ),
         ModelConfigurationUpsertRequest(
             name=provider_1_unique_model,
-            is_visible=True,
+            is_enabled=True,
         ),
     ]
 
-    # Model configurations for provider 2
     provider_2_configs = [
         ModelConfigurationUpsertRequest(
             name=shared_model_name,
-            is_visible=True,
+            is_enabled=True,
         ),
         ModelConfigurationUpsertRequest(
             name=provider_2_unique_model,
-            is_visible=True,
+            is_enabled=True,
         ),
     ]
 
-    # Expected model names and visibility for each provider
     provider_1_model_names = [shared_model_name, provider_1_unique_model]
     provider_1_visible = {shared_model_name: True, provider_1_unique_model: True}
     provider_2_model_names = [shared_model_name, provider_2_unique_model]
     provider_2_visible = {shared_model_name: True, provider_2_unique_model: True}
 
-    # Step 1: Create provider 1 with shared_model_name as default
     create_response_1 = client.put(
         f"{API_SERVER_URL}/admin/llm/provider?is_creation=true",
         headers=admin_user.headers,
@@ -1453,7 +1408,9 @@ def test_multiple_providers_default_switching(
             "name": provider_1_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000001",
-            "model_configurations": [c.model_dump() for c in provider_1_configs],
+            "model_configurations": [
+                c.model_dump(exclude_unset=True) for c in provider_1_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -1464,7 +1421,6 @@ def test_multiple_providers_default_switching(
 
     _set_default_provider(admin_user, provider_1["id"], shared_model_name)
 
-    # Create provider 2 with provider_2_unique_model as default initially
     create_response_2 = client.put(
         f"{API_SERVER_URL}/admin/llm/provider?is_creation=true",
         headers=admin_user.headers,
@@ -1472,7 +1428,9 @@ def test_multiple_providers_default_switching(
             "name": provider_2_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000002",
-            "model_configurations": [c.model_dump() for c in provider_2_configs],
+            "model_configurations": [
+                c.model_dump(exclude_unset=True) for c in provider_2_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -1481,11 +1439,8 @@ def test_multiple_providers_default_switching(
     assert create_response_2.status_code == 200
     provider_2 = create_response_2.json()
 
-    # Step 2: Set provider 1 as the default provider
     _set_default_provider(admin_user, provider_1["id"], shared_model_name)
 
-    # Step 3: Both admin and basic_user query and verify they see the same default
-    # Validate via admin endpoint
     admin_data = _get_providers_admin(admin_user)
     assert admin_data is not None
     providers, text_default, vision_default = _unpack_data(admin_data)
@@ -1504,7 +1459,6 @@ def test_multiple_providers_default_switching(
         expected_is_public=True,
     )
 
-    # Validate provider 2 via admin endpoint (should not be default)
     admin_provider_2 = _get_provider_by_name(providers, provider_2_name)
     assert admin_provider_2 is not None
     _validate_provider_data(
@@ -1516,7 +1470,6 @@ def test_multiple_providers_default_switching(
         expected_is_public=True,
     )
 
-    # Validate via basic endpoint (basic_user)
     basic_data = _get_providers_basic(basic_user)
     assert basic_data is not None
     providers, text_default, vision_default = _unpack_data(basic_data)
@@ -1534,7 +1487,6 @@ def test_multiple_providers_default_switching(
         expected_visible=provider_1_visible,
     )
 
-    # Also verify admin sees the same via basic endpoint
     admin_basic_data = _get_providers_basic(admin_user)
     assert admin_basic_data is not None
     providers, text_default, vision_default = _unpack_data(admin_basic_data)
@@ -1562,7 +1514,9 @@ def test_multiple_providers_default_switching(
             "name": provider_2_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000002",
-            "model_configurations": [c.model_dump() for c in provider_2_configs],
+            "model_configurations": [
+                c.model_dump(exclude_unset=True) for c in provider_2_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -1570,11 +1524,8 @@ def test_multiple_providers_default_switching(
     )
     assert update_response.status_code == 200
 
-    # Now set provider 2 as the default
     _set_default_provider(admin_user, provider_2["id"], provider_2_unique_model)
 
-    # Step 5: Both admin and basic_user verify they see the updated default
-    # Validate via admin endpoint
     admin_data = _get_providers_admin(admin_user)
     assert admin_data is not None
     providers, text_default, vision_default = _unpack_data(admin_data)
@@ -1593,7 +1544,6 @@ def test_multiple_providers_default_switching(
         expected_is_public=True,
     )
 
-    # Validate provider 1 via admin endpoint (should no longer be default)
     admin_provider_1 = _get_provider_by_name(providers, provider_1_name)
     assert admin_provider_1 is not None
     _validate_provider_data(
@@ -1605,7 +1555,6 @@ def test_multiple_providers_default_switching(
         expected_is_public=True,
     )
 
-    # Validate via basic endpoint (basic_user)
     basic_data = _get_providers_basic(basic_user)
     assert basic_data is not None
     providers, text_default, vision_default = _unpack_data(basic_data)
@@ -1623,7 +1572,6 @@ def test_multiple_providers_default_switching(
         expected_visible=provider_2_visible,
     )
 
-    # Validate via basic endpoint (admin_user)
     admin_basic_data = _get_providers_basic(admin_user)
     assert admin_basic_data is not None
     providers, text_default, vision_default = _unpack_data(admin_basic_data)
@@ -1641,8 +1589,6 @@ def test_multiple_providers_default_switching(
         expected_visible=provider_2_visible,
     )
 
-    # Step 6: Admin changes provider 2's default model to the shared model name
-    # (same model name as provider 1 had)
     update_response = client.put(
         f"{API_SERVER_URL}/admin/llm/provider?is_creation=false",
         headers=admin_user.headers,
@@ -1651,7 +1597,9 @@ def test_multiple_providers_default_switching(
             "name": provider_2_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000002",
-            "model_configurations": [c.model_dump() for c in provider_2_configs],
+            "model_configurations": [
+                c.model_dump(exclude_unset=True) for c in provider_2_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -1663,8 +1611,6 @@ def test_multiple_providers_default_switching(
         admin_user, provider_2["id"], shared_model_name
     )  # Same name as provider 1's model
 
-    # Step 7: Both users verify they see provider 2 as default with the shared model name
-    # Validate via admin endpoint
     admin_data = _get_providers_admin(admin_user)
     assert admin_data is not None
     providers, text_default, vision_default = _unpack_data(admin_data)
@@ -1683,7 +1629,6 @@ def test_multiple_providers_default_switching(
         expected_is_public=True,
     )
 
-    # Validate via basic endpoint (basic_user)
     basic_data = _get_providers_basic(basic_user)
     assert basic_data is not None
     providers, text_default, vision_default = _unpack_data(basic_data)
@@ -1701,7 +1646,6 @@ def test_multiple_providers_default_switching(
         expected_visible=provider_2_visible,
     )
 
-    # Validate via basic endpoint (admin_user)
     admin_basic_data = _get_providers_basic(admin_user)
     assert admin_basic_data is not None
     providers, text_default, vision_default = _unpack_data(admin_basic_data)
@@ -1719,7 +1663,6 @@ def test_multiple_providers_default_switching(
         expected_visible=provider_2_visible,
     )
 
-    # Verify provider 1 is no longer the default and has correct data
     admin_provider_1 = _get_provider_by_name(providers, provider_1_name)
     assert admin_provider_1 is not None
     _validate_provider_data(
@@ -1759,7 +1702,6 @@ def test_default_provider_and_vision_provider_selection(
 
     admin_user = UserManager.create(name="admin_user")
 
-    # Create a non-admin user
     basic_user = UserManager.create(name="basic_user")
     assert not basic_user.is_admin
 
@@ -1775,15 +1717,14 @@ def test_default_provider_and_vision_provider_selection(
     provider_2_vision_model_1 = "gpt-4-vision-preview"  # Vision model
     provider_2_vision_model_2 = "gpt-6-luna"  # Also has vision support
 
-    # Model configurations for provider 1 (mixed)
     provider_1_configs = [
         ModelConfigurationUpsertRequest(
             name=provider_1_non_vision_model,
-            is_visible=True,
+            is_enabled=True,
         ),
         ModelConfigurationUpsertRequest(
             name=provider_1_vision_model,
-            is_visible=True,
+            is_enabled=True,
         ),
     ]
 
@@ -1791,17 +1732,16 @@ def test_default_provider_and_vision_provider_selection(
     provider_2_configs = [
         ModelConfigurationUpsertRequest(
             name=provider_2_vision_model_1,
-            is_visible=True,
+            is_enabled=True,
             supports_image_input=True,
         ),
         ModelConfigurationUpsertRequest(
             name=provider_2_vision_model_2,
-            is_visible=True,
+            is_enabled=True,
             supports_image_input=True,
         ),
     ]
 
-    # Expected model names
     provider_1_model_names = [provider_1_non_vision_model, provider_1_vision_model]
     provider_1_visible = {
         provider_1_non_vision_model: True,
@@ -1814,7 +1754,6 @@ def test_default_provider_and_vision_provider_selection(
         provider_2_vision_model_2: True,
     }
 
-    # Step 1: Create provider 1 with mixed models, set non-vision model as default
     create_response_1 = client.put(
         f"{API_SERVER_URL}/admin/llm/provider?is_creation=true",
         headers=admin_user.headers,
@@ -1822,7 +1761,9 @@ def test_default_provider_and_vision_provider_selection(
             "name": provider_1_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000001",
-            "model_configurations": [c.model_dump() for c in provider_1_configs],
+            "model_configurations": [
+                c.model_dump(exclude_unset=True) for c in provider_1_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -1839,7 +1780,9 @@ def test_default_provider_and_vision_provider_selection(
             "name": provider_2_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000002",
-            "model_configurations": [c.model_dump() for c in provider_2_configs],
+            "model_configurations": [
+                c.model_dump(exclude_unset=True) for c in provider_2_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -1848,19 +1791,15 @@ def test_default_provider_and_vision_provider_selection(
     assert create_response_2.status_code == 200
     provider_2 = create_response_2.json()
 
-    # Step 3: Set provider 1 as the general default provider
     _set_default_provider(admin_user, provider_1["id"], provider_1_non_vision_model)
 
-    # Step 4: Set provider 2 with a specific vision model as the default vision provider
     LLMProviderManager.set_default_vision(
         provider_2["id"], admin_user, provider_2_vision_model_1
     )
 
-    # Step 5: Verify via admin endpoint
     admin_data = _get_providers_admin(admin_user)
     assert admin_data is not None
 
-    # Find and validate the default provider (provider 1)
     providers, text_default, vision_default = _unpack_data(admin_data)
     _validate_default_model(
         text_default,
@@ -1883,7 +1822,6 @@ def test_default_provider_and_vision_provider_selection(
         expected_is_public=True,
     )
 
-    # Find and validate the default vision provider (provider 2)
     admin_vision_default = _get_provider_by_name(providers, provider_2_name)
     assert admin_vision_default is not None
     _validate_provider_data(
@@ -1895,8 +1833,6 @@ def test_default_provider_and_vision_provider_selection(
         expected_is_public=True,
     )
 
-    # Step 6: Verify via basic endpoint (basic_user)
-    # Find and validate the default provider (provider 1)
     basic_data = _get_providers_basic(basic_user)
     assert basic_data is not None
     providers, text_default, vision_default = _unpack_data(basic_data)
@@ -1920,7 +1856,6 @@ def test_default_provider_and_vision_provider_selection(
         expected_visible=provider_1_visible,
     )
 
-    # Find and validate the default vision provider (provider 2)
     basic_vision_default = _get_provider_by_name(providers, provider_2_name)
     assert basic_vision_default is not None
     _validate_provider_data(
@@ -1965,7 +1900,6 @@ def test_default_provider_and_vision_provider_selection(
         expected_visible=provider_2_visible,
     )
 
-    # Verify that the providers are distinct (different providers for regular vs vision)
     assert admin_default["name"] != admin_vision_default["name"], (
         "Default provider and vision provider should be different providers"
     )
@@ -1991,22 +1925,20 @@ def test_default_provider_is_not_default_vision_provider(
 
     provider_name = f"test-default-not-vision-{uuid.uuid4()}"
 
-    # Model configurations
     model_configs = [
         ModelConfigurationUpsertRequest(
             name="gpt-4",
-            is_visible=True,
+            is_enabled=True,
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-6-sol",
-            is_visible=True,
+            is_enabled=True,
         ),
     ]
 
     expected_model_names = ["gpt-4", "gpt-6-sol"]
     expected_visible = {"gpt-4": True, "gpt-6-sol": True}
 
-    # Step 1: Create the provider
     create_response = client.put(
         f"{API_SERVER_URL}/admin/llm/provider?is_creation=true",
         headers=admin_user.headers,
@@ -2014,7 +1946,9 @@ def test_default_provider_is_not_default_vision_provider(
             "name": provider_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
-            "model_configurations": [c.model_dump() for c in model_configs],
+            "model_configurations": [
+                c.model_dump(exclude_unset=True) for c in model_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -2023,10 +1957,8 @@ def test_default_provider_is_not_default_vision_provider(
     assert create_response.status_code == 200
     created_provider = create_response.json()
 
-    # Step 2: Set it as the default provider
     _set_default_provider(admin_user, created_provider["id"], "gpt-4")
 
-    # Step 3 & 4: Verify via admin endpoint
     admin_data = _get_providers_admin(admin_user)
     assert admin_data is not None
     providers, text_default, vision_default = _unpack_data(admin_data)
@@ -2037,7 +1969,6 @@ def test_default_provider_is_not_default_vision_provider(
     admin_provider_data = _get_provider_by_name(providers, provider_name)
     assert admin_provider_data is not None
 
-    # Full validation of provider data
     _validate_provider_data(
         admin_provider_data,
         expected_name=provider_name,
@@ -2047,7 +1978,6 @@ def test_default_provider_is_not_default_vision_provider(
         expected_is_public=True,
     )
 
-    # Also verify via basic endpoint
     basic_data = _get_providers_basic(admin_user)
     assert basic_data is not None
     providers, text_default, vision_default = _unpack_data(basic_data)
@@ -2067,60 +1997,6 @@ def test_default_provider_is_not_default_vision_provider(
     )
 
 
-def _get_all_image_gen_configs(admin_user: DATestUser) -> list[dict]:
-    """Utility function to fetch all image generation configs."""
-    response = client.get(
-        f"{API_SERVER_URL}/admin/image-generation/config",
-        headers=admin_user.headers,
-    )
-    assert response.status_code == 200
-    return response.json()
-
-
-def _create_image_gen_config(
-    admin_user: DATestUser,
-    image_provider_id: str,
-    model_name: str,
-    is_default: bool = False,
-) -> dict:
-    """Utility function to create an image generation config."""
-    response = client.post(
-        f"{API_SERVER_URL}/admin/image-generation/config",
-        headers=admin_user.headers,
-        json={
-            "image_provider_id": image_provider_id,
-            "model_name": model_name,
-            "provider": "openai",
-            "api_key": "sk-test-image-gen-key",
-            "is_default": is_default,
-        },
-    )
-    assert response.status_code == 200, (
-        f"Failed to create image gen config: {response.text}"
-    )
-    return response.json()
-
-
-def _set_image_gen_config_default(
-    admin_user: DATestUser, image_provider_id: str
-) -> None:
-    """Utility function to set an image generation config as default."""
-    response = client.post(
-        f"{API_SERVER_URL}/admin/image-generation/config/{image_provider_id}/default",
-        headers=admin_user.headers,
-    )
-    assert response.status_code == 200
-
-
-def _delete_image_gen_config(admin_user: DATestUser, image_provider_id: str) -> None:
-    """Utility function to delete an image generation config."""
-    response = client.delete(
-        f"{API_SERVER_URL}/admin/image-generation/config/{image_provider_id}",
-        headers=admin_user.headers,
-    )
-    assert response.status_code == 200
-
-
 def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
     """
     Test that regular LLM providers, vision providers, and image generation providers
@@ -2129,43 +2005,33 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
     This test verifies:
     1. Create a regular LLM provider and set as default
     2. Create a vision LLM provider and set as default vision
-    3. Create an image generation config (using clone mode from regular provider)
-    4. Set the image gen config as default
-    5. Verify all three are correctly identified:
-       - Regular provider: is_default_provider=True, is_default_vision_provider=None
-       - Vision provider: is_default_provider=None, is_default_vision_provider=True
-       - Image gen config: is_default=True (separate from LLM provider defaults)
-    6. Verify image gen config doesn't appear in LLM provider lists
-    7. Verify LLM providers don't appear in image gen config list
+    3. Select an image model on the regular provider and make it the default
+    4. Verify all three defaults are correctly identified
+    5. Verify the image model doesn't appear in chat model lists
     """
 
     admin_user = UserManager.create(name="admin_user")
 
-    # Create a non-admin user
     basic_user = UserManager.create(name="basic_user")
     assert not basic_user.is_admin
 
-    # Provider names
     regular_provider_name = f"test-regular-provider-{uuid.uuid4()}"
     vision_provider_name = f"test-vision-provider-{uuid.uuid4()}"
-    image_gen_provider_id = f"test-image-gen-{uuid.uuid4()}"
 
-    # Model configurations
     regular_model_configs = [
-        ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True),
-        ModelConfigurationUpsertRequest(name="gpt-6-sol", is_visible=True),
+        ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
+        ModelConfigurationUpsertRequest(name="gpt-6-sol", is_enabled=True),
     ]
 
     vision_model_configs = [
         ModelConfigurationUpsertRequest(
-            name="gpt-4-vision-preview", is_visible=True, supports_image_input=True
+            name="gpt-4-vision-preview", is_enabled=True, supports_image_input=True
         ),
         ModelConfigurationUpsertRequest(
-            name="gpt-6-sol", is_visible=True, supports_image_input=True
+            name="gpt-6-sol", is_enabled=True, supports_image_input=True
         ),
     ]
 
-    # Step 1: Create regular LLM provider
     create_regular_response = client.put(
         f"{API_SERVER_URL}/admin/llm/provider?is_creation=true",
         headers=admin_user.headers,
@@ -2173,7 +2039,9 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
             "name": regular_provider_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000001",
-            "model_configurations": [c.model_dump() for c in regular_model_configs],
+            "model_configurations": [
+                c.model_dump(exclude_unset=True) for c in regular_model_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -2182,10 +2050,8 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
     assert create_regular_response.status_code == 200
     regular_provider = create_regular_response.json()
 
-    # Set as default provider
     _set_default_provider(admin_user, regular_provider["id"], "gpt-4")
 
-    # Step 2: Create vision LLM provider
     create_vision_response = client.put(
         f"{API_SERVER_URL}/admin/llm/provider?is_creation=true",
         headers=admin_user.headers,
@@ -2194,7 +2060,9 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000002",
             "default_model_name": "gpt-4-vision-preview",
-            "model_configurations": [c.model_dump() for c in vision_model_configs],
+            "model_configurations": [
+                c.model_dump(exclude_unset=True) for c in vision_model_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -2203,22 +2071,18 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
     assert create_vision_response.status_code == 200
     vision_provider = create_vision_response.json()
 
-    # Set as default vision provider
     LLMProviderManager.set_default_vision(
         vision_provider["id"], admin_user, "gpt-4-vision-preview"
     )
 
-    # Step 3: Create image generation config
-    _create_image_gen_config(
-        admin_user=admin_user,
-        image_provider_id=image_gen_provider_id,
+    # Step 3: Select an image model on the regular provider, as the default
+    ImageModelManager.select(
+        llm_provider_id=regular_provider["id"],
         model_name="gpt-image-2.5-flare",
         is_default=True,
+        user_performing_action=admin_user,
     )
 
-    # Step 4: Verify all three types are correctly tracked
-
-    # Get all LLM providers (via admin endpoint)
     admin_data = _get_providers_admin(admin_user)
     assert admin_data is not None
     providers, text_default, vision_default = _unpack_data(admin_data)
@@ -2234,9 +2098,6 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
         vision_default, vision_provider["id"], "gpt-4-vision-preview"
     )
     _get_provider_by_name(providers, regular_provider_name)
-
-    # Get all image generation configs
-    image_gen_configs = _get_all_image_gen_configs(admin_user)
 
     # Verify the regular provider is the default provider
     admin_regular_provider_data = _get_provider_by_name(
@@ -2260,28 +2121,17 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
         expected_visible={c.name: True for c in vision_model_configs},
     )
 
-    # Verify the image gen config is the default image generation config
-    image_gen_config_data = next(
-        (
-            c
-            for c in image_gen_configs
-            if c["image_provider_id"] == image_gen_provider_id
-        ),
-        None,
-    )
-    assert image_gen_config_data is not None, "Image gen config not found"
-    assert image_gen_config_data["is_default"] is True, (
-        "Image gen config should be the default"
-    )
-    assert image_gen_config_data["model_name"] == "gpt-image-2.5-flare", (
-        "Image gen config should have correct model name"
-    )
+    # Verify the image model is the default image generation model
+    assert ImageModelManager.get_default(admin_user) == {
+        "provider_id": regular_provider["id"],
+        "model_name": "gpt-image-2.5-flare",
+    }
 
-    # Step 5: Verify no mixup - image gen providers don't appear in LLM provider lists
-    # Image gen provider should not appear in the list
-    assert image_gen_provider_id not in [p["name"] for p in providers]
+    # Step 5: Verify no mixup - the image model stays out of chat model lists
+    assert "gpt-image-2.5-flare" not in [
+        mc["name"] for mc in admin_regular_provider_data["model_configurations"]
+    ]
 
-    # Step 6: Verify via basic endpoint (non-admin user)
     basic_data = _get_providers_basic(basic_user)
     assert basic_data is not None
     providers, text_default, vision_default = _unpack_data(basic_data)
@@ -2318,10 +2168,6 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
     # Step 7: Verify the counts are as expected
     # We should have at least 2 user-created providers (setup_postgres may add more)
     assert len(providers) >= 2
-    assert len(image_gen_configs) == 1
-
-    # Clean up: Delete the image gen config (to clean up the internal LLM provider)
-    _delete_image_gen_config(admin_user, image_gen_provider_id)
 
 
 def test_get_llm_provider_by_id(reset: None) -> None:  # noqa: ARG001
@@ -2335,7 +2181,7 @@ def test_get_llm_provider_by_id(reset: None) -> None:  # noqa: ARG001
             "name": str(uuid.uuid4()),
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
-            "model_configurations": [{"name": "gpt-4", "is_visible": True}],
+            "model_configurations": [{"name": "gpt-4", "is_enabled": True}],
             "is_public": True,
             "groups": [],
         },
@@ -2350,7 +2196,6 @@ def test_get_llm_provider_by_id(reset: None) -> None:  # noqa: ARG001
     assert response.status_code == 200
     fetched = response.json()
     assert fetched["id"] == provider_id
-    # masked exactly as the listing masks it
     assert fetched["api_key"] == "sk-0****0000"
 
     missing = client.get(
@@ -2377,8 +2222,8 @@ def test_keep_existing_models_preserves_unsent_models(
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
-                {"name": "gpt-4", "is_visible": True},
-                {"name": "gpt-6-sol", "is_visible": True},
+                {"name": "gpt-4", "is_enabled": True},
+                {"name": "gpt-6-sol", "is_enabled": True},
             ],
             "is_public": True,
             "groups": [],
@@ -2395,7 +2240,7 @@ def test_keep_existing_models_preserves_unsent_models(
                 "id": provider_id,
                 "name": name,
                 "provider": LlmProviderNames.OPENAI,
-                "model_configurations": [{"name": "gpt-4", "is_visible": True}],
+                "model_configurations": [{"name": "gpt-4", "is_enabled": True}],
                 "is_public": True,
                 "groups": [],
                 "keep_existing_models": keep,
@@ -2406,5 +2251,4 @@ def test_keep_existing_models_preserves_unsent_models(
 
     # Sending only gpt-4 keeps gpt-6-sol.
     assert _update(keep=True) == ["gpt-4", "gpt-6-sol"]
-    # The default is still a full replace.
     assert _update(keep=False) == ["gpt-4"]

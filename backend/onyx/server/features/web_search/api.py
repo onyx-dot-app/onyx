@@ -114,7 +114,6 @@ def _get_active_content_provider(
         )
 
     if provider_model.api_key is None:
-        # TODO - this is not a great error, in fact, this key should not be nullable.
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             "Web content provider requires an API key.",

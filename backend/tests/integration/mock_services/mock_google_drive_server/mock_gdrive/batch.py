@@ -11,7 +11,6 @@ from urllib.parse import parse_qsl, urlsplit
 from .api import ApiRequest, MockGoogleApi
 from .responses import MockResponse, bad_request
 
-# Google rejects a batch of more than 100 calls.
 MAX_BATCH_PARTS = 100
 
 
@@ -73,8 +72,6 @@ async def handle_batch(
         request = _parse_part(part, outer_headers)
         if request is None:
             return bad_request("Invalid batch part.")
-        # The Google client folds a long Content-ID over two lines. Google
-        # echoes it unfolded, and the client splits it on " + ".
         content_id = " ".join(str(part.get("Content-ID", "")).split())
         requests.append((content_id, request))
     responses = await asyncio.gather(*(api.handle(r) for _, r in requests))

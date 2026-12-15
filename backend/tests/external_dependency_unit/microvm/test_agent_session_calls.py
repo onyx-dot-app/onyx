@@ -105,7 +105,6 @@ def test_capture_upload_and_restore_round_trip(node: Node) -> None:
     assert upload.http_status == 200
     assert node.agent.upload_headers == [{"Content-Length": str(capture.size_bytes)}]
 
-    # The restore replaces the attachments root: a later file goes away.
     node.daemon.write_file(session_id=SESSION, path="attachments/new.txt", data=b"n")
     restored = node.host.restore_session(
         node.vm,

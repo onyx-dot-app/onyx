@@ -39,17 +39,9 @@ export class ChatIntegrationsPopover {
     await this.actions.close();
   }
 
-  integrationSwitch(name: string): Locator {
-    return this.popover.getByRole("switch", {
-      name: `Use ${name} with this agent`,
-      exact: true,
-    });
-  }
-
-  private integrationRow(name: string): Locator {
-    return this.popover.getByRole("presentation").filter({
-      has: this.page.getByText(name, { exact: true }),
-    });
+  /** A row is a button that mentions the integration in the message. */
+  integrationRow(name: string): Locator {
+    return this.popover.getByRole("button", { name, exact: true });
   }
 
   async expectIntegrationVisible(name: string): Promise<void> {
@@ -57,36 +49,8 @@ export class ChatIntegrationsPopover {
     await expect(this.integrationRow(name)).toBeVisible();
   }
 
-  async expectIntegrationEnabled(
-    name: string,
-    enabled: boolean
-  ): Promise<void> {
-    await this.expectIntegrationVisible(name);
-    await expect(this.integrationSwitch(name)).toHaveAttribute(
-      "aria-checked",
-      String(enabled)
-    );
-  }
-
-  async setIntegrationEnabled(name: string, enabled: boolean): Promise<void> {
-    await this.expectIntegrationVisible(name);
-    const toggle = this.integrationSwitch(name);
-    await expect(toggle).toBeEnabled();
-    if ((await toggle.getAttribute("aria-checked")) !== String(enabled)) {
-      await toggle.click();
-    }
-    await this.expectIntegrationEnabled(name, enabled);
-  }
-
+  /** The menu lists only connected integrations. */
   async expectConnected(name: string): Promise<void> {
     await this.expectIntegrationVisible(name);
-    await expect(this.integrationSwitch(name)).toBeVisible();
-    await expect(this.integrationSwitch(name)).toBeEnabled();
-    await expect(
-      this.integrationRow(name).getByRole("button", {
-        name: "Connect",
-        exact: true,
-      })
-    ).toBeHidden();
   }
 }

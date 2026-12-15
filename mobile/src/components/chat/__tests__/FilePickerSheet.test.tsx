@@ -86,11 +86,9 @@ describe("FilePickerSheet", () => {
     expect(screen.getByText("Uploading…")).toBeTruthy();
     expect(screen.getByText("Indexing…")).toBeTruthy();
 
-    // No server id yet → disabled, nothing to defer.
     fireEvent.press(screen.getByText("uploading.pdf"));
     expect(props.onPickRecent).not.toHaveBeenCalled();
 
-    // Indexing (has a server id) → pickable.
     fireEvent.press(screen.getByText("indexing.pdf"));
     fireDismiss();
     expect(props.onPickRecent).toHaveBeenCalledWith("idx");

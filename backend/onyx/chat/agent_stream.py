@@ -95,9 +95,13 @@ class BackgroundRunStream:
         self._activity_tool: str | None = None
         self._presenter = ResponsePresenter(Emitter(self._write), tool_ids=tool_ids)
         self._buffer.open()
-        self._write_pointer()
+        # Readers find the stream through the pointer, so the saved output is
+        # in the buffer before it.
         if run.snapshot(include_children=False).steps:
             self._replay_saved(tenant_id)
+            with self._lock:
+                self._buffer.flush()
+        self._write_pointer()
         self._unsubscribe = run.subscribe(self._consume)
         threading.Thread(
             target=self._tick, name="agent-stream-flush", daemon=True
@@ -112,9 +116,6 @@ class BackgroundRunStream:
                     claimed=True,
                     root_session_id=self._root_session_id,
                 )
-            # The claim already marked the response running, but this stream
-            # continues it as the suspended run it was: its unfinished calls
-            # stay open for their live progress and results.
             response = execution.response.model_copy(
                 update={"status": RunStatus.SUSPENDED}
             )

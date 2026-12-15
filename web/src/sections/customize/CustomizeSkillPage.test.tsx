@@ -4,12 +4,16 @@ import {
   screen,
   setupUser,
   waitFor,
+  within,
 } from "@tests/setup/test-utils";
 import { toast } from "@opal/layouts";
 import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
 import CustomizeSkillPage from "@/sections/customize/CustomizeSkillPage";
 import messages from "@/i18n/messages/en.json";
-import { customFixture } from "@/lib/skills/__fixtures__/picker";
+import {
+  builtinFixture,
+  customFixture,
+} from "@/lib/skills/__fixtures__/picker";
 import type { CustomSkill, SkillEditableDetail } from "@/lib/skills/types";
 
 const copy = messages.customize.skillPage;
@@ -26,6 +30,11 @@ jest.mock("@/lib/permissions/hooks", () => ({
     isGlobalHolder: false,
     isScopedManager: false,
   }),
+}));
+// The staged upload below is not a real ZIP.
+jest.mock("@/lib/skills/bundleUpload", () => ({
+  ...jest.requireActual("@/lib/skills/bundleUpload"),
+  readUploadedFileText: async () => null,
 }));
 // Stages a two-file upload without reading real files.
 jest.mock("@/sections/skills/SkillFilesPicker", () => ({
@@ -64,7 +73,12 @@ jest.mock("@/providers/UserProvider", () => ({
 
 function detail(over: Partial<CustomSkill>): SkillEditableDetail {
   return {
-    ...customFixture({ id: "custom-1", name: "report-writer", ...over }),
+    ...customFixture({
+      id: "custom-1",
+      name: "report-writer",
+      current_version_id: "version-2",
+      ...over,
+    }),
     instructions_markdown: "# Report writer\n\nWrite the report.",
     files: [{ path: "references/guide.md", size: 40 }],
   };
@@ -73,7 +87,8 @@ function detail(over: Partial<CustomSkill>): SkillEditableDetail {
 function open(
   skill: SkillEditableDetail,
   url = "/app/customize/skills/custom-1",
-  from?: "admin"
+  from?: "admin",
+  routes: Record<string, unknown> = {}
 ) {
   window.history.replaceState(null, "", url);
   const fetchMock = mockFetch({
@@ -106,12 +121,23 @@ function open(
         review_status: "draft",
       },
     ],
+    "/api/plugins/custom-1/versions/version-1": {
+      description: "The first description",
+      instructions_markdown: "# Report writer\n\nThe first instructions.",
+      files: [],
+      plugin: null,
+    },
     "PUT /api/plugins/custom-1/enabled": { ...skill, enabled: true },
+    "POST /api/plugins/custom-1/publish": {
+      ...skill,
+      published_version_number: skill.current_version_number,
+    },
     "POST /api/plugins/custom-1/versions/version-1/restore": {
       ...skill,
       current_version_id: "version-3",
       current_version_number: 3,
     },
+    ...routes,
   });
   render(<CustomizeSkillPage skillId="custom-1" from={from} />);
   return fetchMock;
@@ -119,20 +145,197 @@ function open(
 
 afterEach(() => jest.restoreAllMocks());
 
-test("an owner sees Overview, Contents and Versions", async () => {
+test("an owner sees Overview and Contents, and no Versions tab", async () => {
   open(
     detail({
       user_permission: "OWNER",
       owner: { id: "user-me", email: "me@example.com" },
     })
   );
-  const user = setupUser();
   expect(
     await screen.findByRole("tab", { name: copy.tabs.overview })
   ).toHaveAttribute("aria-selected", "true");
   expect(screen.getByRole("tab", { name: "Contents · 2" })).toBeVisible();
-  await user.click(screen.getByRole("tab", { name: copy.tabs.versions }));
-  expect(await screen.findByText("Version 2")).toBeVisible();
+  expect(screen.getAllByRole("tab")).toHaveLength(2);
+  expect(
+    screen.queryByRole("tab", { name: /Versions/ })
+  ).not.toBeInTheDocument();
+});
+
+test("the header names the organization for a skill with no owner", async () => {
+  open(detail({ owner: null, user_permission: "VIEWER" }));
+
+  expect(
+    await screen.findByText(new RegExp(`^${copy.ownerOrganization} · v`))
+  ).toBeVisible();
+});
+
+test("the version picker shows each version's author, date and status", async () => {
+  ownerRoutes({
+    "/api/plugins/custom-1/versions": [
+      {
+        id: "version-2",
+        version_number: 2,
+        created_at: "2026-11-01T10:00:00Z",
+        created_by_email: "me@example.com",
+        is_current: true,
+        review_status: "pending",
+        manifest_version: null,
+      },
+      {
+        id: "version-1",
+        version_number: 1,
+        created_at: "2026-10-01T10:00:00Z",
+        created_by_email: "alice@example.com",
+        is_current: false,
+        review_status: "published",
+        manifest_version: "1.4.0",
+      },
+    ],
+  });
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/skills/custom-1?tab=contents"
+  );
+  render(<CustomizeSkillPage skillId="custom-1" />);
+  const user = setupUser();
+  await user.click(
+    await screen.findByRole("button", { name: copy.contents.versionPicker })
+  );
+
+  const versionsCopy = messages.skills.modals.versions;
+  const current = screen.getByRole("option", { name: /^v2/ });
+  expect(within(current).getByText(versionsCopy.currentBadge)).toBeVisible();
+  expect(within(current).getByText(versionsCopy.status.pending)).toBeVisible();
+  expect(
+    within(current).getByText(/^me@example\.com · Nov 1, 2026/)
+  ).toBeVisible();
+  const older = screen.getByRole("option", { name: /^v1/ });
+  expect(within(older).getByText(versionsCopy.status.published)).toBeVisible();
+  expect(
+    within(older).queryByText(versionsCopy.currentBadge)
+  ).not.toBeInTheDocument();
+  expect(
+    within(older).getByText(/^1\.4\.0 · alice@example\.com · Oct 1, 2026/)
+  ).toBeVisible();
+});
+
+test("a version an admin did not approve shows Not approved and the reason", async () => {
+  const denied = detail({
+    user_permission: "OWNER",
+    current_version_id: "version-2",
+    current_version_number: 2,
+    published_version_number: 1,
+    denied_review: { version_number: 2, reason: "Remove the API key." },
+  });
+  ownerRoutes({
+    "/api/plugins/custom-1/edit": denied,
+    "/api/plugins": { builtins: [], customs: [denied] },
+    "/api/plugins/custom-1/versions": [
+      {
+        id: "version-2",
+        version_number: 2,
+        created_at: "2026-11-01T10:00:00Z",
+        created_by_email: "me@example.com",
+        is_current: true,
+        review_status: "denied",
+        manifest_version: null,
+      },
+      {
+        id: "version-1",
+        version_number: 1,
+        created_at: "2026-10-01T10:00:00Z",
+        created_by_email: "me@example.com",
+        is_current: false,
+        review_status: "published",
+        manifest_version: null,
+      },
+    ],
+  });
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/skills/custom-1?tab=contents"
+  );
+  render(<CustomizeSkillPage skillId="custom-1" />);
+  const user = setupUser();
+
+  expect(
+    await screen.findByText("Version 2 was not approved: Remove the API key.")
+  ).toBeVisible();
+  await user.click(
+    screen.getByRole("button", { name: copy.contents.versionPicker })
+  );
+  const versionsCopy = messages.skills.modals.versions;
+  const current = screen.getByRole("option", { name: /^v2/ });
+  expect(within(current).getByText(versionsCopy.status.denied)).toBeVisible();
+});
+
+test("the picker opens an older version, read-only, under a Viewing bar", async () => {
+  open(
+    detail({
+      user_permission: "OWNER",
+      owner: { id: "user-me", email: "me@example.com" },
+    }),
+    "/app/customize/skills/custom-1?tab=contents"
+  );
+  const user = setupUser();
+  await user.click(
+    await screen.findByRole("button", { name: copy.contents.versionPicker })
+  );
+  await user.click(screen.getByRole("option", { name: /^v1/ }));
+
+  expect(await screen.findByText("The first instructions.")).toBeVisible();
+  expect(window.location.search).toBe("?tab=contents&version=version-1");
+  expect(screen.getByText("Viewing version 1")).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Restore version 1" })
+  ).toBeVisible();
+  expect(screen.getByRole("tab", { name: "Contents · 1" })).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: copy.contents.edit })
+  ).not.toBeInTheDocument();
+
+  expect(
+    screen.getByRole("button", { name: copy.contents.download })
+  ).toBeVisible();
+
+  // The picker goes back to the current version, which can be edited.
+  await user.click(screen.getByRole("button", { name: "Version" }));
+  expect(screen.getByRole("option", { name: /^v1/ })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  );
+  await user.click(screen.getByRole("option", { name: /^v2/ }));
+  expect(await screen.findByText("Write the report.")).toBeVisible();
+  expect(window.location.search).toBe("?tab=contents");
+  expect(
+    screen.getByRole("button", { name: copy.contents.edit })
+  ).toBeVisible();
+  expect(screen.queryByText("Viewing version 1")).not.toBeInTheDocument();
+});
+
+test("Back to current leaves an older version for the current one", async () => {
+  open(
+    detail({
+      user_permission: "OWNER",
+      owner: { id: "user-me", email: "me@example.com" },
+    }),
+    "/app/customize/skills/custom-1?tab=contents&version=version-1"
+  );
+  const user = setupUser();
+  expect(await screen.findByText("The first instructions.")).toBeVisible();
+  await user.click(
+    screen.getByRole("button", { name: copy.contents.backToCurrent })
+  );
+
+  expect(await screen.findByText("Write the report.")).toBeVisible();
+  expect(window.location.search).toBe("?tab=contents");
+  expect(screen.queryByText("Viewing version 1")).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: copy.contents.edit })
+  ).toBeVisible();
 });
 
 test("Overview shows the audience and the group access", async () => {
@@ -157,6 +360,90 @@ test("Overview shows the audience and the group access", async () => {
   expect(screen.getByText("Required")).toBeVisible();
   expect(screen.getByText("Groups")).toBeVisible();
   expect(screen.getByText("Sales: Available")).toBeVisible();
+  // The description is on Overview; SKILL.md is on Contents.
+  expect(screen.getByText(messages.customize.detail.description)).toBeVisible();
+  expect(
+    screen.getByText("Draft a structured report from notes.")
+  ).toBeVisible();
+  expect(screen.queryByText("Write the report.")).not.toBeInTheDocument();
+});
+
+test("a built-in skill opens read-only, with its SKILL.md on Contents", async () => {
+  // A built-in's id differs per deployment; its name is its built-in id.
+  const id = "999586e6-4424-4466-ae16-872be3c8b42b";
+  window.history.replaceState(null, "", `/app/customize/skills/${id}`);
+  mockFetch({
+    "/api/plugins": {
+      builtins: [builtinFixture({ id, name: "pptx" })],
+      customs: [],
+    },
+    [`/api/plugins/${id}/preview`]: {
+      source: "builtin",
+      id,
+      name: "pptx",
+      description: "Build PowerPoint decks.",
+      author_email: null,
+      instructions_markdown:
+        "# pptx\n\nMake the deck. Read [charts.md](charts.md#data), [the docs](https://example.com/pptx) and [the guide](guide.md).",
+      files: [{ path: "charts.md", size: 20 }],
+    },
+    [`/api/plugins/${id}/file?path=charts.md`]: {
+      text: "# Charts\n\nPlot real data.",
+    },
+  });
+  render(<CustomizeSkillPage skillId={id} />);
+  const user = setupUser();
+
+  expect(await screen.findByText("Build PowerPoint decks.")).toBeVisible();
+  // The page names a built-in by its display name, and has no audience.
+  expect(
+    screen.getByRole("heading", { name: messages.customize.builtinNames.pptx })
+  ).toBeVisible();
+  // The Source fact uses the catalog's name for Onyx's skills.
+  expect(
+    screen.getByText(messages.customize.catalog.sections.builtin)
+  ).toBeVisible();
+  expect(
+    screen.getByText(messages.customize.catalog.state.alwaysOn)
+  ).toBeVisible();
+  expect(screen.queryByText("Audience")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("tab", { name: /Versions/ })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: copy.share })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: copy.menu })
+  ).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("tab", { name: /^Contents/ }));
+  expect(await screen.findByText(/Make the deck\./)).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: copy.contents.edit })
+  ).not.toBeInTheDocument();
+  // A link to a file the skill does not have goes nowhere, so it is text.
+  expect(screen.getByText(/and the guide\.$/)).toBeVisible();
+  expect(
+    screen.queryByRole("link", { name: "the guide" })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "the guide" })
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "the docs" })).toHaveAttribute(
+    "target",
+    "_blank"
+  );
+
+  // The file list holds the supporting file, and the link in SKILL.md
+  // opens it.
+  expect(screen.getAllByRole("button", { name: "charts.md" })).toHaveLength(2);
+  await user.click(
+    within(screen.getByText(/Make the deck\./)).getByRole("button", {
+      name: "charts.md",
+    })
+  );
+  expect(await screen.findByText("Plot real data.")).toBeVisible();
 });
 
 test("a viewer has no Versions tab and no Share", async () => {
@@ -170,37 +457,45 @@ test("a viewer has no Versions tab and no Share", async () => {
     await screen.findByRole("tab", { name: copy.tabs.overview })
   ).toBeVisible();
   expect(
-    screen.queryByRole("tab", { name: copy.tabs.versions })
+    screen.queryByRole("tab", { name: /Versions/ })
   ).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: copy.share })
   ).not.toBeInTheDocument();
 });
 
-test("a viewer sees the supporting files on the Contents tab", async () => {
+test("a viewer opens a supporting file on the Contents tab", async () => {
   open(
     detail({
       user_permission: "VIEWER",
       owner: { id: "other", email: "other@example.com" },
     }),
-    "/app/customize/skills/custom-1?tab=contents"
+    "/app/customize/skills/custom-1?tab=contents",
+    undefined,
+    {
+      "/api/plugins/custom-1/file?path=references%2Fguide.md": {
+        text: "Read the guide.",
+      },
+    }
   );
-  expect(
+  const user = setupUser();
+  await user.click(
     await screen.findByRole("button", { name: "references/guide.md" })
-  ).toBeVisible();
+  );
+  expect(await screen.findByText("Read the guide.")).toBeVisible();
 });
 
-test("a viewer who opens a Versions link sees Overview", async () => {
+test("a skill another user shared names the same source as its catalog section", async () => {
   open(
     detail({
       user_permission: "VIEWER",
       owner: { id: "other", email: "other@example.com" },
-    }),
-    "/app/customize/skills/custom-1?tab=versions"
+      marketplace: null,
+    })
   );
   expect(
-    await screen.findByRole("tab", { name: copy.tabs.overview })
-  ).toHaveAttribute("aria-selected", "true");
+    await screen.findByText(messages.customize.catalog.sections.organization)
+  ).toBeVisible();
 });
 
 test("an owner edits SKILL.md and removes a file, then saves one edit", async () => {
@@ -262,6 +557,130 @@ test("an owner edits SKILL.md and removes a file, then saves one edit", async ()
     instructions_markdown: "Write it.",
     base_version_id: "version-2",
   });
+});
+
+test("a dot on the Contents tab shows a publish request waits for review", async () => {
+  const owner = detail({ user_permission: "OWNER", pending_version_number: 2 });
+  mockFetch({
+    "/api/plugins/custom-1/edit": owner,
+    "/api/plugins": { builtins: [], customs: [owner] },
+    "/api/plugins/chat-skills": [],
+    "/api/plugins/users-over-limit": { users: [] },
+    "/api/plugins/custom-1/versions": [],
+  });
+  window.history.replaceState(null, "", "/app/customize/skills/custom-1");
+  render(<CustomizeSkillPage skillId="custom-1" />);
+
+  const contentsTab = await screen.findByRole("tab", { name: /^Contents/ });
+  expect(
+    within(contentsTab).getByRole("img", {
+      name: messages.skills.modals.share.pendingReview.title,
+    })
+  ).toBeInTheDocument();
+});
+
+test("a version the skill does not have shows an error, not the current contents", async () => {
+  ownerRoutes({
+    "/api/plugins/custom-1/versions": [
+      {
+        id: "version-2",
+        version_number: 2,
+        created_at: "2026-11-01T10:00:00Z",
+        created_by_email: "me@example.com",
+        is_current: true,
+        review_status: "draft",
+      },
+    ],
+  });
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/skills/custom-1?tab=contents&version=gone"
+  );
+  render(<CustomizeSkillPage skillId="custom-1" />);
+
+  expect(
+    await screen.findByText(
+      messages.skills.modals.versions.preview.loadError.title
+    )
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: copy.contents.edit })
+  ).not.toBeInTheDocument();
+});
+
+test("a stale list cannot show the current contents under another version", async () => {
+  // The cached list still marks version 1 current; the detail says 2.
+  ownerRoutes({
+    "/api/plugins/custom-1/versions": [
+      {
+        id: "version-1",
+        version_number: 1,
+        created_at: "2026-10-01T10:00:00Z",
+        created_by_email: "me@example.com",
+        is_current: true,
+        review_status: "draft",
+      },
+    ],
+    "/api/plugins/custom-1/versions/version-1": {
+      description: "The first description",
+      instructions_markdown: "# Report writer\n\nThe first instructions.",
+      files: [],
+      plugin: null,
+    },
+  });
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/skills/custom-1?tab=contents&version=version-1"
+  );
+  render(<CustomizeSkillPage skillId="custom-1" />);
+
+  expect(await screen.findByText("The first instructions.")).toBeVisible();
+  expect(screen.queryByText("Write the report.")).not.toBeInTheDocument();
+});
+
+test("selecting a version that a stale list marks current keeps its URL", async () => {
+  ownerRoutes({
+    "/api/plugins/custom-1/versions": [
+      {
+        id: "version-2",
+        version_number: 2,
+        created_at: "2026-11-01T10:00:00Z",
+        created_by_email: "me@example.com",
+        is_current: false,
+        review_status: "draft",
+      },
+      {
+        id: "version-1",
+        version_number: 1,
+        created_at: "2026-10-01T10:00:00Z",
+        created_by_email: "me@example.com",
+        is_current: true,
+        review_status: "draft",
+      },
+    ],
+    "/api/plugins/custom-1/versions/version-1": {
+      description: "The first description",
+      instructions_markdown: "# Report writer\n\nThe first instructions.",
+      files: [],
+      plugin: null,
+    },
+  });
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/skills/custom-1?tab=contents"
+  );
+  render(<CustomizeSkillPage skillId="custom-1" />);
+  const user = setupUser();
+  await user.click(
+    await screen.findByRole("button", { name: copy.contents.versionPicker })
+  );
+  await user.click(screen.getByRole("option", { name: /^v1/ }));
+
+  expect(await screen.findByText("The first instructions.")).toBeVisible();
+  expect(window.location.search).toBe("?tab=contents&version=version-1");
 });
 
 function ownerRoutes(extra: Record<string, unknown>) {
@@ -504,7 +923,7 @@ test("leaving edits by a tab asks first", async () => {
   expect(window.location.search).toBe("?edit=1");
 });
 
-test("leaving edits by the breadcrumb asks first", async () => {
+test("leaving edits by the title trail asks first", async () => {
   ownerRoutes({});
   window.history.replaceState(
     null,
@@ -513,7 +932,7 @@ test("leaving edits by the breadcrumb asks first", async () => {
   );
   render(<CustomizeSkillPage skillId="custom-1" />);
   const user = await editDescription("Changed.");
-  await user.click(screen.getByRole("link", { name: /^Back to Skills/ }));
+  await user.click(screen.getByRole("link", { name: "Skills" }));
 
   expect(await screen.findByRole("dialog")).toBeVisible();
   expect(window.location.pathname).toBe("/app/customize/skills/custom-1");
@@ -569,7 +988,7 @@ test("an admin who changes tabs stays on the admin skill page", async () => {
   );
 });
 
-test("a failed preview shows the error in Overview and in Contents", async () => {
+test("a failed preview shows the error in Contents", async () => {
   const viewer = detail({
     user_permission: "VIEWER",
     owner: { id: "other", email: "other@example.com" },
@@ -581,10 +1000,9 @@ test("a failed preview shows the error in Overview and in Contents", async () =>
   });
   window.history.replaceState(null, "", "/app/customize/skills/custom-1");
   render(<CustomizeSkillPage skillId="custom-1" />);
-  const user = setupUser();
-
-  expect(await screen.findByText(copy.contents.loadFailed)).toBeVisible();
-  await user.click(screen.getByRole("tab", { name: /^Contents/ }));
+  await setupUser().click(
+    await screen.findByRole("tab", { name: /^Contents/ })
+  );
   expect(await screen.findByText(copy.contents.loadFailed)).toBeVisible();
 });
 
@@ -608,22 +1026,23 @@ test("Install turns on an organization skill the user has not installed", async 
   ).toEqual({ enabled: true });
 });
 
-test("an owner restores a version from the Versions tab", async () => {
+test("Restore on an older version restores it and shows the new current version", async () => {
   const fetchMock = open(
     detail({
       user_permission: "OWNER",
       owner: { id: "user-me", email: "me@example.com" },
       current_version_id: "version-2",
       current_version_number: 2,
-    })
+    }),
+    "/app/customize/skills/custom-1?tab=contents&version=version-1"
   );
+  const success = jest.spyOn(toast, "success");
   const user = setupUser();
-  await user.click(
-    await screen.findByRole("tab", { name: copy.tabs.versions })
-  );
   await user.click(
     await screen.findByRole("button", { name: "Restore version 1" })
   );
+
+  await waitFor(() => expect(window.location.search).toBe("?tab=contents"));
   expect(
     requestBody(
       fetchMock,
@@ -631,6 +1050,330 @@ test("an owner restores a version from the Versions tab", async () => {
       "/api/plugins/custom-1/versions/version-1/restore"
     )
   ).toEqual({ base_version_id: "version-2" });
+  expect(success).toHaveBeenCalledWith("Restored version 1 as version 3.");
+  expect(screen.queryByText("Viewing version 1")).not.toBeInTheDocument();
+});
+
+test("a restore whose new contents fail to load stays on the older version", async () => {
+  const skill = detail({
+    user_permission: "OWNER",
+    owner: { id: "user-me", email: "me@example.com" },
+  });
+  let detailLoads = 0;
+  open(
+    skill,
+    "/app/customize/skills/custom-1?tab=contents&version=version-1",
+    undefined,
+    {
+      "/api/plugins/custom-1/edit": () =>
+        ++detailLoads === 1 ? skill : new Response("{}", { status: 500 }),
+    }
+  );
+  const failed = jest.spyOn(toast, "error");
+  const user = setupUser();
+  await user.click(
+    await screen.findByRole("button", { name: "Restore version 1" })
+  );
+
+  await waitFor(() =>
+    expect(failed).toHaveBeenCalledWith(copy.contents.loadFailed)
+  );
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Restore version 1" })
+    ).toBeEnabled()
+  );
+  expect(window.location.search).toBe("?tab=contents&version=version-1");
+  expect(screen.getByText("Viewing version 1")).toBeVisible();
+});
+
+test("versions that fail to load show an error and Retry on Contents", async () => {
+  open(
+    detail({
+      user_permission: "OWNER",
+      owner: { id: "user-me", email: "me@example.com" },
+    }),
+    "/app/customize/skills/custom-1?tab=contents",
+    undefined,
+    {
+      "/api/plugins/custom-1/versions": () =>
+        new Response("{}", { status: 500 }),
+    }
+  );
+
+  expect(
+    await screen.findByText(messages.skills.modals.versions.loadError.title)
+  ).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: copy.contents.retry })
+  ).toBeVisible();
+});
+
+test("a saved ?tab=versions link opens Contents", async () => {
+  open(
+    detail({
+      user_permission: "OWNER",
+      owner: { id: "user-me", email: "me@example.com" },
+    }),
+    "/app/customize/skills/custom-1?tab=versions"
+  );
+
+  expect(await screen.findByRole("tab", { name: /^Contents/ })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  );
+});
+
+test("Publish update shows beside the picker when the current version is unpublished", async () => {
+  const fetchMock = open(
+    detail({
+      user_permission: "OWNER",
+      owner: { id: "user-me", email: "me@example.com" },
+      current_version_id: "version-2",
+      current_version_number: 2,
+      published_version_number: 1,
+    }),
+    "/app/customize/skills/custom-1?tab=contents"
+  );
+  const user = setupUser();
+  const publishLabel = messages.skills.modals.versions.publishUpdate.label;
+  await user.click(await screen.findByRole("button", { name: publishLabel }));
+
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "POST", "/api/plugins/custom-1/publish")
+    ).toEqual({ base_version_id: "version-2" })
+  );
+
+  // Not on an older version.
+  await user.click(
+    screen.getByRole("button", { name: copy.contents.versionPicker })
+  );
+  await user.click(screen.getByRole("option", { name: /^v1/ }));
+  expect(await screen.findByText("Viewing version 1")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: publishLabel })
+  ).not.toBeInTheDocument();
+});
+
+test("Publish update publishes the version on show, not a newer one in the list", async () => {
+  const skill = detail({
+    user_permission: "OWNER",
+    owner: { id: "user-me", email: "me@example.com" },
+    current_version_id: "version-2",
+    current_version_number: 2,
+    published_version_number: 1,
+  });
+  const fetchMock = open(
+    skill,
+    "/app/customize/skills/custom-1?tab=contents",
+    undefined,
+    {
+      // Another editor saved version 3; the list has it, the page does not.
+      "/api/plugins/custom-1/versions": [
+        {
+          id: "version-3",
+          version_number: 3,
+          created_at: "2026-11-02T10:00:00Z",
+          created_by_email: "other@example.com",
+          is_current: true,
+          review_status: "draft",
+        },
+        {
+          id: "version-2",
+          version_number: 2,
+          created_at: "2026-11-01T10:00:00Z",
+          created_by_email: "me@example.com",
+          is_current: false,
+          review_status: "draft",
+        },
+      ],
+    }
+  );
+  const user = setupUser();
+  await user.click(
+    await screen.findByRole("button", {
+      name: messages.skills.modals.versions.publishUpdate.label,
+    })
+  );
+
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "POST", "/api/plugins/custom-1/publish")
+    ).toEqual({ base_version_id: "version-2" })
+  );
+});
+
+test("a built-in the deployment turned off shows why, not Always on", async () => {
+  const id = "999586e6-4424-4466-ae16-872be3c8b42b";
+  window.history.replaceState(null, "", `/app/customize/skills/${id}`);
+  mockFetch({
+    "/api/plugins": {
+      builtins: [
+        builtinFixture({
+          id,
+          name: "pptx",
+          is_available: false,
+          unavailable_reason: "Browser runtime is not enabled.",
+        }),
+      ],
+      customs: [],
+    },
+    [`/api/plugins/${id}/preview`]: {
+      source: "builtin",
+      id,
+      name: "pptx",
+      description: "Build PowerPoint decks.",
+      author_email: null,
+      instructions_markdown: "# pptx",
+      files: [],
+    },
+  });
+  render(<CustomizeSkillPage skillId={id} />);
+
+  expect(
+    await screen.findByText("Browser runtime is not enabled.")
+  ).toBeVisible();
+  expect(
+    screen.queryByText(messages.customize.catalog.state.alwaysOn)
+  ).not.toBeInTheDocument();
+});
+
+test("a current version waiting for review says so beside the picker", async () => {
+  open(
+    detail({
+      user_permission: "OWNER",
+      owner: { id: "user-me", email: "me@example.com" },
+      current_version_id: "version-2",
+      current_version_number: 2,
+      published_version_number: 1,
+      pending_version_number: 2,
+    }),
+    "/app/customize/skills/custom-1?tab=contents",
+    undefined,
+    {
+      "/api/plugins/custom-1/versions": [
+        {
+          id: "version-2",
+          version_number: 2,
+          created_at: "2026-11-01T10:00:00Z",
+          created_by_email: "me@example.com",
+          is_current: true,
+          review_status: "pending",
+        },
+        {
+          id: "version-1",
+          version_number: 1,
+          created_at: "2026-10-01T10:00:00Z",
+          created_by_email: "me@example.com",
+          is_current: false,
+          review_status: "published",
+        },
+      ],
+    }
+  );
+
+  expect(
+    await screen.findByText(
+      "An admin is reviewing v2. The organization keeps using v1 until the request is approved."
+    )
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", {
+      name: messages.skills.modals.versions.publishUpdate.label,
+    })
+  ).not.toBeInTheDocument();
+});
+
+test("a version saved after the one in review shows the review note and Publish update", async () => {
+  open(
+    detail({
+      user_permission: "OWNER",
+      owner: { id: "user-me", email: "me@example.com" },
+      current_version_id: "version-3",
+      current_version_number: 3,
+      published_version_number: 1,
+      pending_version_number: 2,
+    }),
+    "/app/customize/skills/custom-1?tab=contents",
+    undefined,
+    {
+      "/api/plugins/custom-1/versions": [
+        {
+          id: "version-3",
+          version_number: 3,
+          created_at: "2026-11-02T10:00:00Z",
+          created_by_email: "me@example.com",
+          is_current: true,
+          review_status: "draft",
+        },
+        {
+          id: "version-2",
+          version_number: 2,
+          created_at: "2026-11-01T10:00:00Z",
+          created_by_email: "me@example.com",
+          is_current: false,
+          review_status: "pending",
+        },
+      ],
+    }
+  );
+
+  expect(
+    await screen.findByText(
+      "An admin is reviewing v2. The organization keeps using v1 until the request is approved."
+    )
+  ).toBeVisible();
+  expect(
+    screen.getByRole("button", {
+      name: messages.skills.modals.versions.publishUpdate.label,
+    })
+  ).toBeVisible();
+});
+
+test("an editor who cannot publish is told who can, where Publish update would be", async () => {
+  open(
+    detail({
+      user_permission: "EDITOR",
+      owner: { id: "user-owner", email: "owner@example.com" },
+      current_version_id: "version-2",
+      current_version_number: 2,
+      published_version_number: 1,
+    }),
+    "/app/customize/skills/custom-1?tab=contents"
+  );
+
+  expect(
+    await screen.findByText(
+      messages.skills.modals.versions.publishUpdate.ownerOnly
+    )
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", {
+      name: messages.skills.modals.versions.publishUpdate.label,
+    })
+  ).not.toBeInTheDocument();
+});
+
+test("Publish update does not show when the current version is published", async () => {
+  open(
+    detail({
+      user_permission: "OWNER",
+      owner: { id: "user-me", email: "me@example.com" },
+      current_version_id: "version-2",
+      current_version_number: 2,
+      published_version_number: 2,
+    }),
+    "/app/customize/skills/custom-1?tab=contents"
+  );
+  expect(
+    await screen.findByRole("button", { name: copy.contents.versionPicker })
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", {
+      name: messages.skills.modals.versions.publishUpdate.label,
+    })
+  ).not.toBeInTheDocument();
 });
 
 test("a skill synced from GitHub offers no content changes, and says why", async () => {
@@ -670,11 +1413,17 @@ test("a skill synced from GitHub offers no content changes, and says why", async
     screen.queryByRole("button", { name: copy.menu })
   ).not.toBeInTheDocument();
 
-  await user.click(screen.getByRole("tab", { name: copy.tabs.versions }));
-  expect(await screen.findByText("Version 1")).toBeVisible();
+  await user.click(
+    screen.getByRole("button", { name: copy.contents.versionPicker })
+  );
+  await user.click(screen.getByRole("option", { name: /^v1/ }));
+  expect(await screen.findByText("Viewing version 1")).toBeVisible();
   expect(
     screen.queryByRole("button", { name: "Restore version 1" })
   ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: copy.contents.backToCurrent })
+  ).toBeVisible();
 });
 
 test("an uploaded plugin opens its admin plugin page without skill-only requests", async () => {
@@ -737,24 +1486,27 @@ test("a failed delete from Uninstall with an empty error message shows the fallb
   expect(window.location.pathname).toBe("/app/customize/skills/custom-1");
 });
 
-test("a skill that does not load says which skill keeps its name", async () => {
+test("an installed skill whose current version has errors says why it has no Uninstall", async () => {
   open(
     detail({
       user_permission: "VIEWER",
       owner: { id: "other", email: "other@example.com" },
-      name_in_use: {
-        name: "report-writer",
-        used_by_plugin: "report-writer",
-        used_by_source: "alice@acme.com",
-      },
+      enabled: true,
+      can_toggle: false,
+      is_valid: false,
     })
   );
 
+  const problem = messages.customize.detail.problem;
+  expect(await screen.findByText(problem.title)).toBeVisible();
   expect(
-    await screen.findByText(
-      "Not loaded: report-writer is already used by report-writer (alice@acme.com)"
+    screen.getByText(
+      "This skill's current version has errors. It does not run, and you cannot turn it on or off until its owner fixes it."
     )
   ).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: /^(Install|Uninstall)$/ })
+  ).not.toBeInTheDocument();
 });
 
 test("an owner can uninstall a skill that is not installed from the menu", async () => {
@@ -785,9 +1537,6 @@ test("an owner can uninstall a skill that is not installed from the menu", async
     })
   ).toBeVisible();
 });
-
-// ---------------------------------------------------------------------------
-// Install: optimistic state and rollback
 
 describe("Install", () => {
   const installCopy = messages.customize.skills.menu;

@@ -41,10 +41,6 @@ export class SettingsThirdPartyAccessPage {
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Navigation
-  // ---------------------------------------------------------------------------
-
   /** Open Settings from the user dropdown and switch to the 3rd Party Access tab. */
   async goto(): Promise<void> {
     await this.page.locator("#onyx-user-dropdown").click();
@@ -67,10 +63,6 @@ export class SettingsThirdPartyAccessPage {
     );
     await expect(this.accessTokensTitle).toBeVisible({ timeout: 10000 });
   }
-
-  // ---------------------------------------------------------------------------
-  // Create-token modal
-  // ---------------------------------------------------------------------------
 
   async openCreateModal(): Promise<void> {
     await this.newTokenButton.first().click();
@@ -121,10 +113,6 @@ export class SettingsThirdPartyAccessPage {
     await this.page.keyboard.press("Escape");
   }
 
-  // ---------------------------------------------------------------------------
-  // Token list
-  // ---------------------------------------------------------------------------
-
   async expectListed(name: string): Promise<void> {
     await expect(this.page.getByText(name).first()).toBeVisible({
       timeout: 5000,
@@ -142,10 +130,6 @@ export class SettingsThirdPartyAccessPage {
       timeout: 5000,
     });
   }
-
-  // ---------------------------------------------------------------------------
-  // Federated connectors
-  // ---------------------------------------------------------------------------
 
   async expectFederatedConnector(
     name: string,

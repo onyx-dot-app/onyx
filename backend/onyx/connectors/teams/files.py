@@ -111,7 +111,6 @@ class FileSource:
         # context queues requests on the instance, rebuilt after
         # _REST_CTX_MAX_AGE_S and freed with the thread.
         self._rest_contexts: threading.local = threading.local()
-        # Group expansions SharePoint resolves, shared across files.
         self._permission_cache = SharepointPermissionCache()
 
     def open(self, channel: ChannelRef) -> None:
@@ -199,7 +198,6 @@ class FileSource:
         except (
             ChannelFilesUnavailable,
             GraphRetriesExhausted,
-            # Covers the SharePoint SDK's ClientRequestException, its subclass.
             requests.RequestException,
             ValueError,
         ) as e:

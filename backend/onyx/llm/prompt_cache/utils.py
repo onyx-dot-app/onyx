@@ -61,19 +61,16 @@ def combine_messages_with_continuation(
         )
         return [*prefix_msgs[:-1], merged, *suffix_msgs[1:]]
 
-    # Append suffix content to last message of prefix
     result = list(prefix_msgs)
     last_msg = dict(result[-1])
     suffix_first = dict(suffix_msgs[0]) if suffix_msgs else {}
 
-    # Combine content
     if "content" in last_msg and "content" in suffix_first:
         if isinstance(last_msg["content"], str) and isinstance(
             suffix_first["content"], str
         ):
             last_msg["content"] = last_msg["content"] + suffix_first["content"]
         else:
-            # Handle list content (multimodal)
             prefix_content = (
                 last_msg["content"]
                 if isinstance(last_msg["content"], list)

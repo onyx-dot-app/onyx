@@ -14,7 +14,6 @@ class VertexCredentialsCache:
             raise ValueError("Need max_entries >= 1.")
         self._max_entries = max_entries
         self._entries: OrderedDict[str, VertexEmbeddingCredentials] = OrderedDict()
-        # One lock per key that a thread resolves now.
         self._resolving: dict[str, threading.Lock] = {}
         self._lock = threading.Lock()
 
@@ -26,7 +25,6 @@ class VertexCredentialsCache:
             if cached is not None:
                 return cached
             resolving = self._resolving.setdefault(key, threading.Lock())
-        # One thread resolves a key. The others wait here and use its result.
         with resolving:
             with self._lock:
                 cached = self._get_locked(key)

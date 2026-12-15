@@ -68,7 +68,6 @@ def test_a_pair_reports_only_the_groups_it_is_still_in(
                 role=ConnectorManageRole.EDITOR,
                 is_current=True,
             ),
-            # What an in-flight group update leaves behind.
             UserGroup__ConnectorCredentialPair(
                 user_group_id=left_group.id,
                 cc_pair_id=cc_pair.id,

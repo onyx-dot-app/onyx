@@ -48,6 +48,9 @@ NEXT_LOCALE_COOKIE_NAME = "NEXT_LOCALE"
 # PATCH /user/appearance and GET /me set it. Name must match
 # web/src/lib/appearance/preferences.ts.
 APPEARANCE_COOKIE_NAME = "onyx_appearance"
+# Holds the code from a Cloud sign-up link (`?signup_code=`) until the sign-up
+# ends. The Next proxy sets it. Name must match web/src/lib/auth/paths.ts.
+SIGNUP_CODE_COOKIE_NAME = "onyx_signup_code"
 
 # ID used in UserInfo API responses for anonymous users (not a UUID, just a string identifier)
 ANONYMOUS_USER_INFO_ID = "__anonymous_user__"
@@ -110,6 +113,7 @@ SLACK_SERVICE_ACCOUNT_EMAIL = (
 
 # Key-Value store keys
 KV_PASSWORD_AUTH_ENABLED_KEY = "password_auth_enabled_override"
+KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY = "default_password_lockdown_pending"
 KV_ALLOW_SAME_PROVIDER_SUBJECT_RELINK_KEY = (
     "allow_same_provider_subject_relink_override"
 )
@@ -132,6 +136,7 @@ KV_CC_PAIR_IDS_BACKFILL_PROGRESS_KEY = "opensearch_cc_pair_ids_backfill_progress
 KV_TABULAR_RECHUNK_PROGRESS_KEY = "tabular_rechunk_progress"
 KV_SUGGESTED_QUESTIONS_POOL_KEY = "suggested_questions_pool"
 KV_SUGGESTED_QUESTIONS_USER_KEY = "suggested_questions_user:{}"
+KV_PLAYGROUND_ONBOARDING_KEY = "playground_onboarding"
 
 # NOTE: we use this timeout / 4 in various places to refresh a lock
 # might be worth separating this timeout into separate timeouts for each situation
@@ -368,6 +373,7 @@ class DocumentSource(str, Enum):
     LUMAPPS = "lumapps"
     YOUTRACK = "youtrack"
     AZURE_DATALAKE = "azure_datalake"
+    SMB = "smb"
 
     # Special case just for integration tests
     MOCK_CONNECTOR = "mock_connector"
@@ -404,8 +410,13 @@ class NotificationType(str, Enum):
     SCHEDULED_TASK_FAILED = "scheduled_task_failed"
     SCHEDULED_TASK_AWAITING_APPROVAL = "scheduled_task_awaiting_approval"
     SCHEDULED_TASK_PRE_APPROVED_ACTION = "scheduled_task_pre_approved_action"
+    SCHEDULED_TASK_NEEDS_SIGN_IN = "scheduled_task_needs_sign_in"
+    SCHEDULED_TASK_INTEGRATION_REMOVED = "scheduled_task_integration_removed"
+    SCHEDULED_TASK_PAUSED = "scheduled_task_paused"
     # A critical issue on the OpenSearch cluster, for full admins.
     OPENSEARCH_CLUSTER_ISSUE = "opensearch_cluster_issue"
+    # An admin denied the user's request to publish a skill version.
+    SKILL_REVIEW_DENIED = "skill_review_denied"
 
 
 class BlobType(str, Enum):
@@ -562,6 +573,10 @@ class MilestoneRecordType(str, Enum):
     CREATED_ASSISTANT = "created_assistant"
     CREATED_ONYX_BOT = "created_onyx_bot"
     REQUESTED_CONNECTOR = "requested_connector"
+    # Playground usage limits (onyx/server/usage_limits.py): one event per
+    # refusal, and one the first time a tenant or user is refused in a period.
+    USAGE_LIMIT_REFUSED = "usage_limit_refused"
+    USAGE_LIMIT_ENTERED = "usage_limit_entered"
 
 
 class OnyxCeleryQueues:
@@ -579,6 +594,8 @@ class OnyxCeleryQueues:
     # Post-reindex old-index deletion (bounded delete_by_query drains; kept off the
     # shared cleanup lanes so a whale drain can't starve connector deletions)
     INDEX_RECLAIM = "index_reclaim"
+    # Deletes a playground tenant's data at the end of its trial.
+    TENANT_DELETE = "tenant_delete"
     # Heavy queue
     CONNECTOR_PRUNING = "connector_pruning"
     CONNECTOR_DOC_PERMISSIONS_SYNC = "connector_doc_permissions_sync"
@@ -634,6 +651,10 @@ class OnyxCeleryQueues:
     # entry expires, so it does not wait behind document sync.
     CHAT_COMPACTION = "chat_compaction"
 
+    # The daily memory consolidation of each user who chatted that day,
+    # consumed by the light worker. Each run is one model call.
+    MEMORY_DREAMING = "memory_dreaming"
+
 
 class OnyxCeleryWorker(StrEnum):
     """A Celery worker, named after its onyx.background.celery.versioned_apps
@@ -663,10 +684,12 @@ CELERY_WORKER_QUEUES: dict[OnyxCeleryWorker, tuple[str, ...]] = {
         OnyxCeleryQueues.CHECKPOINT_CLEANUP,
         OnyxCeleryQueues.INDEX_ATTEMPT_CLEANUP,
         OnyxCeleryQueues.INDEX_RECLAIM,
+        OnyxCeleryQueues.TENANT_DELETE,
         OnyxCeleryQueues.CHAT_TTL_DELETION,
         OnyxCeleryQueues.CAPABILITY_CHECKS_DRAFT,
         OnyxCeleryQueues.SUGGESTED_QUESTIONS,
         OnyxCeleryQueues.CHAT_COMPACTION,
+        OnyxCeleryQueues.MEMORY_DREAMING,
     ),
     OnyxCeleryWorker.HEAVY: (
         OnyxCeleryQueues.CONNECTOR_PRUNING,
@@ -706,6 +729,9 @@ class OnyxRedisLocks:
     CHECK_INDEX_ATTEMPT_CLEANUP_BEAT_LOCK = "da_lock:check_index_attempt_cleanup_beat"
     CHECK_OLD_INDEX_RECLAIM_BEAT_LOCK = "da_lock:check_old_index_reclaim_beat"
     OLD_INDEX_RECLAIM_LOCK_PREFIX = "da_lock:old_index_reclaim"
+    # Both live in the cloud namespace: the delete empties the tenant's own.
+    TENANT_DELETE_LOCK_PREFIX = "da_lock:tenant_delete"
+    TENANT_SCHEMA_DROP_LOCK = "da_lock:tenant_schema_drop"
     CHECK_CONNECTOR_DOC_PERMISSIONS_SYNC_BEAT_LOCK = (
         "da_lock:check_connector_doc_permissions_sync_beat"
     )
@@ -811,6 +837,7 @@ class OnyxCeleryTask:
     CLOUD_CHECK_AVAILABLE_TENANTS = (
         f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_check_available_tenants"
     )
+    CLOUD_DECOMMISSION_TENANT = f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_decommission_tenant"
     CLOUD_MONITOR_CELERY_PIDBOX = (
         f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_monitor_celery_pidbox"
     )
@@ -835,6 +862,10 @@ class OnyxCeleryTask:
 
     # Chat compaction before the prompt cache expires
     COMPACT_CHAT_BEFORE_CACHE_EXPIRY = "compact_chat_before_cache_expiry"
+
+    # Daily memory consolidation ("dreaming")
+    CHECK_FOR_MEMORY_DREAMING = "check_for_memory_dreaming"
+    DREAM_USER_MEMORY = "dream_user_memory"
 
     # Playground suggested questions
     GENERATE_SUGGESTED_QUESTIONS_POOL = "generate_suggested_questions_pool"
@@ -862,11 +893,13 @@ class OnyxCeleryTask:
     CLEANUP_INDEX_ATTEMPT = "cleanup_index_attempt"
 
     CLEANUP_OAUTH_PROVIDER_GRANTS = "cleanup_oauth_provider_grants"
+    CHECK_FOR_UNWRITTEN_API_ACTIONS = "check_for_unwritten_api_actions"
     CLEANUP_OAUTH_PROVIDER_CLIENTS = "cleanup_oauth_provider_clients"
 
     # Old-index reclamation (post-reindex deletion of the now-PAST index)
     CHECK_FOR_OLD_INDEX_RECLAIM = "check_for_old_index_reclaim"
     RUN_OLD_INDEX_RECLAIM = "run_old_index_reclaim"
+    DELETE_TENANT_DATA = "delete_tenant_data"
 
     MONITOR_CELERY_QUEUES = "monitor_celery_queues"
     MONITOR_OPENSEARCH_RESOURCES = "monitor_opensearch_resources"
@@ -940,6 +973,7 @@ class OnyxCeleryTask:
     STOP_IDLE_HARNESS_CONTAINER = "stop_idle_harness_container"
     SCALE_SANDBOX_FC_NODE_DEMAND = "scale_sandbox_fc_node_demand"
     SYNC_MARKETPLACE = "sync_marketplace"
+    SYNC_DUE_MARKETPLACES = "sync_due_marketplaces"
 
     # Scheduled tasks (Craft)
     SCHEDULED_TASKS_DISPATCH_DUE = "scheduled_tasks_dispatch_due"
@@ -1035,6 +1069,7 @@ DocumentSourceDescription: dict[DocumentSource, str] = {
     DocumentSource.LUMAPPS: "Intranet pages, news, and content",
     DocumentSource.YOUTRACK: "Issues and project tracking",
     DocumentSource.AZURE_DATALAKE: "Files in Azure Data Lake Storage containers",
+    DocumentSource.SMB: "Files on Windows file shares (SMB)",
 }
 
 # Prefix of the file id of a query-history report in the file store.

@@ -29,7 +29,6 @@ export const RIGHT_PANEL_SOURCES_TAB = "sources";
 export const RIGHT_PANEL_BROWSER_TAB = "browser";
 const FILE_TAB_PREFIX = "file:";
 const DOCUMENT_TAB_PREFIX = "document:";
-// Session storage of each chat's panel and the answer its Sources show.
 export const CHAT_PANEL_STORAGE_PREFIX = "onyx:chat:output-panel:v1:";
 
 /** The tab ID of a published file's artifact. */
@@ -53,7 +52,6 @@ function isFilesTab(tabId: string): boolean {
  */
 export interface ChatFileTab {
   file: PublishedFile;
-  // Opened on an older version, from its reply card
   pinned: boolean;
 }
 
@@ -98,7 +96,6 @@ export interface ChatRightPanelState {
   // The Files list and the open content tabs by most recent use. It picks the
   // tab after a closed one, and the tab that the panel toggle shows again.
   history: string[];
-  // The panel's share of the workspace at medium size
   proportion: number;
   search: string;
   // The Sources search and filters: the connectors shown (all when empty)
@@ -106,7 +103,6 @@ export interface ChatRightPanelState {
   sourcesSearch: string;
   sourcesConnectors: string[];
   sourcesUpdated: TimeFilter | null;
-  // Files the user has seen
   seenFileIds: string[];
   // Whether the panel has shown files yet. The files listed then count as
   // seen; files published later are new until opened.
@@ -135,13 +131,8 @@ export type ChatRightPanelAction =
   | { type: "openBrowser" }
   // Opens the browser, which already has pages, and shows it on `show`
   | { type: "resumeBrowser"; show: boolean }
-  // Shows the panel on its last shown Files tab: the list or an open file or
-  // document
   | { type: "showFiles" }
-  // Opens a file in its artifact's tab, pinned to its version or following
-  // the newest
   | ({ type: "openFile" } & ChatFileTab)
-  // Opens a document's preview in its own tab
   | ({ type: "openDocument" } & ChatDocumentTab)
   // Closes a tab. A closed active tab gives way to the last shown Files tab,
   // else its neighbor; without one, the panel closes.
@@ -150,7 +141,6 @@ export type ChatRightPanelAction =
   // tab does
   | { type: "reorderTab"; tabId: string; overTabId: string }
   | { type: "closePanel" }
-  // Closes the Sources tab, and the panel when Sources is the active tab
   | { type: "hideSources" }
   | { type: "setMode"; mode: Exclude<OutputPanelMode, "closed"> }
   | { type: "setProportion"; proportion: number }
@@ -158,11 +148,9 @@ export type ChatRightPanelAction =
   | { type: "setSourcesSearch"; search: string }
   | { type: "setSourcesConnectors"; connectors: string[] }
   | { type: "setSourcesUpdated"; updated: TimeFilter | null }
-  // Another answer's sources: the search and filters start over
   | { type: "resetSourcesFilters" }
   // The panel shows files for the first time: the listed ones count as seen
   | { type: "initializeSeen"; fileIds: string[] }
-  // The panel shows a file, such as a new version in its open tab
   | { type: "markSeen"; fileId: string };
 
 /** Opens `target` at the end, unless it is open, and shows it. */
@@ -187,7 +175,6 @@ function activate(
   return {
     ...state,
     mode,
-    // An open artifact's tab takes the version that opens it
     tabs:
       typeof target === "string"
         ? opened.tabs
@@ -240,14 +227,12 @@ export function rightPanelReducer(
         : resumed;
     }
     case "showFiles":
-      // The history leads with the active tab when it is a Files tab
       return activate(
         state,
         openTab(state.history[0]) ?? RIGHT_PANEL_FILES_TAB
       );
     case "openFile": {
       const seen = markSeen(state, [action.file.file_id]);
-      // A file that opens the panel opens its Files list too
       return activate(
         open || seen.tabs.includes(RIGHT_PANEL_FILES_TAB)
           ? seen
@@ -341,7 +326,6 @@ export function rightPanelReducer(
   }
 }
 
-// A file tab in session storage
 const storedFileTabSchema = yup.object({
   pinned: yup.boolean().defined(),
   file: yup
@@ -361,7 +345,6 @@ const storedFileTabSchema = yup.object({
     .defined(),
 });
 
-// A document tab in session storage
 const storedDocumentTabSchema = yup.object({
   document: yup
     .object({
@@ -372,7 +355,6 @@ const storedDocumentTabSchema = yup.object({
     .defined(),
 });
 
-// The saved message ID of the answer whose sources the Sources tab shows
 export const storedSourcesMessageSchema = yup.object({
   sourcesMessageId: yup.number().integer().defined(),
 });

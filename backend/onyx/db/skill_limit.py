@@ -27,7 +27,6 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.skills import limits
 from onyx.skills.built_in import built_in_skills_usage
 from onyx.skills.models import SkillLimitRefusal, SkillUsage, UserPastWriteLimit
-from onyx.skills.naming import name_custom_skills
 
 _MB = 1024 * 1024
 
@@ -64,27 +63,16 @@ def skill_limit_error(usage: SkillUsage) -> OnyxError:
 
 
 def skill_usage_by_user(states: Iterable[UserPluginState]) -> dict[UUID, SkillUsage]:
-    """Usage of the plugins each user can run. A plugin none of whose skills
-    loads, because other skills keep their names (``name_custom_skills``),
-    does not count. A version with no recorded size counts as 0. Built-in
-    skills are not plugins and are not counted."""
-    by_user: dict[UUID, list[UserPluginState]] = {}
-    for state in states:
-        if state.can_run:
-            by_user.setdefault(state.user_id, []).append(state)
+    """Usage of the plugins each user can run that have a skill: each of
+    them loads (``name_custom_skills`` gives every skill a name). A version
+    with no recorded size counts as 0. Built-in skills are not plugins and
+    are not counted."""
     usage: dict[UUID, SkillUsage] = {}
-    for user_id, user_states in by_user.items():
-        loaded = {
-            plugin_id for plugin_id, _ in name_custom_skills(user_states).addresses
-        }
-        usage[user_id] = sum(
-            (
+    for state in states:
+        if state.can_run and state.skill_paths:
+            usage[state.user_id] = usage.get(state.user_id, SkillUsage()) + (
                 state.usage or SkillUsage()
-                for state in user_states
-                if state.plugin_id in loaded
-            ),
-            SkillUsage(),
-        )
+            )
     return usage
 
 

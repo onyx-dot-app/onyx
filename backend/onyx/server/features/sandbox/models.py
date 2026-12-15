@@ -1,5 +1,6 @@
 """Pydantic models for sandbox module communication."""
 
+from datetime import datetime
 from enum import Enum
 from typing import Literal, TypeAlias
 from uuid import UUID
@@ -8,7 +9,6 @@ from pydantic import BaseModel, ConfigDict
 
 FileSet: TypeAlias = dict[str, bytes]
 
-# Parent of each chat session's working directory in the sandbox.
 SESSION_WORKSPACE_ROOT = "/home/onyx/workspaces"
 
 
@@ -29,9 +29,6 @@ def chat_skill_folder(folder: str) -> str:
 class SandboxProvisionContentionError(Exception):
     """Another provisioner holds this sandbox's provisioning lock. Retryable:
     the lifecycle layer records the attempt FAILED and the caller re-reserves."""
-
-
-# Harness sandboxes (harness_base.HarnessSandbox).
 
 
 class HarnessSandboxKey(BaseModel):
@@ -94,17 +91,13 @@ class SandboxPathInfo(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # The entry itself exists, a broken link included.
     exists: bool
     is_link: bool
-    # A link's stored target, as text.
     link_target: str | None
     # What the path names through its links; None when it names nothing
     # (missing or a broken link) or with `error`.
     type: SandboxFileType | None
-    # Permission bits (mode & 0o777) of what the path names.
     mode: int | None
-    # Equal for two paths that name one file.
     identity: tuple[int, int] | None
     # Why the path names nothing, other than a missing file: a link leads
     # out of the session directory, the links loop, or another error.
@@ -119,8 +112,22 @@ class ExecOutputDelta(BaseModel):
     text: str
 
 
-# How a command ended.
 ExecCompletionName = Literal["exited", "signaled", "canceled", "deadline_exceeded"]
+
+
+class HookCommandResult(BaseModel):
+    """The end of a plugin hook command (``HarnessSandbox.run_hook_command``).
+    stdout and stderr are kept apart, each cut at the call's byte limit."""
+
+    model_config = ConfigDict(frozen=True)
+
+    completion: ExecCompletionName
+    # Set when the command exited; None when it was signaled, canceled or
+    # ran past its timeout.
+    exit_code: int | None
+    stdout: str
+    stderr: str
+    truncated: bool
 
 
 class ExecCommandResult(BaseModel):
@@ -134,7 +141,6 @@ class ExecCommandResult(BaseModel):
     head: str
     tail: str
     omitted_chars: int
-    # Set while the command runs: pass it to write_stdin.
     session_id: str | None
     # Set when the command exited. None while it runs, or when a signal,
     # an interrupt or its deadline ended it.
@@ -168,3 +174,14 @@ class TenantSandboxPlan(BaseModel):
     tier: SandboxTier
     # The subscription's seats; None when unknown (no billing).
     seats: int | None = None
+
+
+class RunningSandbox(BaseModel):
+    """One running sandbox instance that a metering pass saw."""
+
+    model_config = ConfigDict(frozen=True)
+
+    tenant_id: str
+    # Unique for this run of the VM or container; a restart gets a new key.
+    instance_key: str
+    started_at: datetime | None

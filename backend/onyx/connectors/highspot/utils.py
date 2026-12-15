@@ -11,7 +11,6 @@ from onyx.utils.url import validate_outbound_http_url
 
 logger = setup_logger()
 
-# Constants
 WEB_CONNECTOR_MAX_SCROLL_ATTEMPTS = 20
 JAVASCRIPT_DISABLED_MESSAGE = "You have JavaScript disabled in your browser"
 DEFAULT_TIMEOUT = 60000  # 60 seconds

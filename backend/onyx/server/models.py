@@ -144,7 +144,6 @@ class Allowance(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # NO_LIMIT for unlimited, 0 for nothing allowed.
     limit: int
     scope: LimitScope = LimitScope.TENANT
     measure: LimitMeasure = LimitMeasure.COUNTER
@@ -166,7 +165,6 @@ class Allowance(BaseModel):
             if self.scope == LimitScope.USER:
                 raise ValueError("A counter counts a whole tenant, not one user")
         if self.measure == LimitMeasure.DERIVED and self.window is not None:
-            # A derived count covers all rows: on the playground, the trial.
             raise ValueError("A derived allowance cannot have a window yet")
         return self
 
@@ -178,3 +176,31 @@ class LimitPolicy(BaseModel):
 
     name: LimitPolicyName
     allowances: dict[UsageType, Allowance]
+
+
+class CapUsage(BaseModel):
+    """One playground cap as it applies to the tenant, with what is used."""
+
+    used: int
+    limit: int
+
+
+class PlaygroundCaps(BaseModel):
+    """The playground's caps for the admin pages that show them before they
+    are hit. Every field is None off the playground."""
+
+    connectors: CapUsage | None = None
+    # Pages a web connector's sitemap may list.
+    sitemap_pages: int | None = None
+    # Megabytes one file uploaded to a File connector may have.
+    connector_file_mb: int | None = None
+    mcp_servers: CapUsage | None = None
+    custom_apis: CapUsage | None = None
+
+
+class TrialDates(BaseModel):
+    """A playground trial's end, and the end of the read-only week after it,
+    when the tenant's data is deleted. None when not known."""
+
+    end: datetime.datetime | None = None
+    delete_at: datetime.datetime | None = None

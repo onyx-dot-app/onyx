@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// newRepo builds a temp directory holding the paths a caller might name, so
-// Resolve's existence checks have something real to stat.
 func newRepo(t *testing.T, paths ...string) string {
 	t.Helper()
 	root := t.TempDir()

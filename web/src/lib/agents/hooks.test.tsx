@@ -12,6 +12,7 @@ const agents = [
 ] as unknown as MinimalAgent[];
 
 jest.mock("swr", () => ({
+  ...jest.requireActual<typeof import("swr")>("swr"),
   __esModule: true,
   default: () => ({
     data: agents,

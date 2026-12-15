@@ -67,7 +67,6 @@ class RedisConnectorDelete:
         self.redis.delete(self.taskset_key)
 
     def get_remaining(self) -> int:
-        # todo: move into fence
         return self.redis.scard(self.taskset_key)
 
     @property
@@ -76,7 +75,6 @@ class RedisConnectorDelete:
 
     @property
     def payload(self) -> RedisConnectorDeletePayload | None:
-        # read related data and evaluate/print task progress
         fence_bytes = cast(bytes, self.redis.get(self.fence_key))
         if fence_bytes is None:
             return None

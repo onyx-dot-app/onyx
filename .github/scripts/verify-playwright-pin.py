@@ -109,6 +109,10 @@ def verify(base: str, head: str) -> None:
         tomllib.loads(read(ancestor, "uv.lock")),
         tomllib.loads(read(head, "uv.lock")),
     )
+    # uv can reorder the same environment markers when it resolves a new pin.
+    for lock in (old_lock, new_lock):
+        if "resolution-markers" in lock:
+            lock["resolution-markers"].sort()
     old_packages, new_packages = packages(old_lock), packages(new_lock)
     closure = playwright_closure(old_packages) | playwright_closure(new_packages)
     if {k: v for k, v in old_lock.items() if k != "package"} != {

@@ -25,6 +25,7 @@ from onyx.db.integration_connection import (
 )
 from onyx.db.models import OAuthAccount, User
 from onyx.integrations.connection_models import (
+    ONYX_LOGIN_UNAVAILABLE_REASON,
     ConnectionSecret,
     ConnectionState,
 )
@@ -221,10 +222,8 @@ def test_onyx_login_uses_and_refreshes_login_token(
         assert render_headers(integration.header_template, resolved.secret) == {
             "Authorization": "Bearer login-token"
         }
-        # No row: onyx_login stores nothing.
         assert get_connection(db_session, integration.id, user.id) is None
 
-        # Near expiry: refreshed with no web request.
         account.expires_at = now + 10
         db_session.commit()
         name = integration.name
@@ -258,7 +257,6 @@ def test_onyx_login_uses_and_refreshes_login_token(
         assert refresh_call.await_count == 1
         assert resolved.secret is not None
         assert resolved.secret.access_token == "refreshed-login"
-        # The refresh does not commit the work of the caller.
         db_session.rollback()
         assert integration.name == name
         db_session.refresh(account)
@@ -446,6 +444,7 @@ def test_onyx_login_status_of_an_expired_token_without_refresh_needs_reconnect(
         result = expect_problem(resolve_connection(integration, user, db_session))
 
         assert result.code is ConnectionState.NEEDS_RECONNECT
+        assert result.reason == ONYX_LOGIN_UNAVAILABLE_REASON
         assert (status.state, status.reason) == (result.code, result.reason)
     finally:
         db_session.rollback()
@@ -468,6 +467,7 @@ def test_onyx_login_without_a_login_account_is_not_connected(
 
     result = expect_problem(resolve_connection(integration, user, db_session))
     assert result.code is ConnectionState.NOT_CONNECTED
+    assert result.reason == ONYX_LOGIN_UNAVAILABLE_REASON
     status = integration_status(integration, user, db_session)
     assert (status.state, status.reason) == (result.code, result.reason)
 

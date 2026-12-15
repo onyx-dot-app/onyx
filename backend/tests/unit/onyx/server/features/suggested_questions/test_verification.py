@@ -72,7 +72,6 @@ def test_keeps_questions_whose_document_is_in_the_top_three(
     searches: dict[str, Any],
 ) -> None:
     searches["results"] = {
-        # Repeated chunks of one document count once.
         "first?": ["a", "a", "other"],
         "third?": ["x", "x", "y", "c", "z"],
         "fourth?": ["x", "y", "z", "d"],

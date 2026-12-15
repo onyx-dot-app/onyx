@@ -70,7 +70,6 @@ def test_no_write_that_fits_deletes_nothing() -> None:
 
 
 def test_a_rewritten_path_counts_once() -> None:
-    # A file whose listed copy has another size is replaced, not added.
     held = {"attachments/search/same": _entry("same", 3, 60)}
     protected = {"attachments/search/same"}
     assert _evictions(held, {}, [_write("same", 10)], protected) == (

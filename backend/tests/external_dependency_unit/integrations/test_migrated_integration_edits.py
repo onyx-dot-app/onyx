@@ -18,7 +18,6 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import (
-    ExternalAppType,
     IntegrationAuthMethod,
     IntegrationAuthMode,
     IntegrationConnectionStatus,
@@ -43,10 +42,10 @@ from onyx.server.features.integrations.models import (
     OpenApiConfigInput,
     OpenApiConfigView,
 )
+from onyx.server.features.mcp.models import MCPToolListing
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
     give_access,
-    make_app_integration,
     make_mcp_integration,
     make_openapi_integration,
 )
@@ -66,7 +65,6 @@ MCP_URL = "https://legacy-mcp.example.test/mcp"
 @dataclass
 class Seeded:
     integration: Integration
-    # Whose call the chat tool and the proxy resolve.
     caller: User
     headers: dict[str, str]
 
@@ -199,7 +197,6 @@ def _mcp_shared_key(db_session: Session, member: User) -> Seeded:
 
 
 def _mcp_individual_key(db_session: Session, member: User) -> Seeded:
-    # The app step of the migration copies the template and its fields.
     integration, _ = make_mcp_integration(
         db_session,
         server_url=MCP_URL,
@@ -281,92 +278,6 @@ def _mcp_oauth(db_session: Session, member: User) -> Seeded:
     return Seeded(integration, member, {"Authorization": "Bearer a1"})
 
 
-def _preset(db_session: Session, member: User) -> Seeded:
-    integration, _ = make_app_integration(
-        db_session,
-        app_type=ExternalAppType.ZENDESK,
-        auth_mode=IntegrationAuthMode.INDIVIDUAL,
-        auth_method=IntegrationAuthMethod.OAUTH2,
-        header_template={"Authorization": "Bearer {access_token}"},
-        oauth_client=new_oauth_client(
-            IntegrationOAuthProviderMode.PRESET,
-            registration={
-                "client_id": "zd-client",
-                "client_secret": "zd-secret",
-                "subdomain": "acme",
-            },
-        ),
-    )
-    oauth_client = db_session.scalar(
-        select(IntegrationOAuthClient).where(
-            IntegrationOAuthClient.integration_id == integration.id
-        )
-    )
-    assert oauth_client is not None
-    oauth_client.legacy_format = IntegrationLegacyFormat.EXTERNAL_APP_ORG.value
-    db_session.commit()
-    _seed_connection(
-        db_session,
-        integration,
-        member.id,
-        IntegrationLegacyFormat.EXTERNAL_APP_USER,
-        {
-            "access_token": "zd-access",
-            "refresh_token": "zd-refresh",
-            "token_type": "Bearer",
-            "expires_at": datetime.fromtimestamp(_future(), timezone.utc).isoformat(),
-        },
-    )
-    return Seeded(integration, member, {"Authorization": "Bearer zd-access"})
-
-
-def _custom_shared(db_session: Session, member: User) -> Seeded:
-    template = {"X-Key": "{api_key}"}
-    integration, _ = make_app_integration(
-        db_session,
-        upstream_url_patterns=["https://api.legacy-custom.example.com/*"],
-        auth_template=dict(template),
-        auth_mode=IntegrationAuthMode.SHARED,
-        auth_method=IntegrationAuthMethod.API_KEY,
-        header_template=dict(template),
-    )
-    _seed_connection(
-        db_session,
-        integration,
-        None,
-        IntegrationLegacyFormat.EXTERNAL_APP_ORG,
-        {"api_key": "org-key"},
-    )
-    return Seeded(integration, member, {"X-Key": "org-key"})
-
-
-def _custom_individual(db_session: Session, member: User) -> Seeded:
-    template = {"X-Key": "{api_key}", "X-Region": "{region}"}
-    integration, _ = make_app_integration(
-        db_session,
-        upstream_url_patterns=["https://api.legacy-custom.example.com/*"],
-        auth_template=dict(template),
-        auth_mode=IntegrationAuthMode.INDIVIDUAL,
-        auth_method=IntegrationAuthMethod.API_KEY,
-        header_template=dict(template),
-    )
-    _seed_connection(
-        db_session,
-        integration,
-        None,
-        IntegrationLegacyFormat.EXTERNAL_APP_ORG,
-        {"api_key": "org-key", "region": "eu"},
-    )
-    _seed_connection(
-        db_session,
-        integration,
-        member.id,
-        IntegrationLegacyFormat.EXTERNAL_APP_USER,
-        {"api_key": "user-key", "region": "us"},
-    )
-    return Seeded(integration, member, {"X-Key": "user-key", "X-Region": "us"})
-
-
 SEEDS: dict[str, Callable[[Session, User], Seeded]] = {
     "rest_tool_headers": _rest_tool_headers,
     "rest_passthrough": _rest_passthrough,
@@ -374,9 +285,6 @@ SEEDS: dict[str, Callable[[Session, User], Seeded]] = {
     "mcp_shared_key": _mcp_shared_key,
     "mcp_individual_key": _mcp_individual_key,
     "mcp_oauth": _mcp_oauth,
-    "preset": _preset,
-    "custom_shared": _custom_shared,
-    "custom_individual": _custom_individual,
 }
 
 
@@ -486,14 +394,10 @@ def test_an_edit_keeps_the_migrated_credential(
     admin_api.get_integration_admin(integration_id, admin, db_session)
 
 
-@pytest.mark.parametrize("seed", ["mcp_individual_key", "custom_individual"])
 def test_a_member_connect_and_disconnect_keep_the_migrated_credentials(
-    db_session: Session,
-    member: User,
-    make_test_user: MakeTestUser,
-    seed: str,
+    db_session: Session, member: User, make_test_user: MakeTestUser
 ) -> None:
-    seeded = _seed(db_session, seed, member)
+    seeded = _seed(db_session, "mcp_individual_key", member)
     integration_id = seeded.integration.id
     secrets = _secrets(db_session, integration_id)
     other = make_test_user("medit-other")
@@ -501,7 +405,8 @@ def test_a_member_connect_and_disconnect_keep_the_migrated_credentials(
     fields = {field.key: f"new-{field.key}" for field in detail.credential_fields}
 
     with patch(
-        "onyx.integrations.kinds.mcp_server.discover_mcp_tools", return_value=[]
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
     ):
         status = api.save_member_connection(
             integration_id, ConnectionFieldsRequest(fields=fields), other, db_session

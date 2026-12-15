@@ -171,7 +171,6 @@ func retryable(err error) bool {
 	if terr, ok := errors.AsType[*transport.Error](err); ok {
 		return terr.StatusCode == 429 || terr.StatusCode >= 500
 	}
-	// A transport-level failure (DNS, TLS, connection reset) carries no status.
 	return true
 }
 

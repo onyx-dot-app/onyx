@@ -25,6 +25,7 @@ import {
   writesAnswer,
 } from "@/lib/chat/settleChatSession";
 import {
+  NO_LOCAL_DECISIONS,
   readWaitingToolRequests,
   useToolRequestUi,
 } from "@/lib/chat/toolApprovals";
@@ -78,7 +79,8 @@ async function waitFor(assertion: () => void, timeoutMs = 3000) {
 
 function waitingApprovalIds(): string[] {
   return readWaitingToolRequests(
-    useChatSessionStore.getState().sessions.get("session")!.messageTree
+    useChatSessionStore.getState().sessions.get("session")!.messageTree,
+    NO_LOCAL_DECISIONS
   ).flatMap((item) =>
     item.kind === "approval" ? [item.request.approval_id] : []
   );
@@ -91,7 +93,7 @@ function approvalRequest(approvalId: string, modelIndex?: number): Packet {
       type: "tool_approval_request",
       approval_id: approvalId,
       tool_call_id: "call",
-      tool_name: "mcp__3__github__create_issue",
+      tool_name: "mcp__github__create_issue",
       display_name: "Create issue",
       arguments: {},
       agent_name: null,
@@ -140,6 +142,7 @@ function savedMessage(
     is_agentic: null,
     preferred_response_id: null,
     model_display_name: null,
+    is_multi_model_response: false,
     error: null,
   };
 }
@@ -891,7 +894,6 @@ describe("with stubbed server checks", () => {
       yield { stream_id: 995, next_cursor: 0, replay_complete: false };
       throw new TypeError("network error");
     });
-    // The continuation ended on the server.
     jest
       .spyOn(global, "fetch")
       .mockImplementation(async () =>
@@ -975,7 +977,6 @@ describe("with stubbed server checks", () => {
           .messageTree.get(2)?.packets
       ).toEqual([continued])
     );
-    // The idle snapshot still shows the answer waiting.
     jest.mocked(processRawChatHistory).mockReturnValue(new Map([[2, answer]]));
     page.resolve(savedSession([], null));
     await refresh;
@@ -1069,7 +1070,6 @@ describe("with stubbed server checks", () => {
     });
     jest
       .mocked(processRawChatHistory)
-      // The latest page no longer holds the older answer.
       .mockReturnValueOnce(
         new Map([
           [4, { ...message(4, "assistant", "Next answer"), messageId: 87 }],
@@ -1387,11 +1387,16 @@ describe("with a scripted fetch", () => {
   test("refresh replays a running multi-model turn into each answer", async () => {
     const raw = [
       savedMessage(1, "user", "Question"),
-      { ...savedMessage(2, "assistant", ""), model_display_name: "First" },
+      {
+        ...savedMessage(2, "assistant", ""),
+        model_display_name: "First",
+        is_multi_model_response: true,
+      },
       {
         ...savedMessage(3, "assistant", ""),
         parent_message: 1,
         model_display_name: "Second",
+        is_multi_model_response: true,
       },
     ];
     // The stream ID is not a message ID; the answers come from its rows.
@@ -1412,7 +1417,7 @@ describe("with a scripted fetch", () => {
         type: "tool_approval_request",
         approval_id: `approval-${modelIndex}`,
         tool_call_id: "call",
-        tool_name: "mcp__3__github__create_issue",
+        tool_name: "mcp__github__create_issue",
         display_name: "Create issue",
         arguments: {},
         agent_name: null,
@@ -1494,7 +1499,6 @@ describe("with a scripted fetch", () => {
         yield delta("Not acknowledged");
         yield approvalRequest("approval");
         yield { stream_id: 22, next_cursor: 3, replay_complete: true };
-        // The run waits for the decision.
         await new Promise<never>(() => {});
       });
     const controller = useChatSessionStore
@@ -1643,7 +1647,6 @@ describe("with a scripted fetch", () => {
         await new Promise<never>(() => {});
       });
 
-      // A continuation stream ID is not a message ID.
       followChatStream("session", stream(900, [82]), errorMessage);
 
       const session = () =>
@@ -1823,67 +1826,92 @@ describe("with a scripted fetch", () => {
     ]);
   });
 
-  test("a live browser_open start on a followed stream shows the Browser tab; a replayed one does not", async () => {
-    const raw = [
-      { ...savedMessage(631, "user", "Question"), latest_child_message: 632 },
-      savedMessage(632, "assistant", ""),
-    ];
-    const tree = processRawChatHistory(raw, [[]]);
-    useChatSessionStore.setState({ currentSessionId: "session" });
-    useChatSessionStore.getState().updateSessionData("session", {
-      chatState: "streaming",
-      messageTree: tree,
-    });
-    jest
-      .spyOn(global, "fetch")
-      .mockImplementation(() => new Promise<Response>(() => {}));
-    const browserOpen: Packet = {
-      placement: { turn_index: 0 },
-      obj: {
-        type: "custom_tool_start",
-        tool_name: "browser_open",
-        display_name: "Open browser",
-      },
-    };
-    let goLive: () => void = () => undefined;
-    const live = new Promise<void>((resolve) => {
-      goLive = resolve;
-    });
-    jest.mocked(resumeStream).mockImplementation(async function* () {
-      yield { stream_id: 632, next_cursor: 0, replay_complete: false };
-      yield browserOpen;
-      yield { stream_id: 632, next_cursor: 1, replay_complete: true };
-      await live;
-      yield browserOpen;
-      yield { stream_id: 632, next_cursor: 2, replay_complete: true };
-      await new Promise<never>(() => {});
-    });
-    const browserShown = () =>
-      useChatSessionStore
-        .getState()
-        .sessions.get("session")!
-        .rightPanel.tabs.includes(RIGHT_PANEL_BROWSER_TAB);
+  test.each([
+    { usesChrome: false, shown: true },
+    { usesChrome: true, shown: false },
+  ])(
+    "a live browser_open start shows the Browser tab unless the chat uses Chrome ($usesChrome); a replayed one does not",
+    async ({ usesChrome, shown }) => {
+      // Each case follows its own chat: the other case's stream never ends
+      const sessionId = usesChrome ? "chrome-session" : "session";
+      useChatSessionStore.getState().createSession(sessionId);
+      const raw = [
+        { ...savedMessage(631, "user", "Question"), latest_child_message: 632 },
+        savedMessage(632, "assistant", ""),
+      ];
+      const tree = processRawChatHistory(raw, [[]]);
+      useChatSessionStore.setState({ currentSessionId: sessionId });
+      useChatSessionStore.getState().updateSessionData(sessionId, {
+        chatState: "streaming",
+        messageTree: tree,
+      });
+      const chromeReads: string[] = [];
+      jest.spyOn(global, "fetch").mockImplementation(async (input) => {
+        const url = String(input);
+        if (!url.includes("/browser/chrome"))
+          return new Promise<Response>(() => {});
+        chromeReads.push(url);
+        // The turn bound the chat to the user's Chrome before it streamed
+        return Response.json({
+          installations: [],
+          grant: usesChrome ? { tabs: [], current: null, expires_at: 0 } : null,
+        });
+      });
+      const browserOpen: Packet = {
+        placement: { turn_index: 0 },
+        obj: {
+          type: "custom_tool_start",
+          tool_name: "browser_open",
+          display_name: "Open browser",
+        },
+      };
+      // Ends the stream once the case is over
+      let finish: () => void = () => undefined;
+      const finished = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      let goLive: () => void = () => undefined;
+      const live = new Promise<void>((resolve) => {
+        goLive = resolve;
+      });
+      jest.mocked(resumeStream).mockImplementation(async function* () {
+        yield { stream_id: 632, next_cursor: 0, replay_complete: false };
+        yield browserOpen;
+        yield { stream_id: 632, next_cursor: 1, replay_complete: true };
+        await live;
+        yield browserOpen;
+        yield { stream_id: 632, next_cursor: 2, replay_complete: true };
+        await finished;
+      });
+      const browserShown = () =>
+        useChatSessionStore
+          .getState()
+          .sessions.get(sessionId)!
+          .rightPanel.tabs.includes(RIGHT_PANEL_BROWSER_TAB);
 
-    void followChatSession({
-      sessionId: "session",
-      controller: useChatSessionStore.getState().sessions.get("session")!
-        .abortController,
-      errorMessage,
-      stream: stream(632),
-      messageMap: tree,
-    });
-    const answer = () =>
-      useChatSessionStore
-        .getState()
-        .sessions.get("session")!
-        .messageTree.get(632);
-    await waitFor(() => expect(answer()?.replay?.cursor).toBe(1));
-    expect(browserShown()).toBe(false);
+      void followChatSession({
+        sessionId,
+        controller: useChatSessionStore.getState().sessions.get(sessionId)!
+          .abortController,
+        errorMessage,
+        stream: stream(632),
+        messageMap: tree,
+      });
+      const answer = () =>
+        useChatSessionStore
+          .getState()
+          .sessions.get(sessionId)!
+          .messageTree.get(632);
+      await waitFor(() => expect(answer()?.replay?.cursor).toBe(1));
+      expect(browserShown()).toBe(false);
 
-    goLive();
-    await waitFor(() => expect(answer()?.replay?.cursor).toBe(2));
-    expect(browserShown()).toBe(true);
-  });
+      goLive();
+      await waitFor(() => expect(answer()?.replay?.cursor).toBe(2));
+      await waitFor(() => expect(chromeReads).toHaveLength(1));
+      await waitFor(() => expect(browserShown()).toBe(shown));
+      finish();
+    }
+  );
 
   test("a resume stream the server cannot find is not retried", async () => {
     const log = jest.spyOn(console, "error").mockImplementation(() => {});
@@ -2080,7 +2108,6 @@ describe("with a scripted fetch", () => {
     jest.spyOn(global, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.endsWith("/status")) return Response.json(statuses.shift());
-      // The saved answer was not parked.
       if (url.includes("/get-chat-session/"))
         return Response.json(savedSession(raw, null));
       return Response.json(
@@ -2120,7 +2147,7 @@ describe("with a scripted fetch", () => {
             type: "tool_approval_request",
             approval_id: "approval",
             tool_call_id: "call",
-            tool_name: "mcp__3__github__create_issue",
+            tool_name: "mcp__github__create_issue",
             display_name: "Create issue",
             arguments: {},
             agent_name: null,
@@ -2166,7 +2193,7 @@ describe("with a scripted fetch", () => {
       type: "assistant",
       packets: [approvalRequest("approval")],
     });
-    expect(readWaitingToolRequests(merged)).toHaveLength(1);
+    expect(readWaitingToolRequests(merged, NO_LOCAL_DECISIONS)).toHaveLength(1);
   });
 
   test.each(["completion", "refresh"])(
@@ -2257,15 +2284,13 @@ describe("with a scripted fetch", () => {
           type: "tool_approval_request",
           approval_id: "approval",
           tool_call_id: "call",
-          tool_name: "mcp__3__github__create_issue",
+          tool_name: "mcp__github__create_issue",
           display_name: "Create issue",
           arguments: {},
           agent_name: "researcher",
         },
       },
     ];
-    // The request was decided elsewhere: the latest page holds every reply
-    // with a waiting card, and this one is not among them.
     const page = {
       ...savedSession(history.slice(20), null),
       has_older_messages: true,
@@ -2282,7 +2307,9 @@ describe("with a scripted fetch", () => {
         (message) => message.messageId
       )
     ).toEqual(history.slice(20).map((message) => message.message_id));
-    expect(readWaitingToolRequests(session.messageTree)).toEqual([]);
+    expect(
+      readWaitingToolRequests(session.messageTree, NO_LOCAL_DECISIONS)
+    ).toEqual([]);
     expect(session.hasOlderMessages).toBe(true);
   });
 

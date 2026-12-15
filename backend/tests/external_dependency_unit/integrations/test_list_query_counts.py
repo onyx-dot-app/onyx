@@ -28,6 +28,7 @@ from onyx.server.features.integrations.models import (
     OAuthClientInput,
     OpenApiConfigInput,
 )
+from onyx.server.features.mcp.models import MCPToolListing
 from onyx.server.features.persona.api import get_persona
 from onyx.server.features.tool import api as tool_api
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -89,7 +90,6 @@ def _add_integrations(
         name = f"count-api-{uuid4().hex[:8]}"
         detail = admin_api.create_integration(
             IntegrationCreate(
-                for_organization=True,
                 name=name,
                 auth_mode=IntegrationAuthMode.SHARED,
                 auth_method=IntegrationAuthMethod.API_KEY,
@@ -108,11 +108,13 @@ def _add_integrations(
             integration, None, {"api_key": "org-key"}, db_session
         )
         db_session.commit()
-    with patch("onyx.integrations.service.discover_mcp_tools", return_value=[]):
+    with patch(
+        "onyx.integrations.service.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
+    ):
         ids.extend(
             admin_api.create_integration(
                 IntegrationCreate(
-                    for_organization=True,
                     name=f"count-mcp-{uuid4().hex[:8]}",
                     auth_mode=IntegrationAuthMode.NONE,
                     config=McpServerConfigInput(
@@ -125,12 +127,12 @@ def _add_integrations(
             for _ in range(3)
         )
     with patch(
-        "onyx.integrations.kinds.mcp_server.discover_mcp_tools", return_value=[]
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
     ):
         ids.append(
             admin_api.create_integration(
                 IntegrationCreate(
-                    for_organization=True,
                     name=f"count-mcp-cc-{uuid4().hex[:8]}",
                     auth_mode=IntegrationAuthMode.SHARED,
                     auth_method=IntegrationAuthMethod.CLIENT_CREDENTIALS,
@@ -151,7 +153,6 @@ def _add_integrations(
     for index in range(2):
         detail = admin_api.create_integration(
             IntegrationCreate(
-                for_organization=True,
                 name=f"count-mcp-key-{uuid4().hex[:8]}",
                 auth_mode=IntegrationAuthMode.INDIVIDUAL,
                 auth_method=IntegrationAuthMethod.API_KEY,
@@ -251,7 +252,6 @@ def test_persona_detail_batches_openapi_snapshots(
                     )
                 )
                 db_session.flush()
-                # An agent response carries no header values.
                 expected[tool.id] = (
                     tool_api.openapi_tool_snapshot(tool, integration, db_session)
                     .model_copy(update={"custom_headers": None})

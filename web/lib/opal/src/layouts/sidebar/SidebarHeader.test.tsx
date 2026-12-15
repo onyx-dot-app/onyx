@@ -31,7 +31,6 @@ function RailedHeader({ home }: RailedHeaderProps) {
 }
 
 test("under a rail, the brand row links to the given home", async () => {
-  // A client-side navigation, as `linkTo` makes: it handles the click itself.
   const onClick = jest.fn((event: React.MouseEvent<HTMLElement>) =>
     event.preventDefault()
   );

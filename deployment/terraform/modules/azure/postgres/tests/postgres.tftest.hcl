@@ -293,8 +293,6 @@ run "the_server_states_that_it_has_no_public_endpoint" {
 run "a_tier_can_be_raised_at_the_largest_sizes" {
   command = plan
 
-  # Raising the tier to buy IOPS is the documented feature, and it applies at
-  # the top of the range too.
   variables {
     storage_gb   = 8192
     storage_tier = "P70"

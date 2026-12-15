@@ -78,7 +78,6 @@ variable "allow_unrestricted_api_server_access" {
   }
 }
 
-# --- Networking --------------------------------------------------------------
 
 variable "network_plugin_mode" {
   type        = string
@@ -109,9 +108,6 @@ variable "dns_service_ip" {
   default     = null
 }
 
-# Off by default for the same reason as the AWS module: a cluster that has
-# carried inert NetworkPolicies picks up enforcement the moment this is turned
-# on, and whatever those policies say takes effect at once.
 variable "network_policy" {
   type        = string
   description = "NetworkPolicy engine. Null leaves existing policies inert. Cilium is the current recommendation and needs overlay mode."
@@ -141,7 +137,6 @@ variable "outbound_type" {
   }
 }
 
-# --- Node pools --------------------------------------------------------------
 
 # The "main" pool becomes the cluster's system pool, which AKS requires inline
 # and will not let you delete. Every other key becomes a pool of its own.
@@ -383,7 +378,6 @@ variable "create_workload_service_account" {
   default     = true
 }
 
-# --- Cluster add-ons ---------------------------------------------------------
 
 variable "create_premium_storage_class" {
   type        = bool

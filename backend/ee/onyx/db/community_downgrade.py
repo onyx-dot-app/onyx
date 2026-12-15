@@ -39,7 +39,6 @@ from onyx.db.models import (
     LLMProvider,
     LLMProvider__UserGroup,
     Marketplace,
-    MCPServer,
     MCPServer__UserGroup,
     PermissionGrant,
     Persona,
@@ -60,7 +59,7 @@ from onyx.db.models import (
     UserGroup__CCPairDataAccess,
     UserGroup__ConnectorCredentialPair,
 )
-from onyx.db.permissions import recompute_user_permissions__no_commit
+from onyx.db.permissions import lock_group_membership
 from onyx.db.plugin import (
     get_or_create_organization_library__no_commit,
     publish_plugin__no_commit,
@@ -70,13 +69,11 @@ from onyx.db.users import (
     DEFAULT_BASIC_GROUP_NAME,
     UserDeleteCleanup,
     fetch_default_group,
-    lock_group_membership,
 )
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Link tables whose rows the group row's deletion does not cascade to.
 _UNCASCADED_GROUP_LINKS = (
     User__UserGroup,
     UserGroup__ConnectorCredentialPair,
@@ -121,7 +118,6 @@ def make_all_cc_pairs_public__no_commit(db_session: Session) -> list[int]:
                 auto_sync_options=null(),
                 last_time_perm_sync=None,
                 last_time_external_group_sync=None,
-                # A public pair awaits no permission sync.
                 perm_sync_pending_since=None,
             )
         )
@@ -147,8 +143,6 @@ def make_all_cc_pairs_public__no_commit(db_session: Session) -> list[int]:
             is_public=False,
         )
     )
-    # is_public stays: a node is readable through its now-public pair, and the
-    # next indexing run of a public pair sets it.
     db_session.execute(
         update(HierarchyNode)
         .where(
@@ -171,7 +165,6 @@ def _make_group_shared_resources_public__no_commit(
     shared_persona_ids: Select[tuple[int]] = select(
         Persona__UserGroup.persona_id
     ).where(Persona__UserGroup.user_group_id.in_(group_ids))
-    # A group's members read a persona shared with the group or owned by it.
     newly_public_persona: ColumnElement[bool] = and_(
         or_(
             Persona.id.in_(shared_persona_ids),
@@ -215,17 +208,6 @@ def _make_group_shared_resources_public__no_commit(
             LLMProvider.id.in_(
                 select(LLMProvider__UserGroup.llm_provider_id).where(
                     LLMProvider__UserGroup.user_group_id.in_(group_ids)
-                )
-            )
-        )
-        .values(is_public=True)
-    )
-    db_session.execute(
-        update(MCPServer)
-        .where(
-            MCPServer.id.in_(
-                select(MCPServer__UserGroup.mcp_server_id).where(
-                    MCPServer__UserGroup.user_group_id.in_(group_ids)
                 )
             )
         )
@@ -302,10 +284,10 @@ def _make_group_shared_resources_public__no_commit(
             plugin_id,
             published_name,
         )
-    # Each member of a group that has access to an integration (a share, or a
-    # group setting above NOT_AVAILABLE) gets a user share, so the members keep
-    # it. The integration keeps its company setting: one that an admin closed
-    # stays closed, and none opens to the whole organization.
+    # Each member of a group with a setting above NOT_AVAILABLE for an
+    # organization integration gets a user grant, so the members keep it. The
+    # integration keeps its company setting: one that an admin closed stays
+    # closed, and none opens to the whole organization.
     not_available = PluginInstallationPolicy.NOT_AVAILABLE
     granted = (
         select(
@@ -319,20 +301,7 @@ def _make_group_shared_resources_public__no_commit(
         .where(
             Integration__UserGroup.user_group_id.in_(group_ids),
             User__UserGroup.user_id.is_not(None),
-            or_(
-                and_(
-                    Integration__UserGroup.permission.is_not(None),
-                    or_(
-                        Integration__UserGroup.installation_policy.is_(None),
-                        Integration__UserGroup.installation_policy != not_available,
-                    ),
-                ),
-                and_(
-                    Integration__UserGroup.permission.is_(None),
-                    Integration__UserGroup.installation_policy.is_not(None),
-                    Integration__UserGroup.installation_policy != not_available,
-                ),
-            ),
+            Integration__UserGroup.installation_policy != not_available,
         )
         .distinct()
     )
@@ -343,7 +312,7 @@ def _make_group_shared_resources_public__no_commit(
         .returning(Integration__User.integration_id)
     ).all()
     logger.info(
-        "Community downgrade gave %d integration shares to the members of "
+        "Community downgrade gave %d integration user grants to the members of "
         "removed groups",
         len(shared),
     )
@@ -371,7 +340,6 @@ def _keep_members_in_default_groups__no_commit(
     of these groups joins Admin, so the workspace keeps its admins, and a member
     left in no default group joins Basic. API keys count like users."""
     user_id = User.__table__.c.id
-    # The account types that take their permissions from groups.
     in_group_system: ColumnElement[bool] = User.account_type.in_(
         (AccountType.STANDARD, AccountType.SERVICE_ACCOUNT)
     )
@@ -444,8 +412,6 @@ def remove_custom_user_groups__no_commit(db_session: Session) -> int:
     for link in _UNCASCADED_GROUP_LINKS:
         db_session.execute(delete(link).where(link.user_group_id.in_(group_ids)))
     db_session.execute(delete(UserGroup).where(UserGroup.id.in_(group_ids)))
-
-    recompute_user_permissions__no_commit(member_ids, db_session)
     return len(group_ids)
 
 

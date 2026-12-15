@@ -12,8 +12,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/prompt"
 )
 
-// conflictChoice is what to do with a hand-written file whose name an
-// installed skill wants.
 type conflictChoice int
 
 const (
@@ -38,7 +36,6 @@ type installUI struct {
 	// the directory (Claude and Codex) do not repeat the work.
 	manualSkillsLinked bool
 
-	// Set once the user picks "overwrite all conflicts".
 	overwriteAll bool
 }
 
@@ -122,5 +119,4 @@ func backupPath(dest string) (string, error) {
 	return "", fmt.Errorf("no free backup name for %s after %d tries", dest, maxBackups)
 }
 
-// More backups of one file than this means something is very wrong.
 const maxBackups = 100

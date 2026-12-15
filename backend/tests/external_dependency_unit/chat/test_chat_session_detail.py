@@ -303,9 +303,7 @@ def test_concurrent_publishes_of_one_path_number_their_versions_without_gaps(
     publishes: list[TimeoutThread[PublishedFile]] = []
     try:
         with get_session_with_current_tenant() as holder:
-            # Lets the publishes start but holds every version insert
             holder.execute(text("LOCK TABLE chat_artifact_version IN EXCLUSIVE MODE"))
-            # Each publish joins the list as it starts
             publishes.extend(
                 run_in_background(
                     save_chat_artifact,

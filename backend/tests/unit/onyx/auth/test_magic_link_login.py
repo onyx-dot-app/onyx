@@ -48,12 +48,20 @@ async def test_a_playground_refusal_stops_before_any_user_work(
 
     with pytest.raises(OnyxError) as excinfo:
         await UserManager(MagicMock()).magic_link_login(
-            EMAIL, None, start_new_team=True, referral_source="ads"
+            EMAIL,
+            None,
+            start_new_team=True,
+            referral_source="ads",
+            signup_code="spring-launch",
         )
 
     assert excinfo.value.detail == "PLAYGROUND_EMAIL_USED"
     provision.assert_awaited_once_with(
-        email=EMAIL, referral_source="ads", request=None, start_new_team=True
+        email=EMAIL,
+        referral_source="ads",
+        request=None,
+        start_new_team=True,
+        signup_code="spring-launch",
     )
 
 
@@ -143,7 +151,6 @@ async def test_two_links_redeemed_at_once_sign_in_to_one_account(
 
     assert user is winner
     tenant_work.session.rollback.assert_awaited_once()
-    # The new-account steps are the inserting request's job.
     tenant_work.seed.assert_not_awaited()
     tenant_work.on_after_register.assert_not_awaited()
 

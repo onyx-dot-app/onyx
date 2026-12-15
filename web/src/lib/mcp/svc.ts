@@ -4,6 +4,7 @@
 
 import * as yup from "yup";
 import { FetchError } from "@/lib/fetcher";
+import type { OAuthTokenEndpointAuthMethod } from "@/lib/integrations/types";
 import type { MCPProbeProgress } from "@/lib/mcp/types";
 import {
   MCPOAuthDiscovery,
@@ -59,6 +60,11 @@ function parseProbeResult(value: unknown): MCPSetupProbeResult {
               supports_client_metadata: yup.boolean().nullable().defined(),
               authorization_endpoint: yup.string().nullable().defined(),
               token_endpoint: yup.string().nullable().defined(),
+              token_endpoint_auth_method: yup
+                .mixed<OAuthTokenEndpointAuthMethod>()
+                .oneOf(["client_secret_basic", "client_secret_post"])
+                .nullable()
+                .defined(),
             })
             .defined(),
         })
@@ -90,7 +96,7 @@ export async function streamMCPServerProbe(
   onProgress: (event: MCPProbeProgress) => void,
   signal?: AbortSignal
 ): Promise<MCPSetupProbeResult> {
-  const response = await fetch("/api/admin/mcp/probe", {
+  const response = await fetch("/api/mcp/probe", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ server_url: serverUrl }),

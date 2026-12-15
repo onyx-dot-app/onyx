@@ -133,7 +133,6 @@ export const AppearanceThemeSettings = forwardRef<
       for (const field of fieldRefs) {
         if (errors[field.name] && field.ref.current) {
           field.ref.current.focus();
-          // Scroll into view if needed
           field.ref.current.scrollIntoView({
             behavior: prefersReducedMotion() ? "auto" : "smooth",
             block: "center",
@@ -148,7 +147,6 @@ export const AppearanceThemeSettings = forwardRef<
     const prev = prevShowFirstVisitNoticeRef.current;
     const next = Boolean(values.show_first_visit_notice);
 
-    // When enabling the toggle, autofocus the "Notice Header" input.
     if (!prev && next) {
       requestAnimationFrame(() => {
         noticeHeaderInputRef.current?.focus();
@@ -162,7 +160,6 @@ export const AppearanceThemeSettings = forwardRef<
     const prev = prevEnableConsentScreenRef.current;
     const next = Boolean(values.enable_consent_screen);
 
-    // When enabling the toggle, autofocus the "Notice Consent Prompt" input.
     if (!prev && next) {
       requestAnimationFrame(() => {
         consentPromptTextAreaRef.current?.focus();
@@ -176,7 +173,6 @@ export const AppearanceThemeSettings = forwardRef<
     const prev = prevSystemAnnouncementEnabledRef.current;
     const next = Boolean(values.system_announcement_enabled);
 
-    // When enabling the toggle, autofocus the "Notice Header" input.
     if (!prev && next) {
       requestAnimationFrame(() => {
         systemAnnouncementHeaderInputRef.current?.focus();
@@ -211,7 +207,6 @@ export const AppearanceThemeSettings = forwardRef<
     return null;
   }, [selectedLogo]);
 
-  // Clean up the blob URL when selectedLogo changes or component unmounts
   useEffect(() => {
     return () => {
       if (logoObjectUrl) {
@@ -230,11 +225,9 @@ export const AppearanceThemeSettings = forwardRef<
     return undefined;
   }, [logoObjectUrl, values.use_custom_logo, logoVersion]);
 
-  // Determine which tabs should be enabled
   const hasLogo = Boolean(selectedLogo || values.use_custom_logo);
   const hasApplicationName = Boolean(values.application_name?.trim());
 
-  // Auto-switch to logo_and_name if current selection becomes invalid
   useEffect(() => {
     if (values.logo_display_style === "logo_only" && !hasLogo) {
       setFieldValue("logo_display_style", "logo_and_name");

@@ -55,9 +55,7 @@ EGNYTE_ACCESS_TOKEN: str = "access_token"
 _DOMAIN_PATTERN: re.Pattern[str] = re.compile(
     r"^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$"
 )
-# (connect, read) seconds for every request.
 _REQUEST_TIMEOUT: tuple[int, int] = (10, 60)
-# Egnyte allows 2 calls per second per token.
 _MIN_REQUEST_INTERVAL_SECONDS: float = 0.5
 _MAX_ATTEMPTS: int = 6
 _MAX_BACKOFF_SECONDS: float = 30.0
@@ -67,12 +65,8 @@ _QUOTA_CURRENT_HEADER: str = "X-Accesstoken-Quota-Current"
 _DOWNLOAD_CHUNK_BYTES: int = 1024 * 1024
 _V2_USERS_PATH: str = "/v2/users"
 _V2_GROUPS_PATH: str = "/v2/groups"
-# Egnyte returns at most 100 users or groups per page.
 _DIRECTORY_PAGE_SIZE: int = 100
-# A listing still paging past this is a server that ignores startIndex.
 _MAX_DIRECTORY_PAGES: int = 10_000
-# Guards the lazy session build and the pacing schedule of every gateway
-# instance. Waits happen outside it.
 _LOCK = threading.Lock()
 
 

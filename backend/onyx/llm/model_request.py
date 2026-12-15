@@ -14,7 +14,12 @@ from pydantic import BaseModel, Field, JsonValue
 from onyx.llm import models as app
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.model_capabilities import model_needs_formatting_reenabled
-from onyx.llm.models import AnyThinkingBlock, ContentPart, ReasoningItemBlock
+from onyx.llm.models import (
+    AnyThinkingBlock,
+    ContentPart,
+    ReasoningItemBlock,
+    TextContentPart,
+)
 from onyx.tools.tool_name import sanitize_tool_name
 
 if TYPE_CHECKING:
@@ -24,7 +29,6 @@ if TYPE_CHECKING:
 CODE_BLOCK_MARKDOWN = "Formatting re-enabled. "
 
 
-# Tool call structures
 class RequestFunctionCall(BaseModel):
     """Complete function call sent in conversation history."""
 
@@ -38,12 +42,8 @@ class ToolCall(BaseModel):
     function: RequestFunctionCall
 
 
-# Message types
-
-
 # Base class for all cacheable messages
 class CacheableMessage(BaseModel):
-    # Some providers support prompt caching controls at the message level (passed through via LiteLLM).
     cache_control: dict[str, JsonValue] | None = None
     # Where a provider that places its own markers (OpenAI's
     # prompt_cache_breakpoint) ends a cached prefix. Excluded from model_dump;
@@ -87,11 +87,12 @@ class AssistantMessage(CacheableMessage):
 
 class ToolMessage(CacheableMessage):
     role: Literal["tool"] = "tool"
-    content: str
+    # Parts only on a route that takes images in a tool result
+    # (`tool_results_take_images`).
+    content: str | list[ContentPart]
     tool_call_id: str
 
 
-# Union type for all OpenAI Chat Completions messages
 ChatCompletionMessage = SystemMessage | UserMessage | AssistantMessage | ToolMessage
 
 
@@ -144,7 +145,6 @@ def prompt_cache_digest(request: app.GenerationRequest, config: LLMConfig) -> st
                 if not _CREDENTIAL_CONFIG_KEY.search(key)
             },
             request.system_prompt,
-            # Identities are not sent to the provider.
             [message.model_dump(mode="json", exclude={"id"}) for message in head],
             [tool.model_dump(mode="json") for tool in request.tools],
             sorted(request.allowed_tool_names)
@@ -201,7 +201,9 @@ def serialize_request(
             )
         else:
             messages.append(format_provider_message(message))
-    if model_needs_formatting_reenabled(config.model_name, config.deployment_name):
+    if model_needs_formatting_reenabled(
+        config.model_name, config.deployment_name, config.base_model
+    ):
         for index, message in enumerate(messages):
             if isinstance(message, SystemMessage):
                 messages[index] = SystemMessage(
@@ -266,7 +268,12 @@ def format_provider_message(message: app.Message) -> ChatCompletionMessage:
     if isinstance(message, app.ToolResultMessage):
         if not message.tool_call_id:
             raise ValueError("Provider tool messages require tool_call_id")
-        return ToolMessage(content=message.content, tool_call_id=message.tool_call_id)
+        return ToolMessage(
+            content=[TextContentPart(text=message.content), *message.model_parts]
+            if message.model_parts
+            else message.content,
+            tool_call_id=message.tool_call_id,
+        )
     raise TypeError(f"Unsupported message type: {type(message).__name__}")
 
 
@@ -298,7 +305,6 @@ def cache_split_stats(
     """Describe the serialized prefix using already resolved image/token estimates."""
     stats = {
         "cacheable_prefix_msgs": str(prefix_length),
-        # Counts prepared messages, including notices added during image selection.
         "history_msgs": str(len(request.messages) + bool(request.system_prompt)),
     }
     prefix_tokens = 0
@@ -311,6 +317,8 @@ def cache_split_stats(
             isinstance(message, app.UserMessage)
             and not isinstance(message.content, str)
             and any(isinstance(part, app.ImageContentPart) for part in message.content)
+            or isinstance(message, app.ToolResultMessage)
+            and message.model_parts
             or isinstance(message, app.AssistantMessage)
             and any(not isinstance(part, app.TextContent) for part in message.content)
         ):

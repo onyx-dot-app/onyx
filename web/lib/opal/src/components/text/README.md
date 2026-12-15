@@ -11,7 +11,7 @@ inline markdown rendering via `RichStr` — pass `markdown("*bold* text")` as ch
 | -------------- | ------------------------------------------------------------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `font`         | `TextFont`                                                                                                    | `"main-ui-body"` | Font preset (size, weight, line-height)                                                                               |
 | `color`        | `TextColor`                                                                                                   | `"text-04"`      | Text color                                                                                                            |
-| `as`           | `"p" \| "span" \| "li" \| "h1" \| "h2" \| "h3"`                                                               | `"span"`         | HTML tag to render                                                                                                    |
+| `as`           | `"p" \| "div" \| "span" \| "li" \| "h1" \| "h2" \| "h3"`                                                               | `"span"`         | HTML tag to render                                                                                                    |
 | `wordWrap`     | `"whitespace-nowrap" \| "wrap-normal" \| "wrap-break-word" \| "wrap-anywhere" \| "break-all" \| "break-keep"` | —                | How a run of characters with nowhere to wrap behaves; unset leaves normal CSS wrapping                                |
 | `textPosition` | `"text-start" \| "text-center" \| "text-end" \| "text-justify"`                                               | —                | How the text sits within its own box; logical, so it follows reading direction. Only offered when `as` is a block tag |
 | `maxLines`     | `number`                                                                                                      | —                | Truncate to N lines with an ellipsis (`1` = single-line truncate; `2+` = `-webkit-line-clamp`). It only clamps        |
@@ -198,3 +198,11 @@ Rules of thumb:
 - `RichNodes` is accepted **only** by `Text` and `TextButton` children. Props typed `string | RichStr`
   (`title`, `description`, `tooltip`, …) must stay plain-string-derivable for truncation and
   aria labels, so do not widen them.
+
+## Block markdown via `CompactMarkdown`
+
+`CompactMarkdown` renders sanitized block markdown (paragraphs, lists, tables, code) at compact
+sizes. Its `components` prop overrides the renderer of one element. `MarkdownLink` is the
+default link renderer: an app path or anchor goes through the router, and an `http(s)` URL
+opens in a new tab. An `a` override can return `<MarkdownLink {...props} />` for the links it
+does not handle itself.

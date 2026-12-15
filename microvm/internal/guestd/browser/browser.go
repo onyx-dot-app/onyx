@@ -43,7 +43,6 @@ const RelayPort = 3011
 // relays: BrowserStartResponse.service_protocol.
 const ServiceProtocol = 1
 
-// socketName is the service socket in Config.SocketDir.
 const socketName = "service.sock"
 
 const (
@@ -111,9 +110,7 @@ type running struct {
 	profile string
 	start   time.Time
 	pipe    *os.File // write end of Chrome's --remote-debugging-pipe input
-	// svc is the service. Setsid makes it the leader of its own process
-	// group, in Chrome's cgroup. Nil: no service.
-	svc *proc
+	svc     *proc
 }
 
 // New returns a Browser with the defaults for zero fields.
@@ -237,8 +234,7 @@ func (b *Browser) launch(profile string, env []string) (*running, error) {
 	defer func() { _ = devNull.Close() }()
 	cmd := &exec.Cmd{
 		Path: b.cfg.Binary, Args: append([]string{b.cfg.Binary}, chromeArgs(profile, env)...),
-		Env: env,
-		// Chrome reads DevTools messages from fd 3 and writes replies to fd 4.
+		Env:        env,
 		ExtraFiles: []*os.File{pipeR, devNull},
 	}
 	start := time.Now()
@@ -269,7 +265,6 @@ func (b *Browser) startProc(g execs.Group, cmd *exec.Cmd) (*proc, error) {
 	return p, nil
 }
 
-// prepare puts cmd in group g, as the command user.
 func (b *Browser) prepare(g execs.Group, cmd *exec.Cmd) {
 	g.Prepare(cmd)
 	if b.cfg.Credential != nil {
@@ -299,7 +294,6 @@ func (b *Browser) waitUntil(ctx context.Context, done <-chan struct{}, what stri
 	return nil
 }
 
-// withStderr adds the stderr tail of the named process to err.
 func withStderr(err error, name string, t *tail) error {
 	if s := strings.TrimSpace(t.String()); s != "" {
 		return fmt.Errorf("%w; %s stderr: %s", err, name, s)
@@ -319,7 +313,6 @@ func activePort(profile string, start time.Time) int {
 	}
 	defer func() { _ = f.Close() }()
 	fi, err := f.Stat()
-	// File times come from the kernel's coarse clock, a few ms behind time.Now.
 	if err != nil || !fi.Mode().IsRegular() || fi.ModTime().Before(start.Add(-time.Second)) {
 		return 0
 	}
@@ -335,7 +328,6 @@ func activePort(profile string, start time.Time) int {
 	return port
 }
 
-// probe reports whether the DevTools endpoint on port answers.
 func (b *Browser) probe(ctx context.Context, port int) bool {
 	url := "http://127.0.0.1:" + strconv.Itoa(port) + "/json/version"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -378,7 +370,6 @@ func chromeArgs(profile string, env []string) []string {
 	return append(args, "about:blank")
 }
 
-// lookupEnv returns the last value of key in env.
 func lookupEnv(env []string, key string) string {
 	v := ""
 	for _, kv := range env {

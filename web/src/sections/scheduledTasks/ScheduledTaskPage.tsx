@@ -2,13 +2,13 @@
 
 import useSWR from "swr";
 import { useTranslations } from "next-intl";
-import { Button, Dropdown, InputSwitch, Text } from "@opal/components";
-import { Section } from "@opal/layouts";
+import { Button, Dropdown } from "@opal/components";
 import { useScreenSize } from "@opal/hooks";
 import {
-  SvgClock,
   SvgEdit,
   SvgMoreHorizontal,
+  SvgPauseCircle,
+  SvgPlayCircle,
   SvgTrash,
   SvgZap,
 } from "@opal/icons";
@@ -18,6 +18,7 @@ import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import {
   TASK_REFRESH_INTERVAL_MS,
   useScheduledTaskFormat,
+  useTasksCrumb,
 } from "@/lib/scheduledTasks/hooks";
 import {
   editScheduledTaskHref,
@@ -27,15 +28,11 @@ import {
 } from "@/lib/scheduledTasks/paths";
 import type { ScheduledTaskDetail } from "@/lib/scheduledTasks/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import {
-  BackLink,
-  DetailOverview,
-} from "@/sections/customize/CustomizeDetailLayout";
+import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import CustomizePanel, {
   type DetailTab,
 } from "@/sections/customize/CustomizePanel";
 import ScheduledRunHistory from "@/sections/scheduledTasks/ScheduledRunHistory";
-import { TaskStatusBadge } from "@/sections/scheduledTasks/StatusBadges";
 import { useScheduledTaskActions } from "@/sections/scheduledTasks/ScheduledTaskMenu";
 
 function parseTab(value: string | null): ScheduledTaskPageTab {
@@ -49,10 +46,12 @@ interface ScheduledTaskPageProps {
 export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
   const t = useTranslations("scheduledTasks.detail");
   const tActions = useTranslations("scheduledTasks.actions");
+  const tStatus = useTranslations("scheduledTasks");
   const navigation = useNavigation();
   const { isMobile } = useScreenSize();
   const searchParams = useSearchParams();
   const timeFormat = useScheduledTaskFormat();
+  const tasksCrumb = useTasksCrumb();
   const {
     data: task,
     error,
@@ -60,7 +59,6 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
   } = useSWR<ScheduledTaskDetail>(
     SWR_KEYS.chatScheduledTask(taskId),
     errorHandlingFetcher,
-    // Runs end and next runs move in the background.
     { refreshInterval: TASK_REFRESH_INTERVAL_MS }
   );
   // A task deleted elsewhere is gone even while its old data is cached.
@@ -121,14 +119,20 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
 
   return (
     <CustomizePanel
-      back={<BackLink to={SCHEDULED_TASKS_PATH} label={t("back")} />}
-      icon={SvgClock}
+      trail={[tasksCrumb]}
       title={task?.name ?? t("title")}
+      badge={
+        task && task.status !== "ACTIVE"
+          ? {
+              title: tStatus("taskStatus", { status: task.status }),
+              color: task.status === "COMPLETED" ? "success" : "default",
+            }
+          : undefined
+      }
       description={schedule}
       loading={isLoading}
-      error={
-        notFound ? t("notFound") : error && !task ? t("loadFailed") : false
-      }
+      notFound={notFound ? t("notFound") : false}
+      error={!notFound && error && !task ? t("loadFailed") : false}
       tabs={tabs}
       tab={parseTab(searchParams.get("tab"))}
       onTabChange={(next) =>
@@ -174,6 +178,23 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
                 <Dropdown.Data
                   label={t("menu")}
                   items={[
+                    ...(task.status === "COMPLETED"
+                      ? []
+                      : [
+                          {
+                            kind: "action" as const,
+                            id: "status",
+                            icon:
+                              task.status === "ACTIVE"
+                                ? SvgPauseCircle
+                                : SvgPlayCircle,
+                            title: tActions(
+                              task.status === "ACTIVE" ? "pause" : "resume"
+                            ),
+                            disabled: actions.busy,
+                            onSelect: actions.toggleStatus,
+                          },
+                        ]),
                     {
                       kind: "action",
                       id: "delete",
@@ -186,31 +207,6 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
                   ]}
                 />
               </Dropdown>,
-              // A completed task has no more runs to turn on.
-              task.status === "COMPLETED" ? (
-                <TaskStatusBadge key="status" status={task.status} />
-              ) : (
-                <Section
-                  key="switch"
-                  flexDirection="row"
-                  width="auto"
-                  height="auto"
-                  gap={1}
-                  padding={1}
-                >
-                  {!isMobile && (
-                    <Text font="main-ui-body" color="text-03">
-                      {t("switch.title")}
-                    </Text>
-                  )}
-                  <InputSwitch
-                    aria-label={t("switch.label", { name: task.name })}
-                    checked={task.status === "ACTIVE"}
-                    disabled={actions.busy}
-                    onCheckedChange={actions.toggleStatus}
-                  />
-                </Section>
-              ),
             ]
           : undefined
       }

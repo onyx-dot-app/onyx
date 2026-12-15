@@ -43,7 +43,6 @@ class GoogleDriveManager:
             GoogleService.DRIVE, credentials, impersonated_user_email
         )
 
-        # Verify impersonation
         about = (
             service.about()  # ty: ignore[unresolved-attribute]
             .get(fields="user")
@@ -70,7 +69,6 @@ class GoogleDriveManager:
             )
             creating_user = about["user"]["emailAddress"]
 
-            # Verify we're still impersonating the admin
             if creating_user != admin_email:
                 raise ValueError(
                     f"Expected to create drive as {admin_email}, but instead created drive as {creating_user}"

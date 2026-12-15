@@ -112,7 +112,6 @@ _CQL_QUERY_FIELD = "cql_query"
 
 # Pages sampled when a probe needs a page with attachments.
 _SAMPLE_PAGES = 5
-# Spaces per page when listing every visible space.
 _SPACE_LISTING_PAGE_SIZE = 250
 _PAGE_LISTING_PAGE_SIZE = 250
 _SAMPLE_ATTACHMENTS = 25
@@ -122,11 +121,8 @@ _ERROR_DETAIL_CHARS = 300
 
 _TENANT_INFO_PATH = "/_edge/tenant_info"
 _RATE_LIMITED_STATUS = 429
-# What Confluence Cloud answers, with HTTP 403, to basic auth it does not
-# accept: it treats the request as anonymous.
 _ANONYMOUS_CALLER_TEXT = "caller cannot access Confluence"
 _CONFLUENCE_USERNAME_KEY = "confluence_username"
-# Results of the CQL query whose content types the CQL check inspects.
 _CQL_SAMPLE_RESULTS = 5
 _PAGE_TYPE = "page"
 
@@ -729,7 +725,6 @@ class _ConfiguredSpaceCheck(_ConfluenceCheck):
         )
 
     def applies(self, form_state: FormState[ConfluenceConnectorConfig]) -> bool:
-        # Spaces count in PAGE mode too: the scope is their union with pages.
         return _mode(form_state.config) in (
             ConfluenceIndexingMode.SPACE,
             ConfluenceIndexingMode.PAGE,
@@ -870,7 +865,6 @@ class _CqlQueryCheck(_ConfluenceCheck):
     def run(self, context: CapabilityCheckContext) -> CheckOutput:
         config = self.config(context)
         try:
-            # The query the indexing run sends, with its label filter.
             results = _take(
                 _gateway(context).search_pages(
                     variant=ConfluenceSearchVariant.SLIM,
@@ -1039,7 +1033,6 @@ class _CommentsReadCheck(_ConfluenceCheck):
         try:
             page = next(_sample_pages(context, config, "version"), None)
             if page is None:
-                # confluence_content_read reports a scope with no pages.
                 return CheckOutput()
             comment = next(
                 gateway.search_comments(
@@ -1480,7 +1473,6 @@ def _probe_restrictions(
         None,
     )
     if page is None:
-        # confluence_content_read reports a scope with no pages.
         return None
     page_id = str(page["id"])
     # Read on every run: the sync can meet CONFCLOUD-77618 on pages this
@@ -1542,7 +1534,6 @@ class _PageRestrictionsReadCheck(_ConfluenceCheck):
                     context, config, RESTRICTIONS_EXPANSION_FIELDS
                 )
             except Confcloud77618Error:
-                # confluence_restrictions_batch_read reports the slower sync.
                 _probe_restrictions(
                     context, config, PER_PAGE_RESTRICTIONS_EXPANSION_FIELDS
                 )
@@ -1612,7 +1603,6 @@ class _RestrictionsBatchReadCheck(_ConfluenceCheck):
                 _SAMPLE_PAGES,
             )
         except Confcloud77618Error:
-            # Permission sync falls back to reading each page's parents.
             return CheckOutput(
                 summary="Reads parent pages one at a time",
                 advisories=[
@@ -1884,7 +1874,6 @@ class _PermissionUserEmailsCheck(_ConfluenceCheck):
                 summary="Cannot read space permissions",
                 description="Read space permissions reports why.",
             ) from e
-        # A user with several grants counts once.
         users = {
             subjects[0].get("accountId"): subjects[0]
             for permission in permissions
@@ -2134,8 +2123,6 @@ class _GroupMembershipCheck(_GroupSyncCheck):
                     ),
                 ),
             )
-        # The reads succeeded: the sampled users can have no groups, and group
-        # sync reads every user.
         raise InconclusiveValidationError(
             "The first listed users are in no group, so Onyx cannot verify that "
             f"group memberships are readable. {hint}",

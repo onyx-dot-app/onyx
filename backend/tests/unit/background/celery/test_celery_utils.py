@@ -170,9 +170,6 @@ class TestRateLimitDetection:
         assert after == before + 1
 
 
-# Listing from the indexing start
-
-
 _START = 1_700_000_000.0
 
 
@@ -303,16 +300,12 @@ def test_prune_listing_honors_indexing_start(
         (DocumentSource.GOOGLE_DRIVE, True),
         (DocumentSource.JIRA, True),
         (DocumentSource.SHAREPOINT, True),
-        # Slim listing ignores the start, for some document types at least.
         (DocumentSource.NOTION, False),
         (DocumentSource.SLACK, False),
         (DocumentSource.TEAMS, False),
         (DocumentSource.CANVAS, False),
-        # A load connector lists all documents.
         (DocumentSource.WEB, False),
-        # No slim listing: the prune runs the checkpoint as indexing does.
         (DocumentSource.GONG, True),
-        # No connector class.
         (DocumentSource.INGESTION_API, False),
     ],
 )

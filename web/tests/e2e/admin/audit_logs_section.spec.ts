@@ -5,7 +5,6 @@ import { AdminSecurityPage } from "@tests/e2e/pages/AdminSecurityPage";
 test.describe("Audit Logs and SIEM section @exclusive", () => {
   test.beforeEach(async ({ page }) => {
     await page.context().clearCookies();
-    // Signing in writes an auth.login audit event for the status card.
     await loginAs(page, "admin");
   });
 
@@ -32,7 +31,6 @@ test.describe("Audit Logs and SIEM section @exclusive", () => {
       await securityPage.reload();
       await securityPage.expectToggle(toggle, !initial);
     } finally {
-      // Restore the original value, even when a check fails.
       await securityPage.reload();
       if ((await securityPage.isToggleOn(toggle)) !== initial) {
         await securityPage.clickToggleAndSave(toggle);

@@ -9,8 +9,24 @@ export const SIGNUP_PATH = "/auth/signup";
 
 export const AUTH_ERROR_PATH = "/auth/error";
 
+/** Where Google returns after sign-in. Registered at the identity provider. */
+export const OAUTH_CALLBACK_PATH = "/auth/oauth/callback";
+
+/** Playground: runs the Google callback from the browser and shows progress. */
+export const OAUTH_FINISHING_PATH = "/auth/oauth/finishing";
+
+/** Names the sign-in attempt whose Google query the callback route kept. */
+export const OAUTH_ATTEMPT_PARAM = "attempt";
+
 /** Playground: the person chose to start a new team on /auth/error. */
 export const START_NEW_TEAM_PARAM = "start_new_team";
+
+/** Cloud: a sign-up link carries the code that lets it create a workspace. */
+export const SIGNUP_CODE_PARAM = "signup_code";
+
+/** Holds that code until the sign-up ends, which may pass through an IdP or
+ * an emailed link. Name must match the backend's SIGNUP_CODE_COOKIE_NAME. */
+export const SIGNUP_CODE_COOKIE_NAME = "onyx_signup_code";
 
 /** Stamped by the proxy with the request path and query, since layouts
  * cannot read the URL; requireAuth() hands it back as the login `next`. */

@@ -10,8 +10,6 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/deploy/dockercmd"
 )
 
-// offlineDockerHandler answers like a healthy host that already holds images
-// for two releases (and a floating tag, which names nothing reproducible).
 func offlineDockerHandler(c dockercmd.Command) (dockercmd.Result, error) {
 	if strings.Contains(argv(c), "images --format") {
 		return dockercmd.Result{Stdout: "edge\nv4.4.6\nv4.2.0\n"}, nil

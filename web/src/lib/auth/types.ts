@@ -1,13 +1,9 @@
-// Wire values of the backend session-rejection codes carried in the `/api/me`
-// 403 body (`backend/onyx/error_handling/error_codes.py`).
 export enum SessionEndReason {
   EXPIRED = "SESSION_EXPIRED",
   TERMINATED = "SESSION_TERMINATED",
   UNRECOGNIZED = "SESSION_UNRECOGNIZED",
 }
 
-// Error details of the magic link routes that the sign-in page turns into its
-// own message (`backend/onyx/auth/magic_link.py` and the playground hooks).
 export enum MagicLinkRefusal {
   USE_SSO = "MAGIC_LINK_USE_SSO",
   INVALID = "MAGIC_LINK_INVALID",
@@ -15,9 +11,19 @@ export enum MagicLinkRefusal {
   PLAYGROUND_FREE_MAIL = "PLAYGROUND_FREE_MAIL",
 }
 
-// Answer of POST /auth/magic-link/redeem.
+/** Playground sign-up pages that say what happens next. They do not point to sales. */
+export enum PlaygroundSignupNotice {
+  // The request timed out at the gateway while the workspace was being
+  // built. The server finishes it and emails the person.
+  STILL_BUILDING = "PLAYGROUND_STILL_BUILDING",
+  // Today's sign-ups reached the daily cap.
+  SIGNUP_FULL = "PLAYGROUND_SIGNUP_FULL",
+}
+
+/** Cloud refused a new workspace: the sign-up had no valid sign-up code. */
+export const CLOUD_SIGNUP_CODE_REQUIRED = "CLOUD_SIGNUP_CODE_REQUIRED";
+
 export type MagicLinkRedeemed =
-  // The session cookie is set.
   | { state: "signed_in"; next_url: string; team_choice_token: null }
   // Playground: a team from the domain has a running trial. Redeeming
   // `team_choice_token` starts a new team; joining needs no call.
@@ -26,9 +32,6 @@ export type MagicLinkRedeemed =
   // with the address the link went to; the token is still unused.
   | { state: "confirm_email"; next_url: null; team_choice_token: null };
 
-// Error body of the fastapi-users routes (`fastapi_users.router.common.ErrorModel`).
-// The register and reset-password routes send an object when the password is
-// invalid.
 export interface FastApiUsersErrorBody {
   detail?: string | { code: string; reason: string };
 }
@@ -54,11 +57,14 @@ export interface AuthTypeMetadata {
   passwordRequireSpecialChar: boolean;
   hasUsers: boolean;
   oauthEnabled: boolean;
-  // Admin kill switch (single-tenant). False hides password login and signup.
   passwordAuthEnabled: boolean;
   // "Get a link by email" is on, mail is configured and SSO is not the only
   // way in. On multi-tenant it takes the password form's place.
   magicLinkEnabled: boolean;
+  // The playground deployment: login shows the trial sign-in card.
+  isPlayground: boolean;
+  // Cloud: a new workspace needs the code from a sign-up link.
+  signupCodeRequired: boolean;
   // Enabled DB-backed SSO providers, one login button each. Empty on cloud
   // and when no provider rows exist.
   ssoProviders?: SSOProviderOption[];

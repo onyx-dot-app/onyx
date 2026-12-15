@@ -12,7 +12,6 @@ const onyxLogo = `   ██████╗ ███╗   ██╗██╗   �
 const tagline = "Your terminal interface for Onyx"
 const splashHint = "Type a message to begin  ·  /help for commands"
 
-// renderSplash renders the splash screen centered for the given dimensions.
 func renderSplash(width, height int) string {
 	// Render the logo as a single block (don't center individual lines)
 	logo := splashStyle.Render(onyxLogo)

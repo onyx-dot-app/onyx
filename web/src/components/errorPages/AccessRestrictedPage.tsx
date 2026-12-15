@@ -84,7 +84,6 @@ export default function AccessRestricted() {
     setIsLoading(true);
     setError(null);
     try {
-      // `url` covers both the new-checkout and past_due payment-update responses.
       const { url } = await fetchResubscriptionSession();
       if (!url) {
         throw new Error("No redirect URL returned");

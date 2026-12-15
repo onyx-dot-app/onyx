@@ -25,7 +25,6 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-// Every observed tile is in view
 function observeAllInView() {
   jest.spyOn(global, "IntersectionObserver").mockImplementation(
     (callback) =>
@@ -91,12 +90,10 @@ test("the Files list shows a tile for each file, with its title, else its name",
     "drafts/notes.md",
     "final/notes.md",
   ]);
-  // Names show in their own direction
   expect(within(tiles[0]!).getByText("Q3 report")).toHaveAttribute(
     "dir",
     "auto"
   );
-  // An image shows a lazy thumbnail, and its icon when the image fails.
   const thumbnail = document.querySelector("img");
   expect(thumbnail).toHaveAttribute("src", "/api/chat/file/file-3");
   expect(thumbnail).toHaveAttribute("loading", "lazy");
@@ -249,7 +246,6 @@ test("a text tile reads its file through the preview's bounded loader", async ()
 
   const tile = screen.getByRole("button", { name: "Open huge.md" });
   await waitFor(() => expect(fetchChatFile).toHaveBeenCalled());
-  // The load settled once the tile's loading placeholder goes
   await waitFor(() =>
     expect(tile.querySelector("[inert] > .bg-background-neutral-02")).toBeNull()
   );
@@ -284,7 +280,6 @@ test("a document tile shows its published thumbnail, else its icon", () => {
   expect(deckTile.querySelector("svg")).not.toBeNull();
   expect(fetchChatFile).not.toHaveBeenCalled();
 
-  // A thumbnail that fails to load falls back to the icon
   act(() => {
     thumbnail?.dispatchEvent(new Event("error"));
   });

@@ -2,6 +2,7 @@
 errors, and each token endpoint source."""
 
 import asyncio
+import base64
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -13,7 +14,6 @@ from uuid import uuid4
 
 import httpx
 import pytest
-import requests
 from sqlalchemy.orm import Session
 
 from onyx.auth import oauth_refresher
@@ -21,11 +21,11 @@ from onyx.auth.oauth_refresher import onyx_login_refresh_lock_name
 from onyx.cache.locks import cache_shared_lock
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
-    ExternalAppType,
     IntegrationAuthMethod,
     IntegrationAuthMode,
     IntegrationConnectionStatus,
     IntegrationOAuthProviderMode,
+    OAuthTokenEndpointAuthMethod,
 )
 from onyx.db.integration import get_integration_by_id
 from onyx.db.integration_connection import (
@@ -61,13 +61,15 @@ from tests.external_dependency_unit.integrations.conftest import (
     expired,
     far_future,
     new_oauth_client,
-    token_response,
 )
 
 logger = setup_logger()
 
 
-def _manual_integration(db_session: Session) -> Integration:
+def _manual_integration(
+    db_session: Session,
+    token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | None = None,
+) -> Integration:
     return make_app_integration(
         db_session,
         auth_mode=IntegrationAuthMode.INDIVIDUAL,
@@ -77,6 +79,7 @@ def _manual_integration(db_session: Session) -> Integration:
             IntegrationOAuthProviderMode.MANUAL,
             client_id="client",
             client_secret="secret",
+            token_endpoint_auth_method=token_endpoint_auth_method,
         ),
     )[0]
 
@@ -278,6 +281,40 @@ def test_refresh_does_not_commit_or_discard_the_work_of_the_caller(
     assert integration.name == name
 
 
+@pytest.mark.parametrize(
+    ("configured", "basic"),
+    [(None, False), (OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC, True)],
+    ids=["automatic", "http_basic"],
+)
+def test_refresh_with_the_token_url_follows_the_client_authentication_setting(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    token_endpoint: FakeTokenEndpoint,
+    configured: OAuthTokenEndpointAuthMethod | None,
+    basic: bool,
+) -> None:
+    integration = _manual_integration(db_session, configured)
+    user = make_test_user("token_url_client_authentication")
+    connection = add_connection(
+        db_session, integration, user.id, _stale_secret(), expires_at=expired()
+    )
+
+    ensure_fresh_connection(connection, integration, db_session)
+
+    assert len(token_endpoint.requests) == 1
+    request = token_endpoint.requests[0]
+    body = parse_qs(request.content.decode())
+    assert body["client_id"] == ["client"]
+    if basic:
+        assert request.headers["Authorization"] == (
+            "Basic " + base64.b64encode(b"client:secret").decode()
+        )
+        assert "client_secret" not in body
+    else:
+        assert "Authorization" not in request.headers
+        assert body["client_secret"] == ["secret"]
+
+
 def test_fresh_token_makes_no_call(
     db_session: Session,
     make_test_user: MakeTestUser,
@@ -463,107 +500,49 @@ def test_expired_token_without_refresh_token_needs_reconnect(
     assert token_endpoint.requests == []
 
 
-def test_preset_refresh_uses_provider(
-    db_session: Session,
-    make_test_user: MakeTestUser,
-) -> None:
-    integration, _ = make_app_integration(
-        db_session,
-        auth_mode=IntegrationAuthMode.INDIVIDUAL,
-        auth_method=IntegrationAuthMethod.OAUTH2,
-        app_type=ExternalAppType.LINEAR,
-        oauth_client=new_oauth_client(
-            IntegrationOAuthProviderMode.PRESET,
-            client_id="linear-client",
-            client_secret="linear-secret",
-        ),
-    )
-    user = make_test_user("preset_refresh")
-    connection = add_connection(
-        db_session, integration, user.id, _stale_secret(), expires_at=expired()
-    )
-    post = MagicMock(
-        return_value=token_response(
-            {
-                "access_token": "linear-new",
-                "refresh_token": "linear-refresh-2",
-                "token_type": "Bearer",
-                "expires_in": 3600,
-            },
-        )
-    )
-    with patch.object(requests, "post", post):
-        ensure_fresh_connection(connection, integration, db_session)
-    assert post.call_count == 1
-    assert post.call_args.kwargs["data"]["client_id"] == "linear-client"
-    secret = read_connection_secret(connection)
-    assert secret.access_token == "linear-new"
-    assert secret.refresh_token == "linear-refresh-2"
-
-    connection.expires_at = expired()
-    db_session.commit()
-    with patch.object(
-        requests,
-        "post",
-        MagicMock(return_value=token_response({"error": "invalid_grant"}, 400)),
-    ):
-        ensure_fresh_connection(connection, integration, db_session)
-    assert connection.status is IntegrationConnectionStatus.NEEDS_RECONNECT
-
-
-def test_preset_refresh_with_a_bad_expires_in_has_no_expiry(
-    db_session: Session,
-    make_test_user: MakeTestUser,
-) -> None:
-    integration, _ = make_app_integration(
-        db_session,
-        auth_mode=IntegrationAuthMode.INDIVIDUAL,
-        auth_method=IntegrationAuthMethod.OAUTH2,
-        app_type=ExternalAppType.LINEAR,
-        oauth_client=new_oauth_client(
-            IntegrationOAuthProviderMode.PRESET,
-            client_id="linear-client",
-            client_secret="linear-secret",
-        ),
-    )
-    user = make_test_user("preset_bad_expiry")
-    connection = add_connection(
-        db_session, integration, user.id, _stale_secret(), expires_at=expired()
-    )
-    post = MagicMock(
-        return_value=token_response(
-            {"access_token": "linear-new", "token_type": "Bearer", "expires_in": "soon"}
-        )
-    )
-    with patch.object(requests, "post", post):
-        ensure_fresh_connection(connection, integration, db_session)
-    assert read_connection_secret(connection).access_token == "linear-new"
-    assert connection.expires_at is None
-
-
 _SDK_TOKEN_URL = "https://mcp-auth.example.test/oauth/token"
 
 
-def _discovery_mcp_integration(db_session: Session) -> Integration:
+_REDIRECT_URI = "https://onyx.example.test/mcp/oauth/callback"
+_PUBLIC_DCR_CLIENT: dict[str, object] = {
+    "client_id": "mcp-client",
+    "redirect_uris": [_REDIRECT_URI],
+    "token_endpoint_auth_method": "none",
+}
+
+
+def _discovery_mcp_integration(
+    db_session: Session,
+    *,
+    client_info: dict[str, object] | None = _PUBLIC_DCR_CLIENT,
+    client_secret: str | None = None,
+    token_endpoint_auth_methods_supported: list[str] | None = None,
+    token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | None = None,
+) -> Integration:
+    """A client with the registration ``client_info``, or without one an
+    entered client."""
+    metadata: dict[str, object] = {
+        "issuer": "https://mcp-auth.example.test",
+        "authorization_endpoint": "https://mcp-auth.example.test/authorize",
+        "token_endpoint": _SDK_TOKEN_URL,
+    }
+    if token_endpoint_auth_methods_supported is not None:
+        metadata["token_endpoint_auth_methods_supported"] = (
+            token_endpoint_auth_methods_supported
+        )
+    registration: dict[str, object] = {OAUTH_METADATA_KEY: metadata}
+    if client_info is not None:
+        registration[OAUTH_CLIENT_INFO_KEY] = client_info
     return make_mcp_integration(
         db_session,
         auth_mode=IntegrationAuthMode.INDIVIDUAL,
         auth_method=IntegrationAuthMethod.OAUTH2,
         oauth_client=new_oauth_client(
             IntegrationOAuthProviderMode.DISCOVERY,
-            client_id="dcr-client",
-            registration={
-                OAUTH_CLIENT_INFO_KEY: {
-                    "client_id": "dcr-client",
-                    "redirect_uris": ["https://onyx.example.test/mcp/oauth/callback"],
-                    "token_endpoint_auth_method": "none",
-                },
-                OAUTH_METADATA_KEY: {
-                    "issuer": "https://mcp-auth.example.test",
-                    "authorization_endpoint": "https://mcp-auth.example.test/authorize",
-                    "token_endpoint": _SDK_TOKEN_URL,
-                },
-            },
+            client_id="mcp-client",
+            client_secret=client_secret,
+            registration=registration,
+            token_endpoint_auth_method=token_endpoint_auth_method,
         ),
     )[0]
 
@@ -585,8 +564,99 @@ def test_mcp_refresh_uses_sdk_request(
     assert str(request.url) == _SDK_TOKEN_URL
     body = parse_qs(request.content.decode())
     assert body["refresh_token"] == ["old-refresh"]
-    assert body["client_id"] == ["dcr-client"]
+    assert body["client_id"] == ["mcp-client"]
     assert read_connection_secret(connection).access_token == "new-access"
+
+
+@pytest.mark.parametrize(
+    ("configured", "supported", "basic"),
+    [
+        (None, ["client_secret_basic"], True),
+        (None, None, False),
+        (
+            OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC,
+            ["client_secret_post"],
+            True,
+        ),
+        (
+            OAuthTokenEndpointAuthMethod.CLIENT_SECRET_POST,
+            ["client_secret_basic"],
+            False,
+        ),
+    ],
+    ids=[
+        "automatic_server_lists_only_basic",
+        "automatic_no_list",
+        "http_basic_server_lists_only_post",
+        "request_body_server_lists_only_basic",
+    ],
+)
+def test_mcp_refresh_of_an_entered_client_follows_the_setting_else_the_server(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    token_endpoint: FakeTokenEndpoint,
+    configured: OAuthTokenEndpointAuthMethod | None,
+    supported: list[str] | None,
+    basic: bool,
+) -> None:
+    integration = _discovery_mcp_integration(
+        db_session,
+        client_info=None,
+        client_secret="entered:secret",
+        token_endpoint_auth_methods_supported=supported,
+        token_endpoint_auth_method=configured,
+    )
+    user: User = make_test_user("mcp_refresh_entered_client")
+    connection = add_connection(
+        db_session, integration, user.id, _stale_secret(), expires_at=expired()
+    )
+
+    ensure_fresh_connection(connection, integration, db_session)
+
+    assert len(token_endpoint.requests) == 1
+    request = token_endpoint.requests[0]
+    body = parse_qs(request.content.decode())
+    assert body["client_id"] == ["mcp-client"]
+    if basic:
+        assert (
+            request.headers["Authorization"]
+            == "Basic " + base64.b64encode(b"mcp-client:entered%3Asecret").decode()
+        )
+        assert "client_secret" not in body
+    else:
+        assert "Authorization" not in request.headers
+        assert body["client_secret"] == ["entered:secret"]
+    assert read_connection_secret(connection).access_token == "new-access"
+
+
+def test_mcp_refresh_of_a_registration_without_a_method_follows_the_server(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    token_endpoint: FakeTokenEndpoint,
+) -> None:
+    integration = _discovery_mcp_integration(
+        db_session,
+        client_info={
+            "client_id": "mcp-client",
+            "client_secret": "registered-secret",
+            "redirect_uris": [_REDIRECT_URI],
+        },
+        client_secret="registered-secret",
+        token_endpoint_auth_methods_supported=["client_secret_basic"],
+    )
+    user: User = make_test_user("mcp_refresh_registration_without_method")
+    connection = add_connection(
+        db_session, integration, user.id, _stale_secret(), expires_at=expired()
+    )
+
+    ensure_fresh_connection(connection, integration, db_session)
+
+    assert len(token_endpoint.requests) == 1
+    request = token_endpoint.requests[0]
+    assert request.headers["Authorization"] == (
+        "Basic " + base64.b64encode(b"mcp-client:registered-secret").decode()
+    )
+    assert "client_secret" not in parse_qs(request.content.decode())
 
 
 def test_mcp_refresh_reads_form_encoded_responses(

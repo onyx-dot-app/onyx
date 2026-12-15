@@ -15,6 +15,7 @@ from mitmproxy.tools.dump import DumpMaster
 
 from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
 from onyx.cache.interface import CacheBackend
+from onyx.configs.app_configs import WEB_DOMAIN, WEBHOOK_PUBLIC_URL
 from onyx.configs.sandbox_configs import (
     ONYX_SERVER_URL,
     SANDBOX_FIRECRACKER_ENABLED,
@@ -63,6 +64,7 @@ from onyx.sandbox_proxy.sandbox_identity.signed_lookups import (
     CacheSandboxPlacementLookup,
 )
 from onyx.sandbox_proxy.usable_integrations import UsableIntegrations
+from onyx.tracing.setup import setup_tracing, shutdown_tracing
 from onyx.utils.encryption import validate_encryption_configuration
 from onyx.utils.logger import setup_logger
 from onyx.utils.variable_functionality import set_is_ee_if_available
@@ -274,7 +276,9 @@ def _build_destination_policy() -> DestinationPolicyConfig:
         raise ValueError(
             "SANDBOX_PROXY_INTERNAL_CIDRS is required for IPv6 sandbox networking"
         )
-    return parse_destination_policy(ONYX_SERVER_URL, cidrs)
+    return parse_destination_policy(
+        ONYX_SERVER_URL, cidrs, (WEB_DOMAIN, WEBHOOK_PUBLIC_URL)
+    )
 
 
 def _relay_tls_config() -> RelayTLSConfig | None:
@@ -335,6 +339,9 @@ def main() -> int:
 
     SqlEngine.set_app_name(_DB_APP_NAME)
     SqlEngine.init_engine(pool_size=_DB_POOL_SIZE, max_overflow=_DB_MAX_OVERFLOW)
+    # After the engine: tracing reads its provider settings from the database.
+    # The Auto Approve Model's calls record their generation spans.
+    setup_tracing()
 
     # Bind healthz before the blocking CA bootstrap and informer sync below, so
     # the probe endpoint answers from t=0 — reporting 503 (not connection-refused)
@@ -415,6 +422,8 @@ def main() -> int:
 
         asyncio.run(_async_main(), loop_factory=UpstreamEventLoop)
     finally:
+        # Requests have ended: flush the Auto Approve Model's usage records.
+        shutdown_tracing()
         lookup.stop()
         if healthz_server is not None:
             healthz_server.shutdown()

@@ -75,7 +75,6 @@ def test_metrics_port_flag_service_and_policy() -> None:
     assert len(ingress) == 2
     # The agent API rule is unchanged; the metrics rule opens only 9555.
     assert ingress[0]["ports"] == [{"protocol": "TCP", "port": 7443}]
-    # Default source: Prometheus Operator pods in the release namespace.
     assert ingress[1] == {
         "from": [_PROMETHEUS_SOURCE],
         "ports": [{"protocol": "TCP", "port": 9555}],
@@ -119,7 +118,6 @@ def test_service_monitor() -> None:
     assert endpoint["port"] == "metrics"
     assert endpoint["path"] == "/metrics"
     assert "authorization" not in endpoint
-    # The service selects the DaemonSet pods.
     agent_docs = _render([*_METRICS_ON])
     svc_selector = _by_kind(agent_docs, "Service")["spec"]["selector"]
     for key, value in sm["spec"]["selector"]["matchLabels"].items():

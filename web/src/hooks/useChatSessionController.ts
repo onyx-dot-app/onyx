@@ -42,9 +42,11 @@ import {
 } from "@/lib/chat/settleChatSession";
 import { useTranslations } from "next-intl";
 import type { Route } from "next";
-import { useNavigation } from "@opal/navigation";
+import { subscribeUrl, useNavigation } from "@opal/navigation";
 import { useChatSessionQueue } from "@/lib/chat/hooks";
+import { appPositionOf } from "@/lib/navigation/hooks";
 import { startChatLoad } from "@/lib/chat/publishedFiles";
+import { prefetchChatPage, takeChatPagePrefetch } from "@/lib/chat/prefetch";
 import type { ComposedMessage } from "@/lib/chat/types";
 
 interface UseChatSessionControllerProps {
@@ -52,24 +54,20 @@ interface UseChatSessionControllerProps {
   searchParams: URLSearchParams;
   firstMessage?: string;
 
-  // UI state setters
   setCurrentMessageFiles: (
     files: ProjectFile[] | ((prev: ProjectFile[]) => ProjectFile[])
   ) => void;
 
-  // Refs
   chatSessionIdRef: React.RefObject<string | null>;
   loadedIdSessionRef: React.RefObject<string | null>;
   chatInputBarRef: React.RefObject<AppInputBarHandle | null>;
   isInitialLoad: React.RefObject<boolean>;
   submitOnLoadPerformed: React.RefObject<boolean>;
 
-  // Actions
   refreshChatSessions: () => void;
   onSubmit: (
     params: ComposedMessage & {
       currentMessageFiles: ProjectFile[];
-      deepResearch: boolean;
       isSeededChat?: boolean;
     }
   ) => Promise<void>;
@@ -96,9 +94,9 @@ export default function useChatSessionController({
   const navigation = useNavigation();
   const { mutate: mutateCache } = useSWRConfig();
   const tReadiness = useTranslations("chat.readiness");
+  const [reloadCount, setReloadCount] = useState(0);
   const [sessionFetchError, setSessionFetchError] =
     useState<SessionFetchError>(null);
-  // Store actions
   const updateSessionAndMessageTree = useChatSessionStore(
     (state) => state.updateSessionAndMessageTree
   );
@@ -129,12 +127,42 @@ export default function useChatSessionController({
   const { incognitoEnabled, setIncognitoEnabled, setIncognitoSessionId } =
     useIncognito();
   const { user } = useUser();
-  // Anonymous users and incognito chats have no server queue.
+  // A saved message moves its chat to the top of the sidebar.
   const queue = useChatSessionQueue(
-    !incognitoEnabled && !user?.is_anonymous_user
+    !incognitoEnabled && !user?.is_anonymous_user,
+    refreshChatSessions
   );
 
-  // Fetch chat messages for the chat session
+  // A chat that is already loaded shows in the render that follows the click;
+  // the effect below would show it one render later. For another chat, the
+  // request starts now and not after that render.
+  useEffect(
+    () =>
+      subscribeUrl(() => {
+        const position = appPositionOf(
+          window.location.pathname,
+          new URLSearchParams(window.location.search)
+        );
+        if (position.location !== "chat") return;
+        const store = useChatSessionStore.getState();
+        const session = store.sessions.get(position.id);
+        if (session?.isLoaded) {
+          store.setCurrentSession(position.id);
+        } else if (
+          position.id === chatSessionIdRef.current &&
+          session &&
+          !session.isFetchingChatMessages
+        ) {
+          // The kept page stays on a chat that failed to load, so its load
+          // effect does not run again on a return.
+          setReloadCount((count) => count + 1);
+        } else {
+          prefetchChatPage(position.id);
+        }
+      }),
+    []
+  );
+
   useEffect(() => {
     const priorChatSessionId = chatSessionIdRef.current;
     const loadedSessionId = loadedIdSessionRef.current;
@@ -157,19 +185,16 @@ export default function useChatSessionController({
       setCurrentMessageFiles([]);
     }
 
-    // Each run owns its load: cleanup cancels the request and stops the run.
     const load = new AbortController();
 
     async function initialSessionFetch() {
       setSessionFetchError(null);
 
       if (existingChatSessionId === null) {
-        // Clear the current session in the store to show intro messages
         setCurrentSession(null);
 
         updateCurrentChatSessionSharedStatus(ChatSessionSharedStatus.Private);
 
-        // If we're supposed to submit on initial load, then do that here
         if (
           shouldSubmitOnLoad(searchParams) &&
           !submitOnLoadPerformedRef.current
@@ -179,7 +204,6 @@ export default function useChatSessionController({
             message: firstMessage || "",
             mentions: [],
             currentMessageFiles: [],
-            deepResearch: false,
           });
         }
         return;
@@ -211,9 +235,10 @@ export default function useChatSessionController({
       );
       let response: Response;
       try {
-        response = await fetch(chatPageUrl(existingChatSessionId), {
-          signal: load.signal,
-        });
+        response = await (takeChatPagePrefetch(existingChatSessionId) ??
+          fetch(chatPageUrl(existingChatSessionId), {
+            signal: load.signal,
+          }));
       } catch (error) {
         if (!ownsFetch()) return;
         setIsFetchingChatMessages(existingChatSessionId, false);
@@ -235,9 +260,7 @@ export default function useChatSessionController({
         try {
           const errorBody: ErrorResponseBody = await response.json();
           detail = errorBody.detail || detail;
-        } catch {
-          // ignore parse errors
-        }
+        } catch {}
         const type =
           response.status === 404
             ? "not_found"
@@ -262,7 +285,6 @@ export default function useChatSessionController({
       // Ensure the current session is set to the actual session ID from the response
       setCurrentSession(chatSession.chat_session_id);
 
-      // Initialize session data including personaId
       initializeSession(
         chatSession.chat_session_id,
         chatSession,
@@ -332,14 +354,16 @@ export default function useChatSessionController({
         currentStream
       );
       const newMessageHistory = getLatestMessageChain(newMessageMap);
+      const localTip = localMessages
+        ? getLatestMessageChain(localMessages).at(-1)
+        : undefined;
 
-      // Update message history except for edge where where
-      // last message is an error and we're on a new chat.
-      // This corresponds to a "renaming" of chat, which occurs after first message
-      // stream
+      // A new chat whose first turn failed keeps the error this tab shows.
+      // Check the local tip, not the saved one: a saved chat that ends in an
+      // error must still load, or the next send has no parent and branches
+      // from the root, hiding the conversation.
       if (
-        (newMessageHistory[newMessageHistory.length - 1]?.type !== "error" ||
-          loadedSessionId != null) &&
+        (localTip?.type !== "error" || loadedSessionId != null) &&
         !(
           currentChatState == "toolBuilding" ||
           currentChatState == "streaming" ||
@@ -347,8 +371,6 @@ export default function useChatSessionController({
           currentChatState == "cancelling"
         )
       ) {
-        // The answer the Sources showed stays, such as through a reload. A
-        // restored selection is already a message ID.
         const selected = localSession?.selectedNodeIdForDocDisplay ?? null;
         const selectedMessageId =
           selected === null
@@ -398,7 +420,6 @@ export default function useChatSessionController({
         });
       }
 
-      // If this is a seeded chat, then kick off the AI message generation
       if (
         newMessageHistory.length === 1 &&
         !submitOnLoadPerformedRef.current &&
@@ -416,9 +437,7 @@ export default function useChatSessionController({
           mentions: seeded.mentions ?? [],
           isSeededChat: true,
           currentMessageFiles: [],
-          deepResearch: false,
         });
-        // Force re-name if the chat session doesn't have one
         if (!chatSession.description) {
           await nameChatSession(existingChatSessionId);
           refreshChatSessions();
@@ -481,8 +500,7 @@ export default function useChatSessionController({
   }, [
     existingChatSessionId,
     searchParams?.get(SEARCH_PARAM_NAMES.AGENT_ID),
-    // Note: We're intentionally not including all dependencies to avoid infinite loops
-    // This effect should only run when existingChatSessionId or persona ID changes
+    reloadCount,
   ]);
 
   const onMessageSelection = useCallback(

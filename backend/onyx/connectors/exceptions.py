@@ -45,6 +45,12 @@ class ConnectorValidationError(ValidationError):
     """General exception for connector validation errors."""
 
 
+class PlaygroundLimitValidationError(ConnectorValidationError):
+    """A connector setting the playground refuses, such as a sitemap over its
+    page limit. The refusal carries the playground's policy, so the web adds
+    the way to sales."""
+
+
 class UnexpectedValidationError(ValidationError):
     """Raised when an unexpected error occurs during connector validation.
 

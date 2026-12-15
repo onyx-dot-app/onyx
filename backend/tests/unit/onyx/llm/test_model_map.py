@@ -124,13 +124,11 @@ def test_model_is_reasoning_model_handles_none_in_model_map() -> None:
     ):
         _fresh_model_map()
         try:
-            # None in map — should fall through to the probe
             assert model_is_reasoning_model("gpt-6-sol", "openai") is False
 
             # True in map — should return True without probing
             assert model_is_reasoning_model("o3", "openai") is True
 
-            # Missing key — should fall through to the probe
             assert model_is_reasoning_model("gpt-6-luna", "openai") is False
         finally:
             _reset_caches()
@@ -315,13 +313,10 @@ def test_remote_catalog_resolves_missing_models() -> None:
             assert obj["max_output_tokens"] == 64_000
             assert obj["litellm_provider"] == "wandb"
 
-            # Second hit serves from the stamped map — no refetch.
             assert find_model_obj(model_map, "wandb", "vendor/new-model") is not None
-            # Alias resolves against the same remote section.
             assert find_model_obj(model_map, "wandb", "vendor/new-alias") is not None
             assert len(calls) == 1
 
-            # Cost lookups go through find_model_entry -> same remote file.
             assert model_catalog.find_model_cost("wandb", "vendor/new-model") == {
                 "input": 1.0,
                 "output": 2.0,
@@ -381,7 +376,6 @@ def test_remote_catalog_overrides_vendored() -> None:
                 "output": 5.0,
             }
 
-            # Absent from remote but vendored — still resolves.
             assert find_model_obj(model_map, "wandb", "vendor/old") is not None
         finally:
             _reset_caches()

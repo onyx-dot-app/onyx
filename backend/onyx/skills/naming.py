@@ -1,6 +1,6 @@
 """The name of each skill a user runs, and its sandbox folder.
 
-The model, the skill tools, `@` mentions and the chat skill list all use the
+The model, the skill tools, `/` mentions and the chat skill list all use the
 same name:
 
 - A built-in skill is in the reserved namespace ``onyx``: ``onyx:pptx``.
@@ -13,9 +13,10 @@ have the same name, each of them gets its source as a prefix:
 ``marketplace:plugin:skill``, ``uploads:skill`` for the user's own uploads, or
 ``alice:skill`` for an upload that alice@acme.com shares with the user. No
 source prefix is ``onyx`` or ``uploads`` unless it means that source. When two
-skills still have the same name or folder, the first one in a fixed order
-keeps it (company marketplaces before personal ones, then the oldest plugin),
-and the others do not load.
+skills still have the same name, the first one in a fixed order keeps it
+(company marketplaces before personal ones, then the oldest plugin, then the
+skill path). Each other one loads with a suffix of 6 hex characters from its
+plugin id and path, for example ``review-kit:deploy-3f9a1c``.
 
 The chat VM folder of a skill is its name with ``:`` replaced by ``--``. A
 name segment never holds ``--``, so each folder is one path segment and each
@@ -24,9 +25,10 @@ name has its own folder.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, Annotated, Final
 
 from pydantic import AfterValidator, Field
@@ -38,21 +40,16 @@ from onyx.skills.models import (
     CustomSkillNames,
     PluginSkillKey,
     SkillAddress,
-    SkillNameInUse,
 )
 
 if TYPE_CHECKING:
     from onyx.db.plugin_access import UserPluginState
 
-# Reserved for the built-in skills: no plugin or marketplace has this name.
 ONYX_NAMESPACE: Final = "onyx"
 RESERVED_NAME_DETAIL: Final = (
     f"The name '{ONYX_NAMESPACE}' is reserved for the Onyx built-in skills."
 )
-# The source prefix of the skills in the user's own "My uploads".
 UPLOADS_SOURCE: Final = "uploads"
-# A marketplace or sharer whose name gives no prefix, or a reserved one, gets
-# this suffix (or this whole prefix).
 _MARKETPLACE_SUFFIX: Final = "marketplace"
 _USER_SUFFIX: Final = "user"
 _RESERVED_SOURCES: Final = frozenset({ONYX_NAMESPACE, UPLOADS_SOURCE})
@@ -60,6 +57,8 @@ _SEPARATOR: Final = ":"
 _FOLDER_SEPARATOR: Final = "--"
 _SEGMENT: Final = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 _MAX_SEGMENTS: Final = 3
+# Hex characters in the suffix of a skill whose name another skill keeps.
+_SUFFIX_LENGTH: Final = 6
 SKILL_ADDRESS_NAME_PATTERN: Final[re.Pattern[str]] = re.compile(
     rf"^{_SEGMENT}(?:{_SEPARATOR}{_SEGMENT}){{0,{_MAX_SEGMENTS - 1}}}$"
 )
@@ -125,6 +124,12 @@ def built_in_skill_address(
     return _address((ONYX_NAMESPACE, built_in_name, skill_name))
 
 
+def built_in_agent_address(built_in_name: str, agent_name: str) -> str:
+    """``onyx:<built-in>:<agent>``, the name of an agent definition that a
+    built-in ships."""
+    return _SEPARATOR.join((ONYX_NAMESPACE, built_in_name, agent_name))
+
+
 def _source(state: UserPluginState) -> tuple[str, str]:
     """The source prefix of a plugin's skills and the label that names it.
     An upload shared from another user's uploads has the sharer's handle,
@@ -138,6 +143,39 @@ def _source(state: UserPluginState) -> tuple[str, str]:
         return UPLOADS_SOURCE, state.marketplace_name
     sharer = state.marketplace_owner_email
     return name_segment(sharer.split("@", 1)[0], _USER_SUFFIX), sharer
+
+
+def unique_names(planned: Sequence[tuple[str, str]]) -> list[str]:
+    """A unique name for each ``(name, seed)``, in order. The first holder of
+    a name keeps it when its last segment fits a skill name. Each other one
+    gets a stable hex suffix from its seed on its last segment, cut to fit
+    and longer when that name is also taken. Suffixes are chosen after every
+    kept name is known, so one never takes a name that a later holder keeps
+    and adding a name never changes a name that was free."""
+    taken: set[str] = set()
+    kept: dict[int, str] = {}
+    for index, (name, _) in enumerate(planned):
+        last = name.rsplit(_SEPARATOR, 1)[-1]
+        if name not in taken and len(last) <= SKILL_NAME_MAX_LENGTH:
+            taken.add(name)
+            kept[index] = name
+    for index, (name, seed) in enumerate(planned):
+        if index in kept:
+            continue
+        head, separator, last = name.rpartition(_SEPARATOR)
+        digest = hashlib.sha256(seed.encode()).hexdigest()
+        kept[index] = next(
+            candidate
+            for length in range(_SUFFIX_LENGTH, len(digest) + 1, 2)
+            if (
+                candidate := f"{head}{separator}"
+                f"{last[: SKILL_NAME_MAX_LENGTH - length - 1].rstrip('-')}"
+                f"-{digest[:length]}"
+            )
+            not in taken
+        )
+        taken.add(kept[index])
+    return [kept[index] for index in range(len(planned))]
 
 
 def name_custom_skills(states: Iterable[UserPluginState]) -> CustomSkillNames:
@@ -157,10 +195,7 @@ def name_custom_skills(states: Iterable[UserPluginState]) -> CustomSkillNames:
     name_counts = Counter(
         (standalone[state.plugin_id], state.plugin_name) for state in runnable
     )
-    addresses: dict[PluginSkillKey, SkillAddress] = {}
-    skipped: dict[PluginSkillKey, SkillNameInUse] = {}
-    # The skill, plugin name and source label that hold each name.
-    holders: dict[str, tuple[PluginSkillKey, str, str]] = {}
+    planned: list[tuple[PluginSkillKey, SkillAddress]] = []
     for state in runnable:
         is_standalone = standalone[state.plugin_id]
         source, label = _source(state)
@@ -173,16 +208,15 @@ def name_custom_skills(states: Iterable[UserPluginState]) -> CustomSkillNames:
                 else (*prefix, state.plugin_name, skill_name),
                 label if prefixed else None,
             )
-            key = (state.plugin_id, path)
-            holder_key, holder_name, holder_label = holders.setdefault(
-                address.name, (key, state.plugin_name, label)
+            planned.append(((state.plugin_id, path), address))
+    names = unique_names(
+        [(address.name, f"{key[0]}/{key[1]}") for key, address in planned]
+    )
+    return CustomSkillNames(
+        addresses={
+            key: SkillAddress(
+                name=name, folder=skill_folder(name), source=address.source
             )
-            if holder_key != key:
-                skipped[key] = SkillNameInUse(
-                    name=address.name,
-                    used_by_plugin=holder_name,
-                    used_by_source=holder_label,
-                )
-                continue
-            addresses[key] = address
-    return CustomSkillNames(addresses=addresses, skipped=skipped)
+            for (key, address), name in zip(planned, names, strict=True)
+        }
+    )

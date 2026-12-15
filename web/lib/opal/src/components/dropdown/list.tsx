@@ -1,5 +1,6 @@
 "use client";
 
+import type { RichStr } from "@opal/types";
 import React, {
   forwardRef,
   useContext,
@@ -36,6 +37,7 @@ import type {
   DropdownSearch,
   RowGroup,
 } from "@opal/components/dropdown/types";
+import { AncestorDimsBoundary } from "@opal/core/disabled/context";
 
 interface DropdownListProps {
   listId: string;
@@ -85,6 +87,7 @@ interface DropdownListProps {
   create?: { text: string; onCreate: (text: string) => void };
   maxHeight?: string;
   noMatchText?: string;
+  emptyText?: string | RichStr;
   /** The rows scrolled to within SCROLL_END_THRESHOLD_PX of their end. */
   onReachEnd?: () => void;
   /**
@@ -140,6 +143,7 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
       create,
       maxHeight,
       noMatchText,
+      emptyText,
       onReachEnd,
       searchField,
     },
@@ -197,6 +201,9 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
       styles: React.CSSProperties;
       width: number | null;
     } | null>(null);
+    // Only while closed: the first render of an open still holds the last
+    // snapshot, and its stale rows would paint (and transition) a frame.
+    const shownFrozen = isOpen ? null : frozen;
     const lastCardRef = useRef<{
       key: string;
       props: CardProps;
@@ -266,10 +273,10 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
       create,
       maxHeight,
       noMatchText,
+      emptyText,
       onReachEnd,
       searchField,
     };
-    // What this commit shows, for the next view change to animate away.
     useLayoutEffect(() => {
       if (!isOpen) return;
       lastCardRef.current = {
@@ -285,108 +292,100 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
     }
 
     return createPortal(
-      <div
-        ref={(node) => {
-          listRef.current = node;
-          setFloatingRef(node);
-          if (typeof ref === "function") ref(node);
-          else if (ref) ref.current = node;
-        }}
-        // The root: positioned, animated and dismissed as one. The listbox
-        // or menu role is on the scroller inside the card, so the search
-        // field is not a child of the composite.
-        role="presentation"
-        // Closed while exiting: invisible to AT and to the pointer.
-        aria-hidden={presence.state === "closed" || undefined}
-        data-state={presence.state}
-        // Highlighting is modal: while the keyboard drives it, rows and
-        // titles ignore the pointer so no hover paints beside the keyboard
-        // stop. The first pointer movement hands control back.
-        data-keyboard-nav={keyboardNav || undefined}
-        onMouseMove={onMouseMove}
-        className="opal-dropdown"
-        style={frozen?.styles ?? floatingStyles}
-        onAnimationEnd={presence.onAnimationEnd}
-        // A press keeps its default, so text in the list can be selected.
-        // Focus then goes back where it was (the trigger or the search
-        // field), so a pick never blurs it, unless the press selected text
-        // or went to a control that needs focus.
-        onMouseDown={() => {
-          const active = document.activeElement;
-          focusBeforePressRef.current =
-            active instanceof HTMLElement ? active : null;
-        }}
-        onMouseUp={(e) => {
-          const before = focusBeforePressRef.current;
-          focusBeforePressRef.current = null;
-          if (!before || targetTakesFocus(e) || selectsText()) return;
-          if (document.activeElement !== before) {
-            before.focus({ preventScroll: true });
-          }
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Tab" && !e.defaultPrevented) {
-            const controls = Array.from(
-              e.currentTarget.querySelectorAll<HTMLElement>(TABBABLE)
-            );
-            const edge = e.shiftKey ? controls[0] : controls.at(-1);
-            if (e.target === edge) onTabOut(e);
-          }
-          // Keys typed into the list (its search field, a control in a
-          // custom row) are the list's. React bubbles them through the
-          // portal to the trigger's ancestors, where a row's drag handle or
-          // link would otherwise claim Space and Enter.
-          e.stopPropagation();
-        }}
-        onWheel={(e) => {
-          // Scroll here, not in whatever sits behind the portal.
-          e.stopPropagation();
-        }}
-        onTouchMove={(e) => {
-          e.stopPropagation();
-        }}
-      >
-        <div className="opal-dropdown-stage">
-          {/* Keyed by view, so a change mounts a new card and plays its
-              entrance. The first card of a session does not slide: the
-              root's own entrance covers it. */}
-          <Card
-            key={frozen?.key ?? viewKey}
-            live
-            searchRef={searchRef}
-            data-enter={enter ?? undefined}
-            {...(frozen?.props ?? cardProps)}
-          />
-          {exiting && (
-            // The card that just left, rendered after the live one so an
-            // id lookup or a query finds the live card first.
+      <AncestorDimsBoundary>
+        <div
+          ref={(node) => {
+            listRef.current = node;
+            setFloatingRef(node);
+            if (typeof ref === "function") ref(node);
+            else if (ref) ref.current = node;
+          }}
+          // The root: positioned, animated and dismissed as one. The listbox
+          // or menu role is on the scroller inside the card, so the search
+          // field is not a child of the composite.
+          role="presentation"
+          aria-hidden={presence.state === "closed" || undefined}
+          data-state={presence.state}
+          // Highlighting is modal: while the keyboard drives it, rows and
+          // titles ignore the pointer so no hover paints beside the keyboard
+          // stop. The first pointer movement hands control back.
+          data-keyboard-nav={keyboardNav || undefined}
+          onMouseMove={onMouseMove}
+          className="opal-dropdown"
+          style={shownFrozen?.styles ?? floatingStyles}
+          onAnimationEnd={presence.onAnimationEnd}
+          // A press keeps its default, so text in the list can be selected.
+          // Focus then goes back where it was (the trigger or the search
+          // field), so a pick never blurs it, unless the press selected text
+          // or went to a control that needs focus.
+          onMouseDown={() => {
+            const active = document.activeElement;
+            focusBeforePressRef.current =
+              active instanceof HTMLElement ? active : null;
+          }}
+          onMouseUp={(e) => {
+            const before = focusBeforePressRef.current;
+            focusBeforePressRef.current = null;
+            if (!before || targetTakesFocus(e) || selectsText()) return;
+            if (document.activeElement !== before) {
+              before.focus({ preventScroll: true });
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Tab" && !e.defaultPrevented) {
+              const controls = Array.from(
+                e.currentTarget.querySelectorAll<HTMLElement>(TABBABLE)
+              );
+              const edge = e.shiftKey ? controls[0] : controls.at(-1);
+              if (e.target === edge) onTabOut(e);
+            }
+            // Keys typed into the list (its search field, a control in a
+            // custom row) are the list's. React bubbles them through the
+            // portal to the trigger's ancestors, where a row's drag handle or
+            // link would otherwise claim Space and Enter.
+            e.stopPropagation();
+          }}
+          onWheel={(e) => {
+            e.stopPropagation();
+          }}
+          onTouchMove={(e) => {
+            e.stopPropagation();
+          }}
+        >
+          <div className="opal-dropdown-stage">
             <Card
-              key={`exit-${exiting.key}`}
-              live={false}
-              data-exit={exiting.direction}
-              data-pin={anchoredEdge}
-              // Its own width, should the new view ask for another.
-              style={
-                exiting.width === null ? undefined : { width: exiting.width }
-              }
-              onExit={() => setExiting(null)}
-              {...exiting.props}
-              listId={`${listId}-exit`}
-              onReachEnd={undefined}
+              key={shownFrozen?.key ?? viewKey}
+              live
+              searchRef={searchRef}
+              data-enter={enter ?? undefined}
+              {...(shownFrozen?.props ?? cardProps)}
             />
-          )}
+            {exiting && (
+              // The card that just left, rendered after the live one so an
+              // id lookup or a query finds the live card first.
+              <Card
+                key={`exit-${exiting.key}`}
+                live={false}
+                data-exit={exiting.direction}
+                data-pin={anchoredEdge}
+                style={
+                  exiting.width === null ? undefined : { width: exiting.width }
+                }
+                onExit={() => setExiting(null)}
+                {...exiting.props}
+                listId={`${listId}-exit`}
+                onReachEnd={undefined}
+              />
+            )}
+          </div>
         </div>
-      </div>,
+      </AncestorDimsBoundary>,
       modalPortal ?? document.body
     );
   }
 );
 
 DropdownList.displayName = "DropdownList";
-
-// ---------------------------------------------------------------------------
-// Card
-// ---------------------------------------------------------------------------
 
 /** The first card in the root: the one on show, before any that is leaving. */
 function liveCard(root: HTMLElement | null): HTMLElement | null {
@@ -412,7 +411,6 @@ export function scrollWithinList(
   const viewTop: number =
     scroller.getBoundingClientRect().top + scroller.clientTop;
   const viewBottom: number = viewTop + scroller.clientHeight;
-  // The row's top in the scroller's content coordinates.
   const rowTop: number = rowRect.top - viewTop + scroller.scrollTop;
   if (block === "center") {
     scroller.scrollTop = rowTop - (scroller.clientHeight - rowRect.height) / 2;
@@ -446,6 +444,7 @@ interface CardProps {
   create?: { text: string; onCreate: (text: string) => void };
   maxHeight?: string;
   noMatchText?: string;
+  emptyText?: string | RichStr;
   onReachEnd?: () => void;
   searchField?: DropdownListProps["searchField"];
 }
@@ -493,6 +492,7 @@ function Card({
   create,
   maxHeight,
   noMatchText,
+  emptyText,
   onReachEnd,
   searchField,
 }: CardElementProps) {
@@ -521,7 +521,6 @@ function Card({
       inert={!live || undefined}
       aria-hidden={!live || undefined}
       onAnimationEnd={(e) => {
-        // The card's own exit, not a child's animation bubbling up.
         if (e.target === e.currentTarget) onExit?.();
       }}
     >
@@ -551,17 +550,9 @@ function Card({
       )}
       <ShadowDiv
         shadowHeight={3}
-        // Rows fade out at the edges: a painted shadow sat on top of them
-        // and read as a smudge on the light surface. With a search field
-        // the top is different: the field casts a shadow on rows scrolled
-        // under it.
         variant={hasSearch ? { top: "shadow", bottom: "mask" } : "mask"}
-        // The rise-and-settle runs on this non-scrolling wrapper: a
-        // transform on the scroller itself makes Chromium repaint it at
-        // scroll offset 0 for a frame when compositing switches.
         containerClassName="opal-dropdown-content"
         className={cn("opal-dropdown-scroll", !maxHeight && "max-h-60")}
-        // The composite: what the trigger controls and the rows belong to.
         id={`${listId}-listbox`}
         role={mode === "picker" ? "listbox" : "menu"}
         aria-label={label}
@@ -570,7 +561,6 @@ function Card({
         // under that, with no inset of their own.
         data-under-search={hasSearch || undefined}
         style={{
-          // Scroll independently of whatever sits behind the portal.
           overscrollBehavior: "contain",
           maxHeight: maxHeight || undefined,
         }}
@@ -586,7 +576,7 @@ function Card({
           emptySet ? (
             <div className="opal-dropdown-empty-set">
               <Text as="p" color="text-03" font="secondary-body">
-                {strings.selectEmptySet}
+                {emptyText ?? strings.selectEmptySet}
               </Text>
             </div>
           ) : (
@@ -612,10 +602,6 @@ function Card({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Rows
-// ---------------------------------------------------------------------------
 
 interface RowsProps {
   listId: string;
@@ -678,14 +664,10 @@ function Rows({
         />
       )}
 
-      {/* A line separates consecutive groups; it carries the group's title
-          when it has one. A titled first group keeps its title line. */}
       {groups.map((group, groupIndex) => {
         const isFoldable = group.foldable && group.title !== undefined;
         // The title claims its stop before the rows claim theirs.
         const headerIndex = isFoldable ? index++ : -1;
-        // A folded group's rows stay mounted for the fold animation but
-        // hold no keyboard stop: no index, no highlight.
         const rows = group.rows.map((row) => {
           const rowIndex = group.folded ? -1 : index++;
           return (

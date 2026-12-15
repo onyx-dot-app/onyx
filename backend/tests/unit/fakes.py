@@ -88,6 +88,11 @@ class FakeCache(CacheBackend):
             self.expiries[key] = ex
         return count
 
+    def decr(self, key: str) -> int:
+        count = int(self.store.get(key, b"0")) - 1
+        self.store[key] = str(count).encode()
+        return count
+
     def delete(self, key: str) -> None:
         self.store.pop(key, None)
         self.sets.pop(key, None)
@@ -105,6 +110,14 @@ class FakeCache(CacheBackend):
         for key in list(self.store):
             if key.startswith(prefix):
                 self.delete(key)
+
+    def delete_all_keys(self) -> None:
+        self.store.clear()
+        self.sets.clear()
+        self.expiries.clear()
+
+    def count_keys(self) -> int:
+        return len(self.store.keys() | self.sets.keys())
 
     def exists_many(self, keys: Collection[str]) -> builtins.set[str]:
         return {key for key in keys if key in self.store}
@@ -158,7 +171,6 @@ class FakeCache(CacheBackend):
         raise NotImplementedError
 
 
-# The credential of an integration with no sign-in.
 NO_CREDENTIALS = CallCredentials(
     integration_id=0,
     auth_method=None,

@@ -13,14 +13,12 @@ import (
 	"time"
 )
 
-// routedRequest is one call the routing test server saw.
 type routedRequest struct {
 	Method string
 	Path   string
 	Body   []byte
 }
 
-// withStatus makes a route answer with a status other than 200.
 func withStatus(status int, body string) string {
 	return fmt.Sprintf("%s%d %s", statusMarker, status, body)
 }
@@ -62,7 +60,6 @@ const (
 	notFound = `{"error_code": "NOT_FOUND", "detail": "User group not found"}`
 )
 
-// groupObject renders one group carrying the given connector ids.
 func groupObject(t *testing.T, ccPairIDs []int64, upToDate bool) string {
 	t.Helper()
 	pairs := make([]map[string]any, 0, len(ccPairIDs))

@@ -44,7 +44,6 @@ async def test_authenticate_unknown_user_emits_login_failure(
     mock_fetch: MagicMock,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    # No tenant mapping -> authenticate() returns None on the unknown-user path.
     mock_fetch.return_value = lambda **_kw: None
     manager = UserManager(MagicMock())
     creds = OAuth2PasswordRequestForm(username="user@example.com", password="wrong")

@@ -6,6 +6,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import Future
 from contextlib import ExitStack, closing
 from contextvars import copy_context
+from copy import deepcopy
 from datetime import datetime, timezone
 from functools import partial
 from types import MappingProxyType
@@ -103,6 +104,7 @@ from onyx.llm.cancellation import (
 from onyx.llm.exceptions import (
     ClassifiedLLMError,
     LLMContextLimitError,
+    LLMImageInputError,
     LLMRateLimitError,
     LLMTimeoutError,
     litellm_exception_to_safe_error,
@@ -123,6 +125,7 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
     apply_generation_event,
+    without_fallback_images,
 )
 from onyx.llm.token_budget import TokenBudget, resolve_token_budget
 from onyx.utils.logger import setup_logger
@@ -204,7 +207,6 @@ def result_from_snapshot(record: RunState) -> RunResult:
     return RunResult(
         run_id=record.run_id,
         steps=len(record.steps),
-        # validate_run_completion restricts successful outcomes to these statuses.
         stop_reason=cast(Literal[RunStatus.COMPLETE, RunStatus.LIMIT], record.status),
         output=output.model_copy(deep=True),
     )
@@ -354,8 +356,10 @@ class Agent:
         `max_steps` bounds the steps, with one exception; see "Preparing and
         completing steps" in the agents README.
         """
-        AgentStep(index=0, limit=max_steps)
         hooks, tools = self._bind()
+        if hooks.step_limit is not None:
+            max_steps = min(max_steps, hooks.step_limit)
+        AgentStep(index=0, limit=max_steps)
         with self._lock:
             previous = self._latest_run
             if previous is not None:
@@ -406,7 +410,6 @@ class Agent:
                         parent_tool_call_id=parent_tool_call_id,
                         parent_message_id=parent_message_id,
                         status=RunStatus.RUNNING,
-                        # Child instructions have identities within their own conversation.
                         input_messages=[
                             message.model_copy(
                                 deep=True,
@@ -591,6 +594,9 @@ class Run:
         # clock of the provider's cache entry. Read after the run ends.
         self.last_request: GenerationRequest | None = None
         self.last_request_started_at: float | None = None
+        # Set when the provider rejected image input; later requests of the
+        # run send the fallback text of each image that has one.
+        self.images_rejected = False
         # Tool call IDs of the conversation and this run; built on the first step.
         self._tool_call_ids: set[str] | None = None
         self.cancellation_signal = cancellation_signal
@@ -839,6 +845,29 @@ class Run:
                     )
                 )
 
+    def record_executed_arguments(
+        self, call: ToolCall, arguments: dict[str, JsonValue]
+    ) -> None:
+        """Save the arguments that a started call runs with; see
+        `ToolExecutionRecord.executed_arguments`."""
+        with self.execution_lock:
+            record, _ = self._accepting_tool_step()
+            record.tools[call.id].executed_arguments = deepcopy(arguments)
+
+    def clear_executed_arguments(self, call: ToolCall) -> None:
+        """Drop the saved arguments of a call that does not run."""
+        with self.execution_lock:
+            record, _ = self._accepting_tool_step()
+            record.tools[call.id].executed_arguments = None
+
+    def executed_arguments(self, call: ToolCall) -> dict[str, JsonValue] | None:
+        """A copy of the arguments saved for a call of the current step."""
+        with self.execution_lock:
+            execution = self._state.steps[self._progress.step_index].tools.get(call.id)
+            if execution is None or execution.executed_arguments is None:
+                return None
+            return deepcopy(execution.executed_arguments)
+
     def record_tool_results(
         self, result: ToolResult, calls: Sequence[ToolCall]
     ) -> None:
@@ -902,7 +931,6 @@ class Run:
             execution.status = (
                 ExecutionStatus.ERROR if result.is_error else ExecutionStatus.COMPLETE
             )
-            # The recorded copy: the tool still holds `result`.
             self.publish_event(
                 ToolUpdateEvent(
                     **self.event_context,
@@ -919,7 +947,6 @@ class Run:
     def record_pending_tool(
         self, call: ToolCall, pending: PendingToolInput | ChildRunWait | NestedInputWait
     ) -> None:
-        # Events show the run's copy: the tool still holds `pending`.
         pending = pending.model_copy(deep=True)
         with self.execution_lock:
             self.cancellation_signal.check()
@@ -932,7 +959,6 @@ class Run:
                 if len(request_ids) != len(pending.requests):
                     raise ValueError("Input request IDs must be unique within a run")
                 for nested in pending.requests:
-                    # A request that the gate opened is already shown.
                     if (
                         self._progress.open_inputs.pop(nested.request.request_id, None)
                         is None
@@ -959,7 +985,6 @@ class Run:
     def open_nested_input(self, request: NestedInputRequest) -> None:
         """Show an open request of a call that a tool makes for the model; see
         NestedCallGate."""
-        # Events show the run's copy: the tool still holds `request`.
         request = request.model_copy(deep=True)
         with self.execution_lock:
             self.cancellation_signal.check()
@@ -991,14 +1016,14 @@ class Run:
                     )
                 )
         approvals = self.approvals
-        if request.request.approval and approvals is not None:
+        if approvals is not None:
             try:
                 # The gate saves how the request ended; a gate that fails is
                 # logged, so the call still ends.
-                approvals.withdraw_approval(request_id)
+                approvals.withdraw_input(request.request)
             except Exception:
                 logger.exception(
-                    "Run %s could not withdraw approval request %s", self.id, request_id
+                    "Run %s could not withdraw input request %s", self.id, request_id
                 )
 
     def _input_waits(
@@ -1454,7 +1479,6 @@ class Run:
         amendments, failure = self._release_amendments(self.config.hooks.on_finish)
         if failure is not None:
             if outcome == RunStatus.CANCELLED:
-                # A Stop or deadline wins: the run stays cancelled.
                 logger.warning(
                     "Run %s was cancelled; its release hook also failed: %s",
                     self.id,
@@ -1595,7 +1619,6 @@ class Run:
                         (None, None),
                     )
                 if message_id is None or call is None:
-                    # _apply_amendments logs and skips it.
                     prepared.append(amendment)
                     continue
                 try:
@@ -1609,7 +1632,6 @@ class Run:
                         )
                     )
                 except AgentCancelled:
-                    # The call gets the amendment as the hook made it.
                     logger.info(
                         "Run %s stopped preparing the amendment of %s",
                         self.id,
@@ -1847,7 +1869,6 @@ def _advance_loop(
                 run.config.hooks,
                 run.config.tools,
                 run.config.tool_phases,
-                # Built from recorded, validated objects: not validated again.
                 StepInput.model_construct(
                     history=tuple(run._history.messages),
                     input_messages=tuple(run._state.input_messages),
@@ -1945,7 +1966,6 @@ def _advance_step(
             or run.config.generation_context.stall_timeout_s,
         }
     )
-    # Compaction tells the task question from later input by this metadata.
     if any(
         not isinstance(message.metadata, InputMessageMetadata)
         and not is_input_context(message)
@@ -2036,11 +2056,12 @@ def _advance_step(
             "Agent run %s step %d: generation started", run._state.run_id, step.index
         )
         generation_started = time.monotonic()
-        run.last_request = request
+        sent = _request_to_send(run, request)
+        run.last_request = sent
         run.last_request_started_at = time.time()
         completed = False
         try:
-            with closing(llm.stream(request, generation_context)) as events:
+            with closing(llm.stream(sent, generation_context)) as events:
                 for event in events:
                     cancellation_signal.check()
                     # Socket timeouts bound blocked reads; check the total budget between events.
@@ -2087,6 +2108,8 @@ def _advance_step(
 
     try:
         generate()
+    except LLMImageInputError as error:
+        _retry_with_images_as_text(run, llm, request, recorded_step, error, generate)
     except LLMContextLimitError:
         partial = recorded_step.message
         if partial.content:
@@ -2121,10 +2144,58 @@ def _advance_step(
             run.event_delivery.publish(ended)
         run._progress.options = execution_options
         run._progress.tools = list(definitions)
+        run._progress.tool_bindings = {
+            tool.name: tool.binding for tool in phase_tools if tool.binding is not None
+        }
         run._progress.allowed_tool_names = allowed
         run._progress.action = RunAction.TOOLS
         run._state.revision += 1
     return True
+
+
+def _request_to_send(run: Run, request: GenerationRequest) -> GenerationRequest:
+    """The request, with the fallback text of each image once the provider
+    rejected image input in this run."""
+    if not run.images_rejected:
+        return request
+    messages = without_fallback_images(request.messages)
+    return (
+        request
+        if messages is None
+        else request.model_copy(update={"messages": messages})
+    )
+
+
+def _retry_with_images_as_text(
+    run: Run,
+    llm: LLM,
+    request: GenerationRequest,
+    step: StepRecord,
+    error: LLMImageInputError,
+    generate: Callable[[], None],
+) -> None:
+    """Generate again after the provider rejected image input for a model that
+    Onyx thinks takes images. The rest of the run then sends the fallback text
+    of each image that has one. Raises `error` after output streamed, when no
+    image has a fallback text, and on a second rejection in the run."""
+    if (
+        run.images_rejected
+        or step.message.content
+        or without_fallback_images(request.messages) is None
+    ):
+        raise error
+    logger.warning(
+        "The provider rejected image input; sending tool images as text "
+        "markers for the rest of the run: provider=%s model=%s",
+        llm.config.model_provider,
+        llm.config.model_name,
+    )
+    run.images_rejected = True
+    with run.execution_lock:
+        step.message = AssistantMessage(
+            id=step.message.id, metadata=step.message.metadata
+        )
+    generate()
 
 
 def _compact_context(
@@ -2305,12 +2376,14 @@ def _execute_tools(run: Run) -> bool:
         }:
             raise ValueError("Restored tool permissions exceed the saved declarations")
         # A restored step runs only the tools whose parameters its calls were
-        # made with; descriptions and other tools can differ.
+        # made with, and that run what the step's tool ran (the same binding);
+        # descriptions and other tools can differ.
         run._step_tools = [
             tool
             for declaration in progress.tools
             if (tool := available.get(declaration.name)) is not None
             and tool.definition.parameters == declaration.parameters
+            and tool.binding == progress.tool_bindings.get(declaration.name)
             and (allowed is None or tool.name in allowed)
         ]
     recorded = [
@@ -2354,7 +2427,6 @@ def _complete_step(run: Run) -> None:
         if (execution := step.tools.get(call.id)) is not None
         and execution.result is not None
     ]
-    # A step whose tool results all set `terminate` ends the run.
     terminated = bool(results) and all(result.terminate for result in results)
     should_continue = (
         after_step(_step_result(run, progress.options, progress.step_index))
@@ -2424,6 +2496,7 @@ def _complete_step(run: Run) -> None:
             progress.pending_tool_calls = {}
             progress.options = None
             progress.tools = []
+            progress.tool_bindings = {}
             progress.allowed_tool_names = None
         run._state.revision += 1
 

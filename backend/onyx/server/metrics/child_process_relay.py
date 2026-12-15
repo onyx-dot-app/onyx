@@ -54,7 +54,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# The worker sets this for the processes it spawns.
 RELAY_DIR_ENV = "ONYX_CHILD_METRICS_RELAY_DIR"
 RELAY_INTERVAL_SECONDS = 5.0
 # The gauges of a process that wrote no snapshot for this long no longer
@@ -102,7 +101,6 @@ def _samples(metric: Counter | Gauge) -> _Samples:
     samples: _Samples = []
     for family in metric.collect():
         for sample in family.samples:
-            # A counter also has a _created sample.
             if isinstance(metric, Counter) and not sample.name.endswith("_total"):
                 continue
             samples.append((dict(sample.labels), sample.value))
@@ -138,7 +136,6 @@ def _writer_has_ended(file_name: str) -> bool:
     except ProcessLookupError:
         return True
     except PermissionError:
-        # The process exists, and it belongs to another user.
         return False
     return False
 
@@ -205,11 +202,8 @@ class RelayReader:
         self._counters = {_family_name(c): c for c in counters}
         self._gauges = {_family_name(g): (g, merge) for g, merge in gauges}
         self._clock = clock
-        # Snapshot file -> (family, series) -> the count already added.
         self._added: dict[str, dict[tuple[str, tuple], float]] = {}
-        # Snapshot file -> family -> samples, for the processes that run now.
         self._live_gauges: dict[str, dict[str, _Samples]] = {}
-        # Family -> the series that this reader set.
         self._published: dict[str, dict[tuple, _Labels]] = {}
         self._stop = threading.Event()
 

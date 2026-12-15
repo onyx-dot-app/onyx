@@ -149,7 +149,7 @@ def test_new_violation_in_clean_file_fails(
     assert _LEGACY not in output
     assert "OnyxErrorCode" in output
     assert "status_code_override" in output
-    assert "backend/AGENTS.md" in output
+    assert "error_codes.py" in output
 
 
 def test_new_violation_in_baselined_file_fails(

@@ -93,7 +93,10 @@ only implementer ([[google-drive]]).
 
 **Permission fetching.** Two interfaces return `external_access` for EE
 permission sync ([[permission-sync]]). `SlimConnectorWithPermSync` lists every
-id with its access. Doc sync needs it
+id with its access. An id listed only to protect documents from pruning has
+`external_access=None`, and the source's doc sync skips it: Gmail lists a
+thread that holds only group mail this way, because indexing builds the group
+documents and no document for the thread. Doc sync needs the interface
 (`ee/onyx/external_permissions/utils.py:generic_doc_sync`), and prune uses it
 when the connector has no plain slim listing.
 `CheckpointedConnectorWithPermSync` fetches documents with their access.
@@ -240,7 +243,9 @@ downloaded file with
    is visible to no user, for the same reason.
 2. `slim-and-index-same-ids` **The slim listing must return the same id set as
    the indexing pass.** An id the slim pass omits is pruned. An id the main
-   pass never indexes leaves a row with `chunk_count IS NULL`. This applies to
+   pass never indexes leaves a row with `chunk_count IS NULL`, unless the
+   listing gives it no access and the source's doc sync skips it (Permission
+   fetching). This applies to
    `include_attachments` too: gate both passes on the flag
    (`backend/onyx/connectors/README.md`). The flag defaults to `False`, except
    on a connector that indexed attachments before it had the flag: its stored
@@ -349,7 +354,10 @@ downloaded file with
   `ConnectorMissingException` when a pair first runs, not at import.
 - **Stored configs that fail validation still run.** Rows written before typed
   configs may not conform, so `build_connector_kwargs` logs a warning and passes
-  them through. An upgrade does not break running pairs.
+  them through. An upgrade does not break running pairs. The exception is a
+  playground limit: a stored web pair in recursive mode, or with a sitemap
+  over the playground's page limit, stops at `WebConnector.__init__`
+  ([[rate-and-usage-limits]]).
 
 ---
 

@@ -12,11 +12,9 @@ def test_cut_middle_counts_every_omitted_character_in_one_marker() -> None:
     assert cut_middle("h" * 50, "t" * 50, 30, omitted=7) == (
         "h" * 15 + "\n... [output truncated, 77 characters omitted] ...\n" + "t" * 15
     )
-    # A short side leaves the rest of the budget to the other.
     assert cut_middle("hh", "t" * 50, 10, omitted=3) == (
         "hh\n... [output truncated, 45 characters omitted] ...\n" + "t" * 8
     )
-    # With nothing omitted, a text that fits stays whole.
     assert cut_middle("head", "tail", 8) == "headtail"
 
 

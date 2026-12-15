@@ -82,10 +82,8 @@ def test_stop_targets_the_turn_that_holds_admission(cache: CacheBackend) -> None
         first.claim(session_id)
         finished = current_turn_owner(session_id, cache)
         assert finished is not None
-        # A Stop pauses the queue whether or not a turn holds admission.
         stop_current_turn(session_id, cache, pause_queue=lambda: pauses.append(None))
         assert pauses == [None, None]
-        # The preparation Stop lasts as long as the admission it targets.
         cache.expire(preparation_stop, 5)
         first.refresh()
         assert cache.ttl(preparation_stop) > 5
@@ -93,7 +91,6 @@ def test_stop_targets_the_turn_that_holds_admission(cache: CacheBackend) -> None
         second.claim(session_id)
         second.publish(21, [])
         assert not is_stop_requested(session_id, cache, stream_id=21)
-        # A Stop aimed at the finished turn does not reach the next one.
         stop_current_turn(session_id, cache, owner=finished)
         assert not is_stop_requested(session_id, cache, stream_id=21)
         stop_current_turn(session_id, cache)
@@ -121,7 +118,6 @@ def test_the_fence_keeps_the_stream_id_that_every_server_version_reads(
         assert get_processing_stream(session_id, cache) == (31, [5, 6], True)
         turn.release()
         assert get_processing_stream(session_id, cache) is None
-        # An older server's turn publishes no responses.
         turn.claim(session_id)
         cache.set(fence, 32, ex=60)
         assert get_processing_stream(session_id, cache) == (32, [], False)

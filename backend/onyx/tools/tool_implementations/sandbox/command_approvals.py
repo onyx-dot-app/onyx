@@ -31,12 +31,12 @@ from onyx.db import action_approval
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
 from onyx.db.models import ActionApproval
-from onyx.external_apps.matching.engine import (
-    MatchedAction,
-    actions_requiring_approval,
-)
 from onyx.llm.cancellation import AgentCancelled
 from onyx.sandbox_proxy import approval_cache
+from onyx.sandbox_proxy.matching import (
+    MatchedAction,
+    asked_actions,
+)
 from onyx.server.features.sandbox.harness_base import CommandHold
 from onyx.tools.tool_implementations.sandbox.models import (
     CommandApprovalOutcome,
@@ -79,8 +79,7 @@ def _outcome(row: ActionApproval) -> CommandApprovalOutcome:
 
 def _card(row: ActionApproval) -> CommandApprovalRequest:
     actions = [MatchedAction.model_validate(a) for a in row.actions]
-    asked = set(actions_requiring_approval(actions))
-    names = [a.display_name for a in actions if a.action_type in asked]
+    names = [a.display_name for a in asked_actions(actions)]
     return CommandApprovalRequest(
         approval_id=str(row.approval_id),
         app_name=row.app_name,
@@ -112,7 +111,6 @@ class CommandApprovals(CommandHold):
         self._update = update
         self._lock = threading.Lock()
         self._command_id: UUID | None = None
-        # Cards on screen whose request still waits.
         self._shown: set[UUID] = set()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -134,7 +132,6 @@ class CommandApprovals(CommandHold):
                 command_id, self._chat_session_id, self._cache()
             )
         except Exception:
-            # The proxy then refuses the command's Ask requests.
             logger.exception("command_foreground_mark_failed command=%s", command_id)
         self._thread = threading.Thread(
             target=self._watch,

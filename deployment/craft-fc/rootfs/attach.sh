@@ -58,7 +58,6 @@ for dir in ${OVERLAY_DIRS}; do
 done
 
 dev_ro() { cat "/sys/block/${1##*/}/ro"; }
-# is_mnt <dir>: true if dir is a mount point (paths here have no spaces).
 is_mnt() { grep -q "^[^ ]* $1 " /proc/self/mounts; }
 
 if [ -e /run/craft-fc/attached ]; then
@@ -74,7 +73,6 @@ fi
   log "${SCRATCH_DEV} is read-only"
   exit 1
 }
-# managed_mount <name:mount point:slot A:slot B>: sets m_name, m_mnt, m_a, m_b.
 managed_mount() {
   m_name=${1%%:*}
   rest=${1#*:}
@@ -126,7 +124,6 @@ for dir in ${OVERLAY_DIRS}; do
   work="${SCRATCH_MNT}/overlay/${name}/work"
   if [ ! -d "${upper}" ]; then
     mkdir -p "${upper}" "${work}"
-    # The merged directory shows the owner and mode of the upper directory.
     chown "$(stat -c %u:%g "${dir}")" "${upper}"
     chmod "$(stat -c %a "${dir}")" "${upper}"
   fi

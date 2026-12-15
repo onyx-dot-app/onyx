@@ -1,13 +1,11 @@
 import datetime
-import hashlib
-import struct
 from collections.abc import Callable, Sequence
 from typing import Any, TypedDict, Unpack
 from uuid import UUID
 
 from fastapi_users.password import PasswordHelper
 from pydantic import BaseModel
-from sqlalchemy import Select, case, delete, func, literal, select, text, update
+from sqlalchemy import Select, case, delete, func, literal, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,17 +40,24 @@ from onyx.db.models import (
     Persona,
     Persona__User,
     SamlAccount,
+    ScheduledTask,
+    ScheduledTask__RemovedIntegration,
     ScimUserMapping,
     User,
     User__ExternalUserGroupId,
     User__UserGroup,
     UserGroup,
 )
-from onyx.db.permissions import recompute_user_permissions__no_commit
+from onyx.db.permissions import (
+    SKIP_USER_PERMISSIONS,
+    holds_granted_permission,
+    lock_group_membership,
+)
 from onyx.db.sandbox import (
     get_sandbox_purge_targets,
     get_user_sandbox_blob_prefixes,
 )
+from onyx.db.scoped_permissions import managed_group_member_ids_subquery
 from onyx.db.utils import is_check_violation, is_fk_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -67,7 +72,6 @@ from onyx.server.features.sandbox.snapshot_manager import (
 from onyx.server.models import UserGroupInfo
 from onyx.utils.logger import setup_logger
 from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
-from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -75,10 +79,6 @@ DEFAULT_ADMIN_GROUP_NAME = "Admin"
 DEFAULT_BASIC_GROUP_NAME = "Basic"
 
 _MAX_LISTED_STRANDED_EMAILS = 3
-
-# tenant-hashed so tenants don't block each other and the id can't collide with
-# the other advisory locks in the codebase
-_MEMBERSHIP_LOCK_NAMESPACE = "onyx_membership_lock"
 
 
 def is_limited_user(user: User) -> bool:
@@ -88,7 +88,7 @@ def is_limited_user(user: User) -> bool:
 
     A user is limited when they are:
     * an anonymous user, or
-    * a service account with no effective permissions (no group membership).
+    * a service account whose groups grant nothing.
     """
     if user.account_type == AccountType.ANONYMOUS:
         return True
@@ -103,8 +103,8 @@ def is_limited_user(user: User) -> bool:
 def user_is_admin(user: User) -> bool:
     """Return True if the user holds the full admin permission.
 
-    Derived from effective_permissions, which is itself maintained from
-    group membership — Admin-group members carry FULL_ADMIN_PANEL_ACCESS.
+    Derived from group membership — Admin-group members carry
+    FULL_ADMIN_PANEL_ACCESS.
     """
     return Permission.FULL_ADMIN_PANEL_ACCESS.value in (
         user.effective_permissions or []
@@ -120,7 +120,7 @@ def _active_admin_user_stmt() -> Select[tuple[User]]:
     is_active_col: KeyedColumnElement[Any] = User.__table__.c.is_active
     return select(User).where(
         is_active_col.is_(True),
-        User.effective_permissions.contains([Permission.FULL_ADMIN_PANEL_ACCESS.value]),
+        holds_granted_permission(User.id, Permission.FULL_ADMIN_PANEL_ACCESS),
         expression.not_(email_col.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN)),
         email_col != ANONYMOUS_USER_EMAIL,
         email_col != NO_AUTH_PLACEHOLDER_USER_EMAIL,
@@ -147,9 +147,7 @@ def group_grants_full_admin(db_session: Session, group_id: int) -> bool:
 def another_admin_survives(
     db_session: Session, group_id: int, removed_user_ids: list[UUID]
 ) -> bool:
-    """Reads grants, not ``effective_permissions``, which still reflects the removal.
-
-    Exclusions mirror ``_active_admin_user_stmt`` — keep the two in step."""
+    """Exclusions mirror ``_active_admin_user_stmt`` — keep the two in step."""
     email_col: KeyedColumnElement[Any] = User.__table__.c.email
     is_active_col: KeyedColumnElement[Any] = User.__table__.c.is_active
     stmt = (
@@ -177,28 +175,6 @@ def another_admin_survives(
         .limit(1)
     )
     return db_session.scalar(stmt) is not None
-
-
-def _membership_lock_id(tenant_id: str) -> int:
-    digest = hashlib.sha256(
-        f"{_MEMBERSHIP_LOCK_NAMESPACE}:{tenant_id}".encode()
-    ).digest()
-    # pg_advisory_xact_lock takes a signed 8-byte int.
-    return struct.unpack("q", digest[:8])[0]
-
-
-def lock_group_membership(db_session: Session) -> None:
-    """One lock for every membership write, admin access included, released on the
-    caller's commit. Take it before reading state the write depends on: a stale read
-    misses a concurrent add, and two removals each see the other survive. Splitting it
-    per class would only buy a lock order to get wrong."""
-    # Bounded wait: a wedged holder should fail fast, not hang the request.
-    db_session.execute(text("SET LOCAL lock_timeout = '10s'"))
-    db_session.execute(
-        text("SELECT pg_advisory_xact_lock(:lock_id)"),
-        {"lock_id": _membership_lock_id(get_current_tenant_id())},
-    )
-    db_session.execute(text("SET LOCAL lock_timeout = DEFAULT"))
 
 
 def assert_admin_access_survives_removal(
@@ -310,6 +286,7 @@ def set_user_admin_access(
 
     Replaces the removed ``PATCH /manage/set-user-role``. Editing groups directly is
     EE-only, which strands Community on whichever user registered first."""
+    lock_group_membership(db_session)
     if target.account_type in (
         AccountType.BOT,
         AccountType.EXT_PERM_USER,
@@ -343,9 +320,28 @@ def set_user_admin_access(
         )
         db_session.delete(membership)
 
-    db_session.flush()
-    recompute_user_permissions__no_commit(target.id, db_session)
     db_session.commit()
+
+
+def _listed_user_filters(
+    email_filter_string: str | None,
+    include_external: bool,
+    include_api_key_users: bool,
+) -> list[ColumnElement[bool]]:
+    email_col: KeyedColumnElement[Any] = User.__table__.c.email
+    filters: list[ColumnElement[bool]] = [
+        email_col != ANONYMOUS_USER_EMAIL,
+        email_col != NO_AUTH_PLACEHOLDER_USER_EMAIL,
+    ]
+    if not include_external:
+        filters.append(User.account_type != AccountType.EXT_PERM_USER)
+    if not include_api_key_users:
+        filters.append(
+            expression.not_(email_col.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN))
+        )
+    if email_filter_string is not None:
+        filters.append(email_col.ilike(f"%{email_filter_string}%"))
+    return filters
 
 
 def get_all_users(
@@ -353,9 +349,16 @@ def get_all_users(
     email_filter_string: str | None = None,
     include_external: bool = False,
     include_api_key_users: bool = True,
+    with_permissions: bool = False,
+    grantable_by: User | None = None,
 ) -> Sequence[User]:
     """List all users. No pagination as of now, as the # of users
-    is assumed to be relatively small (<< 1 million)"""
+    is assumed to be relatively small (<< 1 million). ``with_permissions``
+    loads each user's permissions with the row; without it, the rows skip them.
+    A caller that needs only emails uses ``get_all_user_emails``.
+
+    ``grantable_by``: only that scoped manager and the members of the groups
+    it manages."""
     # Override the default joined-eager load of oauth_accounts: a selectin load
     # avoids multiplying user rows and fetching the (potentially large) OAuth
     # token columns, while still populating the collection so that
@@ -365,33 +368,39 @@ def get_all_users(
             OAuthAccount.id  # ty: ignore[invalid-argument-type]
         )
     )
-
-    # Exclude system users (anonymous user, no-auth placeholder)
+    if not with_permissions:
+        stmt = stmt.options(*SKIP_USER_PERMISSIONS)
     stmt = stmt.where(
-        User.email != ANONYMOUS_USER_EMAIL  # ty: ignore[invalid-argument-type]
+        *_listed_user_filters(
+            email_filter_string, include_external, include_api_key_users
+        )
     )
-    stmt = stmt.where(
-        User.email != NO_AUTH_PLACEHOLDER_USER_EMAIL  # ty: ignore[invalid-argument-type]
-    )
-
-    if not include_external:
-        stmt = stmt.where(User.account_type != AccountType.EXT_PERM_USER)
-
-    if not include_api_key_users:
+    if grantable_by is not None:
         stmt = stmt.where(
-            expression.not_(
-                User.__table__.c.email.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN)
+            or_(
+                User.id == grantable_by.id,  # ty: ignore[invalid-argument-type]
+                User.id.in_(  # ty: ignore[unresolved-attribute]
+                    managed_group_member_ids_subquery(grantable_by)
+                ),
             )
         )
-
-    if email_filter_string is not None:
-        stmt = stmt.where(
-            User.email.ilike(  # ty: ignore[unresolved-attribute]
-                f"%{email_filter_string}%"
-            )
-        )
-
     return db_session.scalars(stmt).unique().all()
+
+
+def get_all_user_emails(
+    db_session: Session,
+    include_external: bool = False,
+    include_api_key_users: bool = True,
+) -> list[str]:
+    """The emails of the users ``get_all_users`` lists, without loading users."""
+    email_col: KeyedColumnElement[Any] = User.__table__.c.email
+    return list(
+        db_session.scalars(
+            select(email_col).where(
+                *_listed_user_filters(None, include_external, include_api_key_users)
+            )
+        )
+    )
 
 
 def _get_accepted_user_where_clause(
@@ -421,7 +430,6 @@ def _get_accepted_user_where_clause(
 
     where_clause: list[ColumnElement[bool]] = [
         expression.not_(email_col.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN)),
-        # Exclude system users (anonymous user, no-auth placeholder)
         email_col != ANONYMOUS_USER_EMAIL,
         email_col != NO_AUTH_PLACEHOLDER_USER_EMAIL,
     ]
@@ -479,9 +487,7 @@ def get_page_of_filtered_users(
         is_active_filter=is_active_filter,
         account_type_filter=account_type_filter,
     )
-    # Apply pagination
     users_stmt = users_stmt.offset((page_num) * page_size).limit(page_size)
-    # Apply filtering
     users_stmt = users_stmt.where(*where_clause)
 
     return db_session.scalars(users_stmt).unique().all()
@@ -501,7 +507,6 @@ def get_total_filtered_users_count(
         account_type_filter=account_type_filter,
     )
     total_count_stmt = select(func.count()).select_from(User)
-    # Apply filtering
     total_count_stmt = total_count_stmt.where(*where_clause)
 
     return db_session.scalar(total_count_stmt) or 0
@@ -702,14 +707,13 @@ def reconcile_user_email__no_commit(
 
 
 def fetch_users_by_ids(db_session: Session, user_ids: list[UUID]) -> list[User]:
-    """Missing ids are absent from the result; callers diff to name them."""
+    """Missing ids are absent from the result; callers diff to name them. The
+    users skip their permissions: callers read only profile columns."""
     if not user_ids:
         return []
     return list(
         db_session.scalars(
-            select(User).where(
-                User.id.in_(user_ids)  # ty: ignore[unresolved-attribute]
-            )
+            select(User).options(*SKIP_USER_PERMISSIONS).where(User.id.in_(user_ids))  # ty: ignore[unresolved-attribute]
         )
         .unique()
         .all()
@@ -775,7 +779,6 @@ def add_slack_user_if_not_exists(
     email = email.lower()
     user = get_user_by_email(email, db_session)
     if user is not None:
-        # If the user is an external permissioned user, we update it to a slack user
         if user.account_type == AccountType.EXT_PERM_USER:
             if enforce_seat_check is not None:
                 enforce_seat_check(db_session, 1)
@@ -827,7 +830,6 @@ def _get_users_by_emails(
     # Extract found emails and convert to lowercase to avoid case sensitivity issues
     found_users_emails = [user.email.lower() for user in found_users]
 
-    # Separate emails for users that were not found
     missing_user_emails = [
         email for email in lower_emails if email not in found_users_emails
     ]
@@ -888,6 +890,7 @@ def assign_user_to_default_groups__no_commit(
             Callers determine this from their own context (e.g. user_count,
             admin email list, explicit choice). Defaults to False (Basic).
     """
+    lock_group_membership(db_session)
     if user.account_type in (
         AccountType.BOT,
         AccountType.EXT_PERM_USER,
@@ -915,7 +918,6 @@ def assign_user_to_default_groups__no_commit(
             f"Ensure the seed_default_groups migration has run."
         )
 
-    # Check if the user is already in the group
     existing = (
         db_session.query(User__UserGroup)
         .filter(
@@ -942,10 +944,6 @@ def assign_user_to_default_groups__no_commit(
         # so the outer transaction (user creation) stays intact.
         savepoint.rollback()
         return
-
-    from onyx.db.permissions import recompute_user_permissions__no_commit
-
-    recompute_user_permissions__no_commit(user.id, db_session)
 
     logger.info(
         "Assigned user %s to default group '%s'", user.email, default_group.name
@@ -999,13 +997,10 @@ class UserDeleteCleanup(BaseModel):
     """What the caller does after the user delete commits."""
 
     file_ids: list[str] = []
-    # Their search documents match the user's email, which a new account can
-    # take.
     chat_artifact_ids: list[UUID] = []
 
 
 def finish_user_delete(cleanup: UserDeleteCleanup) -> None:
-    # The index module imports this module through onyx.db.connector_alerts.
     from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 
     delete_chat_artifacts_from_index(cleanup.chat_artifact_ids)
@@ -1019,8 +1014,6 @@ def delete_user_from_db__no_commit(
     """Removes the user's personal marketplaces too, and queues their profile
     photo for deletion. The caller runs `finish_user_delete` after the
     commit."""
-    # onyx.db.plugin imports this module through onyx.db.user_group, and
-    # onyx.db.chat through onyx.db.connector_alerts.
     from onyx.db.chat import lock_chat_artifact_version_files
     from onyx.db.marketplace import delete_github_marketplace__no_commit
     from onyx.db.plugin import private_plugins_blocking_user_delete
@@ -1102,6 +1095,16 @@ def delete_user_from_db__no_commit(
         DocumentSet.user_id == user_to_delete.id
     ).update({DocumentSet.user_id: None})
     release_personas_owned_by_user__no_commit(db_session, user_to_delete.id)
+    # The task delete cascades, but these records have no foreign key.
+    db_session.execute(
+        delete(ScheduledTask__RemovedIntegration).where(
+            ScheduledTask__RemovedIntegration.scheduled_task_id.in_(
+                select(ScheduledTask.id).where(
+                    ScheduledTask.user_id == user_to_delete.id
+                )
+            )
+        )
+    )
 
     db_session.query(DocumentSet__User).filter(
         DocumentSet__User.user_id == user_to_delete.id
@@ -1185,10 +1188,9 @@ def batch_get_last_active(
     `User.updated_at` only moves when the user row itself is written — a profile or
     role change — so it is not a measure of activity.
 
-    `ChatSession.time_updated` alone is not either. It has `onupdate=func.now()`, so
-    it advances when the session row is written — creation, and auto-naming on the
-    first turn — but sending a follow-up message only inserts a `ChatMessage`.
-    (`update_chat_session_updated_at_timestamp` exists for this and has no callers.)
+    `ChatSession.time_updated` alone is not either. A new user message now sets it
+    (`update_chat_session_updated_at_timestamp`), but sessions from before that
+    change kept the time of their last row write, often creation or auto-naming.
     Measured against production, that left 65% of users with a stale value, the worst
     understated by 174 days.
 
@@ -1238,6 +1240,7 @@ def set_user_groups__no_commit(
 ) -> None:
     """Replace all group memberships for a user with the given group_ids.
     Does NOT commit."""
+    lock_group_membership(db_session)
     if group_ids:
         existing_ids = set(
             db_session.scalars(
@@ -1261,8 +1264,6 @@ def set_user_groups__no_commit(
             )
         )
         db_session.execute(insert_stmt)
-
-    recompute_user_permissions__no_commit(user_id, db_session)
 
 
 def fetch_scim_synced_user_ids(db_session: Session, user_ids: list[UUID]) -> set[UUID]:
