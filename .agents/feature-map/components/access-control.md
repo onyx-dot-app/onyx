@@ -120,10 +120,10 @@ the only writer, and `ee/onyx/db/user_linked_email.py` holds the logic. They
 match at query time, as prior emails do: the EE ACL, `ee/onyx/db/hierarchy.py`
 and, through `fetch_ee_implementation_or_noop`, `onyx/db/document_access.py`
 add them, and `ee/onyx/db/external_perm.py` counts the group memberships of the
-placeholder users for them, Salesforce censoring included. Nothing is rewritten
-in storage, so a removed link stops granting access at once. An account that
-signs in with a linked address releases it (the `User` hooks in
-`onyx/db/models.py`).
+placeholder users for them. Censoring sources check only the login email.
+Nothing is rewritten in storage, so a removed link stops granting access at
+once. An account that signs in with a linked address releases it (the `User`
+hooks in `onyx/db/models.py`).
 
 **Query-time cc-pair filter.** A second filter works from the cc-pairs a chunk
 belongs to, not the ACL snapshot. `context/search/models.py:CCPairAccessFilter`

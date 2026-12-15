@@ -5,7 +5,6 @@ from pydantic import BaseModel
 from sqlalchemy import and_, delete, func, or_, select, union, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
-from sqlalchemy.sql.elements import ColumnElement
 
 from onyx.access.utils import build_ext_group_name_for_onyx
 from onyx.configs.constants import DocumentSource
@@ -286,7 +285,10 @@ def remove_stale_external_groups(
     db_session.commit()
 
 
-def _is_membership_of(user_id: UUID) -> ColumnElement[bool]:
+def fetch_external_groups_for_user(
+    db_session: Session,
+    user_id: UUID,
+) -> Sequence[User__ExternalUserGroupId]:
     """The user's own memberships and those of the placeholder users whose
     email the user links."""
     linked_placeholder_ids = (
@@ -297,18 +299,13 @@ def _is_membership_of(user_id: UUID) -> ColumnElement[bool]:
             User.account_type == AccountType.EXT_PERM_USER,
         )
     )
-    return or_(
-        User__ExternalUserGroupId.user_id == user_id,
-        User__ExternalUserGroupId.user_id.in_(linked_placeholder_ids),
-    )
-
-
-def fetch_external_groups_for_user(
-    db_session: Session,
-    user_id: UUID,
-) -> Sequence[User__ExternalUserGroupId]:
     return db_session.scalars(
-        select(User__ExternalUserGroupId).where(_is_membership_of(user_id))
+        select(User__ExternalUserGroupId).where(
+            or_(
+                User__ExternalUserGroupId.user_id == user_id,
+                User__ExternalUserGroupId.user_id.in_(linked_placeholder_ids),
+            )
+        )
     ).all()
 
 
@@ -320,9 +317,10 @@ def fetch_external_groups_for_user_email_and_group_ids(
     user = get_user_by_email(db_session=db_session, email=user_email)
     if user is None:
         return []
+    user_id = user.id
     user_ext_groups = db_session.scalars(
         select(User__ExternalUserGroupId).where(
-            _is_membership_of(user.id),
+            User__ExternalUserGroupId.user_id == user_id,
             User__ExternalUserGroupId.external_user_group_id.in_(group_ids),
         )
     ).all()

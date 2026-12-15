@@ -31,7 +31,7 @@ def _lock_linked_email_keys(
 ) -> None:
     """Serialize writers of the same addresses, or of the same user's links,
     until the transaction ends. Each then sees the other's committed rows.
-    Sorted, so writers that lock several keys cannot deadlock."""
+    Sorted, so writers that lock several keys in one call cannot deadlock."""
     for key in sorted(set(keys)):
         executor.execute(
             select(
@@ -40,6 +40,36 @@ def _lock_linked_email_keys(
                 )
             )
         )
+
+
+def _normalize_emails(emails: Iterable[str]) -> set[str]:
+    normalized_emails = (email.strip().lower() for email in emails)
+    return {email for email in normalized_emails if email}
+
+
+def _lock_links__no_commit(
+    db_session: Session,
+    user_ids: Iterable[UUID],
+    source: LinkedEmailSource,
+    wanted_emails: set[str],
+) -> None:
+    """Lock the users' links from `source`, then in one sorted batch every
+    address the write adds or deletes. Another writer of those addresses then
+    cannot hold the rows while it waits, and cannot hold one this waits for."""
+    user_ids = list(user_ids)
+    _lock_linked_email_keys(
+        db_session, (f"user:{user_id}:{source.value}" for user_id in user_ids)
+    )
+    current_emails = db_session.scalars(
+        select(UserLinkedEmail.email).where(
+            UserLinkedEmail.user_id.in_(user_ids),
+            UserLinkedEmail.source == source,
+        )
+    )
+    _lock_linked_email_keys(
+        db_session,
+        (_address_lock_key(email) for email in wanted_emails.union(current_emails)),
+    )
 
 
 def release_linked_email_claim(target: User, connection: Connection) -> None:
@@ -62,15 +92,8 @@ def replace_linked_emails__no_commit(
 ) -> None:
     """Make `emails` the user's links from `source`. Skips an address that a
     non-placeholder account signs in with or that another user already links."""
-    normalized_emails = (email.strip().lower() for email in emails)
-    wanted_emails = {email for email in normalized_emails if email}
-    _lock_linked_email_keys(
-        db_session,
-        [
-            f"user:{user_id}:{source.value}",
-            *(_address_lock_key(email) for email in wanted_emails),
-        ],
-    )
+    wanted_emails = _normalize_emails(emails)
+    _lock_links__no_commit(db_session, [user_id], source, wanted_emails)
     login_email_owners = db_session.execute(
         select(func.lower(User.email), User.id).where(  # ty: ignore[no-matching-overload]
             func.lower(User.email).in_(wanted_emails),
@@ -120,3 +143,20 @@ def replace_linked_emails__no_commit(
             sorted(held_elsewhere),
             user_id,
         )
+
+
+def move_linked_emails__no_commit(
+    db_session: Session,
+    from_user_id: UUID,
+    to_user_id: UUID,
+    source: LinkedEmailSource,
+    emails: Iterable[str],
+) -> None:
+    """Clear one user's links from `source` and give `emails` to another."""
+    wanted_emails = _normalize_emails(emails)
+    # Both writes' locks up front. Taking them per write could deadlock.
+    _lock_links__no_commit(
+        db_session, [from_user_id, to_user_id], source, wanted_emails
+    )
+    replace_linked_emails__no_commit(db_session, from_user_id, source, [])
+    replace_linked_emails__no_commit(db_session, to_user_id, source, wanted_emails)

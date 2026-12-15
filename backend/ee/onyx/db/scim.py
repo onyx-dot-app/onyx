@@ -29,7 +29,10 @@ from sqlalchemy import Select, SQLColumnExpression, func, select
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from ee.onyx.db.user_linked_email import replace_linked_emails__no_commit
+from ee.onyx.db.user_linked_email import (
+    move_linked_emails__no_commit,
+    replace_linked_emails__no_commit,
+)
 from ee.onyx.server.scim.filtering import ScimFilter, ScimFilterOperator
 from ee.onyx.server.scim.models import ScimMappingFields
 from ee.onyx.server.scim.providers.base import parse_scim_emails
@@ -52,6 +55,12 @@ from onyx.db.users import (
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
+
+
+def _scim_email_values(scim_emails_json: str | None) -> list[str]:
+    if not scim_emails_json:
+        return []
+    return [email.value for email in parse_scim_emails(scim_emails_json)]
 
 
 class ScimDAL(DAL):
@@ -154,12 +163,11 @@ class ScimDAL(DAL):
     ) -> None:
         """Make the IdP's `emails` list the user's SCIM links, so synced ACLs
         that name any of them match the user."""
-        emails = parse_scim_emails(scim_emails_json) if scim_emails_json else []
         replace_linked_emails__no_commit(
             self._session,
             user_id,
             LinkedEmailSource.SCIM,
-            [email.value for email in emails],
+            _scim_email_values(scim_emails_json),
         )
 
     def get_user_mapping_by_external_id(
@@ -236,12 +244,14 @@ class ScimDAL(DAL):
         self, mapping: ScimUserMapping, new_user_id: UUID
     ) -> None:
         """Point a SCIM mapping at a different user (rename-collision adoption)."""
-        # Cleared first: an address is linked to one user at a time.
-        replace_linked_emails__no_commit(
-            self._session, mapping.user_id, LinkedEmailSource.SCIM, []
+        move_linked_emails__no_commit(
+            self._session,
+            mapping.user_id,
+            new_user_id,
+            LinkedEmailSource.SCIM,
+            _scim_email_values(mapping.scim_emails_json),
         )
         mapping.user_id = new_user_id
-        self._sync_scim_linked_emails(new_user_id, mapping.scim_emails_json)
 
     def delete_user_mapping(self, mapping_id: int) -> None:
         """Delete a user mapping by ID. No-op if already deleted."""
