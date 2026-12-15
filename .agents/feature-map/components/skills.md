@@ -19,7 +19,7 @@
   Created by you (the user owns it), From your organization
   (Organization library and what others shared with the user), one section
   per company marketplace, From your plugins (the skills of installed
-  plugins, with the plugin's name; they open at Plugins > plugin > skill),
+  plugins, with the plugin's name; they open on the plugin's skill page),
   and From Onyx, which shows the
   built-ins that chat offers (`GET /api/plugins/chat-skills`: deep-research
   on every deployment, the ones that need the sandbox only on a deployment
@@ -121,7 +121,7 @@
   in its company marketplace's section (`lib/customize/skills.ts:skillSection`).
   The plugin page
   names its marketplace as its Source fact
-  (`sections/skills/useSkillAudience.ts`); its trail is Plugins > plugin. For `content_locked` the web offers no
+  (`sections/skills/useSkillAudience.ts`); its header has a back link to Plugins. For `content_locked` the web offers no
   content change: no Edit on the skill page, no restore or publish on the
   versions tab, and no organization access or ownership transfer in the share
   dialog (`lib/skills/sharing.ts:canChangeOrganizationAccess`); each says

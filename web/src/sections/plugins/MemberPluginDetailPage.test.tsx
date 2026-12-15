@@ -552,6 +552,73 @@ test("the Files tab shows an owner the files of a version by folder, in a form t
   expect(screen.getByRole("button", { name: "Download ZIP" })).toBeVisible();
 });
 
+test("the Files tab names the current version and offers Retry when the versions fail to load", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    `/app/customize/plugins/${PLUGIN_ID}?tab=files`
+  );
+  const plugin = versionedPlugin("OWNER");
+  let fails = true;
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [plugin] },
+    [`/api/plugins/${PLUGIN_ID}`]: plugin,
+    [`/api/plugins/${PLUGIN_ID}/versions`]: () =>
+      fails
+        ? new Response(JSON.stringify({ detail: "" }), { status: 500 })
+        : [
+            {
+              id: "version-2",
+              version_number: 2,
+              created_at: "2026-12-01T00:00:00Z",
+              created_by_email: "owner@example.com",
+              is_current: true,
+              review_status: "draft",
+              manifest_version: null,
+            },
+          ],
+    [`/api/plugins/${PLUGIN_ID}/versions/version-2`]: {
+      description: "Review kit",
+      instructions_markdown: "",
+      files: [{ path: "README.md", size: 8 }],
+      plugin: plugin.plugin,
+    },
+    [`/api/plugins/${PLUGIN_ID}/versions/version-2/file?path=README.md`]: {
+      text: "# Kit\n",
+      published_text: null,
+    },
+  });
+  const user = setupUser();
+  render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+
+  // The files still show, under the version they belong to.
+  expect(await screen.findByRole("heading", { name: "Kit" })).toBeVisible();
+  expect(await screen.findByText("Couldn't load versions")).toBeVisible();
+  expect(screen.getByText("v2 · current")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Version" })).toBeNull();
+
+  fails = false;
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("button", { name: "Version" })).toBeVisible();
+  expect(screen.queryByText("Couldn't load versions")).toBeNull();
+});
+
+test("the plugin page has a link back to the list in place of a trail", async () => {
+  window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
+  const plugin = versionedPlugin("OWNER");
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [plugin] },
+    [`/api/plugins/${PLUGIN_ID}`]: plugin,
+  });
+  render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+
+  expect(await screen.findByRole("link", { name: "Plugins" })).toHaveAttribute(
+    "href",
+    "/app/customize/plugins"
+  );
+  expect(screen.getByRole("heading", { name: "review-kit" })).toBeVisible();
+});
+
 test("a user who cannot edit the plugin gets no Files tab", async () => {
   window.history.replaceState(
     null,

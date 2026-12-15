@@ -266,7 +266,7 @@ Group or user restriction needs EE.
   as a subpage: `web/src/app/app/customize/plugins/layout.tsx` keeps the page
   mounted, `[pluginId]/page.tsx` renders nothing, and the page renders
   `sections/plugins/MemberPluginDetailPage.tsx` in place of the catalog, which
-  `CustomizeDetailLayout` draws in `CustomizePanel` under Plugins > plugin
+  `CustomizeDetailLayout` draws in `CustomizePanel` under a back link to the Plugins list
   (also for a synced one, whose Overview names its marketplace as its Source
   fact, `sections/skills/useSkillAudience.ts`). It has Share, a "..." menu
   (Upload New Version through `sections/plugins/UploadPluginFlow.tsx`,
@@ -575,7 +575,7 @@ integrations available" (the list row shows the description); a `kind: plugin` p
 and does not redirect to the skill page. A skill row sets
 `?skill=<path>`, and the same `CustomizeDetailLayout` shows that skill's
 SKILL.md and supporting files (`GET /plugins/{id}/preview?path=`, each file
-through `GET /plugins/{id}/file`) under a Plugins > plugin > skill breadcrumb, in both panels. The admin skills table leaves out
+through `GET /plugins/{id}/file`) under a back link to its plugin, in both panels. The admin skills table leaves out
 `kind: plugin` rows, and the skill page redirects a `kind: plugin` id here
 (`/admin/skills/<id>` to `/admin/plugins/<id>`). `sections/plugins/PluginNeedList.tsx`
 shows each integration that a plugin needs, one row for each integration or

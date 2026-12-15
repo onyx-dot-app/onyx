@@ -84,10 +84,13 @@ export default function CustomizePanel<T extends string = string>({
       </SettingsLayouts.Root>
     );
   const listCrumb = trail?.[0];
-  if (notFound && listCrumb)
+  if (notFound && (listCrumb || back))
     return (
       <SettingsLayouts.Root width="lg">
-        <SettingsLayouts.Header trail={[listCrumb]} title={t("notFound")} />
+        <SettingsLayouts.Header
+          title={t("notFound")}
+          {...(listCrumb ? { trail: [listCrumb] } : { back })}
+        />
         <SettingsLayouts.Body>
           <Text as="p" font="main-ui-body" color="text-03">
             {notFound}

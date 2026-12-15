@@ -301,7 +301,6 @@ export default function AdminSkillsTable({
           icon={skillIcon(skill)}
           title={name}
           description={withPlugin(skill)}
-          descriptionOverflowTooltip={false}
           badge={
             skill.is_valid === false
               ? { title: tagCopy("invalid"), color: "error" }
@@ -338,7 +337,7 @@ export default function AdminSkillsTable({
       title: t("columns.version"),
       width: { weight: 10 },
       cell: (skill) => (
-        <Text font="main-ui-body" color="text-03" maxLines={1}>
+        <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
           {/* A built-in ships with Onyx and has no saved versions. */}
           {isCustomSkill(skill)
             ? t("version", {
@@ -361,7 +360,7 @@ export default function AdminSkillsTable({
       title: t("columns.updated"),
       weight: 12,
       cell: (_updated: unknown, skill: Skill) => (
-        <Text font="main-ui-body" color="text-03" maxLines={1}>
+        <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
           {skill.updated_at === null
             ? "—"
             : format.dateTime(new Date(skill.updated_at), {

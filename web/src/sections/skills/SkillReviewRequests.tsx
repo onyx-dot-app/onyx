@@ -104,7 +104,12 @@ export default function SkillReviewRequests({
       weight: 26,
       truncate: true,
       cell: (name) => (
-        <Text font="main-ui-action" color="text-04" maxLines={1}>
+        <Text
+          font="main-ui-action"
+          color="text-04"
+          maxLines={1}
+          overflowTooltip
+        >
           {name ?? t("unnamedSkill")}
         </Text>
       ),
@@ -115,7 +120,7 @@ export default function SkillReviewRequests({
       title: t("columns.version"),
       weight: 26,
       cell: (_versionNumber, row) => (
-        <Text font="main-ui-body" color="text-03" maxLines={1}>
+        <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
           {versionLabel(row)}
         </Text>
       ),
@@ -127,7 +132,7 @@ export default function SkillReviewRequests({
       weight: 24,
       truncate: true,
       cell: (email) => (
-        <Text font="main-ui-body" color="text-03" maxLines={1}>
+        <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
           {email ?? versionCopy("unknownAuthor")}
         </Text>
       ),
@@ -138,7 +143,7 @@ export default function SkillReviewRequests({
       title: t("columns.saved"),
       weight: 20,
       cell: (savedAt) => (
-        <Text font="main-ui-body" color="text-03" maxLines={1}>
+        <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
           {format.dateTime(new Date(savedAt), {
             dateStyle: "medium",
             timeStyle: "short",

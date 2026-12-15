@@ -29,7 +29,7 @@ import {
 import { MENTION_TRIGGER } from "@/lib/chat/mentions";
 import { downloadPluginVersion } from "@/lib/skills/api";
 import { useVersionFiles } from "@/sections/skills/VersionFiles";
-import { useNavigation, useSearchParams } from "@opal/navigation";
+import { isAppRoute, useNavigation, useSearchParams } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
 import { skillIcon } from "@/sections/customize/skillIcon";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -82,7 +82,10 @@ import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import { pluginUnsupported } from "@/lib/plugins/support";
 import PluginHookList from "@/sections/plugins/PluginHookList";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
-import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
+import {
+  BackLink,
+  DetailOverview,
+} from "@/sections/customize/CustomizeDetailLayout";
 import SkillContentsTab from "@/sections/customize/SkillContentsTab";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
 import SkillVersionPicker from "@/sections/skills/SkillVersionPicker";
@@ -323,7 +326,7 @@ function SkillsTab({ pluginId, plugin, onOpenSkill }: SkillsTabProps) {
 
 // The rem above and below the files view: the page header, the tabs, the
 // version row and the page's bottom space.
-const FILES_WINDOW_OFFSET = 19;
+const FILES_WINDOW_OFFSET = 24;
 
 interface FilesTabProps {
   skill: CustomSkill;
@@ -336,21 +339,26 @@ interface FilesTabProps {
  * the window's height. */
 function FilesTab({ skill, current }: FilesTabProps) {
   const t = useTranslations("customize.skillPage.contents");
-  const { data: versions = [] } = useSWR<SkillVersion[], Error>(
+  const versionsCopy = useTranslations("skills.modals.versions");
+  const {
+    data: versions,
+    error: versionsError,
+    mutate: refreshVersions,
+  } = useSWR<SkillVersion[], Error>(
     SWR_KEYS.pluginVersions(skill.id),
     errorHandlingFetcher
   );
   // Only the labels: this tab does not restore or publish a version.
   const labels = useSkillVersionActions({
     skill,
-    versions,
+    versions: versions ?? [],
     canPublish: false,
     publishSize: "md",
     onChanged: async () => {},
     refreshVersions: async () => undefined,
   });
   const [pickedId, setPickedId] = useState<string | null>(null);
-  const shown = versions.find((version) => version.id === pickedId) ?? current;
+  const shown = versions?.find((version) => version.id === pickedId) ?? current;
   const files = useVersionFiles({
     pluginId: skill.id,
     versionId: shown.id,
@@ -367,13 +375,19 @@ function FilesTab({ skill, current }: FilesTabProps) {
         height="auto"
         gap={1}
       >
-        <SkillVersionPicker
-          versions={versions}
-          shown={shown}
-          currentVersionId={current.id}
-          labels={labels}
-          onPick={setPickedId}
-        />
+        {versions ? (
+          <SkillVersionPicker
+            versions={versions}
+            shown={shown}
+            currentVersionId={current.id}
+            labels={labels}
+            onPick={setPickedId}
+          />
+        ) : (
+          <Text font="main-ui-action" color="text-04">
+            {t("currentVersion", { number: current.version_number })}
+          </Text>
+        )}
         <Button
           prominence="tertiary"
           icon={SvgDownload}
@@ -382,6 +396,17 @@ function FilesTab({ skill, current }: FilesTabProps) {
           onClick={() => downloadPluginVersion(skill.id, skill.name, shown)}
         />
       </Section>
+      {versionsError && !versions && (
+        <Section alignItems="start" gap={2} height="auto">
+          <MessageCard
+            variant="error"
+            title={versionsCopy("loadError.title")}
+          />
+          <Button prominence="secondary" onClick={() => void refreshVersions()}>
+            {t("retry")}
+          </Button>
+        </Section>
+      )}
       {files.node}
     </Section>
   );
@@ -521,6 +546,9 @@ export default function MemberPluginDetailPage({
       ? entry.skill.id
       : undefined;
   const listHref = pluginsHref(panel);
+  // The list as the user left it, with its search and filters.
+  const listBack =
+    listCrumb.href && isAppRoute(listCrumb.href) ? listCrumb.href : listHref;
   useEffect(() => {
     if (skillOnlyId)
       navigation.go(
@@ -742,7 +770,13 @@ export default function MemberPluginDetailPage({
   if (entry && openSkill)
     return (
       <CustomizePanel
-        trail={[...pluginTrail, pluginCrumb(`${base}?tab=skills`)]}
+        back={
+          <BackLink
+            to={pluginHref(pluginId, "skills", panel)}
+            label={entry.skill.name}
+          />
+        }
+        icon={skillIcon({ id: openSkill.path, ...openSkill })}
         title={openSkill.name}
         badge={requiredBadge}
         status={
@@ -829,7 +863,8 @@ export default function MemberPluginDetailPage({
 
   return (
     <CustomizePanel
-      trail={pluginTrail}
+      back={<BackLink to={listBack} label={listCrumb.label} />}
+      icon={skill && skillIcon(skill)}
       title={skill?.name ?? ""}
       badge={requiredBadge}
       loading={loading || skillOnlyId !== undefined}

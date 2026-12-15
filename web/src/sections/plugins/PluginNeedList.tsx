@@ -179,6 +179,7 @@ export default function PluginNeedList({
             font="main-ui-body"
             color={stateCopy.memberColor(access.state)}
             maxLines={1}
+            overflowTooltip
           >
             {stateCopy.memberLabel(access.state)}
           </Text>
