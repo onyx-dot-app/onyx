@@ -133,7 +133,6 @@ export default function ChatShell({
       <Section
         ref={setComposerRow}
         data-testid="app-composer-row"
-        data-activity-room
         justifyContent="start"
         height="auto"
         gap={0}
