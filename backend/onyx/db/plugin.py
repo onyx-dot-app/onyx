@@ -502,7 +502,7 @@ def version_description(content: PluginVersionContent) -> str | None:
 PLUGIN_USAGE_DAYS = 30
 
 
-# Chat waits for the usage write, so a lock that blocks it must not hold a turn.
+# One thread writes the uses, so a blocked write must not hold the next ones.
 _PLUGIN_USAGE_WRITE_TIMEOUT = "2s"
 
 
