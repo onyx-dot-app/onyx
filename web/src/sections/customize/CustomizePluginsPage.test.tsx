@@ -296,6 +296,10 @@ test("Create a plugin in the Add menu opens the file editor", async () => {
   expect(
     await screen.findByRole("heading", { level: 1, name: /^Create Plugin/ })
   ).toBeVisible();
+  expect(screen.getByRole("link", { name: "Plugins" })).toHaveAttribute(
+    "href",
+    "/app/customize/plugins"
+  );
   expect(screen.getByRole("textbox", { name: "Plugin Name" })).toHaveValue(
     "my-plugin"
   );
