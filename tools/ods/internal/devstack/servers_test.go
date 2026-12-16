@@ -202,7 +202,7 @@ func TestOwnDataNamesAreValidForEachServer(t *testing.T) {
 	if bucket := data["S3_FILE_STORE_BUCKET_NAME"]; strings.Contains(bucket, "_") || len(bucket) > 63 {
 		t.Errorf("bucket %q is not a valid S3 bucket name", bucket)
 	}
-	for _, project := range []string{"9data", "_data", "data-", "a"} {
+	for _, project := range []string{"9data", "_data", "data-", "a", "postgres", "template0", "template1"} {
 		if _, err := Open(stack.Root, project, OwnData); err == nil {
 			t.Errorf("own-data project %q was accepted", project)
 		}

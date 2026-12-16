@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -139,6 +140,11 @@ func Open(dir, project string, mode Mode) (*Stack, error) {
 		s.Project = strings.ReplaceAll(s.Project, "_", "-")
 		if !dataProjectName.MatchString(s.Project) {
 			return nil, fmt.Errorf("project %q cannot name own data: use 3 to 63 lowercase letters, digits or '-', starting with a letter and ending with a letter or digit", s.Project)
+		}
+		// These databases exist on every Postgres server, and new databases
+		// copy template1.
+		if slices.Contains([]string{"postgres", "template0", "template1"}, s.Project) {
+			return nil, fmt.Errorf("project %q names a built-in Postgres database; select another project", s.Project)
 		}
 	}
 	if s.Project == ServersProject || strings.HasPrefix(s.Project, modelServerProjectPrefix) {
