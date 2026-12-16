@@ -396,6 +396,36 @@ describe("SkillContentsTab divider", () => {
     fireEvent.pointerUp(divider, { pointerId: 1, clientX: 280 });
     expect(width()).toBe(start + 64);
   });
+
+  // jsdom has no native drag, so the test checks what stops it: the drag's
+  // pointerdown cancels its default and drops the double-click's selection.
+  it("drags again after a double-click resets the divider", async () => {
+    const user = setupUser();
+    render(<Harness />);
+    const divider = screen.getByRole("separator", {
+      name: "Resize the file tree",
+    });
+    Object.assign(divider, { setPointerCapture: () => undefined });
+    const width = () => Number(divider.getAttribute("aria-valuenow"));
+    const start = width();
+
+    act(() => divider.focus());
+    await user.keyboard("{ArrowRight}");
+    await user.dblClick(divider);
+    expect(width()).toBe(start);
+    const selection = window.getSelection();
+    selection?.selectAllChildren(
+      screen.getByRole("treeitem", { name: "notes.md" })
+    );
+
+    expect(
+      fireEvent.pointerDown(divider, { button: 0, pointerId: 1, clientX: 200 })
+    ).toBe(false);
+    expect(selection?.isCollapsed).toBe(true);
+    fireEvent.pointerMove(divider, { pointerId: 1, clientX: 280 });
+    fireEvent.pointerUp(divider, { pointerId: 1, clientX: 280 });
+    expect(width()).toBe(start + 80);
+  });
 });
 
 describe("SkillContentsTab partial save", () => {
