@@ -685,15 +685,28 @@ export class ChatPage {
 
   /** With `skills`, also waits until the composer has the user's chat
    * skills, so that `/` opens the picker at once. */
+  private get activityButton(): Locator {
+    return this.page.getByRole("button", { name: "Activity", exact: true });
+  }
+
   /** Opens the activity menu when its button shows and it is closed. The
    * menu also opens by itself, so a caller retries around this. */
   private async showActivityMenu(): Promise<void> {
-    const trigger = this.page.getByRole("button", {
-      name: "Activity",
-      exact: true,
-    });
-    if ((await trigger.isVisible()) && !(await this.activityPanel.isVisible()))
-      await trigger.click();
+    if (
+      (await this.activityButton.isVisible()) &&
+      !(await this.activityPanel.isVisible())
+    )
+      await this.activityButton.click();
+  }
+
+  /** Closes the activity menu. Open, it covers the top messages of the
+   * chat, and their buttons take no click. */
+  async hideActivityMenu(): Promise<void> {
+    await expect(async () => {
+      if (await this.activityPanel.isVisible())
+        await this.activityButton.click();
+      await expect(this.activityPanel).toBeHidden({ timeout: 2000 });
+    }).toPass({ timeout: 15000 });
   }
 
   /** The activity menu lists a live agent. A press outside closes the
@@ -712,6 +725,10 @@ export class ChatPage {
   async expectNoLiveAgents(): Promise<void> {
     await expect(async () => {
       await this.showActivityMenu();
+      // The menu can open by itself just before the click, which then
+      // closes it.
+      if (await this.activityButton.isVisible())
+        await expect(this.activityPanel).toBeVisible({ timeout: 2000 });
       await expect(this.stopAgentButtons).toHaveCount(0, { timeout: 2000 });
     }).toPass({ timeout: 15000 });
   }

@@ -97,12 +97,14 @@ test("separate background results reach an idle chat and survive reload @code-mo
     sessionId = session.chat_session_id;
     await expect(chatPage.scrollContainer).toContainText(initialAnswer);
     await chatPage.expectLiveAgents();
+    await chatPage.hideActivityMenu();
     await chatPage.editHumanMessage("Use a separate branch without research.");
     await chatPage.submitHumanMessageEdit();
     await expect(chatPage.scrollContainer).toContainText(
       MOCK_LLM_DEFAULT_RESPONSE
     );
     await chatPage.expectNoLiveAgents();
+    await chatPage.hideActivityMenu();
     await chatPage.selectPreviousHumanMessage();
     await expect(chatPage.scrollContainer).toContainText(initialAnswer);
     await chatPage.expectLiveAgents();
