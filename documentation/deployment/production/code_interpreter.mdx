@@ -77,6 +77,41 @@ Earlier Onyx charts pin 0.4.7. You cannot change a subchart version with values.
   </Step>
 </Steps>
 
+## API key
+
+Code Interpreter 0.5.0 and later requires an API key on each request.
+Onyx sends the key in `CODE_INTERPRETER_API_KEY` as `Authorization: Bearer <key>`.
+Earlier Code Interpreter versions ignore the header, so set the key in Onyx before you upgrade Code Interpreter.
+
+The Code Interpreter chart keeps the key in a Secret:
+
+- By default, the chart makes the Secret `<release>-code-interpreter-api-key` with the key `api-key`.
+  For the direct install above (release `code-interpreter`), the name is `code-interpreter-api-key`.
+- To use your own Secret, set `code-interpreter.auth.existingSecret` and `code-interpreter.auth.existingSecretKey`
+  (`auth.*` in a direct install). Use your own Secret with Argo CD or Flux.
+  These tools render with `helm template` and make a new key on each render.
+
+Give the same key to the Onyx API server and the Slack bot:
+
+```yaml values.yaml
+api:
+  extraEnv:
+    - name: CODE_INTERPRETER_API_KEY
+      valueFrom:
+        secretKeyRef:
+          name: onyx-code-interpreter-api-key
+          key: api-key
+          optional: true  # Code Interpreter charts before 0.5.0 do not make this Secret
+slackbot:
+  extraEnv:
+    - name: CODE_INTERPRETER_API_KEY
+      valueFrom:
+        secretKeyRef:
+          name: onyx-code-interpreter-api-key
+          key: api-key
+          optional: true
+```
+
 ## Network isolation
 
 Executor pods always get a NetworkPolicy that denies all egress. By default,
