@@ -11,7 +11,10 @@ export interface PendingBackfillsProps {
   backfills: PendingBackfillSnapshot[];
 }
 
-/** The backfills that applied edits requested and that have not succeeded. */
+/**
+ * The backfills that have not succeeded. An applied edit requests one, and so
+ * does an item (e.g. a Slack channel) that Onyx finds later at the source.
+ */
 export default function PendingBackfills({ backfills }: PendingBackfillsProps) {
   const t = useTranslations("admin.connectorEdit.pendingBackfills");
   const format = useFormatter();
@@ -55,6 +58,14 @@ export default function PendingBackfills({ backfills }: PendingBackfillsProps) {
             rightChildren={
               <Section flexDirection="row" gap={1} height="fit" width="fit">
                 {backfill.scoped && <Badge title={t("scoped")} color="info" />}
+                {backfill.new_parent_count !== null && (
+                  <Badge
+                    title={t("newParents", {
+                      count: backfill.new_parent_count,
+                    })}
+                    color="info"
+                  />
+                )}
                 {backfill.failure_count > 0 && (
                   <Badge
                     title={t("failures", { count: backfill.failure_count })}

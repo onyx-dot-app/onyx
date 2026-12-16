@@ -17,6 +17,7 @@ from onyx.connectors.models import (
     ResolveTarget,
     SlimDocument,
 )
+from onyx.db.enums import HierarchyNodeType
 from onyx.file_store.staging import RawFileCallback
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
@@ -399,6 +400,31 @@ class CheckpointedConnectorWithPermSync(CheckpointedConnector[CT]):
         end: SecondsSinceUnixEpoch,
         checkpoint: CT,
     ) -> CheckpointOutput[CT]:
+        raise NotImplementedError
+
+
+class NewParentBackfillConnector(CheckpointedConnector[CT]):
+    """Optional. For a source whose update run reads a parent (a channel, a
+    space) only over the run's window. When an update run or a prune links a
+    node of ``backfill_parent_node_type`` to the pair for the first time,
+    indexing queues a backfill of that parent from the indexing start
+    (``onyx.db.new_parent_backfill``). So the parent's older
+    documents arrive without a full re-index.
+
+    Yield the node of each parent that a run reads, and only when the run can
+    read it. A pair queues backfills after one complete run has linked its
+    parents, so a parent that such a run reads without a node looks new
+    later. A node that is linked while the parent is closed never gets the
+    backfill. Set ``HierarchyNode.created_at`` when the source gives it."""
+
+    backfill_parent_node_type: ClassVar[HierarchyNodeType]
+
+    @abc.abstractmethod
+    def build_parent_backfill_checkpoint(self, parent_raw_node_ids: list[str]) -> CT:
+        """The start checkpoint of a run that reads only these parents, with
+        the saved scope. The run skips a parent that left the scope or that
+        it cannot open: the request retries until a run succeeds, so one
+        closed parent must not fail every run."""
         raise NotImplementedError
 
 

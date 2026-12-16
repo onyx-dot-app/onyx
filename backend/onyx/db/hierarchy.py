@@ -37,6 +37,10 @@ from onyx.db.models import (
     HierarchyNodeByConnectorCredentialPair,
     IndexAttempt,
 )
+from onyx.db.new_parent_backfill import (
+    NewParentBackfill,
+    request_new_parent_backfill__no_commit,
+)
 from onyx.utils.batching import batch_generator
 from onyx.utils.logger import setup_logger
 from onyx.utils.variable_functionality import fetch_versioned_implementation
@@ -846,14 +850,15 @@ def upsert_hierarchy_node_cc_pair_entries(
     connector_id: int,
     credential_id: int,
     commit: bool = True,
-) -> None:
+) -> set[int]:
     """Insert rows into HierarchyNodeByConnectorCredentialPair, ignoring conflicts.
 
     This records that the given cc_pair "owns" these hierarchy nodes. Used by
-    indexing, pruning, and hierarchy-fetching paths.
+    indexing, pruning, and hierarchy-fetching paths. Returns the ids of the
+    nodes that the cc_pair did not own before.
     """
     if not hierarchy_node_ids:
-        return
+        return set()
 
     _M = HierarchyNodeByConnectorCredentialPair
     stmt = pg_insert(_M).values(
@@ -866,13 +871,43 @@ def upsert_hierarchy_node_cc_pair_entries(
             for node_id in hierarchy_node_ids
         ]
     )
-    stmt = stmt.on_conflict_do_nothing()
-    db_session.execute(stmt)
+    stmt = stmt.on_conflict_do_nothing().returning(_M.hierarchy_node_id)
+    new_node_ids = set(db_session.scalars(stmt).all())
 
     if commit:
         db_session.commit()
     else:
         db_session.flush()
+    return new_node_ids
+
+
+def _parents_to_backfill(
+    nodes: list[PydanticHierarchyNode],
+    upserted: list[HierarchyNode],
+    new_node_ids: set[int],
+    backfill: NewParentBackfill,
+) -> list[str]:
+    """The raw ids of the yielded parents that are new on the pair and can
+    hold documents from before ``backfill.covered_from``. A stub parent that
+    the upsert made for a missing ancestor is not a yielded node."""
+    yielded = {node.raw_node_id: node for node in nodes}
+    parent_raw_ids: list[str] = []
+    for db_node in upserted:
+        node = yielded.get(db_node.raw_node_id)
+        if (
+            node is None
+            or db_node.id not in new_node_ids
+            or db_node.node_type != backfill.node_type
+        ):
+            continue
+        if (
+            backfill.covered_from is not None
+            and node.created_at is not None
+            and node.created_at >= backfill.covered_from
+        ):
+            continue
+        parent_raw_ids.append(db_node.raw_node_id)
+    return parent_raw_ids
 
 
 def persist_hierarchy_nodes_for_cc_pair(
@@ -883,12 +918,17 @@ def persist_hierarchy_nodes_for_cc_pair(
     credential_id: int,
     is_connector_public: bool = False,
     commit: bool = True,
+    new_parent_backfill: NewParentBackfill | None = None,
 ) -> list[HierarchyNode]:
     """Upsert nodes and their cc_pair ownership links in one transaction.
 
     Orphan cleanup deletes nodes with no join-table row. The node insert and
     ownership insert must commit together so a concurrent cleanup cannot
     remove a node before its link exists.
+
+    With ``new_parent_backfill``, the same transaction queues a backfill of
+    the parents that are new on the pair, so a run that fails later cannot
+    lose the request.
     """
     if not nodes:
         return []
@@ -900,13 +940,27 @@ def persist_hierarchy_nodes_for_cc_pair(
         commit=False,
         is_connector_public=is_connector_public,
     )
-    upsert_hierarchy_node_cc_pair_entries(
+    new_node_ids = upsert_hierarchy_node_cc_pair_entries(
         db_session=db_session,
         hierarchy_node_ids=[n.id for n in upserted],
         connector_id=connector_id,
         credential_id=credential_id,
         commit=False,
     )
+    if new_parent_backfill is not None and new_node_ids:
+        parent_raw_ids = _parents_to_backfill(
+            nodes, upserted, new_node_ids, new_parent_backfill
+        )
+        if parent_raw_ids and request_new_parent_backfill__no_commit(
+            db_session, connector_id, credential_id, parent_raw_ids
+        ):
+            logger.info(
+                "Queued a backfill of parents that are new on the pair: "
+                "connector=%s credential=%s parents=%s",
+                connector_id,
+                credential_id,
+                len(parent_raw_ids),
+            )
     if commit:
         db_session.commit()
     return upserted

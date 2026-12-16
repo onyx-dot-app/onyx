@@ -41,7 +41,10 @@ from onyx.configs.constants import (
     OnyxRedisLocks,
     OnyxRedisSignals,
 )
-from onyx.connectors.factory import instantiate_connector
+from onyx.connectors.factory import (
+    instantiate_connector,
+    source_backfill_parent_node_type,
+)
 from onyx.connectors.interfaces import BaseConnector
 from onyx.connectors.models import InputType
 from onyx.db.connector import mark_ccpair_as_pruned
@@ -72,6 +75,7 @@ from onyx.db.hierarchy import (
 )
 from onyx.db.models import ConnectorCredentialPair
 from onyx.db.models import HierarchyNode as DBHierarchyNode
+from onyx.db.new_parent_backfill import NewParentBackfill
 from onyx.db.permission_sync_attempt import get_open_doc_permission_sync_attempt
 from onyx.db.sync_record import (
     delete_sync_record,
@@ -240,6 +244,20 @@ def _get_live_hierarchy_node_ids(
             else set()
         ),
     )
+
+
+def _new_parent_backfill(cc_pair: ConnectorCredentialPair) -> NewParentBackfill | None:
+    """The backfill to queue for a parent that this prune links to the pair
+    before an update run does. That update run finds the link and queues
+    nothing, and it reads the parent only over its window. None before the
+    first successful index, which reads every parent from the indexing
+    start, and for a source that asks for none."""
+    if cc_pair.last_successful_index_time is None:
+        return None
+    node_type = source_backfill_parent_node_type(cc_pair.connector.source)
+    if node_type is None:
+        return None
+    return NewParentBackfill(node_type=node_type, covered_from=None)
 
 
 """Jobs / utils for kicking off pruning tasks."""
@@ -647,6 +665,7 @@ def connector_pruning_generator_task(
         connector_source: DocumentSource | None = None
         is_connector_public: bool = False
         indexing_start: float | None = None
+        new_parent_backfill: NewParentBackfill | None = None
         runnable_connector: BaseConnector | None = None
         all_indexed_document_ids: set[str] = set()
 
@@ -693,6 +712,7 @@ def connector_pruning_generator_task(
                 if cc_pair.connector.indexing_start
                 else None
             )
+            new_parent_backfill = _new_parent_backfill(cc_pair)
 
             task_logger.info(
                 f"Pruning generator running connector: cc_pair={cc_pair_id} connector_source={connector_source}"
@@ -758,6 +778,7 @@ def connector_pruning_generator_task(
                     credential_id=credential_id,
                     is_connector_public=is_connector_public,
                     commit=False,
+                    new_parent_backfill=new_parent_backfill,
                 )
                 db_session.commit()
 

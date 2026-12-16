@@ -9772,13 +9772,14 @@
       },
       "pendingBackfills": {
         "title": "Pending backfills",
-        "description": "An edit requested these runs. Each stays here until a run of it succeeds.",
+        "description": "An edit, or an item that Onyx found later at the source, requested these runs. Each stays here until a run of it succeeds.",
         "window": "{start} to {end}",
         "windowFromStart": "Everything up to {end}",
         "waiting": "Waits for its run.",
         "runningNow": "An index attempt runs it now.",
         "retry": "{count, plural, one {Failed once. Next retry: {time}.} other {Failed # times. Next retry: {time}.}}",
         "scoped": "Added or changed items only",
+        "newParents": "{count, plural, one {# item found later} other {# items found later}}",
         "failures": "{count, plural, one {# failure} other {# failures}}"
       }
     },

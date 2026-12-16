@@ -13195,7 +13195,8 @@ export interface components {
         /**
          * BackfillSpec
          * @description A one-off run over a fixed window that leaves the pair's incremental
-         *     cursor alone, optionally with a config other than the saved one.
+         *     cursor alone, optionally with a config other than the saved one, or
+         *     limited to some hierarchy parents.
          */
         BackfillSpec: {
             /**
@@ -13212,6 +13213,8 @@ export interface components {
             connector_config_override?: {
                 [key: string]: unknown;
             } | null;
+            /** Parent Raw Node Ids */
+            parent_raw_node_ids?: string[] | null;
         };
         /** BaseFilters */
         "BaseFilters-Input": {
@@ -21565,8 +21568,9 @@ export interface components {
         };
         /**
          * PendingBackfillSnapshot
-         * @description A backfill an applied edit requested, until an attempt of it succeeds.
-         *     The beat retries a failed one after ``retry_after``.
+         * @description A backfill that an applied edit or a new parent at the source
+         *     requested, until an attempt of it succeeds. The beat retries a failed one
+         *     after ``retry_after``.
          */
         PendingBackfillSnapshot: {
             /**
@@ -21586,6 +21590,8 @@ export interface components {
             requested_at: string;
             /** Scoped */
             scoped: boolean;
+            /** New Parent Count */
+            new_parent_count: number | null;
             /** Attempt Id */
             attempt_id: number | null;
             /** Failure Count */

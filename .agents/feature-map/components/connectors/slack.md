@@ -27,6 +27,12 @@ Slack refuses to add the bot to, and that the bot is not in, is skipped. A
 rejected token or a connection error stops the adds for the rest of the
 attempt.
 
+When a later update finds a channel that the connector did not read before,
+Onyx also indexes the older messages of that channel, in a separate run. This
+covers a private channel that someone invites the bot to, and a private
+channel that Onyx adds the bot to. The connector page lists the run under
+**Pending backfills** until it succeeds.
+
 ---
 
 ## Scope
@@ -57,6 +63,19 @@ completion map, and `current_channel_access`. The last field carries an
 in-flight channel's readers across a checkpoint boundary, because `external_access`
 is set on each document as it is yielded. `channels_to_join` holds the private
 channels that the bot must be added to before the crawl reads them.
+`only_channel_ids` limits a backfill run to the channels that are new on the
+pair.
+
+**Backfill of a new channel.** An update run reads a channel only over its
+window. Slack is a `NewParentBackfillConnector` ([[connectors]]): the first
+link of a channel node to the pair queues a backfill of that channel from the
+indexing start. The node carries the channel's creation time, so a channel
+that was created inside the run's window queues nothing. The backfill run
+opens each channel by id
+(`connectors/slack/connector.py:SlackConnector._backfill_channels_in_scope`),
+with no channel listing, no Org Admin search and no add. A channel that the
+connector read before this backfill existed has its link, so it gets none: its
+older messages still need a Full Re-index.
 
 **Org Admin adds.** With an Org Admin token, the first step of an attempt
 that starts a new channel list searches the private channels of the bot's Grid
@@ -137,7 +156,8 @@ response body, so a failed check shows them as Error Details.
    still be in the channel: a read that returns `is_member` keeps the channel,
    `channel_not_found` skips it, and another read error raises, as the read of
    a listed channel does. A channel that Onyx adds after the first full index
-   is read only from the attempt's window.
+   is read from the attempt's window, and its older messages come from a
+   backfill ([[#channel-node-only-when-read]]).
 8. `slim-lists-org-admin-channels` **The slim listing lists the channels that
    the crawl indexes.** Pruning reads it, so a channel that it misses loses its
    documents. With an Org Admin token it adds the bot to the private channels
@@ -156,6 +176,18 @@ response body, so a failed check shows them as Error Details.
    together.** `SlackConnector._move_to_next_channel` reads the next channel's
    access before it sets the channel, so a failed read cannot pair a private
    channel with the access of the channel before it.
+9. `channel-node-only-when-read` **The crawl yields a channel's node only when
+   it reads the channel.** The first link of the node to the pair queues the
+   backfill of the channel's older messages
+   ([[connectors#first-link-queues-parent-backfill]]). So the node goes out
+   with the first page, after the join
+   (`connectors/slack/connector.py:_get_messages` returns None for a refused
+   join). A node for a channel that the bot cannot read yet would use up the
+   signal. The backfill run skips a channel that Slack hides from the bot, an
+   archived channel, a private channel that the bot left and a channel
+   outside the filters, and does not fail: its request retries until a run
+   succeeds. Another read error raises, so the retry reads the channel. A
+   backfill does not resume a checkpoint, so a failed one starts again.
 
 ---
 

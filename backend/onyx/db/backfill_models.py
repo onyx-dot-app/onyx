@@ -13,11 +13,15 @@ def _is_aware(value: datetime) -> bool:
 
 class BackfillSpec(BaseModel):
     """A one-off run over a fixed window that leaves the pair's incremental
-    cursor alone, optionally with a config other than the saved one."""
+    cursor alone, optionally with a config other than the saved one, or
+    limited to some hierarchy parents."""
 
     window_start: datetime
     window_end: datetime
     connector_config_override: dict[str, Any] | None = None
+    # Parents (e.g. Slack channels) that an update run or a prune found new on
+    # the pair. The run reads only these, with the saved config.
+    parent_raw_node_ids: list[str] | None = None
 
     @model_validator(mode="after")
     def _validate_window(self) -> "BackfillSpec":
@@ -27,10 +31,23 @@ class BackfillSpec(BaseModel):
             raise ValueError("Backfill window start must be before its end.")
         return self
 
+    @model_validator(mode="after")
+    def _validate_scope(self) -> "BackfillSpec":
+        if self.parent_raw_node_ids is None:
+            return self
+        if self.connector_config_override is not None:
+            raise ValueError(
+                "A backfill of new parents runs the saved config, so it takes "
+                "no config override."
+            )
+        if not self.parent_raw_node_ids:
+            raise ValueError("A backfill of new parents needs at least one parent.")
+        return self
+
 
 class PendingBackfill(BaseModel):
-    """A backfill an applied edit requested, kept on the cc-pair until an
-    attempt of it succeeds or a full re-index covers it."""
+    """A backfill that an applied edit or a new parent requested, kept on the
+    cc-pair until an attempt of it succeeds or a full re-index covers it."""
 
     request_id: UUID
     # DB time of the request. A full re-index created after it covers it.
