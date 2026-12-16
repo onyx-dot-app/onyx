@@ -487,7 +487,6 @@ def test_catalog_marks_what_onyx_client_cannot_serve(
         "docs",
         "sheets",
         "slides",
-        "tasks",
     }
     assert {p.reason for p in cloud.products if not p.allowed} == {
         IntegrationStateReason.NEEDS_OWN_CLIENT
