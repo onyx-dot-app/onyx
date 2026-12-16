@@ -16719,7 +16719,8 @@
           "failedToast": "تعذّر نشر هذا التحديث.",
           "sentForReviewToast": "تم إرسال الإصدار {number} إلى مسؤول للمراجعة.",
           "offNotice": "النشر متوقف. اطلب من مسؤول نشر هذا التحديث.",
-          "ownerOnly": "يمكن للمالك أو المسؤول فقط نشر التحديثات."
+          "ownerOnly": "يمكن للمالك أو المسؤول فقط نشر التحديثات.",
+          "notPublishedToast": "لم يُنشر الإصدار {number}. تحقق من حالة الإصدار."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "تتم مزامنة هذه الإضافة من GitHub، لذلك تغيّرها في GitHub.",
@@ -16875,12 +16876,13 @@
       "title": "طلبات النشر",
       "description": "وافق على طلبات نشر المهارات في المؤسسة أو ارفضها.",
       "columns": {
-        "skill": "المهارة",
         "version": "الإصدار",
         "author": "المؤلف",
         "saved": "تاريخ الحفظ"
       },
       "unnamedSkill": "مهارة بلا اسم",
+      "search": "البحث في الطلبات",
+      "noMatches": "لا توجد طلبات مطابقة",
       "review": {
         "label": "مراجعة",
         "ariaLabel": "مراجعة {name}"
@@ -17054,6 +17056,7 @@
           "editSynced": "متزامن من {repository} على GitHub. غيّره هناك.",
           "installNotice": "تُثبَّت هذه المهارة ويُلغى تثبيتها مع المكوّن الإضافي {plugin} بالكامل.",
           "editBuiltIn": "جزء من {plugin} المدمج في Onyx. لا يمكنك تغييره.",
+          "chatColumn": "الاستخدام في المحادثة",
           "inChat": "في المحادثة: {name}",
           "partOf": "جزء من {plugin}"
         },
@@ -17260,10 +17263,19 @@
         "failedTitle": "لا يستطيع Onyx قراءة هذا السوق",
         "version": "v{version}",
         "willInstall": "سيتم تثبيتها",
-        "skills": "{count, plural, one {المهارة} other {المهارات}}: {names}",
-        "showUnusable": "{count, plural, one {إظهار # إدخال لا يمكن لـ Onyx استخدامه} other {إظهار # إدخالات لا يمكن لـ Onyx استخدامها}}",
-        "hideUnusable": "إخفاء الإدخالات التي لا يمكن لـ Onyx استخدامها",
-        "remoteSource": "من {repository}"
+        "remoteSource": "من {repository}",
+        "tableLabel": "الإضافات",
+        "search": "البحث في الإضافات",
+        "noMatches": "لا توجد إضافات تطابق البحث.",
+        "pluginColumn": "الإضافة",
+        "installsColumn": "ما سيُثبَّت",
+        "installs": "{skills, plural, =0 {} one {مهارة واحدة} two {مهارتان} few {# مهارات} many {# مهارة} other {# مهارة}}{integrations, plural, =0 {} other {{skills, plural, =0 {} other { · }}}}{integrations, plural, =0 {} one {تكامل واحد} two {تكاملان} few {# تكاملات} many {# تكاملًا} other {# تكامل}}",
+        "withSkippedParts": "مع أجزاء متخطّاة",
+        "cannotUse": "لا يمكن استخدامها",
+        "checkedDuringSync": "يُفحص أثناء المزامنة",
+        "openDetails": "عرض تفاصيل {name}",
+        "skippedByOnyx": "ما تخطّاه Onyx",
+        "close": "إغلاق"
       },
       "add": {
         "menuItem": "إضافة سوق",
@@ -17383,7 +17395,7 @@
         "login": "المزامنة باسم",
         "noLogin": "لا يوجد. استبدل تسجيل الدخول للمزامنة مرة أخرى.",
         "lastSync": "آخر مزامنة",
-        "entries": "الإدخالات ({count})",
+        "entries": "الإدخالات · {count}",
         "noEntries": "لم تجد آخر مزامنة أي إدخالات.",
         "close": "إغلاق"
       },
@@ -17458,6 +17470,20 @@
         "runs": "يعمل",
         "skipped": "متخطّى"
       }
+    },
+    "requests": {
+      "button": "{count, plural, =0 {الطلبات} other {الطلبات (#)}}",
+      "description": "وافق على طلبات نشر المهارات والإضافات في المؤسسة أو ارفضها.",
+      "loadFailed": "تعذّر تحميل طلبات النشر.",
+      "empty": {
+        "title": "لا توجد طلبات نشر",
+        "description": "يظهر الطلب هنا عندما يحتاج نشر عضو لمهارة أو إضافة إلى مراجعة."
+      }
+    },
+    "policy": {
+      "button": "السياسة",
+      "title": "السياسة",
+      "description": "تنطبق هذه الإعدادات على المهارات والإضافات: من ينشرها ويشاركها، ووصولها الافتراضي، وأي خطافات الإضافات تعمل."
     }
   },
   "integrations": {

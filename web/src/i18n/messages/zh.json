@@ -16719,7 +16719,8 @@
           "failedToast": "无法发布此更新。",
           "sentForReviewToast": "版本 {number} 已提交给管理员审核。",
           "offNotice": "发布已关闭。请让管理员发布此更新。",
-          "ownerOnly": "只有所有者或管理员可以发布更新。"
+          "ownerOnly": "只有所有者或管理员可以发布更新。",
+          "notPublishedToast": "版本 {number} 未发布。请检查该版本的状态。"
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "此插件从 GitHub 同步，因此请在 GitHub 中更改。",
@@ -16875,12 +16876,13 @@
       "title": "发布请求",
       "description": "批准或拒绝将技能发布到组织的请求。",
       "columns": {
-        "skill": "技能",
         "version": "版本",
         "author": "作者",
         "saved": "保存时间"
       },
       "unnamedSkill": "未命名技能",
+      "search": "搜索请求",
+      "noMatches": "没有匹配的请求",
       "review": {
         "label": "审核",
         "ariaLabel": "审核 {name}"
@@ -17054,6 +17056,7 @@
           "editSynced": "从 GitHub 上的 {repository} 同步。请在那里更改。",
           "installNotice": "此技能随整个 {plugin} 插件一起安装和卸载。",
           "editBuiltIn": "属于 Onyx 内置的 {plugin}。你无法更改。",
+          "chatColumn": "在聊天中使用",
           "inChat": "在聊天中：{name}",
           "partOf": "{plugin} 的一部分"
         },
@@ -17260,10 +17263,19 @@
         "failedTitle": "Onyx 无法读取此市场",
         "version": "v{version}",
         "willInstall": "将安装",
-        "skills": "{count, plural, one {技能} other {技能}}：{names}",
-        "showUnusable": "{count, plural, one {显示 # 个 Onyx 无法使用的条目} other {显示 # 个 Onyx 无法使用的条目}}",
-        "hideUnusable": "隐藏 Onyx 无法使用的条目",
-        "remoteSource": "来自 {repository}"
+        "remoteSource": "来自 {repository}",
+        "tableLabel": "插件",
+        "search": "搜索插件",
+        "noMatches": "没有与搜索匹配的插件。",
+        "pluginColumn": "插件",
+        "installsColumn": "安装内容",
+        "installs": "{skills, plural, =0 {} other {# 个技能}}{integrations, plural, =0 {} other {{skills, plural, =0 {} other { · }}}}{integrations, plural, =0 {} other {# 个集成}}",
+        "withSkippedParts": "有跳过的部分",
+        "cannotUse": "无法使用",
+        "checkedDuringSync": "同步时检查",
+        "openDetails": "显示 {name} 的详情",
+        "skippedByOnyx": "Onyx 跳过的内容",
+        "close": "关闭"
       },
       "add": {
         "menuItem": "添加市场",
@@ -17383,7 +17395,7 @@
         "login": "同步身份",
         "noLogin": "无。请替换登录以再次同步。",
         "lastSync": "上次同步",
-        "entries": "条目（{count}）",
+        "entries": "条目 · {count}",
         "noEntries": "上次同步未发现条目。",
         "close": "关闭"
       },
@@ -17458,6 +17470,20 @@
         "runs": "运行",
         "skipped": "已跳过"
       }
+    },
+    "requests": {
+      "button": "{count, plural, =0 {请求} other {请求 (#)}}",
+      "description": "批准或拒绝将技能和插件发布到组织的请求。",
+      "loadFailed": "无法加载发布请求。",
+      "empty": {
+        "title": "没有发布请求",
+        "description": "成员发布技能或插件需要审核时，请求会显示在这里。"
+      }
+    },
+    "policy": {
+      "button": "策略",
+      "title": "策略",
+      "description": "这些设置适用于技能和插件：谁可以发布和共享它们、它们的默认访问权限，以及运行哪些插件钩子。"
     }
   },
   "integrations": {

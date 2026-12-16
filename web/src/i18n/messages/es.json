@@ -16719,7 +16719,8 @@
           "failedToast": "No se pudo publicar esta actualización.",
           "sentForReviewToast": "La versión {number} se envió a un administrador para revisión.",
           "offNotice": "La publicación está desactivada. Pide a un administrador que publique esta actualización.",
-          "ownerOnly": "Solo el propietario o un administrador pueden publicar actualizaciones."
+          "ownerOnly": "Solo el propietario o un administrador pueden publicar actualizaciones.",
+          "notPublishedToast": "La versión {number} no se publicó. Comprueba el estado de la versión."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "Este plugin se sincroniza desde GitHub, así que los cambios se hacen en GitHub.",
@@ -16875,12 +16876,13 @@
       "title": "Solicitudes de publicación",
       "description": "Aprueba o rechaza solicitudes para publicar habilidades en la organización.",
       "columns": {
-        "skill": "Habilidad",
         "version": "Versión",
         "author": "Autor",
         "saved": "Guardada"
       },
       "unnamedSkill": "Habilidad sin nombre",
+      "search": "Buscar solicitudes",
+      "noMatches": "No hay solicitudes coincidentes",
       "review": {
         "label": "Revisar",
         "ariaLabel": "Revisar {name}"
@@ -17054,6 +17056,7 @@
           "editSynced": "Sincronizado desde {repository} en GitHub. Cámbialo allí.",
           "installNotice": "Esta habilidad se instala y se desinstala con todo el plugin {plugin}.",
           "editBuiltIn": "Parte de {plugin}, que está integrado en Onyx. No puedes cambiarlo.",
+          "chatColumn": "Usar en el chat",
           "inChat": "En el chat: {name}",
           "partOf": "Parte de {plugin}"
         },
@@ -17260,10 +17263,19 @@
         "failedTitle": "Onyx no puede leer este marketplace",
         "version": "v{version}",
         "willInstall": "Se instalará",
-        "skills": "{count, plural, one {Habilidad} other {Habilidades}}: {names}",
-        "showUnusable": "{count, plural, one {Mostrar # entrada que Onyx no puede usar} other {Mostrar # entradas que Onyx no puede usar}}",
-        "hideUnusable": "Ocultar las entradas que Onyx no puede usar",
-        "remoteSource": "De {repository}"
+        "remoteSource": "De {repository}",
+        "tableLabel": "Plugins",
+        "search": "Buscar plugins",
+        "noMatches": "Ningún plugin coincide con la búsqueda.",
+        "pluginColumn": "Plugin",
+        "installsColumn": "Instala",
+        "installs": "{skills, plural, =0 {} one {# habilidad} other {# habilidades}}{integrations, plural, =0 {} other {{skills, plural, =0 {} other { · }}}}{integrations, plural, =0 {} one {# integración} other {# integraciones}}",
+        "withSkippedParts": "Con partes omitidas",
+        "cannotUse": "No se pueden usar",
+        "checkedDuringSync": "Se comprueba al sincronizar",
+        "openDetails": "Mostrar los detalles de {name}",
+        "skippedByOnyx": "Omitido por Onyx",
+        "close": "Cerrar"
       },
       "add": {
         "menuItem": "Añadir marketplace",
@@ -17383,7 +17395,7 @@
         "login": "Sincroniza como",
         "noLogin": "Ninguno. Reemplace el inicio de sesión para volver a sincronizar.",
         "lastSync": "Última sincronización",
-        "entries": "Entradas ({count})",
+        "entries": "Entradas · {count}",
         "noEntries": "La última sincronización no encontró entradas.",
         "close": "Cerrar"
       },
@@ -17458,6 +17470,20 @@
         "runs": "Se ejecuta",
         "skipped": "Omitido"
       }
+    },
+    "requests": {
+      "button": "{count, plural, =0 {Solicitudes} other {Solicitudes (#)}}",
+      "description": "Aprueba o rechaza solicitudes para publicar habilidades y plugins en la organización.",
+      "loadFailed": "No se pudieron cargar las solicitudes de publicación.",
+      "empty": {
+        "title": "No hay solicitudes de publicación",
+        "description": "Una solicitud aparece aquí cuando la publicación de una habilidad o un plugin por un miembro necesita revisión."
+      }
+    },
+    "policy": {
+      "button": "Política",
+      "title": "Política",
+      "description": "Estos ajustes se aplican a habilidades y plugins: quién los publica y comparte, su acceso predeterminado y qué hooks de plugins se ejecutan."
     }
   },
   "integrations": {

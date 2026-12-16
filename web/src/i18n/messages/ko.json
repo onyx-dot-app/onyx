@@ -16719,7 +16719,8 @@
           "failedToast": "이 업데이트를 게시할 수 없습니다.",
           "sentForReviewToast": "버전 {number}을(를) 관리자에게 검토 요청했습니다.",
           "offNotice": "게시가 꺼져 있습니다. 관리자에게 이 업데이트 게시를 요청하세요.",
-          "ownerOnly": "소유자 또는 관리자만 업데이트를 게시할 수 있습니다."
+          "ownerOnly": "소유자 또는 관리자만 업데이트를 게시할 수 있습니다.",
+          "notPublishedToast": "버전 {number}이(가) 게시되지 않았습니다. 버전의 상태를 확인하세요."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "이 플러그인은 GitHub에서 동기화되므로 GitHub에서 변경합니다.",
@@ -16875,12 +16876,13 @@
       "title": "게시 요청",
       "description": "조직에 스킬을 게시하는 요청을 승인하거나 거부합니다.",
       "columns": {
-        "skill": "스킬",
         "version": "버전",
         "author": "작성자",
         "saved": "저장됨"
       },
       "unnamedSkill": "이름 없는 스킬",
+      "search": "요청 검색",
+      "noMatches": "일치하는 요청 없음",
       "review": {
         "label": "검토",
         "ariaLabel": "{name} 검토"
@@ -17054,6 +17056,7 @@
           "editSynced": "GitHub의 {repository}에서 동기화되었습니다. 변경은 GitHub에서 하세요.",
           "installNotice": "이 스킬은 {plugin} 플러그인 전체와 함께 설치되고 제거됩니다.",
           "editBuiltIn": "Onyx에 기본 제공되는 {plugin}의 일부입니다. 변경할 수 없습니다.",
+          "chatColumn": "채팅에서 사용",
           "inChat": "채팅에서: {name}",
           "partOf": "{plugin}의 일부"
         },
@@ -17259,11 +17262,20 @@
         "empty": "이 마켓플레이스에는 항목이 없습니다.",
         "failedTitle": "Onyx에서 이 마켓플레이스를 읽을 수 없습니다",
         "version": "v{version}",
-        "willInstall": "설치될 항목",
-        "skills": "{count, plural, one {스킬} other {스킬}}: {names}",
-        "showUnusable": "{count, plural, one {Onyx가 사용할 수 없는 항목 #개 표시} other {Onyx가 사용할 수 없는 항목 #개 표시}}",
-        "hideUnusable": "Onyx가 사용할 수 없는 항목 숨기기",
-        "remoteSource": "{repository}에서 가져옴"
+        "willInstall": "설치 예정",
+        "remoteSource": "{repository}에서 가져옴",
+        "tableLabel": "플러그인",
+        "search": "플러그인 검색",
+        "noMatches": "검색과 일치하는 플러그인이 없습니다.",
+        "pluginColumn": "플러그인",
+        "installsColumn": "설치 항목",
+        "installs": "{skills, plural, =0 {} other {스킬 #개}}{integrations, plural, =0 {} other {{skills, plural, =0 {} other { · }}}}{integrations, plural, =0 {} other {통합 #개}}",
+        "withSkippedParts": "건너뛴 부분 있음",
+        "cannotUse": "사용할 수 없음",
+        "checkedDuringSync": "동기화 시 확인",
+        "openDetails": "{name} 세부 정보 보기",
+        "skippedByOnyx": "Onyx가 건너뛴 항목",
+        "close": "닫기"
       },
       "add": {
         "menuItem": "마켓플레이스 추가",
@@ -17383,7 +17395,7 @@
         "login": "동기화 사용자",
         "noLogin": "없음. 다시 동기화하려면 로그인을 교체하세요.",
         "lastSync": "마지막 동기화",
-        "entries": "항목 ({count})",
+        "entries": "항목 · {count}",
         "noEntries": "마지막 동기화에서 항목을 찾지 못했습니다.",
         "close": "닫기"
       },
@@ -17458,6 +17470,20 @@
         "runs": "실행",
         "skipped": "건너뜀"
       }
+    },
+    "requests": {
+      "button": "{count, plural, =0 {요청} other {요청 (#)}}",
+      "description": "조직에 스킬과 플러그인을 게시하는 요청을 승인하거나 거부합니다.",
+      "loadFailed": "게시 요청을 불러올 수 없습니다.",
+      "empty": {
+        "title": "게시 요청이 없습니다",
+        "description": "구성원의 스킬 또는 플러그인 게시에 검토가 필요하면 여기에 요청이 표시됩니다."
+      }
+    },
+    "policy": {
+      "button": "정책",
+      "title": "정책",
+      "description": "이 설정은 스킬과 플러그인에 적용됩니다. 게시하고 공유하는 사용자, 기본 액세스, 실행할 플러그인 훅을 정합니다."
     }
   },
   "integrations": {

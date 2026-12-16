@@ -16719,7 +16719,8 @@
           "failedToast": "この更新を公開できませんでした。",
           "sentForReviewToast": "バージョン {number} を管理者のレビューに送信しました。",
           "offNotice": "公開はオフになっています。このアップデートの公開を管理者に依頼してください。",
-          "ownerOnly": "更新を公開できるのは所有者または管理者のみです。"
+          "ownerOnly": "更新を公開できるのは所有者または管理者のみです。",
+          "notPublishedToast": "バージョン {number} は公開されませんでした。バージョンの状態を確認してください。"
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "このプラグインは GitHub から同期されるため、変更は GitHub で行います。",
@@ -16875,12 +16876,13 @@
       "title": "公開リクエスト",
       "description": "組織へのスキル公開リクエストを承認または却下します。",
       "columns": {
-        "skill": "スキル",
         "version": "バージョン",
         "author": "作成者",
         "saved": "保存日時"
       },
       "unnamedSkill": "名前のないスキル",
+      "search": "リクエストを検索",
+      "noMatches": "一致するリクエストがありません",
       "review": {
         "label": "確認",
         "ariaLabel": "{name} を確認"
@@ -17054,6 +17056,7 @@
           "editSynced": "GitHub の {repository} から同期されています。変更は GitHub で行ってください。",
           "installNotice": "このスキルは {plugin} プラグイン全体と一緒にインストールおよびアンインストールされます。",
           "editBuiltIn": "Onyx に組み込まれている {plugin} の一部です。変更できません。",
+          "chatColumn": "チャットで使う",
           "inChat": "チャットでは: {name}",
           "partOf": "{plugin} の一部"
         },
@@ -17259,11 +17262,20 @@
         "empty": "このマーケットプレイスにはエントリがありません。",
         "failedTitle": "Onyx はこのマーケットプレイスを読み取れません",
         "version": "v{version}",
-        "willInstall": "インストールされるもの",
-        "skills": "{count, plural, one {スキル} other {スキル}}: {names}",
-        "showUnusable": "{count, plural, one {Onyx が使えない # 件のエントリを表示} other {Onyx が使えない # 件のエントリを表示}}",
-        "hideUnusable": "Onyx が使えないエントリを非表示",
-        "remoteSource": "{repository} から"
+        "willInstall": "インストール予定",
+        "remoteSource": "{repository} から",
+        "tableLabel": "プラグイン",
+        "search": "プラグインを検索",
+        "noMatches": "検索に一致するプラグインはありません。",
+        "pluginColumn": "プラグイン",
+        "installsColumn": "インストール内容",
+        "installs": "{skills, plural, =0 {} other {スキル # 件}}{integrations, plural, =0 {} other {{skills, plural, =0 {} other { · }}}}{integrations, plural, =0 {} other {連携 # 件}}",
+        "withSkippedParts": "スキップされた部分あり",
+        "cannotUse": "使用不可",
+        "checkedDuringSync": "同期時に確認",
+        "openDetails": "{name} の詳細を表示",
+        "skippedByOnyx": "Onyx がスキップしたもの",
+        "close": "閉じる"
       },
       "add": {
         "menuItem": "マーケットプレイスを追加",
@@ -17383,7 +17395,7 @@
         "login": "同期ユーザー",
         "noLogin": "なし。再度同期するにはログインを置き換えてください。",
         "lastSync": "最終同期",
-        "entries": "エントリ（{count}）",
+        "entries": "エントリ · {count}",
         "noEntries": "前回の同期ではエントリが見つかりませんでした。",
         "close": "閉じる"
       },
@@ -17458,6 +17470,20 @@
         "runs": "実行",
         "skipped": "スキップ"
       }
+    },
+    "requests": {
+      "button": "{count, plural, =0 {リクエスト} other {リクエスト (#)}}",
+      "description": "組織へのスキルとプラグインの公開リクエストを承認または却下します。",
+      "loadFailed": "公開リクエストを読み込めませんでした。",
+      "empty": {
+        "title": "公開リクエストはありません",
+        "description": "メンバーによるスキルまたはプラグインの公開にレビューが必要な場合、ここにリクエストが表示されます。"
+      }
+    },
+    "policy": {
+      "button": "ポリシー",
+      "title": "ポリシー",
+      "description": "これらの設定はスキルとプラグインに適用されます。公開と共有ができるユーザー、既定のアクセス、実行するプラグインフックを設定します。"
     }
   },
   "integrations": {

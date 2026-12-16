@@ -63,12 +63,18 @@ test("shows the resolved source and the plugins before it adds a personal market
   expect(screen.getByText("catalog")).toBeInTheDocument();
   expect(screen.getByText("b".repeat(12))).toBeInTheDocument();
   expect(screen.getByText("acme-plugins: 1 plugin to add")).toBeInTheDocument();
-  expect(screen.getByText("Will install")).toBeInTheDocument();
-  expect(screen.getByText("Skills: review, summarize")).toBeInTheDocument();
-  expect(screen.getByText("linear")).toBeInTheDocument();
+  const plugins = screen.getByRole("table", { name: "Plugins" });
+  expect(within(plugins).getByText("review-kit")).toBeInTheDocument();
+  expect(
+    within(plugins).getByText("2 skills · 1 integration")
+  ).toBeInTheDocument();
+  expect(within(plugins).getByText("Will install")).toBeInTheDocument();
   expect(screen.queryByText("Cannot install")).not.toBeInTheDocument();
+  const filter = screen.getByRole("combobox", { name: "Filter by status" });
+  expect(filter).toHaveValue("Will install (1)");
+  await user.click(filter);
   await user.click(
-    screen.getByRole("button", { name: /that Onyx cannot use$/ })
+    await screen.findByRole("option", { name: "Cannot use (1)" })
   );
   expect(screen.getByText("The plugin has no skills.")).toBeInTheDocument();
   expect(screen.getByText("Cannot install")).toBeInTheDocument();
@@ -282,18 +288,25 @@ test("the preview lists a plugin from another repository as checked during sync"
   render(
     <AddMarketplaceForm onClose={jest.fn()} onAdded={jest.fn()} page={page} />
   );
-  await resolveSource();
+  const user = await resolveSource();
 
   expect(
     screen.getByText("acme-plugins: 2 plugins to add")
   ).toBeInTheDocument();
-  expect(screen.getByText("remote-kit")).toBeInTheDocument();
-  expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+  const row = screen.getByRole("row", {
+    name: "Show the details of remote-kit",
+  });
   expect(
-    screen.getByText("Plugins from another repository.")
+    within(row).getByText("Plugins from another repository.")
   ).toBeInTheDocument();
-  expect(screen.getByText("From other/remote-kit")).toBeInTheDocument();
+  expect(within(row).getByText("v2.0.0")).toBeInTheDocument();
+  expect(within(row).getByText("Checked during sync")).toBeInTheDocument();
   expect(screen.queryByText("Cannot install")).not.toBeInTheDocument();
+
+  await user.click(row);
+  expect(
+    within(await screen.findByRole("dialog")).getByText("From other/remote-kit")
+  ).toBeInTheDocument();
 });
 
 test("a sync limit reason and a not yet supported plugin show their copy", async () => {
@@ -336,9 +349,12 @@ test("a sync limit reason and a not yet supported plugin show their copy", async
   render(
     <AddMarketplaceForm onClose={jest.fn()} onAdded={jest.fn()} page={page} />
   );
-  const user = await resolveSource();
-  await user.click(screen.getByRole("button", { name: /Show 2 entr/ }));
+  await resolveSource();
 
+  // No entry will be added, so the table starts on every entry.
+  expect(
+    screen.getByText("acme-plugins: 0 plugins to add")
+  ).toBeInTheDocument();
   expect(
     screen.getByText(
       "This sync reached its size or time limit before this plugin. Sync again to add or update it."

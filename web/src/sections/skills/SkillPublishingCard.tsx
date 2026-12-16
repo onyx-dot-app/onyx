@@ -41,8 +41,8 @@ function isDefaultAccessPolicy(
   return ORGANIZATION_LIBRARY_POLICIES.some((policy) => policy === value);
 }
 
-/** The admin skill policies: Publishing, Default access of the Organization
- * library, and Sharing. */
+/** The admin policies of skills and plugins: publishing, the default access
+ * of the Organization library, sharing and plugin hooks. */
 export default function SkillPublishingCard() {
   const t = useTranslations("admin.skillPublishing");
   const settings = useSettings();

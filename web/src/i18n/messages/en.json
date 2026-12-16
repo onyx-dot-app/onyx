@@ -16719,7 +16719,8 @@
           "failedToast": "Couldn't publish this update.",
           "sentForReviewToast": "Version {number} went to an admin for review.",
           "offNotice": "Publishing is turned off. Ask an admin to publish this update.",
-          "ownerOnly": "Only the owner or an admin can publish updates."
+          "ownerOnly": "Only the owner or an admin can publish updates.",
+          "notPublishedToast": "Version {number} was not published. Check the state of the version."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "This plugin syncs from GitHub, so you change it in GitHub.",
@@ -16875,12 +16876,13 @@
       "title": "Publish Requests",
       "description": "Approve or deny requests to publish skills to the organization.",
       "columns": {
-        "skill": "Skill",
         "version": "Version",
         "author": "Author",
         "saved": "Saved"
       },
       "unnamedSkill": "Unnamed skill",
+      "search": "Search requests",
+      "noMatches": "No matching requests",
       "review": {
         "label": "Review",
         "ariaLabel": "Review {name}"
@@ -17054,6 +17056,7 @@
           "editSynced": "Synced from {repository} on GitHub. Change it there.",
           "installNotice": "This skill installs and uninstalls with the whole {plugin} plugin.",
           "editBuiltIn": "Part of {plugin}, which is built into Onyx. You cannot change it.",
+          "chatColumn": "Use in Chat",
           "inChat": "In chat: {name}",
           "partOf": "Part of {plugin}"
         },
@@ -17260,10 +17263,19 @@
         "failedTitle": "Onyx cannot read this marketplace",
         "version": "v{version}",
         "willInstall": "Will install",
-        "skills": "{count, plural, one {Skill} other {Skills}}: {names}",
-        "showUnusable": "{count, plural, one {Show # entry that Onyx cannot use} other {Show # entries that Onyx cannot use}}",
-        "hideUnusable": "Hide the entries that Onyx cannot use",
-        "remoteSource": "From {repository}"
+        "remoteSource": "From {repository}",
+        "tableLabel": "Plugins",
+        "search": "Search plugins",
+        "noMatches": "No plugins match your search.",
+        "pluginColumn": "Plugin",
+        "installsColumn": "Installs",
+        "installs": "{skills, plural, =0 {} one {# skill} other {# skills}}{integrations, plural, =0 {} other {{skills, plural, =0 {} other { · }}}}{integrations, plural, =0 {} one {# integration} other {# integrations}}",
+        "withSkippedParts": "With skipped parts",
+        "cannotUse": "Cannot use",
+        "checkedDuringSync": "Checked during sync",
+        "openDetails": "Show the details of {name}",
+        "skippedByOnyx": "Skipped by Onyx",
+        "close": "Close"
       },
       "add": {
         "menuItem": "Add marketplace",
@@ -17383,7 +17395,7 @@
         "login": "Syncs As",
         "noLogin": "None. Replace the login to sync again.",
         "lastSync": "Last Sync",
-        "entries": "Entries ({count})",
+        "entries": "Entries · {count}",
         "noEntries": "The last sync found no entries.",
         "close": "Close"
       },
@@ -17458,6 +17470,20 @@
         "runs": "Runs",
         "skipped": "Skipped"
       }
+    },
+    "requests": {
+      "button": "{count, plural, =0 {Requests} other {Requests (#)}}",
+      "description": "Approve or deny requests to publish skills and plugins to the organization.",
+      "loadFailed": "Could not load the publish requests.",
+      "empty": {
+        "title": "No publish requests",
+        "description": "A request shows here when a member's publish of a skill or a plugin needs review."
+      }
+    },
+    "policy": {
+      "button": "Policy",
+      "title": "Policy",
+      "description": "These settings apply to skills and plugins: who publishes and shares them, their default access, and which plugin hooks run."
     }
   },
   "integrations": {

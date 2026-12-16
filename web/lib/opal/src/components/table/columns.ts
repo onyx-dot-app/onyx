@@ -131,6 +131,7 @@ function resolveDisplay<TData>(
     def,
     width: col.width,
     alignment: col.alignment,
+    truncate: col.truncate,
   };
 }
 
