@@ -1,4 +1,7 @@
-import { skillFilePath } from "@/sections/customize/SkillFileView";
+import {
+  readableText,
+  skillFilePath,
+} from "@/sections/customize/SkillFileView";
 
 test.each([
   ["SKILL.md", "charts.md", "charts.md"],
@@ -21,4 +24,11 @@ test.each([
   ["SKILL.md", ""],
 ])("a link in %s to %s names no file of the skill", (from, href) => {
   expect(skillFilePath(from, href)).toBeNull();
+});
+
+test("only a JSON file on one line is indented", () => {
+  expect(readableText("plugin.json", '{"name":"kit","tags":["a"]}\n')).toBe(
+    '{\n  "name": "kit",\n  "tags": [\n    "a"\n  ]\n}'
+  );
+  expect(readableText("notes.md", '{"name":"kit"}')).toBe('{"name":"kit"}');
 });

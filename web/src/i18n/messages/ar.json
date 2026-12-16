@@ -16732,6 +16732,16 @@
         "denied": {
           "notice": "لم تتم الموافقة على الإصدار {number}.",
           "noticeWithReason": "لم تتم الموافقة على الإصدار {number}: {reason}"
+        },
+        "menu": {
+          "label": "المزيد للإصدار {number}",
+          "viewFiles": "عرض الملفات",
+          "compare": "مقارنة بالإصدار الحالي"
+        },
+        "files": {
+          "title": "{name} v{number}",
+          "compareTitle": "v{number} مقارنةً بـ v{current} (الحالي)",
+          "compareDescription": "ما يضيفه v{number} ويغيّره ويحذفه مقارنةً بالإصدار الحالي v{current}."
         }
       }
     },
@@ -16902,7 +16912,8 @@
       "files": {
         "loadError": "تعذّر تحميل هذا الملف.",
         "notText": "هذا الملف ليس نصًا، أو حجمه أكبر من 1 ميغابايت. نزّل ملف ZIP لعرضه.",
-        "removedNote": "يزيل هذا الإصدار هذا الملف.",
+        "removedNote": "هذا الملف غير موجود في هذا الإصدار.",
+        "ariaLabel": "الملفات",
         "truncated": "يتم عرض أول {count, number} سطر. نزّل ملف ZIP لعرض الملف كاملًا."
       },
       "changes": {
@@ -17019,7 +17030,8 @@
         "tabs": {
           "overview": "نظرة عامة",
           "skills": "المهارات",
-          "versions": "الإصدارات"
+          "versions": "الإصدارات",
+          "files": "الملفات"
         },
         "overview": {
           "owner": "المالك",
@@ -17032,7 +17044,8 @@
           "remoteServers": "خوادم MCP البعيدة التي لا يمكن لـ Onyx استخدامها ({count})",
           "skippedHooks": "خطافات يتخطاها Onyx ({count})",
           "inChat": "الاستخدام في المحادثة",
-          "copyChatName": "نسخ {name}"
+          "copyChatName": "نسخ {name}",
+          "showAll": "عرض الكل ({count})"
         },
         "skills": {
           "readAriaLabel": "قراءة المهارة {name}",

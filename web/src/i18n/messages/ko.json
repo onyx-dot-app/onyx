@@ -16732,6 +16732,16 @@
         "denied": {
           "notice": "버전 {number}이(가) 승인되지 않았습니다.",
           "noticeWithReason": "버전 {number}이(가) 승인되지 않았습니다: {reason}"
+        },
+        "menu": {
+          "label": "버전 {number} 더 보기",
+          "viewFiles": "파일 보기",
+          "compare": "현재 버전과 비교"
+        },
+        "files": {
+          "title": "{name} v{number}",
+          "compareTitle": "v{number}과(와) v{current}(현재) 비교",
+          "compareDescription": "현재 버전 v{current} 대비 v{number}이(가) 추가, 변경, 삭제하는 내용입니다."
         }
       }
     },
@@ -16902,7 +16912,8 @@
       "files": {
         "loadError": "이 파일을 불러올 수 없습니다.",
         "notText": "이 파일은 텍스트가 아니거나 1MB보다 큽니다. 보려면 ZIP을 다운로드하세요.",
-        "removedNote": "이 버전에서 이 파일이 제거됩니다.",
+        "removedNote": "이 파일은 이 버전에 없습니다.",
+        "ariaLabel": "파일",
         "truncated": "처음 {count, number}줄을 표시합니다. 전체 파일을 보려면 ZIP을 다운로드하세요."
       },
       "changes": {
@@ -17019,7 +17030,8 @@
         "tabs": {
           "overview": "개요",
           "skills": "스킬",
-          "versions": "버전"
+          "versions": "버전",
+          "files": "파일"
         },
         "overview": {
           "owner": "소유자",
@@ -17032,7 +17044,8 @@
           "remoteServers": "Onyx에서 사용할 수 없는 원격 MCP 서버 ({count})",
           "skippedHooks": "Onyx가 건너뛰는 훅 ({count})",
           "inChat": "채팅에서 사용",
-          "copyChatName": "{name} 복사"
+          "copyChatName": "{name} 복사",
+          "showAll": "모두 보기 ({count})"
         },
         "skills": {
           "readAriaLabel": "{name} 스킬 읽기",

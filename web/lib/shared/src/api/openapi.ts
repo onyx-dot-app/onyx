@@ -8690,7 +8690,8 @@ export interface paths {
         };
         /**
          * Diff Custom Skill Version
-         * @description The files a version adds, removes or modifies from the published one.
+         * @description The files a version adds, removes or modifies from `base_version_id`,
+         *     a version of the same skill. Left out, the base is the published version.
          */
         get: operations["diff_custom_skill_version"];
         put?: never;
@@ -46764,6 +46765,7 @@ export interface operations {
     diff_custom_skill_version: {
         parameters: {
             query?: {
+                base_version_id?: string | null;
                 tenant_id?: string | null;
             };
             header?: never;

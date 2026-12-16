@@ -16732,6 +16732,16 @@
         "denied": {
           "notice": "版本 {number} 未获批准。",
           "noticeWithReason": "版本 {number} 未获批准：{reason}"
+        },
+        "menu": {
+          "label": "版本 {number} 的更多操作",
+          "viewFiles": "查看文件",
+          "compare": "与当前版本比较"
+        },
+        "files": {
+          "title": "{name} v{number}",
+          "compareTitle": "v{number} 与 v{current}（当前）的比较",
+          "compareDescription": "相对于当前版本 v{current}，v{number} 添加、更改和删除的内容。"
         }
       }
     },
@@ -16902,7 +16912,8 @@
       "files": {
         "loadError": "无法加载此文件。",
         "notText": "此文件不是文本，或大于 1 MB。请下载 ZIP 查看。",
-        "removedNote": "此版本删除了此文件。",
+        "removedNote": "此版本中没有此文件。",
+        "ariaLabel": "文件",
         "truncated": "显示前 {count, number} 行。下载 ZIP 查看完整文件。"
       },
       "changes": {
@@ -17019,7 +17030,8 @@
         "tabs": {
           "overview": "概览",
           "skills": "技能",
-          "versions": "版本"
+          "versions": "版本",
+          "files": "文件"
         },
         "overview": {
           "owner": "所有者",
@@ -17032,7 +17044,8 @@
           "remoteServers": "Onyx 无法使用的远程 MCP 服务器（{count}）",
           "skippedHooks": "Onyx 跳过的钩子（{count}）",
           "inChat": "在聊天中使用",
-          "copyChatName": "复制 {name}"
+          "copyChatName": "复制 {name}",
+          "showAll": "显示全部 ({count})"
         },
         "skills": {
           "readAriaLabel": "阅读技能 {name}",

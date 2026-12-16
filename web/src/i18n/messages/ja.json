@@ -16732,6 +16732,16 @@
         "denied": {
           "notice": "バージョン {number} は承認されませんでした。",
           "noticeWithReason": "バージョン {number} は承認されませんでした: {reason}"
+        },
+        "menu": {
+          "label": "バージョン {number} のその他の操作",
+          "viewFiles": "ファイルを表示",
+          "compare": "現在のバージョンと比較"
+        },
+        "files": {
+          "title": "{name} v{number}",
+          "compareTitle": "v{number} と v{current}（現在）の比較",
+          "compareDescription": "現在のバージョン v{current} に対して v{number} が追加、変更、削除する内容です。"
         }
       }
     },
@@ -16902,7 +16912,8 @@
       "files": {
         "loadError": "このファイルを読み込めませんでした。",
         "notText": "このファイルはテキストではないか、1 MB を超えています。表示するには ZIP をダウンロードしてください。",
-        "removedNote": "このバージョンでこのファイルは削除されます。",
+        "removedNote": "このファイルはこのバージョンにありません。",
+        "ariaLabel": "ファイル",
         "truncated": "最初の {count, number} 行を表示しています。ファイル全体を見るには ZIP をダウンロードしてください。"
       },
       "changes": {
@@ -17019,7 +17030,8 @@
         "tabs": {
           "overview": "概要",
           "skills": "スキル",
-          "versions": "バージョン"
+          "versions": "バージョン",
+          "files": "ファイル"
         },
         "overview": {
           "owner": "所有者",
@@ -17032,7 +17044,8 @@
           "remoteServers": "Onyx が使用できないリモート MCP サーバー ({count})",
           "skippedHooks": "Onyx がスキップするフック ({count})",
           "inChat": "チャットで使う",
-          "copyChatName": "{name} をコピー"
+          "copyChatName": "{name} をコピー",
+          "showAll": "すべて表示 ({count})"
         },
         "skills": {
           "readAriaLabel": "スキル {name} を読む",

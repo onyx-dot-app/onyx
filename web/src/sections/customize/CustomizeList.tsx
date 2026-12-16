@@ -314,7 +314,13 @@ function CatalogItem({
               )}
             </Section>
             {note && (
-              <Text as="p" font="secondary-body" color="text-03" maxLines={1}>
+              <Text
+                as="p"
+                font="secondary-body"
+                color="text-03"
+                maxLines={1}
+                overflowTooltip
+              >
                 {note}
               </Text>
             )}
@@ -427,7 +433,12 @@ function CatalogSectionBlock({
             {title}
           </Text>
           {"marketplace" in key && (
-            <Text font="secondary-body" color="text-03" maxLines={1}>
+            <Text
+              font="secondary-body"
+              color="text-03"
+              maxLines={1}
+              overflowTooltip
+            >
               {key.marketplace.repository
                 ? t("marketplaceFrom", {
                     repository: key.marketplace.repository,

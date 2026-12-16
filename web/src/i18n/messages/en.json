@@ -16732,6 +16732,16 @@
         "denied": {
           "notice": "Version {number} was not approved.",
           "noticeWithReason": "Version {number} was not approved: {reason}"
+        },
+        "menu": {
+          "label": "More for version {number}",
+          "viewFiles": "View files",
+          "compare": "Compare with current"
+        },
+        "files": {
+          "title": "{name} v{number}",
+          "compareTitle": "v{number} compared with v{current} (current)",
+          "compareDescription": "What v{number} adds, changes and removes from v{current}, the current version."
         }
       }
     },
@@ -16902,7 +16912,8 @@
       "files": {
         "loadError": "Couldn't load this file.",
         "notText": "This file isn't text, or it's larger than 1 MB. Download the ZIP to see it.",
-        "removedNote": "This version removes this file.",
+        "removedNote": "This file is not in this version.",
+        "ariaLabel": "Files",
         "truncated": "Showing the first {count, number} lines. Download the ZIP to see the whole file."
       },
       "changes": {
@@ -17019,7 +17030,8 @@
         "tabs": {
           "overview": "Overview",
           "skills": "Skills",
-          "versions": "Versions"
+          "versions": "Versions",
+          "files": "Files"
         },
         "overview": {
           "owner": "Owner",
@@ -17032,7 +17044,8 @@
           "remoteServers": "Remote MCP servers Onyx cannot use ({count})",
           "skippedHooks": "Hooks Onyx skips ({count})",
           "inChat": "Use in chat",
-          "copyChatName": "Copy {name}"
+          "copyChatName": "Copy {name}",
+          "showAll": "Show all {count}"
         },
         "skills": {
           "readAriaLabel": "Read the {name} skill",

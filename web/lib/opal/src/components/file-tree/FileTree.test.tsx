@@ -136,6 +136,24 @@ test("a pinned top-level file comes first, and a file of that name in a folder k
   ]);
 });
 
+test("a file shows the line that describes it under its name", () => {
+  render(
+    <FileTree
+      aria-label="Files"
+      paths={["notes.md", "scripts/lint.py"]}
+      selected="notes.md"
+      onSelect={jest.fn()}
+      describe={(path) => (path === "scripts/lint.py" ? "Modified" : undefined)}
+    />
+  );
+  expect(screen.getByRole("treeitem", { name: /lint\.py/ })).toHaveTextContent(
+    "Modified"
+  );
+  expect(screen.getByRole("treeitem", { name: "notes.md" })).toHaveTextContent(
+    /^notes\.md$/
+  );
+});
+
 test("an open folder's row owns the group of its items", () => {
   render(
     <FileTree

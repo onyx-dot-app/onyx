@@ -349,7 +349,7 @@ Group or user restriction needs EE.
   as a subpage: `web/src/app/app/customize/plugins/layout.tsx` keeps the page
   mounted, `[pluginId]/page.tsx` renders nothing, and the page renders
   `sections/plugins/MemberPluginDetailPage.tsx` in place of the catalog, which
-  `CustomizeDetailLayout` draws in `CustomizePanel` under Plugins > plugin
+  `CustomizeDetailLayout` draws in `CustomizePanel` under a back link to the Plugins list
   (also for a synced one, whose Overview names its marketplace as its Source
   fact, `sections/skills/useSkillAudience.ts`). Its detail header has the
   gear ("Manage in Admin", on the Customize panel only, for whoever can open
@@ -357,7 +357,15 @@ Group or user restriction needs EE.
   trash (Delete plugin), Share and Install or Uninstall. Upload New Version
   (through `sections/plugins/UploadPluginFlow.tsx`) is on the Versions tab
   (`sections/modals/skills/SkillVersionsTab.tsx` `onUpload`), for an
-  uploaded plugin that the user can edit. A plugin's skill subpage has a
+  uploaded plugin that the user can edit. An owner or editor also gets a
+  Files tab: the files of a version picked from a list, the current one at
+  first, in the tree and viewer of the skill page's Contents tab, as tall
+  as the window (`sections/skills/VersionFiles.tsx`). The Overview lists
+  the first five skills and the first three needs under the description,
+  each with a Show all link to its tab. Each skill row shows the skill's
+  chat name with the chat trigger (`lib/chat/mentions.ts:MENTION_TRIGGER`),
+  and a plugin with one chat name has it as a fact to copy. A plugin's
+  skill subpage has a back link to the plugin's Skills tab, a
   one-line subtitle, "Part of {plugin}" linked to the plugin, its "Use in
   chat" name as an Overview fact, and the "installs with the whole plugin"
   note as the tooltip of Install plugin / Uninstall plugin. A detail header
@@ -799,7 +807,7 @@ integrations available" (the list row shows the description); a `kind: plugin` p
 and does not redirect to the skill page. A skill row sets
 `?skill=<path>`, and the same `CustomizeDetailLayout` shows that skill's
 SKILL.md and supporting files (`GET /plugins/{id}/preview?path=`, each file
-through `GET /plugins/{id}/file`) under a Plugins > plugin > skill breadcrumb, in both panels. The admin skills table leaves out
+through `GET /plugins/{id}/file`) under a back link to its plugin, in both panels. The admin skills table leaves out
 `kind: plugin` rows, and the skill page redirects a `kind: plugin` id here
 (`/admin/skills/<id>` to `/admin/plugins/<id>`). `sections/plugins/PluginNeedList.tsx`
 shows each integration that a plugin needs, one row for each integration or

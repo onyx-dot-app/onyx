@@ -1003,16 +1003,21 @@ def preview_custom_skill_version(
 def diff_custom_skill_version(
     plugin_id: UUID,
     version_id: UUID,
+    base_version_id: UUID | None = None,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> list[FileChange]:
-    """The files a version adds, removes or modifies from the published one."""
+    """The files a version adds, removes or modifies from `base_version_id`,
+    a version of the same skill. Left out, the base is the published version."""
     skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
     get_plugin_version(skill.id, version_id, db_session)
-    if skill.published_version_id is None:
+    if base_version_id is not None:
+        get_plugin_version(skill.id, base_version_id, db_session)
+    base_id = base_version_id or skill.published_version_id
+    if base_id is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "The skill has no published version.")
     return diff_file_manifests(
-        read_version_manifest(skill.published_version_id, db_session),
+        read_version_manifest(base_id, db_session),
         read_version_manifest(version_id, db_session),
     )
 

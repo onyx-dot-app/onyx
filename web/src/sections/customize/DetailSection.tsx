@@ -188,7 +188,8 @@ export function DetailColumns({ main, facts }: DetailColumnsProps) {
         alignItems="stretch"
         height="auto"
         grow={2}
-        className="basis-full lg:basis-0"
+        // No width of its own, so a one-line row in a card cuts its text.
+        className="min-w-0 basis-full lg:basis-0"
       >
         {main}
       </Section>

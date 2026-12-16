@@ -300,7 +300,6 @@ export default function AdminSkillsTable({
           icon={skillIcon(skill)}
           title={name}
           description={withPlugin(skill)}
-          descriptionOverflowTooltip={false}
           badge={
             // Audience says when a skill is Required.
             skill.is_valid === false
@@ -336,7 +335,7 @@ export default function AdminSkillsTable({
       title: t("columns.version"),
       width: { weight: 10 },
       cell: (skill) => (
-        <Text font="main-ui-body" color="text-03" maxLines={1}>
+        <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
           {/* A built-in ships with Onyx and has no saved versions. */}
           {isCustomSkill(skill)
             ? t("version", {
