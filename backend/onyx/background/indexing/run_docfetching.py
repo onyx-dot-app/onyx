@@ -864,14 +864,10 @@ def connector_document_extraction(
 
         # The pipeline skips a document that did not change, so a full run
         # does not rewrite its access. Metadata sync does. A run for a new
-        # index writes every document, access included. A perm-synced
-        # document's access changes skip the gates, so it needs no repair.
-        if (
-            from_beginning
-            and is_primary
-            and index_attempt.connector_credential_pair.access_type
-            not in AccessType.perm_synced_types()
-        ):
+        # index writes every document, access included. Perm-synced pairs are
+        # marked too: prepare commits a new external ACL before the index
+        # write, so a failed write leaves an index ACL that no gate sees.
+        if from_beginning and is_primary:
             mark_cc_pair_documents_for_sync__no_commit(db_session, [cc_pair_id])
 
         index_attempt.poll_range_start = window_start

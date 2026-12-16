@@ -183,7 +183,9 @@ through the metadata sync ([[document-index]]), not through re-indexing. The
 pipeline skips a document that did not change, so the start of a full re-index
 marks the pair's documents for that sync, and so does a credential swap to
 another owner (`backend/onyx/db/document.py:mark_cc_pair_documents_for_sync__no_commit`).
-Perm-synced pairs are left out: their access does not hold the owner's email. When
+The swap leaves perm-synced pairs out (their access does not hold the owner's
+email). The full re-index marks them too: prepare commits a new external ACL
+before the index write, so a failed write is repaired only by that sync. When
 OpenSearch has a write block (`OpenSearchIndexWriteBlockedError`), every
 document fails alike, so `indexing/vector_db_insertion.py:write_chunks_to_vector_db_with_backoff`
 skips the per-document retry and records one failure per document.

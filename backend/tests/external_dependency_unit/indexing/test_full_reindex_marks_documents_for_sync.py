@@ -105,9 +105,15 @@ def _start_attempt(
 
 
 @pytest.mark.parametrize("from_beginning", [True, False])
+@pytest.mark.parametrize("access_type", [AccessType.PRIVATE, AccessType.SYNC])
 def test_only_a_full_reindex_marks_documents_for_sync(
-    db_session: Session, cc_pair: ConnectorCredentialPair, from_beginning: bool
+    db_session: Session,
+    cc_pair: ConnectorCredentialPair,
+    from_beginning: bool,
+    access_type: AccessType,
 ) -> None:
+    cc_pair.access_type = access_type
+    db_session.commit()
     doc_id = _add_synced_document(db_session, cc_pair)
 
     _start_attempt(db_session, cc_pair, from_beginning)
@@ -117,19 +123,3 @@ def test_only_a_full_reindex_marks_documents_for_sync(
     db_session.refresh(doc)
     assert doc.last_modified is not None and doc.last_synced is not None
     assert (doc.last_modified > doc.last_synced) is from_beginning
-
-
-def test_a_full_reindex_of_a_perm_synced_pair_marks_no_documents(
-    db_session: Session, cc_pair: ConnectorCredentialPair
-) -> None:
-    cc_pair.access_type = AccessType.SYNC
-    db_session.commit()
-    doc_id = _add_synced_document(db_session, cc_pair)
-
-    _start_attempt(db_session, cc_pair, from_beginning=True)
-
-    doc = db_session.get(DbDocument, doc_id)
-    assert doc is not None
-    db_session.refresh(doc)
-    assert doc.last_modified is not None and doc.last_synced is not None
-    assert doc.last_modified <= doc.last_synced
