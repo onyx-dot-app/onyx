@@ -111,6 +111,15 @@ describe("userMessageParts", () => {
     ).toEqual(["a b\nc", "d"]);
   });
 
+  it("keeps a mention and a task box of a quoted line in the quote", () => {
+    const mention = inline("> see /lint", [{ type: "skill", name: "lint" }]);
+    expect(quoteRanges(mention)).toEqual([[0, 2]]);
+    const alone = inline("> /lint", [{ type: "skill", name: "lint" }]);
+    expect(quoteRanges(alone)).toEqual([[0, 1]]);
+    const task = inline("> - [x] done");
+    expect(quoteRanges(task)).toEqual([[0, task.length]]);
+  });
+
   it("keeps a task box as text", () => {
     expect(inline("- [x] done")).toContainEqual({
       text: "[x]",

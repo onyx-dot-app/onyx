@@ -131,6 +131,10 @@ describe("inlineMarks", () => {
     expect(runs("see [x] here")).toEqual([["see [x] here", ""]]);
   });
 
+  it("keeps a task box of a quoted line in the quote", () => {
+    expect(runs("> - [x] done")).toContainEqual(["[x]", "task done quote"]);
+  });
+
   it("does not let a mark cross a line", () => {
     expect(runs("*a\nb*")).toEqual([["*a\nb*", ""]]);
   });
@@ -414,6 +418,15 @@ describe("linkTarget", () => {
     const [label, bare] = el.querySelectorAll('[data-md~="link"]');
     expect(linkTarget(el, label?.firstChild ?? null)).toBe("https://a.com");
     expect(linkTarget(el, bare ?? null)).toBe("https://b.com");
+  });
+
+  it("reads a bare URL that is in more than one span", () => {
+    const el = mount(
+      '<span data-md="link">https://exam</span><span data-md="link">ple.com</span>'
+    );
+    const [first, second] = el.querySelectorAll('[data-md~="link"]');
+    expect(linkTarget(el, first ?? null)).toBe("https://example.com");
+    expect(linkTarget(el, second ?? null)).toBe("https://example.com");
   });
 
   it("is null for text that is not a link, or a target that is not http(s)", () => {

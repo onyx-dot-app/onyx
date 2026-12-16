@@ -68,8 +68,12 @@ export function markName(flags: number): string {
     if (heading) names.push(heading);
     return names.join(" ");
   }
-  if (flags & TASK) return flags & DONE ? "task done" : "task";
   const quote = flags & QUOTE ? "quote" : "";
+  if (flags & TASK) {
+    const names = flags & DONE ? ["task", "done"] : ["task"];
+    if (quote) names.push(quote);
+    return names.join(" ");
+  }
   if (flags & LIST) return quote ? "list quote" : "list";
   const names = STYLE_NAMES.filter(([bit]) => flags & bit).map(
     ([, name]) => name
@@ -756,7 +760,12 @@ function replaceMarker(
   // An offset in the old marker goes to the end of the new one.
   const move = (offset: number) =>
     offset - lineStart < length ? from : offset + marker.length - length;
-  selectOffsets(root, move(selection.start), move(selection.end));
+  selectOffsets(
+    root,
+    move(selection.start),
+    move(selection.end),
+    selection.backward
+  );
 }
 
 /**
@@ -813,11 +822,15 @@ export function linkTarget(
   const span = element?.closest(`[${MARK_ATTRIBUTE}~="link"]`);
   if (!span || !root.contains(span)) return null;
   const flat = flatten(root);
+  const flags = flatMarks(flat);
   const offset = boundaryToFlatOffset(root, span, 0);
-  const label = linkLabels(flat.text, flatMarks(flat)).find(
+  const label = linkLabels(flat.text, flags).find(
     ({ start, end }) => offset >= start && offset < end
   );
-  const href = label ? label.href : (span.textContent ?? "");
+  // A bare URL can be in more than one span, so read the whole run of it.
+  const href = label ? label.href : flat.text.slice(...linkRun(flags, offset));
+  // A tile in the target has no text here, so the target is not whole.
+  if (href.includes(TILE_PLACEHOLDER)) return null;
   return /^https?:\/\//i.test(href) ? href : null;
 }
 
