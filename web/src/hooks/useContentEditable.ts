@@ -9,6 +9,7 @@ import {
   readContent,
   getTextContent,
   selectedTileText,
+  selectionIsNode,
   deleteTokenAtCursor,
   stripLeadingBr,
   captureSnapshot,
@@ -193,6 +194,14 @@ export function useContentEditable({
       if (!el || !el.contains(document.activeElement ?? null)) return;
 
       const sel = window.getSelection();
+      // A tile is selected only while the selection is that tile and no
+      // more. A key or a click that moves the selection ends it, so Delete
+      // and typing act where the selection is.
+      const selected = selectedTileRef.current;
+      if (selected && !selectionIsNode(sel, selected)) {
+        selected.classList.remove("rich-input-tile-selected");
+        selectedTileRef.current = null;
+      }
       const tiles = el.querySelectorAll("[data-rich-tile]");
       tiles.forEach((tile) => {
         if (
@@ -838,7 +847,9 @@ export function useContentEditable({
       pushUndoSnapshot();
       const next = tile.nextSibling;
       tile.remove();
-      if (selectedTileRef.current === tile) selectedTileRef.current = null;
+      // The remove button is in a portal, so the input's own mouse-down
+      // reset does not run: clear the selection of any tile here.
+      clearTileSelection();
       setTilePopover(null);
       // The remove button of a paste tile takes focus, so give it back.
       el.focus();
@@ -847,7 +858,7 @@ export function useContentEditable({
       syncFromDOM();
       resize();
     },
-    [syncFromDOM, resize, pushUndoSnapshot]
+    [syncFromDOM, resize, pushUndoSnapshot, clearTileSelection]
   );
 
   const handleTileMouseDown = useCallback(
@@ -956,6 +967,10 @@ export function useContentEditable({
         plainPasteRef.current = false;
       }
 
+      // A modifier by itself changes nothing. A selected tile stays in the
+      // selection, so Shift with a movement key extends from the tile.
+      if (isModifier) return false;
+
       const isNav = event.key === "ArrowLeft" || event.key === "ArrowRight";
       const isDelete = event.key === "Backspace" || event.key === "Delete";
 
@@ -980,7 +995,7 @@ export function useContentEditable({
           (event.metaKey && event.key === (rtl ? "ArrowLeft" : "ArrowRight")) ||
           (event.ctrlKey && !event.metaKey && event.key === "e"));
       if (towardLineEnd) {
-        if (!event.shiftKey) clearTileSelection();
+        clearTileSelection();
         moveFocusPastTiles(event.shiftKey);
         setTilePopover(null);
         return false;

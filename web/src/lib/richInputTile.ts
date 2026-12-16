@@ -206,7 +206,7 @@ export function createRichInputTileNode(
   const { mention } = config;
 
   const tile = document.createElement("span");
-  tile.contentEditable = "false";
+  tile.setAttribute("contenteditable", "false");
   tile.setAttribute("data-rich-tile", "");
   tile.setAttribute("data-tile-type", config.type);
   if (mention !== undefined) {
