@@ -23,6 +23,10 @@ from onyx.utils.url import (
 )
 
 _CLUSTER_API_IP = "10.100.0.1"
+# A service range that Python classifies as global, so only the cluster check
+# (not the private/reserved check) refuses it.
+_GLOBAL_CLUSTER_API_IP = "11.0.0.1"
+_CLUSTER_API_IPS = [_CLUSTER_API_IP, _GLOBAL_CLUSTER_API_IP]
 
 _POLICIES = [
     *(outbound_ssrf_params(level) for level in SSRFProtectionLevel),
@@ -38,6 +42,8 @@ _POLICIES = [
 _ALWAYS_BLOCKED_URLS = [
     f"https://{_CLUSTER_API_IP}/api/v1/namespaces",
     f"https://[::ffff:{_CLUSTER_API_IP}]/api",
+    f"https://{_GLOBAL_CLUSTER_API_IP}/api/v1/namespaces",
+    f"https://[::ffff:{_GLOBAL_CLUSTER_API_IP}]/api",
     "https://kubernetes/api",
     "https://kubernetes.default/api",
     "https://kubernetes.default.svc/api",
@@ -54,7 +60,7 @@ _ALWAYS_BLOCKED_URLS = [
 def cluster_api() -> Iterator[None]:
     with patch(
         "onyx.utils.url.CLUSTER_API_ADDRESSES",
-        frozenset({ipaddress.ip_address(_CLUSTER_API_IP)}),
+        frozenset(ipaddress.ip_address(ip) for ip in _CLUSTER_API_IPS),
     ):
         yield
 
@@ -69,15 +75,29 @@ def test_always_blocked_targets_are_refused_by_every_policy(
 
 
 @pytest.mark.parametrize("policy", _POLICIES)
+@pytest.mark.parametrize("cluster_ip", _CLUSTER_API_IPS)
 def test_a_name_that_resolves_to_the_cluster_api_is_refused(
-    policy: OutboundSSRFParams,
+    policy: OutboundSSRFParams, cluster_ip: str
 ) -> None:
     with patch(
         "onyx.utils.url.socket.getaddrinfo",
-        return_value=[(2, 1, 6, "", (_CLUSTER_API_IP, 443))],
+        return_value=[(2, 1, 6, "", (cluster_ip, 443))],
     ):
         with pytest.raises(SSRFException):
             validate_outbound_http_url("https://api.example.test/", **policy._asdict())
+
+
+def test_ssrf_safe_get_refuses_a_global_cluster_api_under_the_strict_policy() -> None:
+    with (
+        patch(
+            "onyx.utils.url.socket.getaddrinfo",
+            return_value=[(2, 1, 6, "", (_GLOBAL_CLUSTER_API_IP, 443))],
+        ),
+        patch("onyx.utils.url._pinned_request") as pinned,
+    ):
+        with pytest.raises(SSRFException):
+            ssrf_safe_get("https://api.example.test/")
+    pinned.assert_not_called()
 
 
 def test_ssrf_safe_get_refuses_the_cluster_api_when_loopback_is_allowed() -> None:
@@ -126,14 +146,17 @@ def test_ssrf_safe_get_refuses_a_redirect_to_the_cluster_api() -> None:
 
 
 @pytest.mark.parametrize(
-    "url", ["https://kubernetes.default.svc/api", f"https://{_CLUSTER_API_IP}/"]
+    "url",
+    [
+        "https://kubernetes.default.svc/api",
+        f"https://{_CLUSTER_API_IP}/",
+        f"https://[::ffff:{_CLUSTER_API_IP}]/",
+        f"https://{_GLOBAL_CLUSTER_API_IP}/",
+        "http://[::ffff:169.254.169.254]/",
+    ],
 )
 def test_the_hint_says_the_cluster_api_is_never_allowed(url: str) -> None:
-    with patch(
-        "onyx.server.security.models.CLUSTER_API_ADDRESSES",
-        frozenset({ipaddress.ip_address(_CLUSTER_API_IP)}),
-    ):
-        assert "never permitted" in ssrf_error_hint(url, SSRFException("blocked"))
+    assert "never permitted" in ssrf_error_hint(url, SSRFException("blocked"))
 
 
 def test_cluster_api_addresses_come_from_the_pod_environment(
@@ -143,4 +166,14 @@ def test_cluster_api_addresses_come_from_the_pod_environment(
     monkeypatch.setenv("KUBERNETES_PORT_443_TCP_ADDR", "fd00::1")
     assert url_module._load_cluster_api_addresses() == frozenset(
         {ipaddress.ip_address(_CLUSTER_API_IP), ipaddress.ip_address("fd00::1")}
+    )
+
+
+def test_a_mapped_cluster_api_address_is_stored_as_ipv4(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("KUBERNETES_SERVICE_HOST", f"::ffff:{_CLUSTER_API_IP}")
+    monkeypatch.delenv("KUBERNETES_PORT_443_TCP_ADDR", raising=False)
+    assert url_module._load_cluster_api_addresses() == frozenset(
+        {ipaddress.ip_address(_CLUSTER_API_IP)}
     )

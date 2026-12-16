@@ -69,6 +69,16 @@ _CLOUD_METADATA_NETWORKS: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, .
 )
 
 
+def unmap_ipv4(
+    ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address,
+) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    """The IPv4 address inside an IPv4-mapped IPv6 address (``::ffff:a.b.c.d``),
+    else ``ip_obj``. The kernel connects a mapped address to its IPv4 host."""
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped:
+        return ip_obj.ipv4_mapped
+    return ip_obj
+
+
 def _load_cluster_api_addresses() -> frozenset[
     ipaddress.IPv4Address | ipaddress.IPv6Address
 ]:
@@ -80,7 +90,7 @@ def _load_cluster_api_addresses() -> frozenset[
         if not raw:
             continue
         try:
-            addresses.add(ipaddress.ip_address(raw))
+            addresses.add(unmap_ipv4(ipaddress.ip_address(raw)))
         except ValueError:
             logger.error("Ignoring %s=%r: not an IP address", env_var, raw)
     return frozenset(addresses)
@@ -88,6 +98,10 @@ def _load_cluster_api_addresses() -> frozenset[
 
 # Always part of the targeted-block floor, at every SSRF protection level.
 CLUSTER_API_ADDRESSES = _load_cluster_api_addresses()
+
+
+def is_cluster_api_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return unmap_ipv4(ip_obj) in CLUSTER_API_ADDRESSES
 
 
 def _normalize_hostname(hostname: str) -> str:
@@ -144,13 +158,14 @@ def _is_ip_private_or_reserved(ip_str: str) -> bool:
     - Reserved addresses
     - Multicast addresses
     - Unspecified addresses (0.0.0.0, ::)
+    - The Kubernetes API service address, which can be in a global range
     """
     try:
         ip = ipaddress.ip_address(ip_str)
         # is_global returns True only for globally routable unicast addresses
         # This excludes private, loopback, link-local, reserved, and unspecified
         # We also need to explicitly check multicast as it's not covered by is_global
-        return not ip.is_global or ip.is_multicast
+        return not ip.is_global or ip.is_multicast or is_cluster_api_ip(ip)
     except ValueError:
         # If we can't parse the IP, consider it unsafe
         return True
@@ -168,8 +183,7 @@ def _is_targeted_blocked_ip(
     MCP opt-ins can permit loopback while IMDS stays unreachable."""
     if ip_obj.is_unspecified:
         return True
-    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped:
-        ip_obj = ip_obj.ipv4_mapped
+    ip_obj = unmap_ipv4(ip_obj)
     if any(ip_obj in network for network in _CLOUD_METADATA_NETWORKS):
         return True
     if ip_obj.is_link_local or ip_obj in CLUSTER_API_ADDRESSES:

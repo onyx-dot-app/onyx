@@ -10,10 +10,11 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.audit import AuditEventCategory
 from onyx.utils.url import (
-    CLUSTER_API_ADDRESSES,
     OutboundSSRFParams,
     SSRFException,
     is_always_blocked_hostname,
+    is_cluster_api_ip,
+    unmap_ipv4,
     validate_outbound_http_url,
 )
 from shared_configs.configs import MULTI_TENANT
@@ -102,10 +103,10 @@ def ssrf_error_hint(url: str, error: Exception) -> str:
     if is_always_blocked_hostname(host):
         return _SSRF_HINT_NEVER_ALLOWED
     try:
-        ip = ipaddress.ip_address(host)
+        ip = unmap_ipv4(ipaddress.ip_address(host))
     except ValueError:
         return ""
-    if ip.is_unspecified or ip.is_link_local or ip in CLUSTER_API_ADDRESSES:
+    if ip.is_unspecified or ip.is_link_local or is_cluster_api_ip(ip):
         return _SSRF_HINT_NEVER_ALLOWED
     # Loopback reaches the app host itself, so it needs the Disabled level; other
     # private/reserved targets open one notch lower, at Allow Private Network.
