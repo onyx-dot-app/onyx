@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
-from onyx.agents.models import RunStatus
+from onyx.agents.models import ExecutionStatus, InputSource, RunStatus
 from onyx.chat import execution
 from onyx.chat.execution import chat_turn_work
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
@@ -25,6 +25,7 @@ from onyx.db.chat import (
     set_preferred_response,
 )
 from onyx.db.chat_connections import (
+    NOTICE_ID_PREFIX,
     connections_since_previous_turn,
     offer_apps__no_commit,
 )
@@ -39,7 +40,9 @@ from onyx.db.enums import (
 from onyx.db.integration_access import load_user_integration_states
 from onyx.db.model_configuration import fetch_model_configuration_by_name_and_provider
 from onyx.db.models import (
+    AcceptedChatInput,
     ChatMessage,
+    ChatResponseItem,
     ChatSession,
     Integration,
     QuestionRequest,
@@ -56,6 +59,7 @@ from onyx.llm.constants import LlmProviderNames
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.model_response import Delta
+from onyx.llm.models import AssistantMessage, TextContent
 from onyx.server.query_and_chat.chat_backend import (
     _session_messages_and_packets,
     answer_questions,
@@ -670,7 +674,7 @@ def _connect(
     session: ChatSession,
     response: ChatMessage,
     integration: Integration,
-) -> None:
+) -> UUID:
     """A card of the response for `integration`, which the user answers
     with Connect."""
     [card], _ = offer_apps__no_commit(
@@ -691,6 +695,7 @@ def _connect(
         ],
     )
     db_session.commit()
+    return UUID(card)
 
 
 def _starts_a_turn(db_session: Session, session: ChatSession) -> bool:
@@ -926,3 +931,68 @@ def test_picking_the_other_model_of_a_turn_starts_no_turn(
         assert response.parent_message_id is not None
         set_preferred_response(db_session, response.parent_message_id, response.id)
         assert not _starts_a_turn(db_session, session)
+
+
+def test_picking_the_other_model_after_the_follow_up_starts_no_turn(
+    db_session: Session, chat: tuple[User, ChatSession], orders: Integration
+) -> None:
+    """The follow-up of one model's response told its model of the
+    connection. Picking the other model's response of that turn starts no
+    second follow-up."""
+    user, session = chat
+    first = _answered(db_session, user, session, RunStatus.COMPLETE)
+    assert first.parent_message_id is not None
+    other = ChatMessage(
+        chat_session_id=session.id,
+        parent_message_id=first.parent_message_id,
+        message="Other.",
+        token_count=1,
+        message_type=MessageType.ASSISTANT,
+        response_status=RunStatus.COMPLETE,
+    )
+    db_session.add(other)
+    db_session.commit()
+    card = _connect(db_session, session, first, orders)
+    assert _starts_a_turn(db_session, session)
+
+    hidden = ChatMessage(
+        chat_session_id=session.id,
+        parent_message_id=first.id,
+        message="",
+        token_count=0,
+        message_type=MessageType.AGENT_RESULTS,
+    )
+    db_session.add(hidden)
+    db_session.flush()
+    follow_up = ChatMessage(
+        chat_session_id=session.id,
+        parent_message_id=hidden.id,
+        message="Here.",
+        token_count=1,
+        message_type=MessageType.ASSISTANT,
+        response_status=RunStatus.COMPLETE,
+    )
+    db_session.add(follow_up)
+    db_session.flush()
+    item_id = str(uuid4())
+    db_session.add(
+        ChatResponseItem(
+            id=item_id,
+            chat_message_id=follow_up.id,
+            step_index=0,
+            message=AssistantMessage(id=item_id, content=[TextContent(text="Here.")]),
+            inputs=[
+                AcceptedChatInput(
+                    id=f"{NOTICE_ID_PREFIX}{card}",
+                    source=InputSource.CONNECTION,
+                    content=f"{orders.name} is connected.",
+                )
+            ],
+            generation_status=ExecutionStatus.COMPLETE,
+        )
+    )
+    db_session.commit()
+    assert not _starts_a_turn(db_session, session)
+
+    set_preferred_response(db_session, first.parent_message_id, other.id)
+    assert not _starts_a_turn(db_session, session)

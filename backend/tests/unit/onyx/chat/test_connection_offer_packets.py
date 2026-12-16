@@ -6,6 +6,8 @@ it."""
 from datetime import UTC, datetime
 from uuid import uuid4
 
+import pytest
+
 from onyx.agents.models import (
     ExecutionStatus,
     InputMessageMetadata,
@@ -129,10 +131,14 @@ def test_a_new_card_ends_the_card_that_it_supersedes_while_the_turn_goes_on() ->
     assert shown.obj.question_request_id == newer
 
 
-def test_the_saved_requests_of_a_program_offer_show_on_that_call() -> None:
+@pytest.mark.parametrize("bounded", [False, True])
+def test_the_saved_requests_of_a_program_offer_show_on_that_call(
+    bounded: bool,
+) -> None:
     """A program's offer call keeps no question IDs of its own: its result's
     offer names its requests, which the reload shows on the call, with the
-    card's answer."""
+    card's answer. A call that kept its offer only as bounded text shows
+    them on the program's step."""
     program = ToolCall(id="program", name="execute_code", arguments={"code": "x"})
     request_id = uuid4()
     offered = CodeModeCall(
@@ -146,9 +152,13 @@ def test_the_saved_requests_of_a_program_offer_show_on_that_call() -> None:
         details=CustomToolCallSummary(
             tool_name="SuggestConnectors",
             response_type=CONNECTION_OFFER_RESPONSE_TYPE,
-            tool_result=ConnectionOffer(
-                apps=[], question_request_ids=[str(request_id)]
-            ).model_dump(mode="json"),
+            tool_result=(
+                f'{{"apps": [... {request_id}'
+                if bounded
+                else ConnectionOffer(
+                    apps=[], question_request_ids=[str(request_id)]
+                ).model_dump(mode="json")
+            ),
         ),
     )
     response = ResponseRecord(
@@ -203,7 +213,11 @@ def test_the_saved_requests_of_a_program_offer_show_on_that_call() -> None:
     )
 
     [start] = [packet for packet in packets if isinstance(packet.obj, CodeModeStart)]
-    on_call = start.placement.model_copy(update={"sub_turn_index": 1})
+    on_call = (
+        start.placement
+        if bounded
+        else start.placement.model_copy(update={"sub_turn_index": 1})
+    )
     shown = [
         packet
         for packet in packets

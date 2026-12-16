@@ -31,6 +31,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.engine.cursor import CursorResult
 from sqlalchemy.orm import Session, aliased, selectinload
+from sqlalchemy.sql.selectable import ScalarSelect
 
 from onyx.agents.models import RunFailureKind, RunStatus
 from onyx.configs.constants import MessageType, NotificationType
@@ -787,12 +788,35 @@ def missing_chat_session_ids(
     return set(chat_session_ids) - present
 
 
+def _owner_follow_up(chat_session_id: UUID) -> ScalarSelect[datetime]:
+    """When the owner's first message after the task prompt was sent: the run
+    owns the chat until then. NULL while the owner sent none."""
+    prompt = (
+        select(func.min(ChatMessage.id))
+        .where(
+            ChatMessage.chat_session_id == chat_session_id,
+            ChatMessage.message_type == MessageType.USER,
+        )
+        .scalar_subquery()
+    )
+    return (
+        select(func.min(ChatMessage.time_sent))
+        .where(
+            ChatMessage.chat_session_id == chat_session_id,
+            ChatMessage.message_type == MessageType.USER,
+            ChatMessage.id > prompt,
+        )
+        .scalar_subquery()
+    )
+
+
 def get_run_response(db_session: Session, chat_session_id: UUID) -> ChatMessage | None:
     """The run's latest response: the response to the task prompt, or a
     hidden follow-up of it, such as the turn that a Connect answer on the
-    run's connect card starts. Follow-up messages of the owner come after
-    the prompt's response and are not the run's."""
+    run's connect card starts. The owner's messages and each response after
+    the first of them are not the run's."""
     question = aliased(ChatMessage)
+    follow_up = _owner_follow_up(chat_session_id)
     responses = (
         select(ChatMessage)
         .join(question, question.id == ChatMessage.parent_message_id)
@@ -807,7 +831,10 @@ def get_run_response(db_session: Session, chat_session_id: UUID) -> ChatMessage 
         responses.where(
             or_(
                 ChatMessage.id == first,
-                question.message_type == MessageType.AGENT_RESULTS,
+                and_(
+                    question.message_type == MessageType.AGENT_RESULTS,
+                    or_(follow_up.is_(None), ChatMessage.time_sent < follow_up),
+                ),
             )
         )
         .order_by(ChatMessage.id.desc())
@@ -1030,10 +1057,11 @@ def _answered_recently(db_session: Session, chat_session_id: UUID) -> bool:
 
 
 def resume_needs_integration_run__no_commit(
-    db_session: Session, chat_session_id: UUID
+    db_session: Session, chat_session_id: UUID, card_id: UUID
 ) -> None:
     """A sign-in from its connect card puts a run that failed on it in flight;
-    the connection starts the run chat's follow-up turn.
+    the connection starts the run chat's follow-up turn. A card of the
+    owner's own follow-up turns resumes nothing.
 
     Raises OnyxError(INVALID_INPUT) while another run of the task is in
     flight: the card shows the message and stays open. A 409 would close it."""
@@ -1046,10 +1074,22 @@ def resume_needs_integration_run__no_commit(
         .with_for_update()
         .execution_options(populate_existing=True)
     )
+    follow_up = _owner_follow_up(chat_session_id)
     if (
         run is None
         or run.status != ScheduledTaskRunStatus.FAILED
         or run.error_class != ScheduledTaskErrorClass.NEEDS_INTEGRATION
+        or not db_session.scalar(
+            select(
+                exists().where(
+                    QuestionRequest.id == card_id,
+                    or_(
+                        follow_up.is_(None),
+                        QuestionRequest.created_at < follow_up,
+                    ),
+                )
+            )
+        )
     ):
         return
     db_session.execute(

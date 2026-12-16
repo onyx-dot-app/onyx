@@ -606,12 +606,15 @@ def _program_calls_by_request(response: ResponseRecord) -> dict[str, int]:
                 for request_id in (
                     *([program_call.approval_id] if program_call.approval_id else []),
                     *program_call.question_request_ids,
+                    # A saved call can keep the offer only as bounded text;
+                    # its cards then show on the program's step.
                     *(
                         ConnectionOffer.model_validate(
                             offer.tool_result
                         ).question_request_ids
                         if isinstance(offer, CustomToolCallSummary)
                         and offer.response_type == CONNECTION_OFFER_RESPONSE_TYPE
+                        and isinstance(offer.tool_result, dict)
                         else []
                     ),
                 ):

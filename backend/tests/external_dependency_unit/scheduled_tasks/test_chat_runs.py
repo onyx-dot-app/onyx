@@ -78,11 +78,13 @@ from onyx.db.scheduled_task import (
     ANSWER_RESUME_GRACE,
     create_scheduled_task,
     get_run,
+    get_run_response,
     get_scheduled_task,
     has_in_flight_run_for_task,
     insert_run,
     latest_runs_for_tasks,
     mark_run_status,
+    resume_needs_integration_run__no_commit,
     soft_delete_scheduled_task,
     sync_chat_run__no_commit,
 )
@@ -284,7 +286,7 @@ def _connect_card(
     *,
     proactive: bool = False,
     outcome: QuestionOutcome | None = None,
-) -> None:
+) -> UUID:
     """The response showed a connect card for an app named `name`."""
     request_id = uuid4()
     create_question_request__no_commit(
@@ -310,6 +312,7 @@ def _connect_card(
         resolve_question_requests__no_commit(
             db_session, outcome, question_request_ids=[request_id]
         )
+    return request_id
 
 
 def _subagent_response(db_session: Session, response: ChatMessage) -> ChatMessage:
@@ -1994,3 +1997,66 @@ def test_a_sync_keeps_a_resumed_run_running_until_its_follow_up_starts(
     db_session.commit()
     db_session.expire_all()
     assert run.status == ScheduledTaskRunStatus.SUCCEEDED
+
+
+def test_the_run_owns_its_chat_until_the_owners_first_message(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    """A hidden follow-up of the run's response is the run's. After the
+    owner's first message, no response is the run's, and a card of the
+    owner's turn does not resume the run."""
+    run, response = _run_with_response(
+        db_session, _task(db_session, owner), RunStatus.COMPLETE
+    )
+    start = datetime.now(timezone.utc) - timedelta(hours=1)
+    response.time_sent = start
+
+    def message(
+        parent: ChatMessage, message_type: MessageType, minutes: int
+    ) -> ChatMessage:
+        row = ChatMessage(
+            chat_session_id=response.chat_session_id,
+            parent_message_id=parent.id,
+            message="",
+            token_count=0,
+            message_type=message_type,
+            response_status=RunStatus.COMPLETE
+            if message_type == MessageType.ASSISTANT
+            else None,
+            time_sent=start + timedelta(minutes=minutes),
+        )
+        db_session.add(row)
+        db_session.flush()
+        return row
+
+    hidden = message(
+        message(response, MessageType.AGENT_RESULTS, 1), MessageType.ASSISTANT, 1
+    )
+    run_card = _connect_card(db_session, hidden)
+    db_session.get_one(QuestionRequest, run_card).created_at = start + timedelta(
+        minutes=1
+    )
+    assert run.chat_session_id is not None
+    assert get_run_response(db_session, run.chat_session_id) == hidden
+
+    owners = message(message(hidden, MessageType.USER, 2), MessageType.ASSISTANT, 2)
+    owner_card = _connect_card(db_session, owners)
+    message(message(owners, MessageType.AGENT_RESULTS, 3), MessageType.ASSISTANT, 3)
+    mark_run_status(
+        db_session=db_session,
+        run_id=run.id,
+        status=ScheduledTaskRunStatus.FAILED,
+        error_class=ScheduledTaskErrorClass.NEEDS_INTEGRATION,
+    )
+    db_session.commit()
+    assert get_run_response(db_session, run.chat_session_id) == hidden
+
+    resume_needs_integration_run__no_commit(db_session, run.chat_session_id, owner_card)
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.FAILED
+    resume_needs_integration_run__no_commit(db_session, run.chat_session_id, run_card)
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.RUNNING
+    db_session.rollback()

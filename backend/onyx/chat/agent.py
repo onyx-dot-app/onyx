@@ -639,19 +639,24 @@ class ChatFeature(AgentFeature):
 
         missing = {connection.integration_id for connection in untold} - loaded()
         if missing and self._code_tool is not None:
-            try:
-                self.add_deferred_tools(
-                    [
-                        tool
-                        for tool in self._connections.tools(missing)
-                        if self.definition is None
-                        or self.definition.offers(_names(tool.name))
-                    ]
-                )
-            except ValueError:
-                logger.exception(
-                    "Could not add the tools of connected integrations %s", missing
-                )
+            by_integration: dict[int, list[Tool]] = {}
+            for tool in self._connections.tools(missing):
+                if tool.integration_action is not None and (
+                    self.definition is None or self.definition.offers(_names(tool.name))
+                ):
+                    by_integration.setdefault(
+                        tool.integration_action.integration_id, []
+                    ).append(tool)
+            # Each integration on its own: a name collision of one leaves the
+            # others usable.
+            for integration_id, tools in by_integration.items():
+                try:
+                    self.add_deferred_tools(tools)
+                except ValueError:
+                    logger.exception(
+                        "Could not add the tools of connected integration %s",
+                        integration_id,
+                    )
         usable = loaded()
         return [
             UserMessage(

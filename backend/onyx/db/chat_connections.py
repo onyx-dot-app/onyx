@@ -211,12 +211,13 @@ def follow_up_due(db_session: Session, response_id: int) -> bool:
     last one of the chat's selected branch, ended: a Connect answer came
     after the response started, and after a Stop of it, while the response's
     turn was the chat's latest (no root response of another turn started
-    between them), and no step of the turn's responses told its model of it.
-    The responses of a multi-model turn count as one turn, so selecting
+    between them), and no step of a response of the chat told its model of
+    it. The responses of a multi-model turn count as one turn, and a
+    follow-up that told of the answer counts for each of them, so selecting
     another branch or another preferred response starts nothing."""
     response = aliased(ChatMessage)
     other = aliased(ChatMessage)
-    sibling = aliased(ChatMessage)
+    teller = aliased(ChatMessage)
     return bool(
         db_session.scalar(
             select(
@@ -238,8 +239,8 @@ def follow_up_due(db_session: Session, response_id: int) -> bool:
                         other.time_sent < QuestionRequest.resolved_at,
                     ),
                     ~exists().where(
-                        sibling.parent_message_id == response.parent_message_id,
-                        ChatResponseItem.chat_message_id == sibling.id,
+                        teller.chat_session_id == response.chat_session_id,
+                        ChatResponseItem.chat_message_id == teller.id,
                         type_coerce(ChatResponseItem.inputs, JSONB).contains(
                             func.jsonb_build_array(
                                 func.jsonb_build_object(

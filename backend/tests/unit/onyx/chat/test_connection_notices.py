@@ -5,10 +5,12 @@ model "<App> is connected." once per Connect answer. Root, child, restored
 and multi-model agents each do it for themselves."""
 
 import json
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from typing import Any
 from unittest.mock import MagicMock
 from uuid import UUID, uuid4
+
+import pytest
 
 from onyx.agents.models import (
     AgentState,
@@ -264,3 +266,36 @@ def test_an_agent_without_connections_reads_nothing() -> None:
     feature._connections = None
     assert _step(feature) == []
     connections.recent.assert_not_called()
+
+
+def test_a_name_collision_of_one_connection_leaves_the_others_usable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two apps connect before the next step; the tools of one cannot be
+    added. The other's tools load, and its model is told of it."""
+    beta = Connection(request_id=UUID(int=2), integration_id=2, name="Beta")
+    beta_tool = FakeMCPTool(
+        "ping", _hello, _PARAMETERS, server="beta", integration_id=2
+    )
+
+    class _Both(_Connections):
+        def tools(self, integration_ids: Collection[int]) -> list[Tool]:
+            self.loads.append(set(integration_ids))
+            return [_acme(), beta_tool]
+
+    connections = _Both([])
+    connections.answers.extend([ANSWER, beta])
+    feature = _feature([EchoTool()], connections)
+    add = feature.add_deferred_tools
+
+    def add_unless_acme(tools: Sequence[Tool]) -> bool:
+        if any(
+            tool.integration_action is not None
+            and tool.integration_action.integration_id == 1
+            for tool in tools
+        ):
+            raise ValueError("rename")
+        return add(tools)
+
+    monkeypatch.setattr(feature, "add_deferred_tools", add_unless_acme)
+    assert [message.text for message in _step(feature)] == ["Beta is connected."]
